@@ -9,6 +9,7 @@ using Ms2.Formats.Pack;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Launch;
 using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
@@ -69,6 +70,14 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, BreakCanvas.DismantleMovie, BreakCanvas.AskDismantle, typeof(BreakCanvas), typeof(BreakFilm), typeof(NativeWindowCanvas));
         Walk(set, assets, BreakCanvas.DonationMovie, BreakCanvas.AskDonation, typeof(BreakCanvas), typeof(BreakFilm), typeof(NativeWindowCanvas));
         Walk(set, assets, MergeCanvas.Movie, MergeCanvas.Ask, typeof(MergeCanvas), typeof(MergeFilm), typeof(NativeWindowCanvas));
+        Walk(set, assets, SelectBoxCanvas.Movie, SelectBoxCanvas.Ask, typeof(SelectBoxCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, MultiOpenCanvas.Movie, MultiOpenCanvas.Ask, typeof(MultiOpenCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, PreviewCanvas.Movie, PreviewCanvas.Ask, typeof(PreviewCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        for (int machine = 1; machine <= 4; machine++)
+            Walk(set, assets, CapsuleCanvas.Movie, p => CapsuleCanvas.Ask(p, machine), typeof(CapsuleCanvas), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        foreach (string theme in new[] { "default", "luxury01", "jewel01", "stylebox" })
+            Walk(set, assets, OpenBoxArt.LulluMovie, p => LulluCanvas.AskLullu(p, theme), typeof(LulluCanvas), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, OpenBoxArt.PetMovie, LulluCanvas.AskPet, typeof(LulluCanvas), typeof(PetCards), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         foreach (var plan in ScrollPlan.All) Walk(set, assets, plan.Movie, p => ScrollCanvas.Ask(p, plan), typeof(ScrollCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, typeof(BlackMarketCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, QuestCanvas.Movie, QuestCanvas.Ask, typeof(QuestCanvas), typeof(NativeWindowCanvas));
@@ -77,6 +86,9 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, AdventureLevelCanvas.Movie, AdventureLevelCanvas.Ask, typeof(AdventureLevelCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CharacterAbilityCanvas.Movie, CharacterAbilityCanvas.Ask, typeof(CharacterAbilityCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, MasteryCanvas.Movie, MasteryCanvas.Ask, typeof(MasteryCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, MeratMarketCanvas.Movie, MeratMarketCanvas.Ask, typeof(MeratMarketCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, MarketBillCanvas.Movie, MarketBillCanvas.Ask, typeof(MarketBillCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CashShopCanvas.Movie, CashShopCanvas.Ask, typeof(CashShopCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -95,11 +107,13 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, PartyRegisterCanvas.Movie, PartyRegisterCanvas.Ask, typeof(PartyRegisterCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SystemMenuCanvas.Movie, SystemMenuCanvas.Ask, typeof(SystemMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, RevivalCanvas.Movie, RevivalCanvas.Ask, typeof(RevivalCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, PlayerMenuCanvas.Movie, PlayerMenuCanvas.Ask, typeof(PlayerMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, AutoReviveCanvas.Movie, AutoReviveCanvas.Ask, typeof(AutoReviveCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, WorldMapCanvas.Movie, WorldMapCanvas.Ask, typeof(WorldMapCanvas), typeof(MapPainter), typeof(NativeWindowCanvas));
         Walk(set, assets, WorldMapCanvas.Movie, PhoneMapCanvas.Ask, typeof(PhoneMapCanvas), typeof(MapPainter));
         Walk(set, assets, TargetBarCanvas.Movie, TargetBarCanvas.Ask, typeof(TargetBarCanvas));
         Walk(set, assets, KillCountCanvas.Movie, KillCountCanvas.Ask, typeof(KillCountCanvas));
+        if (assets.Packs.FindByFileName("Resource/Gfx", RandomCouponCanvas.Movie + ".gfx") != null) Walk(set, assets, RandomCouponCanvas.Movie, RandomCouponCanvas.Ask, typeof(RandomCouponCanvas));
         Walk(set, assets, CastBarCanvas.Movie, CastBarCanvas.Ask, typeof(CastBarCanvas));
         Walk(set, assets, SystemTextCanvas.Movie, SystemTextCanvas.Ask, typeof(SystemTextCanvas));
         Walk(set, assets, TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, typeof(TopLayerNotifyCanvas));
@@ -111,6 +125,12 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, QuestGuideCanvas.Movie, QuestGuideCanvas.Ask, typeof(QuestGuideCanvas));
         Walk(set, assets, "CommonTooltip", ItemTooltipCanvas.Ask, typeof(ItemTooltipCanvas), typeof(ItemTooltipLayout));
         Walk(set, assets, TalkCanvas.Movie, TalkCanvas.Ask, typeof(TalkCanvas));
+        Walk(set, assets, PopupTalkCanvas.Movie, PopupTalkCanvas.Ask, typeof(PopupTalkCanvas));
+        Walk(set, assets, SidePopupCanvas.Movie, SidePopupCanvas.Ask, typeof(SidePopupCanvas));
+        Walk(set, assets, ChapterBookCanvas.Movie, ChapterBookCanvas.Ask, typeof(ChapterBookCanvas));
+        Walk(set, assets, QuestPostCanvas.Movie, QuestPostCanvas.Ask, typeof(QuestPostCanvas));
+        Walk(set, assets, GuideCanvas.Movie, GuideCanvas.Ask, typeof(GuideCanvas));
+        Walk(set, assets, EventWidgetCanvas.Movie, EventWidgetCanvas.Ask, typeof(EventWidgetCanvas));
         Walk(set, assets, MinimapCanvas.Movie, MinimapCanvas.Ask, typeof(MinimapCanvas));
         Walk(set, assets, BuffStripCanvas.Movie, BuffStripCanvas.Ask, typeof(BuffStripCanvas));
         Walk(set, assets, MainInfoCanvas.Movie, MainBarCanvas.AskBar, typeof(MainInfoCanvas), typeof(SlotRow), typeof(MainBarCanvas), typeof(PadCanvas), typeof(BagSlotLook));
@@ -120,11 +140,28 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, GroupChatCanvas.Movie, GroupChatCanvas.Ask, typeof(GroupChatCanvas));
         Walk(set, assets, GroupChatBarCanvas.Movie, GroupChatBarCanvas.Ask, typeof(GroupChatBarCanvas));
         Walk(set, assets, HighlightCanvas.Movie, HighlightCanvas.Ask, typeof(HighlightCanvas));
+        Walk(set, assets, GameMenuCanvas.Movie, GameMenuCanvas.Ask, typeof(GameMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ChatCanvas.Movie, PhoneChatCanvas.Ask, typeof(PhoneChatCanvas));
         Walk(set, assets, MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, typeof(MessageBoxCanvas), typeof(MessageBoxLayout));
         Walk(set, assets, PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, typeof(PhoneChatCanvas));
+        Walk(set, assets, ScoreGaugeCanvas.Movie, ScoreGaugeCanvas.Ask, typeof(ScoreGaugeCanvas));
+        Walk(set, assets, DuelBarCanvas.Movie, DuelBarCanvas.Ask, typeof(DuelBarCanvas));
+        Walk(set, assets, ShieldBarCanvas.Movie, ShieldBarCanvas.Ask, typeof(ShieldBarCanvas));
+        foreach (string movie in new[] { DamageMeterCanvas.PartyMovie, DamageMeterCanvas.OwnMovie, DamageMeterCanvas.ChaosMovie })
+            Walk(set, assets, movie, p => DamageMeterCanvas.Ask(movie, p), typeof(DamageMeterCanvas));
         Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, LoginCanvas.Movie, LoginCanvas.Ask, typeof(LoginCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, RegisterCanvas.Movie, RegisterCanvas.Ask, typeof(RegisterCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, RegisterButtonCanvas.Movie, RegisterButtonCanvas.Ask, typeof(RegisterButtonCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, SceneTitleCanvas.Movie, SceneTitleCanvas.Ask, typeof(SceneTitleCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, BannerCanvas.Movie, BannerCanvas.Ask, typeof(BannerCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, MailNoteCanvas.Movie, MailNoteCanvas.Ask, typeof(MailNoteCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.Movie, ServerCanvas.Ask, typeof(ServerCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CharacterListCanvas.Movie, CharacterListCanvas.Ask, typeof(CharacterListCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, LoginNoticeCanvas.Movie, LoginNoticeCanvas.Ask, typeof(LoginNoticeCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, GuideMovieCanvas.Movie, GuideMovieCanvas.Ask, typeof(GuideMovieCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, JobChoiceCanvas.Movie, JobChoiceCanvas.Ask, typeof(JobChoiceCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CreateCanvas.Movie, CreateCanvas.Ask, typeof(CreateCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, typeof(ServerCanvas));
         Walk(set, assets, NameSignArt.Movie, NameSignArt.Ask, typeof(NameSignArt));
         Walk(set, assets, HpBarArt.Movie, HpBarArt.Ask, typeof(HpBarArt));
@@ -146,8 +183,12 @@ public partial class NativePictureCensusCheck : Node
     /// (tracker_party_look, its case "covers"), and the native tracker does not ask for them.</summary>
     static bool NeverShown(string movie, string what) => movie == QuestGuideCanvas.Movie && what is "colour offset on m_bgBlur" or "colour offset on m_chapterBlur";
 
-    /// <summary>The white flash of a lapenshard's success: <see cref="SweepSteps"/> draws what it adds to its colours.</summary>
-    static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13";
+    /// <summary>The white flash of a lapenshard's success and of a drawn coupon: <see cref="SweepSteps"/> and <see cref="LayerTrack"/> draw what it adds to its colours.</summary>
+    static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13" || movie == RandomCouponCanvas.Movie && what == "colour offset on m_bg";
+
+    /// <summary>The lights of the boxes and of the machine's emblem, and the colour of its rockets: <see cref="NoticeFilm"/> draws what they add
+    /// to their colours.</summary>
+    static bool Lit(string movie, string what) => movie is OpenBoxArt.CapsuleMovie or OpenBoxArt.LulluMovie && what.StartsWith("colour offset at depth ", StringComparison.Ordinal);
 
     /// <summary>The light over a pressed level tile of the dungeon finder: it adds 4 of 255 at an eighth of its strength, half a step
     /// of one colour, so nothing of it can be seen.</summary>
@@ -225,7 +266,7 @@ public partial class NativePictureCensusCheck : Node
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
                     frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
-                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !TooFaint(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
+                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !Lit(movie, what) && !TooFaint(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
                 }
                 if (found.Scope.Symbol(found.Id)?["timeline"]?["children"] is JsonArray children)

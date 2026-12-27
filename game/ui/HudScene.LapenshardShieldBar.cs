@@ -37,7 +37,7 @@ public partial class HudScene
     void OpenLapenshardBar()
     {
         if (lapenshardBarMovie != null) return;
-        lapenshardBarMovie = new MovieDialog(assets, lapenshardBar, hudModel, ScreenMode.PixelSize(GetWindow()));
+        lapenshardBarMovie = NewShieldBarView(lapenshardBar);
         uiRoot.AddChild(lapenshardBarMovie);
     }
 
@@ -53,6 +53,8 @@ public partial class HudScene
     /// <summary>UILapenshardShieldBar::vfunc_15 while its movie is loaded.</summary>
     void LapenshardShieldBarTick()
     {
-        if (lapenshardBarMovie != null) lapenshardBar?.Process();
+        if (lapenshardBarMovie == null || lapenshardBar == null) return;
+        lapenshardBar.Process();
+        lapenshardBar.Native?.Step(GetProcessDeltaTime() * 1000);
     }
 }

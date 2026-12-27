@@ -24,6 +24,7 @@ public partial class HudScene
             {
                 NowMs = () => (uint)Time.GetTicksMsec(),
                 LocalPlayer = DuelLocalPlayer,
+                LocalHp = () => hudModel is { HasLocalPlayer: true } m ? (m.Player.HpCur, m.Player.HpMax) : null,
                 FindNpc = DuelNpc,
                 OpenRequested = OpenDuelBar,
                 NpcBuffs = id => Net.LiveSession.Instance?.NpcBuffsOf(id),
@@ -43,7 +44,7 @@ public partial class HudScene
     }
 
     /// <summary>PC: the name, sub job, profile image (FUN_141028be0(id, picture, 1)) and stat 4 of the local player.</summary>
-    NpcDuelHpBarController.Player DuelLocalPlayer()
+    NpcDuelHpBarController.Player? DuelLocalPlayer()
     {
         if (hudModel is not { HasLocalPlayer: true } m) return null;
         var live = Net.LiveSession.Instance;
@@ -53,7 +54,7 @@ public partial class HudScene
     }
 
     /// <summary>WorldService::FindNpcById: the live npc of the object id, with its table row's race, portrait and level.</summary>
-    NpcDuelHpBarController.Npc DuelNpc(int objectId)
+    NpcDuelHpBarController.Npc? DuelNpc(int objectId)
     {
         if (Net.LiveSession.Instance?.NpcHp(objectId) is not { } n) return null;
         var row = World.FieldContents.Npcs(assets.Packs).Find(n.NpcId);
@@ -64,7 +65,7 @@ public partial class HudScene
     void OpenDuelBar()
     {
         if (duelBarMovie != null) return;
-        duelBarMovie = new MovieDialog(assets, duelBar, hudModel, ScreenMode.PixelSize(GetWindow()));
+        duelBarMovie = NewDuelBarView(duelBar);
         uiRoot.AddChild(duelBarMovie);
     }
 
@@ -86,7 +87,9 @@ public partial class HudScene
     /// <summary>UINpcDuelHPBarDialog::vfunc_72 while its movie is loaded.</summary>
     void NpcDuelHpBarTick()
     {
-        if (duelBarMovie != null) duelBar?.Update();
+        if (duelBarMovie == null || duelBar == null) return;
+        duelBar.Update();
+        duelBar.Native?.Step(GetProcessDeltaTime() * 1000);
     }
 
     void NpcDuelHpBarUnwatch()

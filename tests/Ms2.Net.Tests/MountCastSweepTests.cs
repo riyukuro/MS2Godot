@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Numerics;
 using System.Text;
 using Ms2.Formats.Model;
@@ -36,7 +37,7 @@ public class MountCastSweepTests
 {
     const float Dt = 1f / 60f;
     const float StuckSeconds = 60f;
-    const double KeysFromStart = Ms2.Net.Replay.SkillMotion.KeysFromStart;
+    const double KeysFromStart = KeyWalk.FromStart;
     static readonly string[] ModelArchives = { "Resource/Model/Npc", "Resource/Model/Map", "Resource/Model/Item", "Resource/Model/Effect" };
 
     [DataCase("MS2_DATA")]

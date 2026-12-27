@@ -40,7 +40,6 @@ public partial class Player
         StopInteractAnim();
         HeldStateEntered?.Invoke(HeldItemState.Homemade);        // StateHomemade::vfunc_4 (statehomemade.cpp:157-159)
         Enter(MoveState.Homemade);
-        emotionLeft = -1;
         PlayEmotion(HomemadeState.ActionAnimation(sub), true);
         HomemadeEntered?.Invoke(sub);
         if (Net.LiveSession.LiveCheck) GD.Print($"homemade: enter sub 0x{sub:x} anim {HomemadeState.ActionAnimation(sub)}");
@@ -56,7 +55,6 @@ public partial class Player
     /// <summary>StateHomemade::vfunc_5 (@0x140ca4930): cancels casting bar and resets state.</summary>
     void HomemadeExit()
     {
-        emotionLeft = -1;
         HomemadeExited?.Invoke();
     }
 
@@ -66,7 +64,7 @@ public partial class Player
     /// on move input, enters Walk; while in SubWait (0x92), re-enters SubHarvest (0x8f) when HasCubeInReach(1) holds;
     /// when a non-0x8f sequence ends, enters SubWait (0x92) + PlayAnimationById(0) if HasCubeInReach(0) holds, else Idle.
     /// </summary>
-    void HomemadeUpdate(bool hasInput, float dt)
+    void HomemadeUpdate(bool hasInput)
     {
         kVel = Vector3.Zero;
         if (Homemade.CastFinished)
@@ -90,7 +88,7 @@ public partial class Player
             EnterHomemade(HomemadeState.SubHarvest);
             return;
         }
-        if (Homemade.Sub != HomemadeState.SubHarvest && (emotionLeft < 0 || EmotionSequenceEnded(dt)))
+        if (Homemade.Sub != HomemadeState.SubHarvest && bodyKeys.EndedNow)
         {
             var action = HomemadeSequenceEnded?.Invoke() ?? HomemadeState.SequenceEndAction.ExitToIdle;
             if (action == HomemadeState.SequenceEndAction.Wait)

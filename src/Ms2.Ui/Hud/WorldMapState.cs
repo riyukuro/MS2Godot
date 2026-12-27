@@ -264,6 +264,8 @@ public class WorldMapState : IWorldMapWindow
 
     public int Mode { get; private set; }
     public static string ModeLabel(int mode) => ModeLabels[mode];
+    /// <summary>The mode whose button the movie calls <paramref name="button"/>, -1 for none.</summary>
+    public static int ModeOf(string button) => button switch { "m_radio_hotplace" => 1, "m_radio_quest" => 2, _ => -1 };
 
     public void PickMode(int mode)
     {

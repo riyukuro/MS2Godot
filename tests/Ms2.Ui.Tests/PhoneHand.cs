@@ -11,7 +11,7 @@ sealed class PhoneHand(PhoneUpgradeWindow page)
 
     public PhoneUpgradeWindow Page { get; } = page;
 
-    public static PhoneKit KitOf(PhoneScreen? on, double text) => new(new PhoneMetrics(on ?? PhonePartsTests.Phone, PhoneWorkWindow.LayoutWidth, text), new PhonePartsTests.Letters());
+    public static PhoneKit KitOf(PhoneScreen? on, double text, int width = PhoneWorkWindow.LayoutWidth) => new(new PhoneMetrics(on ?? PhonePartsTests.Phone, width, text), new PhonePartsTests.Letters());
 
     public double Clock() => now;
 

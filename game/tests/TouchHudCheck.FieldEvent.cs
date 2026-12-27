@@ -95,7 +95,18 @@ public partial class TouchHudDriver
         }
     }
 
-    Rect2? Shows(string movie) => Get(movie) is MovieDialog m && IsInstanceValid(m) && !m.Released && ViewShown(m)
+    /// <summary>The npc's words at the side, drawn without a movie: the boxes they take on a phone. None while the movie shows them.</summary>
+    Rect2? SideTalkBox()
+    {
+        if (((SidePopupTalkController)Get("sidePopup"))?.Native is null) return null;
+        Rect2 all = default;
+        foreach (var b in (Rect2[])Get("sideTalkBoxes")) if (b.HasArea()) all = all.HasArea() ? all.Merge(b) : b;
+        return all;
+    }
+
+    Rect2? Shows(string movie) => movie == "sidePopupMovie" && SideTalkBox() is { } talk
+        ? talk.HasArea() && Get(movie) is MovieDialog at && IsInstanceValid(at) && !at.Released && ViewShown(at) ? talk : null
+        : Get(movie) is MovieDialog m && IsInstanceValid(m) && !m.Released && ViewShown(m)
         && m.Host?.Entity is AsDisplayObject { EffectivelyVisible: true } e && OnScreen(m, e) is { Size: { X: > 1f, Y: > 1f } } r ? r : null;
 
     /// <summary>What of the open side talk is to be seen, in the movie's units from the window's left edge: the picture and the
@@ -108,11 +119,13 @@ public partial class TouchHudDriver
         Rect2 box = default;
         var now = new Dictionary<string, int>();
         float scale = Mathf.Abs(m.View.GetGlobalTransformWithCanvas().Scale.X), from = (float)(double)Get("touchPopupAcross") * scale, seen = from + SideTalkSeen * scale;
+        var talk = SideTalkBox();
+        if (talk is { } whole) (from, seen) = (whole.Position.X, whole.End.X);
         for (float y = 4f; y < layout.Height; y += 8f)
             for (float x = 4f; x < layout.Width; x += 8f)
             {
                 var at = new Vector2(x, y);
-                if (!m.View.HitsShapesAt(at)) continue;
+                if (!(talk?.HasPoint(at) ?? m.View.HitsShapesAt(at))) continue;
                 var cell = new Rect2(at - new Vector2(4f, 4f), new Vector2(8f, 8f));
                 box = box.HasArea() ? box.Merge(cell) : cell;
                 if (x >= from && x < seen && On(new Rect2(at, new Vector2(1.5f, 1.5f)), buttonsOnly: false) is { Length: > 0 } name) now[name] = now.GetValueOrDefault(name) + 1;

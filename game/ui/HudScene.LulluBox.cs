@@ -18,6 +18,7 @@ public partial class HudScene
     ItemLulluBoxDialogController lulluBox;
     MovieDialog lulluBoxMovie;
     Action<ItemScriptBoxResult> lulluAnswer;
+    Action<ItemBoxResult> lulluRefused;
     Func<string, string> lulluWords;
 
     bool LulluBoxOpen => lulluBox != null && !lulluBox.IsClosed;
@@ -55,8 +56,9 @@ public partial class HudScene
         lulluBox = c;
         Action<ItemScriptBoxResult> answer = r => c.OnResult(r);
         lulluAnswer = answer;
-        if (live != null) live.ItemScriptBoxResulted += answer;
-        lulluBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        lulluRefused = c.OnItemBox;
+        if (live != null) { live.ItemScriptBoxResulted += answer; live.ItemBoxResulted += lulluRefused; }
+        lulluBoxMovie = NewLulluBoxView(c);
         GD.Print($"lullu box: item {item.ItemId} load={lulluBoxMovie.Loaded}");
         uiRoot.AddChild(lulluBoxMovie);
     }
@@ -64,8 +66,8 @@ public partial class HudScene
     void CloseLulluBoxMovie()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
-        if (live != null && lulluAnswer != null) live.ItemScriptBoxResulted -= lulluAnswer;
-        lulluAnswer = null;
+        if (live != null && lulluAnswer != null) { live.ItemScriptBoxResulted -= lulluAnswer; live.ItemBoxResulted -= lulluRefused; }
+        (lulluAnswer, lulluRefused) = (null, null);
         if (lulluBoxMovie == null) return;
         var m = lulluBoxMovie;
         lulluBoxMovie = null;

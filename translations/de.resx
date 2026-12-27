@@ -1316,6 +1316,18 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>Das Spiel konnte sich nicht selbst neu starten.</value>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve">
+    <value>Sichere Anmeldung</value>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve">
+    <value>Früher angeboten</value>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve">
+    <value>Vergessen</value>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
+    <value>Beim Speichern vergessen</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Konto erstellen</value>
   </data>
@@ -1375,6 +1387,21 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>Der Server hat nicht geantwortet. Versuch es noch einmal; ist die ID dann vergeben, ist dein Konto vielleicht bereit: Versuch dich einzuloggen.</value>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>Passwort anzeigen</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>Dieser Server hat dein Passwort bisher über eine geschützte Verbindung angenommen. Im Moment bietet er sie nicht an. Passwort nur dieses eine Mal ohne sie senden?</value>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>Dieser Server hat dein Passwort bisher an einer anderen Adresse angenommen. Jetzt nennt er eine neue: {0}. Passwort nur dieses eine Mal dorthin senden?</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
+    <value>Nicht senden</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve">
+    <value>Trotzdem senden</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Kamera</value>
@@ -3446,6 +3473,9 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>Durch die Handheld-Voreinstellung festgelegt.</value>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>Kostet Grafikleistung, auf älteren Grafikkarten mehr.</value>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>Benötigt eine NVIDIA-Grafikkarte mit Raytracing.</value>
   </data>
@@ -4189,5 +4219,53 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>Systemfehler {0}</value>
+  </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>Namen merken</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>Mit Regionsnamen anmelden (z. B. userKR)</value>
+  </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>Bonus ansehen</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>Preis ansehen</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>Heute gibt es Merets zurück!</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>Dein Rabatt heute!</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>Bald erhältlich</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>Beschreibung</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>Nächster Verkauf in: {0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>Noch: {0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>Der andere Spieler findet dein Geschenk in seinem Cash-Lager.
+Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>Selbst Gekauftes im Lager: &lt;font color='#FF5F5F'&gt;Rückgabe&lt;/font&gt; &lt;font color='#FF5F5F'&gt;binnen 7 Tagen&lt;/font&gt; möglich.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>Bitte lies das, bevor du den Design-Shop benutzt.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Wer gegen die Regeln für Spieler-Designs verstößt, kann gesperrt werden.&lt;/font&gt;
+- Keine Figuren oder Titel fremder Werke in Design, Name, Tags oder Text.
+- Keine fremden Logos oder Marken.
+- Keine Kopien dessen, was eine Marke oder ein Werk ausmacht.
+- Nichts, was andere Spieler verletzen kann.
+- Nichts Sexuelles: Hier spielen Menschen jeden Alters.</value>
   </data>
 </root>

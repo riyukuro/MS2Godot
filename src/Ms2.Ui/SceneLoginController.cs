@@ -20,6 +20,17 @@ public sealed class SceneLoginController : UiController
     protected override bool IsDialog => false;
     public override int LoadLayer => CommonDepth.Scene;     // a UISceneEntity (uiscenelogin.h:57): its ctor sets m_2c 0xc (uisceneentity.cpp:31)
 
+    /// <summary>What the engine draws of this scene; null while the movie shows it.</summary>
+    public Hud.SceneTitleView Native { get; set; }
+    public override Avm2.AsObject FindEntity() => Native == null ? base.FindEntity() : Native.Open(Host);
+    public override bool CoversStage => Native != null;
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null) return base.AlignEntity(stageW, stageH);
+        Native.Placing(stageW, stageH);
+        return true;
+    }
+
     /// <summary>CFeatureManager::IsFeatureEnabled by id; feature 0xd8 (MushKingRoyaleModeSelect) shows the Prev button.</summary>
     public Func<int, bool> IsFeatureEnabled = _ => false;
 

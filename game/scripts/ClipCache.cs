@@ -51,6 +51,15 @@ public sealed class ClipCache
         return ModelBuilder.BuildAnimation(read, md);
     }
 
+    /// <summary>The clip with the text keys its players throw (<see cref="KeyTrack"/>): the kf's, or <paramref name="keys"/> where the
+    /// caller joined its companion's to them itself; as the files have them, not sorted. For the clips whose keys somebody hears.
+    /// Main thread.</summary>
+    public static Animation Tell(Animation clip, KfAnimation kf, IReadOnlyList<(double time, string text)> keys = null)
+    {
+        new Ms2Godot.ClipKeys(new KeyTexts(keys ?? kf.TextKeys, kf.Duration, kf.Cycle == 0)).Bind(clip);
+        return clip;
+    }
+
     public bool TryGet(Key key, out Animation clip) => clips.TryGetValue(key, out clip);
 
     /// <summary>Keeps <paramref name="clip"/> (null: the model has no such sequence) under <paramref name="key"/>.</summary>

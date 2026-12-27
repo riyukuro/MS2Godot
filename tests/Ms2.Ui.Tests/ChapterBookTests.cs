@@ -297,8 +297,8 @@ public class ChapterBookTests
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
     }
 
-    /// <summary>The movie's onHide: the epilogue's rewards go to the reward notify and the chat (kind 0x14), both ids reset, the
-    /// page hides and the reward notify's toasts are let through. A prologue hands out nothing.</summary>
+    /// <summary>The movie's onHide: the epilogue's rewards go to the reward notify and the chat (kind 0x14, the global
+    /// client: 0xe), both ids reset, the page hides and the reward notify's toasts are let through. A prologue hands out nothing.</summary>
     [DataCase("MS2_DATA", "KR")]
     [DataCase("MS2_GMS2_DATA", "NA")]
     [GameData]
@@ -315,7 +315,7 @@ public class ChapterBookTests
         var nh = new UiHost(np, nc, model);
         Assert.That(nh.Load(), Is.True, "notify load");
         var bad = new List<string>();
-        int toasts = 0;
+        int toasts = 0, kind = tables.Locale == "NA" ? 14 : 20;
         foreach (var b in tables.ChapterBooks.Books)
         {
             nc.Block = true;
@@ -330,8 +330,8 @@ public class ChapterBookTests
             toasts += want;
             if (nc.Pending - before != want) bad.Add($"{b.Id}: {nc.Pending - before} toasts, want {want}");
             var wantLines = b.Rewards.Where(r => r.Type is 2 or 3).Select(r => r.Type == 3
-                ? $"20 {ClientFormat.Format(tables.Common(r.Kind == 2 ? "s_reward_notify_skill_point_sub_1" : "s_reward_notify_skill_point"), r.Value)}"
-                : $"20 {ClientFormat.Format(tables.Common("s_reward_notify_stat_point"), r.Value)}").ToList();
+                ? $"{kind} {ClientFormat.Format(tables.Common(r.Kind == 2 ? "s_reward_notify_skill_point_sub_1" : "s_reward_notify_skill_point"), r.Value)}"
+                : $"{kind} {ClientFormat.Format(tables.Common("s_reward_notify_stat_point"), r.Value)}").ToList();
             if (!lines.SequenceEqual(wantLines)) bad.Add($"{b.Id}: chat lines {string.Join(" / ", lines)} want {string.Join(" / ", wantLines)}");
             if (hidden != 1 || c.Epilogue != 0 || c.Prologue != 0) bad.Add($"{b.Id}: hidden {hidden}, ids {c.Prologue}/{c.Epilogue}");
             if (nc.Block) bad.Add($"{b.Id}: the toasts stay blocked");

@@ -43,19 +43,26 @@ public partial class FrameRateClock : Node
     /// so the C# side reading this value (the traced signal lamps) stays in phase with the lens it follows.</summary>
     public static float ShaderTime => (float)shaderTime;
     static double shaderTime;
-
-    /// <summary>The time the renderer plays the slices of a canvas item at (its own clock: the steps of the frames it draws), for
-    /// what begins now: given as their offset. A minimised window draws no frames, and its clock stands.</summary>
-    public static double DrawnTime { get; private set; }
+    /// <summary>The time the renderer plays the slices of a canvas item at, for what begins now: given as their offset. It has the
+    /// whole length of every frame it draws, where the process step is cut after a long one; a minimised window draws none, and its
+    /// clock stands. It starts again after the project's rollover time.</summary>
+    public static double RenderTime { get; private set; }
+    static readonly double rollover = (double)ProjectSettings.GetSetting("rendering/limits/time/time_rollover_secs", 3600.0);
+    double ticked = -1;
+    const double CutStep = 0.1;     // the engine gives the scene no more than its eight physics steps, 0.13 s
     static readonly StringName SceneTime = "ms2_scene_time";
 
     public override void _Process(double delta)
     {
+        double now = Time.GetTicksUsec() / 1_000_000.0;
+        // a short step is the renderer's own too, and the only right one in a run with a fixed frame rate
+        double step = ticked < 0 || delta < CutStep ? delta : Math.Max(delta, (now - ticked) * Engine.TimeScale);
+        if (DisplayServer.WindowCanDraw()) RenderTime = (RenderTime + step) % rollover;
+        ticked = now;
         ScreenMode.FollowSize();
         shaderTime = SceneClock.Advance(shaderTime, delta);
-        if (DisplayServer.WindowCanDraw()) DrawnTime += delta;
         RenderingServer.GlobalShaderParameterSet(SceneTime, (float)shaderTime);
-        FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);
+        FrameRateMeter.Process.Tick(now);
         GcRecorder.Tick();
     }
 }

@@ -28,6 +28,10 @@ public sealed class PcEffectKeys
     /// <summary>The field's effect layer now (null without one).</summary>
     public Func<object> Layer;
 
+    /// <summary>Whether <paramref name="key"/> is an effect key.</summary>
+    public static bool Takes(string key) => key != null
+        && (key.StartsWith(EffectPrefix, StringComparison.Ordinal) || key.StartsWith(KeptPrefix, StringComparison.Ordinal));
+
     /// <summary>One key of <paramref name="sequence"/>: whether it was an effect key (played or not).</summary>
     public bool Key(string key, string sequence)
     {

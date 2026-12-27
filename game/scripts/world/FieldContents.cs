@@ -522,9 +522,9 @@ public partial class FieldContents : Node3D
     public static bool CoverLoad(PackSet packs, Node any, Texture2D screenShot = null)
     {
         coverOwner = any;
-        if (carried.Overlay != null && GodotObject.IsInstanceValid(carried.Overlay)) return false;
+        if (carried.Overlay != null && GodotObject.IsInstanceValid(carried.Overlay)) { KeptFrame.Drop(screenShot); return false; }
         carried = default;
-        if (Travel.Pending == null) return false;
+        if (Travel.Pending == null) { KeptFrame.Drop(screenShot); return false; }
         var root = any.GetTree().Root;
         var overlay = new CanvasLayer { Layer = UiCanvasOrder.LoadingCover, Name = "Loading" };
         // the root is busy while the scene that holds the field enters it: the layer goes in at the end of this frame's
@@ -536,11 +536,12 @@ public partial class FieldContents : Node3D
             cover = new LoadingMovie(Ui(packs), ScreenMode.PixelSize(root));
             overlay.AddChild(cover);
         }
-        catch (Exception ex) { GD.PushWarning("loading screen: " + ex.Message); carried = (overlay, null); return true; }
+        catch (Exception ex) { GD.PushWarning("loading screen: " + ex.Message); KeptFrame.Drop(screenShot); carried = (overlay, null); return true; }
         // the first entry: CNetworkService::OnLoginToGame sets the mode to 0x3ed, UILoadingProgress (networkservice.cpp:910),
         // so the screen is the framed one (vfunc_52 is true on the lobby scene), not UILoadingProgressLobby's.
         // No local player exists yet (WorldService::GetLocalPlayer() == nullptr, uiloadingprogress.cpp:90-91), so showGuide is 0.
         var picture = Picture(packs, Travel.LoadingImage);
+        if (picture != null) KeptFrame.Drop(screenShot);
         cover.Start(picture, picture == null ? screenShot ?? Capture(root.GetViewport()) : null,
                     Travel.LoadingTip, showGuide: false, true, Travel.ProgressMap != 0, MaskOf(packs, Travel.Pending.FromFieldId));
         shownCover = cover;
@@ -707,8 +708,9 @@ public partial class FieldContents : Node3D
     /// </summary>
     void ShowLoading(string image, string tip, Texture2D screenShot = null, bool hasLocalPlayer = true)
     {
-        if (loading == null) return;
+        if (loading == null) { KeptFrame.Drop(screenShot); return; }
         var picture = Picture(packs, image);
+        if (picture != null) KeptFrame.Drop(screenShot);
         loading.Start(picture, picture == null ? screenShot ?? Capture() : null, tip, ShouldShowInputGuide(hasLocalPlayer && player != null), true, Travel.ProgressMap != 0, MaskOf(packs, fieldId));
         shownCover = loading;
     }
@@ -718,21 +720,20 @@ public partial class FieldContents : Node3D
     /// <paramref name="then"/>. The client's screenshot is the scene without the UI: UILoadingProgress::FUN_1419e07a0 (@0x1419e07a0, uiloadingprogress.cpp:304-326) copies
     /// GetScreenshotBuffer(1), the pre-GFx 3D render target, into its background texture when the movie asks for
     /// img://...:screenShot, so the live UI never leaves the screen. Rendered offscreen via
-    /// <see cref="CharacterListScene.CaptureField"/> without hiding any live canvas layers.
+    /// <see cref="KeptFrame.OfField"/> without hiding any live canvas layers.
     /// </summary>
     async void ShowLoadingOverField(Action then)
     {
         capturing = true;
-        Image image = null;
+        Texture2D shot = null;
         // no picture is no reason to stay: the move goes on without one, or the field stays under its cover for good
-        try { image = await CharacterListScene.CaptureField(this); }
+        try { shot = await KeptFrame.OfField(this); }
         catch (Exception ex) { GD.PushWarning("loading screen's screenshot: " + ex.Message); }
         capturing = false;
         // the field gone meanwhile (the session went back to the login scene) or its move given up: nothing is shown over
         // the scene that follows
         bool gone = !IsInstanceValid(this) || !IsInsideTree() || (moveAbandoned != null && moveAbandoned());
-        if (gone) { waiting = false; return; }
-        var shot = image != null ? ImageTexture.CreateFromImage(image) : null;
+        if (gone) { KeptFrame.Drop(shot); waiting = false; return; }
         ShowLoading(coverImage, coverTip, shot);
         then?.Invoke();
     }
@@ -1105,6 +1106,7 @@ public partial class FieldContents : Node3D
             Ms2.Ui.InputBlock.ActionKeys,
             Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true || rawDown && GetTree()?.CurrentScene is HudScene { GamePadMenuHasKeys: true },
             ref Ms2Godot.Ui.MessageBoxLayer.ConsumedInteract);
+        if (pressed) talk?.PopupTalkKey();      // before the field's action, which gets the key too
         if (!offline)
         {
             // live: at most every 100 ms the action key's poll runs its actions by ascending key and the first that applies

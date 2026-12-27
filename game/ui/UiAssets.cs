@@ -97,6 +97,8 @@ public sealed class UiAssets
     sealed class FontSet
     {
         public readonly Dictionary<string, Font> Fonts = new();
+        /// <summary>The fonts on the half grid by their class: every line of text asks for one, and no key is made for it.</summary>
+        public readonly Dictionary<string, Font> Halves = new();
         /// <summary>Per class: the FontFile that holds the TTF, never drawn with (null: not in gfxfontlib).</summary>
         public readonly Dictionary<string, FontFile> Bases = new();
         public SystemFont Fallback;
@@ -212,6 +214,7 @@ public sealed class UiAssets
         }
         if (string.IsNullOrEmpty(fontClass)) return Fallback;
         var set = Fonts;
+        if (!readable && halfSubpixel && set.Halves.TryGetValue(fontClass, out var half)) return half;
         string key = readable ? fontClass + "#readable" + oversampling.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
             : halfSubpixel ? fontClass + "#half" : fontClass;
         if (set.Fonts.TryGetValue(key, out var f)) return f;
@@ -229,6 +232,7 @@ public sealed class UiAssets
             else if (halfSubpixel) ff.SubpixelPositioning = TextServer.SubpixelPositioning.OneHalf;
             result = ff;
         }
+        if (!readable && halfSubpixel) set.Halves[fontClass] = result;
         return set.Fonts[key] = result;
     }
 
@@ -389,16 +393,16 @@ public sealed class UiAssets
 
     // Full parses for a layout build, kept only while something still holds them: a build is rare (a miss of the install's
     // layout files, or MS2_UICACHE=off|check) and these are the big ones (display lists, glyphs).
-    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, WeakReference<SwfMovie>>> fullMovies = new();
+    // A first start builds a few layouts one after the other from the same libraries, so they stay some seconds after the last
+    // ask: the font library alone is 80 MB of work, and a collection in between had it read three times before the login form.
+    static readonly PackCache<WeakCache<SwfMovie>> fullMovies = new();
+    static readonly TimeSpan Linger = TimeSpan.FromSeconds(5);
 
     /// <summary>A movie by key without extension, fully parsed (what a layout build reads); null when absent.</summary>
     public SwfMovie FullMovie(string key)
     {
-        var cache = fullMovies.GetOrCreateValue(Packs);
-        if (cache.TryGetValue(key, out var w) && w.TryGetTarget(out var m)) return m;
-        m = Gfx(Packs, key) is { } b ? SwfMovie.Parse(b) : null;
-        if (m != null) cache[key] = new WeakReference<SwfMovie>(m);
-        return m;
+        var packs = Packs;
+        return fullMovies.GetValue(packs, static _ => new WeakCache<SwfMovie>(Linger)).Get(key, k => Gfx(packs, k) is { } b ? SwfMovie.Parse(b) : null);
     }
 
     // The movie source every dialog opens from: the parsed movies above, with their ABC blocks and layouts built once per

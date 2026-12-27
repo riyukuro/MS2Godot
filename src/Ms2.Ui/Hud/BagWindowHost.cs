@@ -71,6 +71,17 @@ public sealed partial class BagWindowHost : NativeWindowHost
         Listen(f, "focusOut", _ => Window.SearchFocusChanged(false));
     }
 
+    public override (double X, double Y, double Width)? GuidePlace(string name)
+    {
+        foreach (var b in Window.Buttons)
+            if (b.Name == name && !b.Hidden)
+            {
+                var (x, y) = Window.ButtonPlace(b);
+                return (x, y, BagWindow.ButtonWidth);
+            }
+        return null;
+    }
+
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == BagPart.DragBar;
 
     protected override string SlotAt(double x, double y) =>

@@ -206,6 +206,42 @@ public static class WindowFit
             back ? at <= a ? float.MaxValue : at - b : at >= b ? float.MaxValue : a - at;
     }
 
+    /// <summary>A place for a window that comes by itself while the player goes on: clear of <paramref name="taken"/>, as high as it goes
+    /// and as near to the area's middle as it goes there, and in the upper part of the area. It gets smaller, down to
+    /// <paramref name="least"/>, before it gives that up. Null where nothing is left.</summary>
+    public static FitPlace? Upper(FitBox box, FitBox area, IReadOnlyList<FitBox> taken, float gap, float max, float least)
+    {
+        float w = MathF.Max(1f, box.W), h = MathF.Max(1f, box.H);
+        max = MathF.Min(max, MathF.Min(area.W / w, area.H / h));
+        for (float s = max; s >= least && s > 0f; s *= .95f)
+        {
+            float bw = w * s, bh = h * s, lowest = area.Y + MathF.Max(0f, area.H * UpperPart - bh), bestY = float.MaxValue, bestX = 0f, bestOff = 0f;
+            for (int i = -1; i < taken.Count; i++)
+            {
+                float y = i < 0 ? area.Y : taken[i].Bottom + gap;
+                if (y < area.Y || y > lowest || y > bestY) continue;
+                for (int j = -1; j < 2 * taken.Count; j++)
+                {
+                    float x = j < 0 ? area.X + (area.W - bw) * .5f : j % 2 == 0 ? taken[j / 2].Right + gap : taken[j / 2].X - gap - bw;
+                    float off = MathF.Abs(x + bw * .5f - area.X - area.W * .5f);
+                    if (x < area.X || x + bw > area.Right || y == bestY && off >= bestOff || !Free(x, y, bw, bh)) continue;
+                    (bestX, bestY, bestOff) = (x, y, off);
+                }
+            }
+            if (bestY < float.MaxValue) return At(box, s, bestX, bestY);
+        }
+        return null;
+
+        bool Free(float x, float y, float bw, float bh)
+        {
+            const float Even = .01f;
+            for (int k = 0; k < taken.Count; k++)
+                if (x < taken[k].Right + gap - Even && taken[k].X - gap + Even < x + bw && y < taken[k].Bottom + gap - Even && taken[k].Y - gap + Even < y + bh) return false;
+            return true;
+        }
+    }
+    const float UpperPart = .62f;
+
     /// <summary>A tablet's window: larger than on a PC where that fits, at the place it has there (the same share of the free space
     /// on each side), inside the area.</summary>
     public static FitPlace Placed(FitBox box, FitPlace pc, float width, float height, FitBox area, float max)

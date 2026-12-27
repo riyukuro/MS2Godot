@@ -45,6 +45,8 @@ public sealed class PhoneShopHost : PhoneWindowHost
         Player.SetFocus(on ? Search : null, null);
     }
 
+    protected override string GuidePart(string name) => name == "m_resetList" ? "restock" : null;
+
     protected override void Built(AsMovieClip e)
     {
         var f = Search = TextInput(e, "m_inputSearch", Window.SearchTextSize, ShopWindow.SearchMaxChars);

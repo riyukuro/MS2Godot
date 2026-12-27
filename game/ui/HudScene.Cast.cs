@@ -28,22 +28,19 @@ public partial class HudScene
             : new Ms2.Net.Replay.CastMove(m.MoveType, m.KeyMove, m.MoveDistance, m.MoveAngle, st.MoveType, st.MovingInMovekey, st.MagicControl, dir,
                 m.IgnoreCollisionGroups, targetDistance);
     }
-    // StateSkill's record and m_nAttack for the own cast whose sequence plays, the sequence, and the next point's text key time
+    // StateSkill's record and m_nAttack for the own cast whose sequence plays, and the sequence
     CastRecord ownCast;
     int ownAttack;
     string ownSequence;
     readonly ChargeSync ownSync = new();          // StateSkill's last sent mode 2 sync
     CastRecord ownQueued;                          // StateSkill's m_spCharge: the cooling press queued behind the running skill
     ulong ownStateStartMs;                         // when the own skill state began (StateSkill's m_nElapsed counts from it)
-    double ownPointTime = -1;
     readonly SkillLoop ownLoop = new();            // StateSkill's continue loop fields
-    // the sequence's "loopstart" / "loopend" times (FUN_141b6fe90 at speed 1), -1 without; the sequence time the text keys
-    // were read up to
+    // the sequence's "loopstart" / "loopend" times (FUN_141b6fe90 at speed 1), -1 without
     float ownLoopStartKey = -1, ownLoopEndKey = -1;
     // a charging skill's "charging_attack" / "charging_combo" times (-1 without)
     float ownChargingAttackKey = -1, ownChargingComboKey = -1;
     readonly SkillStartTicks ownTicks = new();     // m_nStartTick and the combo ticks (stateskill.cpp:421, 767-769, 941, 1607)
-    double ownKeyPos = -1;
     Func<int, bool> ownSkillUse;                   // the move states' own use check, one delegate
     SlotWorld ownHoldWorld;                        // the hold check's cast test world, taken once per state
     int? ownHoldFieldId;                           // the field ownHoldWorld was taken in
@@ -802,8 +799,8 @@ public partial class HudScene
     }
 
     /// <summary>
-    /// The own sequence reached its end (<see cref="Player.SkillSequenceEnding"/>, before any movement frame): the text keys
-    /// left up to the end, EndOfSequence @0x1417e9130 (stateskill.cpp:1062-1070: m_b48, m_b49, m_b112, m_b116, m_bLoop,
+    /// The own sequence reached its end (<see cref="Player.SkillSequenceEnding"/>, before any movement frame), its last text keys
+    /// told: EndOfSequence @0x1417e9130 (stateskill.cpp:1062-1070: m_b48, m_b49, m_b112, m_b116, m_bLoop,
     /// m_nAttack 0, m_fStartTime),
     /// then FUN_1417ee120's end step (<see cref="OwnEndStep"/>) while still in the skill state. True when the state goes on.
     /// While charging or with a repeat left (<see cref="SkillLoop.HoldsEnd"/>: a loopCount motion without loopstart / loopend
@@ -815,13 +812,11 @@ public partial class HudScene
     bool OwnSequenceEnding()
     {
         if (ownCast == null || ownEnded || player == null || (object)player.SkillSequence != ownSequence) return false;
-        if (!OwnKeys(Math.Max(ownKeyPos, ownSequenceLength))) return ownCast != null;
         if (!ownLoop.HoldsEnd && OwnShotSteered())
         {
             // SetTargetAnimation(sequence, m_fSpeed, true): the same sequence from its start, its keys and attacks again
             player.HoldSkillSequence();
             player.SeekSkillSequence(0, false);
-            ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
             return true;
         }
         if (!ownLoop.EndOfSequence()) { player.HoldSkillSequence(); return true; }   // EndOfSequence :1056-1060
@@ -1160,8 +1155,8 @@ public partial class HudScene
     CastRecord ownNext;                            // StateSkill m_spNext: the accepted press waiting for its chain
     SkillFollow.Window ownWindow;                  // the combo flags the sequence's text keys set (m_b4a, m_b49, m_b114-m_b116)
     SkillSwingCancel ownSwing;                     // StateSkill m_ptPush / m_b110: the move and jump kept in the input window
-    readonly SkillFollow.ComboKeys ownComboKeys = new();
-    readonly Ms2.Net.Replay.SkillTagEffects.Keys ownTagKeys = new();   // the motion's m_mapTagEffects keys in the sequence
+    string ownSelfInput;                           // the motion's selfInputCombo key (SkillMotionData::Load, skillleveldata.cpp:1165)
+    Dictionary<string, string> ownTags;            // the motion's m_mapTagEffects: the effect files by text key
     readonly Ms2.Net.Replay.SkillTagEffects.Handles ownTagIds = new();  // the record's m_map138: the tag effects' ids by key
     Action<int> stopOwnTagEffect, releaseOwnTagEffect;
     Func<string, int> keepOwnEffect;
@@ -1654,14 +1649,13 @@ public partial class HudScene
     {
         EnterOwnSkillState(r);
         ownNoSequence = true;
-        ownComboKeys.Set(null, null);
-        ownTagKeys.Set(null, null);
+        ownSelfInput = null;
+        ownTags = null;
         ownFx = default;
         ownEnded = false;
         ownPollWorld = null;
         ownAttack = 0;
         ownStateStartMs = Time.GetTicksMsec();
-        ownPointTime = -1f;
         ownLoop.Reset();
         ownLoop.StartSequence(0);
         ownLoopStartKey = ownLoopEndKey = ownChargingAttackKey = ownChargingComboKey = -1f;
@@ -1677,31 +1671,27 @@ public partial class HudScene
     {
         EnterOwnSkillState(r);
         var motion = r.Motion < r.Level.Motions.Count ? r.Level.Motions[r.Motion] : null;
-        // the state's sequence (m_pSequence): the mount's while riding (the ridee's StateSkill, Player.PlaySkillSequence)
-        var seqKeys = me.SkillSequenceKeys(me.SkillSequence);
-        ownComboKeys.Set(seqKeys, motion?.SelfInputCombo);
+        ownSelfInput = motion?.SelfInputCombo;
         castMotions ??= Ms2.Formats.World.SkillTable.For(assets.Packs);
         var castMotion = castMotions.Motion((int)r.Skill.Id, r.Level.Level, r.Motion);
-        ownTagKeys.Set(seqKeys, castMotion?.TagEffects);
+        ownTags = castMotion?.TagEffects;
         if (OwnFxTrace)
         {
-            var sb = new System.Text.StringBuilder(); var sk = new System.Text.StringBuilder();
+            var seqKeys = me.SkillSequenceKeys(me.SkillSequence); var sk = new System.Text.StringBuilder();
             if (seqKeys != null) foreach (var (kt, kx) in seqKeys) sk.Append(kx).Append('@').Append(kt.ToString("0.###")).Append(',');
-            for (int i = 0; i < ownTagKeys.Count; i++) sb.Append(' ').Append(ownTagKeys[i].key).Append('@').Append(ownTagKeys[i].time.ToString("0.###"));
-            GD.Print($"fx: own set {r.Skill.Id} lv {r.Level.Level} motion {r.Motion} seq {me.SkillSequence} keys {seqKeys?.Count ?? -1} [{sk}] tags {castMotion?.TagEffects?.Count ?? -1} list{sb}");
+            GD.Print($"fx: own set {r.Skill.Id} lv {r.Level.Level} motion {r.Motion} seq {me.SkillSequence} keys {seqKeys?.Count ?? -1} [{sk}] tags {ownTags?.Count ?? -1}");
         }
         ownFx = castMotion != null ? Net.RemoteLayer.EffectsOf(castMotion) : default;
         ownSequenceLength = me.SkillSequenceLength(me.SkillSequence);
         ownEnded = false;
         ownPollWorld = null;
         me.SkillSequenceEnding = ownEndingStep ??= OwnSequenceEnding;
-        me.SkillKeysBeforeMove = ownKeysBeforeMove ??= OwnKeysBeforeMove;
+        me.SkillKey = ownKey ??= OwnKey;
         me.SkillLeavesForWater = ownLeavesForWater ??= OwnLeavesForWater;
         ownSync.Reset(new System.Numerics.Vector3(0, 0, me.FacingRotZ));   // vfunc_4 (:484-487): the owner's rotation
         ownAttack = 0;
-        ownSequence = me.SkillSequence;
+        ownSequence = me.SkillSequence;   // the state's sequence (m_pSequence): the mount's while riding (the ridee's StateSkill, Player.PlaySkillSequence)
         ownStateStartMs = Time.GetTicksMsec();
-        ownPointTime = OwnPointTime(me);
         // vfunc_4 (stateskill.cpp:395-420) and the sequence start (FUN_1417f0940 :2226-2238): the loop fields, the repeats
         ownLoop.Reset();
         ownLoop.StartSequence(r.Motion < r.Level.Motions.Count ? r.Level.Motions[r.Motion].LoopCount : 0);
@@ -1712,7 +1702,6 @@ public partial class HudScene
         float speed = SkillCast.MotionSpeedScale(r, OwnAttackSpeed(), OwnMapType());
         ownTicks.Enter((uint)ownStateStartMs);     // :421
         ActivateOwnComboTicks(me, speed, false);
-        ownKeyPos = -1;
         ownHoldWorld = null;
         SeekOwnStart(me);
         // the end of AnimActivated (:773): FUN_1417f2150 times the casting bar of a showCastingBar skill
@@ -1755,13 +1744,12 @@ public partial class HudScene
     }
 
     /// <summary>AnimActivated (stateskill.cpp:771-772): the state's sequence starts at the charge tick the last skill state
-    /// left (<see cref="SkillLoop.StartOffset"/>; 0 after an exit to another state). The keys before it come in the first
-    /// read (the read mark stays at the start).</summary>
+    /// left (<see cref="SkillLoop.StartOffset"/>; 0 after an exit to another state). The keys before it are told with the first
+    /// frame's.</summary>
     void SeekOwnStart(Player me)
     {
         if (ownLoop.ChargeTick == 0) return;
         me.SeekSkillSequence(ownLoop.StartOffset, false);
-        ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
     }
 
     /// <summary>The own PC's current attack speed for StateSkill::GetMotionSpeedScale (CalcPcAsiR of stat 0xd); 100, the
@@ -1773,16 +1761,9 @@ public partial class HudScene
     /// <summary>The own skill state (0x10) runs: the own cast's sequence still plays.</summary>
     bool OwnSkillStateRuns() => ownCast != null && player != null && (object)player.SkillSequence == ownSequence;
 
-    double OwnPointTime(Player me)
-    {
-        var a = SkillAttackFire.AttackAt(ownCast, ownAttack);
-        if (a == null || string.IsNullOrEmpty(a.Point)) return -1;
-        return me.SkillSequenceKeyTime(ownSequence, a.Point);
-    }
-
     /// <summary>
-    /// Each frame while the own skill state runs (StateSkill::vfunc_8 @0x1417e6990): the text keys passed since the last frame
-    /// (<see cref="OwnKeys"/>, thrown by the animation's update before vfunc_8), the key-down poll (<see cref="PollOwnPress"/>,
+    /// Each frame while the own skill state runs (StateSkill::vfunc_8 @0x1417e6990): the text keys passed in the last frame
+    /// came before it (<see cref="OwnKey"/>, thrown by the animation's update before vfunc_8), then the key-down poll (<see cref="PollOwnPress"/>,
     /// FUN_1417eeb10 :638-639), then FUN_1417ee120's per-frame FUN_1417ef4a0 (:2889-2891) for an accepted press. After the sequence's end the state's
     /// end step each frame (<see cref="TickOwnEnded"/>). The hold of a key-down skill's key ends with the key let go outside
     /// the state (<see cref="HeldKeyPoll.Release"/>). 0 B/frame until a point fires or a key goes to a request.
@@ -1793,7 +1774,6 @@ public partial class HudScene
         ownKeysStopped = false;
         pollKeyDown ??= CastKeyDown;
         heldKeys.Release(pollKeyDown, OwnSkillStateRuns());
-        ownIdleMs = (uint)Time.GetTicksMsec();
         if (ownCast == null)
         {
             // a skill state whose sequence did not play (StartServerOwnCast) left for another state: vfunc_5
@@ -1807,14 +1787,10 @@ public partial class HudScene
         // a state entered without a sequence (EnterOwnSkillStateWithoutSequence): vfunc_8's key polls, no keys to throw, no
         // chain (FUN_1417ef4a0's flags are clear) and no swing cancel
         if (ownNoSequence) { if (!stopped) PollOwnPress(); return; }
-        double pos = player.SkillSequencePosition;
-        if (pos < 0) return;
         // the client's animation service throws the frame's text keys in MyPC's update (mypc.cpp:2942-2966) before the
         // state's vfunc_8 polls the keys, so a window a key opens (inputcombo, the selfInputCombo key) sees that frame's
-        // held key: the keys first, then the poll
-        // the body's physics steps read the keys first (OwnKeysBeforeMove); this reads the ones a frame with no physics step
-        // passed, and a read the steps stopped skips the rest of the frame as OwnKeys' false does
-        if (stopped || !OwnKeys(pos)) return;
+        // held key: the keys came at the start of the player's step, now the poll; not in a frame whose keys went to another round or cast
+        if (stopped) return;
         PollOwnPress();
         if (!OwnSkillStateRuns() || ownEnded) return;
         var running = ownCast;
@@ -1822,7 +1798,7 @@ public partial class HudScene
         if (ownCast == running && OwnSkillStateRuns()) OwnSwingCancel();   // vfunc_8's last step (:725)
     }
 
-    System.Action ownKeysBeforeMove;
+    System.Action<string, double> ownKey;
     System.Action ownLeavesForWater;
 
     /// <summary>StateSkill::vfunc_3's water exit (stateskill.cpp:605-614, <see cref="Player.SkillLeavesForWater"/>) for the own
@@ -1836,23 +1812,7 @@ public partial class HudScene
         Net.LiveSession.Instance?.SendSkillStop(ownCast.CastId);
         EndOwnState();
     }
-    bool ownKeysStopped;   // a physics step's key read stopped the state's read this frame (OwnKeys' false)
-    uint ownIdleMs;        // the tick of the HUD's last idle frame (TickOwnAttacks), the one the AnimationPlayer last moved in
-
-    /// <summary>
-    /// The own cast's text keys read from the body's physics step before its skill motion moves
-    /// (<see cref="Player.SkillKeysBeforeMove"/>): the client throws a frame's keys in the actor update before the state
-    /// manager's update moves the body (PCBase::vfunc_53, pcbase.cpp:3730-3732; StateSkill::vfunc_3's FUN_1417edc20), so
-    /// FireAttacksAtPoint fills at the position the body had before the move key's move. The HUD's frame
-    /// (<see cref="TickOwnAttacks"/>) runs after Godot's physics steps, where a move key's move had already stepped (several
-    /// steps in a slow frame): a rush point at its move0 key (Knight_DrillBlade_A p0 and move0 at 0.15 s) filled 160-380 ahead.
-    /// </summary>
-    void OwnKeysBeforeMove()
-    {
-        if (ownCast == null || ownEnded || ownNoSequence || player == null || (object)player.SkillSequence != ownSequence) return;
-        double pos = player.SkillSequencePosition;
-        if (pos >= 0 && !OwnKeys(pos)) ownKeysStopped = true;
-    }
+    bool ownKeysStopped;   // a key of this frame ended the cast, chained the next or began the next round: the frame's poll is over
 
     /// <summary>
     /// StateSkill::FUN_1417ed7f0 @0x1417ed7f0 (stateskill.cpp:1505-1563), the swing cancel at the end of the own skill state's
@@ -1880,143 +1840,117 @@ public partial class HudScene
     }
 
     /// <summary>
-    /// StateSkill::TextKeyEvent (stateskill.cpp:844-1030) for the text keys the own sequence passed since the last read up to
-    /// <paramref name="pos"/> (a key after the last read time and not after <paramref name="pos"/>), in time order: "loopstart"
-    /// (<see cref="SkillLoop.OnLoopStart"/>), "charging_combo" (<see cref="SkillLoop.OnChargingCombo"/>: with the cast key held
-    /// m_b112 and the chain to the queued next cast, FUN_1417ef4a0 :955), the current attack's
-    /// point (the charging skill's m_bLoop, <see cref="SkillLoop.OnAttackPoint"/>, then FireAttacksAtPoint,
-    /// <see cref="FireOwnPoint"/>), "charging_attack" (<see cref="SkillLoop.OnChargingAttack"/>), "loopend"
-    /// (<see cref="OwnLoopEnd"/>), then the combo keys (<see cref="SkillFollow.ComboKeys.Advance"/>; CanChainCombo :1725: not
-    /// for m_b111, the charging skill flag :766, with m_b112 or repeats left) with the accepted press's chain at "combo" and
-    /// "selfcombo" (FUN_1417ef4a0, :1004, :1027), so an attack point before the key fires (and sends) first. False when the
-    /// state stopped reading on: a point ended it, a chain took over, or a loopend sought the next round.
-    /// The move0-3 keys go to the body's skill motion (Player.SkillMotionMove). A key the motion's tag effects name plays its
-    /// effect first (<see cref="OwnTagEffects"/>, :792-834).
-    /// STILL-OPEN: a tag key at the same time as one of the keys above is taken before it here; the client takes them in the
-    /// sequence's key order.
+    /// StateSkill::TextKeyEvent (stateskill.cpp:778-1048) for one key of the own cast's sequence, in the order the function tests it:
+    /// the motion's tag effect (<see cref="OwnTagEffect"/>, :792-834), the event voice (:834-841), "loopstart"
+    /// (<see cref="SkillLoop.OnLoopStart"/>), "loopend" (<see cref="OwnLoopEnd"/>), "charging_combo"
+    /// (<see cref="SkillLoop.OnChargingCombo"/>: with the cast key held m_b112 and the chain to the queued next cast, FUN_1417ef4a0
+    /// :955), an armed move key (:958-977, <see cref="Player.SkillMoveKey"/>) and the point of the attack that was current when the key
+    /// came (<see cref="FireOwnPoint"/>), which both end the key; then "charging_attack", the combo keys with the accepted press's chain
+    /// (<see cref="OwnComboKey"/>), the loop keep keys (:1039-1045) and "pauseEvent" (:1046-1047). The player hands the keys over at the
+    /// start of its step, before the state moves the body, so a point at a move key fills where the body stood before the move
+    /// (PCBase::vfunc_53, pcbase.cpp:3730-3732; StateSkill::vfunc_3's FUN_1417edc20).
     /// </summary>
-    bool OwnKeys(double pos)
+    void OwnKey(string key, double time)
     {
-        double prev = ownKeyPos;
-        ownKeyPos = pos;
+        if (ownCast == null || ownEnded || ownNoSequence || (object)player.SkillSequence != ownSequence) { player.SkillMoveKey(key); return; }
         uint now = (uint)Time.GetTicksMsec();   // GetTickCountMs2
-        // the charge ticks' GetTickCountMs2 (:951, :1003, :1024) is the frame the sequence passed the key; this reads the keys
-        // up to where the AnimationPlayer moved it in the last idle frame (HudScene and the player run before it), so that
-        // frame's tick: a physics step (OwnKeysBeforeMove) runs before this frame's idle pass and its process delta is still
-        // the last frame's, so it takes the last idle frame's stamp; the HUD's own read is now less this frame's delta
-        uint keyNow = Engine.IsInPhysicsFrame() && ownIdleMs != 0 ? ownIdleMs : now - (uint)(GetProcessDeltaTime() * 1000.0);
-        bool charging = ownCast.Level.Combo.ChargingSkill;
-        while (true)
+        // the charge ticks' GetTickCountMs2 (:951, :1003, :1024) is the frame the sequence passed the key: the AnimationPlayer moved it
+        // in the last frame, this frame's delta ago
+        uint keyNow = now - (uint)(GetProcessDeltaTime() * 1000.0);
+        var running = ownCast;
+        bool charging = running.Level.Combo.ChargingSkill;
+        string point = SkillAttackFire.AttackAt(running, ownAttack)?.Point;   // pAttack, read at the entry (:790)
+        if (OwnFxTrace) GD.Print($"fx: own key {key} at {time:0.###} point {point} inLoop {ownLoop.InLoop} loop {ownLoop.Loop}");
+        if (ownTags != null && ownTags.TryGetValue(key, out string effect)) OwnTagEffect(key, effect);
+        if (Ms2.Net.Replay.SkillTagEffects.IsEventSoundKey(key)) OwnEventVoice(key);
+        if (key == "loopstart")
         {
-            double tk = SkillLoop.NextTextKey(prev, pos, ownLoopStartKey, ownChargingComboKey, ownPointTime, ownChargingAttackKey,
-                ownLoopEndKey);
-            double tc = ownComboKeys.Next(prev, pos);
-            double tt = ownTagKeys.Next(prev, pos);
-            double t = SkillLoop.FirstKey(tk, tc, tt);
-            if (t < 0) return true;
-            if (OwnFxTrace) GD.Print($"fx: own key {t:0.###} ({prev:0.###}..{pos:0.###}) tag {tt == t} text {tk == t} combo {tc == t} point {ownPointTime == t} inLoop {ownLoop.InLoop} loop {ownLoop.Loop}");
-            if (tt == t) OwnTagEffects(t);
-            if (tk == t)
-            {
-                if (ownLoopStartKey == t)
-                {
-                    if (!ownLoop.Loop) ownTagIds.LoopStart(ownFx.Loop, KeepOwnEffect, StopOwnEffect);   // :846-859
-                    ownLoop.OnLoopStart(ownLoopStartKey, now);
-                }
-                // :946-956: with the key held, m_b112 and m_bLoop on, then FUN_1417ef4a0 for the queued next cast
-                if (ownChargingComboKey == t
-                    && ownLoop.OnChargingCombo(charging, CastKeyDown(ownCast.Key), keyNow, ownTicks.ChargingCombo, ref ownWindow)
-                    && ownNext != null)
-                {
-                    var running = ownCast;
-                    TryChainOwn(running);
-                    if (ownCast != running) return false;   // the chained cast's state took over
-                }
-                while (ownPointTime == t)
-                {
-                    int attack = ownAttack;
-                    ownLoop.OnAttackPoint(charging);
-                    FireOwnPoint(player);
-                    if (ownCast == null) return false;
-                    if (ownPointTime == t && ownAttack == attack) break;
-                }
-                if (ownChargingAttackKey == t) ownLoop.OnChargingAttack(charging);
-                if (ownLoopEndKey == t)
-                {
-                    ownTagIds.LoopEnd(StopOwnEffect);   // :867-873
-                    OwnLoopEnd(player, now);
-                    if (ownKeyPos != pos) return false;   // the next round's seek: the keys read on from there next frame
-                }
-            }
-            if (tc == t)
-            {
-                var running = ownCast;
-                bool canChain = !(running.Level.Combo.ChargingSkill && (ownWindow.Ended || ownLoop.Repeat != 0));
-                if (ownComboKeys.Advance(ref ownWindow, prev, t, canChain, out var chainKey))
-                {
-                    // :1003, :1024: the charge tick from the key's tick, then FUN_1417ef4a0
-                    ownLoop.OnComboKey(keyNow, chainKey == SkillFollow.ComboKey.SelfCombo ? ownTicks.SelfCombo : ownTicks.Combo);
-                    if (ownNext != null)
-                    {
-                        TryChainOwn(running);
-                        if (ownCast != running) return false;   // the chained cast's state took over
-                    }
-                }
-            }
-            prev = t;
+            if (!ownLoop.Loop) ownTagIds.LoopStart(ownFx.Loop, KeepOwnEffect, StopOwnEffect);   // :846-859
+            ownLoop.OnLoopStart(ownLoopStartKey, now);
+        }
+        if (key == "loopend")
+        {
+            ownTagIds.LoopEnd(StopOwnEffect);   // :867-873
+            OwnLoopEnd(player, now);
+        }
+        // :946-956: with the key held, m_b112 and m_bLoop on, then FUN_1417ef4a0 for the queued next cast
+        if (key == "charging_combo"
+            && ownLoop.OnChargingCombo(charging, CastKeyDown(running.Key), keyNow, ownTicks.ChargingCombo, ref ownWindow)
+            && OwnKeyChains(running)) return;
+        if (player.SkillMoveKey(key)) return;   // :958-977
+        if (!string.IsNullOrEmpty(point) && point == key)
+        {
+            ownLoop.OnAttackPoint(charging);
+            FireOwnPoint(player);
+            if (ownCast == null) ownKeysStopped = true;
+            return;
+        }
+        if (key == "charging_attack") ownLoop.OnChargingAttack(charging);
+        if (SkillFollow.ComboKeys.Classify(key, ownSelfInput) is { } combo && OwnComboKey(running, combo, keyNow)) return;
+        switch (Ms2.Net.Replay.SkillTagEffects.LoopKeepKey(key))
+        {
+            case 1: ownTagIds.StartLoopKeep(ownFx.LoopKeep, KeepOwnEffect); break;                         // StartLoopEffect
+            case 2: ownTagIds.EndLoopKeep(ownFx.LoopEnd, StopOwnEffect, InsertOwnEffect); break;   // StopLoopEffect, PlayLoopEndEffect
+        }
+        if (Ms2.Net.Replay.SkillTagEffects.IsPauseEventKey(key))
+        {
+            if (ownPause.Start(Net.CameraShakes.Now, OwnPauseFps, out var shakeAt)) OwnPauseShake(shakeAt);   // StartPause at the key's time
+            Net.HitLatencyTrace.Row("pause", 0, 0, 0);
+            SyncOwnPause();
         }
     }
 
-    /// <summary>
-    /// StateSkill::TextKeyEvent's tag effects (stateskill.cpp:792-834) for the own sequence's tag keys at <paramref name="t"/>:
-    /// each plays its effect on the player unless <see cref="Ms2.Net.Replay.SkillTagEffects.Plays"/> says no (the loop's
-    /// m_b117 and m_bLoop, the record's m_n9c), kept on the player by its key (m_map138) for the state's exit
-    /// (<see cref="EndOwnTagEffects"/>). A key containing "EventSound" (no path here) plays the own PC's event voice
-    /// (:834-841, <see cref="FieldAudio.PlayEventVoice"/>); a loop keep key starts or ends the loop keep effect (:1039-1045,
-    /// <see cref="Ms2.Net.Replay.SkillTagEffects.Handles.StartLoopKeep"/>, <see cref="Ms2.Net.Replay.SkillTagEffects.Handles.EndLoopKeep"/>).
-    /// </summary>
-    void OwnTagEffects(double t)
+    /// <summary>FUN_1417ef4a0 at a key: the accepted press's chain. True when the chained cast's state took over.</summary>
+    bool OwnKeyChains(CastRecord running)
     {
-        for (int i = 0; i < ownTagKeys.Count; i++)
+        if (ownNext == null) return false;
+        TryChainOwn(running);
+        if (ownCast == running) return false;
+        return ownKeysStopped = true;
+    }
+
+    /// <summary>
+    /// TextKeyEvent's combo keys (:999-1038, <see cref="SkillFollow.ComboKeys.Take"/>): "combo" and "selfcombo" take the charge tick
+    /// from the key's tick (:1003, :1024) and chain. CanChainCombo (:1725): not for m_b111, the charging skill flag (:766), with m_b112
+    /// or repeats left. True when a chained cast took over.
+    /// </summary>
+    bool OwnComboKey(CastRecord running, SkillFollow.ComboKey key, uint keyNow)
+    {
+        bool canChain = !(running.Level.Combo.ChargingSkill && (ownWindow.Ended || ownLoop.Repeat != 0));
+        if (!SkillFollow.ComboKeys.Take(ref ownWindow, key, canChain)) return false;
+        ownLoop.OnComboKey(keyNow, key == SkillFollow.ComboKey.SelfCombo ? ownTicks.SelfCombo : ownTicks.Combo);
+        return OwnKeyChains(running);
+    }
+
+    /// <summary>A key containing "EventSound" (:834-841): the own PC's event voice (<see cref="FieldAudio.PlayEventVoice"/>), only for a
+    /// PC owner (DynamicCast&lt;PC&gt;); riding, the state's owner is the mount.</summary>
+    void OwnEventVoice(string key)
+    {
+        if (player.Mount != null) return;
+        var at = player.GlobalPosition;
+        FieldAudio.Instance?.PlayEventVoice(Ms2.Audio.EventSoundTable.TextKeyType(key), player.Gender,
+            Net.LiveSession.Instance?.Me.User?.JobCode ?? 0, true, Ms2.Audio.SoundMusicEffectState.CasterMyPc, at, at, Net.LiveSession.Instance?.OwnBuffList?.SoundPitch ?? 0);   // GetJobGroupId, as the guide's world reads it
+    }
+
+    /// <summary>
+    /// StateSkill::TextKeyEvent's tag effect (stateskill.cpp:792-834): it plays on the player unless
+    /// <see cref="Ms2.Net.Replay.SkillTagEffects.Plays"/> says no (the loop's m_b117 and m_bLoop, the record's m_n9c; the key's time is
+    /// the first one of its text, FUN_141b6fe90), kept on the player by its key (m_map138) for the state's exit
+    /// (<see cref="EndOwnTagEffects"/>).
+    /// </summary>
+    void OwnTagEffect(string key, string path)
+    {
+        float at = player.SkillSequenceKeyTime(ownSequence, key);
+        if (!Ms2.Net.Replay.SkillTagEffects.Plays(at, ownLoop.InLoop, ownCast.QueuedCharge, ownLoop.Loop, ownLoopStartKey,
+                ownLoopEndKey, ownChargingAttackKey))
         {
-            var (time, key, path) = ownTagKeys[i];
-            if (time != t) continue;
-            if (path == null && Ms2.Net.Replay.SkillTagEffects.LoopKeepKey(key) is int lk and > 0)
-            {
-                // :1039-1045: StartLoopEffect, or StopLoopEffect then PlayLoopEndEffect
-                if (lk == 1) ownTagIds.StartLoopKeep(ownFx.LoopKeep, KeepOwnEffect);
-                else ownTagIds.EndLoopKeep(ownFx.LoopEnd, StopOwnEffect, InsertOwnEffect);
-                continue;
-            }
-            if (path == null && Ms2.Net.Replay.SkillTagEffects.IsPauseEventKey(key))
-            {
-                // :1046-1047: StartPause at the key's time
-                if (ownPause.Start(Net.CameraShakes.Now, OwnPauseFps, out var shakeAt)) OwnPauseShake(shakeAt);
-                Net.HitLatencyTrace.Row("pause", 0, 0, 0);
-                SyncOwnPause();
-                continue;
-            }
-            if (path == null)
-            {
-                // :834-836: the voice is played only for a PC owner (DynamicCast<PC>); riding, the state's owner is the mount
-                if (player.Mount != null) continue;
-                var at0 = player.GlobalPosition;
-                FieldAudio.Instance?.PlayEventVoice(Ms2.Audio.EventSoundTable.TextKeyType(key), player.Gender,
-                    Net.LiveSession.Instance?.Me.User?.JobCode ?? 0, true, Ms2.Audio.SoundMusicEffectState.CasterMyPc, at0, at0, Net.LiveSession.Instance?.OwnBuffList?.SoundPitch ?? 0);   // GetJobGroupId, as the guide's world reads it
-                continue;
-            }
-            float at = player.SkillSequenceKeyTime(ownSequence, key);
-            if (!Ms2.Net.Replay.SkillTagEffects.Plays(at, ownLoop.InLoop, ownCast.QueuedCharge, ownLoop.Loop, ownLoopStartKey,
-                    ownLoopEndKey, ownChargingAttackKey))
-            {
-                if (OwnFxTrace) GD.Print($"fx: own tag {key} at {at:0.###} not played: inLoop {ownLoop.InLoop} queued {ownCast.QueuedCharge} loop {ownLoop.Loop} loopstart {ownLoopStartKey:0.###} loopend {ownLoopEndKey:0.###} charging_attack {ownChargingAttackKey:0.###}");
-                continue;
-            }
-            int th = Net.LiveSession.Instance?.SpawnKeptEffect(path, player.CasterVisual,
-                Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0;
-            ownTagIds.Set(key, th);
-            if (OwnFxTrace) { GD.Print($"fx: own tag {key} {path} -> {th} at {Time.GetTicksMsec()}"); OwnEffectKept?.Invoke(path); }
+            if (OwnFxTrace) GD.Print($"fx: own tag {key} at {at:0.###} not played: inLoop {ownLoop.InLoop} queued {ownCast.QueuedCharge} loop {ownLoop.Loop} loopstart {ownLoopStartKey:0.###} loopend {ownLoopEndKey:0.###} charging_attack {ownChargingAttackKey:0.###}");
+            return;
         }
+        int th = Net.LiveSession.Instance?.SpawnKeptEffect(path, player.CasterVisual,
+            Ms2.Audio.SoundMusicEffectState.CasterMyPc) ?? 0;
+        ownTagIds.Set(key, th);
+        if (OwnFxTrace) { GD.Print($"fx: own tag {key} {path} -> {th} at {Time.GetTicksMsec()}"); OwnEffectKept?.Invoke(path); }
     }
 
     /// <summary>
@@ -2027,7 +1961,7 @@ public partial class HudScene
     /// loop keep effect stopped.
     /// </summary>
     /// <summary>The own skill state's hit pause (StateSkill m_pause, <see cref="SkillPauseEvent"/>): armed by the own hits'
-    /// tag (<see cref="ArmOwnPause"/>), started by the sequence's "pauseEvent" key (<see cref="OwnTagEffects"/>), run each
+    /// tag (<see cref="ArmOwnPause"/>), started by the sequence's "pauseEvent" key (<see cref="OwnKey"/>), run each
     /// frame (<see cref="TickOwnPause"/>), stopped with the state's exit and each motion start (<see cref="StopOwnPause"/>).</summary>
     readonly SkillPauseEvent ownPause = new();
     int ownPauseHoldsMotion = -1;   // feature 0xca (JobChange_01), read once
@@ -2052,7 +1986,7 @@ public partial class HudScene
 
     /// <summary>The owner's "skill" pause key (<see cref="Player.SetSkillPaused"/>) and feature 0xca's motion hold
     /// (<see cref="Player.SkillPauseHoldsMotion"/>) from the pause as it is now: set where the pause starts, so the
-    /// physics steps that follow in the frame hold too (the client throws the frame's keys before FUN_1417edc20 tests
+    /// state's update that follows in the frame holds too (the client throws the frame's keys before FUN_1417edc20 tests
     /// IsPauseRunning, pcbase.cpp:3730-3732, stateskill.cpp:2846-2848).</summary>
     void SyncOwnPause()
     {
@@ -2112,7 +2046,7 @@ public partial class HudScene
     /// A next round first aims the record again (vfunc_100(m_spRecord, 1), :880-881: a continue skill keeps its own aim, see
     /// <see cref="SkillCast.Aim"/>, with the position now) and turns the owner to the record's rotation (SetTargetYaw /
     /// vfunc_21, :893-894).
-    /// The record's loop effect (m_n88) was stopped at the key (<see cref="OwnKeys"/>).
+    /// The record's loop effect (m_n88) was stopped at the key (<see cref="OwnKey"/>).
     /// STILL-OPEN: the camera mode 10 yaw (FUN_1417f4ea0, :885-889).
     /// </summary>
     void OwnLoopEnd(Player me, uint now)
@@ -2133,8 +2067,9 @@ public partial class HudScene
             if (!ready && cool > 0f && !ownCast.Level.Combo.ChargingSkill) { ownQueued = ownCast; ownCast.QueuedCharge = true; }
             else SendOwnRound(live, ownCast, tick);
         }
-        if (!ownCast.QueuedCharge) SeekOwnLoop(me);
-        else ownPointTime = OwnPointTime(me);
+        if (ownCast.QueuedCharge) return;
+        SeekOwnLoop(me);
+        ownKeysStopped = true;
     }
 
     /// <summary>
@@ -2172,8 +2107,6 @@ public partial class HudScene
         me.SeekSkillSequence(t, true);
         // the PC's effect objects play the sequence again from its loopstart (PC::FUN_141663be0, :938-939, :1606)
         me.SeekEffectObjects(ownLoop.Speed);
-        ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
-        ownPointTime = OwnPointTime(me);
     }
 
     /// <summary>
@@ -2228,9 +2161,8 @@ public partial class HudScene
     /// </summary>
     void SeekOwnRelease(float t)
     {
-        if (OwnFxTrace) GD.Print($"fx: own release seek to {t:0.###} from {ownKeyPos:0.###}");
+        if (OwnFxTrace) GD.Print($"fx: own release seek to {t:0.###}");
         player.SeekSkillSequence(t, false);
-        ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
     }
 
     /// <summary>IsKeyDown(m_nA4) (stateskill.cpp:701, :949): the cast's key is down (<see cref="OwnKeyDown"/>); false
@@ -2292,7 +2224,6 @@ public partial class HudScene
             FireOwnAttack(me, ownCast, ownAttack++);
             ownCastingBar.Stop(OwnCastingBar, false);   // FireCurrentAttack's StopCastingBar (stateskill.cpp:2267)
         }
-        ownPointTime = OwnPointTime(me);
     }
 
     /// <summary>The own cast check's target of a global skill that needs one (<see cref="SkillAttackFire.HasCastTarget"/>).</summary>
@@ -2611,8 +2542,6 @@ public partial class HudScene
                 ActivateOwnComboTicks(me, ownLoop.Speed, false);
                 me.SeekSkillSequence(ownLoop.LoopStart, true);
                 me.SeekEffectObjects(ownLoop.Speed);
-                ownKeyPos = Ms2.Net.Replay.SkillMotion.KeysFromStart;
-                ownPointTime = OwnPointTime(me);
                 break;
             case SkillLoop.SyncStep.ChargingAttack:
                 ownWindow.Ended = false;

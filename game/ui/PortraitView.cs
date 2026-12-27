@@ -40,9 +40,7 @@ public sealed partial class PortraitView : Node
     string bodyDir;
     Movement.ActionAnims anims;
     Look.FaceRest faceRest;
-    readonly Ms2.Net.Replay.TextKeyReader keyRead = new();
-    KfAnimation playingKf;       // the played sequence's kf (its text keys), null without one
-    bool playingLoops;
+    readonly SequenceKeys keys = new();      // the played sequence's text keys
 
     SubViewport image;
 
@@ -74,7 +72,7 @@ public sealed partial class PortraitView : Node
         pv.image = new SubViewport
         {
             Size = new Vector2I(ImageWidth, ImageHeight), TransparentBg = true, Disable3D = true,
-            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Once,   // then DrawAt60
         };
         pv.image.AddChild(new Sprite2D
         {
@@ -97,7 +95,7 @@ public sealed partial class PortraitView : Node
             view = new SubViewport
             {
                 Size = new Vector2I(RenderWidth, ImageHeight), TransparentBg = true, OwnWorld3D = true,
-                RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Once,   // then DrawAt60
             };
             AddChild(view);
             AlphaSortGuard.Attach(view);
@@ -108,7 +106,7 @@ public sealed partial class PortraitView : Node
             view.AddChild(camera);
             skeleton = copy.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
             head = skeleton.FindBone("Bip01 Head");
-            if (anim.HasAnimation("idle")) PlayKey("idle", "idle_a");     // Idle_A
+            if (anim.HasAnimation("idle")) PlayKey("idle");     // Idle_A
             OwnLights(copy, PortraitLightDir);
             // the face item's rest face, which blinks as it does on every PC the client dresses (PCBase::FUN_14166f380)
             int wornFace = copy.HasMeta(Look.FaceTexture.FaceItemMeta) ? (int)copy.GetMeta(Look.FaceTexture.FaceItemMeta) : 0;
@@ -134,7 +132,7 @@ public sealed partial class PortraitView : Node
         faceRest?.Face?.SetBattle(on, (long)Time.GetTicksMsec());
         if (!on)
         {
-            if (anim.HasAnimation("idle")) PlayKey("idle", "idle_a");
+            if (anim.HasAnimation("idle")) PlayKey("idle");
             return;
         }
         anims ??= Movement.ActionAnims.Body(packs, builder, body, anim, bodyDir);
@@ -143,16 +141,13 @@ public sealed partial class PortraitView : Node
         PlayKey(key);
     }
 
-    /// <summary>Plays a sequence from its start (PlayAnimation: the sequence's text keys are thrown from 0 again). The player's
-    /// "idle" animation is the body's idle_a.kf (PlayerLook.Build), which <paramref name="kfName"/> names for its text keys.</summary>
-    void PlayKey(string key, string kfName = null)
+    /// <summary>Plays a sequence from its start (PlayAnimation: the sequence's text keys are thrown from 0 again).</summary>
+    void PlayKey(string key)
     {
         anim.Play(key);
         anim.Seek(0, true);
         Playing = key;
-        keyRead.Restart();
-        playingKf = (anims ??= Movement.ActionAnims.Body(packs, builder, body, anim, bodyDir)).KfOf(kfName ?? key);
-        playingLoops = anim.GetAnimation(key)?.LoopMode == Godot.Animation.LoopModeEnum.Linear;
+        keys.Begun(anim, key);
     }
 
     /// <summary>The keys the played sequence passed since the last frame, to the face: the emo_ branch of PCBase::TextKeyEvent
@@ -160,17 +155,15 @@ public sealed partial class PortraitView : Node
     /// the text keys change is the face item's rest face).</summary>
     void FaceKeys()
     {
-        if (faceRest?.Face is not { } face || playingKf == null || playingKf.TextKeys.Count == 0 || !anim.IsPlaying()) return;
-        double pos = anim.CurrentAnimationPosition;
-        var sink = new FaceSink { Face = face, Ms = (long)Time.GetTicksMsec() };
-        keyRead.Advance(playingKf.TextKeys, pos, playingLoops && keyRead.Backwards(pos), ref sink);
-    }
-
-    struct FaceSink : Ms2.Net.Replay.ITextKeySink
-    {
-        public Ms2.Ui.FaceEmotion Face;
-        public long Ms;
-        public bool Key(double time, string key) { Face.TextKey(key, Ms); return true; }
+        keys.NewStep();
+        if (!keys.Any) return;
+        var told = keys.Take();
+        for (int i = 0; i < told.Length; i++)
+        {
+            if (told[i].Target) faceRest?.Face?.TextKey(told[i].Text, (long)Time.GetTicksMsec());
+            keys.Told(i, told[i]);
+        }
+        keys.Taken();
     }
 
     /// <summary>The own pc's face (ClonePC's source pc), null without a field: the emotes, hurt, stun and trigger faces it plays show
@@ -228,9 +221,13 @@ public sealed partial class PortraitView : Node
         if (InBattle) { InBattle = false; SetBattle(true); }
     }
 
-    public override void _EnterTree() => Subscribe(Ms2Godot.Net.LiveSession.Instance);
+    public override void _EnterTree()
+    {
+        Subscribe(Ms2Godot.Net.LiveSession.Instance);
+        if (anim != null) keys.Begun(anim, Playing, goesOn: true);
+    }
 
-    public override void _ExitTree() => Subscribe(null);
+    public override void _ExitTree() { Subscribe(null); keys.Dispose(); }
 
     /// <summary>Listens to <paramref name="live"/>'s own PC (null: to none). A new session (a relog) is a new MyPC, whose
     /// OnAddUser makes the portrait anew (CreatePortraitPC): the copy is marked.</summary>
@@ -270,15 +267,16 @@ public sealed partial class PortraitView : Node
     /// takes its direction from the camera (SetSunDirection(camera direction) sets only the character light's constants,
     /// unit_14107ac30_tcreatecharinfo.cpp:264-284); types 0 and NiStandardMaterial meshes take the directional light's own
     /// world direction, <paramref name="sunDir"/> (<see cref="PortraitLightDir"/>, <see cref="ModelViewLightDir"/>).
+    /// The character materials copied for it are added to <paramref name="made"/> for a view that frees them with its model.
     /// </summary>
-    internal static void OwnLights(Node n, Vector3 sunDir)
+    internal static void OwnLights(Node n, Vector3 sunDir, System.Collections.Generic.List<Resource> made = null)
     {
         const float dim = LightDimmer;
         // a shadow-only twin (ModelBuilder.Attached's caster) draws only into the shadow map, where the own lights do nothing:
         // it stays in its form, which declares no instance uniform
         if (n is GeometryInstance3D g && g.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly && UsesCharacterShader(g))
         {
-            ModelBuilder.UseInstanceParams(g);   // the own lights are instance uniforms of the INSTANCE_PARAMS form only
+            ModelBuilder.UseInstanceParams(g, made);   // the own lights are instance uniforms of the INSTANCE_PARAMS form only
             g.SetInstanceShaderParameter("own_lights", 1f);
             g.SetInstanceShaderParameter("own_sun_dir", sunDir);
             g.SetInstanceShaderParameter("own_ambient", new Vector3(dim, dim, dim));
@@ -288,7 +286,7 @@ public sealed partial class PortraitView : Node
         }
         else if (n is GeometryInstance3D f && f.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly)
             ModelBuilder.UseOwnLights(f, sunDir, dim);   // a preset furnishing's field meshes
-        foreach (var c in n.GetChildren()) OwnLights(c, sunDir);
+        foreach (var c in n.Kids()) OwnLights(c, sunDir, made);
     }
 
     static bool UsesCharacterShader(GeometryInstance3D g)
@@ -312,5 +310,24 @@ public sealed partial class PortraitView : Node
         var target = (skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(head)).Origin + new Vector3(0, HeadRaise, 0);
         var forward = copy.GlobalBasis.Z.Normalized();          // the model faces +Z (MS2 -Y)
         camera.LookAtFromPosition(target + forward * Distance, target, Vector3.Up);
+        DrawAt60(delta);
     }
+
+    double sinceDraw = DrawStep;
+    const double DrawStep = 1 / 60.0, DrawEarly = 0.002;
+
+    /// <summary>The two views draw 60 times a second, and with every frame below that: drawing both took the render thread
+    /// 0.4 to 0.6 ms a picture. A frame that comes up to <see cref="DrawEarly"/> too early still draws, so a game that runs at 60
+    /// keeps one picture a frame; the early part is taken off the next one.</summary>
+    void DrawAt60(double delta)
+    {
+        sinceDraw += delta;
+        if (sinceDraw < DrawStep - DrawEarly) return;
+        sinceDraw = Math.Clamp(sinceDraw - DrawStep, -DrawEarly, DrawStep);
+        Draws++;
+        view.RenderTargetUpdateMode = image.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+    }
+
+    /// <summary>How often the picture was drawn (tests).</summary>
+    public int Draws { get; private set; }
 }

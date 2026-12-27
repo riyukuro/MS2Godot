@@ -22,6 +22,9 @@ public sealed class PopupNpcTalkController : UiController
     protected override bool TweenEnabled => true;   // UIPopupNpcTalkDialog ctor: SetTweenEnabled(1) (uipopupnpctalkdialog.cpp:74)
     /// <summary>scaleform.ms2.controls.dialog.PopupNpcTalk's own method.</summary>
     protected override string EntityMethod => "setPortrait";
+    /// <summary>The window that shows the talk in place of the movie; null: the movie.</summary>
+    public IPopupTalkWindow Native;
+    public override Ms2.Avm2.AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override string TypeName => "PopupNpcTalkDialog";     // GetTypeName (:@0x140e769d0)
 
     /// <summary>vfunc_13 (uipopupnpctalkdialog.cpp:186) has its own Esc (the opening banner, then vfunc_69), run by the npc
@@ -149,8 +152,12 @@ public sealed class PopupNpcTalkController : UiController
     {
         if (!FeatureEnabled(FameContentsFeature)) return;
         int step = IsComplete(q) ? 300 : 100;
-        script = FindQuestTalk(q, step);
-        if (script == null) return;
+        var talk = FindQuestTalk(q, step);
+        if (talk == null) { script = null; return; }
+        // DEVIATION from the client: a talk that starts in the last one's closing motion (the quest the server gives right after a
+        // completed one) is shown on the leaving window there and goes with it; ours opens anew
+        if (CloseRuns) CloseAtOnce();
+        script = talk;
         quest = q;
         line = 0;
         if (!loaded) Open();
@@ -207,27 +214,33 @@ public sealed class PopupNpcTalkController : UiController
         bool done = IsComplete(quest);
         if (Host?.Entity == null) return 1;
         var content = script[line];
-        // XML quest contents are always CCinematicContent (talkscript.cpp:594), so the portrait is always set
-        Host.Invoke(Host.Entity, "setPortrait", content.SpeakerIllust ?? "");
-        Host.Invoke(Host.Entity, "setNpc", NpcName(done ? d.CompleteNpc : d.StartNpc) ?? "");
-        if (Host.Child("m_script") is { } text) Host.Set(text, "htmlText", ReplaceWords(content.Text ?? ""));   // SetTextHTMLW
         bool last = line == script.Count - 1;
+        string key = !last ? "s_field_quest_talk_next" : done ? "s_field_quest_talk_complete" : "s_field_quest_talk_ok";
+        // FUN_1422cdfb0 and CKeyTable::GetActionKeyName(0x493e2, 0)
+        string endKey = Model.Keys.GetKeyName(1), nextKey = Model.Keys.GetKeyName(Model.Keys.FindKeyByActionAndPriority(TalkAction, 0));
+        // XML quest contents are always CCinematicContent (talkscript.cpp:594), so the portrait is always set
+        Show(new PopupTalkLine(content.SpeakerIllust ?? "", NpcName(done ? d.CompleteNpc : d.StartNpc) ?? "", ReplaceWords(content.Text ?? ""),
+            last ? null : Common("s_field_quest_talk_end", endKey), Common(key, nextKey)) { EndKey = endKey, NextKey = nextKey });
+        return 1;
+    }
+
+    public override void OnStreamerModeChanged()
+    {
+        if (loaded && !IsClosed) ShowCurrentLine();     // a line may name the player
+    }
+
+    void Show(PopupTalkLine shown)
+    {
+        if (Native != null) { Native.SetLine(shown); return; }
+        Host.Invoke(Host.Entity, "setPortrait", shown.Portrait);
+        Host.Invoke(Host.Entity, "setNpc", shown.Npc);
+        if (Host.Child("m_script") is { } text) Host.Set(text, "htmlText", shown.Text);   // SetTextHTMLW
         if (Host.Child("m_end") is { } end)
         {
-            if (!last)
-            {
-                Host.Set(end, "label", Common("s_field_quest_talk_end", Model.Keys.GetKeyName(1)));   // FUN_1422cdfb0
-                Host.SetVisible(end, true);                                                          // vfunc_3(1)
-            }
-            else Host.SetVisible(end, false);
+            if (shown.End != null) Host.Set(end, "label", shown.End);
+            Host.SetVisible(end, shown.End != null);                                      // vfunc_3
         }
-        if (Host.Child("m_next") is { } next)
-        {
-            string key = !last ? "s_field_quest_talk_next" : done ? "s_field_quest_talk_complete" : "s_field_quest_talk_ok";
-            // CKeyTable::GetActionKeyName(0x493e2, 0)
-            Host.Set(next, "label", Common(key, Model.Keys.GetKeyName(Model.Keys.FindKeyByActionAndPriority(TalkAction, 0))));
-        }
-        return 1;
+        if (Host.Child("m_next") is { } next) Host.Set(next, "label", shown.Next);
     }
 
     string Common(string key, params object[] args) => ClientFormat.Format(Model.Tables.Common(key) ?? "", args);   // FUN_14028dfa0

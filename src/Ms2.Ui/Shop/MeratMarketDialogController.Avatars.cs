@@ -153,6 +153,7 @@ public sealed partial class MeratMarketDialogController
             // camera's steps done, the avatar keeps the angle ShowAvatarItem gave it
             if (Camera != null) ControlOf(ModelIndex)?.ResetCamera();
         }
+        ShowWorn();
         AvatarShown?.Invoke();
     }
 

@@ -48,6 +48,12 @@ public sealed class UiScope
     public Vector2 AtlasSize(int id) =>
         SubImages.TryGetValue(id, out var sub) && Images.TryGetValue((int)sub["image"], out var im) ? new((int?)im["width"] ?? 0, (int?)im["height"] ?? 0) : default;
 
+    /// <summary>The file and size of a bitmap that is a whole image, as the movie tells them, so any thread may ask; null for a piece of
+    /// an atlas and for an image whose size is not told.</summary>
+    public (string File, Rect2 Region)? WholeImage(int id) =>
+        !SubImages.ContainsKey(id) && Images.TryGetValue(id, out var im) && (string)im["file"] is { Length: > 0 } file && (int?)im["width"] is > 0 and var w && (int?)im["height"] is > 0 and var h
+            ? (file, new Rect2(0, 0, w, h)) : null;
+
     static Rect2 RegionOf(JsonObject sub) => new((float)(double)sub["x"], (float)(double)sub["y"], (float)(double)sub["w"], (float)(double)sub["h"]);
 
     /// <summary>Texture region (atlas file and rectangle) of a bitmap id used by a shape fill.</summary>

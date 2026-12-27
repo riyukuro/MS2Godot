@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Numerics;
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
@@ -152,7 +153,7 @@ public class SkillSwingCancelTests
         var m = lv.Motions[0];
         var x = Ms2.Formats.Text.PackXml.Read(packs, "Resource/Model/Character", "female/female.xml");
         var seq = x.Root!.Elements().First(e => string.Equals(e.Name.LocalName, m.SequenceName, StringComparison.OrdinalIgnoreCase));
-        var keys = new SkillFollow.ComboKeys();
+        var keys = new ComboKeyWalk();
         keys.Set(seq.Elements("key").Select(k => ((double)float.Parse((string)k.Attribute("time")!, System.Globalization.CultureInfo.InvariantCulture),
             (string)k.Attribute("text"))).ToList(), m.SelfInputCombo);
         double Key(string text) => seq.Elements("key").Where(k => (string)k.Attribute("text") == text)

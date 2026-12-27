@@ -43,12 +43,17 @@ public partial class Field
     public void PtSet(bool on)
     {
         if (on == (pt != null) || environment == null || camera == null) return;
-        if (on) AddChild(pt = new PtDriver(this));
+        if (on)
+        {
+            AddChild(pt = new PtDriver(this));
+            SyncDisplayColours();
+        }
         else
         {
             pt.Restore();
             pt.QueueFree();
             pt = null;
+            SyncDisplayColours();
             SetSunAndAmbient(lightScale);
         }
     }

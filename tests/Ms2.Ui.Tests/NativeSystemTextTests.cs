@@ -280,6 +280,26 @@ public class NativeSystemTextTests
         }
     }
 
+    /// <summary>On a phone a red line, as a refused purchase's, stands as long as an information line; the lines others wait behind still go on
+    /// quickly.</summary>
+    [Test, GameData]
+    public void OnAPhoneTheLastWarningStandsAsLongAsAnInformationLine([Values] bool native)
+    {
+        double Stands(int type, bool phone, int more = 0)
+        {
+            var r = new Rig(native, false);
+            if (phone) r.C.WarningHold = SystemTextController.PhoneWarningHoldMs;
+            for (int i = 0; i <= more; i++) r.C.ShowMessage("line " + i, type, 0);
+            double from = r.Now;
+            for (int i = 0; i < 2000 && r.Shown().Length > 0; i++) r.Frame();
+            return r.Now - from;
+        }
+        double info = Stands(Info, true), phone = Stands(Warning, true), desk = Stands(Warning, false);
+        Assert.That(phone, Is.EqualTo(info).Within(100), "information " + info);
+        Assert.That(phone - desk, Is.EqualTo(SystemTextController.PhoneWarningHoldMs - SystemTextController.WarningHoldMs).Within(40.0));
+        Assert.That(Stands(Warning, true, 3) - phone, Is.EqualTo(Stands(Warning, false, 3) - desk).Within(40.0), "those that wait");
+    }
+
     /// <summary>When the last warning and quest text are gone the clock that rolls them stands still: nothing is drawn any more.</summary>
     [Test, GameData]
     public void AfterTheLastLineNothingIsDrawn()

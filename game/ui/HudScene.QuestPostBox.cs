@@ -59,7 +59,7 @@ public partial class HudScene
             GD.Print($"quest postbox: quest {q} picked, talk {(begun ? "begun" : "not begun")}");
         };
         c.Unloaded += () => { questPostBoxMovie?.Host.Unload(); questPostBoxMovie?.QueueFree(); questPostBoxMovie = null; };
-        var m = questPostBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var m = questPostBoxMovie = NewQuestPostView(c);
         uiRoot.AddChild(m);
         GD.Print($"quest postbox: open");
     }
@@ -68,6 +68,7 @@ public partial class HudScene
     /// without the menu movie.</summary>
     public (bool Button, bool Effect)? QuestMenuButtonScripted()
     {
+        if (gameMenu?.Native is GameMenuHost own) return (own.Menu.HasQuest, own.Menu.Epic);
         var h = gameMenu?.Host;
         if (h?.Entity == null || h.Child("m_quest") is not { } quest) return null;
         var effect = h.Invoke(quest, "getChildByName", "effect");

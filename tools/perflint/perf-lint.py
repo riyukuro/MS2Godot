@@ -16,6 +16,7 @@ NAMEFN = (r"(SetMeta|GetMeta|HasMeta|RemoveMeta|SetShaderParameter|GetShaderPara
 LINQ = re.compile(r"\.(Select|SelectMany|Where|OfType|Cast|Any|All|First|FirstOrDefault|Last|LastOrDefault|Single|SingleOrDefault|"
                   r"ToList|ToArray|ToDictionary|ToHashSet|OrderBy|OrderByDescending|ThenBy|GroupBy|Distinct|Skip|Take|Sum|Min|Max|Average|"
                   r"Zip|Concat|Count)\s*(?:<[^<>()]*>)?\s*\(")
+OWN_TAKE = re.compile(r"\.(?:Take|Skip)\s*\(\s*\)")   # LINQ's Take and Skip always need a count: an empty call is a method of our own
 MODS = r"(?:(?:public|private|protected|internal|static|override|virtual|sealed|async|unsafe|new|extern|partial)\s+)*"
 HEADER = re.compile(r"^\s*" + MODS + r"[\w<>\[\],.?]+(?:\s*<[^>]*>)?\s+(\w+)\s*(?:<[^>]*>)?\s*\((.*)$")
 NOTKW = re.compile(r"^\s*(if|for|foreach|while|switch|using|lock|return|else|catch|case|new|yield|throw|var|await|do|fixed|try)\b")
@@ -198,7 +199,7 @@ def lint(f, ns, lines):
             hit(f, n, "new StringName/NodePath outside a static field", "static readonly StringName/NodePath")
         if re.search(r"(?<![\w])GetChildren\s*\(", s) and not re.search(r"\b(?:override|virtual|abstract)\b|\b(?:public|private|protected|internal|static)\s+[\w<>\[\].]+\s+GetChildren\b", s):
             hit(f, n, "GetChildren() allocates a Godot array and a managed array", "foreach (var c in node.Kids()) or GetChildCount()/GetChild(i)", cold_ok=True)
-        lq = [x for x in LINQ.finditer(s) if not re.search(r"\b(Mathf|Math|MathF|Mathd)\s*$", s[:x.start()])]
+        lq = [x for x in LINQ.finditer(s) if not re.search(r"\b(Mathf|Math|MathF|Mathd)\s*$", s[:x.start()]) and not OWN_TAKE.match(s, x.start())]
         if hot and lq:
             m = lq[0]
             recv = re.search(r"(\w+)\s*\.\s*(?:ToArray|ToList|Count|Any)\s*[(<]", s)

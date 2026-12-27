@@ -122,7 +122,7 @@ public sealed class GameOptionController : UiController, IOptionTab
     /// <summary>
     /// vfunc_49 @0x141943230 (uigameoptiondialog.cpp:321): the image option tooltip of "m_hdr" and "m_shimmer": the
     /// description, on and off texts (string ids the movie localizes) and CommonResource m_strHdrPath (HDR_PATH) /
-    /// m_strDistortionPath (distortion_path) as the image.
+    /// m_strDistortionPath (distortion_path) as the image. Ours: the HDR option's description also says what it costs.
     /// </summary>
     public override IDictionary<string, object> GetTooltip(object[] args)
     {
@@ -132,11 +132,18 @@ public sealed class GameOptionController : UiController, IOptionTab
         return new Dictionary<string, object>
         {
             ["tooltip"] = "export_common_tooltip_tooltipImageOption",
-            ["optionDesc"] = "$s_gameoption_tooltip_" + kind,
+            ["optionDesc"] = kind == "hdr" ? HdrDescription() : "$s_gameoption_tooltip_" + kind,
             ["optionOn"] = "$s_gameoption_tooltip_" + kind + "_on",
             ["optionOff"] = "$s_gameoption_tooltip_" + kind + "_off",
             ["imgPath"] = Model.Tables.CommonResource(kind == "hdr" ? "HDR_PATH" : "distortion_path"),
         };
+    }
+
+    string HdrDescription()
+    {
+        const string id = "$s_gameoption_tooltip_hdr";
+        string text = Host.Player.Translate?.Invoke(id);
+        return string.IsNullOrEmpty(text) || text == id ? id : text + "\n" + OwnWords.Of("Costs graphics time, more on older graphics cards.");
     }
 
     /// <summary>vfunc_28 @0x141942cc0 takes OnCloseDialog itself (the modified / quick-slot checks) before UIDialog's.</summary>

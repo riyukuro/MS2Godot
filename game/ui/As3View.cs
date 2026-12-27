@@ -1104,21 +1104,22 @@ public partial class As3View : Node2D
 
     static readonly Dictionary<string, Material> blends = new();
 
-    /// <summary>Flash blend modes the movies use, as canvas blend modes (add and screen both add light; multiply darkens).</summary>
+    /// <summary>Flash blend modes the movies use, as canvas blend modes (add and screen both add light; multiply darkens, <see cref="MultiplyBlend"/>).</summary>
     static Material BlendFor(string mode)
     {
-        CanvasItemMaterial.BlendModeEnum? m = mode switch
+        int index = mode switch
         {
-            "add" or "screen" or "lighten" => CanvasItemMaterial.BlendModeEnum.Add,
-            "multiply" or "darken" => CanvasItemMaterial.BlendModeEnum.Mul,
-            "subtract" => CanvasItemMaterial.BlendModeEnum.Sub,
-            _ => null,
+            "add" or "screen" or "lighten" => 1,
+            "multiply" or "darken" => 2,
+            "subtract" => 3,
+            _ => 0,
         };
-        if (m == null) return null;
+        if (index == 0) return null;
         if (!blends.TryGetValue(mode, out var mat))
         {
-            blends[mode] = mat = new CanvasItemMaterial { BlendMode = m.Value };
-            blendIndex[mat] = m.Value switch { CanvasItemMaterial.BlendModeEnum.Add => 1, CanvasItemMaterial.BlendModeEnum.Mul => 2, _ => 3 };
+            blends[mode] = mat = index == 2 ? MultiplyBlend.Material
+                : new CanvasItemMaterial { BlendMode = index == 1 ? CanvasItemMaterial.BlendModeEnum.Add : CanvasItemMaterial.BlendModeEnum.Sub };
+            blendIndex[mat] = index;
         }
         return mat;
     }
@@ -1599,6 +1600,7 @@ public partial class As3View : Node2D
         SetProcess(false);
         SetProcessInput(false);
         SetProcessUnhandledInput(false);
+        RetireNative();
         if (IsInsideTree()) LeaveTree();
     }
 

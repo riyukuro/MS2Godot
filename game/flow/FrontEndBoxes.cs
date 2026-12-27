@@ -76,6 +76,7 @@ public static class FrontEndBoxes
             return false;
         });
         box.SetInput(2, "", 12, 0, 0);
+        box.InputByTap = true;
         MessageBoxQueue.Show(box);
         return box;
     }

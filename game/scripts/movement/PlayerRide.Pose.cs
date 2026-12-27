@@ -23,6 +23,8 @@ public sealed partial class Mount
     float poseBlend, poseSpeed;
     bool poseDue;
     int skelChildren;
+    /// <summary>What another player's mount throws and plays; the own one's is <see cref="Keys"/>'.</summary>
+    internal KeyTrack Track;
 
     /// <summary>The engine poses the mount.</summary>
     public bool Posed => posed != null;
@@ -75,7 +77,7 @@ public sealed partial class Mount
         double now = AnimClock.Now;
         if (poseKey != null && poseSeqs.TryGetValue(poseKey, out var seq))
         {
-            posed.Follow(Anim, seq.Id, seq.Loop, ref poseSpeed, now, poseDue ? poseBlend : 0f);
+            posed.Follow(Anim, (Track ?? Keys.Track)?.State ?? default, seq.Id, seq.Loop, ref poseSpeed, now, poseDue ? poseBlend : 0f);
             poseDue = false;
         }
         if (!Visual.IsInsideTree()) return;

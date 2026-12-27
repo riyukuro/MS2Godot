@@ -67,7 +67,8 @@ public partial class HudScene
 
     void OpenMarketBill(MarketBillParam param)
     {
-        if (MarketBillOpen) return;
+        // the client's one bill takes the new rows and opens again: a bill that lies under the market must not keep the next one from showing
+        if (MarketBillOpen) marketBill.Close();
         if (marketBillMovie != null) { marketBillMovie.Host.Unload(); marketBillMovie.QueueFree(); marketBillMovie = null; }
         var tables = hudModel.Tables;
         var c = new MarketBillDialogController
@@ -79,6 +80,7 @@ public partial class HudScene
             CurrencyName = kind => ShopController.FormatCurrencyName(tables, kind),
             PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
             BlockedBuddy = name => CommunityBook().IsBlockedName(name),        // CBuddyManager::FUN_140ae5240
+            Hidden = () => randomCoupon is { Showing: true },
             ApplyPayback = p => Ms2Godot.Net.LiveSession.Instance?.Payback.ApplyBillBottomLine(p),
         };
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
@@ -96,7 +98,7 @@ public partial class HudScene
         };
         marketBill = c;
         BindBoxAnswers();
-        marketBillMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        marketBillMovie = NewMarketBillView(c);
         GD.Print($"merat bill: load={marketBillMovie.Loaded}");
         uiRoot.AddChild(marketBillMovie);
     }

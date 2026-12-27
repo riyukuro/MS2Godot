@@ -292,7 +292,25 @@ public partial class NoticeLookDriver : Node
         || name is "note-boss-font" or "note-boss-ko" or "note-boss-de" || name == "note-three" && frame == 120
         // the movie loses this line's last word: it breaks there, and the band has room for one line only
         || name == "emergency-ko"
-        || name.Contains("-long") || name.Contains("-text");
+        || name.Contains("-long") || name.Contains("-text")
+        // the movie's view fades a speaker behind a mask twice as they come and go, with the picture and with its mask
+        || (name == "side-talk" || name == "side-war") && frame == 184 || name == "side-bottom" && frame != 60
+        // a chapter's name is a picture of letters the movie draws a little larger than they are: letters at a part of a pixel
+        || name.StartsWith("book-name") && frame == 250
+        // in the other font, and with one story in this one, the movie offers to scroll a story of which every line is seen
+        || name is "book-font" or "book-goes-font" or "book-item"
+        // the light that runs over the pressed button is a sixtieth of a second apart
+        || name.StartsWith("book-goes") && frame == 205
+        // the movie's book is larger than this window, and what ends the page lies below it: ours is made as large as fits
+        || name.StartsWith("book") && name.Contains("-scale150")
+        // the guide's balloon centres its words by a width of the movie's own measure, and its plates grow, shrink and carry words at a
+        // part of a pixel; so does the line on a screen of another scale
+        || name.StartsWith("guide-arrows") && name != "guide-arrows-plain" || name == "guide-sum" && frame is not (22 or 26 or 40)
+        // the last row of a tip's ground falls on half a pixel while it grows
+        || name.StartsWith("guide-tip") && frame is > 10 and < 30
+        || name.StartsWith("guide-line") && name.Contains("-scale150")
+        // letters the other font lacks stand on the line of its own here, and two pixels under it in the movie
+        || name is "side-war-font" or "side-wedding-font" || name.StartsWith("guide-") && name.EndsWith("-font");
 
     void Judge(string name, Image movie, Image ours, bool edgesOnly, bool spared)
     {
@@ -309,6 +327,10 @@ public partial class NoticeLookDriver : Node
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
         // the movie's notes keep the plain size's width and height too
         if (name.StartsWith("note-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
+        // the side talk and the field war's note grow upwards with a larger text; the movie's keep the height of the plain size
+        if (name.StartsWith("side-talk-long-text") || name.StartsWith("side-war-text")) off = [off[0], Math.Max(0, off[1]), off[2], off[3]];
+        // almost gone, and faded twice by the movie's view (see EdgesOnly): what is left of it is too faint to have an edge
+        if (name == "side-talk-190" && apart == 0) off = [0, 0, 0, 0];
         // the movie cuts the long title at its field, between two words where it can: ours is smaller and fills the field, which has the
         // stage's middle in its own
         if (name.StartsWith("toast-item-long")) off = [Math.Min(0, off[0]), off[1], Math.Max(0, b.End.X - (size.X - a.Position.X)), off[3]];
@@ -567,6 +589,9 @@ public partial class NoticeLookDriver : Node
         await Ticker(how, all);
         await Notes(how, all);
         await Rewards(how, all);
+        await SideTalk(how, all);
+        await ChapterPage(how, all);
+        await Guides(how, all);
         await Tab(how, all);
     }
 

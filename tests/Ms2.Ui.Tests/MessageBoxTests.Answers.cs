@@ -42,6 +42,38 @@ public partial class MessageBoxTests
         Assert.That(destroy.Answers, Is.EqualTo(new[] { (0, "tag") }));
     }
 
+    /// <summary>A question whose first answer is the safe one: Escape gives it too, not the last button's as elsewhere.</summary>
+    [Test]
+    [GameData]
+    public void EscapeTakesTheSafeAnswer([Values] bool movie, [Values] bool safe)
+    {
+        if (movie) Load(); else Drawn();
+        var boxes = MessageBoxQueue.Layer;
+        int answer = -1;
+        var box = MessageBoxQueue.CreateWithCallback("send it?", 1, (button, _) => { answer = button; return true; });
+        box.SetButtonLabels("Do Not Send", "Send Anyway", "");
+        box.SafeFirst = safe;
+        MessageBoxQueue.Show(box);
+        Assert.That(boxes.ProcessKey("escape"), Is.True);
+        Assert.That(answer, Is.EqualTo(safe ? 0 : 1));
+    }
+
+    /// <summary>A session that ends closes every box with its last button. A question with a safe answer gets that one: nobody pressed "yes".</summary>
+    [Test]
+    [GameData]
+    public void ClosingEveryBoxTakesTheSafeAnswer([Values] bool movie, [Values] bool safe)
+    {
+        if (movie) Load(); else Drawn();
+        int answer = -1;
+        var box = MessageBoxQueue.CreateWithCallback("send it?", 1, (button, _) => { answer = button; return true; });
+        box.SetButtonLabels("Do Not Send", "Send Anyway", "");
+        box.SafeFirst = safe;
+        MessageBoxQueue.Show(box);
+        MessageBoxQueue.Clear(1);
+        Assert.That(answer, safe ? Is.Not.EqualTo(1) : Is.EqualTo(1));
+        Assert.That(MessageBoxQueue.IsIdle, Is.True);
+    }
+
     /// <summary>The presses made while a slow box opens come after it: the grace counts from when it stands there.</summary>
     [Test]
     [GameData]

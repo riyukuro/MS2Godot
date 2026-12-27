@@ -67,7 +67,8 @@ public partial class HudScene
         && !Ms2.Ui.InputBlock.PhotoModeActive && !Ms2.Ui.InputBlock.SceneHeld && Ms2.Ui.FieldMoveCover.TakesInput && !GamePadMenuShown && !PadKeyCaptured
         && ScreenReaderLayer.Instance is not { Engaged: true } && !MovieLayerHost.Layers.HudHidden
         && MovieLayerHost.Layers.CurrentSubScene != SubSceneId.UiHidden
-        && MessageBoxLayer.Instance is not { Drawn: true, Controller.DrawnNative: false };
+        && MessageBoxLayer.Instance is not { Drawn: true, Controller.DrawnNative: false }
+        && randomCoupon is not { Showing: true };       // the film hides every window, also the bill that opens under it
 
     /// <summary>One frame of the focus, before the pressed keys go out: what the window takes reaches nothing else.</summary>
     void TickPadFocus(PadInput pad, double delta)

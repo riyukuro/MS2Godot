@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// chapter's name for 5000 ms; the epilogue page the name, the closing text and the chapter's rewards. The movie's onHide ends
 /// it: the epilogue's rewards go to the reward notify and the chat, then the toasts are let through again.
 /// </summary>
-public class ChapterBookController : UiController
+public partial class ChapterBookController : UiController
 {
     public override string Movie => "uichapterbook";
     protected override string EntityMethod => "alignment";
@@ -40,8 +40,11 @@ public class ChapterBookController : UiController
 
     /// <summary>The page's time on screen the client passes to setPrologue.</summary>
     public const int PrologueMilliseconds = 5000;
-    /// <summary>The chat line kind of the reward lines (FUN_1412751b0(text, 0x14)).</summary>
-    public const int RewardLine = 0x14;
+    /// <summary>The chat line kind of the reward lines (FUN_1412751b0(text, 0x14); the global client says 0xe).</summary>
+    public const int RewardLine = 0x14, GlobalRewardLine = 0xe;
+
+    /// <summary>The kind of line the rewards have in the client of the loaded data (vfunc_28 of both).</summary>
+    int LineKind => Model.Tables.Locale == "NA" ? GlobalRewardLine : RewardLine;
 
     /// <summary>m_nPrologue / m_nEpilogue: the chapter book id the page opens with (FUN_140e0a850 / FUN_140e0a890).</summary>
     public int Prologue, Epilogue;
@@ -61,7 +64,9 @@ public class ChapterBookController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = null;
         if (Host?.Entity == null) return;
+        if (PartHost != null) { ShowNative(); return; }
         var tables = Model.Tables;
         if (Prologue != 0)
         {
@@ -70,10 +75,9 @@ public class ChapterBookController : UiController
         }
         else if (Epilogue != 0 && tables.ChapterBooks.Get(Epilogue) is { } book)
         {
-            string text = tables.ReservedWords.ReplaceValueWords(tables.ChapterBookDesc(Epilogue), Model.ShownSelfName);
             var fields = new List<(string, object)>
             {
-                ("id", book.Id), ("chapter", tables.ChapterBookName(Epilogue)), ("epilogue", text),
+                ("id", book.Id), ("chapter", tables.ChapterBookName(Epilogue)), ("epilogue", StoryOf(Epilogue)),
             };
             for (int i = 0; i < book.Rewards.Count; i++)
             {
@@ -83,21 +87,27 @@ public class ChapterBookController : UiController
         }
     }
 
-    object RewardObject(ChapterBookTable.Reward r)
+    string StoryOf(int id) => Model.Tables.ReservedWords.ReplaceValueWords(Model.Tables.ChapterBookDesc(id), Model.ShownSelfName);
+
+    object RewardObject(ChapterBookTable.Reward r) => LineOf(r) is not { } line ? null
+        : line.Count is { } count ? Host.Obj(("icon", line.Icon), ("name", line.Name), ("count", count))
+        : Host.Obj(("icon", line.Icon), ("name", line.Name));
+
+    /// <summary>What the page says of a reward; null for one it does not show.</summary>
+    (string Icon, string Name, uint? Count)? LineOf(ChapterBookTable.Reward r)
     {
         var tables = Model.Tables;
         switch (r.Type)
         {
             case 1:
                 if (tables.Items.Get(r.ItemId) is not { } item) return null;
-                return Host.Obj(("icon", item.IconPath), ("name", tables.ItemName(r.ItemId)), ("count", (uint)r.Count));
+                return (item.IconPath, tables.ItemName(r.ItemId), (uint)r.Count);
             case 3:
-                // CommonResource::GetPath(kind): kind 2 is the second icon
-                return Host.Obj(("icon", tables.CommonResource(r.Kind == 2 ? "skill_point2_icon_path" : "skill_point_icon_path")),
-                    ("name", ClientFormat.Format(tables.Common(r.Kind == 2 ? "s_achieve_reward_skill_point_sub_1" : "s_chapterbook_skill_point"), r.Value)));
+                // CommonResource::GetPath(kind): kind 2 is the second icon (the global client counts its kinds from 0)
+                return (tables.CommonResource(r.Kind == 2 ? "skill_point2_icon_path" : "skill_point_icon_path"),
+                    ClientFormat.Format(tables.Common(r.Kind == 2 ? "s_achieve_reward_skill_point_sub_1" : "s_chapterbook_skill_point"), r.Value), null);
             case 2:
-                return Host.Obj(("icon", tables.CommonResource("stat_point_icon_path")),
-                    ("name", ClientFormat.Format(tables.Common("s_chapterbook_stat_point"), r.Value)));
+                return (tables.CommonResource("stat_point_icon_path"), ClientFormat.Format(tables.Common("s_chapterbook_stat_point"), r.Value), null);
             default: return null;
         }
     }
@@ -122,11 +132,11 @@ public class ChapterBookController : UiController
                 {
                     case 3:
                         notify.ShowSkillPoint(r.Value, r.Kind);
-                        Line(ClientFormat.Format(tables.Common(r.Kind == 2 ? "s_reward_notify_skill_point_sub_1" : "s_reward_notify_skill_point"), r.Value), RewardLine);
+                        Line(ClientFormat.Format(tables.Common(r.Kind == 2 ? "s_reward_notify_skill_point_sub_1" : "s_reward_notify_skill_point"), r.Value), LineKind);
                         break;
                     case 2:
                         notify.ShowStatPoint(r.Value);
-                        Line(ClientFormat.Format(tables.Common("s_reward_notify_stat_point"), r.Value), RewardLine);
+                        Line(ClientFormat.Format(tables.Common("s_reward_notify_stat_point"), r.Value), LineKind);
                         break;
                     case 1:
                         notify.ShowItemReward(r.ItemId, r.Rank);

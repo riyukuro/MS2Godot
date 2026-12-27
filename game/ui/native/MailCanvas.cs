@@ -54,7 +54,6 @@ public sealed partial class MailCanvas : NativeWindowCanvas
     readonly BagSlotLook[] looks = new BagSlotLook[MailWindowState.SlotCount];
     DrawLayer back, light, lightSweep, front, pageNumber, page, band, head, view, moved, content, track, note;
     Part markAll, up, down, thumb, act, remove;
-    CanvasItemMaterial multiply;
 
     public MailCanvas(MailWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, host, host.Window, assets, art, image, missing)
@@ -145,7 +144,6 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     protected override void Make()
     {
-        multiply = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul };
         back = NewLayer();
         light = NewLayer();
         lightSweep = NewLayer(true);
@@ -158,7 +156,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         for (int i = 0; i < tabs.Length; i++) tabs[i] = NewPart(Tab, i, DrawTab);
         page = NewLayer();
         band = NewLayer();
-        RenderingServer.CanvasItemSetMaterial(band.Id, multiply.GetRid());
+        RenderingServer.CanvasItemSetMaterial(band.Id, MultiplyBlend.Material.GetRid());
         head = NewLayer();
         view = NewLayer();
         moved = NewLayer(false, view);
@@ -511,12 +509,4 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     /// <summary>The links of the open letter, each with the middle of its first char from the text's corner.</summary>
     public List<(string Url, Vector2 At)> LetterLinks() => win.Letter is not { Content.Length: > 0 } l ? new() : BlockOf(ContentField, l.Content).LinkPoints();
-
-    public override void _Notification(int what)
-    {
-        base._Notification(what);
-        if (what != NotificationPredelete) return;
-        multiply?.Dispose();
-        multiply = null;
-    }
 }

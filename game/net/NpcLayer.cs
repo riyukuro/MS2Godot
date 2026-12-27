@@ -31,14 +31,11 @@ public sealed partial class NpcLayer
         /// <summary>The sequence ids that hold their last frame when over rather than going on to Idle_A (a clamped talk
         /// sequence, NpcTalkFacing.TalkRun).</summary>
         public readonly HashSet<int> HoldsLast = new();
-        /// <summary>Each loaded sequence's "end" text key (the EndOfSequence callback's, negative none), its kf duration and
-        /// whether its kf loops (cycle 0), by sequence id: what <see cref="Ms2.Net.Replay.SequenceEndClock"/> times.</summary>
-        public readonly Dictionary<int, (double EndKey, double Duration, bool Loops)> Ends = new();
         /// <summary>Each loaded sequence's text keys by sequence id, the kf's and the kfm's companion xml's
         /// (<see cref="KfCompanionKeys"/>) in time order: the attack points a cast fires at.</summary>
         public readonly Dictionary<int, List<(double time, string text)>> Keys = new();
-        /// <summary>The sequence ids whose <see cref="Keys"/> hold an "effect_" or "ani_eff_" key (<see cref="StepNpcKeys"/>).</summary>
-        public readonly HashSet<int> EffectKeySeqs = new();
+        /// <summary>The same keys as the engine throws them on a body's track (<see cref="Inst.Track"/>), in the files' order.</summary>
+        public readonly Dictionary<int, ClipKeys> Told = new();
         /// <summary>Each loaded sequence's "loopstart" and "loopend" text keys (StateSkill's loop, below 0 none), by sequence id.</summary>
         public readonly Dictionary<int, (float Start, float End)> LoopKeys = new();
         /// <summary>Each loaded sequence's height off the ground (its "HeightFromGround_" text key, GameObject m_unk_108,
@@ -155,7 +152,6 @@ public sealed partial class NpcLayer
         public bool PushBouncy;                   // the push box's bounce is on (it may close on a contact at the bounce threshold)
         public PhysicsDirectBodyState3D PushState;   // the push box's direct state, read each frame it flies
         public string DeadAnim;                   // StateDeadNPC m_strAnim: the death sequence the dead state plays
-        public SequencePass DeadPass;             // the death sequence's first pass: its EndOfSequence sets m_bFinished once
         public bool DeadPassing;                  // the death sequence plays and its first pass is not over
         public bool LiftDropped;                  // the dead state played a sequence the model lacks: m_unk_108 went to 0
         public bool DeadFinished;                 // StateDeadNPC m_bFinished: the death sequence reached its end
@@ -188,8 +184,8 @@ public sealed partial class NpcLayer
         public Godot.Vector3 VisualBase;          // the body's place under the root, which the shake moves off and back to
         public readonly Ms2.Ui.Skills.ColorBoost Boost = new();   // PCBase m_colorBoost
         public Ms2.Ui.FaceEmotion Face;           // PCBase's face emotion (m_spD10, m_sp638) on the body, null on a placeholder
-        public readonly Ms2.Net.Replay.TextKeyReader FaceKeys = new(); // PCBase::TextKeyEvent emo_ cursor on the npc's active sequence
-        public int FaceKeySeq = -1;               // sequence id FaceKeys is tracking (-1: none)
+        public KeyTrack Track;                    // the text keys of the body's sequences on the layer's clock, from its first play
+        public bool Ended;                        // the body's sequence threw its "end" key in this frame (EndOfSequence)
         public Ms2.Net.Replay.PcEffectKeys EffectKeys; // PCBase::TextKeyEvent effect_ / ani_eff_ keys (m_vecD28), made by the first one
         public List<ShaderMaterial> BoostMaterials;                // the body's character-shader materials, gathered on the first boost
         public readonly BoostMaterials.Watch BoostWatch = new();   // swaps under the body (and unattributed ones)
@@ -243,7 +239,6 @@ public sealed partial class NpcLayer
         public double PausedAt;                   // the layer time the sequence's clock stands at while StunPaused (ShiftClock)
         public bool PausedPlaying;                // the pause stopped a playing player: the resume plays it on
         public int StunPlays;                     // the StateStun plays already put on the body
-        public Ms2.Net.Replay.SequenceEndClock SeqEnd;   // the played sequence's "end" key on the layer time (EndOfSequence), from Play
         public ushort Serial;                     // m_nDAC: the last block's state serial (0 at spawn, CNpc init :473)
         public readonly Ms2.Net.Replay.NpcHitState Hit = new();   // StateHitNPC (0xd): the lift arc, the stay and the get-up
         public byte TalkPhase;                    // StateTalkNpc's phase (m_n10) while State is the talk state: 0x48 talking, 0x49 not
@@ -254,6 +249,7 @@ public sealed partial class NpcLayer
         public double CastEnded = -1;             // StateSkill m_fStartTime once the sequence ended (EndOfSequence); -1 while it plays
         public double PlayEnds;                   // the layer time the sequence Play last started ends its first pass
         public bool PlayLoops;                    // that sequence's kf loops (it plays on past PlayEnds)
+        public bool QueuedIdle;                   // it does not, and the player goes on with the idle queued after it
         public double PlayedAt;                   // the layer time the player last started or sought a sequence, at PlaySpeed
         public float PlaySpeed = 1f;
         public Skeleton3D Skel;                   // the body's skeleton, and its child count when built (the gate's MayStop)
@@ -498,8 +494,8 @@ public sealed partial class NpcLayer
     {
         public KfAnimation Kf;
         public float Reach;
-        public (double EndKey, double Duration, bool Loops) Ends;
         public List<(double time, string text)> Keys;
+        public KeyTexts Told;
         public (float Start, float End) LoopKeys;
         public float Lift;
         public bool HoldsLast;
@@ -566,8 +562,8 @@ public sealed partial class NpcLayer
         // the first one in that order; then in time order once, as the sequence throws them, so a cast walks them
         // without sorting
         var keys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, companion);
-        c.Ends = (Ms2.Net.Replay.SequenceEndClock.EndKey(keys), kf.Duration, kf.Cycle == 0);
         c.Keys = Ms2.Net.Replay.CastAttackKeys.SortByTime(keys);
+        c.Told = new KeyTexts(keys, kf.Duration, kf.Cycle == 0);
         // StateSkill's loop keys, from the same joined keys: most looping npc cast motions keep theirs in the companion xml
         c.LoopKeys = (Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopStartKey),
             Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopEndKey));
@@ -582,7 +578,7 @@ public sealed partial class NpcLayer
         return c;
     }
 
-    /// <summary>The clip of <paramref name="c"/> (null for none), its keys, ends and reach kept on the model.</summary>
+    /// <summary>The clip of <paramref name="c"/> (null for none), its keys and reach kept on the model.</summary>
     Godot.Animation MakeClip(Model m, int seqId, ClipData c, bool bones)
     {
         if (c == null) return null;
@@ -590,9 +586,8 @@ public sealed partial class NpcLayer
         var a = ClipCache.Build(c.Kf, m.Data, bones);
         if (bones) BoneClipsBuilt++;
         if (Gate() != null) m.Reach[seqId] = c.Reach;
-        m.Ends[seqId] = c.Ends;
         m.Keys[seqId] = c.Keys;
-        if (HasEffectKey(c.Keys)) m.EffectKeySeqs.Add(seqId);
+        if (!m.Told.ContainsKey(seqId)) m.Told[seqId] = new ClipKeys(c.Told);
         m.LoopKeys[seqId] = c.LoopKeys;
         if (c.Lift != 0) m.Lift[seqId] = c.Lift;
         if (c.HoldsLast) m.HoldsLast.Add(seqId);
@@ -606,7 +601,7 @@ public sealed partial class NpcLayer
         // OnFieldAddNpc for a present object id: WorldService::OnObjectCreated only SetAt's the id maps over the old
         // object (@0x141718cf0); here the old npc is freed, so its id is dropped first like OnFieldRemoveNpc's
         // NotifyRemoveNpc, or a marker keyed by it outlives the npc
-        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); CameraSources.Remove(old.CameraSource); ReleasePushBody(old); ReleaseOwnerEffect(old); StopKeepEffect(old); old.EffectKeys?.Clear(); StopCorpseEffect(old); ReleaseTerrainBox(old); BossGone(n.ObjectId, old); if (old.BossRow != null) Optimizer?.BossRemoved(Ms2.Ui.Hud.OptimizerUpdate.EntityKey(n.ObjectId, old.Life)); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Baked?.Leave(); old.Root.QueueFree(); }
+        if (inst.TryGetValue(n.ObjectId, out var old)) { inst.Remove(n.ObjectId); CameraSources.Remove(old.CameraSource); ReleasePushBody(old); ReleaseOwnerEffect(old); StopKeepEffect(old); old.EffectKeys?.Clear(); DropTrack(old); StopCorpseEffect(old); ReleaseTerrainBox(old); BossGone(n.ObjectId, old); if (old.BossRow != null) Optimizer?.BossRemoved(Ms2.Ui.Hud.OptimizerUpdate.EntityKey(n.ObjectId, old.Life)); TargetBar?.Invoke()?.Untrack(n.ObjectId); Removed?.Invoke(n.ObjectId); Tags?.Remove(old.Root); Bars?.Remove(old.Root); old.Baked?.Leave(); old.Root.QueueFree(); }
         var row = table.Find(n.NpcId);
         if (LiveSession.LiveCheck) Godot.GD.Print($"live: npc add object {n.ObjectId} npc {n.NpcId} row {(row == null ? "no" : "yes")}");
         if (row == null) { NoRow++; return; }
@@ -830,32 +825,6 @@ public sealed partial class NpcLayer
     /// <summary>The npc's face emotion, null when there is no npc of the id or it has no body (a check's view).</summary>
     public Ms2.Ui.FaceEmotion Face(int objectId) => inst.TryGetValue(objectId, out var i) ? i.Face : null;
 
-    /// <summary>A key of the npc's pass: an effect key (<see cref="Ms2.Net.Replay.PcEffectKeys"/>), else the face's emo_ key.</summary>
-    struct NpcKeySink : Ms2.Net.Replay.ITextKeySink
-    {
-        public Ms2.Ui.FaceEmotion Face;           // null when the face takes no text keys
-        public Ms2.Net.Replay.PcEffectKeys Effects; // null when the sequence has no effect key
-        public string Sequence;
-        public long NowMs;
-        public bool Key(double time, string key)
-        {
-            if (Effects != null && Effects.Key(key, Sequence)) return true;
-            Face?.TextKey(key, NowMs);
-            return true;
-        }
-    }
-
-    /// <summary>Whether a sequence's keys hold an "effect_" or "ani_eff_" key.</summary>
-    static bool HasEffectKey(List<(double time, string text)> keys)
-    {
-        if (keys == null) return false;
-        foreach (var (_, text) in keys)
-            if (text != null && (text.StartsWith(Ms2.Net.Replay.PcEffectKeys.EffectPrefix, StringComparison.Ordinal)
-                || text.StartsWith(Ms2.Net.Replay.PcEffectKeys.KeptPrefix, StringComparison.Ordinal)))
-                return true;
-        return false;
-    }
-
     /// <summary>The npc's effect keys, on the npc's body with its object kind (<see cref="CasterKind(Inst)"/>, CNpc::vfunc_58)
     /// as PCBase::TextKeyEvent's insert (pcbase.cpp:1009-1018, SetActor of the npc) and kept spawn (:1019-1031).</summary>
     Ms2.Net.Replay.PcEffectKeys NpcEffectKeys(Inst i) => new()
@@ -882,34 +851,18 @@ public sealed partial class NpcLayer
     /// </summary>
     void StepNpcKeys(Inst i, long nowMs)
     {
-        if (i.Model == null || i.Sequence < 0) return;
-        if (i.FaceKeySeq != i.Sequence)
+        i.Ended = false;
+        if (i.Track is not { Any: true } track) return;
+        foreach (ref readonly var e in track.Take())
         {
-            i.FaceKeySeq = i.Sequence;
-            i.FaceKeys.Restart();
-            i.EffectKeys?.Activated(i.Playing);      // PCBase::AnimActivated: another sequence removes the kept ones
+            string text = e.Text;
+            if (Ms2.Net.Replay.PcEffectKeys.Takes(text)) (i.EffectKeys ??= NpcEffectKeys(i)).Key(text, i.Playing);
+            if (!e.Target) continue;   // the sequence that fades out has only its effects left (pcbase.cpp:1032, stateskill.cpp:780)
+            if (i.Face is { TextKeys: true } face) face.TextKey(text, nowMs);
+            if (text == SequenceKeys.EndText) i.Ended = true;
+            // a next round starts the sequence again: what is left of the one before is not thrown
+            else if (i.State == 0x10 && CastKey(i, text, (float)e.Time)) break;
         }
-        if (i.StunPaused) return;   // a paused NiActorManager's Update returns at once: no key until it goes on
-        bool face = i.Face != null && i.Face.TextKeys;
-        bool effects = i.Model.EffectKeySeqs.Contains(i.Sequence);
-        if (!face && !effects) return;
-        if (!i.Model.Keys.TryGetValue(i.Sequence, out var keys) || keys == null || keys.Count == 0) return;
-        double pos;
-        if (i.Baked != null)
-        {
-            double elapsed = Math.Max(0.0, (Now - i.PlayedAt) * Math.Max(i.PlaySpeed, 0.01f));
-            double dur = i.Model.Ends.TryGetValue(i.Sequence, out var e) ? e.Duration : 0.0;
-            pos = i.PlayLoops && dur > 0.0 ? elapsed % dur : elapsed;
-        }
-        else if (i.Player != null && i.Player.IsPlaying())
-        {
-            pos = i.Player.CurrentAnimationPosition;
-        }
-        else return;
-        if (effects) i.EffectKeys ??= NpcEffectKeys(i);
-        bool wrap = i.PlayLoops && i.FaceKeys.Backwards(pos);
-        var sink = new NpcKeySink { Face = face ? i.Face : null, Effects = effects ? i.EffectKeys : null, Sequence = i.Playing, NowMs = nowMs };
-        i.FaceKeys.Advance(keys, pos, wrap, ref sink);
     }
 
     long NowMs => (long)(Now * 1000.0);
@@ -943,6 +896,7 @@ public sealed partial class NpcLayer
         if (old != null) { i.Root.RemoveChild(old); old.QueueFree(); }
         i.Model = model;
         i.Placeholder = false;
+        DropTrack(i);
         i.AnchorBones = null; i.PartBoxes = null; i.PartsFrame = ulong.MaxValue; i.BoostMaterials = null;
         i.Sequence = -1; i.Playing = "";
         BuildBody(i, model, row);
@@ -1025,6 +979,7 @@ public sealed partial class NpcLayer
         i.Root.Name = RemovedName;                  // a new npc of the id takes its name
         i.RemovedAt = Now;
         i.RemovedId = id;
+        DropTrack(i);
         leaving.Add(i);
         if (LiveSession.LiveCheck) GD.Print($"live: npc {id} removed at {Now:0.000}, {(i.Fade != null ? "fading out" : "no fade")}");
     }
@@ -1481,7 +1436,8 @@ public sealed partial class NpcLayer
 
     /// <summary>
     /// Whether only the drawn pose depends on the npc's player clock until the next play, seek or read (each settles it):
-    /// - playing (a stopped player costs nothing, and its next Play starts a frame later than a running one's);
+    /// - playing on, by a loop or the idle queued after a one-shot (a stopped player costs nothing, and its next Play starts a
+    ///   frame later than a running one's);
     /// - alive (a death sequence's finish shows its exp), not stun-paused, not in a cast's loop (its steps seek the player);
     /// - on a looping sequence past its cross-fade, or past a one-shot's end and the start of the idle it queued, so nothing
     ///   is queued and no AnimationChanged comes;
@@ -1489,7 +1445,7 @@ public sealed partial class NpcLayer
     /// </summary>
     bool MayStop(Inst i)
     {
-        if (i.Dead || i.StunPaused || i.PlaySpeed <= 0 || i.Player == null || !i.Player.IsPlaying()) return false;
+        if (i.Dead || i.StunPaused || i.PlaySpeed <= 0 || !i.PlayLoops && !i.QueuedIdle) return false;
         if (i.CastEnded < 0 && i.CastSeq >= 0 && i.Sequence == i.CastSeq) return false;
         double settled = i.PlayLoops ? i.PlayedAt + FadeSettle / i.PlaySpeed : i.PlayEnds + FadeSettle;
         if (Now < settled) return false;
@@ -1518,7 +1474,7 @@ public sealed partial class NpcLayer
 
     /// <summary>CAnimationManager::PlayAnimation (animationmanager.cpp:238-290): <paramref name="force"/> (bForce) plays the sequence
     /// from its start even when it is the one playing; without it a Play of the playing sequence goes on where it is. A start
-    /// times the sequence's "end" key from now by its kf's own cycle (<see cref="Inst.SeqEnd"/>), whatever state played it:
+    /// puts the body's keys on the sequence's (<see cref="Activate"/>), its "end" key too, whatever state played it:
     /// the key's EndOfSequence goes to the running state (CStateManager::OnEndOfSequence, statemanager.cpp:510-514).
     /// The clip runs by its kf's cycle (<see cref="ClipCache"/>); a sequence that does not loop has Idle_A queued after it, a
     /// play option of this port's: with <paramref name="hold"/> it holds its last frame instead, as the dead state's do.</summary>
@@ -1530,23 +1486,19 @@ public sealed partial class NpcLayer
         if (a == null) { SequencesMissing++; LiftSet(i); return; }
         var (name, key) = SeqName(seqId);
         if (i.StunPaused) ShiftClock(i, Now);   // a play in a pause: the new sequence stands at its start until the resume
-        if (force || i.Playing != name)
-            i.SeqEnd = i.Model.Ends.TryGetValue(seqId, out var end)
-                ? Ms2.Net.Replay.SequenceEndClock.Start(Now, end.EndKey, end.Duration, end.Loops, Math.Max(speed, 0.01f))
-                : Ms2.Net.Replay.SequenceEndClock.None;
         Wake(i);
         var lib = i.Player.GetAnimationLibrary(DefaultLibrary);
         if (!lib.HasAnimation(key)) lib.AddAnimation(key, Clip(i, seqId, a));
-        bool again = force && (OnAnimation(i.Player, key) || i.StunPaused && i.Playing == name);   // a paused player names no current animation
-        i.Player.Play(key, 0.12);
-        if (again) i.Player.Seek(0, true);
-        if (again || (force && i.FaceKeySeq == seqId)) i.FaceKeys.Restart();
+        bool activates = Started(i, name, key, 0.12, force, out double at);
         i.Player.SpeedScale = speed;
         SyncBaked(i, 0.12f, seqId);
         Widen(i, seqId, a);
         i.Playing = name; i.Sequence = seqId; SequencesPlayed++;
+        // forced, the client's manager is reset first: nothing blends, so the sequence before throws no more
+        if (activates) Activate(i, speed, at, force ? 0 : 0.12);
+        else i.Track?.Clock(Now, i.StunPaused ? 0 : speed);
         LiftSet(i);
-        StartClock(i, a, speed);
+        StartClock(i, a, speed, at);
         if (!i.PlayLoops)
         {
             var idle = hold || i.Model.HoldsLast.Contains(seqId) ? null : i.Model.Kfm.ByName("Idle_A");
@@ -1558,6 +1510,7 @@ public sealed partial class NpcLayer
                     var ikey = SeqName(idle.Id).Key;
                     if (!lib.HasAnimation(ikey)) lib.AddAnimation(ikey, Clip(i, idle.Id, ia));
                     i.Player.Queue(ikey);
+                    i.QueuedIdle = true;
                     Widen(i, idle.Id, ia);   // the queued idle plays with no Play call of its own
                 }
             }
@@ -1565,20 +1518,55 @@ public sealed partial class NpcLayer
     }
 
     /// <summary>
-    /// The layer's clock of the sequence the player was just told to play: when it started, its speed, whether its kf loops
-    /// and when its first pass ends. Every play sets all four: a posed body's text keys are read by them (<see cref="StepNpcKeys"/>),
-    /// so a play that left the last sequence's there threw its keys at that one's time and once per pass of that one's loop.
-    /// Kept once per play, so the skill state's end (SkillEnd) reads no animation state each frame; from the player's
-    /// position, since a Play of the animation already playing goes on from where it is rather than from its start.
-    /// A looping kf's "end" key is thrown once per pass (NiControllerSequence.cpp:542-589), so its first pass ends there too.
+    /// Has the player play the sequence, from its start with <paramref name="force"/>; <paramref name="at"/> is where it stands
+    /// then. A play of the animation the player is on goes on from there: the sequence that plays, or the idle queued
+    /// after the one before. True when the sequence is activated by it (<see cref="Activate"/>): any but a play of the one
+    /// playing, which goes on. One that had played out is started over by the player, so it is activated again.
     /// </summary>
-    void StartClock(Inst i, Godot.Animation a, float speed)
+    bool Started(Inst i, string name, StringName key, double fade, bool force, out double at)
     {
-        double rate = Math.Max(speed, 0.01f), at = i.Player.CurrentAnimationPosition;
+        i.Player.Play(key, fade);
+        at = i.Player.CurrentAnimationPosition;
+        if (force && at > 0) { i.Player.Seek(0, true); at = 0; }
+        return force || i.Playing != name || at == 0 && Now > i.PlayedAt;
+    }
+
+    /// <summary>
+    /// The layer's clock of the sequence the player was just told to play: when it started, its speed, whether its kf loops
+    /// and when its first pass ends. Every play sets all four: a body out of sight owes its
+    /// player the time by them (<see cref="MayStop"/>). The text keys have the engine's clock (<see cref="Activate"/>). From
+    /// <paramref name="at"/>, where the player stands (<see cref="Started"/>).
+    /// </summary>
+    void StartClock(Inst i, Godot.Animation a, float speed, double at)
+    {
+        double rate = Math.Max(speed, 0.01f);
         i.PlayedAt = Now - at / rate; i.PlaySpeed = speed;
         i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - at, 0) / rate;
         i.PlayLoops = a.LoopMode != Godot.Animation.LoopModeEnum.None;
+        i.QueuedIdle = false;
     }
+
+    /// <summary>The body's sequence is activated (NiActorManager's AnimActivated): its keys come from 0 on with the next step,
+    /// those up to <paramref name="phase"/> all in that one, and the one before goes on throwing its own for the
+    /// <paramref name="fade"/>. Another sequence removes the kept effects (PCBase::AnimActivated, pcbase.cpp:988-995).</summary>
+    void Activate(Inst i, float speed, double phase, double fade)
+    {
+        i.Track ??= new KeyTrack(clocks);
+        i.Track.Play(i.Model.Told.GetValueOrDefault(i.Sequence), Now, i.StunPaused ? 0 : speed, phase, fade);
+        i.Ended = false;
+        i.EffectKeys?.Activated(i.Playing);
+    }
+
+    /// <summary>The body goes, or its model: no sequence of it throws a key any more.</summary>
+    static void DropTrack(Inst i)
+    {
+        i.Track?.Dispose();
+        i.Track = null;
+        i.Ended = i.PlayLoops = i.QueuedIdle = false;   // a new body's player stands until its first play
+    }
+
+    /// <summary>The bodies' sequences by the layer's time, stepped once a frame (<see cref="Process"/>).</summary>
+    readonly KeyClocks clocks = new();
 
     /// <summary>The time the sequence stood still, from <see cref="Inst.PausedAt"/> to <paramref name="at"/>, taken out of its
     /// clock: its keys, its "end" key and the end of its first pass come as much later. The client's goes on from where it stood
@@ -1588,8 +1576,8 @@ public sealed partial class NpcLayer
         double held = at - i.PausedAt;
         i.PlayedAt += held;
         i.PlayEnds += held;
-        i.SeqEnd = i.SeqEnd.Resumed(i.PausedAt, at);
         i.PausedAt = at;
+        if (!i.StunPaused) i.Track?.Clock(at, i.PlaySpeed);
     }
 
     /// <summary>A live npc by object id (WorldService::FindObjectById), dead or not; null when there is none.</summary>
@@ -1953,7 +1941,9 @@ public sealed partial class NpcLayer
         i.LastCastSequence = name;
         var seq = i.Model.Kfm.ByName(name);
         if (seq == null) { i.LiftDropped = true; LiftSet(i); return null; }   // animationmanager.cpp:266-271: the height is 0 first
-        Play(i, seq.Id, i.CastSpeed, force);
+        // the client's idle is not queued after a sequence: a cast that plays it starts it (NiActorManager's SetTargetAnimation of
+        // another target), so its attacks' keys come in their time, not all at once from where the queued one stands
+        Play(i, seq.Id, i.CastSpeed, force || i.Playing != name && OnAnimation(i.Player, SeqName(seq.Id).Key));
         if (LiveSession.LiveCheck) GD.Print($"live: npc {id} cast {name} at speed {i.CastSpeed:0.###} (attack speed {i.AttackSpeed}, sequenceSpeed {motion.SequenceSpeed}){(force ? ", from its start" : "")}");
         return i.Sequence == seq.Id ? i.Playing : null;
     }
@@ -2879,27 +2869,27 @@ public sealed partial class NpcLayer
         var lib = i.Player.GetAnimationLibrary(DefaultLibrary);
         var clip = Clip(i, seq.Id, a);
         if (!lib.HasAnimation(key)) lib.AddAnimation(key, clip);
-        i.Player.Play(key, 0.1);
+        bool activates = Started(i, name, key, 0.1, false, out double at);   // vfunc_4 does not force it: a body already in it goes on
         i.Player.SpeedScale = 1f;      // StateDeadNPC::vfunc_4 plays it at 1.0 (statedead.cpp:250), whatever the last block's speed
         SyncBaked(i, 0.1f);
         i.Playing = name; i.Sequence = seq.Id;
-        StartClock(i, a, 1f);
+        if (activates) Activate(i, 1f, at, 0.1); else i.Track?.Clock(Now, i.StunPaused ? 0 : 1f);
+        StartClock(i, a, 1f, at);
         LiftSet(i);
         // EndOfSequence of the death sequence (statedead.cpp:291-309) at the end of its first pass, looping kf or not
         // (DeadStep); a body without a death sequence never gets there
-        i.DeadPass.Start();
         i.DeadPassing = true;
     }
 
     /// <summary>
     /// StateDeadNPC::EndOfSequence (@0x1417c3140, statedead.cpp:291-309) once the death sequence's first pass is over
-    /// (<see cref="SequencePass"/>: the clip stopped, or its position wrapped on a looping kf): m_bFinished is set and the exp
+    /// (its "end" key: the clip stopped, or its position wrapped on a looping kf): m_bFinished is set and the exp
     /// the own pc got shows. The sequence plays on by its kf's cycle, as vfunc_4's PlayAnimation(m_strAnim, 1.0, false, false)
     /// (:249) leaves it; nothing here freezes it.
     /// </summary>
     void DeadStep(Inst i)
     {
-        if (!i.DeadPassing || !i.DeadPass.Ended(i.Player)) return;
+        if (!i.DeadPassing || !i.Ended) return;
         i.DeadPassing = false;
         i.DeadFinished = true;
         if (i.Exp <= 0) return;
@@ -3237,7 +3227,7 @@ public sealed partial class NpcLayer
     /// popup state 2 (<see cref="ScriptLine"/>); the "end" key of a REGEN sequence (the block's own play included, which may end
     /// while the npc is still hidden) sends it to the idle state.
     /// </summary>
-    void RegenStep(Inst i, float dt)
+    void RegenStep(Inst i)
     {
         if (i.State != Ms2.Ui.Skills.NpcRegenState.State) { RegenLeft(i); return; }
         if (i.Regen.Update(Now * 1000.0) == Ms2.Ui.Skills.NpcRegenState.Step.Show)
@@ -3250,7 +3240,7 @@ public sealed partial class NpcLayer
             if (LiveSession.LiveCheck) GD.Print($"live: npc {i.Regen.ObjectId} regen shown at {Now:0.000}, {i.Regen.ShowSequence}, line {i.Regen.ShowLineKind}, effect {table.Find(i.NpcId)?.RegenEffect ?? "none"}");
             return;
         }
-        if (!i.SeqEnd.Thrown(Now - dt, Now) || i.Model == null) return;
+        if (!i.Ended || i.Model == null) return;
         if (Ms2.Ui.Skills.NpcRegenState.EndsState(i.Model.Kfm.ById(i.Sequence)?.Name, RegenNames()))
         {
             i.State = 1; RegenLeft(i);
@@ -3382,7 +3372,7 @@ public sealed partial class NpcLayer
         bool paused = i.State == 0x12 && i.Stun.Paused;
         if (paused)
         {
-            if (!i.StunPaused) { i.StunPaused = true; i.PausedAt = at; i.PausedPlaying = false; }
+            if (!i.StunPaused) { i.StunPaused = true; i.PausedAt = at; i.PausedPlaying = false; i.Track?.Clock(at, 0); }
             if (!i.Player.IsPlaying()) return;
             i.PausedPlaying = true;
             Wake(i);
@@ -3405,13 +3395,13 @@ public sealed partial class NpcLayer
     /// returns 0): nothing while the npc's buffs stun it; else the plain and the other one-shot subs enter StateIdleNPC (vfunc_59(1);
     /// StateIdleNPC::vfunc_4, stateidle.cpp:762-773, plays nothing: the next sync block's sequence plays), 0x41 lets the body play
     /// on first, and a lie sub stands up once (0x3f). Then the "end" key the body's played sequence threw in this frame
-    /// (<see cref="Inst.SeqEnd"/>: each pass of a looping kf, once for a clamped one), StateStun::EndOfSequence (:162-195):
+    /// (<see cref="Inst.Ended"/>: each pass of a looping kf, once for a clamped one), StateStun::EndOfSequence (:162-195):
     /// <see cref="Ms2.Net.Replay.StunState.Step"/>. The sequence is the body's, whoever played it: a stun phase the model lacks
     /// (no npc model has Snare_A or Vomit_A) plays nothing, and the sequence playing on ends the state as the client's does.
     /// </summary>
-    void StunStep(Inst i, int id, float dt)
+    void StunStep(Inst i, int id)
     {
-        var step = i.Stun.Step(BuffStunned(id), i.SeqEnd, Now - dt, Now, i.StunAnimation);
+        var step = i.Stun.Step(BuffStunned(id), i.Ended, i.StunAnimation);
         if (step == Ms2.Net.Replay.StunState.StepResult.Leaves) StunLeft(i, id);
         else if (step == Ms2.Net.Replay.StunState.StepResult.Plays) StunShow(i);
     }
@@ -3554,10 +3544,8 @@ public sealed partial class NpcLayer
         // and its text keys through TextKeyEvent for the motion's tag, loop and loop keep effects and its attacks (CastKeySink)
         Wake(i);
         if (i.CastSeq >= 0 && i.Model.LoopKeys.TryGetValue(i.CastSeq, out var keys))
-            i.CastLoop.Begin(motion.LoopCount, chargingSkill, Now, (float)i.Player.CurrentAnimationPosition, (float)i.Player.SpeedScale,
-                keys.Start, keys.End, i.Model.Keys.GetValueOrDefault(i.CastSeq),
-                i.Model.Ends.TryGetValue(i.CastSeq, out var seqEnd) ? seqEnd.Duration : double.PositiveInfinity, motion.TagEffects,
-                motion.AttackPoints, CastKeySink, id);
+            i.CastLoop.Begin(motion.LoopCount, chargingSkill, i.PlaySpeed, keys.Start, keys.End, i.Model.Keys.GetValueOrDefault(i.CastSeq),
+                motion.TagEffects, motion.AttackPoints, CastKeySink, id);
         else i.CastLoop.Begin(motion.LoopCount, chargingSkill);
         if (rotZ is float r)
         {
@@ -3579,7 +3567,7 @@ public sealed partial class NpcLayer
     {
         FlushMoves(id);   // the blocks sent before this play first
         if (!inst.TryGetValue(id, out var i) || i.State != 0x10 || i.Cast == null || i.CastUid != castUid) return false;
-        i.CastEnded = Now;   // no CastLoopStep round from here
+        i.CastEnded = Now;   // no round from here
         i.CastLoop.Loop.Reset();
         i.State = 1;
         return true;
@@ -3608,18 +3596,19 @@ public sealed partial class NpcLayer
 
     /// <summary>
     /// StateSkill's "loopstart" and "loopend" text keys on the cast sequence (<see cref="Ms2.Ui.Skills.NpcCastLoop"/>): a loopend
-    /// with a repeat left takes the sequence back to loopstart plus the charge tick, at the cast's speed, and the times its end
-    /// is read from (<see cref="Inst.PlayEnds"/>, <see cref="Inst.SeqEnd"/>) follow. Nothing once the sequence is over or another
+    /// with a repeat left takes the sequence back to loopstart plus the charge tick, at the cast's speed, and the
+    /// body's keys follow. True when it did: the frame's other keys are the pass's that was left. Nothing once the sequence is over or another
     /// sequence took the body. Every other key the sequence passes goes through the cast's TextKeyEvent too (its effects to
     /// <see cref="CastKeySink"/>).
     /// </summary>
-    void CastLoopStep(Inst i)
+    bool CastKey(Inst i, string text, float time)
     {
-        if (i.CastEnded >= 0 || i.CastSeq < 0 || i.Sequence != i.CastSeq) return;
+        if (i.CastEnded >= 0 || i.CastSeq < 0 || i.Sequence != i.CastSeq) return false;
         // a next round reads GetMotionSpeedScale again (stateskill.cpp:902): the attack speed may have changed since the entry
-        float rate = i.Cast != null ? Ms2.Net.Replay.AttackSpeedRate.NpcMotion(i.AttackSpeed, i.Cast.SequenceSpeed, i.Cast.MoveType) : 0f;
-        float to = i.CastLoop.Step(Now, (uint)(long)(Now * 1000.0), rate);
-        if (to < 0f) return;
+        float rate = i.Cast != null && text == Ms2.Ui.Skills.NpcCastLoop.LoopEndKey
+            ? Ms2.Net.Replay.AttackSpeedRate.NpcMotion(i.AttackSpeed, i.Cast.SequenceSpeed, i.Cast.MoveType) : 0f;
+        float to = i.CastLoop.Key(text, time, Now, (uint)(long)(Now * 1000.0), rate);
+        if (to < 0f) return false;
         float speed = i.CastLoop.Speed;   // m_fSpeed
         i.CastSpeed = speed;
         Wake(i);
@@ -3630,17 +3619,16 @@ public sealed partial class NpcLayer
         SyncBaked(i, 0f);
         i.PlayedAt = Now; i.PlaySpeed = speed;
         i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - to, 0) / speed;
-        i.SeqEnd = i.Model.Ends.TryGetValue(i.CastSeq, out var end)
-            ? Ms2.Net.Replay.SequenceEndClock.Start(Now - to / speed, end.EndKey, end.Duration, end.Loops, speed)
-            : Ms2.Net.Replay.SequenceEndClock.None;
+        Activate(i, speed, to, 0);
+        return true;
     }
 
     /// <summary>
     /// StateSkill's own end for an npc (not the own pc, no rider), FUN_1417ee120 (stateskill.cpp:2885-2992):
     /// - it returns while the cast's sequence plays (!m_b48, :2889-2893); EndOfSequence (:1054-1070) sets m_b48 and keeps the
-    ///   sequence's event time in m_fStartTime. Here the sequence is over when the time its Play kept has passed or another
-    ///   sequence took the body, and the time kept is the layer's at the first frame that sees it, not the animation's event
-    ///   time: the two are taken as one clock (inferred);
+    ///   sequence's event time in m_fStartTime. Here the sequence is over when its "end" key was told (<see cref="Inst.Ended"/>)
+    ///   or another sequence took the body, and the time kept is the layer's at the frame that sees it, not the animation's
+    ///   event time: the two are taken as one clock (inferred);
     /// - the record's motions over (CSkillRecord::FUN_141759e40, skillrecord.cpp:315) go to StateIdle through vfunc_59(1)
     ///   (:2951-2958) when the record's motion (GetMotionData) has doesPlayIdleOnSkillEnd set, its default
     ///   (skillleveldata.cpp:1017, :1203); a motion that clears it keeps the state, its last frame held;
@@ -3648,7 +3636,7 @@ public sealed partial class NpcLayer
     /// A cast whose sequence did not play here (a placeholder body without a model, or a model without the sequence) counts as
     /// over at its start, so those two rules end it. The client has no such case for a placeholder, and for a model without
     /// the sequence it waits for EndOfSequence; a bound of the port, so a push cylinder does not act without end.
-    /// A repeat left (the motion's loopCount, 0x14 more for a charging skill; <see cref="CastLoopStep"/>) holds the sequence's end:
+    /// A repeat left (the motion's loopCount, 0x14 more for a charging skill; <see cref="CastKey"/>) holds the sequence's end:
     /// a motion whose sequence lacks the loop keys never uses them, and the state holds until another state's entry, as the
     /// client's does.
     /// FUN_1417f0070's way back to StateHold (0x20) needs a record attached to an actor (m_nB0), which only the own pc's hold
@@ -3658,7 +3646,7 @@ public sealed partial class NpcLayer
     {
         if (i.CastEnded < 0)
         {
-            if (i.CastSeq >= 0 && i.Sequence == i.CastSeq && Now < i.PlayEnds) return;
+            if (i.CastSeq >= 0 && i.Sequence == i.CastSeq && !i.Ended) return;
             if (!i.CastLoop.EndOfSequence()) return;   // EndOfSequence returns while a repeat is left (:1056-1060)
             i.CastEnded = Now;
         }
@@ -3667,17 +3655,17 @@ public sealed partial class NpcLayer
 
     /// <summary>
     /// StateHitNPC::vfunc_3 (@0x1417cb4c0, statehit.cpp:281-298) after the height, and its EndOfSequence (@0x1417cb5d0, :300-312)
-    /// when the playing sequence throws its "end" key this frame (<see cref="Inst.SeqEnd"/>): at the end time the npc goes to the
+    /// when the playing sequence throws its "end" key this frame (<see cref="Inst.Ended"/>): at the end time the npc goes to the
     /// idle state (vfunc_59(1)), or with down set plays Damg_C at 1 (a plain play, which goes on when it plays already), whose own
     /// end then goes to idle. A body without Damg_C stays in the state, as the client's does, until a block enters another.
     /// </summary>
-    void HitStep(Inst i, float dt)
+    void HitStep(Inst i)
     {
         var step = i.Hit.Update(Now);
         if (step == Ms2.Net.Replay.NpcHitState.Step.Idle) { HitLeft(i); return; }
         int up = i.Model != null ? GetUpId(i.Model) : -1;
         if (step == Ms2.Net.Replay.NpcHitState.Step.GetUp && up >= 0 && up != i.Sequence) Play(i, up, 1f);
-        if (!i.SeqEnd.Thrown(Now - dt, Now)) return;
+        if (!i.Ended) return;
         bool getUp = up >= 0 && i.Sequence == up;
         if (i.Hit.OnSequenceEnd(getUp)) HitLeft(i);
     }
@@ -3885,11 +3873,11 @@ public sealed partial class NpcLayer
     /// (@0x1417cfd60, stateidle.cpp:876-901): with no balloon shown m_nVoiced goes back to 0, and the sub-state to 1 when it was set
     /// (<see cref="PetSequenceEnded"/>); the end of the revive sequence (action 0x44) ends the sub-state 0x11.
     /// </summary>
-    void PetIdleStep(Inst i, float dt)
+    void PetIdleStep(Inst i)
     {
         if (i.State != 1 || i.Dead) { i.PetSub = 1; return; }
         if (i.PetSub == 0x10) PetSkillStep(i);
-        if (!i.PetVoiced && i.PetSub == 1 || !i.SeqEnd.Thrown(Now - dt, Now)) return;
+        if (!i.PetVoiced && i.PetSub == 1 || !i.Ended) return;
         int sub = i.PetSub;
         if (i.PetVoiced && PetSequenceEnded(i.Talk.ObjectId)) { i.PetSub = 1; i.PetVoiced = false; }
         if (i.PetSub == 0x11) i.PetSub = 1;
@@ -3929,11 +3917,13 @@ public sealed partial class NpcLayer
         Vector3? me = null; bool viewerRead = false;
         if (leaving.Count > 0) Leave();
         foreach (var i in inst.Values)
+            // StateStun left for another state since the last frame (vfunc_5, statestun.cpp:116-120), or a body made or played
+            // in the pause: from this frame's start, before its sequence is stepped
+            if (i.Stun != null && (i.StunPaused || i.Stun.Paused)) StunHold(i, Now - dt);
+        clocks.Step(Now);
+        foreach (var i in inst.Values)
         {
             if (i.Fade != null) FadeStep(i);
-            // StateStun left for another state since the last frame (vfunc_5, statestun.cpp:116-120), or a body made or played
-            // in the pause: from this frame's start, before its keys are read
-            if (i.Stun != null && (i.StunPaused || i.Stun.Paused)) StunHold(i, Now - dt);
             if (i.Baked != null)
             {
                 i.Baked.Place(i.Root.Position, i.ScaleAc * i.BuffRatio);
@@ -4004,18 +3994,18 @@ public sealed partial class NpcLayer
             i.CameraSource?.Move(next.X, next.Z);
             Turn(i, dt);
             if (i.EffectUi != null) PlaceEffectUi(i);
-            if (i.State == 0x10) { CastLoopStep(i); SkillEnd(i); }
-            else if (i.State == 0xd) HitStep(i, dt);
+            if (i.State == 0x10) SkillEnd(i);
+            else if (i.State == 0xd) HitStep(i);
             else if (i.State == Ms2.Net.Replay.NpcWalkRate.State) WalkStep(i);
             if (i.DeadPassing) DeadStep(i);
             if (i.Pet)
             {
-                PetReviveStep(i, nowMs); PetExpireStep(i, nowMs); PetOptionStep(i); PetIdleStep(i, dt);
+                PetReviveStep(i, nowMs); PetExpireStep(i, nowMs); PetOptionStep(i); PetIdleStep(i);
                 if (i.State == Ms2.Net.Replay.NpcStates.PetItemPickState && !i.Dead) PetItemPickFrame(i.Talk.ObjectId, i.PetOwner);
             }
-            if (i.Stun != null && i.State == 0x12) StunStep(i, i.Talk.ObjectId, dt);
+            if (i.Stun != null && i.State == 0x12) StunStep(i, i.Talk.ObjectId);
             if (i.Spawn.Active) SpawnStep(i, dt);
-            if (i.Regen.Active) RegenStep(i, dt);
+            if (i.Regen.Active) RegenStep(i);
             // the CNpc update's shake (:2419-2424): the drawn point is the npc's own plus the offset, each frame anew
             if (i.Vibrate.Active)
             {

@@ -8,7 +8,7 @@ namespace Ms2.Formats.Tests;
 /// takes it from the kf's cycle type through ClipCache.LoopMode; a body's sequence and a worn item's controllers start there): CAnimationManager::PlayAnimation
 /// (animationmanager.cpp:238-290) plays a sequence without touching its cycle, and a clip is shared by every body that plays
 /// it, so a write at a play would change it for all of them (and clear their players' track caches). A play that wants a
-/// sequence once or held reads its first pass (SequencePass) instead. The scene checks under game/tests/ are not scanned;
+/// sequence once or held takes its first "end" key (SequenceKeys) instead. The scene checks under game/tests/ are not scanned;
 /// an audio stream's loop mode is not a clip's.
 /// </summary>
 public class ClipLoopModeWriteSiteTests

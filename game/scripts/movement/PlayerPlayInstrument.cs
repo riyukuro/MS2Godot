@@ -91,7 +91,7 @@ public partial class Player
     }
 
     /// <summary>StatePlayInstrument::vfunc_3 (@0x140ddf4b0, stateplayinstrumentdata.cpp:386-433) and EndOfSequence (:457-461).</summary>
-    void PlayInstrumentUpdate(float dt)
+    void PlayInstrumentUpdate()
     {
         kVel = Vector3.Zero;
         if (!PlayInstrument.Active) { Enter(MoveState.Idle); return; }
@@ -106,7 +106,7 @@ public partial class Player
                 Enter(MoveState.Idle);
                 return;
         }
-        if (Anim != null && instrumentPass.Ended(Anim))
+        if (bodyKeys.EndedNow)   // each pass of a looping kf, the end of a clamped one
         {
             string next = PlayInstrument.OnEndOfSequence(InstrumentMasteryGrade(), InstrumentRandom);
             if (!string.IsNullOrEmpty(next)) ApplyPlayInstrumentAnim(next, restart: true);
@@ -119,10 +119,6 @@ public partial class Player
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
         string key = Anims.Sequence(name);
         if (key == null || !Anim.HasAnimation(key)) return;
-        if (restart || key != CurrentAnim) instrumentPass.Start();
         PlaySequence(key, PlayInstrument.AnimSpeed, restart: restart);
     }
-
-    /// <summary>The instrument sequence's EndOfSequence (a looping kf's each pass, a clamped one's end).</summary>
-    SequencePass instrumentPass;
 }

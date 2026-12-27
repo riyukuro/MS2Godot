@@ -408,6 +408,8 @@ public partial class HudScene
             // ours: the compact party panel has no room for its two buttons, a member's menu holds them under the same rules
             c.PartyButtonsInMenu = () => party?.Part?.Compact != null ? party.Frames.Buttons & NativeParty.InMenu : PartyButtons.None;
             c.PartyButtonChosen += which => party?.PressButton(which);
+            c.PartyMeterInMenu = () => party?.Part?.Compact != null && PartyDpsRecords() != null;      // a phone has no Ctrl+Q
+            c.PartyMeterChosen += TogglePartyDps;
             // FUN_141a83ed0: the buddy and block items' UIMsg to UICommunityQueryDialog (0x4e4e)'s OnMessage
             c.Whispered = () => { ClosePhoneCommunity(); ClosePhoneGuild(); };
             c.BuddyQuery = (query, kind, name, buddyId, charId) => CommunityQuery().OnQuery(query, kind, name, buddyId, charId);

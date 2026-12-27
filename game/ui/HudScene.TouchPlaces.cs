@@ -76,7 +76,7 @@ public partial class HudScene
     bool touchPlaced;
     double touchPlaceWait, touchPlaceCheck, touchSettle;
     int touchPlaceLayout = -1, touchPlaceField = -1;
-    uint touchPlaceShown;
+    ulong touchPlaceShown;
     int touchPlaceQuests, touchMenuBuilds;
     object touchBuffRows;       // what draws the buffs: a strip of our own or the movie's manager
 
@@ -103,7 +103,7 @@ public partial class HudScene
         if (!changed && (touchPlaceCheck > 0 || touchUiFinger >= 0 || touchScrollFinger >= 0 || touchClickDown)) return;
         touchPlaceCheck = TouchPlaceCheckSeconds;
         PlaceCompactParts();        // a movie loaded again has its loader at home
-        uint shown = TouchPartsShown();
+        ulong shown = TouchPartsShown();
         int quests = questGuideSide == null ? 0 : (int)questGuideSide.ListTop * 100 + questGuideSide.ListedRows;
         if (!changed && shown == touchPlaceShown && quests == touchPlaceQuests && touchPlaceWait > 0) return;
         touchPlaceQuests = quests;
@@ -131,6 +131,8 @@ public partial class HudScene
         TouchHudPart.KillLog => survivalKillLogMovie,
         TouchHudPart.KillCount => killCount,
         TouchHudPart.EventEntrance => globalPortalMovie,
+        TouchHudPart.Meter => PartyDpsOpen ? partyDpsMovie : ChaosDpsOpen ? chaosDpsMovie : null,
+        TouchHudPart.OwnMeter => IndividualDpsOpen ? individualDpsMovie : null,
         _ => null,
     };
 
@@ -150,22 +152,28 @@ public partial class HudScene
         return any;
     }
 
+    /// <summary>The events' widgets are large enough for a finger on a phone and reach below the small map: they take their room only
+    /// while the menu shows them, so that the chat line stands under the map at all other times.</summary>
+    static bool WidgetsWait(TouchHudPart part, MovieDialog m) =>
+        part == TouchHudPart.Navigator && m is { Folded: true, Host.Controller: EventWidgetController { Native.Phone: true } };
+
     /// <summary>A bit for each part that shows; a part whose movie was loaded again and is not where it was put changes it too.</summary>
-    uint TouchPartsShown()
+    ulong TouchPartsShown()
     {
-        uint bits = 0;
+        ulong bits = fightBarsBox.Size.X > 0f ? 1ul << (int)TouchHudPart.FightBars : 0;
         for (var part = TouchHudPart.BossBar; (int)part < TouchParts; part++)
         {
             var m = TouchPartMovie(part);
             if (m != null && touchMoved[(int)part] is { } moved && (moved != m || m.Player?.HostLoader is not { } l
-                || l.Matrix.Tx != touchMovedX[(int)part] || l.Matrix.Ty != touchMovedY[(int)part])) bits |= 1u;
-            if (MovieDialog.IsShownOrFolded(m) && m.Host?.Entity is AsDisplayObject { EffectivelyVisible: true }) bits |= 1u << (int)part;
+                || l.Matrix.Tx != touchMovedX[(int)part] || l.Matrix.Ty != touchMovedY[(int)part])) bits |= 1ul;
+            if (!WidgetsWait(part, m) && MovieDialog.IsShownOrFolded(m) && m.Host?.Entity is AsDisplayObject { EffectivelyVisible: true }) bits |= 1ul << (int)part;
         }
         return bits;
     }
 
     void PlaceTouchParts()
     {
+        SetMeterTouch(true);
         touchPlaces.Clear();
         touchPlaces.AllBuffs = touchOpen == TouchOpen.Buffs;
         bool compact = touchLayout.IsCompact;
@@ -174,6 +182,7 @@ public partial class HudScene
         {
             if (part == TouchHudPart.Minimap && touchOpen == TouchOpen.Map && minimapSide?.Native != null) continue;     // it stays where the small one was put
             if (part == TouchHudPart.BossBar && compact && TouchBossAway) continue;
+            if (WidgetsWait(part, TouchPartMovie(part))) continue;
             // these are measured hidden too: a short cast would be over before its bar is in place, and the first kill and an entrance would jump
             if (TouchPartMovie(part) is not { } m || !IsInstanceValid(m) || m.Released || m.View == null || m.Host?.Entity is not AsContainer e
                 || (part is not (TouchHudPart.CastBar or TouchHudPart.KillCount or TouchHudPart.EventEntrance) && !(MovieDialog.IsShownOrFolded(m) && e.EffectivelyVisible))) continue;
@@ -193,6 +202,7 @@ public partial class HudScene
             else SetTouchMovie(m, e, part, u);
         }
         if (unit <= 0f) return;
+        touchPlaces.Set(TouchHudPart.FightBars, fightBarsBox.Position.X, fightBarsBox.Position.Y, fightBarsBox.Size.X, fightBarsBox.Size.Y);
         if (compactOn) SetCompactPlace();
         if (phoneChat != null) PhoneChatTable.Ask(touchPlaces, touchLayout);
         touchPlaces.Resolve(touchLayout, unit);
@@ -212,7 +222,13 @@ public partial class HudScene
             var at = touchHomes[(int)part];
             float dx = WholeShift(touchPlaces.X(part) - at.X), dy = WholeShift(touchPlaces.Y(part) - at.Y);
             double scale = touchPlaces.Scale(part);
-            if (scale < 1.0)        // made smaller about the view's corner, which its home is measured from
+            if (part is TouchHudPart.Meter or TouchHudPart.OwnMeter && TouchMeter(part) is { } meter)
+            {
+                // it has a size of its own, which its text and a finger need, whatever the interface has
+                scale *= NativeDamageMeter.UnitMm * touchLayout.PxPerMm / touchUnits[(int)part];
+                meter.Fit(touchPlaces.Height(part) / touchUnits[(int)part] / scale);
+            }
+            if (scale != 1.0)        // made smaller about the view's corner, which its home is measured from
             {
                 var rest = (at - m.View.GetGlobalTransformWithCanvas().Origin) * (float)(1.0 - scale);
                 (dx, dy) = (dx + rest.X, dy + rest.Y);
@@ -221,6 +237,7 @@ public partial class HudScene
         }
         PlaceTouchPopup(true);
         PlaceTouchNudges();
+        if (gameMenu?.Native is GameMenuHost menu) menu.CarriersMoved();
         PlaceTouchBuffs(false);
         PlaceTouchBuffs(true);
         if (touchPlaces.Width(TouchHudPart.Quests) > 0f && questGuideSide != null)
@@ -266,11 +283,28 @@ public partial class HudScene
             touchPlaces.Set(part, at.X, at.Y, KillCountW * unit, KillCountH * unit);
             return;
         }
+        if (part is TouchHudPart.Meter or TouchHudPart.OwnMeter && TouchMeter(part) is { } meter)
+        {
+            touchHomes[(int)part] = m.View.GetGlobalTransformWithCanvas() * new Vector2((float)e.x, (float)(e.y + meter.Plate.Y));
+            float to = NativeDamageMeter.UnitMm * touchLayout.PxPerMm;
+            touchPlaces.SetNew(part, (float)NativeDamageMeter.Width * to, (float)(meter.Open ? meter.OpenHigh : meter.FoldedHigh) * to, (float)meter.LeastHigh * to, (float)meter.OneRowHigh * to);
+            return;
+        }
         if (part == TouchHudPart.EventEntrance)
         {
             // the settled dialog's too: it opens from nothing
             var at = touchHomes[(int)part] = new Vector2(touchLayout.Width - touchLayout.HudSide - EntranceW * unit, touchLayout.Height - (float)(globalPortal.BottomInset + EntranceBottom) * unit - EntranceH * unit);
             touchPlaces.Set(part, at.X, at.Y, EntranceW * unit, EntranceH * unit);
+            return;
+        }
+        if (part == TouchHudPart.SidePopup && sidePopup?.Native is { } talk)
+        {
+            // drawn without a movie it tells where its button is, or will be once the open popup folds
+            if (talk.ButtonRoom is not { W: > 0 } button) return;
+            var b = TouchRect(m, e, button);
+            touchHomes[(int)part] = new Vector2(touchLayout.HudSide, b.Position.Y - shift.Y);
+            // a phone's camera may be in the screen's edge
+            touchPlaces.Set(part, PhoneHelps ? touchLayout.InsetLeft : touchLayout.HudSide, b.Position.Y - shift.Y, Mathf.Max(SidePopupW * unit, b.End.X - shift.X - touchLayout.HudSide), b.Size.Y);
             return;
         }
         if (part == TouchHudPart.Notice && noticePlace.Scale > 0f)
@@ -287,8 +321,12 @@ public partial class HudScene
         if (r.Size == Vector2.Zero && part != TouchHudPart.BossBar && m.Host.Controller?.PartHost is { } own) r = TouchRect(m, e, own.Area);
         // the handle is moved inside its part, not with the loader: its home is where it stands without that
         if (part == TouchHudPart.Notice && NativeNotice is { Away: true } handle) r.Position -= new Vector2(0f, (float)handle.HandleDown * unit);
+        if (part == TouchHudPart.Navigator)     // they stand in a row, which is moved as one
+            foreach (var other in eventWidgets)
+                if (other != m && MovieDialog.IsShownOrFolded(other) && other.Host?.Entity is AsContainer { EffectivelyVisible: true } o && TouchRect(other, o) is { Size: { X: > 0, Y: > 0 } } beside) r = r.Merge(beside);
         if (r.Size.X <= 0f || r.Size.Y <= 0f) return;
         r.Position -= shift;
+        if (m.Host.Controller?.PartHost is NativePartHost { Drop: not 0 and var drop }) r.Position -= new Vector2(0f, (float)drop * unit);      // it opens or closes
         if (loader.Matrix.A is > 0.0 and < 1.0 and var made)      // a chat that was made smaller, at its own size
         {
             var corner = m.View.GetGlobalTransformWithCanvas().Origin;
@@ -438,6 +476,10 @@ public partial class HudScene
             _ => entity,
         };
         if (inside == null) return;
+        // the small buttons round the portrait take a finger's size before the part is measured
+        bool fingers = part == TouchHudPart.Portrait && gameMenu?.Native is GameMenuHost;
+        if (fingers && ((GameMenuHost)gameMenu.Native).SetFinger(Math.Round(TouchMenu.Cell(unit, touchLayout.PxPerMm) / unit, 3), TouchMenu.Scale(unit, touchLayout.PxPerMm)))
+            touchNudges.RemoveAll(static n => n.Part == TouchHudPart.Portrait);
         KeepTouchNudges(inside, part);
         Rect2 all = default;
         foreach (var k in inside.Children)
@@ -445,7 +487,7 @@ public partial class HudScene
             if (k == null) continue;
             if (part switch
             {
-                TouchHudPart.Portrait => k.InstanceName is "m_menus" or "m_bg" or "m_deco",
+                TouchHudPart.Portrait => k.InstanceName == "m_bg" || GameMenuHost.BesideCorner(k.InstanceName),
                 TouchHudPart.Buffs => !effects.IsBuffSide(k),
                 TouchHudPart.Debuffs => !effects.IsDebuffSide(k),
                 _ => false,
@@ -460,7 +502,7 @@ public partial class HudScene
             if (!k.IsVisible) continue;
             var n = touchNudges[at];
             var r = TouchRect(m, k);
-            if (part == TouchHudPart.Portrait && k.InstanceName == "m_quest")
+            if (part == TouchHudPart.Portrait && !fingers && k.InstanceName == "m_quest")
             {
                 // the quest button over the portrait: its own picture, not the glow round it
                 var (x, y) = k.LocalToGlobal(0, 0);
@@ -640,7 +682,7 @@ public partial class HudScene
     }
 
     /// <summary>The list a menu icon has open.</summary>
-    AsContainer TouchList(in TouchNudge n) => n.List == null ? null : gameMenuMovie.Host.GetSlot(n.Button, "_dropdownRef") as AsContainer;
+    AsContainer TouchList(in TouchNudge n) => gameMenu?.Native is GameMenuHost own ? own.ListOf(n.Object) : n.List == null ? null : gameMenuMovie.Host.GetSlot(n.Button, "_dropdownRef") as AsContainer;
 
     /// <summary>A tap on an icon with a list. The script shows the list under a resting mouse, and a click there opens the list's last
     /// window: the tap is the mouse coming to rest, and a second one takes it away.</summary>
@@ -660,7 +702,11 @@ public partial class HudScene
         touchRests = false;
         if (touchPlaced && MovieDialog.IsViewShown(gameMenuMovie))
             foreach (ref readonly var n in CollectionsMarshal.AsSpan(touchNudges))
-                if (TouchList(n) != null) gameMenuMovie.Host.Invoke(n.Button, "hideDropdown");
+                if (TouchList(n) != null)
+                {
+                    if (gameMenu.Native is GameMenuHost own) own.Menu.HideList();
+                    else gameMenuMovie.Host.Invoke(n.Button, "hideDropdown");
+                }
         SendTouchMouse(vp, new Vector2(-64f, -64f), 0);
     }
 
@@ -760,6 +806,21 @@ public partial class HudScene
     /// end it is moved into the safe area. The script counts its place in the icon's larger units.</summary>
     void PlaceTouchList(ref TouchNudge n, float unit, float scale)
     {
+        if (gameMenu.Native is GameMenuHost own)
+        {
+            int count = own.RowsOf(n.Object);
+            if (count == 0) return;
+            n.List ??= own;
+            float low = (float)(TouchOrigin(gameMenuMovie, n).Y - GameMenuWindow.ListGap * unit);
+            // a row as high as a finger, or as high as the window has room for all of them
+            double size = Math.Min(Math.Max(1.0, TouchMenu.FingerMm * touchLayout.PxPerMm / (GameMenuWindow.ListRow * unit)),
+                (low - touchLayout.InsetTop - TouchHudPlaces.Gap * unit) / (GameMenuWindow.ListHeight(count) * unit));
+            var at = new Vector2(TouchListMiddle(n, unit * (float)size), low);
+            at = gameMenuMovie.View.GetGlobalTransformWithCanvas().AffineInverse() * at;
+            var (x, y) = ((AsDisplayObject)gameMenuMovie.Host.Entity).GlobalToLocal(at.X, at.Y);
+            own.PlaceList(n.Object, (Math.Round(x, 3), Math.Round(y, 3), Math.Round(size, 3)));
+            return;
+        }
         var host = gameMenuMovie.Host;
         if (n.List == null)
         {
@@ -773,12 +834,18 @@ public partial class HudScene
         int rows = data is AsArray a ? a.Length : data != null ? (int)Rt.ToNumber(host.Get(data, "length")) : 0;
         if (n.ListFor == n.Middle.X && n.ListScale == scale && n.ListRows == rows) return;
         (n.ListFor, n.ListScale, n.ListRows) = (n.Middle.X, scale, rows);
-        float gap = TouchHudPlaces.Gap * unit, half = MenuListW * .5f * unit;
-        float middle = Mathf.Max(touchLayout.InsetLeft + gap + half, Mathf.Min(n.Middle.X, touchLayout.Width - touchLayout.InsetRight - gap - half));
+        float half = MenuListW * .5f * unit, middle = TouchListMiddle(n, unit);
         host.Set(n.List, "left", TouchMenu.Button * .5 + ((middle - n.Middle.X - half) / unit) / scale);
         double h = n.ListRows * Rt.ToNumber(host.Get(n.Button, "menuHeight")) + 2.0 * Rt.ToNumber(host.Get(n.Button, "menuMargin"))
             + (host.Get(n.Button, "menuPadding") is { } pad ? Rt.ToNumber(host.Get(pad, "top")) + Rt.ToNumber(host.Get(pad, "bottom")) : 0.0);
         host.Set(n.List, "bottom", n.ListBottom + h - h / scale);
+    }
+
+    /// <summary>The middle of an icon's list: the icon's own, or as near to it as the window's safe part has room.</summary>
+    float TouchListMiddle(in TouchNudge n, float unit)
+    {
+        float room = (TouchHudPlaces.Gap + MenuListW * .5f) * unit;
+        return Mathf.Max(touchLayout.InsetLeft + room, Mathf.Min(n.Middle.X, touchLayout.Width - touchLayout.InsetRight - room));
     }
 
     /// <summary>A place alone: the object keeps the size it has.</summary>
@@ -823,6 +890,7 @@ public partial class HudScene
         if (!touchPlaced) return;
         HomeTouchPopup();
         touchPlaced = false;
+        SetMeterTouch(false);
         bool minimapMoved = touchMoved[(int)TouchHudPart.Minimap] is { } map && IsInstanceValid(map) && !map.Released;
         for (int i = 0; i < touchMoved.Length; i++)
         {
@@ -833,7 +901,8 @@ public partial class HudScene
         if (minimapMoved && layout) EventFieldMinimapLoaded();
         foreach (ref var n in CollectionsMarshal.AsSpan(touchNudges))
         {
-            if (n.Object.Parent == n.In && n.List != null && gameMenuMovie is { Released: false, Host: { } host })
+            if (n.List is GameMenuHost own) own.PlaceList(n.Object, null);
+            else if (n.Object.Parent == n.In && n.List != null && gameMenuMovie is { Released: false, Host: { } host })
             {
                 host.Set(n.List, "left", n.ListLeft);
                 host.Set(n.List, "bottom", n.ListBottom);
@@ -842,6 +911,12 @@ public partial class HudScene
         }
         touchNudges.Clear();
         HomeTouchGround();
+        if (gameMenuMovie is { Released: false } && gameMenu?.Native is GameMenuHost menu)
+        {
+            menu.SetFinger(0);
+            menu.CarriersMoved();
+            gameMenuMovie.Raise(-1);
+        }
         touchOpen = TouchOpen.None;
         SyncTouchCompact();
         playerInfo?.Effects?.PlaceTogether(null);

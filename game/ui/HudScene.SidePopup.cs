@@ -210,9 +210,8 @@ public partial class HudScene
     void LoadSidePopup()
     {
         if (sidePopupMovie != null) return;
-        sidePopupMovie = new MovieDialog(assets, sidePopup, hudModel, ScreenMode.PixelSize(GetWindow()));
+        sidePopupMovie = NewSidePopup();
         uiRoot.AddChild(sidePopupMovie);
-        sidePopupMovie.AddChild(sidePopupVideo = MovieVideo.ForSidePopup(sidePopupMovie, assets.Packs));
         FoldTouchMovies();
         MeasureTouchPlacesAgain();
     }

@@ -4,7 +4,8 @@ Turn the gamepad on in the options (Controls > Game Pad); as in the original cli
 windows with the pad's mouse cursor. MS2Godot keeps that cursor and adds a second way: a mark on one place of a window, moved by the
 D-pad. The bag, the character window, shops, the bank and storages, the skill window, the quest journal, the world map, the mailbox,
 the window a letter is written in, the friends window, the guild window and its house, the black market, trades, the windows for enchanting
-and for changing attributes, the party search, the options and the question boxes have it. A window that opens while the pad is in use has the mark at once; the character still walks with the left stick.
+and for changing attributes, the party search, the options, the question boxes and the windows of reward boxes (pick one, open a stack,
+the capsule machine, Lulu's box, the pet box) with the item preview have it. A window that opens while the pad is in use has the mark at once; the character still walks with the left stick.
 
 | Button (Xbox names) | In a window |
 |---|---|

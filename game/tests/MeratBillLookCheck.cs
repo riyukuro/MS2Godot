@@ -87,6 +87,7 @@ public partial class MeratBillLookDriver : Node
             case 0:
                 if (GetTree().CurrentScene is not HudScene h) return;
                 hud = h;
+                hud.OriginalWindowsScripted(true);   // it presses the movies' own parts; the drawn windows have progress_window
                 session = new LiveSession { Name = "LiveSession" };
                 typeof(LiveSession).GetProperty("Instance")!.SetValue(null, session);
                 market = hud.OpenMeratMarket();

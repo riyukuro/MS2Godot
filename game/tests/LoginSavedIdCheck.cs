@@ -23,6 +23,10 @@ public partial class LoginSavedIdCheck : Node
     public override void _Ready()
     {
         GetTree().Root.Size = new Vector2I(1280, 720);
+        // the --ip/--port server as the in-client launcher's pick, as LoginRetryCheck: the address alone starts the offline mode,
+        // whose login stores no id
+        var a = Net.LiveSession.LaunchArgs();
+        if (a.Problem == null && a.HasAddress) Net.LiveSession.UseServer(a.Host, a.Port);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new LoginSavedIdDriver());
         GameFlow.Start(GetTree());
     }
@@ -51,7 +55,13 @@ public partial class LoginSavedIdDriver : Node
     }
 
     static bool LockOn(Ms2.Ui.LoginDialogController c) =>
-        c.Host.Get(c.Host.Entity, "m_lock") is { } box && c.Host.Get(box, "selected") is true;
+        c.Native != null ? c.Native.SaveId : c.Host.Get(c.Host.Entity, "m_lock") is { } box && c.Host.Get(box, "selected") is true;
+
+    static void SetLock(Ms2.Ui.LoginDialogController c, bool on)
+    {
+        if (c.Native != null) { if (c.Native.SaveId != on) c.Native.ToggleSaveId(); }
+        else if (c.Host.Get(c.Host.Entity, "m_lock") is { } box) c.Host.Set(box, "selected", on);
+    }
 
     void Shot(string name)
     {
@@ -62,9 +72,11 @@ public partial class LoginSavedIdDriver : Node
     async System.Threading.Tasks.Task<bool> Login()
     {
         Key(Godot.Key.Enter);
-        await Frames(10);
         var live = Net.LiveSession.Instance;
-        await Until(() => live != null && !live.Busy, 1800);
+        if (live == null) { Fail("no live session (no --ip/--port after `--`)"); return false; }
+        // the scene fades and the dialog pops down first; the login goes out at their end
+        await Until(() => live.Busy || Flow.Current == GameFlow.State.Lobby, 300);
+        await Until(() => !live.Busy, 1800);
         return Flow.Current == GameFlow.State.Lobby || await Until(() => Flow.Current == GameFlow.State.Lobby, 60);
     }
 
@@ -97,7 +109,7 @@ public partial class LoginSavedIdDriver : Node
                 break;
             case "save":
                 if (c.Host.Get(c.Host.Entity, "m_inputID") is { } input) c.Host.Set(input, "text", user);
-                if (c.Host.Get(c.Host.Entity, "m_lock") is { } box) c.Host.Set(box, "selected", true);
+                SetLock(c, true);
                 await Frames(30);
                 if (!LockOn(c)) Fail("the save id box did not turn on");
                 Shot("save_typed.png");   // before the password goes in: the field shows it as typed
@@ -106,7 +118,7 @@ public partial class LoginSavedIdDriver : Node
                 break;
             case "unsave":
                 if (id != user || !on) Fail($"the dialog did not open with the stored id and the box on (id \"{id}\", box {(on ? "on" : "off")})");
-                if (c.Host.Get(c.Host.Entity, "m_lock") is { } box2) c.Host.Set(box2, "selected", false);
+                SetLock(c, false);
                 await Frames(30);
                 if (LockOn(c)) Fail("the save id box did not turn off");
                 Shot("unsave_unchecked.png");

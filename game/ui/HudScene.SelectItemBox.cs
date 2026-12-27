@@ -31,7 +31,8 @@ public partial class HudScene
         var c = new SelectItemBoxController
         {
             ItemUid = item.Uid,
-            FindItem = uid => uid == item.Uid ? item : BagItem(uid),
+            // a box that has gone from the bag meanwhile is not there any more; without a session (a picture) the given one stands for it
+            FindItem = uid => Ms2Godot.Net.LiveSession.Instance == null && uid == item.Uid ? item : BagItem(uid),
             HaveCount = BagCountOf,
             SystemSound = key => FieldAudio.Instance?.PlayUi(key),
             OpenContents = (box, indices) => inventory?.OpenItemBoxContents(box, indices),
@@ -42,9 +43,11 @@ public partial class HudScene
             },
         };
         c.NoticeKey += key => SystemNoticeText(tables.Common(key) ?? "");
+        c.Unloaded += WatchBag(c.BagChanged);
         c.Unloaded += () => { selectItemBoxMovie?.Host.Unload(); selectItemBoxMovie?.QueueFree(); selectItemBoxMovie = null; };
         selectItemBox = c;
-        selectItemBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        BindBoxAnswers();
+        selectItemBoxMovie = NewSelectBoxView(c);
         GD.Print($"select item box: load={selectItemBoxMovie.Loaded}");
         uiRoot.AddChild(selectItemBoxMovie);
     }
@@ -60,12 +63,16 @@ public partial class HudScene
             if (live != null && itemBoxAnswer != null) live.ItemBoxResulted -= itemBoxAnswer;
             itemMultiOpenMovie.Host.Unload(); itemMultiOpenMovie.QueueFree(); itemMultiOpenMovie = null;
         }
+        bool global = Gms2Community();
         var c = new ItemMultiOpenBoxController(hudModel.Tables.ItemBoxMultiOpenMaxCount)
         {
             NowMs = () => (long)Time.GetTicksMsec(),
             FindItemById = BagFirstById,                                                // FUN_140a5e2e0(m_180) (uiitemmultiopenboxdialog.cpp:101)
             InBag = id => BagFirstById(id) != null,
-            RefreshInventory = () => { if (inventory != null && !inventory.IsClosed) inventory.AddFlags(); },   // pInventory->AddFlags(2) (:72)
+            // pInventory->AddFlags(2) (:72); the global client closes the bag instead and opens it again
+            RefreshInventory = global ? null : () => { if (inventory != null && !inventory.IsClosed) inventory.AddFlags(); },
+            CloseBag = global ? CloseOpenBag : null,
+            ReopenBag = global ? () => { if (IsInsideTree()) OpenInventory(); } : null,
             Send = request => live?.SendItemBox(request),
             ShowNotice = text => MessageBoxQueue.Show(MessageBoxQueue.Create(0, text, null, "")),
         };
@@ -86,9 +93,16 @@ public partial class HudScene
         };
         itemMultiOpen = c;
         BindBoxAnswers();
-        itemMultiOpenMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        itemMultiOpenMovie = NewMultiOpenView(c);
         GD.Print($"item multi open: load={itemMultiOpenMovie.Loaded}");
         uiRoot.AddChild(itemMultiOpenMovie);
+    }
+
+    bool CloseOpenBag()
+    {
+        if (inventory is not { IsClosed: false } bag) return false;
+        bag.Close();
+        return true;
     }
 
     /// <summary>--uigen-open selectitembox|multiopenbox: the dialog over a fixture item (no live session; the shot never sends).</summary>

@@ -56,19 +56,12 @@ public static class SkillFollow
     public enum ComboKey : byte { Combo, InputCombo, EndInputCombo, SelfInput, EndSelfInput, SelfCombo, StartAutoChange, EndAutoChange }
 
     /// <summary>
-    /// The running motion's combo text keys in its sequence, in time order, every key of each name: "combo", "inputcombo",
-    /// "endInputCombo", the motion data's selfInputCombo key (SkillMotionData::Load, skillleveldata.cpp:1165),
-    /// "endSelfInputcombo", "selfcombo", "startAutoChangeSkill" and "endAutoChangeSkill" (StateSkill::TextKeyEvent,
-    /// stateskill.cpp:999-1038). Filled once per cast
-    /// (<see cref="Set"/>); the list is reused, so a refill and every per-frame call allocate 0 B once it has grown.
+    /// The combo text keys of the running motion: "combo", "inputcombo", "endInputCombo", the motion data's selfInputCombo key
+    /// (SkillMotionData::Load, skillleveldata.cpp:1165), "endSelfInputcombo", "selfcombo", "startAutoChangeSkill" and
+    /// "endAutoChangeSkill" (StateSkill::TextKeyEvent, stateskill.cpp:999-1038).
     /// </summary>
-    public sealed class ComboKeys
+    public static class ComboKeys
     {
-        readonly List<float> times = new();
-        readonly List<ComboKey> kinds = new();
-
-        public int Count => times.Count;
-
         /// <summary>
         /// TextKeyEvent's test of one key (stateskill.cpp:999-1038), in its order: "combo", "inputcombo" and "selfcombo" by
         /// exact compare (CString ==), "endInputCombo" and "endSelfInputcombo" by EqualsNoCase, the motion's
@@ -89,69 +82,26 @@ public static class SkillFollow
             return null;
         }
 
-        public void Clear() { times.Clear(); kinds.Clear(); }
-
-        /// <summary>The combo keys of a sequence's text keys (<paramref name="textKeys"/> may be null = none).</summary>
-        public void Set(IReadOnlyList<(double time, string text)> textKeys, string selfInput)
-        {
-            Clear();
-            if (textKeys == null) return;
-            for (int i = 0; i < textKeys.Count; i++)
-                if (Classify(textKeys[i].text, selfInput) is { } k) Add((float)textKeys[i].time, k);
-        }
-
-        /// <summary>A key at <paramref name="t"/>, after the keys at the same time (the callbacks come in time order).</summary>
-        public void Add(float t, ComboKey k)
-        {
-            int i = times.Count;
-            while (i > 0 && times[i - 1] > t) i--;
-            times.Insert(i, t);
-            kinds.Insert(i, k);
-        }
-
-        static bool Crossed(float t, double prev, double pos) => t > (float)prev && t <= (float)pos;   // in float, as the keys: a frame at the key time crosses it
-
         /// <summary>
-        /// TextKeyEvent for each key the sequence passed from <paramref name="prev"/> (exclusive) to <paramref name="pos"/>, in
-        /// time order, so of two keys passed in one frame the later one wins: the flags they set stay set for the state (the
-        /// enter clears them, :406-410). <paramref name="canChainCombo"/>: StateSkill::CanChainCombo @0x1417f5060 (:1725) at
-        /// the "combo" key. True when a key that calls FUN_1417ef4a0 passed (an accepted "combo", :1006, or "selfcombo",
-        /// :1027). 0 B.
+        /// TextKeyEvent for one key of the running sequence, in the order the sequence throws them: the flags it sets stay set for
+        /// the state (the enter clears them, :406-410). <paramref name="canChainCombo"/>: StateSkill::CanChainCombo
+        /// @0x1417f5060 (:1725) at the "combo" key. True when the key calls FUN_1417ef4a0 (an accepted "combo", :1006, or
+        /// "selfcombo", :1027).
         /// </summary>
-        public bool Advance(ref Window w, double prev, double pos, bool canChainCombo) =>
-            Advance(ref w, prev, pos, canChainCombo, out _);
-
-        /// <summary><see cref="Advance(ref Window, double, double, bool)"/>; <paramref name="chainKey"/> is the last key that
-        /// called FUN_1417ef4a0 (<see cref="ComboKey.Combo"/> or <see cref="ComboKey.SelfCombo"/>), the one whose tick set
-        /// m_nChargeTick last (:1003, :1024, <see cref="SkillLoop.OnComboKey"/>).</summary>
-        public bool Advance(ref Window w, double prev, double pos, bool canChainCombo, out ComboKey chainKey)
+        public static bool Take(ref Window w, ComboKey kind, bool canChainCombo)
         {
-            bool chain = false;
-            chainKey = ComboKey.Combo;
-            for (int i = 0; i < times.Count; i++)
+            switch (kind)
             {
-                if (!Crossed(times[i], prev, pos)) continue;
-                switch (kinds[i])
-                {
-                    case ComboKey.Combo: if (canChainCombo) { w.Combo = true; chain = true; chainKey = ComboKey.Combo; } break;
-                    case ComboKey.InputCombo: w.InputCombo = true; break;
-                    case ComboKey.EndInputCombo: w.InputCombo = false; break;
-                    case ComboKey.SelfInput: w.SelfInputCombo = true; break;
-                    case ComboKey.EndSelfInput: w.EndSelfInput = true; break;
-                    case ComboKey.SelfCombo: w.SelfCombo = true; chain = true; chainKey = ComboKey.SelfCombo; break;
-                    case ComboKey.StartAutoChange: w.AutoChangeOn = true; w.AutoChangeEnd = false; break;
-                    case ComboKey.EndAutoChange: w.AutoChangeOn = false; w.AutoChangeEnd = true; break;
-                }
+                case ComboKey.Combo: if (canChainCombo) w.Combo = true; return canChainCombo;
+                case ComboKey.InputCombo: w.InputCombo = true; break;
+                case ComboKey.EndInputCombo: w.InputCombo = false; break;
+                case ComboKey.SelfInput: w.SelfInputCombo = true; break;
+                case ComboKey.EndSelfInput: w.EndSelfInput = true; break;
+                case ComboKey.SelfCombo: w.SelfCombo = true; return true;
+                case ComboKey.StartAutoChange: w.AutoChangeOn = true; w.AutoChangeEnd = false; break;
+                case ComboKey.EndAutoChange: w.AutoChangeOn = false; w.AutoChangeEnd = true; break;
             }
-            return chain;
-        }
-
-        /// <summary>The earliest key time after <paramref name="prev"/> and not after <paramref name="pos"/>, or -1. 0 B.</summary>
-        public double Next(double prev, double pos)
-        {
-            for (int i = 0; i < times.Count; i++)
-                if (Crossed(times[i], prev, pos)) return times[i];
-            return -1;
+            return false;
         }
     }
 

@@ -4,6 +4,7 @@ using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
 using Ms2.Net.Replay;
 using NUnit.Framework;
+using Ms2.Tests;
 
 namespace Ms2.Ui.Tests;
 

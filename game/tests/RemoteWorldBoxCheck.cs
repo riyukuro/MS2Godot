@@ -81,7 +81,11 @@ public partial class RemoteWorldBoxCheck : Node3D
     }
 
     delegate void BoxMove(Vector3 delta, float dt, uint exclude);
-    int frame;
+    /// <summary>Seconds the players get to reach the floor: headless frames are far shorter than a sixtieth of a second, so a
+    /// number of frames alone says nothing about how far a body has fallen.</summary>
+    const double FallTime = 1.0;
+    int frame, lowFrames;
+    double landTime, lowTime;
     float upTop = float.MinValue, lowTop = float.MinValue, airStart;
     long boxBytes = -1;
     double boxUs = -1, insideUs = -1, moveUs = -1;
@@ -91,9 +95,11 @@ public partial class RemoteWorldBoxCheck : Node3D
     public override void _Process(double delta)
     {
         // the layer runs its own frame after this one: the players read here are the last frame's
-        frame++;
         float dt = (float)delta;
-        if (frame < 60) return;   // the players land on the floor first
+        landTime += delta;
+        if (frame < 59) { frame++; return; }
+        if (landTime < FallTime) return;   // the players land on the floor first
+        frame++;
         if (frame <= 120)
         {
             Step(PcOf(RunX), new(10, 0, 0), dt);
@@ -142,14 +148,15 @@ public partial class RemoteWorldBoxCheck : Node3D
             box.Max.Z = -500;
             return;
         }
-        if (frame <= 150)
+        if (lowFrames++ < 30 || lowTime < FallTime)
         {
+            lowTime += delta;
             Step(PcOf(RunX), new(0, 0, 20), dt);
             if (PcOf(RunX) is { } p) lowTop = System.Math.Max(lowTop, p.Position.Z);
             return;
         }
         var fell = PcOf(Up)?.Position ?? default;
-        GD.Print($"remote world box: low top: the up player's top {lowTop:0.#}; the airborne one from z {airStart:0.#} to {fell.Z:0.#}");
+        GD.Print($"remote world box: low top: the up player's top {lowTop:0.#}; the airborne one from z {airStart:0.#} to {fell.Z:0.#} in {lowFrames} frames, {lowTime:0.##} s");
         Check(lowTop <= 5, $"the player moved up under a top below the floor reached z {lowTop:0.#}");
         Check(fell.Z <= 5, $"the player in the air under a top below the floor is at z {fell.Z:0.#}, not fallen to the floor");
         GD.Print($"remote world box: 1000 box steps {boxUs:0.###} ms at the side (move + take-back), {insideUs:0.###} ms inside ({moveUs:0.###} ms for the 1000 same controller moves without the box), {boxBytes} bytes");

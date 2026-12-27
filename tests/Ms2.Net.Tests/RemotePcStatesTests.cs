@@ -217,7 +217,7 @@ public class RemotePcStatesTests {
         return SyncRecord.From(StateSync.Read(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray())));
     }
 
-    static void Run(RemotePcStates sm, float seconds, float dt = 1 / 60f) { for (float t = 0; t < seconds - 1e-4f; t += dt) sm.Update(dt); }
+    static void Run(RemotePcStates sm, float seconds, float dt = 1 / 60f) { for (float t = 0; t < seconds - 1e-4f; t += dt) { sm.Update(dt); (sm.Emotion as Emo)?.Step(sm, dt); } }
 
     [Test] public void RecordReadsTheClientsUnits() {
         // StateSyncObject::vfunc_2 + FUN_1408365d0: rotations /10, time /1000, the direction flags unpacked (x 0/1/2, y 4/8/12)
@@ -2498,8 +2498,8 @@ public class RemotePcStatesTests {
     [Test] public void ALoopingStunSequenceEndsEachPass() {
         // EndOfSequence is the sequence's "end" text key (NiActorManager.cpp:1079-1093), which a LOOP kf throws once per pass
         // (NiControllerSequence.cpp:542-583). Sub 0x46 plays the buff's animation again from its start at each end
-        // (statestun.cpp:188-192); 0x42 enters StateIdle at each end (:166-171) and the buff, still on, enters it again in the
-        // same frame (its list updates after the state, pcbase.cpp:3730/3742)
+        // (statestun.cpp:188-192); 0x42 enters StateIdle at each end (:166-171) and the buff, still on, enters it again with the
+        // next update (its list updates after the state, pcbase.cpp:3730/3742; the body's step ends the frame)
         const float Dt = 1 / 60f;
         var e = StunBody();
         e.Seqs["Dance_A"] = (1.0, true);
@@ -2507,11 +2507,13 @@ public class RemotePcStatesTests {
         var sm = new RemotePcStates(new Body()) { Emotion = e, Stunned = static () => true };
         sm.ChangeState(RemotePcStates.StateIdle);
         Assert.That(sm.BuffStun(99, StunState.SubOwnAnimation, "Dance_A", 100, 100), Is.True);
+        e.Step(sm, Dt);                              // frame 0 ends
         var restarts = new List<double>();
         int plays = sm.Stun.Plays;
         for (int f = 1; f <= 150; f++) {
             sm.Update(Dt);
             sm.BuffStun(99, StunState.SubOwnAnimation, "Dance_A", 100, 100);
+            e.Step(sm, Dt);
             if (sm.Stun.Plays != plays) { restarts.Add(f * Dt); plays = sm.Stun.Plays; }
         }
         Assert.That(restarts, Has.Count.EqualTo(2), "a restart per pass in 2.5 s");
@@ -2523,13 +2525,16 @@ public class RemotePcStatesTests {
         snare.ChangeState(RemotePcStates.StateIdle);
         e.Played.Clear();
         Assert.That(snare.BuffStun(4, StunState.SubSnare, "", 100, 100), Is.True);
+        e.Step(snare, Dt);
         var ends = new List<double>();
+        bool ended = false;
         for (int f = 1; f <= 150; f++) {
             snare.Update(Dt);
-            bool ended = snare.Cur == RemotePcStates.StateIdle;
-            if (ended) ends.Add(f * Dt);
             Assert.That(snare.BuffStun(4, StunState.SubSnare, "", 100, 100), Is.EqualTo(ended), $"frame {f}: entered again only after an end");
-            Assert.That(snare.Cur, Is.EqualTo(RemotePcStates.StateStun), $"frame {f}: the buff holds it at the frame's end");
+            Assert.That(snare.Cur, Is.EqualTo(RemotePcStates.StateStun), $"frame {f}: the buff holds it after the list's update");
+            e.Step(snare, Dt);
+            ended = snare.Cur == RemotePcStates.StateIdle;
+            if (ended) ends.Add(f * Dt);
         }
         Assert.That(ends, Has.Count.EqualTo(2), "an end per pass in 2.5 s");
         Assert.That(ends[0], Is.EqualTo(1.0).Within(Dt));
@@ -2540,37 +2545,40 @@ public class RemotePcStatesTests {
         // StateStun's PlayAnimation of a phase the body lacks starts nothing (the body plays on), and the "end" key of the
         // sequence it plays on, whichever state played it, is StateStun's EndOfSequence too (CStateManager::OnEndOfSequence,
         // statemanager.cpp:510-514): the vomit sub (0x43, phase Vomit_A) enters StateIdle at it (statestun.cpp:166-171) and
-        // the buff, still on, enters it again in the same frame
+        // the buff, still on, enters it again with the next update
         const float Dt = 1 / 60f;
         var e = StunBody();                          // no Vomit_A
         var sm = new RemotePcStates(new Body()) { Emotion = e, Stunned = static () => true };
         sm.ChangeState(RemotePcStates.StateIdle);
-        sm.BodySequenceBegun(0, 0.8, 0.8, true, 2);  // an idle the body loops at rate 2: its "end" every 0.4 s
+        e.Begin(0.4, 0.4);  // an idle the body loops at rate 2: its "end" every 0.4 s
         Assert.That(sm.BuffStun(5, StunState.SubVomit, "", 100, 100), Is.True);
         Assert.That(e.Played, Is.Empty, "the body lacks the vomit phase");
+        e.Step(sm, Dt);                              // frame 0 ends
         var ends = new List<double>();
         for (int f = 1; f <= 60; f++) {
             sm.Update(Dt);
-            if (sm.Cur == RemotePcStates.StateIdle) ends.Add(f * Dt);
             sm.BuffStun(5, StunState.SubVomit, "", 100, 100);
+            e.Step(sm, Dt);
+            if (sm.Cur == RemotePcStates.StateIdle) ends.Add(f * Dt);
         }
         Assert.That(ends, Has.Count.EqualTo(2), "an end per pass in 1 s");
         Assert.That(ends[0], Is.EqualTo(0.4).Within(Dt));
         Assert.That(ends[1], Is.EqualTo(0.8).Within(2 * Dt));
 
         // a sequence 0.3 s into its 0.5 s clamp (a hit that goes on): its one "end" 0.2 s from now; one without an "end" key none
-        sm.BodySequenceBegun(-0.3, 0.5, 0.5, false, 1);
+        e.Begin(0.2, -1); e.Step(sm, Dt);
         ends.Clear();
         for (int f = 1; f <= 60; f++) {
             sm.Update(Dt);
-            if (sm.Cur == RemotePcStates.StateIdle) ends.Add(f * Dt);
             sm.BuffStun(5, StunState.SubVomit, "", 100, 100);
+            e.Step(sm, Dt);
+            if (sm.Cur == RemotePcStates.StateIdle) ends.Add(f * Dt);
         }
         Assert.That(ends, Has.Count.EqualTo(1));
         Assert.That(ends[0], Is.EqualTo(0.2).Within(Dt));
-        sm.BodySequenceBegun(0, -1, 0.5, true, 1);
+        e.Begin(-1, -1);
         for (int f = 1; f <= 60; f++) {
-            sm.Update(Dt);
+            sm.Update(Dt); e.Step(sm, Dt);
             Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateStun), $"frame {f}: no end key, no end");
         }
     }
@@ -2588,11 +2596,23 @@ public class RemotePcStatesTests {
         public string Current;
         public EmotionRow Row(int id) => Rows.TryGetValue(id, out var r) ? r : null;
         public string Animation(string name, int kind) => Anims.TryGetValue((name, kind), out var a) ? a : null;
-        public EmotionPlay Play(string seq, bool force) {
-            if (!force && seq == Current) return default;
-            if (!Seqs.TryGetValue(seq, out var q)) return default;
+        public bool Play(string seq, bool force) {
+            if (!force && seq == Current) return false;
+            if (!Seqs.TryGetValue(seq, out var q)) return false;
             Current = seq; Played.Add((seq, force));
-            return new EmotionPlay(true, q.len, q.loop, q.len);   // "end" at the end, as every body sequence the stun plays
+            Begin(q.len, q.loop ? q.len : -1);
+            return true;
+        }
+        // the played sequence's clock: the seconds to its "end" key (negative: none comes), a loop's period
+        double left = -1, period = -1;
+        bool begun;
+        public void Begin(double end, double pass) { left = end; period = pass; begun = true; }
+        /// <summary>The body's frame after the states': the sequence plays on, its "end" key goes to the states.</summary>
+        public void Step(RemotePcStates sm, float dt) {
+            if (begun) { begun = false; return; }       // the frame of the play shows its first frame
+            if (left < 0 || (left -= dt) > 1e-6) return;
+            left = period > 0 ? left + period : -1;
+            sm.BodySequenceEnded();
         }
         public void Offsets(float tag, float bar) => Off = (tag, bar);
         public readonly List<string> FaceLog = new();

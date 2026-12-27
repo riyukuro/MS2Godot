@@ -152,7 +152,7 @@ public partial class HitPickCheck : Node3D
             InHit = () => pc.States.Cur == RemotePcStates.StateHit,
             Seq = () => pc.HitAnim,
             Draw = d => pc.HitDraw = d,
-            Tick = dt => { pc.Tick(dt); anim.Advance(dt); },
+            Tick = dt => { pc.Tick(dt); anim.Advance(dt); pc.TakeKeys(); },
             Dead = d => pc.States.SetDead(d),
             Idle = () => pc.ReactIdle(),
             Prefix = p => pc.SetWeaponPrefix(p),
