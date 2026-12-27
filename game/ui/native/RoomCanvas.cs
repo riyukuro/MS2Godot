@@ -22,6 +22,8 @@ public sealed partial class RoomCanvas : PlacedCanvas
     const double RowWidth = 137, ButtonWidth = 70, ButtonHeight = 31, EnterWidth = 240, ThumbTall = 32;
     const int PreviewCells = DungeonRoomInfoPanel.RewardItemCount, SeasonCells = DungeonRoomInfoPanel.SubCount;
     static readonly StringName NodeName = "RoomCanvas";
+    /// <summary>The place the sign after the coins' count takes, with the gap to the button.</summary>
+    const double CoinSign = 28;
     static readonly Vector2 InfoAt = new(286, 92), SummaryAt = new(290, 50), GaugeAt = new(483, 59), GaugeBar = new(298.7f, 16), CoinsAt = new(297, 758),
         SignAt = new(286, 839), SignTextAt = SignAt + new Vector2(0, 22);
     static readonly string[] TabLabels =
@@ -223,9 +225,13 @@ public sealed partial class RoomCanvas : PlacedCanvas
             DrawPicture(texts, Only(pics, Coins, "m_helperCoinIcon"), CoinsAt);
             var t = Field(Coins, "rewardCount");
             var block = BlockOf(t, b.HelpCoins);
-            DrawBlock(texts, t, block, CoinsAt);
             var place = pics.PlaceOf(Coins, "m_dungeonHelperIcon") ?? Vector2.Zero;
-            DrawPicture(texts, Only(pics, Coins, "m_dungeonHelperIcon"), CoinsAt + At((int) (t.Rect.Position.X + block.Width + 10), 0) - place);
+            var icon = Only(pics, Coins, "m_dungeonHelperIcon");
+            // large letters and a running event make it longer than the place beside the button
+            double room = win.BoxOf(Hit(RoomPart.FindMember)).X - CoinsAt.X - t.Rect.Position.X - 10 - CoinSign;
+            float size = (float)Math.Min(1, room / Math.Max(1, block.Width));
+            DrawBlock(texts, t, block, CoinsAt, size: size);
+            DrawPicture(texts, icon, CoinsAt + At((int) (t.Rect.Position.X + block.Width * size + 10), 0) - place);
         }
     }
 
@@ -233,7 +239,9 @@ public sealed partial class RoomCanvas : PlacedCanvas
     {
         if (text.Length == 0) return;
         DrawPicture(texts, Only(pics, Info, icon), InfoAt);
-        One(texts, Info, field, text, InfoAt);
+        // the count of an event comes with its own colours
+        if (text.Contains('<')) Lines(texts, Field(Info, field), text, InfoAt);
+        else One(texts, Info, field, text, InfoAt);
     }
 
     void DrawSummary(RoomBoard b, DrawLayer summary)
@@ -332,7 +340,7 @@ public sealed partial class RoomCanvas : PlacedCanvas
         var still = Only(pics, Info, "m_dungeonHelpEvent");
         var at = InfoAt - tracks.Parts[0].Frames[0].Xf.Origin;
         DrawPicture(bubble, still, at);
-        foreach (var t in still.Texts) Lines(bubble, t, assets.Str(t.Initial), at, middle: true);
+        foreach (var t in still.Texts) Lines(bubble, t, assets.Str(t.Initial), at);
         (bubbleTrack, bubbleFrames) = (new LayerTrack(bubble, tracks.Parts[0]), tracks.Frames);
         ShowMoves();
         Wake();

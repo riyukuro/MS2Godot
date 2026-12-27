@@ -813,16 +813,16 @@ public sealed class DungeonRoomInfoPanel
         if (rr == null) return;
         if (rr.SubRewardCount > 0)
         {
-            SetText(rewardText1, Board.Reward1 = ClientFormat.Format("{0} {1}", Common("s_dungeonRoom_reward_daily") + (rr.IsAccountReward ? Common("s_dungeonRoom_reward_account") : ""), DailyRewardCountText(rr.Id)));
+            SetHtml(rewardText1, Board.Reward1 = ClientFormat.Format("{0} {1}", Common("s_dungeonRoom_reward_daily") + (rr.IsAccountReward ? Common("s_dungeonRoom_reward_account") : ""), DailyRewardCountText(rr.Id)));
             Tip(rewardIcon1, Board.RewardTip1 = Block(0x9b1) + UnionInfo(room, rr));   // :894
-            SetText(rewardText2, Board.Reward2 = ClientFormat.Format("{0} {1}", Common("s_dungeonRoom_reward_weekly") + (rr.IsAccountReward ? Common("s_dungeonRoom_reward_account") : ""), WeeklyRewardCountText(rr.Id)));
+            SetHtml(rewardText2, Board.Reward2 = ClientFormat.Format("{0} {1}", Common("s_dungeonRoom_reward_weekly") + (rr.IsAccountReward ? Common("s_dungeonRoom_reward_account") : ""), WeeklyRewardCountText(rr.Id)));
             Show(rewardIcon2, Board.SecondReward = true);
             Tip(rewardIcon2, Board.RewardTip2 = RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :904
         }
         else
         {
-            SetText(rewardText1, Board.Reward1 = ClientFormat.Format("{0} {1}", Period(rr), WeeklyRewardCountText(rr.Id)));
-            SetText(rewardText2, Board.Reward2 = "");
+            SetHtml(rewardText1, Board.Reward1 = ClientFormat.Format("{0} {1}", Period(rr), WeeklyRewardCountText(rr.Id)));
+            SetHtml(rewardText2, Board.Reward2 = "");
             Tip(rewardIcon1, Board.RewardTip1 = RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :917
             Show(rewardIcon2, Board.SecondReward = false);
         }
@@ -840,8 +840,8 @@ public sealed class DungeonRoomInfoPanel
         var rr = owner.Table.GetRoom(room.RewardRoomId);
         if (rr == null) return;
         var r = Records.RecordOrZero(rr.Id);
-        SetText(rewardText1, Board.Reward1 = F("s_dungeonRoom_reward_round", Records.BonusRewardCountNow(r), Records.MaxCount(r)));
-        SetText(rewardText2, Board.Reward2 = "");
+        SetHtml(rewardText1, Board.Reward1 = F("s_dungeonRoom_reward_round", Records.BonusRewardCountNow(r), Records.MaxCount(r)));
+        SetHtml(rewardText2, Board.Reward2 = "");
         Tip(rewardIcon1, Board.RewardTip1 = RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :959
         Show(rewardIcon2, Board.SecondReward = false);
         Board.Extra = null;

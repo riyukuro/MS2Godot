@@ -606,6 +606,7 @@ public class DungeonRoomPanelTests
         Assert.That(Text(e, Child(e, "m_rewardText1")), Is.EqualTo(plain), "nothing refreshed yet");
         e.C.RefreshReward();
         string withEvent = Text(e, Child(e, "m_rewardText1"));
+        Assert.That(withEvent, Does.Not.Contain("<"), "the event's count is written with its colours, not with their marks");
         Assert.That(withEvent, Does.StartWith(plain));
         Assert.That(withEvent.Length, Is.GreaterThan(plain.Length), "the event's count follows the record's");
         events.Apply(new GameEventMessage(2, Array.Empty<ShutdownInteractObjectEvent>(), new[] { 5 }, false));
