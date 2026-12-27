@@ -252,18 +252,19 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     const int PulseFrames = 80;
-    /// <summary>The light round the box that has the keys. The renderer plays its frames, nothing is drawn again for them: what is
-    /// drawn into the same layers later shows with the last frame only.</summary>
+    /// <summary>The light round the box that has the keys, from its first frame when the box gets them. The renderer plays its frames,
+    /// nothing is drawn again for them: what is drawn into the same layers later shows with the last frame only.</summary>
     protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at)
     {
         int frame = pics.State(symbol, "focused").End;
+        double since = l.PulseSince(symbol, place, at);
         for (int f = 0; f < PulseFrames; f++)
         {
             var pic = pics.Get(symbol, frame, place, f);
-            RenderingServer.CanvasItemAddAnimationSlice(l.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps);
+            RenderingServer.CanvasItemAddAnimationSlice(l.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps, since);
             pic.Draw(l.Id, at, Colors.White);
             if (!pic.HasAdd) continue;
-            RenderingServer.CanvasItemAddAnimationSlice(add.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps);
+            RenderingServer.CanvasItemAddAnimationSlice(add.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps, since);
             pic.Draw(add.Id, at, Colors.White, true);
         }
     }

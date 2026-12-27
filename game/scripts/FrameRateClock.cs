@@ -43,12 +43,17 @@ public partial class FrameRateClock : Node
     /// so the C# side reading this value (the traced signal lamps) stays in phase with the lens it follows.</summary>
     public static float ShaderTime => (float)shaderTime;
     static double shaderTime;
+
+    /// <summary>The time the renderer plays the slices of a canvas item at (its own clock: the steps of the frames it draws), for
+    /// what begins now: given as their offset. A minimised window draws no frames, and its clock stands.</summary>
+    public static double DrawnTime { get; private set; }
     static readonly StringName SceneTime = "ms2_scene_time";
 
     public override void _Process(double delta)
     {
         ScreenMode.FollowSize();
         shaderTime = SceneClock.Advance(shaderTime, delta);
+        if (DisplayServer.WindowCanDraw()) DrawnTime += delta;
         RenderingServer.GlobalShaderParameterSet(SceneTime, (float)shaderTime);
         FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);
         GcRecorder.Tick();
