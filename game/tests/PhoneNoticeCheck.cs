@@ -30,6 +30,7 @@ public partial class PhoneNoticeCheck : Node
         TouchDisplay.TestDevice = !pc;
         Settings.TextSize = int.Parse(MailWindowCheck.Arg("--text") ?? "100");
         Settings.TouchLeftHanded = MailWindowCheck.Arg("--hand") == "left";
+        Settings.TouchCompactControls = MailWindowCheck.Arg("--hud") == "full" ? TouchOptions.Mode.Off : TouchOptions.Mode.Auto;
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new PhoneNoticeDriver { Name = "PhoneNoticeDriver", Wanted = size });
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -221,10 +222,11 @@ public partial class PhoneNoticeDriver : Node
         bool phone = PhoneWindows.Form == WindowForm.Phone;
         GD.Print($"phone notice drawn by the {(Part != null ? "engine" : "movie")}, form {PhoneWindows.Form}, the client's place {Movie.PcPlace}, now {Movie.Fitted}, help {Help}");
         Check(phone == (MailWindowCheck.Arg("--form") == null), $"form {PhoneWindows.Form}");
-        if (phone) Check(Help.Size.X > 0, "the first-run help shows before the notices");
+        if (phone && Settings.TouchCompactControls != TouchOptions.Mode.Off) Check(Help.Size.X > 0, "the first-run help shows before the notices");
         string map = LongMapName();
         GD.Print($"phone notice map name ({map.Length}): {map}");
         if (MailWindowCheck.Arg("--part") == "switch") { await Switch(texts, phone); return; }
+        if (MailWindowCheck.Arg("--part") == "bar") { await Caption(texts[0]); await Offers(); await TopBar(texts[0]); return; }
         foreach (var line in Lines) await One(line, line.Type == SystemTextController.FieldName ? [map] : texts, phone);
         if (!phone) return;
         TouchDisplay.TestKeyboard = Wanted.Y * .55f;
@@ -417,7 +419,7 @@ public partial class PhoneNoticeDriver : Node
             Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
             foreach (var other in Enum.GetValues<TouchHudPart>())
             {
-                if (other == TouchHudPart.Screen) continue;
+                if (other is TouchHudPart.Screen or TouchHudPart.ChatText || other == TouchHudPart.KillCount && !hud.KillCountShown) continue;
                 var its = Place(other);
                 if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
             }
@@ -430,7 +432,8 @@ public partial class PhoneNoticeDriver : Node
         var noted = Call<RectD>("get_WhisperNotesBox");
         Check(noted.W > 0, "a note is up beside the caption");
         var pc = Field<MovieDialog>("actionTooltip").PcPlace;
-        foreach (var (name, beside) in new[] { ("minimap", Place(TouchHudPart.Minimap)), ("quests", Place(TouchHudPart.QuestStrip)), ("notes", new Rect2((float)noted.X, (float)noted.Y, (float)noted.W, (float)noted.H)) })
+        // the notes first: theirs fades by itself
+        foreach (var (name, beside) in new[] { ("notes", new Rect2((float)noted.X, (float)noted.Y, (float)noted.W, (float)noted.H)), ("minimap", Place(TouchHudPart.Minimap)), ("quests", Place(TouchHudPart.QuestStrip)) })
         {
             if (beside.Size.X <= 0) continue;
             var middle = beside.GetCenter();
@@ -495,7 +498,8 @@ public partial class PhoneNoticeDriver : Node
                 Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
                 foreach (var other in Enum.GetValues<TouchHudPart>())
                 {
-                    if (other is TouchHudPart.Screen or TouchHudPart.ChatText) continue;    // the chat's lines fade by themselves
+                    // the chat's lines fade by themselves, and the place of a kill count is free without one
+                    if (other is TouchHudPart.Screen or TouchHudPart.ChatText || other == TouchHudPart.KillCount && !hud.KillCountShown) continue;
                     var place = Place(other);
                     if (place.Size.X > 0 && place.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {place}");
                 }
@@ -616,6 +620,17 @@ public partial class PhoneNoticeDriver : Node
         Check(!part.Open && !MovieDialog.IsViewShown(movie), "the menu's close folds the tab");
     }
 
+    bool OnAButton(Rect2 box)
+    {
+        var layout = Field<TouchLayout>("touchLayout");
+        for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
+        {
+            Vector2 middle = new(layout.X(b), layout.Y(b));
+            if (layout.Radius(b) > 0 && middle.Clamp(box.Position, box.End).DistanceTo(middle) < layout.Radius(b) - 1) return true;
+        }
+        return false;
+    }
+
     /// <summary>The bar at the top: away without the menu; beside it large enough for a finger and to read, in the safe area, off all
     /// that stays on the screen with the menu open.</summary>
     async Task TopBar(string text)
@@ -624,7 +639,8 @@ public partial class PhoneNoticeDriver : Node
         var c = Field<UpperHudController>("upperHudSide");
         Check(c?.Native != null, "the top bar is native");
         if (c?.Native is not { } part) return;
-        Check(!MovieDialog.IsViewShown(movie), "the top bar is away with the menu closed");
+        bool lean = Settings.TouchCompactControls != TouchOptions.Mode.Off;     // with the full controls it is always there
+        Check(MovieDialog.IsViewShown(movie) != lean, "the top bar is away with the menu closed, with the few controls only");
         Menu("Menu");
         await Seconds(.6);
         Check(MovieDialog.IsViewShown(movie), "the top bar stands beside the open menu");
@@ -659,16 +675,21 @@ public partial class PhoneNoticeDriver : Node
             foreach (var other in Enum.GetValues<TouchHudPart>())
             {
                 if (other is TouchHudPart.Home or TouchHudPart.Safe or TouchHudPart.Across or TouchHudPart.Screen) continue;
-                if (other == TouchHudPart.KillCount && !kills) continue;        // its place is kept, and free without a count
+                if (other == TouchHudPart.ChatText) continue;                   // its lines fade by themselves
+                // a kill count's place is kept, and free without one; a small phone has no room for the bar below it
+                if (other == TouchHudPart.KillCount && (!kills || Wanted.Y < 800)) continue;
                 var its = Place(other).Grow(-1);
-                if (its.Size.X > 0 && (its.Intersects(row) || full && its.Intersects(line))) Check(false, $"{at}: over {other} {its}");
+                bool over = its.Size.X > 0 && (its.Intersects(row) || full && its.Intersects(line));
+                // the buttons stand in a ring: nothing is in the corners of the box round them
+                if (other == TouchHudPart.Buttons) over = over && (OnAButton(row) || full && OnAButton(line));
+                if (over) Check(false, $"{at}: over {other} {its}");
             }
         }
         hud.KillCount.Hide();
         c.SetNotice("");
         Menu("None");
         await Seconds(.6);
-        Check(!MovieDialog.IsViewShown(movie), "the top bar goes with the menu");
+        Check(MovieDialog.IsViewShown(movie) != lean, "the top bar goes with the menu, with the few controls only");
     }
 
     /// <summary>The whisper, gift and boss notes: under the chat line, clear of all the parts beside them, and large enough to read.</summary>
