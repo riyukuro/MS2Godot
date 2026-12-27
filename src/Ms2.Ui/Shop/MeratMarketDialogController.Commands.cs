@@ -1817,7 +1817,7 @@ public sealed partial class MeratMarketDialogController
             // (not the buyer's job/level/PC-bang/achievement limits).
             foreach (var r in rows)
             {
-                if (r.MarketProduct is { Kind: 1, Ugc: { } u })
+                if (CurrentProduct(r) is { Kind: 1, Ugc: { } u })     // as it is now, not as the bill was opened with it
                 {
                     if (u.State == 4) { ShowData(MessageBoxQueue.Create(0, Common(0xa15), null, "")); return; }
                     if (u.State == 3) { ShowData(MessageBoxQueue.Create(0, Common(0xa0e), null, "")); return; }
