@@ -35,9 +35,13 @@ public partial class LiveSession
         };
     }
 
+    /// <summary>The question that is open. A session that ends takes the box away unanswered: that is a no.</summary>
+    TaskCompletionSource<bool> plainAsk;
+
     PasswordConsent AskPlainPassword() => new(() =>
     {
-        var said = new TaskCompletionSource<bool>();
+        plainAsk?.TrySetResult(false);
+        var said = plainAsk = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Ui.MessageBoxLayer.Ensure(this);
         var box = MessageBoxQueue.CreateWithCallback(LaunchText.Of(RegisterText.PlainAsk), 1, (button, _) => { said.TrySetResult(button == 1); return true; });
         box.SetButtonLabels(LaunchText.Of(RegisterText.PlainNo), LaunchText.Of(RegisterText.PlainYes), "");

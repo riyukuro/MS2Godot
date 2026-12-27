@@ -356,6 +356,7 @@ public partial class LiveSession
             SelfInBattle = false;
             PickupKeyHeld = false;
         });
+        r.Register(nameof(plainAsk), () => { plainAsk?.TrySetResult(false); plainAsk = null; });
         r.Register("globalUiAndSession", () =>
         {
             Session.Reset();

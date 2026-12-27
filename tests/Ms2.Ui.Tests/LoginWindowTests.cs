@@ -84,6 +84,25 @@ public class LoginWindowTests
         Assert.That(f.Connects, Is.EqualTo(1), "nor when it is gone");
     }
 
+    /// <summary>The window for a new account stands over the form: no key goes into it, and an account that was made leaves its name.</summary>
+    [Test]
+    public void AWindowOverTheFormTakesTheKeysAndLeavesTheNameOfANewAccount([Values] bool phone)
+    {
+        var f = new Form(phone);
+        f.Id(); f.Type("half");
+        f.Password(); f.Type("abc");
+        f.V.Leave();
+        f.Type("x");
+        Assert.That((f.C.Id, f.C.Password, f.V.Id.Focused || f.V.Password.Focused), Is.EqualTo(("half", "abc", false)));
+        f.V.TakeLine(true);
+        f.Type("d");
+        Assert.That(f.C.Password, Is.EqualTo("abcd"), "the window was closed: on with it");
+        f.V.Leave();
+        f.C.TakeMade("player");
+        f.V.TakeLine(true);
+        Assert.That((f.C.Id, f.C.Password, f.V.Password.Focused, f.Connects), Is.EqualTo(("player", "", true, 0)), "the password is the player's to type");
+    }
+
     /// <summary>A press on the other line ends the writing in the first: a letter that is still put together there stays there.</summary>
     [Test]
     public void ThePressOnTheOtherLineEndsTheWritingInTheFirst()

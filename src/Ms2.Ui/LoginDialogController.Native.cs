@@ -19,6 +19,15 @@ public sealed partial class LoginDialogController
     }
     public override bool CoversStage => Native is { CoversStage: true };
 
+    /// <summary>Ours: an account was made from the login screen. Its name goes into the form, whose password is empty then.</summary>
+    public void TakeMade(string id)
+    {
+        if (Host?.Entity == null) return;
+        if (Native != null) { Native.TakeMade(id); return; }
+        SetInputText("m_inputID", id);
+        SetInputText("m_inputPW", "");
+    }
+
     protected override bool AlignEntity(double stageW, double stageH)
     {
         if (Native == null) return base.AlignEntity(stageW, stageH);

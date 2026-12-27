@@ -595,6 +595,7 @@ public partial class FrontEndPadLayer : Node
         switch (scene)
         {
             case LauncherScene:
+            case LoginScene { AccountPage: not null }:
                 if (s.NavX < 0) SendKey(Key.Left);
                 else if (s.NavX > 0) SendKey(Key.Right);
                 if (s.NavY < 0) SendKey(Key.Up);

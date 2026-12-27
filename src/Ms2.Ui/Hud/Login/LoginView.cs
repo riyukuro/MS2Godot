@@ -145,12 +145,30 @@ public sealed class LoginView : WindowView
     public void Popdown()
     {
         if (!Usable) return;
-        (motion, frame, waits) = (Motion.Popdown, 0, false);
+        (motion, frame) = (Motion.Popdown, 0);
         (Scale, Alpha) = (1, 1);
-        // no key goes into a form that is not there
+        Leave();    // no key goes into a form that is not there
+        Changed(LoginMarks.Pose);
+    }
+
+    /// <summary>The keys leave the form: it goes, or a window stands over it.</summary>
+    public void Leave()
+    {
+        waits = false;
         if (Id.Focused) Id.Focus(false);
         if (Password.Focused) Password.Focus(false);
-        Changed(LoginMarks.Pose);
+    }
+
+    /// <summary>Ours: the window over the form is gone, and a line has the keys.</summary>
+    public void TakeLine(bool password) { if (Usable) (password ? Password : Id).Focus(true); }
+
+    /// <summary>Ours: an account was made. Its name stands in the form; the password is the player's to type.</summary>
+    public void TakeMade(string id)
+    {
+        Id.SetText(id);
+        Password.SetText("");
+        back = null;
+        Changed(LoginMarks.Lines);
     }
 
     /// <summary>Lets <paramref name="dt"/> seconds of the motion pass. The frame that built the form is long and does not skip it.</summary>

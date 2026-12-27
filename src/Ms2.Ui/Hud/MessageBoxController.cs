@@ -955,6 +955,8 @@ public sealed class MessageBoxController : UiController
         var box = data;
         box.Answered = true;
         SyncCheckboxes(box, extra);
+        // closing all boxes presses the last button of each, and the player pressed nothing
+        if (closing && box.SafeFirst) button = 0;
         if (box.HasCallback)
         {
             if (box.InvokeCallback(button, extra))

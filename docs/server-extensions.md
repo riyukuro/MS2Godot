@@ -93,9 +93,12 @@ one-use ticket, and only the ticket goes into the login packet.
   status), reads answers up to 64 KB and waits up to 15 s.
 - The address's host need not be the login server's host. The login server that sends it would get the password in the retail
   form if it offered nothing, so an address elsewhere tells it nothing it could not have, and a server reached by IP address
-  usually has its certificate on a domain name. The game socket is plain, so someone on the path can still drop bit 8 and get
-  the password form; closing that needs the client to remember, per server, that it offered the web login (or game TLS), which
-  is later work.
+  usually has its certificate on a domain name.
+- The game socket is plain, so someone on the path can drop bit 8 and get the password form. The client therefore remembers per
+  server that it once offered bit 8 (`WebLoginMemory`, in the server list's file; an address without an entry until the client
+  is closed). When such a server comes without the bit, the player is asked before the password goes out; the first button and
+  Escape keep it, and "yes" counts for that login only. It never refuses for good, for an owner may have turned the web login
+  off: "forget" in the server's window, or another address there, ends the question.
 - The answer is a versioned object with a status: `{"version": 1, "status": "ok", "ticket": ..., "account": ...}`, or
   `{"version": 1, "status": "refused", "code": n, "message": ...}` with the login server's own refusal code (3 for a wrong
   password or an id that cannot log in, the same answer either way). The client ignores fields it does not know, and takes a
@@ -141,10 +144,13 @@ one. With this bit the player asks for it, and a server can stop making accounts
     posts `{"version": 1, "id", "region", "password", "machine"}` there, as the web login does: https only, the system's
     certificate checks, no redirects, 64 KB, 15 s. No password goes on the game connection, whatever is wrong with the
     address: the client gives up instead, and the server refuses one.
-  - **a server that had bit 8 before** and does not offer it now: the hello may have been changed on the way, so the client sends
-    no password and calls it a failure. It remembers bit 8 per address until it is closed; the login itself does not look at
-    that yet (see bit 8). The hello of the request also renews the client's word on bit 11, so an offer that was withdrawn is
+  - **a server that had bit 8 before** and does not offer it now: the hello may have been changed on the way, so the player
+    is asked first, as before a login (see bit 8). The hello of the request also renews the client's word on bit 11, so an offer that was withdrawn is
     forgotten.
+- **The window** (`RegisterForm` with `RegisterWindow` on a desktop, `RegisterPhoneWindow` on a phone, `LoginScene.Register.cs`): the
+  button is on the login screen while the server offers the bit, and never at a start with a launcher ticket. The fields take what
+  the login line holds as well, 20 characters for the id and 16 for the password. The window is the same over the original
+  login movie. Checks: `register_window` (no server) and `register_live` (a login server of one's own).
 - Answer: command 10, kind 1 (`u8 1, u8 answer, u8 rule, i16 min, i16 max`), after which the server closes the connection; over
   https `{"version": 1, "status": "made" | "taken" | "not-allowed" | "closed", "rule", "min", "max"}`, HTTP 429 for too many
   tries, 404 where there is no such page (closed), anything else a failure.
