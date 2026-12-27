@@ -586,7 +586,7 @@ public partial class PhoneNoticeDriver : Node
                 if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
             }
             Check(Help.Size.X <= 0 || !Help.Intersects(box), $"{at}: over the first-run help {Help}");
-            var row = Call<RectD>("HighlightRow");
+            var row = Call<RectD>("HighlightRow", false);
             Check(name != "row" || row.W > 0, $"{at}: the notice buttons are not up");
             if (row.W > 0) Check(!new Rect2((float)row.X, (float)row.Y, (float)row.W, (float)row.H).Grow(-1).Intersects(box), $"{at}: over the notice buttons {row}");
         }
