@@ -316,10 +316,11 @@ public partial class ProgressDriver : Node
     {
         it.Prepare();
         var walks = new List<Dictionary<string, List<Image>>>();
-        // what a window remembers from a walk (its page, its row, its last list) both have to find: the first walk is only for that
-        for (int round = 0; round < 3; round++)
+        // what a window remembers from a walk (its page, its row, its last list) both have to find: the first walks are only for that,
+        // two of them, as the first one starts on another page than the later ones
+        for (int round = 0; round < 4; round++)
         {
-            bool original = round < 2;
+            bool original = round < 3;
             Settings.OriginalInventory = original;
             shot = 0;
             walk = new();
@@ -333,8 +334,8 @@ public partial class ProgressDriver : Node
             Controller.CloseAtOnce();
             await Seconds(0.5);
         }
-        foreach (var image in walks[0].Values.SelectMany(i => i)) image.Dispose();
-        walks.RemoveAt(0);
+        foreach (var image in walks.Take(2).SelectMany(w => w.Values).SelectMany(i => i)) image.Dispose();
+        walks.RemoveRange(0, 2);
         Check(walks[0].Count > 1 && walks[0].Keys.SequenceEqual(walks[1].Keys), "both walks have the same steps");
         foreach (var (name, images) in walks[0])
             if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], own.Skip(1), name);
