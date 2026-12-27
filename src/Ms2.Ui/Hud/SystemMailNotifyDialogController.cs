@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.Items;
@@ -50,10 +51,17 @@ public sealed class SystemMailNotifyDialogController : UiController
     public Func<bool> DialogOpen = () => false;
     /// <summary>FUN_141924680 (uidialog.cpp:445): open the dialog (the HUD makes its movie).</summary>
     public Action Open;
+    /// <summary>Port extension: a mail was told, the dialog will open for it.</summary>
+    public Action Coming;
     /// <summary>FindMessengerBrowser(0x4e61)-&gt;FUN_141a25770(text, 0): a chat command typed for the player.</summary>
     public Action<string> ChatCommand;
     /// <summary>The sub scene id (CUserMail::GetGFxSceneService()-&gt;GetSubSceneId()).</summary>
     public Func<int> SubScene = () => GameSubScene;
+
+    /// <summary>The note drawn by the engine, null while the movie shows it.</summary>
+    public MailNoteView Native;
+    /// <summary>Puts the engine's note where it belongs on a stage of that size.</summary>
+    public Action<double, double> NativePlace = static (_, _) => { };
 
     int shown;                // m_178: the mail ShowMail shows
     int pending;              // m_17c: the pending mail (HasPendingMail)
@@ -116,6 +124,7 @@ public sealed class SystemMailNotifyDialogController : UiController
                 noticed = p.Id != 0;
                 break;
         }
+        if (HasPendingMail) Coming?.Invoke();
     }
 
     /// <summary>FUN_1412a5e60 (@0x1412a5e60, :443), NotifyCompleteMyPC: in the game scene with a pending mail the dialog is opened.</summary>
@@ -170,15 +179,23 @@ public sealed class SystemMailNotifyDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null)
+        {
+            Native.Model = Model;
+            if (onTime) { onTimeEvent = Native; Native.Open(true); PlaySound?.Invoke(PopUpSound); return; }
+            evt = Native;
+            ShowFirst();
+            return;
+        }
         if (Host.Child("m_btnShow") is { } show) Click(show, ShowClick);
         if (onTime)
         {
             onTimeEvent = Host.Child("m_onTimeEvent");
             if (onTimeEvent != null)
             {
-                if (Host.Child("m_onTimeEventButton", onTimeEvent) is { } b) Click(b, OnTimeClick);
+                if (Below(onTimeEvent, "m_onTimeEventButton") is { } b) Click(b, OnTimeClick);
                 Host.SetVisible(onTimeEvent, true);
-                Host.Invoke(onTimeEvent, "gotoAndStop", "open");
+                Host.Invoke(onTimeEvent, "gotoAndPlay", "open");
                 PlaySound?.Invoke(PopUpSound);
             }
             return;
@@ -186,18 +203,27 @@ public sealed class SystemMailNotifyDialogController : UiController
         evt = Host.Child("m_event");
         if (evt != null)
         {
-            if (Host.Child("m_detail", evt) is { } d) Click(d, DetailClick);
-            if (Host.Child("m_close", evt) is { } c) Click(c, CloseClick);
+            if (Below(evt, "m_detail") is { } d) Click(d, DetailClick);
+            if (Below(evt, "m_close") is { } c) Click(c, CloseClick);
             Host.SetVisible(evt, false);
-            Host.Invoke(evt, "gotoAndStop", "close");
+            Host.Invoke(evt, "gotoAndPlay", "close");
         }
-        if (shown != 0 && (noticed || first))
-        {
-            noticed = false;
-            ShowMail(shown);
-            if (first) first = false;
-        }
+        ShowFirst();
     }
+
+    void ShowFirst()
+    {
+        if (shown == 0 || !noticed && !first) return;
+        noticed = false;
+        ShowMail(shown);
+        first = false;
+    }
+
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override void Layout(double stageW, double stageH) { if (Native != null) NativePlace(stageW, stageH); else base.Layout(stageW, stageH); }
+
+    /// <summary>GetChild (uisystemmailnotifydialog.cpp:195, a deep search): the named part of a note at any depth, as its parts lie in a clip of their own.</summary>
+    object Below(object note, string name) => note is Ms2.Avm2.Flash.AsDisplayObject from ? Host.FindNamed(name, from) : null;
 
     void Click(object button, Action action) =>
         Host.Invoke(button, "addEventListener", "click", (Func<object[], object>)(_ => { action(); return null; }), false, 0, false);
@@ -229,7 +255,8 @@ public sealed class SystemMailNotifyDialogController : UiController
     {
         if (onTimeEvent == null) return;
         string text = ClientFormat.Format(Model?.Tables.Common("s_systemmail_notify_remain_text") ?? "", (int)((hideAt - now) / 1000));
-        SetNestedChildText(onTimeEvent as Ms2.Avm2.Flash.AsDisplayObject, "content", "m_remainTime", text);
+        if (Native != null) Native.Left(text);
+        else SetNestedChildText(onTimeEvent as Ms2.Avm2.Flash.AsDisplayObject, "content", "m_remainTime", text);
     }
 
     /// <summary>
@@ -249,13 +276,17 @@ public sealed class SystemMailNotifyDialogController : UiController
         {
             var r = rewards[0];
             MakeSlot(r);
-            if (Host.Child("m_slot", evt) is { } s) Host.Set(s, "binding", slot);
             string name = Model?.Tables.ItemName((int)r.ItemId) ?? "";
-            var from = evt as Ms2.Avm2.Flash.AsDisplayObject;
-            SetNestedChildText(from, "content", "m_title", name);
             string arg = rec.Notify.DescArg == "attachment" ? name : rec.Notify.DescArg;
             string desc = ClientFormat.Format(Model?.Tables.Common(rec.Notify.DescKey) ?? "", arg);
-            SetNestedChildText(from, "content", "m_desc", desc);
+            if (Native != null) Native.Say(name, desc, slot.Length > 0 ? Model?.ItemSlots.GetValueOrDefault(slot) : null);
+            else
+            {
+                if (Below(evt, "m_slot") is { } s) Host.Set(s, "binding", slot);
+                var from = evt as Ms2.Avm2.Flash.AsDisplayObject;
+                SetNestedChildText(from, "content", "m_title", name);
+                SetNestedChildText(from, "content", "m_desc", desc);
+            }
         }
         PlaySound?.Invoke(PopUpSound);
         OpenEvent();
@@ -293,8 +324,12 @@ public sealed class SystemMailNotifyDialogController : UiController
     void OpenEvent()
     {
         if (evt == null) return;
-        Host.SetVisible(evt, true);
-        Host.Invoke(evt, "gotoAndStop", "open");
+        if (Native != null) Native.Open(false);
+        else
+        {
+            Host.SetVisible(evt, true);
+            Host.Invoke(evt, "gotoAndPlay", "open");
+        }
         SetHideTimer(HideMs);
     }
 
@@ -303,7 +338,8 @@ public sealed class SystemMailNotifyDialogController : UiController
     void CloseEvent()
     {
         if (evt == null) return;
-        Host.Invoke(evt, "gotoAndStop", "close");
+        if (Native != null) Native.Close();
+        else Host.Invoke(evt, "gotoAndPlay", "close");
         hideAt = 0;
         shown = pending;
         if (shown == 0) Close();
@@ -317,7 +353,7 @@ public sealed class SystemMailNotifyDialogController : UiController
         hideAt = 0;
         if (evt != null)
         {
-            if (Equals(Host.Invoke("hitTestEvent"), true)) { SetHideTimer(HideMs); return; }
+            if (Native != null ? Native.MouseOver() : Equals(Host.Invoke("hitTestEvent"), true)) { SetHideTimer(HideMs); return; }
             CloseEvent();
         }
         else if (onTimeEvent != null)
@@ -331,9 +367,12 @@ public sealed class SystemMailNotifyDialogController : UiController
     public void ShowClick()
     {
         if (evt == null) return;
-        if (Ms2.Avm2.Rt.ToString(Host.Get(evt, "currentLabel")) == "close") ShowMail(shown);
+        if (!EventOpen) ShowMail(shown);
         else CloseEvent();
     }
+
+    /// <summary>The note of a mail is up, not on its way out.</summary>
+    public bool EventOpen => evt != null && !(Native != null ? Native.Closed : Ms2.Avm2.Rt.ToString(Host.Get(evt, "currentLabel")) == "close");
 
     /// <summary>FUN_1412a5ce0 (@0x1412a5ce0, :410), m_detail: the url in the external browser (FUN_1418fe1c0).</summary>
     public void DetailClick() => Model?.OpenExternalWeb?.Invoke(url);

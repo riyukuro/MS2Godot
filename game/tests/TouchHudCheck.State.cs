@@ -16,9 +16,9 @@ namespace Ms2Godot.Tests;
 /// made new, the window changes its size or the buff ends while it is open.</summary>
 public partial class TouchHudDriver
 {
-    (string Name, AsContainer Entry, AsContainer Button) ListEntry() => MenuEntries().First(e => Rt.ToBoolean(PartMovie(TouchHudPart.MenuIcons).Host.Get(e.Button, "dropdown")));
+    (string Name, AsContainer Entry, AsContainer Button) ListEntry() => MenuEntries().First(e => HasList(e.Name, e.Button));
 
-    int OpenLists() => MenuEntries().Count(e => PartMovie(TouchHudPart.MenuIcons).Host.GetSlot(e.Button, "_dropdownRef") is AsContainer);
+    int OpenLists() => MenuEntries().Count(e => ListOpen(e.Name, e.Button));
 
     int Tips() => TooltipLayer.Instance?.Controller?.Open.Count ?? 0;
 

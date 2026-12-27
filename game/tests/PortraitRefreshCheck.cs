@@ -22,7 +22,8 @@ namespace Ms2Godot.Tests;
 /// AddUser's CreatePortraitPC); its <see cref="LiveSession.OwnLookChanged"/> dresses the copy again, once;</item>
 /// <item>a second session in its place (a relog) is subscribed in turn and marks once; the first session's change no longer
 /// dresses the copy, the second's does.</item>
-/// <item>a worn part dragged in an edit page dresses it once, when the page is left.</item>
+/// <item>a worn part dragged in an edit page dresses it once, when the page is left;</item>
+/// <item>the picture is drawn with every frame up to 60 a second and 60 times a second above that.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
@@ -57,6 +58,7 @@ public partial class PortraitRefreshCheck : Node
         var start = Look.PlayerLook.OfflineWorn?.Where(i => i.Slot != EquipSlot.CP).ToList() ?? new List<EquipItem>();
         IEnumerable<EquipItem> shown = start;
         pv.Source = () => (shown, null);
+        Paced(fails, pv);
         int before = pv.Recopies;
         await Frames(3);
         if (pv.Recopies != before) fails.Add($"unmarked: the copy was dressed {pv.Recopies - before} times");
@@ -124,6 +126,20 @@ public partial class PortraitRefreshCheck : Node
             await Frames(1);
             first.Free();
             second.Free();
+        }
+    }
+
+    /// <summary>The picture is drawn with every frame up to 60 a second, also when the frames come unevenly, and 60 times a
+    /// second above that.</summary>
+    static void Paced(List<string> fails, PortraitView pv)
+    {
+        foreach (var (fps, jitter, want) in new[] { (30, 0.0, 300), (60, 0.0, 600), (60, 0.0015, 600), (129, 0.0, 600), (300, 0.0, 600) })
+        {
+            int before = pv.Draws;
+            for (int i = 0; i < fps * 10; i++) pv._Process(1.0 / fps + (i % 2 == 0 ? jitter : -jitter));
+            int drawn = pv.Draws - before;
+            GD.Print($"portrait refresh: 10 s at {fps} fps{(jitter > 0 ? ", uneven" : "")}: {fps * 10} frames, {drawn} pictures");
+            if (Math.Abs(drawn - want) > 2) fails.Add($"10 s at {fps} fps, jitter {jitter * 1000} ms: {drawn} pictures, expected {want}");
         }
     }
 

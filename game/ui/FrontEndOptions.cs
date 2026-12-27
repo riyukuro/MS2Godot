@@ -38,12 +38,20 @@ public sealed partial class FrontEndOptions : Node
         // too (feature MainMenuText), as the HUD's store does: a GMS2 data set stores an "on" choice, never drops it
         Experimental = experimental ?? new ExperimentalOptions
         {
-            MenuButtonLabelsDefault = () => ExperimentalOptions.MenuButtonLabelsShownBy(assets.Packs),
+            MenuButtonLabelsDefault = () => ExperimentalOptions.MenuButtonLabelsShownHere(assets.Packs),
             CloseOptions = () => { dialog.DropAllChanges(); Close(); },
-            OriginalWindowsChanged = view.DrawingChanged,
-            ScreenReaderChanged = view.DrawingChanged,
+            OriginalWindowsChanged = LookChanged,
+            ScreenReaderChanged = LookChanged,
         };
         if (experimentalPage) dialog.AddOwnPages(Experimental);
+    }
+
+    /// <summary>What the scene that opened it does when its windows are to be drawn the other way.</summary>
+    public Action WindowsChanged;
+    void LookChanged()
+    {
+        view.DrawingChanged();
+        WindowsChanged?.Invoke();
     }
 
     /// <summary>The Experimental page's store: the one given, or the game's settings with this data set's defaults.</summary>

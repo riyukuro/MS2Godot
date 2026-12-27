@@ -1,0 +1,28 @@
+using Ms2.Avm2;
+using Ms2.Ui.Hud;
+
+namespace Ms2.Ui;
+
+/// <summary>The login form drawn by the engine: the same calls and answers as the movie has.</summary>
+public sealed partial class LoginDialogController
+{
+    /// <summary>The form drawn by the engine, with a mouse or on a phone; null while the movie shows it.</summary>
+    public LoginView Native { get; set; }
+
+    public override AsObject FindEntity()
+    {
+        if (Native == null) return base.FindEntity();
+        var form = Native.Open(Host);
+        // the two lines are members of the form, as in the movie
+        foreach (var line in new[] { "m_inputID", "m_inputPW" }) Host.Set(form, line, Host.Invoke(form, "getChildByName", line));
+        return form;
+    }
+    public override bool CoversStage => Native is { CoversStage: true };
+
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null) return base.AlignEntity(stageW, stageH);
+        Native.Placing(stageW, stageH);
+        return true;
+    }
+}

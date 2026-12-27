@@ -4,6 +4,14 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-27.3]
+en: The login screen, its moving picture, logo and buttons are drawn by the game itself and put less load on your device.
+ko: \uB85C\uADF8\uC778 \uD654\uBA74\uACFC \uC6C0\uC9C1\uC774\uB294 \uADF8\uB9BC, \uB85C\uACE0, \uBC84\uD2BC\uC744 \uAC8C\uC784\uC774 \uC9C1\uC811 \uADF8\uB824 \uAE30\uAE30\uC758 \uBD80\uB2F4\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
+en: Phones: the login fields and buttons are large enough for a finger, and the keyboard no longer covers what you type.
+ko: \uD734\uB300\uD3F0: \uB85C\uADF8\uC778 \uC785\uB825\uB780\uACFC \uBC84\uD2BC\uC774 \uC190\uAC00\uB77D\uC73C\uB85C \uB204\uB974\uAE30 \uC88B\uC740 \uD06C\uAE30\uAC00 \uB418\uC5C8\uACE0, \uD0A4\uBCF4\uB4DC\uAC00 \uC785\uB825 \uB0B4\uC6A9\uC744 \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: The note about a mail from the game shows again. Only its button did, and the note itself stayed invisible.
+ko: \uAC8C\uC784\uC5D0\uC11C \uC628 \uC6B0\uD3B8 \uC54C\uB9BC\uC774 \uB2E4\uC2DC \uBCF4\uC785\uB2C8\uB2E4. \uC804\uC5D0\uB294 \uBC84\uD2BC\uB9CC \uB098\uC624\uACE0 \uC54C\uB9BC \uB0B4\uC6A9\uC740 \uBCF4\uC774\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.
+
 [2026-12-27.2]
 en: Windows: full screen and full window no longer change the resolution of your desktop. The picture is scaled to the screen instead.
 ko: Windows: \uC804\uCCB4 \uD654\uBA74\uACFC \uC804\uCCB4 \uCC3D \uBAA8\uB4DC\uAC00 \uB354 \uC774\uC0C1 \uBC14\uD0D5 \uD654\uBA74\uC758 \uD574\uC0C1\uB3C4\uB97C \uBC14\uAFB8\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB300\uC2E0 \uD654\uBA74\uC744 \uBAA8\uB2C8\uD130 \uD06C\uAE30\uC5D0 \uB9DE\uCDB0 \uD45C\uC2DC\uD569\uB2C8\uB2E4.
@@ -23,6 +31,10 @@ en: Linux: the interface is sharp at once after a change to full screen or full 
 ko: Linux: \uB354 \uD070 \uD654\uBA74\uC5D0\uC11C \uC804\uCCB4 \uD654\uBA74\uC774\uB098 \uC804\uCCB4 \uCC3D \uBAA8\uB4DC\uB85C \uBC14\uAFB8\uBA74 \uC778\uD130\uD398\uC774\uC2A4\uAC00 \uBC14\uB85C \uC120\uBA85\uD558\uAC8C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: The sun's shadows cost the graphics card less; their edges look the same.
 ko: \uD0DC\uC591 \uADF8\uB9BC\uC790\uB97C \uADF8\uB9AC\uB294 \uADF8\uB798\uD53D \uCE74\uB4DC \uBD80\uB2F4\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4. \uADF8\uB9BC\uC790 \uAC00\uC7A5\uC790\uB9AC\uC758 \uBAA8\uC2B5\uC740 \uADF8\uB300\uB85C\uC785\uB2C8\uB2E4.
+en: Your character's portrait on the main screen is drawn at most 60 times a second, however fast the game runs.
+ko: \uAC8C\uC784\uC774 \uC544\uBB34\uB9AC \uBE60\uB974\uAC8C \uC2E4\uD589\uB418\uC5B4\uB3C4 \uBA54\uC778 \uD654\uBA74\uC758 \uCE90\uB9AD\uD130 \uCD08\uC0C1\uD654\uB294 \uCD08\uB2F9 \uCD5C\uB300 60\uBC88\uB9CC \uADF8\uB824\uC9D1\uB2C8\uB2E4.
+en: Maps are drawn in smaller parts, so the graphics card has less to work on outside your view.
+ko: \uB9F5\uC744 \uB354 \uC791\uC740 \uB2E8\uC704\uB85C \uB098\uB204\uC5B4 \uADF8\uB824, \uD654\uBA74 \uBC16\uC5D0 \uC788\uB294 \uBD80\uBD84\uC744 \uADF8\uB798\uD53D \uCE74\uB4DC\uAC00 \uB35C \uCC98\uB9AC\uD569\uB2C8\uB2E4.
 en: Phones and tablets: a signed Android app (APK) will come with the test builds on GitHub, beginning with one of the next builds.
 ko: \uD734\uB300\uD3F0\uACFC \uD0DC\uBE14\uB9BF: \uACE7 \uB098\uC62C GitHub \uD14C\uC2A4\uD2B8 \uBE4C\uB4DC\uBD80\uD130 \uC11C\uBA85\uB41C \uC548\uB4DC\uB85C\uC774\uB4DC \uC571(APK)\uC744 \uD568\uAED8 \uB0B4\uB824\uBC1B\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: Phones and tablets: the first page helps you bring your own game files onto the device, by cable, from a folder or from an SD card.
@@ -39,6 +51,12 @@ en: Read notices aloud: announcements, the scrolling line, gifts and notes of bo
 ko: \uC54C\uB9BC \uC77D\uC5B4 \uC8FC\uAE30: \uACF5\uC9C0, \uD750\uB974\uB294 \uD55C \uC904 \uC54C\uB9BC, \uC120\uBB3C\uACFC \uBCF4\uC2A4\uC758 \uCABD\uC9C0\uB3C4 \uC77D\uC5B4 \uC90D\uB2C8\uB2E4.
 en: Reward toasts: a long name is drawn smaller instead of being cut at the edge.
 ko: \uBCF4\uC0C1 \uC54C\uB9BC: \uAE34 \uC774\uB984\uC740 \uB05D\uC774 \uC798\uB9AC\uC9C0 \uC54A\uACE0 \uC791\uC740 \uAE00\uC790\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: The menu at the bottom right is drawn by the game itself now: quicker, and its lists follow the text size option.
+ko: \uC624\uB978\uCABD \uC544\uB798 \uBA54\uB274\uB97C \uC774\uC81C \uAC8C\uC784\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uB354 \uBE68\uB77C\uC84C\uACE0, \uBAA9\uB85D \uAE00\uC790\uAC00 \uAE00\uC790 \uD06C\uAE30 \uC124\uC815\uC744 \uB530\uB985\uB2C8\uB2E4.
+en: The menu on another player, a friend or a pet is drawn by the engine and opens faster.
+ko: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4, \uCE5C\uAD6C, \uD3AB\uC744 \uB20C\uB800\uC744 \uB54C \uB098\uC624\uB294 \uBA54\uB274\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB824 \uB354 \uBE68\uB9AC \uC5F4\uB9BD\uB2C8\uB2E4.
+en: Phones: every icon of the menu has its name under it on global servers too.
+ko: \uD734\uB300\uD3F0: \uAE00\uB85C\uBC8C \uC11C\uBC84\uC5D0\uC11C\uB3C4 \uBA54\uB274\uC758 \uBAA8\uB4E0 \uC544\uC774\uCF58 \uC544\uB798\uC5D0 \uC774\uB984\uC774 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-27]
 en: The dungeon finder, the room before a dungeon, the weekly rewards and a boss's rewards are drawn anew and open faster.

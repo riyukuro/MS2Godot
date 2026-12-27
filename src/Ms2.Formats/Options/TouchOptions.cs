@@ -88,4 +88,8 @@ public static class TouchOptions
     /// <summary>Whether the chat is the phone's: only with the touch controls, and for Auto on a phone.</summary>
     public static bool CompactChat(Mode m, bool touchControls, double shortSideMm) =>
         touchControls && Wanted(m, IsPhone(shortSideMm));
+
+    /// <summary>Whether the game menu is the phone's, behind one icon, by the same rule. A finger rests on no button, so no hover text
+    /// names one there.</summary>
+    public static bool CompactMenu(Mode controls, bool touchControls, double shortSideMm) => CompactChat(controls, touchControls, shortSideMm);
 }

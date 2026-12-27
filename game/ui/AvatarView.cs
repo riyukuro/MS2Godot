@@ -203,13 +203,49 @@ public sealed partial class AvatarView : Node
         copy.Visible = !modelHidden;
         emotion = null; anims = null; face = null; faceGroup = null; playing = null; instrument.Exit(); instrumentFxBacking?.Drop(); DropInstrumentModels(false); DropGem(false);
         view.AddChild(copy);
+        var own = made = new List<Resource>();
+        AddCopies(visual, own);
+        visual.TreeExited += () => FreeOwn(visual, own);
         // the face item's rest face at once, as the client puts the group on with the face item (CEquipItem::FUN_1411dd150,
         // equipitem.cpp:472-480: PCBase::FUN_14166f380 for the avatar pc too); without it the face mesh shows its own default
         // texture until the first emotion
         EnsureFace(false);
         PlayIdle();     // Idle_A
-        PortraitView.OwnLights(copy, PortraitView.ModelViewLightDir);
+        PortraitView.OwnLights(copy, PortraitView.ModelViewLightDir, made);
         pivot = PivotHeight(copy);
+    }
+
+    /// <summary>The material copies of the model shown: its dye and decal ones, the face's layers and the ones its lights needed
+    /// (<see cref="PortraitView.OwnLights"/>), which replace the others on the meshes.</summary>
+    List<Resource> made;
+
+    /// <summary>Adds the surface overrides under <paramref name="n"/>, on a model just built each a copy made for its mesh (EquipApplier's
+    /// dyes and decals).</summary>
+    static void AddCopies(Node n, List<Resource> made)
+    {
+        if (n is MeshInstance3D { Mesh: not null } mi)
+            for (int i = 0, k = mi.GetSurfaceOverrideMaterialCount(); i < k; i++)
+                if (mi.GetSurfaceOverrideMaterial(i) is { } m) made.Add(m);
+        for (int i = 0; i < n.GetChildCount(); i++) AddCopies(n.GetChild(i), made);
+    }
+
+    /// <summary>
+    /// A model left the view for good (the view closed, or a <see cref="Refresh"/> built the next one): its own material copies and
+    /// skins go with it. Each is held by its C# object too, so without this they stayed, with their descriptor sets and buffers,
+    /// until the runtime's next full collection, which an open and close of the window does not bring.
+    /// </summary>
+    static void FreeOwn(Node3D model, List<Resource> own)
+    {
+        foreach (var r in own) r.Dispose();
+        own.Clear();
+        FreeSkins(model);
+    }
+
+    /// <summary>The skins under <paramref name="n"/>: made for each build of a model, shared by a mesh and its twins only.</summary>
+    static void FreeSkins(Node n)
+    {
+        if (n is MeshInstance3D mi) mi.Skin?.Dispose();
+        for (int i = 0; i < n.GetChildCount(); i++) FreeSkins(n.GetChild(i));
     }
 
     /// <summary>The live equip lists the model was dressed from (replaced, not edited, on a put-on / put-off) and the own
@@ -419,7 +455,7 @@ public sealed partial class AvatarView : Node
     bool HoldOn(Ms2.Net.Packets.EquipItem held)
     {
         if (!Look.PlayerLook.HoldOn(copy, dressedItems, held)) return false;
-        PortraitView.OwnLights(copy, PortraitView.ModelViewLightDir);
+        PortraitView.OwnLights(copy, PortraitView.ModelViewLightDir, made);
         return true;
     }
 
@@ -521,7 +557,7 @@ public sealed partial class AvatarView : Node
     EmotionGroup EnsureFace(bool inBattle)
     {
         if (face != null) return faceGroup;
-        var (f, group) = Look.FaceTexture.For(copy, builder, packs, bodyDir == "male" ? 0 : 1);
+        var (f, group) = Look.FaceTexture.For(copy, builder, packs, bodyDir == "male" ? 0 : 1, made);
         face = f;
         faceGroup = group;
         face?.SetBattle(inBattle, Ms);
