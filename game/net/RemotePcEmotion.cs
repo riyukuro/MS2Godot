@@ -44,7 +44,7 @@ public sealed partial class RemotePc : IEmotionBody
         PlayBlended(key, 1f);
         Anim.SpeedScale = 1f;
         if (same) Anim.Seek(0, true);
-        currentAct = -1; currentName = key; textKeys.Restart();
+        currentAct = -1; currentName = key;
         SequenceBegun();
         return new EmotionPlay(true, a.Length, loop, kf != null ? SequenceEndClock.EndKey(kf.TextKeys) : -1);
     }

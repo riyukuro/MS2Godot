@@ -131,7 +131,7 @@ public sealed partial class RemotePc : IRemotePc
     }
     string liftName;
     float seqLift;
-    readonly TextKeyReader textKeys = new();   // the keys of the playing sequence read so far (one pass for every body, TextKeyPass)
+    readonly KeyTrack track;                   // what the AnimationPlayer throws of its sequences' text keys
 
     RemotePc(CharacterBody3D body, Node3D visual, AnimationPlayer anim, ActionAnims anims, Mount mount, float gravity, NxController.FaceGrids faces)
     {
@@ -148,7 +148,7 @@ public sealed partial class RemotePc : IRemotePc
         States.ShadowEnabled = on => FieldShadows.SetShadowEnabled(body, on);
         InitStats();
         WireEffectObjects();
-        anim.AnimationFinished += OnAnimationFinished;
+        track = new KeyTrack(anim);
         WireHit();
     }
 
@@ -193,8 +193,8 @@ public sealed partial class RemotePc : IRemotePc
     /// <summary>Starts the state machine once the body is in the tree (its first move needs the space).</summary>
     public void Spawn() => States.Spawn();
 
-    /// <summary>One drawn frame: PCBase::vfunc_53 (pcbase.cpp:3728-3743): the states, then the push (:3737); then the
-    /// frame's text keys.</summary>
+    /// <summary>One drawn frame: PCBase::vfunc_53 (pcbase.cpp:3728-3743): the states, then the push (:3737). The
+    /// frame's text keys come after its AnimationPlayers have stepped (<see cref="TakeKeys"/>).</summary>
     public void Tick(float dt)
     {
         gameTime += dt;
@@ -204,13 +204,12 @@ public sealed partial class RemotePc : IRemotePc
         if (PlatformRiseRay.Step(Platforms, Body, rayQ, MoveConfig.DownRayGroups, hitOwner, hitSub, out var riseCollider, out int riseShape)) SetHitEntity(riseCollider, riseShape);
         ProbeGround();
         TickBlendHold(dt);
-        SequencePassTick();
         States.Update(dt);
         if (FishingModels.Active) FishingModels.SyncRod(States.FishingRodId);   // StateFishing::vfunc_3 (:268-273): gem slot 8 override
         DrawOffset();
         flash.Tick(gameTime);                         // UpdateBoosts (pcbase.cpp:3733)
         Push.Tick(dt, this);
-        TextKeys();
+        if (currentName != null && effectKeySequence != currentName) { effectKeySequence = currentName; EffectKeys.Activated(currentName); }   // PCBase::AnimActivated
         PoseRideBox();
     }
 
@@ -638,14 +637,16 @@ public sealed partial class RemotePc : IRemotePc
     }
 
     /// <summary>GameObject::FUN_14123d7a0("stun", 1 / 0) (gameobject.cpp:902-909): the body's animation paused while StateStun
-    /// runs sub 0x41, and played on when it leaves it.</summary>
+    /// runs sub 0x41, and played on when it leaves it. A sequence that had ended or was stopped stays as it is (the actor's
+    /// update only waits, NiActorManager.cpp:452): the player's Play would start it over.</summary>
     public void SetStunPaused(bool paused)
     {
         if (paused == StunPausedNow || Anim == null) return;
         StunPausedNow = paused;
-        if (paused) { Anim.Pause(); EndBlendHold(); }   // the resume plays on at its own speed
-        else Anim.Play();
+        if (paused) { stunHolds = Anim.IsPlaying(); Anim.Pause(); EndBlendHold(); }   // the resume plays on at its own speed
+        else if (stunHolds) Anim.Play();
     }
+    bool stunHolds;                            // the stun's pause holds a sequence that was playing
     public bool StunPausedNow { get; private set; }
 
     /// <summary>PCBase::FUN_14166e0a0 (pcbase.cpp:1875-1878), m_spAnimMgr-&gt;StopAnimation: the sequence held where it is (the
@@ -655,6 +656,7 @@ public sealed partial class RemotePc : IRemotePc
         if (Anim == null || currentName == null) return;
         Anim.Pause();
         EndBlendHold();                          // held where it is, also a held destination
+        stunHolds = false;
         stoppedSequence = true;
     }
     bool stoppedSequence;
@@ -793,7 +795,7 @@ public sealed partial class RemotePc : IRemotePc
     /// <summary>
     /// A cast's motion sequence outside the action table (RemoteLayer.Casts.cs): the PC enters StateSkill
     /// (<see cref="RemotePcStates.Cast"/>, which first flushes the queued records), then StateSkill::vfunc_4 plays the
-    /// sequence at the record's speed. Its end (<see cref="OnAnimationFinished"/>) is StateSkill::EndOfSequence
+    /// sequence at the record's speed. Its end (<see cref="SequenceEnd"/>) is StateSkill::EndOfSequence
     /// (<see cref="RemotePcStates.CastSequenceEnded"/>): the last motion (<paramref name="motion"/> + 1 &gt;= <paramref name="motionCount"/>)
     /// leaves the state, an earlier one waits in it; the next state plays its own action with the default transition from the cast.
     /// A riding PC's cast is played on its <see cref="CastBody"/>, the ridee (a mount's kfm sequence key).
@@ -822,7 +824,6 @@ public sealed partial class RemotePc : IRemotePc
         currentAct = -1; currentName = name; castSpeed = speed;
         SequenceBegun();
         FollowEquipment(name, speed, weaponSequence);
-        textKeys.Restart();                      // an activated sequence throws its keys from 0 (m_bNeedFirstTextKey)
     }
 
     // the cast's play speed (SeekCast plays it again at it)
@@ -853,8 +854,7 @@ public sealed partial class RemotePc : IRemotePc
         if (!Anim.IsPlaying() || Anim.CurrentAnimation != currentName) Anim.Play(currentName, 0, castSpeed);
         EndBlendHold();
         Anim.Seek(Math.Max(time, 0f), true);
-        textKeys.Restart();                      // the throw of this frame's pass is taken; the next frame throws from 0
-        SequenceBegun();
+        SequenceBegun();                         // the throw of this frame's pass is taken; the next frame throws from 0
     }
 
     /// <summary>The playing action's sequence is the one a set-name-first play found and not the action's name under
@@ -879,7 +879,7 @@ public sealed partial class RemotePc : IRemotePc
         if (restart && name == currentName && wasPlaying) Anim.Seek(0, true);   // a forced play of the playing sequence reactivates it from 0 (animationmanager.cpp:274-284)
         else if (stopped) Anim.Seek(0, true);     // a stopped sequence (StopAnimation) plays again from 0, not from where it was held
         Anim.SpeedScale = rate;
-        currentAct = action; currentName = name; textKeys.Restart();
+        currentAct = action; currentName = name;
         SequenceBegun();
         FollowEquipment(name, rate, "");
         return true;
@@ -961,9 +961,12 @@ public sealed partial class RemotePc : IRemotePc
     {
         if (key == null) return false;      // a key from ActionAnims is a loaded sequence
         if (key == currentName && Anim.IsPlaying()) { Anim.SpeedScale = rate; return true; }
+        bool stopped = stoppedSequence && key == currentName;
+        stoppedSequence = false;
         PlayBlended(key, rate);
+        if (stopped) Anim.Seek(0, true);         // from 0, not from where StopAnimation held it (PlayAction)
         Anim.SpeedScale = rate;
-        currentAct = -1; currentName = key; textKeys.Restart();
+        currentAct = -1; currentName = key;
         SequenceBegun();
         FollowEquipment(key, rate, "");
         return true;
@@ -1192,56 +1195,47 @@ public sealed partial class RemotePc : IRemotePc
 
     // ---- animation events ----------------------------------------------------------------------------------------------
 
-    /// <summary>NiActorManager's end of a sequence that does not loop: the state's EndOfSequence (a cast's sequence, played
-    /// outside the action table, is StateSkill::EndOfSequence).</summary>
-    void OnAnimationFinished(StringName name)
-    {
-        if (name != currentName) return;
-        SequenceEnd();
-    }
-
+    /// <summary>NiActorManager's end of a sequence, at its "end" key: once per pass of a looping kf (NiControllerSequence.cpp:542-589),
+    /// once for a clamped one. To the states that take the end of any sequence, then the state's EndOfSequence (a cast's
+    /// sequence, played outside the action table, is StateSkill::EndOfSequence).</summary>
     void SequenceEnd()
     {
         SequenceEnds++;
+        sequenceEnded = true;
+        if (States.BodySequenceEnded()) return;
         if (currentAct >= 0) States.SequenceEnded(currentAct);
         else if (States.Cur == RemotePcStates.StateSkill) States.CastSequenceEnded();
         else States.NamedSequenceEnded();
     }
 
-    /// <summary>The current sequence's pass (<see cref="SequencePass"/>), restarted at each play and seek.</summary>
-    SequencePass pass;
-    /// <summary>The current sequence, a looping one, went into its next pass since it was played.</summary>
-    bool sequenceWrapped;
-    /// <summary>The EndOfSequence calls the current sequences threw, and whether the current one went into its next pass, for the checks.</summary>
+    /// <summary>The current sequence threw its "end" key since it was played.</summary>
+    bool sequenceEnded;
+    /// <summary>The EndOfSequence calls the current sequences threw, and whether the current one threw one, for the checks.</summary>
     public int SequenceEnds { get; private set; }
-    public bool SequenceWrapped => sequenceWrapped;
+    public bool SequenceEnded => sequenceEnded;
 
-    void SequenceBegun()
+    // the sequence begun last and the one before it, for the keys that belong to that one
+    string begunName, beforeName;
+    // the keys taken up to this one are of an earlier play, of this sequence
+    int earlier;
+    string earlierName;
+    bool taking;
+
+    /// <summary>The body began <see cref="currentName"/>: its keys come from 0 (m_bNeedFirstTextKey). <paramref name="goesOn"/>:
+    /// it was playing already and only goes on, so none comes a second time.</summary>
+    void SequenceBegun(bool goesOn = false)
     {
-        BodyEndClock();
-        pass.Start(); sequenceWrapped = false;
+        if (!goesOn)
+        {
+            if (!taking) { earlier = track.Waiting; earlierName = begunName; }
+            else earlier = int.MaxValue;
+            track.Restart();
+        }
+        if (begunName != currentName) { beforeName = begunName; begunName = currentName; }
+        sequenceEnded = false;
         Baked?.Begun(currentName, playedBlend);
         Mount?.Begun(currentName, playedBlend);
         playedBlend = 0;
-    }
-
-    /// <summary>The "end" key of the sequence just played or gone on with, for the running state
-    /// (<see cref="RemotePcStates.BodySequenceBegun"/>): from its time 0 after a BLEND's held first frame, else from its
-    /// position, at its playing speed (the SpeedScale times the play's custom speed; the hold plays at custom speed 0). A
-    /// mount body has no StateStun (ridee.cpp:365-374) and a sequence without a kf has no "end" key: no throw to come.</summary>
-    void BodyEndClock()
-    {
-        if (Mount == null && Anims != null && currentName != null && Anims.Kf.TryGetValue(currentName, out var kf))
-        {
-            double rate = blendHold >= 0 ? Anim.SpeedScale : Anim.GetPlayingSpeed();
-            if (rate > 0)
-            {
-                double delay = blendHold >= 0 ? blendHold / rate : -Anim.CurrentAnimationPosition / rate;
-                States.BodySequenceBegun(delay, SequenceEndClock.EndKey(kf.TextKeys), kf.Duration, kf.Cycle == 0, rate);
-                return;
-            }
-        }
-        States.BodySequenceBegun(0, -1, 0, false, 1);
     }
 
     /// <summary>The body on the posed route (<see cref="RemotePoses"/>), null on the skeleton's.</summary>
@@ -1291,39 +1285,35 @@ public sealed partial class RemotePc : IRemotePc
     /// <summary>A play or stop outside <see cref="PlayBlended"/> ends the hold (its own speed replaces it).</summary>
     void EndBlendHold() => blendHold = -1f;
 
-    /// <summary>A looping kf throws its "end" key once per pass (NiControllerSequence.cpp:542-589) and never finishes, so its
-    /// EndOfSequence is read here, when its position wraps; a clamped one ends by <see cref="OnAnimationFinished"/>.</summary>
-    void SequencePassTick()
-    {
-        // a body paused by the stun (gameobject.cpp:902-909) is not at its end: its time does not advance, so it throws no
-        // "end" key; read here it would latch the pass as ended and end the sequence at the first frame after the resume
-        if (StunPausedNow) return;
-        if (currentName == null || Anim == null || !pass.Ended(Anim) || !Anim.IsPlaying()) return;
-        sequenceWrapped = true;
-        pass.Start();
-        SequenceEnd();
-    }
-
     /// <summary>
-    /// The text keys the current sequence passed this frame (NiActorManager's text key callbacks -> PCBase::TextKeyEvent,
-    /// pcbase.cpp:997-1008): a "run*" or "walk*" key, not in StateNone and not class 0x6200028, plays that key's ground
-    /// effects. A sequence without such keys plays no steps.
+    /// The text keys the body's sequences threw this frame (NiActorManager's text key callbacks -> PCBase::TextKeyEvent,
+    /// pcbase.cpp:997-1048), called once the AnimationPlayers have stepped, as the client hands out an update's callbacks after
+    /// it. A "run*" or "walk*" key, not in StateNone and not class 0x6200028, plays that key's ground effects; effect_ and
+    /// ani_eff_ keys their effect: both also of the sequence that is blended out. The rest is the target sequence's: the face's
+    /// emo_ keys, the state's TextKeyEvent (a cast's, played outside the action table, is StateSkill's) and its "end".
+    /// A key that plays a sequence lets the frame's later keys go on, but their "end" is no end of the new one.
     /// </summary>
-    /// A cast's sequence (played outside the action table) also hands each key to StateSkill::TextKeyEvent
-    /// (<see cref="RemotePcStates.CastTextKey"/>); a key that takes the sequence back (<see cref="SeekCast"/>) lets the
-    /// frame's later keys go on (the throw's range is already taken) and the next frame throw from the sequence start.
-    void TextKeys()
+    public void TakeKeys()
     {
-        if (currentName == null) return;
-        if (effectKeySequence != currentName) { effectKeySequence = currentName; EffectKeys.Activated(currentName); }   // PCBase::AnimActivated
-        bool cast = currentAct < 0 && States.Cur == RemotePcStates.StateSkill;
-        // a ridee's cast reads its keys in time order, as a PC body's (Mount.CastKeys)
-        var keys = Mount != null ? cast ? Mount.CastKeys(currentName) : Mount.TextKeys(currentName)
-            : Anims != null && Anims.Kf.TryGetValue(currentName, out var kf) ? kf.TextKeys : null;
-        double pos = Anim.CurrentAnimationPosition;
-        bool wrap = textKeys.Backwards(pos) && Anim.GetAnimation(currentName)?.LoopMode == Godot.Animation.LoopModeEnum.Linear;
-        var sink = new KeySink { Pc = this, Cast = cast };
-        textKeys.Advance(keys, pos, wrap, ref sink);
+        if (!track.Any) return;
+        var keys = track.Take();
+        taking = true;
+        string faded = beforeName;
+        if (earlier == 0) earlierName = currentName;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            ref readonly var e = ref keys[i];
+            string key = e.Text;
+            if (GroundEffectGate.StepKey(key, States.Cur, ClassPc)) PlayEffects(key);
+            EffectKeys.Key(key, !e.Target ? faded : i < earlier ? earlierName : currentName);   // pcbase.cpp:1009-1031, a ridee's too
+            if (!e.Target) continue;
+            FaceTextKey(key);                         // pcbase.cpp:1032-1039
+            if (currentAct < 0 && States.Cur == RemotePcStates.StateSkill) States.CastTextKey(key, (float)e.Time);
+            else States.StateTextKey(key);            // the state's TextKeyEvent (StateCrawl::TextKeyEvent)
+            if (i >= earlier && key == SequenceEndClock.EndText) SequenceEnd();
+        }
+        taking = false;
+        earlier = 0;
     }
 
     /// <summary>The body's effect_ and ani_eff_ keys (PCBase::TextKeyEvent, pcbase.cpp:1009-1031), played on this PC with its
@@ -1333,23 +1323,6 @@ public sealed partial class RemotePc : IRemotePc
     /// the callback, and the insert's actor is the ridee with the rider's kind (Ridee::vfunc_58, ridee.cpp:539-545).</summary>
     public readonly PcEffectKeys EffectKeys = new();
     string effectKeySequence;
-
-    /// <summary>A key of the pass: the ground effects of a step key, an effect key, the face's emo_ key, a cast's StateSkill key.</summary>
-    struct KeySink : ITextKeySink
-    {
-        public RemotePc Pc;
-        public bool Cast;
-        public bool Key(double time, string key)
-        {
-            var pc = Pc;
-            if (GroundEffectGate.StepKey(key, pc.States.Cur, ClassPc)) pc.PlayEffects(key);
-            pc.EffectKeys.Key(key, pc.currentName);   // effect_ / ani_eff_ (pcbase.cpp:1009-1031), a ridee's too
-            pc.FaceTextKey(key);                      // the emo_ keys of the target sequence (pcbase.cpp:1032-1039)
-            if (Cast) pc.States.CastTextKey(key, (float)time);
-            else pc.States.StateTextKey(key);         // the state's TextKeyEvent (StateCrawl::TextKeyEvent)
-            return true;                              // a key that took the sequence back restarted the reader; the rest go on
-        }
-    }
 
     /// <summary>PC's class id (efd::DynamicCast&lt;PC&gt;, class 0x6200003, worldservice_1.cpp:6149).</summary>
     const int ClassPc = 0x6200003;
@@ -1366,7 +1339,7 @@ public sealed partial class RemotePc : IRemotePc
         FishingModels.Drop();                         // ~StateFishing: held rod and chair go with the body
         EffectKeys.Clear();                           // ~PCBase: FUN_141679e90 (pcbase.cpp:831)
         DyeCycles = null;
-        Anim.AnimationFinished -= OnAnimationFinished;
+        track.Dispose();
         if (RideBox != null)
         {
             nx.IgnoreBody = default;

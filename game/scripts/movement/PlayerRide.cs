@@ -439,15 +439,16 @@ public sealed partial class Mount
         var clips = posed != null ? shared.PoseClips : shared.Clips;
         if (!clips.TryGetValue(clipKey, out var made))
         {
-            if (posed == null && shared.Keys.Remove(clipKey, out var keys)) made = ClipCache.Build(keys, md);
-            else if (posed != null && shared.Read.Remove(clipKey, out var read)) made = ClipCache.Build(read, md, bones: false);
+            KfAnimation of;
+            if (posed == null && shared.Keys.Remove(clipKey, out var keys)) (made, of) = (ClipCache.Build(keys, md), keys.Kf);
+            else if (posed != null && shared.Read.Remove(clipKey, out var read)) made = ClipCache.Build(of = read, md, bones: false);
             else
             {
                 if (ReadSequence(packs, mb.Spec, archive, kfmEntry, kfm, md, seq, XmlKeys(), posed?.Bake) is not { } s) return null;
                 if (s.Keys.Count > 0) KeyCache[clipKey] = s.Keys;
-                made = ClipCache.Build(s.Kf, md, bones: posed == null);
+                made = ClipCache.Build(of = s.Kf, md, bones: posed == null);
             }
-            clips[clipKey] = made;
+            clips[clipKey] = ClipCache.Tell(made, of, KeyCache.GetValueOrDefault(clipKey));
         }
         lib.AddAnimation(key, made);
         if (posed != null) poseSeqs[key] = (kfm.ByName(seq).Id, LoopOf(made));

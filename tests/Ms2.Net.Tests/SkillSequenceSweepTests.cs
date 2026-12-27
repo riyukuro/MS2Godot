@@ -28,7 +28,7 @@ namespace Ms2.Net.Tests;
 /// idle (FUN_1417f0070) unless a next cast is queued.</item>
 /// </list>
 /// The other PC is the port's own state (<see cref="RemotePcStates"/>) driven frame by frame with the body's text keys, as
-/// RemotePc (game/net/RemotePc.cs TextKeys, OnAnimationFinished, SeekCast) drives it. The own PC is the port's
+/// RemotePc (game/net/RemotePc.cs TakeKeys, SequenceEnd, SeekCast) drives it. The own PC is the port's
 /// <see cref="SkillLoop"/>, <see cref="SkillFollow.IsLastMotion"/> and <see cref="SkillCast.NextMotion"/> called in the
 /// order HudScene.Cast.cs calls them (TickOwnAttacks / OwnKeys / OwnLoopEnd / SeekOwnLoop, TickOwnSync's release,
 /// OwnSequenceEnding / OwnEndStep / OwnNextMotion), with no key held after the press and nothing queued.
@@ -295,7 +295,7 @@ public class SkillSequenceSweepTests
             {
                 pc.Pos = Math.Min(pc.Pos + Dt * pc.Rate, kf.Duration);
                 bool finished = pc.Pos >= kf.Duration;
-                // RemotePc.TextKeys: the keys crossed since the last frame (from the start after an activation or a seek)
+                // RemotePc.TakeKeys: the keys crossed since the last frame (from the start after an activation or a seek)
                 pc.Seeked = false;
                 double from = pc.LastPos, to = pc.Pos;
                 foreach (var (kt, key) in kf.TextKeys)

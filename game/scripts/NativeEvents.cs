@@ -134,6 +134,9 @@ public sealed unsafe class KeyTrack : IDisposable
 
     public bool Any => at != null && at->Count > 0;
 
+    /// <summary>How many keys wait to be taken (no engine call).</summary>
+    public int Waiting => at == null ? 0 : at->Count;
+
     /// <summary>The keys thrown since the last call, in the order they were thrown. The span is good until the next call; what is
     /// thrown while it is read waits for that.</summary>
     public ReadOnlySpan<KeyEvent> Take()

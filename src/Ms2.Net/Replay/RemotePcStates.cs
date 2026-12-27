@@ -723,7 +723,6 @@ public sealed class RemotePcStates
     public string StunAnimation { get; private set; }
     int? pendingStunKind;                         // the StateStunData of the entry being made (m_n18), null for none
     bool stunPausedShown;
-    SequenceEndClock stunEnd;                     // the "end" key (EndOfSequence) of the sequence StateStun last played on the body
     double bodyTime;                              // the sum of the frame times, the clock's time
     /// <summary>FUN_1417ecce0 for each attack FireAttacksAtPoint fires (the attack's index in the motion).</summary>
     public Action<int> AttackFired;
@@ -890,7 +889,6 @@ public sealed class RemotePcStates
     int emotionId, idleId;                 // their m_nEmotion
     string emotionAnim = "", idleAnim = "";  // each state's m_strAnim
     string emotionLoop;                    // StateEmotion's m_strLoop (kept from an earlier entry when a row has no anim)
-    double emotionLeft = -1, emotionPeriod = -1;   // the played sequence's EndOfSequence: seconds to it, a loop's period
 
     /// <summary>The emotion skill id of the emotion state the PC is in (each state's StateEmotionData / StateEmotionIdleData
     /// m_nEmotion: StateEmotion::FUN_1417c4320, StateEmotionIdle::FUN_1417c6a30), else 0.</summary>
@@ -2001,7 +1999,6 @@ public sealed class RemotePcStates
     {
         emotionData = true;
         emotionId = pendingEmotion;
-        emotionLeft = -1;
         var row = Emotion?.Row(emotionId);
         if (row == null || row.MainType != 0xe) return;
         emotionAnim = row.ParamStr ?? "";
@@ -2009,7 +2006,7 @@ public sealed class RemotePcStates
         Emotion.Face(emotionAnim);
         StartStateEffects();
         emotionLoop = Emotion.Animation(emotionAnim, 0);
-        if (emotionLoop != null) EmotionPlay(emotionLoop, true);
+        if (emotionLoop != null) Emotion.Play(emotionLoop, true);
     }
 
     /// <summary>
@@ -2022,39 +2019,18 @@ public sealed class RemotePcStates
         subs[StateEmotionIdle] = EmotionIdleSub;
         idleData = true;
         idleId = pendingEmotion;
-        emotionLeft = -1;
         var row = Emotion?.Row(idleId);
         if (row == null || row.MainType != 0xe) { ChangeState(StateIdle); return; }
         idleAnim = row.ParamStr ?? "";
         Emotion.Face(idleAnim);
         Emotion.Offsets(row.OffsetNameTag, row.OffsetHpBar);
-        if (Emotion.Animation(idleAnim, 1) is { } idle) EmotionPlay(idle, true);
+        if (Emotion.Animation(idleAnim, 1) is { } idle) Emotion.Play(idle, true);
         StartStateEffects();
     }
 
-    /// <summary>PlayAnimation(name, 1, bForce, false) and its EndOfSequence: at a clamped sequence's end and, INFERRED
-    /// (NiActorManager's END_OF_SEQUENCE is engine code, not in the decomp), at the end of each pass of a looped one: all
-    /// 126 KMS emotions whose anim loops have an idleAnim, which StateEmotion reaches only from its EndOfSequence.</summary>
-    void EmotionPlay(string sequence, bool force)
-    {
-        var p = Emotion.Play(sequence, force);
-        if (!p.Played) return;
-        emotionLeft = p.Length > 0 ? p.Length : -1;
-        emotionPeriod = p.Loops && p.Length > 0 ? p.Length : -1;
-    }
-
-    /// <summary>The played sequence's EndOfSequence came this frame, once (a loop's again each pass).</summary>
-    bool EmotionSequenceEnded(float dt)
-    {
-        if (emotionLeft < 0) return false;
-        emotionLeft -= dt;
-        if (emotionLeft > 0) return false;
-        emotionLeft = emotionPeriod > 0 ? Math.Max(emotionLeft + emotionPeriod, 1e-3) : -1;
-        return true;
-    }
-
     /// <summary>StateEmotion::EndOfSequence @0x1417c4150 (:325-336): with an idleAnim (into m_strLoop) on to
-    /// StateEmotionIdle with the emotion, else StateIdle.</summary>
+    /// StateEmotionIdle with the emotion, else StateIdle. At a clamped sequence's end and at each pass of a looped one: all 126 KMS
+    /// emotions whose anim loops have an idleAnim, which StateEmotion reaches only from here.</summary>
     void EmotionEndOfSequence()
     {
         if (Emotion?.Animation(emotionAnim, 1) is { } idle)
@@ -2067,15 +2043,14 @@ public sealed class RemotePcStates
     }
 
     /// <summary>
-    /// StateEmotionIdle's frame for another PC: its EndOfSequence (@0x1417c6940, :832-840) puts a bore sub back to 0x6f;
-    /// vfunc_9 (@0x1417c6810, :806-829) plays the sub's kind (0x6f idleAnim, 0x70-0x72 the bore kinds 2-4) without bForce.
+    /// StateEmotionIdle's frame for another PC: its EndOfSequence (@0x1417c6940, :832-840, <see cref="BodySequenceEnded"/>) puts
+    /// a bore sub back to 0x6f; vfunc_9 (@0x1417c6810, :806-829) plays the sub's kind (0x6f idleAnim, 0x70-0x72 the bore kinds 2-4) without bForce.
     /// The bore pick (vfunc_8's timer) is MyPC's input: another PC's sub comes from its records (ChangeState's sub).
     /// </summary>
-    void EmotionIdleFrame(float dt)
+    void EmotionIdleFrame()
     {
-        if (EmotionSequenceEnded(dt) && subs[StateEmotionIdle] != EmotionIdleSub) subs[StateEmotionIdle] = EmotionIdleSub;
         int kind = subs[StateEmotionIdle] switch { 0x70 => 2, 0x71 => 3, 0x72 => 4, _ => 1 };
-        if (Emotion?.Animation(idleAnim, kind) is { } next) EmotionPlay(next, false);
+        if (Emotion?.Animation(idleAnim, kind) is { } next) Emotion.Play(next, false);
     }
 
     // ---- StateStun ---------------------------------------------------------------------------------------------------
@@ -2108,59 +2083,61 @@ public sealed class RemotePcStates
     /// (<see cref="Stunned"/>, FUN_1409709b0); else the plain, snare, vomit, frozen, stuck and own-animation subs enter
     /// StateIdle (vfunc_59(1)), 0x41 lets the body play on first, and the lie subs stand up once (0x3f). Then the played
     /// sequence's end, StateStun::EndOfSequence (:162-195, <see cref="Ms2.Net.Replay.StunState.SequenceEnd"/>), at each throw
-    /// of its "end" key (once per pass of a looping kf, once for a clamped one, <see cref="SequenceEndClock"/>): 0x3f, 0x42
+    /// of its "end" key (once per pass of a looping kf, once for a clamped one, <see cref="BodySequenceEnded"/>): 0x3f, 0x42
     /// and 0x43 enter StateIdle, 0x3d lies on (0x3e), 0x44 and 0x45 play their phase again, 0x46 its animation from the start.
-    /// The clock is the body's sequence's: it runs on across StateStun's exit and entry, so a snare the buff enters again in
-    /// the frame its end left (its body still on Snare_A, which the entry's play without force leaves going) ends again a
-    /// pass later.
-    /// Every play of the body sets the clock (<see cref="BodySequenceBegun"/>), so a stun phase the body lacks (its play starts
-    /// nothing) takes the "end" key of the sequence the body plays on, whichever state played it.
+    /// The end is that of whichever sequence the body plays: a snare the buff enters again in the frame its end left (its body
+    /// still on Snare_A, which the entry's play without force leaves going) ends again a pass later, and a stun phase the body
+    /// lacks (its play starts nothing) takes the "end" key of the sequence the body plays on, whichever state played it.
     /// </summary>
-    void StunFrame(float dt)
+    void StunFrame()
     {
-        var step = Stun.Step(Stunned(), stunEnd.Thrown(bodyTime - dt, bodyTime), StunAnimation);
-        if (step == StunState.StepResult.Leaves) ChangeState(StateIdle);
-        else if (step == StunState.StepResult.Plays) StunShow();   // a sequence started this frame runs from the next
+        int plays = Stun.Plays;
+        if (Stun.Frame(Stunned())) ChangeState(StateIdle);
+        else if (Stun.Plays != plays) StunShow();
+    }
+
+    /// <summary>
+    /// The body's sequence threw its "end" key. Of the states here, those whose EndOfSequence asks nothing about the sequence:
+    /// NiActorManager's callback for every sequence (animationcallbackmanager.cpp:163-164) goes through PCBase::EndOfSequence
+    /// (pcbase.cpp:1045-1048) to CStateManager::OnEndOfSequence (statemanager.cpp:510-514) and the running state. False: the
+    /// state is none of them (<see cref="SequenceEnded"/>, <see cref="CastSequenceEnded"/>, <see cref="NamedSequenceEnded"/>).
+    /// </summary>
+    public bool BodySequenceEnded()
+    {
+        switch (Cur)
+        {
+            case StateStun:
+                int plays = Stun.Plays;
+                if (Stun.SequenceEnd(StunAnimation)) ChangeState(StateIdle);
+                else if (Stun.Plays != plays) StunShow();
+                return true;
+            case StateEmotion:
+                EmotionEndOfSequence();
+                return true;
+            case StateEmotionIdle:
+                subs[StateEmotionIdle] = EmotionIdleSub;
+                return true;
+            default:
+                return false;
+        }
     }
 
     int stunPlaysShown;
 
     /// <summary>What StateStun asked of the body since the last call: a new PlayAnimation(name, 1, bForce, false) (the kf's
-    /// own cycle), whose "end" key times its EndOfSequence from now; a play the body does not start (the one playing without
-    /// force, or a name it lacks) keeps the clock it had. Then the pause.</summary>
+    /// own cycle); a play the body does not start (the one playing without force, or a name it lacks) leaves the sequence it
+    /// plays going. Then the pause.</summary>
     void StunShow()
     {
         if (Stun.Plays != stunPlaysShown)
         {
             stunPlaysShown = Stun.Plays;
-            if (!string.IsNullOrEmpty(Stun.Played) && Emotion != null)
-            {
-                int before = bodyPlays;
-                var p = Emotion.Play(Stun.Played, Stun.Force);
-                // a body that reports its plays set the clock already (with its blend's held start)
-                if (p.Played && bodyPlays == before) stunEnd = SequenceEndClock.Start(bodyTime, p.EndKey, p.Length, p.Loops);
-            }
+            if (!string.IsNullOrEmpty(Stun.Played)) Emotion?.Play(Stun.Played, Stun.Force);
         }
         bool paused = Cur == StateStun && Stun.Paused;
         if (paused == stunPausedShown) return;
         stunPausedShown = paused;
         StunPaused?.Invoke(paused);
-    }
-
-    int bodyPlays;
-
-    /// <summary>
-    /// The body began a sequence, or went on with the one playing (every play: an action's, a named one, a cast's, a hit's, an
-    /// emotion's, StateStun's own). The "end" key it throws is the EndOfSequence of whichever state runs (NiActorManager's
-    /// callback for every sequence, animationcallbackmanager.cpp:163-164, through PCBase::EndOfSequence pcbase.cpp:1045-1048
-    /// to CStateManager::OnEndOfSequence statemanager.cpp:510-514), so it is the clock StateStun reads (<see cref="StunFrame"/>).
-    /// <paramref name="delay"/>: seconds from now to the sequence's time 0 (a BLEND's held first frame; negative for a
-    /// sequence already that far in); <paramref name="endKey"/> negative when it has no "end" key (it never throws one).
-    /// </summary>
-    public void BodySequenceBegun(double delay, double endKey, double duration, bool loops, double speed)
-    {
-        bodyPlays++;
-        stunEnd = SequenceEndClock.Start(bodyTime + delay, endKey, duration, loops, speed);
     }
 
     // ---- StateHold ---------------------------------------------------------------------------------------------------
@@ -2850,7 +2827,6 @@ public sealed class RemotePcStates
                 // StateEmotion::vfunc_5 (@0x1417c3cb0, stateemotionidle.cpp:244-252): m_n10 0, the offsets 0 and, unless the
                 // next state is StateEmotionIdle, the face rests
                 subs[s] = 0;
-                emotionLeft = -1;
                 Emotion?.Offsets(0, 0);
                 if (next != StateEmotionIdle) Emotion?.FaceRest();
                 break;
@@ -2858,7 +2834,6 @@ public sealed class RemotePcStates
                 // StateEmotionIdle::vfunc_5 (@0x1417c61a0, :709-717): the data and anim cleared, the face rests, the offsets 0
                 idleData = false; idleId = 0;
                 idleAnim = "";
-                emotionLeft = -1;
                 Emotion?.FaceRest();
                 Emotion?.Offsets(0, 0);
                 break;
@@ -3074,7 +3049,7 @@ public sealed class RemotePcStates
                 break;
             case StateStun:
                 MoveBy(Vector3.Zero, dt);                     // StateStun::vfunc_3 (statestun.cpp:126): vfunc_68(ZERO)
-                StunFrame(dt);
+                StunFrame();
                 break;
             case StateSkill:
                 // StateSkill::vfunc_3 (@0x1417e6820, stateskill.cpp:605-631): on water (FUN_141675ed0) SendSkillMode4 and
@@ -3216,10 +3191,8 @@ public sealed class RemotePcStates
             case StateJump: JumpFrame(); break;
             case StateHold: HoldFrame(); break;
             case StateHit: HitFrame?.Invoke(); break;
-            case StateEmotion:
-                if (EmotionSequenceEnded(dt)) EmotionEndOfSequence();
-                break;
-            case StateEmotionIdle: EmotionIdleFrame(dt); break;
+            case StateEmotion: break;                    // EmotionEndOfSequence
+            case StateEmotionIdle: EmotionIdleFrame(); break;
             case StateCoupleEmotion: CoupleFrame?.Invoke(dt); break;
             case StateUseFurniture: FurnitureFrame?.Invoke(); break;
             case StateMicroGameRps: RpsFrame(); break;

@@ -1304,7 +1304,7 @@ public class SkillSequenceInputSweepTests
             foreach (var (kt, key) in kf.TextKeys)
                 if (from < kt && kt <= to && sm.Cur == RemotePcStates.StateSkill) sm.CastTextKey(key, (float)kt);
             pc.LastPos = pc.Seeked ? KeysFromStart : pc.Pos;
-            // RemotePc.OnAnimationFinished: once per play of the sequence
+            // RemotePc.SequenceEnd: once per play of the sequence
             if (finished && !pc.Seeked && !wasFinished && sm.Cur == RemotePcStates.StateSkill)
             {
                 wasFinished = true;
