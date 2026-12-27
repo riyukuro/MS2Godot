@@ -757,11 +757,17 @@ Patch 0110 is about the graphics card: with `directional_shadow/box_filter` the 
 instead of the 8 single reads of the soft medium filter, as the even ramp the client's own filter draws (`Field.FitSunBlur`).
 Patch 0111 lets the game place the sun's map: `light_directional_set_shadow_fixed_box` holds it to a square of the world in
 place of the sphere around the whole view, of which the ground on screen is 7 to 18 %. `Field.PlaceSunBox` gives it the
-client's square (4000 units, ahead of the camera's target), so that a 2048 map has the client's texel. Cameras that leave the
-target and larger view distances keep the fit and the 4096 map.
-What lies outside the square has no sun shadow: ground well above or below the target at the far zoom, or beside a camera
-turned to a side. `tests/sun_box_shots.tscn` counts those pixels, and the edges that swim as the square moves. The patch also
+client's square (`SunShadowBox`: 4000 units, ahead of the camera's target), so that a 2048 map has the client's texel. The
+follow, local, home, boss and look-center cameras have the square, as in the client. The fly-by, lock, action, free and photo
+cameras keep the fit and its 4096 map; so do views that show more than the square covers (a larger view distance, a wider zoom
+range, an eye far from the target) and the path tracer.
+What lies outside the square has no sun shadow, as in the client: ground well above or below the target at the far zoom, or
+beside a camera turned to a side. The client's shadow stops at a line there, ours fades out over the last 40 units. The engine
+refuses the square without the box filter, for a light with a size and beside a second light with shadows. The patch also
 gives a light's RID to `Light3D.get_base()`, which was empty.
+`tests/sun_box_filter.tscn` holds the filter and the border against numbers worked out on paper (no game data),
+`tests/sun_box_state.tscn` goes through the cameras, and `tests/sun_box_shots.tscn` counts the pixels without shadow and the edges
+that swim as the square moves. On an engine without the two patches all three say "skipped".
 
 Checks: `tests/render_waits.tscn` holds the render thread and asks each question; `tests/instance_block.tscn` draws 20,000
 instances with a colour each. In play after a load the game makes no such wait (the measuring of check scenes and of the perf
