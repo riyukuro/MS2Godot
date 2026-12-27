@@ -336,6 +336,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
     public (float Remain, float Total) Cooldown(int slot) => cooldowns.TryGetValue(slot, out var c) ? (c.Remain, c.Total) : default;
     public bool Pressing => Pressed.Part != BagPart.None;
     public bool TooltipWaits => Pressing && !strayed && hover == pressed && pressed.Part != BagPart.Count;
+    public bool KeepsTooltip => hover.Part == BagPart.Count;
     /// <summary>Time has to pass for what the window shows.</summary>
     public bool Counting => cooldowns.Count > 0 || repeatIn < double.PositiveInfinity || sortRests > 0;
 

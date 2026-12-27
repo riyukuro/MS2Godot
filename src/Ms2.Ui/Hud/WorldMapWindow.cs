@@ -453,6 +453,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
     /// <summary>The part the button was pressed on explains itself no more until the mouse has left it (but for the ticket count, which is
     /// only a text, and the air taxi's sign); nothing does while the map is moved.</summary>
     public bool TooltipWaits => Pressing && (!strayed && hover == pressed && pressed.Part != WorldMapSpot.Tickets && pressed.Mark != MapMark.AirTaxi || View.Dragging);
+    public bool KeepsTooltip => hover.Part == WorldMapSpot.Tickets || hover.Mark == MapMark.AirTaxi;
 
     /// <summary>How wide a row's text is; unknown without fonts.</summary>
     public Func<string, double> RowTextWidth;
