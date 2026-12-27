@@ -22,8 +22,8 @@ public sealed partial class MasteryCanvas : PlacedCanvas
     const float FadedRow = 0.4f;
     static readonly StringName NodeName = "MasteryCanvas";
     static readonly PathArt way = new("UIMasteryDialog_guideEntity", "UIMasteryDialog_guideBar", MasteryWindow.Way) { Locks = true };
-    const float ChanceSize = 13;
-    static readonly Vector2 level = At(193, 133), filter = At(206, 146), gauge = At(196, 136), chance = At(775, 84), chanceText = At(798.7, 86);
+    const float ChanceSize = 16;
+    static readonly Vector2 level = At(193, 133), filter = At(206, 146), gauge = At(196, 136), chance = At(775, 84), chanceText = At(798, 88.1);
 
     readonly MasteryWindow win;
     readonly MasteryView view;
@@ -104,7 +104,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
         {
             DrawPicture(back, pics.Get(Info), chance);
             var word = Named(ChanceOf(pics), TextField);
-            DrawText(back, word with { Style = word.Style.OfSize(ChanceSize) }, note, chanceText, full: true);
+            DrawText(back, word with { Style = word.Style.OfSize(ChanceSize).With(Colors.Black) }, note, chanceText, full: true);
         }
         if (win.OnRunes)
         {
@@ -192,7 +192,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
     {
         MasterySpot.Close => new(Exit),
         MasterySpot.Tab => new(Tab, TabWord(p.Index)) { Selected = p.Index == view.Tab, Part = words, To = TabLight - 1 },
-        MasterySpot.Sub => new(Sub, view.Subs[p.Index]) { Wide = SubWide, Selected = p.Index == view.Sub, Lower = 5.75f },
+        MasterySpot.Sub => new(Sub, view.Subs[p.Index]) { Wide = SubWide, Selected = p.Index == view.Sub, Lower = 5.5f },
         MasterySpot.Before => new(Before),
         MasterySpot.After => new(After),
         MasterySpot.Take => TakeFace(way),

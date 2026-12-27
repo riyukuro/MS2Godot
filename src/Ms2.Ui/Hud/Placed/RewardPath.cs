@@ -82,7 +82,7 @@ public sealed record PathLook(double SlotX, double Lead, int Page = 0)
     /// <summary>From one point to the next: a point is under the middle of its item.</summary>
     public double Step => SlotX + SlotSize / 2;
     /// <summary>The point of the beginning.</summary>
-    public double Start => Lead + 35.5;
+    public double Start => Lead + 35;
     public const double SlotY = Drop + 2, SlotSize = 60, TakeWidth = 62, TakeHeight = 29, TakeY = Drop + 64, LevelWidth = 70, LevelHeight = 32, LevelY = Drop + 127, High = Drop + 162;
     /// <summary>A reward's piece stands that much lower than the beginning.</summary>
     public const double Drop = 4;

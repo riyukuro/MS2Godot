@@ -978,4 +978,71 @@ public class ProgressWindowTests
         if (phone) r.Hand.Page.Back(); else Assert.That(r.Hand.Pc.Back(), Is.True);
         Assert.That((c.Native.KindsOpen, c.IsClosed, c.Native.Filled), Is.EqualTo((false, false, filled)), "the box alone, and nothing is chosen");
     }
+
+    // ---- where the movies put things
+
+    /// <summary>The thumb of a list that scrolls is half its track, however long the list is.</summary>
+    [GameData]
+    [Test]
+    public void AThumbIsHalfItsTrack([Values(Kind.Trophy, Kind.Daily, Kind.Mastery)] Kind kind)
+    {
+        var w = Rig.Of(kind, false).Hand.Pc;
+        var bars = w.Lists.Where(l => !l.Hidden && l.Bar.Track > 0).Select(l => l.Bar).ToList();
+        Assert.That(bars, Is.Not.Empty);
+        foreach (int rows in new[] { 1000, 100000 })
+            foreach (var bar in bars)
+            {
+                bar.SetRows(rows, 999);
+                Assert.That(bar.ThumbHeight, Is.EqualTo(bar.Track / 2).Within(1e-9), $"{rows} rows");
+            }
+    }
+
+    /// <summary>The colours of a reward stand before its words, on the phone's page too; there each is the one that covers the other.</summary>
+    [GameData]
+    [Test]
+    public void TheColoursOfARewardStandBeforeItsWords([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Trophy, phone);
+        var c = (AchieveController)r.C;
+        var v = c.Native;
+        // the row shows the reward of the grade that is next: each trophy that gives a colour stands at that grade
+        var palettes = ProgressData.Of.Tables.ColorPalettes;
+        var gives = palettes.Ids.SelectMany(palettes.Rows).Where(p => p.AchieveId > 0).Select(p => (p.AchieveId, p.AchieveGrade)).Distinct()
+            .Where(p => c.Book.Find(p.AchieveId)?.Data?.Grade(p.AchieveGrade)?.Reward is { Type: 8 }).ToList();
+        if (gives.Count == 0) Assert.Ignore("no trophy of this data gives a colour");
+        foreach (var (id, grade) in gives) c.Book.Apply(new AchieveMessage.Update(id, new(2, 0, grade, grade, false, 0, new Dictionary<int, long>())));
+        int row = -1;
+        for (int tab = 1; tab < v.Nodes.Count && row < 0; tab++)
+        {
+            v.PickTab(tab);
+            r.Hand.Run(0.1);
+            row = Enumerable.Range(0, v.Count).FirstOrDefault(i => v.RowOf(i).Colors.Count > 0, -1);
+        }
+        Assert.That(row, Is.GreaterThanOrEqualTo(0), $"one of the {gives.Count} trophies that give a colour is listed");
+        var it = v.RowOf(row);
+        if (phone)
+        {
+            var page = (PhoneAchieveWindow)r.Hand.Page;
+            var list = page.List.List;
+            for (int y = 0; y < list.Content && !r.Hand.Has("trophy " + it.Id); y += list.View.H / 2) { list.Scroll.MoveTo(y); r.Hand.Run(0.5); }
+            var card = r.Hand.Part("trophy " + it.Id);
+            var fills = card.Icons.Where(i => i.Name == PhoneIcon.Fill).ToList();
+            var text = card.Texts.First(t => t.Text == PhoneMarkup.Text(it.Reward));
+            Assert.That(fills.Select(f => f.Color), Is.EqualTo(it.Colors.Select(c => (c.Second ?? c.Color) & 0xffffff)));
+            Assert.That(text.X, Is.GreaterThan(fills.Max(f => f.Box.Right)));
+            return;
+        }
+        var w = (AchieveWindow)r.Hand.Pc;
+        w.List.Bar.MoveTo((int)w.List.Top(row));
+        w.MarkAll();
+        double told = w.List.X + AchieveWindow.RewardTextX(it), last = 0;
+        for (int i = 0; i < it.Colors.Count; i++)
+        {
+            var p = w.PlaceOf(new((int)AchieveSpot.Color, row * AchieveWindow.InRow + i)).Value;
+            Assert.That(p.X, Is.GreaterThanOrEqualTo(i == 0 ? w.List.X + AchieveWindow.RewardX : last));
+            last = p.Right;
+        }
+        Assert.That(told, Is.GreaterThan(last));
+        if (w.PlaceOf(new((int)AchieveSpot.Reward, row * AchieveWindow.InRow)) is { } reward) Assert.That(reward.X, Is.EqualTo(told));
+    }
 }
