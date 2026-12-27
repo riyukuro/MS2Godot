@@ -65,7 +65,7 @@ public partial class KillCastLookDriver
         if (StanceDialog == null) { Say("these files have no stance gauge"); return; }
         (int, Action<StanceBarController>) start = (0, c => c.StartStance(4000, 4000));
         await Stance("start", [start], at: [2, 6, 12, 25, 60, 90, 239, 260]);
-        await Stance("step2", [start, (30, c => c.UpdateStep(2))], at: [31, 34, 38, 45, 60, 100, 200]);
+        await Stance("step2", [start, (30, c => c.UpdateStep(2))], 480, [31, 34, 36, 37, 38, 39, 41, 45, 60, 100, 200]);
         await Stance("step3", [start, (30, c => c.UpdateStep(3))], 480, [31, 35, 40, 50, 80, 150]);
         await Stance("time", [start, (60, c => c.UpdateTime(3000)), (90, c => c.UpdateTime(8000))], at: [65, 100, 330]);
         await Stance("stop", [start, (60, c => c.StopStance())], at: [62, 66, 70, 80, 95]);

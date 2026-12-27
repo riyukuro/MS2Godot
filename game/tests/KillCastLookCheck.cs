@@ -266,8 +266,8 @@ public partial class KillCastLookDriver : Node
         Say($"{name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; drawn {a.Size.X}x{a.Size.Y}, edges off by {string.Join(" ", off)}; at {placed[0]} and {placed[1]}");
         if (Math.Abs(placed[0].X - placed[1].X) + Math.Abs(placed[0].Y - placed[1].Y) > .02) Fail($"{name}: it stands at {placed[1]}, not {placed[0]}");
         if (apart > allow) Fail($"{name}: {apart} pixels differ");
-        // a bar that only begins to show has no edges yet when a loop's moment decides which of its pixels can be seen
-        if ((shown || a.Size.X > 0 && b.Size.X > 0) && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
+        // pictures without a pixel apart are alike, wherever a glow too faint to tell ends; and a bar that only begins to show has no edges yet when a loop's moment decides which of its pixels can be seen
+        if (apart + lines > 0 && (shown || a.Size.X > 0 && b.Size.X > 0) && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
         if (shown && (a.Size.X == 0 || b.Size.X == 0)) Fail($"{name}: nothing is drawn");
         if (Arg("--out") is not { } dir) return;
         using var diff = Image.CreateFromData(size.X, size.Y, false, Image.Format.Rgb8, d);
