@@ -190,7 +190,9 @@ public sealed partial class TextPainter
         {
             shaped.AddString(text, font, ramp);
             run.Glyphs = ShapedGlyphs.Read(TextServerManager.GetPrimaryInterface(), shaped.GetRid()).ToArray();
-            foreach (ref var g in run.Glyphs.AsSpan()) g.Offset.Y += line.Shift(g.FontRid, g.Index, ramp);
+            float lower = 0;
+            if (LetterLine.AsTheMovies) (lower, run.Half) = line.Lowered(TextServerManager.GetPrimaryInterface(), shaped.GetRid(), font.GetHeight(ramp));
+            foreach (ref var g in run.Glyphs.AsSpan()) g.Offset.Y += lower + line.Shift(g.FontRid, g.Index, ramp);
         }
         foreach (var g in run.Glyphs) run.Width += g.Advance * g.Repeat;
         kept++;

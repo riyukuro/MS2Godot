@@ -619,7 +619,11 @@ public sealed partial class RemotePoses : Node
         p.AddAnimationLibrary(DefaultLib, body.Free);
         Lap(5, ref tl);
         s.Player = new BakedPlayer(body.Bake, rids, place, parts);
-        foreach (var sv in s.Saved) BakedPlayer.Owners.AddOrUpdate(sv.Mi, s.Player);
+        foreach (var sv in s.Saved)
+        {
+            BakedPlayer.Owners.AddOrUpdate(sv.Mi, s.Player);
+            CharacterAlphaSort.Rebox(sv.Mi);
+        }
         s.Player.Bind(s.Skel);
         s.Body = body;
         Lap(6, ref tl);

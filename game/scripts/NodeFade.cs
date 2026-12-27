@@ -289,8 +289,7 @@ public static class NodeFade
         CastOnly(mi, restore);
         if (restore)
         {
-            // a mesh no fade reached keeps no node_alpha: setting a name its materials do not declare still takes a block of
-            // the instance uniform buffer until the instance is freed (InstanceUniformCensus)
+            // a mesh no fade reached keeps no node_alpha: the instance would keep a value its materials do not declare
             if (!mi.HasMeta(Fading) && !mi.HasMeta(Override)) return;
             mi.SetInstanceShaderParameter(ShaderParam.NodeAlpha, 1f);
             if (mi.HasMeta(Fading)) mi.RemoveMeta(Fading);

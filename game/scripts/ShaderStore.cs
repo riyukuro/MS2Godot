@@ -30,8 +30,8 @@ internal sealed class ShaderStore
     /// <summary>The shaders <see cref="Ready"/> had translated (checks).</summary>
     internal static int ReadyCount;
 
-    /// <summary>Has the engine translate <paramref name="s"/> on the calling worker, unless it was already asked to, and asks
-    /// its uniform names (<see cref="MaterialCopy"/>: a wait on the render thread). Between <see cref="EngineCalls.Enter"/> and
+    /// <summary>Has the engine translate <paramref name="s"/> on the calling worker, unless it was already asked to, and builds
+    /// the list of its uniform names (<see cref="MaterialCopy"/>). Between <see cref="EngineCalls.Enter"/> and
     /// <see cref="EngineCalls.Leave"/>. When it returns, a material takes the shader at no cost.</summary>
     public static void Ready(Shader s)
     {
