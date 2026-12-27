@@ -715,6 +715,42 @@ public class RoomWindowTests
         Assert.That((slots[0].Box.X, slots[1].Box.X - slots[0].Box.Right), Is.EqualTo((head.Box.X, gap)));
     }
 
+    /// <summary>The largest score is told to its last digit in every size of letters: under its name when it has no room beside it.</summary>
+    [Test, GameData]
+    public void ThePageNeverCutsAScore()
+    {
+        foreach (double text in new[] { 1, 1.5, 2 })
+        {
+            var k = Make(true, Room(static _ => true, "a room"), text: text, screen: new PhoneScreen(1280, 720, 270));
+            (k.Board.Summary, k.Board.SummaryValue, k.Board.SummaryMost) = (true, 999999, 999999);
+            k.M.Changed(PlainDirty.All);
+            k.B.Phone.Settle();
+            var parts = k.B.Phone.Areas.Where(static a => a.List != null).SelectMany(static a => a.List.Parts).ToArray();
+            var (name, value) = (parts.Single(static p => p.Name == "summary name"), parts.Single(static p => p.Name == "summary"));
+            Assert.That(value.Texts.Single().Text, Is.EqualTo("999999 / 999999"), "text " + text);
+            Assert.That(value.Texts[0].Size, Is.GreaterThanOrEqualTo(k.B.Phone.Kit.M.Text(42) * .8), "text " + text);
+            Assert.That(value.Box.X >= name.Box.Right || value.Box.Y >= name.Box.Bottom, Is.True, "text " + text);
+        }
+    }
+
+    /// <summary>A heading in the largest letters has its whole line, so that what follows it does not touch them.</summary>
+    [Test, GameData]
+    public void ThePagesHeadingsHaveTheirWholeLine()
+    {
+        var k = Make(true, Room(static _ => true, "a room"), text: 2);
+        var b = k.Board;
+        Array.Fill(b.Tabs, true);
+        b.SeasonTip = null;
+        b.SeasonRewards.Clear();
+        b.SeasonRewards.Add(new(1, 1, true));
+        k.M.Changed(PlainDirty.All);
+        k.B.Phone.Settle();
+        var parts = k.B.Phone.Areas.Where(static a => a.List != null).SelectMany(static a => a.List.Parts).ToArray();
+        var head = parts.Single(static p => p.Name == "head 4").Texts.Single();
+        int gap = k.B.Phone.Kit.M.Gap;
+        Assert.That(parts.First(static p => p.Name.StartsWith("season item", StringComparison.Ordinal)).Box.Y, Is.GreaterThanOrEqualTo(head.Y + PhoneKit.LinePitch(head.Size) / 2 + gap));
+    }
+
     [Test, GameData]
     public void OpenedAgainInTheSameFrameItIsWhole()
     {

@@ -137,9 +137,10 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
             y += g;
             l.Parts.Add(Kit.Divider(0, y, w));
             y += M.S(3) + g;
-            int high = string.IsNullOrEmpty(tip) ? M.S(62) : M.Button, room = w - 2 * g - (high == M.Button ? high + g : 0);
-            l.Parts.Add(Kit.Text("head " + tab, T(Heads[tab]), M.Text(42), PhoneKit.Gold, g, y + high / 2, width: room));
-            if (high == M.Button) l.Parts.Add(Kit.Button("tip " + tab, new PhoneRect(w - high, y, high, high), "?", () => Say(tip)));
+            bool more = !string.IsNullOrEmpty(tip);
+            int high = more ? M.Button : Math.Max(M.S(62), PhoneKit.LinePitch(M.Text(42)));
+            l.Parts.Add(Kit.Text("head " + tab, T(Heads[tab]), M.Text(42), PhoneKit.Gold, g, y + high / 2, width: w - 2 * g - (more ? high + g : 0)));
+            if (more) l.Parts.Add(Kit.Button("tip " + tab, new PhoneRect(w - high, y, high, high), "?", () => Say(tip)));
             y += high;
         }
 
@@ -222,27 +223,30 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
         int size = M.Text(38), pitch = PhoneKit.LinePitch(size);
         var rows = new List<PhoneRun[]>();
         foreach (var line in PhoneMarkup.Plain(said, color)) rows.AddRange(Kit.Wrap(line.Runs, size, w - 2 * M.TextMargin));
-        int high = Math.Max(M.Button, rows.Count * pitch + 2 * M.Gap), top = y + (high - rows.Count * pitch) / 2;
+        int high = Math.Max(M.Button, rows.Count * pitch + 2 * M.Gap);
+        double middle = y + (high - (rows.Count - 1) * pitch) / 2.0;
         var part = Kit.Button(name, new PhoneRect(0, y, w, high), null, () => Say(tip), PhoneLook.Cell);
         foreach (var row in rows)
         {
-            var line = Kit.Line(name, row, size, 0, top, pitch);
+            var line = Kit.Line(name, row, size, 0, 0, pitch);
             double end = 0;
             foreach (var t in line.Texts) { var (from, to) = Kit.Font.Ink(t.Text, size); end = Math.Max(end, t.X + to - from); }
             int off = (int)Math.Round((w - end) / 2);
-            foreach (var t in line.Texts) part.Texts.Add(t with { X = t.X + off });
-            top += pitch;
+            foreach (var t in line.Texts) part.Texts.Add(t with { X = t.X + off, Y = (int)middle });
+            middle += pitch;
         }
         l.Parts.Add(part);
         y += high;
     }
 
-    /// <summary>A name on the left, its number on the right.</summary>
+    /// <summary>A name on the left, its number on the right; a number that has no room beside the name stands under it.</summary>
     void Pair(PhoneList l, string name, string key, string value, ref int y, int w)
     {
-        int line = M.Text(58), g = M.Gap;
-        l.Parts.Add(Kit.Text(name + " name", PhoneMarkup.Text(T(key)), M.Text(38), PhoneKit.Quiet, g, y + line / 2, width: w * 6 / 10 - g));
-        l.Parts.Add(Kit.Text(name, PhoneMarkup.Text(value ?? ""), M.Text(42), PhoneKit.Gold, w - g, y + line / 2, PhoneAlign.Right, w * 4 / 10 - g));
+        int line = M.Text(58), g = M.Gap, room = w - 2 * g;
+        string said = PhoneMarkup.Text(T(key)), number = PhoneMarkup.Text(value ?? "");
+        l.Parts.Add(Kit.Text(name + " name", said, M.Text(38), PhoneKit.Quiet, g, y + line / 2, width: room));
+        if (Kit.Width(said, M.Text(38)) + g + Kit.Width(number, M.Text(42)) > room) y += PhoneKit.LinePitch(M.Text(38));
+        l.Parts.Add(Kit.Text(name, number, M.Text(42), PhoneKit.Gold, w - g, y + line / 2, PhoneAlign.Right, room));
         y += line;
     }
 
