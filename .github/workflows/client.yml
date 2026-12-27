@@ -1,4 +1,4 @@
-# Builds the client for Linux and Windows and publishes them as a GitHub pre-release (docs/client-builds.md).
+# Builds the client for Linux, Windows and Android and publishes them as a GitHub pre-release (docs/client-builds.md).
 #
 # Runs by hand (Actions > Client > Run workflow), where "publish" is off by default: the archives then stay workflow
 # artifacts (14 days) to be checked before anything goes public. With "publish" on, the release needs a passed CI run of
@@ -12,6 +12,13 @@
 # GC files follow the rules of ci.yml. tools/release/package-check.py checks every archive against the list of what we
 # ship, and a failed check stops the release. The release is client-<short sha>: a pre-release, never Latest, and only
 # the newest 5 are kept (tools/release/publish.sh).
+#
+# The Android app (docs/android.md) never holds up the other two: when its job or its signing fails, or while the engine release has
+# no Android template, Linux and Windows are published without it and the notes say so. Its export knows no secret and makes
+# an APK without a signature, which a run that does not publish leaves as an artifact. Only a run that publishes from main reaches
+# the sign job, the one place with the signing key (the environment android-signing, open to the main branch only), and only when
+# CI has passed and Linux and Windows are there: a signed APK is never made for a release that does not come.
+# Every action here is GitHub's own, pinned by commit: what the jobs make is signed and published.
 name: Client
 
 on:
@@ -69,15 +76,15 @@ jobs:
         run: |
           git config --global core.autocrlf false
           git config --global core.eol lf
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262    # v4.4.0
         with:
           ref: ${{ env.SHA }}
           submodules: true
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065    # v5.6.0
         with:
           python-version: "3.12"
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9    # v4.3.1
         with:
           dotnet-version: |
             8.0.x
@@ -149,7 +156,7 @@ jobs:
         run: |
           python -I tools/release/package-check.py --platform ${{ matrix.platform }} --repo . "$RUNNER_TEMP/export"
           python -I tools/release/package-check.py --platform ${{ matrix.platform }} --package --repo . dist/MS2Godot-*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02    # v4.6.2
         with:
           name: client-${{ matrix.platform }}
           path: dist/
@@ -158,40 +165,213 @@ jobs:
           if-no-files-found: error
       - name: Upload export logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02    # v4.6.2
         with:
           name: client-${{ matrix.platform }}-logs
           path: ${{ runner.temp }}/export-logs/
           retention-days: 7
 
-  release:
+  android:
+    # the same runs as export. The long steps have a limit of their own: a step that runs into it fails, and the release goes on without
+    # the APK, while a job that runs into its limit counts as cancelled
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.CLIENT_AUTO_PUBLISH == 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      made: ${{ steps.template.outputs.made }}
+      sha256: ${{ steps.check.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262    # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          submodules: true
+          fetch-depth: 0    # the version code counts the commits (tools/release/version-code.sh)
+          persist-credentials: false
+      - name: Android template in the engine release
+        id: template
+        run: |
+          if grep -q '^android ' engine/release.txt; then
+            echo "made=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Android::The engine release in engine/release.txt has no Android template: this run makes no APK."
+            echo "made=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065    # v5.6.0
+        if: steps.template.outputs.made == 'true'
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9    # v4.3.1
+        if: steps.template.outputs.made == 'true'
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Engine
+        if: steps.template.outputs.made == 'true'
+        timeout-minutes: 10
+        run: |
+          engine/fetch.sh "$RUNNER_TEMP/engine" linux
+          engine/fetch.sh "$RUNNER_TEMP/engine" android
+      # the JDK and the parts of the Android SDK an export needs, at the versions and hashes in engine/android-sdk.txt
+      - name: Android tools
+        if: steps.template.outputs.made == 'true'
+        timeout-minutes: 10
+        run: engine/android-sdk.sh "$RUNNER_TEMP/android" export >> "$GITHUB_ENV"
+      - name: Export
+        if: steps.template.outputs.made == 'true'
+        timeout-minutes: 25
+        env:
+          MS2_ANDROID_MODE: release
+        run: tools/release/export.sh android "$RUNNER_TEMP/engine" "$RUNNER_TEMP/export" "$RUNNER_TEMP/export-logs"
+      - name: Package
+        if: steps.template.outputs.made == 'true'
+        run: python -I tools/release/package.py android "$RUNNER_TEMP/export" dist "${SHA:0:9}"
+      # the sign job takes the file with this hash and no other
+      - name: Package check
+        id: check
+        if: steps.template.outputs.made == 'true'
+        run: |
+          apk=dist/MS2Godot-${SHA:0:9}-android-arm64-unsigned.apk
+          python -I tools/release/package-check.py --platform android --repo . "$apk"
+          echo "sha256=$(sha256sum < "$apk" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      # not client-*: the release job takes those, and this APK has no signature
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02    # v4.6.2
+        if: steps.template.outputs.made == 'true'
+        with:
+          name: android-unsigned
+          path: dist/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - name: Upload export logs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02    # v4.6.2
+        with:
+          name: android-logs
+          path: ${{ runner.temp }}/export-logs/
+          retention-days: 7
+
+  ci:
+    # Before anything is signed or published: CI has passed for the commit. A run after CI has this from its condition; a run by hand
+    # can start on any commit of main.
     needs: export
-    # after CI on main while CLIENT_AUTO_PUBLISH is "true", or by hand with "publish" from main
     if: >-
       (github.event_name == 'workflow_run' && vars.CLIENT_AUTO_PUBLISH == 'true' &&
        github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
       actions: read    # ci-passed.sh lists the CI runs
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262    # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          sparse-checkout: tools/release/ci-passed.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: CI passed
+        if: github.event_name == 'workflow_dispatch'
+        run: tools/release/ci-passed.sh
+
+  sign:
+    # The only job with the signing key. It runs one script of this repository, whose content is pinned below, and nothing that a
+    # build made; its actions are GitHub's own, pinned by commit. The environment lets only the main branch in. A run that CI started is
+    # a run of main for GitHub even when a pull request of a fork started that CI: the condition asks for a push to our main itself.
+    needs: [android, ci]
+    # the runs that publish (the same as release), when there is an APK
+    if: >-
+      needs.android.outputs.made == 'true' && needs.ci.result == 'success' && (
+      (github.event_name == 'workflow_run' && vars.CLIENT_AUTO_PUBLISH == 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262    # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          sparse-checkout: tools/release/sign-apk.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093    # v4.3.0
+        with:
+          name: android-unsigned
+          path: ${{ runner.temp }}/unsigned
+      # a change of the script changes this line too: tools/release/test_workflows.py
+      - name: The pinned signing script
+        run: echo "0d1584de9e8710dbf52d757f6a08ba20379d1c85545b738858b8f4aeb4426ca1  tools/release/sign-apk.sh" | sha256sum -c --strict
+      - name: The APK the android job checked
+        env:
+          UNSIGNED: ${{ needs.android.outputs.sha256 }}
+        run: echo "$UNSIGNED  $RUNNER_TEMP/unsigned/MS2Godot-${SHA:0:9}-android-arm64-unsigned.apk" | sha256sum -c --strict
+      - name: Sign
+        timeout-minutes: 10
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir signed
+          bash tools/release/sign-apk.sh "$RUNNER_TEMP/unsigned/MS2Godot-${SHA:0:9}-android-arm64-unsigned.apk" \
+            "signed/MS2Godot-${SHA:0:9}-android-arm64.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02    # v4.6.2
+        with:
+          name: client-android
+          path: signed/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    needs: [export, ci, android, sign]
+    # after CI on main while CLIENT_AUTO_PUBLISH is "true", or by hand with "publish" from main; the exports for Linux and Windows
+    # must have passed, the Android jobs need not
+    if: >-
+      !cancelled() && needs.export.result == 'success' && needs.ci.result == 'success' && (
+      (github.event_name == 'workflow_run' && vars.CLIENT_AUTO_PUBLISH == 'true' &&
+       github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262    # v4.4.0
         with:
           ref: ${{ env.SHA }}
           fetch-depth: 0
           persist-credentials: false
-      # a run after CI has this from its condition above; a run by hand can start on any commit of main
-      - name: CI passed
-        if: github.event_name == 'workflow_dispatch'
-        run: tools/release/ci-passed.sh
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093    # v4.3.0
         with:
           pattern: client-*
           path: dist
           merge-multiple: true
+      # an APK that fails is left out, like one that could not be made
+      - name: Signed APK check
+        run: |
+          apk=dist/MS2Godot-${SHA:0:9}-android-arm64.apk
+          if ! [ -f "$apk" ]; then
+            echo "::warning title=Android::This pre-release has no APK (see the android and sign jobs)."
+          elif ! python3 -I tools/release/package-check.py --platform android --package --repo . "$apk"; then
+            echo "::error title=Android::The signed APK does not pass the package check: this pre-release has no APK."
+            rm -f -- "$apk"
+          fi
       - name: Publish
         run: tools/release/publish.sh dist

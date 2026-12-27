@@ -4,21 +4,26 @@
 #   tools/release/export.sh <linux|windows|android> <engine dir> <out dir> [log dir]
 #
 # <engine dir> is what engine/fetch.sh unpacked (editor, release template, GodotSharp, ._sc_). The export preset of the
-# platform gets the release template for the run (game/export_presets.cfg is put back afterwards), the editor imports
-# the project and exports the release build into <out dir>, which must be empty or missing. The logs (Godot's, and the
+# platform gets the release template for the run (game/export_presets.cfg is put back afterwards), the C# project is built once
+# (the import needs it), the editor imports the project and exports the release build into <out dir>, which must be empty or missing. The logs (Godot's, and the
 # MSBuild log of the C# publish) go to <log dir> (default: <out dir>.logs). Fails when the import or the C# build failed, when
 # the executable is missing, when the publish did not name the GC asked for (Satori unless MS2_GC=stock; docs/satori-gc.md), or
 # when the GodotSharp.dll in the export is not the one of <engine dir> (godotsharp-check.py; engine/godotsharp.targets).
 # Run the Windows export on Windows (Git Bash): the per-install UI code compiler the export ships (crossgen2/) is the
 # one of the machine that exports.
 #
-# Android (a pilot, not a release): <engine dir> holds the Linux editor and the Android .NET templates built from the patched
-# engine (android_debug.apk, android_release.apk: scons platform=android module_mono_enabled=yes for arm64 and x86_64, then
-# gradle generateGodotMonoTemplates); its editor_data/editor_settings-4.8.tres names the Android SDK, the JDK 17 and the debug
-# keystore. The preset is tools/release/android-preset.cfg, added for the run. MS2_ANDROID_MODE=debug (default) signs with the debug keystore and keeps the test hooks; release needs the
-# GODOT_ANDROID_KEYSTORE_RELEASE_* variables. The game data is never in the APK (Settings.cs: the app's external files folder).
+# Android (docs/android.md): <engine dir> holds the Linux editor and the Android .NET template of the engine release
+# (android_release.apk; android_debug.apk for a debug build), both from engine/fetch.sh or from engine/build.sh. The tools are the ones
+# ANDROID_HOME and JAVA_HOME name (engine/android-sdk.sh); paths of an editor_data/editor_settings-4.8.tres that lead to
+# such tools stay. The preset is tools/release/android-preset.cfg, added for the run. MS2_ANDROID_MODE=release (the client workflow)
+# makes an APK without a signature, for tools/release/sign-apk.sh, or a signed one when the GODOT_ANDROID_KEYSTORE_RELEASE_* variables
+# name a key; debug (default) signs with the debug keystore and keeps the test hooks. The APK holds the processors the template has.
+# Its version name is the short commit, its version code the number of commits in the history of HEAD (tools/release/version-code.sh),
+# for every build: MS2_ANDROID_VERSION_CODE sets another. The game data is never in the APK (Settings.cs: the app's external files
+# folder).
 #
-# Environment: MS2_GC, MS2_SATORI_DIR (the Satori files, engine/satori/fetch.sh), passed on to the publish; MS2_ANDROID_MODE.
+# Environment: MS2_GC, MS2_SATORI_DIR (the Satori files, engine/satori/fetch.sh), passed on to the publish; MS2_ANDROID_MODE,
+# MS2_ANDROID_VERSION_CODE.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 platform=${1:?usage: export.sh <linux|windows|android> <engine dir> <out dir> [log dir]}
@@ -59,7 +64,43 @@ trap restore EXIT
 py=python3; "$py" -c '' 2> /dev/null || py=python
 # the Android preset is not in the shared list: there it turns off the editor's Export All for everyone without the Android SDK
 [ "$platform" != android ] || { echo; grep -v '^;' "$root/tools/release/android-preset.cfg"; } >> "$presets" || exit 2
-"$py" -I - "$presets" "[$section.options]" "$(native "$eng/$template")" <<'PY' || exit 2
+options=()
+if [ "$platform" = android ]; then
+    code=${MS2_ANDROID_VERSION_CODE:-$("$root/tools/release/version-code.sh")} || exit 2
+    [[ "$code" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "export.sh: the version code must be a number above 0: $code" >&2; exit 2; }
+    name=$(git -C "$root" rev-parse --short=9 HEAD) || exit 2
+    options=("version/code=$code" "version/name=\"$name\"")
+    [ "$mode" = debug ] || [ -n "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ] || options+=("package/signed=false")
+    # the processors the template was built for: the export stops at one the preset names and the template has not
+    abis=$("$py" -I -c 'import re, sys, zipfile
+print(*sorted({m[1] for n in zipfile.ZipFile(sys.argv[1]).namelist() if (m := re.fullmatch(r"lib/([^/]+)/libgodot_android\.so", n))}))' "$eng/$template") \
+        && [ -n "$abis" ] || { echo "export.sh: $eng/$template is not an Android template" >&2; exit 2; }
+    for a in armeabi-v7a arm64-v8a x86 x86_64; do
+        case " $abis " in *" $a "*) options+=("architectures/$a=true") ;; *) options+=("architectures/$a=false") ;; esac
+    done
+    echo "export.sh: version $name ($code), $abis"
+    mkdir -p "$eng/editor_data"
+    # the editor makes the debug keystore itself when it is missing; an APK without a signature does not use it
+    "$py" -I - "$eng/editor_data/editor_settings-4.8.tres" <<'PY' || exit 2
+import os, re, sys
+path = sys.argv[1]
+s = open(path, encoding="utf-8").read() if os.path.exists(path) else '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
+for key, variable, part in (("android_sdk_path", "ANDROID_HOME", "build-tools"), ("java_sdk_path", "JAVA_HOME", "bin/java")):
+    line = rf'(?m)^export/android/{key} = "(.*)"\n'
+    have = re.search(line, s)
+    if have and os.path.exists(os.path.join(have[1], part)):
+        continue
+    tool = os.environ.get(variable, "")
+    if not tool or not os.path.exists(os.path.join(tool, part)):
+        sys.exit("export.sh: ANDROID_HOME and JAVA_HOME must name the Android SDK and a JDK (engine/android-sdk.sh)")
+    s = re.sub(line, "", s).replace("\n[resource]\n", f'\n[resource]\nexport/android/{key} = "{tool}"\n', 1)
+if "export/android/shutdown_adb_on_exit" not in s:
+    s = s.replace("\n[resource]\n", "\n[resource]\nexport/android/shutdown_adb_on_exit = false\n", 1)
+with open(path, "w", encoding="utf-8") as f:
+    f.write(s)
+PY
+fi
+"$py" -I - "$presets" "[$section.options]" "$(native "$eng/$template")" "${options[@]}" <<'PY' || exit 2
 import re, sys
 path, head, tp = sys.argv[1:4]
 s = open(path, newline="").read()
@@ -67,10 +108,20 @@ i = s.index(head + "\n") + len(head) + 1
 j = s.find("\n[", i)
 j = len(s) if j < 0 else j + 1
 body = re.sub(r'(?m)^custom_template/(debug|release)=.*\n', "", s[i:j])
+for option in sys.argv[4:]:
+    key = option.split("=", 1)[0]
+    body, n = re.subn(rf'(?m)^{re.escape(key)}=.*$', lambda m: option, body)
+    if n != 1:
+        sys.exit(f"export.sh: {n} lines of {key} in {head}")
 s = s[:i] + f'custom_template/debug="{tp}"\ncustom_template/release="{tp}"\n' + body + s[j:]
 open(path, "w", newline="").write(s)
 PY
 
+# the import reads the [GlobalClass] types from the Debug build: in a tree that was never built their list came out empty, and the export
+# ships it (.godot/global_script_class_cache.cfg)
+echo "export.sh: building the project for the import"
+dotnet build "$(native "$root/game/MS2Godot.csproj")" -c Debug --nologo -v quiet > "$logs/debug-build.out" 2>&1 \
+    || { echo "export.sh: the C# build failed ($logs/debug-build.out)" >&2; tail -n 30 "$logs/debug-build.out" >&2; exit 1; }
 godot=("$eng/$editor" --headless --path "$(native "$root/game")")
 echo "export.sh: importing the project"
 "${godot[@]}" --log-file "$(native "$logs/import.log")" --import > "$logs/import.out" 2>&1
