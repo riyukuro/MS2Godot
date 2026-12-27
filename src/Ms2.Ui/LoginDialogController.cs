@@ -58,7 +58,7 @@ public sealed partial class LoginDialogController : UiController
         SaveIdChanged?.Invoke(SaveId);
         if (Native != null)
         {
-            Native.Fill(kept?.Id ?? SavedId, kept?.Password ?? "", SaveId);
+            Native.Fill(kept?.Id ?? SavedId, kept?.Password ?? "", SaveId, kept != null);
             return;
         }
         Host.Invoke(Host.Entity, "initData", kept?.Id ?? SavedId, SaveId, true, RegionCode);

@@ -25,6 +25,8 @@ public sealed class LoginView : WindowView
 
     /// <summary>The stage has this size; the host puts the form where it belongs on it.</summary>
     public Action<double, double> Placing = static (_, _) => { };
+    /// <summary>A message box stands over the screen: the keys come to the form once it is gone.</summary>
+    public Func<bool> BoxUp = static () => !MessageBoxQueue.IsIdle;
 
     /// <summary>The host made the two lines.</summary>
     public void Take(ITextLine id, ITextLine password)
@@ -33,19 +35,20 @@ public sealed class LoginView : WindowView
         foreach (var line in new[] { id, password })
         {
             line.Changed += () => Changed(LoginMarks.Lines);
-            line.FocusChanged += on => { if (on) back = line; Changed(LoginMarks.Lines); };
+            line.FocusChanged += on => { if (on) (back, waits) = (line, false); Changed(LoginMarks.Lines); };
         }
     }
 
     /// <summary>initData (uilogindialog.cpp:263-279): the kept name, the lock closed when there is one, the locale name chosen. The
-    /// timeline of the movie opens on its "popup".</summary>
-    public void Fill(string id, string password, bool saveId)
+    /// timeline of the movie opens on its "popup". The kept name is chosen whole, so another one is typed over it;
+    /// what was written in this form before (<paramref name="written"/>) is not.</summary>
+    public void Fill(string id, string password, bool saveId, bool written = false)
     {
         Id.SetText(id);
         Password.SetText(password);
         (SaveId, LocaleName) = (saveId, true);
         Changed(LoginMarks.Boxes | LoginMarks.Lines);
-        Popup();
+        Popup(!written);
     }
 
     /// <summary>The name goes from the screen (streamer mode).</summary>
@@ -78,19 +81,17 @@ public sealed class LoginView : WindowView
 
     public void SelectLocaleName() { LocaleName = true; Changed(LoginMarks.Boxes); }
 
-    /// <summary>The button: one login a press. With a name or a password missing nothing is sent, as in the movie; the line that is
-    /// empty gets the keys, so the player sees what is missing. The controller answers with <see cref="Popdown"/>, and from then on the
-    /// form takes no second press until it is shown again.</summary>
-    public void Connect()
+    /// <summary>The button: one login a press, whatever is written, as in the client: a game without a server asks for neither name nor
+    /// password, and what a server says of an empty one is the server's to say. The controller answers with <see cref="Popdown"/>, and
+    /// from then on the form takes no second press until it is shown again.</summary>
+    public void Connect() { if (Usable) Tell("OnConnect"); }
+
+    /// <summary>Enter (vfunc_13, uilogindialog.cpp:310-327) is the button once there is a name, and goes to the name until then.</summary>
+    public void Enter()
     {
         if (!Usable) return;
-        if (Id.Text.Length == 0) { Id.Focus(true); return; }
-        if (Password.Text.Length == 0) { Password.Focus(true); return; }
-        Tell("OnConnect");
+        if (Id.Text.Length == 0) Id.Focus(true); else Connect();
     }
-
-    /// <summary>Enter (vfunc_13, uilogindialog.cpp:310-327): logs in once both are written, else goes to the line that is empty.</summary>
-    public void Enter() => Connect();
 
     /// <summary>Tab goes from one line to the other.</summary>
     public void Tab()
@@ -109,26 +110,42 @@ public sealed class LoginView : WindowView
     Motion motion;
     double frame;
     ITextLine back;   // the line that was written last: it has the keys again when the form comes back
+    bool waits;       // for the box over the screen to go, then for the keys
+    bool chooses;     // the line's whole text with them
 
-    public bool Moves => motion != Motion.None;
+    /// <summary>It counts the frames.</summary>
+    public bool Moves => motion != Motion.None || waits;
     /// <summary>The popdown ran to its end: the form is not to be seen until the next popup.</summary>
     public bool Gone { get; private set; }
     public double Scale { get; private set; } = 1;
     public double Alpha { get; private set; } = 1;
 
-    /// <summary>ShowConnectFailure's failConnect and popup (uilogindialog.cpp:500-507): the form is back with what was written.</summary>
-    public void Popup()
+    /// <summary>ShowConnectFailure's failConnect and popup (uilogindialog.cpp:500-507): the form is back with what was written. Ours: the
+    /// line that was written last has the keys again, its text chosen, so that the right password is typed over the wrong one. While the
+    /// refusal's box is up no key goes to the form behind it.</summary>
+    public void Popup(bool choose = true)
     {
         (motion, frame, Gone) = (Motion.Popup, 0, false);
         (Scale, Alpha) = (popup[0], 1);
         Changed(LoginMarks.Pose);
-        if (FocusOnShow) (back ?? Id).Focus(true);
+        if (!FocusOnShow) return;
+        (waits, chooses) = (true, choose);
+        TakeKeys();
+    }
+
+    void TakeKeys()
+    {
+        if (!waits || BoxUp()) return;
+        var line = back ?? Id;
+        waits = false;
+        line.Focus(true);
+        if (chooses) line.SelectAll();
     }
 
     public void Popdown()
     {
         if (!Usable) return;
-        (motion, frame) = (Motion.Popdown, 0);
+        (motion, frame, waits) = (Motion.Popdown, 0, false);
         (Scale, Alpha) = (1, 1);
         // no key goes into a form that is not there
         if (Id.Focused) Id.Focus(false);
@@ -139,6 +156,7 @@ public sealed class LoginView : WindowView
     /// <summary>Lets <paramref name="dt"/> seconds of the motion pass. The frame that built the form is long and does not skip it.</summary>
     public void Advance(double dt)
     {
+        TakeKeys();
         if (motion == Motion.None) return;
         frame += Math.Min(dt, LongestStep) * Fps;
         bool ends = false;

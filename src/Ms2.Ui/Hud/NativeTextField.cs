@@ -91,6 +91,8 @@ public sealed class NativeTextField : ITextLine
         keyboard++;
     }
 
+    public void SelectAll() => Select(0, Field.Text.Length);
+
     /// <summary>Replaces the text with <paramref name="html"/>, a linked item's name in its colour. The caret is the caller's.</summary>
     public void SetHtml(string html)
     {

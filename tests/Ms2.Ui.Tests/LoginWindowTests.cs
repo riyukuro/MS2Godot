@@ -103,19 +103,71 @@ public class LoginWindowTests
         Assert.That(f.Connects, Is.EqualTo(3));
     }
 
+    /// <summary>The game without a server asks for no name, and a server may know an account without a password.</summary>
     [Test]
-    public void WhatIsMissingGetsTheKeysAndNothingIsSent([Values] bool phone)
+    public void APasswordIsNotAskedForAsInTheClient([Values] bool phone, [Values] bool enter)
     {
         var f = new Form(phone);
         Assert.That(f.V.Id.Focused, Is.EqualTo(!phone), "on a phone the keyboard opens on a tap only");
-        f.Login();
-        Assert.That((f.Connects, f.V.Id.Focused), Is.EqualTo((0, true)));
+        if (enter)
+        {
+            f.C.EnterKey();
+            Assert.That((f.Connects, f.V.Id.Focused), Is.EqualTo((0, true)), "Enter goes to the name first");
+            f.Type("someone");
+            f.C.EnterKey();
+        }
+        else f.Login();
+        Assert.That((f.Connects, f.V.Id.Focused, f.V.Password.Focused), Is.EqualTo((1, false, false)), "and the button opens no keyboard");
+    }
+
+    /// <summary>The keys wait for the refusal's box; then the wrong password is chosen, and the right one is typed over it.</summary>
+    [Test]
+    public void TheKeysComeBackWhenTheBoxIsGone()
+    {
+        var f = new Form();
+        bool box = false;
+        f.V.BoxUp = () => box;
         f.Type("someone");
+        f.C.TabKey(); f.Type("wrong");
         f.Login();
-        Assert.That((f.Connects, f.V.Password.Focused), Is.EqualTo((0, true)));
-        f.Type("x");
-        f.C.EnterKey();
-        Assert.That(f.Connects, Is.EqualTo(1));
+        f.Run(0.6);
+        box = true;
+        f.C.ShowConnectFailure();
+        f.Run(1);
+        f.Type("ignored");
+        Assert.That((f.V.Id.Focused || f.V.Password.Focused, f.C.Id, f.C.Password), Is.EqualTo((false, "someone", "wrong")), "what is typed at the box");
+        box = false;
+        f.Run(0.1);
+        Assert.That((f.V.Password.Focused, f.V.Moves), Is.EqualTo((true, false)));
+        f.Type("right");
+        Assert.That((f.C.Id, f.C.Password), Is.EqualTo(("someone", "right")));
+    }
+
+    /// <summary>A login that starts while a box holds the keys back, and one whose line the player chose at the box, end the wait.</summary>
+    [Test]
+    public void TheWaitForTheBoxEnds([Values] bool login)
+    {
+        var f = new Form();
+        bool box = true;
+        f.V.BoxUp = () => box;
+        f.C.ShowConnectFailure();
+        f.V.Id.Focus(false);
+        f.Run(0.5);
+        if (login) f.Login(); else f.Password();
+        box = false;
+        f.Run(1);
+        Assert.That((f.V.Moves, f.V.Id.Focused, f.V.Password.Focused), Is.EqualTo((false, false, !login)));
+    }
+
+    [Test]
+    public void AKeptNameIsTypedOverAndAWrittenOneIsNot()
+    {
+        var f = new Form(saved: "someone");
+        f.Type("other");
+        Assert.That(f.C.Id, Is.EqualTo("other"));
+        var g = new Form(kept: new LoginDialogController.Input("some", "", false));
+        g.Type("one");
+        Assert.That(g.C.Id, Is.EqualTo("someone"));
     }
 
     [Test]

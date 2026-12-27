@@ -8,6 +8,8 @@ public interface ITextLine
     bool Focused { get; }
     /// <summary>Replaces the text from outside of the keys, the caret at its end.</summary>
     void SetText(string text);
+    /// <summary>All of its text is chosen, so that what is typed next takes its place.</summary>
+    void SelectAll();
     void Focus(bool on);
     event Action Changed;
     /// <summary>The line got the keyboard focus (true) or lost it.</summary>
