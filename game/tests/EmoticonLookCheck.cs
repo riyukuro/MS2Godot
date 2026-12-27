@@ -181,12 +181,13 @@ public sealed partial class EmoticonLookCheck : Node
         for (int i = 0; i < 45 || Time.GetTicksMsec() < until; i++) await Frames(1);
     }
 
-    /// <summary>Waits until something is drawn: the pictures come from a worker.</summary>
-    async Task Shown(string what)
+    /// <summary>Waits until something is drawn: the pictures come from a worker, and a sign takes them in one of its steps, as in the game.</summary>
+    async Task Shown(Stand s, string what)
     {
         ulong from = Time.GetTicksMsec();
         while (Time.GetTicksMsec() - from < 15000)
         {
+            s.Step();
             await Frames(1);
             using var now = await Drawn();
             if (Plain(now)) continue;
@@ -206,7 +207,7 @@ public sealed partial class EmoticonLookCheck : Node
         s.At = a => (away ? 9000 : 80 + a.ObjectId * 30, 200, 0);
         for (int i = 0; i < 20; i++) s.Show(i, names[i * 3 % (names.Length - 1)], false);
         for (int i = 0; i < 60; i++) { s.Step(); await Frames(1); }
-        await Shown("twenty new ones");
+        await Shown(s, "twenty new ones");
         long Bytes()
         {
             long from = GC.GetAllocatedBytesForCurrentThread();
@@ -236,7 +237,10 @@ public sealed partial class EmoticonLookCheck : Node
         NameSignArt.Still = 30;
         s.C.Redraw();
         s.Step();
-        await Shown("the same ones redrawn");
+        await Shown(s, "the same ones redrawn");
+        // as many steps in the swing as those after the switch
+        s.C.Redraw();
+        s.Step();
         await Settle();
         using var before = await Drawn();
         Settings.OriginalInventory = true;

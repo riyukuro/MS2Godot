@@ -62,7 +62,7 @@ public sealed class EmoticonSignArt : HeadSignArt
         waits = !pics.Later(name, Transform2D.Identity, 0, p => p.Has(name) ? [Of(p, name)] : [], out var made);
         if (made.Length == 0) return null;
         ink.Put(made[0]);
-        Painted();
+        Art.EndReads();     // not Painted: the atlases of these names would be read ahead for the next ones, who have others
         var ground = pics.BoundsOf(name, Ground)?.Size ?? Vector2.Zero;
         return new Vector2(-ground.X / 2, -Mathf.Floor(ground.Y) - Over);
     }
