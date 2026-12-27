@@ -98,7 +98,7 @@ public partial class LoginScreenDriver : Node
         // a phone may tell its final screen when the title stands and the form does not yet
         if (TouchDisplay.TestDevice && scene.PhoneForm == null) ScreenMode.ApplyRequest(new WindowRequest(false, false, sizes[0].X, sizes[0].Y));
         // the picture behind moves, and the form comes with its title
-        if (!await Until(() => scene.DialogOpen && Of<LoginBackdrop>("background") != null, 40)) 
+        if (!await Until(() => scene.DialogOpen && Of<LoginBackdrop>("background") != null, 40))
         {
             Shot(language + "no form");
             Check(false, $"{language}no form (form {scene.DialogOpen}, picture {Of<LoginBackdrop>("background") != null}, ticket start {scene.Scene.Passport})");
