@@ -1898,7 +1898,7 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>This server used to take your password over a protected connection. Right now it does not offer that. Send your password without it, just this once?</value>
     <comment>Question before a login or before a new account is made. The server used to take the password over a protected connection and does not offer that this time.</comment>
   </data>
-  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>This server used to take your password at another address. Now it gives a new one: {0}. Send your password there, just this once?</value>
     <comment>Question before a login or before a new account is made, when the protected connection goes to another web address than before. {0} is the new address.</comment>
   </data>
