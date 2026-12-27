@@ -55,7 +55,7 @@ public sealed partial class NametagSymbolCanvas : PlacedCanvas
         DrawPicture(v.Under, ground, Vector2.Zero);
         DrawPicture(v.Over, IconOf(pics, s), At(53, 20));
         DrawText(v.Over, Named(ground, two ? "m_title" : "title"), s.Title, two ? textDown : aloneDown);
-        if (two) DrawText(v.Over, Named(ground, "m_desc"), s.Text, textDown);
+        if (two) DrawWhole(v.Over, Named(ground, "m_desc"), s.Text, textDown, middle: true);
     }
 
     protected override Face? FaceOf(in Place p) => (SymbolSpot)p.Part switch

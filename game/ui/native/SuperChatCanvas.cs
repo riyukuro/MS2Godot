@@ -42,7 +42,7 @@ public sealed partial class SuperChatCanvas : PlacedCanvas
         var frame = Frame(pics, Dialog);
         DrawPicture(back, frame, Vector2.Zero);
         foreach (var t in frame.Texts) if (string.IsNullOrEmpty(t.Name)) DrawText(back, t, assets.Str("$s_selectsuperworldchat_title"), Vector2.Zero);
-        DrawWrapped(back, Named(Only(pics, Dialog, Note), Note), assets.Str("$s_selectsuperworldchat_use_coupon"), Vector2.Zero);
+        DrawWhole(back, Named(Only(pics, Dialog, Note), Note), assets.Str("$s_selectsuperworldchat_use_coupon"), Vector2.Zero);
     }
 
     protected override void DrawRow(int list, int row, RowView v)

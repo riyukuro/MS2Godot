@@ -135,7 +135,7 @@ public sealed class PhoneEmoteWindow : PhonePickPanel
                 var p = Card(Named("emote ", id), new PhoneRect(c * (wide + g), row * l.Row, wide, high), () => Tapped(id), PhoneLook.Card);
                 (p.Key, p.Hold, p.Dot) = (id.ToString(System.Globalization.CultureInfo.InvariantCulture), () => ShowAbout(id), e.IsNew);
                 p.Icons.Add(new PhoneIcon(e.Icon, new PhoneRect(p.Box.X + (wide - pic) / 2, p.Box.Y + M.S(14), pic, pic), e.Locked ? 0x5a5a5au : PhoneKit.White));
-                if (e.Favorite) p.Icons.Add(new PhoneIcon(Star, new PhoneRect(p.Box.X + M.S(10), p.Box.Y + M.S(12), M.S(36), M.S(36)), PhoneKit.White));
+                if (e.Favorite && View.HasTools) p.Icons.Add(new PhoneIcon(Star, new PhoneRect(p.Box.X + M.S(10), p.Box.Y + M.S(12), M.S(36), M.S(36)), PhoneKit.White));
                 int top = p.Box.Y + M.S(14) + pic, room = high - (top - p.Box.Y);
                 var (lines, letters) = Kit.Fit(PhoneMarkup.Text(View.NameOf(id)), size, wide - 2 * g, 2 * PhoneKit.LinePitch(size) + M.S(8), 2);
                 int pitch = PhoneKit.LinePitch(letters), middle = top + room / 2 - (lines.Length - 1) * pitch / 2;

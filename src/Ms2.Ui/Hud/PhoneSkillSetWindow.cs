@@ -46,7 +46,9 @@ public sealed class PhoneSkillSetWindow : PhoneProgressWindow
     void BuildSets()
     {
         int g = M.Gap, size = M.S(38), open = View.CurrentIndex;
+        // no buttons stand below the sets
         var content = ContentOf(sets);
+        content = content with { H = FootOf(sets).Y + M.Foot - content.Y };
         var l = sets.List;
         l.Clear();
         (l.Rim, l.View) = (M.Rim, content);

@@ -55,7 +55,9 @@ public sealed partial class SkillSetCanvas : PlacedCanvas
         foreach (var t in frame.Texts)
         {
             string label = n++ switch { 0 => SkillSetView.TitleLabel, 1 => SkillSetView.KeyLabel, _ => SkillSetView.HelpLabel };
-            if (label == SkillSetView.HelpLabel) DrawWrapped(back, t, assets.Str(label), Vector2.Zero); else DrawText(back, t, assets.Str(label), Vector2.Zero);
+            if (label == SkillSetView.HelpLabel) DrawWhole(back, t, assets.Str(label), Vector2.Zero);
+            else if (label == SkillSetView.KeyLabel) DrawTextWithin(back, t, assets.Str(label), Vector2.Zero, (float)SkillSetWindow.KeyX - t.Rect.Position.X - 4);
+            else DrawText(back, t, assets.Str(label), Vector2.Zero);
         }
     }
 
