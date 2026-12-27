@@ -19,6 +19,9 @@ public class PoolThreadEngineCallTests
 
     static readonly Site[] Reviewed =
     {
+        new("tests/BeforeAfter.cs", "Dispatcher.SynchronizationContext.Post(_ => Attach(), null)", null,
+            "the measuring tool's start (only with MS2_BA set): the timer puts Attach on the main thread's managed queue " +
+            "(a BlockingCollection, no engine), which the engine empties once a frame and no more after the quit; Attach stops the timer"),
         new("audio/FieldAudio.cs", "SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure)", "sink.Gate",
             "DecodeSegmentInto, every music segment made ready (the cue's, the next one's, an outgoing voice's): the bank payload " +
             "read (SoundClip.Mp3, Fsb5.ReadPayload, a file read), MpegStream, MpegFrameRun, " +

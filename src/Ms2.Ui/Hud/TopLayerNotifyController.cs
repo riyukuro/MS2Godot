@@ -1,3 +1,5 @@
+using Ms2.Avm2.Flash;
+
 namespace Ms2.Ui.Hud;
 
 /// <summary>
@@ -21,9 +23,17 @@ public sealed class TopLayerNotifyController : UiController
     public Action LoadMovie;
     /// <summary>UIHeadUpDisplay::vfunc_3: the host unloads the movie.</summary>
     public Action UnloadMovie;
+    /// <summary>The clock, in ms.</summary>
+    public Func<uint> TickMs = () => 0;
+
+    /// <summary>The announcement the engine draws (ours); null while the movie has it.</summary>
+    public NativeTopLayerNotify Native { get; private set; }
 
     string pendingText = "";    // m_70
     int pendingType;            // m_78
+    uint shownAt;
+    int shownMs, startFrame;
+    string shown = "";
 
     /// <summary>The kept message (m_70, m_78), for the tests.</summary>
     public (string Text, int Type) Pending => (pendingText, pendingType);
@@ -36,10 +46,25 @@ public sealed class TopLayerNotifyController : UiController
     /// </summary>
     public void ShowMessage(string text, int type)
     {
-        text ??= "";
+        Begin(text ?? "", type);
+        MessageShown?.Invoke(text ?? "");
+    }
+
+    /// <summary>Ours: a new announcement, once, for the reading aloud of notices.</summary>
+    public event Action<string> MessageShown;
+
+    void Begin(string text, int type)
+    {
         if (Loaded)
         {
-            Host.Invoke(Host.Entity, "showMessage", text, type);
+            (shown, shownAt, shownMs) = (text, TickMs(), type);
+            if (Native != null) Native.Show(text, type, startFrame);
+            else
+            {
+                Host.Invoke(Host.Entity, "showMessage", text, type);
+                if (startFrame > 0) ((AsMovieClip)Host.Entity).gotoAndPlay(startFrame + 1);
+            }
+            startFrame = 0;
             return;
         }
         pendingText = text;
@@ -51,7 +76,19 @@ public sealed class TopLayerNotifyController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        if (pendingText.Length != 0) ShowMessage(pendingText, pendingType);
+        Native = PartHost == null ? null : new NativeTopLayerNotify(Host, PartHost.Entity, () => TickMs()) { Gone = Hide };
+        if (pendingText.Length != 0) Begin(pendingText, pendingType);
+    }
+
+    /// <summary>Before the announcement goes from the movie to the engine or back while it shows: the next load takes it up where it
+    /// is. False: it is fading out already and is not worth taking along.</summary>
+    public bool KeepMessage()
+    {
+        int frame = Native?.Frame ?? ((AsMovieClip)Host.Entity).currentFrame - 1;
+        long left = shownMs - (long)unchecked(TickMs() - shownAt);
+        if (frame is < 0 or >= NativeTopLayerNotify.Leaves || left <= 0) return false;
+        (pendingText, pendingType, startFrame) = (shown, (int)left, frame);
+        return true;
     }
 
     /// <summary>vfunc_28 (@0x140fa88f0): onHideMessage runs vfunc_3, which unloads the movie (UIHeadUpDisplay's) and

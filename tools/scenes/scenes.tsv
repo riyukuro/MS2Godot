@@ -24,7 +24,7 @@ camera_option	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@ --fie
 multisample_option	-		--options-file @OPTS@
 option_window	-		--options-file @OPTS@
 character_order	-		--options-file @OPTS@
-character_window	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@ --window-ui=native --part open ;; --options-file @OPTS@ --window-ui=native --part drag ;; --options-file @OPTS@ --window-ui=native --part keys ;; --options-file @OPTS@ --window-ui=native --part look ;; --options-file @OPTS@ --window-ui=classic --part open ;; --options-file @OPTS@ --window-ui=classic --part drag ;; --options-file @OPTS@ --window-ui=classic --part keys ;; --options-file @OPTS@ --window-ui=classic --part look ;; --options-file @OPTS@ --window-ui=native --part release
+character_window	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@ --window-ui=native --part open ;; --options-file @OPTS@ --window-ui=native --part drag ;; --options-file @OPTS@ --window-ui=native --part keys ;; --options-file @OPTS@ --window-ui=native --part look ;; --options-file @OPTS@ --window-ui=classic --part open ;; --options-file @OPTS@ --window-ui=classic --part drag ;; --options-file @OPTS@ --window-ui=classic --part keys ;; --options-file @OPTS@ --window-ui=classic --part look ;; --options-file @OPTS@ --window-ui=native --part release ;; --options-file @OPTS@ --window-ui=native --part doll
 enchant_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	420
 board_window	-		--options-file @OPTS@ --window-ui=native --window limit ;; --options-file @OPTS@ --window-ui=classic --window limit ;; --options-file @OPTS@ --window-ui=native --window transfer ;; --options-file @OPTS@ --window-ui=classic --window transfer	420
 break_window	-		--options-file @OPTS@ --window-ui=native --window dismantle ;; --options-file @OPTS@ --window-ui=classic --window dismantle ;; --options-file @OPTS@ --window-ui=native --window donation ;; --options-file @OPTS@ --window-ui=classic --window donation	420
@@ -44,8 +44,10 @@ mail_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@
 trade_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 party_search_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 system_menu_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
+player_menu	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 revival_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 highlight_menu	-		--options-file @OPTS@ --window-ui=native	300
+game_menu	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 talk_window	-		--size 1280x720		--fixed-fps 60
 front_end_options	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 music_route	-		--options-file @OPTS@
@@ -103,7 +105,7 @@ display_keep	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 no_sequence_motion	-		--options-file @OPTS@
 pad_radial	-		--options-file @OPTS@
 pad_rebind_hold	-		--options-file @OPTS@
-pad_windows	-		--options-file @OPTS@ --size 1280x720
+pad_windows	-		--options-file @OPTS@ --size 1280x720 --part 1,2 ;; --options-file @OPTS@ --size 1280x720 --part 3,4 ;; --options-file @OPTS@ --size 1280x720 --part 5,6,7,12 ;; --options-file @OPTS@ --size 1280x720 --part 8,9,10,11	
 shadow_option	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 wheel_key	-		--options-file @OPTS@
 tabout_alert_check	-	MS2_ALERT_LOG=@TMP@/alert.log	
@@ -139,7 +141,9 @@ phone_menu	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-
 phone_furniture	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part walk --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --part looks --langs en,de --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --part looks --langs de --options-file @OPTS@ --shot-dir @TMP@ ;; --size 1280x720 --dpi 226 --safe 60,0,0,0 --part cost --options-file @OPTS@ --shot-dir @TMP@	1200
 phone_home	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part walk --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --part looks --langs en,de --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --part looks --langs de --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --part lab --options-file @OPTS@ --shot-dir @TMP@	600
 phone_first_start	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	300
-phone_notice	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
+phone_notice	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --window-ui=classic --shot-dir @TMP@ ;; --size 3120x1440 --hand left --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --part switch --size 3120x1440 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --part switch --form pc --size 1920x1080 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@	1200
+notice_look	-		--out @TMP@ ;; --cost --out @TMP@	1500
+small_hud_windows	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 1920x1080 --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --form phone --options-file @OPTS@ --shot-dir @TMP@	900
 phone_bag	-		--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@		
 phone_shop	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part walk --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --part forms --shot-dir @TMP@	600
 phone_market	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part looks --shot-dir @TMP@ ;; --size 3120x1440 --part sell --shot-dir @TMP@ ;; --size 3120x1440 --part questions:yes --shot-dir @TMP@ ;; --size 3120x1440 --part questions:back --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --part filters --shot-dir @TMP@ ;; --size 3120x1440 --part life	600

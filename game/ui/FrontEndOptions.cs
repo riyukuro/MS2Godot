@@ -38,7 +38,7 @@ public sealed partial class FrontEndOptions : Node
         // too (feature MainMenuText), as the HUD's store does: a GMS2 data set stores an "on" choice, never drops it
         Experimental = experimental ?? new ExperimentalOptions
         {
-            MenuButtonLabelsDefault = () => ExperimentalOptions.MenuButtonLabelsShownBy(assets.Packs),
+            MenuButtonLabelsDefault = () => ExperimentalOptions.MenuButtonLabelsShownHere(assets.Packs),
             CloseOptions = () => { dialog.DropAllChanges(); Close(); },
             OriginalWindowsChanged = LookChanged,
             ScreenReaderChanged = LookChanged,
