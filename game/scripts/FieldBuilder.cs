@@ -1930,7 +1930,7 @@ public sealed partial class FieldBuilder
                     var sn = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi}_shell", Multimesh = mm, MaterialOverride = depthOnly, SortingOffset = -OwnShellSortOffset, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                     visuals.AddChild(sn);
                     NoteTriggerDraw(mm, sn, mesh);
-                    AlphaEntries.Add(new AlphaSort.Entry { Node = sn, Composite = true, Extra = -OwnShellSortOffset });
+                    AlphaEntries.Add(new AlphaSort.Entry { Node = sn, Composite = true });
                     OwnShells++;
                     ownBlended.Add(mm);
                 }
@@ -1987,8 +1987,8 @@ public sealed partial class FieldBuilder
             // blended mesh, they share one box, so every shell sorts at the same centre, just behind every colour
             if (ownBlended.Count > 1)
             {
-                var box = ownBlended[0].GetAabb();
-                foreach (var b in ownBlended) box = box.Merge(b.GetAabb());
+                var box = InstanceRows.Box(ownBlended[0]);
+                foreach (var b in ownBlended) box = box.Merge(InstanceRows.Box(b));
                 foreach (var b in ownBlended) b.CustomAabb = box;
             }
             int placed = ents.Count;                    // the group's entities are placed (a reactable or taxi twin is not one)
@@ -2262,9 +2262,8 @@ public sealed partial class FieldBuilder
     /// Only the copies whose FieldEntity.CastsShadow holds are passed (IsCastingShadow: grass, flowers, fences, water).</summary>
     void AddShadowCells(Node parent, string name, Mesh mesh, List<FieldEntity> ents, Transform3D local, bool lampPart = false, bool ownShadowFree = false, bool visible = true)
     {
-        // the drawn material in its form with no instance uniform (ModelBuilder.FieldCaster): a cell holds no block of the
-        // instance uniform buffer (InstanceUniformCensus.BufferBlocks), of which the cells of a large field (82000000: about
-        // 2700) took two thirds at the default size
+        // the drawn material in its form with no instance uniform (ModelBuilder.FieldCaster): a cell takes no place in
+        // the renderer's table of instance values and none are written for it (82000000 has about 2700 cells)
         var caster = ModelBuilder.FieldCaster(mesh);
         foreach (var cell in ents.GroupBy(CellKey))
         {

@@ -62,6 +62,7 @@ public sealed partial class BalloonLookCheck : Node
         assets = FieldContents.Ui(packs);
         tables = GameTables.Shared(packs, GameOptions.StringLanguage);
         NameSignArt.Still = 0;
+        Ui.Native.LetterLine.AsTheMovies = true;
         var entry = packs.List("Resource/Gfx").First(e => Path.GetFileNameWithoutExtension(e).Equals("uipopupimageballoon", StringComparison.OrdinalIgnoreCase));
         var lib = Ms2.Swf.SwfMovie.Parse(packs.Read("Resource/Gfx", entry));
         const string plain = "imageballoon_balloon_";

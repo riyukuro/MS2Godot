@@ -235,7 +235,6 @@ public partial class EquipLeakCheck : Node
         for (int r = 0; r < 3; r++)
         {
             await Frames(3);
-            CharacterAlphaSort.Update();   // its list's freed meshes go on a drawn frame
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
         }
         await Frames(3);

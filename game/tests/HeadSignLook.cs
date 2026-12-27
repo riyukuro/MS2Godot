@@ -77,6 +77,7 @@ public abstract partial class HeadSignLook : Node
         back.AddChild(new ColorRect { Color = new Color(0.32f, 0.45f, 0.36f), Size = new Vector2(8000, 5000) });
         AddChild(back);
         Settings.OriginalInventory = true;
+        Ui.Native.LetterLine.AsTheMovies = true;
         Layer = new CanvasLayer { Offset = UiScale.MovieOrigin };
         AddChild(Layer);
         Open();

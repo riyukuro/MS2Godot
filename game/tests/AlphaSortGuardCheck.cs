@@ -10,7 +10,7 @@ namespace Ms2Godot.Tests;
 /// eight cameras among them each sort them anew. A
 /// world without the guard runs the sort off its list: the editor's engine prints "bad comparison function" there, an export dies.
 /// This world is the control: without errors there the check saw nothing and fails. In a world with the guard there is none, for a
-/// broken sorting offset and for a broken box (a broken transform is refused by the editor's engine and not by an export).
+/// broken sorting offset, a broken sort bound and a broken box (a broken transform is refused by the editor's engine and not by an export).
 /// The guard costs one draw. <c>--frames N</c> per case (1000). Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class AlphaSortGuardCheck : Node
@@ -44,26 +44,34 @@ public partial class AlphaSortGuardCheck : Node
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
         OS.AddLogger(errors);
-        Check(GetTree().Root.GetNodeOrNull(nameof(QuitFinalizers) + "/" + nameof(AlphaSortGuard)) != null, "the main window's world has the guard");
+        Check(GetTree().Root.GetNodeOrNull(nameof(QuitFinalizers) + "/" + nameof(AlphaSortGuard)) != null == !AlphaSortGuard.EngineHolds, "the main window's world has the guard only on an engine that needs it");
         (int bad, int draws) = await Run(guard: false, box: false);
         // an engine with patch 0050 (docs/render-thread.md, bug 12) gives a draw with no distance one, and its sort holds by itself
-        bool repaired = OS.HasFeature("finite_sort_keys");
+        bool repaired = AlphaSortGuard.EngineHolds;
         Check(repaired ? bad == 0 : bad > 0, $"control, no guard, an engine that {(repaired ? "repairs" : "does not repair")} the distance: the sort leaves its list {bad} times in {frames} frames of 8 cameras, {draws} draws");
         (int badOffset, int drawsOffset) = await Run(guard: true, box: false);
         Check(badOffset == 0, $"guard, a broken sorting offset: {badOffset} times");
         (int badBox, _) = await Run(guard: true, box: true);
         Check(badBox == 0, $"guard, a broken box: {badBox} times");
+        if (NativeSort.On)
+        {
+            // the draws' own sort bounds (NativeSort), one of them with a centre or a radius that is not a number
+            (int badSphere, _) = await Run(guard: false, box: false, sphere: true);
+            Check(repaired ? badSphere == 0 : badSphere > 0, $"control, no guard, a broken sort bound: {badSphere} times");
+            (int badGuarded, _) = await Run(guard: true, box: false, sphere: true);
+            Check(badGuarded == 0, $"guard, a broken sort bound: {badGuarded} times");
+        }
         Check(drawsOffset == draws + 1, $"the guard is one draw ({draws} -> {drawsOffset})");
         OS.RemoveLogger(errors);
         GD.Print(failures == 0 ? "alpha sort guard: PASS" : $"alpha sort guard: FAIL ({failures})");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }
 
-    async Task<(int bad, int draws)> Run(bool guard, bool box)
+    async Task<(int bad, int draws)> Run(bool guard, bool box, bool sphere = false)
     {
         var view = new SubViewport { Size = new Vector2I(16, 16), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(view);
-        if (guard) AlphaSortGuard.Attach(view);
+        if (guard) view.AddChild(new AlphaSortGuard());
         // cameras that see one layer only, and not the guard's
         var cameras = new Camera3D[8];
         for (int i = 0; i < cameras.Length; i++)
@@ -76,6 +84,7 @@ public partial class AlphaSortGuardCheck : Node
         var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(1, 0, 0, 0.1f) };
         var quads = new MeshInstance3D[100];
         for (int i = 0; i < quads.Length; i++) view.AddChild(quads[i] = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Layers = 2 });
+        if (sphere) foreach (var q in quads) NativeSort.Sphere(q.GetInstance(), Vector3.Zero, 0.5f);
         await Frame();
         int before = Volatile.Read(ref errors.Bad), draws = 0;
         // through the server and drawn at once: no wait for the window, so a run takes seconds
@@ -88,8 +97,10 @@ public partial class AlphaSortGuardCheck : Node
                 RenderingServer.InstanceSetTransform(q.GetInstance(), new Transform3D(Basis.Identity, new Vector3(rng.RandfRange(-3, 3), rng.RandfRange(-3, 3), rng.RandfRange(-60, -8))));
             RenderingServer.InstanceSetPivotData(broken, 0, true);
             RenderingServer.InstanceSetCustomAabb(broken, default);
+            if (sphere) NativeSort.Sphere(broken, Vector3.Zero, 0.5f);
             broken = quads[rng.RandiRange(0, quads.Length - 1)].GetInstance();
-            if (box) RenderingServer.InstanceSetCustomAabb(broken, new Aabb(new Vector3(float.NaN, 0, 0), Vector3.One));
+            if (sphere) NativeSort.Sphere(broken, new Vector3(f % 3 == 0 ? float.NaN : 0, f % 3 == 1 ? float.PositiveInfinity : 0, 0), f % 3 == 2 ? float.NaN : 1f);
+            else if (box) RenderingServer.InstanceSetCustomAabb(broken, new Aabb(new Vector3(float.NaN, 0, 0), Vector3.One));
             else RenderingServer.InstanceSetPivotData(broken, float.NaN, true);
             RenderingServer.ForceDraw(false);
         }

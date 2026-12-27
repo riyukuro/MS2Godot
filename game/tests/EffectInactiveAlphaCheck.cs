@@ -33,7 +33,7 @@ public partial class EffectInactiveAlphaCheck : Node3D
         var packs = PackSet.Shared(Settings.DataDir);
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         var builder = new ModelBuilder(spec, packs) { TextureArchives = new[] { ModelBuilder.TextureArchive, Archive } };
-        int held = 0, faded = 0, ran = 0, moved = 0;
+        int held = 0, faded = 0, ran = 0, moved = 0, undrawn = 0;
         foreach (var started in new[] { false, true })
         foreach (var nif in Effects)
         {
@@ -71,6 +71,8 @@ public partial class EffectInactiveAlphaCheck : Node3D
                     foreach (var n in nodes)
                     {
                         if (n.MaterialOverride is not ShaderMaterial sm) continue;
+                        // a mesh that is not drawn writes no material values; the step that draws it again brings them up (EffectInstance.Idle)
+                        if (!n.Visible) { undrawn++; continue; }
                         string name = n.Name.ToString();
                         float a = (float)sm.GetShaderParameter("alpha");
                         if (still.TryGetValue(name, out var want))
@@ -102,7 +104,7 @@ public partial class EffectInactiveAlphaCheck : Node3D
         if (held == 0) fails.Add("no inactive-alpha mesh was read");
         if (moved < 50) fails.Add($"only {moved} readings of a started controller off the static alpha");
         if (faded == 0) fails.Add("no active-alpha mesh faded (the control)");
-        GD.Print($"effect inactive alpha: {held} readings held at the static alpha, started {ran} on the curve and {moved} of them off the static alpha, {faded} active fades seen");
+        GD.Print($"effect inactive alpha: {held} readings held at the static alpha, started {ran} on the curve and {moved} of them off the static alpha, {faded} active fades seen, {undrawn} readings of meshes not drawn left out");
         foreach (var f in fails) GD.PrintErr("effect inactive alpha: FAIL " + f);
         GD.Print(fails.Count == 0 ? "effect inactive alpha: ok" : $"effect inactive alpha: {fails.Count} FAILED");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
