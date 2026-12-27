@@ -116,7 +116,21 @@ public sealed partial class QuestPostCanvas : GuildCanvasBase
         var inside = new Vector2(0, free);
         DrawPicture(p.Layer, pics.Get(Sign, SignFrame(pics, row.Icon)), inside + new Vector2(0, p.Frame >= SignLower ? 1 : 0));
         One(p.Layer, Named(RowText(pics, p.Frame, LevelField), LevelField), row.Level, inside);
-        One(p.Layer, Named(RowText(pics, p.Frame, TextField), TextField), row.Title, inside);
+        var title = Named(RowText(pics, p.Frame, TextField), TextField);
+        if (TitleOf(title, row.Title, (float)box.H) is { } high) DrawRich(p.Layer, high, Plain(row.Title), Vector2.Zero, middle: true, shrinks: true, freely: true);
+        else One(p.Layer, title, row.Title, inside);
+    }
+
+    /// <summary>A name too long for its line goes on in a second one where a finger's row has the height for it; null leaves it on its line.</summary>
+    PictureText TitleOf(PictureText t, string name, float high) => win.Fingers && TextWidth(t, name) > t.Rect.Size.X - 4 * t.Scale.X
+        ? t with { Style = t.Style.Wrapped(), Rect = new Rect2(t.Rect.Position.X, 2, t.Rect.Size.X, high - 4) } : null;
+
+    /// <summary>How large the name of a row is drawn, 1 being the movie's size.</summary>
+    internal float NameSize(int shown)
+    {
+        var t = Named(RowText(pics, 0, TextField), TextField);
+        string name = win.Rows[win.Scroll.First + shown].Title;
+        return TitleOf(t, name, (float)win.RowBox(shown).H) is { } high ? Grown(high) * LaidOut(high, Plain(name), true, true).Size : Grown(t);
     }
 
     void DrawCross(Part p)

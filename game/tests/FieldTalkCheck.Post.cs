@@ -2,6 +2,7 @@ using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
 
@@ -99,6 +100,8 @@ public partial class FieldTalkDriver
         Check(PhoneWindows.HasScreen && GetViewport().GetVisibleRect().Encloses(box), $"post: {box} has not the screen for itself");
         Check(w.Step * unit >= 6.9f * mm && Math.Min(w.Close.W, w.Close.H) * unit >= 6.9f * mm, "post: a row or the cross is too small for a finger");
         using (var all = await Shot()) Save(all, "post-phone");
+        float least = Enumerable.Range(0, Math.Min(w.ShownRows, w.Rows.Count)).Min(i => CanvasOf<QuestPostCanvas>(PostDialog)?.NameSize(i) ?? 0);
+        Check(least >= .8f, $"post: a long name is drawn at {least:0.00} of its size");
         int picked = 0;
         c.PostSelected += _ => picked++;
         await Tap(PostAt(PostDialog, w.RowBox(1)));
