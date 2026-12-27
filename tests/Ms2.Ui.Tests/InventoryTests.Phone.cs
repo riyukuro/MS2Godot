@@ -1,5 +1,6 @@
 using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
+using Ms2.Ui.Guide;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2.Ui.Phone;
@@ -426,6 +427,33 @@ public partial class InventoryTests
         Assert.That(p.Part(p.W.Details, "lock"), Is.Not.Null);
         p.Tap(p.W.Details, "lock");
         Assert.That(uids, Is.EqualTo(new long[] { 1 }));
+    }
+
+    [Test, GameData]
+    public void AGuideFindsTheTitleOnThePhone()
+    {
+        Packs();
+        var p = LoadPhone();
+        var host = (IGuidePlaces)p.N;
+        ICharacterWindow half = p.W.Worn;
+        void At(string part, string why)
+        {
+            p.W.Settle();
+            Assert.That(host.GuidePlace("m_title"), Is.Not.Null.And.EqualTo(p.N.PlaceOfPart(part)), why);
+        }
+        half.SetTitles(new CharacterTitle[] { new(0, "None"), new(5, "Five") }, 0, 2, true);
+        At("character", "the bag shows: first to the character");
+        p.Tap(p.W.Middle, "character");
+        At("character more", "then to the menu");
+        p.Tap(p.W.Details, "character more");
+        At("titles", "then to the entry");
+        p.Tap(p.W.Popup, "titles");
+        p.W.Settle();
+        Assert.That(host.GuidePlace("m_title"), Is.Null, "the titles show");
+        half.SetTitles(new CharacterTitle[] { new(0, "None") }, 0, 1, false);
+        Assert.That(p.C.EscapeKey());
+        p.W.Settle();
+        Assert.That(host.GuidePlace("m_title"), Is.Null, "nothing to choose from");
     }
 
     [Test, GameData]

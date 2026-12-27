@@ -45,6 +45,7 @@ game/ui/native/BoardFilm.cs	name	-	game data
 game/ui/native/BoardFilm.cs	s?.Name	-	game data
 game/ui/native/BoardFilm.cs	resultName	-	game data
 game/ui/native/BoardFilm.cs	s?.ResultName	-	game data
+game/ui/native/ChapterBookCanvas.cs	name	-	game data
 game/ui/native/CommunityCanvas.cs	look.Name	1	not a name of a player: the text style of the name line
 game/ui/native/CommunityCanvas.cs	row.Name	1	masked before: the row holds what ShownName gave
 game/ui/native/GuildCanvas.Pages.cs	win.MasterName	1	masked before: the controller gives the window the shown name and finds the real one for the request
@@ -61,6 +62,8 @@ game/ui/native/PhoneChatCanvas.cs	target	1	not drawn: the layer the chosen targe
 game/ui/native/PreviewCanvas.cs	owner	1	not drawn: the dialog whose number the figure's picture is found by
 game/ui/native/RoomCanvas.cs	b.Missions[i].Name ?? ""	-	game data
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field
+game/ui/native/SidePopupCanvas.cs	part.NameOf(p.Bride)	1	masked: NameOf is ShownName
+game/ui/native/SidePopupCanvas.cs	part.NameOf(p.Groom)	1	masked: NameOf is ShownName
 src/Ms2.Ui/Accessibility/UiReader.cs	Get(it.Target, LabelName)	-	game data
 src/Ms2.Ui/AchieveNotices.cs	name	-	game data
 src/Ms2.Ui/AchieveTexts.cs	(int)(target / 60)	-	game data
@@ -127,6 +130,7 @@ src/Ms2.Ui/Hud/BossRewardPreviewDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/BuffEffects.cs	name	-	game data
 src/Ms2.Ui/Hud/CardReverseGameDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/CashAttendDialogController.cs	target	-	game data
+src/Ms2.Ui/Hud/ChapterBookController.cs	line.Name	-	game data
 src/Ms2.Ui/Hud/CharacterAbilityController.cs	cat.Name ?? ""	-	game data
 src/Ms2.Ui/Hud/ChatHtml.cs	name	-	game data
 src/Ms2.Ui/Hud/ChatWindow.cs	name	3	not drawn: the name of a callback, and of the tab that was dragged

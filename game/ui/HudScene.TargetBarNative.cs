@@ -87,6 +87,10 @@ public partial class HudScene
         ShowCommunityPopup();
         ShowWhisperNotify();
         ShowRewardNotify();
+        ShowSidePopup();
+        ShowGuideEvent();
+        ShowEventWidgets();
+        ShowChapterBookForm();
         ShowNotice();
         ShowChat();
         ShowMinimap();
@@ -101,6 +105,7 @@ public partial class HudScene
         ShowMailWindows();
         ShowGuildWindow();
         ShowGuildHouseWindow();
+        ShowQuestPostWindow();
         ShowTokenPocket();
         ShowKeySettingSelect();
         ShowPlainWindows();
@@ -113,6 +118,7 @@ public partial class HudScene
         optionView?.DrawingChanged();
         ShowEnchantWindow();
         ShowMarketWindow();
+        World.NpcTalk.Current?.ShowPopupAnew();
         HeadSigns.ShowAsChosen();
     }
 }

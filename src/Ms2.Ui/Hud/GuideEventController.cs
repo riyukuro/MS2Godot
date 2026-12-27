@@ -39,7 +39,7 @@ namespace Ms2.Ui.Hud;
 /// so no game path reaches it and <see cref="SceneBusy"/> covers the cut scene (0x6200041), the only one the client enters.
 /// </para>
 /// </summary>
-public sealed class GuideEventController : UiController, IGuideEventPane
+public sealed partial class GuideEventController : UiController, IGuideEventPane
 {
     /// <summary>The UI id (vfunc_48).</summary>
     public const int UiId = 0x4e53;
@@ -92,6 +92,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (PartHost != null) { MakeNative(); return; }
         tutorial = Host.Child("guideTutorial");
         summary = Host.Child("guideSummary");
     }
@@ -99,6 +100,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// <summary>vfunc_43 (@0x141959750): the movie's alignment, which also aligns the children it shows.</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (PartHost != null) return;             // it follows the stage itself (NativeGuide.Step)
         FitLine(tutorial, summary: false);
         FitLine(summary, summary: true);
         Host.Invoke(Host.Entity, "alignment");
@@ -120,7 +122,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         HoldTips();
         ChooseMenuArrow();
         foreach (var a in arrows.Values) a.Push();          // vfunc_1 per arrow: updateArrow, or hideArrow when the lookup fails
-        ArrangeBalloons();
+        if (Native is { } drawn) drawn.Step(); else ArrangeBalloons();
         UpdateArrowSound();
         CheckSummaryExpiry();
     }
@@ -138,6 +140,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// dropped and the sound timer is reset (Init), so the next frame after a reload checks the sound at once.</summary>
     protected internal override void OnUnload()
     {
+        DropNative();
         tutorial = null;
         summary = null;
         arrowSoundTick = 0;
@@ -177,7 +180,8 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// queue is dropped, and the loop effect stops.</summary>
     public void Hide()
     {
-        if (Loaded)
+        if (Native is { } drawn) drawn.Clear();
+        else if (Loaded)
         {
             Host.Invoke("removeTextTip");
             if (summary != null) { Host.Invoke("hideSummary"); Host.SetVisible(summary, false); }
@@ -203,13 +207,18 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// An id other than the one that showed it is ignored at hide time only.</summary>
     public void ShowSummary(int entityId, int textId, int durationMs = 0)
     {
-        if (!Loaded || summary == null) return;
-        Host.Invoke(summary, "clearContents");
-        FillText(summary, textId, summary: true);
-        summaryLine = Rt.ToNumber(Host.Get(summary, "m_offsetX"));
-        FitLine(summary, summary: true);
-        Host.Invoke("showSummary");
+        if (!Loaded || Native == null && summary == null) return;
+        if (Native is { } drawn) drawn.ShowLine(false, Said(textId, true), true);
+        else
+        {
+            Host.Invoke(summary, "clearContents");
+            FillText(summary, textId, summary: true);
+            summaryLine = Rt.ToNumber(Host.Get(summary, "m_offsetX"));
+            FitLine(summary, summary: true);
+            Host.Invoke("showSummary");
+        }
         PlayVoice(textId);
+        shownLine = (textId, false);
         guide = entityId;
         LineUp = true;
         expiry = durationMs > 0 ? NowMs() + (uint)durationMs : 0;
@@ -220,7 +229,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     {
         if (!Loaded) return;
         if (id != 0 && guide != id) return;
-        Host.Invoke("hideSummary");
+        if (Native is { } drawn) drawn.HideLine(false); else Host.Invoke("hideSummary");
         summaryLine = 0;
         guide = 0;
         LineUp = false;
@@ -232,7 +241,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     public bool LineUp { get; private set; }
 
     /// <summary>IsSummaryShowing (@0x14195b810).</summary>
-    public bool SummaryShowing => summary != null && Rt.ToBoolean(Host.Invoke(summary, "isShowing"));
+    public bool SummaryShowing => Native is { } drawn ? drawn.Comes(false) : summary != null && Rt.ToBoolean(Host.Invoke(summary, "isShowing"));
 
     /// <summary>CheckSummaryExpiry (@0x14195bfc0): the panel closes when its duration is up.</summary>
     void CheckSummaryExpiry()
@@ -247,17 +256,23 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// the alignment with gotoAndPlayText (a later step).</summary>
     public void ShowTutorial(int entityId, int textId, bool first)
     {
-        if (!Loaded || tutorial == null) return;
-        Host.Invoke(tutorial, "clearContents");
-        FillText(tutorial, textId, summary: false);
-        tutorialLine = Rt.ToNumber(Host.Get(tutorial, "m_offsetX"));
-        FitLine(tutorial, summary: false);
+        if (!Loaded || Native == null && tutorial == null) return;
+        skipping = false;
+        shownLine = (textId, true);
         PlayVoice(textId);
-        if (first) Host.Invoke("showTutorial");
+        if (Native is { } drawn) drawn.ShowLine(true, Said(textId, false), first);
         else
         {
-            Host.Invoke(tutorial, "alignment");
-            Host.Invoke(tutorial, "gotoAndPlayText", "show");
+            Host.Invoke(tutorial, "clearContents");
+            FillText(tutorial, textId, summary: false);
+            tutorialLine = Rt.ToNumber(Host.Get(tutorial, "m_offsetX"));
+            FitLine(tutorial, summary: false);
+            if (first) Host.Invoke("showTutorial");
+            else
+            {
+                Host.Invoke(tutorial, "alignment");
+                Host.Invoke(tutorial, "gotoAndPlayText", "show");
+            }
         }
         guide = entityId;
         LineUp = true;
@@ -268,14 +283,15 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     {
         if (!Loaded) return;
         if (id != 0 && guide != id) return;
-        Host.Invoke("hideTutorial");
+        skipping = false;
+        if (Native is { } drawn) drawn.HideLine(true); else Host.Invoke("hideTutorial");
         tutorialLine = 0;
         guide = 0;
         LineUp = false;
     }
 
     /// <summary>IsTutorialShowing (@0x14195b760).</summary>
-    public bool TutorialShowing => tutorial != null && Rt.ToBoolean(Host.Invoke(tutorial, "isShowing"));
+    public bool TutorialShowing => Native is { } drawn ? drawn.Comes(true) : tutorial != null && Rt.ToBoolean(Host.Invoke(tutorial, "isShowing"));
 
     /// <summary>Room the tutorial line keeps on each side of the skip button (beside the 12 px of its own alignment).</summary>
     const double SkipGap = 36;
@@ -352,6 +368,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// (GuideTextTip.init), and words enlarged only where they are drawn end below the panel.</summary>
     void ShowTip(string words)
     {
+        if (Native is { } drawn) { drawn.ShowTip(words); return; }
         int percent = TextPercent();
         if (percent > TextSizePolicy.DefaultPercent && tipSize == 0)
         {
@@ -399,12 +416,12 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         if (tipQueue.Count != 0)
         {
             var (next, textId) = tipQueue.Dequeue();
-            if (Loaded) Host.Invoke("removeTextTip");
+            RemoveTip(atOnce: true);
             QueueOrShowTextTip(next, textId);
         }
         else
         {
-            if (Loaded) Host.Invoke("hideTextTip");
+            RemoveTip(atOnce: false);
             tip = 0;
         }
         lastTip = tip;
@@ -437,7 +454,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
                 tipQueue.Clear();
                 tipQueue.Enqueue((tip, tipText));
                 foreach (var t in rest) tipQueue.Enqueue(t);
-                Host.Invoke("removeTextTip");
+                RemoveTip(atOnce: true);
             }
             tip = 0;
         }
@@ -448,6 +465,12 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         }
     }
 
+    void RemoveTip(bool atOnce)
+    {
+        if (Native is { } drawn) drawn.HideTip(atOnce);
+        else if (Loaded) Host.Invoke(atOnce ? "removeTextTip" : "hideTextTip");
+    }
+
     void DropWaiting(int id)
     {
         for (int i = tipQueue.Count; i > 0; i--)
@@ -455,7 +478,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     }
 
     /// <summary>IsTextTipShowing (@0x14195b8c0).</summary>
-    public bool IsTextTipShowing => Loaded && Rt.ToBoolean(Host.Invoke("isShowTextTip"));
+    public bool IsTextTipShowing => Native is { } drawn ? drawn.TipShows : Loaded && Rt.ToBoolean(Host.Invoke("isShowTextTip"));
 
     /// <summary>SkipTextTip (@0x141959a20): Esc closes a showing tip; true when it did.</summary>
     public bool SkipTextTip()
@@ -484,6 +507,8 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// <summary>GetUISwfEntityManager()->GetTopEntity(4)->vfunc_1() (FUN_141960510, uiguideeventarrow.cpp:947-959): the type name
     /// of the dialog on top of layer 4, null when that layer is empty. The host wires it; null = no dialog on top.</summary>
     public Func<string> TopDialogName;
+    /// <summary>Ours: the other dialog that the one on top shows as well (the character's in a phone's bag), null for none.</summary>
+    public Func<string> TopDialogAlso;
     /// <summary>CameraMgr::FUN_140af0700, the world point's place on the screen times the UI scale, its y shifted by
     /// FUN_1412762d0 (UIGuideEventArrow::vfunc_2, uiguideeventarrow.cpp:535); null when the point is behind the camera.
     /// The host's camera wires it; null = every world arrow hides.</summary>
@@ -491,6 +516,9 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// <summary>The dialog registry (CUIService::FindObjectByName / FindObject over the open movies), the guide's
     /// own lookups; null = every dialog arrow hides.</summary>
     public Func<int, GuideDialog> DialogOfId;
+    /// <summary>Ours: a dialog drawn at another size or place than the client's (a phone's): the units of the guide's stage to one of
+    /// the dialog's, and where the dialog's stage begins on it. Null for one that stands as the client's do.</summary>
+    public Func<GuideDialog, (double Scale, double X, double Y)?> DialogPlace;
     public Func<string, GuideDialog> DialogOfName;
     /// <summary>
     /// GetGameMenuPathPosition's moved-entry step (uiguideeventarrow.cpp:912-929): whether a path element is an entry
@@ -575,18 +603,34 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         var a = arrows[movieId] = arrow is GuideDialogArrow dialog ? new PaneDialogArrow(this, dialog, movieId) : new PaneWorldArrow(this, arrow, movieId);
         a.Order = ++added;
         holds[arrow.EntityId] = (movieId, 1);
-        a.Info = InfoOf(a, GetGuideText((uint)arrow.TextId));
+        a.Words = WordsOf(GetGuideText((uint)arrow.TextId));
         if (!Loaded) return;
         if ((uint)arrow.TextId > 0) PlayVoice(arrow.TextId);
         DrawArrow(a);
     }
 
-    void DrawArrow(PaneArrow a) => Host.Invoke((uint)a.Arrow.TextId > 0 ? "addTextArrow" : "addArrow", a.Info);
+    void DrawArrow(PaneArrow a)
+    {
+        bool plain = (uint)a.Arrow.TextId == 0;
+        if (Native is { } drawn)
+        {
+            drawn.AddArrow(a.Id, a.Direction, a.Arrow.Align, plain || a.Words.Key != null ? null : a.Words.Text ?? "", plain ? null : a.Words.Key);
+            return;
+        }
+        a.Info = InfoOf(a);
+        Host.Invoke(plain ? "addArrow" : "addTextArrow", a.Info);
+    }
+
+    void RemoveArrow(int movieId)
+    {
+        if (Native is { } drawn) drawn.RemoveArrow(movieId);
+        else if (Loaded) Host.Invoke("removeArrow", (uint)movieId);
+    }
 
     int added;                                    // the arrows added so far
 
     /// <summary>What the movie builds an arrow from.</summary>
-    AsObject InfoOf(PaneArrow a, string text)
+    AsObject InfoOf(PaneArrow a)
     {
         var info = Host.Obj(
             ("id", (uint)a.Id),
@@ -594,15 +638,20 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             ("direction", (uint)a.Direction),
             ("x", 0f), ("y", 0f),
             ("hide", 1));            // vfunc_2 failed: the arrow starts hidden until its position resolves
-        var part = NextPart(ref text, out bool special);
-        if (special)
-        {
-            var (name, value) = TagNameValue(part);
-            if (name == "keyText" || name == "keyAction" || name == "keyActionSub")
-                info.SetDynamic("key", KeyOfTag(name, value, summary: false, gamepad: false));     // ChromaSDK's OnKeyName/OnKeySkill: keyboard LEDs only (class doc)
-        }
-        else info.SetDynamic("text", part);
+        if (a.Words.Key != null) info.SetDynamic("key", a.Words.Key);
+        else if (a.Words.Text != null) info.SetDynamic("text", a.Words.Text);
         return info;
+    }
+
+    /// <summary>What an arrow says: the first part of its text, or the key the part names.</summary>
+    (string Text, string Key) WordsOf(string text)
+    {
+        var part = NextPart(ref text, out bool special);
+        if (!special) return (part, null);
+        var (name, value) = TagNameValue(part);
+        return name is "keyText" or "keyAction" or "keyActionSub"
+            ? (null, KeyOfTag(name, value, summary: false, gamepad: false) ?? "")     // ChromaSDK's OnKeyName/OnKeySkill: keyboard LEDs only (class doc)
+            : default;
     }
 
     // Ours, for a phone's layout: the arrow of the menu that shows, its place, and where the folded menu's icon is.
@@ -643,8 +692,8 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     {
         if (!Loaded) return;
         (a.ForFinger, a.Flipped) = (finger, false);
-        Host.Invoke("removeArrow", (uint)a.Id);
-        a.Info = InfoOf(a, text);
+        RemoveArrow(a.Id);
+        a.Words = WordsOf(text);
         DrawArrow(a);
     }
 
@@ -658,8 +707,8 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         if (text.Length == 0) text = GetGuideText(ClickMenuText);
         if (text.Length == 0) text = GetGuideText(OpenMenuText);
         if (!a.OpensMenu || text.Length == 0) text = GetGuideText((uint)a.Arrow.TextId);
-        Host.Invoke("removeArrow", (uint)a.Id);
-        a.Info = InfoOf(a, text);
+        RemoveArrow(a.Id);
+        a.Words = WordsOf(text);
         DrawArrow(a);
     }
 
@@ -667,6 +716,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// (the movie's map holds the same ids); the movie's call while one of them is not found.</summary>
     bool HasGuideArrow()
     {
+        if (Native is { } drawn) return drawn.ArrowSeen;
         bool any = false;
         foreach (var a in arrows.Values)
         {
@@ -798,7 +848,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         if (held.Count > 1) holds[id] = (held.MovieId, held.Count - 1); else holds.Remove(id);
         var a = arrows[held.MovieId];
         if (--a.UseCount != 0) return;
-        if (Loaded) Host.Invoke("removeArrow", (uint)held.MovieId);
+        RemoveArrow(held.MovieId);
         arrows.Remove(held.MovieId);
     }
 
@@ -883,6 +933,20 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     /// </summary>
     void FillText(object target, int textId, bool summary)
     {
+        foreach (var (kind, text) in Said(textId, summary))
+            switch (kind)
+            {
+                case NativeGuide.PieceKind.Words: AddText(target, text); break;
+                case NativeGuide.PieceKind.Key: Host.Invoke(target, "addKeyButton", text); break;
+                case NativeGuide.PieceKind.Sign: Host.Invoke(target, "addIcon", text); break;
+                default: Host.Invoke(target, "addDirectionKey"); break;
+            }
+    }
+
+    /// <summary>The parts of a line in the order they stand.</summary>
+    List<(NativeGuide.PieceKind Kind, string Text)> Said(int textId, bool summary)
+    {
+        var said = new List<(NativeGuide.PieceKind, string)>();
         bool gamepad = GamepadState() != 0;
         var text = GetGuideText((uint)textId);
         while (text.Length != 0)
@@ -890,22 +954,20 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             var part = NextPart(ref text, out bool special);
             if (!special)
             {
-                AddText(target, part);
+                said.Add((NativeGuide.PieceKind.Words, part));
                 continue;
             }
             var (name, value) = TagNameValue(part);
             if (name == "keyText")
-                Host.Invoke(target, "addKeyButton", value);
+                said.Add((NativeGuide.PieceKind.Key, value));
             else if (summary && name == "icon")
-                Host.Invoke(target, "addIcon", value);
+                said.Add((NativeGuide.PieceKind.Sign, value));
             else if (!summary && name == "keyDirection")
-                Host.Invoke(target, "addDirectionKey");
+                said.Add((NativeGuide.PieceKind.Directions, ""));
             else if (name == "keyAction" || name == "keyActionSub")
-            {
-                if (gamepad && summary) AddText(target, KeyOfTag(name, value, summary, gamepad));
-                else Host.Invoke(target, "addKeyButton", KeyOfTag(name, value, summary, gamepad));
-            }
+                said.Add((gamepad && summary ? NativeGuide.PieceKind.Words : NativeGuide.PieceKind.Key, KeyOfTag(name, value, summary, gamepad) ?? ""));
         }
+        return said;
     }
 
     /// <summary>The pane's addText. Not in the client: with the player's larger texts a run is drawn wider than the movie measured it,
@@ -976,6 +1038,8 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         public int UseCount = 1;
         /// <summary>The info the movie built the arrow from (addArrow / addTextArrow); a flip builds it again from it.</summary>
         public AsObject Info;
+        /// <summary>What it says, or the name of the key it shows.</summary>
+        public (string Text, string Key) Words;
         /// <summary>The arrow's clip in the movie, a text balloon's body and arrow (<see cref="ClipOf"/>), and the movie
         /// entity they were found under.</summary>
         public Ms2.Avm2.Flash.AsDisplayObject Clip, Body, Tip;
@@ -1014,6 +1078,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         public void Push()
         {
             if (!Pane.Loaded) return;
+            if (Pane.Native is { } drawn) { drawn.Point(Id, Position()); return; }
             var clip = Pane.ClipOf(this);
             bool own = clip != null && OffsetKnown;
             if (Position() is not { } p)
@@ -1085,7 +1150,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         {
             if (Pane.TargetAway?.Invoke(dialog) == true) return null;
             if (Pane.DialogArrowBlocked?.Invoke() == true) return null;
-            if (!DialogGates.FocusSceneAllows(dialog.FocusDialogs, Pane.TopDialogName)) return null;
+            if (!DialogGates.FocusSceneAllows(dialog.FocusDialogs, Pane.TopDialogName) && !DialogGates.FocusSceneAllows(dialog.FocusDialogs, Pane.TopDialogAlso)) return null;
             var kind = ArrowKindOf(dialog.PosKind);
             var p = kind switch
             {
@@ -1103,8 +1168,17 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             if (p == null) return null;
             if (AtMenu && Pane.foldedMenu != null) return p;       // the offset is from an entry's corner, not from the icon
             double size = AtMenu ? menuScale : 1;
-            return (p.Value.X + dialog.Offset.X * size, p.Value.Y + dialog.Offset.Y * size);
+            var at = (X: p.Value.X + dialog.Offset.X * size, Y: p.Value.Y + dialog.Offset.Y * size);
+            // the place is counted in the dialog's own units
+            if (kind is not (0 or >= 2 and <= 6) || Pane.DialogPlace == null) return at;
+            return Pane.DialogPlace(kind == 0 ? Target() : Pane.DialogOfId?.Invoke(InventoryId)) is { } place ? (place.X + at.X * place.Scale, place.Y + at.Y * place.Scale) : at;
         }
+
+        const int InventoryId = 0x4e2d;
+
+        /// <summary>The dialog by id, else by name (GuideUIById / GuideUIByName, uiguideeventarrow.cpp:629-647).</summary>
+        GuideDialog Target() =>
+            (dialog.DialogId != 0 ? Pane.DialogOfId?.Invoke(dialog.DialogId) : null) ?? Pane.DialogOfName?.Invoke(dialog.DialogName);
 
         /// <summary>Ours: how much larger the touch controls draw the menu entry of the last <see cref="GameMenuPathPosition"/>; the
         /// arrow's offset, from the entry's corner to its edge, grows with it.</summary>
@@ -1128,8 +1202,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         /// resolution, any other dialog the element path.</summary>
         (double X, double Y)? TargetPosition()
         {
-            var d = dialog.DialogId != 0 ? Pane.DialogOfId?.Invoke(dialog.DialogId) : null;
-            d ??= Pane.DialogOfName?.Invoke(dialog.DialogName);
+            var d = Target();
             var root = d?.Root;
             if (root == null) return null;
             // dynamic_cast&lt;UIGameMenuDialog*&gt;: the type name the port's registry matches
@@ -1139,12 +1212,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         }
 
         /// <summary>The dialog's movie root (GuideUIById / GuideUIByName, uiguideeventarrow.cpp:629-647).</summary>
-        GuideNode DialogRoot()
-        {
-            var d = dialog.DialogId != 0 ? Pane.DialogOfId?.Invoke(dialog.DialogId) : null;
-            d ??= Pane.DialogOfName?.Invoke(dialog.DialogName);
-            return d?.Root;
-        }
+        GuideNode DialogRoot() => Target()?.Root;
 
         /// <summary>
         /// GetElementPathPosition (@0x14195f870): the dialog root's place plus every named child's, the last one's
@@ -1243,6 +1311,12 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             {
                 if (!item.Valid) continue;                                   // CItem::FUN_140528980
                 if (!ItemMatchesKind(item, kind)) continue;                 // IsItemMatchingKind @0x14195f600
+                if (inv.Slots is { } slots)
+                {
+                    if (slots.SlotTop(item.Slot) is not { } top) return null;
+                    var from = root.Position;
+                    return (from.X + top.X, from.Y + top.Y);
+                }
                 int start = inv.ScrollPage * 6;
                 if (item.Slot < start || item.Slot >= start + 6 * 6) return null;
                 int col = (item.Slot - start) % 6 + 1;
@@ -1280,6 +1354,6 @@ public sealed class GuideEventController : UiController, IGuideEventPane
 
         /// <summary>Unk_BreakDialog&lt;UIInventoryDialog&gt;(0x4e2d) — the inventory dialog by its id, whose movie root
         /// the item and tab arrows sum from.</summary>
-        GuideNode InventoryRoot() => Pane.DialogOfId?.Invoke(0x4e2d)?.Root;
+        GuideNode InventoryRoot() => Pane.DialogOfId?.Invoke(InventoryId)?.Root;
     }
 }

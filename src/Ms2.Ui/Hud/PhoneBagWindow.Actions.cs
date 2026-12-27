@@ -215,6 +215,9 @@ public sealed partial class PhoneBagWindow
 
     // ---- the character's page
 
+    /// <summary>The page's menu has titles to choose from.</summary>
+    public bool HasTitles => Worn.TitlesOn && Worn.Titles.Count > 0;
+
     /// <summary>The window is opened for the character: its page stands where the chosen item does.</summary>
     public void ShowCharacter()
     {
@@ -306,7 +309,7 @@ public sealed partial class PhoneBagWindow
     void PageMenu()
     {
         var cells = new List<PhoneKit.Cell>();
-        if (Worn.TitlesOn && Worn.Titles.Count > 0) cells.Add(new("titles", Word("s_maid_label_title", "title"), TitleMenu));
+        if (HasTitles) cells.Add(new("titles", Word("s_maid_label_title", "title"), TitleMenu));
         if (Worn.OwnMotto) cells.Add(new("motto", Own("motto"), () => Worn.Tell("onChangeTodayMemo")));
         if (Worn.OwnPicture) cells.Add(new("portrait", Tr("$s_myInfo_menu_select_profile_disable"), () => Worn.Tell("onChangeProfile")));
         if (Worn.Has(CharacterPart.Symbol)) cells.Add(new("insignia", Own("insignia"), () => Worn.Tell("onSymbolClick")));

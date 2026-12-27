@@ -111,6 +111,7 @@ public partial class HudScene
     /// <summary>Before the parts are measured: what is put away, and the map's form.</summary>
     void SyncTouchCompact()
     {
+        SizeEventWidgets();
         FoldTouchMovies();
         SyncTouchMap();
     }
@@ -148,8 +149,8 @@ public partial class HudScene
         FoldTouchMovie(partyDpsMovie, map || noticeOver);
         FoldTouchMovie(chaosDpsMovie, map || noticeOver || oneMeter);
         FoldTouchMovie(individualDpsMovie, map || noticeOver);
-        FoldTouchMovie(partyMovie, map || noticeOver || TouchAway(TouchHudPart.Party));
-        FoldTouchMovie(questGuide, map || phoneChatOpen || noticeOver || TouchAway(TouchHudPart.Quests));
+        FoldTouchMovie(partyMovie, map || PopupsCoverQuests || noticeOver || TouchAway(TouchHudPart.Party));
+        FoldTouchMovie(questGuide, map || phoneChatOpen || PopupsCoverQuests || noticeOver || TouchAway(TouchHudPart.Quests));
         FoldTouchMovie(globalPortalMovie, phoneChatOpen || windowOver);       // the event's entrance stands over a left-handed chat's line
         FoldTouchMovie(groupMessenger, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.GroupChat));
         foreach (var m in messengers) FoldTouchMovie(m.Movie, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.Chat));
@@ -169,6 +170,13 @@ public partial class HudScene
             FoldTouchMovies();
         }
         bool away = GuideWaits();
+        // the engine's own arrows find their control in a window over the phone's screen, and nothing else of the guide lies over it
+        if (GuideEvent?.Native is { } drawn)
+        {
+            bool pointed = away && PhoneWindows.HasScreen && !(phoneChatOpen || phoneHouse is { Open: true } || phoneMenuFor != null && popupMenu is { IsClosed: false });
+            drawn.OnlyArrows = pointed;
+            if (pointed && drawn.Points) away = false;
+        }
         if (guideEvent != null && guideEvent.Folded != away) FoldTouchMovie(guideEvent, away);
     }
 
@@ -436,17 +444,19 @@ public partial class HudScene
         return own != Key && (own != english || assets.Language == "en") ? own : "";
     }
 
-    /// <summary>The touch controls are up, or pause while a text is typed, in a layout that puts parts of the HUD away.</summary>
-    bool TouchHudFolds() => (touchUp || TouchPlays && InputBlock.TextFieldFocused()) && (touchLayout.IsCompact || TouchHudPlaces.IsPhone(touchLayout));
+    /// <summary>The touch controls are up, or pause (a text is typed, a chapter's page or a scene is in front), in a layout that puts
+    /// parts of the HUD away: they stay away until a key or a pad takes over.</summary>
+    bool TouchHudFolds() => (touchUp || TouchPlays) && (touchLayout.IsCompact || TouchHudPlaces.IsPhone(touchLayout));
 
     /// <summary>A guide's arrow points at nothing the player can see: a movie that is put away (the menu's own arrows go to its
     /// icon instead, which goes with the controls while a text is typed), or the help for a keyboard.</summary>
     bool TouchGuideTargetAway(Ms2.Ui.Guide.GuideDialogArrow arrow)
     {
+        if (PhoneWindows.HasScreen && GuideArrowWindow(arrow) is var target && (target == null || PhoneWindows.Front?.Host?.Controller != target)) return true;
         if (!TouchHudFolds()) return false;
         if (string.Equals(arrow.DialogName, "GameMenuDialog", StringComparison.OrdinalIgnoreCase)) return !touchUp;
         if (arrow.ChildPath is { Count: > 0 } path && path[path.Count - 1] == "m_keyboardGuideButton") return true;
-        if (touchFolded.Count == 0 || Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, arrow.DialogName) is not { } dialog) return false;
+        if (touchFolded.Count == 0 || GuideArrowWindow(arrow) is not { } dialog) return false;
         foreach (var m in touchFolded)
             if (IsInstanceValid(m) && m.Folded && m.Host?.Controller == dialog) return true;
         return false;

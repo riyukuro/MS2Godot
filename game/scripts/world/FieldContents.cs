@@ -1105,6 +1105,7 @@ public partial class FieldContents : Node3D
             Ms2.Ui.InputBlock.ActionKeys,
             Ms2Godot.Ui.MessageBoxLayer.Instance?.Shown == true || rawDown && GetTree()?.CurrentScene is HudScene { GamePadMenuHasKeys: true },
             ref Ms2Godot.Ui.MessageBoxLayer.ConsumedInteract);
+        if (pressed) talk?.PopupTalkKey();      // before the field's action, which gets the key too
         if (!offline)
         {
             // live: at most every 100 ms the action key's poll runs its actions by ascending key and the first that applies

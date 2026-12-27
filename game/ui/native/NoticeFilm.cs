@@ -162,7 +162,7 @@ sealed class NoticeFilm
                     break;
                 case Kind.Words: words.Add(child.Words = new Words { Name = name, Layer = canvas.NewLayer(child.Layer), Field = pics.FieldAt(symbol, part.Depth, part.First), At = part.Frames[part.First].Xf.Origin }); break;
                 case Kind.Lights:
-                    child.Lights = new SweepSteps(canvas, child.Layer, pics.Sweep(path), added, moves: true);
+                    child.Lights = new SweepSteps(canvas, child.Layer, pics.Sweep(path, stencils: true), added, moves: true);
                     runs |= child.Lights.Frames > 1;
                     break;
                 case Kind.Clip:
@@ -289,7 +289,7 @@ sealed class NoticeFilm
             switch (KindOf(pics, part, path, name, rules, look))
             {
                 case Kind.Still when part.Pictures == null: pics.Get(path); break;
-                case Kind.Lights: pics.Sweep(path); break;
+                case Kind.Lights: pics.Sweep(path, stencils: true); break;
                 case Kind.Spin when !pics.IsBook(path): pics.Sweep(path, stencils: true); break;
                 case Kind.Book or Kind.Spin: for (int f = pics.Timeline(path).Frames - 1; f >= 0; f--) pics.Get(path, f); break;
                 case Kind.Clip: Ask(pics, path, rules, name); break;
@@ -313,7 +313,13 @@ sealed class NoticeFilm
     {
         if (part.Name != null && Array.IndexOf(rules.Holes, name) >= 0) return Kind.Hole;
         if (Array.IndexOf(rules.States, name) >= 0 && pics.Timeline(path).Labels.Count > 0) return Kind.State;
-        if (pics.HasGrid(path)) return Kind.Grid;
+        if (pics.HasGrid(path))
+        {
+            // a box with words that is never stretched is a picture like any other: the words of a stretched one are not the film's
+            foreach (var (xf, _) in part.Frames) if (xf.Basis() != Transform2D.Identity) return Kind.Grid;
+            if (pics.Get(path).Texts.Count == 0) return Kind.Grid;
+            return Kind.Still;
+        }
         // what stands at a look does so whatever the clips around it do, which then are not one picture
         if (Stands(pics, path, rules)) return Kind.Clip;
         if (part.Pictures != null && (!Below(name, rules) || One(pics, path))) return Kind.Still;

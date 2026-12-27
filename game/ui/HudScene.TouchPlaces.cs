@@ -152,6 +152,11 @@ public partial class HudScene
         return any;
     }
 
+    /// <summary>The events' widgets are large enough for a finger on a phone and reach below the small map: they take their room only
+    /// while the menu shows them, so that the chat line stands under the map at all other times.</summary>
+    static bool WidgetsWait(TouchHudPart part, MovieDialog m) =>
+        part == TouchHudPart.Navigator && m is { Folded: true, Host.Controller: EventWidgetController { Native.Phone: true } };
+
     /// <summary>A bit for each part that shows; a part whose movie was loaded again and is not where it was put changes it too.</summary>
     ulong TouchPartsShown()
     {
@@ -161,7 +166,7 @@ public partial class HudScene
             var m = TouchPartMovie(part);
             if (m != null && touchMoved[(int)part] is { } moved && (moved != m || m.Player?.HostLoader is not { } l
                 || l.Matrix.Tx != touchMovedX[(int)part] || l.Matrix.Ty != touchMovedY[(int)part])) bits |= 1ul;
-            if (MovieDialog.IsShownOrFolded(m) && m.Host?.Entity is AsDisplayObject { EffectivelyVisible: true }) bits |= 1ul << (int)part;
+            if (!WidgetsWait(part, m) && MovieDialog.IsShownOrFolded(m) && m.Host?.Entity is AsDisplayObject { EffectivelyVisible: true }) bits |= 1ul << (int)part;
         }
         return bits;
     }
@@ -177,6 +182,7 @@ public partial class HudScene
         {
             if (part == TouchHudPart.Minimap && touchOpen == TouchOpen.Map && minimapSide?.Native != null) continue;     // it stays where the small one was put
             if (part == TouchHudPart.BossBar && compact && TouchBossAway) continue;
+            if (WidgetsWait(part, TouchPartMovie(part))) continue;
             // these are measured hidden too: a short cast would be over before its bar is in place, and the first kill and an entrance would jump
             if (TouchPartMovie(part) is not { } m || !IsInstanceValid(m) || m.Released || m.View == null || m.Host?.Entity is not AsContainer e
                 || (part is not (TouchHudPart.CastBar or TouchHudPart.KillCount or TouchHudPart.EventEntrance) && !(MovieDialog.IsShownOrFolded(m) && e.EffectivelyVisible))) continue;
@@ -291,6 +297,16 @@ public partial class HudScene
             touchPlaces.Set(part, at.X, at.Y, EntranceW * unit, EntranceH * unit);
             return;
         }
+        if (part == TouchHudPart.SidePopup && sidePopup?.Native is { } talk)
+        {
+            // drawn without a movie it tells where its button is, or will be once the open popup folds
+            if (talk.ButtonRoom is not { W: > 0 } button) return;
+            var b = TouchRect(m, e, button);
+            touchHomes[(int)part] = new Vector2(touchLayout.HudSide, b.Position.Y - shift.Y);
+            // a phone's camera may be in the screen's edge
+            touchPlaces.Set(part, PhoneHelps ? touchLayout.InsetLeft : touchLayout.HudSide, b.Position.Y - shift.Y, Mathf.Max(SidePopupW * unit, b.End.X - shift.X - touchLayout.HudSide), b.Size.Y);
+            return;
+        }
         if (part == TouchHudPart.Notice && noticePlace.Scale > 0f)
         {
             var box = noticePlace.HandleBox;
@@ -305,6 +321,9 @@ public partial class HudScene
         if (r.Size == Vector2.Zero && part != TouchHudPart.BossBar && m.Host.Controller?.PartHost is { } own) r = TouchRect(m, e, own.Area);
         // the handle is moved inside its part, not with the loader: its home is where it stands without that
         if (part == TouchHudPart.Notice && NativeNotice is { Away: true } handle) r.Position -= new Vector2(0f, (float)handle.HandleDown * unit);
+        if (part == TouchHudPart.Navigator)     // they stand in a row, which is moved as one
+            foreach (var other in eventWidgets)
+                if (other != m && MovieDialog.IsShownOrFolded(other) && other.Host?.Entity is AsContainer { EffectivelyVisible: true } o && TouchRect(other, o) is { Size: { X: > 0, Y: > 0 } } beside) r = r.Merge(beside);
         if (r.Size.X <= 0f || r.Size.Y <= 0f) return;
         r.Position -= shift;
         if (m.Host.Controller?.PartHost is NativePartHost { Drop: not 0 and var drop }) r.Position -= new Vector2(0f, (float)drop * unit);      // it opens or closes

@@ -627,6 +627,7 @@ public sealed partial class NativePictures
 
     /// <summary>The movie the pictures are from.</summary>
     public string Movie => movie;
+
     /// <summary>A sprite with a scale-9 grid, whose corners keep their size.</summary>
     public bool HasGrid(string symbol) => Read(symbol)?.Scale9 is { } g && NativeArt.Box(g).HasArea();
     /// <summary>A text field.</summary>

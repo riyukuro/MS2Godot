@@ -40,7 +40,7 @@ public partial class HudScene
             if (chapterBookMovie == dlg) chapterBookMovie = null;
             GD.Print("chapter book: hidden");
         }).CallDeferred();
-        chapterBookMovie = dlg = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        chapterBookMovie = dlg = NewChapterBook(c);
         // a page whose movie did not load never runs OnLoadComplete, so no onHide would come to give the keys back: the client takes
         // them only for a page that is up (vfunc_2), and a failed load leaves the pc free and the toasts through
         if (!dlg.Loaded)

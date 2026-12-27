@@ -183,6 +183,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareBuffArt();
         PrepareTargetBarArt();
         PrepareKillCastArt();
+        PrepareGuideArt();
+        PrepareEventWidgetArt();
         PrepareSystemTextArt();
         PrepareNoticeTabArt();
         PrepareChatArt();
@@ -1768,9 +1770,11 @@ public partial class HudScene : Node, IUiStageHost
             // camera projection and the gates
             DialogOfName = FindGuideDialog,
             DialogOfId = FindGuideDialogOf,
+            DialogPlace = GuideDialogPlace,
             ArrowBlocked = GuidePopupOrBoxOpen,
             DialogArrowBlocked = GuideCinematicOrBox,
             TopDialogName = () => Ms2.Ui.Hud.DialogGates.TopEntity(MovieDialog.Live, 4)?.TypeName,
+            TopDialogAlso = () => phoneBag != null && Ms2.Ui.Hud.DialogGates.TopEntity(MovieDialog.Live, 4) == inventory ? myInfo?.TypeName : null,
             ProjectWorld = ProjectGuideWorld,
             GameMenuChildPos = GameMenuChildPos,
             FoldedMenuPos = TouchFoldedMenuPos,
@@ -1823,9 +1827,7 @@ public partial class HudScene : Node, IUiStageHost
         guideEventLayer = new CanvasLayer { Layer = GuideEventCanvasLayer, Offset = UiScale.MovieOrigin };
         MovieLayerHost.Bind(guideEventLayer, Ms2.Ui.CommonDepth.GuideEvent);
         AddChild(guideEventLayer);
-        // the HUD's model: the key table (the bindings a key token names, CKeyTable::GetActionKeyName, uiguideeventarrow.cpp:389-460)
-        // and the own player's name (ReplaceValueWords); a model of its own had the empty key table, so each keyAction key drew blank
-        guideEvent = new MovieDialog(assets, GuideEvent, hudModel, ScreenMode.PixelSize(GetWindow()));
+        guideEvent = NewGuideEvent();
         guideEventLayer.AddChild(guideEvent);
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {
@@ -1865,8 +1867,12 @@ public partial class HudScene : Node, IUiStageHost
     /// as its one kept guide wrapper. The HUD holds one movie per dialog, as the client holds one dialog object per UI class, and
     /// its always-on movies (the game menu, the minimap, the main player info) answer like the client's.
     /// </summary>
-    public Ms2.Ui.Guide.GuideDialog FindGuideDialog(string name) =>
-        Ms2.Ui.Guide.GuideControllerDialog.Of(Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, name));
+    public Ms2.Ui.Guide.GuideDialog FindGuideDialog(string name)
+    {
+        var open = Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, name);
+        // the phone's bag shows the character as well: what stands for the parts of that window is in the bag
+        return Ms2.Ui.Guide.GuideControllerDialog.Of(open != null && open == myInfo && phoneBag != null ? inventory : open);
+    }
 
     /// <summary>
     /// FUN_141274f80 (unit_141274d10_uihelpers.cpp:181-191): CUIService::FUN_141adcbb0's any-shown-window gate first —
@@ -1914,6 +1920,7 @@ public partial class HudScene : Node, IUiStageHost
                 !(it.ExpiryTime > 0 && it.ExpiryTime <= now)));      // FUN_140528980: not expired
         }
         guideInventory.Items = guideItems;
+        guideInventory.Slots = inventoryMovie.PhoneBag;
         if (NativeBag is { } bag) { guideInventory.ScrollPage = bag.FirstRow; return guideInventory; }
         var host = inventoryMovie.Host;
         var list = host.Child("m_itemBagEx");
@@ -1939,6 +1946,7 @@ public partial class HudScene : Node, IUiStageHost
         for (int i = 0; i < inv.Tabs.Count; i++)
             if (string.Equals(inv.Tabs[i].Name, name, StringComparison.Ordinal)) { index = i; break; }
         if (index < 0) return null;
+        if (inventoryMovie.PhoneBag is { } bag) return bag.KindAt(index) is { } kind ? (kind.X, kind.Y, 0, 0) : null;
         if (NativeBag != null) return (Ms2.Ui.Hud.BagWindow.TabX, Ms2.Ui.Hud.BagWindow.TabY, 0, index * Ms2.Ui.Hud.BagWindow.TabStep);
         var host = inventoryMovie.Host;
         var bar = host.Child("m_tab");
@@ -1952,7 +1960,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>UIGuideEventArrowDialog::vfunc_2's gates (uiguideeventarrow.cpp:569-575): the cinematic sub scene or a
     /// shown message box.</summary>
     bool GuideCinematicOrBox() =>
-        Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId == 0x6200041 || MessageBoxLayer.Instance?.Shown == true || PhoneWindows.HasScreen;
+        Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId == 0x6200041 || MessageBoxLayer.Instance?.Shown == true || PhoneWindows.HasScreen && GuideEvent?.Native == null;
 
     /// <summary>
     /// UIGuideEventArrow::vfunc_2's projection (@0x14195dee0): the camera's place of the point (FUN_140af0700) at the
@@ -3734,6 +3742,7 @@ public partial class HudScene : Node, IUiStageHost
         if (k.Keycode == Key.Escape && ExitPhotoModeOnEscape()) return true;
         if (MovieLayerHost.Layers.CurrentSubScene == SubSceneId.UiHidden) return false;   // UISceneGameScreenShot::vfunc_13
         if (k.Keycode == Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && minimapSide?.EscapeKey() == true) return true;
+        if (k.Keycode == Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && chapterBook?.EscapeKey() == true) return true;   // ours: the page of a chapter, before the windows under it
         if (field && PartyDpsKeys(k)) return true;
         if (ItemOptionCreateKeys(k, field)) return true;          // UIItemOptionCreateDialog::vfunc_13 Enter/Tab, HandleDebugHotkeys left Ctrl+O
         bool actions = Ms2.Ui.InputBlock.ActionKeys && !observerActionKeysDisabled;   // FUN_141431fc0
@@ -4132,20 +4141,12 @@ public partial class HudScene : Node, IUiStageHost
         if (log != null && !EventWidgetOpen<Ms2.Ui.Hud.LevelUpPackageWidgetController>())
             widgets.Add(new Ms2.Ui.Hud.LevelUpPackageWidgetController(hudModel) { Table = questTable, State = log.State });
         if (!EventWidgetOpen<Ms2.Ui.Hud.BurningEventWidgetController>()) widgets.Add(NewBurningWidget(Ms2Godot.Net.LiveSession.Instance));
-        var ui = eventWidgetRoot;
         foreach (var c in Ms2.Ui.Hud.EventWidgetSet.ToOpen(widgets, t => eventWidgets.Exists(m => m.Host.Controller.GetType() == t)))
         {
-            var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-            c.Unloaded += () =>
-            {
-                eventWidgets.Remove(m); m.Host.Unload(); m.QueueFree();
-                if (burningWidget == c) burningWidget = null;
-            };
             if (c is Ms2.Ui.Hud.BurningEventWidgetController burning) burningWidget = burning;   // the EventReward 0x0f reply updates the open one
             c.OpenUi += () => { if (c is Ms2.Ui.Hud.LevelUpPackageWidgetController && levelUpGuide is not { IsClosed: false }) OpenLevelUpGuide(); };   // vfunc_87: OpenDialog(0x4efa)
             if (c is Ms2.Ui.Hud.LevelUpPackageWidgetController package) package.SendGuideReward += SendGuideReward;
-            eventWidgets.Add(m);
-            ui.AddChild(m);
+            AddEventWidget(c);
         }
     }
 
@@ -7139,6 +7140,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMailArt();
         PrepareGuildArt();
         PrepareGuildHouseArt();
+        PrepareQuestPostArt();
         PrepareTokenPocketArt();
         PrepareKeySettingSelectArt();
         PreparePlainArts();
@@ -7153,6 +7155,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareCommunityArt();
         PrepareNoticeArts();
         World.NpcTalk.PrepareArt(assets);
+        World.NpcTalk.PreparePopupArt(assets);
         MessageBoxLayer.Instance?.PrepareArt();
         if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
         if (!tooltipArtAsked) { tooltipArtAsked = true; TooltipLayer.Instance?.PrepareItems(); }
@@ -8375,6 +8378,9 @@ public partial class HudScene : Node, IUiStageHost
         TickPhoneChat(delta);
         TickPhoneHouse(delta);
         TickPhoneHelps();
+        TickPhoneTalk();
+        TickPhoneSidePopup();
+        TickPhoneGuide();
         if (ChatEmoticonOpen) chatEmoticon.Process();          // UIChatEmoticonDialog::vfunc_15
         if (FittingDollOpen) fittingDoll.Update();             // UIFittingDollDialog::vfunc_15 (@0x141933a90)
         if (ItemMultiOpenOpen) itemMultiOpen.Tick();                          // UIItemMultiOpenBoxDialog::vfunc_15
@@ -8480,6 +8486,8 @@ public partial class HudScene : Node, IUiStageHost
         TickNativeAnnouncement();            // before the lines, which stand under it on a phone
         SystemText?.Native?.Step();
         TickNativeNotices();
+        TickNativeSidePopup();
+        TickNativeChapterBook();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry

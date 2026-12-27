@@ -194,6 +194,27 @@ character to turn. A window says where its parts are and what a click does. `Rew
 - The machine's rows of items never stand still: its canvas runs all the time, moves layers only and makes no garbage.
 - `PetCards` are the pets that came out, on a band over everything (desktop) or over the page (phone).
 
+## Talk beside the field, chapter page and guides
+
+| What | State class | Drawn by |
+| --- | --- | --- |
+| small npc talk | `PopupTalkWindow` | `PopupTalkCanvas` |
+| talk at the screen's side | `NativeSidePopup` | `SidePopupCanvas` |
+| chapter page | `NativeChapterBook` | `ChapterBookCanvas` |
+| tutorial line, panel, tip, arrows | `NativeGuide` | `GuideCanvas` |
+| box of finished quests | `QuestPostWindow` | `QuestPostCanvas` |
+| an event's small widget | `NativeEventWidget` | `EventWidgetCanvas` |
+
+- The controller keeps the times, the order, the sounds and what is sent; it is the same for both forms. The state class says what shows
+  now and answers a press; with nothing on the screen it neither runs nor draws.
+- **A guide's arrow** asks for a control by the name the guide data gives it. A movie finds the child of that name; a window without a
+  movie answers through `IGuidePlaces` (`NativeWindowHost.GuidePlace(name)`, slots through `IGuideSlots`). A name nobody answers draws no
+  arrow and holds nothing up. A new native window that a guide may point at names its controls there; `field_talk` part `guide` checks it.
+- **On a phone** the talk lies over the quests for its seconds (`PopupsCoverQuests`), never over the stick, the buttons or the buffs. The
+  guide has a button to skip a line. The widgets show with the menu open, large enough for a finger, and beside each other.
+- **A reward is asked for once**: a second press waits for the answer, or for three seconds without one.
+- Checks: `notice_look` (`side`, `book`, `guide`) for the look, `field_talk` for places, sizes and presses on a PC and on phones.
+
 ## Signs over heads and places
 
 Names, health bars, shields, stamina, balloons, profile pictures, effect icons, texts over portals, gathering marks, quest arrows and damage

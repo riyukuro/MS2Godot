@@ -15,6 +15,18 @@ public sealed class QuestPostBoxDialogController : UiController
     public override string Movie => "uiquestpostboxdialog";
     protected override bool TweenEnabled => true;   // UIQuestPostBoxDialog ctor: SetTweenEnabled(1) (uiquestpostboxdialog.cpp:56)
     protected override string EntityMethod => "alignment";
+    /// <summary>The window that shows the list in place of the movie; null: the movie.</summary>
+    public IQuestPostWindow Native;
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null) return base.AlignEntity(stageW, stageH);
+        Host.Set(Host.Entity, "x", (stageW - QuestPostWindow.Width) / 2);
+        Host.Set(Host.Entity, "y", (stageH - QuestPostWindow.Height) / 2);
+        return true;
+    }
+
     /// <summary>GetTypeName.</summary>
     public override string TypeName => "QuestPostBoxDialog";
 
@@ -69,14 +81,17 @@ public sealed class QuestPostBoxDialogController : UiController
     public void RefreshQuestList()
     {
         listed.Clear();
-        if (Host?.Entity == null || Host.Child("m_list") is not AsObject list) return;
-        if (Host.Get(list, "dataProvider") is AsObject dp) Host.Invoke(dp, "cleanUp");
+        if (Host?.Entity == null) return;
+        var list = Native != null ? null : Host.Child("m_list") as AsObject;
+        if (Native == null && list == null) return;
         listed.AddRange(Sorted(PostboxQuests(), QuestType));
         string levelText = Model.Tables.Common(0x459);
-        foreach (int q in listed)
+        var rows = listed.ConvertAll(q => new QuestPostRow(q, QuestTitle(q), ClientFormat.Format(levelText, (ushort)QuestLevel(q)), Icon(QuestType(q))));
+        if (Native != null) { Native.SetRows(rows); return; }
+        if (Host.Get(list, "dataProvider") is AsObject dp) Host.Invoke(dp, "cleanUp");
+        foreach (var r in rows)
             if (Host.Get(list, "dataProvider") is AsObject p)
-                Host.Invoke(p, "push", Host.Obj(("label", QuestTitle(q)), ("level", ClientFormat.Format(levelText, (ushort)QuestLevel(q))),
-                                                 ("id", (uint)q), ("icon", Icon(QuestType(q)))));
+                Host.Invoke(p, "push", Host.Obj(("label", r.Title), ("level", r.Level), ("id", (uint)r.Quest), ("icon", r.Icon)));
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
     }

@@ -51,6 +51,8 @@ public class NativeWindowSoundTests
         [nameof(AutoReviveBar)] = new[] { "None" },
         [nameof(PartyRegisterWindow)] = new[] { "None", "Body", "DragBar", "Title" },
         [nameof(TalkWindow)] = new[] { "None", "Panel", "Item", "ScrollTrack" },
+        [nameof(PopupTalkWindow)] = new[] { "None", "Panel" },
+        [nameof(QuestPostWindow)] = new[] { "None", "Panel", "Bar", "ScrollTrack" },
         [nameof(MessageBoxWindow)] = new[] { "None", "Panel", "Slot", "Needed", "ScrollTrack", "Input" },
         [nameof(EnchantWindow)] = new[] { "None", "Body", "Item", "Catalyst", "ItemTrack", "CatalystTrack", "BagInfo", "StackInfo", "Chosen",
             "Outcome", "Equip", "Ingredient" },

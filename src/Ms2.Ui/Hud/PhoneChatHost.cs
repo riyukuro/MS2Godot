@@ -113,6 +113,14 @@ public sealed class PhoneChatHost : NativeWindowHost
         Sized();
     }
 
+    /// <summary>The buttons of the open chat; the closed line has none.</summary>
+    public override (double X, double Y, double Width)? GuidePlace(string name) => !Chat.IsOpen ? null : name switch
+    {
+        "m_chatEmoticonOpen" when Chat.EmoticonOffered => (Chat.EmoticonRect.X, Chat.EmoticonRect.Y, Chat.EmoticonRect.W),
+        "m_emotion" => (Chat.EmotionRect.X, Chat.EmotionRect.Y, Chat.EmotionRect.W),
+        _ => null,
+    };
+
     void Sized()
     {
         if (bubble == null) return;

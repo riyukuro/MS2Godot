@@ -58,6 +58,17 @@ public abstract class PhoneWindowHost : NativeWindowHost
 
     protected override WindowLook? Finds(double x, double y) => null;
 
+    /// <summary>The name of the page's part that stands for a control of the movie, null for none: a guide's arrow points at it.</summary>
+    protected virtual string GuidePart(string name) => null;
+    public sealed override (double X, double Y, double Width)? GuidePlace(string name) => GuidePart(name) is { } part ? PlaceOfPart(part) ?? (GuideMenu(name) is { } menu ? PlaceOfPart(menu) : null) : null;
+    /// <summary>The part that opens the menu a control stands in, null for one that is in none.</summary>
+    protected virtual string GuideMenu(string name) => null;
+    /// <summary>Where a part of the page is on the stage, null for one that is not seen.</summary>
+    public (double X, double Y, double Width)? PlaceOfPart(string part) =>
+        Shown.Seen(part) is { } at ? OnStage(at) : null;
+    /// <summary>A place of the page, counted from the clip on the stage, and its width.</summary>
+    protected (double X, double Y, double Width)? OnStage(PhoneRect at) => Entity == null ? null : ((at.X - finger.X) / finger.Scale - Entity.x, (at.Y - finger.Y) / finger.Scale - Entity.y, at.W / finger.Scale);
+
     /// <summary>Where the stage's corner lies on the screen, and the pixels of a stage unit.</summary>
     public void Place(double x, double y, double scale)
     {

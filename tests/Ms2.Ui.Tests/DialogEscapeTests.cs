@@ -233,6 +233,8 @@ public class DialogEscapeTests
         keys = keys.Replace("Key.Escape && ExitPhotoModeOnEscape()", "");
         // the optional minimap Tab toggle mode (off by default) is our own: Esc lets go of the toggled large map, as a Tab press would
         keys = keys.Replace("Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && minimapSide?.EscapeKey() == true", "");
+        // the page of a chapter is no walk dialog and knows no key in the client: ours is that Esc presses its button, before the windows under it
+        keys = keys.Replace("Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && chapterBook?.EscapeKey() == true", "");
         foreach (var hand in new[] { "famePointBoard.Close", "FamePointBoardOpen", "levelUpGuide.Close", "learningQuest.Close",
                                      "ItemEnchantKeys", "itemEnchant.Close", "TreasureMapKeys", "treasureMap.Close",
                                      "ItemMergeKeys", "itemMerge.Close", "Key.Escape &&", "GuildKeys", "MailKeys", "TradeKeys",
