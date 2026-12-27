@@ -469,6 +469,50 @@ public sealed partial class DungeonResultCanvas : PlacedCanvas
         }
     }
 
+    /// <summary>A phone's objectives: a long one takes more lines, as its letters would be too small to read in one. Only a list that does not fit
+    /// so is made smaller, all of it alike.</summary>
+    void DrawObjectives((string Name, string Score)[] list, DungeonResultLayout lay, NativePicture row, PictureText name, PictureText score)
+    {
+        const float step = 0.05f, least = 0.5f;
+        var blocks = new RichText[list.Length];
+        double? gap = null;
+        // the names end before the widest score, whatever their field's own width
+        float scores = 0;
+        foreach (var o in list) scores = Math.Max(scores, BlockOf(score, Escape(o.Score)).Width);
+        float left = score.Rect.End.X - TextPainter.Gutter - scores, wide = Math.Min(name.Rect.Size.X, left - ObjectiveApart - name.Rect.Position.X + TextPainter.Gutter);
+        name = name with { Rect = new Rect2(name.Rect.Position, new Vector2(wide, name.Rect.Size.Y)), Style = name.Style.Wrapped() };
+        var text = name;
+        for (float share = 1; gap == null && share >= least; share -= step)
+        {
+            ObjectiveLetters = share;
+            text = name with { Style = name.Style.Sized(name.Style.Grown * share) };
+            double high = 0;
+            for (int i = 0; i < list.Length; i++) high += (blocks[i] = BlockOf(text, Escape(list[i].Name))).Height;
+            gap = lay.ObjectiveGap(high, list.Length, BlockOf(text, "0").Height);
+        }
+        double space = gap ?? DungeonResultLayout.ObjectiveLeastGap, y = DungeonRewardDialogController.LabelTop;
+        float rim = TextPainter.TextRect(text.Rect, Vector2.One).Position.Y;
+        for (int i = 0; i < list.Length; i++)
+        {
+            double high = blocks[i].Height + space;
+            DrawPicture(rankWords, row, At(0, y + high - DungeonRewardDialogController.LabelStep));
+            DrawBlock(rankWords, text, blocks[i], At(0, y + space / 2 - rim));
+            DrawText(rankWords, Beside(score, y, high), list[i].Score, Vector2.Zero);
+            y += high;
+        }
+        ObjectiveRoom = float.PositiveInfinity;
+        foreach (var b in blocks) ObjectiveRoom = Math.Min(ObjectiveRoom, left - (text.Rect.Position.X + TextPainter.Gutter + b.Width));
+    }
+    /// <summary>The least room between an objective's name and the scores.</summary>
+    const float ObjectiveApart = 12;
+
+    /// <summary>Whether it is the phone's, with larger letters and buttons.</summary>
+    public bool ForPhone => win.Layout.Phone;
+    /// <summary>The share of their size the smallest objective's letters are drawn at, 1 when none had to be made smaller.</summary>
+    public float ObjectiveLetters { get; private set; } = 1;
+    /// <summary>The room between the objectives' names and the widest score as they are drawn on a phone.</summary>
+    public float ObjectiveRoom { get; private set; } = float.PositiveInfinity;
+
     void DrawRank(ResultRank r, DungeonResultLayout lay)
     {
         rankWords.Clear(); rankOver.Clear();
@@ -479,13 +523,15 @@ public sealed partial class DungeonResultCanvas : PlacedCanvas
             else DrawWithin(rankWords, Larger(t, lay), Words(t.Initial));
         var row = pics.Get(Mission);
         var (name, score) = (Larger(Named(row, "m_missionName"), lay), Larger(Named(row, "m_missionScore"), lay));
-        for (int i = 0; i < r.Missions.Length; i++)
-        {
-            var at = At(0, DungeonRewardDialogController.LabelTop + i * DungeonRewardDialogController.LabelStep);
-            DrawPicture(rankWords, row, at);
-            DrawTextWithin(rankWords, name, r.Missions[i].Name, at, name.Rect.Size.X - 4, middle: true);
-            DrawText(rankWords, score, r.Missions[i].Score, at);
-        }
+        if (lay.Phone) DrawObjectives(r.Missions, lay, row, name, score);
+        else
+            for (int i = 0; i < r.Missions.Length; i++)
+            {
+                var at = At(0, DungeonRewardDialogController.LabelTop + i * DungeonRewardDialogController.LabelStep);
+                DrawPicture(rankWords, row, at);
+                DrawTextWithin(rankWords, name, r.Missions[i].Name, at, name.Rect.Size.X - 4, middle: true);
+                DrawText(rankWords, score, r.Missions[i].Score, at);
+            }
         RenderingServer.CanvasItemSetCustomRect(gaugeFill.Id, true, new Rect2((float)GaugeLeft, 0, r.Gauge, (float)GaugeTall));
         RenderingServer.CanvasItemSetVisible(gaugeFill.Id, r.Gauge > 0);
         RenderingServer.CanvasItemSetTransform(gaugeEnd.Id, Placed(r.Gauge + GaugeLeft - DungeonRewardDialogController.EffectBack, -5));
@@ -533,6 +579,8 @@ public sealed partial class DungeonResultCanvas : PlacedCanvas
             Room = new Rect2(ButtonRim, (float)(at.Height * DungeonResultLayout.FaceTop), (float)at.Width - 2 * ButtonRim, (float)(at.Height * (DungeonResultLayout.FaceEnd - DungeonResultLayout.FaceTop))),
         };
     }
+
+    static string Escape(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;");
 
     static PictureText Larger(PictureText t, DungeonResultLayout lay)
     {

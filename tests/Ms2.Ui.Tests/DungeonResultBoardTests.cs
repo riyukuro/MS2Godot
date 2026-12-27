@@ -419,6 +419,21 @@ public class DungeonResultBoardTests
         Assert.That(l.BandEnd, Is.LessThanOrEqualTo(DungeonResultLayout.Height), "the band ends on the screen");
     }
 
+    /// <summary>A raid's six objectives fit a phone with three of them in two lines, and stand above the line under the columns; few keep the
+    /// movie's rows, and too many are refused, so that they are made smaller.</summary>
+    [Test]
+    public void APhonesLongObjectivesTakeMoreLines([ValueSource(nameof(Phones))] PhoneScreen screen, [Values] bool party)
+    {
+        var (text, tap) = Least(screen);
+        var l = new DungeonResultLayout(true, party, text, tap);
+        double line = text * 1.3, first = DungeonResultLayout.Top + DungeonRewardDialogController.LabelTop;
+        Assert.That(l.ObjectiveGap(2 * line, 2, line), Is.EqualTo(Math.Max(DungeonResultLayout.ObjectiveLeastGap, DungeonRewardDialogController.LabelStep - line)).Within(1e-6));
+        double? raid = l.ObjectiveGap(9 * line, 6, line);
+        Assert.That(raid, Is.GreaterThanOrEqualTo(DungeonResultLayout.ObjectiveLeastGap));
+        Assert.That(first + 9 * line + 6 * raid.Value, Is.LessThan(l.LineY - 8), "above the line under the columns");
+        Assert.That(l.ObjectiveGap(20 * line, 8, line), Is.Null);
+    }
+
     /// <summary>A window at rest changes nothing and takes no memory.</summary>
     [Test]
     [GameData]

@@ -83,5 +83,16 @@ public sealed class DungeonResultLayout
     /// <summary>How much larger than the movie's letters of <paramref name="size"/> are drawn.</summary>
     public double Larger(double size) => Math.Max(1, leastText / size);
 
+    /// <summary>The least space between two objectives of a phone.</summary>
+    public const double ObjectiveLeastGap = 3;
+    /// <summary>The space each of a phone's <paramref name="rows"/> objectives has beside its text, <paramref name="texts"/> high together: the
+    /// movie's rows where they fit, closer ones where long names take more lines. Null when they would reach the line under the columns.</summary>
+    /// <param name="line">The height of one line.</param>
+    public double? ObjectiveGap(double texts, int rows, double line)
+    {
+        double free = (LineY - BandGap - Top - DungeonRewardDialogController.LabelTop - texts) / Math.Max(1, rows);
+        return free < ObjectiveLeastGap ? null : Math.Clamp(DungeonRewardDialogController.LabelStep - line, ObjectiveLeastGap, free);
+    }
+
     public (double Wide, double Arrow) Bar => (BarWide, BarArrow);
 }

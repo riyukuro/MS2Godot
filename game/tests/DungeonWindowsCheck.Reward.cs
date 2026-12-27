@@ -67,6 +67,7 @@ public partial class DungeonWindowsDriver
     /// <summary>A stage whose missions reached the best rank, and its room.</summary>
     static (RoomStageDungeonCli, Ms2.Formats.World.DungeonRoomData) Ranked(GameTables tables)
     {
+        if (DungeonWindowsCheck.Arg("--state") == "most") return Listed(tables, int.TryParse(DungeonWindowsCheck.Arg("--objectives"), out int n) ? n : 6);
         var time = tables.DungeonMissions.All.Where(static m => m.Type == "PlayTime").MaxBy(static m => m.MaxScore);
         var deaths = tables.DungeonMissions.All.Where(static m => m.Type == "DeathCount").MaxBy(static m => m.MaxScore);
         var stages = tables.DungeonRooms.RoomList.Where(static r => !r.IsLeaveAfterCloseReward).Select(r =>
@@ -81,6 +82,25 @@ public partial class DungeonWindowsDriver
             return (s, r);
         });
         return stages.MaxBy(static x => x.s.Rank);
+    }
+
+    /// <summary>The room with the longest names among those of up to <paramref name="most"/> objectives, each with its full score.</summary>
+    static (RoomStageDungeonCli, Ms2.Formats.World.DungeonRoomData) Listed(GameTables tables, int most)
+    {
+        var room = tables.DungeonRooms.RoomList.Where(r => r.HasMissions && r.Missions().Count <= most).MaxBy(r => r.Missions().Sum(id => tables.DungeonMissionName(id)?.Length ?? 0));
+        var stage = new RoomStageDungeonCli((uint)room.Id, 0, true, tables.DungeonRooms, tables.DungeonMissions);
+        var list = room.Missions().Select(id => DungeonMissionCli.Create(tables.DungeonMissions, id)).Where(static m => m != null).ToArray();
+        stage.OnPacket(new PacketReaderOf(w =>
+        {
+            w.Write((byte)0); w.Write(list.Length);
+            foreach (var m in list)
+            {
+                w.Write((int)m.Id); w.Write(m.MaxScore);
+                if (m.Body == DungeonMissionCli.BodyKind.PlayTime) { w.Write(1L); w.Write(2L); }
+                else if (m.Body == DungeonMissionCli.BodyKind.Event) w.Write((short)0);
+            }
+        }).Reader);
+        return (stage, room);
     }
 
     internal static DungeonRewardPacket Packet(string name, int room, GameTables tables)

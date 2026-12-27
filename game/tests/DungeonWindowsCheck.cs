@@ -566,7 +566,16 @@ public partial class DungeonWindowsDriver : Node
         if (Drawn(m) is FinderCanvas f) Check(f.RewardHeadEnd <= FinderWindow.InfoBox.X, $"{what}: the heading ends at {f.RewardHeadEnd:0.0}, under the info sign at {FinderWindow.InfoBox.X}");
         if (Drawn(m) is RoomCanvas r) for (int tab = 0; tab < 5; tab++) Check(r.HeadingGap(tab) >= 2, $"{what}: heading {tab} ends {r.HeadingGap(tab):0.0} before its info sign");
         if (m.PadWindow is not NativeWindowHost) return;
-        var (a, b) = (At(m, 0, 0), At(m, ((AsDisplayObject)m.Host.Entity).width / ((AsDisplayObject)m.Host.Entity).scaleX, ((AsDisplayObject)m.Host.Entity).height / ((AsDisplayObject)m.Host.Entity).scaleY));
+        // a phone's result says itself how wide it is: it stands in the middle by that, not by the stage of a PC
+        if (Drawn(m) is DungeonResultCanvas { ForPhone: true } o)
+        {
+            // larger letters of the option go back to their usual size where a long list leaves no room for them, not below it
+            double letters = o.ObjectiveLetters * Settings.TextSize / 100;
+            Check(letters >= (DungeonWindowsCheck.Arg("--objectives") == null ? 0.95 : 0.7), $"{what}: an objective's letters are {letters:0.00} of their usual size");
+            Check(o.ObjectiveRoom >= 8, $"{what}: an objective's name ends {o.ObjectiveRoom:0.0} before the scores");
+        }
+        double own = Drawn(m) is DungeonResultCanvas { ForPhone: true } ? 2 * DungeonResultLayout.Middle : ((AsDisplayObject)m.Host.Entity).width / ((AsDisplayObject)m.Host.Entity).scaleX;
+        var (a, b) = (At(m, 0, 0), At(m, own, ((AsDisplayObject)m.Host.Entity).height / ((AsDisplayObject)m.Host.Entity).scaleY));
         Check(a.X >= -1 && a.Y >= -1 && b.X <= Wanted.X + 1 && b.Y <= Wanted.Y + 1, $"{what} is drawn from {a} to {b}");
     }
 
