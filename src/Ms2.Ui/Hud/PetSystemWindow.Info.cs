@@ -7,7 +7,9 @@ public sealed partial class PetSystemWindow
     public const double RenameX = 25, RenameY = 183, RenameWidth = 78, RenameHeight = 27, SlotX = 32, SlotY = 114, SlotSize = 60;
     public const double OptionX = 333, OptionY = 166.5, OptionWidth = 240, OptionHeight = 237, OptionBarX = 582, ListBarY = 159, ListBarHeight = 252;
     public const double TalentX = 609, TalentY = 168, TalentWidth = 264, TalentHigh = 78, TalentHeight = 3 * TalentHigh, TalentBarX = 873;
-    public const double TalentButtonX = 230, TalentButtonY = 4, TalentButtonWidth = 28, TalentButtonHeight = 29;
+    /// <summary>The movie's list draws its rows as wide as the list, which is a little more than the 261 they are made for.</summary>
+    public const double TalentStretch = TalentWidth / 261;
+    public const double TalentButtonX = 228 * TalentStretch, TalentButtonY = 4, TalentButtonWidth = 28, TalentButtonHeight = 29;
     public const double BagX = 346, BagY = 475, CellStep = 63, BagHeight = 2 * CellStep - 3, BagBarX = 873, BagBarY = 459, BagBarHeight = 154;
     public const int BagInRow = 8;
 
@@ -62,7 +64,7 @@ public sealed partial class PetSystemWindow
         for (int i = 0; i < info.Talents.Count; i++)
         {
             into.In(i);
-            Put(into, PetSpot.TalentIcon, i, TalentX + 12, Talents.YOf(i) + 9, SlotSize, SlotSize, i + 1);
+            Put(into, PetSpot.TalentIcon, i, TalentX + 12 * TalentStretch, Talents.YOf(i) + 9, SlotSize * TalentStretch, SlotSize, i + 1);
             if (info.Talents[i].Press != null) Put(into, PetSpot.Talent, i, TalentX + TalentButtonX, Talents.YOf(i) + TalentButtonY, TalentButtonWidth, TalentButtonHeight, i + 1);
         }
         if (!info.HasBag) return;
