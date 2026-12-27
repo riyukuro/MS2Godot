@@ -814,6 +814,68 @@ public class ProgressWindowTests
         Assert.That(new PathReward(1, PathState.Locked, 10, "", (Ms2.Ui.Items.ItemInfoSlot)null).Bare, Is.True);
     }
 
+    /// <summary>The reward that was pressed is the chosen one in the other form of the window too: of two at a level it could be either.</summary>
+    [GameData]
+    [Test]
+    public void ThePressedRewardStaysChosenInTheOtherForm([Values(Kind.Guide, Kind.Package)] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        RewardPath Way() => r.C is LevelUpGuideController g ? g.Native.Path : ((LevelUpPackageController)r.C).Native.Path;
+        if (r.C is LevelUpGuideController guide) guide.Native.PickLevel(1); else ((LevelUpPackageController)r.C).Native.PickLevel(1);
+        int id = Way()[1].Id;
+        Assert.That(Way().Pressed, Is.EqualTo(id));
+        r.Hand.Switch(!phone, r.BeforeSwitch);
+        Assert.That((Way().Pressed, Way().IsAt(1, Way()[1].Goal)), Is.EqualTo((id, true)));
+    }
+
+    /// <summary>Whoever answers the beginner's question after the guide was closed gets the reward asked for all the same.</summary>
+    [GameData]
+    [Test]
+    public void TheBeginnersAnswerCountsWithTheGuideClosed([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Guide, phone);
+        r.Hand.Model.Player.JobGroup = 1;
+        r.Press();
+        r.C.Close();
+        r.Hand.Run(1);
+        r.Hand.Close();
+        Assert.That((r.C.IsClosed, r.Sent.Count), Is.EqualTo((true, 0)));
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Another job gets other items: their files too are read beside the game.</summary>
+    [GameData]
+    [Test]
+    public void TheItemsOfAnotherJobAreReadBesideTheGame([Values] bool phone)
+    {
+        var d = ProgressData.Of;
+        var model = new UiModel(new GameTables(d.Packs, "en")) { HasLocalPlayer = true, FeatureEnabledByName = f => LobbyFeatures.IsEnabled(d.Packs, f) };
+        (model.Player.Level, model.Player.JobGroup) = (60, 110);
+        var c = new LevelUpGuideController { Table = d.Quests, State = QuestShotState.Guides(d.Quests, 60, 60), Rows = LevelUpGuideController.LoadContents(d.Table("recommendcontents"), d.Available) };
+        var hand = new ProgressHand(c, model, phone, () => { var h = new LevelUpGuideWindowHost(c); return (h, h.Window); },
+            kit => { var page = new PhoneLevelUpGuideWindow(kit); c.Native = page.View; return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; })); });
+        var items = model.Tables.Items;
+        Read();
+        hand.Close();
+        model.Player.JobGroup = 10;
+        hand.Reopen(phone);
+        int files = items.FileLoads;
+        foreach (var r in c.Native.Path.Rewards) _ = r.Reward;
+        Assert.That(items.FileLoads, Is.EqualTo(files), "the window reads none itself");
+        Read();
+        foreach (var r in c.Native.Path.Rewards)
+        {
+            var fits = c.Table.Quest(r.Id).Complete.ChoiceRewards.LastOrDefault(x => x.ItemId != 0 && items.Get(x.ItemId)?.IsJobRecommended(10) == true);
+            Assert.That(r.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits?.ItemId ?? 0), $"quest {r.Id}");
+        }
+
+        void Read()
+        {
+            Assert.That(SpinWait.SpinUntil(() => { c.Update(); return c.Native.Path.Rewards.Count(static r => r.Reward == null) == 0; }, 60000), "the items were read");
+        }
+    }
+
     // ---- the level up package
 
     /// <summary>A level without a box shows no items of the one before.</summary>

@@ -45,7 +45,7 @@ public sealed partial class LevelUpGuideController
         }
         if (reading != null || wanted.Count == 0) return;
         var (quests, items, job) = (wanted.ToArray(), Model.Tables.Items, Pc.JobGroup);
-        foreach (var q in quests) asked.Add(q.Id);
+        foreach (var q in quests) asked.Add((q.Id, job));
         wanted.Clear();
         reading = Task.Run(() =>
         {
@@ -57,27 +57,30 @@ public sealed partial class LevelUpGuideController
     // ---- the item files of the rewards that show (KMS: some megabytes each), read on a worker
 
     readonly HashSet<QuestData> wanted = new();
-    readonly HashSet<int> asked = new(), read = new();
+    /// <summary>By quest and job: another job gets other items.</summary>
+    readonly HashSet<(int Quest, int Job)> asked = new(), read = new();
     Task reading;
 
     /// <summary>Whether a quest's reward can be made at once; its files are asked for otherwise.</summary>
     bool ItemThere(QuestData q)
     {
-        if (!Model.HasLocalPlayer || read.Contains(q.Id) || Fitting(Model.Tables.Items, q, Pc.JobGroup, false, out _)) return true;
-        if (!asked.Contains(q.Id)) wanted.Add(q);
+        if (!Model.HasLocalPlayer || read.Contains((q.Id, Pc.JobGroup)) || Fitting(Model.Tables.Items, q, Pc.JobGroup, false, out _)) return true;
+        if (!asked.Contains((q.Id, Pc.JobGroup))) wanted.Add(q);
         return false;
     }
     void Unanswered(int quest) => Native?.Again();
 
-    /// <summary>The level whose contents show and whether the event's box is shut, kept while an open window changes its form.</summary>
-    (ushort Level, bool Shut)? kept;
-    public void Keep() { if (Native != null) { kept = (low, !Native.EventShown); KeepFilters(); } }
+    /// <summary>The level whose contents show, the reward that was pressed for it and whether the event's box is shut, kept while an open
+    /// window changes its form.</summary>
+    (ushort Level, int Pressed, bool Shut)? kept;
+    public void Keep() { if (Native != null) { kept = (low, Native.Path.Pressed, !Native.EventShown); KeepFilters(); } }
     void KeepFilters() { for (int i = 0; i < filters.Length; i++) filters[i] = Native.Shows(i); }
 
     void LoadNative()
     {
         Native.Model = Model;
         Native.SetKinds(filters);
+        Native.Path.KeepPressed(kept?.Pressed ?? 0);
         CollectLevelSteps(kept?.Level ?? (ushort)Pc.Level);
         FillGuideBar();
         UpdateContentsList();
