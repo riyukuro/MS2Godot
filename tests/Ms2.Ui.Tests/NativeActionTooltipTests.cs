@@ -76,15 +76,15 @@ public class NativeActionTooltipTests
         public string Look(double? widest = null)
         {
             if (C.Native is { } n)
-                return Line(n.HasKey ? n.KeyText : "", n.HasKey ? n.ButtonW : 0, n.HasKey ? n.KeyBox.X : 0, n.Text, n.NameBox.X, widest ?? n.PanelW, n.Kind);
-            bool key = Find("keyButton").visible;
+                return Line(n.HasKey ? n.KeyText : "", n.HasButton ? n.ButtonW : 0, n.HasKey ? n.KeyBox.X : 0, n.HasKey ? n.KeyBox.Y : 0, n.Text, n.NameBox.X, widest ?? n.PanelW, n.Kind);
+            bool key = Find("keyName").visible, button = Find("keyButton").visible;
             var (keyName, name) = ((AsTextField)Find("keyName"), (AsTextField)Find("actionName"));
             string kind = Find("watch").visible ? "watch" : Find("lock").visible ? "lock" : "key";
-            return Line(key ? C.ShownKeyText : "", key ? Find("keyButton").width : 0, key ? keyName.x : 0, name.Text.TrimEnd('\r', '\n'), name.x, Find("panel").width, kind);
+            return Line(key ? C.ShownKeyText : "", button ? Find("keyButton").width : 0, key ? keyName.x : 0, key ? keyName.y : 0, name.Text.TrimEnd('\r', '\n'), name.x, Find("panel").width, kind);
         }
 
-        static string Line(string key, double button, double keyX, string text, double textX, double panel, string kind) =>
-            $"{key} {button:0} {keyX:0} | {text} {textX:0} | {panel:0} | {kind}";
+        static string Line(string key, double button, double keyX, double keyY, string text, double textX, double panel, string kind) =>
+            $"{key} {button:0} {keyX:0},{keyY:0} | {text} {textX:0} | {panel:0} | {kind}";
 
         public int Current => C.Native?.Frame ?? ((AsMovieClip)H.Entity).currentFrame - 1;
     }
@@ -112,6 +112,35 @@ public class NativeActionTooltipTests
                     seen.Add(native.Look());
                 }
         Assert.That(seen, Has.Count.GreaterThan(10));
+    }
+
+    /// <summary>A game pad's keys are signs, single ones and two at once, of each kind of pad.</summary>
+    [Test, GameData]
+    public void ThePadsSignsAsTheMovieHasThem([Values(PadKinds.XInput, PadKinds.Dual)] int kind, [Values] Ms2.Formats.Options.PadPromptStyle style)
+    {
+        Rig movie = new(false), native = new(true);
+        var signs = new HashSet<string>();
+        double widest = 0;
+        foreach (var r in new[] { movie, native })
+        {
+            r.C.Gamepad = () => true;
+            (r.Model.Keys.PadFeature, r.Model.Keys.PadKind, r.Model.Keys.PadStyle) = (() => true, () => kind, () => style);
+        }
+        foreach (int key in Enumerable.Range(0x92, 0x21).Concat(Enumerable.Range(0xf00001, 0x10810)).Where(k => movie.Model.Keys.GetKeyName(k).Length > 0).Where((_, i) => i < 24 || i % 40 == 0))
+        {
+            foreach (var r in new[] { movie, native })
+            {
+                foreach (int was in r.Model.Keys.KeysOfAction(ActionTooltipController.ActionKeyCode).ToList()) r.Model.Keys.SetBinding(was, 0, 0, 0, 0);
+                r.Model.Keys.SetBinding(key, 1, ActionTooltipController.ActionKeyCode, 0, 2);
+                (r.Action, r.Text) = (4, "Talk");
+                r.C.HideAction();
+            }
+            for (int i = 0; i < 24; i++) { movie.Frame(); native.Frame(); }
+            widest = Math.Max(widest, native.C.Native.PanelW);
+            Assert.That(native.Look(widest), Is.EqualTo(movie.Look()), $"key {key:x} {movie.C.ShownKeyText}");
+            signs.Add(movie.C.ShownKeyText);
+        }
+        Assert.That(signs, Has.Count.GreaterThan(20));
     }
 
     /// <summary>It comes in and goes in the movie's frames, also when it is hidden on its way in.</summary>

@@ -72,7 +72,7 @@ public sealed partial class ActionTooltipCanvas : NativeWindowCanvas
         DrawPicture(under, pics.Stretch(Panel, (float)part.PanelW, (float)NativeActionTooltip.PanelH), Place("panel"));
         if (keyLaid != null)
         {
-            DrawPicture(under, pics.Stretch(Button, (float)part.ButtonW, ButtonH), Place("keyButton"));
+            if (part.HasButton) DrawPicture(under, pics.Stretch(Button, (float)part.ButtonW, ButtonH), Place("keyButton"));
             Line(key, keyLaid, part.KeyBox);
         }
         else if (part.Kind == NativeActionTooltip.Watch) DrawPicture(under, pics.Get(Watch, 0), Place("watch"));

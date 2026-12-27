@@ -440,10 +440,12 @@ public partial class NoticeLookDriver : Node
         await Case(part, "caption" + how, Said(Short), all ? life : one);
         await Case(part, "caption-space" + how, Said(Marked, key: SaidCaption.Space), all ? life : one);
         await Case(part, "caption-watch" + how, Said(Short, "watch"), one);
+        await Case(part, "caption-pad" + how, Said(Short, key: SaidCaption.Pad), one);
         if (all)
         {
             await Case(part, "caption-lock", Said(Short, "lock"), life);
             await Case(part, "caption-word", Said("Talk"), one);
+            await Case(part, "caption-padstart", Said("Talk", key: SaidCaption.PadStart), one);
             await Case(part, "caption-wide", Said(Marked + " " + Short), one);
             await Case(part, "caption-other", f => { if (f is 0 or 25) said.Say(f == 0 ? "Talk" : "Open", "key", f == 0 ? SaidCaption.Letter : SaidCaption.Space); }, 24, 26, 32, 50);
         }
@@ -761,27 +763,35 @@ internal sealed class SaidCaption : IDisposable
 {
     /// <summary>The keys F and Space.</summary>
     public const int Letter = 0x21, Space = 0x39;
+    /// <summary>Keys of the game pad: their names are signs.</summary>
+    public const int Pad = 0x9c, PadStart = 0xa0;
     readonly ActionTooltipController c;
     readonly (Func<uint> Tick, Func<bool> Player, Func<bool> Enabled, Func<int> Current, Func<string> Caption, Func<string> Title, Func<string> Kind, Func<Ms2.Formats.Model.Vec3?> Target, Func<bool> Gamepad, Func<Ms2.Ui.KeyTable> Keys) was;
-    readonly Ms2.Ui.KeyTable keys = Ms2.Ui.KeyTable.CreateEmpty();
+    readonly Ms2.Ui.KeyTable keys = Ms2.Ui.KeyTable.CreateEmpty(), signs;
+    bool pad;
     int action = ActionTooltipController.NoAction;
     string text = "", kind = "key";
 
     public SaidCaption(HudScene hud)
     {
         c = hud.ActionTooltip;
+        signs = new Ms2.Ui.KeyTable(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), "en");
         was = (c.TickMs, c.HasPlayer, c.Enabled, c.Current, c.Caption, c.Title, c.Kind, c.Target, c.Gamepad, c.Keys);
         c.HasPlayer = c.Enabled = () => true;
         c.Current = () => action;
         (c.Caption, c.Title, c.Kind) = (() => text, () => "", () => kind);
         c.Target = () => null;
-        c.Gamepad = () => false;
-        c.Keys = () => keys;
+        c.Gamepad = () => pad;
+        c.Keys = () => pad ? signs : keys;
+        (signs.PadFeature, signs.PadKind) = (() => true, () => Ms2.Ui.PadKinds.XInput);
     }
 
     public void Say(string text, string kind = "key", int key = Letter)
     {
         (this.text, this.kind, action) = (text, kind, 1);
+        pad = key is Pad or PadStart;
+        if (pad)
+            foreach (int k in new[] { Pad, PadStart }) signs.SetBinding(k, k == key ? 2 : 0, k == key ? ActionTooltipController.ActionKeyCode : 0, 0, 2);
         foreach (int k in new[] { Letter, Space }) keys.SetBinding(k, k == key ? 2 : 0, k == key ? ActionTooltipController.ActionKeyCode : 0, 0, 0);
         c.Refresh();
     }

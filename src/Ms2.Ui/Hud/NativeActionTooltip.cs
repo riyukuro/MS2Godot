@@ -44,6 +44,9 @@ public sealed class NativeActionTooltip : NativeHudPart
 
     /// <summary>The key has its button and name.</summary>
     public bool HasKey => !Finger && Kind is not (Watch or Lock);
+    /// <summary>A pad's key is a picture of its button: it stands without the keyboard's key behind it, and higher.</summary>
+    public bool HasButton => HasKey && !KeyText.Contains("Img Src", StringComparison.Ordinal);
+    const double SignY = 2;
     public double ButtonW { get; private set; }
     /// <summary>The boxes of the two texts, and the panel's width.</summary>
     public RectD KeyBox { get; private set; }
@@ -120,7 +123,7 @@ public sealed class NativeActionTooltip : NativeHudPart
         }
         else
         {
-            KeyBox = new RectD(LongX, KeyY, keyW + FieldMore, KeyH);
+            KeyBox = new RectD(LongX, HasButton ? KeyY : SignY, keyW + FieldMore, KeyH);
             ButtonW = KeyBox.W + ButtonMore;
             x = ButtonW + ButtonGap;
         }
