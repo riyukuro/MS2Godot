@@ -121,6 +121,8 @@ public sealed class NativeUpperHud : NativeHudPart
 
     /// <summary>What the bar takes with all that is shown below it.</summary>
     public RectD Room => new(0, 0, GroundW, Searching ? SearchY + SearchH + Lower : NoticeRun.Length > 0 ? NoticeY + NoticeH + Lower : RowsH);
+    /// <summary>The line of the running notice, shorter than the row above it.</summary>
+    public RectD NoticePlace => new(0, NoticeY + Lower, NoticeW, NoticeH);
 
     /// <summary>The buttons are for a finger.</summary>
     public bool Finger
@@ -418,7 +420,7 @@ public sealed class NativeUpperHud : NativeHudPart
         if (hit is UpperHudButton b) return finger ? new(b.X, b.Y, FingerButton, FingerButton) : new(b.X, b.Y, Button, Button);
         if (hit == MeratSpot) return new(MeratX, finger ? 0 : TextY, meratW, finger ? FingerButton : TextH);
         if (hit == HotSpot) return new(HotX + HotIn, HotY + TextDown, HotW, HotH);
-        if (hit == NoticeSpot) return new(0, NoticeY + Lower, NoticeW, NoticeH);
+        if (hit == NoticeSpot) return NoticePlace;
         return new(0, 0, GroundW, RowsH);
     }
 

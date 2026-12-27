@@ -47,6 +47,11 @@ public partial class PhoneNoticeDriver : Node
     void Check(bool ok, string what) { if (ok) return; fails.Add(what); GD.Print("phone notice FAIL: " + what); }
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+    /// <summary>Waits for what a slow machine reaches later; at most ten seconds.</summary>
+    async Task Until(Func<bool> reached)
+    {
+        for (double end = Time.GetTicksMsec() + 10000; !reached() && Time.GetTicksMsec() < end;) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
     T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)?.GetValue(hud) as T;
     MovieDialog Movie => Field<MovieDialog>("systemText");
 
@@ -361,6 +366,7 @@ public partial class PhoneNoticeDriver : Node
         {
             said.Say(words, kind);
             await Seconds(.7);
+            await Until(() => part.Frame == NativeActionTooltip.Standing);
             await Shot("caption-" + name);
             var to = Find<Ms2Godot.Ui.Native.ActionTooltipCanvas>(Field<MovieDialog>("actionTooltip").View).GetGlobalTransformWithCanvas();
             var box = to * new Rect2(0, 0, (float)part.PanelW, (float)NativeActionTooltip.PanelH);
@@ -379,7 +385,7 @@ public partial class PhoneNoticeDriver : Node
             }
         }
         said.Take();
-        await Seconds(.5);
+        await Until(() => part.Frame == NativeActionTooltip.Gone);
         Check(part.Frame == NativeActionTooltip.Gone, "the caption goes with its action");
     }
 
@@ -563,11 +569,13 @@ public partial class PhoneNoticeDriver : Node
             for (int i = 0; i < 25 && kills; i++) hud.KillCount.OnNpcKilled(true, 1, 0, false, 50, 50);
             await Seconds(!full ? .2 : kills ? .5 : 2);
             await Shot(!full ? "top" : kills ? "top-kills" : "top-notice");
-            Check(MovieDialog.IsViewShown(Field<MovieDialog>("killCount")) == kills, $"the kill count shows: {kills}");
+            Check(hud.KillCountShown == kills, $"the kill count shows: {kills}");
             var entity = (AsDisplayObject)movie.Host.Entity;
             var to = movie.View.GetGlobalTransformWithCanvas();
             Rect2 On(RectD r) => to * new Rect2((float)(entity.x + r.X), (float)(entity.y + r.Y), (float)r.W, (float)r.H);
             var box = On(part.Room);
+            // the line under the row is shorter than the row
+            Rect2 row = On(new RectD(0, 0, part.Room.W, part.RowsH)), line = On(part.NoticePlace);
             string at = $"top bar {box}{with}, letters {16 * to.Y.Length():0} pixels";
             GD.Print($"phone notice {at}, rows {part.RowsH:0}, widest {part.Widest:0}, money \"{part.Meso}\" \"{part.Merat}\"");
             Check(part.Finger, at + ": in the form for a finger");
@@ -583,8 +591,8 @@ public partial class PhoneNoticeDriver : Node
             {
                 if (other is TouchHudPart.Home or TouchHudPart.Safe or TouchHudPart.Across or TouchHudPart.Screen) continue;
                 if (other == TouchHudPart.KillCount && !kills) continue;        // its place is kept, and free without a count
-                var its = Place(other);
-                if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
+                var its = Place(other).Grow(-1);
+                if (its.Size.X > 0 && (its.Intersects(row) || full && its.Intersects(line))) Check(false, $"{at}: over {other} {its}");
             }
         }
         hud.KillCount.Hide();

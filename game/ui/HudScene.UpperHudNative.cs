@@ -59,9 +59,12 @@ public partial class HudScene
         if (!part.Finger) { m.FitTo(null); return; }
         if (m.Folded || m.Host?.Entity is not AsDisplayObject at) return;
         ReadOnlySpan<RectD> corners = [TickerBeside(TouchHudPart.QuestStrip), TickerBeside(TouchHudPart.Quests), TickerBeside(TouchHudPart.ChatLine), TickerBeside(TouchHudPart.Minimap), TickerBeside(TouchHudPart.Portrait), TickerBeside(TouchHudPart.Notice)];
-        ReadOnlySpan<RectD> middle = [TouchBossAway ? default : TickerBeside(TouchHudPart.BossBar), MovieDialog.IsViewShown(killCount) ? TickerBeside(TouchHudPart.KillCount) : default];
+        ReadOnlySpan<RectD> middle = [TouchBossAway ? default : TickerBeside(TouchHudPart.BossBar), KillCountShown ? TickerBeside(TouchHudPart.KillCount) : default];
         var place = UpperHudPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, corners, middle);
         part.Widest = place.Widest;
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
     }
+
+    /// <summary>Whether a kill count is seen; its view is up all the time, and on a phone its place is kept as well. 0 B.</summary>
+    internal bool KillCountShown => MovieDialog.IsViewShown(killCount) && KillCount is { } kills && (kills.Counter?.Showing ?? kills.Shown > 0);
 }
