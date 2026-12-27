@@ -61,6 +61,17 @@ public sealed partial class EmoteCanvas : PlacedCanvas
         DrawText(back, Named(pics.Get("export_label_title"), TextField), assets.Str("$s_dynamic_title"), At(78, 19));
     }
 
+    const float Grown = 1.1f;
+    const double IconIn = 4, IconSize = 60;
+
+    protected override void Fill()
+    {
+        base.Fill();
+        int on = win.Hover is { Part: (int)EmoteSpot.Emote } h && h.Index < view.Emotes.Count ? h.Index : -1;
+        int column = Math.Max(on, 0) % view.Columns;
+        GrowIcon(0, on < 0 ? -1 : on / view.Columns, column, At(column * EmoteWindow.StepX + IconIn + IconSize / 2, IconIn + IconSize / 2), Grown);
+    }
+
     protected override void DrawRow(int list, int row, RowView v)
     {
         for (int c = 0, i = row * view.Columns; c < view.Columns; c++, i++)
@@ -75,7 +86,7 @@ public sealed partial class EmoteCanvas : PlacedCanvas
                 continue;
             }
             var e = view.Emotes[i];
-            RowIcon(v, new Rect2(at + At(4, 4), new Vector2(60, 60)), e.Icon);
+            RowIcon(v, new Rect2(at + At(IconIn, IconIn), At(IconSize, IconSize)), e.Icon);
             if (e.Locked) DrawPicture(v.Over, pics.Get(Lock), at + At(3.75, 4));
             if (!e.IsNew) continue;
             var light = pics.Sweep(tile + "/m_new");

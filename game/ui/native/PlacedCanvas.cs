@@ -277,7 +277,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     {
         var v = lists[index];
         var l = v.List;
-        var view = Box(l.X, l.Y, l.Width, l.Height);
+        var view = Box(l.X, l.Y, l.Width, l.Height).Grow(Spill(index));
         if (v.View != view)
         {
             v.View = view;
@@ -311,6 +311,20 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
             foreach (var b in r.Buttons.Buttons) b.Fresh = true;
         }
         foreach (var r in v.Rows) if (r.Row < 0) RenderingServer.CanvasItemSetVisible(r.Root.Id, false);
+    }
+
+    /// <summary>How far a list's rows may show past its box: a light around a thing at the edge.</summary>
+    protected virtual float Spill(int list) => 0;
+
+    DrawLayer grown;
+    /// <summary>One icon of the rows is larger than the others, the one under the mouse. Row -1: none.</summary>
+    protected void GrowIcon(int list, int row, int icon, Vector2 middle, float by)
+    {
+        var l = row >= 0 && Shown(lists[list], row) is { } r && icon < r.IconsUsed ? r.Icons[icon] : null;
+        if (l == grown) return;
+        if (grown != null) RenderingServer.CanvasItemSetTransform(grown.Id, Transform2D.Identity);
+        if (l != null) RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(new Vector2(by, 0), new Vector2(0, by), middle * (1 - by)));
+        grown = l;
     }
 
     static RowView Shown(ListView v, int row)

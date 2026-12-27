@@ -17,7 +17,7 @@ public sealed class EmoteWindow : PlacedWindow
         two = new(485, 486.9, 448, 17, 111.45, 350, 449, 110, 360, 15, 73, 411, 74),
         two2 = new(410, 369.9, 373, 17, 69.45, 280, 374, 68, 285, 0, 0, 0, 0);
 
-    public const double OverTitle = 12, StepX = 71, TileWidth = 68, TileHeight = 101, SlotIn = 3, SlotSize = 62, KeyY = 68, KeyWidth = 62, KeyHeight = 30, StarIn = 4, StarSize = 22,
+    public const double OverTitle = 12, StepX = 71, TileWidth = 68, SlotIn = 3, SlotSize = 62, KeyY = 68, KeyWidth = 62, KeyHeight = 30, StarIn = 4, StarSize = 22,
         SearchWidth = 263.97, SearchHeight = 30, TextX = 5, TextY = 5, MagnifierX = 237, MagnifierY = 3, CrossX = 212, OrderX = 30, BarWide = 24, Arrow = 25;
 
     static readonly PressSounds sounds = PressSounds.Of(
@@ -28,6 +28,7 @@ public sealed class EmoteWindow : PlacedWindow
     public static Corners PlacesOf(bool couple, bool gms2) => couple ? gms2 ? two2 : two : gms2 ? alone2 : alone;
     /// <summary>From a row to the next.</summary>
     public double StepY => View.Couple ? 70 : 104;
+    public double TileHigh => StepY - (StepX - TileWidth);
     public RowList Grid => Lists[0];
     /// <summary>An emote's picture was pulled away from its place, on the way to a quick slot.</summary>
     public Action<uint> EmoteDrag = static _ => { };

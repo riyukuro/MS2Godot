@@ -15,8 +15,10 @@ public sealed class EmoticonWindowHost : PlacedWindowHost
         Join(window.View, released);
     }
 
+    /// <summary>An emoticon under the mouse has grown with its light: its tooltip stands beside that.</summary>
+    const double LitWide = 75;
     protected override void ShowTooltip(in Place at)
     {
-        if (Window.On(at.Hit) is { } e && Window.View.Tip(e.Id) is { } tip) Tooltip(Host.ToAs(tip), at.X, at.Y, at.Width, at.Height);
+        if (Window.On(at.Hit) is { } e && Window.View.Tip(e.Id) is { } tip) Tooltip(Host.ToAs(tip), at.X, at.Y, LitWide, at.Height);
     }
 }

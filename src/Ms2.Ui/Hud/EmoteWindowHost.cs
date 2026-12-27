@@ -29,9 +29,17 @@ public sealed class EmoteWindowHost : PlacedWindowHost
         Window.View.TakeLine(Window.Field);
     }
 
+    const int TipOverLeft = 5;
     protected override void ShowTooltip(in Place at)
     {
-        if ((EmoteSpot)at.Part is EmoteSpot.Emote && Window.On(at.Hit) is { } e && Window.View.Tip(e.Id) is { } tip) Tooltip(Host.ToAs(tip), at.X, at.Y, at.Width, at.Height);
+        switch ((EmoteSpot)at.Part)
+        {
+            // the box stands beside the whole tile, not beside the picture in it
+            case EmoteSpot.Emote when Window.On(at.Hit) is { } e && Window.View.Tip(e.Id) is { } tip:
+                Tooltip(Host.ToAs(tip), at.X - EmoteWindow.SlotIn, at.Y - EmoteWindow.SlotIn, EmoteWindow.TileWidth, Window.TileHigh);
+                break;
+            case EmoteSpot.Key: TextTooltip(Localize(EmoteView.KeyHint), at.X, at.Y, at.Width, at.Height, TipOverLeft); break;
+        }
     }
 
     /// <summary>The star and the look at an emote are lines of its list: the pad would stand on every star on its way otherwise.</summary>

@@ -25,11 +25,9 @@ public sealed partial class EmoticonCanvas : PlacedCanvas
     static NativePicture EmptyOf(NativePictures p) => p.Part(EmptyPage, "picture", bare, 0, Transform2D.Identity);
     static NativePicture OutOf(NativePictures p) => p.Part(Tile, "out", static (n, _) => n == "m_disable", p.State(Tile, "disabled").End, Transform2D.Identity);
 
-    protected override bool HasLight => false;
-
     public static void Ask(NativePictures p)
     {
-        AskPlain(p, Bar, EmoteWindow.BarWide, EmoticonWindow.BarHigh - 2 * EmoteWindow.Arrow);
+        AskCommon(p, Bar, EmoteWindow.BarWide, EmoticonWindow.BarHigh - 2 * EmoteWindow.Arrow);
         Frame(p, Dialog);
         p.Fitted(TabBar, "track", 0, At(EmoticonWindow.TabBarWide, EmoticonWindow.TabsHigh));
         Rests(p, TabBar + "/thumb");
@@ -56,6 +54,19 @@ public sealed partial class EmoticonCanvas : PlacedCanvas
         DrawText(back, Named(pics.Get(EmptyPage), "m_text"), assets.Str("$s_chat_emoticon_empty_message"), At(EmoticonWindow.EmptyX, EmoticonWindow.EmptyY));
     }
 
+    /// <summary>The light around an emoticon is larger than its place.</summary>
+    protected override float Spill(int list) => list == 0 ? 5 : 0;
+    const float Grown = 1.1f;
+    const double IconIn = 6, IconSize = 55;
+
+    protected override void Fill()
+    {
+        base.Fill();
+        int on = win.Hover is { Part: (int)EmoticonSpot.Emoticon } h && win.Enabled(h) && h.Index < view.Emoticons.Count && view.Emoticons[h.Index].Enabled ? h.Index : -1;
+        int column = Math.Max(on, 0) % EmoticonWindow.Columns;
+        GrowIcon(0, on < 0 ? -1 : on / EmoticonWindow.Columns, column, At(column * EmoticonWindow.Step + IconIn + IconSize / 2, IconIn + IconSize / 2), Grown);
+    }
+
     protected override void DrawRow(int list, int row, RowView v)
     {
         if (list == 1)
@@ -69,7 +80,7 @@ public sealed partial class EmoticonCanvas : PlacedCanvas
         {
             var e = view.Emoticons[i];
             var at = At(c * EmoticonWindow.Step, 0);
-            RowIcon(v, new Rect2(at + At(6, 6), new Vector2(55, 55)), e.Icon);
+            RowIcon(v, new Rect2(at + At(IconIn, IconIn), At(IconSize, IconSize)), e.Icon);
             if (!e.Enabled) DrawPicture(v.Over, OutOf(pics), at);
             if (e.IsNew) DrawPicture(v.Over, pics.Get(New), at + At(30.85, 0.35));
         }

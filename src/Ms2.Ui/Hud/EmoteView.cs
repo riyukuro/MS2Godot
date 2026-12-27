@@ -49,6 +49,7 @@ public sealed class EmoteView(bool couple, bool gms2) : WindowView
     /// <summary>The words that do the emote when they are written in the chat.</summary>
     public Func<uint, string> WordsOf = static _ => "";
     public Func<uint, IDictionary<string, object>> Tip = static _ => null;
+    public const string KeyHint = "$s_dynamic_input_tooltip";
 
     // ---- the order and the favourites
 

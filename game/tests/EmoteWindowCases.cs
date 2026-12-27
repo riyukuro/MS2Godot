@@ -191,6 +191,9 @@ sealed class EmoticonCase : TableCase
         await D.Look("tip", aside: false);
         await D.On(45, 195, true);
         await D.Look("tab-3");
+        await D.On(EmoticonWindow.GridX + 30, EmoticonWindow.GridY + 30);
+        await D.Seconds(0.8);
+        await D.Look("until", aside: false);
         C.OnCallback("onSelectTab", [-1]);
         Leave();
         await D.Look("empty");
