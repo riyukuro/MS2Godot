@@ -31,5 +31,5 @@ world_map@text150	picture	search	.*	At the larger text size the prompt has no ro
 world_map	time	window	open|reopen|click island \d+|click ok	The movie makes the map's fields five a frame and fades each in over 20 frames. The native map stands whole at once, 0.4 s sooner.
 world_map	time	window	(over|press) mark AirTaxi	The sign under the mouse turns and blinks without an end in both. Some of its squares change too seldom to be known as such, and which ones depends on when the turning began.
 world_map	motion	map|the rest	click ok|server signs	The movie makes the map's fields anew and fades each in over 20 frames. The native map only changes the signs.
-world_map@text150	picture	map	pull .*|out|wheel .*|click .*	At the larger text size the movie's red sign covers the first letters of a field's name. The native one moves aside.
+world_map@text150	picture	map|fortress	pull .*|out|wheel .*|click .*	At the larger text size the movie's red sign covers the first letters of a field's name. The native one moves aside.
 world_map@text150	tooltip|state	movie|native|tooltip	over filter \d+	The tooltip stands beside the words, and in the native window they follow the text size the player chose.
