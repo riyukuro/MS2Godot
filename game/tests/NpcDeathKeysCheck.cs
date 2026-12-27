@@ -409,7 +409,9 @@ public partial class NpcDeathKeysCheck : Node3D
         const int id = 1;
         const double slack = 3.5 * Step;
         string on = route ? "engine" : "skeleton";
-        var npcs = new NpcLayer(packs, mb, table, this);
+        var sink = new CastEffects();
+        int overs = 0;
+        var npcs = new NpcLayer(packs, mb, table, this) { CastKeySink = sink };
         var thrown = new List<(double At, string File)>();
         double now = 0;
         npcs.InsertOn = (fx, _, _) => thrown.Add((now, fx));
@@ -431,9 +433,9 @@ public partial class NpcDeathKeysCheck : Node3D
         void Frame(double dt) { now += dt; if (player.IsPlaying()) player.Advance(dt); npcs.Process((float)dt); }
         void Go(double seconds) { for (int n = (int)Math.Round(seconds / Step); n > 0; n--) Frame(Step); }
         void Clear() { thrown.Clear(); now = 0; }
-        bool Cast(Case c, long uid, int loops, bool forced = true)
+        bool Cast(Case c, long uid, int loops, bool forced = true, bool idles = true)
         {
-            var motion = new Ms2.Formats.World.SkillMotion { SequenceName = c.Sequence, LoopCount = loops };
+            var motion = new Ms2.Formats.World.SkillMotion { SequenceName = c.Sequence, LoopCount = loops, DoesPlayIdleOnSkillEnd = idles };
             return npcs.PlayCastSequence(id, motion, forced) is { } anim && npcs.BeginCast(id, uid, 0, true, motion, anim);
         }
         void Block(Case c, float speed) =>
@@ -527,6 +529,68 @@ public partial class NpcDeathKeysCheck : Node3D
             }
             npcs.Remove(id, false);
         }
+        // the "end" of the sequence that fades out under a cast does not end the cast
+        foreach (var (c, before) in idles)
+        {
+            if (!Add(c)) continue;
+            npcs.PlaySequence(id, before);
+            double length = player.CurrentAnimationLength;
+            Go(length - 0.04);
+            Clear();
+            if (Cast(c, 77, 0, false))
+            {
+                Go(0.5 * c.Duration);
+                if (npcs.StunViewOf(id)?.State != 0x10) fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence}: the end of {before} under it ended the cast");
+            }
+            npcs.Remove(id, false);
+        }
+        // the exp of a kill shows when the death sequence ends, not before
+        foreach (var c in clamps)
+        {
+            var (actions, ups) = (c.Row.DeadDefaultActions, c.Row.DeadUpActions);
+            c.Row.DeadDefaultActions = new[] { c.Sequence };
+            c.Row.DeadUpActions = Array.Empty<string>();
+            if (Add(c))
+            {
+                double shown = -1;
+                npcs.ExpShown = (_, _) => shown = now;
+                npcs.AddExp(id, 5);
+                Clear();
+                npcs.Remove(id, true);
+                Go(c.Duration + 0.3);
+                if (Math.Abs(shown - c.Duration) > slack) fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence}: the exp shows at {shown:0.##}, the sequence ends at {c.Duration:0.##}");
+                npcs.ExpShown = null;
+                npcs.Remove(id, false);
+            }
+            (c.Row.DeadDefaultActions, c.Row.DeadUpActions) = (actions, ups);
+        }
+        // a sequence with loop keys that is not the cast's own plays no rounds
+        foreach (var (c, from, to) in casts)
+        {
+            if (!Add(c)) continue;
+            npcs.PlaySequence(id, c.Sequence);
+            Clear();
+            if (!npcs.BeginCast(id, 77, 0, true, new Ms2.Formats.World.SkillMotion { SequenceName = "none", LoopCount = 3 }, null)) fails.Add($"{on}: {c.Row.Id}: no cast");
+            Go(c.Duration - 0.1);
+            Look(c, "under a cast without a sequence", 0, c.Duration - 0.1);
+            npcs.Remove(id, false);
+        }
+        // nor does one played over the cast's give the cast its keys, while the npc stays in the cast (no idle at its end)
+        foreach (var cast in casts)
+        {
+            if (cast.Other is not { } c || !Add(c)) continue;
+            if (Cast(cast.Seq, 77, 0, idles: false))
+            {
+                Go(0.1);
+                sink.Calls = 0;
+                npcs.PlaySequence(id, c.Sequence);
+                Go(c.Duration + 0.1);
+                overs++;
+                if (sink.Calls > 0) fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence}: played over a cast it starts {sink.Calls} of the cast's effects");
+            }
+            npcs.Remove(id, false);
+        }
+        if (overs == 0) fails.Add($"{on}: nothing played over a cast");
         foreach (var (c, from, to) in casts)
         {
             if (!Add(c)) continue;
@@ -547,7 +611,20 @@ public partial class NpcDeathKeysCheck : Node3D
         npcs.DropPoses();
     }
 
-    sealed record CastCase(Case Seq, double LoopStart, double LoopEnd);
+    /// <summary>Counts the effects and attacks a cast's keys start.</summary>
+    sealed class CastEffects : Ms2.Ui.Skills.NpcCastLoop.IKeys
+    {
+        public int Calls;
+        public void TagEffect(int owner, string key) => Calls++;
+        public void LoopEffect(int owner, bool start) => Calls++;
+        public void LoopKeep(int owner, int key) => Calls++;
+        public void Attack(int owner, int attack) => Calls++;
+    }
+
+    sealed record CastCase(Case Seq, double LoopStart, double LoopEnd)
+    {
+        public Case Other { get; init; }   // another sequence of the model with loop keys
+    }
 
     /// <summary>The sequences with "loopstart", "loopend" and an effect key before the loop's end, one a model, those whose loop
     /// starts latest first (most start at 0.02; none has an effect key after "loopend").</summary>
@@ -576,7 +653,8 @@ public partial class NpcDeathKeysCheck : Node3D
                 found.Add(new CastCase(c, from, to));
             }
         }
-        return found.OrderByDescending(c => c.LoopStart).ThenBy(c => c.Seq.Row.Id).DistinctBy(c => c.Seq.Kfm).Take(count).ToList();
+        return found.OrderByDescending(c => c.LoopStart).ThenBy(c => c.Seq.Row.Id).DistinctBy(c => c.Seq.Kfm).Take(count)
+            .Select(c => c with { Other = found.FirstOrDefault(o => o.Seq.Kfm == c.Seq.Kfm && o.Seq.Sequence != c.Seq.Sequence)?.Seq }).ToList();
     }
 
     /// <summary>A cast with two repeats left: each "loopend" takes the sequence back to "loopstart" (StateSkill::TextKeyEvent,
