@@ -357,11 +357,18 @@ public partial class HudScene
                 var line = TouchPlaceBox(TouchHudPart.ChatLine);
                 bool right = line.GetCenter().X > touchLayout.Width * .5f;
                 var aside = new Rect2(new Vector2(right ? Mathf.Floor(line.Position.X - gap - r.Size.X) : Mathf.Ceil(line.End.X + gap), r.Position.Y), r.Size);
-                if (aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap && Readable(aside)) return aside;
+                if (aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap)
+                {
+                    if (Readable(aside)) return aside;
+                    aside = BelowQuests(aside);      // the chat's line is mostly the longer of the two
+                    if (Readable(aside)) return aside;
+                }
                 under.Position = under.Position with { Y = Mathf.Ceil(line.End.Y + gap) };
             }
-            if (CompactBox.Intersects(under)) under.Position = under.Position with { Y = Mathf.Ceil(CompactBox.End.Y + gap) };
+            under = BelowQuests(under);
             return under.End.Y <= touchLayout.Height * .75f && Readable(under) ? under : r;
+
+            Rect2 BelowQuests(Rect2 at) => CompactBox.Intersects(at) ? new(new Vector2(at.Position.X, Mathf.Ceil(CompactBox.End.Y + gap)), at.Size) : at;
         }
 
         bool Readable(Rect2 r) => !TouchHelpUnder(r) && !UnderNotices(r) && !UnderTouchButtons(r) && !UnderPhoneParts(r);

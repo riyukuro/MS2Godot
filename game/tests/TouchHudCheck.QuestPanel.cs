@@ -277,6 +277,10 @@ public partial class TouchHudDriver
         Set("compactAt", new Vector2(0f, under.Position.Y));
         var beside = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * .3f, size.Y * .1f));
         Check(beside.Position.Y == under.Position.Y && Readable(beside), $"meters: the help at {beside} is not beside the chat's line");
+        // the quests reach a little into that place: it moves under them and stays beside the line
+        Set("compactAt", new Vector2(size.X * .2f, under.Position.Y + 4f - Filled.Size.Y));
+        var pushed = (Rect2)Call("TouchHelpPlace", beside.Size);
+        Check(pushed.Position.X == beside.Position.X && pushed.Position.Y >= Filled.End.Y && Readable(pushed), $"meters: the help at {pushed} is not beside the chat's line under the quests at {Filled}");
         Set("compactAt", new Vector2(size.X * .2f, under.Position.Y));
         var lower = (Rect2)Call("TouchHelpPlace", beside.Size);
         Check(lower.Position.Y >= Filled.End.Y && Readable(lower), $"meters: the help at {lower} is not under the chat's line and the quests at {Filled}");
