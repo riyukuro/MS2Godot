@@ -81,12 +81,12 @@ public sealed class DungeonSearchSettingController : RoomPickController
     {
         base.OnLoadComplete();
         BindDragBar();   // BindDragBar("m_dragBar")
-        if (Native != null)
+        if (Native is RoomPickModel window)
         {
             page = null;
             Listen(selected, OnOk);
-            Native.GroupAsked = OnGroupChanged;
-            Native.SetTitle("$s_dungeon_search_setting_title", "$s_dungeon_search_setting_group");
+            window.GroupAsked = OnGroupChanged;
+            window.SetTitle("$s_dungeon_search_setting_title", "$s_dungeon_search_setting_group");
             OnGroupChanged(group);
             return;
         }

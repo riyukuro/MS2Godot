@@ -65,7 +65,11 @@ public sealed class RewardDashboardDialogController : PlainController<FieldRewar
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        if (Native != null) (Native.SecondsLeft, Native.Picked) = (() => Book?.SecondsLeft ?? 0, ShowField);
+        if (Native is FieldRewardsModel window)
+        {
+            window.SecondsLeft = () => Book?.SecondsLeft ?? 0;
+            window.Picked = ShowField;
+        }
         Watch(Book);
         FillList();
     }

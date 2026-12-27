@@ -109,11 +109,11 @@ public sealed class DungeonSearchSelectController : RoomPickController
     {
         base.OnLoadComplete();
         BindDragBar();   // BindDragBar("m_dragBar")
-        if (Native != null)
+        if (Native is RoomPickModel window)
         {
             page = radio = null;
             Listen(selected, OnOk);
-            Native.AllAsked = OnSelectAllClick;
+            window.AllAsked = OnSelectAllClick;
             InitTitleAndRadio();
             UpdateListCount();
             return;
