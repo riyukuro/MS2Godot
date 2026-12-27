@@ -19,6 +19,9 @@ namespace Ms2Godot.Tests;
 /// <item>wait:N: the same for a character at or over CharacterDestroyDivisionLevel: N's row goes to the wait state with
 /// s_char_delete_waiting and the time left; the selection leaves it and selecting it is refused.</item>
 /// <item>cancel:N: the wait state's cancel button: N's row is back with no delete state.</item>
+/// <item>late:N: another character is picked, and once the list's window is gone for the map load N's delete is asked for: the answer is
+/// on the list that is built then.</item>
+/// <item>both:N: the delete and its cancel asked for in one frame: both go out, and N has no delete state.</item>
 /// <item>final:N: N's row in the ready state (its wait over), the final delete button and its box's OK: N leaves the list.</item>
 /// </list>
 /// A shot after each step into MS2_SHOTS (step&lt;i&gt;_&lt;kind&gt;_&lt;N&gt;.png). Quits with 0 when every step did what it says, else 1.
@@ -260,6 +263,31 @@ public partial class DeleteCharacterDriver : Node
                 await Frames(60);
                 Shot(kind, name);
                 return DeleteOf(RowOf(sn)) == CharacterDelete.None || Fail("the row still shows its delete state");
+            }
+            case "late":
+            {
+                if (!await Select(name)) return false;
+                string sn = Sn(name);
+                int other = Session.List().FindIndex(c => c.User.Name != name && c.DeleteTime == 0);
+                if (other < 0) return Fail("no other character to pick");
+                List.SelectRow(other);
+                if (!await Until(() => Dialog == null, 600)) return Fail("the list was not built again");
+                GameFlow.Manage(Ms2.Net.Packets.CharacterIdCommand.BeginDelete, sn);
+                if (!await ListReady()) return false;
+                await Frames(60);
+                Shot(kind, name);
+                return DeleteOf(RowOf(sn)) == CharacterDelete.Waiting || Fail($"the answer did not reach the new list ({DeleteOf(RowOf(sn))})");
+            }
+            case "both":
+            {
+                if (!await ListReady()) return false;
+                string sn = Sn(name);
+                GameFlow.Manage(Ms2.Net.Packets.CharacterIdCommand.BeginDelete, sn);
+                GameFlow.Manage(Ms2.Net.Packets.CharacterIdCommand.CancelDelete, sn);
+                await Frames(240);
+                Shot(kind, name);
+                return DeleteOf(RowOf(sn)) == CharacterDelete.None && Session.List().Find(c => c.User.Name == name).DeleteTime == 0
+                    || Fail($"the cancel did not go out ({DeleteOf(RowOf(sn))})");
             }
             case "final":
             {

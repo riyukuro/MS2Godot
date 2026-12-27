@@ -351,7 +351,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     {
         controller = NewController(assets, uiPacks ?? packs, data, Flow.Session.List(), limitArg);
         SeedSaved();
-        if (reselect && carried != null) controller.CarryFrom(carried);
+        if (reselect && carried != null) controller.CarryFrom(carried, Flow.Session.SelectedIndex);
         else { controller.SavedSn = lastSn; controller.SavedName = lastName; }
         carried = null;
         controller.Previewed(previewSn);

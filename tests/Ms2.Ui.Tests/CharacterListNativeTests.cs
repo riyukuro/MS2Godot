@@ -222,6 +222,31 @@ public class CharacterListNativeTests
         Assert.That((r.View.Rows.Count, r.View.Creates), Is.EqualTo((0, true)));
         r.Start();
         Assert.That(r.Since(), Does.Contain("create"));
+    [Test]
+    [GameData]
+    public void ADeletionAnsweredForAListBuiltWithoutTheCharacterSaysNothing([Values] bool phone)
+    {
+        var r = new Rig(phone, three);
+        var folders = new List<string>();
+        r.C.RemoveCharacterFolder += folders.Add;
+        r.C.OnMessageBox(null, 0, "deletePC,a");
+        r.Since();
+        r.C.OnDeleteEntry(0, "99");
+        Assert.That((r.Since(), Names(r.View), string.Join(",", folders)), Is.EqualTo(("", "ABC", "99")));
+        r.C.OnMessageBox(null, 0, "deletePC,a");
+        Assert.That(r.Since(), Is.EqualTo("delete 11"), "the next deletion can be asked for");
+    }
+
+    [Test]
+    [GameData]
+    public void TheDeletionIsAboutTheCharacterThatStandsThere([Values] bool phone)
+    {
+        var r = new Rig(phone, [Row("A", "11", 999_000), Row("B", "12"), Row("C", "13")], c => c.SavedSn = "12");
+        Assert.That((r.View.Picked, r.C.PreviewSn), Is.EqualTo((1, "12")));
+        r.C.OnDeleteEntry(0, "11");
+        Assert.That((r.View.Picked, r.C.PreviewSn), Is.EqualTo((0, "12")), "one above it is gone");
+    }
+
     }
 
     [Test]

@@ -2543,8 +2543,9 @@ public partial class LiveSession : Node
             switch (m.Command)
             {
                 case CharacterListCommand.DeleteEntry:
-                    Session.Characters.RemoveAll(c => c.User.CharacterId == id);
-                    if (Session.SelectedIndex >= Session.Characters.Count) Session.SelectedIndex = Math.Max(0, Session.Characters.Count - 1);
+                    int row = Session.Characters.FindIndex(c => c.User.CharacterId == id);
+                    if (row >= 0) Session.Characters.RemoveAt(row);
+                    Session.SelectedIndex = Ms2.Ui.CharacterListController.RowAfterRemoval(Session.SelectedIndex, row, Session.Characters.Count);
                     GD.Print($"live: character deleted: {entry.User.Name} id {id}");
                     break;
                 case CharacterListCommand.BeginDelete:

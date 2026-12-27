@@ -659,10 +659,8 @@ public partial class GameFlow : Node
             else if (method == UICharacterListDialogContract.ToHost.OnDeletePC)
             {
                 // vfunc_28 "OnDeletePC": the confirmation box; its OK with the character's name sends the delete
-                var list = Session.List();
-                var victim = Session.SelectedIndex >= 0 && Session.SelectedIndex < list.Count ? list[Session.SelectedIndex] : null;
-                if (victim == null) return;
                 if (GetTree().CurrentScene is not CharacterListScene { Controller: { } dialog }) return;
+                if (Listed(dialog.PreviewSn) is not { } victim) return;   // MyPC, the one the request is about
                 Ui.MessageBoxLayer.Ensure(this);
                 var k = DeleteConstants();
                 FrontEndBoxes.DeleteConfirm(victim, k.Level, k.Wait, dialog);
@@ -909,13 +907,27 @@ public partial class GameFlow : Node
         }
     }
 
+    static CharacterEntry Listed(string sn) =>
+        sn == null ? null : Session.List().FirstOrDefault(c => c.User.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture) == sn);
+
+    /// <summary>
+    /// A delete, its cancel or the final delete, and the server's answer for the list. The client sends at once; a request still in
+    /// flight here is waited for first, so none is dropped. The client's dialog stays open while a picked character's map loads, ours is
+    /// built again: an answer that comes in between waits for it.
+    /// </summary>
     async void ManageLive(CharacterIdCommand command, string sn)
     {
-        var entry = Session.List().FirstOrDefault(c => c.User.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture) == sn);
-        var live = entry != null && Net.LiveSession.Instance is { Busy: false } l ? l : null;
-        var m = live != null ? await live.ManageAsync(command, entry) : null;
+        while (Net.LiveSession.Instance is { Busy: true }) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (Current != State.Lobby) return;
+        var live = Net.LiveSession.Instance;
+        var m = live != null && Listed(sn) is { } entry ? await live.ManageAsync(command, entry) : null;
         if (m == null && live != null && LostWithLogin(live)) return;
-        if (GetTree().CurrentScene is not CharacterListScene { Controller: { } dialog }) return;
+        Ms2.Ui.CharacterListController dialog;
+        while ((dialog = (GetTree().CurrentScene as CharacterListScene)?.Controller)?.Host?.Entity == null)
+        {
+            if (Current != State.Lobby) return;
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
         if (m == null) { dialog.DeleteUnanswered(); return; }
         Ui.MessageBoxLayer.Ensure(this);
         string id = m.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture);

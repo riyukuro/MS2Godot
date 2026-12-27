@@ -129,7 +129,8 @@ public sealed partial class CharacterListController : UiController, IMessageBoxL
     /// dialog's state over (m_198, m_1a0, m_188, m_1c8, m_220, m_180) with the row the list had selected
     /// (<see cref="KeepRow"/>), which buildCharacterList then selects instead of RefreshLobby's pick.
     /// </summary>
-    public void CarryFrom(CharacterListController old)
+    /// <param name="picked">The row the host knows as picked: a free place has no character to find it by once the old movie is gone.</param>
+    public void CarryFrom(CharacterListController old, int picked = -1)
     {
         SavedName = old.SavedName; SavedSn = old.SavedSn;
         selectedSn = old.selectedSn; previewedSn = old.previewedSn; Selecting = old.Selecting;
@@ -137,7 +138,7 @@ public sealed partial class CharacterListController : UiController, IMessageBoxL
         // empty list would otherwise load the map again, for ever
         fadedIn = true;
         popdownScene = old.popdownScene;   // m_1d4 lives with the dialog, which the client keeps open over the map load
-        KeepRow = old.SelectedRow;
+        KeepRow = old.SelectedRow is >= 0 and var row ? row : picked;
         // the characters' delete clocks (CCharacterInfo m_nSeconds / m_nStarted) and m_1d8 live in the kept dialog too
         foreach (var kv in old.clocks) clocks[kv.Key] = kv.Value;
         deleteSent = old.deleteSent;
@@ -206,6 +207,14 @@ public sealed partial class CharacterListController : UiController, IMessageBoxL
             return Characters.FindIndex(c => c.CharSN == selectedSn);
         }
     }
+
+    /// <summary>MyPC's id: the character that stands in the lobby, which the delete box and its request are about; null without one.</summary>
+    public string PreviewSn => previewedSn;
+
+    /// <summary>The picked row once row <paramref name="removed"/> is gone and <paramref name="left"/> characters are left: the pick stays on
+    /// its character, and a pick that lost its own stays in the list.</summary>
+    public static int RowAfterRemoval(int picked, int removed, int left) =>
+        removed < 0 || removed > picked ? picked : removed < picked ? picked - 1 : Math.Max(0, Math.Min(picked, left - 1));
 
     /// <summary>OnLoadComplete (uicharacterlistdialog.cpp:694-729).</summary>
     public override void OnLoadComplete()
@@ -848,7 +857,7 @@ public sealed partial class CharacterListController : UiController, IMessageBoxL
     /// <summary>
     /// OnCharacterListPacket mode 2, DeleteEntry (:940-962): error 0 erases the character (EraseCharacter) and the movie's row
     /// with it (CharacterRemoved); any other zeroes its seconds, shows the error (ShowDeleteError) and puts its row back to
-    /// no delete state (SetDeleteState). Then m_1d8 = 0. Returns the index the character had, -1 when it stayed.
+    /// no delete state (SetDeleteState). Then m_1d8 = 0. A list built after the character had gone only loses its folder. Returns the index the character had, -1 when it stayed.
     /// </summary>
     public int OnDeleteEntry(int error, string sn)
     {
@@ -861,6 +870,7 @@ public sealed partial class CharacterListController : UiController, IMessageBoxL
         if (!IsClosed)
         {
             if (index >= 0) CharacterRemoved(sn, index);
+            else if (error == 0) RemoveCharacterFolder?.Invoke(sn);   // ours: the list was built again after the session's had lost the character
             else
             {
                 int at = Characters.FindIndex(c => c.CharSN == sn);

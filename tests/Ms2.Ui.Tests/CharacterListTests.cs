@@ -487,6 +487,30 @@ public class CharacterListTests
         Assert.That(b.ListIndex, Is.EqualTo(2), "the rebuilt list has it selected");
     }
 
+    [Test]
+    [GameData]
+    public void APickedFreePlaceStaysPickedOverTheMapLoad()
+    {
+        var rows = new[] { Row("A", "11", "d.png"), Row("B", "12", "d.png") };
+        var (h, a) = Load(rows);
+        a.Previewed("11");
+        a.FadeInComplete();
+        Assert.That(a.OnCallback("OnSelectCharacter", new object[] { "" }), Is.True);
+        h.Release();
+        var (_, b) = Load(c => { c.CarryFrom(a, 2); c.Previewed(null); }, rows);
+        Assert.That(b.ListIndex, Is.EqualTo(2));
+    }
+
+    [TestCase(2, 0, 3, 1, TestName = "RowAfterRemoval_one above the picked")]
+    [TestCase(1, 2, 3, 1, TestName = "RowAfterRemoval_one below it")]
+    [TestCase(1, 1, 3, 1, TestName = "RowAfterRemoval_the picked: the next")]
+    [TestCase(3, 3, 3, 2, TestName = "RowAfterRemoval_the picked at the end")]
+    [TestCase(0, 0, 0, 0, TestName = "RowAfterRemoval_the only one")]
+    [TestCase(3, 0, 2, 2, TestName = "RowAfterRemoval_a free place is picked")]
+    [TestCase(1, -1, 3, 1, TestName = "RowAfterRemoval_none was there")]
+    public void ThePickStaysOnItsCharacterWhenAnotherIsDeleted(int picked, int removed, int left, int now) =>
+        Assert.That(CharacterListController.RowAfterRemoval(picked, removed, left), Is.EqualTo(now));
+
     // ---- the server list button (OnSceneLobbyServer, FUN_1418f11c0, OnEndPopdown) ---------------------------------------
 
     /// <summary>A mouse click on the dialog's m_serverlist button (m_content.m_serverlist; onClickServerlist -> OnSceneLobbyServer).</summary>
