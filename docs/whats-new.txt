@@ -27,14 +27,14 @@ en: Phones and tablets: a signed Android app (APK) will come with the test build
 ko: \uD734\uB300\uD3F0\uACFC \uD0DC\uBE14\uB9BF: \uACE7 \uB098\uC62C GitHub \uD14C\uC2A4\uD2B8 \uBE4C\uB4DC\uBD80\uD130 \uC11C\uBA85\uB41C \uC548\uB4DC\uB85C\uC774\uB4DC \uC571(APK)\uC744 \uD568\uAED8 \uB0B4\uB824\uBC1B\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: Windows, when the game is started with Direct3D 12: long play no longer fills the log with errors about missing room for textures.
 ko: Windows\uC5D0\uC11C Direct3D 12\uB85C \uC2E4\uD589\uD560 \uB54C: \uC624\uB798 \uD50C\uB808\uC774\uD558\uBA74 \uD14D\uC2A4\uCC98\uB97C \uB4F1\uB85D\uD560 \uC790\uB9AC\uAC00 \uBAA8\uC790\uB77C \uB85C\uADF8\uC5D0 \uC624\uB958\uAC00 \uC313\uC774\uB358 \uBB38\uC81C\uB97C \uACE0\uCCE4\uC2B5\uB2C8\uB2E4.
-
-[2026-12-27]
 en: The login screen, its moving picture, logo and buttons are drawn by the game itself and put less load on your device.
 ko: \uB85C\uADF8\uC778 \uD654\uBA74\uACFC \uC6C0\uC9C1\uC774\uB294 \uADF8\uB9BC, \uB85C\uACE0, \uBC84\uD2BC\uC744 \uAC8C\uC784\uC774 \uC9C1\uC811 \uADF8\uB824 \uAE30\uAE30\uC758 \uBD80\uB2F4\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
 en: Phones: the login fields and buttons are large enough for a finger, and the keyboard no longer covers what you type.
 ko: \uD734\uB300\uD3F0: \uB85C\uADF8\uC778 \uC785\uB825\uB780\uACFC \uBC84\uD2BC\uC774 \uC190\uAC00\uB77D\uC73C\uB85C \uB204\uB974\uAE30 \uC88B\uC740 \uD06C\uAE30\uAC00 \uB418\uC5C8\uACE0, \uD0A4\uBCF4\uB4DC\uAC00 \uC785\uB825 \uB0B4\uC6A9\uC744 \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: The note about a mail from the game shows again. Only its button did, and the note itself stayed invisible.
 ko: \uAC8C\uC784\uC5D0\uC11C \uC628 \uC6B0\uD3B8 \uC54C\uB9BC\uC774 \uB2E4\uC2DC \uBCF4\uC785\uB2C8\uB2E4. \uC804\uC5D0\uB294 \uBC84\uD2BC\uB9CC \uB098\uC624\uACE0 \uC54C\uB9BC \uB0B4\uC6A9\uC740 \uBCF4\uC774\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.
+
+[2026-12-27]
 en: The dungeon finder, the room before a dungeon, the weekly rewards and a boss's rewards are drawn anew and open faster.
 ko: \uB358\uC804 \uCC3E\uAE30, \uB358\uC804 \uC785\uC7A5 \uBC29, \uC8FC\uAC04 \uBCF4\uC0C1, \uBCF4\uC2A4 \uBCF4\uC0C1 \uBBF8\uB9AC\uBCF4\uAE30 \uCC3D\uC744 \uC0C8\uB85C \uADF8\uB824 \uB354 \uBE68\uB9AC \uC5F4\uB9BD\uB2C8\uB2E4.
 en: On phones the dungeon finder and the room are full pages: pick a dungeon by its picture, enter with one large button.
