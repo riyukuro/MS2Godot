@@ -366,9 +366,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (!style.Wrap || t.Scale != Vector2.One || string.IsNullOrEmpty(s) || text.WholeWidth(style, s) <= t.Rect.Size.X - 4) { DrawText(l, t, s, at); return; }
         var block = text.Rich(style, Plain(s), t.Rect.Size.X, static _ => default);
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
-        var room = TextPainter.TextRect(field, t.Scale);
-        room.Size = new Vector2(room.Size.X, Math.Max(block.LineHeight, block.WholeLines(room.Size.Y)));
-        text.Draw(block.Height < room.Size.Y + block.LineHeight / 2 ? l.Id : l.Cut(room), style, block, field, t.Start, style.Color, l.Pages);
+        text.Draw(l.Id, style, block, field, t.Start, style.Color, l.Pages, rows: Math.Max(1, block.WholeLines(TextPainter.TextRect(field, t.Scale).Size.Y)));
     }
 
     /// <summary><see cref="DrawWrapped"/> for a sentence of which all has to show. At the movie's size it stands as there. One the text
