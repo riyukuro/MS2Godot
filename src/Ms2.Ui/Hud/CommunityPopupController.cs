@@ -38,6 +38,7 @@ public sealed class CommunityPopupController : UiController
             if (o is Ms2.Avm2.Flash.AsContainer c) foreach (var k in c.Children) if (Walk(k) is { } r) return r;
             return null;
         }
+        if (PartHost != null) return PartHost.Placed();
         return Host.Player.Root == null ? null : Walk(Host.Player.Root);
     }
 
@@ -66,7 +67,13 @@ public sealed class CommunityPopupController : UiController
     object posField;
     int posX, posY;
     object clickOn;
+    float? keptX;       // the line goes on from here in the other form
     Func<object[], object> click;
+
+    /// <summary>The milliseconds the engine's own drawing counts the light's frames in.</summary>
+    public Func<uint> TickMs = () => 0;
+    /// <summary>The ticker the engine draws; null while the movie shows it, and while no line is up.</summary>
+    public NativeCommunityPopup Native { get; private set; }
 
     public CommunityPopupController() => time = ServerTime();
 
@@ -104,7 +111,11 @@ public sealed class CommunityPopupController : UiController
             if (load) Open();
             queue.Enqueue((message, address));
         }
+        MessageShown?.Invoke(message);
     }
+
+    /// <summary>Ours: a line that came, once, for the reading aloud of notices.</summary>
+    public event Action<string> MessageShown;
 
     /// <summary>UIHeadUpDisplay::vfunc_2: m_68 = 1 and the movie loads.</summary>
     void Open()
@@ -119,7 +130,11 @@ public sealed class CommunityPopupController : UiController
         open = false;
         UnloadMovie?.Invoke();
         field = movie = null;   // vfunc_26
+        Native = null;
     }
+
+    /// <summary>The line goes on where it is when the popup is loaded in its other form (ours).</summary>
+    public void KeepLine() => keptX = width > 0 ? x : null;
 
     /// <summary>
     /// OnLoadComplete (@0x140be9be0): m_popupText and its textField are found, the field's y kept, the clip's click opens the
@@ -128,11 +143,12 @@ public sealed class CommunityPopupController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        movie = Host.Child("m_popupText");
-        field = movie == null ? null : Host.Child("textField", movie);
+        Native = PartHost == null ? null : new NativeCommunityPopup(Host, PartHost.Entity, () => TickMs()) { Pressed = OnClick, Resized = LettersResized };
+        movie = Native != null ? Native.Ruler : Host.Child("m_popupText");
+        field = Native != null ? movie : movie == null ? null : Host.Child("textField", movie);
         if (field == null) return;      // the client throws GfxExceptionSwfLoad
-        y = (int)Num(field, "y");
-        if (!ReferenceEquals(clickOn, movie))
+        y = Native != null ? NativeCommunityPopup.FieldY : (int)Num(field, "y");
+        if (Native == null && !ReferenceEquals(clickOn, movie))
         {
             clickOn = movie;
             Host.Invoke(movie, "addEventListener", "click", click ??= _ => { OnClick(); return null; }, false, 0, false);
@@ -210,6 +226,7 @@ public sealed class CommunityPopupController : UiController
         {
             width = 0;
             Host.Set(movie, "visible", false);   // m_movie->vfunc_3(0), SetVisible
+            Native?.Say("");
             return;
         }
         Host.Set(movie, "visible", true);
@@ -219,17 +236,42 @@ public sealed class CommunityPopupController : UiController
         int repeat = (width + Lane) / width + 1;
         var copies = new System.Text.StringBuilder(text.Length * repeat);   // once per shown line, not per frame
         for (int i = 0; i < repeat; i++) copies.Append(text);
-        Host.Set(field, "htmlText", copies.ToString());
+        string line = copies.ToString();
+        Host.Set(field, "htmlText", line);
         Host.Set(field, "width", (double)(int)(Num(field, "textWidth") + WidthPad));
-        x = Lane;
+        Native?.Say(line);
         pending = false;
+        if (keptX is { } kept)
+        {
+            (x, keptX) = (Math.Max(kept, -width), null);
+            SetPos((int)x);
+            return;
+        }
+        x = Lane;
         Scroll(lastDelta);
+    }
+
+    /// <summary>The letters are drawn in another size: the line keeps its place in the lane, with the same words there.</summary>
+    void LettersResized()
+    {
+        if (width == 0) return;
+        int was = width;
+        float at = x;
+        Host.Set(field, "htmlText", text);
+        int now = (int)Num(field, "textWidth");
+        keptX = at < 0 ? at * now / was : at;
+        LayoutText();
     }
 
     /// <summary>The field's SetPositionInt(x, m_y) (uicommunitypopup.cpp:141-143). The client sets both every frame; only this
     /// popup moves the field, so a value it already holds is not set again (y once per loaded field, x when its pixel changes).</summary>
     void SetPos(int px)
     {
+        if (Native != null)
+        {
+            Native.Move(px);
+            return;
+        }
         bool fresh = !ReferenceEquals(posField, field);
         if (fresh || px != posX) Host.Set(field, "x", (double)px);
         if (fresh || y != posY) Host.Set(field, "y", (double)y);

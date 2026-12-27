@@ -2917,23 +2917,10 @@ public partial class FieldText : Node2D
         return n;
     }
 
-    float ScaledRectHeight(RectD box, float baseSize, float textScale, string fontClass)
-    {
-        float rectH = (float)box.H;
-        // Wide wrapping multiline body fields (e.g. uitalkcinematic typingText at 980x35) are often sized by AS3 to their
-        // unscaled 1x textHeight; enlarging font size by S both scales line height by S and can wrap text onto ~S times as
-        // many lines (needing up to S*S height when the original box held only 1-2 lines).
-        if (textScale > 1.001f && tf.multiline && tf.wordWrap && tf.autoSizeMode == "none" && box.W > 200.0 && rectH > 0f)
-        {
-            float baseLine = MathF.Max(1f, baseSize * MathF.Max(1f, scope.Assets.LineRatios(fontClass).Height));
-            if (rectH < baseLine * 2.5f)
-            {
-                float scaledLine = baseLine * textScale;
-                rectH = MathF.Max(rectH * textScale * textScale, scaledLine * 2.4f + 4f);
-            }
-        }
-        return rectH;
-    }
+    float ScaledRectHeight(RectD box, float baseSize, float textScale, string fontClass) =>
+        textScale > 1.001f && tf.multiline && tf.wordWrap && tf.autoSizeMode == "none"
+            ? Ms2.Ui.Accessibility.TextSizePolicy.WrappedHeight((float)box.W, (float)box.H, baseSize, textScale, scope.Assets.LineRatios(fontClass).Height)
+            : (float)box.H;
 
     int shownLine;
     bool shownAtEnd;

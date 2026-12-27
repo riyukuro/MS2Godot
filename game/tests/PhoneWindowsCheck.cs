@@ -375,7 +375,7 @@ public partial class PhoneWindowsDriver : Node
         Check(BagNow() is { Native: PhoneBagWindow } && PhoneWindows.Covers, "the bag alone is not the phone's");
         Check(Of<InventoryController>() is { Fitted: null, Dimmed: false } && Of<MyInfoController>() is { Fitted: null, Dimmed: false }, "the phone's bag is enlarged or darkened");
         // a move's field name comes over every window: it waits until the screen is the field's again
-        bool NameSeen() => hud.SystemText.Host.Child("m_fieldMessage") is { } banner && hud.SystemText.Host.Get(banner, "visible") is true;
+        bool NameSeen() => hud.SystemText.Native is { } part ? !part.FieldNameHidden : hud.SystemText.Host.Child("m_fieldMessage") is { } banner && hud.SystemText.Host.Get(banner, "visible") is true;
         var namePending = typeof(HudScene).GetField("fieldNamePending", Private)!;
         namePending.SetValue(hud, true);
         yield return 5;
@@ -598,7 +598,20 @@ public partial class PhoneWindowsDriver : Node
         Back();
         yield return Settle;
         Check(Of<SystemMenuController>() != null, "the back key does not open the game menu");
-        if (Of<SystemMenuController>() is { } sys) InArea(sys, "the game menu", true);
+        // the phone's own page: its dark covers the screen, and everything on it stands between the safe edges
+        if (Of<SystemMenuController>() is { } sys)
+        {
+            Check(PhoneWindows.Covers, "the game menu's page does not cover the screen");
+            if (sys.View?.Native is not Ms2Godot.Ui.Native.PhoneSystemMenuCanvas { Window: var page }) Check(false, "the game menu is not the phone's page");
+            else
+            {
+                var inside = page.Inside;     // whole pixels of the screen, as the safe area
+                var edge = screen.Insets;     // left, top, right, bottom; a page may stand at them, a window that moves keeps a little more
+                Note($"the game menu: {inside} of {screen.Size}, edges {edge}");
+                Check(inside.X >= edge.X && inside.Y >= edge.Y && inside.Right <= screen.Size.X - edge.Z && inside.Bottom <= screen.Size.Y - edge.W, "the game menu leaves the safe area");
+                Check(new[] { page.Lines, page.Channels }.All(r => r.Box.W > 0 && r.Box.X >= page.Inside.X && r.Box.Right <= page.Inside.Right && r.Box.Bottom <= page.M.SafeBottom), "a part of the game menu stands beside its page");
+            }
+        }
         Shot("menu-game");
         yield return 1;
         Back();

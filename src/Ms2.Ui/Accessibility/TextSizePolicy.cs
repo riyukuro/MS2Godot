@@ -106,6 +106,17 @@ public static class TextSizePolicy
     }
 
     /// <summary>
+    /// How high a wide field that breaks its lines is at a larger text size. Such a field is often as high as its text at the
+    /// plain size, and at S times the size the lines are S times as high and up to S times as many.
+    /// </summary>
+    public static float WrappedHeight(float width, float height, float baseSize, float scale, float lineHeightRatio)
+    {
+        if (scale <= 1.001f || width <= 200f || height <= 0f) return height;
+        float line = MathF.Max(1f, baseSize * MathF.Max(1f, lineHeightRatio));
+        return height < line * 2.5f ? MathF.Max(height * scale * scale, line * scale * 2.4f + 4f) : height;
+    }
+
+    /// <summary>
     /// Computes the effective font scale (1.0 .. 1.5) for one AS3 text field given the requested percentage
     /// (<paramref name="percent"/>), its base Flash font size, bounding box, line height ratio, layout flags and names.
     /// Returns 1.0 when <paramref name="percent"/> is 100, when the field/movie is excluded, or when a tight fixed box has no
