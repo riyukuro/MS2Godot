@@ -6,8 +6,8 @@ namespace Ms2Godot;
 
 /// <summary>
 /// What the game cannot do without in the engine it runs on, looked at once as it starts (main thread, the first autoload): the
-/// player of the client's keyframe files (<see cref="NativeClips"/>), without which every character and moving prop stands still. A
-/// fault is one line at the top of the log that names the engine release this game is built for (engine/release.txt, kept in the
+/// player of the client's keyframe files (<see cref="NativeClips"/>), without which every character and moving prop stands still, and
+/// the client's order of blended draws (<see cref="NativeSort"/>), without which they are drawn in Godot's own. What is missing is one line at the top of the log that names the engine release this game is built for (engine/release.txt, kept in the
 /// assembly). The game goes on: it can still be looked at. A check scene and the perf gate end there with <see cref="ExitCode"/>,
 /// as what they measure would be wrong; <c>--engine-check</c> only answers, for the scripts that run many of them and for the export.
 /// </summary>
@@ -30,15 +30,22 @@ public static class EngineNeeds
         return "named in engine/release.txt";
     }
 
-    /// <summary>The line for <paramref name="fault"/>.</summary>
-    public static string Line(string fault) =>
-        $"{Mark}: {fault}, so characters and moving props stand still. This is {Engine.GetVersionInfo()["string"]}; the game needs the engine release {Release} (README)";
+    /// <summary>The one line for all that is missing, or null.</summary>
+    public static string Line(string clips, string sort)
+    {
+        string what = clips == null ? null : clips + ", so characters and moving props stand still";
+        if (sort != null) what = (what == null ? "" : what + "; ") + sort + ", so glass, water and effects can cover each other wrongly";
+        return what == null ? null : Line(what);
+    }
+
+    static string Line(string what) =>
+        $"{Mark}: {what}. This is {Engine.GetVersionInfo()["string"]}; the game needs the engine release {Release} (README)";
 
     public static void Look()
     {
-        string fault = NativeClips.Fault;
+        string fault = Line(NativeClips.Fault, NativeSort.Fault);
         bool asked = OS.GetCmdlineUserArgs().Contains("--engine-check");
-        if (fault != null) GD.PrintErr(Line(fault));
+        if (fault != null) GD.PrintErr(fault);
         else if (asked) GD.Print($"engine: ok ({Release})");
         if (asked || fault != null && Measures()) System.Environment.Exit(fault == null ? 0 : ExitCode);
     }

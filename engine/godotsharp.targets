@@ -1,0 +1,33 @@
+<Project>
+  <!--
+    GodotSharp.dll of our engine build in place of the stock package's. Some engine patches have a half in C# (0096: a look at
+    an object's C# side that raced with another thread could return the object of something else), and the engine's own dll is
+    the only one that has it. Ms2GodotSharp names the file: GodotSharp/Api/Release/GodotSharp.dll of the engine folder
+    (engine/fetch.sh). It is a build property (-p:Ms2GodotSharp=<file>) or the MS2_GODOTSHARP environment variable, which is how
+    a Godot export gets it (tools/release/export.sh sets it and checks the export).
+    Without it the build takes the stock Godot.NET.Sdk package, whose API the game keeps to: a plain `dotnet build` and a
+    stock editor still give a running game, and CI builds that way.
+    The swap is made where the package's files are resolved, so the compiler, the output folder, the publish and the
+    ReadyToRun images all take the same file. The packages the engine build makes (Tools/nupkgs) are not used: they have
+    the version of the stock ones, and NuGet's cache keeps whichever came first.
+  -->
+  <PropertyGroup>
+    <Ms2GodotSharp Condition="'$(Ms2GodotSharp)' == ''">$(MS2_GODOTSHARP)</Ms2GodotSharp>
+  </PropertyGroup>
+  <Target Name="Ms2GodotSharp" AfterTargets="ResolvePackageAssets" Condition="'$(Ms2GodotSharp)' != ''">
+    <Error Condition="!Exists('$(Ms2GodotSharp)')" Text="No GodotSharp.dll at $(Ms2GodotSharp) (Ms2GodotSharp / MS2_GODOTSHARP: GodotSharp/Api/Release/GodotSharp.dll of the engine folder)" />
+    <ItemGroup>
+      <_Ms2StockSharpRef Include="@(ResolvedCompileFileDefinitions)" Condition="'%(Filename)%(Extension)' == 'GodotSharp.dll'" />
+      <_Ms2StockSharpRun Include="@(RuntimeCopyLocalItems)" Condition="'%(Filename)%(Extension)' == 'GodotSharp.dll'" />
+    </ItemGroup>
+    <Error Condition="'@(_Ms2StockSharpRef->Count())' != '1' Or '@(_Ms2StockSharpRun->Count())' != '1'"
+           Text="Expected one GodotSharp.dll of the stock package to replace, found @(_Ms2StockSharpRef->Count()) to compile with and @(_Ms2StockSharpRun->Count()) to ship" />
+    <ItemGroup>
+      <ResolvedCompileFileDefinitions Remove="@(_Ms2StockSharpRef)" />
+      <ResolvedCompileFileDefinitions Include="@(_Ms2StockSharpRef->'$(Ms2GodotSharp)')" HintPath="$(Ms2GodotSharp)" />
+      <RuntimeCopyLocalItems Remove="@(_Ms2StockSharpRun)" />
+      <RuntimeCopyLocalItems Include="@(_Ms2StockSharpRun->'$(Ms2GodotSharp)')" />
+    </ItemGroup>
+    <Message Importance="high" Text="GodotSharp: $(Ms2GodotSharp)" />
+  </Target>
+</Project>

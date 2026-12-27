@@ -26,7 +26,7 @@ public partial class QuitFinalizers : Node
         EngineNeeds.Look();    // may end a check run here, before anything is marked or opened
         CrashReport.Begin();   // the run's mark for the crash report, first thing in the game's own start
         Ms2.Formats.World.GameStrings.Warning = EngineCalls.Warn;   // a translation file left out (any thread)
-        AddChild(new AlphaSortGuard { Name = nameof(AlphaSortGuard) });   // the main window's world
+        AlphaSortGuard.Attach(this);   // the main window's world
         ProcessMode = ProcessModeEnum.Always;   // a paused tree still writes the workers' lines
     }
 

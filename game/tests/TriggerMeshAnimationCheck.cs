@@ -47,6 +47,8 @@ public partial class TriggerMeshAnimationCheck : Node
             foreach (int id in ids)
                 if (FieldData.FindById(packs, id) is { } fd) Field(packs, builder, fd);
                 else GD.Print($"trigger mesh animation check: {id}: SKIPPED, this data has no such field");
+            GD.Print($"trigger mesh animation check: {sortedTwins} stopped draws sorted on their batch's bound");
+            if (ids.Length > 1) Is(sortedTwins > 0, "no blended draw was stopped: their order is not covered");
             if (ids.Length > 1) Is(propCount > 0 && particleCount > 0 && copyCount > 0, $"{copyCount} batch copies, {propCount} props, {particleCount} particle systems: one form is not covered");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
@@ -64,6 +66,7 @@ public partial class TriggerMeshAnimationCheck : Node
         fb = new FieldBuilder(packs, AssetIndex.For(packs), builder) { DrawsInstance = props.TakesModel };
         foreach (var _ in fb.BuildSteps(map)) { }
         AddChild(fb.World);
+        AlphaSort.Give(fb.AlphaEntries, fb.World);
         // each draw's place, read before FieldTriggers hides the meshes the map loads hidden
         var rest = new Dictionary<(MultiMesh, int), Transform3D>();
         foreach (var list in fb.TriggerFadeDraws.Values)
@@ -120,6 +123,7 @@ public partial class TriggerMeshAnimationCheck : Node
         // the groups of one built mesh share its stopped copy
         int built = draws.Values.SelectMany(d => d).Select(d => d.Batch.Mesh).Distinct().Count(), held = draws.Values.SelectMany(d => d).Select(d => d.D.Mm.Mesh).Distinct().Count();
         Is(held == built, $"{name}: {held} stopped meshes for {built} drawn ones");
+        Sorted(name);
         GD.Print($"trigger mesh animation check: {name}: {batches} batches, {built} meshes, {held} stopped meshes");
 
         Send(all, (_, _) => (true, 1), 0);
@@ -157,6 +161,26 @@ public partial class TriggerMeshAnimationCheck : Node
         fb.World.QueueFree();
         props = null;
     }
+
+    /// <summary>A stopped draw of a blended batch is sorted on the batch's bound (AlphaSort.Twin), read back from the engine.</summary>
+    void Sorted(string name)
+    {
+        var nodes = fb.World.FindChildren("*", "MultiMeshInstance3D", true, false).OfType<MultiMeshInstance3D>().ToList();
+        foreach (var batch in draws.Values.SelectMany(d => d).GroupBy(d => d.Batch))
+        {
+            var from = nodes.Where(n => n.Multimesh == batch.Key && fb.AlphaEntries.Any(e => e.Node == n)).ToList();
+            var twins = nodes.Where(n => n.Multimesh == batch.First().D.Mm && fb.AlphaEntries.Any(e => e.Node == n)).ToList();
+            Is(twins.Count == from.Count, $"{name}: {twins.Count} stopped draws sorted for {from.Count} of their batch");
+            for (int i = 0; i < Math.Min(twins.Count, from.Count); i++)
+            {
+                var (a, b) = (SortSpheres.Read(from[i]), SortSpheres.Read(twins[i]));
+                Is(b.Has != 0f && a.Center.DistanceTo(b.Center) <= SortSpheres.Same && Math.Abs(a.Radius - b.Radius) <= SortSpheres.Same, $"{name}: {twins[i].Name} is sorted on {b.Center} r {b.Radius} ({b.Has}), its batch on {a.Center} r {a.Radius}");
+                sortedTwins++;
+            }
+        }
+    }
+
+    int sortedTwins;
 
     void Is(bool ok, string what) { checks++; if (!ok) fails.Add(what); }
 
