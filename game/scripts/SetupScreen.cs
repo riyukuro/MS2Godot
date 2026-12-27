@@ -63,19 +63,8 @@ public partial class SetupScreen : Control
             Theme = theme;
         }
         RunFiles.Check();       // a server's own files that cannot be used: those of all servers, and the list says why
-        if (Settings.Ready)
-        {
-            StartupBackdrop.ResetCubeClock();
-            // a data folder the player has not chosen a language on asks first (LanguagePick); a normal restart goes straight on
-            bool ask = GameOptions.LanguagePickNeeded;
-            bool quick = QuickSetupDue();
-            backdrop = new StartupBackdrop(showProgress: !ask && !quick);
-            AddChild(backdrop);
-            if (ask) ShowLanguagePick(() => ThenQuickSetup(() => PrepareUiCode(false)));
-            else if (quick) ThenQuickSetup(() => PrepareUiCode(false));
-            else CallDeferred(nameof(PrepareUiCode), false);
-            return;
-        }
+        if (PhoneStores() is { } stores && !PhoneReady(stores)) { ShowPhoneFiles(stores); return; }
+        if (Settings.Ready) { StartReady(); return; }
         dataDir = Settings.CommonDataDir;       // what is chosen here is for every start
         nifPath = Settings.NifXml;
         showNifRow = Settings.BundledNifXml == null || Settings.NifProblem(nifPath) != null;
@@ -141,6 +130,90 @@ public partial class SetupScreen : Control
         Refresh();
     }
 
+    /// <summary>The start with everything there: the first questions when they are due, then the game's preparation.</summary>
+    void StartReady()
+    {
+        StartupBackdrop.ResetCubeClock();
+        // a data folder the player has not chosen a language on asks first (LanguagePick); a normal restart goes straight on
+        bool ask = GameOptions.LanguagePickNeeded;
+        bool quick = QuickSetupDue();
+        backdrop = new StartupBackdrop(showProgress: !ask && !quick);
+        AddChild(backdrop);
+        if (ask) ShowLanguagePick(() => ThenQuickSetup(() => PrepareUiCode(false)));
+        else if (quick) ThenQuickSetup(() => PrepareUiCode(false));
+        else CallDeferred(nameof(PrepareUiCode), false);
+    }
+
+    // ---- a phone's game files
+
+#if MS2_TESTHOOKS
+    internal static System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> TestPhoneStores;
+#endif
+
+    /// <summary>The app's own folders on a phone, null on a desktop: its player says where the files are instead (this screen's form).</summary>
+    internal static System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> PhoneStores()
+    {
+#if MS2_TESTHOOKS
+        if (TestPhoneStores != null) return TestPhoneStores;
+#endif
+        return System.OperatingSystem.IsAndroid() ? AndroidFiles.Stores() : null;
+    }
+
+    /// <summary>Whether a phone's start goes straight on: the game files are the ones the page let pass before.</summary>
+    static bool PhoneReady(System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> stores)
+    {
+        KeepNifXml();
+        if (RunFiles.Folder != null) return true;       // a server's own files, looked at already
+        string dir = Settings.CommonDataDir;
+        if (Settings.PhoneCopy != null || Settings.DataProblem(dir) != null) return false;
+        if (!stores.Any(s => dir.StartsWith(s.Folder, System.StringComparison.Ordinal))) return true;     // set by hand, and not for the page to judge
+        return Ms2.Ui.Launch.GameFiles.Print(dir) is { } print && print == Settings.PhoneFilesSeen;
+    }
+
+    /// <summary>The page that brings the game files here (<see cref="Ui.Launch.PhoneFilesPage"/>), then the start as ever.</summary>
+    void ShowPhoneFiles(System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> stores)
+    {
+        FirstStart(Godot.FileAccess.FileExists(Settings.UserConfig));       // before the page keeps anything of its own
+        Ui.Launch.PhoneFilesPage page = null;
+        page = new Ui.Launch.PhoneFilesPage(stores, second: false, text: null, done: files =>
+        {
+            if (!Ms2.Ui.Launch.GameFolder.Same(files.Folder, Settings.CommonDataDir)) Settings.Save(files.Folder, null);
+            Settings.PhoneFilesSeen = Ms2.Ui.Launch.GameFiles.Print(Settings.CommonDataDir);
+            page.QueueFree();
+            GameOptions.Load();
+            StartReady();
+        });
+        AddChild(page);
+    }
+
+    /// <summary>An app has no folder beside it: the file it carries (nifxml, with its licence) goes to where a downloaded one would be.</summary>
+    static void KeepNifXml()
+    {
+        if (Settings.NifProblem(Settings.NifXml) == null) return;
+        var own = typeof(SetupScreen).Assembly;
+        DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath("user://nifxml"));
+        foreach (var name in new[] { "LICENSE", "nif.xml" })
+        {
+            using var from = own.GetManifestResourceStream("nifxml/" + name);
+            if (from == null) return;
+            try
+            {
+                using var to = System.IO.File.Create(ProjectSettings.GlobalizePath("user://nifxml/" + name));
+                from.CopyTo(to);
+            }
+            catch (System.IO.IOException e) { GD.PushWarning("nif.xml: " + e.Message); return; }
+        }
+        Settings.InvalidateNifXml();
+    }
+
+    /// <summary>What only an install's first start stores.</summary>
+    static void FirstStart(bool hadSettings)
+    {
+        if (hadSettings) return;
+        Settings.SaveQuickSetupState(Ms2.Ui.QuickSetupPlan.StateAfterStart(hadSettings, Settings.QuickSetupState));
+        Settings.SaveNewsSeen(Ms2.Ui.Launch.WhatsNew.Newest);   // a new install has nothing that is new to it
+    }
+
     void Refresh()
     {
         var dp = Settings.DataProblem(dataDir);
@@ -189,11 +262,7 @@ public partial class SetupScreen : Control
         bool hadGameOption = System.IO.File.Exists(GameOptions.FilePath);
         var err = Settings.Save(dataDir, showNifRow ? nifPath : null);
         if (err != Error.Ok) { status.Text = "Could not save the settings: " + err; return; }
-        if (!hadSettings)
-        {
-            Settings.SaveQuickSetupState(Ms2.Ui.QuickSetupPlan.StateAfterStart(hadSettings, Settings.QuickSetupState));
-            Settings.SaveNewsSeen(Ms2.Ui.Launch.WhatsNew.Newest);   // a new install has nothing that is new to it
-        }
+        FirstStart(hadSettings);
         if (DisplayServer.GetName() != "headless" && !Engine.IsEmbeddedInEditor())
         {
             int scr = GetWindow()?.CurrentScreen ?? -1;

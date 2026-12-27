@@ -144,6 +144,23 @@ public static class Settings
         return err;
     }
 
+    const string PhoneSection = "phone";
+
+    /// <summary>A copy of game files a break ended (<see cref="Ms2.Ui.Launch.PhoneCopy"/>), null for none: <c>[phone] copy</c> in user://settings.cfg.</summary>
+    internal static string PhoneCopy { get => CfgFileText(UserConfig, PhoneSection, "copy"); set => SavePhone("copy", value); }
+
+    /// <summary>The names and sizes of the game files the phone's page let pass, so that a start with the same ones asks nothing.</summary>
+    internal static string PhoneFilesSeen { get => CfgFileText(UserConfig, PhoneSection, "files"); set => SavePhone("files", value); }
+
+    static void SavePhone(string key, string value)
+    {
+        var file = SettingsFile.Open();
+        if (value != null) file.Config.SetValue(PhoneSection, key, value);
+        else if (file.Config.HasSectionKey(PhoneSection, key)) file.Config.EraseSectionKey(PhoneSection, key);
+        else return;
+        file.Save();
+    }
+
     /// <summary>
     /// The engine poses the npcs, bosses and pets from the client's keyframe files (<see cref="NativePoses"/>), with nothing baked or
     /// saved. On by default; MS2_NATIVE_POSES=0, or [render] native_npc_poses=false in res://local.cfg or user://settings.cfg, turns
