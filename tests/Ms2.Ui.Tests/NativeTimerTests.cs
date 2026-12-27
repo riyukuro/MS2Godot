@@ -170,9 +170,7 @@ public class NativeTimerTests
         t.Reset("0011");
         t.Set("0009");
         Run(t, 60);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Run(t, 600);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(200));
+        Assert.That(Alloc.Least(() => Run(t, 600)), Is.Zero);
     }
 
     /// <summary>The time call goes to the drawn clock, and a window loaded again (the option "Original windows") shows its time at once.</summary>

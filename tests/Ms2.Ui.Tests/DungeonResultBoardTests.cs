@@ -351,9 +351,7 @@ public class DungeonResultBoardTests
         int changes = 0;
         k.View.Changed += () => changes++;
         for (int i = 0; i < 100; i++) { k.Host.Advance(0.016); k.C.Tick(); }
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) { k.Host.Advance(0.016); k.C.Tick(); }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(2000));
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) { k.Host.Advance(0.016); k.C.Tick(); } }), Is.Zero);
         Assert.That(changes, Is.Zero);
     }
 }
