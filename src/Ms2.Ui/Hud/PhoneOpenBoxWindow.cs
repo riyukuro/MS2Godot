@@ -43,8 +43,11 @@ public sealed class PhoneOpenBoxWindow : PhoneUpgradeWindow, IRewardWindow<OpenB
 
     // ---- the film: the part of the desktop's window with the machine or the box
 
-    /// <summary>What of the desktop's window shows: its machine down to the buttons, its box from the open lid down to the items.</summary>
-    public static ScrollRect FilmPart(OpenBoxKind kind) => kind == OpenBoxKind.Capsule ? new(0, 100, 704, 608) : new(-30, -190, 666, 620);
+    /// <summary>
+    /// What of the desktop's window shows: its machine from the head on its roof down to the buttons, with its wings as far as they beat, its
+    /// box from the open lid down to the items.
+    /// </summary>
+    public static ScrollRect FilmPart(OpenBoxKind kind) => kind == OpenBoxKind.Capsule ? new(-13, -31, 730, 739) : new(-30, -190, 666, 620);
     public override bool ShowsFilm => true;
     protected override (double Width, double Height) FilmSize => (FilmPart(Board.Kind).Width, FilmPart(Board.Kind).Height);
     protected override PhoneRect FilmRoom => film;

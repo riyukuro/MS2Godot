@@ -744,6 +744,40 @@ public class OpenBoxDrawnTests
         }
     }
 
+    /// <summary>The phone's page shows the machine whole: the head of each of its looks and both wings stay inside the part it cuts out, at every step of the film.</summary>
+    [Test]
+    [GameData]
+    public void ThePhonesPageShowsTheWholeMachine()
+    {
+        const int leftWing = 70, rightWing = 72;
+        var r = new Rig(OpenBoxKind.Capsule, BoardLook.Movie);
+        var part = PhoneOpenBoxWindow.FilmPart(OpenBoxKind.Capsule);
+        var machine = (AsMovieClip)r.Host.Child("m_machine");
+        AsMovieClip Emblem() => (AsMovieClip)r.Host.Child("emblem", r.Host.Child("m_emblem", r.Host.Child("m_top", machine)));
+        AsDisplayObject At(AsContainer of, int depth) => of.Children.Single(c => c.Depth == depth);
+        void Inside(AsDisplayObject o, string what)
+        {
+            var b = o.GetBounds(machine.Parent);
+            Assert.That(b.X >= part.X && b.Y >= part.Y && b.X + b.W <= part.X + part.Width && b.Y + b.H <= part.Y + part.Height, Is.True, $"{what}: {b} in {part}");
+        }
+        for (int look = 1; look <= 4; look++)
+            for (int frame = 1; frame <= machine.totalFrames; frame += frame < 100 ? 1 : 20)
+            {
+                r.Host.Invoke(machine, "gotoAndStop", frame);
+                r.Host.Invoke(Emblem(), "gotoAndStop", FormattableString.Invariant($"emblem_0{look}"));
+                Inside(((AsContainer)Emblem().Children[0]).Children[0], $"head {look}, frame {frame}");
+                foreach (int wing in new[] { leftWing, rightWing })
+                {
+                    var clip = (AsMovieClip)At(machine, wing);
+                    for (int beat = 1; look == 1 && beat <= clip.totalFrames; beat++)
+                    {
+                        r.Host.Invoke(clip, "gotoAndStop", beat);
+                        Inside(clip, $"wing {wing}, frame {frame}, beat {beat}");
+                    }
+                }
+            }
+    }
+
     /// <summary>The window is dragged by its title bar and keeps its place in every look.</summary>
     [GameData]
     [TestCaseSource(nameof(Kinds))]
