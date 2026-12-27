@@ -367,7 +367,10 @@ public sealed class PhoneMeasure
             if (t.Text.Contains("$s_") || t.Text.Contains("</") || t.Text.Contains("{0}")) Fault(a, NameOf(p), $"\"{t.Text}\" is a key or markup, not a text");
             if (t.Size < m.Least) Fault(a, NameOf(p), $"text of {t.Size} is too small to read");
             var seen = Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color);
-            bool Beside((double X, double Y, double Right, double Bottom) d) => Math.Abs(d.X - e.Position.X) > Thin || Math.Abs(d.Right - e.End.X) > Thin
+            // the faint end of a word is lost before a word of another colour that touches it (a place and its comma)
+            double end = e.End.X - s.Dx;
+            bool touched = p.Texts.Any(o => o.Y == t.Y && o.Color != t.Color && o.X > t.X && o.X - end < Room);
+            bool Beside((double X, double Y, double Right, double Bottom) d) => Math.Abs(d.X - e.Position.X) > Thin || Math.Abs(d.Right - e.End.X) > Thin + (touched ? 0.25 : 0)
                 || Math.Abs(d.Y - e.Position.Y) > Thin || Math.Abs(d.Bottom - e.End.Y) > Thin + 0.25;      // the tail of a small letter fades out
             if (seen is not { } d) Fault(a, NameOf(p), $"\"{t.Text}\" is not drawn");
             else

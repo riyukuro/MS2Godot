@@ -19,6 +19,11 @@ sealed class ProgressData
     public readonly GameTables Tables;
     public readonly QuestTable Quests;
 
+    NpcTable npcs;
+    public NpcTable Npcs => npcs ??= new NpcTable(Packs, "en");
+    FieldMeta meta;
+    public FieldMeta Meta => meta ??= FieldMeta.Load(Packs);
+
     ProgressData()
     {
         Packs = TestData.Packs(DataSets.Dir());
@@ -27,6 +32,7 @@ sealed class ProgressData
     }
 
     public System.Xml.Linq.XDocument Table(string name) => System.Xml.Linq.XDocument.Load(new MemoryStream(Packs.Read("Xml", $"table/{name}.xml")));
+    public IEnumerable<System.Xml.Linq.XElement> Elements(string table, string name) => FeatureElements.Collect(Packs, Table(table).Root, name, "id");
     public bool Available(System.Xml.Linq.XElement e) => FeatureElements.IsAvailable(Packs, e);
 
     public UiModel Model(int level)
@@ -47,6 +53,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
 {
     readonly UiController controller;
     readonly UiModel model;
+    public UiModel Model => model;
     readonly Func<(PlacedWindowHost, PlacedWindow)> pc;
     readonly Func<PhoneKit, (TPage, THost)> page;
     readonly PhoneScreen? screen;
@@ -251,6 +258,25 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         what();
         if (Page != null) Page.MouseUp(x, y, false); else Pc.MouseUp(x, y, false);
         Page?.Settle();
+    }
+
+    /// <summary>A finger moves a list by so many pixels and stays down; after every step what is laid out fills the view.</summary>
+    public void DragList(PhoneArea area, int by, int steps)
+    {
+        var v = area.List.View;
+        double x = v.X + v.W / 3.0, y = v.Y + v.H / 2.0;
+        Page.MouseDown(x, y);
+        for (int i = 1; i <= steps; i++)
+        {
+            now += 1 / 60.0;
+            Page.MouseMove(x, y - (double)by * i / steps);
+            Page.Settle();
+            int top = area.List.Scroll.Offset;
+            Assert.That(area.List.Parts.Any(p => p.Box.Y <= top + v.H / 4 && p.Box.Bottom > top) && area.List.Parts.Any(p => p.Box.Bottom >= top + v.H * 3 / 4 && p.Box.Y < top + v.H), Is.True, $"the list stands at {top}");
+        }
+        now += 0.5;      // the finger rests before it lets go: the list has no speed
+        Page.MouseUp(x, y - by, false);
+        Page.Settle();
     }
 
     /// <summary>Taps the first part whose name begins so.</summary>

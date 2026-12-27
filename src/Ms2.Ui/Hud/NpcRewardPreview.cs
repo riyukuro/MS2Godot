@@ -57,6 +57,15 @@ public static class NpcRewardPreview
         return array;
     }
 
+    /// <summary>The same items with their names, for a page that has no tooltip: those of an npc, or of a dungeon's room.</summary>
+    public static IEnumerable<(string Icon, string Name)> Named(UiModel model, int code, bool dungeon)
+    {
+        if (model == null || !model.IsFeatureEnabled(Feature) || !model.HasLocalPlayer) yield break;
+        if ((dungeon ? model.Tables.RewardPreviews.GetDungeon(code) : model.Tables.RewardPreviews.GetBoss(code)) is not { } preview) yield break;
+        foreach (var e in RewardPreviewTable.GetValid(preview, model.Player.JobGroup, model.Player.Level))
+            if (model.Tables.Items.Get(e.ItemId) is { } data) yield return (data.IconPath, model.Tables.ItemName(e.ItemId) ?? "");
+    }
+
     /// <summary>
     /// WorldMapManager::BuildDungeonRewardPreview of the global client (GMS2 @0x140ec2310): a dungeon room's items, "previewItems" of the
     /// passed object itself (the boss form wraps them in "reward"). Null with the feature off, no local player, no GetDungeon row or no

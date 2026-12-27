@@ -99,7 +99,6 @@ public sealed partial class MasteryController
     // ---- the levels
 
     ItemInfoSlot Bound(ItemSlotBinder binder, int item, int rank, int count) => Model.ItemSlots.TryGetValue(binder.BindNewItem(item, rank, count), out var slot) ? slot : null;
-    string NameOf(ItemInfoSlot slot) => slot?.Item == null ? "" : Model.Tables.ItemName(slot.Item.Data.Id);
 
     /// <summary>The level control of a mastery (FUN_140eb0610, FUN_140eb6920). A first level without a reward is where the way begins.</summary>
     void FillNativePath(int type, bool keep)
@@ -121,7 +120,7 @@ public sealed partial class MasteryController
             if (i == 1) { begin = name; if (items.Count == 0) continue; }
             bool got = items.Count == 0 || Data.Received.TryGetValue((uint)id, out var flag) && flag != 0;
             var slot = items.Count > 0 ? Bound(Mastery, items[0].ItemId, items[0].Rank, items[0].Count) : null;
-            list.Add(new(id, got ? PathState.Taken : now >= need ? PathState.Ready : PathState.Locked, (int)need, name, slot, NameOf(slot)));
+            list.Add(new(id, got ? PathState.Taken : now >= need ? PathState.Ready : PathState.Locked, (int)need, name, slot));
         }
         string level = ClientFormat.Format("{0} {1}", MasteryRecipeTable.TypeName(type, Common), MasteryRecipeTable.GradeName(grade, Common));
         SetNativePath(list, (int)now, begin, level, now - from, to - from, grade == most, !keep);
@@ -152,7 +151,7 @@ public sealed partial class MasteryController
             if (g <= h.Grade) reached += add;
             if (g == 1) { begin = NameOfGrade(g); if (first == null) continue; }
             var slot = first is { } gift ? Bound(Mastery, (int)gift.ItemId, gift.Rank, gift.Count) : null;
-            list.Add(new(g, h.RewardedGrades.Contains(g) ? PathState.Taken : h.Grade >= g ? PathState.Ready : PathState.Locked, sum, NameOfGrade(g), slot, NameOf(slot)));
+            list.Add(new(g, h.RewardedGrades.Contains(g) ? PathState.Taken : h.Grade >= g ? PathState.Ready : PathState.Locked, sum, NameOfGrade(g), slot));
         }
         string level = ClientFormat.Format("{0} {1}", Common("s_mastery_housing"), NameOfGrade(h.Grade));
         SetNativePath(list, (int)Math.Min(reached, int.MaxValue), begin, level, Math.Max(0L, h.Exp), interior.Value(h.Grade + 1) is { } next ? (long)next : 0, h.Grade >= interior.MaxGrade && interior.MaxGrade > 0, housingShown != h);

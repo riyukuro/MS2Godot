@@ -89,6 +89,11 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, MeratMarketCanvas.Movie, MeratMarketCanvas.Ask, typeof(MeratMarketCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, MarketBillCanvas.Movie, MarketBillCanvas.Ask, typeof(MarketBillCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CashShopCanvas.Movie, CashShopCanvas.Ask, typeof(CashShopCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, LevelUpGuideCanvas.Movie, LevelUpGuideCanvas.Ask, typeof(LevelUpGuideCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, LearningQuestCanvas.Movie, LearningQuestCanvas.Ask, typeof(LearningQuestCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, LevelUpPackageCanvas.Movie, LevelUpPackageCanvas.Ask, typeof(LevelUpPackageCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, GameDictionaryCanvas.Movie, GameDictionaryCanvas.Ask, typeof(GameDictionaryCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, FishingBookCanvas.Movie, FishingBookCanvas.Ask, typeof(FishingBookCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));

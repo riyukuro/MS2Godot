@@ -54,7 +54,7 @@ public partial class HudScene
     {
         if (fishingBook == null) FishingBookSide();
         if (fishingBookMovie != null) { fishingBookMovie.Host.Unload(); fishingBookMovie.QueueFree(); fishingBookMovie = null; }
-        fishingBookMovie = new MovieDialog(assets, fishingBook, hudModel, ScreenMode.PixelSize(GetWindow()));
+        fishingBookMovie = NewFishingBookView();
         uiRoot.AddChild(fishingBookMovie);
     }
 }

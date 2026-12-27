@@ -112,8 +112,8 @@ public partial class HudScene
         ShowQuestPostWindow();
         ShowTokenPocket();
         ShowKeySettingSelect();
+        foreach (var v in DisplayParts) v.Show();
         ShowKeyboardGuide();
-        ShowPlainWindows();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
         ShowPopupMenuForm();

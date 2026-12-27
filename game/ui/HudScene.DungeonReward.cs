@@ -127,14 +127,13 @@ public partial class HudScene
     }
 
     /// <summary>The result in the list of the windows that follow the option and the screen.</summary>
-    sealed class ResultWindowView : PlainView
+    sealed class ResultWindowView : DisplayPart
     {
         public HudScene Hud;
         public readonly MailPictures Art = new(Native.DungeonResultCanvas.Movie, Native.DungeonResultCanvas.Ask);
         /// <summary>The phone's sizes the window was made for, null for a PC's.</summary>
         public PhoneMetrics Laid;
 
-        public override PhonePlainWindow Phone => null;
         public override void Prepare() => Art.Prepare(Hud.assets);
 
         public override void Show()
@@ -142,7 +141,7 @@ public partial class HudScene
             if (Hud.DungeonRewardOpen && Hud.dungeonRewardMovie != null && (Art.Finish(Hud.assets) != null) != (Hud.dungeonReward.Native != null)) Replace();
         }
 
-        public override void Relayout(PhoneScreen? now)
+        public override void Relayout()
         {
             if (!Hud.DungeonRewardOpen || Hud.dungeonRewardMovie == null || Hud.dungeonReward.Native == null) return;
             if (OtherSizes(Laid, Hud.ClosingPhotoMetrics())) Replace();

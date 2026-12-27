@@ -2236,7 +2236,7 @@ public sealed partial class GameTables
     });
     /// <summary>
     /// Reads the tables the first item tooltip reads, on a worker (the field's prefetch): the item descriptions,
-    /// the merge option, extraction, set, housing, enchant transform and gemstone tables, and the option constants.
+    /// the merge option, extraction, set, housing, enchant transform and gemstone tables, the option constants, and where the drop boxes lie.
     /// Read on the frame of the first hover, they took it to 290-505 ms (GitHub issue #12). Only the first call reads (each
     /// field load calls it; the tables outlive the field); a later one returns a finished task.
     /// </summary>
@@ -2251,6 +2251,7 @@ public sealed partial class GameTables
         try { _ = EnchantTransform; } catch { }
         try { GemstoneUpgrades.Find(0); } catch { }
         try { ItemOptions.Prefetch(); } catch { }
+        try { IndividualDrops.Has(0); } catch { }       // a box's tooltip, and the rewards by level show a box at once
     });
     int itemTooltipPrefetched;
     /// <summary>

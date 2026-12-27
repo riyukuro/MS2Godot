@@ -112,7 +112,7 @@ public partial class HudScene
         };
         c.Unloaded += CloseDungeonControlCenterMovie;
         dungeonControlCenter = c;
-        dungeonControlCenterMovie = FinderView.New(c);
+        dungeonControlCenterMovie = NewPlainView(FinderLook(), c);
         GD.Print($"dungeon finder: load={dungeonControlCenterMovie.Loaded}");
         uiRoot.AddChild(dungeonControlCenterMovie);
     }
@@ -130,14 +130,13 @@ public partial class HudScene
     /// <summary>The room sets of the search dialog's pages: the client's dialog object keeps them between opens and field scenes until the game starts (NotifyGameStart: RefreshPages clears both pages; <see cref="DungeonSearchRooms.GameStart"/>).</summary>
     static readonly DungeonSearchRooms dungeonSearchRooms = new();
 
-    PlainView<DungeonSearchController, DungeonSearchModel> searchView;
-    PlainView<DungeonSearchController, DungeonSearchModel> SearchView => searchView ??= new()
+    PlainLook<DungeonSearchController, DungeonSearchModel> searchLook;
+    PlainLook<DungeonSearchController, DungeonSearchModel> SearchLook() => searchLook ??= Row(new PlainLook<DungeonSearchController, DungeonSearchModel>(Native.DungeonSearchCanvas.Movie, Native.DungeonSearchCanvas.Ask)
     {
-        Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.DungeonSearchCanvas.Movie, Native.DungeonSearchCanvas.Ask),
-        Desktop = static (c, art) => new DungeonSearchWindowHost(c, Native.DungeonSearchCanvas.PlacesOf(art.Pictures)), Page = static kit => new PhoneDungeonSearchWindow(kit),
+        Model = () => dungeonModel ??= NewModel(hudModel),
+        Desktop = static (c, art) => new DungeonSearchWindowHost(c, Native.DungeonSearchCanvas.PlacesOf(art.Pictures)), Pages = static kit => new PhoneDungeonSearchWindow(kit),
         Draws = (host, art, image, missing) => new Native.DungeonSearchCanvas((DungeonSearchWindowHost)host, assets, art, image, missing),
-        Open = () => (dungeonSearch, dungeonSearchMovie), Keep = m => dungeonSearchMovie = m,
-    };
+    }, () => (dungeonSearch, dungeonSearchMovie), m => dungeonSearchMovie = m);
 
     bool DungeonSearchOpen => dungeonSearch != null && !dungeonSearch.IsClosed;
 
@@ -172,21 +171,20 @@ public partial class HudScene
             m.Host.Unload();
             m.QueueFree();
         };
-        dungeonSearch = c; dungeonSearchMovie = SearchView.New(c);
+        dungeonSearch = c; dungeonSearchMovie = NewPlainView(SearchLook(), c);
         GD.Print($"dungeon search: load={dungeonSearchMovie.Loaded}");
         uiRoot.AddChild(dungeonSearchMovie);
     }
 
     DungeonSearchSelectController dungeonSearchSelect;
     MovieDialog dungeonSearchSelectMovie;
-    PlainView<DungeonSearchSelectController, RoomPickModel> selectPickView;
-    PlainView<DungeonSearchSelectController, RoomPickModel> SelectPickView => selectPickView ??= new()
+    PlainLook<DungeonSearchSelectController, RoomPickModel> selectPickLook;
+    PlainLook<DungeonSearchSelectController, RoomPickModel> SelectPickLook() => selectPickLook ??= Row(new PlainLook<DungeonSearchSelectController, RoomPickModel>(Native.RoomPickCanvas.Select.Name, Native.RoomPickCanvas.Select.Ask)
     {
-        Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.RoomPickCanvas.Select.Name, Native.RoomPickCanvas.Select.Ask),
-        Desktop = static (c, _) => new RoomPickWindowHost(c), Page = static kit => new PhoneRoomPickWindow(kit),
+        Model = () => dungeonModel ??= NewModel(hudModel),
+        Desktop = static (c, _) => new RoomPickWindowHost(c), Pages = static kit => new PhoneRoomPickWindow(kit),
         Draws = (host, art, image, missing) => new Native.RoomPickCanvas(Native.RoomPickCanvas.Select, (RoomPickWindowHost)host, assets, art, image, missing),
-        Open = () => (dungeonSearchSelect, dungeonSearchSelectMovie), Keep = m => dungeonSearchSelectMovie = m,
-    };
+    }, () => (dungeonSearchSelect, dungeonSearchSelectMovie), m => dungeonSearchSelectMovie = m);
 
     bool DungeonSearchSelectOpen => dungeonSearchSelect != null && !dungeonSearchSelect.IsClosed;
 
@@ -213,7 +211,7 @@ public partial class HudScene
             m.Host.Unload();
             m.QueueFree();
         };
-        dungeonSearchSelect = c; dungeonSearchSelectMovie = SelectPickView.New(c);
+        dungeonSearchSelect = c; dungeonSearchSelectMovie = NewPlainView(SelectPickLook(), c);
         GD.Print($"dungeon search select: load={dungeonSearchSelectMovie.Loaded}");
         uiRoot.AddChild(dungeonSearchSelectMovie);
     }
@@ -339,7 +337,7 @@ public partial class HudScene
         var c = new DungeonPopupRewardController(NewDungeonRewardEnv());
         c.Unloaded += CloseDungeonPopupRewardMovie;
         dungeonPopupReward = c;
-        dungeonPopupRewardMovie = PopupRewardView.New(c);
+        dungeonPopupRewardMovie = NewPlainView(PopupRewardLook(), c);
         GD.Print($"dungeon popup reward: load={dungeonPopupRewardMovie.Loaded}");
         uiRoot.AddChild(dungeonPopupRewardMovie);
     }
@@ -359,14 +357,13 @@ public partial class HudScene
 
     DungeonSearchSettingController dungeonSearchSetting;
     MovieDialog dungeonSearchSettingMovie;
-    PlainView<DungeonSearchSettingController, RoomPickModel> settingPickView;
-    PlainView<DungeonSearchSettingController, RoomPickModel> SettingPickView => settingPickView ??= new()
+    PlainLook<DungeonSearchSettingController, RoomPickModel> settingPickLook;
+    PlainLook<DungeonSearchSettingController, RoomPickModel> SettingPickLook() => settingPickLook ??= Row(new PlainLook<DungeonSearchSettingController, RoomPickModel>(Native.RoomPickCanvas.Setting.Name, Native.RoomPickCanvas.Setting.Ask)
     {
-        Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.RoomPickCanvas.Setting.Name, Native.RoomPickCanvas.Setting.Ask),
-        Desktop = static (c, _) => new RoomPickWindowHost(c), Page = static kit => new PhoneRoomPickWindow(kit),
+        Model = () => dungeonModel ??= NewModel(hudModel),
+        Desktop = static (c, _) => new RoomPickWindowHost(c), Pages = static kit => new PhoneRoomPickWindow(kit),
         Draws = (host, art, image, missing) => new Native.RoomPickCanvas(Native.RoomPickCanvas.Setting, (RoomPickWindowHost)host, assets, art, image, missing),
-        Open = () => (dungeonSearchSetting, dungeonSearchSettingMovie), Keep = m => dungeonSearchSettingMovie = m,
-    };
+    }, () => (dungeonSearchSetting, dungeonSearchSettingMovie), m => dungeonSearchSettingMovie = m);
 
     bool DungeonSearchSettingOpen => dungeonSearchSetting != null && !dungeonSearchSetting.IsClosed;
 
@@ -395,7 +392,7 @@ public partial class HudScene
             m.Host.Unload();
             m.QueueFree();
         };
-        dungeonSearchSetting = c; dungeonSearchSettingMovie = SettingPickView.New(c);
+        dungeonSearchSetting = c; dungeonSearchSettingMovie = NewPlainView(SettingPickLook(), c);
         GD.Print($"dungeon search setting: load={dungeonSearchSettingMovie.Loaded}");
         uiRoot.AddChild(dungeonSearchSettingMovie);
     }

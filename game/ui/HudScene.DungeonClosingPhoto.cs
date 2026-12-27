@@ -171,14 +171,13 @@ public partial class HudScene
     }
 
     /// <summary>The photo in the list of the windows that follow the option and the screen.</summary>
-    sealed class PhotoView : PlainView
+    sealed class PhotoView : DisplayPart
     {
         public HudScene Hud;
         public readonly MailPictures Art = new(Native.ClosingPhotoCanvas.Movie, Native.ClosingPhotoCanvas.Ask);
         /// <summary>The phone's sizes the photo was made for, null for a PC's.</summary>
         public PhoneMetrics Laid;
 
-        public override PhonePlainWindow Phone => null;
         public override void Prepare() => Art.Prepare(Hud.assets);
 
         public override void Show()
@@ -186,7 +185,7 @@ public partial class HudScene
             if (Hud.ClosingPhotoOpen && Hud.closingPhotoMovie != null && (Art.Finish(Hud.assets) != null) != (Hud.closingPhoto.Native != null)) Replace();
         }
 
-        public override void Relayout(PhoneScreen? now)
+        public override void Relayout()
         {
             if (!Hud.ClosingPhotoOpen || Hud.closingPhotoMovie == null || Hud.closingPhoto.Native == null) return;
             if (OtherSizes(Laid, Hud.ClosingPhotoMetrics())) Replace();

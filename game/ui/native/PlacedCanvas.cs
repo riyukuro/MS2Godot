@@ -98,6 +98,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public DrawLayer Under, Add, Over;
         internal readonly List<DrawLayer> Turned = new();
         internal int TurnedUsed;
+        /// <summary>Where the row's top is on the screen, for the rows its underlines take.</summary>
+        public float Top { get; internal set; }
     }
 
     sealed class ListView
@@ -191,9 +193,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     /// <summary>A bar of <see cref="BarOf"/> at the heights a window has it.</summary>
     protected static void AskBar(NativePictures p, string bar, double width, params double[] heights)
     {
-        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb");
+        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb"); p.Get(bar + "/track", OffOf(p, bar));
         foreach (double h in heights) p.Fitted(bar, "track", 0, At(width, h));
     }
+    /// <summary>The frame of a bar's groove when there is nothing to scroll.</summary>
+    static int OffOf(NativePictures p, string bar) => p.State(bar + "/track", "disabled").End;
     /// <summary>The states of a symbol at the size a place gives it, and at its own for its text.</summary>
     protected static void AskStretched(NativePictures p, string symbol, double by, double byHeight = 1, Func<string, string, bool> part = null)
     {
@@ -319,6 +323,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         }
         else if (marked >= 0) foreach (var r in v.Rows) if (r.Row == marked) r.Row = -1;
         int first = l.First, end = l.End;
+        var screen = GetGlobalTransformWithCanvas();
         foreach (var r in v.Rows) if (r.Row < first || r.Row >= end) r.Row = -1;
         for (int row = first; row < end; row++)
         {
@@ -327,6 +332,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             r.Row = row;
             RenderingServer.CanvasItemSetTransform(r.Root.Id, new Transform2D(0, l.Sideways ? At(l.Top(row), 0) : At(0, l.Top(row))));
             RenderingServer.CanvasItemSetVisible(r.Root.Id, true);
+            r.Top = (screen * (l.Sideways ? At(0, l.Y) : At(0, l.Y - l.Bar.First + l.Top(row)))).Y;
             r.Under.Clear(); r.Add.Clear(); r.Over.Clear();
             for (int i = 0; i < r.TurnedUsed; i++) r.Turned[i].Clear();
             r.TurnedUsed = 0;
@@ -364,7 +370,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     /// <summary>An icon in a row, between what is under and over its buttons.</summary>
     /// <param name="cut">A picture wider than its box loses its sides.</param>
-    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, bool cut = false)
+    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, float? cut = null)
     {
         if (r.IconsUsed == r.Icons.Count) r.Icons.Add(NewLayer(inside: r.IconRoot));
         RenderingServer.CanvasItemSetSelfModulate(r.Icons[r.IconsUsed].Id, tone ?? Colors.White);
@@ -509,11 +515,19 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         if (v.Bar == null) return;
         var bar = v.List.Bar;
         bool shows = bar.Track > 0 && !v.List.Hidden && (bar.Last > 0 || BarStays(v.Up.Index));
-        if (content || v.BarHeight != (shows ? bar.Track : 0))
+        // with nothing to scroll the groove shows its switched off frame, which some bars leave empty
+        double height = !shows ? 0 : bar.Last > 0 ? bar.Track : -bar.Track;
+        if (content || v.BarHeight != height)
         {
-            v.BarHeight = shows ? bar.Track : 0;
+            v.BarHeight = height;
             v.Track.Clear();
-            if (shows && (bar.Last > 0 || TrackStays(v.Up.Index))) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            if (shows && bar.Last > 0) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            else if (shows && TrackStays(v.Up.Index))
+            {
+                string track = v.Bar + "/track";
+                var size = pics.Get(track).Bounds.Size;
+                DrawPicture(v.Track, pics.Get(track, OffOf(pics, v.Bar), Scaled(bar.Width / size.X, bar.Track / size.Y)), At(bar.X, bar.Y + bar.Arrow));
+            }
         }
         if (!shows) { Hide(v.Up); Hide(v.Down); Hide(v.Thumb); return; }
         ShowBar(v.Up, WindowPart.Up); ShowBar(v.Down, WindowPart.Down);

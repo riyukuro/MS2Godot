@@ -99,6 +99,13 @@ public sealed class QuestShotState : IQuestState
         return s;
     }
 
+    /// <summary>Quests in a row: the first one's reward taken, then so many whose reward waits, the others begun.</summary>
+    public void Rewards(IEnumerable<int> ids, int waiting)
+    {
+        int i = 0;
+        foreach (int id in ids) { Add(id, i == 0 ? 2 : 1, 0, i > 0 && i <= waiting); i++; }
+    }
+
     /// <summary>The reward of a quest was given.</summary>
     public void Reward(int id) { if (records.TryGetValue(id, out var r)) records[id] = r with { State = 2, Complete = false, CompleteTime = id }; }
 
