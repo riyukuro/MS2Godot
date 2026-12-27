@@ -20,7 +20,8 @@ public sealed class PhoneKit
 
     // ---- labels
 
-    /// <summary>The lines a label takes in a room of this size, and the text size it needs for that.</summary>
+    /// <summary>The lines a label takes in a room of this size, and the text size it needs for that. More than two lines are only for what
+    /// is cut otherwise.</summary>
     public (string[] Lines, int Size) Fit(string label, int size, double width, double height, int most = 2)
     {
         string[] given = label.Split('\n');
@@ -31,6 +32,7 @@ public sealed class PhoneKit
             if (given.Length == 1 && most > 1 && Halves(label, s) is { } two && Holds(two, s, width, height)) return (two, s);
             if (s > smallest) continue;
             string one = label.Replace('\n', ' ');
+            if (most > 2 && ByWords(one, s, width) is { } more && more.Length <= most && Holds(more, s, width, height)) return (more, s);
             // two lines keep more of the words than one
             return (most > 1 && Font.Cap(s) + LinePitch(s) <= height && (Halves(one, s) ?? LetterHalves(one, s, width)) is { } cut
                 ? new[] { Cut(cut[0], s, width), Cut(cut[1], s, width) } : new[] { Cut(one, s, width) }, s);
@@ -50,6 +52,16 @@ public sealed class PhoneKit
         double each = (width + M.Gap) / cells.Count - M.Gap - 2 * M.TextMargin;
         foreach (var c in cells) if (!Holds(new[] { c.Label }, M.Least, each, M.Button) && !(Halves(c.Label, M.Least) is { } two && Holds(two, M.Least, each, M.Button))) return false;
         return true;
+    }
+
+    /// <summary>As many lines as the words need in this width.</summary>
+    string[] ByWords(string label, int size, double width)
+    {
+        var lines = new List<string>();
+        foreach (string word in label.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (lines.Count > 0 && Width(lines[^1] + " " + word, size) <= width) lines[^1] += " " + word;
+            else lines.Add(word);
+        return lines.ToArray();
     }
 
     /// <summary>Two lines as even as the words allow.</summary>
@@ -134,7 +146,7 @@ public sealed class PhoneKit
             return p;
         }
         int gap = iw == 0 ? 0 : column ? M.S(20) : M.Gap;
-        var (lines, s) = Fit(label, size, column || iw == 0 ? width : width - iw - gap, column && iw > 0 ? height - ih - gap : height);
+        var (lines, s) = Fit(label, size, column || iw == 0 ? width : width - iw - gap, column && iw > 0 ? height - ih - gap : height, 3);
         p.LabelSize = s;
         double cap = Font.Cap(s), block = cap + (lines.Length - 1) * LinePitch(s);
         if (iw == 0 || column)
