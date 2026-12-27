@@ -15,8 +15,11 @@ public sealed partial class MarketBillDialogController
             if (value == null) return;
             value.PriceOf = (type, amount) => PriceText(type, amount);
             value.Chose = Choose;
+            value.Hidden = () => Hidden();
         }
     }
+    /// <summary><see cref="MarketBillView.Hidden"/> in every form.</summary>
+    public Func<bool> Hidden = static () => false;
 
     public override Ms2.Avm2.AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();

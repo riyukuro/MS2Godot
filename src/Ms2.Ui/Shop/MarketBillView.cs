@@ -92,11 +92,13 @@ public sealed class MarketBillView : WindowView
     double unseen, restless;
     /// <summary>The buttons are off: the page or its price has just come, or the last press on them was too early.</summary>
     public bool Waits => unseen > 0 || restless > 0;
+    /// <summary>Something hides the whole page, as the film of a drawn coupon does whose bill opens under it: no time passes for the page.</summary>
+    public Func<bool> Hidden = static () => false;
     /// <summary>Lets time pass while <see cref="Waits"/>. A long frame counts little: nobody saw the page meanwhile, and the presses made in it
     /// come after it.</summary>
     public void Run(double dt)
     {
-        if (!Waits) return;
+        if (!Waits || Hidden()) return;
         dt = Math.Min(dt, LongestStep);
         (unseen, restless) = (Math.Max(0, unseen - dt), Math.Max(0, restless - dt));
         if (!Waits) Moved(BillChange.Buttons);

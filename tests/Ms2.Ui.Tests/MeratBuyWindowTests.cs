@@ -198,6 +198,24 @@ public partial class MeratBuyWindowTests
         Assert.That(r.Sent.Count, Is.EqualTo(1));
     }
 
+    /// <summary>The bill of a drawn coupon opens while the coupon's film still covers it: it takes no press until it was seen.</summary>
+    [Test, GameData]
+    public void ABillUnderTheFilmOfACouponTakesNoPress([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(0);
+        bool film = true;
+        r.B.Hidden = () => film;
+        r.Bill.Run(5);
+        r.BuyAtOnce();
+        Assert.That((r.Sent.Count, r.Bills), Is.EqualTo((0, 1)));
+        film = false;
+        r.BuyAtOnce();
+        Assert.That(r.Sent.Count, Is.Zero, "it has only just come into sight");
+        r.Buy();
+        Assert.That(r.Sent.Count, Is.EqualTo(1));
+    }
+
     /// <summary>Who presses calmly again and again is heard: a press too early does not put the bill off for as long as a new one.</summary>
     [Test, GameData]
     public void CalmPressesAreHeard([Values] bool phone)

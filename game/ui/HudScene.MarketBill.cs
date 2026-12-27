@@ -80,6 +80,7 @@ public partial class HudScene
             CurrencyName = kind => ShopController.FormatCurrencyName(tables, kind),
             PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
             BlockedBuddy = name => CommunityBook().IsBlockedName(name),        // CBuddyManager::FUN_140ae5240
+            Hidden = () => randomCoupon is { Showing: true },
             ApplyPayback = p => Ms2Godot.Net.LiveSession.Instance?.Payback.ApplyBillBottomLine(p),
         };
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
