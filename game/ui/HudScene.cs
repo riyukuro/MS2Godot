@@ -1769,6 +1769,7 @@ public partial class HudScene : Node, IUiStageHost
             ArrowBlocked = GuidePopupOrBoxOpen,
             DialogArrowBlocked = GuideCinematicOrBox,
             TopDialogName = () => Ms2.Ui.Hud.DialogGates.TopEntity(MovieDialog.Live, 4)?.TypeName,
+            TopDialogAlso = () => phoneBag != null && Ms2.Ui.Hud.DialogGates.TopEntity(MovieDialog.Live, 4) == inventory ? myInfo?.TypeName : null,
             ProjectWorld = ProjectGuideWorld,
             GameMenuChildPos = GameMenuChildPos,
             FoldedMenuPos = TouchFoldedMenuPos,
@@ -1861,8 +1862,12 @@ public partial class HudScene : Node, IUiStageHost
     /// as its one kept guide wrapper. The HUD holds one movie per dialog, as the client holds one dialog object per UI class, and
     /// its always-on movies (the game menu, the minimap, the main player info) answer like the client's.
     /// </summary>
-    public Ms2.Ui.Guide.GuideDialog FindGuideDialog(string name) =>
-        Ms2.Ui.Guide.GuideControllerDialog.Of(Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, name));
+    public Ms2.Ui.Guide.GuideDialog FindGuideDialog(string name)
+    {
+        var open = Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, name);
+        // the phone's bag shows the character as well: what stands for the parts of that window is in the bag
+        return Ms2.Ui.Guide.GuideControllerDialog.Of(open != null && open == myInfo && phoneBag != null ? inventory : open);
+    }
 
     /// <summary>
     /// FUN_141274f80 (unit_141274d10_uihelpers.cpp:181-191): CUIService::FUN_141adcbb0's any-shown-window gate first —

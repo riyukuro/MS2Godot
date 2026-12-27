@@ -507,6 +507,8 @@ public sealed partial class GuideEventController : UiController, IGuideEventPane
     /// <summary>GetUISwfEntityManager()->GetTopEntity(4)->vfunc_1() (FUN_141960510, uiguideeventarrow.cpp:947-959): the type name
     /// of the dialog on top of layer 4, null when that layer is empty. The host wires it; null = no dialog on top.</summary>
     public Func<string> TopDialogName;
+    /// <summary>Ours: the other dialog that the one on top shows as well (the character's in a phone's bag), null for none.</summary>
+    public Func<string> TopDialogAlso;
     /// <summary>CameraMgr::FUN_140af0700, the world point's place on the screen times the UI scale, its y shifted by
     /// FUN_1412762d0 (UIGuideEventArrow::vfunc_2, uiguideeventarrow.cpp:535); null when the point is behind the camera.
     /// The host's camera wires it; null = every world arrow hides.</summary>
@@ -1148,7 +1150,7 @@ public sealed partial class GuideEventController : UiController, IGuideEventPane
         {
             if (Pane.TargetAway?.Invoke(dialog) == true) return null;
             if (Pane.DialogArrowBlocked?.Invoke() == true) return null;
-            if (!DialogGates.FocusSceneAllows(dialog.FocusDialogs, Pane.TopDialogName)) return null;
+            if (!DialogGates.FocusSceneAllows(dialog.FocusDialogs, Pane.TopDialogName) && !DialogGates.FocusSceneAllows(dialog.FocusDialogs, Pane.TopDialogAlso)) return null;
             var kind = ArrowKindOf(dialog.PosKind);
             var p = kind switch
             {

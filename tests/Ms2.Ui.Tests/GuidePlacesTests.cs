@@ -112,7 +112,7 @@ public partial class InventoryTests
         Assert.That(g.RT.Errors, Is.Empty);
     }
 
-    static UiHost GuidePane(GuideEventController c)
+    internal static UiHost GuidePane(GuideEventController c)
     {
         var (rt, p) = TestData.Movies(Packs()).Open(c.Movie, r => r.Budget = 20_000_000);
         (p.StageW, p.StageH) = (1920, 1080);
@@ -136,6 +136,23 @@ public partial class MyInfoTests
         var want = GuidePlaces.Of(movie, "m_title").Value;
         Assert.That(want.Y, Is.EqualTo(at.Y).Within(1));
         Assert.That(want.X - ((AsDisplayObject)movie.Child("m_title")).width / 2, Is.EqualTo(CharacterWindow.TitleX).Within(1));
+    }
+
+    [Test, GameData]
+    public void AnArrowOfAnotherWindowShowsOverOneThatShowsBoth()
+    {
+        var (n, h, _, _) = LoadNative();
+        string top = "MyInfoDialog", also = null;
+        var pane = new GuideEventController { DialogOfName = _ => GuideControllerDialog.Of(h.Controller), TopDialogName = () => top, TopDialogAlso = () => also };
+        var g = InventoryTests.GuidePane(pane);
+        pane.AddArrow(new GuideDialogArrow(1, default, 0, 1, 0, 0, "MyInfoDialog", -1, ["m_title"], ["MyInfoDialog"], "", 0));
+        bool Shows() { pane.Process(); return pane.ArrowPosition(1) != null; }
+        Assert.That(Shows());
+        top = "InventoryDialog";
+        Assert.That(Shows(), Is.False, "another window is on top");
+        also = "MyInfoDialog";
+        Assert.That(Shows(), "it is the character's too");
+        Assert.That(g.RT.Errors, Is.Empty);
     }
 }
 

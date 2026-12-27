@@ -126,6 +126,14 @@ public partial class FieldTalkDriver
         Mode(false);
         await Seconds(1.5);
         await At("the bag again", "inventoryMovie", bag);
+        if (Phone)
+        {
+            // the character's window is a half of the phone's bag, and only that one is asked for
+            c.ReleaseArrow(7001);
+            c.AddArrow(new GuideDialogArrow(7001, default, 0, 1, words[words.Length / 2], 0, "MyInfoDialog", -1, ["m_title"], ["MyInfoDialog"], "", 0));
+            await Seconds(1);
+            await At("the title in the bag", "inventoryMovie", "m_title");
+        }
         // an arrow at one of its tabs names no window: its kind says which
         c.ReleaseArrow(7001);
         c.AddArrow(new GuideDialogArrow(7002, default, 0, 1, 0, 0, "", -1, ["misc"], [], "inventoryTab", 0));

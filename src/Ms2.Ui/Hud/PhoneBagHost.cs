@@ -43,6 +43,8 @@ public sealed class PhoneBagHost : PhoneWindowHost, Guide.IGuideSlots
         "m_itemEnchant" => "change " + nameof(BagChange.Enchant),
         "m_itemOption" => name,
         "m_itemSocketAndGem" => "change " + nameof(BagChange.Sockets),
+        // the character's own window is the other half of this one
+        "m_title" when Window.HasTitles => "titles",
         _ => null,
     };
     public (double X, double Y)? SlotTop(int slot)
@@ -56,7 +58,12 @@ public sealed class PhoneBagHost : PhoneWindowHost, Guide.IGuideSlots
     public (double X, double Y)? KindAt(int tab) =>
         Window.Popup.Hidden && (uint)tab < (uint)Window.Kinds.List.Parts.Count
         && (PhoneWindow.Seen(Window.Kinds, Window.Kinds.List.Parts[tab]) ?? Window.Kinds.Find("categories next")?.Box) is { } at && OnStage(at) is var (x, y, _) ? (x, y) : null;
-    protected override string GuideMenu(string name) => name == "m_itemOption" ? "bag more" : null;
+    protected override string GuideMenu(string name) => name switch
+    {
+        "m_itemOption" => "bag more",
+        "m_title" => Window.ShowsCharacter ? "character more" : "character",
+        _ => null,
+    };
 
     protected override void Built(AsMovieClip e)
     {
