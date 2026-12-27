@@ -86,7 +86,8 @@ public partial class DeleteCharacterDriver : Node
     {
         if (Dialog.Native is { } own) return own.IsCharacter(row) ? own.Rows[row].Delete : CharacterDelete.None;
         var r = Renderer(row);
-        return Visible(r, "m_finalDelete") ? CharacterDelete.Ready : Visible(r, "m_delete") ? CharacterDelete.Waiting : CharacterDelete.None;
+        // the final button stands inside m_delete and keeps its own mark while that is hidden
+        return !Visible(r, "m_delete") ? CharacterDelete.None : Visible(r, "m_finalDelete") ? CharacterDelete.Ready : CharacterDelete.Waiting;
     }
     string WaitText(int row) => Dialog.Native is { } own ? own.IsCharacter(row) ? own.Rows[row].Wait ?? "" : "" : DeleteLabel(Renderer(row));
     void CancelDelete(int row) { if (Dialog.Native is { } own) own.CancelDelete(row); else Dialog.Host.Invoke(Renderer(row), "onClickCancelDelete", (object)null); }
