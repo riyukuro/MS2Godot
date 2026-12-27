@@ -346,14 +346,15 @@ public class BagWindowTests
         Assert.That(b.W.FirstRow, Is.EqualTo(3));
         b.W.MouseMove(300, 300);
         b.W.Advance(1);
-        Assert.That(b.W.FirstRow, Is.EqualTo(3), "the mouse is off the arrow");
+        int row = b.W.FirstRow;
+        Assert.That(row, Is.GreaterThan(3), "it goes on when the mouse has left the arrow, as in the movie");
         b.W.MouseUp(300, 300, false);
         b.W.Advance(1);
-        Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((3, false)));
+        Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((row, false)));
         b.W.MouseDown(BarX, 595);
         b.W.MouseGone();
         b.W.Advance(5);
-        Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((4, false)), "a window that is taken away stops too");
+        Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((row + 1, false)), "a window that is taken away stops too");
     }
 
     [Test]
