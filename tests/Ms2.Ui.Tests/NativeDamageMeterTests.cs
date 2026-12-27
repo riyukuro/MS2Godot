@@ -317,8 +317,12 @@ public class NativeDamageMeterTests
         {
             m.Fit(m.OpenHigh);
             Assert.That(m.Listed, Is.EqualTo(10));
+            m.TakeMarks();
             m.Fit(m.LeastHigh);
+            Assert.That(m.TakeMarks(), Is.EqualTo(NativeDamageMeter.Marks.All), "with other rows it is another picture");
             Assert.That((m.Listed, m.Plate.H), Is.EqualTo((3, m.LeastHigh)));
+            m.Fit(m.LeastHigh);
+            Assert.That(m.TakeMarks(), Is.EqualTo(NativeDamageMeter.Marks.None), "the same room");
             m.Fit(m.OneRowHigh);
             Assert.That((m.Listed, m.Plate.H), Is.EqualTo((1, m.OneRowHigh)));
         }

@@ -346,6 +346,41 @@ public class NativeFightBarTests
         Assert.That(c.Native.Share, Is.Zero);
     }
 
+    [Test, GameData]
+    public void TheDuelsEffectsStandInItsOwnStrip()
+    {
+        var d = new Duel(true, 65_000, 1);
+        Assert.That(d.C.Effects.Strip, Is.SameAs(d.C.Native.Strip));
+    }
+
+    /// <summary>The time runs out with nothing left of the shield: the bar does not break, it is gone.</summary>
+    [Test, GameData]
+    public void AnEmptyShieldGoesWithoutBreaking([Values(0, 5)] long shield)
+    {
+        var c = new LapenshardShieldBarController();
+        Host(c, NativeShieldBar.NewHost(c));
+        int gone = 0;
+        c.Native.Gone = () => gone++;
+        c.Native.End(shield);
+        Assert.That((gone, c.Native.Breaks), Is.EqualTo(shield > 0 ? (0, true) : (1, false)));
+    }
+
+    [Test, GameData]
+    public void ADuelInWhichNothingHappensIsNotDrawn()
+    {
+        var d = new Duel(true, 65_000, 12);
+        for (int i = 0; i < 60; i++) d.Go();
+        var part = d.C.Native;
+        part.SetTime(0, 7);
+        for (int i = 0; i < 60; i++) part.Step(Frame);
+        part.TakeMarks();
+        part.SetTime(0, 7);
+        part.Step(Frame);
+        Assert.That(part.TakeMarks(), Is.EqualTo(NativeDuelBar.Marks.None));
+        part.SetTime(1, 7);
+        Assert.That(part.TakeMarks(), Is.Not.EqualTo(NativeDuelBar.Marks.None), "the warning is over");
+    }
+
     // ---- what it costs
 
     [Test, GameData]
