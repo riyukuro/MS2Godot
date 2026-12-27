@@ -139,6 +139,17 @@ public class CharacterListNativeTests
 
     [Test]
     [GameData]
+    public void TwoClicksOnAFreePlaceMakeACharacterAndTwoTapsDoNot([Values] bool phone)
+    {
+        var r = new Rig(phone, three, c => c.CharacterLimit = 4);
+        r.Since();
+        r.PickRow(3);
+        r.PickRow(3);
+        Assert.That(r.Since(), Is.EqualTo(phone ? "select " : "select , create"));
+    }
+
+    [Test]
+    [GameData]
     public void AFreePlaceMakesACharacterAndALockedOneNothing([Values] bool phone)
     {
         var r = new Rig(phone, three, c => c.CharacterLimit = 4);
@@ -213,17 +224,6 @@ public class CharacterListNativeTests
 
     [Test]
     [GameData]
-    public void TheLastCharacterGoneLeavesAPlaceForANewOne([Values] bool phone)
-    {
-        var r = new Rig(phone, [Row("A", "11")]);
-        r.C.OnDeleteEntry(0, "11");
-        r.Run(0.5);
-        Assert.That(r.Since(), Does.Contain("empty"));
-        Assert.That((r.View.Rows.Count, r.View.Creates), Is.EqualTo((0, true)));
-        r.Start();
-        Assert.That(r.Since(), Does.Contain("create"));
-    [Test]
-    [GameData]
     public void ADeletionAnsweredForAListBuiltWithoutTheCharacterSaysNothing([Values] bool phone)
     {
         var r = new Rig(phone, three);
@@ -247,6 +247,17 @@ public class CharacterListNativeTests
         Assert.That((r.View.Picked, r.C.PreviewSn), Is.EqualTo((0, "12")), "one above it is gone");
     }
 
+    [Test]
+    [GameData]
+    public void TheLastCharacterGoneLeavesAPlaceForANewOne([Values] bool phone)
+    {
+        var r = new Rig(phone, [Row("A", "11")]);
+        r.C.OnDeleteEntry(0, "11");
+        r.Run(0.5);
+        Assert.That(r.Since(), Does.Contain("empty"));
+        Assert.That((r.View.Rows.Count, r.View.Creates), Is.EqualTo((0, true)));
+        r.Start();
+        Assert.That(r.Since(), Does.Contain("create"));
     }
 
     [Test]

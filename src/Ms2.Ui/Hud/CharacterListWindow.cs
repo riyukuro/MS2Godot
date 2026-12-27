@@ -166,7 +166,7 @@ public sealed class CharacterListWindow : PlacedWindow
     void PickRow(int row, int last)
     {
         if (row != View.Picked) View.Pick(row);
-        else if (ByPad || last == row && View.IsCharacter(row) && Now() - clickedAt < TwoClicks) { View.Start(); return; }
+        else if (ByPad || last == row && Now() - clickedAt < TwoClicks) { View.Start(); return; }
         (clicked, clickedAt) = (row, Now());
     }
 

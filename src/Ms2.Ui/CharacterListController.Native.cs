@@ -73,7 +73,9 @@ public sealed partial class CharacterListController
         bool other = n.SetRows(rows, select, CharacterLimit, CharacterRows);
         built = true;
         AttachBurningLevelupIcons();
-        if (other) n.TellPicked();   // the saved character waits for its deletion: the preview goes to the one picked in its place
+        // the movie tells the pick it is built with; the saved character may wait for its deletion, then the preview goes to the one picked in
+        // its place. A free place asks for nothing here: the empty list's map stands already
+        if (other || n.Character != null) n.TellPicked();
     }
 
     void BeginNativeDelete(CharacterListView n, int index, string sn, int seconds)
