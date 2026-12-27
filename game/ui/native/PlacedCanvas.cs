@@ -384,7 +384,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
     /// <param name="bare">Nothing is under the item.</param>
     /// <param name="ground">What is under the item, null for the ground of the slots.</param>
-    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, bool bare = false, NativePicture ground = null) => PutSlot(onGround, at, size, view, item, bare, ground);
+    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture ground = null, bool bare = false) => PutSlot(onGround, at, size, view, item, bare, ground);
 
     /// <summary>The slot's item is on its way with the mouse: the slot shows it as the bag does.</summary>
     protected virtual bool IsDragged(ItemInfoSlot item) => false;
