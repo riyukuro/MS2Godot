@@ -16,7 +16,7 @@ public class PhoneFilesTests
     [TearDown] public void Remove() => Directory.Delete(root, true);
 
     string In(params string[] names) => Path.Combine([root, .. names]);
-    static string Client(string dir, bool films = false, params string[] voices) => GameFilesTests.Client(dir, films, voices);
+    static string Client(string dir, bool films = false, params string[] voices) => GameFilesCheckTests.Client(dir, films, voices);
     static string Mark(string key) => "[" + key["$s_ms2godot_files_".Length..] + (key is LaunchText.PhoneMissing or LaunchText.PhoneIncomplete or LaunchText.PhoneFull or LaunchText.PhoneNoRoom ? " {0}" : "") + "]";
 
     GameFiles got;
@@ -59,7 +59,7 @@ public class PhoneFilesTests
     {
         Client(In("app", "Data"));
         File.Delete(In("app", "Data", "Resource/Model/Npc.m2d"));
-        GameFilesTests.Cut(In("app", "Data", "Resource/Image.m2d"), 1);
+        GameFilesCheckTests.Cut(In("app", "Data", "Resource/Image.m2d"), 1);
         var p = Page();
         await p.Look(go: true);
         Assert.That(got, Is.Null);
@@ -149,7 +149,7 @@ public class PhoneFilesTests
     public async Task AChosenFolderThatLacksAFileIsNotCopied()
     {
         Client(In("sd", "Data"));
-        GameFilesTests.Cut(In("sd", "Data", "Sound/MS2Sound_BGM.fsb"), 1);
+        GameFilesCheckTests.Cut(In("sd", "Data", "Sound/MS2Sound_BGM.fsb"), 1);
         var p = Page();
         await p.Look();
         await p.Chose(new DiskTree(In("sd")));
@@ -362,7 +362,7 @@ public class PhoneFilesTests
         Client(In("Data"));
         var print = GameFiles.Print(In("Data"));
         Assert.That(GameFiles.Print(In("Data")), Is.EqualTo(print));
-        GameFilesTests.Cut(In("Data", "Resource/Image.m2d"), 1);
+        GameFilesCheckTests.Cut(In("Data", "Resource/Image.m2d"), 1);
         Assert.That(GameFiles.Print(In("Data")), Is.Not.EqualTo(print));
         Assert.That(GameFiles.Print(In("none")), Is.Null);
     }

@@ -1,386 +1,608 @@
-using System.Buffers.Binary;
-using Microsoft.Win32.SafeHandles;
-using Ms2.Formats.Tests;
+using Ms2.Formats.World;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Launch;
-using Ms2Godot.Tests;
+using Ms2.Ui.Phone;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
-/// <summary>The check of a folder of game files and the copy of them into a phone app's folder, on small files the tests write.</summary>
+/// <summary>
+/// A server's own game files: what the list keeps of them, the row in the dialog, when the game has to start again, and what it leaves
+/// for the next start. The addresses are of the range reserved for documentation; no folder here holds a client's files but the last test's.
+/// </summary>
+[TestFixture]
 public class GameFilesTests
 {
-    string root;
+    const string Korean = "/games/kms/Data", Global = "/games/gms/Data", Chinese = "/games/cms/Data";
+    string dir;
+    string StorePath => Path.Combine(dir, ServerList.DefaultFileName);
 
-    [SetUp] public void Make() => Directory.CreateDirectory(root = Path.Combine(Path.GetTempPath(), "ms2-files-" + Guid.NewGuid().ToString("N")));
-    [TearDown] public void Remove() => Directory.Delete(root, true);
+    [SetUp]
+    public void SetUp() => Directory.CreateDirectory(dir = Path.Combine(TestContext.CurrentContext.WorkDirectory, "files-" + Guid.NewGuid().ToString("N")));
+    [TearDown]
+    public void TearDown() { try { Directory.Delete(dir, true); } catch (IOException) { } }
 
-    string In(params string[] names) => Path.Combine([root, .. names]);
-    GameFiles Find(string dir) => GameFiles.Find(new DiskTree(dir));
-    static string[] Faults(GameFiles f) => f.Faults.Select(x => x.Path + " " + x.Fault).ToArray();
-
-    /// <summary>A Data folder with every needed file, tiny ones with the right lists and lengths, and the films and voices asked for.</summary>
-    internal static string Client(string dir, bool films = false, params string[] voices)
+    sealed class Page
     {
-        using var small = new SmallPack(("a.xml", "<a/>"), ("b/c.xml", "<c>text</c>"));
-        foreach (var a in GameFiles.Archives.Concat(films ? GameFiles.Films : Array.Empty<string>()))
+        public ServerBrowser B;
+        public readonly List<string> Done = new();
+        public readonly Dictionary<string, FolderAnswer> Folders = new() { [Korean] = new(null, ServerKind.Korean), [Global] = new(null, ServerKind.Global), [Chinese] = new(null, ServerKind.Chinese) };
+        public Dictionary<string, TaskCompletionSource<FolderAnswer>> Waiting;
+        public bool Streaming;
+        public string Loaded = Korean, Common = Korean;
+        public RestartAnswer Restart = RestartAnswer.Goes;
+        public bool Ends = true;
+    }
+
+    /// <summary>Two servers of the common, Korean files and one with the global files as its own.</summary>
+    Page Open(Action<ServerList> change = null)
+    {
+        File.Delete(StorePath);
+        var list = ServerList.Load(StorePath);
+        for (int i = 0; i < 3; i++) list.Add("S" + i, $"192.0.2.{i + 1}:6553", out _);
+        list.UseFiles(2, Global);
+        change?.Invoke(list);
+        Assert.That(list.Save(StorePath, out _), Is.True);
+        return Again();
+    }
+
+    Page Again()
+    {
+        var p = new Page();
+        p.B = new ServerBrowser(ServerList.Load(StorePath), StorePath)
         {
-            string at = Path.Combine(dir, a);
-            Directory.CreateDirectory(Path.GetDirectoryName(at));
-            File.Copy(small.List, at + ".m2h");
-            File.Copy(small.Body, at + ".m2d");
-        }
-        Directory.CreateDirectory(Path.Combine(dir, "Sound"));
-        foreach (var s in GameFiles.Sounds.Concat(voices)) File.WriteAllBytes(Path.Combine(dir, "Sound", s), s.EndsWith(".fev") ? Project() : Bank());
-        return dir;
+            Text = k => k is LaunchText.FilesOf or LaunchText.Restarting or LaunchText.AskClose or LaunchText.AskGlobal or LaunchText.AskKorean or LaunchText.AskChinese ? k + " {0}" : k,
+            Streaming = () => p.Streaming, Now = () => new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+            Probe = (_, _, _) => Task.FromResult(new ServerAnswer(true, 5)),
+            Connecting = (h, port) => p.Done.Add($"connect {h}:{port}"), SinglePlayer = () => p.Done.Add("single"),
+            LoadedFiles = () => p.Loaded, CommonFiles = () => p.Common, LoadedGame = () => p.Folders[p.Loaded].Kind, PickFiles = () => p.Done.Add("pick"),
+            ReadFiles = d => p.Waiting != null ? (p.Waiting[d] = new()).Task : Task.FromResult(p.Folders.GetValueOrDefault(d, new(LaunchText.FilesGone, ServerKind.Unknown))),
+            Restart = (e, d) => { p.Done.Add($"restart {e.Address} {d ?? "common"}"); return p.Restart; },
+            EndFor = (e, d) => { p.Done.Add($"end {e.Address} {d ?? "common"}"); return p.Ends; },
+        };
+        return p;
     }
 
-    static byte[] Project() { var b = new byte[100]; "RIFF"u8.CopyTo(b); b[4] = 92; return b; }
-
-    static byte[] Bank()
+    static void Go(Page p, string server)
     {
-        var b = new byte[60 + 8 + 8 + 100];
-        "FSB5"u8.CopyTo(b);
-        foreach (var (at, v) in new[] { (4, 1), (8, 1), (12, 8), (16, 8), (20, 100) }) BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(at), v);
-        return b;
+        for (int i = 0; i < p.B.Count; i++) if (p.B.NameOf(i) == server) p.B.Choose(i);
+        p.B.Connect();
     }
 
-    internal static void Cut(string file, int by) { using var f = File.OpenWrite(file); f.SetLength(f.Length - by); }
-
-    // ---- the check
+    // ---- the list's file
 
     [Test]
-    public void AWholeFolderIsComplete()
+    public void TheListKeepsTheFolderAndAnOlderClientLeavesItAlone()
     {
-        var f = Find(Client(In("Data")));
-        Assert.That(Faults(f), Is.Empty);
-        Assert.That(f.Complete);
-        Assert.That(f.Place, Is.EqualTo(""));
-    }
-
-    [Test]
-    public void AMissingFileIsNamed()
-    {
-        var dir = Client(In("Data"));
-        File.Delete(In("Data", "Resource/Model/Npc.m2d"));
-        File.Delete(In("Data", "Sound/MS2Sound_Mob.fsb"));
-        var f = Find(dir);
-        Assert.That(Faults(f), Is.EqualTo(new[] { "Resource/Model/Npc.m2d Missing", "Sound/MS2Sound_Mob.fsb Missing" }));
-        Assert.That(f.Complete, Is.False);
+        Open(l => l.AllowFiles(2));
+        string text = File.ReadAllText(StorePath);
+        Assert.That(text, Does.Contain("\"files\": \"" + Global + "\"").And.Contain("\"any_files\": true"));
+        var back = ServerList.Load(StorePath);
+        Assert.That(back.Entries.Select(e => (e.Files, e.AnyFiles)), Is.EqualTo(new[] { (null, false), (null, false), (Global, true) }));
+        // an older client knows neither word: it has them among those it writes back as they were
+        var row = System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("servers")[0];
+        Assert.That(row.EnumerateObject().Select(x => x.Name), Is.EqualTo(new[] { "name", "address" }), "a server without its own files looks as it always did");
+        // and its list has no folders at all
+        File.WriteAllText(StorePath, "{ \"servers\": [ { \"name\": \"Old\", \"address\": \"192.0.2.9:6553\" } ] }");
+        Assert.That(ServerList.Load(StorePath).Entries.Single().Files, Is.Null);
     }
 
     [Test]
-    public void AFileCutOffByABrokenCopyIsToldBesideAWholeOne()
+    public void AnotherAddressKeepsTheFolderAndAsksAboutTheVersionAgain()
     {
-        var dir = Client(In("Data"));
-        Cut(In("Data", "Resource/Image.m2d"), 1);
-        Cut(In("Data", "Sound/MS2Sound_BGM.fsb"), 1);
-        Cut(In("Data", "Sound/MS2Sound.fev"), 1);
-        Assert.That(Faults(Find(dir)), Is.EqualTo(new[] { "Resource/Image.m2d Short", "Sound/MS2Sound.fev Short", "Sound/MS2Sound_BGM.fsb Short" }));
+        Open(l => l.AllowFiles(2));
+        var list = ServerList.Load(StorePath);
+        Assert.That(list.Edit(2, "S2", "192.0.2.77:6553", out _), Is.True);
+        Assert.That((list.Entries[2].Files, list.Entries[2].AnyFiles), Is.EqualTo((Global, false)));
+        list.AllowFiles(2);
+        list.Learn(2, ServerKind.Korean);
+        Assert.That(list.Entries[2].AnyFiles, Is.False, "the server is of another version now");
     }
 
     [Test]
-    public void AFileThatIsSomethingElseIsWrong()
+    public void TwoClientsKeepEachOthersFolders()
     {
-        var dir = Client(In("Data"));
-        File.WriteAllBytes(In("Data", "Resource/Gfx.m2h"), new byte[4096]);
-        File.WriteAllText(In("Data", "Sound/MS2Sound_UI.fsb"), new string('x', 500));
-        Cut(In("Data", "Resource/Model/Map.m2h"), 3);
-        Assert.That(Faults(Find(dir)), Is.EqualTo(new[] { "Resource/Gfx.m2h Wrong", "Resource/Model/Map.m2h Wrong", "Sound/MS2Sound_UI.fsb Wrong" }));
+        Open();
+        var (a, b) = (ServerList.Load(StorePath), ServerList.Load(StorePath));
+        a.UseFiles(0, Global);
+        a.Save(StorePath, out _);
+        b.Edit(0, "Renamed", "192.0.2.1:6553", out _);
+        b.UseFiles(1, Global);
+        b.Save(StorePath, out _);
+        Assert.That(ServerList.Load(StorePath).Entries.Select(e => (e.Name, e.Files)), Is.EqualTo(new[] { ("Renamed", Global), ("S1", Global), ("S2", Global) }));
+        a = ServerList.Load(StorePath);
+        a.UseFiles(2, null);
+        a.Save(StorePath, out _);
+        b.Use(2, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        b.Save(StorePath, out _);
+        Assert.That(ServerList.Load(StorePath).Entries[2].Files, Is.Null, "back to the default stays");
+    }
+
+    // ---- connecting
+
+    [Test]
+    public void AServerWithTheLoadedFilesIsConnectedToAtOnce()
+    {
+        var p = Open();
+        Go(p, "S0");
+        Assert.That(p.Done, Is.EqualTo(new[] { "connect 192.0.2.1:6553" }));
+        p.Done.Clear();
+        p.Loaded = Global;
+        Go(p, "S2");
+        Assert.That(p.Done, Is.EqualTo(new[] { "connect 192.0.2.3:6553" }));
     }
 
     [Test]
-    public void FilmsAndVoicesAreNeverAFaultWhenTheyAreNotThere()
+    public void OtherFilesStartTheGameAgainOnce()
     {
-        var f = Find(Client(In("Data"), false, "MS2Sound_Voice_en.fsb"));
-        Assert.That(f.Complete);
-        Assert.That(f.Has(FilePart.EnglishVoices));
-        Assert.That(f.Has(FilePart.KoreanVoices), Is.False);
-        Assert.That(f.Has(FilePart.Films), Is.False);
-        // and one cut off is told without stopping the game
-        var g = Client(In("Two"), true);
-        Cut(In("Two", "Resource/Movie/Common.m2d"), 1);
-        Assert.That(Faults(Find(g)), Is.EqualTo(new[] { "Resource/Movie/Common.m2d Short" }));
-        Assert.That(Find(g).Complete);
-    }
-
-    [TestCase("MapleStory2/Data", "MapleStory2/Data")]
-    [TestCase("Data/Data", "Data/Data")]
-    [TestCase("a/b/client/Data", "a/b/client/Data")]
-    [TestCase("client", "client")]
-    public void TheDataFolderIsFoundDeeper(string at, string place)
-    {
-        Client(In(at));
-        var f = Find(root);
-        Assert.That(f.Place, Is.EqualTo(place));
-        Assert.That(f.Folder, Is.EqualTo(In(at)));
-        Assert.That(f.Complete);
+        var p = Open();
+        Go(p, "S2");
+        Assert.That(p.Done, Is.EqualTo(new[] { "restart 192.0.2.3:6553 " + Global }));
+        Assert.That(p.B.Note, Is.EqualTo(LaunchText.Restarting + " S2"));
+        Assert.That(ServerList.Load(StorePath).LastUsed, Is.EqualTo(2), "it is the last played one the next time");
+        // while the game goes, nothing on the page starts anything
+        p.B.Connect(); p.B.PlaySingle(); p.B.AskEdit(); p.B.AskQuit();
+        Assert.That((p.Done.Count, p.B.Question), Is.EqualTo((1, ServerAsk.None)));
+        // and from there a server of the common files goes back to them
+        p = Again();
+        p.Loaded = Global;
+        Go(p, "S0");
+        Assert.That(p.Done, Is.EqualTo(new[] { "restart 192.0.2.1:6553 common" }));
     }
 
     [Test]
-    public void AFolderInsideOfDataIsKnownAsThat()
+    public void AFolderThatIsGoneIsToldAndNothingStarts()
     {
-        Client(In("Data"));
-        foreach (var inside in new[] { "Resource", "Resource/Model", "Sound" })
+        var p = Open(l => l.UseFiles(1, "/removed/Data"));
+        Go(p, "S1");
+        Assert.That((p.Done.Count, p.B.Note), Is.EqualTo((0, LaunchText.FilesOf + " " + LaunchText.FilesGone)));
+        p.Folders[Global] = new(LaunchText.FilesUnread, ServerKind.Unknown);
+        Go(p, "S2");
+        Assert.That((p.Done.Count, p.B.Note), Is.EqualTo((0, LaunchText.FilesOf + " " + LaunchText.FilesUnread)));
+        Go(p, "S0");
+        Assert.That(p.Done, Is.EqualTo(new[] { "connect 192.0.2.1:6553" }), "the list works on");
+    }
+
+    [Test]
+    public void ASlowDiskIsWaitedForAndAnotherChoiceEndsTheWait()
+    {
+        var p = Open();
+        p.Waiting = new();
+        Go(p, "S2");
+        Assert.That((p.B.Note, p.Done.Count), Is.EqualTo((LaunchText.FilesChecking, 0)));
+        var late = p.Waiting[Global];
+        p.B.Choose(p.B.Chosen == 0 ? 1 : 0);
+        late.SetResult(new(null, ServerKind.Global));
+        Assert.That((p.B.Note, p.Done.Count), Is.EqualTo(("", 0)), "the disk answers after the player went on");
+        Go(p, "S2");
+        p.B.Close();
+        p.Waiting[Global].SetResult(new(null, ServerKind.Global));
+        Assert.That(p.Done, Is.Empty, "and a page that is gone starts nothing");
+    }
+
+    [Test]
+    public void WhereTheGameCannotStartItselfItOffersToClose()
+    {
+        var p = Open();
+        p.Restart = RestartAnswer.Cannot;
+        Go(p, "S2");
+        Assert.That((p.B.Question, p.B.QuestionText, p.B.YesText), Is.EqualTo((ServerAsk.Close, LaunchText.AskClose + " S2", LaunchText.Close)));
+        p.B.No();
+        Assert.That((p.B.Question, p.Done.Count), Is.EqualTo((ServerAsk.None, 1)));
+        p.B.Connect();
+        p.B.Yes();
+        Assert.That(p.Done[^1], Is.EqualTo("end 192.0.2.3:6553 " + Global));
+        p = Open();
+        p.Restart = RestartAnswer.Failed;
+        Go(p, "S2");
+        Assert.That((p.B.Note, p.B.Question, p.B.Leaving), Is.EqualTo((LaunchText.NotStarted, ServerAsk.None, false)));
+    }
+
+    /// <summary>The save that marks the server brings in what another client changed: the rows are others after it.</summary>
+    [Test]
+    public void AnotherClientsChangesDoNotMoveTheServerThatIsStarted()
+    {
+        foreach (var answer in Enum.GetValues<RestartAnswer>())
         {
-            var f = Find(In("Data", inside));
-            Assert.That((f.Folder, f.Inside), Is.EqualTo(((string)null, true)), inside);
+            var p = Open();
+            p.Restart = answer;
+            p.B.Refresh();
+            var other = ServerList.Load(StorePath);
+            other.RemoveAt(0);
+            other.RemoveAt(0);
+            other.Add("New", "192.0.2.60:6553", out _);
+            Assert.That(other.Save(StorePath, out _), Is.True);
+            Go(p, "S2");
+            if (answer == RestartAnswer.Goes) Assert.That(p.B.Note, Is.EqualTo(LaunchText.Restarting + " S2"));
+            if (answer == RestartAnswer.Cannot) p.B.Yes();
+            Assert.That((p.B.Count, p.B.NameOf(p.B.Chosen), p.B.Leaving), Is.EqualTo(answer == RestartAnswer.Failed ? (3, "S2", false) : (2, "S2", true)), answer.ToString());
+            for (int i = 0; i < p.B.Count; i++) Assert.That(p.B.StateOf(i), Is.EqualTo(ServerState.Up));
         }
-        Directory.CreateDirectory(In("photos"));
-        Assert.That((Find(In("photos")).Folder, Find(In("photos")).Inside), Is.EqualTo(((string)null, false)));
     }
 
     [Test]
-    public void DataWithoutItsFirstFileSaysThatItLacksIt()
+    public void AnEndThatCannotBeKeptLeavesTheListAsItWas()
     {
-        var dir = Client(In("Data"));
-        File.Delete(In("Data", "Xml.m2d"));
-        File.Delete(In("Data", "Xml.m2h"));
-        Assert.That(Faults(Find(dir)), Is.EqualTo(new[] { "Xml.m2h Missing", "Xml.m2d Missing" }));
+        var p = Open();
+        (p.Restart, p.Ends) = (RestartAnswer.Cannot, false);
+        Go(p, "S2");
+        p.B.Yes();
+        Assert.That((p.B.Note, p.B.NoteInforms, p.B.Leaving), Is.EqualTo((LaunchText.NotStarted, false, false)));
+        Assert.That(ServerList.Load(StorePath).LastUsed, Is.EqualTo(-1), "it was not played");
+    }
+
+    // ---- files of the other version
+
+    [Test]
+    public void ChineseFilesFitAServerOfTheKoreanVersion()
+    {
+        var p = Open(l => { l.Learn(0, ServerKind.Korean); l.Learn(2, ServerKind.Global); });
+        p.Loaded = p.Common = Chinese;
+        p.Folders[Global] = p.Folders[Chinese];
+        Assert.That(p.B.Note, Is.EqualTo(LaunchText.FilesChinese), "the page says which servers they fit");
+        Assert.That(p.B.NoteInforms, Is.True, "nothing went wrong: not in the colour of an error");
+        Go(p, "S2");
+        Assert.That((p.B.Question, p.B.QuestionText), Is.EqualTo((ServerAsk.Files, LaunchText.AskChinese + " S2")));
+        p.B.No();
+        Go(p, "S0");
+        Assert.That((p.B.Question, p.Done.Count), Is.EqualTo((ServerAsk.None, 1)));
     }
 
     [Test]
-    public void NamesInAnotherCaseAreTheSameFiles()
+    public void FilesOfTheOtherVersionAreToldBeforeConnecting()
     {
-        var dir = Client(In("DATA"));
-        File.Move(In("DATA", "Xml.m2d"), In("DATA", "XML.M2D"));
-        Directory.Move(In("DATA", "Resource/Model"), In("DATA", "Resource/MODEL"));
-        Assert.That(Find(dir).Complete);
-        Assert.That(Find(dir).Files.Any(f => f.Path == "Resource/MODEL/Npc.m2d"));
+        var p = Open(l => { l.Learn(0, ServerKind.Global); l.Learn(2, ServerKind.Korean); });
+        Go(p, "S0");
+        Assert.That((p.B.Question, p.B.QuestionText, p.Done.Count), Is.EqualTo((ServerAsk.Files, LaunchText.AskGlobal + " S0", 0)));
+        // to the row in the dialog
+        p.B.Yes();
+        Assert.That((p.B.Question, p.B.AtFiles, p.B.NameText, p.B.Files), Is.EqualTo((ServerAsk.Edit, true, "S0", (string)null)));
+        p.B.No();
+        Go(p, "S2");
+        Assert.That(p.B.QuestionText, Is.EqualTo(LaunchText.AskKorean + " S2"), "its own files count, not the loaded ones");
+        // connecting all the same is asked once
+        p.B.Also();
+        Assert.That(p.Done, Is.EqualTo(new[] { "restart 192.0.2.3:6553 " + Global }));
+        p = Again();
+        Go(p, "S0");
+        p.B.Also();
+        Assert.That(p.Done, Is.EqualTo(new[] { "connect 192.0.2.1:6553" }));
+        p = Again();
+        Go(p, "S0");
+        Assert.That(p.Done, Is.EqualTo(new[] { "connect 192.0.2.1:6553" }));
+    }
+
+    // ---- the dialog
+
+    [Test]
+    public void TheDialogTakesAFolderAndGivesItBack()
+    {
+        var p = Open();
+        p.B.AskAdd();
+        Assert.That((p.B.FilesText, p.B.FilesButton, p.B.Hint), Is.EqualTo((LaunchText.FilesDefault, LaunchText.FilesPick, "")));
+        p.B.PressFiles();
+        Assert.That(p.Done, Is.EqualTo(new[] { "pick" }));
+        p.B.ChoseFiles("/nowhere");
+        Assert.That((p.B.Files, p.B.Error), Is.EqualTo(((string)null, LaunchText.FilesGone)));
+        p.B.ChoseFiles(Global);
+        Assert.That((p.B.Files, p.B.FilesText, p.B.FilesButton, p.B.Hint, p.B.Error), Is.EqualTo((Global, LaunchText.Global + " \u00b7 \u2026/gms/Data", LaunchText.FilesDefault, LaunchText.FilesHint, "")));
+        (p.B.NameText, p.B.AddressText) = ("New", "192.0.2.50:6553");
+        p.B.Yes();
+        Assert.That(ServerList.Load(StorePath).Entries[^1].Files, Is.EqualTo(Global));
+        Assert.That(p.B.FilesOf(p.B.Chosen), Is.EqualTo("\u2026/gms/Data"));
+        p.B.AskEdit();
+        Assert.That(p.B.FilesText, Does.StartWith(LaunchText.Global), "the version is read again for the dialog");
+        p.B.PressFiles();
+        p.B.Yes();
+        Assert.That(ServerList.Load(StorePath).Entries[^1].Files, Is.Null);
+        // the folder of all servers is no own one
+        p.B.AskEdit();
+        p.B.ChoseFiles(Korean + "/");
+        Assert.That(p.B.Files, Is.Null);
     }
 
     [Test]
-    public void AnOldCopyInABackupFolderIsNoSetOfItsOwn()
+    public void AFolderThatIsStillReadIsNotSavedAndADialogThatIsGoneTakesNone()
     {
-        Client(In("Data"));
-        Client(In("Second"));
-        Client(In("!backup"));
-        Assert.That(GameFiles.FindAll(new DiskTree(root)).Select(f => f.Place), Is.EqualTo(new[] { "Data", "Second" }));
-    }
-
-    /// <summary>A folder whose files can be seen and not opened, as the ones a PC made before the app was started.</summary>
-    sealed class ClosedTree(string root, bool lists) : IFileTree
-    {
-        readonly DiskTree disk = new(root);
-        public string Root => disk.Root;
-        public IReadOnlyList<TreeItem> List(string folder) => lists || folder == disk.Root ? disk.List(folder) : throw new UnauthorizedAccessException();
-        public SafeFileHandle Open(string file) => throw new UnauthorizedAccessException();
-        public bool Delete(string file) => false;
-    }
-
-    [TestCase(true)]
-    [TestCase(false)]
-    public void FilesTheAppMayNotReadAreToldApartFromMissingOnes(bool lists)
-    {
-        Client(In("Data"));
-        var f = GameFiles.Find(new ClosedTree(root, lists));
-        Assert.That(f.Closed);
-        Assert.That(f.Folder, Is.Not.Null);
-        Assert.That(f.Complete, Is.False);
-        Assert.That(f.Files.Any(x => x.Fault == FileFault.Missing), Is.False);
-    }
-
-    // ---- the copy
-
-    static readonly Func<long> Plenty = () => long.MaxValue;
-    GameFileCopy Copy(string from, bool move = false, Func<long> free = null) => new(new DiskTree(from), Find(from).Files, In("app"), move, free ?? Plenty) { Safe = 32 };
-
-    [Test]
-    public void ACopyIsWholeAndTheOriginalStays()
-    {
-        var dir = Client(In("Data"), true, "MS2Sound_Voice_en.fsb");
-        var copy = Copy(dir);
-        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.Done));
-        var there = Find(In("app"));
-        Assert.That(there.Complete && there.Has(FilePart.Films) && there.Has(FilePart.EnglishVoices));
-        Assert.That(copy.Copied, Is.EqualTo(copy.Total));
-        Assert.That(Find(dir).Complete);
-        Assert.That(Directory.GetFiles(In("app"), "*.part", SearchOption.AllDirectories), Is.Empty);
+        var p = Open();
+        p.Waiting = new();
+        p.B.AskAdd();
+        (p.B.NameText, p.B.AddressText) = ("New", "192.0.2.50:6553");
+        p.B.ChoseFiles(Global);
+        Assert.That(p.B.FilesText, Is.EqualTo(LaunchText.FilesChecking));
+        p.B.Yes();
+        Assert.That(p.B.Question, Is.EqualTo(ServerAsk.Add), "not yet");
+        p.B.No();
+        p.B.AskAdd();
+        p.Waiting[Global].SetResult(new(null, ServerKind.Global));
+        Assert.That((p.B.Files, p.B.FilesText), Is.EqualTo(((string)null, LaunchText.FilesDefault)));
     }
 
     [Test]
-    public void AMoveDeletesEachOriginalAfterItsCopyIsThere()
+    public void AWrongChoiceDoesNotEndTheReadingOfTheFolderItHas()
     {
-        var dir = Client(In("Data"));
-        File.WriteAllText(In("Data", "mine.txt"), "x");
-        Assert.That(Copy(dir, true).Run(default), Is.EqualTo(CopyEnd.Done));
-        Assert.That(Find(In("app")).Complete);
-        Assert.That(Directory.GetFiles(dir, "*", SearchOption.AllDirectories), Is.EqualTo(new[] { In("Data", "mine.txt") }));
-    }
-
-    /// <summary>A tree that remembers what was deleted.</summary>
-    sealed class Watched(string root) : IFileTree
-    {
-        readonly DiskTree disk = new(root);
-        public List<string> Deleted = new();
-        public string Root => disk.Root;
-        public IReadOnlyList<TreeItem> List(string folder) => disk.List(folder);
-        public SafeFileHandle Open(string file) => disk.Open(file);
-        public bool Delete(string file) { Deleted.Add(file); return true; }
+        var p = Open();
+        p.Waiting = new();
+        Go(p, "S1");
+        p.B.Choose(2);
+        p.B.AskEdit();
+        p.B.ChoseFiles("/nowhere");
+        p.Waiting[Global].SetResult(new(null, ServerKind.Global));
+        p.Waiting["/nowhere"].SetResult(new(LaunchText.FilesGone, ServerKind.Unknown));
+        p.Waiting[Global].SetResult(new(null, ServerKind.Global));
+        Assert.That((p.B.Files, p.B.Error), Is.EqualTo((Global, LaunchText.FilesGone)));
+        Assert.That(p.B.FilesText, Does.StartWith(LaunchText.Global));
     }
 
     [Test]
-    public void AnOriginalWhoseCopyDiffersIsNotDeleted()
+    public void NoFolderShowsOnAStream()
     {
-        // a copy that is here already, of the same size, beginning and end, with one byte in its middle that is another
-        const string name = "Resource/Model/Tool.m2d";
-        var bytes = new byte[3 << 20];
-        new Random(1).NextBytes(bytes);
-        foreach (var dir in new[] { "Data", "app" })
+        var p = Open(l => l.Learn(2, ServerKind.Korean));
+        p.Streaming = true;
+        for (int i = 0; i < p.B.Count; i++) Assert.That(p.B.FilesOf(i), Is.EqualTo(i == 2 ? LaunchText.FilesOwn : ""));
+        p.B.AskAdd();
+        p.B.PressFiles();
+        Assert.That((p.Done.Count, p.B.Error), Is.EqualTo((0, LaunchText.Streamer)), "the choice of a folder shows the disk");
+        p.B.ChoseFiles(Global);
+        Assert.That(p.B.FilesText, Is.EqualTo(LaunchText.Global + " \u00b7 " + LaunchText.FilesOwn));
+        p.B.No();
+        p.B.Choose(2);
+        p.B.Connect();
+        p.B.Yes();
+        Assert.That((p.B.Question, p.B.Note), Is.EqualTo((ServerAsk.None, LaunchText.Streamer)));
+    }
+
+    // ---- the window and the page for fingers
+
+    [Test]
+    public void TheWindowReachesTheRowByMouseAndKeys()
+    {
+        var p = Open(l => l.Learn(0, ServerKind.Global));
+        var w = new ServerWindow(p.B) { Sound = _ => { } };
+        p.B.AskAdd();
+        foreach (var part in new[] { ServerSpot.Files, ServerSpot.FilesSet })
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(In(dir, name))!);
-            if (dir == "app") bytes[bytes.Length / 2] ^= 1;
-            File.WriteAllBytes(In(dir, name), bytes);
+            var b = w.BoxOf(part);
+            w.MouseDown(b.X + 5, b.Y + 5);
+            w.MouseUp(b.X + 5, b.Y + 5);
         }
-        var tree = new Watched(In("Data"));
-        var only = new[] { new GameFile(name, FilePart.Game, In("Data", name), bytes.Length) };
-        Assert.That(new GameFileCopy(tree, only, In("app"), true, Plenty).Run(default), Is.EqualTo(CopyEnd.Failed));
-        Assert.That(tree.Deleted, Is.Empty);
-        Assert.That(File.Exists(In("app", name)), Is.False);
-        // the next run makes the copy anew
-        Assert.That(new GameFileCopy(tree, only, In("app"), true, Plenty).Run(default), Is.EqualTo(CopyEnd.Done));
-        Assert.That(File.ReadAllBytes(In("app", name)), Is.EqualTo(File.ReadAllBytes(In("Data", name))));
-        Assert.That(tree.Deleted, Has.Count.EqualTo(1));
-    }
-
-    /// <summary>Counts what is written after a break at the <paramref name="n"/>th write.</summary>
-    (CopyEnd First, long Written, GameFileCopy Second) Broken(string dir, int n, bool move, Exception why)
-    {
-        int writes = 0;
-        var first = Copy(dir, move);
-        first.Writing = _ => { if (++writes == n) throw why; };
-        var end = first.Run(default);
-        long left = 0;
-        var second = Copy(dir, move);
-        second.Writing = _ => left++;
-        Assert.That(second.Run(default), Is.EqualTo(CopyEnd.Done));
-        return (end, left, second);
+        Assert.That(p.Done, Is.EqualTo(new[] { "pick", "pick" }));
+        var (address, files, set, yes) = (w.BoxOf(ServerSpot.Address), w.BoxOf(ServerSpot.Files), w.BoxOf(ServerSpot.FilesSet), w.BoxOf(ServerSpot.Yes));
+        Assert.That((files.X, set.Right, files.Y - address.Y, files.H, set.Y + set.H / 2), Is.EqualTo((address.X, address.Right, ServerWindow.FieldStep, address.H, files.Y + files.H / 2)), "the row stands in the fields' column");
+        Assert.That(yes.Y, Is.GreaterThan(files.Bottom + ServerWindow.ErrorHeight));
+        p.B.No();
+        p.B.AskAdd();
+        var seen = new List<ServerSpot> { w.Focus };
+        for (int i = 0; i < 5; i++) { w.Tab(1); seen.Add(w.Focus); }
+        Assert.That(seen, Is.EqualTo(new[] { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.Yes, ServerSpot.No }));
+        p.B.No();
+        // the question with three answers
+        Go(p, "S0");
+        var three = new[] { ServerSpot.Also, ServerSpot.Yes, ServerSpot.No }.Select(w.BoxOf).ToArray();
+        Assert.That(three[0].X - w.AskBox.X, Is.EqualTo(w.AskBox.Right - three[2].Right).Within(0.01));
+        Assert.That((three[1].X - three[0].Right, three[2].X - three[1].Right), Is.EqualTo((ServerWindow.AskButtonGap, ServerWindow.AskButtonGap)));
+        w.MouseDown(three[1].X + 5, three[1].Y + 5);
+        w.MouseUp(three[1].X + 5, three[1].Y + 5);
+        Assert.That((p.B.Question, w.Focus), Is.EqualTo((ServerAsk.Edit, ServerSpot.FilesSet)));
     }
 
     [Test]
-    public void ACopyGoesOnWhereABreakEndedIt()
+    public void ThePageForFingersHasTheRow()
     {
-        var dir = Client(In("Data"));
-        long all = 0;
-        var whole = Copy(dir);
-        whole.Writing = _ => all++;
-        whole.Run(default);
-        Directory.Delete(In("app"), true);
-        var (end, left, second) = Broken(dir, 40, false, new OperationCanceledException());
-        Assert.That(end, Is.EqualTo(CopyEnd.Stopped));
-        Assert.That(left, Is.LessThanOrEqualTo(all - 39 + 1), "only the last piece is written again");
-        Assert.That(second.Kept, Is.GreaterThan(0));
-        Assert.That(second.Copied, Is.EqualTo(second.Total));
-        Assert.That(Find(In("app")).Complete);
+        var p = Open(l => l.Learn(0, ServerKind.Global));
+        var w = new ServerPhoneWindow(p.B, new PhoneKit(new PhoneMetrics(PhonePartsTests.Phone, ServerPhoneWindow.Width), new PhonePartsTests.Letters())) { Click = () => { } };
+        w.Settle();
+        for (int i = 0; i < p.B.Count; i++)
+            Assert.That(w.Areas.Select(x => x.Find("server " + i)).First(x => x != null).Texts.Count(t => t.Text == "\u2026/gms/Data"), Is.EqualTo(p.B.NameOf(i) == "S2" ? 1 : 0), "only the row of the server with its own files names them");
+        p.B.AskAdd();
+        w.Settle();
+        PhonePart Part(string name) => w.Popup.Parts.Single(x => x.Name == name);
+        Assert.That((Part("files").Box.X, Part("files set").Box.Right), Is.EqualTo((w.AddressField.X, w.AddressField.Right)));
+        Part("files").Tap();
+        Assert.That(p.Done, Is.EqualTo(new[] { "pick" }));
+        p.B.ChoseFiles(Global);
+        w.Settle();
+        Assert.That(Part("files").Texts.Single().Text, Is.EqualTo(p.B.FilesText));
+        p.B.No();
+        Go(p, "S0");
+        w.Settle();
+        var row = new[] { "no", "also", "yes" }.Select(n => Part(n).Box).ToArray();
+        Assert.That((row[1].X - row[0].Right, row[0].Y), Is.EqualTo((row[2].X - row[1].Right, row[2].Y)));
+        Part("also").Tap();
+        Assert.That(p.Done[^1], Is.EqualTo("connect 192.0.2.1:6553"));
+    }
+
+    // ---- what the next start gets
+
+    static readonly DateTime Now = DateTime.UtcNow;
+    ServerStart Left(string folder = Global) => new() { Folder = folder, Name = "S", Address = "192.0.2.1:6553", From = 7 };
+
+    [Test]
+    public void TheNextStartTakesWhatWasLeftOnce()
+    {
+        string word = Left().Leave(dir);
+        string text = File.ReadAllText(Path.Combine(dir, word + ".json"));
+        Assert.That(System.Text.Json.JsonDocument.Parse(text).RootElement.EnumerateObject().Select(x => x.Name), Is.EquivalentTo(new[] { "folder", "name", "address", "from" }), "no account, no password, no ticket");
+        var args = ServerStart.Arguments(new[] { "--log-file", "x.log", "--", "--nav" }, word);
+        Assert.That(args, Is.EqualTo(new[] { "--log-file", "x.log", "--", "--nav", ServerStart.Argument + word }));
+        Assert.That(string.Join(" ", args), Does.Not.Contain("gms").And.Not.Contain("192."));
+        // a start of another client between them gets nothing
+        Assert.That(ServerStart.Take(dir, new[] { "--nav" }, Now), Is.Null);
+        var start = ServerStart.Take(dir, args, Now);
+        Assert.That((start.Folder, start.Server.Address, start.From), Is.EqualTo((Global, "192.0.2.1:6553", 7)));
+        Assert.That(ServerStart.Take(dir, args, Now), Is.Null, "a start happens once, whatever comes of it");
+        Assert.That(Directory.GetFiles(dir), Is.Empty);
+        Assert.That(ServerStart.Take(dir, new[] { ServerStart.Argument + "../servers" }, Now), Is.Null);
     }
 
     [Test]
-    public void AMoveGoesOnAfterABreakThoughOriginalsAreGone()
+    public void ATicketStaysBehind()
     {
-        var dir = Client(In("Data"));
-        int writes = 0;
-        var first = Copy(dir, true);
-        first.Writing = _ => { if (++writes == 60) throw new OperationCanceledException(); };
-        first.Run(default);
-        var left = Find(dir);
-        Assert.That(left.Folder, Is.Not.Null, "the folder is still known as what it is");
-        Assert.That(left.Complete, Is.False);
-        // what the first run took over is no longer among the originals
-        var second = new GameFileCopy(new DiskTree(dir), left.Files.Where(f => f.Id != null).ToArray(), In("app"), true, Plenty) { Safe = 32 };
-        Assert.That(second.Run(default), Is.EqualTo(CopyEnd.Done));
-        Assert.That(Find(In("app")).Complete);
+        var args = ServerStart.Arguments(new[] { "30000", "--ticket=secret", "--ip=192.0.2.8", "--port=1", "--server-dialect=stock", ServerStart.Argument + "0", "--console" }, "w");
+        Assert.That(args, Is.EqualTo(new[] { "30000", "--console", "--", ServerStart.Argument + "w" }));
+        Assert.That(ServerStart.Arguments(new[] { "--server-dialect=stock" }, "w"), Does.Contain("--server-dialect=stock"), "without a server it is for those of the list");
     }
 
     [Test]
-    public void APartOfAnotherVersionsFileIsNotGoneOnWith()
+    public void AStartByHandCountsForSomeMinutes()
     {
-        var dir = Client(In("Data"));
-        var npc = Find(dir).Files.First(f => f.Name == "Npc.m2d");
-        Directory.CreateDirectory(In("app", "Resource/Model"));
-        File.WriteAllBytes(In("app", "Resource/Model/Npc.m2d." + npc.Size + ".part"), new byte[npc.Size - 1]);
-        Assert.That(Copy(dir).Run(default), Is.EqualTo(CopyEnd.Done));
-        Assert.That(File.ReadAllBytes(In("app", "Resource/Model/Npc.m2d")), Is.EqualTo(File.ReadAllBytes(In("Data", "Resource/Model/Npc.m2d"))));
+        Left().LeaveForHand(dir);
+        Assert.That(ServerStart.Take(dir, Array.Empty<string>(), Now)?.Folder, Is.EqualTo(Global));
+        Left().LeaveForHand(dir);
+        Assert.That(ServerStart.Take(dir, Array.Empty<string>(), Now + TimeSpan.FromMinutes(20)), Is.Null);
+        Left().Leave(dir);
+        ServerStart.Take(dir, Array.Empty<string>(), Now + TimeSpan.FromHours(2));
+        Assert.That(Directory.GetFiles(dir), Is.Empty, "what nobody came for goes");
+        File.WriteAllText(Path.Combine(dir, new string('a', 32) + ".json"), "{ cut");
+        Assert.That(ServerStart.Take(dir, new[] { ServerStart.Argument + new string('a', 32) }, Now), Is.Null, "a damaged one is a start as always");
     }
 
     [Test]
-    public void AFullDiskEndsTheCopyAndTheNextGoesOn()
+    public void AStartThatNamesItsOwnServerLeavesTheOneByHand()
     {
-        var dir = Client(In("Data"));
-        var (end, _, second) = Broken(dir, 40, false, new IOException("full", 28));
-        Assert.That(end, Is.EqualTo(CopyEnd.NoSpace));
-        Assert.That(second.Kept, Is.GreaterThan(0));
-        // and no file is begun that has no room
-        Directory.Delete(In("app"), true);
-        Assert.That(Copy(dir, false, () => 1000).Run(default), Is.EqualTo(CopyEnd.NoSpace));
-        Assert.That(Directory.Exists(In("app")) ? Directory.GetFiles(In("app"), "*", SearchOption.AllDirectories) : [], Is.Empty);
+        Left().LeaveForHand(dir);
+        foreach (string own in new[] { "--ip=192.0.2.8", "--ticket=x", ServerStart.Argument + "../servers", ServerStart.Argument + new string('b', 32) })
+            Assert.That(ServerStart.Take(dir, new[] { own }, Now), Is.Null, own);
+        Assert.That(ServerStart.Take(dir, new[] { "--nav" }, Now)?.Folder, Is.EqualTo(Global));
+    }
+
+    /// <summary>A server given on the command line is played with the files the list has for it.</summary>
+    [Test]
+    public void TheListKnowsTheFilesOfAnAddress()
+    {
+        var list = ServerList.Load(StorePath);
+        foreach (var (name, address) in new[] { ("Korean", "game.example:6553"), ("Global", "game.example:6554"), ("Old", "192.0.2.9:6553"), ("New", "192.0.2.9:6553") }) list.Add(name, address, out _);
+        list.UseFiles(1, Global);
+        list.UseFiles(2, "/games/old/Data");
+        list.UseFiles(3, Global);
+        list.Use(2, Now.AddDays(-2));
+        list.Use(3, Now);
+        Assert.That(list.FilesOf("GAME.example", 6554), Is.EqualTo(Global));
+        Assert.That(list.FilesOf("game.example", 6553), Is.Null, "the files of all servers");
+        Assert.That(list.FilesOf("game.example", 6555), Is.Null, "a server that is not in the list");
+        Assert.That(list.FilesOf("192.0.2.9", 6553), Is.EqualTo(Global), "two entries: the one used last");
+
+        // the command line: only a start that goes on to the server takes its files; an address alone opens the launcher page
+        string Files(string account, params string[] args) => LaunchRoute.LiveFiles(Ms2.Net.LauncherArgs.Parse(args), account, () => list);
+        Assert.That(Files(null, "--ip=game.example", "--port=6554", "--ticket=t"), Is.EqualTo(Global));
+        Assert.That(Files("id:pw", "--ip=game.example", "--port=6554"), Is.EqualTo(Global));
+        Assert.That(Files(null, "--ip=game.example", "--port=6554"), Is.Null, "an address alone");
+        Assert.That(Files(null, "--ip=game.example", "--port=6553", "--ticket=t"), Is.Null, "no files of its own");
+        Assert.That(Files("id:pw"), Is.Null, "no address");
+    }
+
+    /// <summary>The line a Windows program gets, cut as the system cuts it (CommandLineToArgvW).</summary>
+    static List<string> Cut(string line)
+    {
+        var (args, now, quoted, any) = (new List<string>(), new System.Text.StringBuilder(), false, false);
+        for (int i = 0; i < line.Length; i++)
+        {
+            int n = 0;
+            while (i < line.Length && line[i] == '\\') { n++; i++; }
+            if (n > 0) any = true;
+            if (i < line.Length && line[i] == '"')
+            {
+                now.Append('\\', n / 2);
+                if (n % 2 == 1) now.Append('"'); else quoted = !quoted;
+                any = true;
+                continue;
+            }
+            now.Append('\\', n);
+            if (i == line.Length) break;
+            if (!quoted && (line[i] is ' ' or '\t')) { if (any) args.Add(now.ToString()); now.Clear(); any = false; continue; }
+            now.Append(line[i]);
+            any = true;
+        }
+        if (any) args.Add(now.ToString());
+        return args;
     }
 
     [Test]
-    public void ACardTakenOutIsToldApart()
+    public void AWindowsProgramGetsTheArgumentsAsTheyWere()
     {
-        var dir = Client(In("Data"));
-        var copy = Copy(dir);
-        File.Delete(In("Data", "Resource/Model/Tool.m2d"));
-        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.SourceGone));
+        var own = new[] { "--log-file", "C:\\my games\\", "C:\\plain\\", "a\"b", "a \"b\\\"", "\\\\pc\\share (2)\\\\", "", "a\tb\\", "k=\uac00\\", "--" };
+        // what the engine does with each (OS_Windows::_quote_command_line_argument)
+        static string Engine(string a) => a.IndexOfAny(" &()[]{}^=;!'+,`~".ToCharArray()) >= 0 ? "\"" + a + "\"" : a;
+        static List<string> Got(string[] own, Func<string, string> with) => Cut(string.Join(' ', ServerStart.Arguments(own.Select(with), "w").Select(Engine)));
+        Assert.That(Got(own, ServerStart.ForWindows), Is.EqualTo(own.Append(ServerStart.Argument + "w")));
+        Assert.That(Got(new[] { "C:\\my games\\" }, a => a), Has.Count.EqualTo(1), "without it the word is lost in the folder");
     }
 
-    static GameFile Sized(string path, long size) => new(path, FilePart.Game, path, size);
+    // ---- the folder
 
     [Test]
-    public void TheRoomIsTheWholeCopyOrTheLargestFileOfAMove()
+    public void ACutPathHasNoHalfLetter()
     {
-        const long G = 1_000_000_000;
-        GameFile[] files = { Sized("Resource/A.m2d", 3 * G), Sized("Resource/B.m2d", 2 * G), Sized("Xml.m2d", G) };
-        string app = In("app");
-        Assert.That(GameFileCopy.Room(files, app, false, true), Is.EqualTo(6 * G + GameFileCopy.Preparation));
-        Assert.That(GameFileCopy.Room(files, app, true, true), Is.EqualTo(3 * G + GameFileCopy.Spare));
-        Assert.That(GameFileCopy.Room(files, app, true, false), Is.EqualTo(6 * G + GameFileCopy.Preparation), "originals on a card free nothing on the phone");
-        // what is there needs no more room, a part only its rest
-        Directory.CreateDirectory(In("app", "Resource"));
-        using (var f = File.Create(In("app", "Resource", "B.m2d"))) f.SetLength(2 * G);
-        using (var f = File.Create(In("app", "Resource", "A.m2d." + 3 * G + ".part"))) f.SetLength(G);
-        Assert.That(GameFileCopy.Room(files, app, false, true), Is.EqualTo(3 * G + GameFileCopy.Preparation));
-        Assert.That(GameFileCopy.Room(files, app, true, true), Is.EqualTo(2 * G + GameFileCopy.Spare));
-        Assert.That(GameFileCopy.Room(files[1..2], app, true, true), Is.EqualTo(GameFileCopy.Preparation));
+        for (int i = 0; i < 3; i++)
+            Assert.That(GameFolder.End("/x/" + new string('a', i) + string.Concat(Enumerable.Repeat("\ud83c\udf41", 30)) + "/Data").EnumerateRunes(), Has.None.EqualTo(System.Text.Rune.ReplacementChar));
     }
 
-    [Test]
-    public void OnlyItsOwnUnfinishedFilesAreRemoved()
+    [TestCase("/opt/games/GMS2/Data", "\u2026/GMS2/Data")]
+    [TestCase("C:\\GMS2\\Data\\", "\u2026/GMS2/Data")]
+    [TestCase("/Data", "Data")]
+    [TestCase("/a/MapleStory 2 of the global servers/Data", "\u2026")]
+    public void TheEndOfAFolderIsShort(string path, string end)
     {
-        var dir = Client(In("Data"));
-        Directory.CreateDirectory(In("app", "Sound"));
-        File.WriteAllText(In("app", "Sound", "song.part"), "x");
-        File.WriteAllText(In("app", "Sound", "MS2Sound_UI.fsb.99.part"), "x");
-        Copy(dir).Run(default);
-        Assert.That(Directory.GetFiles(In("app"), "*.part", SearchOption.AllDirectories), Is.EqualTo(new[] { In("app", "Sound", "song.part") }));
+        Assert.That(GameFolder.End(path), Does.StartWith(end));
+        Assert.That(GameFolder.End(path).Length, Is.LessThanOrEqualTo(24));
     }
 
     [Test]
-    public void TheTimeLeftFollowsThePaceOfTheLastSeconds()
+    public void AFolderIsCheckedAsTheSetupScreenDoes()
     {
-        var t = new TimeLeft();
-        Assert.That(t.Next(0, 0, 1000), Is.Null);
-        Assert.That(t.Next(2, 20, 1000), Is.Null, "too early to tell");
-        Assert.That(t.Next(10, 100, 1000), Is.EqualTo(90).Within(1e-9));
-        for (int s = 11; s <= 40; s++) t.Next(s, 100 + (s - 10) * 20, 1000);
-        Assert.That(t.Next(41, 720, 1000), Is.EqualTo(14).Within(1e-9), "the slow beginning no longer counts");
-        for (int s = 42; s <= 70; s++) t.Next(s, 720, 1000);
-        Assert.That(t.Next(71, 720, 1000), Is.Null, "nothing moves");
+        Assert.That(GameFolder.Read(null).Problem, Is.EqualTo(LaunchText.FilesNone));
+        Assert.That(GameFolder.Read(Path.Combine(dir, "gone")).Problem, Is.EqualTo(LaunchText.FilesGone));
+        Assert.That(GameFolder.Read(dir).Problem, Is.EqualTo(LaunchText.FilesNoXml));
+        File.WriteAllText(Path.Combine(dir, "Xml.m2d"), "no pack");
+        Assert.That(GameFolder.Read(dir).Problem, Is.EqualTo(LaunchText.FilesNoModel));
+        Directory.CreateDirectory(Path.Combine(dir, "Resource", "Model"));
+        File.WriteAllText(Path.Combine(dir, "Resource", "Model", "a.m2d"), "no pack");
+        Assert.That(GameFolder.Read(dir).Problem, Is.EqualTo(LaunchText.FilesUnread), "and more: its packs have to open");
+        Assert.That(LaunchText.Of(LaunchText.FilesNoXml), Is.EqualTo("Xml.m2d is not in this folder. Choose the client's Data folder."));
     }
-}
 
-/// <summary>The same check on the client's own files.</summary>
-[DataFixture]
-public class GameFilesOfTheClientTests
-{
-    [Test, GameData]
-    public void TheClientsFolderIsCompleteAndEachListNamesItsFilesLength()
+    /// <summary>A split archive that lacks one of its part files: the client opens it with a message box and plays without; here the
+    /// folder is refused before the game starts with it.</summary>
+    [Test]
+    public void AFolderThatLacksAPartIsRefused()
     {
-        var f = GameFiles.Find(new DiskTree(DataSets.Dir()));
-        Assert.That(f.Faults.Select(x => x.Path + " " + x.Fault), Is.Empty);
-        Assert.That(f.Complete);
-        Assert.That(f.Files.Where(x => x.Needs > 0).All(x => x.Needs <= x.Size));
-        foreach (var part in new[] { FilePart.Game, FilePart.Sound, FilePart.Films })
-            Assert.That(f.Bytes(part), Is.EqualTo(GameFiles.About(part)).Within(12).Percent, part.ToString());
+        if (Environment.GetEnvironmentVariable(DataSets.Cms2Var) is not { Length: > 0 } data) { Assert.Ignore("MS2_CMS2_DATA is not set"); return; }
+        Directory.CreateDirectory(Path.Combine(dir, "Resource", "Model"));
+        foreach (string file in Directory.GetFiles(data, "Xml.m2*")) File.CreateSymbolicLink(Path.Combine(dir, Path.GetFileName(file)), file);
+        string[] split = Directory.GetFiles(Path.Combine(data, "Resource"), "Movie*.m2*");
+        Assert.That(split, Has.Length.GreaterThan(2), "one index and several parts");
+        File.WriteAllText(Path.Combine(dir, "Resource", "Model", "a.m2d"), "");
+        foreach (string file in split) File.CreateSymbolicLink(Path.Combine(dir, "Resource", Path.GetFileName(file)), file);
+        Assert.That(GameFolder.Read(dir), Is.EqualTo(new FolderAnswer(null, ServerKind.Chinese)));
+        File.Delete(Path.Combine(dir, "Resource", Path.GetFileName(split.First(f => f.EndsWith(".m2d")))));
+        Assert.That(GameFolder.Read(dir).Problem, Is.EqualTo(LaunchText.FilesPart));
+    }
+
+    /// <summary>Another form of the two values, a newer version's: the server is shown, the value stays until the player chooses a folder here.</summary>
+    [Test]
+    public void AnotherFormOfTheValuesHidesNoServer()
+    {
+        string path = Path.Combine(dir, "servers.json");
+        File.WriteAllText(path, """{"servers":[{"name":"A","address":"192.0.2.1:6553","files":{"path":"x"},"any_files":"some"}]}""");
+        var list = ServerList.Load(path);
+        Assert.That((list.Count, list.Entries[0].Files, list.Entries[0].AnyFiles), Is.EqualTo((1, (string)null, false)));
+        list.Use(0, DateTime.UtcNow);
+        Assert.That(list.Save(path, out _), Is.True);
+        var row = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))["servers"][0];
+        Assert.That(((string)row["files"]["path"], (string)row["any_files"]), Is.EqualTo(("x", "some")));
+        list.UseFiles(0, "/b/Data");
+        list.AllowFiles(0);
+        Assert.That(list.Save(path, out _), Is.True);
+        Assert.That(File.ReadAllText(path), Does.Contain("/b/Data").And.Not.Contain("some").And.Not.Contain("\"path\""));
+        Assert.That(ServerList.Load(path).Entries[0], Has.Property("Files").EqualTo("/b/Data").And.Property("AnyFiles").True);
+    }
+
+    [TestCase("MS2_DATA", ServerKind.Korean)]
+    [TestCase("MS2_GMS2_DATA", ServerKind.Global)]
+    [TestCase("MS2_CMS2_DATA", ServerKind.Chinese)]
+    public void TheVersionComesFromTheFiles(string variable, ServerKind kind)
+    {
+        if (Environment.GetEnvironmentVariable(variable) is not { Length: > 0 } data) { Assert.Ignore(variable + " is not set"); return; }
+        Assert.That(GameFolder.Read(data), Is.EqualTo(new FolderAnswer(null, kind)));
     }
 }
