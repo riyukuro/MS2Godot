@@ -686,7 +686,7 @@ public sealed class FieldInteractDraws
 
     /// <summary>What a copy writes into the mask: an outlined object (colour index 1), the local player's cover, or a marked part
     /// of the own avatar (colour index 0; FUN_1414d37a0, ms2outlinepreprocessor.cpp:162).</summary>
-    enum Ink { Green, Black, Red }
+    internal enum Ink { Green, Black, Red }
 
     static Godot.Vector3 InkColour(Ink ink) => ink switch { Ink.Green => new(0, 1, 0), Ink.Red => new(1, 0, 0), _ => Godot.Vector3.Zero };
 
@@ -770,7 +770,7 @@ public sealed class FieldInteractDraws
     /// <summary>The outline mask material for one surface (MS2ForceColorMaterial, ms2forcecolormaterial.cpp:20-41): shares
     /// the flat unshaded material for opaque static surfaces, else clones <c>outline_mask.gdshader</c> via
     /// <see cref="MaterialCopy.Of"/> carrying the surface's alpha-test, UV/alpha-anim, morph, billboard and posed-form uniforms.</summary>
-    static Material OutlineMaterialFor(Material surface, Ink ink, out bool baked)
+    internal static Material OutlineMaterialFor(Material surface, Ink ink, out bool baked)
     {
         baked = false;
         var src = SourceShader(surface);

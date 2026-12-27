@@ -6,6 +6,7 @@ using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
+using Ms2Godot.World;
 
 namespace Ms2Godot.Tests;
 
@@ -33,6 +34,7 @@ public partial class MapModesCheck : Node
         ("Resource/Model/Effect", "item/eff_dropeffect_elite.nif"),
         ("Resource/Model/Item", "0/02/10200095_f_livelytwintail_a.nif"), // bilinear without mips
         ("Resource/Model/Item", "0/02/10200042_f_wonderbanny_a.nif"),
+        ("Resource/Model/Map", "ellinia/cube/el_deform_stair_d02.nif"), // an outline mask with holes in a clamped map
     };
 
     // two bits a map in uv_clamp and uv_filter: field_lit samples all of them under CHARACTER, else not the normal, colour
@@ -42,7 +44,7 @@ public partial class MapModesCheck : Node
     const int CharacterClamp = 0x3 | 0x3 << 4, CharacterFilter = 0x3 | 0x3 << 4 | 0x3 << 10 | 0x3 << 12 | 0x3 << 14 | 0x3 << 16;
 
     readonly List<string> fails = new();
-    int models, unread, materials, longModes, longEnv, ownLights, swapped;
+    int models, unread, materials, longModes, longEnv, ownLights, swapped, longMasks, panes;
 
     public override void _Ready()
     {
@@ -58,10 +60,12 @@ public partial class MapModesCheck : Node
         if (longModes == 0 || longModes == materials) fails.Add($"{longModes} of {materials} materials in the MAP_MODES form: the sweep holds one kind only");
         if (longEnv == 0) fails.Add("no character material with an environment map or glass in the sweep");
         if (swapped == 0) fails.Add("no shader with a form to swap to in the sweep");
+        if (longMasks == 0) fails.Add("no outline mask in the MAP_MODES form in the sweep");
+        if (panes == 0) fails.Add("no glass without an environment map looked at");
         if (ownLights == 0) fails.Add("no own-light copy in the sweep");
         for (int i = 0; i < fails.Count && i < 40; i++) GD.PrintErr("map modes: FAIL " + fails[i]);
         GD.Print($"map modes: {(fails.Count == 0 ? "PASS" : $"FAIL ({fails.Count})")}: {models} models ({unread} not read), {materials} materials, "
-            + $"{longModes} MAP_MODES, {longEnv} ENV_MAP, {ownLights} own-light copies, {swapped} swapped forms, {clock.Elapsed.TotalSeconds:F1} s");
+            + $"{longModes} MAP_MODES, {longEnv} ENV_MAP, {ownLights} own-light copies, {longMasks} outline masks in MAP_MODES, {swapped} swapped forms, {clock.Elapsed.TotalSeconds:F1} s");
         if (formsFile != null) System.IO.File.WriteAllLines(formsFile, forms.OrderBy(static f => f.Key, StringComparer.Ordinal).Select(static f => $"{f.Key}\t{f.Value.Count}\t{f.Value.At}"));
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
@@ -72,7 +76,7 @@ public partial class MapModesCheck : Node
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         var builder = new ModelBuilder(spec, packs);
         foreach (var (archive, nif) in Known)
-            if (packs.Exists(archive, nif)) Model(packs, spec, builder, archive, nif);
+            if (packs.Exists(archive, nif)) { Model(packs, spec, builder, archive, nif); Pane(packs, spec, builder, archive, nif); }
             else fails.Add($"{nif}: not in this data");
         foreach (var archive in Archives)
         {
@@ -81,6 +85,36 @@ public partial class MapModesCheck : Node
             for (int i = 0; i < files.Length; i += step) Model(packs, spec, builder, archive, files[i]);
             GD.Print($"map modes: {archive}: {longModes - modes} of {materials - from} materials in the MAP_MODES form");
         }
+    }
+
+    /// <summary>Glass needs the ENV_MAP form without an environment map as well (the pane's opacity is in it). Every glass
+    /// model of the data has a map, so the case is made from a model that has none.</summary>
+    void Pane(PackSet packs, NifSpec spec, ModelBuilder builder, string archive, string nif)
+    {
+        foreach (var m in ModelData.Load(NifFile.Load(spec, packs.Read(archive, nif))).Meshes)
+        {
+            if (m.AlphaBoost || m.EnvMap != null) continue;
+            m.Material = "MS2GlassMaterial";
+            if (builder.CharacterMaterial(m) is not ShaderMaterial sm || !sm.GetShaderParameter(ShaderParam.Glass).AsBool()) continue;
+            if (sm.Shader.Code.Contains(ModelBuilder.MapModesDefine)) continue; // no model has both, so the shader check leaves that form out
+            panes++;
+            Character(sm, m, $"{nif} {m.Name} as glass character");
+        }
+    }
+
+    /// <summary>The outline's mask material for a drawn surface: it reads the base map only, so only that map's modes count.</summary>
+    void Mask(Material surface, string at)
+    {
+        if (FieldInteractDraws.OutlineMaterialFor(surface, FieldInteractDraws.Ink.Green, out _) is not ShaderMaterial mask) return;
+        int before = longModes;
+        var from = surface as ShaderMaterial;
+        if (from.NextPass is ShaderMaterial next && next.Shader != from.Shader) from = next;
+        // a mask that keeps no holes keeps no map either
+        bool holes = from.GetShaderParameter(ShaderParam.AlphaTest).AsBool();
+        foreach (var bits in new[] { ShaderParam.UvClamp, ShaderParam.UvFilter })
+            if (holes && ((from.GetShaderParameter(bits).AsInt32() ^ mask.GetShaderParameter(bits).AsInt32()) & 3) != 0) fails.Add($"{at}: the mask does not take the surface's {bits}");
+        Modes(mask, at, 3, 3);
+        longMasks += longModes - before;
     }
 
     void Model(PackSet packs, NifSpec spec, ModelBuilder builder, string archive, string nif)
@@ -100,6 +134,7 @@ public partial class MapModesCheck : Node
             if (mesh.GetSurfaceCount() == 0 || mesh.SurfaceGetMaterial(0) is not ShaderMaterial field) continue;
             int filter = m.TakesCharacterLight() ? ~0 : FieldFilter;
             Field(field, at + " field", ~0, filter);
+            Mask(field, at + " outline mask");
             Field(ModelBuilder.FieldCaster(mesh), at + " caster", ~0, filter);
             Field(ModelBuilder.ShellMaterial(mesh), at + " shell", ~0, filter);
             var fade = ModelBuilder.FadeMaterial(field, m);
@@ -146,7 +181,7 @@ public partial class MapModesCheck : Node
         var defines = new List<string>();
         for (; code.AsSpan(nl).StartsWith("#define "); nl = code.IndexOf('\n', nl) + 1) defines.Add(code[(nl + 8)..code.IndexOf('\n', nl)]);
         int mode = code.IndexOf("\nrender_mode ", StringComparison.Ordinal) + 1;
-        var key = $"{System.Text.RegularExpressions.Regex.Match(at, "(character|character glow|glow|field|caster|shell|fade|fade shell|own lights)( pass \\d)?$").Value}\t{string.Join(' ', defines)}\t{code[mode..code.IndexOf('\n', mode)]}";
+        var key = $"{System.Text.RegularExpressions.Regex.Match(at, "(character|character glow|glow|field|caster|shell|fade|fade shell|own lights|outline mask)( pass \\d)?$").Value}\t{string.Join(' ', defines)}\t{code[mode..code.IndexOf('\n', mode)]}";
         forms[key] = forms.TryGetValue(key, out var seen) ? (seen.Count + 1, seen.At) : (1, at);
     }
 
