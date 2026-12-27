@@ -382,6 +382,20 @@ public partial class LobbyWindowsDriver : WindowDriver
         await Caption("own");
         await See("film", Window());
         bool own = Settings.OriginalInventory;
+        // the form changes under a caption, with the closed window's nodes going one a frame: its film goes before its canvas
+        double share = SpreadFree.FrameShareMs;
+        SpreadFree.FrameShareMs = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            Settings.OriginalInventory = !Settings.OriginalInventory;
+            Do("OpenGuideAgain");
+            Check(SpreadFree.Pending > 0, "film: the closed window goes over some frames");
+            await Until(() => SpreadFree.Pending == 0);
+            await Frames(3);
+            Form("film again", Window());
+            await Caption("again");
+        }
+        SpreadFree.FrameShareMs = share;
         Settings.OriginalInventory = !own;
         Do("OpenGuideAgain");
         await Seconds(3);

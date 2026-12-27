@@ -112,6 +112,15 @@ public partial class As3View
         return true;
     }
 
+    // what draws natively in a released view runs no more
+    void RetireNative()
+    {
+        if (NativeContent is Native.NativeWindowCanvas canvas && IsInstanceValid(canvas)) canvas.Retire();
+        if (nativeParts == null) return;
+        foreach (var part in nativeParts.Values)
+            if (part.Node is Native.NativeWindowCanvas own && IsInstanceValid(own)) own.Retire();
+    }
+
     void NativePartsTextChanged()
     {
         if (nativeParts == null) return;

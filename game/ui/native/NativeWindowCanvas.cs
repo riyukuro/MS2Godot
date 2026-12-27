@@ -187,7 +187,19 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         add = null;
     }
 
-    protected void Wake() => SetProcess(true);
+    protected void Wake() { if (!LetGo) SetProcess(true); }
+
+    /// <summary>The window's dialog was released: nothing of the canvas is on screen any more, and its nodes are freed over the next frames,
+    /// in any order. It hears of no change and draws nothing until its own turn comes: the window may already have another canvas.</summary>
+    internal bool LetGo { get; private set; }
+
+    internal void Retire()
+    {
+        LetGo = true;
+        Filled = false;
+        if (drawn.Changed == Wake) drawn.Changed = null;
+        SetProcess(false);
+    }
 
     /// <summary>The canvas does not run while nothing changes, so the view tells it.</summary>
     public virtual void TextChanged()
