@@ -89,6 +89,35 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
         return -1;
     }
 
+    /// <summary>The toasts drawn without the movie; null while the movie plays them.</summary>
+    public NativeRewardNotify Native { get; private set; }
+    /// <summary>The clock (ms) the toasts drawn without the movie play by.</summary>
+    public Func<uint> TickMs = () => 0;
+
+    /// <summary>The toast that shows, in either form: a new object for every toast, null for none.</summary>
+    object Up() => Native != null ? Native.Shown : Host?.Entity == null ? null : Host.Get(Host.Entity, "m_notify");
+    string TypeOf(object toast) => toast switch { null => null, RewardToast t => t.Type, _ => Rt.ToString(Host.Invoke(toast, "getType")) };
+    /// <summary>The frame the toast is on, from 1 as the movie counts.</summary>
+    double FrameOf(object toast) => toast is RewardToast t ? t.Frame + 1 : Rt.ToNumber(Host.Get(toast, "currentFrame"));
+
+    void Hand(object reward)
+    {
+        if (Native != null) Native.Append(reward);
+        else Host.Invoke("appendReward", reward);
+    }
+
+    void EndToast()
+    {
+        if (Native != null) Native.Complete();
+        else Host.Invoke("rewardComplete");
+    }
+
+    void TellSkillBook(bool open)
+    {
+        if (Native != null) Native.SkillBook(open);
+        else if (Host?.Entity != null) Host.Invoke("OnSkillBookDialog", open);
+    }
+
     /// <summary>The box opening's "onOpenComplete" listener, added after the movie's own: by then the movie's onOpenComplete
     /// has started the cash coupon (createNotify, play) without an "onReward" call, so its intro is skipped here. Built once.</summary>
     Func<object[], object> afterBoxOpen;
@@ -96,6 +125,7 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     /// <summary>The shown toast jumps to <see cref="TitleSettledFrame"/> when it is still before it.</summary>
     void SkipToastIntro()
     {
+        if (Native is { Shown: { } toast }) { Native.SkipTo(NativeRewardNotify.SettledFrame(toast.Type)); return; }
         if (Host?.Entity == null || Host.Get(Host.Entity, "m_notify") is not Ms2.Avm2.Flash.AsMovieClip clip || clip.TL == null) return;
         int f = TitleSettledFrame(clip.TL.Placements, clip.TL.Frames);
         if (f > clip.Frame) Host.Invoke(clip, "gotoAndPlay", (double)(f + 1));
@@ -137,9 +167,13 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     public void Hide()
     {
         queue.Clear();
+        given.Clear();
+        kept = null;
+        begun = null;
         shown = null; shownClip = null; shownType = null;
         Block = false;
         UnloadMovie?.Invoke();
+        Native = null;
     }
 
     bool Held => Host?.Entity == null || (SubSceneId?.Invoke() ?? 0) == HeldSubScene || Block;
@@ -148,12 +182,105 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     /// <see cref="OriginalToasts"/> the toast waits here and goes over when the shown one ends (<see cref="Pump"/>).</summary>
     public void AppendReward(object reward) => Append(new Waiting { Reward = reward });
 
+    /// <summary>To the movie's own queue (<see cref="OriginalToasts"/>).</summary>
+    void Give(Waiting w)
+    {
+        if (!Dropped(w.Reward)) given.Add(w);
+        Hand(w.Reward);
+    }
+
+    /// <summary>The toasts' own queue drops this one: the same news as the toast that shows or one that waits. It is not to come back
+    /// with the other form.</summary>
+    bool Dropped(object reward)
+    {
+        string type = Text(reward, "type"), key = Text(reward, "key");
+        if (key.Length == 0) return false;
+        bool Same(Waiting w) => Text(w.Reward, "key") == key && Text(w.Reward, "type") == type;
+        return begun != null && Up() != null && Same(begun) || given.Exists(Same);
+    }
+
+    // ---- the change between the movie and the drawn toasts
+
+    /// <summary>With <see cref="OriginalToasts"/>: what the toasts' own queue was given and has not shown yet.</summary>
+    readonly List<Waiting> given = new();
+    /// <summary>With <see cref="OriginalToasts"/>: the toast begun last.</summary>
+    Waiting begun;
+    Kept[] kept;
+    int keptFrame;
+    bool takingUp;
+
+    /// <summary>A toast on its way from one form to the other: an object of one movie is no use to another.</summary>
+    sealed record Kept((string, object)[] Fields, Waiting Of);
+
+    static readonly string[] Fields = ["type", "msg", "icon", "grade", "itemPiece", "key", "effect", "emblem", "skillType", "skillIconPath",
+        "size", "success", "bigFish", "medal", "nextType", "isSpecial", "eventTag"];
+
+    /// <summary>The first toast of this type that was given begins; those before it were dropped.</summary>
+    void Begun(string type)
+    {
+        if (given.Count == 0) return;
+        int at = given.FindIndex(w => Text(w.Reward, Text(w.Reward, "type") == NativeRewardNotify.BoxOpen ? "nextType" : "type") == type);
+        if (at < 0) return;
+        begun = given[at];
+        given.RemoveRange(0, at + 1);
+    }
+
+    string Text(object reward, string field) => Host.Get(reward, field) is { } v && !Rt.IsUndef(v) ? Rt.ToString(v) : "";
+
+    /// <summary>What shows and what waits stays for the next load, which has the other form.</summary>
+    public void KeepRewards()
+    {
+        kept = null;
+        if (Host?.Entity == null) return;
+        var all = new List<Waiting>();
+        keptFrame = -1;
+        if (Up() is { } up && (OriginalToasts ? begun ?? shown : shown ?? begun) is { } first)
+        {
+            if (Text(first.Reward, "type") is var type && type == NativeRewardNotify.BoxOpen && TypeOf(up) != type) Host.Set(first.Reward, "type", TypeOf(up));
+            all.Add(first);
+            keptFrame = (int)FrameOf(up) - 1;
+        }
+        else given.Clear();     // nothing shows, so nothing waits: a level passed over with the skill book open is left
+        all.AddRange(given);
+        all.AddRange(queue);
+        kept = all.Select(w => new Kept(Fields.Select(f => (f, Host.Get(w.Reward, f))).Where(p => p.Item2 != null && !Rt.IsUndef(p.Item2)).ToArray(), w)).ToArray();
+        queue.Clear();
+        given.Clear();
+        begun = null;
+    }
+
+    /// <summary>The toasts of the other form go on here, the one that showed where it was.</summary>
+    void TakeUp()
+    {
+        given.Clear();
+        begun = null;
+        if (kept is not { } all) return;
+        kept = null;
+        foreach (var k in all)
+        {
+            k.Of.Reward = Host.Obj(k.Fields);
+            queue.Add(k.Of);
+        }
+        if (keptFrame < 0 || queue.Count == 0 || Held) return;
+        takingUp = true;
+        var first = queue[0];
+        queue.RemoveAt(0);
+        if (OriginalToasts) Give(first);
+        else (shown, shownSince) = (first, NowMs() - (long)(keptFrame * NoticeClock.FrameMs));
+        if (!OriginalToasts) Hand(first.Reward);
+        takingUp = false;
+        shownClip = Up();
+        shownType = TypeOf(shownClip);
+        if (Native != null) Native.SkipTo(keptFrame);
+        else if (shownClip is Ms2.Avm2.Flash.AsMovieClip clip && keptFrame > clip.Frame) Host.Invoke(clip, "gotoAndPlay", (double)(keptFrame + 1));
+    }
+
     void Append(Waiting w)
     {
         if (OriginalToasts)
         {
             if (Held) queue.Add(w);
-            else Host.Invoke("appendReward", w.Reward);
+            else Give(w);
             return;
         }
         if (w.CountMsg != null && AddUp(w)) return;
@@ -169,7 +296,10 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
         {
             s.Count++;
             // NotifyMovie.prepareNotify writes the message to title.textField.htmlText.
-            if (Host.Get(Host.Get(shownClip, "title"), "textField") is { } tf) Host.Set(tf, "htmlText", s.CountMsg(s.Count));
+            string msg = s.CountMsg(s.Count);
+            Host.Set(s.Reward, "msg", msg);
+            if (Native != null) Native.Say(msg);
+            else if (Host.Get(Host.Get(shownClip, "title"), "textField") is { } tf) Host.Set(tf, "htmlText", msg);
             return true;
         }
         foreach (var q in queue)
@@ -182,7 +312,7 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
         return false;
     }
 
-    bool ShownIsUp() => shownClip != null && Host?.Entity != null && ReferenceEquals(Host.Get(Host.Entity, "m_notify"), shownClip);
+    bool ShownIsUp() => shownClip != null && ReferenceEquals(Up(), shownClip);
 
     /// <summary>The last frame of an item toast's clip (UIRewardNotify_icon, 120 frames at 60 fps) that still counts a
     /// repeat; a repeat after it starts a toast of its own. The clip's title and icon children start to fade near frame
@@ -196,7 +326,7 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     bool ShownTakesACount()
     {
         if (!ShownIsUp()) return false;
-        if (Rt.ToNumber(Host.Get(shownClip, "currentFrame")) > ShownCountLastFrame) return false;
+        if (FrameOf(shownClip) > ShownCountLastFrame) return false;
         return queue.Count == 0 || NowMs() - shownSince < BusyShowMs;
     }
 
@@ -204,25 +334,25 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     void Pump()
     {
         if (queue.Count == 0 || Held) return;
-        var clip = Host.Get(Host.Entity, "m_notify");
+        var clip = Up();
         if (clip != null)
         {
             if (!ReferenceEquals(clip, shownClip))
             {
                 // A clip this queue did not hand over: the cash coupon onOpenComplete starts after a box opening.
-                shown = null; shownClip = clip; shownSince = NowMs();
-                shownType = Rt.ToString(Host.Invoke(clip, "getType"));
+                shownClip = clip; shownSince = NowMs();
+                shownType = TypeOf(clip);
             }
             if (!HadItsTime(shownType, NowMs() - shownSince)) return;
-            Host.Invoke("rewardComplete");
-            if (Host.Get(Host.Entity, "m_notify") != null) return;
+            EndToast();
+            if (Up() != null) return;
         }
         var next = queue[0];
         queue.RemoveAt(0);
-        Host.Invoke("appendReward", next.Reward);
+        Hand(next.Reward);
         shown = next;
-        shownClip = Host.Get(Host.Entity, "m_notify");
-        shownType = shownClip == null ? null : Rt.ToString(Host.Invoke(shownClip, "getType"));
+        shownClip = Up();
+        shownType = TypeOf(shownClip);
         shownSince = NowMs();
     }
 
@@ -482,7 +612,7 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     public void NotifySkillBookDialog(bool open)
     {
         skillBookOpen = open;
-        if (Host?.Entity != null) Host.Invoke("OnSkillBookDialog", open);
+        TellSkillBook(open);
     }
 
     bool skillBookOpen;
@@ -491,7 +621,12 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     {
         base.OnLoadComplete();
         shown = null; shownClip = null; shownType = null;       // a clip of a movie loaded before is not this one's
-        if (skillBookOpen && Host?.Entity != null) Host.Invoke("OnSkillBookDialog", true);
+        Native = PartHost == null ? null : new NativeRewardNotify(Host, PartHost.Entity, () => TickMs())
+        {
+            Came = OnReward, BoxOpened = () => { if (ReduceMotion?.Invoke() == true) SkipToastIntro(); }, Pressed = () => OpenDialog?.Invoke(0x4f2d),
+        };
+        if (skillBookOpen) TellSkillBook(true);
+        TakeUp();
     }
 
     /// <summary>FUN_141ac1950 (@0x141ac1950): skill points; kind 2 uses the sub-1 text and the second icon.</summary>
@@ -540,8 +675,7 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     {
         if (string.Equals(name, "onReward", StringComparison.OrdinalIgnoreCase))
         {
-            if (ReduceMotion?.Invoke() == true) SkipToastIntro();   // the movie calls this right after m_notify.play()
-            if (args is { Length: > 0 } && args[0] as string == "achieve") Sound?.Invoke("system_Trophy_Hero");
+            OnReward(args is { Length: > 0 } ? args[0] as string : null);   // the movie calls this right after m_notify.play()
             // A box opening's prepareNotify turns its data's type into nextType, so "onReward" names the coupon: ask the clip.
             if (ReduceMotion != null && Host?.Entity != null && Host.Get(Host.Entity, "m_notify") is Ms2.Avm2.Flash.AsMovieClip box
                 && Rt.ToString(Host.Invoke(box, "getType")) == "boxOpen")
@@ -555,12 +689,19 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
         return false;
     }
 
+    void OnReward(string type)
+    {
+        Begun(type);
+        if (ReduceMotion?.Invoke() == true) SkipToastIntro();
+        if (type == "achieve" && !takingUp) Sound?.Invoke("system_Trophy_Hero");
+    }
+
     /// <summary>The movie's rewardComplete (RewardComplete @0x141ac1f40).</summary>
     /// <remarks>Without <see cref="OriginalToasts"/>: a skill message still waiting (its shield came and went while the
     /// toasts were held) is dropped, as it would never be ended, and the next waiting toast follows at once.</remarks>
     public void RewardComplete()
     {
-        if (OriginalToasts) { if (Host?.Entity != null) Host.Invoke("rewardComplete"); return; }
+        if (OriginalToasts) { if (Host?.Entity != null) EndToast(); return; }
         DropWaitingSkillMessages();
         EndShown();
         Pump();
@@ -571,8 +712,8 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     {
         if (Host?.Entity != null)
         {
-            Host.Invoke("rewardComplete");
-            if (Host.Get(Host.Entity, "m_notify") != null) return;
+            EndToast();
+            if (Up() != null) return;
         }
         shown = null; shownClip = null; shownType = null;
     }

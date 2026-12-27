@@ -330,7 +330,6 @@ public sealed partial class NativePictures
 {
     readonly NativeArt art;
     readonly string movie;
-    internal string Movie => movie;
     /// <summary>The data is the global client's.</summary>
     public bool Global => Ms2.Ui.LobbyFeatures.RegionOf(art.Assets.Packs) == 2;
     readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new();
@@ -624,6 +623,39 @@ public sealed partial class NativePictures
 
     /// <summary>The movie a symbol is defined in: an IMG tag's name in its texts is looked up there first.</summary>
     public string MovieOf(string symbol) => Found(symbol)?.Scope.MovieKey ?? movie;
+
+    /// <summary>The movie the pictures are from.</summary>
+    public string Movie => movie;
+    /// <summary>A sprite with a scale-9 grid, whose corners keep their size.</summary>
+    public bool HasGrid(string symbol) => Read(symbol)?.Scale9 is { } g && NativeArt.Box(g).HasArea();
+    /// <summary>A text field.</summary>
+    public bool IsText(string symbol) => Read(symbol)?.Kind == LayoutSymbol.Kinds.Text;
+    /// <summary>A shape, nothing that has children.</summary>
+    public bool IsShape(string symbol) => Read(symbol)?.Kind == LayoutSymbol.Kinds.Shape;
+    /// <summary>The text field a symbol has at a depth from a frame on, at its own place, with the shadow it gets there.</summary>
+    public PictureText FieldAt(string parent, int depth, int first)
+    {
+        if (Read($"{parent}/@{depth},{first}") is not { Kind: LayoutSymbol.Kinds.Text, Bounds: not null } text) return null;
+        foreach (var k in Read(parent).Children)
+            if (k.Depth == depth && k.First == first) return FieldOf(text, k.Name, k.Filters, Transform2D.Identity);
+        return null;
+    }
+    static PictureText FieldOf(LayoutSymbol text, string name, System.Text.Json.Nodes.JsonNode filters, Transform2D at)
+    {
+        var tb = NativeArt.Box(text.Bounds);
+        return new PictureText(name, at * tb, tb.Position, new Vector2(at.X.Length(), at.Y.Length()), new PaintStyle(text.Text, filters), (string)text.Text?["initial"] ?? "")
+        {
+            Turned = at.X.Y != 0 || at.Y.X != 0 ? (tb, at) : null,
+            Margins = new Vector2(UiBuilder.F(text.Text?["leftMargin"], 0), UiBuilder.F(text.Text?["rightMargin"], 0)),
+        };
+    }
+
+    /// <summary>One of its children is a mask.</summary>
+    public bool HasMask(string symbol)
+    {
+        foreach (var k in Read(symbol)?.Children ?? []) if (k.Clip >= 0) return true;
+        return false;
+    }
 
     /// <summary>The frame rate of the window's own movie: everything on its stage runs at it.</summary>
     public double Rate => art.Fps(movie);
@@ -947,6 +979,8 @@ public sealed partial class NativePictures
         public void Symbol(UiScope scope, int id, int frame, Transform2D xf, Transform2D own, Color mul, bool add, Grid grid, Rect2? clip, int depth)
         {
             var sym = scope.Read(id);
+            // an image a clip has for a child, asked for by itself
+            if (sym == null && depth == 0 && scope.AtlasPiece(id) is { } image) Bitmap(null, image.File, image.Region, Transform2D.Identity, xf, mul, add, grid, clip);
             if (sym == null || depth > MaxDepth) return;
             if (NativeArt.Box(sym.Scale9) is var g && g.Size.X > 0 && g.Size.Y > 0)
             {
@@ -1059,15 +1093,7 @@ public sealed partial class NativePictures
             stencil = outer;
         }
 
-        void Field(LayoutSymbol text, string name, System.Text.Json.Nodes.JsonNode filters, Transform2D at)
-        {
-            var tb = NativeArt.Box(text.Bounds);
-            To.Texts.Add(new PictureText(name, at * tb, tb.Position, new Vector2(at.X.Length(), at.Y.Length()), new PaintStyle(text.Text, filters), (string)text.Text?["initial"] ?? "")
-            {
-                Turned = at.X.Y != 0 || at.Y.X != 0 ? (tb, at) : null,
-                Margins = new Vector2(UiBuilder.F(text.Text?["leftMargin"], 0), UiBuilder.F(text.Text?["rightMargin"], 0)),
-            });
-        }
+        void Field(LayoutSymbol text, string name, System.Text.Json.Nodes.JsonNode filters, Transform2D at) => To.Texts.Add(FieldOf(text, name, filters, at));
 
         static bool Straight(Transform2D t) => Math.Abs(t.X.Y) < 1e-4f && Math.Abs(t.Y.X) < 1e-4f;
 

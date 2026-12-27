@@ -19,6 +19,9 @@ public class PoolThreadEngineCallTests
 
     static readonly Site[] Reviewed =
     {
+        new("tests/BeforeAfter.cs", "Dispatcher.SynchronizationContext.Post(_ => Attach(), null)", null,
+            "the measuring tool's start (only with MS2_BA set): the timer puts Attach on the main thread's managed queue " +
+            "(a BlockingCollection, no engine), which the engine empties once a frame and no more after the quit; Attach stops the timer"),
         new("audio/FieldAudio.cs", "SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure)", "sink.Gate",
             "DecodeSegmentInto, every music segment made ready (the cue's, the next one's, an outgoing voice's): the bank payload " +
             "read (SoundClip.Mp3, Fsb5.ReadPayload, a file read), MpegStream, MpegFrameRun, " +
@@ -147,7 +150,7 @@ public class PoolThreadEngineCallTests
         new("ui/HudScene.CutSceneSwf.cs", "cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(", null,
             "the swf cut scene's stream sound: SwfMovie parse and the PCM decode (no engine); the player is built on the main thread"),
         new("ui/HudScene.SceneHotkeys.cs", "Task.Run(() => SaveScreenshotOffThread(shot, img, done))", null,
-            "game screenshot JPEG/PNG save (both the screen shot and the scene-only shot): Directory.CreateDirectory runs outside the gate, then Image.SaveJpg/SavePng or SaveJpgToBuffer/SavePngToBuffer and Image.Dispose under EngineCalls.Gate while EngineCalls.Closed is unset; with details on, the buffer gets its text chunks (ScreenshotDetails, Ms2.Ui, no engine) and File.WriteAllBytes outside the gate; CallDeferred back to OnScreenshotSaved runs under the gate again while it is open; errors go through EngineCalls.Warn; a save that wrote no file gives its number back and done (the scene-only shot's ScreenshotTurns.EndCapture) runs last, both interlocked writes in Ms2.Ui (no engine)"),
+            "game screenshot JPEG/PNG save (both the screen shot and the scene-only shot): Directory.CreateDirectory runs outside the gate, then Image.Resize to the chosen resolution, Image.SaveJpg/SavePng or SaveJpgToBuffer/SavePngToBuffer and Image.Dispose under EngineCalls.Gate while EngineCalls.Closed is unset; with details on, the buffer gets its text chunks (ScreenshotDetails, Ms2.Ui, no engine) and File.WriteAllBytes outside the gate; CallDeferred back to OnScreenshotSaved runs under the gate again while it is open; errors go through EngineCalls.Warn; a save that wrote no file gives its number back and done (the scene-only shot's ScreenshotTurns.EndCapture) runs last, both interlocked writes in Ms2.Ui (no engine)"),
         new("net/LiveSession.cs", "live: send {pk.GetType().Name} failed", null,
             "a failed send: the warning goes through EngineCalls"),
         new("net/LiveSession.cs", "live: login send {pk.GetType().Name} failed", null,
@@ -438,6 +441,10 @@ public class PoolThreadEngineCallTests
             "none is left at the quit"),
         new("tests/WrapperRaceCheck.cs", "GC.Collect(); collections++", null,
             "the same check's collector, garbage collections only, no engine; joined before the check goes on"),
+        new("scripts/AndroidFiles.cs", "work.GetConsumingEnumerable()", null,
+            "the one thread that speaks to Android's Java classes through the engine's bridge (JavaClassWrapper): each piece of work, a " +
+            "folder listed, a file opened or deleted, runs between EngineCalls.Enter and Leave, which the quit waits for, and none " +
+            "begins once the quit has closed the engine calls (Ask); the copy itself reads by file descriptors, no engine"),
         new("tests/WrapperRaceCheck.cs", "GC.Collect(0)", null,
             "the collector beside the same check's third part, garbage collections only, no engine; joined before the check goes on"),
     };

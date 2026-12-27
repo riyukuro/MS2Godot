@@ -20,13 +20,14 @@ public partial class HudScene
         if (whisperNotifyMovie == null)
         {
             var images = Ms2Godot.Net.ProfileImageService.Images;
-            var c = whisperNotify = new WhisperNotifyController
+            whisperNotify = new WhisperNotifyController
             {
                 Ticks = () => (long)Time.GetTicksMsec(),
                 ProfileImage = (id, picture) => images.Path(id, picture, true),     // FUN_141028be0(id, picture, 1, "")
                 ProfileImagePath = key => images.ProfileImagePath(key, false),      // GetProfileImagePath(key, 0)
             };
-            whisperNotifyMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+            whisperNotify.MessageShown += text => { if (!Settings.StreamerMode) GameTts.SpeakNotice(text); };    // hidden then: nor is a name said
+            whisperNotifyMovie = NewWhisperNotify();
         }
         ui.AddChild(whisperNotifyMovie);
         whisperNotifyMovie.Visible = !Settings.StreamerMode;

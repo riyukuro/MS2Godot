@@ -108,6 +108,18 @@ public static class NifXmlLookup
             isValid,
             fileExists);
 
+    /// <summary>
+    /// Puts a file the app carries at <paramref name="path"/>, whole or not at all. One of another length there is an older version's, or the
+    /// first part of a write that broke off, whose header still reads: it is replaced.
+    /// </summary>
+    /// <returns>Whether the file was written.</returns>
+    public static bool Carry(string path, Stream carried)
+    {
+        if (new FileInfo(path) is { Exists: true } there && there.Length == carried.Length) return false;
+        AtomicFile.Write(path, carried.CopyTo);
+        return true;
+    }
+
     /// <summary>Valid external/nifxml/nif.xml next to rooted <paramref name="projectDir"/>, or null when absent/invalid.</summary>
     public static string SubmodulePath(string projectDir, Func<string, bool> isValid = null)
     {

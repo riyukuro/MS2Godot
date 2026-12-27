@@ -24,13 +24,14 @@ public partial class HudScene
             Sound = key => FieldAudio.Instance?.PlayUi(key),
             SubSceneId = () => Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId ?? 0,
             UnloadMovie = UnloadRewardNotify,
+            TickMs = () => (uint)Time.GetTicksMsec(),
             SurvivalField = () => (Ms2Godot.Net.LiveSession.Instance?.GlobalSurvivalKind ?? 0) != 0,
             OriginalToasts = Settings.OriginalRewardToasts,
             ReduceMotion = () => Settings.ReduceUiMotion,   // read per toast: the option applies at once
         };
         c.NotifySkillBookDialog(skillBookOpen);        // kept by the controller, sent when its movie loads
         c.OpenDialog += OpenRewardNotifyDialog;
-        rewardNotifyMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        rewardNotifyMovie = NewRewardNotify();
         uiRoot.AddChild(rewardNotifyMovie);
         return c;
     }
