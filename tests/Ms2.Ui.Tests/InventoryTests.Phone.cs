@@ -448,6 +448,7 @@ public partial class InventoryTests
         p.Tap(p.W.Details, "character more");
         At("titles", "then to the entry");
         p.Tap(p.W.Popup, "titles");
+        p.W.Settle();
         Assert.That(host.GuidePlace("m_title"), Is.Null, "the titles show");
         half.SetTitles(new CharacterTitle[] { new(0, "None") }, 0, 1, false);
         Assert.That(p.C.EscapeKey());
