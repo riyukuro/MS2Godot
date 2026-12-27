@@ -43,6 +43,8 @@ en: Screenshots have the resolution chosen in the options again, also when the p
 ko: \uD654\uBA74\uC774 \uB354 \uD070 \uD654\uBA74\uC5D0 \uB9DE\uCDB0 \uD655\uB300\uB418\uC5B4\uB3C4 \uC2A4\uD06C\uB9B0\uC0F7\uC774 \uB2E4\uC2DC \uC635\uC158\uC5D0\uC11C \uC120\uD0DD\uD55C \uD574\uC0C1\uB3C4\uB85C \uC800\uC7A5\uB429\uB2C8\uB2E4.
 en: Linux: the interface is sharp at once after a change to full screen or full window on a larger screen.
 ko: Linux: \uB354 \uD070 \uD654\uBA74\uC5D0\uC11C \uC804\uCCB4 \uD654\uBA74\uC774\uB098 \uC804\uCCB4 \uCC3D \uBAA8\uB4DC\uB85C \uBC14\uAFB8\uBA74 \uC778\uD130\uD398\uC774\uC2A4\uAC00 \uBC14\uB85C \uC120\uBA85\uD558\uAC8C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: The sun's shadows cost the graphics card less; their edges look the same.
+ko: \uD0DC\uC591 \uADF8\uB9BC\uC790\uB97C \uADF8\uB9AC\uB294 \uADF8\uB798\uD53D \uCE74\uB4DC \uBD80\uB2F4\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4. \uADF8\uB9BC\uC790 \uAC00\uC7A5\uC790\uB9AC\uC758 \uBAA8\uC2B5\uC740 \uADF8\uB300\uB85C\uC785\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
