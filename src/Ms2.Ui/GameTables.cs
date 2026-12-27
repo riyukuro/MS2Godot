@@ -1830,7 +1830,14 @@ public sealed partial class GameTables
 
     /// <summary>The magic paths (LoadMagicPath, Table/magicPath.xml, no feature filter), read on first use.</summary>
     public Ms2.Ui.Skills.MagicPathTable MagicPaths => magicPaths ??= packs == null ? Ms2.Ui.Skills.MagicPathTable.Empty
-        : new Ms2.Ui.Skills.MagicPathTable(Xml("table/magicpath.xml"));
+        : ParseMagicPaths();
+    /// <summary>The file's rows straight from its bytes, null when the data has none; who asks disposes it.</summary>
+    TableXml Rows(string path) => packs.Exists("Xml", path) ? Ms2.Formats.Text.TableXml.Read(packs, "Xml", path) : null;
+    Ms2.Ui.Skills.MagicPathTable ParseMagicPaths()
+    {
+        using var doc = Rows("table/magicpath.xml");
+        return new(doc);
+    }
     /// <summary>CFishingTable's fish and habitat maps (Table/fish.xml, fishHabitat.xml), read on first use.</summary>
     public FishTable Fish => fish ??= packs == null ? FishTable.Empty
         : new FishTable(Xml("table/fish.xml"), Xml("table/fishhabitat.xml"), e => FeatureElements.IsAvailable(packs, e));
@@ -1928,9 +1935,12 @@ public sealed partial class GameTables
     /// data's itemMergeOptionMaterial.xml where it has one), read on first use.</summary>
     public Ms2.Ui.Items.ItemMergeOptionTable MergeOptions => Once(ref mergeOptions, () => packs == null ? Ms2.Ui.Items.ItemMergeOptionTable.Empty
         : ParseMergeOptions());
-    Ms2.Ui.Items.ItemMergeOptionTable ParseMergeOptions() => new(Xml(TablePath.Resolve(packs, "itemmergeoptionbase.xml") ?? "table/itemmergeoptionbase.xml"),
-            (p, c, k) => FeatureElements.Collect(packs, p, c, k), ItemOptions.FindStatByName, ItemOptions.FindSpecialByName,
-            TablePath.Resolve(packs, Ms2.Ui.Items.ItemMergeOptionTable.MaterialFile) is { } material ? Xml(material) : null);
+    Ms2.Ui.Items.ItemMergeOptionTable ParseMergeOptions()
+    {
+        using var doc = Rows(TablePath.Resolve(packs, "itemmergeoptionbase.xml") ?? "table/itemmergeoptionbase.xml");
+        using var material = TablePath.Resolve(packs, Ms2.Ui.Items.ItemMergeOptionTable.MaterialFile) is { } entry ? Rows(entry) : null;
+        return new(doc, (p, c, k) => FeatureElements.Collect(packs, p, c, k), ItemOptions.FindStatByName, ItemOptions.FindSpecialByName, material);
+    }
     Ms2.Ui.Skills.SkillTierOptionTable skillTiers;
     /// <summary>The item skill level-up tiers (LoadItemOptionSkillTier @0x14080bc00: GetXmlPath("Table",
     /// "itemOptionSkillTier.xml"), the locale folder first), read on first use.</summary>
