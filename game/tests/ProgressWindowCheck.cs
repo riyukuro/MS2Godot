@@ -138,7 +138,7 @@ public partial class ProgressDriver : Node
     public Vector2 At(double x, double y)
     {
         var e = (AsDisplayObject)Movie.Host.Entity;
-        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x), (float)(e.y + y));
+        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x * e.scaleX), (float)(e.y + y * e.scaleY));
     }
     /// <summary>The movie at a place of the window, whose parts stand where the own window has them.</summary>
     public async Task On(double x, double y, bool press = false)

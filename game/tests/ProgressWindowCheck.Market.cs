@@ -176,6 +176,14 @@ sealed class MarketCase : ProgressCase
         Answer(1);
         await D.Seconds(0.5);
         await D.Look("shop");
+        if (D.Page is PhoneMeratMarketWindow phone)
+        {
+            // the offers under the first ones: two moneys, a price of nine digits, the longest name
+            phone.Goods.List.Scroll.Jump(4 * phone.Goods.List.Row); phone.Mark(phone.Goods);
+            await D.Seconds(0.3);
+            await D.Look("shop-low");
+            phone.Goods.List.Scroll.Jump(0); phone.Mark(phone.Goods);
+        }
         Answer(1, tiles: 5);
         await D.Seconds(0.5);
         await D.Look("shop-few");
