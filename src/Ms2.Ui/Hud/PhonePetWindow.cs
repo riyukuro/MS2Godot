@@ -78,7 +78,25 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         Mark(list);
     }
 
+    /// <summary>How much larger the texts to read are than the reference: the option's size, or less where an area without a list has no room for it.</summary>
+    double grow = 1;
+    bool spills;
+    int Read(double reference) => M.S(reference * grow);
+    /// <summary>What was laid out has to end above this.</summary>
+    void Ends(int bottom, int limit) { if (bottom > limit) spills = true; }
+
     protected override void Build(PhoneArea area)
+    {
+        for (grow = M.TextScale; ; grow = Math.Max(1, grow - 0.125))
+        {
+            spills = false;
+            Lay(area);
+            if (!spills || grow <= 1) return;
+            area.Parts.Clear();
+        }
+    }
+
+    void Lay(PhoneArea area)
     {
         if (area == pages) { if (!pages.Hidden) BuildPages(); }
         else if (area == pet)
@@ -128,7 +146,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
     void Nothing(PhoneArea a, string text)
     {
         var c = ContentOf(a);
-        Lines(a, "nothing", text, M.S(44), Soft, c.X + M.Gap, c.Y + c.H / 2 - M.S(90), c.W - 2 * M.Gap, 4, true);
+        Lines(a, "nothing", text, Read(44), Soft, c.X + M.Gap, c.Y + c.H / 2 - Read(90), c.W - 2 * M.Gap, 4, true);
     }
 
     /// <summary>A pet with its name and a line under it; the y after it. A line too long for the place beside the pet goes under it, whole.</summary>
@@ -138,12 +156,13 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         int slot = Math.Max(M.S(HeadSlot), M.Tap), x = c.X + slot + M.Gap, room = c.W - slot - 2 * M.Gap;
         pet.Parts.Add(CellAt(part, new PhoneRect(c.X, y, slot, slot), cell, () => TellOf(cell, pet)));
         string note = PhoneMarkup.Text(text);
-        bool two = note.Length > 0 && Kit.Width(note, M.S(38)) <= room;
-        var (lines, size) = Kit.Fit(PhoneMarkup.Text(name), M.S(46), room, M.S(two ? 100 : 130), 2);
-        int step = PhoneKit.LinePitch(size), top = y + (two ? (M.S(100) - lines.Length * step) / 2 : (slot - lines.Length * step) / 2);
+        bool two = note.Length > 0 && Kit.Width(note, Read(38)) <= room;
+        int high = two ? Math.Max(slot, Read(HeadSlot)) : slot;
+        var (lines, size) = Kit.Fit(PhoneMarkup.Text(name), Read(46), room, two ? Read(100) : M.S(130), 2);
+        int step = PhoneKit.LinePitch(size), top = y + (two ? (Read(100) - lines.Length * step) / 2 : (slot - lines.Length * step) / 2);
         for (int i = 0; i < lines.Length; i++) pet.Parts.Add(Kit.Text(part + " name" + (i == 0 ? "" : " " + Id(i)), lines[i], size, color, x, top + i * step + step / 2, width: room));
-        if (two) pet.Parts.Add(Kit.Text(part + " text", note, M.S(38), Soft, x, y + slot - M.S(26), width: room));
-        y += slot + M.Gap;
+        if (two) pet.Parts.Add(Kit.Text(part + " text", note, Read(38), Soft, x, y + high - Read(26), width: room));
+        y += high + M.Gap;
         return two ? y : Under(text, y, part);
     }
 
@@ -153,7 +172,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         if (PhoneMarkup.Text(text).Length == 0) return y;
         var c = ContentOf(pet);
         int n = 0;
-        foreach (var line in PhoneMarkup.Paragraphs(text, Soft)) y = Kit.Paragraph(pet.Parts, part + " text " + Id(n++), line, M.S(38), c.X + M.Gap, y, c.W - 2 * M.Gap);
+        foreach (var line in PhoneMarkup.Paragraphs(text, Soft)) y = Kit.Paragraph(pet.Parts, part + " text " + Id(n++), line, Read(38), c.X + M.Gap, y, c.W - 2 * M.Gap);
         return y + M.Gap;
     }
 
@@ -165,18 +184,20 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         pet.Parts.Add(CellAt("pet", new PhoneRect(c.X, y, slot, slot), w.Target, () => TellOf(w.Target, pet)));
         pet.Parts.Add(CellAt("result", new PhoneRect(c.X + slot + M.Gap, y, slot, slot), w.Result, () => TellOf(w.Result, pet)));
         string from = PhoneMarkup.Text(w.Name), to = PhoneMarkup.Text(w.ResultName);
+        int high = slot;
         if (from != to)
         {
-            pet.Parts.Add(Kit.Text("pet name", from, M.S(46), ColorOf(w.Target), x, y + slot * 3 / 10, width: room));
-            pet.Parts.Add(Kit.Text("result name", to, M.S(46), ColorOf(w.Result), x, y + slot * 7 / 10, width: room));
+            high = Math.Max(slot, Read(HeadSlot));
+            pet.Parts.Add(Kit.Text("pet name", from, Read(46), ColorOf(w.Target), x, y + high * 3 / 10, width: room));
+            pet.Parts.Add(Kit.Text("result name", to, Read(46), ColorOf(w.Result), x, y + high * 7 / 10, width: room));
         }
         else
         {
-            var (lines, size) = Kit.Fit(to, M.S(46), room, slot, 2);
+            var (lines, size) = Kit.Fit(to, Read(46), room, slot, 2);
             int step = PhoneKit.LinePitch(size), top = y + (slot - lines.Length * step) / 2;
             for (int i = 0; i < lines.Length; i++) pet.Parts.Add(Kit.Text("result name" + (i == 0 ? "" : " " + Id(i)), lines[i], size, ColorOf(w.Result), x, top + i * step + step / 2, width: room));
         }
-        return y + slot + M.Gap;
+        return y + high + M.Gap;
     }
 
     uint ColorOf(PetCell cell) => cell?.Slot?.Item is { } item ? ItemTooltipLayout.RowColor(item.Rarity) ?? PhoneKit.White : PhoneKit.White;
@@ -238,7 +259,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
     // ---- the pet at the player's side
 
     /// <summary>The place of the drawn pet: as large on every page, so it is not made anew.</summary>
-    PhoneRect FigureAt(int y) { var c = ContentOf(pet); return new PhoneRect(c.X, y, c.W, Math.Min(M.S(FigureHigh), c.H - M.S(330))); }
+    PhoneRect FigureAt(int y) { var c = ContentOf(pet); return new PhoneRect(c.X, y, c.W, Math.Min(M.S(FigureHigh), c.H - M.S(330 + (M.TextScale - 1) * 192))); }
     PhoneRect figure;
     bool turning;
     double turnedTo;
@@ -279,6 +300,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         int y = Head(info.Slot, info.Name, info.Level, ColorOf(info.Slot), c.Y);
         y = AddFigure(y);
         Gauge(pet.Parts, "exp", new PhoneRect(c.X, y, c.W, M.S(42)), info.Top ? 1 : info.ExpPart, PhoneMarkup.Text(info.ExpText));
+        Ends(y + M.S(42), info.CanRename ? FootTop - M.Gap : FootTop + M.Foot);
         if (info.CanRename) pet.Parts.Add(Kit.Button("rename", Foot(pet), PhoneMarkup.Text(info.RenameLabel), View.Rename, size: M.S(44)));
     }
 
@@ -300,14 +322,14 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         var l = list.List;
         (l.View, l.Rim, l.Row) = (view, M.Rim, 0);
         int g = M.Gap, y = 0, n = 0;
-        foreach (var line in PhoneMarkup.Paragraphs(info.Options, PhoneKit.White)) y = Kit.Paragraph(l.Parts, "talent " + Id(n++), line, M.S(40), g, y, view.W - 2 * g);
+        foreach (var line in PhoneMarkup.Paragraphs(info.Options, PhoneKit.White)) y = Kit.Paragraph(l.Parts, "talent " + Id(n++), line, Read(40), g, y, view.W - 2 * g);
         if (info.Talents.Count > 0)
         {
             if (n > 0) y += g;
-            l.Parts.Add(Kit.Text("abilities", T("$s_petsystem_pet_skill"), M.S(44), PhoneKit.Gold, g, y + M.S(36), width: view.W - 2 * g));
-            y += M.S(72);
+            l.Parts.Add(Kit.Text("abilities", T("$s_petsystem_pet_skill"), Read(44), PhoneKit.Gold, g, y + Read(36), width: view.W - 2 * g));
+            y += Read(72);
         }
-        int pic = M.S(120), high = Math.Max(M.Tap, pic) + 2 * g;
+        int pic = M.S(120), high = Math.Max(Math.Max(M.Tap, pic) + 2 * g, Read(152));
         for (int i = 0; i < info.Talents.Count; i++, y += high + g)
         {
             int at = i;
@@ -315,18 +337,18 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
             var p = Card("ability " + Id(i), new PhoneRect(0, y, view.W, high), null);
             p.Icons.Add(new PhoneIcon(t.Icon, new PhoneRect(g, y + (high - pic) / 2, pic, pic)));
             int x = pic + 3 * g, room = view.W - x - 2 * g - (t.Press != null ? M.Tap + g : 0);
-            Kit.Put(p, PhoneMarkup.Text(T(t.Name)), M.S(44), PhoneKit.White, x, y + high / 2 - M.S(36), room);
-            var (lines, size) = Kit.Fit(PhoneMarkup.Text(T(t.About)), M.S(36), room, M.S(88), 2);
+            Kit.Put(p, PhoneMarkup.Text(T(t.Name)), Read(44), PhoneKit.White, x, y + high / 2 - Read(36), room);
+            var (lines, size) = Kit.Fit(PhoneMarkup.Text(T(t.About)), Read(36), room, Read(88), 2);
             int step = PhoneKit.LinePitch(size);
-            for (int k = 0; k < lines.Length; k++) Kit.Put(p, lines[k], size, Soft, x, y + high / 2 + M.S(14) + k * step - (lines.Length - 1) * step / 4 + M.S(14), room);
+            for (int k = 0; k < lines.Length; k++) Kit.Put(p, lines[k], size, Soft, x, y + high / 2 + Read(14) + k * step - (lines.Length - 1) * step / 4 + Read(14), room);
             l.Parts.Add(p);
             if (t.Press != null)
                 l.Parts.Add(Kit.Button("settings " + Id(i), new PhoneRect(view.W - M.Tap - g, y + (high - M.Tap) / 2, M.Tap, M.Tap), "", () => View.PressTalent(at), icon: "gear", iconHeight: M.S(70)));
         }
         if (!info.HasBag && PhoneMarkup.Text(info.NoBag) is { Length: > 0 } none)
         {
-            l.Parts.Add(Kit.Text("no bag", none, M.S(38), Soft, g, y + M.S(40), width: view.W - 2 * g));
-            y += M.S(80);
+            l.Parts.Add(Kit.Text("no bag", none, Read(38), Soft, g, y + Read(40), width: view.W - 2 * g));
+            y += Read(80);
         }
         l.Content = Math.Max(0, y - g);
         Barred(list);
@@ -348,7 +370,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         l.View = new PhoneRect(c.X, y, c.W, FootTop + M.Foot - y);
         (l.Rim, l.Row) = (M.Rim, 0);
         int line = 0, n = 0;
-        foreach (var text in PhoneMarkup.Paragraphs(tip.TryGetValue("text", out var v) ? v as string ?? "" : "", PhoneKit.White)) line = Kit.Paragraph(l.Parts, "about " + Id(n++), text, M.S(38), M.Gap, line, c.W - 2 * M.Gap);
+        foreach (var text in PhoneMarkup.Paragraphs(tip.TryGetValue("text", out var v) ? v as string ?? "" : "", PhoneKit.White)) line = Kit.Paragraph(l.Parts, "about " + Id(n++), text, Read(38), M.Gap, line, c.W - 2 * M.Gap);
         l.Content = line;
         Barred(pet);
     }
@@ -361,9 +383,9 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         list.Parts.Add(Kit.Button("previous", new PhoneRect(c.X, c.Y, step, M.Foot), "", () => View.PickGroup(View.Group - 1), icon: "back", iconHeight: M.S(60), why: View.Group > 0 ? null : ""));
         list.Parts.Add(Kit.Button("groups", new PhoneRect(c.X + step + g, c.Y, c.W - 2 * (step + g), M.Foot), PhoneMarkup.Text(View.GroupName) + "  (" + Id(View.Group + 1) + "/" + Id(View.Album.Count) + ")", ShowGroups, size: M.S(42)));
         list.Parts.Add(Kit.Button("next", new PhoneRect(c.Right - step, c.Y, step, M.Foot), "", () => View.PickGroup(View.Group + 1), icon: "arrow", iconHeight: M.S(60), why: View.Group < View.Album.Count - 1 ? null : ""));
-        int total = M.S(64);
+        int total = Read(64);
         var view = Under(c, M.Foot);
-        list.Parts.Add(Kit.Text("total", PhoneMarkup.Text(View.AlbumTotal), M.S(40), PhoneKit.Gold, view.Right - g, FootTop + M.Foot - total / 2, PhoneAlign.Right, c.W - 2 * g));
+        list.Parts.Add(Kit.Text("total", PhoneMarkup.Text(View.AlbumTotal), Read(40), PhoneKit.Gold, view.Right - g, FootTop + M.Foot - total / 2, PhoneAlign.Right, c.W - 2 * g));
         view = view with { H = view.H - total };
         var pets = View.GroupPets;
         int least = Math.Max(M.S(190), M.Tap), columns = Math.Max(1, (view.W + g) / (least + g)), cell = (view.W + g) / columns - g;

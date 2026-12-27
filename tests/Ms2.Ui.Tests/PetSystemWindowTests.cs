@@ -668,6 +668,28 @@ public class PetSystemWindowTests
         TextsWhole(r, "evolution", size);
     }
 
+    /// <summary>What is read grows with the text size option: whole where it swipes, as far as there is room beside slots and buttons.</summary>
+    [GameData]
+    [Test]
+    public void ThePhonesTextsGrowWithTheOption()
+    {
+        var sizes = new Dictionary<string, int>[2];
+        for (int k = 0; k < 2; k++)
+        {
+            var r = new Rig(BoardLook.Phone, null, Screens[0], k + 1, before: Talented);
+            var all = sizes[k] = new();
+            EveryPage(r, when =>
+            {
+                foreach (var a in r.Hand.Page.Areas.Where(a => !a.Hidden))
+                    foreach (var t in a.Parts.Concat(a.List?.Parts ?? []).SelectMany(p => (p.Texts ?? []).Select((x, i) => (Name: when + ": " + p.Name + " " + i, x.Size)))) all.TryAdd(t.Name, t.Size);
+            });
+        }
+        int Of(int k, string text) => sizes[k].First(x => x.Key.Contains(text, StringComparison.Ordinal)).Value;
+        Assert.That(Of(1, "talent 0"), Is.EqualTo(2 * Of(0, "talent 0")).Within(1), "the options swipe");
+        Assert.That(Of(1, "pet name"), Is.GreaterThan(Of(0, "pet name")));
+        Assert.That(Of(1, "three put in: pet text"), Is.GreaterThan(Of(0, "three put in: pet text")));
+    }
+
     /// <summary>At the usual text size no text of the pet's side is cut, and at none does one lie on a slot.</summary>
     static void TextsWhole(Rig r, string when, double size)
     {
