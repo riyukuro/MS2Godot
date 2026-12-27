@@ -248,7 +248,8 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
 
     /// <summary>The state a part of the window is drawn in, by the name of the picture's own part.</summary>
     public string StateOf(WorldMapHit h, bool enabled = true) => !enabled ? "disabled"
-        : hover != h ? pressed == h && h.Part == WorldMapSpot.ListThumb ? "down" : "up" : pressed == h && !strayed ? "down" : h == changed ? "up" : "over";
+        : pressed == h && h.Part is (WorldMapSpot.ListThumb or WorldMapSpot.MissionToggle) ? "down"
+        : hover != h ? "up" : pressed == h && !strayed ? "down" : h == changed ? "up" : "over";
     public string StateOf(WorldMapHit h, bool selected, bool enabled) => (selected ? "selected_" : "") + (selected && h.Part == WorldMapSpot.Island
         ? hover == h && pressed == h ? "down" : hover == h || h.Index == warmTab ? "over" : "up" : StateOf(h, enabled));
 
@@ -400,8 +401,8 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
             case WorldMapSpot.Mode: if (from.Index != Mode) changed = from; PickMode(from.Index); break;
             case WorldMapSpot.Locate: LocateAsked?.Invoke(); break;
             case WorldMapSpot.MissionToggle: ToggleMissions(); break;
-            case WorldMapSpot.RewardPrev: StepReward(-1); break;
-            case WorldMapSpot.RewardNext: StepReward(1); break;
+            case WorldMapSpot.RewardPrev: StepReward(-1); changed = from; break;
+            case WorldMapSpot.RewardNext: StepReward(1); changed = from; break;
             case WorldMapSpot.RewardTake: TakeReward(); break;
             case WorldMapSpot.Fortress: ToggleFortress(); break;
             case WorldMapSpot.World: PickWorld(); break;

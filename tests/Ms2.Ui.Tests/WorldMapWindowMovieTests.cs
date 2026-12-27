@@ -806,7 +806,7 @@ public partial class WorldMapTests
         Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
     }
 
-    static readonly System.Text.RegularExpressions.Regex StateName = new("^(selected_)?(up|over|down|disabled)$");
+    static readonly System.Text.RegularExpressions.Regex StateName = new("^(selected_)?(up|over|down|release|disabled)$");
 
     /// <summary>How the parts that can be chosen look under a mouse that rests, presses, chooses, moves on, leaves and comes back.</summary>
     [Test]
@@ -825,7 +825,7 @@ public partial class WorldMapTests
                 if (d is AsMovieClip m && StateName.IsMatch(m.currentLabel ?? "") && movie.H.Invoke(d, "getBounds", movie.Entity) is { } r)
                 {
                     double x = Rt.ToNumber(movie.H.Get(r, "x")), w = Rt.ToNumber(movie.H.Get(r, "width")), y = Rt.ToNumber(movie.H.Get(r, "y")) + Rt.ToNumber(movie.H.Get(r, "height")) / 2;
-                    if (x > b.X - 12 && x < b.X + b.Width / 2 && x + w < b.X + b.Width + 12 && y > b.Y && y < b.Y + b.Height && w > wide) (best, wide) = (m.currentLabel, w);
+                    if (x > b.X - 12 && x < b.X + b.Width / 2 && x + w < b.X + b.Width + 12 && y > b.Y && y < b.Y + b.Height && w > wide) (best, wide) = (m.currentLabel == "release" ? "over" : m.currentLabel, w);
                 }
                 if (d is AsContainer c) foreach (var k in c.Children.ToArray()) Walk(k);
             }
@@ -843,8 +843,9 @@ public partial class WorldMapTests
                 movie.Take(); window.Take();
                 act(movie); act(window);
                 var (told, tells) = (movie.Take(), window.Take());
-                bool on = part switch { WorldMapSpot.Mode => window.W.Mode == i, WorldMapSpot.Island => window.W.ShownIsland == i, WorldMapSpot.Filter => window.W.Filter(i), _ => window.W.ChosenRow == i };
-                var (m, w) = ($"{Movies(b)} {told}", $"{window.W.StateOf(h, on, true)} {tells}");
+                bool on = part switch { WorldMapSpot.Mode => window.W.Mode == i, WorldMapSpot.Island => window.W.ShownIsland == i, WorldMapSpot.Filter => window.W.Filter(i), WorldMapSpot.Row => window.W.ChosenRow == i, _ => false };
+                bool can = part switch { WorldMapSpot.RewardPrev => window.W.HasPrev, WorldMapSpot.RewardNext => window.W.HasNext, _ => true };
+                var (m, w) = ($"{Movies(b)} {told}", $"{window.W.StateOf(h, on, can)} {tells}");
                 rows.Add($"{(m == w ? "  " : "! ")}{part} {i} {what}: movie {m} | window {w}");
             }
             Do("before", a => { a.Move(1690, 985); a.Pass(20); });
@@ -873,6 +874,8 @@ public partial class WorldMapTests
         Play(WorldMapSpot.Island, 0);
         foreach (var a in new[] { movie, window }) { var (x, y, w, h) = window.W.Box(new(WorldMapSpot.Settings)); a.Click(x + w / 2, y + h / 2); }
         Play(WorldMapSpot.Filter, 0);
+        // the plain buttons
+        foreach (var part in new[] { WorldMapSpot.Settings, WorldMapSpot.MissionToggle, WorldMapSpot.RewardNext, WorldMapSpot.RewardPrev }) Play(part, 0);
         TestContext.Out.WriteLine(string.Join("\n", rows));
         Assert.That(rows.Count(r => r.Contains("movie none")), Is.Zero, "the movie's parts were found");
         Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
