@@ -206,16 +206,7 @@ sealed class LapenshardFilm(NativeWindowCanvas canvas, NativePictures pics, Func
     }
 
     /// <summary>A clip that goes on for ever; the renderer plays it.</summary>
-    void Run(DrawLayer l, string symbol, bool add)
-    {
-        var clip = pics.Sweep(symbol, stencils: true);
-        foreach (var p in clip.Parts)
-        {
-            var under = l;
-            if (p.Stencil != null) NativeSweep.FillStencil(under = canvas.NewLayer(l), p.Stencil);
-            clip.Draw(canvas.NewLayer(under, add || p.Add), only: p);
-        }
-    }
+    void Run(DrawLayer l, string symbol, bool add) => pics.Sweep(symbol, stencils: true).Run(canvas, l, add);
 
     // ---- what the page says
 

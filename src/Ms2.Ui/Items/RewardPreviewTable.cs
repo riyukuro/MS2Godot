@@ -99,39 +99,44 @@ public sealed class RewardPreviewItem
 /// </summary>
 public sealed class RewardPreviewTable
 {
-    readonly Dictionary<int, List<RewardPreviewItem>> dungeon = new();
-    readonly Dictionary<int, List<RewardPreviewItem>> boss = new();
-
-    public static readonly RewardPreviewTable Empty = new();
-
-    RewardPreviewTable() { }
-
-    public RewardPreviewTable(PackSet packs)
+    /// <summary>One of the two files, listed when it is first asked for. The items of a row are made when that row is.</summary>
+    sealed class Rows
     {
-        if (packs == null) return;
-        foreach (var (p, items) in Rows(packs, "RewardPreview_boss.xml"))
-            if (BossId(p) is { } id) boss[id] = items;
-        foreach (var (p, items) in Rows(packs, "RewardPreview_dungeon.xml"))
+        readonly record struct Row(TableXml.Node Element, List<RewardPreviewItem> Items);
+        readonly PackSet packs;
+        readonly Dictionary<int, Row> rows = new();
+        public ICollection<int> Ids => rows.Keys;
+
+        public Rows(PackSet packs, string file, Func<TableXml.Node, int?> id)
         {
-            int id = ItemData.Atoi(p["id"] ?? "0");
-            if (id != 0) dungeon[id] = items;
+            this.packs = packs;
+            if (packs == null || TablePath.Resolve(packs, file) is not { } entry) return;
+            var root = TableXml.Read(packs, "Xml", entry).Keep().Root;
+            if (!root.Is("ms2")) return;
+            foreach (var p in root.Elements("preview"))
+                if (id(p) is { } key) rows[key] = new(p, null);
         }
-    }
 
-    static IEnumerable<(TableXml.Node Row, List<RewardPreviewItem> Items)> Rows(PackSet packs, string file)
-    {
-        string entry = TablePath.Resolve(packs, file);
-        if (entry == null) yield break;
-        using var doc = TableXml.Read(packs, "Xml", entry);
-        if (!doc.Root.Is("ms2")) yield break;
-        foreach (var p in doc.Root.Elements("preview"))
+        public IReadOnlyList<RewardPreviewItem> Get(int id)
         {
+            if (!rows.TryGetValue(id, out var row)) return null;
+            if (row.Items != null) return row.Items;
             var items = new List<RewardPreviewItem>();
-            foreach (var i in p.Elements("item"))
+            foreach (var i in row.Element.Elements("item"))
                 if (FeatureElements.IsAvailable(packs, i)) items.Add(RewardPreviewItem.Load(i));
-            yield return (p, items);
+            rows[id] = new(default, items);
+            return items;
         }
     }
+
+    readonly PackSet packs;
+    Rows dungeon, boss;
+    Rows Dungeon => dungeon ??= new(packs, "RewardPreview_dungeon.xml", static p => ItemData.Atoi(p["id"] ?? "0") is var id && id != 0 ? id : null);
+    Rows Boss => boss ??= new(packs, "RewardPreview_boss.xml", BossId);
+
+    public static readonly RewardPreviewTable Empty = new(null);
+
+    public RewardPreviewTable(PackSet packs) => this.packs = packs;
 
     /// <summary>XmlGetAttr(row, "id", unsigned&amp;) (QueryUnsignedAttribute, sscanf "%u"): null when the id is absent or does not start
     /// with a number.</summary>
@@ -151,16 +156,16 @@ public sealed class RewardPreviewTable
     }
 
     /// <summary>The ids of the rooms that have a preview.</summary>
-    public IEnumerable<int> DungeonIds => dungeon.Keys;
+    public IEnumerable<int> DungeonIds => Dungeon.Ids;
 
     /// <summary>GetDungeon (@0x140dc3d30): the room's preview items, null when it has none.</summary>
-    public IReadOnlyList<RewardPreviewItem> GetDungeon(int roomId) => dungeon.TryGetValue(roomId, out var l) ? l : null;
+    public IReadOnlyList<RewardPreviewItem> GetDungeon(int roomId) => Dungeon.Get(roomId);
 
     /// <summary>The ids of the npcs that have a boss preview.</summary>
-    public IEnumerable<int> BossIds => boss.Keys;
+    public IEnumerable<int> BossIds => Boss.Ids;
 
     /// <summary>GetBoss (@0x140dc3c70): the npc's preview items, null when it has none.</summary>
-    public IReadOnlyList<RewardPreviewItem> GetBoss(int npcId) => boss.TryGetValue(npcId, out var l) ? l : null;
+    public IReadOnlyList<RewardPreviewItem> GetBoss(int npcId) => Boss.Get(npcId);
 
     /// <summary>RewardPreviewInfo::GetValid (@0x140dc3950): the items IsValid for the player's job group and level, in the data's
     /// order (no sort).</summary>

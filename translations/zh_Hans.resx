@@ -550,6 +550,12 @@
   <data name="$s_ms2godot_guild_choose" xml:space="preserve">
     <value>请从列表中选择。</value>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>选择副本</value>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>奖励阶段</value>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>这里还没有内容。</value>
   </data>
