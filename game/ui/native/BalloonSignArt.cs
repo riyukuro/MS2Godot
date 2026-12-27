@@ -35,8 +35,10 @@ public sealed class BalloonSignArt : HeadSignArt
     /// <summary>A picture in the text: an emoticon that was said in the chat.</summary>
     readonly Func<HtmlImage, TextNode.ImageBox> box;
 
-    BalloonSignArt(UiAssets assets) : base(assets, Movie, "chat balloons", Ask, NativeWindowArt.StartPart(assets, Movie, BalloonSignArt.Ask)) =>
+    BalloonSignArt(UiAssets assets) : base(assets, Movie, "chat balloons", Ask, NativeWindowArt.StartPart(assets, Movie, BalloonSignArt.Ask))
+    {
         box = im => TextNode.BoxOf(Assets, Movie, Movie, im);
+    }
 
     /// <summary>The art of these UI packs, begun on a worker with the first call.</summary>
     public static BalloonSignArt Of(UiAssets assets) => all.GetValue(assets, static a => new BalloonSignArt(a));
