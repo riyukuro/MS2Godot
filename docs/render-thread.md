@@ -708,6 +708,18 @@ GPU time of the passes, old and new way in turns on the same spot of Tria (media
 The 3060 was held at one clock for this (1.95 GHz, memory 7.3 GHz). A card that is not busy lowers its clock, and then the times of
 two builds cannot be compared.
 
+Measured again at 1080p in an engine that also has the patches 0102 to 0105, 0110 and 0111 (sum of all passes, medians, ms):
+
+| Engine | 3060 | Radeon iGPU |
+|---|---|---|
+| Without these patches and 0106 | 3.43 | 23.05 |
+| With them, old way | 2.45 | 16.95 |
+| With them, new way | 1.93 | 14.77 |
+
+The 3060 needs a second program that keeps it busy to hold its clock, and that program shows up in the times: slices of 0.25 ms in
+single passes on Vulkan, in every pass on Direct3D 12, the empty ones too. Compare pass by pass, never the sums on Direct3D 12. The
+3.43 may hold one such slice, in the sun map. The passes that 0106 takes away are 0.41 ms on the 3060, with that program and without.
+
 The background picture is drawn opaque. 35 of the shipped pictures have a border of a few columns with an alpha of 217 to 254, and the
 engine's clear colour (77) shone through there. The client blends the picture into a texture it never clears, so its border ends at
 the picture's own colour after a few frames. Check: `tests/backdrop_border.tscn`.
