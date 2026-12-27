@@ -4,6 +4,14 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-27.3]
+en: The login screen, its moving picture, logo and buttons are drawn by the game itself and put less load on your device.
+ko: \uB85C\uADF8\uC778 \uD654\uBA74\uACFC \uC6C0\uC9C1\uC774\uB294 \uADF8\uB9BC, \uB85C\uACE0, \uBC84\uD2BC\uC744 \uAC8C\uC784\uC774 \uC9C1\uC811 \uADF8\uB824 \uAE30\uAE30\uC758 \uBD80\uB2F4\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
+en: Phones: the login fields and buttons are large enough for a finger, and the keyboard no longer covers what you type.
+ko: \uD734\uB300\uD3F0: \uB85C\uADF8\uC778 \uC785\uB825\uB780\uACFC \uBC84\uD2BC\uC774 \uC190\uAC00\uB77D\uC73C\uB85C \uB204\uB974\uAE30 \uC88B\uC740 \uD06C\uAE30\uAC00 \uB418\uC5C8\uACE0, \uD0A4\uBCF4\uB4DC\uAC00 \uC785\uB825 \uB0B4\uC6A9\uC744 \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: The note about a mail from the game shows again. Only its button did, and the note itself stayed invisible.
+ko: \uAC8C\uC784\uC5D0\uC11C \uC628 \uC6B0\uD3B8 \uC54C\uB9BC\uC774 \uB2E4\uC2DC \uBCF4\uC785\uB2C8\uB2E4. \uC804\uC5D0\uB294 \uBC84\uD2BC\uB9CC \uB098\uC624\uACE0 \uC54C\uB9BC \uB0B4\uC6A9\uC740 \uBCF4\uC774\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.
+
 [2026-12-27.2]
 en: Windows: full screen and full window no longer change the resolution of your desktop. The picture is scaled to the screen instead.
 ko: Windows: \uC804\uCCB4 \uD654\uBA74\uACFC \uC804\uCCB4 \uCC3D \uBAA8\uB4DC\uAC00 \uB354 \uC774\uC0C1 \uBC14\uD0D5 \uD654\uBA74\uC758 \uD574\uC0C1\uB3C4\uB97C \uBC14\uAFB8\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB300\uC2E0 \uD654\uBA74\uC744 \uBAA8\uB2C8\uD130 \uD06C\uAE30\uC5D0 \uB9DE\uCDB0 \uD45C\uC2DC\uD569\uB2C8\uB2E4.
@@ -33,12 +41,6 @@ en: Phones and tablets: the first page helps you bring your own game files onto 
 ko: \uD734\uB300\uD3F0\uACFC \uD0DC\uBE14\uB9BF: \uCCAB \uD654\uBA74\uC5D0\uC11C \uB0B4 \uAC8C\uC784 \uD30C\uC77C\uC744 \uCF00\uC774\uBE14, \uD3F4\uB354 \uB610\uB294 SD \uCE74\uB4DC\uB85C \uAE30\uAE30\uC5D0 \uC62E\uAE38 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: Windows, when the game is started with Direct3D 12: long play no longer fills the log with errors about missing room for textures.
 ko: Windows\uC5D0\uC11C Direct3D 12\uB85C \uC2E4\uD589\uD560 \uB54C: \uC624\uB798 \uD50C\uB808\uC774\uD558\uBA74 \uD14D\uC2A4\uCC98\uB97C \uB4F1\uB85D\uD560 \uC790\uB9AC\uAC00 \uBAA8\uC790\uB77C \uB85C\uADF8\uC5D0 \uC624\uB958\uAC00 \uC313\uC774\uB358 \uBB38\uC81C\uB97C \uACE0\uCCE4\uC2B5\uB2C8\uB2E4.
-en: The login screen, its moving picture, logo and buttons are drawn by the game itself and put less load on your device.
-ko: \uB85C\uADF8\uC778 \uD654\uBA74\uACFC \uC6C0\uC9C1\uC774\uB294 \uADF8\uB9BC, \uB85C\uACE0, \uBC84\uD2BC\uC744 \uAC8C\uC784\uC774 \uC9C1\uC811 \uADF8\uB824 \uAE30\uAE30\uC758 \uBD80\uB2F4\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
-en: Phones: the login fields and buttons are large enough for a finger, and the keyboard no longer covers what you type.
-ko: \uD734\uB300\uD3F0: \uB85C\uADF8\uC778 \uC785\uB825\uB780\uACFC \uBC84\uD2BC\uC774 \uC190\uAC00\uB77D\uC73C\uB85C \uB204\uB974\uAE30 \uC88B\uC740 \uD06C\uAE30\uAC00 \uB418\uC5C8\uACE0, \uD0A4\uBCF4\uB4DC\uAC00 \uC785\uB825 \uB0B4\uC6A9\uC744 \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
-en: The note about a mail from the game shows again. Only its button did, and the note itself stayed invisible.
-ko: \uAC8C\uC784\uC5D0\uC11C \uC628 \uC6B0\uD3B8 \uC54C\uB9BC\uC774 \uB2E4\uC2DC \uBCF4\uC785\uB2C8\uB2E4. \uC804\uC5D0\uB294 \uBC84\uD2BC\uB9CC \uB098\uC624\uACE0 \uC54C\uB9BC \uB0B4\uC6A9\uC740 \uBCF4\uC774\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.
 en: System lines, announcements, the ticker, reward toasts, whisper notes and the notice tab are drawn by the engine; on phones they keep clear of the buttons.
 ko: \uC2DC\uC2A4\uD15C \uBB38\uAD6C, \uACF5\uC9C0, \uD55C \uC904 \uC54C\uB9BC, \uBCF4\uC0C1 \uC54C\uB9BC, \uADD3\uC18D\uB9D0 \uCABD\uC9C0, \uC54C\uB9BC \uD0ED\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uBC84\uD2BC\uC744 \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: With a larger text size, whisper notes and notices grow with their text instead of cutting words off.
