@@ -98,4 +98,34 @@ public partial class TradeWindowTests
         finally { UiHost.MouseCursor = null; }
         Assert.That(seen[1], Is.EqualTo(seen[0]), string.Join("\n", seen[0].Zip(seen[1], (m, n) => m == n ? null : $"movie {m} | window {n}").OfType<string>()));
     }
+
+    [Test, GameData]
+    public void TheRowsAnswerWhileTheButtonIsHeldFromMyMesos()
+    {
+        var seen = new List<string>[2];
+        foreach (bool movie in new[] { true, false })
+        {
+            var b = new Beside(movie);
+            var list = seen[movie ? 0 : 1] = new();
+            string shown = "none";
+            var ext = b.P.External;
+            b.P.External = (what, args) =>
+            {
+                if (what == "Tooltip") shown = args[0] is "createTooltip" ? "a tooltip" : "none";
+                return ext(what, args);
+            };
+            void At(string what, double x, double y) { b.Move(x, y); b.Pass(30); list.Add($"{what}: {shown}"); }
+            double my = TradeWindow.MyX + 30, partner = TradeWindow.PartnerX + 30, row = TradeWindow.RowsY + 30;
+            b.Move(TradeWindow.MyX + 60, TradeWindow.MesoY + TradeWindow.MesoHeight / 2);
+            b.Button(true);
+            At("held, over my item", my, row + TradeWindow.RowStep);
+            At("held, over an empty row", my, row + 3 * TradeWindow.RowStep);
+            At("held, over the partner's item", partner, row);
+            b.Button(false);
+            b.Pass(30);
+            list.Add($"let go: {shown}");
+        }
+        Assert.That(seen[0][0], Does.EndWith("a tooltip"), "the movie's own answer");
+        Assert.That(seen[1], Is.EqualTo(seen[0]));
+    }
 }

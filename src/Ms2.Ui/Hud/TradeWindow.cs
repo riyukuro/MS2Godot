@@ -556,7 +556,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
-        if (Meso is { Dragging: true } f) { f.Drag(InNumber(x)); return; }
+        if (Meso is { Dragging: true } f) f.Drag(InNumber(x));   // the rows light up under it all the same
         if (pressed.Part == TradeSpot.Slot && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             int slot = pressed.Index;
