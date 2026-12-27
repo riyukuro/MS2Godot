@@ -41,3 +41,28 @@ friends	tooltip	movie	(over|click) trophy \d	The native window draws the trophie
 friends	picture	row \d+|the rest	(over|click) trophy \d	The trophies' tooltip, drawn by the native window itself.
 friends	change	row \d+|the rest	(over|click) trophy \d	The trophies' tooltip, drawn by the native window itself.
 friends	sound	button_click	(click|press|double) visit \d+	The movie's button hands its press on to its row, which clicks once more. One press is one sound in the native window.
+friends	sound|call	button_click|Send.BuddyRequest .Protocol=4.*	click (accept|decline) 0	After an answer to a request the native buttons of that person rest until the server has said yes or three seconds have gone. The movie sends every click.
+friends	tooltip	movie|native	server accepted 301|click decline 0	The resting buttons of an answered request explain nothing.
+friends	picture|change	row 0	server accepted 301|click decline 0	The resting buttons of an answered request are grey in the native window.
+friends	state	typing	click memo 1|type q|key Enter	A note clicked again before the server has answered: the native field goes on from what was typed, the movie's from the old note.
+friends	call	Send.BuddyRequest .Protocol=10.*	key Enter	The same: the note that was typed on from another beginning.
+friends	sound|state	dialog_close|open	key Escape	Escape in a note that is typed ends the typing in the native window. The movie closes the whole window.
+friends	picture|change|motion	row \d+|scroll bar|the rest	pull thumb by 0,300	The movie loses hold of a slowly pulled thumb when its rows are made anew. The native one follows the mouse.
+friends	change	row 0	over cancel 1	The trophies' own tooltip goes with a short fade.
+trade	call	Send.TradeRequest .Mode=10.*	click meso|key Enter	A click into the field sends the same amount again in the movie. The native window sends it when typing has ended.
+trade	state|picture	typing|meso|the rest	key Enter	Enter ends the typing of the mesos in the native window, as in the original's other number fields.
+trade	tooltip|state	native|tooltip	over (my|their) name \d|shift-click theirs 0|drag .*	In the native window a row is the item's slot over its whole width, not only its picture.
+trade	picture|change	(mine|theirs) \d	over (my|their) name \d|over mine 4	The row lights up over its whole width.
+trade	call	LinkItem.*	shift-click theirs 0	A shift click names the partner's item in the chat too, as the client's code has it for both sides.
+trade	call|sound	(ItemSound|Send.TradeRequest .Mode=(9|11)).*|button_click	right mine 1|click lock	A lock is sent once until the server has answered, and a locked side takes nothing back. The movie sends it all and the server refuses.
+trade	picture	theirs \d|their meso|the rest	server .*|out|click lock|over .*	What the partner changed after I had locked is marked in the native window.
+mail	picture	write	.*	The write button's sign and words stand in the middle together. In the movie they stand three pixels further left.
+mail	picture	letter	click row 0|over slot 0|over slot 1|over act|over remove|over paper	An offer's price: the movie shows a placeholder word and prices that lie over each other.
+mail	picture	letter	double row 2|shift-click row 0|right sender 1|out	A player's letter that holds something can be taken in the native window. The movie writes two words over each other on a grey button.
+mail	picture	row 3	.*	A long sender's name is made smaller to fit. The movie cuts it.
+mail	tooltip	native	click row 3|over row 2	A title that is cut explains itself in the native window.
+trade	picture|change	lock|the rest	(click|press) lock|release	The lock rests grey until the server has answered. The movie's stays yellow and sends once more with each click.
+trade	picture|change	lock	server open mine|out	A lock that is free again under the mouse is lit. The movie's lights up with the next move.
+trade	picture	meso|the rest	server open mine|out	Unlocked, the native window shows the mesos the server knows of. The movie goes on with the typed ones it never took back.
+trade	picture|change	cancel	server .*|over confirm|click confirm|out	When a side unlocks after my confirm the trade can be cancelled again. The movie leaves the button dead.
+trade	state	cursor	key Escape	The movie keeps the pointer of a field left with Escape until the mouse moves.

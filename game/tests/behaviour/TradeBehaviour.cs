@@ -123,14 +123,15 @@ public sealed class TradeBehaviour : BehaviourWindow
     public override string[] Script => new[]
     {
         "over mine 0; over theirs 0; over my name 1; over their name 1; over mine 4; over meso; over their meso; over lock; over their lock; over confirm; over cancel; over picture 0; over picture 1; over close; out",
-        "click meso; type 4321; key Enter; over meso; click meso; type 99999999; key Enter; click meso; key Backspace; click mine 0; out",
-        "click meso; type 12; key Escape; click meso; type 5; click lock; out; click meso; type abc; click their meso; out",
+        "click meso; type 4321; click bar; over meso; click meso; type 99999999; click bar; click meso; key Backspace; click mine 0; out",
+        "click meso; type 4321; key Enter; click bar; out",
+        "click meso; type 12; key Escape; click meso; type 5; click lock; server lock mine; out; click meso; type abc; click their meso; server open mine; out",
         "right mine 0; server mine gone; right theirs 0; right mine 4; double mine 1; click mine 1; shift-click mine 1; shift-click theirs 0; out",
         "drag mine 1 -> outside; drag mine 1 -> mine 2; drag mine 2 -> theirs 3; drag theirs 0 -> mine 4; out",
         "click lock; server lock mine; over lock; click mine 0; right mine 1; click meso; server other item; server meso; out; click lock; server open mine; out",
         "server lock theirs; over their lock; click confirm; click lock; server lock mine; over confirm; click confirm; click confirm; out",
         "server lock mine; server lock theirs; click confirm; server open theirs; server item more; over confirm; click confirm; out",
-        "press lock; over cancel; over lock; release; press meso; over mine 0; release; press mine 0; over mine 1; release; out",
+        "press lock; over cancel; over lock; release; server lock mine; server open mine; press meso; over mine 0; release; press mine 0; over mine 1; release; out",
         "click cancel; reopen; click close; reopen; key Escape; reopen; pull bar by 60,40; pull bar by -1200,0; out",
         "click lock; click lock; click cancel; click cancel; out",
     };

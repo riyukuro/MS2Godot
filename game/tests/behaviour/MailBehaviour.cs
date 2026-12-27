@@ -138,7 +138,7 @@ public sealed class MailBehaviour : BehaviourWindow
         "click mark 0; click mark 1; click mark 1; over mark 1; click read marked; click mark 2; click take marked; click delete marked; out",
         "click mark all; click mark 0; click mark all; click mark all; click page on; click mark all; click page back; click delete marked; out",
         "click tab 1; click sender 0; right sender 0; right row 0; right row 1; click left 0; double row 2; shift-click row 0; right sender 1; out",
-        "click row 9; click link; over link; click row 7; click row 12; click act; out",
+        "click row 12; click link; over link; click row 7; click row 11; click act; out",
         "click page on; click row 3; click row 4; click row 5; click row 6; out",
         "click row 0; click act; server bought 20; out",
         "press write; over row 2; over write; release; press row 3; over row 4; release; press mark 0; over row 5; over mark 0; release; press tab 1; over tab 0; release; out",

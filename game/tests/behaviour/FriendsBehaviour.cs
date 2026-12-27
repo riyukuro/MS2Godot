@@ -61,14 +61,17 @@ public sealed class FriendsBehaviour : BehaviourWindow
         {
             yield return new("close", -1, Box(plan.Close));
             yield return new("add", -1, Box(plan.Add));
+            yield return new("title edge", -1, new(0, 48, (float)plan.Width, 12), Runs: true);   // the light runs along the title, down to the tabs
             for (int i = 0; i < plan.Model.TabCount; i++) yield return new("tab", i, Box(plan.TabRect(i)));
             yield return new("count", -1, Box(plan.CountRect));
             yield return new("scroll bar", -1, Box(plan.ScrollRect));
             for (int i = 0; i < CommunityWindow.ShownRows; i++)
             {
                 var (x, y) = plan.RowAt(i);
+                if (plan.Model.Tab >= 3) yield return new("note", i, Box(new(x + plan.MemoRect.X, y + plan.MemoRect.Y, plan.MemoRect.W, plan.MemoRect.H)), Lit: true);
                 yield return new("row", i, new((float)x, (float)y, (float)plan.List.W, (float)CommunityWindow.RowHeight));
             }
+            yield return new("title", -1, new(0, 0, (float)plan.Width, 54), Runs: true);   // a light runs along it
         }
     }
 
@@ -132,7 +135,8 @@ public sealed class FriendsBehaviour : BehaviourWindow
     {
         "over tab 0; over tab 1; over tab 2; over tab 3; over add; over count; over close; over row 1; over visit 0; over trophy 0; over party mark 1; over friend mark 3; over picture 0; out",
         "click tab 1; over visit 0; over trophy 0; over cancel 1; click tab 2; over accept 0; over decline 0; click tab 3; over memo 0; over memo 1; click tab 0; out; click tab 2; reopen",
-        "click tab 1; wheel row 2 -1; wheel row 2 -5; wheel row 2 1; wheel tab 0 -1; click tab 2; click tab 1; pull thumb by 0,300; click track 5; press arrow down; release; click arrow up; out",
+        "click tab 1; wheel row 2 -1; wheel row 2 -5; wheel row 2 1; wheel tab 0 -1; click tab 2; click tab 1; click track 60; click track 5; press arrow down; release; click arrow up; out",
+        "click tab 1; pull thumb by 0,300; reopen",
         "click visit 0; click add; click tab 1; click visit 0; click cancel 1; click row 0; double row 0; click trophy 0; click picture 0; out",
         "right row 0; right row 1; click tab 1; right row 0; right picture 2; shift-click row 0; click tab 2; right row 0; click tab 3; right row 0; out",
         "click tab 2; click accept 0; server accepted 301; click decline 0; server declined 302; click tab 1; out",

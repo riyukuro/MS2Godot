@@ -200,6 +200,8 @@ public partial class WindowBehaviourDriver : Node
         for (int i = 0; i < movie.Count && i < native.Count; i++)
         {
             full.AppendLine($"step {i} \"{movie[i].Step}\": still after {movie[i].Settled} ms of {movie[i].Took} in the movie {movie[i].Last}, {native[i].Settled} of {native[i].Took} {native[i].Last} in the native window");
+            foreach (var (form, seen) in new[] { ("movie", movie[i]), ("native window", native[i]) })
+                if (seen.Tooltips.Count > 0) full.AppendLine($"    tooltips of the {form}: " + string.Join(" | ", seen.Tooltips.Select(Words)));
             foreach (var d in all.Where(d => d.At == i)) full.AppendLine("    " + d.Words);
         }
         foreach (var d in news)
@@ -562,6 +564,13 @@ public partial class WindowBehaviourDriver : Node
         }
         if (words.Contains("tooltipAlign=1}")) p[3] = 0;
         return (words, string.Join(",", p));
+    }
+
+    /// <summary>What a tooltip says, or its data where it has no text.</summary>
+    static string Words(string tip)
+    {
+        string words = Regex.Match(tip, "text=\"([^\"]*)") is { Success: true } m ? Regex.Replace(m.Groups[1].Value, @"<[^>]*>|\s+", " ").Trim() : tip;
+        return words.Length > 40 ? words[..40] : words;
     }
 
     void SavePair(Difference d, Seen movie, Seen native)

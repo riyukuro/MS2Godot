@@ -71,11 +71,11 @@ public sealed class QuestBehaviour : BehaviourWindow
             yield return new("close", -1, Of(QuestSpot.Close));
             yield return new("web guide", -1, Of(QuestSpot.WebGuide));
             yield return new("options", -1, Of(QuestSpot.Settings));
+            // the search field is the native window's own; its rim reaches into the tabs' boxes
+            yield return new("search", -1, Box(QuestWindow.SearchX, QuestWindow.SearchY - 8, QuestWindow.SearchWidth, QuestWindow.SearchHeight + 8));
             for (int i = 0; i < 4; i++) yield return new("tab", i, Box(QuestWindow.TabX + i * QuestWindow.TabStep, QuestWindow.TabY, QuestWindow.TabWidth, QuestWindow.TabHeight));
             for (int i = 0; i < 4; i++) yield return new("list tab", i, Box(QuestWindow.SubX, QuestWindow.SubY + i * QuestWindow.SubStep, QuestWindow.SubWidth, QuestWindow.SubStep));
             yield return new("options panel", -1, Box(QuestWindow.PanelX, QuestWindow.PanelY, QuestWindow.PanelWidth, 11));
-            // the search field is the native window's own
-            yield return new("search", -1, Box(QuestWindow.SearchX, QuestWindow.SearchY, QuestWindow.SearchWidth, QuestWindow.SearchHeight));
             yield return new("filter", -1, Box(QuestWindow.FilterTextX, QuestWindow.FilterY, QuestWindow.FilterX + QuestWindow.FilterSize - QuestWindow.FilterTextX, QuestWindow.FilterSize));
             for (int i = 0; i < QuestWindow.ShownRows; i++)
             {
