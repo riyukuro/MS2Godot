@@ -102,6 +102,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, PartyRegisterCanvas.Movie, PartyRegisterCanvas.Ask, typeof(PartyRegisterCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SystemMenuCanvas.Movie, SystemMenuCanvas.Ask, typeof(SystemMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, RevivalCanvas.Movie, RevivalCanvas.Ask, typeof(RevivalCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, PlayerMenuCanvas.Movie, PlayerMenuCanvas.Ask, typeof(PlayerMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, AutoReviveCanvas.Movie, AutoReviveCanvas.Ask, typeof(AutoReviveCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, WorldMapCanvas.Movie, WorldMapCanvas.Ask, typeof(WorldMapCanvas), typeof(MapPainter), typeof(NativeWindowCanvas));
         Walk(set, assets, WorldMapCanvas.Movie, PhoneMapCanvas.Ask, typeof(PhoneMapCanvas), typeof(MapPainter));
@@ -127,6 +128,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, GroupChatCanvas.Movie, GroupChatCanvas.Ask, typeof(GroupChatCanvas));
         Walk(set, assets, GroupChatBarCanvas.Movie, GroupChatBarCanvas.Ask, typeof(GroupChatBarCanvas));
         Walk(set, assets, HighlightCanvas.Movie, HighlightCanvas.Ask, typeof(HighlightCanvas));
+        Walk(set, assets, GameMenuCanvas.Movie, GameMenuCanvas.Ask, typeof(GameMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ChatCanvas.Movie, PhoneChatCanvas.Ask, typeof(PhoneChatCanvas));
         Walk(set, assets, MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, typeof(MessageBoxCanvas), typeof(MessageBoxLayout));
         Walk(set, assets, PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, typeof(PhoneChatCanvas));

@@ -133,20 +133,30 @@ public sealed class GameMenuController : UiController
 
     bool Feature(int id) => Model.IsFeatureEnabled(id);
 
+    GameMenuMovie movie;
+    /// <summary>What draws the menu: the engine when the HUD gave it one, else the movie.</summary>
+    IGameMenuView View => (IGameMenuView)Native ?? (movie?.Host == Host ? movie : movie = new GameMenuMovie(Host));
+
+    /// <summary>The menu drawn by the engine; null for the movie. Set before the dialog opens.</summary>
+    public INativeGameMenu Native { get; set; }
+
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+
     /// <summary>vfunc_43 @0x141936d40: bottom right, 5 to the right, above the bottom bars: FUN_1418dd0c0 (the exp bar's
     /// height - 2), with feature 0xbd that - 6 + FUN_1418dd110 (the adventure bar's height - 2).</summary>
     public override void Layout(double stageW, double stageH)
     {
         int h = BottomBarHeight - 2;
         if (Feature(MainPlayerInfoController.AdventureLevelFeature)) h = h - 6 + (AdventureBarHeight - 2);
-        Host.Align(Host.Entity, 8, 5, -h);
+        if (Native != null) Host.Align(Host.Entity, 8, 5, -h, Native.Size.Width, Native.Size.Height);
+        else Host.Align(Host.Entity, 8, 5, -h);
     }
 
     /// <summary>OnLoadComplete @0x141936a20: UIDialog's, LoadRenderTarget, the listeners, RefreshMenu.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Host.Invoke("loadRenderTarget");
+        if (Native == null) Host.Invoke("loadRenderTarget");
         RefreshMenu();
     }
 
@@ -167,10 +177,10 @@ public sealed class GameMenuController : UiController
     {
         if (Host?.Entity == null || Table == null) return;
         Builds++;
-        Host.Invoke("clearMenu");
+        View.Clear();
         signs.RemoveWhere(s => s % 8 != (int)Sign.New);
         AddEntries();
-        FitTags();
+        View.Added();
         for (int i = 0; i < RefreshNotifyIdsBeforeAdv.Length; i++) UpdateNotifyCount(RefreshNotifyIdsBeforeAdv[i]);
         UpdateNotifyCount(Feature(0xfb) ? 0x4f67 : 0x4f87);
         UpdateNotifyCount(0x4f33);
@@ -214,7 +224,7 @@ public sealed class GameMenuController : UiController
         if (Host?.Entity == null || Table == null) return;
         if (MenuItem(MenuName(Table.FindTopId(0x16))) is not { } b) return;
         int count = HomeNotifyCount();
-        Host.Invoke(b, "setNotifyCount", MenuName(0x16), count);
+        b.SetNotifyCount(MenuName(0x16), count);
         Mark(0x16, Sign.Count, count > 0);
     }
 
@@ -272,7 +282,7 @@ public sealed class GameMenuController : UiController
         if (Host?.Entity == null) return;
         int a = attackType ? 1 : 0;
         if (!Feature(PetAttackFeature)) a = 0;
-        Host.Invoke("initPetInfo", up, a, auto);
+        View.SetPetInfo(up, a, auto);
     }
 
     /// <summary>FUN_141939ec0 @0x141939ec0 (uigamemenudialog.cpp:1543-1555): the menu shows (vfunc_3) unless hidden by
@@ -308,7 +318,7 @@ public sealed class GameMenuController : UiController
         if (Host?.Entity == null || Table == null) return;
         if (MenuItem(MenuName(Table.FindTopId(0x24))) is not { } b) return;
         int count = AdventureBarCount();
-        Host.Invoke(b, "setNotifyCount", MenuName(0x24), count);
+        b.SetNotifyCount(MenuName(0x24), count);
         Mark(0x24, Sign.Count, count > 0);
     }
 
@@ -322,94 +332,42 @@ public sealed class GameMenuController : UiController
         keysHidden = TouchWords.On;
         foreach (var item in Table.TopItems())
         {
-            var obj = new List<(string, object)> { ("row", item.Row), ("col", item.Col) };
-            if (!IsVisible(item) || !Fields(item.Id, obj)) continue;
+            if (!IsVisible(item) || Fields(item.Id) is not { } entry) continue;
             added.Add(item.Id);
+            List<GameMenuRow> rows = null;
             if (item.Children.Count > 0)
             {
-                var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+                rows = new();
                 foreach (var child in item.Children)
                 {
-                    var co = new List<(string, object)>();
-                    if (!IsVisible(child) || !Fields(child.Id, co)) continue;
-                    var row = Host.Obj(co.ToArray());
-                    if (keyRows.Count > 0 && keyRows[^1].Row == (object)co) keyRows[^1] = keyRows[^1] with { Row = row };
-                    Host.Invoke(dp, "push", row);
+                    if (!IsVisible(child) || Fields(child.Id) is not { } row) continue;
+                    rows.Add(row);
                     added.Add(child.Id);
                 }
-                obj.Add(("child", dp));
             }
-            Host.Invoke("addMenuEntity", Host.Obj(obj.ToArray()));
+            View.Add(entry with { Row = item.Row, Col = item.Col }, rows);
         }
         if (order.Count > 0)
             foreach (int id in added)
                 if (!order.Contains(id) && MenuItem(MenuName(Table.FindTopId(id))) is { } b)
                 {
-                    Host.Invoke(b, "setNotifyNew", MenuName(id), 1);
+                    b.SetNotifyNew(MenuName(id), true);
                     Mark(id, Sign.New, true);
                 }
         order = added;
     }
 
-    /// <summary>
-    /// Ours: setMenuTag (the movie's UIGameMenuDialog.setMenuTag) puts an entry's caption in its tag, a 56 px two-line
-    /// wordWrap field at 13 px made for the kr captions. A word wider than the line is broken inside the word, as the
-    /// client's formatter does it (ParagraphFormatter::CheckWordWrap @0x14260e120 ends the line at the overflowing char
-    /// when the line has no break point), so an English caption shows "Characte / r". When a tag's longest word does not
-    /// fit its line, every tag takes the largest size that word fits in (not under <see cref="MinTagSize"/>), so the bar
-    /// keeps one caption size; captions that fit (the kr ones) keep the movie's size. A word is what the formatter breaks
-    /// nowhere inside (<see cref="WordWrapRules"/>, IsLineBreakOpportunityAt with WWT_All): Hangul wraps by words, kana and
-    /// kanji break between characters. A one-word caption at that size also
-    /// stops wrapping: it fits the line by the font's advances (what the client's formatter measures), and the drawn layout,
-    /// shaped at its raster size with whole-pixel advances, would otherwise still break the widest one ("Communit / y").
-    /// </summary>
-    void FitTags()
-    {
-        if (Host.Child("m_menus") is not AsContainer menus) return;
-        var tags = new List<AsTextField>();
-        double size = 0, fit = double.MaxValue;
-        foreach (var entry in menus.Children)
-        {
-            if (entry is not AsContainer c) continue;
-            AsTextField tag = null;
-            foreach (var o in c.Children)
-                if (o is AsTextField t && t.InstanceName == "tag") { tag = t; break; }
-            if (tag == null) continue;
-            tags.Add(tag);
-            string text = tag.text;
-            if (text.Length == 0 || Host.Invoke(tag, "getTextFormat") is not AsTextFormat f || f.size is null) continue;
-            string font = f.font is null ? null : Rt.ToString(f.font);
-            double s = Rt.ToNumber(f.size), line = tag.width - 4;
-            size = Math.Max(size, s);
-            foreach (var word in WordWrapRules.Unbreakable(text))
-            {
-                double w = s;
-                while (w > MinTagSize && TextMeasure.Width(font, w, word) > line) w--;
-                fit = Math.Min(fit, w);
-            }
-        }
-        if (fit >= size) return;
-        var format = Host.RT.Construct(Host.RT.GetClass("flash.text.TextFormat"), new object[] { null, fit });
-        foreach (var tag in tags)
-        {
-            Host.Invoke(tag, "setTextFormat", format);
-            if (!WordWrapRules.Unbreakable(tag.text).Skip(1).Any()) tag.wordWrap = false;
-        }
-    }
-
-    /// <summary>The smallest caption size <see cref="FitTags"/> sets.</summary>
-    const double MinTagSize = 9;
-
     bool IsVisible(GameMenuItem item) => item.FilterType.Length == 0 || FilterPasses(item);
 
-    /// <summary>FUN_14193a7b0: an entry's fields; false when it has no definition or its m_isEnabled says no. The tooltip
+    /// <summary>FUN_14193a7b0: an entry's fields; null when it has no definition or its m_isEnabled says no. The tooltip
     /// name is the localized caption, a child's with " [key]" of its key command; with feature 0xc4 off a top entry's is
     /// empty.</summary>
-    bool Fields(int id, List<(string, object)> obj)
+    GameMenuRow? Fields(int id)
     {
         var def = Table.Find(id);
-        if (def == null) return false;
-        if (def.EnabledBy != null && !EnabledBy(def)) return false;
+        if (def == null) return null;
+        if (def.EnabledBy != null && !EnabledBy(def)) return null;
+        string name = MenuName(id);
         string tip = Host.Player.Translate?.Invoke(def.Label) ?? def.Label;
         bool child = Table.IsChild(id);
         if (child && def.KeyBind != 0)
@@ -417,26 +375,20 @@ public sealed class GameMenuController : UiController
             string key = Model.Keys.GetKeyName(Model.Keys.FindKeyByActionAndPriority(def.KeyBind, 0));
             if (key.Length > 0)
             {
-                keyRows.Add((obj, tip, tip + " [" + key + "]"));
+                keyRows.Add((name, tip, tip + " [" + key + "]"));
                 tip = RowCaption(keyRows[^1]);
             }
         }
-        string name = MenuName(id);
-        obj.Add(("name", name));
-        obj.Add(("layerName", name));
-        obj.Add(("isBig", 0));                         // m_28: RegisterDefs sets it on no entry
-        if (enabled.TryGetValue(id, out int en)) obj.Add(("enabled", en));
         // FUN_14193a7b0 (uigamemenudialog.cpp:1636-1664): a top entry's caption only with feature 0xc4 on; our "Show
         // button labels" option may force it either way (UiModel.MenuLabelsShown)
-        obj.Add(("tooltipName", !Model.MenuLabelsShown() && !child ? "" : tip));
-        return true;
+        return new GameMenuRow(name, 0, 0, enabled.TryGetValue(id, out int en) ? en != 0 : null, !Model.MenuLabelsShown() && !child ? "" : tip);
     }
 
-    /// <summary>The submenu rows with a key's name in their caption: their members, then their object in the movie.</summary>
-    readonly List<(object Row, string Name, string WithKey)> keyRows = new();
+    /// <summary>The submenu rows with a key's name in their caption.</summary>
+    readonly List<(string Row, string Name, string WithKey)> keyRows = new();
     bool keysHidden;
 
-    static string RowCaption(in (object Row, string Name, string WithKey) r) => TouchWords.On ? r.Name : r.WithKey;
+    static string RowCaption(in (string Row, string Name, string WithKey) r) => TouchWords.On ? r.Name : r.WithKey;
 
     /// <summary>Ours: a finger presses no key, so after one the rows name none. They are changed in place, for the next time a submenu
     /// opens: the press that switches may be on the menu itself.</summary>
@@ -445,7 +397,7 @@ public sealed class GameMenuController : UiController
         if (keysHidden == TouchWords.On) return;
         keysHidden = TouchWords.On;
         if (Host?.Entity == null) return;
-        foreach (var r in keyRows) Host.Set(r.Row, "tooltipName", RowCaption(r));
+        foreach (var r in keyRows) View.SetCaption(r.Row, RowCaption(r));
     }
 
     /// <summary>FUN_14193afc0: the entry's name, with "_event" while its m_hasNew says so.</summary>
@@ -460,15 +412,10 @@ public sealed class GameMenuController : UiController
     /// without the movie or the entry, and while the build palette has it closed (<see cref="UiController.SwappedClosed"/>:
     /// the client's closed menu has no script, so FindMenuItem finds nothing). The guide's MenuExpand asks it.</summary>
     public bool IsMenuExpanded(string name) =>
-        Host?.Entity != null && !SwappedClosed && MenuItem(name) is { } b && Rt.ToBoolean(Host.Invoke(b, "isExpand"));
+        Host?.Entity != null && !SwappedClosed && MenuItem(name) is { Expanded: true };
 
     /// <summary>FindMenuItem @0x14193b180: m_menus' entry of that name, its m_button (the SystemDropdown).</summary>
-    object MenuItem(string name)
-    {
-        if (Host?.Entity == null || Host.Child("m_menus") is not AsObject menus) return null;
-        var entry = Host.Invoke(menus, "getChildByName", name);
-        return Rt.IsNullish(entry) ? null : Host.Invoke(entry, "getChildByName", "m_button") is { } b && !Rt.IsNullish(b) ? b : null;
-    }
+    IGameMenuButton MenuItem(string name) => Host?.Entity == null ? null : View.Button(name);
 
     /// <summary>FUN_14193daf0 (@0x14193daf0, uigamemenudialog.cpp:2314), the merat market's mark (UIMeratMarketDialog::ShowHelper):
     /// the button of menu 0xf's top entry (its name, else its name with "_event") gets the layerName of menu 0xf's own name, with
@@ -480,7 +427,7 @@ public sealed class GameMenuController : UiController
         string name = MenuName(Table.FindTopId(id));
         var item = MenuItem(name) ?? MenuItem(name + "_event");
         if (item == null || Table.Find(id) is not { } def) return;
-        Host.Set(item, "layerName", on ? def.Name + "_event" : def.Name);
+        item.SetFace(on ? def.Name + "_event" : def.Name);
     }
 
     /// <summary>The 23 dialog ids (22 menu entries; 0x4f67 and 0x4f87 share entry 51) handled by FUN_141938ae0
@@ -502,7 +449,7 @@ public sealed class GameMenuController : UiController
         int count = uiId == CharacterAbilityUiId ? value : NotifyCount(uiId);
         int id = Table.FindIdByUiId(uiId);
         if (MenuItem(MenuName(Table.FindTopId(id))) is not { } b) return;
-        Host.Invoke(b, "setNotifyCount", MenuName(id), count);
+        b.SetNotifyCount(MenuName(id), count);
         if (uiId != InventoryUiId) Mark(id, Sign.Count, count > 0);
     }
 
@@ -514,9 +461,7 @@ public sealed class GameMenuController : UiController
         int id = Table.FindIdByUiId(uiId);
         if (id == 0) return;
         if (MenuItem(MenuName(id)) is not { } b) return;
-        Host.Set(b, "focused", focused ? 1 : 0);
-        if (!focused && Host.Player?.Stage is { } stage) Host.Set(stage, "focus", null);
-        Host.Set(b, "selected", focused);
+        b.SetFocused(focused);
     }
 
     /// <summary>vfunc_dl_1 (@0x141937430, uigamemenudialog.cpp:943-946): dialog opened — focus its top-level menu button.</summary>
@@ -570,7 +515,7 @@ public sealed class GameMenuController : UiController
     void SetMenuNotifyUp(int id, bool up)
     {
         if (MenuItem(MenuName(Table.FindTopId(id))) is not { } b) return;
-        Host.Invoke(b, "setNotifyUp", MenuName(id), up ? 1 : 0);
+        b.SetNotifyUp(MenuName(id), up);
         Mark(id, Sign.Up, up);
     }
 
@@ -610,8 +555,8 @@ public sealed class GameMenuController : UiController
     /// <summary>SetNotifyRedCircle16 @0x141939360 / SetNotifyRedCircle7 @0x1419394e0.</summary>
     void SetNotifyRedCircle(int id, bool on)
     {
-        if (MenuItem(MenuName(Table.FindTopId(id))) is not { } b || !Host.Has(b, "setNotifyRedCircle")) return;
-        Host.Invoke(b, "setNotifyRedCircle", MenuName(id), on);
+        if (MenuItem(MenuName(Table.FindTopId(id))) is not { } b) return;
+        b.SetNotifyRedCircle(MenuName(id), on);
         Mark(id, Sign.Circle, on);
     }
 
@@ -726,7 +671,7 @@ public sealed class GameMenuController : UiController
     {
         if (Host?.Entity == null || Table == null) return;
         foreach (var (id, text) in MenuTexts())
-            if (MenuItem(MenuName(Table.FindTopId(id))) is { } b) Host.Invoke(b, "setEventPopup", MenuName(id), text ?? "");
+            if (MenuItem(MenuName(Table.FindTopId(id))) is { } b) b.SetEventPopup(MenuName(id), text ?? "");
     }
 
     /// <summary>CQuestManager::FUN_1416d0920 (<see cref="Ms2.Quest.QuestRules.PostboxQuests"/>): the postbox quests the
@@ -758,7 +703,7 @@ public sealed class GameMenuController : UiController
         bool epic = false;
         foreach (int q in quests)
             if (QuestType(q) == 0) { epic = true; break; }
-        Host.Invoke("setQuest", quests.Count != 0, epic);
+        View.SetQuest(quests.Count != 0, epic);
         Mark(0, Sign.Quest, epic);
     }
 
@@ -779,7 +724,7 @@ public sealed class GameMenuController : UiController
     /// kept for the next build. Without the movie only the state is kept.</summary>
     public void SetMenuEnable(int id, bool on)
     {
-        if (MenuItem(MenuName(Table.FindTopId(id))) is { } b) Host.Invoke(b, "setMenuEnable", MenuName(id), on);
+        if (MenuItem(MenuName(Table.FindTopId(id))) is { } b) b.SetMenuEnable(MenuName(id), on);
         enabled[id] = on ? 1 : 0;
     }
 
@@ -798,7 +743,7 @@ public sealed class GameMenuController : UiController
         var def = Table?.FindByName(name);
         if (def == null) return null;
         string tip = def.Tooltip;
-        if (MenuItem(name) is { } b && !Rt.ToBoolean(Host.Get(b, "enabled"))) tip = def.DisabledTooltip;   // ASDisplayObject::IsEnabled
+        if (MenuItem(name) is { Enabled: false }) tip = def.DisabledTooltip;   // ASDisplayObject::IsEnabled
         return KeyTooltip(def.Id, tip, def.KeyBind);
     }
 
@@ -838,7 +783,7 @@ public sealed class GameMenuController : UiController
     {
         if (TogglePetAuto == null) { Button?.Invoke("OnPetAttack"); return; }
         int state = TogglePetAuto();
-        if (Host?.Entity != null) Host.Invoke("setPetAttackState", state);
+        if (Host?.Entity != null) View.SetPetAttack(state);
     }
 
     /// <summary>

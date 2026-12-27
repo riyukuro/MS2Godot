@@ -96,6 +96,7 @@ public partial class HudScene
         ShowFightBars();
         ShowQuestGuide();
         ShowHighlightMenu();
+        ShowGameMenu();
         ShowCommunityAsChosen();
         ShowMailWindows();
         ShowGuildWindow();
@@ -105,6 +106,7 @@ public partial class HudScene
         ShowPlainWindows();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
+        ShowPopupMenuForm();
         ShowTradeWindow();
         ShowPartySearchWindows();
         ShowWorldMap();

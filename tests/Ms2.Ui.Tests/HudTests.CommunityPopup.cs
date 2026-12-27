@@ -133,6 +133,39 @@ public partial class HudTests
 
     [Test]
     [GameData]
+    public void ARequestThatComesWhileTheFieldMenuIsOpenCountsInTheGlobalClientOnly([Values] bool gms2)
+    {
+        // FUN_141a83ed0: the Korean client asks FindBuddy only with the id the menu was opened with (m_d0), the global one at every press;
+        // FUN_141a7eb60 (:2014) puts the id there in the Korean client only, and EditBuddyMemo (:3238) goes to the community only with one
+        var m = Model();
+        var buddies = new BuddyBook();
+        buddies.Add(new BuddyInfo { Id = 12, CharacterId = 4, Name = "FixturePriest", Blocked = true });
+        List<string> asked = new(), messages = new();
+        var boxes = new List<MessageBoxData>();
+        var c = new PopupMenuController
+        {
+            Buddies = buddies, SelfCharacterId = PartyFixture.SelfCharacterId, ProfileImagePath = (_, _) => "", IsGms2 = () => gms2,
+            WorldToMovie = w => (w.X, w.Y),
+            BuddyQuery = (r, k, n, b, ch) => asked.Add($"{r} {k} {n} {b} {ch}"), ShowBox = boxes.Add,
+            CommunityTab = () => 3, CommunityMessage = (cmd, id) => messages.Add($"{cmd} {id}"),
+        };
+        var h = Load(c, m);
+        c.OpenOnFieldPc(98, 2, new PopupMenuTarget { Name = "FixtureWizard", CharacterId = 5, Alive = true, World = new(0, 0, 0) });
+        buddies.Add(new BuddyInfo { Id = 7, CharacterId = 5, Name = "FixtureWizard", Received = true });
+        c.ItemClick(PopupMenuController.AddFriend);
+        Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(gms2 ? new[] { m.Tables.Common(0x623) } : System.Array.Empty<string>()));
+        Assert.That(asked, Is.EqualTo(gms2 ? System.Array.Empty<string>() : new[] { "0 1 FixtureWizard 0 5" }));
+
+        asked.Clear();
+        c.OpenOnFieldPc(97, 2, new PopupMenuTarget { Name = "FixturePriest", CharacterId = 4, Alive = true, World = new(0, 0, 0) });
+        c.ItemClick(PopupMenuController.EditBlockReason);
+        Assert.That(messages, Is.EqualTo(gms2 ? System.Array.Empty<string>() : new[] { "editMemo 12" }));
+        Assert.That(asked, Is.EqualTo(gms2 ? new[] { "0 4 FixturePriest 12 4" } : System.Array.Empty<string>()));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
     public void CommunityPopupMemoAndHomeBlockItemsGoToTheDialogOrTheQuery()
     {
         // EditBuddyMemo (:3238) / EditHomeBlockMemo (:3515): with m_d0 / m_d8 and the community on tab 3 / 4 the community

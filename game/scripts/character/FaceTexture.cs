@@ -36,9 +36,11 @@ public sealed class FaceTexture : IFaceTexture
     bool under;                         // the last Show's frame waits under a texture override on the mesh (Uncovered)
     MeshInstance3D underOn;             // that mesh
 
-    public FaceTexture(Node3D visual, ModelBuilder builder)
+    readonly List<Resource> made;       // where the materials made here go, for a look whose owner frees them with it; or null
+
+    public FaceTexture(Node3D visual, ModelBuilder builder, List<Resource> made = null)
     {
-        this.visual = visual; this.builder = builder;
+        this.visual = visual; this.builder = builder; this.made = made;
         // a face made anew on the same look (a face item change: PlayerLook.Dress, RemoteLayer.SetRemoteFace, FaceRest.Dress)
         // replaces the one before: that one's kept frames go now, not when the look leaves the tree
         if (visual != null && hooked.TryGetValue(visual.GetInstanceId(), out var was) && was != this) was.ReleaseFrames();
@@ -163,6 +165,7 @@ public sealed class FaceTexture : IFaceTexture
             Stop();
             before = cur;
             layer = MaterialCopy.Of(sm);
+            made?.Add(layer);
             hasCtrl = sm.GetShaderParameter(ShaderParam.HasCtrl).AsBool();
             layerOn = mi;
         }
@@ -293,17 +296,22 @@ public sealed class FaceTexture : IFaceTexture
             && (Net.TextureOverrideEffect.Underneath(layerOn, 0) is not ShaderMaterial u || (cur = u) == layer || u == before)) return;
         if (!ModelBuilder.HasInstanceParams(cur.Shader) || ModelBuilder.HasInstanceParams(layer.Shader)) return;
         layer = cur;
-        if ((before ?? layerOn.Mesh?.SurfaceGetMaterial(0)) is ShaderMaterial b && ModelBuilder.InstanceCopy(b) is { } bc) before = bc;
+        if ((before ?? layerOn.Mesh?.SurfaceGetMaterial(0)) is ShaderMaterial b && ModelBuilder.InstanceCopy(b) is { } bc)
+        {
+            before = bc;
+            made?.Add(bc);
+        }
     }
 
     /// <summary>The own pc's face emotion on a look PlayerLook built: the group of its face item (the item table's
-    /// emotion/item file), null when the look has no face item or the data no group for it.</summary>
-    public static (FaceEmotion face, EmotionGroup group) For(Node3D visual, ModelBuilder builder, PackSet packs, int gender)
+    /// emotion/item file), null when the look has no face item or the data no group for it. The materials the face makes are
+    /// added to <paramref name="made"/> for an owner that frees them with the look.</summary>
+    public static (FaceEmotion face, EmotionGroup group) For(Node3D visual, ModelBuilder builder, PackSet packs, int gender, List<Resource> made = null)
     {
         int worn = visual.HasMeta(FaceItemMeta) ? (int)visual.GetMeta(FaceItemMeta) : 0;
         int id = FaceEmotion.FaceItem(worn, worn != 0, packs, gender);
         var group = id > 0 ? ItemGroup(packs, id) : null;
-        return (new FaceEmotion(new FaceTexture(visual, builder)), group);
+        return (new FaceEmotion(new FaceTexture(visual, builder, made)), group);
     }
 
     /// <summary>The face items' emotion table per pack set: its groups are parsed once (EmotionTable.Group caches them under

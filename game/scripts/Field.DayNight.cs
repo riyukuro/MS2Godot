@@ -209,7 +209,7 @@ public partial class Field
         var d = ToGodot(DayNight.Direction(ToNum(dayNightSunDir), s, ViewAzimuth));
         if (sunLight != null)
         {
-            sunLight.LookAtFromPosition(Vector3.Zero, d, Mathf.Abs(d.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+            AimSun(d);
             RenderingServer.GlobalShaderParameterSet(SunDirName, d);
             DayNightSunDir = d;
         }

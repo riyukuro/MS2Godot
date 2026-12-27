@@ -18,13 +18,14 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/character_window.tscn; args after `--`: --part open|drag|keys|look|release, --window-ui=classic|native,
+/// Display check (res://tests/character_window.tscn; args after `--`: --part open|drag|keys|look|release|doll, --window-ui=classic|native,
 /// --size WxH, --shot-dir DIR): the character window of a HudScene without a session, driven with real mouse, key and pad events.
 /// The steps are the same in either window and check what the controllers were asked, so both kinds have to pass them.
 /// open: its opens, tabs, title list, stat list, points, bar and close button. drag: items between it and the inventory, with
 /// either kind of both windows, and the lit slot a held weapon goes into. keys: shortcut, Esc, the window order, the place kept and
 /// the pad's cursor. look: font, text and interface size, window size, late pictures, worn skins, damaged UI packs and the option.
-/// release: fifty opens leave nothing and an open window at rest allocates nothing. Quits with 0 when every step holds.
+/// release: fifty opens leave nothing and an open window at rest allocates nothing. doll: a closed window's figure takes its own
+/// materials and skins with it, without a collection. Quits with 0 when every step holds.
 /// </summary>
 public partial class CharacterWindowCheck : Node
 {
@@ -261,6 +262,7 @@ public partial class CharacterWindowDriver : Node
             case "keys": await PartKeys(); break;
             case "look": await PartLook(); break;
             case "release": await PartRelease(); break;
+            case "doll": await PartDoll(); break;
             default: Check(false, "no part " + part); break;
         }
     }
@@ -409,6 +411,71 @@ public partial class CharacterWindowDriver : Node
         long open = await BytesAFrame(240);
         GD.Print($"character window: at rest ({Kind}): {closed} bytes a frame closed, {open} open");
         if (!Settings.OriginalInventory) Check(open - closed < 64, $"an open window at rest allocates {open - closed} bytes a frame");
+        await CloseAll();
+    }
+
+    // ---- doll: what twenty closed figures leave before the runtime collects
+
+    /// <summary>The materials and skins on the meshes of the open window's figure that are not the mesh's own.</summary>
+    HashSet<Resource> FigureResources()
+    {
+        var found = new HashSet<Resource>();
+        void Walk(Node n)
+        {
+            if (n is MeshInstance3D { Mesh: { } mesh } mi)
+            {
+                if (mi.MaterialOverride is { } o) found.Add(o);
+                if (mi.Skin is { } skin) found.Add(skin);
+                for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                    if (mi.GetSurfaceOverrideMaterial(i) is { } m && m != mesh.SurfaceGetMaterial(i)) found.Add(m);
+            }
+            for (int i = 0; i < n.GetChildCount(); i++) Walk(n.GetChild(i));
+        }
+        foreach (var view in hud.GetChildren().OfType<AvatarView>()) Walk(view);
+        return found;
+    }
+
+    /// <summary>Twenty opens and closes with no collection asked for: each figure's own materials and skins are freed with it. The check
+    /// holds them until the end, so a collection that comes meanwhile frees none of them and hides nothing.</summary>
+    async Task PartDoll()
+    {
+        const int Opens = 20;
+        for (int i = 0; i < 4; i++) { await Open(Me); await CloseAll(); }   // what the first opens fill is kept on purpose
+        await Frames(10);
+        Kept(); await Frames(5);
+        Kept();
+        static double Buffers() => RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) / 1048576.0;   // textures: the field still loads some
+        double buffersWas = Buffers();
+        double objectsWas = Performance.GetMonitor(Performance.Monitor.ObjectCount);
+        int materialsWas = FrameProbe.Live<ShaderMaterial>();
+        int collections = GC.CollectionCount(0);
+        var ids = new Dictionary<Resource, ulong>();
+        var opens = new List<HashSet<Resource>>();
+        for (int i = 0; i < Opens; i++)
+        {
+            await Open(Me);
+            opens.Add(FigureResources());
+            foreach (var r in opens[^1]) ids.TryAdd(r, r.GetInstanceId());
+            await CloseAll();
+            await Frames(3);
+        }
+        double objects = Performance.GetMonitor(Performance.Monitor.ObjectCount);
+        double buffers = Buffers();
+        int materials = FrameProbe.Live<ShaderMaterial>();
+        collections = GC.CollectionCount(0) - collections;
+        // one that a second figure showed too is shared (a shadow caster, a kept mesh's glow) and stays
+        var times = opens.SelectMany(o => o).GroupBy(r => r).ToDictionary(g => g.Key, g => g.Count());
+        var own = times.Where(t => t.Value == 1).Select(t => t.Key).ToList();
+        var left = own.Where(r => GodotObject.IsInstanceIdValid(ids[r])).ToList();   // the engine's object, not the C# one
+        GD.Print($"character window: {Opens} opens ({Kind}): {own.Count} materials and skins of the figures' own, {left.Count} left ({string.Join(", ", left.GroupBy(r => r.GetType().Name).Select(g => $"{g.Count()} {g.Key}"))}), {times.Count - own.Count} shared; "
+            + $"materials held {materialsWas} -> {materials}, objects {objectsWas} -> {objects}, buffers {buffersWas:0.00} -> {buffers:0.00} MB, {collections} collections");
+        Check(own.Count >= Opens, $"the figures have materials of their own: {own.Count}");
+        Check(left.Count == 0, $"{Opens} closed figures leave {left.Count} materials and skins");
+        // the copies the lights' ones replaced are on no mesh: seen by the count (a few a figure stay, its weighted hair meshes' own)
+        Check(materialsWas > 0 && materials - materialsWas < 5 * Opens, $"{Opens} closed figures leave {materials - materialsWas} materials held");
+        Check(times.Where(t => t.Value > 1).All(t => GodotObject.IsInstanceValid(t.Key)), "a close freed what the next figure shows");
+        await Open(Me);
+        await Shot("doll-after-opens");
         await CloseAll();
     }
 
