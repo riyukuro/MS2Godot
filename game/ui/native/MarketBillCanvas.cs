@@ -71,6 +71,8 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
 
     // ---- the window
 
+    /// <summary>The original's bill has no light running over its title.</summary>
+    protected override bool HasLight => false;
     protected override string BarOf(int list) => GoldBar;
     protected override bool BarStays(int list) => list == 0 && !win.PacksShown;
     protected override bool TrackStays(int list) => false;
