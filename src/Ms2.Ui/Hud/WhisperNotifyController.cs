@@ -160,8 +160,14 @@ public sealed class WhisperNotifyController : UiController
 
     /// <summary>The movie's addSystemWhisper(id, portrait, text) (AddSystemWhisper @0x141b52570; the checks and the chat
     /// line are <see cref="SystemWhisperNotice"/>'s).</summary>
-    public void AddSystemWhisper(string id, string portrait, string text) =>
+    public void AddSystemWhisper(string id, string portrait, string text)
+    {
         Give(new() { Kind = NativeWhisperNotify.Kind.System, Key = id ?? "", Picture = portrait ?? "", Text = text ?? "" });
+        MessageShown?.Invoke(text ?? "");
+    }
+
+    /// <summary>Ours: a boss's or a gift's note that came, once, for the reading aloud of notices. A player's whisper is read as chat.</summary>
+    public event Action<string> MessageShown;
 
     /// <summary>
     /// The gift mail (scenestategame.cpp:11622, mode 0x16): a new item of the gift's id, rarity and count (InitWithCount;
@@ -216,6 +222,7 @@ public sealed class WhisperNotifyController : UiController
             slot.Add(("itemCount", item.Count.ToString(CultureInfo.InvariantCulture)));
         slot.Add(("ugctag", item.UgcTag));                          // SetUgcTag, always
         Give(new() { Kind = NativeWhisperNotify.Kind.Gift, Key = "", Picture = "", Text = text ?? "", Slot = slot });
+        MessageShown?.Invoke(text ?? "");
     }
 
     /// <summary>vfunc_ugc_1 (@0x141b51b80): a downloaded profile picture: updateProfileImage(id, GetProfileImagePath(key, 0)).</summary>

@@ -59,7 +59,6 @@ public sealed class KeySettingSelectController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        picked = false;
         bool unlocked = !(Model.Keys?.Locked == true || Model.ServerKeys?.Locked == true);
         if (Native != null)
         {
@@ -83,7 +82,7 @@ public sealed class KeySettingSelectController : UiController
     /// <summary>FUN_140c58690 (uikeysettingselectdialog.cpp:101-123): loads DefaultKey.xml (keyboard) or
     /// DefaultMouseControlKey.xml (mouse) with send-to-server, notifies the host for mouse-control state / option
     /// refresh / quick-slot refresh, and closes. With <see cref="AskGamepad"/> the window stays until the pad box is answered. Ours: one
-    /// choice for an opening, a press while the window goes away sends the keys no second time.</summary>
+    /// choice for an opening, a press while the window goes away, or in its other form while the pad box is up, sends the keys no second time.</summary>
     void SelectMode(bool mouseControl)
     {
         if (picked) return;

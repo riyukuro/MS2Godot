@@ -32,11 +32,7 @@ public sealed class NativeSweep
         /// <summary>What each frame adds to the picture's colours, null when none does. <see cref="Draw"/> has no use for it: a canvas
         /// item's colour only multiplies.</summary>
         public Color[] Adds;
-        internal Cut[][] Kept;
     }
-
-    /// <summary>A piece of a picture that a mask lets through.</summary>
-    internal readonly record struct Cut(Texture2D Tex, Vector2[] Points, Color[] Color, Vector2[] Uvs);
 
     public readonly List<Part> Parts = new();
     public int Frames;
@@ -59,9 +55,23 @@ public sealed class NativeSweep
             if (part.Mask == null && frame < part.Frames.Length) DrawPart(layer, part, frame, part.At(frame), at);
     }
 
+    /// <summary>A piece of a picture that a mask lets through.</summary>
+    public readonly record struct Piece(Vector2[] Points, Color[] Color, Vector2[] Uvs, Texture2D Page);
+
+    /// <summary>Draws again what <see cref="DrawPart"/> has cut before.</summary>
+    public static void DrawCut(DrawLayer layer, List<Piece> cut)
+    {
+        foreach (var p in cut)
+        {
+            RenderingServer.CanvasItemAddPolygon(layer.Id, p.Points, p.Color, p.Uvs, p.Page.GetRid());
+            layer.Pages.Add(p.Page);
+        }
+    }
+
     /// <summary>One child in one frame of the clip, cut to its mask, showing <paramref name="picture"/>: a canvas that steps through the
-    /// clip itself says which frame the child's own clip is in. <paramref name="before"/> comes ahead of each piece that is drawn.</summary>
-    public static void DrawPart(DrawLayer layer, Part part, int frame, NativePicture picture, Vector2 at = default, Action before = null)
+    /// clip itself says which frame the child's own clip is in. <paramref name="before"/> comes ahead of each piece that is drawn;
+    /// <paramref name="cut"/> gets what the mask left, for <see cref="DrawCut"/>.</summary>
+    public static void DrawPart(DrawLayer layer, Part part, int frame, NativePicture picture, Vector2 at = default, Action before = null, List<Piece> cut = null)
     {
         var (xf, mul) = part.Frames[frame];
         if (mul.A <= 0) return;
@@ -78,54 +88,23 @@ public sealed class NativeSweep
                 layer.Pages.Add(q.Tex);
                 continue;
             }
-            foreach (var cut in CutsOf(part.Mask, q, to, mul))
+            var corners = new[] { to * q.Dst.Position, to * new Vector2(q.Dst.End.X, q.Dst.Position.Y), to * q.Dst.End, to * new Vector2(q.Dst.Position.X, q.Dst.End.Y) };
+            foreach (var shape in part.Mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
             {
-                if (at != Vector2.Zero) for (int i = 0; i < cut.Points.Length; i++) cut.Points[i] += at;
+                if (piece.Length < 3) continue;
+                var back = to.AffineInverse();
+                var size = q.Tex.GetSize();
+                var uvs = new Vector2[piece.Length];
+                for (int i = 0; i < piece.Length; i++)
+                    uvs[i] = (q.Src.Position + (back * piece[i] - q.Dst.Position) / q.Dst.Size * q.Src.Size) / size;
+                if (at != Vector2.Zero) for (int i = 0; i < piece.Length; i++) piece[i] += at;
                 before?.Invoke();
-                Draw(layer, cut);
+                Color[] color = [mul * q.Mul];
+                RenderingServer.CanvasItemAddPolygon(layer.Id, piece, color, uvs, q.Tex.GetRid());
+                cut?.Add(new Piece(piece, color, uvs, q.Tex));
+                layer.Pages.Add(q.Tex);
             }
         }
-    }
-
-    /// <summary>The part's own picture in one frame, for a clip that goes round and round: what its mask cuts is cut once a frame of the
-    /// clip and kept for the next round.</summary>
-    public static void DrawAgain(DrawLayer layer, Part part, int frame)
-    {
-        if (part.Mask == null) { DrawPart(layer, part, frame, part.At(frame)); return; }
-        var (xf, mul) = part.Frames[frame];
-        if (mul.A <= 0) return;
-        var kept = part.Kept ??= new Cut[part.Frames.Length][];
-        if (kept[frame] == null)
-        {
-            var cuts = new List<Cut>();
-            foreach (var q in part.At(frame).Quads)
-                if (q.Tex != null) cuts.AddRange(CutsOf(part.Mask, q, q.Turned ? xf * q.Xf : xf, mul));
-            kept[frame] = cuts.ToArray();
-        }
-        foreach (var cut in kept[frame]) Draw(layer, cut);
-    }
-
-    static void Draw(DrawLayer layer, in Cut cut)
-    {
-        RenderingServer.CanvasItemAddPolygon(layer.Id, cut.Points, cut.Color, cut.Uvs, cut.Tex.GetRid());
-        layer.Pages.Add(cut.Tex);
-    }
-
-    static List<Cut> CutsOf(Vector2[][] mask, PictureQuad q, Transform2D to, Color mul)
-    {
-        var cuts = new List<Cut>();
-        var corners = new[] { to * q.Dst.Position, to * new Vector2(q.Dst.End.X, q.Dst.Position.Y), to * q.Dst.End, to * new Vector2(q.Dst.Position.X, q.Dst.End.Y) };
-        var back = to.AffineInverse();
-        var size = q.Tex.GetSize();
-        foreach (var shape in mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
-        {
-            if (piece.Length < 3) continue;
-            var uvs = new Vector2[piece.Length];
-            for (int i = 0; i < piece.Length; i++)
-                uvs[i] = (q.Src.Position + (back * piece[i] - q.Dst.Position) / q.Dst.Size * q.Src.Size) / size;
-            cuts.Add(new(q.Tex, piece, new[] { mul * q.Mul }, uvs));
-        }
-        return cuts;
     }
 
     /// <summary>Issues every frame into <paramref name="layer"/>, moved by <paramref name="at"/>; with <paramref name="add"/> only the
@@ -155,12 +134,12 @@ public sealed partial class NativePictures
     readonly Dictionary<string, NativeSweep> sweeps = new();
 
     /// <summary>The symbol's moving pictures, those under a mask with its shape (<see cref="Outline"/>). With
-    /// <paramref name="added"/> every part that has a picture must be an added one: the caller draws them all into one additive layer. A mask of many pieces
+    /// <paramref name="added"/> every part must be an added one: the caller draws them all into one additive layer. A mask of many pieces
     /// is for a caller with <paramref name="stencils"/> only.</summary>
     public NativeSweep Sweep(string symbol, bool added = false, bool stencils = false)
     {
         if (!sweeps.TryGetValue(symbol, out var s)) sweeps[symbol] = s = ReadSweep(symbol);
-        if (added && s.Parts.Exists(p => !p.Add && Array.Exists(p.Pictures, x => x.Quads.Count > 0))) Fail(symbol + ": a picture that is not added");
+        if (added && s.Parts.Exists(p => !p.Add)) Fail(symbol + ": a picture that is not added");
         if (!stencils && s.Parts.Exists(p => p.Stencil != null)) Fail(symbol + ": a mask of many pieces");
         if (!preparing) foreach (var part in s.Parts) foreach (var p in part.Pictures)
         {

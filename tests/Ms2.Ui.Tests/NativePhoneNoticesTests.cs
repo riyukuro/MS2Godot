@@ -186,4 +186,23 @@ public class NativePhoneNoticesTests
         lines.PhoneRoom = null;
         Assert.That((lines.Dirty, lines.TakeAnew()), Is.EqualTo((true, true)));
     }
+
+    /// <summary>The older rows of a line stand above its newest one: what is above them begins higher.</summary>
+    [Test]
+    public void TheOlderRowsBelongToTheLinesHeight()
+    {
+        var kind = NoticeFit.Kinds[0];
+        var height = new NoticeHeight();
+        void Fit(double older)
+        {
+            height.Begin();
+            height.Add(kind, 40, new NoticeText(new(0, 0, 300, 40), 18, High: 24), false, true);
+            if (older > 0) height.Add(kind, 40, new NoticeText(new(0, 0, 300, 40), 18, High: older), true, true);
+            height.End();
+        }
+        Fit(0);
+        (double first, double last) = (height.First, height.Last);
+        Fit(30);
+        Assert.That((height.First, height.Last), Is.EqualTo((first - 30, last)));
+    }
 }

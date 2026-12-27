@@ -98,4 +98,15 @@ public class WhisperPlaceTests
             Assert.That((place.X < screen.Width - screen.Right, place.X - place.Wide > screen.Width / 2, place.Y > 0, place.Y + place.High < screen.Height), Is.EqualTo((true, true, true, true)));
         }
     }
+
+    /// <summary>No room under the chat line nor beside it: they stay under it, with room for one.</summary>
+    [Test]
+    public void WithNoRoomAnywhereOneNoteStandsUnderTheChatLine()
+    {
+        RectD buttons = new(300, 340, 2800, 1000), stick = new(300, 200, 2200, 1000);
+        var place = WhisperPlace.Of(Large, 1, 1, Chat, default, default, buttons, default, stick);
+        Assert.That(place.X, Is.EqualTo(3117f));
+        Assert.That(place.Y, Is.GreaterThan(Chat.Y + Chat.H));
+        Assert.That(place.High, Is.EqualTo(NativeWhisperNotify.LeastBalloon * place.Scale).Within(.5));
+    }
 }

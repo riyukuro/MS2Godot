@@ -354,6 +354,16 @@ public partial class TouchHudDriver
                     string when = $"{(left ? "left" : "right")}-{side}-{open}".ToLowerInvariant();
                     CheckCompact(when);
                     Shot("places-" + when);
+                    if (open == "Menu" && Get("notice") is MovieDialog { Host.Controller: NoticeDialogController { Native: { } tab } })
+                    {
+                        // the parts are measured again every 1.5 s, and the handle stays where it was put
+                        double down = tab.HandleDown;
+                        for (int i = 0; i < 4; i++)
+                        {
+                            yield return Settle(500);
+                            Check(tab.HandleDown == down, $"{when}: the notices' handle goes from {down:0} to {tab.HandleDown:0}");
+                        }
+                    }
                     yield return 1;
                     if (open != "None") continue;
                     Cast();     // the last one may be over

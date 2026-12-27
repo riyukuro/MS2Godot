@@ -235,4 +235,74 @@ public class NativeSystemTextTests
         Assert.That(bytes, Is.Zero);
         Assert.That(r.C.Native.Dirty, Is.False);
     }
+
+    /// <summary>The field's name can be hidden; it is there again when that ends.</summary>
+    [Test, GameData]
+    public void AHiddenFieldNameDoesNotShow()
+    {
+        var r = new Rig(true, false);
+        r.C.ShowMessage("a field", FieldName, 0);
+        for (int i = 0; i < 5; i++) r.Frame();
+        var lines = r.C.Native;
+        Assert.That(lines.Shows(FieldName), Is.True);
+        lines.ShowFieldName(false);
+        Assert.That(lines.Shows(FieldName), Is.False);
+        lines.ShowFieldName(true);
+        Assert.That(lines.Shows(FieldName), Is.True);
+    }
+
+    /// <summary>A line after a long pause begins at its beginning.</summary>
+    [Test, GameData]
+    public void NothingOfAPauseIsCaughtUp()
+    {
+        var r = new Rig(true, false);
+        var lines = r.C.Native;
+        for (int i = 0; i < 50; i++) { r.Now += 100; r.C.Process(); lines.Step(); }
+        r.C.ShowMessage("a line", Info, 0);
+        int first = lines.Of(Info).Frame;
+        r.Now += 17;
+        lines.Step();
+        Assert.That(lines.Of(Info).Frame - first, Is.EqualTo(1));
+    }
+
+    /// <summary>The warnings roll on together at an even time, not later with every round.</summary>
+    [Test, GameData]
+    public void TheWarningsRollAtAnEvenTime()
+    {
+        var r = new Rig(true, false);
+        var movie = new Rig(false, false);
+        for (int i = 0; i < 1500; i++)
+        {
+            if (i % 100 == 0 && i < 1000) foreach (var one in new[] { r, movie }) one.C.ShowMessage("warning " + i, Warning, 0);
+            r.Frame();
+            movie.Frame();
+            Assert.That(r.Shown(), Is.EqualTo(movie.Shown()), "frame " + i);
+        }
+    }
+
+    /// <summary>When the last warning and quest text are gone the clock that rolls them stands still: nothing is drawn any more.</summary>
+    [Test, GameData]
+    public void AfterTheLastLineNothingIsDrawn()
+    {
+        var r = new Rig(true, false);
+        var lines = r.C.Native;
+        r.C.ShowMessage("a warning", Warning, 0);
+        r.C.ShowMessage("a quest", SystemTextController.Quest, 0);
+        for (int i = 0; i < 3000; i++) r.Frame();
+        Assert.That(r.Shown(), Is.Empty);
+        lines.Drawn();
+        for (int i = 0; i < 1000; i++) { r.Frame(); Assert.That(lines.Dirty, Is.False, "frame " + i); }
+    }
+
+    /// <summary>From a phone's places back to the client's every text is written again, once.</summary>
+    [Test, GameData]
+    public void BackToTheClientsPlacesTheTextsAreWrittenAgain()
+    {
+        var lines = new Rig(true, false).C.Native;
+        lines.TakeAnew();
+        lines.PhoneRoom = new Ms2.Ui.Phone.NoticeRoom();
+        Assert.That(lines.TakeAnew(), Is.False);
+        lines.PhoneRoom = null;
+        Assert.That((lines.TakeAnew(), lines.TakeAnew()), Is.EqualTo((true, false)));
+    }
 }

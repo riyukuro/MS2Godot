@@ -24,7 +24,8 @@ public readonly record struct RewardPlace(float Scale, float X, float Y, double 
     /// <param name="below">What may stand in the middle of the lower edge.</param>
     /// <param name="button">The toast has the button. One without it leaves no room for the finger where a wide title already stands
     /// over the buttons: the kill count is not far above.</param>
-    public static RewardPlace Of(PhoneScreen screen, float pcScale, double letters, double title, RectD stick, RectD buttons, ReadOnlySpan<RectD> below, bool button = true)
+    /// <param name="quests">The quest list: a title over the buttons may reach it, and moves aside as far as the screen has room.</param>
+    public static RewardPlace Of(PhoneScreen screen, float pcScale, double letters, double title, RectD stick, RectD buttons, ReadOnlySpan<RectD> below, bool button = true, RectD quests = default)
     {
         double k = PhoneMetrics.ScaleFor(screen, 0), gap = 16 * k, scale = Math.Max(pcScale, UnitAtReference * k);
         var field = NativeRewardNotify.Bounds;
@@ -47,7 +48,22 @@ public readonly record struct RewardPlace(float Scale, float X, float Y, double 
         double foot = screen.Height - screen.Bottom - gap;
         foreach (var other in below)
             if (other.Y > screen.Height * .5) Lift(other);
-        if (over) { Lift(stick); Lift(buttons); }
+        if (over)
+        {
+            Lift(stick);
+            Lift(buttons);
+            if (quests.W > 0 && x < quests.X + quests.W && quests.X < x + w && foot - h < quests.Y + quests.H && quests.Y < foot)
+            {
+                bool first = quests.X + quests.W / 2 < screen.Width * .5;
+                double aside = first ? quests.X + quests.W + gap : quests.X - gap - w;
+                if (first ? aside + w <= end : aside >= edge)
+                {
+                    x = aside;
+                    Lift(stick);        // it may stand over the other one now
+                    Lift(buttons);
+                }
+            }
+        }
         return new((float)scale, (float)Math.Round(x + (w - field.W * scale) / 2), (float)Math.Round(foot - h), reach);
 
         void Lift(RectD other)

@@ -19,6 +19,7 @@ public partial class NoticeLookCheck : Node
 {
     public override void _Ready()
     {
+        Ui.Native.LetterLine.AsTheMovies = true;
         GetTree().Root.Size = new Vector2I(1280, 720);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new NoticeLookDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -211,6 +212,7 @@ public partial class NoticeLookDriver : Node
             mean[classic ? 0 : 1] = fast.Average();
             Say($"cost {name}, {(classic ? "movie" : "ours")}: {fast.Average():0.0} us a frame, worst {fast.Max():0}, {busy / frames} bytes, of it from the middle on {fast.Skip(frames / 2).Average():0.0} us, {(busy - later) / (frames / 2)} bytes; at rest {rest / still} bytes, {turned} frames drawn");
             if (!classic && rest > 0) Fail($"{name}: {rest} bytes in {still} frames at rest");
+            if (!classic && p.Late && busy - later > 0) Fail($"{name}: {(busy - later) / (frames / 2)} bytes a frame while its light goes round");
             if (!classic && turned > 0 && !Endless.Contains(name)) Fail($"{name}: our canvas ran {turned} of {still} frames at rest");
         }
         if (mean[1] > mean[0]) Fail($"{name}: ours costs more than the movie");
@@ -263,26 +265,6 @@ public partial class NoticeLookDriver : Node
         return (apart, lines);
     }
 
-    /// <summary>
-    /// The letters the game's fonts lack come from the system's font. The engine lowers the movie's whole line for one of them; ours
-    /// stands where a line without one does. So these are not compared pixel by pixel: the movie's line may stand lower, never higher,
-    /// and what is drawn must have the same colours (<see cref="Net"/>).
-    /// </summary>
-    static bool MovieLowered(string name) => name.Split('-') is var w && (w.Contains("ja") || w.Contains("zh") || w.Contains("th") || w.Contains("de") || w.Contains("font"));
-    const int MostLowered = 6;
-    const double MostNet = 12;
-
-    /// <summary>How much brighter or darker one picture is than the other, per pixel that differs: next to nothing for a line that only moved.</summary>
-    static double Net(byte[] p, byte[] q, int apart)
-    {
-        Span<long> sum = stackalloc long[3];
-        for (int i = 0; i < p.Length; i++) sum[i % 3] += q[i] - p[i];
-        return Math.Max(Math.Abs(sum[0]), Math.Max(Math.Abs(sum[1]), Math.Abs(sum[2]))) / (double)Math.Max(1, apart);
-    }
-
-    /// <summary>An edge of ours that stands higher by no more than the engine's lowering stands right.</summary>
-    static int Upward(int off) => Math.Max(off, Math.Min(0, off + MostLowered));
-
     /// <summary>The box of what is drawn over the plain ground.</summary>
     static Rect2I Ink(byte[] p, int w, int h)
     {
@@ -323,17 +305,10 @@ public partial class NoticeLookDriver : Node
         if (size != ours.GetSize()) { Fail($"{name}: {size} and {ours.GetSize()}"); return; }
         byte[] p = movie.GetData(), q = ours.GetData(), d = new byte[p.Length];
         var (apart, lines) = Differ(p, q, d);
-        bool lowered = apart > allow && MovieLowered(name);
-        double net = lowered ? Net(p, q, apart) : 0;
         Rect2I a = Ink(p, size.X, size.Y), b = Ink(q, size.X, size.Y);
         var off = new[] { b.Position.X - a.Position.X, b.Position.Y - a.Position.Y, b.End.X - a.End.X, b.End.Y - a.End.Y };
-        Say($"{name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; drawn {a.Size.X}x{a.Size.Y} at {a.Position}, edges off by {string.Join(" ", off)}{(lowered ? $", brighter or darker by {net:0.0}" : "")}");
-        if (lowered)
-        {
-            (off[1], off[3]) = (Upward(off[1]), Upward(off[3]));
-            if (net > MostNet && !edgesOnly) Fail($"{name}: brighter or darker by {net:0.0}");
-        }
-        else if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
+        Say($"{name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; drawn {a.Size.X}x{a.Size.Y} at {a.Position}, edges off by {string.Join(" ", off)}");
+        if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
         // the movie keeps the emergency text's room of the plain size, so a larger text breaks out of the band: ours stays in it
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
         // the movie's notes keep the plain size's width and height too, and the action key's caption its letters
@@ -342,10 +317,11 @@ public partial class NoticeLookDriver : Node
         if (name.StartsWith("offers-text")) off = [Math.Max(0, off[0]), off[1], Math.Min(0, off[2]), off[3]];
         // the movie's larger clock runs over the coin beside it, ours moves the rest of the bar on
         if (name.StartsWith("top-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), off[3]];
-        // letters at parts of a pixel add up over a line as long as the stage is wide
-        int slack = name.StartsWith("toast-item-long") ? 2 : 1;
+        // the movie cuts the long title at its field, between two words where it can: ours is smaller and fills the field, which has the
+        // stage's middle in its own
+        if (name.StartsWith("toast-item-long")) off = [Math.Min(0, off[0]), off[1], Math.Max(0, b.End.X - (size.X - a.Position.X)), off[3]];
         // the movie shows only the rows its field has room for, so the edges of the two are those of different words
-        if (!spared && a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > slack)) Fail($"{name}: an edge stands off");
+        if (!spared && a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
         if (a.HasArea() != b.HasArea()) Fail($"{name}: drawn {a.Size} and {b.Size}");
         if (Arg("--out") is not { } dir) return;
         var room = a.HasArea() ? b.HasArea() ? a.Merge(b) : a : b;
@@ -564,6 +540,7 @@ public partial class NoticeLookDriver : Node
         await Toast("stamp", () => c.ShowStamp("The first stamp", 1, "pinkbean"), all ? life : one);
         await Toast("level", c.ShowSkillLevelUp, all ? [2, 8, 14, 22, 32, 45, 60, 80, 120, 300, 588, 596] : one);
         await Toast("item-long", () => c.ShowIconNotice(icon, Long, 1), one);
+        await TitleEnds(part, "toast-item-end" + how, title => c.ShowIconNotice(icon, title, 1));
         if (!all) return;
         await Toast("exp", () => c.ShowExp(12345, 0), life);
         await Toast("money", () => c.ShowMoney(100, 5), one);
@@ -580,6 +557,26 @@ public partial class NoticeLookDriver : Node
         foreach (string tag in new[] { "", "halloween", "zakum", "rabbitmoon", "other" }) await Toast("stamp-" + tag, () => c.ShowStamp("A stamp", 0, tag), [30, 60]);
         await Toast("box", () => c.ShowBoxOpen("Coupon", icon), [2, 10, 20, 40, 57, 75, 90, 120, 160, 172]);
         await Case(part, "toast-two", f => { if (f == 0) { c.ShowMoney(100, 5); c.ShowStamp("A stamp", 0, ""); } }, 60, 118, 122, 150, 200);
+    }
+
+    /// <summary>A name as long as the longest ones of the game's items is there to its last letter: two that differ in it only are two
+    /// pictures. (The movie cuts both, so ours are compared with each other.)</summary>
+    async Task TitleEnds(Part p, string name, Action<string> show)
+    {
+        if (!Asked(name) || Costs) return;
+        var seen = new Image[2];
+        for (int i = 0; i < seen.Length; i++)
+        {
+            Fresh(p, false);
+            await Frames(1);
+            show("You got an extraordinarily large box of building materials for a house (level 50/roof" + "WM"[i]);
+            Step(p, 60);
+            seen[i] = await Drawn(p);
+        }
+        byte[] a = seen[0].GetData(), b = seen[1].GetData();
+        if (Differ(a, b, new byte[a.Length]).Apart == 0) Fail($"{name}: the title's last letter is cut off");
+        if (Arg("--out") is { } dir) seen[0].SavePng($"{dir}/{name}.png");
+        foreach (var s in seen) s.Dispose();
     }
 
     /// <summary>The notice tab. A page of one colour stands for the browser's, and the movie's own placeholder (a red plate for the

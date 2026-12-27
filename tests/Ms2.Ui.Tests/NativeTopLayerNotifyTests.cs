@@ -161,4 +161,39 @@ public class NativeTopLayerNotifyTests
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 600; i++) { now += NoticeClock.FrameMs; c.Native.Step(); } }), Is.Zero);
         Assert.That(c.Native.Dirty, Is.False);
     }
+
+    /// <summary>For the reading aloud of notices: each announcement once, not again in the other form.</summary>
+    [Test, GameData]
+    public void EachIsToldOnce([Values] bool native)
+    {
+        var r = new Rig(native);
+        var told = new List<string>();
+        r.C.MessageShown += told.Add;
+        r.C.ShowMessage("one", 3000);
+        r.Frame();
+        r.C.ShowMessage("two", 3000);
+        r.Frame();
+        r.Switch();
+        for (int k = 0; k < 5; k++) r.Frame();
+        Assert.That(r.Shown(), Does.StartWith("two@"));
+        Assert.That(told, Is.EqualTo(new[] { "one", "two" }));
+    }
+
+    /// <summary>What was drawn is drawn anew once when it is asked for, and not for a room it already has.</summary>
+    [Test, GameData]
+    public void IsDrawnAnewOnceAndOnlyWhenAsked()
+    {
+        var r = new Rig(true);
+        r.C.ShowMessage("Maintenance", int.MaxValue);
+        for (int i = 0; i < 60; i++) r.Frame();
+        var part = r.C.Native;
+        var room = new Phone.NoticeRoom(2, 1560, 300, 1400, 700, 1200);
+        part.PhoneRoom = room;
+        Assert.That((part.Dirty, part.TakeAnew(), part.TakeAnew()), Is.EqualTo((true, true, false)));
+        part.Drawn();
+        part.PhoneRoom = room;
+        Assert.That((part.Dirty, part.TakeAnew()), Is.EqualTo((false, false)));
+        part.MarkAll();
+        Assert.That((part.Dirty, part.TakeAnew()), Is.EqualTo((true, true)));
+    }
 }

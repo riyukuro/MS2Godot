@@ -2004,7 +2004,11 @@ public partial class HudScene : Node, IUiStageHost
         SlotCanvas("SystemTextLayer", UiCanvasOrder.SystemText, systemTextSlot);
         topLayerSlot = new DepthSlot { Name = "uitoplayernotify", Layer = Ms2.Ui.CommonDepth.TopLayerNotify, MouseFilter = Control.MouseFilterEnum.Ignore };
         SlotCanvas("TopLayerNotifyLayer", UiCanvasOrder.TopLayerNotify, topLayerSlot);
-        TopLayer ??= new Ms2.Ui.Hud.TopLayerNotifyController { LoadMovie = LoadTopLayer, UnloadMovie = UnloadTopLayer, TickMs = () => (uint)Time.GetTicksMsec() };
+        if (TopLayer == null)
+        {
+            TopLayer = new Ms2.Ui.Hud.TopLayerNotifyController { LoadMovie = LoadTopLayer, UnloadMovie = UnloadTopLayer, TickMs = () => (uint)Time.GetTicksMsec() };
+            TopLayer.MessageShown += GameTts.SpeakNotice;
+        }
         CommunityPopupSlot(ui);
         if (SystemText != null) return;     // unloaded by a field move: loaded again at the new field's load complete
         SystemText = new Ms2.Ui.Hud.SystemTextController

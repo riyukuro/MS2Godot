@@ -100,4 +100,55 @@ public class RewardPlaceTests
         Assert.That(RewardPlace.Of(Large, 1, 1, 100, default, default, [new(1400, 40, 300, 80), new(200, 1000, 300, 80)]).Y, Is.EqualTo(alone));
         Assert.That(RewardPlace.Of(Large, 1, 1, 100, default, default, [new(1500, 1000, 300, 80)]).Y, Is.LessThan(alone));
     }
+
+    /// <summary>A title no size makes narrow enough stands in the middle between the screen's edges, over the buttons.</summary>
+    [Test]
+    public void ATitleWiderThanAllStandsBetweenTheEdges()
+    {
+        foreach (var screen in new[] { Large, new PhoneScreen(3120, 1440, 512, 0, 0, 145, 0), new PhoneScreen(3120, 1440, 512, 0, 0, 0, 0) })
+        {
+            var place = RewardPlace.Of(screen, 1, 1, 1000, Stick, Buttons, [Globe]);
+            var box = Box(place, 1000);
+            double middle = (screen.Left + screen.Width - screen.Right) / 2.0;
+            Assert.That(box.X, Is.GreaterThanOrEqualTo(screen.Left));
+            Assert.That(box.X + box.W, Is.LessThanOrEqualTo(screen.Width - screen.Right));
+            Assert.That(box.Y + box.H, Is.LessThan(Buttons.Y));
+            var wider = Box(RewardPlace.Of(screen, 1, 1, 1600, Stick, Buttons, [Globe]), 1600);
+            Assert.That(wider.X + wider.W / 2, Is.EqualTo(middle).Within(1.5), "too wide for the screen: as much is lost at either side");
+        }
+    }
+
+    /// <summary>A long title over the buttons moves aside from the quest list, whichever side that has; without the room it keeps the middle.</summary>
+    [Test]
+    public void ALongTitleMovesAsideFromTheQuestList()
+    {
+        var screen = new PhoneScreen(3120, 1440, 512, 145, 0, 0, 0);
+        RectD stick = new(256, 636, 443, 443), buttons = new(1907, 608, 1054, 761), quests = new(148, 48, 625, 585);
+        var box = Box(RewardPlace.Of(screen, 1, 1, 772, stick, buttons, [], false, quests), 772);
+        Assert.That(box.X, Is.GreaterThanOrEqualTo(quests.X + quests.W));
+        Assert.That(box.X + box.W, Is.LessThanOrEqualTo(3120));
+        Assert.That(box.Y + box.H, Is.LessThanOrEqualTo(buttons.Y));
+        var mirrored = new PhoneScreen(3120, 1440, 512, 0, 0, 145, 0);
+        RectD Turn(RectD r) => r with { X = 3120 - r.X - r.W };
+        var other = Box(RewardPlace.Of(mirrored, 1, 1, 772, Turn(stick), Turn(buttons), [], false, Turn(quests)), 772);
+        Assert.That(other.X + other.W, Is.LessThanOrEqualTo(Turn(quests).X));
+        Assert.That(other.X, Is.GreaterThanOrEqualTo(0));
+        var middle = Box(RewardPlace.Of(screen, 1, 1, 772, stick, buttons, [], false), 772);
+        var without = Box(RewardPlace.Of(screen, 1, 1, 772, stick, buttons, [], false, quests with { W = 1600 }), 772);
+        Assert.That(without, Is.EqualTo(middle), "no room beside it");
+        var above = Box(RewardPlace.Of(screen, 1, 1, 772, stick, buttons, [], false, quests with { H = 200 }), 772);
+        Assert.That(above, Is.EqualTo(middle), "a short list ends above it");
+    }
+
+    /// <summary>Without the stick and the buttons there is nothing to give way to.</summary>
+    [Test]
+    public void AHiddenStickTakesNoRoom()
+    {
+        var screen = new PhoneScreen(3120, 1440, 512, 0, 0, 0, 0);
+        foreach (double title in new double[] { 100, 700, 1300 })
+        {
+            var box = Box(RewardPlace.Of(screen, 1, 1, title, default, default, []), title);
+            Assert.That(box.X + box.W / 2, Is.EqualTo(1560).Within(1.5), "title " + title);
+        }
+    }
 }

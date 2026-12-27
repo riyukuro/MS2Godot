@@ -89,6 +89,32 @@ public class KeySettingSelectWindowTests
         Assert.That(b.C.IsClosed, Is.True);
     }
 
+    /// <summary>The global client's window stays behind the question for a game pad. The option "Original windows" may draw it anew there,
+    /// with the same controller: the choice is made.</summary>
+    [Test, GameData]
+    public void AWindowDrawnAnewBehindThePadQuestionTakesNoSecondChoice()
+    {
+        var b = new Bench();
+        b.Model.Features.Add(Feature.GamePad);
+        Func<int, MessageBoxData, bool> answer = null;
+        int boxes = 0;
+        (b.C.AskGamepad, b.C.SearchPad, b.C.ShowBox) = (true, () => PadKinds.None, (_, _, a) => (boxes, answer) = (boxes + 1, a));
+        b.Press(1);
+        Assert.That((b.Sent, boxes, b.C.IsClosed), Is.EqualTo((1, 1, false)));
+        var again = new KeySettingSelectWindowHost(b.C);
+        (again.Player.StageW, again.Player.StageH) = (1920, 1080);
+        Assert.That(new UiHost(again.Player, b.C, b.Model).Load(), Is.True);
+        for (int i = 0; i < 10; i++) again.Advance(0.05);
+        var (x, y) = Middle(0);
+        again.Window.MouseDown(x, y);
+        again.Window.MouseUp(x, y);
+        for (int i = 0; i < 10; i++) again.Advance(0.05);
+        Assert.That((b.Sent, b.Modes.Count, boxes, b.C.IsClosed), Is.EqualTo((1, 1, 1, false)));
+        answer(0, null);
+        for (int i = 0; i < 10; i++) again.Advance(0.05);
+        Assert.That(b.C.IsClosed, Is.True);
+    }
+
     [Test, GameData]
     public void OnlyAWholePressOnAButtonChooses()
     {
@@ -168,5 +194,42 @@ public class KeySettingSelectWindowTests
         var b = new Bench();
         b.Host.Release();
         Assert.That(b.C.Native, Is.Null);
+    }
+
+    /// <summary>The bar moves the window, and nothing else does; it is let go once, also when the mouse is taken away.</summary>
+    [Test, GameData]
+    public void OnlyTheBarMovesTheWindow()
+    {
+        var b = new Bench();
+        int drags = 0, drops = 0;
+        b.W.WindowDrag += () => drags++;
+        b.W.WindowDrop += () => drops++;
+        var (x, y) = Middle(0);
+        b.W.MouseDown(x, y);
+        b.W.MouseGone();
+        Assert.That((drags, drops), Is.EqualTo((0, 0)), "a button");
+        b.W.MouseDown(60, 20);
+        Assert.That((drags, drops), Is.EqualTo((1, 0)));
+        b.W.MouseUp(60, 20);
+        Assert.That((drags, drops), Is.EqualTo((1, 1)));
+        b.W.MouseUp(60, 20);
+        Assert.That((drags, drops), Is.EqualTo((1, 1)), "once");
+        b.W.MouseDown(60, 20);
+        b.W.MouseGone();
+        Assert.That((drags, drops), Is.EqualTo((2, 2)));
+    }
+
+    /// <summary>The keys were locked between the press and the release: nothing is chosen or sent.</summary>
+    [Test, GameData]
+    public void KeysLockedUnderAHeldButtonAreNotChanged()
+    {
+        var b = new Bench();
+        var (x, y) = Middle(1);
+        b.W.MouseDown(x, y);
+        b.W.Model.Enabled = false;
+        b.W.MouseUp(x, y);
+        Assert.That((b.Modes.Count, b.Sent), Is.EqualTo((0, 0)));
+        b.W.MouseDown(x, y);
+        Assert.That(b.W.Pressed.Part, Is.Not.EqualTo(KeySettingSelectPart.Button), "a locked button is not held");
     }
 }

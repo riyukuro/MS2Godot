@@ -21,6 +21,10 @@ en: The action key's caption and the offer buttons (auto fishing, auto play) are
 ko: \uD589\uB3D9 \uD0A4 \uC548\uB0B4\uC640 \uCD94\uCC9C \uBC84\uD2BC(\uC790\uB3D9 \uB09A\uC2DC, \uC790\uB3D9 \uC5F0\uC8FC)\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uAE34 \uC548\uB0B4\uB3C4 \uD654\uBA74 \uC548\uC5D0 \uB0A8\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC190\uAC00\uB77D\uC5D0 \uB9DE\uB294 \uD06C\uAE30\uC785\uB2C8\uB2E4.
 en: The bar at the top (clock, money, buttons, notice line) is drawn by the engine; on phones its buttons fit a finger and it stands clear of the other parts.
 ko: \uD654\uBA74 \uC704\uCABD \uB9C9\uB300(\uC2DC\uACC4, \uB3C8, \uBC84\uD2BC, \uC54C\uB9BC \uC904)\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uBC84\uD2BC\uC774 \uC190\uAC00\uB77D\uC5D0 \uB9DE\uAC8C \uCEE4\uC9C0\uACE0 \uB2E4\uB978 \uD56D\uBAA9\uACFC \uACB9\uCE58\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: Read notices aloud: announcements, the scrolling line, gifts and notes of bosses are read too.
+ko: \uC54C\uB9BC \uC77D\uC5B4 \uC8FC\uAE30: \uACF5\uC9C0, \uD750\uB974\uB294 \uD55C \uC904 \uC54C\uB9BC, \uC120\uBB3C\uACFC \uBCF4\uC2A4\uC758 \uCABD\uC9C0\uB3C4 \uC77D\uC5B4 \uC90D\uB2C8\uB2E4.
+en: Reward toasts: a long name is drawn smaller instead of being cut at the edge.
+ko: \uBCF4\uC0C1 \uC54C\uB9BC: \uAE34 \uC774\uB984\uC740 \uB05D\uC774 \uC798\uB9AC\uC9C0 \uC54A\uACE0 \uC791\uC740 \uAE00\uC790\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
