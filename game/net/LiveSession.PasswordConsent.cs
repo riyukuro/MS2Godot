@@ -5,7 +5,7 @@ using Ms2.Ui.Launch;
 namespace Ms2Godot.Net;
 
 /// <summary>
-/// The question before a password goes out in a game packet to a server that took it over https before (<see cref="PasswordConsent"/>):
+/// The question before a password goes out in a game packet to a server that took it over https before, or to another https host (<see cref="PasswordConsent"/>):
 /// for the login's two connections and for a new account.
 /// </summary>
 public partial class LiveSession
@@ -19,7 +19,7 @@ public partial class LiveSession
     void PasswordStays()
     {
         LastPasswordHeld = true;
-        GD.Print("live: the server no longer offers the web login and the player keeps the password; nothing was sent");
+        GD.Print("live: the server no longer offers the web login as before and the player keeps the password; nothing was sent");
     }
 
     /// <summary>The servers that took passwords over https are kept in the server list's file. It is read only at a login or a new account.</summary>
@@ -27,23 +27,23 @@ public partial class LiveSession
     {
         if (WebLoginMemory.Kept != null) return;
         string path = ProjectSettings.GlobalizePath("user://" + ServerList.DefaultFileName);
-        WebLoginMemory.Kept = (host, port) => ServerList.Load(path).HasWebLogin(host, port);
-        WebLoginMemory.Keep = (host, port) =>
+        WebLoginMemory.Kept = (host, port) => ServerList.Load(path).WebLoginOf(host, port);
+        WebLoginMemory.Keep = (host, port, web) =>
         {
             var list = ServerList.Load(path);
-            if (list.LearnWebLogin(host, port) && !list.Save(path, out string problem)) GD.PushWarning("live: the server list is not written: " + problem);
+            if (list.LearnWebLogin(host, port, web) && !list.Save(path, out string problem)) GD.PushWarning("live: the server list is not written: " + problem);
         };
     }
 
     /// <summary>The question that is open. A session that ends takes the box away unanswered: that is a no.</summary>
     TaskCompletionSource<bool> plainAsk;
 
-    PasswordConsent AskPlainPassword() => new(() =>
+    PasswordConsent AskPlainPassword() => new(movedTo =>
     {
         plainAsk?.TrySetResult(false);
         var said = plainAsk = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Ui.MessageBoxLayer.Ensure(this);
-        var box = MessageBoxQueue.CreateWithCallback(LaunchText.Of(RegisterText.PlainAsk), 1, (button, _) => { said.TrySetResult(button == 1); return true; });
+        var box = MessageBoxQueue.CreateWithCallback(RegisterText.Question(movedTo, Settings.StreamerMode), 1, (button, _) => { said.TrySetResult(button == 1); return true; });
         box.SetButtonLabels(LaunchText.Of(RegisterText.PlainNo), LaunchText.Of(RegisterText.PlainYes), "");
         box.SafeFirst = true;
         MessageBoxQueue.Show(box);

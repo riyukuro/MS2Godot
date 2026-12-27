@@ -447,6 +447,7 @@ $s_ms2godot_register_closed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_register_failed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_register_show	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_login_plain_ask	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_login_moved_ask	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_login_plain_no	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_login_plain_yes	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_camera	de es fr ja ko pt_BR zh_Hans

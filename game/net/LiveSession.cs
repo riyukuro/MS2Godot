@@ -2302,24 +2302,25 @@ public partial class LiveSession : Node
             string ticket = args.HasAddress ? args.Ticket : null;
             string machinePath = ticket != null ? ProjectSettings.GlobalizePath("user://machine-id") : null;
             WebLoginOnFile();
-            var listed = await consent.Run(Ms2.Ui.Launch.WebLoginMemory.Has(host, port), async hold =>
+            var listed = await consent.Run(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), async before =>
             {
                 using var first = new TcpTransport();
                 bool heard = false;
+                var client = new LoginClient(first)
+                {
+                    Ticket = ticket, MachineIdPath = machinePath, WebLoginBefore = before,
+                    OnVersionResult = ShowVersionResultBox,
+                    OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, first),
+                };
                 try
                 {
-                    var answer = await new LoginClient(first)
-                    {
-                        Ticket = ticket, MachineIdPath = machinePath, HoldPassword = hold,
-                        OnVersionResult = ShowVersionResultBox,
-                        OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, first),
-                    }.ServerListAsync(host, port, user + "KR", pass, machine);
+                    var answer = await client.ServerListAsync(host, port, user + "KR", pass, machine);
                     heard = true;
                     if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(answer.ChannelLoad)}");
                     return answer;
                 }
                 catch (PasswordHeldException) { heard = true; throw; }
-                finally { if (heard) Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered); }
+                finally { if (heard) Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered, client.WebLoginHost); }
             });
             if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return null; }
             var list = keptList = listed.List;
@@ -2399,8 +2400,8 @@ public partial class LiveSession : Node
             WebLoginOnFile();
             consent ??= AskPlainPassword();
             // the same server under both names: the list may tell an address of its own
-            bool webBefore = Ms2.Ui.Launch.WebLoginMemory.Has(host, port) || Ms2.Ui.Launch.WebLoginMemory.Has(serverHost, serverPort);
-            var o = await consent.Run(webBefore, async hold =>
+            string webBefore = Ms2.Ui.Launch.WebLoginMemory.Either(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), Ms2.Ui.Launch.WebLoginMemory.Of(serverHost, serverPort));
+            var o = await consent.Run(webBefore, async before =>
             {
                 login?.Dispose();
                 UseLogin(new TcpTransport());
@@ -2409,7 +2410,7 @@ public partial class LiveSession : Node
                 {
                     return await new LoginClient(transport)
                     {
-                        Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel, HoldPassword = hold,
+                        Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel, WebLoginBefore = before,
                         OnVersionResult = ShowVersionResultBox,
                         OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, transport),
                     }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);

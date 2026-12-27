@@ -94,11 +94,13 @@ one-use ticket, and only the ticket goes into the login packet.
 - The address's host need not be the login server's host. The login server that sends it would get the password in the retail
   form if it offered nothing, so an address elsewhere tells it nothing it could not have, and a server reached by IP address
   usually has its certificate on a domain name.
-- The game socket is plain, so someone on the path can drop bit 8 and get the password form. The client therefore remembers per
-  server that it once offered bit 8 (`WebLoginMemory`, in the server list's file; an address without an entry until the client
-  is closed). When such a server comes without the bit, the player is asked before the password goes out; the first button and
-  Escape keep it, and "yes" counts for that login only. It never refuses for good, for an owner may have turned the web login
-  off: "forget" in the server's window, or another address there, ends the question.
+- The game socket is plain, so someone on the path can drop bit 8 and get the password form, or leave the bit and put another
+  https address in its place. The client therefore remembers per server that it once offered bit 8, and the host of the https
+  address that first gave a ticket (`WebLoginMemory`, in the server list's file; an address without an entry until the client
+  is closed). When such a server comes without the bit, or with another host, the player is asked before the password goes out;
+  the first button and Escape keep it, and "yes" counts for that login only (a yes to another host is for that host, not for a
+  password without protection). It never refuses for good, for an owner may have turned the web login off or moved it:
+  "forget" in the server's window, or another address there, ends the question. Another port or path on the same host is the same.
 - The answer is a versioned object with a status: `{"version": 1, "status": "ok", "ticket": ..., "account": ...}`, or
   `{"version": 1, "status": "refused", "code": n, "message": ...}` with the login server's own refusal code (3 for a wrong
   password or an id that cannot log in, the same answer either way). The client ignores fields it does not know, and takes a
@@ -144,9 +146,9 @@ one. With this bit the player asks for it, and a server can stop making accounts
     posts `{"version": 1, "id", "region", "password", "machine"}` there, as the web login does: https only, the system's
     certificate checks, no redirects, 64 KB, 15 s. No password goes on the game connection, whatever is wrong with the
     address: the client gives up instead, and the server refuses one.
-  - **a server that had bit 8 before** and does not offer it now: the hello may have been changed on the way, so the player
-    is asked first, as before a login (see bit 8). The hello of the request also renews the client's word on bit 11, so an offer that was withdrawn is
-    forgotten.
+  - **a server that had bit 8 before** and does not offer it now, or names another https host: that may have been changed on
+    the way, so the player is asked first, as before a login (see bit 8). The hello of the request also renews the client's word
+    on bit 11, so an offer that was withdrawn is forgotten.
 - **The window** (`RegisterForm` with `RegisterWindow` on a desktop, `RegisterPhoneWindow` on a phone, `LoginScene.Register.cs`): the
   button is on the login screen while the server offers the bit, and never at a start with a launcher ticket. The fields take what
   the login line holds as well, 20 characters for the id and 16 for the password. The window is the same over the original

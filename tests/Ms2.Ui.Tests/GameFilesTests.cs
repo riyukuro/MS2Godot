@@ -422,7 +422,7 @@ public class GameFilesTests
         Assert.That(gone, Is.EqualTo(new[] { "192.0.2.1:6553" }));
         Edit("S0");
         Assert.That(p.B.HasWeb, Is.False);
-        Assert.That(ServerList.Load(StorePath).HasWebLogin("192.0.2.1", 6553), Is.False);
+        Assert.That(ServerList.Load(StorePath).WebLoginOf("192.0.2.1", 6553), Is.Null);
     }
 
     [Test]

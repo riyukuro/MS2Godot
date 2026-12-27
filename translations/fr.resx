@@ -1392,7 +1392,10 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
     <value>Afficher le mot de passe</value>
   </data>
   <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
-    <value>Jusqu'ici, ce serveur recevait votre mot de passe par une connexion protégée. Il ne la propose pas en ce moment. Envoyer votre mot de passe sans elle, juste cette fois ?</value>
+    <value>Jusqu'ici, ce serveur recevait ton mot de passe par une connexion protégée. Il ne la propose pas en ce moment. Envoyer ton mot de passe sans elle, juste cette fois ?</value>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>Jusqu'ici, ce serveur recevait ton mot de passe à une autre adresse. Il en donne maintenant une nouvelle : {0}. Y envoyer ton mot de passe, juste cette fois ?</value>
   </data>
   <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
     <value>Ne pas envoyer</value>

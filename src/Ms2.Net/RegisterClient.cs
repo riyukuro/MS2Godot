@@ -46,12 +46,12 @@ public static class RegisterClient {
     /// <summary>
     /// Never throws but for <paramref name="ct"/> and the held password. <paramref name="id"/> is what the player typed; the login sends it with
     /// <paramref name="region"/> after it, and here the two go apart. <paramref name="http"/> null is the process's client.
-    /// <paramref name="webOnly"/>: this server had the web login before, so a connection without it sends no password
-    /// and ends with <see cref="PasswordHeldException"/>, for the player to be asked.
-    /// <paramref name="heard"/> gets what this connection's hello offered.
+    /// <paramref name="webBefore"/>: what is known of the server's web login (<see cref="LoginClient.WebLoginBefore"/>), so a connection without it,
+    /// or with another host, sends no password and ends with <see cref="PasswordHeldException"/>, for the player to be asked.
+    /// <paramref name="heard"/> gets what this connection's hello offered, and once more with the https host when that answered.
     /// </summary>
     public static async Task<RegisterAnswer> AskAsync(string host, int port, string id, string region, string password, byte[] machineId = null,
-        HttpClient http = null, CancellationToken ct = default, int timeoutMs = TimeoutMs, bool webOnly = false, Action<ExtensionSet> heard = null) {
+        HttpClient http = null, CancellationToken ct = default, int timeoutMs = TimeoutMs, string webBefore = null, Action<ExtensionSet, string> heard = null) {
         machineId ??= new byte[16];
         // one limit for each step, also for a server that goes on sending something else, or never reads or answers the post
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -78,11 +78,16 @@ public static class RegisterClient {
                         break;
                     case Inbound.RequestLogin when !asked:
                         asked = true;
-                        heard?.Invoke(transport.Session?.Offered ?? ExtensionSet.Empty);
+                        var offered = transport.Session?.Offered ?? ExtensionSet.Empty;
+                        heard?.Invoke(offered, "");
                         if (!agreed.Has(ServerExtension.Register)) return new RegisterAnswer(RegisterStatus.Closed);
                         limit.CancelAfter(timeoutMs);
-                        if (agreed.Has(ServerExtension.WebLogin)) return await PostAsync(address, id, region, password, machineId, http, limit.Token);
-                        if (webOnly) throw new PasswordHeldException();
+                        WebLogin.Hold(agreed.Has(ServerExtension.WebLogin), address, webBefore);
+                        if (agreed.Has(ServerExtension.WebLogin)) {
+                            var posted = await PostAsync(address, id, region, password, machineId, http, limit.Token);
+                            if (posted.Status is RegisterStatus.Made or RegisterStatus.Taken or RegisterStatus.NotAllowed) heard?.Invoke(offered, WebLogin.HostOf(address));
+                            return posted;
+                        }
                         await transport.SendAsync(new RegisterRequest(id, password, region, machineId), limit.Token);
                         break;
                 }

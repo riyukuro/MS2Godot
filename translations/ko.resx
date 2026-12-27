@@ -1392,6 +1392,9 @@
   <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
     <value>이 서버는 지금까지 보호된 연결로 비밀번호를 받았습니다. 지금은 그 연결을 제공하지 않습니다. 이번 한 번만 보호 없이 비밀번호를 보낼까요?</value>
   </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>이 서버는 지금까지 다른 주소에서 비밀번호를 받았습니다. 지금은 새 주소를 알려 줍니다: {0}. 이번 한 번만 그곳으로 비밀번호를 보낼까요?</value>
+  </data>
   <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
     <value>보내지 않기</value>
   </data>

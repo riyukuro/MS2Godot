@@ -117,13 +117,13 @@ public partial class WebLoginTests {
     /// address when <paramref name="url"/> is set, RequestLogin. Returns the ResponseLogin body, or null when the client sent none
     /// and ended the login itself, and the client's answer.
     /// </summary>
-    static async Task<(byte[] login, ServerListAnswer answer, Exception failure)> ServerList(ExtensionSet? offer, string url, HttpClient http, bool hold = false, string password = Password) {
+    static async Task<(byte[] login, ServerListAnswer answer, Exception failure)> ServerList(ExtensionSet? offer, string url, HttpClient http, string before = null, string password = Password) {
         var srv = new FakeServer(1, 2, offer: offer);
         var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
         try {
             var accept = l.AcceptTcpClientAsync();
             using var t = new TcpTransport();
-            var listing = new LoginClient(t) { WebLoginHttp = http, HoldPassword = hold }.ServerListAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, User, password);
+            var listing = new LoginClient(t) { WebLoginHttp = http, WebLoginBefore = before }.ServerListAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, User, password);
             using var client = await accept;
             var s = client.GetStream();
             await s.WriteAsync(srv.HelloFrame);
@@ -184,24 +184,47 @@ public partial class WebLoginTests {
     }
 
     // a server that took passwords over https before and does not offer it now: the player is asked first, so nothing goes out
-    [Test] public async Task AHeldPasswordStaysWithoutTheOffer([Values] bool otherExtensions) {
-        var (login, answer, failure) = await ServerList(otherExtensions ? ExtensionSet.Of(ServerExtension.ChannelLoad) : null, null, null, hold: true);
+    [Test] public async Task AHeldPasswordStaysWithoutTheOffer([Values] bool otherExtensions, [Values("", "login.example.test")] string before) {
+        var (login, answer, failure) = await ServerList(otherExtensions ? ExtensionSet.Of(ServerExtension.ChannelLoad) : null, null, null, before);
         Assert.That((login, answer), Is.EqualTo(((byte[]) null, (ServerListAnswer) null)));
+        Assert.That((failure as PasswordHeldException)?.MovedTo, Is.Null);
         Assert.That(failure, Is.TypeOf<PasswordHeldException>());
         Assert.That(failure.ToString(), Does.Not.Contain(Password).And.Not.Contain(User));
     }
 
-    [Test] public async Task AHeldPasswordGoesOverHttpsAsBefore() {
+    // the offer comes over the open game connection: with its bit left alone and another https address in it, the password would go to whoever
+    // changed that, under a valid certificate of their own
+    [Test] public async Task AHeldPasswordStaysWhenTheHttpsHostIsAnother() {
         using var http = TrustingClient();
         using var web = new TicketServer(200, OkAnswer);
-        var (login, answer, failure) = await ServerList(Offered, web.Url, http, hold: true);
+        var (login, answer, failure) = await ServerList(Offered, web.Url, http, "login.example.test");
+        Assert.That((login, answer), Is.EqualTo(((byte[]) null, (ServerListAnswer) null)));
+        Assert.That((failure as PasswordHeldException)?.MovedTo, Is.EqualTo(WebLogin.HostOf(web.Url)));
+        Assert.That(web.Body.IsCompleted, Is.False, "nothing was posted either");
+    }
+
+    [Test] public async Task AnAddressThatIsNoHttpsOneIsRefusedAlsoWhenTheHostIsKnown() {
+        var (login, answer, failure) = await ServerList(Offered, "http://login.example.test/", null, "login.example.test");
+        Assert.That((login, failure), Is.EqualTo(((byte[]) null, (Exception) null)));
+        Assert.That(answer.Refusal.State, Is.EqualTo(WebLogin.TicketRefused));
+    }
+
+    [TestCase("https://Login.Example.Test:4443/a", "login.example.test")] [TestCase("https://192.0.2.1/", "192.0.2.1")]
+    [TestCase("https://user@login.example.test/", "login.example.test")] [TestCase("https://b\u00fccher.example/", "xn--bcher-kva.example")]
+    [TestCase("http://login.example.test/", "")] [TestCase("", "")] [TestCase(null, "")]
+    public void TheHostOfAnAddress(string url, string host) => Assert.That(WebLogin.HostOf(url), Is.EqualTo(host));
+
+    [Test] public async Task AHeldPasswordGoesOverHttpsAsBefore([Values] bool hostKnown) {
+        using var http = TrustingClient();
+        using var web = new TicketServer(200, OkAnswer);
+        var (login, answer, failure) = await ServerList(Offered, web.Url, http, hostKnown ? WebLogin.HostOf(web.Url) : "");
         Assert.That(failure, Is.Null);
         Assert.That(ResponseLoginB.Read(new ByteReader(login)).User, Is.EqualTo(Ticket));
         Assert.That(answer.List, Is.Not.Null);
     }
 
     [Test] public async Task NoPasswordIsNothingToHold() {
-        var (login, _, failure) = await ServerList(null, null, null, hold: true, password: "");
+        var (login, _, failure) = await ServerList(null, null, null, "login.example.test", password: "");
         Assert.That((login != null, failure), Is.EqualTo((true, (Exception) null)));
     }
 

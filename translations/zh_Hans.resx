@@ -1378,7 +1378,7 @@
     <value>服务器不接受这个账号或密码。</value>
   </data>
   <data name="$s_ms2godot_register_limited" xml:space="preserve">
-    <value>您的网络尝试次数或新建账号过多，请稍后再试。</value>
+    <value>你的网络尝试次数或新建账号过多，请稍后再试。</value>
   </data>
   <data name="$s_ms2godot_register_closed" xml:space="preserve">
     <value>此服务器目前不接受新账号。</value>
@@ -1391,6 +1391,9 @@
   </data>
   <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
     <value>此服务器以前通过受保护的连接接收你的密码，但现在没有提供这种连接。仅此一次，不用保护直接发送密码吗？</value>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>此服务器以前在另一个地址接收你的密码，现在给出了新地址：{0}。仅此一次，把密码发送到那里吗？</value>
   </data>
   <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
     <value>不发送</value>

@@ -3,27 +3,34 @@ using Ms2.Net;
 namespace Ms2.Ui.Launch;
 
 /// <summary>
-/// Which login servers took passwords over https at any time (server extension WebLogin). A later hello without that may be the server's
-/// own change, or somebody else's on the way, so the player is asked before a password goes out in a game packet (<see cref="PasswordConsent"/>).
+/// Which login servers took passwords over https at any time (server extension WebLogin), and at which https host. A later hello without
+/// that, or with another host, may be the server's own change, or somebody else's on the way, so the player is asked before a password
+/// goes out like that (<see cref="PasswordConsent"/>). A host that is known stays until the player lets it be forgotten.
 /// The entries of the server list keep it (<see cref="ServerEntry.WebLogin"/>); a server without an entry is known for this run only.
 /// All of it on the game's own thread.
 /// </summary>
 public static class WebLoginMemory
 {
-    static readonly HashSet<(string Host, int Port)> run = new();
+    static readonly Dictionary<(string Host, int Port), string> run = new();
     static (string, int) Key(string host, int port) => ((host ?? "").ToLowerInvariant(), port);
 
-    /// <summary>What the server list's file says of an address, and how an entry of it learns; null = there is no list.</summary>
-    public static Func<string, int, bool> Kept;
-    public static Action<string, int> Keep;
+    /// <summary>What the server list's file says of an address (as <see cref="Of"/>), and how an entry of it learns; null = there is no list.</summary>
+    public static Func<string, int, string> Kept;
+    public static Action<string, int, string> Keep;
 
-    public static bool Has(string host, int port) => run.Contains(Key(host, port)) || Kept?.Invoke(host, port) == true;
+    /// <summary>Null for a server that never had the web login, else its https host, "" while that is not known.</summary>
+    public static string Of(string host, int port) => Either(Kept?.Invoke(host, port), run.GetValueOrDefault(Key(host, port)));
 
-    /// <summary>The server offers it now. <paramref name="keep"/> false: the caller has the server list open and keeps it there itself.</summary>
-    public static void Learn(string host, int port, bool keep = true)
+    /// <summary>One server under two addresses: the word that says more.</summary>
+    public static string Either(string a, string b) => string.IsNullOrEmpty(a) ? b ?? a : a;
+
+    /// <summary>The server offers it now, and <paramref name="web"/> is the https host that took a password, "" when none did yet.
+    /// <paramref name="keep"/> false: the caller has the server list open and keeps it there itself.</summary>
+    public static void Learn(string host, int port, string web = "", bool keep = true)
     {
-        run.Add(Key(host, port));
-        if (keep && Keep != null && Kept?.Invoke(host, port) != true) Keep(host, port);
+        string all = Either(Of(host, port), web);
+        run[Key(host, port)] = all;
+        if (keep && Keep != null && Kept?.Invoke(host, port) != all) Keep(host, port, all);
     }
 
     /// <summary>The player says so in the server page, or its entry has another address now.</summary>
@@ -36,19 +43,26 @@ public static class WebLoginMemory
 /// <summary>
 /// The player's word for one login or one request for an account. A password held back (<see cref="PasswordHeldException"/>) is asked about;
 /// yes sends it on a new connection and counts until this login is through, no leaves the exception to the caller. The next login asks again.
+/// A yes to another https host is one to that host only; it lets no password go unprotected.
 /// </summary>
-public sealed class PasswordConsent(Func<Task<bool>> ask)
+/// <param name="ask">Asks the player: the other https host, null when the password would go into a game packet.</param>
+public sealed class PasswordConsent(Func<string, Task<bool>> ask)
 {
-    bool given;
+    bool plain;
+    string host;
 
-    /// <param name="known">The server took passwords over https before.</param>
-    /// <param name="send">Connects and sends; told whether the password is held back when it would not go over https.</param>
-    public async Task<T> Run<T>(bool known, Func<bool, Task<T>> send)
+    /// <param name="before">What is known of the server's web login (<see cref="WebLoginMemory.Of"/>).</param>
+    /// <param name="send">Connects and sends; told what the password's way is held against, null = it goes whatever the way.</param>
+    public async Task<T> Run<T>(string before, Func<string, Task<T>> send)
     {
-        try { return await send(known && !given); }
-        catch (PasswordHeldException) when (ask != null) { }
-        if (!await ask()) throw new PasswordHeldException();
-        given = true;
-        return await send(false);
+        while (true)
+        {
+            try { return await send(plain || before == null ? null : host ?? before); }
+            catch (PasswordHeldException held)
+            {
+                if (!await ask(held.MovedTo)) throw;
+                if (held.MovedTo == null) plain = true; else host = held.MovedTo;
+            }
+        }
     }
 }

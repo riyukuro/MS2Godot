@@ -38,8 +38,8 @@ public partial class LiveSession
         RegisterAnswer answer;
         try
         {
-            answer = await RegisterOffers.Request(to, port, (hold, heard) =>
-                RegisterClient.AskAsync(to, port, id, "KR", password, machine, ct: stop, webOnly: hold, heard: heard), AskPlainPassword());
+            answer = await RegisterOffers.Request(to, port, (before, heard) =>
+                RegisterClient.AskAsync(to, port, id, "KR", password, machine, ct: stop, webBefore: before, heard: heard), AskPlainPassword());
         }
         catch (PasswordHeldException) { GD.Print("live: new account: the player keeps the password, nothing was sent"); throw; }
         GD.Print($"live: new account: {answer.Status} {(answer.Rule == RegisterRule.None ? "" : answer.Rule)}");

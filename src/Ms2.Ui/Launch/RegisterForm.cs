@@ -184,5 +184,13 @@ public static class RegisterText
 
     /// <summary>The question before a password goes out without the protection the server gave it before (<see cref="PasswordConsent"/>).</summary>
     const string L = "$s_ms2godot_login_";
-    public const string PlainAsk = L + "plain_ask", PlainNo = L + "plain_no", PlainYes = L + "plain_yes";
+    public const string PlainAsk = L + "plain_ask", MovedAsk = L + "moved_ask", PlainNo = L + "plain_no", PlainYes = L + "plain_yes";
+
+    /// <summary>That question: <paramref name="movedTo"/> is the other https host, null when the password would go unprotected.</summary>
+    public static string Question(string movedTo, bool streaming) => movedTo == null ? LaunchText.Of(PlainAsk)
+        : string.Format(System.Globalization.CultureInfo.InvariantCulture, LaunchText.Of(MovedAsk), Ms2.Formats.Options.StreamerMode.ServerAddress(EndOf(movedTo), streaming));
+
+    /// <summary>A long host by its end, which says whose it is.</summary>
+    static string EndOf(string host) => host.Length <= MostLetters ? host : "\u2026" + host[^(MostLetters - 1)..];
+    const int MostLetters = 40;
 }

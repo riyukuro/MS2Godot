@@ -1394,6 +1394,9 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
     <value>Dieser Server hat dein Passwort bisher über eine geschützte Verbindung angenommen. Im Moment bietet er sie nicht an. Passwort nur dieses eine Mal ohne sie senden?</value>
   </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>Dieser Server hat dein Passwort bisher an einer anderen Adresse angenommen. Jetzt nennt er eine neue: {0}. Passwort nur dieses eine Mal dorthin senden?</value>
+  </data>
   <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
     <value>Nicht senden</value>
   </data>

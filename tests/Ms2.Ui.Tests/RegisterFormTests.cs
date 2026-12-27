@@ -224,10 +224,10 @@ public class RegisterFormTests
     public async Task ARequestRenewsTheWord([Values] bool givenUp)
     {
         int asked = 0;
-        Task<RegisterAnswer> Ask(bool webOnly, Action<ExtensionSet> heard)
+        Task<RegisterAnswer> Ask(string before, Action<ExtensionSet, string> heard)
         {
             asked++;
-            heard(ExtensionSet.Of(ServerExtension.ChannelLoad));
+            heard(ExtensionSet.Of(ServerExtension.ChannelLoad), "");
             return givenUp ? Task.FromCanceled<RegisterAnswer>(new CancellationToken(true)) : Task.FromResult(new RegisterAnswer(RegisterStatus.Closed));
         }
         RegisterOffers.Note("example.test", 20001, Yes);
@@ -238,23 +238,33 @@ public class RegisterFormTests
         Assert.That(asked, Is.EqualTo(1), "a server that does not offer it is not asked");
     }
 
-    static PasswordConsent Never => new(() => throw new InvalidOperationException("nobody is asked"));
+    static PasswordConsent Never => new(_ => throw new InvalidOperationException("nobody is asked"));
 
     /// <summary>A server that took passwords over https once gets none in a packet without the player's word, whatever its later hellos say.</summary>
     [Test]
     public async Task TheWebLoginOfAServerIsRemembered([Values] bool byLogin)
     {
-        var told = new List<bool>();
-        Task<RegisterAnswer> Ask(bool webOnly, Action<ExtensionSet> heard) { told.Add(webOnly); return Task.FromResult(new RegisterAnswer(RegisterStatus.Failed)); }
+        var told = new List<string>();
+        Task<RegisterAnswer> Ask(string before, Action<ExtensionSet, string> heard) { told.Add(before); return Task.FromResult(new RegisterAnswer(RegisterStatus.Failed)); }
         RegisterOffers.Note("example.test", 20001, Yes);
         await RegisterOffers.Request("example.test", 20001, Ask, Never);
-        if (byLogin) RegisterOffers.Learn("example.test", 20001, ExtensionSet.Of(ServerExtension.Register, ServerExtension.WebLogin));
+        if (byLogin) RegisterOffers.Learn("example.test", 20001, ExtensionSet.Of(ServerExtension.Register, ServerExtension.WebLogin), "login.test");
         else RegisterOffers.Note("example.test", 20001, Yes with { WebLogin = true });
         RegisterOffers.Note("example.test", 20001, Yes);
         RegisterOffers.Note("other.test", 20001, Yes);
         await RegisterOffers.Request("Example.Test", 20001, Ask, Never);
         await RegisterOffers.Request("other.test", 20001, Ask, Never);
-        Assert.That(told, Is.EqualTo(new[] { false, true, false }));
+        Assert.That(told, Is.EqualTo(new[] { null, byLogin ? "login.test" : "", null }));
+    }
+
+    /// <summary>The https host that took the password of a request is known from then on.</summary>
+    [Test]
+    public async Task ARequestTellsTheHttpsHost()
+    {
+        var both = ExtensionSet.Of(ServerExtension.Register, ServerExtension.WebLogin);
+        RegisterOffers.Note("example.test", 20001, Yes with { WebLogin = true });
+        await RegisterOffers.Request("example.test", 20001, (_, heard) => { heard(both, ""); heard(both, "login.test"); return Task.FromResult(new RegisterAnswer(RegisterStatus.Taken)); }, Never);
+        Assert.That(WebLoginMemory.Of("example.test", 20001), Is.EqualTo("login.test"));
     }
 
     static byte[] Block(params ServerExtension[] offered)

@@ -1394,6 +1394,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
     <value>Este servidor recebia sua senha por uma conexão protegida. No momento, ele não oferece essa conexão. Enviar a senha sem ela, só desta vez?</value>
   </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>Este servidor recebia sua senha em outro endereço. Agora ele informa um novo: {0}. Enviar a senha para lá, só desta vez?</value>
+  </data>
   <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
     <value>Não enviar</value>
   </data>

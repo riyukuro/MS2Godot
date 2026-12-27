@@ -31,14 +31,14 @@ public static class RegisterOffers
         if (answer.Up && answer.Kind != ServerKind.Unknown) Learn(host, port, answer.Registers, answer.WebLogin, keep);
     }
 
-    /// <summary>What a server's hello said on a connection of the login.</summary>
-    public static void Learn(string host, int port, ExtensionSet offered) =>
-        Learn(host, port, offered.Has(ServerExtension.Register), offered.Has(ServerExtension.WebLogin), true);
+    /// <summary>What a server's hello said on a connection of the login, and the https host that took the password there, "" for none.</summary>
+    public static void Learn(string host, int port, ExtensionSet offered, string web = "") =>
+        Learn(host, port, offered.Has(ServerExtension.Register), offered.Has(ServerExtension.WebLogin), true, web);
 
-    static void Learn(string host, int port, bool registers, bool webLogin, bool keep)
+    static void Learn(string host, int port, bool registers, bool webLogin, bool keep, string web = "")
     {
         var key = Key(host, port);
-        if (webLogin) WebLoginMemory.Learn(host, port, keep);
+        if (webLogin) WebLoginMemory.Learn(host, port, web, keep);
         if (known.TryGetValue(key, out bool was) && was == registers) return;
         known[key] = registers;
         Changed?.Invoke();
@@ -54,16 +54,16 @@ public static class RegisterOffers
     }
 
     /// <summary>
-    /// A request to a server that makes accounts. <paramref name="ask"/> sends it: it is told whether the password waits for the player's
-    /// word when the server does not take it over https as it did before (<see cref="PasswordConsent"/>), and
+    /// A request to a server that makes accounts. <paramref name="ask"/> sends it: it is told what the password's way is held against, for the
+    /// player's word when the server does not take it over https as it did before (<see cref="PasswordConsent"/>), and
     /// tells what the hello of its own connection said, so an offer that is withdrawn is forgotten with the refusal.
     /// </summary>
-    public static async Task<RegisterAnswer> Request(string host, int port, Func<bool, Action<ExtensionSet>, Task<RegisterAnswer>> ask, PasswordConsent consent)
+    public static async Task<RegisterAnswer> Request(string host, int port, Func<string, Action<ExtensionSet, string>, Task<RegisterAnswer>> ask, PasswordConsent consent)
     {
         if (!Has(host, port)) return new RegisterAnswer(RegisterStatus.Closed);
-        ExtensionSet? heard = null;
-        try { return await consent.Run(WebLoginMemory.Has(host, port), hold => ask(hold, offered => heard = offered)); }
-        finally { if (heard is { } offered) Learn(host, port, offered); }
+        (ExtensionSet Offered, string Web)? heard = null;
+        try { return await consent.Run(WebLoginMemory.Of(host, port), before => ask(before, (offered, web) => heard = (offered, web))); }
+        finally { if (heard is { } h) Learn(host, port, h.Offered, h.Web); }
     }
 
     /// <summary>For the tests: nothing is known.</summary>

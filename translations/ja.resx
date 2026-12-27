@@ -1393,6 +1393,9 @@
   <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
     <value>このサーバーは、これまで保護された接続でパスワードを受け取っていました。今はその接続がありません。今回だけ、保護なしでパスワードを送信しますか？</value>
   </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>このサーバーは、これまで別のアドレスでパスワードを受け取っていました。今は新しいアドレスを示しています: {0}。今回だけ、そこにパスワードを送信しますか？</value>
+  </data>
   <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
     <value>送信しない</value>
   </data>

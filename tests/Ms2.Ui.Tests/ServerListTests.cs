@@ -49,7 +49,7 @@ public class ServerListTests
         list.Add("A", "example.test:6553", out _);
         list.Add("B", "Example.Test:6553", out _);
         list.Add("C", "example.test:6554", out _);
-        Assert.That((list.HasWebLogin("example.test", 6553), list.LearnWebLogin("EXAMPLE.test", 6553), list.LearnWebLogin("example.test", 6553)), Is.EqualTo((false, true, false)), "the second time is no news");
+        Assert.That((list.WebLoginOf("example.test", 6553), list.LearnWebLogin("EXAMPLE.test", 6553), list.LearnWebLogin("example.test", 6553)), Is.EqualTo(((string)null, true, false)), "the second time is no news");
         Assert.That(list.Save(StorePath, out string problem), Is.True, problem);
         var loaded = ServerList.Load(StorePath);
         Assert.That(loaded.Entries.Select(e => e.WebLogin), Is.EqualTo(new[] { true, true, false }));
@@ -74,13 +74,39 @@ public class ServerListTests
         Assert.That(second.Save(StorePath, out _), Is.True);
         first.Add("B", "192.0.2.2:6553", out _);
         Assert.That(first.Save(StorePath, out _), Is.True);
-        Assert.That(ServerList.Load(StorePath).HasWebLogin("192.0.2.1", 6553), Is.True);
+        Assert.That(ServerList.Load(StorePath).WebLoginOf("192.0.2.1", 6553), Is.EqualTo(""));
         File.WriteAllText(StorePath, File.ReadAllText(StorePath).Replace("true", "\"later\""));
         var third = ServerList.Load(StorePath);
         Assert.That(third.Count, Is.EqualTo(2));
         third.Add("C", "192.0.2.3:6553", out _);
         third.Save(StorePath, out _);
         Assert.That(File.ReadAllText(StorePath), Does.Contain("\"later\""));
+    }
+
+    /// <summary>The https host is kept with it: the first one stays until it is forgotten, also when two clients write the file.</summary>
+    [Test]
+    public void TheHttpsHostIsKeptByAddress()
+    {
+        var first = new ServerList();
+        first.Add("A", "192.0.2.1:6553", out _);
+        first.Add("B", "192.0.2.2:6553", out _);
+        first.Save(StorePath, out _);
+        var second = ServerList.Load(StorePath);
+        Assert.That((second.LearnWebLogin("192.0.2.1", 6553, "one.test"), second.LearnWebLogin("192.0.2.1", 6553, "two.test"), second.LearnWebLogin("192.0.2.1", 6553)), Is.EqualTo((true, false, false)));
+        second.Save(StorePath, out _);
+        first.LearnWebLogin("192.0.2.1", 6553);       // this one heard the offer only
+        Assert.That(first.Save(StorePath, out _), Is.True);
+        var loaded = ServerList.Load(StorePath);
+        Assert.That((loaded.WebLoginOf("192.0.2.1", 6553), loaded.WebLoginOf("192.0.2.2", 6553)), Is.EqualTo(("one.test", (string)null)));
+        loaded.ForgetWebLogin("192.0.2.1", 6553);
+        loaded.Save(StorePath, out _);
+        Assert.That(File.ReadAllText(StorePath), Does.Not.Contain("one.test").And.Not.Contain("web_"));
+        File.WriteAllText(StorePath, """{"servers":[{"name":"A","address":"192.0.2.1:6553","web_login":true,"web_host":["x"]},{"name":"B","address":"192.0.2.2:6553","web_host":"lost.test"}]}""");
+        loaded = ServerList.Load(StorePath);
+        Assert.That((loaded.WebLoginOf("192.0.2.1", 6553), loaded.WebLoginOf("192.0.2.2", 6553)), Is.EqualTo(("", (string)null)), "another version's form of it");
+        loaded.Add("C", "192.0.2.3:6553", out _);
+        loaded.Save(StorePath, out _);
+        Assert.That(File.ReadAllText(StorePath), Does.Contain("\"x\""));
     }
 
     [Test]
