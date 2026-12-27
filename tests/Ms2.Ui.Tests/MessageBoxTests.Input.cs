@@ -133,6 +133,18 @@ public partial class MessageBoxTests
 
     [Test]
     [GameData]
+    public void ABoxThatAsksForATapDoesNotOpenAPhonesKeyboard()
+    {
+        var s = Drawn();
+        Ask(5, "name", b => b.SetInput(2, "", 12, 0, 0));
+        s.Run(0.6);
+        Assert.That(MessageBoxQueue.Layer.OpensKeyboard, Is.True);
+        MessageBoxQueue.Current().InputByTap = true;
+        Assert.That(MessageBoxQueue.Layer.OpensKeyboard, Is.False);
+    }
+
+    [Test]
+    [GameData]
     public void TheDrawnDeleteBoxAnswersWithTheTypedNameOnceItsCheckIsOn()
     {
         var s = Drawn();
