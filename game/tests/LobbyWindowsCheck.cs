@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Pad;
 using Ms2.Ui.Phone;
 using Ms2Godot.Ui;
 using Ms2Godot.Ui.Create;
@@ -14,7 +15,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>Display check (res://tests/lobby_windows.tscn, with --options-file and a user folder of its own; args as
-/// <see cref="WindowDriver"/>, and --phone, --part list|notice|job|film|create, several with a comma): the windows before the game without a server, as
+/// <see cref="WindowDriver"/>, and --phone, --part list|notice|job|film|create|pad, several with a comma): the windows before the game without a server, as
 /// the desktop's, the phone's or the original ones: they open, take real presses, change their form while they are open, rest, and leave
 /// nothing behind.</summary>
 public partial class LobbyWindowsCheck : Node
@@ -71,7 +72,10 @@ public partial class LobbyWindowsDriver : WindowDriver
     /// other, and lists that stand in a panel's own edge. The picture of an item covers its cell and the sign on it, and the last row of
     /// the colors shows by half that there are more.
     /// </summary>
-    protected override bool Accepted(string fault) => Other.IsMatch(fault);
+    protected override bool Accepted(string fault) => Other.IsMatch(fault) || GenderRing.Match(fault) is { Success: true } m && int.Parse(m.Groups[2].Value) - int.Parse(m.Groups[1].Value) is > 0 and <= 20;
+
+    /// <summary>The ring of the chosen gender's button ends in the gap over the list.</summary>
+    static readonly System.Text.RegularExpressions.Regex GenderRing = new(@"^create.*: looks / list: something of it shows at \(\d+, (\d+)\), outside PhoneRect \{ X = \d+, Y = (\d+),");
 
     static readonly System.Text.RegularExpressions.Regex Other = new(string.Join('|',
         "/ (area|ground|picture): ",
@@ -80,11 +84,9 @@ public partial class LobbyWindowsDriver : WindowDriver
         "create.*: (looks|options) / .* from its area's edge",
         "create.*: change / film: its fill is drawn at ",
         "create.*: panel / (head: gaps |guide .*: margins )",
-        // the ring of the chosen gender's button over the list
-        @"create.*: looks / list: something of it shows at \(\d+, 17\d\), outside ",
         // the words' outline
         @"film.*: caption / caption 0: "".*"" is drawn at ",
-        "film.*: (window: nothing to measure|film / close: margins )"));
+        "film.*: (window: nothing to measure|leave / close: margins )"));
 
     /// <summary>What is asked of them in place of the columns: every press stands inside the safe screen and none over another.</summary>
     void Presses(string name, PhoneWindow page)
@@ -122,18 +124,72 @@ public partial class LobbyWindowsDriver : WindowDriver
     }
 
     /// <summary>"Original windows" on and off again with the window open.</summary>
-    async Task Changes(string what, string changed, Func<MovieDialog> window, Func<bool> filled = null)
+    async Task Changes(string what, string changed, Func<MovieDialog> window, Func<bool> filled = null, bool film = false, Func<Task> then = null)
     {
         bool was = Settings.OriginalInventory;
+        // larger letters stand better in the window than in the movie, so only the usual size is judged
+        bool beside = !phone && !film && Settings.TextSize == 100;
+        List<Image> movie = new(), own = new();
         foreach (bool original in new[] { !was, was })
         {
             Settings.OriginalInventory = original;
             Do(changed);
             await Seconds(original ? 3 : 0.8);       // the movie flies in
+            if (original && then != null) await then();
             Check(Stands(window()), $"{what}: it stands after the change");
             Form(what + " changed", window());
             Check(filled?.Invoke() != false, $"{what}: it is filled after the change");
             await See(what + (original ? "-original" : "-own"), window());
+            if (beside) (original ? movie : own).AddRange(await Several(6));
+        }
+        if (beside) Alike(movie, own, what);
+        foreach (var image in movie.Concat(own)) image.Dispose();
+    }
+
+    async Task<List<Image>> Several(int looks)
+    {
+        var images = new List<Image>();
+        for (int i = 0; i < looks; i++)
+        {
+            if (i > 0) await Seconds(0.3);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var image = GetViewport().GetTexture().GetImage();
+            image.Convert(Image.Format.Rgba8);
+            images.Add(image);
+        }
+        return images;
+    }
+
+    /// <summary>
+    /// The movie and the window show the same: the screen is compared in squares of 32 pixels, without those that move by themselves (the
+    /// scene behind, a film). One square far off is a part at another place or missing, many a little off are texts beside their places.
+    /// </summary>
+    void Alike(List<Image> movie, List<Image> own, string what)
+    {
+        const int Side = 32, NearMost = 12;
+        const double Far = 20, Near = 8;
+        var a = movie.ConvertAll(i => i.GetData());
+        var b = own.ConvertAll(i => i.GetData());
+        int wide = own[0].GetWidth(), high = own[0].GetHeight(), moving = 0;
+        var off = new List<(double Off, int X, int Y)>();
+        for (int y = 0; y + Side <= high; y += Side)
+            for (int x = 0; x + Side <= wide; x += Side)
+                if (a.Exists(l => Off(l, a[0], x, y) > 0.5) || b.Exists(l => Off(l, b[0], x, y) > 0.5)) moving++;
+                else off.Add((Off(a[0], b[0], x, y), x, y));
+        off.Sort((p, q) => q.Off.CompareTo(p.Off));
+        int near = off.Count(o => o.Off > Near);
+        string told = $"{near} of {off.Count} squares differ by more than {Near}, {moving} more move, most at {string.Join(", ", off.Take(6).Select(o => $"{o.X},{o.Y} by {o.Off:0.#}"))}";
+        GD.Print($"   {what} beside the movie: {told}");
+        Check(off.Count > moving, $"{what}: enough of the screen rests to compare");
+        Check(off.Count > 0 && off[0].Off <= Far && near <= NearMost, $"{what}: the window does not look like the movie: {told}");
+
+        double Off(byte[] p, byte[] q, int x, int y)
+        {
+            long sum = 0;
+            for (int v = y; v < y + Side; v++)
+                for (int i = (v * wide + x) * 4, end = i + 4 * Side; i < end; i += 4)
+                    sum += Math.Abs(p[i] - q[i]) + Math.Abs(p[i + 1] - q[i + 1]) + Math.Abs(p[i + 2] - q[i + 2]);
+            return sum / (3.0 * Side * Side);
         }
     }
 
@@ -153,11 +209,34 @@ public partial class LobbyWindowsDriver : WindowDriver
         if (Wants("job")) await TheJobs();
         if (Wants("film")) await TheFilm();
         if (Wants("create")) await TheCreation();
+        if (Wants("pad") && !phone && !Settings.OriginalInventory) await ThePad();
     }
 
+    /// <summary>Every window once as it opens: the texts that stand in it are the language's.</summary>
     protected override async Task Looks()
     {
-        await See("list", Of<MovieDialog>("dialog"));
+        if (Wants("list")) await See("list", Of<MovieDialog>("dialog"));
+        if (Wants("notice"))
+        {
+            Do("OpenLoginNotice", false);
+            await Seconds(0.8);
+            await See("notice", Of<MovieDialog>("loginNotice"));
+        }
+        if (Wants("job"))
+        {
+            await ToJobs();
+            await See("jobs", Of<MovieDialog>("selectDialog"));
+        }
+        if (!Wants("film") && !Wants("create")) return;
+        await ToCreation();
+        if (Wants("film"))
+        {
+            if (Of<MovieDialog>("guideMovieDialog") == null) CharacterCreateScene.ClickGuideScripted();
+            await Seconds(2);
+            await See("film", Of<MovieDialog>("guideMovieDialog"));
+        }
+        if (Of<MovieDialog>("guideMovieDialog") != null) { CharacterCreateScene.EscapeGuideScripted(); await Seconds(0.8); }
+        if (Wants("create")) await See("create", Of<MovieDialog>("createDialog"));
     }
 
     // ---- the list
@@ -296,7 +375,7 @@ public partial class LobbyWindowsDriver : WindowDriver
         await Caption("original");
         Settings.OriginalInventory = own;
         Do("OpenGuideAgain");
-        await Changes("film", "OpenGuideAgain", Window);
+        await Changes("film", "OpenGuideAgain", Window, film: true);
         await Hit(Window(), "close", FilmClose().X, FilmClose().Y, GuideMovieWindow.CloseWidth, GuideMovieWindow.CloseHeight);
         Check(await Until(() => Window() == null), "film: its cross closes it");
         Open();
@@ -323,6 +402,122 @@ public partial class LobbyWindowsDriver : WindowDriver
             w.View.SetStage(v.Stage.Width, v.Stage.Height);
             return (w.Corner.X + GuideMovieWindow.CloseX, w.Corner.Y + GuideMovieWindow.CloseY);
         }
+    }
+
+    // ---- the pad alone
+
+    static PadFocus Mark => FrontEndPadLayer.Instance?.WindowFocus;
+
+    async Task PadPress(JoyButton button)
+    {
+        Input.ParseInputEvent(new InputEventJoypadButton { Device = 0, ButtonIndex = button, Pressed = true });
+        await Frames(3);
+        Input.ParseInputEvent(new InputEventJoypadButton { Device = 0, ButtonIndex = button, Pressed = false });
+        await Frames(3);
+        await Seconds(0.1);
+    }
+
+    /// <summary>The mark stands in the window: the first press only brings it.</summary>
+    async Task PadIn(string what, MovieDialog m)
+    {
+        if (Mark is not { Shown: true } f || f.Window != m.PadWindow) await PadPress(JoyButton.DpadDown);
+        Check(await Until(() => Mark is { Shown: true, On: true } n && n.Window == m.PadWindow), $"{what}: the mark stands in the window");
+        await Seconds(PadFocus.AnswerWait + 0.2);
+    }
+
+    /// <summary>Walks the mark to a place with the cross alone: along the longer way first, another way where that one ends or was gone before.</summary>
+    async Task PadTo<TSpot>(string what, TSpot spot, int index = 0) where TSpot : struct, Enum
+    {
+        int kind = Convert.ToInt32(spot);
+        var places = new PadParts();
+        var gone = new HashSet<(int Kind, int Index, JoyButton Way)>();
+        bool There() => Mark is { On: true } f && f.At.Kind == kind && f.At.Index == index;
+        for (int step = 0; step < 40 && !There() && Mark is { On: true, Window: { } window }; step++)
+        {
+            places.Clear();
+            window.ListPlaces(places);
+            if (places.Find(kind, index) is not (>= 0 and var to)) break;
+            var (at, goal) = (Mark.At, places[to]);
+            double dx = goal.X + goal.Width / 2 - at.X - at.Width / 2, dy = goal.Y + goal.Height / 2 - at.Y - at.Height / 2;
+            JoyButton across = dx > 0 ? JoyButton.DpadRight : JoyButton.DpadLeft, along = dy > 0 ? JoyButton.DpadDown : JoyButton.DpadUp;
+            bool wide = Math.Abs(dx) > Math.Abs(dy);
+            // left and right move a slider's knob, and the mark stays
+            if (typeof(TSpot) == typeof(CreateSpot) && at.Kind == (int)CreateSpot.Slider) wide = false;
+            JoyButton back = along == JoyButton.DpadDown ? JoyButton.DpadUp : JoyButton.DpadDown;
+            foreach (var way in wide ? new[] { across, along, back } : new[] { along, back, across })
+            {
+                if (!gone.Add((at.Kind, at.Index, way))) continue;
+                await PadPress(way);
+                if (Mark.At != at) break;
+            }
+            if (Mark.At == at) break;
+        }
+        Check(There(), $"{what}: the cross leads to {spot} {index} (it is on {(Mark is { On: true } m ? $"{(TSpot)Enum.ToObject(typeof(TSpot), m.At.Kind)} {m.At.Index}" : "nothing")})");
+        await Seconds(PadFocus.AnswerWait);
+    }
+
+    /// <summary>From the job page to the name box and back with the pad's buttons only.</summary>
+    async Task ThePad()
+    {
+        await ToJobs();
+        MovieDialog JobPage() => Of<MovieDialog>("selectDialog");
+        CharacterCreateSelectController Jobs() => (CharacterCreateSelectController)JobPage().Host.Controller;
+        await PadIn("pad jobs", JobPage());
+        int next = Jobs().Jobs.ToList().FindIndex(j => j.Enabled && j.JobCode != Jobs().ShownJob), code = Jobs().Jobs[next].JobCode;
+        await PadTo("pad jobs", JobChoiceSpot.Job, next);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => Jobs().ShownJob == code), $"pad jobs: A shows job {code} ({Jobs().ShownJob})");
+        await Shot("pad-jobs");
+        int left = toList;
+        await PadPress(JoyButton.B);
+        Check(await Until(() => toList == left + 1), "pad jobs: B leads to the list");
+        await ToJobs();
+        await PadIn("pad jobs", JobPage());
+        await PadTo("pad jobs", JobChoiceSpot.Create);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => CharacterCreateScene.OnCreatePage, 30), "pad jobs: A on the button leads to the look page");
+        await Seconds(2);
+
+        MovieDialog Film() => Of<MovieDialog>("guideMovieDialog");
+        MovieDialog Look() => Of<MovieDialog>("createDialog");
+        CreateView V() => ((CharacterCreateController)Look().Host.Controller).Native;
+        if (Film() != null) { CharacterCreateScene.EscapeGuideScripted(); await Until(() => Film() == null); await Seconds(0.5); }
+        await PadIn("pad look", Look());
+        await PadTo("pad look", CreateSpot.Guide);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => Film() != null), "pad look: A on the guide opens the film");
+        await PadIn("pad film", Film());
+        await PadPress(JoyButton.A);
+        Check(await Until(() => Film() == null), "pad film: A on its cross closes it");
+        await PadIn("pad look", Look());
+        int sex = 1 - V().Gender;
+        await PadTo("pad look", sex == 0 ? CreateSpot.Male : CreateSpot.Female);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => V().Gender == sex), $"pad look: A makes gender {sex}");
+        await PadTo("pad look", CreateSpot.Category, 1);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => V().Category == 1), $"pad look: A opens category 1 ({V().Category})");
+        int item = V().Chosen == 1 ? 0 : 1;
+        await PadTo("pad look", CreateSpot.Item, item);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => V().Chosen == item), $"pad look: A puts item {item} on ({V().Chosen})");
+        await Shot("pad-look");
+        await PadTo("pad look", CreateSpot.Create);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => MessageBoxLayer.Instance?.Shown == true, 5), "pad look: A on the button asks for the name");
+        await Seconds(0.6);
+        await PadPress(JoyButton.B);
+        Check(await Until(() => MessageBoxLayer.Instance?.Shown != true, 5) && CharacterCreateScene.OnCreatePage, "pad look: B closes the name box only");
+        int answers = 0;
+        MessageBoxQueue.ShowWithCallback("A", 0, (_, _) => { answers++; return true; });
+        Check(await Until(() => MessageBoxLayer.Instance?.Drawn == true, 5), "pad look: a notice opens over the page");
+        await Seconds(0.6);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => answers == 1 && MessageBoxLayer.Instance?.Shown != true, 5) && CharacterCreateScene.OnCreatePage, $"pad look: A answers the notice only ({answers})");
+        await PadIn("pad look", Look());
+        await PadTo("pad look", CreateSpot.Back);
+        await PadPress(JoyButton.A);
+        Check(await Until(() => Now is CharacterCreateScene && Stands(JobPage()), 30), "pad look: A on the way back leads to the jobs");
     }
 
     // ---- the look page
@@ -391,8 +586,26 @@ public partial class LobbyWindowsDriver : WindowDriver
             else Check(false, $"create: the window has {spot} {index}");
             await Seconds(0.4);
         }
+        // the movie opens again with its first category: the player presses the row of the one that was open
+        async Task Beside(string name)
+        {
+            int open = V().Category;
+            Func<Task> then = null;
+            if (open > 0)
+            {
+                var canvas = (CreateCanvas)Window().View.Native;
+                Vector2 last = canvas.PointOf(CreateSpot.Category, open).Value, before = canvas.PointOf(CreateSpot.Category, open - 1).Value;
+                var row = last + (last - before) * (float)(CreateWindow.OpenHeight / CreateWindow.RowHeight);
+                then = async () => { await Click(row); await Seconds(1.5); };
+            }
+            await Changes(name, "OpenCreateAgain", Window, CreateFilled, then: then);
+            Check(V()?.Category == open, $"{name}: category {open} is open again ({V()?.Category})");
+        }
         VideoPlayerNode Player() => Window().FindChildren("*", "", true, false).OfType<VideoPlayerNode>().FirstOrDefault();     // perf-ok: in a check
 
+        // The client tells the movie which pictures lie on the colour of skin and that the skin has no item (isSkinBg, isHideSlot). The global
+        // movie has the same pictures, but its older script reads neither, so there the face, the cosmetics and the skin look otherwise.
+        bool global = Ms2.Ui.LobbyFeatures.RegionOf(Of<UiAssets>("assets").Packs) == 2;
         for (int sex = 0; sex < 2; sex++)
         {
             await Press1(sex == 0 ? "male" : "female", sex == 0 ? CreateSpot.Male : CreateSpot.Female);
@@ -420,7 +633,8 @@ public partial class LobbyWindowsDriver : WindowDriver
                     await Press1("color " + next, CreateSpot.Color, next);
                     Check(V().ChosenColor == next, $"create: a press takes colour {next} of category {c}");
                 }
-                if (sex == 1) await See("create-" + c, Window());
+                if (sex == 1 && !phone && Settings.TextSize == 100 && !(global && c is >= 1 and <= 3)) await Beside("create-" + c);
+                else if (sex == 1) await See("create-" + c, Window());
             }
         }
 
@@ -441,6 +655,7 @@ public partial class LobbyWindowsDriver : WindowDriver
             Check(found, $"create: an item with {what}");
             if (!found) continue;
             Check(await Until(() => Player() is { HasFrame: true }, 10), $"create: the film of the item plays ({Player()?.LastWarning})");
+            if (!phone && Settings.TextSize == 100) await Beside("create-" + what);
             await See("create-" + what, Window());
             if (what == "places")
             {
