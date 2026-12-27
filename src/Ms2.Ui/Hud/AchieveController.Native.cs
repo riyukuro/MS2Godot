@@ -20,6 +20,7 @@ public sealed partial class AchieveController
             value.GradeTip = (id, grade) => TooltipAchieve([(uint)id, (uint)grade]);
             value.ItemTip = id => GetTooltip([id]);
             value.ColorTip = c => c.Palette is IReadOnlyDictionary<string, object> p ? TooltipColor(Rt.ToUint32(p["paletteID"]), Rt.ToUint32(p["colorSN"])) : null;
+            value.Follow = address => MailWindowHost.Follow(this, address);
         }
     }
     AchieveView native;
@@ -40,6 +41,7 @@ public sealed partial class AchieveController
 
     void BuildNativeTree()
     {
+        Native.Global = Model.Tables.Global;
         var nodes = new List<AchieveNode>();
         foreach (var t in Categories.GetTabs())
         {

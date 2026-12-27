@@ -254,22 +254,21 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
 
     void BuildReward(PhonePart p, AchieveRow r, int x, int y, int room)
     {
-        int size = M.S(36), box = M.S(40), colors = r.Colors.Count * (box + M.S(6));
-        double wide = Kit.Put(p, PhoneMarkup.Text(r.Reward), size, Good, x, y, room - colors);
-        int at = x + (int)Math.Ceiling(wide) + M.Gap;
+        int box = M.S(40), at = x;
         foreach (var c in r.Colors)
         {
-            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(at, y - box / 2, box, box), c.Color & 0xffffff));
-            if (c.Second is { } second) p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(at + box / 2, y - box / 2, box - box / 2, box), second & 0xffffff));
+            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(at, y - box / 2, box, box), (c.Second ?? c.Color) & 0xffffff));
             at += box + M.S(6);
         }
+        if (at > x) at += M.Gap - M.S(6);
+        Kit.Put(p, PhoneMarkup.Text(r.Reward), M.S(36), Good, at, y, room - (at - x));
     }
 
     // ---- what an open trophy shows
 
     int Line => M.S(58);
     int GradeSize => Math.Max(M.S(150), M.Tap);
-    int DetailHeight(AchieveRow r) => 2 * M.Gap + r.Conditions.Count * Line + r.Needs.Count * (M.Tap + M.Gap) + (r.Conditions.Count > 0 ? M.Gap : 0) + (r.Item != 0 ? M.Tap + M.Gap : 0) + GradeSize;
+    int DetailHeight(AchieveRow r) => 2 * M.Gap + r.Conditions.Count * Line + r.Needs.Count * (M.Tap + M.Gap) + (r.Conditions.Count > 0 ? M.Gap : 0) + r.Links.Count * (M.Tap + M.Gap) + (r.Item != 0 ? M.Tap + M.Gap : 0) + GradeSize;
 
     void BuildDetail(PhoneList l, int row, AchieveRow r, int y)
     {
@@ -280,6 +279,11 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
         for (int i = 0; i < r.Conditions.Count; i++, y += Line)
             l.Parts.Add(Kit.Text("condition " + key + " " + Id(i), (r.Conditions[i].Done ? "\u2713 " : "\u00b7 ") + PhoneMarkup.Text(r.Conditions[i].Text), M.S(38), r.Conditions[i].Done ? Good : PhoneKit.OnCell, 2 * g, y + Line / 2, width: width - 4 * g));
         if (r.Conditions.Count > 0) y += g;
+        for (int i = 0; i < r.Links.Count; i++, y += M.Tap + g)
+        {
+            string address = r.Links[i].Address;
+            l.Parts.Add(Kit.Button("link " + key + " " + Id(i), new PhoneRect(g, y, width - 2 * g, M.Tap), PhoneMarkup.Text(r.Links[i].Name), () => View.Follow(address), size: M.S(38)));
+        }
         for (int i = 0; i < r.Needs.Count; i++, y += M.Tap + g)
         {
             int n = i;
@@ -343,18 +347,20 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
     }
     protected override void PopupClosed() => View.CloseKinds();
 
-    /// <summary>The kinds of rewards in two columns, all of them first.</summary>
+    /// <summary>The kinds of rewards in three columns, the global client's 13 in four; all of them first.</summary>
     void BuildKinds()
     {
-        int g = M.Gap, rows = AchieveView.KindRows.Length / 2 + 1, head = M.S(80), pitch = M.Button + g, w = Math.Min(M.S(1500), Inside.W), h = head + rows * pitch + g + M.Foot + 2 * g;
+        int[] kinds = View.KindRows;
+        int columns = kinds.Length > 9 ? 4 : 3, rows = (kinds.Length + columns - 1) / columns + 1;
+        int g = M.Gap, head = M.S(80), pitch = M.Button + g, w = Math.Min(M.S(columns * 550 + 400), Inside.W), h = head + rows * pitch + g + M.Foot + 2 * g;
         var box = PopupPanel(Inside.X + (Inside.W - w) / 2, Math.Max(Inside.Y, (M.Screen.Height - h) / 2), w, h);
         Popup.Parts.Add(Kit.Text("title", T("$s_achieve_reward_title"), M.S(46), PhoneKit.Gold, box.X + box.W / 2, box.Y + head / 2, PhoneAlign.Middle, box.W));
-        int half = (box.W - g) / 2, y = box.Y + head;
+        int each = (box.W - (columns - 1) * g) / columns, y = box.Y + head;
         Popup.Parts.Add(Tick("all", new PhoneRect(box.X, y, box.W, M.Button), AchieveView.AllLabel, View.AllTicked, View.TickAll));
-        for (int i = 0; i < AchieveView.KindRows.Length; i++)
+        for (int i = 0; i < kinds.Length; i++)
         {
-            int kind = AchieveView.KindRows[i];
-            Popup.Parts.Add(Tick(Id(kind), new PhoneRect(box.X + i % 2 * (half + g), y + (i / 2 + 1) * pitch, half, M.Button), AchieveView.KindLabel(kind), View.Ticked(kind), () => View.Tick(kind)));
+            int kind = kinds[i];
+            Popup.Parts.Add(Tick(Id(kind), new PhoneRect(box.X + i % columns * (each + g), y + (i / columns + 1) * pitch, each, M.Button), AchieveView.KindLabel(kind), View.Ticked(kind), () => View.Tick(kind)));
         }
         Kit.ButtonRow(Popup.Parts, "kinds foot", new PhoneRect(box.X, box.Bottom - M.Foot, box.W, M.Foot),
         [

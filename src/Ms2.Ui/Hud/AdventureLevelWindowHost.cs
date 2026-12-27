@@ -4,6 +4,8 @@ namespace Ms2.Ui.Hud;
 /// <see cref="AdventureLevelController"/> as the movie's callbacks do.</summary>
 public sealed class AdventureLevelWindowHost : PlacedWindowHost
 {
+    const double AbilityWidth = 70;
+
     public readonly AdventureLevelWindow Window;
 
     public AdventureLevelWindowHost(AdventureLevelController controller) : this(controller, new AdventureLevelWindow(new AdventureLevelView())) { }
@@ -25,6 +27,8 @@ public sealed class AdventureLevelWindowHost : PlacedWindowHost
             AdventureSpot.Ability => view.AbilityTip(view.Abilities[at.Index].Id),
             _ => null,
         };
-        if (tip != null) Tooltip(Host.ToAs(tip), at.X, at.Y, at.Width, at.Height);
+        // the movie's ability is wider than its picture (its level's words, its share), and the box stands over the middle of all of it
+        double width = (AdventureSpot)at.Part == AdventureSpot.Ability ? AbilityWidth : at.Width;
+        if (tip != null) Tooltip(Host.ToAs(tip), at.X, at.Y, width, at.Height);
     }
 }

@@ -18,7 +18,9 @@ public sealed class AdventureLevelWindow : PlacedWindow
     public const double PathX = 15, PathY = 86.2, PathWidth = 759, PageY = 215.2, PageSize = 36, BeforeX = 20.2, AfterX = 733.2;
     public const double AbilityX = 45, AbilityY = 373, AbilitySize = 60, AbilityStep = 70, AbilityStepY = 97.5;
     public const int InRow = 10;
-    public const double MissionX = 32, MissionY = 633, MissionWidth = 232, MissionHeight = 221, MissionStep = 247;
+    /// <summary>The word of a mission's button: the movie's, which is not the one of the reward on the path.</summary>
+    public const string ClaimLabel = "$s_common_receive";
+    public const double MissionX = 32, MissionY = 634, MissionWidth = 232, MissionHeight = 221, MissionStep = 247;
     /// <summary>The parts of a mission, from its corner.</summary>
     public const double ItemX = 85.5, ItemY = 17, ItemSize = 60, ClaimX = 38, ClaimY = 172, ClaimWidth = 156, ClaimHeight = 42;
     public static readonly PathLook Way = new(114, 56, 5);
@@ -101,7 +103,8 @@ public sealed class AdventureLevelWindow : PlacedWindow
 
     public override string PadWord(PlaceHit hit) => (AdventureSpot)hit.Part switch
     {
-        AdventureSpot.Claim or AdventureSpot.Take => "$s_levelup_guide_receive_reward",
+        AdventureSpot.Claim => ClaimLabel,
+        AdventureSpot.Take => "$s_levelup_guide_receive_reward",
         AdventureSpot.Item or AdventureSpot.PathItem or AdventureSpot.Ability or AdventureSpot.Goal => null,
         _ => "ok",
     };

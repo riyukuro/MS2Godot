@@ -44,6 +44,7 @@ public sealed partial class DailyMissionCanvas : PlacedCanvas
     {
         AskCommon(p, Bar, DailyMissionWindow.BarWide, DailyMissionWindow.BarTrack);
         Frame(p, Dialog);
+        AskSlotLight(p, DailyMissionWindow.PartSize);
         p.Get(Sign(p), Lit); LightOf(p); Note(p); White(p);
         foreach (int f in new[] { 0, Dungeon, Boss }) p.Get(Kind(p), f);
         p.Get(Star(p), 0, StarSize); p.Get(Star(p), StarOff, StarSize);
@@ -98,6 +99,7 @@ public sealed partial class DailyMissionCanvas : PlacedCanvas
         DailySpot.Group => new(Tab, view.Groups[p.Index].Label) { Selected = p.Index == view.Group, Part = TabParts },
         DailySpot.Claim => new(Take(pics)) { Fades = CheckMark },
         DailySpot.Take => TakeFace(way),
+        DailySpot.Item or DailySpot.PathItem => SlotFace(p),
         _ => null,
     };
 
