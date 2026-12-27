@@ -31,6 +31,8 @@ en: The light that runs over the dungeon search sign no longer shows as a cut-of
 ko: \uB358\uC804 \uAC80\uC0C9 \uD45C\uC2DC \uC704\uB97C \uC9C0\uB098\uAC00\uB294 \uBE5B\uC774 \uB354 \uC774\uC0C1 \uC798\uB9B0 \uC0AC\uAC01\uD615\uC73C\uB85C \uBCF4\uC774\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: At a UI size above 100% the dungeon result keeps its Close button and the photo all its cards on the screen.
 ko: UI \uD06C\uAE30\uB97C 100%\uBCF4\uB2E4 \uD06C\uAC8C \uD574\uB3C4 \uB358\uC804 \uACB0\uACFC \uCC3D\uC758 \uB2EB\uAE30 \uBC84\uD2BC\uACFC \uAE30\uB150\uC0AC\uC9C4\uC774 \uD654\uBA74 \uC548\uC5D0 \uB4E4\uC5B4\uC635\uB2C8\uB2E4.
+en: With HDR on the game needs less graphics card time and memory too; the picture stays nearly the same.
+ko: HDR\uC744 \uCF1C\uB3C4 \uADF8\uB798\uD53D \uCE74\uB4DC\uC758 \uBD80\uB2F4\uACFC \uBA54\uBAA8\uB9AC \uC0AC\uC6A9\uB7C9\uC774 \uC904\uC5B4\uB4ED\uB2C8\uB2E4. \uD654\uBA74\uC740 \uAC70\uC758 \uADF8\uB300\uB85C\uC785\uB2C8\uB2E4.
 
 [2026-12-27.3]
 en: The sun's shadow map follows your character with the original game's size and sharpness; it costs the graphics card less than one over the whole view.
