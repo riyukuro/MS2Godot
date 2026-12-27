@@ -113,7 +113,7 @@ public static class Settings
     /// (Context.getExternalFilesDir; no storage permission needed, and `adb push` can fill it): Data/ there, and
     /// nifxml/nif.xml as a release ships it. A path in user://settings.cfg still comes first. Null on every other system.
     /// </summary>
-    static string AndroidFilesDir()
+    internal static string AndroidFilesDir()
     {
         if (!OperatingSystem.IsAndroid()) return null;
         // read once: DataDir is read all over the game, from worker threads too ("" = no folder)
@@ -176,6 +176,23 @@ public static class Settings
         nifXml = null;
         foundData = null;
         return err;
+    }
+
+    const string PhoneSection = "phone";
+
+    /// <summary>A copy of game files a break ended (<see cref="Ms2.Ui.Launch.PhoneCopy"/>), null for none: <c>[phone] copy</c> in user://settings.cfg.</summary>
+    internal static string PhoneCopy { get => CfgFileText(UserConfig, PhoneSection, "copy"); set => SavePhone("copy", value); }
+
+    /// <summary>The names and sizes of the game files the phone's page let pass, so that a start with the same ones asks nothing.</summary>
+    internal static string PhoneFilesSeen { get => CfgFileText(UserConfig, PhoneSection, "files"); set => SavePhone("files", value); }
+
+    static void SavePhone(string key, string value)
+    {
+        var file = SettingsFile.Open();
+        if (value != null) file.Config.SetValue(PhoneSection, key, value);
+        else if (file.Config.HasSectionKey(PhoneSection, key)) file.Config.EraseSectionKey(PhoneSection, key);
+        else return;
+        file.Save();
     }
 
     /// <summary>
