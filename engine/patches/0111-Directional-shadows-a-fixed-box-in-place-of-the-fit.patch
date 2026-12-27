@@ -1,15 +1,19 @@
-From 1d34eb0383b4a2edcb53b59c9ff9e69decf8f590 Mon Sep 17 00:00:00 2001
+From f86b891eef18be604bf625d2dd6ad6d8a2755359 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Sun, 27 Dec 2026 00:31:05 -0600
+Date: Sun, 27 Dec 2026 02:24:17 -0600
 Subject: [PATCH] Directional shadows: a fixed box in place of the fit around
  the view
 
 RenderingServer.light_directional_set_shadow_fixed_box: the shadow map of a
 directional light in orthogonal mode covers a square of the world that the game
 places, instead of the sphere around the whole view up to the maximum shadow
-distance. The square moves by whole texels, so that edges do not swim, and its
-size does not change with the lens. The depth range and the bias stay those of
-the fit. With the box filter, surfaces outside of the map are lit.
+distance. The square moves by whole texels, so that edges do not swim while the
+light keeps its direction, and its size does not change with the lens. The depth
+range and the depth bias stay those of the fit.
+Surfaces outside of the square are lit, with a ramp of a given width inside its
+border. That needs the box filter, one directional light with shadows and no
+angular size; otherwise the fit stays. The ramp is in the light's data (an unused
+word), so the fitted maps, split ones too, have no ramp at their borders.
 
 Light3D sets its light as the base of its instance, as the other visual
 instances do: get_base() gave an empty RID, so a script had no way to name the
@@ -17,25 +21,29 @@ light of a node to the light_* methods.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- doc/classes/RenderingServer.xml               | 10 +++++++
+ doc/classes/RenderingServer.xml               | 14 +++++++++
  drivers/gles3/storage/light_storage.h         |  2 ++
  scene/3d/light_3d.cpp                         |  2 +-
  .../rendering/dummy/storage/light_storage.h   |  2 ++
- .../shaders/scene_forward_lights_inc.glsl     |  7 ++++-
- .../renderer_rd/storage_rd/light_storage.cpp  | 17 ++++++++++++
- .../renderer_rd/storage_rd/light_storage.h    |  4 +++
- servers/rendering/renderer_scene_cull.cpp     | 27 ++++++++++++++++++-
+ .../renderer_rd/renderer_scene_render_rd.h    |  5 +++-
+ .../scene_forward_clustered.glsl              |  4 +--
+ .../forward_mobile/scene_forward_mobile.glsl  |  4 +--
+ .../renderer_rd/shaders/light_data_inc.glsl   |  2 +-
+ .../shaders/scene_forward_lights_inc.glsl     | 15 +++++++---
+ .../renderer_rd/storage_rd/light_storage.cpp  | 29 +++++++++++++++++++
+ .../renderer_rd/storage_rd/light_storage.h    |  7 ++++-
+ servers/rendering/renderer_scene_cull.cpp     | 27 ++++++++++++++++-
  servers/rendering/rendering_server.cpp        |  1 +
  servers/rendering/rendering_server.h          |  1 +
  servers/rendering/rendering_server_default.h  |  1 +
- servers/rendering/storage/light_storage.h     |  3 +++
- 12 files changed, 74 insertions(+), 3 deletions(-)
+ servers/rendering/storage/light_storage.h     |  3 ++
+ 16 files changed, 106 insertions(+), 13 deletions(-)
 
 diff --git a/doc/classes/RenderingServer.xml b/doc/classes/RenderingServer.xml
-index 9f5af6d..6e61927 100644
+index 9f5af6d..fdf0014 100644
 --- a/doc/classes/RenderingServer.xml
 +++ b/doc/classes/RenderingServer.xml
-@@ -2226,6 +2226,16 @@
+@@ -2226,6 +2226,20 @@
  				Sets the shadow mode for this directional light. Equivalent to [member DirectionalLight3D.directional_shadow_mode].
  			</description>
  		</method>
@@ -45,22 +53,26 @@ index 9f5af6d..6e61927 100644
 +			<param index="1" name="enabled" type="bool" />
 +			<param index="2" name="center" type="Vector3" />
 +			<param index="3" name="half_size" type="float" />
++			<param index="4" name="fade" type="float" />
 +			<description>
-+				If [param enabled], the shadow map of this directional light covers a fixed square of [param half_size] units to each side of [param center] (in global space, seen along the light), instead of being fitted around the whole view up to the maximum shadow distance. The square moves by whole texels, so that shadow edges do not swim. Surfaces outside of it are lit. Only used in the orthogonal shadow mode, with the box filter ([member ProjectSettings.rendering/lights_and_shadows/directional_shadow/box_filter]) and a single shadowed directional light in the Forward+ and Mobile renderers.
++				If [param enabled], the shadow map of this directional light covers a fixed square of [param half_size] units to each side of [param center] (in global space, seen along the light), instead of being fitted around the whole view up to the maximum shadow distance. The square moves by whole texels, so that shadow edges do not swim while the light keeps its direction. Surfaces outside of the square are lit; the shadow fades out over the last [param fade] units inside of its border.
++				The shadow stays fitted to the view unless the light uses the orthogonal shadow mode, has no angular size, is the only directional light with shadows, and the box filter is used ([member ProjectSettings.rendering/lights_and_shadows/directional_shadow/box_filter]).
++				[b]Note:[/b] Volumetric fog and transmittance read the edge of the map outside of the square.
++				[b]Note:[/b] Only supported in the Forward+ and Mobile renderers, not Compatibility.
 +			</description>
 +		</method>
  		<method name="light_directional_set_sky_mode">
  			<return type="void" />
  			<param index="0" name="light" type="RID" />
 diff --git a/drivers/gles3/storage/light_storage.h b/drivers/gles3/storage/light_storage.h
-index 79a5e27..c470e13 100644
+index 79a5e27..a0f75e1 100644
 --- a/drivers/gles3/storage/light_storage.h
 +++ b/drivers/gles3/storage/light_storage.h
 @@ -351,6 +351,8 @@ public:
  	virtual bool light_directional_get_blend_splits(RID p_light) const override;
  	virtual void light_directional_set_sky_mode(RID p_light, RSE::LightDirectionalSkyMode p_mode) override;
  	virtual RSE::LightDirectionalSkyMode light_directional_get_sky_mode(RID p_light) const override;
-+	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size) override {} // Not supported: the shadow stays fitted to the camera.
++	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size, real_t p_fade) override {} // Not supported: the shadow stays fitted to the camera.
 +	virtual real_t light_directional_get_shadow_fixed_box(RID p_light, Vector3 &r_center) const override { return 0.0; }
  
  	virtual void light_area_set_size(RID p_light, const Vector2 &p_size) override;
@@ -79,56 +91,158 @@ index 9a8d20b..3795cd6 100644
  	set_color(Color(1, 1, 1, 1));
  	set_shadow(false);
 diff --git a/servers/rendering/dummy/storage/light_storage.h b/servers/rendering/dummy/storage/light_storage.h
-index ce9f590..0104ed2 100644
+index ce9f590..2fd32a8 100644
 --- a/servers/rendering/dummy/storage/light_storage.h
 +++ b/servers/rendering/dummy/storage/light_storage.h
 @@ -95,6 +95,8 @@ public:
  	virtual bool light_directional_get_blend_splits(RID p_light) const override { return false; }
  	virtual void light_directional_set_sky_mode(RID p_light, RSE::LightDirectionalSkyMode p_mode) override {}
  	virtual RSE::LightDirectionalSkyMode light_directional_get_sky_mode(RID p_light) const override { return RSE::LIGHT_DIRECTIONAL_SKY_MODE_LIGHT_AND_SKY; }
-+	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size) override {}
++	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size, real_t p_fade) override {}
 +	virtual real_t light_directional_get_shadow_fixed_box(RID p_light, Vector3 &r_center) const override { return 0.0; }
  
  	virtual RSE::LightDirectionalShadowMode light_directional_get_shadow_mode(RID p_light) override { return RSE::LIGHT_DIRECTIONAL_SHADOW_ORTHOGONAL; }
  	virtual RSE::LightOmniShadowMode light_omni_get_shadow_mode(RID p_light) override { return RSE::LIGHT_OMNI_SHADOW_DUAL_PARABOLOID; }
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.h b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
+index 29ed149..919836a 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.h
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
+@@ -319,7 +319,10 @@ public:
+ 	}
+ 	_FORCE_INLINE_ int directional_soft_shadow_samples_get() const {
+ 		// The hard quality (0 samples) stays hard.
+-		return directional_shadow_box_filter && directional_soft_shadow_samples > 0 ? DIRECTIONAL_SHADOW_BOX_FILTER : directional_soft_shadow_samples;
++		return directional_shadow_box_filter_enabled() ? DIRECTIONAL_SHADOW_BOX_FILTER : directional_soft_shadow_samples;
++	}
++	_FORCE_INLINE_ bool directional_shadow_box_filter_enabled() const {
++		return directional_shadow_box_filter && directional_soft_shadow_samples > 0;
+ 	}
+ 	_FORCE_INLINE_ int penumbra_shadow_samples_get() const {
+ 		return penumbra_shadow_samples;
+diff --git a/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl b/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl
+index f3290eb..f754356 100644
+--- a/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl
++++ b/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl
+@@ -2639,7 +2639,7 @@ void fragment_shader(in SceneData scene_data) {
+ 
+ 						pssm_coord /= pssm_coord.w;
+ 
+-						shadow = sample_directional_pcf_shadow(directional_shadow_atlas, scene_data.directional_shadow_pixel_size * directional_lights.data[i].soft_shadow_scale * (blur_factor + (1.0 - blur_factor) * float(directional_lights.data[i].blend_splits)), pssm_coord, scene_data.taa_frame_count);
++						shadow = sample_directional_pcf_shadow(directional_shadow_atlas, scene_data.directional_shadow_pixel_size * directional_lights.data[i].soft_shadow_scale * (blur_factor + (1.0 - blur_factor) * float(directional_lights.data[i].blend_splits)), pssm_coord, scene_data.taa_frame_count, directional_lights.data[i].shadow_box_fade);
+ 
+ 						if (directional_lights.data[i].blend_splits) {
+ 							float pssm_blend;
+@@ -2673,7 +2673,7 @@ void fragment_shader(in SceneData scene_data) {
+ 
+ 							pssm_coord /= pssm_coord.w;
+ 
+-							float shadow2 = sample_directional_pcf_shadow(directional_shadow_atlas, scene_data.directional_shadow_pixel_size * directional_lights.data[i].soft_shadow_scale * (blur_factor2 + (1.0 - blur_factor2) * float(directional_lights.data[i].blend_splits)), pssm_coord, scene_data.taa_frame_count);
++							float shadow2 = sample_directional_pcf_shadow(directional_shadow_atlas, scene_data.directional_shadow_pixel_size * directional_lights.data[i].soft_shadow_scale * (blur_factor2 + (1.0 - blur_factor2) * float(directional_lights.data[i].blend_splits)), pssm_coord, scene_data.taa_frame_count, directional_lights.data[i].shadow_box_fade);
+ 							shadow = mix(shadow, shadow2, pssm_blend);
+ 						}
+ 					}
+diff --git a/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile.glsl b/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile.glsl
+index a4730e1..fb58cb3 100644
+--- a/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile.glsl
++++ b/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile.glsl
+@@ -2110,7 +2110,7 @@ void main() {
+ 
+ 					bool blend_split = sc_directional_light_blend_split(i);
+ 					float blend_split_weight = blend_split ? 1.0f : 0.0f;
+-					shadow = half(sample_directional_pcf_shadow(directional_shadow_atlas, scene_data.directional_shadow_pixel_size * directional_lights.data[i].soft_shadow_scale * (blur_factor + (1.0 - blur_factor) * blend_split_weight), pssm_coord, scene_data.taa_frame_count));
++					shadow = half(sample_directional_pcf_shadow(directional_shadow_atlas, scene_data.directional_shadow_pixel_size * directional_lights.data[i].soft_shadow_scale * (blur_factor + (1.0 - blur_factor) * blend_split_weight), pssm_coord, scene_data.taa_frame_count, directional_lights.data[i].shadow_box_fade));
+ 
+ 					if (blend_split) {
+ 						half pssm_blend;
+@@ -2144,7 +2144,7 @@ void main() {
+ 
+ 						pssm_coord /= pssm_coord.w;
+ 
+-						half shadow2 = half(sample_directional_pcf_shadow(directional_shadow_atlas, scene_data.directional_shadow_pixel_size * directional_lights.data[i].soft_shadow_scale * (blur_factor2 + (1.0 - blur_factor2) * blend_split_weight), pssm_coord, scene_data.taa_frame_count));
++						half shadow2 = half(sample_directional_pcf_shadow(directional_shadow_atlas, scene_data.directional_shadow_pixel_size * directional_lights.data[i].soft_shadow_scale * (blur_factor2 + (1.0 - blur_factor2) * blend_split_weight), pssm_coord, scene_data.taa_frame_count, directional_lights.data[i].shadow_box_fade));
+ 						shadow = mix(shadow, shadow2, pssm_blend);
+ 					}
+ 
+diff --git a/servers/rendering/renderer_rd/shaders/light_data_inc.glsl b/servers/rendering/renderer_rd/shaders/light_data_inc.glsl
+index 95e6723..89f00ae 100644
+--- a/servers/rendering/renderer_rd/shaders/light_data_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/light_data_inc.glsl
+@@ -73,7 +73,7 @@ struct DirectionalLightData {
+ 	float fade_from;
+ 	float fade_to;
+ 	uint sscs_index;
+-	uint pad;
++	float shadow_box_fade; // fixed shadow box: map widths to the full shadow, inverted; 0 without one
+ 	uint bake_mode;
+ 	float volumetric_fog_energy;
+ 	vec4 shadow_bias;
 diff --git a/servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl b/servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl
-index ffbe884..644510b 100644
+index ffbe884..5688d7e 100644
 --- a/servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl
 +++ b/servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl
-@@ -331,7 +331,12 @@ half sample_directional_box_shadow(texture2D shadow, vec2 shadow_pixel_size, vec
+@@ -314,7 +314,7 @@ float quick_hash(vec2 pos) {
+ 
+ // The share of a square around the point that is lit: each shadow texel counts by its overlap with the square, so the edge
+ // is an even ramp without noise. Four gathers read the 4x4 texels a square of up to 3 texels can touch.
+-half sample_directional_box_shadow(texture2D shadow, vec2 shadow_pixel_size, vec2 pos, float depth) {
++half sample_directional_box_shadow(texture2D shadow, vec2 shadow_pixel_size, vec2 pos, float depth, float box_fade) {
+ 	vec2 texel = scene_data_block.data.directional_shadow_pixel_size;
+ 	float half_width = clamp(shadow_pixel_size.x / texel.x, 0.5, 1.5);
+ 
+@@ -331,15 +331,22 @@ half sample_directional_box_shadow(texture2D shadow, vec2 shadow_pixel_size, vec
  	lit += dot(textureGather(sampler2DShadow(shadow, shadow_sampler), (base + vec2(0.0, 2.0)) * texel, depth), wx.xyyx * wy.wwzz);
  	lit += dot(textureGather(sampler2DShadow(shadow, shadow_sampler), (base + vec2(2.0, 2.0)) * texel, depth), wx.zwwz * wy.wwzz);
  
 -	return half(lit / (4.0 * half_width * half_width));
 +	lit /= 4.0 * half_width * half_width;
 +
-+	// Outside of the map there is nothing to compare with: lit, with a short ramp (a light with a fixed shadow box; the fit
-+	// around the view does not reach the border).
-+	vec2 border = abs(pos * 2.0 - 1.0);
-+	return half(mix(lit, 1.0, smoothstep(0.98, 1.0, max(border.x, border.y))));
++	if (box_fade > 0.0) {
++		// A fixed shadow box: outside of it there is nothing to compare with, so the surface is lit, with a ramp along the inner border.
++		vec2 border = 0.5 - abs(pos - 0.5);
++		lit = mix(1.0, lit, smoothstep(0.0, 1.0, min(border.x, border.y) * box_fade));
++	}
++	return half(lit);
  }
  
- half sample_directional_pcf_shadow(texture2D shadow, vec2 shadow_pixel_size, vec4 coord, float taa_frame_count) {
+-half sample_directional_pcf_shadow(texture2D shadow, vec2 shadow_pixel_size, vec4 coord, float taa_frame_count) {
++half sample_directional_pcf_shadow(texture2D shadow, vec2 shadow_pixel_size, vec4 coord, float taa_frame_count, float box_fade) {
+ 	vec2 pos = coord.xy;
+ 	float depth = coord.z;
+ 
+ 	if (sc_directional_soft_shadow_samples() == DIRECTIONAL_SHADOW_BOX_FILTER) {
+-		return sample_directional_box_shadow(shadow, shadow_pixel_size, pos, depth);
++		return sample_directional_box_shadow(shadow, shadow_pixel_size, pos, depth, box_fade);
+ 	}
+ 
+ 	//if only one sample is taken, take it from the center
 diff --git a/servers/rendering/renderer_rd/storage_rd/light_storage.cpp b/servers/rendering/renderer_rd/storage_rd/light_storage.cpp
-index a315d1f..a5b5caf 100644
+index a315d1f..e3eacff 100644
 --- a/servers/rendering/renderer_rd/storage_rd/light_storage.cpp
 +++ b/servers/rendering/renderer_rd/storage_rd/light_storage.cpp
-@@ -446,6 +446,23 @@ void LightStorage::light_directional_set_sky_mode(RID p_light, RSE::LightDirecti
+@@ -446,6 +446,31 @@ void LightStorage::light_directional_set_sky_mode(RID p_light, RSE::LightDirecti
  	light->directional_sky_mode = p_mode;
  }
  
-+void LightStorage::light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size) {
++void LightStorage::light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size, real_t p_fade) {
 +	Light *light = light_owner.get_or_null(p_light);
 +	ERR_FAIL_NULL(light);
-+	ERR_FAIL_COND(p_enabled && (!p_center.is_finite() || !Math::is_finite(p_half_size) || p_half_size <= 0.0));
++	ERR_FAIL_COND(p_enabled && (!p_center.is_finite() || !Math::is_finite(p_half_size) || p_half_size <= 0.0 || !Math::is_finite(p_fade)));
 +
 +	light->directional_shadow_box = p_enabled ? p_half_size : 0.0;
 +	light->directional_shadow_box_center = p_center;
++	light->directional_shadow_box_fade = p_fade;
 +}
 +
 +real_t LightStorage::light_directional_get_shadow_fixed_box(RID p_light, Vector3 &r_center) const {
 +	const Light *light = light_owner.get_or_null(p_light);
 +	ERR_FAIL_NULL_V(light, 0.0);
++
++	// Only the box filter lights what is outside of the map, the filter of a light with an angular size does not, and the
++	// border in the shader is that of the whole atlas. Otherwise the shadow stays fitted to the camera.
++	if (light->directional_shadow_mode != RSE::LIGHT_DIRECTIONAL_SHADOW_ORTHOGONAL || light->param[RSE::LIGHT_PARAM_SIZE] > 0.0 ||
++			directional_shadow.light_count != 1 || !RendererSceneRenderRD::get_singleton()->directional_shadow_box_filter_enabled()) {
++		return 0.0;
++	}
 +
 +	r_center = light->directional_shadow_box_center;
 +	return light->directional_shadow_box;
@@ -137,52 +251,73 @@ index a315d1f..a5b5caf 100644
  RSE::LightDirectionalSkyMode LightStorage::light_directional_get_sky_mode(RID p_light) const {
  	const Light *light = light_owner.get_or_null(p_light);
  	ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL_SKY_MODE_LIGHT_AND_SKY);
+@@ -847,6 +872,10 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
+ 
+ 					int limit = smode == RSE::LIGHT_DIRECTIONAL_SHADOW_ORTHOGONAL ? 0 : (smode == RSE::LIGHT_DIRECTIONAL_SHADOW_PARALLEL_2_SPLITS ? 1 : 3);
+ 					light_data.blend_splits = (smode != RSE::LIGHT_DIRECTIONAL_SHADOW_ORTHOGONAL) && light->directional_blend_splits;
++
++					Vector3 box_center;
++					const real_t box_half = light_directional_get_shadow_fixed_box(light_instance->light, box_center);
++					light_data.shadow_box_fade = box_half > 0.0 ? 2.0 * box_half / MAX(light->directional_shadow_box_fade, box_half / directional_shadow.size) : 0.0;
+ 					for (int j = 0; j < 4; j++) {
+ 						Rect2 atlas_rect = light_instance->shadow_transform[j].atlas_rect;
+ 						Projection correction;
 diff --git a/servers/rendering/renderer_rd/storage_rd/light_storage.h b/servers/rendering/renderer_rd/storage_rd/light_storage.h
-index 9ebe848..853eedf 100644
+index 9ebe848..34b1ad9 100644
 --- a/servers/rendering/renderer_rd/storage_rd/light_storage.h
 +++ b/servers/rendering/renderer_rd/storage_rd/light_storage.h
-@@ -79,6 +79,8 @@ private:
+@@ -79,6 +79,9 @@ private:
  		RSE::LightDirectionalShadowMode directional_shadow_mode = RSE::LIGHT_DIRECTIONAL_SHADOW_ORTHOGONAL;
  		bool directional_blend_splits = false;
  		RSE::LightDirectionalSkyMode directional_sky_mode = RSE::LIGHT_DIRECTIONAL_SKY_MODE_LIGHT_AND_SKY;
 +		real_t directional_shadow_box = 0.0; // Half size of the fixed shadow box, 0: fitted to the camera.
 +		Vector3 directional_shadow_box_center;
++		real_t directional_shadow_box_fade = 0.0; // Width of the ramp along the inner border.
  		Vector2 area_size = Vector2(1, 1);
  		bool area_normalize_energy = true;
  		RID area_texture;
-@@ -530,6 +532,8 @@ public:
+@@ -213,7 +216,7 @@ private:
+ 		float fade_from;
+ 		float fade_to;
+ 		uint32_t sscs_index;
+-		uint32_t pad;
++		float shadow_box_fade; // 1 / the ramp at the border of a fixed shadow box, in map widths; 0 without one.
+ 		uint32_t bake_mode;
+ 		float volumetric_fog_energy;
+ 		float shadow_bias[4];
+@@ -530,6 +533,8 @@ public:
  	virtual bool light_directional_get_blend_splits(RID p_light) const override;
  	virtual void light_directional_set_sky_mode(RID p_light, RSE::LightDirectionalSkyMode p_mode) override;
  	virtual RSE::LightDirectionalSkyMode light_directional_get_sky_mode(RID p_light) const override;
-+	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size) override;
++	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size, real_t p_fade) override;
 +	virtual real_t light_directional_get_shadow_fixed_box(RID p_light, Vector3 &r_center) const override;
  
  	virtual RSE::LightDirectionalShadowMode light_directional_get_shadow_mode(RID p_light) override;
  	virtual RSE::LightOmniShadowMode light_omni_get_shadow_mode(RID p_light) override;
 diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
-index e959bb4..1830ee2 100644
+index e959bb4..5d57499 100644
 --- a/servers/rendering/renderer_scene_cull.cpp
 +++ b/servers/rendering/renderer_scene_cull.cpp
-@@ -2431,6 +2431,10 @@ void RendererSceneCull::_light_instance_setup_directional_shadow(int p_shadow_in
+@@ -2431,6 +2431,9 @@ void RendererSceneCull::_light_instance_setup_directional_shadow(int p_shadow_in
  
  	bool overlap = RSG::light_storage->light_directional_get_blend_splits(p_instance->base);
  
-+	// One box for one map: with more splits the fit stays.
 +	Vector3 box_center;
-+	const real_t box_half = splits == 1 ? RSG::light_storage->light_directional_get_shadow_fixed_box(p_instance->base, box_center) : real_t(0.0);
++	const real_t box_half = RSG::light_storage->light_directional_get_shadow_fixed_box(p_instance->base, box_center);
 +
  	cull.shadow_count = p_shadow_index + 1;
  	cull.shadows[p_shadow_index].cascade_count = splits;
  	cull.shadows[p_shadow_index].light_instance = light->instance;
-@@ -2563,6 +2567,27 @@ void RendererSceneCull::_light_instance_setup_directional_shadow(int p_shadow_in
+@@ -2563,6 +2566,28 @@ void RendererSceneCull::_light_instance_setup_directional_shadow(int p_shadow_in
  			y_min_cam = Math::snapped(y_vec.dot(center) - radius - soft_shadow_expand, unit);
  		}
  
 +		real_t shadow_texel_size = radius * 2.0 / texture_size;
 +
 +		// A fixed box in place of the fit: the map covers the same square of the world whatever the camera's lens does, and
-+		// moves by whole texels. Only the sides change; the depth range stays the camera's, so casters toward the light and
-+		// the bias are what they are with the fit. Receivers outside are lit (sample_directional_pcf_shadow).
++		// moves by whole texels while the light keeps its direction. The depth range stays the camera's, so casters toward
++		// the light and the depth bias are what they are with the fit; the normal bias follows the texel. Receivers outside
++		// are lit (sample_directional_box_shadow).
 +		if (box_half > 0.0) {
 +			const real_t texel = box_half * 2.0 / texture_size;
 +			const real_t box_x = Math::snapped(x_vec.dot(box_center), texel);
@@ -212,51 +347,51 @@ index e959bb4..1830ee2 100644
  			cull.shadows[p_shadow_index].cascades[i].range_begin = z_max - z_vec.dot(p_cam_transform.origin);
  			cull.shadows[p_shadow_index].cascades[i].uv_scale = uv_scale;
 diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
-index 5f533ed..cfc286e 100644
+index 5f533ed..37f56cd 100644
 --- a/servers/rendering/rendering_server.cpp
 +++ b/servers/rendering/rendering_server.cpp
 @@ -2565,6 +2565,7 @@ void RenderingServer::_bind_methods() {
  	ClassDB::bind_method(D_METHOD("light_directional_set_shadow_mode", "light", "mode"), &RenderingServer::light_directional_set_shadow_mode);
  	ClassDB::bind_method(D_METHOD("light_directional_set_blend_splits", "light", "enable"), &RenderingServer::light_directional_set_blend_splits);
  	ClassDB::bind_method(D_METHOD("light_directional_set_sky_mode", "light", "mode"), &RenderingServer::light_directional_set_sky_mode);
-+	ClassDB::bind_method(D_METHOD("light_directional_set_shadow_fixed_box", "light", "enabled", "center", "half_size"), &RenderingServer::light_directional_set_shadow_fixed_box);
++	ClassDB::bind_method(D_METHOD("light_directional_set_shadow_fixed_box", "light", "enabled", "center", "half_size", "fade"), &RenderingServer::light_directional_set_shadow_fixed_box);
  
  	ClassDB::bind_method(D_METHOD("light_area_set_size", "light", "size"), &RenderingServer::light_area_set_size);
  	ClassDB::bind_method(D_METHOD("light_area_set_normalize_energy", "light", "enable"), &RenderingServer::light_area_set_normalize_energy);
 diff --git a/servers/rendering/rendering_server.h b/servers/rendering/rendering_server.h
-index 2f75d73..5663dfd 100644
+index 2f75d73..11c274e 100644
 --- a/servers/rendering/rendering_server.h
 +++ b/servers/rendering/rendering_server.h
 @@ -344,6 +344,7 @@ public:
  	virtual void light_directional_set_shadow_mode(RID p_light, RSE::LightDirectionalShadowMode p_mode) = 0;
  	virtual void light_directional_set_blend_splits(RID p_light, bool p_enable) = 0;
  	virtual void light_directional_set_sky_mode(RID p_light, RSE::LightDirectionalSkyMode p_mode) = 0;
-+	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size) = 0;
++	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size, real_t p_fade) = 0;
  
  	virtual void light_area_set_size(RID p_light, const Vector2 &p_size) = 0;
  	virtual void light_area_set_normalize_energy(RID p_light, bool p_enabled) = 0;
 diff --git a/servers/rendering/rendering_server_default.h b/servers/rendering/rendering_server_default.h
-index 47487f6..0f8a835 100644
+index 47487f6..48712cd 100644
 --- a/servers/rendering/rendering_server_default.h
 +++ b/servers/rendering/rendering_server_default.h
 @@ -521,6 +521,7 @@ public:
  	FUNC2(light_directional_set_shadow_mode, RID, RSE::LightDirectionalShadowMode)
  	FUNC2(light_directional_set_blend_splits, RID, bool)
  	FUNC2(light_directional_set_sky_mode, RID, RSE::LightDirectionalSkyMode)
-+	FUNC4(light_directional_set_shadow_fixed_box, RID, bool, const Vector3 &, real_t)
++	FUNC5(light_directional_set_shadow_fixed_box, RID, bool, const Vector3 &, real_t, real_t)
  
  	FUNC2(light_area_set_size, RID, const Vector2 &)
  	FUNC2(light_area_set_normalize_energy, RID, bool)
 diff --git a/servers/rendering/storage/light_storage.h b/servers/rendering/storage/light_storage.h
-index 7067952..5f9a548 100644
+index 7067952..4f02c9b 100644
 --- a/servers/rendering/storage/light_storage.h
 +++ b/servers/rendering/storage/light_storage.h
 @@ -81,6 +81,9 @@ public:
  	virtual bool light_directional_get_blend_splits(RID p_light) const = 0;
  	virtual void light_directional_set_sky_mode(RID p_light, RSE::LightDirectionalSkyMode p_mode) = 0;
  	virtual RSE::LightDirectionalSkyMode light_directional_get_sky_mode(RID p_light) const = 0;
-+	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size) = 0;
-+	// The half size of the light's fixed shadow box and its center, or 0 without one.
++	virtual void light_directional_set_shadow_fixed_box(RID p_light, bool p_enabled, const Vector3 &p_center, real_t p_half_size, real_t p_fade) = 0;
++	// The half size of the light's fixed shadow box and its center, or 0 without one or where it cannot be used.
 +	virtual real_t light_directional_get_shadow_fixed_box(RID p_light, Vector3 &r_center) const = 0;
  
  	virtual RSE::LightDirectionalShadowMode light_directional_get_shadow_mode(RID p_light) = 0;

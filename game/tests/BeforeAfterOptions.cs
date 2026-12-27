@@ -52,7 +52,7 @@ public sealed partial class BeforeAfter
             RenderingServer.DirectionalShadowAtlasSetSize(atlas, true);
             foreach (var l in suns)
             {
-                if (fixedBox) RenderingServer.Singleton.Call("light_directional_set_shadow_fixed_box", l.GetBase(), false, Vector3.Zero, 0f);
+                if (fixedBox) RenderingServer.Singleton.Call("light_directional_set_shadow_fixed_box", l.GetBase(), false, Vector3.Zero, 0f, 0f);
                 l.ShadowBlur = (box ? 2.93f : 2.6f) / (radius * fitTexel * 4096f / atlas);
             }
         }, () =>

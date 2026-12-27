@@ -1391,6 +1391,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         float ambient = 0.8f, sunDim = 0.8f;
         ambientColor = Colors.White; sunColor = Colors.White; sunAmbient = Colors.Black; sunSpecular = Colors.White;
         var sunDir = new Vec3(0, 0, -1);
+        sunUp = Vector3.Up;
         bool sunCasts = this.sunCasts = SunCasts(map), sunBackfaces = false;
         foreach (var e in map.Entities)
         {
@@ -1411,6 +1412,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 sunDim = (float)e.Number("Dimmer", 1);
                 sunBackfaces = e.Bool("RenderBackfaces", false);
                 sunDir = e.Transform.Apply(new Vec3(1, 0, 0)) - e.Transform.Apply(new Vec3(0, 0, 0));   // Gamebryo lights shine along +X
+                sunUp = FieldBuilder.ToGodotPoint(e.Transform.Apply(new Vec3(0, 0, 1)) - e.Transform.Apply(new Vec3(0, 0, 0)));
             }
         }
 
@@ -1462,8 +1464,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // (@0x141509e60, ms2shadowclickgenerator.cpp:597-674) builds a fixed orthographic box (half size 2000, near 1,
         // far 25000) around the camera target, pushed 1500 along the view. It does not change with zoom. Godot's default
         // PSSM split fit follows the camera and dropped the player's and npcs' shadows near the feet when zoomed in, so the
-        // sun uses one orthogonal map over the same 4000 range. With engine patch 0111 the map is the client's box on the
-        // client's 2048 map (PlaceSunBox); without it, or for a camera that does not follow the target, it is fitted to the
+        // sun uses one orthogonal map over the same 4000 range. With engine patch 0111 the map is the client's box on a map of
+        // the client's 2048 texels (PlaceSunBox, which also has the cameras that keep it); without it the map is fitted to the
         // camera's view (its texel, 1.75 units, is near the client's 1.95, and the edge filter below is matched in units).
         // The edge filter: the light flat (MS2DirectionalLight_Outside_ preset, ms2directionallight.flat) sets ShadowTechnique
         // NiPCFShadowTechnique and SizeHint 2048 over the 4000 box, 1.95 units a texel. That technique's PCFShadowMap fragment
@@ -1487,9 +1489,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AddChild(sun);
         FitSunBlur();
         var d = FieldBuilder.ToGodotPoint(sunDir).Normalized();
-        sun.LookAtFromPosition(Vector3.Zero, d, Mathf.Abs(d.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
-        // the client spins its box 45 degrees around the light (ms2shadowclickgenerator.cpp:636-640)
-        if (SunBoxSupported) sun.RotateObjectLocal(Vector3.Back, Mathf.Pi / 4f);
+        AimSun(d);
         SetSunAndAmbient(k);
         RenderingServer.GlobalShaderParameterSet("ms2_sun_dir", d);
         PrepareDayNight((string)x?.Root?.Element("clientProperty")?.Attribute("bgDay"), d, fog, clear,
@@ -2084,70 +2084,81 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>The world radius of the sun shadow's soft filter disk that rises as the client's 3 texel PCF box (see the
     /// sun setup).</summary>
     const float SunPcfRadius = 3.41f;
-    /// <summary>Half the width in world units of the client's 3 texel PCF box (3 texels of 1.953 units).</summary>
-    const float SunPcfBoxHalf = 2.93f;
-    const string SunBoxFilterSetting = "rendering/lights_and_shadows/directional_shadow/box_filter";
-    // the directional soft filter's quality radius by rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality
+    const string SunMapSettings = "rendering/lights_and_shadows/directional_shadow/";
+    // the engine reads these with the platform's own values over them (size.mobile, soft_shadow_filter_quality.mobile, whose
+    // default is the hard filter): so does this
+    static T SunMapSetting<[MustBeVariant] T>(string name, T ifMissing) =>
+        ProjectSettings.GetSettingWithOverride(SunMapSettings + name) is { VariantType: not Variant.Type.Nil } v ? v.As<T>() : ifMissing;
+    // the directional soft filter's quality radius by soft_shadow_filter_quality
     // (RendererSceneRenderRD::directional_soft_shadow_filter_set_quality: hard, very low, low, medium, high, ultra)
     static readonly float[] SoftQualityRadius = { 1f, 1.5f, 2f, 2f, 3f, 4f };
+    static readonly int SunFilterQuality = Math.Clamp(SunMapSetting("soft_shadow_filter_quality", 2), 0, SoftQualityRadius.Length - 1);
     float sunFitFov, sunFitAspect;
-    float sunQualityRadius;
 
-    // the client's shadow box (MS2ShadowClickGenerator::HandleCameraFollowDirectionalLight @0x141509e60): half size, the way
-    // it lies ahead of the camera's target, and the light flat's SizeHint
-    const float SunBoxHalf = 2000f, SunBoxAhead = 1500f;
-    const int SunBoxAtlas = 2048;
-    /// <summary>How far the box's centre goes before the engine is told (the engine moves it by whole texels).</summary>
-    const float SunBoxStep = 32f;
     static readonly StringName SunBoxMethod = "light_directional_set_shadow_fixed_box";
     /// <summary>The engine has the box filter (engine patch 0110) and the project uses it: an engine without it has no default
-    /// for the setting and draws the disk.</summary>
-    static readonly bool SunBoxFilter = (bool)ProjectSettings.GetSetting(SunBoxFilterSetting, false)
-        && (int)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", 2) > 0
-        && ProjectSettings.Singleton.PropertyGetRevert(SunBoxFilterSetting).VariantType == Variant.Type.Bool;
-    /// <summary>The engine can hold the sun's map to a box (engine patch 0111). Outside of it only the box filter is lit.</summary>
+    /// for the setting and draws the disk. The hard filter stays hard.</summary>
+    static readonly bool SunBoxFilter = SunMapSetting("box_filter", false) && SunFilterQuality > 0
+        && ProjectSettings.Singleton.PropertyGetRevert(SunMapSettings + "box_filter").VariantType == Variant.Type.Bool;
+    /// <summary>The engine can hold the sun's map to a box (engine patch 0111), which it does only with the box filter: that one
+    /// is lit outside of the map.</summary>
     static readonly bool SunBoxSupported = SunBoxFilter && RenderingServer.Singleton.HasMethod(SunBoxMethod);
-    static readonly int SunFitAtlas = Math.Max((int)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/size", 4096), 4);
+    static readonly int SunFitAtlas = Math.Max(SunMapSetting("size", 4096), 4);
     static int sunAtlasSet = SunFitAtlas;   // the engine has one directional atlas for all scenes
+    Vector3 sunUp = Vector3.Up;   // the light entity's own up axis
     bool sunBoxOn;
     Vector3 sunBoxCenter;
 
+    /// <summary>Turns the sun along <paramref name="d"/>. The client's shadow camera takes the light entity's rotation, spun 45
+    /// degrees around the light (ms2shadowclickgenerator.cpp:636-642): the way its square lies on the ground.</summary>
+    void AimSun(Vector3 d)
+    {
+        var up = sunUp.Normalized();
+        if (Mathf.Abs(up.Dot(d)) > 0.99f) up = Mathf.Abs(d.Y) > 0.99f ? Vector3.Forward : Vector3.Up;   // the night sky turned it there
+        sunLight.LookAtFromPosition(Vector3.Zero, d, up);
+        if (SunBoxSupported) sunLight.RotateObjectLocal(Vector3.Back, Mathf.Pi / 4f);
+    }
+
     /// <summary>
-    /// Holds the sun's shadow map to the client's box while the camera follows its target: 4000 units a side around the target,
-    /// pushed 1500 along the view's ground direction (not made longer again, as the client), on a 2048 map. The fit around the
-    /// view covers 7,200 units, of which the ground on screen is 7 to 18 %; it stays, with its 4096 map, where the box would be
-    /// too small: a larger view distance, the free and the photo camera, the building camera, and cut scene cameras, which can
-    /// stand far from the target. Runs after the camera is placed.
+    /// Holds the sun's shadow map to the client's square (<see cref="SunShadowBox"/>) in the camera modes where the client does,
+    /// on a 2048 map. The fit around the view covers 7,200 units, of which the ground on screen is 7 to 18 %; it stays, with its
+    /// 4096 map, in the fly-by, lock, action, free and photo cameras, and (not the client's rule) where the view shows more than
+    /// the square covers: a larger view distance, a wider zoom range, a camera path that takes the eye far from the target. The path
+    /// tracer keeps it too: its sun has a size, and that filter reads past the map. Runs after the camera is placed; without
+    /// a target (the lobby) it only gives the fit its map back.
     /// </summary>
     void PlaceSunBox()
     {
-        if (!SunBoxSupported || sunLight == null || !sunLight.ShadowEnabled || camera == null || !sunLight.GetBase().IsValid) return;
-        bool follows = !(freeCameraOn || freeCameraPending || photoModeOn || photoModePending || homeCameraOn || homeCameraPending != null
-            || triggerCameraShown || cameraMoveShown) && Settings.ViewDistance == Ms2.Formats.Options.ViewDistanceOptions.DefaultPercent;
-        if (follows && CameraTarget is { } target)
+        if (!SunBoxSupported || sunLight == null || camera == null || !sunLight.ShadowEnabled) return;
+        var eye = camera.GlobalPosition;
+        if (SunShadowBox.FollowsTarget(CameraModeType) && !(freeCameraPending || photoModeOn || photoModePending || PathTraced)
+            && Settings.ViewDistance == Ms2.Formats.Options.ViewDistanceOptions.DefaultPercent && SunBoxTarget() is { } target
+            && SunShadowBox.Reaches(sunBoxOn, eye.DistanceTo(target), SunShadowBox.FarthestEye(cam, TargetCameraZoom.DefaultExtraDistance)))
         {
             var ahead = -camera.GlobalBasis.Z;
-            var center = target + new Vector3(ahead.X, 0f, ahead.Z) * SunBoxAhead;
-            if (sunBoxOn && center.DistanceSquaredTo(sunBoxCenter) < SunBoxStep * SunBoxStep) return;
+            var c = SunShadowBox.Center(new(target.X, target.Y, target.Z), new(ahead.X, ahead.Y, ahead.Z));
+            var center = new Vector3(c.X, c.Y, c.Z);
+            if (sunBoxOn && center.DistanceSquaredTo(sunBoxCenter) < SunShadowBox.Step * SunShadowBox.Step) return;
             sunBoxCenter = center;
-            RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), true, center, SunBoxHalf);
+            RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), true, center, SunShadowBox.ClientHalf, SunShadowBox.Fade);
             SetSunBox(true);
         }
         else if (sunBoxOn || sunAtlasSet != SunFitAtlas)
         {
-            RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), false, Vector3.Zero, 0f);
+            if (sunBoxOn) RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), false, Vector3.Zero, 0f, 0f);
             SetSunBox(false);
         }
     }
 
+    /// <summary>What the camera looks at: the camera's target, or the npc a local camera was given.</summary>
+    Vector3? SunBoxTarget() => TriggerCamera is { NpcTargetId: not 0, Local: not null } t && t.NpcTargetPosition() is { } p
+        ? new Vector3(p.X, p.Z, -p.Y) : CameraTarget;
+
     void SetSunBox(bool on)
     {
-        int atlas = on ? SunBoxAtlas : SunFitAtlas;
+        int atlas = on ? SunShadowBox.Atlas : SunFitAtlas;
         if (atlas != sunAtlasSet)
-        {
-            RenderingServer.DirectionalShadowAtlasSetSize(sunAtlasSet = atlas,
-                (bool)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/16_bits", true));
-        }
+            RenderingServer.DirectionalShadowAtlasSetSize(sunAtlasSet = atlas, SunMapSetting("16_bits", true));
         if (on == sunBoxOn) return;
         sunBoxOn = on;
         RefitSunBlur();
@@ -2156,8 +2167,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>Whether the sun's map is held to the client's box (tests).</summary>
     public bool SunBoxOn => sunBoxOn;
 
-    /// <summary>Sets the sun's ShadowBlur so its filter is the client's size on the fitted map: a box of half width
-    /// <see cref="SunPcfBoxHalf"/> (the engine holds it to 1.5 texels), or a disk of <see cref="SunPcfRadius"/>. Once the
+    /// <summary>Sets the sun's ShadowBlur so its filter is the client's size on the map: a box of half width
+    /// <see cref="SunShadowBox.FilterHalf"/> (the engine holds it to 1.5 texels), or a disk of <see cref="SunPcfRadius"/>. Once the
     /// sun is made, then from <see cref="RasterOrigin"/>, which every fov change and view resize calls; the fov/aspect
     /// compare only skips a call that changes neither.</summary>
     void FitSunBlur()
@@ -2168,14 +2179,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         float aspect = size.Y > 0 ? size.X / size.Y : 16f / 9f;
         if (fov == sunFitFov && aspect == sunFitAspect) return;
         sunFitFov = fov; sunFitAspect = aspect;
-        if (sunQualityRadius == 0f)
-        {
-            int q = (int)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", 2);
-            sunQualityRadius = SoftQualityRadius[Math.Clamp(q, 0, SoftQualityRadius.Length - 1)];
-        }
-        float texel = sunBoxOn ? 2f * SunBoxHalf / SunBoxAtlas
+        float texel = sunBoxOn ? 2f * SunShadowBox.ClientHalf / SunShadowBox.Atlas
             : SunShadowTexel(fov, aspect, camera.Near, Math.Min(camera.Far, sunLight.DirectionalShadowMaxDistance), SunFitAtlas);
-        sunLight.ShadowBlur = (SunBoxFilter ? SunPcfBoxHalf : SunPcfRadius) / (sunQualityRadius * texel);
+        sunLight.ShadowBlur = (SunBoxFilter ? SunShadowBox.FilterHalf : SunPcfRadius) / (SoftQualityRadius[SunFilterQuality] * texel);
     }
 
     /// <summary>The texel of Godot's orthogonal directional map in world units: the whole atlas over the bounding sphere of
@@ -3632,7 +3638,6 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             PullCameraBack();
             if (TriggerCamera?.MoveOn == true) MoveCamera((float)delta);
             else if (cameraMoveShown) MoveFovBack();
-            PlaceSunBox();
             if (triggerCameraYaw && modeShown is { } shownBasis)
             {
                 // the move input's camera: MyPC::vfunc_67 (@0x141522CE0, mypc.cpp:1254-1258) and Ridee::vfunc_67 (@0x141706180,
@@ -3651,6 +3656,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             // leaves the listener where it was
             if (CameraTarget is { } heard) listener.GlobalTransform = new Transform3D(camera.GlobalBasis, heard);
         }
+        if (player != null || !SpawnsLocalPlayer) PlaceSunBox();   // not while a field still loads: its own player comes with the camera
         // GFxMovieBackground::vfunc_8 (gfxmoviebackground.cpp:486-513): resize and setCameraDistance run without a local player too
         backdrop?.Update(camera, player);
         if (shimmerMode == 1 && shimmerOn)

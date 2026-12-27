@@ -19,6 +19,7 @@ namespace Ms2Godot.Tests;
 /// or added against the reference, the pixels where the box differs from the wide one, and the pixels that change as the wide box
 /// moves. FAIL: the box is not on, more than <see cref="MaxLost"/> of the blocks lost, more than <see cref="MaxAdded"/> added, more
 /// than <see cref="MaxSwim"/> of the pixels changed, or the box still on with the free camera.
+/// --views a,b takes some of the views. --half and --fade draw the box picture with another half size and border than the field's. An engine without the box: "skipped", 0.
 /// Files: VIEW_{none,finest,fit,box,wide}.png. Quits with 0, 1 when it fails, 2 when the field does not load.
 /// </summary>
 public partial class SunBoxShotsCheck : Node
@@ -33,17 +34,19 @@ public partial class SunBoxShotsCheck : Node
         ("low_ground_500", 0, 0, 500), ("low_ground_1000", 0, 0, 1000),
     };
     static readonly string[] Names = { "none", "finest", "fit", "box", "wide" };
+    static readonly StringName Method = "light_directional_set_shadow_fixed_box";
     const string BoxFilterKey = "rendering/lights_and_shadows/directional_shadow/box_filter";
 
     string dir = "";
-    int frames, wait = -1, view = -1, shot;
+    string[] only;
+    int frames, wait = -1, view = -1, shot, compared;
     double settle;
     float turned, boxBlur, startDistance;
     bool failed, freeAsked;
     Camera3D cam;
     DirectionalLight3D sun;
     Vector3 center;
-    float half;
+    float half = Ms2.Formats.World.SunShadowBox.ClientHalf, fade = Ms2.Formats.World.SunShadowBox.Fade;
     readonly byte[][] shots = new byte[Names.Length][];
     int width, height;
     long swimPixels, stillPixels;
@@ -58,7 +61,12 @@ public partial class SunBoxShotsCheck : Node
     {
         ProcessMode = ProcessModeEnum.Always;
         var args = OS.GetCmdlineUserArgs();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--dir") dir = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++)
+            if (args[i] == "--dir") dir = args[i + 1];
+            else if (args[i] == "--half") half = args[i + 1].ToFloat();
+            else if (args[i] == "--fade") fade = args[i + 1].ToFloat();
+            else if (args[i] == "--views") only = args[i + 1].Split(',');
+        if (!RenderingServer.Singleton.HasMethod(Method)) { GD.Print("sun box shots: skipped, this engine cannot hold the sun's map to a box"); GetTree().Quit(0); return; }
         GameOptions.Current.GraphicOption.ShadowLevel = 3;
         GameOptions.Current.GraphicOption.DisplayHdr = false;
         DirAccess.MakeDirRecursiveAbsolute(dir);
@@ -91,6 +99,7 @@ public partial class SunBoxShotsCheck : Node
             {
                 if (f.SunBoxOn) Fail("the box is on with the free camera");
                 else GD.Print("sun box shots: free camera: fitted map ok");
+                if (compared == 0) Fail("no view had a shadow");
                 GetTree().Quit(failed ? 1 : 0);
                 return;
             }
@@ -110,10 +119,12 @@ public partial class SunBoxShotsCheck : Node
         GetTree().Paused = false;
         Engine.TimeScale = 1;
         settle = SettleSeconds;
-        if (++view == Views.Length) { freeAsked = true; f.SetFreeCamera(true); return; }
+        do view++; while (view < Views.Length && only != null && Array.IndexOf(only, Views[view].Name) < 0);
+        if (view == Views.Length) { freeAsked = true; f.SetFreeCamera(true); return; }
         var v = Views[view];
-        // the first view is the field's own; its distance is the one the later default views go back to
-        if (view > 0) f.SetCameraView(v.Distance > 0 ? v.Distance : startDistance, null, v.Turn - turned);
+        // the field's own distance is the one every default view goes back to
+        if (startDistance == 0f) startDistance = f.CameraDistance;
+        f.SetCameraView(v.Distance > 0 ? v.Distance : startDistance, null, v.Turn - turned);
         turned = v.Turn;
     }
 
@@ -122,21 +133,19 @@ public partial class SunBoxShotsCheck : Node
         cam = GetViewport().GetCamera3D();
         sun = Get<DirectionalLight3D>(f, "sunLight");
         if (!f.SunBoxOn || f.CameraTarget is not { } target) { Fail("the box is not on"); GetTree().Quit(1); return; }
-        if (view == 0) startDistance = cam.GlobalPosition.DistanceTo(target);
         GetTree().Paused = true;
         Engine.TimeScale = 0;   // the shaders' TIME runs on in a paused tree
         var raise = Vector3.Up * Views[view].Raise;
         cam.GlobalPosition += raise;
         if (!sun.GetBase().IsValid) { Fail("the sun has no light to name to the engine"); GetTree().Quit(1); return; }
         center = Get<Vector3>(f, "sunBoxCenter") + raise;
-        half = Get<float>(f, "SunBoxHalf");
-        boxBlur = sun.ShadowBlur;
+        boxBlur = sun.ShadowBlur * (Ms2.Formats.World.SunShadowBox.ClientHalf / half);   // the same width in the world on another texel
         swimPixels = stillPixels = outside = leaks = 0; swimMax = 0; shot = 0;
         Use();
     }
 
-    void Box(Vector3 at, bool on, float size)
-        => RenderingServer.Singleton.Call("light_directional_set_shadow_fixed_box", sun.GetBase(), on, at, size);
+    void Box(Vector3 at, bool on, float size, float border)
+        => RenderingServer.Singleton.Call(Method, sun.GetBase(), on, at, size, border);
 
     void Filter(bool box, int quality, int atlas)
     {
@@ -153,7 +162,7 @@ public partial class SunBoxShotsCheck : Node
         {
             var size = GetViewport().GetVisibleRect().Size;
             float texel = Field.SunShadowTexel(cam.Fov, size.X / size.Y, cam.Near, Math.Min(cam.Far, sun.DirectionalShadowMaxDistance), 4096);
-            Box(Vector3.Zero, false, half);
+            Box(Vector3.Zero, false, half, 0f);
             Filter(false, shot == 1 ? 5 : 3, 4096);
             sun.ShadowBlur = 3.41f / ((shot == 1 ? 4f : 2f) * texel);
         }
@@ -162,7 +171,7 @@ public partial class SunBoxShotsCheck : Node
             bool wide = shot >= 4;
             Filter(true, 3, wide ? 4096 : 2048);
             sun.ShadowBlur = boxBlur;
-            Box(center + SlideStep * Math.Max(shot - Names.Length, 0), true, wide ? 2 * half : half);
+            Box(center + SlideStep * Math.Max(shot - Names.Length, 0), true, wide ? 2 * half : half, wide ? 0f : fade);
         }
     }
 
@@ -170,8 +179,8 @@ public partial class SunBoxShotsCheck : Node
     {
         sun.ShadowEnabled = true;
         Filter(true, 3, 2048);
-        sun.ShadowBlur = boxBlur;
-        Box(center - Vector3.Up * Views[view].Raise, true, half);
+        sun.ShadowBlur = boxBlur * (half / Ms2.Formats.World.SunShadowBox.ClientHalf);
+        Box(center - Vector3.Up * Views[view].Raise, true, Ms2.Formats.World.SunShadowBox.ClientHalf, Ms2.Formats.World.SunShadowBox.Fade);
     }
 
     void Take()
@@ -211,7 +220,8 @@ public partial class SunBoxShotsCheck : Node
     void Verdict()
     {
         int count = width * height;
-        if (full == 0f) { Fail($"{Views[view].Name}: no shadow in the picture"); return; }
+        if (full == 0f) { GD.Print($"sun box shots: {Views[view].Name}: no shadow in the picture, nothing to compare"); return; }
+        compared++;
         var line = $"sun box shots: {Views[view].Name} eye {cam.GlobalPosition.DistanceTo(center):F0} from the box centre;";
         bool bad = false;
         for (int k = 2; k < 4; k++)

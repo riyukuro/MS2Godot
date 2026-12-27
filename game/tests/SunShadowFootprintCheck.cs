@@ -128,7 +128,7 @@ public partial class SunShadowFootprintCheck : Node
                 ShadowOnly(player);
                 sunBlur = blurOverride >= 0 ? blurOverride : sun.ShadowBlur;
                 atlas = (int)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/size", 4096);
-                if (GetTree().CurrentScene is Field { SunBoxOn: true }) atlas = 2048;   // Field.SunBoxAtlas
+                if (GetTree().CurrentScene is Field { SunBoxOn: true }) atlas = Ms2.Formats.World.SunShadowBox.Atlas;
                 RenderingServer.DirectionalShadowAtlasSetSize(RefAtlas, true);
                 sun.ShadowBlur = 0;
                 phase = 1; wait = Swap;
