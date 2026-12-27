@@ -37,7 +37,7 @@ public partial class HudScene
             ShownName = name => hudModel.ShownName(name),
             NowMs = () => (long)Time.GetTicksMsec(),
             HasLocalPlayer = () => hudModel.HasLocalPlayer,
-            FindPlayer = uid => live?.LookOfCharacter(uid) is { } look ? new ClosingActor(look.CharacterId, look.Name, look.Job) : null,
+            FindPlayer = uid => live?.LookOfCharacter(uid) is { } look ? new ClosingActor(look.CharacterId, look.Name, look.Job, look) : null,
             PlayWinPose = PlayClosingPhotoWinPose,
             LocalCharacterId = () => live?.Me?.User?.CharacterId ?? 0,
             FieldId = () => live?.WorldFieldId ?? 0,       // WorldService::GetFieldId: 0 from a GameToGame on (uidungeonclosingphotodialog.cpp:224)
@@ -148,8 +148,8 @@ public partial class HudScene
         if (!closingPhotoViews.TryGetValue(idx, out var view))
         {
             var e = c.Window.Entries[idx];
-            if (e.Avatar == null || AvatarView.SizeOf(url) is not { } size) return null;
-            var look = Ms2Godot.Net.LiveSession.Instance?.LookOfCharacter(e.Uid);
+            // the look of the packet's time, as the client's copy: the member can have left the field since, and a view without a look is the own character
+            if (e.Avatar == null || e.Actor?.Look is not Ms2Godot.Net.CharacterLook look || AvatarView.SizeOf(url) is not { } size) return null;
             view = AvatarView.Create(assets.Packs, Settings.NifXml, size, e.Avatar, other: look);
             if (view == null) return null;
             closingPhotoViews[idx] = view;

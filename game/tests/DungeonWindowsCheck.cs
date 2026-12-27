@@ -209,11 +209,23 @@ public partial class DungeonWindowsDriver : Node
     {
         var w = (DungeonClosingPhotoWindow)Call("ClosingPhotoWindow");
         w.NowMs = static () => 1000;
-        w.FindPlayer = static id => new ClosingActor(id, names[id - 1], jobs[id - 1]);
+        w.FindPlayer = static id => new ClosingActor(id, names[id - 1], jobs[id - 1], Look(id));
         w.OpenReward = static () => { };
         w.Refused = static () => { };
         Call("OnDungeonClosingPhoto", (byte)0,
             Enumerable.Range(1, members).Select(static i => new ClosingPhotoEntry(i, i - 2, i % 8, i == 4 ? 0 : 1234567L * i)).ToList());
+    }
+
+    static Ms2Godot.Net.CharacterLook Look(long id) => new(id, names[id - 1], (byte)(id % 2), jobs[id - 1], [], new(new(0xb8, 0xd8, 0xff, 0xff), new(0x88, 0xa8, 0xe8, 0xff)));
+
+    /// <summary>Each figure of the photo is its member's, whoever of them is still in the field: a view without a look shows the own character.</summary>
+    void Figures(Case c, int members)
+    {
+        var views = Field<Dictionary<int, AvatarView>>("closingPhotoViews");
+        var look = typeof(AvatarView).GetField("otherLook", Private)!;
+        Check(views.Count == members, $"{c.Name}: {views.Count} figures of {members} members");
+        foreach (var (i, view) in views)
+            Check(look.GetValue(view) is Ms2Godot.Net.CharacterLook l && l.CharacterId == i + 1, $"{c.Name}: figure {i} is {look.GetValue(view) ?? "the own character"}");
     }
 
     readonly WorldTimer fieldTimer = new();
@@ -433,6 +445,7 @@ public partial class DungeonWindowsDriver : Node
         if (Phone && Of(c).PadWindow is ClosingPhotoHost photo) Fingers(c, photo.Window);
         if (Phone && Of(c).PadWindow is DungeonResultHost result) Fingers(c, result.Window);
         if (c.Shown && c.Name != "lobby") await Timers(c, "native");
+        if (c.Movie == "closingPhotoMovie") Figures(c, int.Parse(c.Name["photo".Length..]));
         if (DungeonWindowsCheck.Has("--quick")) { c.Shut(); await Frames(3); return; }
 
         // "Original windows" while it is open, both ways

@@ -34,7 +34,7 @@ public partial class PadWindowsDriver
         {
             var photo = (DungeonClosingPhotoWindow)Call("ClosingPhotoWindow");
             photo.NowMs = static () => 1000;        // its time does not run out
-            photo.FindPlayer = static id => new ClosingActor(id, "Member " + id, 10);
+            photo.FindPlayer = static id => new ClosingActor(id, "Member " + id, 10, new Ms2Godot.Net.CharacterLook(id, "Member " + id, 0, 10, [], default));
             photo.OpenReward = photo.Refused = static () => { };
             Call("OnDungeonClosingPhoto", (byte)0, Enumerable.Range(1, 4).Select(static i => new ClosingPhotoEntry(i, i, 3, 1000L * i)).ToList());
         });
