@@ -59,6 +59,8 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     static NativePicture FortressBack(NativePictures p) => p.Part(Fortress, "back", static (n, _) => n == "m_bgRadio", 0, Transform2D.Identity);
     /// <summary>A tab without its sign for something new, which the map never shows.</summary>
     static NativePicture TabOf(NativePictures p, int frame) => p.Part(Tab, "tab", static (n, _) => n != "m_new", frame, Transform2D.Identity);
+    /// <summary>The sign at a row's end; what moves in it (the chains round a hard dungeon's door) goes on by itself.</summary>
+    static NativePicture SignOf(NativePictures p, string symbol, int frame) => p.Get(symbol, frame, Transform2D.Identity, NativePictures.Plays);
     static NativePicture TrackOf(NativePictures p) => p.Part(Info, "track", static (n, _) => n is null, 0, Transform2D.Identity);
 
     public static void Ask(NativePictures p)
@@ -67,7 +69,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         BackOf(p); MapGround(p); FrontOf(p); ModesBack(p); SettingsBack(p); ListBack(p); PopupBack(p); MissionsBack(p); AttackBack(p); FortressBack(p); TrackOf(p);
         for (int f = 0; f < WorldFrames; f++) p.Get(World, p.State(World, "selected_up").End, Transform2D.Identity, f);
         foreach (string s in new[] { "export_btn_exit", Ok, Magnifier, "worldmap_setting", ListThumb, Row, RowTaxi, Toggle, Prev, Next, AttackButton, FortressButton }) Rests(p, s);
-        foreach (string s in RowSigns) Rests(p, RowSign + s);
+        foreach (string s in RowSigns) Rests(p, RowSign + s, f => SignOf(p, RowSign + s, f));
         Rests(p, Tab, f => TabOf(p, f));
         Rests(p, Radio, f => { p.Get(Radio, f); p.Get(Radio, f, RadioPlace); p.Get(Radio, f, LastRadioPlace); });
         Rests(p, Box, f => { p.Get(Box, f); p.Get(Box, f, CheckPlace); });
@@ -356,7 +358,9 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     void DrawRowButton(Part p)
     {
         bool title = p.Symbol == RowTaxi;
-        DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), RowAt(p.Index) + At(title ? 362 : WorldMapWindow.RowButtonX, title ? 14 : 0));
+        var at = RowAt(p.Index) + At(title ? 362 : WorldMapWindow.RowButtonX, title ? 14 : 0);
+        if (title) DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), at);
+        else SignOf(pics, p.Symbol, p.Frame).Play(p.Layer.Id, at, pics.Rate, 0);
     }
 
     // ---- the exploration panel

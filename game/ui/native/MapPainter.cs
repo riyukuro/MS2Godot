@@ -13,7 +13,7 @@ namespace Ms2Godot.Ui.Native;
 /// </summary>
 public sealed class MapPainter
 {
-    const string Icon = "worldmapicon_", Star = "UIWorldMapDialog_fla.icon_achivementstar_46", Tag = "UIWorldMapDialog_nametag_", EventTag = "UIWorldMapDialog_eventtag_",
+    const string Icon = "worldmapicon_", Gate = Icon + "dungeon_gate", Star = "UIWorldMapDialog_fla.icon_achivementstar_46", Tag = "UIWorldMapDialog_nametag_", EventTag = "UIWorldMapDialog_eventtag_",
         Rank = "worldMapIcon_Ranking", Progress = "worldMapIcon_questProgress", ProgressLight = "worldMapIcon_questProgress_effect", Found = "worldMapIncon_field_search",
         Fortress = "UIWorldmapDialog_SkyFortress", Hunter = "UIWorldmapDialog_CrimsonBalog";
     static readonly string[] Lights = { "UIWorldMapDialog_fla.map1OverEffect02_187", "UIWorldMapDialog_fla.map2OverEffect02_193", "UIWorldMapDialog_fla.mapOverEffect02_199", "UIWorldMapDialog_fla.map4OverEffect02_206" };
@@ -90,6 +90,8 @@ public sealed class MapPainter
     static readonly Func<string, string, bool> Body = static (n, c) => n is null;
     internal static NativePicture TagOf(NativePictures p, string tag, int frame) => p.Get(Tag + tag, frame);
     static NativePicture Flight(NativePictures p, int type, int frame) => p.Part(type == 1 ? Fortress : Hunter, "body", Body, frame, Transform2D.Identity);
+    /// <summary>A dungeon's sign; the chains round a hard one's door turn by themselves.</summary>
+    static NativePicture GateOf(NativePictures p, int frame) => p.Get(Gate, frame, Transform2D.Identity, NativePictures.Plays);
     internal static string TagName(string tag) => Array.IndexOf(Tags, tag) >= 0 ? tag : "ribbonband_yellow";
 
     /// <summary>The marks that move for as long as they show, how many of their frames there are, and every which of them is drawn.
@@ -118,7 +120,7 @@ public sealed class MapPainter
             for (int f = state is "over" or "press" ? first : end; f <= end; f++) p.Get(Icon + s, f);
         }
         foreach (string s in new[] { "dungeon", "functionNpc" }) foreach (string state in p.Timeline(Icon + s).Labels.Keys) p.Get(Icon + s, p.State(Icon + s, state).End);
-        foreach (int f in p.Timeline(Icon + "dungeon_gate").Labels.Values) p.Get(Icon + "dungeon_gate", f);
+        foreach (int f in p.Timeline(Gate).Labels.Values) GateOf(p, f);
         foreach (int f in QuestFrames) p.Get(Icon + "quest", f);
         foreach (int f in new[] { 0, StarOff }) p.Get(Star, f);
         foreach (string rank in Ranks) for (var l = (Loop: RankLoop(p, rank), F: 0); l.F < l.Loop.Frames; l.F += l.Loop.Step) LoopFrame(p, l.Loop, l.F);
@@ -412,7 +414,7 @@ public sealed class MapPainter
             {
                 case MapMark.Party: Draw(s, Icon + "party", 0, at); break;
                 case MapMark.Buddy: Draw(s, Icon + "buddy", 0, at); break;
-                case MapMark.Dungeon: Draw(s, Icon + "dungeon_gate", pics.FrameOf(Icon + "dungeon_gate", f.Dungeon), at); break;
+                case MapMark.Dungeon: GateOf(pics, pics.FrameOf(Gate, f.Dungeon)).Play(s.Marks.Id, at, pics.Rate, 0); break;
                 case MapMark.Quest: Draw(s, Icon + "quest", QuestFrames[(uint)f.QuestKind < (uint)QuestFrames.Length ? f.QuestKind : 0], at); break;
                 case MapMark.Taxi: if (f != taxiField) Draw(s, TaxiSymbol(f), pics.State(TaxiSymbol(f), f.Taxi).End, at); break;
                 case MapMark.Self: Play(s, SelfLoop, at); break;
