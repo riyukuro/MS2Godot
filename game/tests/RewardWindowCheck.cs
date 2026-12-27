@@ -57,16 +57,24 @@ public partial class RewardWindowDriver : WorkWindowDriver
         "open preview cube", "wait 1", "away", "measure", "shot previewcube", "open preview pet", "wait 1", "away", "shot previewpet", "close",
         .. new[] { "capsule", "lullu", "simple", "pet" }.Where(kind => kind != "simple" || Tables.Items.Ids().Any(i => Tables.Items.Get(i)?.FunctionName == "OpenItemBoxLulluSimple")).SelectMany(static IEnumerable<string> (kind) =>
         [
-            $"open {kind}", "wait 0.6", "away", "measure", $"shot {kind}0", .. (string[])(kind == "capsule" ? ["steady", "alike 240 231 280 140", "beside 232 716 240 26", "beside 64 866 160 30"] : ["beside 42 480 300 24", "beside 42 503 400 24", "beside 173 433 240 26"]), $"cost {kind}", "windows other", "wait 0.6", "away", $"shot {kind}0other", "windows own", "wait 0.6",
+            $"open {kind}", "wait 0.6", "away", "measure", $"shot {kind}0", .. (string[])(kind == "capsule" ? ["steady", "alike 240 231 280 140", "beside 232 716 240 26", "beside 64 866 160 30"] : ["beside 42 480 300 24", kind == "pet" ? "beside 36 503 42 24 edge" : "beside 42 503 400 24", "beside 173 433 240 26"]), $"cost {kind}", "windows other", "wait 0.6", "away", $"shot {kind}0other", "windows own", "wait 0.6",
             "press one", "wait 0.5", $"shot {kind}1", "sent 0 0.7", "wait 1.4", "sent 1", "result 1", "wait 0.35", $"shot {kind}2", "wait 2.5", "away", "measure", $"shot {kind}3",
             "windows other", "wait 0.6", "away", $"shot {kind}3other", "windows own", "wait 0.6", "sent 1", "cards",
             "skip", "press ten", "wait 0.3", "sent 2", "result 10", "wait 0.4", $"shot {kind}4", "wait 2.5", "away", "measure", $"shot {kind}5", $"cost {kind}5", "cards", "wait 0.3", $"shot {kind}6", "skip", "close", "wait 0.4",
         ]),
-        .. new[] { 2, 3, 4 }.SelectMany(static look => new[] { $"open capsule {look}", "wait 0.6", "steady", "alike 240 231 280 140", $"shot capsulelook{look}", "close", "wait 0.4" }),
+        .. new[] { 2, 3, 4 }.Where(LookIsThere).SelectMany(static look => new[] { $"open capsule {look}", "wait 0.6", "steady", "alike 240 231 280 140", $"shot capsulelook{look}", "close", "wait 0.4" }),
         // a low stage: the machines are higher than the window's 720 units
         .. (IEnumerable<string>)(OnPhone ? [] : new[] { "capsule", "lullu", "pet" }.SelectMany(static kind => new[] { "look 1280x720 100 150", $"open {kind}", "wait 0.6", "away", "measure", $"shot {kind}low", "press ten", "wait 2", "result 10", "wait 3", "away", "measure", $"shot {kind}low10", "cards", "close", "wait 0.4", "look 1280x720 100 100" })),
         "twenty select 1", "twenty multi", "twenty preview other", "twenty capsule", "twenty lullu", "twenty pet",
     ];
+
+    /// <summary>A data set need not have a machine of every look.</summary>
+    bool LookIsThere(int look)
+    {
+        bool there = Tables.Items.Ids().Select(Tables.Items.Get).Any(d => d?.FunctionName == "OpenGachaBox" && Tables.GachaBoxes.Ui(d.FunctionArgInt(0, 0)) == look && ItemGachaBoxDialogController.Drops(Tables, d.FunctionArgInt(0, 0), 10, 0).Count > 0);
+        if (!there) GD.Print($"   no machine of look {look} in this data");
+        return there;
+    }
 
     // what the window costs, without the search for an item that shows it; --item ID opens one without a search, as the game does
     long bytes;
@@ -130,8 +138,8 @@ public partial class RewardWindowDriver : WorkWindowDriver
         Check(Math.Max(apart.X, Math.Max(apart.Y, apart.Z)) < 0.06f, $"the colours at {x},{y} are the movie's: {means[0]} for {means[1]}");
     }
 
-    /// <summary>A text begins where it does in the movie.</summary>
-    async Task Beside(double x, double y, double w, double h)
+    /// <summary>A text begins where it does in the movie. Of a line the movie lets run out of its field (ours is made smaller) only the left edge is compared.</summary>
+    async Task Beside(double x, double y, double w, double h, bool edge)
     {
         bool was = Settings.OriginalInventory;
         var rows = new float[2][,];
@@ -146,6 +154,13 @@ public partial class RewardWindowDriver : WorkWindowDriver
         await Look(was);
         var (ours, movie) = (rows[0], rows[1]);
         int high = ours.GetLength(0), wide = ours.GetLength(1);
+        if (edge)
+        {
+            int First(float[,] part) => Enumerable.Range(0, wide).FirstOrDefault(i => Enumerable.Range(0, high).Any(j => part[j, i] > 0.35f), wide);
+            var (a, b) = (First(ours), First(movie));
+            Check(a < wide && b < wide && Math.Abs(a - b) <= 1, $"the text at {x},{y} begins at pixel {a}, the movie's at {b} of {wide}");
+            return;
+        }
         (double Error, double Move) best = (double.MaxValue, 0);
         for (int step = -40; step <= 40; step++)
         {
@@ -318,7 +333,9 @@ public partial class RewardWindowDriver : WorkWindowDriver
     /// <summary>The movie's buttons are pressed through its controller.</summary>
     Task Without(int button)
     {
-        if (button <= OpenBoxWindow.Ten) box.Open(button == OpenBoxWindow.Ten);
+        if (button > OpenBoxWindow.Ten) return Task.CompletedTask;
+        if (box is ItemGachaBoxDialogController machine) machine.OnCallback("onCanOpenBox", [button == OpenBoxWindow.Ten]);
+        else box.Open(button == OpenBoxWindow.Ten);
         return Task.CompletedTask;
     }
 
@@ -369,7 +386,7 @@ public partial class RewardWindowDriver : WorkWindowDriver
             case "skip": await Press(OpenBoxWindow.Skip); break;
             case "steady": if (!OnPhone) await Steady(); break;
             case "alike": if (!OnPhone) await Alike(Num(a, 0), Num(a, 1), Num(a, 2), Num(a, 3)); break;
-            case "beside": if (!OnPhone) await Beside(Num(a, 0), Num(a, 1), Num(a, 2), Num(a, 3)); break;
+            case "beside": if (!OnPhone) await Beside(Num(a, 0), Num(a, 1), Num(a, 2), Num(a, 3), a.Length > 4); break;
             case "result": Result(Int(a, 0), Int(a, 1, 0)); break;
             case "have": have = Int(a, 0); break;
             case "cards":
