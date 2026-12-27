@@ -112,6 +112,7 @@ public partial class LauncherScene : Control, ILanguageScene
         MouseFilter = MouseFilterEnum.Ignore;
         RenderingServer.SetDefaultClearColor(Ground);
         SetProcess(false);
+        ProcessPriority = 1;        // after the options' own step: the page is back in the frame they close
         behind = new Control { Name = "Behind", MouseFilter = MouseFilterEnum.Ignore };
         behind.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(behind);
