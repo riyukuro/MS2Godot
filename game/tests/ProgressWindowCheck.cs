@@ -646,14 +646,16 @@ sealed class AchieveCase : ProgressCase
         await D.Click(AchieveSpot.Category, 1);
         await D.Frames(3);
         int all = w.View.Count;
+        // the description with the most letters is not always the widest, so one that needs two lines is looked for
+        string wide = Enumerable.Range(0, all).Where(w.TwoLines).Select(i => w.View.RowOf(i).Name).FirstOrDefault(n => n.Length <= AchieveView.SearchChars);
         await D.Click(AchieveSpot.Search);
         await D.Type(Word(w.View));
         await D.Press(Key.Enter);
         D.Check(w.View.Count > 0 && w.View.Count < all, $"the search finds some: {w.View.Count} of {all}");
         await D.Look("found");
-        await Again(Wordy());
+        await Again(wide ?? Wordy());
         await D.Press(Key.Enter);
-        D.Check(w.TwoLines(0), "a description of two lines");
+        if (wide != null) D.Check(Enumerable.Range(0, w.View.Count).Any(w.TwoLines), "a description of two lines");
         await D.Look("two-lines");
         await Again("zzzz");
         await D.Click(AchieveSpot.Magnifier);

@@ -179,7 +179,7 @@ public class ControllerHookSiteTests
     /// <summary>Names whose type the text does not give: var, a pattern's name, a lambda's argument.</summary>
     static readonly Regex Untyped = new(
         @"\bvar[ \t]+(?<name>\w+)[ \t]*(?:=|\bin\b|[;,)])|\bis[ \t]*\{[^{}]*\}[ \t]*(?<name>\w+)|(?<![\w.])(?<name>\w+)[ \t]*=>", RegexOptions.Compiled);
-    static readonly Regex Derived = new(@"\bclass[ \t]+(?<name>\w+)(?:<[^>]*>)?(?:\([^)]*\))?[ \t]*:[ \t]*(?:\w+\.)*(?<base>\w+)", RegexOptions.Compiled);
+    static readonly Regex Derived = new(@"\b(?:class|interface)[ \t]+(?<name>\w+)(?:<[^>]*>)?(?:\([^)]*\))?[ \t]*:[ \t]*(?:\w+\.)*(?<base>\w+)", RegexOptions.Compiled);
     /// <summary>What stands before the brace of an object initializer.</summary>
     static readonly Regex Opened = new(
         @"(?:new\s+(?:\w+\.)*(?<type>\w+)(?:<[^{}]*>)?|\b(?<type>[A-Z]\w*)\??\s+\w+\s*=\s*new|\b(?<type>[A-Z]\w*)\??\s+\w+\([^{};]*\)\s*(?:=>|\{\s*return)\s*new)\s*(?:\([^{};]*\))?\s*\z",
@@ -265,7 +265,7 @@ public class ControllerHookSiteTests
         var sites = new Dictionary<string, List<(string Part, Site Site)>>();
         foreach (var s in read)
         {
-            foreach (var (name, b) in s.Bases) bases[name] = b;
+            foreach (var (name, b) in s.Bases) if (name != b) bases[name] = b;      // "Window<T> : Window" says nothing about Window
             if (!namesOfPart.TryGetValue(s.Part, out var named)) namesOfPart[s.Part] = named = new HashSet<string>();
             named.UnionWith(s.Names);
             if (!readsOfPart.TryGetValue(s.Part, out var readTypes)) readsOfPart[s.Part] = readTypes = new HashSet<string>();

@@ -21,6 +21,8 @@ public enum ExtensionCommand : byte {
     SeamlessChannel = 7,
     /// <summary>Extension bit PacketCompression: one or more whole packets, compressed (server to client only, <see cref="PacketInflater"/>).</summary>
     Compressed = 9,
+    /// <summary>Extension bit Register: the https address for it, the client's request and the answer (<see cref="RegisterRequest"/>).</summary>
+    Register = 10,
 }
 
 /// <summary>

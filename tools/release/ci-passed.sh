@@ -1,6 +1,6 @@
 #!/bin/bash
-# Checks that CI passed on a push of one commit to main; the release job of .github/workflows/client.yml runs it before a
-# release started by hand is published (a release after CI starts only from such a run):
+# Checks that CI passed on a push of one commit to main; the ci job of .github/workflows/client.yml runs it before the APK of
+# a release started by hand is signed and the release is published (a release after CI starts only from such a run):
 #
 #   tools/release/ci-passed.sh
 #

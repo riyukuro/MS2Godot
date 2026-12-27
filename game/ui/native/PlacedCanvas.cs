@@ -10,9 +10,8 @@ namespace Ms2Godot.Ui.Native;
 /// their bars are drawn here from the same places the mouse and the pad use.
 /// </summary>
 /// <remarks>A scroll moves one canvas item and draws only the rows that come in. A button is drawn again when its own state changes.</remarks>
-public abstract partial class PlacedCanvas : NativeWindowCanvas
+public abstract partial class PlacedCanvas : GuildCanvasBase
 {
-    protected const string TextField = "textField";
     protected const string Entry = "export_input_text_for_rbtn", DropDown = "export_dropdown_ani", ListGround = "export_scrollinglist_black", ListRow = "export_renderer_dropdown",
         Magnifier = "export_btn_search", Cross = "export_btn_cancel_s", Exit = "export_btn_exit", CheckBox = "export_checkbox_white", WoodBar = "export_scroll_wood", ButtonA = "export_btn_type_a";
     /// <summary>How wide those are by themselves.</summary>
@@ -38,6 +37,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         public int Fades { get; init; }
         /// <summary>The room of the text in the place instead of the symbol's own field.</summary>
         public Rect2? Room { get; init; }
+        /// <summary>The text may take several lines and is made smaller until it fits; the field is stretched with the place, its letters are not.</summary>
+        public bool Wraps { get; init; }
+        /// <summary>The one line stays where the file has it and grows both ways with the text size.</summary>
+        public bool Grows { get; init; }
+        /// <summary>The most width of that line, 0 for its field's.</summary>
+        public double Most { get; init; }
         public Color? Color { get; init; }
         /// <summary>How much lower the text stands than the symbol has it.</summary>
         public float Lower { get; init; }
@@ -46,7 +51,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         /// <summary>Where the picture stands from the place's corner.</summary>
         public Vector2 Off { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -99,6 +104,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     DrawLayer back, sweep, front, over, entry, boxBack, boxFront, iconRoot;
     /// <summary>What stands on the window's buttons and stays there in all their states (<see cref="DrawGround"/>).</summary>
     protected DrawLayer Over => over;
+    /// <summary>What is behind everything: a layer in it lies over its pictures and under all else.</summary>
+    protected DrawLayer Back => back;
     readonly List<DrawLayer> icons = new();
     int iconsUsed;
     readonly SlotGroup onGround = new();
@@ -112,8 +119,6 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         win.FinishTyping = f => As3View.FinishComposition(f);
     }
 
-    protected static Vector2 At(double x, double y) => new((float)x, (float)y);
-    protected static Transform2D Scaled(double x, double y) => new(new Vector2((float)x, 0), new Vector2(0, (float)y), Vector2.Zero);
     protected static Rect2 Box(double x, double y, double w, double h) => new((float)x, (float)y, (float)w, (float)h);
 
     // ---- what a window's canvas says
@@ -125,10 +130,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected virtual void DrawRow(int list, int row, RowView view) { }
     /// <summary>The box that lies over the window: behind and in front of its buttons.</summary>
     protected virtual void DrawBox(DrawLayer back, DrawLayer front) { }
-    /// <summary>The symbol of a list's bar, whose children are the arrows, the thumb and the track.</summary>
+    /// <summary>The symbol of a list's bar, whose children are the arrows, the thumb and the track; null for one the window draws itself.</summary>
     protected virtual string BarOf(int list) => WoodBar;
     /// <summary>The bar of a list that has nothing to scroll shows all the same.</summary>
     protected virtual bool BarStays(int list) => true;
+    /// <summary>How far beyond the list its rows still show: a frame that stands out over the first row's edge.</summary>
+    protected virtual double RimOf(int list) => 0;
     /// <summary>The list is in the box that lies over the window, over what <see cref="DrawBox"/> puts behind.</summary>
     protected virtual bool InBox(int list) => false;
     /// <summary>The words an empty text field shows.</summary>
@@ -138,6 +145,11 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected virtual float LightY => TitleLightY;
     /// <summary>A light goes over the title bar.</summary>
     protected virtual bool HasLight => true;
+    /// <summary>The slots with a light under the mouse: <see cref="OnWindow"/> for those of the window, or a list of one row; null for none.</summary>
+    protected virtual int? LitSlots => null;
+    protected const int OnWindow = -1;
+    /// <summary>What a slot's item shows, for a window that knows its slots by their names.</summary>
+    protected virtual bool Members(string binding, List<(string Name, object Value)> into) => false;
 
     // ---- the pictures
 
@@ -150,7 +162,11 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         AskTitleLight(p);
         p.Get("export_label_title");
         Rests(p, Exit);
-        if (bar == null) return;
+        if (bar != null) AskBar(p, bar, width, heights);
+    }
+    /// <summary>A bar of <see cref="BarOf"/> at the heights a window has it.</summary>
+    protected static void AskBar(NativePictures p, string bar, double width, params double[] heights)
+    {
         Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb");
         foreach (double h in heights) p.Fitted(bar, "track", 0, At(width, h));
     }
@@ -160,13 +176,6 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         var size = Scaled(by, byHeight);
         if (part != null) { Rests(p, symbol, f => { p.Part(symbol, "face", part, f, size); p.Part(symbol, "face", part, f, Transform2D.Identity); }); return; }
         Rests(p, symbol, f => { p.Get(symbol, f, size); p.Get(symbol, f); });
-    }
-
-    protected PictureText Named(NativePicture p, string name)
-    {
-        foreach (var t in p.Texts) if (t.Name == name) return t;
-        pics.Fail("no text field " + name);
-        return new PictureText(name, new Rect2(0, 0, 1, 1), default, Vector2.One, new PaintStyle(null, null), "");
     }
 
     static readonly Func<string, string, bool> anyOf = static (_, _) => true;
@@ -200,6 +209,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         }
         iconRoot = NewLayer();
         onGround.Root = NewLayer();
+        if (LitSlots == OnWindow) MakeGlow();
         front = NewLayer();
         if (win.Field != null)
         {
@@ -226,7 +236,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     void MakeBar(int i)
     {
         var v = lists[i];
-        v.Bar = BarOf(i);
+        if ((v.Bar = BarOf(i)) == null) return;
         v.Track = NewLayer();
         v.Up = NewPart(v.Bar + "/upArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y)));
         v.Down = NewPart(v.Bar + "/downArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y + v.List.Bar.Arrow + v.List.Bar.Track)));
@@ -252,11 +262,15 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         if ((m & (PlacedMarks.States | PlacedMarks.Content | PlacedMarks.Scrolled)) != 0) foreach (var v in lists) FillBar(v, content);
         if (field != null && (m & (PlacedMarks.Search | PlacedMarks.States | PlacedMarks.Content)) != 0) FillEntry();
         if ((m & ~(PlacedMarks.States | PlacedMarks.Content | PlacedMarks.Scrolled | PlacedMarks.Search)) is not PlacedMarks.None and var own) FillOwn(own);
+        FillMore(m);
+        LightSlot();
     }
+    /// <summary>What a window draws with parts of its own, after all else.</summary>
+    protected virtual void FillMore(PlacedMarks m) { }
     protected virtual void FillOwn(PlacedMarks own) { }
 
-    protected override bool Moves => win.Field is { Focused: true };
-    protected override void Move(double delta) => field?.Frame(delta);
+    protected override bool Moves => win.Field is { Focused: true } || base.Moves;
+    protected override void Move(double delta) { base.Move(delta); field?.Frame(delta); }
 
     // ---- the lists
 
@@ -264,7 +278,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     {
         var v = lists[index];
         var l = v.List;
-        var view = Box(l.X, l.Y, l.Width, l.Height);
+        double rim = RimOf(index);
+        var view = Box(l.X - rim, l.Y - rim, l.Width + 2 * rim, l.Height + 2 * rim);
         if (v.View != view)
         {
             v.View = view;
@@ -312,6 +327,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         var root = NewLayer(inside: v.Moved);
         var r = new RowView { Root = root, Under = NewLayer(inside: root), IconRoot = NewLayer(inside: root) };
         r.Slots.Root = NewLayer(inside: root);
+        if (LitSlots is >= 0 and var lit && v == lists[lit]) MakeGlow(root);
         r.Buttons = new Group { Root = NewLayer(inside: root) };
         r.Add = NewLayer(true, root);
         r.Over = NewLayer(inside: root);
@@ -354,7 +370,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     // ---- item slots
 
-    sealed class SlotView { public DrawLayer Ground, Layer; public readonly BagSlotLook Look = new(); public bool Shown; }
+    sealed class SlotView { public DrawLayer Ground, Layer; public readonly BagSlotLook Look = new(); public bool Shown; public PlaceHit Hit; public Vector2 At; }
     readonly List<SlotView> slots = new();
     readonly List<(string Name, object Value)> members = new();
     const double SlotSize = 60;
@@ -376,27 +392,38 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected Face? SlotFace(in Place p) => StateOf(p.Hit) is "over" or "down" ? new(SlotOver) { Wide = SlotSize, High = SlotSize, State = "over" } : null;
 
     /// <summary>An item in a row, over the row's icons and under its buttons.</summary>
-    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(r.Slots, at, size, view, item);
+    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(r.Slots, at, size, view.Members(item, members), EmptySlot);
     /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
     /// <param name="ground">What is under the item, null for the ground of the slots.</param>
-    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture ground = null) => PutSlot(onGround, at, size, view, item, ground);
+    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture ground = null) => PutSlot(onGround, at, size, view.Members(item, members), ground ?? EmptySlot);
+    /// <summary>An item by its slot's name, in a row or (null) on the window itself. Without a name nothing is on it.</summary>
+    /// <param name="hit">The slot's place, for the light under the mouse.</param>
+    /// <param name="ground">The empty slot is drawn below it.</param>
+    protected void NamedSlot(RowView r, Vector2 at, string binding, PlaceHit hit, bool ground = true)
+    {
+        members.Clear();
+        PutSlot(r?.Slots ?? onGround, at, SlotSize, binding != null && Members(binding, members), ground ? EmptySlot : null, hit);
+    }
 
-    void PutSlot(SlotGroup g, Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture under = null)
+    NativePicture EmptySlot => Only(pics, "export_slot", "m_defaultSlotBg");
+
+    // the item is in members; ground: what is under it, null for nothing
+    void PutSlot(SlotGroup g, Vector2 at, double size, bool item, NativePicture ground, PlaceHit hit = default)
     {
         if (g.Used == g.Slots.Count)
         {
             g.Slots.Add(slots.Count);
-            var ground = NewLayer(inside: g.Root);
-            slots.Add(new SlotView { Ground = ground, Layer = NewLayer(inside: ground) });
+            var under = NewLayer(inside: g.Root);
+            slots.Add(new SlotView { Ground = under, Layer = NewLayer(inside: under) });
         }
         int i = g.Slots[g.Used++];
         var s = slots[i];
         float by = (float)(size / SlotSize);
         RenderingServer.CanvasItemSetTransform(s.Ground.Id, new Transform2D(new Vector2(by, 0), new Vector2(0, by), at));
-        s.Shown = true;
+        (s.Shown, s.Hit, s.At) = (true, hit, at);
         s.Ground.Clear();
-        DrawPicture(s.Ground, under ?? Only(pics, "export_slot", "m_defaultSlotBg"), Vector2.Zero);
-        s.Look.Read(view.Members(item, members) ? members : null);
+        if (ground != null) DrawPicture(s.Ground, ground, Vector2.Zero);
+        s.Look.Read(item ? members : null);
         DrawSlot(i);
     }
 
@@ -416,8 +443,17 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected override void DrawSlot(int shown) => DrawSlotLook(slots[shown].Layer, shown, slots[shown].Look, false);
     protected override BagSlotLook ShownLook(int shown) => shown < slots.Count ? slots[shown].Look : null;
 
+    void LightSlot()
+    {
+        if (LitSlots == null) return;
+        int lit = -1;
+        if (win.Hover.Part >= WindowPart.First) for (int i = 0; i < slots.Count && lit < 0; i++) if (slots[i].Shown && slots[i].Hit == win.Hover) lit = i;
+        GlowOn(lit, lit < 0 ? Vector2.Zero : slots[lit].At);
+    }
+
     void FillBar(ListView v, bool content)
     {
+        if (v.Bar == null) return;
         var bar = v.List.Bar;
         bool shows = bar.Track > 0 && !v.List.Hidden && (bar.Last > 0 || BarStays(v.Up.Index));
         if (content || v.BarHeight != (shows ? bar.Track : 0))
@@ -437,7 +473,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         void ShowBar(Part p, int part) { if (BarState(part, p.Index) is var state && (content || p.State != state)) Show(p, state); }
     }
 
-    string BarState(int part, int list) => StateOf(new PlaceHit(part, list));
+    /// <summary>A thumb that is held looks so wherever the mouse is.</summary>
+    protected string BarState(int part, int list) => new PlaceHit(part, list) is var h && part == WindowPart.Thumb && win.Pressed == h ? "down" : StateOf(h);
 
     /// <summary>How a place looks now.</summary>
     protected string StateOf(PlaceHit hit) => !win.Enabled(hit) ? "disabled" : win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
@@ -446,6 +483,10 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     static readonly string[] states = ["up", "over", "down", "disabled"], selected = ["selected_up", "selected_over", "selected_down", "selected_disabled"];
     static string Selected(string state) => selected[Array.IndexOf(states, state)];
+    /// <summary>The same with the look of the chosen one of its kind.</summary>
+    protected string LookOf(PlaceHit hit) => StateOf(hit) is var state && state != "disabled" && win.Chosen(hit) ? Selected(state) : state;
+    /// <summary>A part in its state, drawn again also in the same state when what it shows changed.</summary>
+    protected void ShowAgain(Part p, string state, bool again) { if (again || p.State != state) Show(p, state); }
 
     void FillButtons(bool content)
     {
@@ -468,8 +509,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
             var b = Take(g, p.Hit);
             var size = At(p.Width, p.Height);
             bool same = !content && !b.Fresh && b.Face == face && b.At.IsEqualApprox(at) && b.Size.IsEqualApprox(size);
-            string state = StateOf(p.Hit);
-            if (face.State != null) state = face.State; else if (face.Selected) state = Selected(state);
+            string state = face.State ?? (face.Selected ? Selected(StateOf(p.Hit)) : LookOf(p.Hit));
             if (same && b.Part.State == state) continue;
             (b.Fresh, b.At, b.Size) = (false, at, size);
             if (b.Face.Symbol != face.Symbol) (b.Part.Symbol, b.Part.State) = (face.Symbol, null);
@@ -533,6 +573,13 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         if (pic.HasAdd) DrawPicture(b.Add, pic, at, true);
         if (string.IsNullOrEmpty(face.Label)) return;
         var t = Named(own ? pic : face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, Transform2D.Identity, from: face.From, to: face.To) : pics.Get(part.Symbol, part.Frame), TextField);
+        if (face.Wraps)
+        {
+            var stretch = new Vector2((float)by, (float)byHeight);
+            Lines(part.Layer, t with { Rect = t.Rect with { Size = t.Rect.Size * stretch } }, Words(face.Label), at + t.Rect.Position * (stretch - Vector2.One), face.Middle);
+            return;
+        }
+        if (face.Grows) { One(part.Layer, t, Words(face.Label), at, face.Most, face.Color); return; }
         if (face.Room is { } room) t = t with { Rect = room };
         else if (!own) t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + new Vector2(b.Size.X - (float)(face.Wide > 0 ? face.Wide : b.Size.X), 0)) };
         if (face.TextX != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(face.TextX, 0), t.Rect.Size - new Vector2(face.TextX, 0)) };

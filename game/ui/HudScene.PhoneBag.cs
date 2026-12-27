@@ -159,7 +159,7 @@ public partial class HudScene
         var map = PhoneMapPage?.Window;
         if (phoneBag == null && quests == null && skills == null && goods == null && market == null && map == null && enchant == null && PhoneMail == null && PhoneMailSend == null
             && PhoneCommunity == null && PhoneCommunityQuery == null && PhoneGuild == null && PhoneGuildHouse == null && PhoneTokenPocket == null && PhoneTrade == null && PhonePartySearch == null
-            && PhoneSystemMenu == null && PhoneRevival == null && !PhoneProgressOpen) return;
+            && PhoneSystemMenu == null && PhoneRevival == null && !PhonePlainOpen && !PhoneProgressOpen) return;
         var screen = PhoneUi.ScreenOf(GetWindow());
         var layout = screen.Layout;
         if (phoneBag != null && layout != phoneBag.M.Screen.Layout) RelayoutPhoneBag();
@@ -179,6 +179,7 @@ public partial class HudScene
         RelayoutPhoneMail(screen);
         RelayoutPhoneTrade(screen);
         RelayoutPhonePartySearch(screen);
+        RelayoutPhonePlain(screen);
         RelayoutPhoneProgress(screen);
     }
 

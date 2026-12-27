@@ -728,6 +728,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
         RelayoutPhoneTokenPocket();
+        RelayoutPhonePlain();
         RelayoutPhoneSystemMenu();
         RelayoutPhoneRevival();
         RelayoutPhoneMarket();
@@ -7133,6 +7134,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareTokenPocketArt();
         PrepareKeySettingSelectArt();
         PrepareKeyboardGuideArt();
+        PreparePlainArts();
         PrepareSystemMenuArt();
         PrepareRevivalArt();
         PrepareMarketArt();
