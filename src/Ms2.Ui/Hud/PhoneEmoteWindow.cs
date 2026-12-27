@@ -52,6 +52,7 @@ public sealed class PhoneEmoteWindow : PhonePickPanel
     const string QuickPopup = "quick slots";
     /// <summary>The mark of a favourite in the original's window.</summary>
     public const string Star = "uidynamicaction#BookMarkRadio@selected_up:all";
+    public static readonly string[] Pictures = [Star];
     public const string DetailsLabel = "$s_ms2godot_emote_details", FavoritesLabel = "$s_ms2godot_emote_favorites", NewestLabel = "$s_ms2godot_say_newest";
 
     readonly PhoneArea grid;

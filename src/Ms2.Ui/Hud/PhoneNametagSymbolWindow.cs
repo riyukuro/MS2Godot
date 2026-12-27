@@ -10,6 +10,8 @@ public sealed class PhoneNametagSymbolWindow : PhoneProgressWindow
     const double LeastWidth = 900, Picture = 96;
     /// <summary>A symbol by the name of its picture.</summary>
     const string Sign = "commonNameTag#nametag_medium_mark_", Earned = "@normal";
+    /// <summary>The game's data names the symbols: all the movie has, as they are before and after they are earned.</summary>
+    public static readonly string[] Pictures = [Sign + "*", Sign + "*" + Earned];
     const uint Dim = 0x9a9a9a;
 
     readonly PhoneArea list;
