@@ -58,7 +58,7 @@ public partial class AnimationPauseCheck : Node3D
     {
         for (int i = 0; i < n; i++)
         {
-            keys.Invoke(pc, null);
+            keys.Invoke(pc, new object[] { Dt });
             tick.Invoke(pc, new object[] { Dt });
             if (pc.Anim.Active && pc.Anim.IsPlaying()) pc.Anim.Advance(Dt);
         }
@@ -113,7 +113,7 @@ public partial class AnimationPauseCheck : Node3D
         pc.SkillKey = (key, _) => { if (key == "start") starts++; };
         Expect(pc.PlaySkillSequence(Cast, 1, default, 0), $"keys: {Cast} did not play");
         pc.Anim.Advance(0); pc.Anim.Advance(0);
-        keys.Invoke(pc, null);
+        keys.Invoke(pc, new object[] { Dt });
         Expect(starts == 1, $"keys: 'start' told {starts} times at the start");
         Pause(5); Resume(); Frames(5);
         Expect(starts == 1, $"keys: 'start' told {starts} times over a pause at 0");

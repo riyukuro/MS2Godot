@@ -21,6 +21,16 @@ public sealed class SequenceKeys : IDisposable
     /// <summary>The sequence played last has thrown its "end" key (EndOfSequence). Every play call clears it.</summary>
     public bool Ended { get; private set; }
 
+    /// <summary><see cref="Ended"/> came true, or came again on a loop's next pass, in the step whose keys were taken last.</summary>
+    public bool EndedNow { get; private set; }
+
+    /// <summary>The last "end" key's time in the clip, and the seconds between it and the end of the step that passed it.</summary>
+    public double EndTime { get; private set; }
+    public double EndAgo { get; private set; }
+
+    /// <summary>A new step of the state: what ended in the one before is told.</summary>
+    public void NewStep() => EndedNow = false;
+
     /// <summary>Some keys wait (no engine call).</summary>
     public bool Any => track != null && track.Any;
 
@@ -40,7 +50,7 @@ public sealed class SequenceKeys : IDisposable
             track.Restart();
         }
         if (current != name) { before = current; current = name; }
-        Ended = false;
+        Ended = EndedNow = false;
     }
 
     /// <summary>The current sequence was taken back to its start by a seek of its state: its keys come again from 0.</summary>
@@ -68,7 +78,10 @@ public sealed class SequenceKeys : IDisposable
     /// a call has replaced does not end the new one.</summary>
     public void Told(int i, in KeyEvent key)
     {
-        if (key.Target && i >= earlier && key.Text == SequenceEndClock.EndText) Ended = true;
+        if (!key.Target || i < earlier || key.Text != SequenceEndClock.EndText) return;
+        Ended = EndedNow = true;
+        EndTime = key.Time;
+        EndAgo = key.Ago;
     }
 
     /// <summary>The walk is over.</summary>

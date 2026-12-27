@@ -225,23 +225,16 @@ public sealed class StunState
     }
 
     /// <summary>
-    /// One frame of the running StateStun, the same for the own pc, another player and an npc (PCBase::vfunc_53's state
-    /// manager Update, pcbase.cpp:3730): its vfunc_3 (<see cref="Frame"/>, statestun.cpp:123-159) with the list's stun as the
-    /// previous frame's buff update left it, then the EndOfSequence the body's played sequence threw in the frame's time step
-    /// (<paramref name="ended"/>, its "end" text key)
-    /// to <see cref="SequenceEnd"/>. A sequence that vfunc_3 asked for plays from now, so an end of the one before it is not taken.
-    /// STILL-OPEN: the frame's place of the body's NiActorManager update (which throws the key) against the world's actor loop
-    /// is not read: GameObject::vfunc_53 (gameobject.cpp:1101-1107) only gates the entity into the scene graph service's
-    /// update (CMeshUpdateGate::FUN_14176f500, unit_14176f2a0_meshupdategate.cpp:72-103); the order here, vfunc_3 then the
-    /// end, is the one the port had.
+    /// One frame of the running StateStun, the same for the own pc, another player and an npc: the EndOfSequence of the
+    /// played sequence when its "end" text key was passed in the frame's time step (<paramref name="ended"/>,
+    /// <see cref="SequenceEnd"/>), then the state manager's Update (PCBase::vfunc_53, pcbase.cpp:3730): vfunc_3
+    /// (<see cref="Frame"/>, statestun.cpp:123-159) with the list's stun as the previous frame's buff update left it. The
+    /// text keys of a frame are handed out after all animation updates and before the states run.
     /// </summary>
     public StepResult Step(bool stunned, bool ended, string buffAnimation)
     {
         int plays = Plays;
-        if (Frame(stunned)) return StepResult.Leaves;
-        if (Plays != plays) return StepResult.Plays;
-        if (!ended) return StepResult.Stays;
-        if (SequenceEnd(buffAnimation)) return StepResult.Leaves;
+        if (ended && SequenceEnd(buffAnimation) || Frame(stunned)) return StepResult.Leaves;
         return Plays != plays ? StepResult.Plays : StepResult.Stays;
     }
 }

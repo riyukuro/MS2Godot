@@ -100,7 +100,7 @@ public partial class Player
         StopInteractAnim();
     }
 
-    string stateSequence;
+    string stateSequence, stateSequenceKey;   // the state's name for it, and the body's (null when it has none)
     int stateSequencePlays;
     AnimationPause animationPaused;
 
@@ -115,13 +115,20 @@ public partial class Player
         if (name == null) { stateSequence = null; return; }
         if (name == stateSequence && plays == stateSequencePlays) return;
         stateSequencePlays = plays;
+        stateSequenceKey = null;
         string key = action ? ActionKey(name) : Anims?.Sequence(name);
         if (key == null || Anim == null || !Anim.HasAnimation(key)) { stateSequence = name; return; }
         CancelSkillSequence();
         StopInteractAnim();
         stateSequence = name;
+        stateSequenceKey = key;
         PlaySequence(key, 1f, restart: true);
     }
+
+    /// <summary>The sequence of <see cref="SetStateSequence"/>'s play <paramref name="plays"/> threw its "end" key in this
+    /// frame's step (EndOfSequence): once for a clamped kf, on every pass of a looping one.</summary>
+    public bool StateSequenceEnded(int plays) => bodyKeys.EndedNow && stateSequence != null && plays == stateSequencePlays
+        && stateSequenceKey != null && CurrentAnim == stateSequenceKey;
 
     /// <summary>A server-set state's action name to the body's sequence (vfunc_123): StateTalk's IDLE, TALK_UP, TALK_IDLE and
     /// LISTEN_IDLE.</summary>
@@ -133,9 +140,6 @@ public partial class Player
         Ms2.Ui.OwnStateExit.ListenIdleAction => Anims?.Name(Act.ListenIdle, WeaponPrefix),
         _ => null,
     };
-
-    /// <summary>The length in seconds of a server-set state's action (<see cref="ActionKey"/>), null when the body has none.</summary>
-    public double? ActionSeconds(string name) => ActionKey(name) is { } key && Anim != null && Anim.HasAnimation(key) ? Anim.GetAnimation(key).Length : null;
 
     /// <summary>The body has the sequences of vfunc_123(0x2d) TALK_UP and vfunc_123(0x2e) TALK_IDLE (StateTalk's bFirst and
     /// bSecond, statetalk.cpp:110-123).</summary>

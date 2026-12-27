@@ -543,9 +543,10 @@ public partial class LiveSession : Node
         bool atOnce = ownStateExit.Enter(st, Me.ObjectId);
         if (fresh && ownStateExit.State == st) OwnStateEnterPlayed = ownStateExit.Played;
         ServerStatesEntered++;
-        ServerStateExitLeft = atOnce ? 0 : ownStateExit.State == st ? ownStateExit.Left : -1;
+        ServerStateExitLeft = atOnce ? 0 : ownStateExit.State != st ? -1
+            : ownStateExit.Sequence is { } last ? OwnSequenceSeconds(last) ?? -1 : ownStateExit.Left;
         if (fresh && ownStateExit.State == st)
-            if (LiveCheck) GD.Print($"live: server state 0x{st:x} runs its own exit: {ownStateExit.Cause}{(ownStateExit.Sequence != null ? " " + ownStateExit.Sequence : "")}, {(ownStateExit.Left < 0 ? "none comes" : $"{ownStateExit.Left:0.###} s")}{(ownStateExit.Played != null ? ", plays " + ownStateExit.Played : "")}{(ownStateExit.Hidden ? ", hidden" : "")}");
+            if (LiveCheck) GD.Print($"live: server state 0x{st:x} runs its own exit: {ownStateExit.Cause}{(ownStateExit.Sequence != null ? " " + ownStateExit.Sequence : "")}, {(ServerStateExitLeft < 0 ? "no time known" : $"{ServerStateExitLeft:0.###} s")}{(ownStateExit.Played != null ? ", plays " + ownStateExit.Played : "")}{(ownStateExit.Hidden ? ", hidden" : "")}");
         int fallback = ownStateExit.TakeFallback();
         bool dash = ownStateExit.TakeDashEffect();
         if (player != null && IsInstanceValid(player)) player.SwimEffectsServerState(st);   // the body's state's vfunc_5
@@ -717,7 +718,8 @@ public partial class LiveSession : Node
         bool stunned = OwnBuffList?.IsStunned ?? false;   // FUN_1409709b0
         int st = ownStateExit.State;
         if (st == 0) return;
-        if (ownStateExit.Advance(delta, Me.State, stunned) && Me.LeaveServerState(st))
+        bool ended = player != null && IsInstanceValid(player) && player.StateSequenceEnded(ownStateExit.Plays);
+        if (ownStateExit.Advance(delta, Me.State, stunned, ended) && Me.LeaveServerState(st))
         {
             if (LiveCheck) GD.Print($"live: server state 0x{st:x} left by its own exit");
             // the own exit enters StateIdle (vfunc_59(1), StateStun's at statestun.cpp:137-170), whose vfunc_4 rests the face
@@ -3975,9 +3977,6 @@ public partial class LiveSession : Node
         player.GlideEffectStop = StopGlideEffect;
         player.DeadExit += StopDeathEffect;     // StateDead::vfunc_5 (statedead.cpp:179-181)
         WireNurturingPlayer(player);
-        ownStateExit.SequenceLength ??= OwnSequenceSeconds;
-        ownStateExit.SequenceCycle ??= n => player != null && IsInstanceValid(player) ? player.SequenceCycle(n) : default;
-        ownStateExit.ActionLength ??= n => player != null && IsInstanceValid(player) ? player.ActionSeconds(n) : null;
         ownStateExit.ActionNameAt ??= (type, index) => player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;
         ownStateExit.SummonRideeDurationMs = SummonRideeDuration;   // Client::Constants SummonRideeDuration and RecallCastingTime
         ownStateExit.RecallCastingTimeMs = Constants()?.Int("RecallCastingTime", 5000) ?? 5000;

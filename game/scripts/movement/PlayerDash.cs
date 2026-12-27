@@ -98,7 +98,7 @@ public partial class Player
                 // the stop timer runs to the sequence's "stop" key; the fall timer goes on while the body hangs
                 if (DashStands && fallTimerRunning) airTime += dt;
                 dashT += dt;
-                if (CurrentAnim != Anims?.Name(Act.JumpDashLand) || SequenceEnded(dt)) Enter(MoveState.Idle);
+                if (CurrentAnim != Anims?.Name(Act.JumpDashLand) || SequenceEnded(MoveConfig.LadderCycleGap)) Enter(MoveState.Idle);
                 break;
         }
     }

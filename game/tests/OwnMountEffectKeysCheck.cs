@@ -58,7 +58,7 @@ public partial class OwnMountEffectKeysCheck : Node3D
         for (double t = 0; t <= length + 0.1; t += 0.05)
         {
             m.Anim.Advance(0.05);
-            bodyKeys.Invoke(pc, null);
+            bodyKeys.Invoke(pc, new object[] { 0.05 });
         }
         Check(seen.Contains(Expected), $"{Sequence} ({length:0.###} s) inserted [{string.Join(", ", seen)}], expected {Expected}");
         GD.Print($"own mount effect keys: riding {RideId} {Sequence} inserted [{string.Join(", ", seen)}]");

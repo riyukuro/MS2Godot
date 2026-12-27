@@ -127,7 +127,7 @@ public class ActorFrameOrderTests
         public void StateFrame()
         {
             int st = exit.State;
-            if (st != 0 && exit.Advance(Dt, me.State, list.IsStunned)) me.LeaveServerState(st);
+            if (st != 0 && exit.Frame(Dt, me.State, list.IsStunned)) me.LeaveServerState(st);
         }
 
         public void BuffUpdate()
@@ -147,8 +147,7 @@ public class ActorFrameOrderTests
         var u = new FieldAddUser { ObjectId = Self, User = new UserBlock { Name = "a" } };
         u.Stats[0].Health = 500; u.Stats[2].Health = 500;
         me.Apply(u);
-        var exit = new OwnStateExit { Stun = { Rand = () => 0 }, SequenceLength = n => n.Length > 0 ? 0.5 : null,
-            SequenceCycle = n => n.Length > 0 ? new EmotionPlay(true, 0.5, false, 0.5) : default };
+        var exit = new OwnStateExit { Stun = { Rand = () => 0 } }.On(n => n.Length > 0 ? (0.5, false) : null);
         me.StateEntered += st => { if (exit.Enter(st, Self)) me.LeaveServerState(st); };
         var list = new AdditionalBuffList(Level);
         list.Add(Add(1, 1));

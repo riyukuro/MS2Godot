@@ -104,8 +104,9 @@ public partial class Player
     /// (<see cref="ActionAnims.Kf"/>). On a mount the ridee's own sequence keys are told too (<see cref="MountTextKeys"/>).
     /// The step begins with them, as the callbacks come before the state's update (PCBase::vfunc_53, pcbase.cpp:3730-3732).
     /// </summary>
-    void BodyTextKeys()
+    void BodyTextKeys(double dt)
     {
+        bodyKeys.NewStep();
         MountTextKeys();
         if (Anims == null || Anim == null || string.IsNullOrEmpty(CurrentAnim)) return;
         if (faceKeyAnim != CurrentAnim) { faceKeyAnim = CurrentAnim; EffectKeys.Activated(CurrentAnim); }   // PCBase::AnimActivated
@@ -122,11 +123,16 @@ public partial class Player
                 FaceEmotion?.TextKey(key, FaceMs);
                 CrawlTextKey(key);   // CStateManager::OnTextKeyEvent (pcbase.cpp:1041): StateCrawl::TextKeyEvent
                 if (key.Equals(LadderBeginKey, StringComparison.OrdinalIgnoreCase)) ladderBegun = true;
+                else if (key.Equals(ClimbUpLandingKey, StringComparison.OrdinalIgnoreCase)) climbUpLanding = true;
                 if (Mount == null) CastKey(key, e.Time, sequence);
             }
             bodyKeys.Told(i, e);
         }
         bodyKeys.Taken();
+        if (!bodyKeys.EndedNow) return;
+        // when the end was, counted from the play: the player starts a clip in the frame after the play or in the play's own
+        double ago = gameTime - playedAt - (playedSpeed > 0 ? bodyKeys.EndTime / playedSpeed : 0);
+        sequenceEndedAt = gameTime - Math.Clamp(ago, bodyKeys.EndAgo, bodyKeys.EndAgo + dt);
     }
 
     /// <summary>StateSkill's part of a key (stateskill.cpp:778-1048): only the cast's own sequence has one. The live session's handler
@@ -158,6 +164,7 @@ public partial class Player
     void MountTextKeys()
     {
         var m = Mount;
+        m?.Keys.NewStep();
         if (m?.Anim == null || string.IsNullOrEmpty(m.Current)) { mountKeyAnim = null; return; }
         if (mountKeyAnim != m.Current) { mountKeyAnim = m.Current; MountEffectKeys.Activated(m.Current); }
         if (!m.Keys.Any) return;

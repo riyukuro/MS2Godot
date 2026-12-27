@@ -625,7 +625,7 @@ public sealed class ActionAnims
 
     /// <summary>A sequence by its name (the body's &lt;name&gt;.kf), loaded on first use; null when the body has none. The clip
     /// runs by its kf's own cycle (<see cref="ClipCache"/>), as PCBase::PlayAnimation plays every sequence: a state that
-    /// moves on at its end reads <see cref="SequencePass"/>.</summary>
+    /// moves on at its end takes the "end" key (<see cref="SequenceKeys"/>).</summary>
     public string Sequence(string seq)
     {
         if (string.IsNullOrEmpty(seq) || lib == null) return null;
