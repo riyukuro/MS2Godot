@@ -136,7 +136,8 @@ public sealed partial class WorldMapWindowHost : NativeWindowHost
         if (to.Part == WorldMapSpot.Locate) (width, height) = (20, 26);
         else if (to.Part == WorldMapSpot.Tickets) (width, height) = (402, 49);
         var (align, stay) = Window.TooltipSide(to);
-        TextTooltip(text, x, y, width, height, align, stay);
+        // a line of the list names no times of its own
+        TextTooltip(text, x, y, width, height, align, stay, to.Part is WorldMapSpot.Row ? null : 300);
     }
 
     void FieldTooltip(MapField f, MapMark mark)

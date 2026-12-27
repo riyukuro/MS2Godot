@@ -749,13 +749,13 @@ public partial class WorldMapTests
             for (int i = 0; i < WorldMapWindow.ListHeight / WorldMapWindow.RowHeight && seen + i < window.W.Rows.Count; i++)
             {
                 if (window.W.Rows[seen + i].Line != MapLine.Row) continue;
-                bool Explains(Atlas a)
+                string Explains(Atlas a)
                 {
                     double x = WorldMapWindow.ListX + 100, y = WorldMapWindow.ListY + (i + 0.5) * WorldMapWindow.RowHeight;
                     a.Hover(x, y);
                     a.To(x + 1, y);
                     a.Pass(3);
-                    return a.Take().Contains("tooltip ");
+                    return string.Join(" ", a.Said.Where(t => t.StartsWith("tooltip ")));
                 }
                 string text = window.W.Rows[seen + i].Text;
                 var (m, w) = (Explains(movie), Explains(window));
@@ -879,6 +879,22 @@ public partial class WorldMapTests
         TestContext.Out.WriteLine(string.Join("\n", rows));
         Assert.That(rows.Count(r => r.Contains("movie none")), Is.Zero, "the movie's parts were found");
         Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
+    }
+
+    /// <summary>With the button held the parts of the window's upper edge explain themselves as in the movie: the ticket count is only a
+    /// text and goes on with it, the button beside the map does not.</summary>
+    [Test]
+    [GameData]
+    public void PartsExplainThemselvesWithAHeldButtonAsTheMoviesDo()
+    {
+        var (movie, window) = Both();
+        (double, double) Middle(WorldMapSpot part) { var (x, y, w, h) = window.W.Box(new(part)); return (x + w / 2, y + h / 2); }
+        var (tickets, locate) = (Middle(WorldMapSpot.Tickets), Middle(WorldMapSpot.Locate));
+        List<string> Walk(Atlas a) => HeldTooltips.Walk(a.H, a.Entity, a.Pass, ("tickets", tickets, locate), ("locate", locate, tickets));
+        var (told, tells) = (Walk(movie), Walk(window));
+        TestContext.Out.WriteLine(string.Join("\n", told));
+        Assert.That(told.Any(t => t.Contains("tickets, pressed: 4")), "the movie's count explains itself with the button held");
+        Assert.That(tells, Is.EqualTo(told));
     }
 
     /// <summary>What stands in the search field and whether it has the focus, after each thing the player does with it.</summary>
