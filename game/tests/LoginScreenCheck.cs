@@ -95,6 +95,8 @@ public partial class LoginScreenDriver : Node
         var before = scene;
         if (!await Until(() => GetTree().CurrentScene is LoginScene s && s != before, 60)) { Check(false, language + "no login screen"); return; }
         scene = (LoginScene)GetTree().CurrentScene;
+        // a phone may tell its final screen when the title stands and the form does not yet
+        if (TouchDisplay.TestDevice && scene.PhoneForm == null) ScreenMode.ApplyRequest(new WindowRequest(false, false, sizes[0].X, sizes[0].Y));
         // the picture behind moves, and the form comes with its title
         if (!await Until(() => scene.DialogOpen && Of<LoginBackdrop>("background") != null, 40)) 
         {
@@ -102,6 +104,7 @@ public partial class LoginScreenDriver : Node
             Check(false, $"{language}no form (form {scene.DialogOpen}, picture {Of<LoginBackdrop>("background") != null}, ticket start {scene.Scene.Passport})");
             return;
         }
+        if (scene.PhoneForm != null) { await Seconds(1); SameScreen(language + "at the start"); }
         Of<LoginBackdrop>("background").Visible = false;
         // the button that ends the game is there from the second showing on, in the client too
         foreach (bool classic in new[] { true, false }) await Look(classic);
@@ -155,6 +158,7 @@ public partial class LoginScreenDriver : Node
     async Task OnPhone(string tag)
     {
         await Measured(tag);
+        SameScreen(tag);
         Check(SystemKeyboard.Calls is not { } early || !early.Any(static c => c.Show), tag + ": the keyboard was asked for before a line was touched");
         var form = scene.PhoneForm;
         float high = (float)Math.Round(form.M.Screen.Height * 0.55);
@@ -180,6 +184,13 @@ public partial class LoginScreenDriver : Node
         SystemKeyboard.Test(this, 0);
         SystemKeyboard.Calls.Clear();
         await Seconds(0.5);
+    }
+
+    /// <summary>The parts beside the form are laid out for the screen the form is laid out for.</summary>
+    void SameScreen(string tag)
+    {
+        var m = scene.PhoneForm.M;
+        Check(scene.Title?.Room is { } room && room.FormLeft == PhoneLoginWindow.FormLeft(m) && room.Form == PhoneLoginWindow.FormTop(m), tag + ": the logo and the buttons are laid out for another screen than the form");
     }
 
     async Task Measured(string tag)

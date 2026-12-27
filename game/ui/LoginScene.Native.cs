@@ -132,7 +132,7 @@ public partial class LoginScene
         StartArts();
         if (sceneMovie != null && (Scene.Native == null) != OptionArt.MovieChosen) ReplaceTitle();
         if (dialog != null && (Controller.Native == null) != OptionArt.MovieChosen) ReplaceLoginDialog();
-        else RelayoutPhone();
+        RelayoutPhone();
     }).CallDeferred();
 
     /// <summary>The keyboard covers the lower part of a phone's screen: the form stands above it, and the logo makes room.</summary>
@@ -143,13 +143,13 @@ public partial class LoginScene
         if (Title is { } title) title.FormAt = page.Card.Hidden ? null : page.Card.Box.Y;
     }
 
-    SceneTitleWindow Title => (sceneMovie?.View?.Native as Native.SceneTitleCanvas)?.Drawn as SceneTitleWindow;
+    internal SceneTitleWindow Title => (sceneMovie?.View?.Native as Native.SceneTitleCanvas)?.Drawn as SceneTitleWindow;
 
-    /// <summary>A phone that was turned gets the form for its new screen.</summary>
+    /// <summary>A phone that was turned, or that tells its final screen late, gets the logo, the buttons and the form for it. The title may
+    /// stand before the form does, so each is compared with the screen on its own.</summary>
     void RelayoutPhone()
     {
-        if (PhoneForm is not { } page || PhoneUi.ScreenOf(GetWindow()).Layout == page.M.Screen.Layout) return;
-        ReplaceTitle();
-        ReplaceLoginDialog();
+        if (Title is { } title && title.Room != TitleRoom()) ReplaceTitle();
+        if (PhoneForm is { } page && PhoneUi.ScreenOf(GetWindow()).Layout != page.M.Screen.Layout) ReplaceLoginDialog();
     }
 }

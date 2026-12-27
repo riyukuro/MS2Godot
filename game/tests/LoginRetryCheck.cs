@@ -99,7 +99,12 @@ public partial class LoginRetryDriver : Node
         var c = ((LoginScene)GetTree().CurrentScene).Controller;
         foreach (var (field, text) in new[] { ("m_inputID", user), ("m_inputPW", password) })
             if (c.Host.Get(c.Host.Entity, field) is { } input) c.Host.Set(input, "text", text);
-        if (TouchDisplay.TestDevice && ((LoginScene)GetTree().CurrentScene).PhoneForm == null) Fail("a phone without the phone's form");
+        if (TouchDisplay.TestDevice)
+        {
+            var scene = (LoginScene)GetTree().CurrentScene;
+            if (scene.PhoneForm is not { } form) Fail("a phone without the phone's form");
+            else if (scene.Title?.Room?.FormLeft != Ms2.Ui.Hud.PhoneLoginWindow.FormLeft(form.M)) Fail("the logo and the buttons are laid out for another screen than the form");
+        }
         c.Native?.Password.Focus(true);   // a player writes it last
         await Frames(5);
         Memory("the login screen");
