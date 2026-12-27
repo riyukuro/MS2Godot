@@ -113,6 +113,29 @@ public class MeratMarketPageTests
         Assert.That((r.Bills, r.Sent.Count), Is.EqualTo((0, 0)));
     }
 
+    /// <summary>The designers' first page keeps its two boards and all their places when one or both have nothing, and what the lower one has can be bought.</summary>
+    [Test, GameData]
+    public void TheDesignersFirstPageKeepsItsTwoBoards([Values(0, 2)] int low)
+    {
+        var r = new MeratBuyWindowTests.Rig(false);
+        if (r.View.TabOf(MeratMarketView.Designers) is not { Visible: true }) Assert.Ignore("this version has no such shop");
+        r.View.PickTab(MeratMarketView.Designers); r.Market.Run(0.5);
+        var b = new MeretMarketBrowse { Mode = 0x66 };
+        for (int i = 0; i < low; i++)
+        {
+            var d = Design(70 + i, "A shirt");
+            d.Ugc.HomeCategory = 2;
+            b.Products.Add(d);
+        }
+        r.Held.Apply(b); r.Market.Run(0.5);
+        var w = (MeratMarketWindow)r.Market.Pc;
+        Assert.That(r.View.Page.Two && r.View.Page.Second.Count == low);
+        Assert.That((w.Offers.Hidden, w.Offers.Count, w.Second.Hidden, w.Second.Count), Is.EqualTo((false, 2, false, 1)));
+        if (low == 0) return;
+        r.Market.Click(MeratSpot.Buy, MeratMarketWindow.SecondFrom + 1); r.Market.Run(0.5);
+        Assert.That(r.Bills, Is.EqualTo(1));
+    }
+
     /// <summary>The home's offers bring no name: a phone's row takes it from the thing, worn ones too, and the price before a sale is struck through on both pages.</summary>
     [Test, GameData]
     public void AHomeRowOfAPhoneTellsWhatItSells([Values] bool compared)

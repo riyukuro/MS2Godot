@@ -98,10 +98,11 @@ sealed class MarketCase : ProgressCase
     void Home() { session.MeratHeld.Apply(HomeAnswer()); C.BuildItemList(0); }
 
     /// <summary>A page of a shop: the tiles in every state they can have.</summary>
-    void Answer(int page, bool designs = false)
+    void Answer(int page, bool designs = false, int tiles = 90)
     {
         var b = new MeretMarketBrowse { Mode = 0x1b, Page = page, Total = 100, Count = 90, PerPage = 18 };
-        for (int i = 0; i < 90; i++)
+        if (tiles < 90) b.Total = b.Count = tiles;
+        for (int i = 0; i < tiles; i++)
         {
             int n = i, item = things[i % things.Count];
             b.Products.Add(designs ? Design(9000 + i, item, i == 0 ? "5 & 6 < 7" : "Shirt " + i)
@@ -164,6 +165,11 @@ sealed class MarketCase : ProgressCase
         Answer(1);
         await D.Seconds(0.5);
         await D.Look("shop");
+        Answer(1, tiles: 5);
+        await D.Seconds(0.5);
+        await D.Look("shop-few");
+        Answer(1);
+        await D.Seconds(0.3);
         if (D.Page == null)
         {
             await D.On(MeratMarketWindow.ListX + 60, MeratMarketWindow.ListY + 50);
@@ -177,9 +183,12 @@ sealed class MarketCase : ProgressCase
         {
             Tab(MeratMarketView.Designers);
             await D.Frames(3);
-            NewSellersAnswer();
-            await D.Seconds(0.5);
-            await D.Look("designs-new");
+            foreach (var (top, low, name) in new[] { (0, 0, "designs-none"), (0, 3, "designs-new"), (8, 6, "designs-best") })
+            {
+                BoardsAnswer(top, low);
+                await D.Seconds(0.5);
+                await D.Look(name);
+            }
             await PickList();
             Answer(1, designs: true);
             await D.Seconds(0.5);
@@ -253,11 +262,11 @@ sealed class MarketCase : ProgressCase
         session.MeratHeld.Apply(b);
     }
 
-    /// <summary>The designers' first page when only the lower board has something.</summary>
-    void NewSellersAnswer()
+    /// <summary>The designers' first page with so many designs on each board.</summary>
+    void BoardsAnswer(int top, int low)
     {
         var b = new MeretMarketBrowse { Mode = 0x66 };
-        for (int i = 0; i < 3; i++) b.Products.Add(Design(8000 + i, things[i], "New shirt " + i, static u => u.HomeCategory = 2));
+        for (int i = 0; i < top + low; i++) b.Products.Add(Design(8000 + i, things[i % things.Count], "Shirt " + i, u => u.HomeCategory = (byte)(b.Products.Count < top ? 1 : 2)));
         session.MeratHeld.Apply(b);
         C.BuildItemList(3);
     }
@@ -364,6 +373,11 @@ sealed class MarketCase : ProgressCase
         D.Nothing("a tap on a row");
         await D.Seconds(1.5);
         await D.Look("detail");
+        page.Choose(v.Page.At(1));
+        await D.Seconds(0.5);
+        await D.Look("detail-sale");
+        page.Choose(v.Page.At(0));
+        await D.Seconds(0.5);
         await D.Tap(page.Offer, "buy", 2);
         D.Check(bills >= 1, "its button opens the bill");
         page.Back();

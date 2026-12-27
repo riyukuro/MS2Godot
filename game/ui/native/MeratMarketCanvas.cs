@@ -57,6 +57,8 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
     // ---- the pictures
 
     static NativePicture Ground(NativePictures p, string symbol, int frame = 0) => p.Part(symbol, "ground", bare, frame, Transform2D.Identity);
+    /// <summary>The place of a tile on a board that has none for it.</summary>
+    static NativePicture Vacant(NativePictures p) => p.Part(Tile, "vacant", bare, p.State(Tile, "disabled").End, Transform2D.Identity);
     static NativePicture Purse(NativePictures p, bool red) => p.Part(Dialog + "/m_bottomMerat", "purse", static (n, _) => n is null or "m_noticeBg" or "m_blueMerat" or "m_redMerat", red ? 0 : NoRed, Transform2D.Identity);
     static NativePicture TagOf(NativePictures p, int tag, Transform2D size) => p.Get(Tag, p.State(Tag, tags[tag]).End, size);
     static string SymbolOf(MarketCategory c) => c.Symbol.Length == 0 ? null : c.Symbol.StartsWith(My, StringComparison.Ordinal) ? c.Symbol : My + "_" + c.Symbol;
@@ -79,6 +81,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         foreach (string s in new[] { ShopPage, DesignPage, ItemPage, TwoPage, HomePage, CardPage, SetPage, FoundPage, SavedPage, BasketPage, BestPage }) Ground(p, s);
         OwnGround(p); Only(p, Dialog, TabGround);
         Ground(p, BestPage, NewBoard);
+        Vacant(p);
         ChildAt(p, ItemPage, "m_notice", 0); ChildAt(p, ItemPage, "m_notice", NothingFound);
         for (int f = OfPremium; f <= OfDesigner + 10; f += 10) { ChildAt(p, Tile, "m_bg", f); ChildAt(p, Tile, "m_slotBg", f); }
         foreach (string s in new[]
@@ -214,21 +217,19 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         {
             string shop = p.Tab == MeratMarketView.Designers ? "$s_meratmarket_designers_label_" : "$s_meratmarket_premium_label_";
             int which = Math.Max(0, p.CategoryId - 10);
-            bool two = p.Second.Count > 0;
+            bool two = p.Two;
             var board = two ? Ground(pics, TwoPage) : Ground(pics, BestPage, which == 0 ? 0 : NewBoard);
             DrawPicture(back, board, Best);
-            DrawText(back, two ? Text(TwoPage, "m_title0") : Text(BestPage, "m_title0"), assets.Str(shop + (two ? 0 : which).ToString(CultureInfo.InvariantCulture)), Best, middle: true);
-            if (two) DrawText(back, Text(TwoPage, "m_title1"), assets.Str(shop + "1"), Best, middle: true);
+            DrawText(back, two ? Text(TwoPage, "m_title0") : Text(BestPage, "m_title0"), assets.Str(shop + (two ? 0 : which).ToString(CultureInfo.InvariantCulture)), Best);
+            if (two) DrawText(back, Text(TwoPage, "m_title1"), assets.Str(shop + "1"), Best);
         }
         else DrawPicture(back, Ground(pics, ItemPage), Offers);
-        // favourites of nobody have nothing either
+        // favourites of nobody have nothing either, and two boards show their empty places
+        if (p.Two) return;
         if (!p.Filled && !(p.Kind == MarketPageKind.Saved && p.Seller < 0) || p.Rows.Count > 0) return;
         bool found = p.Kind == MarketPageKind.Search || p.Empty.Length > 0;
         var empty = ChildAt(pics, ItemPage, "m_notice", found ? NothingFound : 0);
         var at = Offers;
-        // with two boards the sign stands in the middle of the upper one
-        if (p.Best && p.Second.Count > 0)
-            at.Y = Best.Y + (Text(TwoPage, "m_title0").Rect.End.Y + Text(TwoPage, "m_title1").Rect.Position.Y) / 2 - empty.Bounds.Merge(empty.Texts[0].Rect).GetCenter().Y;
         DrawPicture(back, empty, at);
         DrawRich(back, empty.Texts[0], Words(p.Empty.Length > 0 ? p.Empty : p.Kind == MarketPageKind.Search ? "$s_meratmarket_text_empty_search" : "$s_meratmarket_text_empty_sales"), at, shrinks: true);
     }
@@ -359,8 +360,12 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         int columns = MeratMarketWindow.ColumnsOf(p), from = list == 2 ? MeratMarketWindow.SecondFrom : 0;
         for (int i = row * columns; i < (row + 1) * columns; i++)
         {
-            if (win.RowOf(from + i) is not { } r) continue;
             int column = i % columns;
+            if (win.RowOf(from + i) is not { } r)
+            {
+                if (p.Two) DrawPicture(v.Under, Vacant(pics), At(column * MeratMarketWindow.TileX, 0));
+                continue;
+            }
             switch (p.Kind)
             {
                 case MarketPageKind.Cards: DrawCard(v, r, HomeCard, At(column * MeratMarketWindow.CardX, 0)); break;

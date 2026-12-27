@@ -69,6 +69,8 @@ public sealed class MarketPage(int tab, MarketPageKind kind)
 
     /// <summary>The list is what the market picked: it cannot be sorted. The designers' has two lists.</summary>
     public bool Best { get; internal set; }
+    /// <summary>The first page of the designers has two boards, also while one has nothing.</summary>
+    public bool Two => Best && Tab == MeratMarketView.Designers;
     public List<MarketRow> Rows { get; private set; } = new();
     public List<MarketRow> Second { get; private set; } = new();
     /// <summary>All offers there are, or the ones the answer brought.</summary>

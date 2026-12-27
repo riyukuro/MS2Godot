@@ -30,6 +30,7 @@ public sealed partial class MeratMarketWindow : PlacedWindow
     // the offers
     public const int Columns = 6, CardColumns = 2;
     public const double ListX = ItemsX + 5, ListY = ItemsY + 39, ListWidth = 920, ListHeight = 564, TileWidth = 150, TileHeight = 184, TileX = 154, TileY = 188;
+    const int BoardRows = 2;
     public const double BestX = PageX + 164, BestY = PageY + 46, SecondY = PageY + 5 + 460;
     public const double CardsX = PageX + 8, CardsY = PageY + 8, CardsWidth = 1078, CardsHeight = 604, CardWidth = 538, CardHeight = 301, CardX = 539, CardY = 302;
     public const double HomeX = PageX + 10, HomeY = PageY + 277, HomeWidth = 1074, HomeHeight = 376, BannerX = PageX + 8, BannerY = PageY + 8, BannerWidth = 1078, BannerHeight = 227;
@@ -129,10 +130,10 @@ public sealed partial class MeratMarketWindow : PlacedWindow
                 Offers.SetRows(count, LineHeight);
                 break;
             default:
-                bool two = p.Best && p.Second.Count > 0;
-                Offers.Place(p.Best ? BestX : ListX, p.Best ? BestY : ListY, ListWidth, two ? 2 * TileY : ListHeight);
-                Offers.SetRows(count, TileY);
-                if (two) { Second.Place(BestX, SecondY, ListWidth, TileHeight); Second.SetRows(Grouped(p.Second.Count, Columns), TileY); }
+                Offers.Place(p.Best ? BestX : ListX, p.Best ? BestY : ListY, ListWidth, p.Two ? BoardRows * TileY : ListHeight);
+                // two boards show their empty places too
+                Offers.SetRows(p.Two ? Math.Max(BoardRows, count) : count, TileY);
+                if (p.Two) { Second.Place(BestX, SecondY, ListWidth, TileHeight); Second.SetRows(Math.Max(1, Grouped(p.Second.Count, Columns)), TileY); }
                 break;
         }
         if (other && p.Kind is not (MarketPageKind.Basket or MarketPageKind.MyShop)) Offers.Bar.MoveTo(0);
@@ -321,7 +322,7 @@ public sealed partial class MeratMarketWindow : PlacedWindow
                 Put(into, MeratSpot.History, 0, PageX + 1027, PageY + 8, 60, 60);
                 break;
             default:
-                if (p.Best) { if (p.Second.Count == 0) LayTurns(into, p, ListX + ListWidth / 2, PageY + 5 + 612); break; }
+                if (p.Best) { if (!p.Two) LayTurns(into, p, ListX + ListWidth / 2, PageY + 5 + 612); break; }
                 if (p.Sorts.Count > 0) Put(into, MeratSpot.Sort, 0, ItemsX + 6, ItemsY, ShopWidth, FieldHeight);
                 if (p.HasJob && p.Jobs.Count > 0) Put(into, MeratSpot.Job, 0, JobX(p), ItemsY, ShopWidth, FieldHeight);
                 if (p.HasGender) for (int i = 0; i < 3; i++) Put(into, MeratSpot.Gender, (i + 2) % 3, ItemsX + 661 + 89 * i, ItemsY + 4, 88, 27);
