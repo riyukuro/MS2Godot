@@ -138,7 +138,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected virtual Color HintColor => new(0xaaaaaaff);
     protected virtual string EntrySymbol => Entry;
     protected virtual float LightY => TitleLightY;
-    /// <summary>A light goes over the title bar.</summary>
+    /// <summary>A light goes over the title bar. A window without one asks for its pictures with <see cref="AskPlain"/>.</summary>
     protected virtual bool HasLight => true;
 
     // ---- the pictures
@@ -149,6 +149,11 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected static void AskCommon(NativePictures p, string bar, double width, params double[] heights)
     {
         AskTitleLight(p);
+        AskPlain(p, bar, width, heights);
+    }
+    /// <summary>The same without the light: for a window whose title bar has none.</summary>
+    protected static void AskPlain(NativePictures p, string bar, double width, params double[] heights)
+    {
         p.Get("export_label_title");
         Rests(p, Exit);
         if (bar == null) return;

@@ -27,9 +27,11 @@ public sealed partial class LootOptionCanvas : PlacedCanvas
 
     static NativePicture Title(NativePictures p) => p.Part(Dialog, "title", static (n, _) => n == TextField, 0, Transform2D.Identity);
 
+    protected override bool HasLight => false;
+
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, null, 0);
+        AskPlain(p, null, 0);
         foreach (double high in heights) Grounds(p, high);
         Title(p);
         Rests(p, CheckBox); Rests(p, ButtonA);

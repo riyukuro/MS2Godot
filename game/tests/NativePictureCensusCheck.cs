@@ -239,6 +239,11 @@ public partial class NativePictureCensusCheck : Node
         foreach (var (what, where) in left_) fails.Add($"{at}: {what} ({where})");
         foreach (string file in pics.AtlasFiles().Concat(art.Pictures.AtlasFiles()).Distinct())
             if (assets.Packs.FindByFileName("Resource/Gfx", file) == null) fails.Add($"{at}: no atlas {file}");
+        // a window of placed parts has the light over its title bar when the movie has it, and only then
+        const string Light = "export_dialog_efc";
+        if (naming.Any(typeof(PlacedCanvas).IsAssignableFrom)
+            && symbols.Contains(Light) != symbols.Any(s => s.Length > 0 && layouts.Symbol(movie, s)?["timeline"]?["children"] is JsonArray c && c.Any(one => (string)one["class"] == Light)))
+            fails.Add($"{at}: the light of the title bar {(symbols.Contains(Light) ? "is not in the movie" : "is left out")}");
         if (seen.Count == 0 || quads + texts == 0) fails.Add($"{at}: nothing walked");
         GD.Print($"native picture census: {at}: {symbols.Count} names, {seen.Count} symbols, {frames} frames, {quads} pieces, {left_.Count} not whole");
     }

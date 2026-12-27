@@ -28,9 +28,11 @@ public sealed partial class NametagSymbolCanvas : PlacedCanvas
     static NativePicture Panel(NativePictures p) => p.Part(Dialog, "frame", static (n, _) => n is null or TextField, 0, Transform2D.Identity);
     static NativePicture IconOf(NativePictures p, in NameSymbol s) => p.Get(Mark + s.Icon, s.Locked ? 0 : Earned);
 
+    protected override bool HasLight => false;
+
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, Bar, EmoteWindow.BarWide, NametagSymbolWindow.ListHigh - 2 * EmoteWindow.Arrow);
+        AskPlain(p, Bar, EmoteWindow.BarWide, NametagSymbolWindow.ListHigh - 2 * EmoteWindow.Arrow);
         Panel(p);
         RowOf(p, true); RowOf(p, false);
         Rests(p, Radio); Rests(p, Info); Rests(p, ButtonA);

@@ -28,9 +28,11 @@ public sealed partial class SkillSetCanvas : PlacedCanvas
     static NativePicture Ground(NativePictures p) => p.Part(Slot, "ground", bare, 0, Transform2D.Identity);
     static double MenuHigh(int rows) => 2 * SkillSetWindow.RowIn + rows * SkillSetWindow.RowStep;
 
+    protected override bool HasLight => false;
+
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, Bar, EmoteWindow.BarWide, SkillSetWindow.BarHigh - 2 * EmoteWindow.Arrow);
+        AskPlain(p, Bar, EmoteWindow.BarWide, SkillSetWindow.BarHigh - 2 * EmoteWindow.Arrow);
         Frame(p, Dialog);
         Ground(p);
         Rests(p, Tick);

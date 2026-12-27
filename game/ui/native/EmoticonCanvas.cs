@@ -25,9 +25,11 @@ public sealed partial class EmoticonCanvas : PlacedCanvas
     static NativePicture EmptyOf(NativePictures p) => p.Part(EmptyPage, "picture", bare, 0, Transform2D.Identity);
     static NativePicture OutOf(NativePictures p) => p.Part(Tile, "out", static (n, _) => n == "m_disable", p.State(Tile, "disabled").End, Transform2D.Identity);
 
+    protected override bool HasLight => false;
+
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, Bar, EmoteWindow.BarWide, EmoticonWindow.BarHigh - 2 * EmoteWindow.Arrow);
+        AskPlain(p, Bar, EmoteWindow.BarWide, EmoticonWindow.BarHigh - 2 * EmoteWindow.Arrow);
         Frame(p, Dialog);
         p.Fitted(TabBar, "track", 0, At(EmoticonWindow.TabBarWide, EmoticonWindow.TabsHigh));
         Rests(p, TabBar + "/thumb");

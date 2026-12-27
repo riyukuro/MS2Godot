@@ -22,9 +22,11 @@ public sealed partial class SkillPresetCanvas : PlacedCanvas
 
     static NativePicture Panel(NativePictures p, int presets) => p.Fitted(Dialog, "m_bg", 0, At(SkillPresetWindow.Wide, SkillPresetWindow.Edges + presets * SkillPresetWindow.Step));
 
+    protected override bool HasLight => false;
+
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, null, 0);
+        AskPlain(p, null, 0);
         for (int i = 1; i <= SkillBookAutoDistributeController.Buttons; i++) Panel(p, i);
         Frame(p, Dialog);
         Rests(p, Preset);

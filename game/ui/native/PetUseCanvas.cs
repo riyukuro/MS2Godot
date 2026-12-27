@@ -24,9 +24,11 @@ public sealed partial class PetUseCanvas : PlacedCanvas
     /// <summary>The panel, the darker field in it and the texts.</summary>
     static NativePicture Panel(NativePictures p) => p.Part(Dialog, "panel", static (n, _) => string.IsNullOrEmpty(n) || n == TextField || Array.IndexOf(captions, n) >= 0, 0, Transform2D.Identity);
 
+    protected override bool HasLight => false;
+
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, null, 0);
+        AskPlain(p, null, 0);
         Panel(p);
         AskSlots(p); Rests(p, SlotOver);
         Rests(p, ButtonA);

@@ -22,9 +22,11 @@ public sealed partial class SuperChatCanvas : PlacedCanvas
 
     static readonly Func<string, string, bool> marks = static (n, _) => n != "m_icon";
 
+    protected override bool HasLight => false;
+
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, Bar, EmoteWindow.BarWide, SuperChatWindow.ListHigh - 2 * EmoteWindow.Arrow);
+        AskPlain(p, Bar, EmoteWindow.BarWide, SuperChatWindow.ListHigh - 2 * EmoteWindow.Arrow);
         AskSlots(p);
         Frame(p, Dialog);
         foreach (string s in new[] { "up", "over", "down", "selected_up", "selected_over", "selected_down" }) p.Part(Tile, "face", marks, p.State(Tile, s).End, Transform2D.Identity);
