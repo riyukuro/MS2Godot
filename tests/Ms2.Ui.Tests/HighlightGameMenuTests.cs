@@ -67,18 +67,17 @@ public partial class HighlightGameMenuTests
         menuTable = GameMenuTable.Load(packs, model.IsFeatureEnabled);
     }
 
-    /// <summary>The menu's movie has no getWindowHeight: its size is asked for without an error in the log.</summary>
+    /// <summary>The menu drawn by us has no getWindowHeight, which its movie has: its size is asked for without an error in the log.</summary>
     [Test, GameData]
     public void ItsSizeIsAskedWithoutAnError()
     {
         Data();
         var c = new HighlightGameMenuController();
-        var (rt, player) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
-        var h = new UiHost(player, c, new UiModel(tables));
+        var h = new UiHost(new HighlightBarHost(c).Player, c, new UiModel(tables));
         Assert.That(h.Load(), Is.True);
-        var before = rt.Errors.ToArray();
-        Assert.That(c.WindowClampHeight(), Is.EqualTo(0), "no button yet");
-        Assert.That(rt.Errors, Is.EqualTo(before));
+        Assert.That(h.Has(h.Entity, "getWindowHeight"), Is.False);
+        c.WindowClampHeight();
+        Assert.That(h.Player.RT.Errors, Is.Empty);
     }
 
     static List<ItemData> AllItems()
