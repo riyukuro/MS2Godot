@@ -246,6 +246,26 @@ public class PhoneFilesTests
     }
 
     [Test]
+    public async Task AMoveToTheCardThatWasLeftGoesOnThere()
+    {
+        Client(In("sd", "Data"));
+        PhoneFiles p = null;
+        var from = new Breaking(In("sd"), "Image.m2d", () => p.Stop());
+        p = Page(card: true);
+        await p.Look();
+        await p.Chose(from);
+        p.SetCard(true);
+        p.SetMove(true);
+        from.looked = true;
+        await p.Copy();
+        p.Back();
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That((p.Step, p.Card, p.Target), Is.EqualTo((PhoneStep.Choice, true, In("card", "Data"))));
+        await p.Copy();
+        Assert.That((got?.Folder, got?.Complete), Is.EqualTo((In("card", "Data"), (bool?)true)));
+    }
+
+    [Test]
     public async Task AServersMoveThatWasLeftGoesOnInItsFolder()
     {
         Client(In("app", "Data"));

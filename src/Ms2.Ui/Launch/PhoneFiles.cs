@@ -218,6 +218,15 @@ public sealed class PhoneFiles
         {
             var missing = await Task.Run(() => MissingFrom(found, Target));
             if (turn != looking || life.IsCancellationRequested) return;
+            if (missing.Count > 0 && kept == null && HasCard)
+            {
+                // a move to the card that was left has the rest there
+                Card = true;
+                string there = Target;
+                Card = (await Task.Run(() => MissingFrom(found, there))).Count == 0;
+                if (turn != looking || life.IsCancellationRequested) return;
+                if (Card) missing.Clear();
+            }
             if (missing.Count > 0) wrong = T(LaunchText.PhoneIncomplete, Names(missing));
         }
         if (kept != null && (found == null || found.Folder == null))
