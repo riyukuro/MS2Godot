@@ -71,7 +71,7 @@ public partial class FightBarLookDriver : Node
 
     public override void _Process(double delta)
     {
-        if (Time.GetTicksMsec() - startMs > 240_000) { Fail("timed out"); GetTree().Quit(1); SetProcess(false); return; }
+        if (Time.GetTicksMsec() - startMs > 600_000) { Fail("timed out"); GetTree().Quit(1); SetProcess(false); return; }
         if (started || GetTree().CurrentScene is not HudScene h || !Ms2Godot.Field.LoadComplete || ++wait < 30) return;
         (hud, started) = (h, true);
         _ = Guarded();

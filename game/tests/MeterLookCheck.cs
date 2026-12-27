@@ -184,13 +184,14 @@ public partial class MeterLookDriver : Node
 
     /// <summary>Just over what is known of each case. The digits of a value stand up to half a pixel beside the movie's, which at the
     /// largest interface is all of them; a readable font's stand-in letters may stand on the next row of pixels; a name too long for its
-    /// place is made smaller, not cut; and the chaos meter's note is wrapped at a larger text, where the movie shows its first line only.</summary>
+    /// place is made smaller, not cut; and the chaos meter's note is wrapped at a larger text, where the movie shows its first line only:
+    /// German and Portuguese have the longest second line.</summary>
     static int Allowed(string name)
     {
         bool own = name.StartsWith("own"), chaos = name.StartsWith("chaos");
         if (name.Contains("-scale200")) return own ? 300 : 1950;
         if (name.Contains("-font")) return own ? 780 : chaos ? 1550 : 1150;
-        if (chaos) return name.Contains("-text") && name.EndsWith("-mouse") ? 2200 : 200;
+        if (chaos) return name.Contains("-text") && name.EndsWith("-mouse") ? GameOptions.StringLanguage is "de" or "pt" ? 2700 : 2200 : 200;
         return own ? 150 : name.StartsWith("party10") ? 780 : 350;
     }
 
