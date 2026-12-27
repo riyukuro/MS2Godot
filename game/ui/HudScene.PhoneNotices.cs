@@ -34,6 +34,14 @@ public partial class HudScene
     NoticeRoom NoticeRoomNow(MovieDialog m)
     {
         var screen = PhoneUi.ScreenOf(GetWindow());
+        var (left, right, over, floor) = FreeAbove(screen);
+        return NoticeRoom.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over, floor, left, right);
+    }
+
+    /// <summary>What of a phone's screen is free for what comes in over the game: the edges of what stands beside it, the lowest pixel
+    /// of what hangs from the upper edge, the highest of what stands below.</summary>
+    (float Left, float Right, float Over, float Floor) FreeAbove(PhoneScreen screen)
+    {
         float left = screen.Left, right = screen.Width - screen.Right, over = Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom);
         float floor = screen.Height - TouchDisplay.Keyboard(GetViewport());
         if (touchPlaced && !PhoneWindows.Covers)    // a phone's window hides them all
@@ -50,6 +58,6 @@ public partial class HudScene
             if (TouchPlaceBox(TouchHudPart.BossBar) is { Size.X: > 0f } bar) over = Mathf.Max(over, bar.End.Y);
             if (TouchPlaceBox(TouchHudPart.Buttons) is { Size.X: > 0f } buttons) floor = Mathf.Min(floor, buttons.Position.Y);
         }
-        return NoticeRoom.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over, floor, left, right);
+        return (left, right, over, floor);
     }
 }

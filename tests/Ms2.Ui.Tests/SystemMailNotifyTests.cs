@@ -206,6 +206,174 @@ public class SystemMailNotifyTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
+    // ---- the note that is seen, in the movie and drawn by the engine ----------------------------------------------------
+
+    sealed class Note
+    {
+        public ulong Now = 1000;
+        public readonly List<string> Told = new();
+        public readonly SystemMailNotifyDialogController C;
+        public readonly MailNoteHost Native;
+        public readonly UiHost H;
+
+        public Note(bool native, bool onTime = false, MailNoteRoom? room = null, double width = 1920, double height = 1080)
+        {
+            var tb = Tables();
+            var table = UserConditionEventTable.Read(XDocument.Parse(
+                $"<ms2><event id=\"1\" gameEventID=\"900\"><notify preview=\"1\" descArg=\"x\"><attachment itemID=\"{FirstItem(tb)}\" /></notify></event></ms2>"));
+            var m = new UiModel(tb) { OpenExternalWeb = u => Told.Add("web " + u) };
+            C = new() { Table = table, JobGroup = () => 0, NowMs = () => Now, PlaySound = Told.Add, UserConditionText = _ => "https://example.invalid/", ChatCommand = Told.Add };
+            if (onTime) { C.SetOnTime(true); C.SetHideTimer(60_000); }
+            C.OnPacket(new UserConditionEventPacket(0, 1));
+            var p = native ? (Native = new MailNoteHost(C, room)).Player : src.Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries).Item2;
+            (p.StageW, p.StageH) = (width, height);
+            H = new UiHost(p, C, m);
+            Assert.That(H.Load(), Is.True);
+        }
+
+        public void Frames(int n) { for (int i = 0; i < n; i++) { H.Player.Tick(); Native?.Advance(1 / 60.0); } }
+
+        /// <summary>How much of the note is seen: the movie's own clip, or the frame of it the engine shows.</summary>
+        public double Seen(string clip) => Native != null ? -1 : (H.FindNamed("content", H.Child(clip) as AsDisplayObject) as AsDisplayObject)?.alpha ?? -1;
+        public int Frame(string clip) => Native != null ? (int)Native.Window.View.Frame : (int)Rt.ToNumber(H.Get(H.Child(clip), "currentFrame")) - 1;
+
+        public void Click(string button) => H.Invoke(H.FindNamed(button), "dispatchEvent", H.RT.Construct(H.RT.GetClass("flash.events.Event"), new object[] { "click" }));
+
+        public void Press(MailNoteSpot spot)
+        {
+            Assert.That(Native.Window.PlaceOf(new((int)spot)), Is.Not.Null, spot.ToString());
+            var b = Native.Window.PlaceOf(new((int)spot)).Value;
+            Native.Window.MouseDown(b.X + b.Width / 2, b.Y + b.Height / 2);
+            Native.Window.MouseUp(b.X + b.Width / 2, b.Y + b.Height / 2, false);
+        }
+    }
+
+    /// <summary>The controller plays the clip's two states (vfunc_13, asmovieclip.cpp:111): a jump to the label alone leaves the note
+    /// at its first frame, which nobody can see.</summary>
+    [Test, GameData]
+    public void TheMoviesNoteComesInAndGoesAgain([Values] bool onTime)
+    {
+        string clip = onTime ? "m_onTimeEvent" : "m_event";
+        var n = new Note(false, onTime);
+        n.Frames(25);
+        Assert.That(n.Seen(clip), Is.EqualTo(1).Within(0.01));
+        if (onTime) return;
+        n.C.CloseClick();
+        n.Frames(25);
+        Assert.That(n.Seen(clip), Is.EqualTo(0).Within(0.01));
+        n.C.ShowClick();
+        n.Frames(25);
+        Assert.That(n.Seen(clip), Is.EqualTo(1).Within(0.01), "its button brings it back");
+    }
+
+    /// <summary>The note's parts lie in a clip below it, where GetChild (uisystemmailnotifydialog.cpp:195) searches for them.</summary>
+    [Test, GameData]
+    public void TheMoviesNoteHasItsItemAndItsButtons()
+    {
+        var n = new Note(false);
+        n.Frames(25);
+        Assert.That(n.H.Get(n.H.FindNamed("m_slot"), "binding"), Is.EqualTo(n.C.SlotKey));
+        n.Click("m_detail");
+        Assert.That(n.Told, Does.Contain("web https://example.invalid/"));
+        n.Click("m_close");
+        n.Frames(25);
+        Assert.That(n.Seen("m_event"), Is.EqualTo(0).Within(0.01));
+        var e = new Note(false, onTime: true);
+        e.Frames(25);
+        int told = e.Told.Count;
+        e.Click("m_onTimeEventButton");
+        Assert.That(e.Told, Has.Count.GreaterThan(told));
+    }
+
+    [Test, GameData]
+    public void TheDrawnNoteIsWhereAndWhenTheMoviesIs([Values("1920x1080", "1922x1082", "1280x720", "2560x1440", "3840x2160")] string size)
+    {
+        var at = size.Split('x').Select(double.Parse).ToArray();
+        var movie = new Note(false, width: at[0], height: at[1]);
+        var own = new Note(true, width: at[0], height: at[1]);
+        var (a, b) = ((AsDisplayObject)movie.H.Entity, (AsDisplayObject)own.H.Entity);
+        Assert.That((b.x, b.y), Is.EqualTo((Math.Floor((double)a.x + 0.5), Math.Floor((double)a.y + 0.5))), "the movie's place, on whole units");
+        for (int i = 0; i < 24; i += 3)
+        {
+            Assert.That(own.Frame("m_event"), Is.EqualTo(movie.Frame("m_event")).Within(1), "coming, frame " + i);
+            movie.Frames(3); own.Frames(3);
+        }
+        Assert.That(own.Native.Window.View.Moves, Is.False);
+        movie.C.CloseClick(); own.C.CloseClick();
+        for (int i = 0; i < 24; i += 3)
+        {
+            Assert.That(own.Frame("m_event"), Is.EqualTo(movie.Frame("m_event")).Within(1), "going, frame " + i);
+            movie.Frames(3); own.Frames(3);
+        }
+        Assert.That(own.Native.Window.View.Shows, Is.False);
+        Assert.That(own.Told, Is.EqualTo(movie.Told));
+    }
+
+    [Test, GameData]
+    public void TheDrawnNotesButtonsDoWhatTheMoviesDo()
+    {
+        var n = new Note(true);
+        n.Frames(30);
+        var view = n.Native.Window.View;
+        Assert.That((view.Title.Length > 0, view.Item != null, n.C.EventOpen), Is.EqualTo((true, true, true)));
+        n.Told.Clear();
+        n.Press(MailNoteSpot.Detail);
+        n.Press(MailNoteSpot.Leave);
+        n.Frames(30);
+        Assert.That(n.Told, Is.EqualTo(new[] { "web https://example.invalid/", SystemMailNotifyDialogController.PopDownSound }));
+        Assert.That(n.Native.Window.PlaceOf(new((int)MailNoteSpot.Leave)), Is.Null, "gone, it takes no mouse");
+        n.Press(MailNoteSpot.Show);
+        n.Frames(30);
+        Assert.That(n.C.EventOpen, Is.True);
+
+        // the mouse over the note keeps it
+        var g = n.Native.Window.PlaceOf(new((int)MailNoteSpot.Ground)).Value;
+        n.Native.Window.MouseMove(g.X + 5, g.Y + 5);
+        n.C.Update();
+        n.Now += 4000;
+        n.C.Update();
+        Assert.That((n.C.EventOpen, n.C.HideAt), Is.EqualTo((true, n.Now + SystemMailNotifyDialogController.HideMs)));
+        n.Native.Window.MouseMove(-500, -500);
+        n.Now += 4000;
+        n.C.Update();
+        Assert.That(n.C.EventOpen, Is.False);
+        n.Frames(30);
+        Assert.That(n.Native.Running, Is.False, "at rest nothing runs");
+    }
+
+    [Test, GameData]
+    public void TheDrawnNoteOfAnEventCountsAndAsks()
+    {
+        var n = new Note(true, onTime: true);
+        n.C.Update();
+        n.Now += 10_000;
+        n.C.Update();
+        Assert.That(n.Native.Window.View.Remain, Is.EqualTo(Ms2.Quest.ClientFormat.Format(Tables().Common("s_systemmail_notify_remain_text") ?? "", 50)));
+        n.Press(MailNoteSpot.Join);
+        Assert.That(n.Told, Does.Contain("/AddOntimeEvent"));
+    }
+
+    /// <summary>On a phone every button is as high as a finger needs, and the whole of it lies in its room under the upper edge.</summary>
+    [Test, GameData]
+    public void OnAPhoneTheNoteFits([Values("3120x1440", "2400x1080", "1280x720")] string size, [Values] bool onTime)
+    {
+        var at = size.Split('x').Select(int.Parse).ToArray();
+        var m = new Ms2.Ui.Phone.PhoneMetrics(new Ms2.Ui.Phone.PhoneScreen(at[0], at[1], at[1] / (68 / 25.4)), 0);
+        double scale = m.Button / MailNoteWindow.ButtonTall;
+        var n = new Note(true, onTime, new MailNoteRoom(scale, at[0] / 2.0, m.Gap, m.Foot), at[0], at[1]);
+        n.Frames(30);
+        var win = n.Native.Window;
+        for (int i = 0; i < win.Places.Count; i++)
+        {
+            var p = win.Places[i];
+            Assert.That(p.X >= 0 && p.Y >= 0 && p.X + p.Width <= win.Width + 0.01 && p.Y + p.Height <= win.Height + 0.01, Is.True, ((MailNoteSpot)p.Part).ToString());
+            if (p.Part is (int)MailNoteSpot.Ground or (int)MailNoteSpot.Item) continue;
+            Assert.That(p.Height * scale, Is.GreaterThanOrEqualTo(m.Tap - 0.01), ((MailNoteSpot)p.Part).ToString());
+        }
+        var (x, y) = win.On(at[0], at[1]);
+        Assert.That(x >= 0 && y >= 0 && x + win.Width * scale <= at[0] && y + win.Height * scale <= at[1] / 2.0 + 1, Is.True, $"{x},{y} {win.Width * scale}x{win.Height * scale}");
+    }
+
     // ---- the on-time event (GameEventOntimeCli, client/ms2/gameeventcli.cpp:189-240) -----------------------------------
 
     static GameEventMessage Started(params OntimeEvent[] e) =>
