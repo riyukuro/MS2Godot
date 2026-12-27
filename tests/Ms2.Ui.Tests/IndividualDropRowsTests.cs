@@ -194,6 +194,45 @@ public class IndividualDropRowsTests
         Assert.That(t.Box(30000001).Single().Items.Single().ItemId, Is.EqualTo(30000001));
     }
 
+    /// <summary>Whatever byte of an entry is damaged: the table is the document's, or every question fails, with an error of the file.</summary>
+    [Test]
+    public void ADamagedEntryIsNeverHalfATable()
+    {
+        const string entry = "table/individualitemdrop.xml";
+        int failed = 0;
+        string text = Doc(string.Concat(Enumerable.Range(0, 40).Select(i => Rows.Replace("3000000", (3000000 + i).ToString()[..7]))));
+        for (int i = 0; i < 60; i++)
+        {
+            using var pack = new SmallPack((entry, text)).Damage(entry, m => { int at = m.Length * i / 60; m.Span[at] = (byte)(m.Span[at] == 'A' ? 'B' : 'A'); });
+            using var packs = pack.Open();
+            Exception want = null;
+            try { FromDocuments(packs); } catch (Exception e) { want = e; }
+            if (want == null) { Same(packs); continue; }
+            failed++;
+            var t = new IndividualDropTable(packs);
+            for (int k = 0; k < 2; k++)
+                Assert.That(Assert.Catch(() => t.Has(30000001)), Is.Not.Null.And.Matches<Exception>(Ms2.Formats.Text.TableXml.Unreadable), $"{i}: {want.Message}");
+        }
+        Assert.That(failed, Is.GreaterThan(10));
+    }
+
+    /// <summary>Many threads with the first questions at once get the same boxes.</summary>
+    [Test]
+    [GameData]
+    public void ThreadsThatAskAtOnceGetTheSameBoxes()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var alone = new IndividualDropTable(packs);
+        var ids = alone.BoxIds.Take(200).ToArray();
+        var t = new IndividualDropTable(packs);
+        Parallel.For(0, 800, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            int id = ids[i % ids.Length];
+            string Of(IndividualDropTable x) => string.Join("|", x.Box(id).Select(g => $"{g.SmartGender} {g.SmartDropRate} {string.Join(",", g.Items)}"));
+            if (Of(t) != Of(alone)) throw new Exception($"box {id}");
+        });
+    }
+
     /// <summary>The first question takes a small part of what the documents took (25 MB for the KMS file, 61 MB for the GMS2 files), and
     /// a question about a box already asked for next to nothing.</summary>
     [Test]

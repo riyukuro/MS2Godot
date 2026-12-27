@@ -61,7 +61,7 @@ public sealed partial class TableXml
     /// </summary>
     public sealed class RowReader : IDisposable
     {
-        readonly TableXml x = new() { text = ArrayPool<byte>.Shared.Rent(Window), rented = true };
+        readonly TableXml x;
         readonly int[] open = new int[Deepest], last = new int[Deepest];
         readonly Stream file;
         int head;                   // the text up to the end of the root's start tag stays at the window's start; 0: not read yet
@@ -71,7 +71,12 @@ public sealed partial class TableXml
         int depth;
         bool ended, all;
 
-        internal RowReader(Stream file) { this.file = file; }
+        // a small window is a test's: it puts a window's end inside everything a row has
+        internal RowReader(Stream file, int window = Window)
+        {
+            this.file = file;
+            x = new() { text = ArrayPool<byte>.Shared.Rent(window), rented = true };
+        }
 
         /// <summary>The row at hand.</summary>
         public Node Row { get; private set; }
