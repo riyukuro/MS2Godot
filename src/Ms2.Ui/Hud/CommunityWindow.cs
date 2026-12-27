@@ -176,7 +176,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
         {
             CommunityPart.Tab => (TabTips[h.Index], TabRect(h.Index)),
             CommunityPart.Add => (Model.AddsBlocked ? "$s_tooltip_community_btn_addban" : "$s_tooltip_community_btn_addbuddy", Add),
-            CommunityPart.Visit => ("$s_tooltip_community_btn_homevisit", InRow(VisitRect(Model.Rows[h.Index].Waiting))),
+            CommunityPart.Visit when Model.Tab != CommunityModel.Nearby => ("$s_tooltip_community_btn_homevisit", InRow(VisitRect(Model.Rows[h.Index].Waiting))),
             CommunityPart.Cancel => ("$s_tooltip_community_btn_cancel_buddy", InRow(CancelRect)),
             CommunityPart.Accept => ("$s_tooltip_community_btn_admit_buddy", InRow(AcceptRect)),
             CommunityPart.Decline => ("$s_tooltip_community_btn_deny_buddy", InRow(DeclineRect)),
@@ -269,6 +269,8 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public CommunityHit Hover { get; private set; }
     public CommunityHit Pressed { get; private set; }
     public bool Pressing => Pressed.Part != CommunityPart.None || barTaken || Scroll.Dragging || Model.Field?.Dragging == true;
+    /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it.</summary>
+    public bool TooltipWaits => Pressing && !strayed && Hover == Pressed && Pressed.Part != CommunityPart.Memo;
     public bool Counting => Scroll.Repeating || Model.Counting;
 
     public void Advance(double dt)
@@ -292,6 +294,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
     {
         if (h == Hover) return;
         var from = Hover;
+        strayed |= from == Pressed;
         Mark(LayerOf(from.Part) | LayerOf(h.Part));
         Hover = h;
         hoverId = InRows(h.Part) ? IdAt(h.Index) : null;
@@ -306,9 +309,38 @@ public sealed partial class CommunityWindow : IDrawnWindow
         pressedId = InRows(h.Part) ? IdAt(h.Index) : null;
     }
 
-    /// <summary>A button's look: 0 up, 1 over, 2 down.</summary>
-    public int StateOf(CommunityPart part, int index = 0) =>
-        Hover != new CommunityHit(part, index) ? 0 : Pressed == Hover ? 2 : 1;
+    // the held button left the pressed part once, and the tab the last press was on
+    bool strayed;
+    CommunityHit kept;
+
+    /// <summary>A button's look: 0 up, 1 over, 2 down. As in the movie, one the held button has left only lights up when it comes
+    /// back; the chosen tab goes down again, and stays lit without the mouse until something else is pressed.</summary>
+    public int StateOf(CommunityPart part, int index = 0)
+    {
+        var on = new CommunityHit(part, index);
+        bool chosen = part == CommunityPart.Tab && index == Model.Tab;
+        if (Hover != on) return chosen && kept == on ? 1 : 0;
+        return Pressed == on && (chosen || !strayed) ? 2 : 1;
+    }
+
+    void Keep(CommunityHit tab)
+    {
+        if (tab == kept) return;
+        Mark(CommunityDirty.Tabs);
+        kept = tab;
+    }
+
+    /// <summary>The frame of the part's picture.</summary>
+    internal string LookOf(CommunityHit h)
+    {
+        bool rests = !Enabled(h.Part) || h.Part == CommunityPart.Visit && !Model.CanVisit(h.Index)
+            || h.Part is CommunityPart.Cancel or CommunityPart.Accept or CommunityPart.Decline && !Model.CanAnswer(h.Index);
+        if (rests) return "disabled";
+        string look = h.Part == CommunityPart.ScrollThumb && Scroll.Dragging ? "down" : Looks[StateOf(h.Part, h.Index)];
+        return h.Part == CommunityPart.Tab && h.Index == Model.Tab ? "selected_" + look : look;
+    }
+
+    static readonly string[] Looks = { "up", "over", "down" };
 
     public void MouseMove(double x, double y)
     {
@@ -348,6 +380,8 @@ public sealed partial class CommunityWindow : IDrawnWindow
     {
         MouseMove(x, y);
         if (Hover.Part != CommunityPart.Input) Model.FinishMemo();
+        strayed = false;
+        Keep(Hover.Part == CommunityPart.Tab ? Hover : default);
         SetPressed(Hover);
         switch (Hover.Part)
         {
@@ -363,6 +397,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public void PressedOutside()
     {
         Model.FinishMemo();
+        Keep(default);
         EndPress();
     }
 
