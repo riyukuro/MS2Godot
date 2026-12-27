@@ -598,7 +598,17 @@ public partial class PhoneWindowsDriver : Node
         Back();
         yield return Settle;
         Check(Of<SystemMenuController>() != null, "the back key does not open the game menu");
-        if (Of<SystemMenuController>() is { } sys) InArea(sys, "the game menu", true);
+        if (Of<SystemMenuController>() is { View.Native: Ms2Godot.Ui.Native.PhoneSystemMenuCanvas { Window: var page } } sys)
+        {
+            // its ground takes the whole screen; what is read and pressed stays between the safe edges
+            Check(Box(sys).Grow(1).Encloses(GetViewport().GetVisibleRect()), $"the game menu's ground {Box(sys)} leaves some of the screen");
+            var inside = Px(sys, page.Inside.X, page.Inside.Y, page.Inside.W, page.Inside.H);
+            var safe = new Rect2(screen.Area.X, screen.Area.Y, screen.Area.Right - screen.Area.X, screen.Area.Bottom - screen.Area.Y);
+            Check(safe.Grow(1).Encloses(inside), $"the game menu's page {inside} leaves the safe area {safe}");
+            foreach (var part in page.Lines.Parts.Concat(page.Channels.Parts))
+                Check(part.Box.X >= page.Inside.X && part.Box.Right <= page.Inside.Right, $"the game menu's part {part.Name} leaves its page");
+        }
+        else Check(false, "the game menu is not the phone's");
         Shot("menu-game");
         yield return 1;
         Back();
