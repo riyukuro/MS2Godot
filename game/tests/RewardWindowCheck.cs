@@ -377,7 +377,10 @@ public partial class RewardWindowDriver : WorkWindowDriver
                 if (OnPhone) await Tap(Page.Popup, "cards away"); else await Press(OpenBoxWindow.CloseCards);
                 break;
             case "sent" when a.Length > 1 && Passed > Num(a, 1): GD.Print($"   {sent} requests after {Passed:0.0} s: too slow to see that none went out before"); break;
-            case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent after {Passed:0.00} s"); break;
+            case "sent":   // the movie sends by its own frames, which fall behind the clock on a slow machine: one that is due may come late, one too many never
+                for (double by = Passed + 10; sent < Int(a, 0) && Passed < by;) await Frames(1);
+                Check(sent == Int(a, 0), $"{sent} requests were sent after {Passed:0.00} s");
+                break;
             case "windows":
                 bool first = own ??= Settings.OriginalInventory;
                 Settings.OriginalInventory = first ^ a[0] == "other";
