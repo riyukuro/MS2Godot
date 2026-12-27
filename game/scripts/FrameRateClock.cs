@@ -30,13 +30,20 @@ public partial class FrameRateClock : Node
     /// so the C# side reading this value (the traced signal lamps) stays in phase with the lens it follows.</summary>
     public static float ShaderTime => (float)shaderTime;
     static double shaderTime;
+    /// <summary>About the renderer's own time, which animation slices run on: the whole length of every frame, where the process
+    /// step is cut after a long one. It is for where a slice begins; the renderer counts drawn frames only and starts again after an hour.</summary>
+    public static double RenderTime { get; private set; }
+    double ticked = -1;
     static readonly StringName SceneTime = "ms2_scene_time";
 
     public override void _Process(double delta)
     {
+        double now = Time.GetTicksUsec() / 1_000_000.0;
+        RenderTime = (RenderTime + (ticked < 0 ? delta : (now - ticked) * Engine.TimeScale)) % 3600;
+        ticked = now;
         shaderTime = SceneClock.Advance(shaderTime, delta);
         RenderingServer.GlobalShaderParameterSet(SceneTime, (float)shaderTime);
-        FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);
+        FrameRateMeter.Process.Tick(now);
         GcRecorder.Tick();
     }
 }
