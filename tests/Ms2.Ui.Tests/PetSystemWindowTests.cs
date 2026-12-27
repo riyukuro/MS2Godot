@@ -630,7 +630,7 @@ public class PetSystemWindowTests
     public void ThePhonePageFits([ValueSource(nameof(Screens))] PhoneScreen on, [Values(1, 1.5, 2)] double size)
     {
         var r = new Rig(BoardLook.Phone, null, on, size, before: Talented);
-        EveryPage(r, r.Hand.PartsFit);
+        EveryPage(r, when => { r.Hand.PartsFit(when); TextsWhole(r, when, size); });
         if (r.View.Tabs.All(t => t.Name != PetRemakeOptionPage.Frame)) return;
         r.Show(PetRemakeOptionPage.Frame);
         Talents(r);
@@ -640,6 +640,18 @@ public class PetSystemWindowTests
         r.Hand.PartsFit("new talents, waiting");
         r.C.Remake.OnPacket(new ChangeAttributesPacket(1) { ApplyUid = PetUid, HasBody = true }, Rolled(3, 30));
         r.Hand.PartsFit("new talents to choose from");
+    }
+
+    /// <summary>At the usual text size no text of the pet's side is cut, and at none does one lie on a slot.</summary>
+    static void TextsWhole(Rig r, string when, double size)
+    {
+        foreach (var a in r.Hand.Page.Areas.Where(a => !a.Hidden))
+            foreach (var t in a.Parts.Where(p => p.Kind == PhoneKind.Text))
+            {
+                if (size == 1) Assert.That(string.Concat(t.Texts.Select(x => x.Text)), Does.Not.EndWith("…"), $"{when}: {t.Name}");
+                foreach (var s in a.Parts.Where(p => p.Kind == PhoneKind.Slot && p.Box.W > 0))
+                    Assert.That(t.Box.X < s.Box.Right && s.Box.X < t.Box.Right && t.Box.Y < s.Box.Bottom && s.Box.Y < t.Box.Bottom, Is.False, $"{when}: {t.Name} on {s.Name}");
+            }
     }
 
     [GameData]

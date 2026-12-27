@@ -131,18 +131,23 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         Lines(a, "nothing", text, M.S(44), Soft, c.X + M.Gap, c.Y + c.H / 2 - M.S(90), c.W - 2 * M.Gap, 4, true);
     }
 
-    /// <summary>A pet with its name and a line under it; the y after it.</summary>
+    /// <summary>A pet with its name and a line under it; the y after it. A line too long for the place beside the pet goes under it, whole.</summary>
     int Head(PetCell cell, string name, string text, uint color, int y, string part = "pet")
     {
         var c = ContentOf(pet);
         int slot = Math.Max(M.S(HeadSlot), M.Tap), x = c.X + slot + M.Gap, room = c.W - slot - 2 * M.Gap;
         pet.Parts.Add(CellAt(part, new PhoneRect(c.X, y, slot, slot), cell, () => TellOf(cell, pet)));
-        bool two = PhoneMarkup.Text(text).Length > 0;
+        string note = PhoneMarkup.Text(text);
+        bool two = note.Length > 0 && Kit.Width(note, M.S(38)) <= room;
         var (lines, size) = Kit.Fit(PhoneMarkup.Text(name), M.S(46), room, M.S(two ? 100 : 130), 2);
         int step = PhoneKit.LinePitch(size), top = y + (two ? (M.S(100) - lines.Length * step) / 2 : (slot - lines.Length * step) / 2);
         for (int i = 0; i < lines.Length; i++) pet.Parts.Add(Kit.Text(part + " name" + (i == 0 ? "" : " " + Id(i)), lines[i], size, color, x, top + i * step + step / 2, width: room));
-        if (two) pet.Parts.Add(Kit.Text(part + " text", PhoneMarkup.Text(text), M.S(38), Soft, x, y + slot - M.S(26), width: room));
-        return y + slot + M.Gap;
+        if (two) pet.Parts.Add(Kit.Text(part + " text", note, M.S(38), Soft, x, y + slot - M.S(26), width: room));
+        y += slot + M.Gap;
+        if (two || note.Length == 0) return y;
+        int n = 0;
+        foreach (var line in PhoneMarkup.Paragraphs(text, Soft)) y = Kit.Paragraph(pet.Parts, part + " text " + Id(n++), line, M.S(38), c.X + M.Gap, y, c.W - 2 * M.Gap);
+        return y + M.Gap;
     }
 
     uint ColorOf(PetCell cell) => cell?.Slot?.Item is { } item ? ItemTooltipLayout.RowColor(item.Rarity) ?? PhoneKit.White : PhoneKit.White;
