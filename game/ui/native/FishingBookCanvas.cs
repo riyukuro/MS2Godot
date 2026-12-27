@@ -136,7 +136,7 @@ public sealed partial class FishingBookCanvas : PlacedCanvas
             // the row begins where the field does
             var at = At(-FishingBookWindow.AboutX, -FishingBookWindow.AboutY - 0.3);
             t = Taller(t, block.Height + 4 - t.Rect.Size.Y);
-            DrawBlock(v.Over, t, block, at);
+            DrawBlock(v.Over, t, block, at, v.Top);
             AddLinks(links, block, t, at);
             high = at.Y + t.Rect.Position.Y + block.Height + 4;
         }

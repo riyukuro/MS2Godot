@@ -83,6 +83,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         internal DrawLayer Light;
         internal bool Lit, Faded;
         public DrawLayer Under, Add, Over;
+        /// <summary>Where the row's top is on the screen, for the rows its underlines take.</summary>
+        public float Top { get; internal set; }
     }
 
     sealed class ListView
@@ -297,6 +299,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         }
         else if (marked >= 0) foreach (var r in v.Rows) if (r.Row == marked) r.Row = -1;
         int first = l.First, end = l.End;
+        var screen = GetGlobalTransformWithCanvas();
         foreach (var r in v.Rows) if (r.Row < first || r.Row >= end) r.Row = -1;
         for (int row = first; row < end; row++)
         {
@@ -305,6 +308,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             r.Row = row;
             RenderingServer.CanvasItemSetTransform(r.Root.Id, new Transform2D(0, l.Sideways ? At(l.Top(row), 0) : At(0, l.Top(row))));
             RenderingServer.CanvasItemSetVisible(r.Root.Id, true);
+            r.Top = (screen * (l.Sideways ? At(0, l.Y) : At(0, l.Y - l.Bar.First + l.Top(row)))).Y;
             r.Under.Clear(); r.Add.Clear(); r.Over.Clear();
             if (r.Faded) RowFade(r, 1);
             r.IconsUsed = r.Slots.Used = 0;

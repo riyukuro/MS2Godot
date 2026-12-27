@@ -104,7 +104,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         var t = Named(pics.Get(Content), TextField);
         var block = BlockOf(t, d.Content);
         t = Taller(t, block.Height + 4 - t.Rect.Size.Y);
-        DrawBlock(v.Over, t, block, at);
+        DrawBlock(v.Over, t, block, at, v.Top);
         AddLinks(links, block, t, at);
         return at.Y + t.Rect.End.Y;
     }
@@ -134,7 +134,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
             if (y == 0) y = t.Rect.Position.Y;
             t = t with { Rect = new Rect2(t.Rect.Position.X, (float)y, t.Rect.Size.X, t.Rect.Size.Y), Style = t.Style.Wrapped() };
             var block = BlockOf(t, html);
-            DrawBlock(v.Over, t = Taller(t, block.Height + 4 - t.Rect.Size.Y), block, Vector2.Zero);
+            DrawBlock(v.Over, t = Taller(t, block.Height + 4 - t.Rect.Size.Y), block, Vector2.Zero, v.Top);
             y = t.Rect.End.Y + TextGap;
         }
         return y;
