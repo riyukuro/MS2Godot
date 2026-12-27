@@ -158,7 +158,7 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
     readonly List<FinderRoom> rooms = new();
     int lit;
 
-    /// <summary>Whether the reward box has its info sign: the global version's file makes it too small to see.</summary>
+    /// <summary>Whether the reward box has its info sign; an older file may make it too small to see.</summary>
     public readonly bool HasInfo;
 
     public FinderWindow(FinderModel model = null, bool info = true) : base(model, 1)
