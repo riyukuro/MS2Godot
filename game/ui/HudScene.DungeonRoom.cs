@@ -195,7 +195,7 @@ public partial class HudScene
         if (prime != null && !prime(c)) return;
         c.Unloaded += CloseDungeonRoomMovie;
         dungeonRoom = c;
-        dungeonRoomMovie = RoomView.New(c);
+        dungeonRoomMovie = NewPlainView(RoomLook(), c);
         GD.Print($"dungeon room: load={dungeonRoomMovie.Loaded}");
         uiRoot.AddChild(dungeonRoomMovie);
     }

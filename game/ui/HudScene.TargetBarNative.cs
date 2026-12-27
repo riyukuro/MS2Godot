@@ -101,7 +101,7 @@ public partial class HudScene
         ShowGuildHouseWindow();
         ShowTokenPocket();
         ShowKeySettingSelect();
-        ShowPlainWindows();
+        LobbyView.Show();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
         ShowPopupMenuForm();

@@ -112,7 +112,7 @@ public partial class HudScene
         };
         c.Unloaded += CloseDungeonControlCenterMovie;
         dungeonControlCenter = c;
-        dungeonControlCenterMovie = FinderView.New(c);
+        dungeonControlCenterMovie = NewPlainView(FinderLook(), c);
         GD.Print($"dungeon finder: load={dungeonControlCenterMovie.Loaded}");
         uiRoot.AddChild(dungeonControlCenterMovie);
     }
@@ -321,7 +321,7 @@ public partial class HudScene
         var c = new DungeonPopupRewardController(NewDungeonRewardEnv());
         c.Unloaded += CloseDungeonPopupRewardMovie;
         dungeonPopupReward = c;
-        dungeonPopupRewardMovie = PopupRewardView.New(c);
+        dungeonPopupRewardMovie = NewPlainView(PopupRewardLook(), c);
         GD.Print($"dungeon popup reward: load={dungeonPopupRewardMovie.Loaded}");
         uiRoot.AddChild(dungeonPopupRewardMovie);
     }

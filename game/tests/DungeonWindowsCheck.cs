@@ -216,13 +216,13 @@ public partial class DungeonWindowsDriver : Node
             await Seconds(0.7);
             if (Fill(c)) await Seconds(1.2);
             if (Of(c) is not { } m) { Check(false, $"{round} {c.Name} does not open"); continue; }
-            if (m.View?.Native is PhonePlainCanvas canvas)
+            if (m.View?.Native is PhonePageCanvas canvas)
             {
                 await Measure($"{name}-{c.Name}", canvas);
-                foreach (var area in canvas.Window.Areas.Where(a => !a.Hidden && a.List is { } l && l.Content > l.View.H).ToArray())
+                foreach (var area in canvas.Page.Areas.Where(a => !a.Hidden && a.List is { } l && l.Content > l.View.H).ToArray())
                 {
                     area.List.Scroll.Jump(area.List.Content - area.List.View.H);
-                    canvas.Window.Mark(area);
+                    canvas.Page.Mark(area);
                     await Measure($"{name}-{c.Name}-{area.Name}-end", canvas);
                 }
             }
@@ -392,8 +392,8 @@ public partial class DungeonWindowsDriver : Node
     {
         c.Open();
         await Seconds(1);
-        if (Of(c)?.View?.Native is not PhonePlainCanvas canvas) { Check(false, $"{c.Name} has no page for a phone"); return; }
-        var page = canvas.Window;
+        if (Of(c)?.View?.Native is not PhonePageCanvas canvas) { Check(false, $"{c.Name} has no page for a phone"); return; }
+        var page = canvas.Page;
         if (Fill(c)) await Seconds(1.5);
         await Measure(c.Name, canvas);
         bool ran = false;
@@ -419,15 +419,15 @@ public partial class DungeonWindowsDriver : Node
         }
         for (int i = 0; i < 3; i++) { c.Shut(); c.Open(); }
         await Seconds(0.8);
-        Check(Of(c)?.View?.Native is PhonePlainCanvas, $"{c.Name}: opened again in the same frame it is not there");
+        Check(Of(c)?.View?.Native is PhonePageCanvas, $"{c.Name}: opened again in the same frame it is not there");
         await Key(Godot.Key.Escape);
         await Seconds(0.8);
         Check(Of(c) == null, $"{c.Name}: the way back does not close it");
     }
 
-    async Task Measure(string name, PhonePlainCanvas canvas)
+    async Task Measure(string name, PhonePageCanvas canvas)
     {
-        var page = canvas.Window;
+        var page = canvas.Page;
         await Move(Unit(new Vector2(Wanted.X / 2f, Wanted.Y - 1)));       // the hand is drawn below the screen, not in the picture
         await Seconds(0.3);
         using var image = await Picture("phone-" + name);
