@@ -653,7 +653,7 @@ sealed class DictionaryCase : TableCase
     public override async Task Pictures()
     {
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         for (int tab = 1; tab < GameDictionaryView.Tabs; tab++)
         {
             await D.On(14 + 92 * tab + 40, 66, true);
@@ -765,7 +765,7 @@ sealed class FishingCase : TableCase
     public override async Task Pictures()
     {
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         // a fish of the second row, the next page, a fish of it, back, and the other habitats
         foreach (var (name, x, y) in new[] { ("fish", 155.0, 368.0), ("page2", 260, 584), ("page2-fish", 232, 292), ("page1", 192, 584), ("sea", 260, 188), ("other", 60, 225), ("special", 260, 225), ("special-fish", 155, 292) })
         {
