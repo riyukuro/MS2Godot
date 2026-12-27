@@ -339,10 +339,17 @@ public class PoolThreadEngineCallTests
         new("ui/UiAssets.cs", "Task.Run(() => { foreach (var f in FontCache.TextFonts)", null,
             "ReadTextFonts, the bytes of the text fonts: the install's TTF file or its build from the font library (FontCache, TtfWriter, " +
             "SwfMovie; no engine), published through Lazy entries; the engine's fonts are made of them on the main thread"),
-        new("ui/LauncherScene.cs", "new UiMovie(assets, movie)", null,
-            "the backdrop of the page before the login: the movie's layout (UiAssets.LoadLayout, a copy of its own; JSON, no engine) and the " +
-            "names of its atlases, given to the readers' queue (ReadAtlases: pack lookups under its locks; AtlasCache.ReadsAhead was asked on " +
-            "the main thread first); the nodes and textures are made on the main thread from the task's result"),
+        new("ui/LoginPicture.cs", "Task.Run(static () => CodeAhead.Compile(", null,
+            "code compiled ahead of its first run, as LauncherScene's CompileBackdrop"),
+        new("ui/LoginPicture.cs", "var film = NativePictures.FilmOf(assets, Movie)", null,
+            "the moving picture behind the login: the movie's layout as a film (NativePictures.FilmOf: lists of rectangles, colours and maths " +
+            "structs, no engine call), the names of its atlases given to the readers' queue (ReadAtlases: pack lookups under its locks) and the " +
+            "times of its events read from the movie's code (LoginTitleEvents, no engine); the task waits for those readers, and the nodes and " +
+            "textures are made on the main thread from its result"),
+        new("ui/LoginPicture.cs", "ContinueWith(_ => UiAssets.DropAtlasReads(gone.reads))", null,
+            "a login picture let go while it is still read: takes its files back out of the readers' queue under that queue's lock (no engine call)"),
+        new("tests/LoginPictureCheck.cs", "Task.Run(() => NativePictures.FilmOf(assets, name))", null,
+            "a check that measures how long a login picture's film takes to read, off the main thread as the game reads it (LoginPicture)"),
         new("ui/LauncherScene.cs", "Task.Run(CompileBackdrop)", null,
             "code compiled ahead of its first run (CodeAhead: RuntimeHelpers.PrepareMethod only, which calls none of it and runs no " +
             "static initialiser)"),

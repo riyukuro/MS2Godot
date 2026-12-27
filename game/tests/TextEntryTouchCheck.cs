@@ -116,7 +116,7 @@ public partial class TextEntryTouchDriver : Node
     static bool KeyboardUp => SystemKeyboard.Height > 0f;
     float KeyboardTop => GetViewport().GetVisibleRect().Size.Y - TouchDisplay.Keyboard(GetViewport());
     float Lifted => -GetTree().Root.GlobalCanvasTransform.Origin.Y;
-    static AsTextField FieldOf(Ms2.Ui.UiHost h, AsObject of, string name) => h.Get(of, name) is { } input && h.Get(input, "textField") is AsTextField tf ? tf : null;
+    static AsTextField FieldOf(Ms2.Ui.UiHost h, AsObject of, string name) => h.Get(of, name) is { } input ? input as AsTextField ?? h.Get(input, "textField") as AsTextField : null;
 
     /// <summary>One field through all of it. <paramref name="rect"/> is its place without a lift, <paramref name="text"/> what it holds;
     /// <paramref name="beside"/> a place that belongs to no field.</summary>
@@ -204,10 +204,12 @@ public partial class TextEntryTouchDriver : Node
         Quiet("the login page", 0);
         await Until(() => MouseCursorLayer.Cursor != null, "the cursor's clip", 30);
         Check(MouseCursorLayer.Instance.Movie is { Visible: false }, "the drawn hand stands on the page before a finger or a mouse was used");
-        Check(ReferenceEquals(id.stage?.focus, id) || ReferenceEquals(password.stage?.focus, password), "the login page gave no field the focus");
+        // the engine's form for a phone waits for the finger; it stands above the keyboard with both lines, so it stays from one to the other
+        bool phone = login.PhoneForm != null;
+        Check(phone != (ReferenceEquals(id.stage?.focus, id) || ReferenceEquals(password.stage?.focus, password)), phone ? "a phone's form has a line with the focus before a tap" : "the login page gave no field the focus");
         // the field with the focus and no keyboard, tapped: by the page, and by Tab. The keyboard moves the picture, and may not before the
         // movie has the press
-        var first = ReferenceEquals(id.stage?.focus, id) ? id : password;
+        var first = phone || ReferenceEquals(id.stage?.focus, id) ? id : password;
         for (int i = 0; i < 2; i++)
         {
             await Tap(Place(first)().GetCenter());
@@ -265,7 +267,7 @@ public partial class TextEntryTouchDriver : Node
             float was = PhoneWindows.LiftNow;
             var at = GetViewport().GetFinalTransform() * Place(to)().GetCenter();
             Input.ParseInputEvent(new InputEventScreenTouch { Position = at, Pressed = true });
-            await Until(() => ReferenceEquals(to.stage?.focus, to) && PhoneWindows.LiftNow != was, "the window at the next field's height with the finger still down", 1);
+            await Until(() => ReferenceEquals(to.stage?.focus, to) && (phone || PhoneWindows.LiftNow != was), "the window at the next field's height with the finger still down", 1);
             Input.ParseInputEvent(new InputEventScreenTouch { Position = at, Pressed = false });
             Input.FlushBufferedEvents();        // in this frame, before the keyboard's next field is looked at
         }

@@ -65,7 +65,7 @@ public partial class DevEndpoint
             ["name"] = o.InstanceName, ["class"] = o.Class?.Name ?? o.GetType().Name, ["visible"] = o.IsVisible,
             ["x"] = o.Matrix.Tx, ["y"] = o.Matrix.Ty, ["alpha"] = o.Color.Am, ["depth"] = o.Depth,
         };
-        if (o is AsTextField tf) j["text"] = tf.Text.Length > 200 ? tf.Text[..200] + "…" : tf.Text;
+        if (o is AsTextField { DrawnText: var text }) j["text"] = text.Length > 200 ? text[..200] + "…" : text;      // a password's stars
         var vars = new JsonObject();
         int n = 0;
         foreach (var k in o.DynamicKeys)

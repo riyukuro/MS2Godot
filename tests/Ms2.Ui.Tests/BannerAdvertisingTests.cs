@@ -286,6 +286,46 @@ public sealed class BannerAdvertisingTests
         Assert.That(clicked, Is.EqualTo("https://example.com/t"));
     }
 
+    /// <summary>The banner drawn by the engine stands where the movie's stands, shows nothing and takes no mouse before its picture is
+    /// there, and opens the same link.</summary>
+    [Test, GameData]
+    public void TheDrawnBannerIsWhereTheMoviesIsAndOpensItsLink([Values("1920x1080", "1280x720", "3840x2160")] string size)
+    {
+        var at = size.Split('x').Select(double.Parse).ToArray();
+        string clicked = null;
+        BannerAdvertisingDialogController New() => new() { Images = new BannerImages { Exists = _ => true }, OpenLink = u => clicked = u };
+        var c = New();
+        var host = new BannerHost(c);
+        (host.Player.StageW, host.Player.StageH) = (at[0], at[1]);
+        Assert.That(new UiHost(host.Player, c, new UiModel(null)).Load(), Is.True);
+        var win = host.Window;
+        Assert.That((win.Shows, win.Places.Count), Is.EqualTo((false, 0)));
+        c.SetBanner("https://cdn.example.com/t.png", "https://example.com/t");
+        Assert.That(win.View.Picture, Does.StartWith(BannerImages.Folder + "/"));
+
+        var movie = New();
+        var m = HudTests.Load(movie, HudTests.Model());
+        (m.Player.StageW, m.Player.StageH) = (at[0], at[1]);
+        movie.SetBanner("https://cdn.example.com/t.png", "");
+        movie.Layout(at[0], at[1]);
+        var (a, b) = ((Ms2.Avm2.Flash.AsDisplayObject)m.Entity, (Ms2.Avm2.Flash.AsDisplayObject)c.Host.Entity);
+        Assert.That((b.x, b.y), Is.EqualTo((a.x, a.y)).Within(0.51));
+
+        win.MouseDown(100, 100);
+        win.MouseUp(100, 100, false);
+        Assert.That(clicked, Is.EqualTo("https://example.com/t"));
+    }
+
+    [TestCase(3120, 1440), TestCase(2400, 1080), TestCase(1280, 720)]
+    public void OnAPhoneTheBannerLeavesTheScreenFree(double w, double h)
+    {
+        double by = BannerWindow.PhoneScale(w, h);
+        var win = new BannerWindow(new BannerView(), by, 60, 30);
+        var (x, y) = win.On(w, h);
+        Assert.That(by, Is.GreaterThanOrEqualTo(1));
+        Assert.That(x >= w * 0.55 && y >= h * 0.6 && x + win.Width * by <= w - 60 && y + win.Height * by <= h - 30, Is.True, $"{x},{y} x{by}");
+    }
+
     [Test, GameData]
     public void BannerAdvertisingDialog_SubscribesToAsyncReadyUnsubscribesOnCloseAndClosesBeforeHideRequested()
     {

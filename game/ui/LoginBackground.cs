@@ -49,11 +49,13 @@ public static class LoginBackground
     /// </summary>
     public static void Fit(MovieClipNode content, Vector2 window) => Fit(content, window, Measured(content));
 
-    public static void Fit(MovieClipNode content, Vector2 window, Measure m)
+    public static void Fit(MovieClipNode content, Vector2 window, Measure m) => (content.Scale, content.Position) = Fitted(content.Scale, window, m);
+    public static void Fit(Native.PictureFilmView content, Vector2 window) => (content.Scale, content.Position) = Fitted(content.Scale, window, content.Film.Size);
+
+    static (Vector2 Scale, Vector2 At) Fitted(Vector2 s, Vector2 window, Measure m)
     {
         uint l4 = (uint)window.Y, l5 = (uint)window.X;                  // stageHeight, stageWidth
-        var s = content.Scale;                                          // a1.scaleX / scaleY
-        var raw = m.Raw * s;                                            // a1.width / height
+        var raw = m.Raw * s;                                            // a1.width / height, by its scale now
         // l9 = m_size: ceil(l9.width * a1.scaleX), ceil(l9.height * a1.scaleY)
         uint l2 = (uint)Math.Ceiling(m.MSize.X * s.X), l3 = (uint)Math.Ceiling(m.MSize.Y * s.Y);
         uint l11 = l2, l12 = l3;
@@ -77,9 +79,8 @@ public static class LoginBackground
         }
         // a1.width = ceil(l14), a1.height = ceil(l13): the scale that gives those sizes
         var scale = new Vector2(l14 / m.Raw.X, l13 / m.Raw.Y);
-        content.Scale = scale;
         // x / y from l9.getRect(this): m_size's size at that scale, centred on the stage
-        content.Position = new Vector2((l5 - m.MSize.X * scale.X) * 0.5f, (l4 - m.MSize.Y * scale.Y) * 0.5f);
+        return (scale, new Vector2((l5 - m.MSize.X * scale.X) * 0.5f, (l4 - m.MSize.Y * scale.Y) * 0.5f));
     }
 
     /// <summary>

@@ -107,6 +107,7 @@ public partial class HudScene
         if (PhoneMerge != null) reopenItemMerge?.Invoke();
         RelayoutPhoneScrolls();
         RelayoutPhoneBoxes();
+        if (systemMailMovie?.View?.Native is Native.MailNoteCanvas { OnPhone: true }) ShowSystemMailAnew();
     }
 
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
@@ -121,5 +122,6 @@ public partial class HudScene
         ShowScrollWindows();
         ShowBoxWindows();
         ShowProgressWindows();
+        ShowSystemMailAsChosen();
     }
 }

@@ -231,6 +231,8 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    the draw, which waits for it, so a picture is late and never wrong (`res://tests/alpha_stand_ins.tscn`). HDR output switched on
    in play turns the 8-bit pass of the main view off: every see-through surface of the field then gets its second pipeline in that
    frame, once (about 0.3 s more for 48 new ones); switched on before, they are made behind the loading screen.
+   Patch 0106 does the same for the opaque surfaces: a view drawn in the colours of the screen (docs/render-thread.md) gets their
+   8-bit pipelines, any other view the 16-bit ones, and only a surface seen by both kinds of view has both.
 5. **Not built**: the window pre-build (sketch 4; the open call's own build, 30-175 ms in a window's worst frame, is
    now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
    draws the start town's effects, not the 312 skill effects).

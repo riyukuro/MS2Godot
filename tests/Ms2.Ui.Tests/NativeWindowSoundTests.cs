@@ -71,6 +71,10 @@ public class NativeWindowSoundTests
         [nameof(MultiOpenWindow)] = RewardBox,
         [nameof(PreviewWindow)] = RewardBox,
         [nameof(OpenBoxWindow)] = RewardBox,
+        [nameof(LoginWindow)] = new[] { "None", "Body", "Bar", "Id", "Password", "Help" },
+        [nameof(SceneTitleWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(BannerWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(MailNoteWindow)] = new[] { "None", "Body", "Bar", "Ground", "Item" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },
     };
 

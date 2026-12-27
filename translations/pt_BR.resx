@@ -4190,4 +4190,10 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>Erro do sistema {0}</value>
   </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>Salvar nome</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>Entrar com nome regional (ex.: userKR)</value>
+  </data>
 </root>

@@ -234,11 +234,18 @@ public partial class HudScene
         return bannerAdvertising;
     }
 
+    readonly Native.DrawnArt bannerArt = new(Native.BannerCanvas.Movie, Native.BannerCanvas.Ask);
+
     void ShowBannerAdvertisingMovie()
     {
         if (bannerAdvertisingMovie != null || bannerAdvertising == null || uiRoot == null) return;
         menuModel ??= NewModel();
-        bannerAdvertisingMovie = new MovieDialog(assets, bannerAdvertising, menuModel, ScreenMode.PixelSize(GetWindow()));
+        bannerAdvertisingMovie = MessageBoxLayer.NewBanner(bannerAdvertising, bannerArt, assets, menuModel, GetWindow(), again: () =>
+        {
+            if (bannerAdvertisingMovie == null) return;
+            CloseBannerAdvertisingMovie();
+            ShowBannerAdvertisingMovie();
+        });
         uiRoot.AddChild(bannerAdvertisingMovie);
     }
 

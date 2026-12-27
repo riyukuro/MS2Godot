@@ -20,8 +20,7 @@ namespace Ms2Godot.Ui;
 public partial class LoginScene : Control, ILanguageScene
 {
     UiAssets assets;
-    MovieClipNode background;
-    LoginBackground.Measure backgroundSize;
+    LoginBackdrop background;
     MovieDialog sceneMovie, dialog, serverListDialog;
     UiModel model;
     Vector2 window;
@@ -34,6 +33,20 @@ public partial class LoginScene : Control, ILanguageScene
     string shotDir, typeId;
     Vector2I? resizeTo;
     int frames;
+
+    /// <summary>Begins to read the picture for a start that goes straight to this screen, while the other layers load.</summary>
+    internal static void Prepare()
+    {
+        if (string.IsNullOrEmpty(Settings.DataDir) || string.IsNullOrEmpty(Flow.GameFlow.SelectedLoginBgDay)) return;
+        try
+        {
+            var ahead = new UiAssets(PackSet.Shared(Settings.DataDir));
+            AtlasCache.ReadsAhead(ahead.Packs);         // opens the cache here, before the workers read in it
+            LoginPicture.Of(ahead, LoginBackground.MovieName(Flow.GameFlow.SelectedLoginBgDay));
+            LauncherScene.LeaveAssets(ahead);
+        }
+        catch (Exception e) { GD.PushWarning("login: the client's data cannot be opened: " + e.Message); }
+    }
 
     /// <summary>The scene runs at interface size 1, whatever the player's option (UISceneLogin::vfunc_48 @0x141acece0,
     /// uiscenelogin.cpp:157: FUN_141adbe00(1.0f)); the game scene sets the player's again (HudScene.ApplyPlayerScale).</summary>
@@ -66,8 +79,8 @@ public partial class LoginScene : Control, ILanguageScene
         RenderingServer.SetDefaultClearColor(clear);
 
         MouseFilter = MouseFilterEnum.Ignore;   // the movie view takes the mouse as unhandled input
+        StartArts();
         AddBackground(window, args.Contains(Flag.FLOW_SHOTS) || shotDir != null);
-        if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the login movies run interpreted");
         Controller.RegionCode = Ms2.Formats.Options.GameOptionLocale.RegionCode(LobbyFeatures.RegionOf(packs));
         Controller.Connect += () => GD.Print("login: OnConnect");
         // UILoginDialog::OnConnect: the scene's movie and the dialog fade and pop down; the dialog's popdown end connects
@@ -82,6 +95,7 @@ public partial class LoginScene : Control, ILanguageScene
             MessageBoxLayer.Ensure(this);
             MessageBoxQueue.ShowWithCallback("You must log in with a locale account.", 0, (_, _) => { Controller.SelectLocaleName(); return true; });
         };
+        Controller.Failed += DrawingChanged;
         model = StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language)));
         AddScene();
         FrontEndPadWatch.Attach(this);
@@ -92,6 +106,7 @@ public partial class LoginScene : Control, ILanguageScene
         // (GFxMovieBackground::vfunc_16) and the open dialogs align again (UIDialog::vfunc_43 -> alignment)
         GetViewport().SizeChanged += QueueRelayout;
         UiScale.Changed += QueueRelayout;
+        TellTime("screen");
     }
 
     public override void _ExitTree()
@@ -102,6 +117,7 @@ public partial class LoginScene : Control, ILanguageScene
         GetViewport().SizeChanged -= QueueRelayout;
         UiScale.Changed -= QueueRelayout;
         // the login backdrop and dialog art are not kept past the scene
+        LoginPicture.KeepForNext(GetTree());
         assets?.ReleaseKeptAtlases();
     }
 
@@ -109,8 +125,8 @@ public partial class LoginScene : Control, ILanguageScene
     {
         if (on && dialog != null && Controller.Host?.Entity != null)
         {
-            var idField = Controller.Host.Child("m_inputID");
-            if (idField != null) Controller.Host.Set(idField, "text", "");
+            if (Controller.Native is { } form) form.ForgetName();
+            else if (Controller.Host.Child("m_inputID") is { } idField) Controller.Host.Set(idField, "text", "");
         }
         if (ServerList != null && !ServerList.IsClosed) ServerList.BuildServerList();
     }
@@ -128,10 +144,11 @@ public partial class LoginScene : Control, ILanguageScene
     {
         relayoutQueued = false;
         if (!IsInsideTree()) return;
-        var window = GetViewportRect().Size;
-        if (background != null) LoginBackground.Fit(background, window, backgroundSize);
+        window = GetViewportRect().Size;
+        background?.Fit(window);
         sceneMovie?.Relayout(window);
         dialog?.Relayout(window);
+        RelayoutPhone();
         serverListDialog?.Relayout(window);
     }
 
@@ -144,20 +161,40 @@ public partial class LoginScene : Control, ILanguageScene
         var url = Flow.GameFlow.SelectedLoginBgDay;
         if (string.IsNullOrEmpty(url) && assets.Packs.Exists("Xml", "table/loginbgbgm.xml"))
             url = LoginBackground.Select(assets.Table("table/loginbgbgm.xml"), Flow.GameFlow.LoginMonth(), n => forShots ? 0 : (int)(GD.Randi() % (uint)n));
-        if (string.IsNullOrEmpty(url)) return;
-        MovieClipNode bg;
-        try { bg = new UiMovie(assets, LoginBackground.MovieName(url)).BuildRoot(); }
-        catch (Exception e) { GD.PushWarning($"login backdrop {url}: {e.Message}"); return; }
-        backgroundSize = LoginBackground.Measured(bg);
-        LoginBackground.Fit(bg, window, backgroundSize);
-        background = bg;
-        string name = LoginBackground.MovieName(url);
-        title = LoginBackground.Title(bg);
-        titleEvents = Ms2.Ui.LoginTitleEvents.Find(assets.Movies.Abc(name).Select(a => a.Abc), title?.ClassName);
-        if (titleEvents.Count == 0) GD.PushWarning($"login backdrop {name}: no title events in its title's frame scripts");
-        AddChild(bg);
-        LoginBackground.Play(bg, forShots);
+        settled = forShots;
+        picture = LoginPicture.Of(assets, LoginBackground.MovieName(url));
+        if (picture == null) { NoTitle(); return; }
+        // the launcher has shown it, or the start has read it by now; else the form does not wait for it
+        if (picture.Ready || forShots) ShowBackground();
+        else _ = ShowLater();
     }
+
+    LoginPicture picture;
+    bool settled;
+
+    async System.Threading.Tasks.Task ShowLater()
+    {
+        try { await picture.Wait(); }
+        catch (Exception) { }       // told where it is shown
+        if (IsInstanceValid(this) && IsInsideTree() && background == null) ShowBackground();
+    }
+
+    void ShowBackground()
+    {
+        if ((background = LoginBackdrop.Of(picture, assets)) == null) { NoTitle(); return; }
+        background.Fit(window);
+        AddChild(background);
+        MoveChild(background, 0);
+        background.Play(settled, SendTitleEvent);
+    }
+
+    /// <summary>No picture at all: the start that waits for its title (<see cref="SceneLoginController.Passport"/>) goes on without.</summary>
+    void NoTitle() => Callable.From(() =>
+    {
+        if (!IsInsideTree()) return;
+        Scene.BackgroundEvent(Ms2.Ui.LoginTitleEvents.ShowTitle);
+        Scene.BackgroundEvent(Ms2.Ui.LoginTitleEvents.EndShowTitle);
+    }).CallDeferred();
 
     FrontEndOptions options;
     /// <summary>The options dialog of this scene, null until the first OnGameOption.</summary>
@@ -169,7 +206,7 @@ public partial class LoginScene : Control, ILanguageScene
     {
         if (options == null)
         {
-            AddChild(options = new FrontEndOptions(assets, global::Ms2Godot.Flow.GameFlow.SceneIdFor(global::Ms2Godot.Flow.GameFlow.State.Login)));
+            AddChild(options = new FrontEndOptions(assets, global::Ms2Godot.Flow.GameFlow.SceneIdFor(global::Ms2Godot.Flow.GameFlow.State.Login)) { WindowsChanged = DrawingChanged });
         }
         options.Open();
     }
@@ -212,7 +249,8 @@ public partial class LoginScene : Control, ILanguageScene
     {
         var packs = assets.Packs;
         Scene.IsFeatureEnabled = id => id >= 1 && id <= FeatureTable.Names.Length && LobbyFeatures.IsEnabledByName(packs, FeatureTable.Names[id - 1]);
-        Scene.BackgroundGotoAndPlay = label => background != null && LoginBackground.GotoAndPlay(background, label);
+        // without a picture, or before it is there, the screen goes on all the same: the login does not wait for it
+        Scene.BackgroundGotoAndPlay = label => background == null || background.GotoAndPlay(label);
         Scene.OpenLoginDialogs += OpenLoginDialog;
         Scene.GameExit += ShowGameExitBox;
         Scene.GameOption += OpenGameOption;
@@ -224,10 +262,10 @@ public partial class LoginScene : Control, ILanguageScene
         Scene.Connected = () => Net.LiveSession.Instance?.LoginConnected == true;
         if (Scene.Passport) Scene.EndPopdown += PassportConnect;
         Scene.Enter();
-        if (background != null) Scene.BackgroundLoaded();
-        sceneMovie = new MovieDialog(assets, Scene, model, window);
-        AddChild(sceneMovie);
-        if (background != null) Scene.SceneShown();
+        Scene.BackgroundLoaded();
+        Scene.Region = LobbyFeatures.RegionOf(packs);
+        AddChild(sceneMovie = NewTitle());
+        Scene.SceneShown();
     }
 
     /// <summary>UILoginDialog::OnEndPopdown(1) (uilogindialog.cpp:190-201): the popdown ended; the flow connects and logs in.</summary>
@@ -246,24 +284,15 @@ public partial class LoginScene : Control, ILanguageScene
     /// <summary>True once the login dialog 0x4e22 was opened (the passport start opens none).</summary>
     public bool DialogOpen => dialog != null;
 
-    MovieClipNode title;
-    List<(int Frame, string Event)> titleEvents;
-    int titleEventNext;
     /// <summary>
     /// The background title's frame scripts (<see cref="Ms2.Ui.LoginTitleEvents"/>) as its playhead reaches them: showTitle and
     /// endShowTitle to UISceneLogin::vfunc_61 (uiscenelogin.cpp:243-255), on every start, as Background.onDispathEvent passes
     /// them on. The id and password start has shown the title already (vfunc_60), so its showTitle finds the movie shown.
     /// </summary>
-    void TitleEvents()
+    void SendTitleEvent(string ev, int frame)
     {
-        if (title == null || titleEvents == null || titleEventNext >= titleEvents.Count) return;
-        Ms2.Ui.LoginTitleEvents.Due(titleEvents, ref titleEventNext, title.Frame, sendTitleEvent ??= SendTitleEvent);
-    }
-
-    Action<string> sendTitleEvent;
-    void SendTitleEvent(string ev)
-    {
-        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"login: title {ev} at frame {title.Frame + 1}");
+        if (!IsInsideTree()) return;
+        if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"login: title {ev} at frame {frame + 1}");
         Scene.BackgroundEvent(ev);
     }
 
@@ -271,11 +300,13 @@ public partial class LoginScene : Control, ILanguageScene
     void OpenLoginDialog()
     {
         if (dialog != null) return;
-        Controller.SavedId = Ms2.Formats.Options.StreamerMode.LoginSavedId(GameOptions.Current.ConnectOption.UserName ?? "", Settings.StreamerMode);   // OnLoadComplete: no id given at start-up, so GameOption's saved id
+        string saved = GameOptions.Current.ConnectOption.UserName ?? "";   // OnLoadComplete: no id given at start-up, so GameOption's saved id
+        Controller.SavedId = Ms2.Formats.Options.StreamerMode.LoginSavedId(saved, Settings.StreamerMode);
+        Controller.SavedIdHidden = Controller.SavedId != saved;
         Controller.Kept = kept;
         kept = null;
-        dialog = new MovieDialog(assets, Controller, model, window);
-        AddChild(dialog);
+        AddChild(dialog = NewLoginDialog());
+        TellTime("form");
     }
 
     /// <summary>OnGameExit (FUN_1418fc760, uichatballoon.cpp:467): FUN_140d73bc0(0x288 s_msg_game_over, 0x17, 0, "gameexit");
@@ -319,6 +350,7 @@ public partial class LoginScene : Control, ILanguageScene
                 + "; DirectQuestFindParty " + (LobbyFeatures.IsEnabled(assets.Packs, FeatureTable.Names[0xdc - 1]) ? "on" : "off"));
         ServerList = c;
         if (dialog != null) dialog.Visible = false;
+        NeedMovieCode();
         serverListDialog = new MovieDialog(assets, c, model, GetViewportRect().Size);
         AddChild(serverListDialog);
         return c;
@@ -394,8 +426,8 @@ public partial class LoginScene : Control, ILanguageScene
 
     public override void _Process(double delta)
     {
-        TitleEvents();
         Scene.Tick();       // UISceneLogin::vfunc_15
+        FollowKeyboard();
         if (shotDir == null) return;
         frames++;
         if (frames == 90) Save("login_default.png");
