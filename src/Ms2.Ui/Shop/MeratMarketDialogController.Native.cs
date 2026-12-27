@@ -32,7 +32,7 @@ public sealed partial class MeratMarketDialogController
     MeratMarketView native;
 
     /// <summary>The offers whose luck was asked for: one press is one draw until the answer came or was given up.</summary>
-    readonly OnceEach draws = new();
+    internal readonly OnceEach draws = new();
     bool OnNative(string name, object[] args) =>
         Native == null || !name.Equals("onClickRandomSalePick", StringComparison.OrdinalIgnoreCase) || args.Length == 0 || draws.Begin(ExtractOid(args[0]).GetHashCode());
 
@@ -60,6 +60,10 @@ public sealed partial class MeratMarketDialogController
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     public override bool CoversStage => Native is { CoversStage: true };
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Native is { } n) n.Layout(this, base.Layout, stageW, stageH); else base.Layout(stageW, stageH);
+    }
 
     /// <summary>A call to what shows the market, <paramref name="target"/> being the window or one of its pages.</summary>
     object Show(object target, string method, params object[] args) => Native != null ? Native.Take(target, method, args) : Host.Invoke(target, method, args);

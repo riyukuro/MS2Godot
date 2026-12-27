@@ -18,6 +18,8 @@ public sealed class CashShopWindowHost : PlacedWindowHost
         controller.Native = window.View;
     }
 
+    protected override bool Fits => true;
+
     protected override void ShowTooltip(in Place at)
     {
         if (TipOf(at) is { } tip) Tooltip(Host.ToAs(tip), at.X, at.Y, at.Width, at.Height);

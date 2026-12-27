@@ -79,7 +79,7 @@ sealed class ProgressHand
             (PcHost, Pc) = pc();
             player = PcHost.Player;
         }
-        (player.StageW, player.StageH) = (1920, 1080);
+        (player.StageW, player.StageH) = opensOn;
         player.Translate = static k => k.TrimStart('$');
         host = new UiHost(player, controller, model);
         Assert.That(host.Load(), Is.True, "it opens");
@@ -89,6 +89,7 @@ sealed class ProgressHand
         Page?.Settle();
     }
     Action unload;
+    (double, double) opensOn = (1920, 1080);
 
     /// <summary>The open window in its other form, as the hud replaces it.</summary>
     public void Switch(bool phone, Action before = null)
@@ -125,6 +126,53 @@ sealed class ProgressHand
         Each?.Invoke();
         if (((NativeWindowHost)PcHost ?? pageHost) is { Running: true } drawn) drawn.Advance(seconds);
         Page?.Settle();
+    }
+
+    /// <summary>A stage of another size, as the player resizes the client or picks another interface size.</summary>
+    void Stage(double w, double h)
+    {
+        var (ow, oh) = (player.StageW, player.StageH);
+        (player.StageW, player.StageH) = (w, h);
+        controller.Resize(ow, oh, w, h);
+        Run(0.1);
+    }
+
+    /// <summary>A window larger than the stage is drawn smaller: all of it is on the screen, and the mouse finds <paramref name="spot"/> where it is drawn.</summary>
+    public void StaysWhole(double above, Func<double> fit, Enum spot)
+    {
+        var (w, h) = (Pc.Width, Pc.Height);
+        // the client's own interface sizes at full HD, 1440p at 150 %, small screens
+        foreach (var (sw, sh) in new[] { (1920.0, 1080.0), (1536, 864), (2400, 1350), (1280, 720), (2560 / 1.5, 960), (1024, 768), (640, 360), (3840, 2160) })
+        {
+            Stage(sw, sh);
+            var entity = PcHost.Entity;
+            foreach (double edge in new[] { double.NaN, -5000, 5000 })
+            {
+                if (!double.IsNaN(edge)) { (entity.x, entity.y) = (edge, edge); controller.Layout(sw, sh); }
+                if (!double.IsNaN(edge) && fit() == 1) continue;
+                var (l, t) = entity.LocalToGlobal(0, -above);
+                var (r, b) = entity.LocalToGlobal(w, h);
+                Assert.That(l >= -.01 && t >= -.01 && r <= sw + .01 && b <= sh + .01, Is.True, $"{l:F1},{t:F1} to {r:F1},{b:F1} on {sw:F0}x{sh:F0}");
+            }
+            Assert.That(fit(), sw < w || sh < h + above ? Is.LessThan(1) : Is.LessThanOrEqualTo(1), $"{sw:F0}x{sh:F0}");
+            if (sw >= 1920) Assert.That(fit(), Is.EqualTo(1), "the original's size where there is room");
+            var place = Pc.PlaceOf(new(Convert.ToInt32(spot), 0));
+            Assert.That(place, Is.Not.Null);
+            var (x, y) = entity.LocalToGlobal(place.Value.X + place.Value.Width / 2, place.Value.Y + place.Value.Height / 2);
+            player.MouseMove(x, y);
+            Run(0.05);
+            Assert.That(Pc.Hover, Is.EqualTo(new PlaceHit(Convert.ToInt32(spot))), $"the mouse at {sw:F0}x{sh:F0}");
+            // a drag, the edges of the screen and the windows beside it take the size that is drawn
+            Assert.That(Convert.ToDouble(host.Invoke(entity, "getWindowWidth")), Is.EqualTo(w * fit()).Within(.01), $"wide at {sw:F0}x{sh:F0}");
+            Assert.That(Convert.ToDouble(host.Invoke(entity, "getWindowHeight")), Is.EqualTo(h * fit()).Within(.01), $"high at {sw:F0}x{sh:F0}");
+        }
+        Close();
+        opensOn = (1024, 768);
+        Open(false);
+        var (_, bottom) = PcHost.Entity.LocalToGlobal(0, h);
+        var (right, _) = PcHost.Entity.LocalToGlobal(w, 0);
+        Assert.That(right <= 1024.01 && bottom <= 768.01, Is.True, $"opened on a small stage: to {right:F1},{bottom:F1}");
+        opensOn = (1920, 1080);
     }
 
     // ---- presses

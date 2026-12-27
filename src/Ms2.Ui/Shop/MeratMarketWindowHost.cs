@@ -19,8 +19,12 @@ public sealed class MeratMarketWindowHost : PlacedWindowHost
         window.View.Key = Key;
     }
 
+    // wider than the stage of the client's own largest interface
+    protected override bool Fits => true;
+
     protected override void Built(AsMovieClip e)
     {
+        base.Built(e);
         AddField(e, "m_inputSearchAll", MeratMarketView.SearchChars, MeratMarketWindow.SearchX + MeratMarketWindow.TextX, MeratMarketWindow.ShopY + MeratMarketWindow.TextY,
             MeratMarketWindow.GoX - 4 - MeratMarketWindow.SearchX - MeratMarketWindow.TextX, 22);
         Window.View.TakeLine(Window.Field);

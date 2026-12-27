@@ -23,6 +23,8 @@ public class CashShopWindowTests
         public readonly List<string> Boxes = new();
         public readonly int[] Prices = [100, 200, 300, 400];
         public readonly bool[] Gone = new bool[4];
+        /// <summary>When the sale of each ends, 0 never.</summary>
+        public readonly long[] Ends = new long[4];
         public MessageBoxData Asks;
         public MarketBillDialogController B;
         public ProgressHand Shop, Bill;
@@ -68,7 +70,7 @@ public class CashShopWindowTests
         public void Goods()
         {
             State.Apply(Packet(CashPacketKind.SaleList, items.Select((item, i) =>
-                new CashSaleProduct(100 + i, Prices[i], new CashProductData(100 + i, "", item, 1, Prices[i], Prices[i], 0, 1, 1, i, 1, 1, 0, 0, 0, 0, (byte)(Gone[i] ? 3 : 0), 1, Gone[i] ? 1 : 0))).ToList()));
+                new CashSaleProduct(100 + i, Prices[i], new CashProductData(100 + i, "", item, 1, Prices[i], Prices[i], 0, 1, 1, i, 1, 1, 0, 0, 0, Ends[i], (byte)(Gone[i] ? 3 : 0), 1, Gone[i] ? 1 : 0))).ToList()));
             Later();
         }
         public void Bought(params int[] ids) { State.Apply(Packet(CashPacketKind.BuyResult, bought: ids)); Later(); }
@@ -292,4 +294,93 @@ public class CashShopWindowTests
 
     [Test, GameData]
     public void NothingRunsAtRest([Values] bool phone) => new Rig(phone).Shop.RestsForNothing();
+
+    [Test, GameData]
+    public void ASmallStageShowsAllOfIt()
+    {
+        var r = new Rig(false);
+        r.Shop.StaysWhole(r.View.Above, () => r.View.Fit, CashSpot.Close);
+    }
+
+    /// <summary>What has no room in the bag asks whether it may go to the storage: the yes buys once, and only what still stands.</summary>
+    [Test, GameData]
+    public void TheYesToTheStorageBuysOnce([Values] bool phone)
+    {
+        var r = Ask(phone);
+        r.Asks.InvokeCallback(1, null);
+        Assert.That(r.Sent, Is.Empty, "no");
+        r = Ask(phone);
+        r.Asks.InvokeCallback(0, null);
+        r.Asks.InvokeCallback(0, null);
+        Assert.That(r.Out, Is.EqualTo(new[] { Rig.BuyOf(1) }));
+        r.Price(0); r.Buy();
+        Assert.That(r.Sent.Count, Is.EqualTo(1), "nothing else while the answer is out");
+    }
+
+    public enum Under { Price, Ended, Closed, Buying }
+
+    [Test, GameData]
+    public void TheYesToTheStorageIsCheckedAgain([Values] bool phone, [Values] Under what)
+    {
+        var r = Ask(phone);
+        var box = r.Asks;
+        int sent = 0;
+        switch (what)
+        {
+            case Under.Price: r.Prices[1] = 250; r.Goods(); break;
+            case Under.Ended: r.Ends[1] = 1; r.Goods(); break;
+            case Under.Closed: r.C.Close(); break;
+            case Under.Buying: r.C.ReceiveBlock = static _ => (0, -1); r.Later(); r.Price(0); r.Buy(); Assert.That(r.Sent.Count, Is.EqualTo(sent = 1)); break;
+        }
+        box.InvokeCallback(0, null);
+        Assert.That(r.Sent.Count, Is.EqualTo(sent));
+    }
+
+    static Rig Ask(bool phone)
+    {
+        var r = new Rig(phone);
+        r.C.ReceiveBlock = static _ => (0x123, -1);
+        r.Price(1);
+        r.Buy();
+        Assert.That((r.Sent.Count, r.Asks?.Msg), Is.EqualTo((0, "t123")));
+        return r;
+    }
+
+    [Test, GameData]
+    public void AGiftOfWhatIsNoLongerSoldIsNotSent([Values] bool phone, [Values] bool gone)
+    {
+        var r = new Rig(phone);
+        r.Price(1);
+        r.Bill.Run(0.7);
+        r.BillView.PickGift();
+        r.BillView.Of(BillField.Name).text = "Friend";
+        r.Bill.Run(0.7);
+        r.BillView.PickGive();
+        Assert.That((r.Asks != null, r.Sent.Count), Is.EqualTo((true, 0)));
+        if (gone) { r.Ends[1] = 1; r.Goods(); }
+        r.Asks.InvokeCallback(0, null);
+        Assert.That(r.Sent.Count, Is.EqualTo(gone ? 0 : 1));
+    }
+
+    /// <summary>What left the storage is not ticked any more, and no ticks open no bill.</summary>
+    [Test, GameData]
+    public void OnlyWhatLiesInTheStorageIsTicked([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.State.Basket.Add(101);
+        r.State.Basket.Add(102);
+        r.C.RefreshBasket();
+        r.View.PickTab(true);
+        r.View.PickAll();
+        Assert.That(r.View.Ticked, Is.EqualTo(2));
+        r.State.Basket.Remove(101);
+        r.C.RefreshBasket();
+        Assert.That(r.View.Ticked, Is.EqualTo(1));
+        r.View.PickAll();
+        if (r.View.Ticked > 0) r.View.PickAll();
+        var told = new List<string>();
+        r.View.Report = (n, _) => { told.Add(n); return null; };
+        r.View.PickBuyTicked();
+        Assert.That((r.View.Ticked, told.Count), Is.EqualTo((0, 0)));
+    }
 }
