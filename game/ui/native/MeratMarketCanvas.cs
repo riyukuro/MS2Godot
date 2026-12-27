@@ -102,7 +102,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         foreach (string card in new[] { HomeCard, SetCard })
         {
             p.Part(card + "/m_bg", "default", ownBoard, Custom, Transform2D.Identity);
-            foreach (string child in cardParts) if (p.Has(card + "/" + child) || child == "m_tfSoldOut" || child == "m_remain") if (child != "m_pcBang" || p.Has(Cafe)) Only(p, card, child);
+            foreach (string child in cardParts) if (p.Has(card + "/" + child) || child == "m_tfSoldOut" || child == "m_remain" && p.TransformOf(card, child) != null) if (child != "m_pcBang" || p.Has(Cafe)) Only(p, card, child);
             foreach (string child in cardBoards) if (card + "/" + child is var board && p.Has(board)) { Only(p, board, "m_desc"); if (card == SetCard) Only(p, board, "m_itemName"); else p.TransformOf(board, "m_descBg"); }
         }
         AskStrikes(p, Strike, 96); p.Get(WornSlot); Rests(p, WornSlot, f => p.Part(WornSlot, "face", slotLight, f, Transform2D.Identity));

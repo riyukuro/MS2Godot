@@ -3971,4 +3971,48 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>Erro do sistema {0}</value>
   </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>Ver meu bônus</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>Ver meu preço</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>Merets de volta hoje!</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>Seu desconto de hoje!</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>Em breve</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>Descrição</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>Próxima venda em: {0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>Tempo restante: {0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>O outro jogador encontra seu presente no depósito de cash.
+Ele pode ser devolvido por 7 dias enquanto não for retirado.</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>O que você comprou e ainda está no depósito de cash
+pode ser &lt;font color='#FF5F5F'&gt;devolvido&lt;/font&gt; &lt;font color='#FF5F5F'&gt;em até 7 dias&lt;/font&gt;.
+&lt;font color='#C0C0C0'&gt;(Não depois de passar para a sua bolsa.)&lt;/font&gt;</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>Leia isto antes de usar a loja de designs.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Quem quebrar as regras dos designs pode ficar sem acesso ao jogo.&lt;/font&gt;
+- Sem personagens ou títulos de outras obras no design, nome, tags ou texto.
+- Sem logotipos ou marcas de terceiros.
+- Sem cópias do que distingue uma marca ou obra.
+- Nada que possa ofender outros jogadores.
+- Nada sexual: pessoas de todas as idades jogam aqui.</value>
+  </data>
 </root>

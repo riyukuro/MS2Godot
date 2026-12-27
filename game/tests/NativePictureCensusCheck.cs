@@ -142,8 +142,8 @@ public partial class NativePictureCensusCheck : Node
     /// (tracker_party_look, its case "covers"), and the native tracker does not ask for them.</summary>
     static bool NeverShown(string movie, string what) => movie == QuestGuideCanvas.Movie && what is "colour offset on m_bgBlur" or "colour offset on m_chapterBlur";
 
-    /// <summary>The white flash of a lapenshard's success: <see cref="SweepSteps"/> draws what it adds to its colours.</summary>
-    static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13";
+    /// <summary>The white flash of a lapenshard's success and of a drawn coupon: <see cref="SweepSteps"/> and <see cref="LayerTrack"/> draw what it adds to its colours.</summary>
+    static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13" || movie == RandomCouponCanvas.Movie && what == "colour offset on m_bg";
 
     /// <summary>The light over a pressed level tile of the dungeon finder: it adds 4 of 255 at an eighth of its strength, half a step
     /// of one colour, so nothing of it can be seen.</summary>

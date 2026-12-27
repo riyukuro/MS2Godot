@@ -19,6 +19,7 @@ public sealed partial class MeratMarketDialogController
             native = value;
             if (value == null) return;
             value.Make = members => Host.Obj(members);
+            value.HasLuck = () => !Gms2;
             value.Narrows = category => Categories.SortFlags(CurrentListId(), category);
             value.OfferTip = row => GetTooltip([row.Oid, row.Index]);
             value.MusicPressed = OnModelCheck;

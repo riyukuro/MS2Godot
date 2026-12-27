@@ -49,7 +49,7 @@ public sealed partial class MeratMarketDialogController : UiController
 
     public override AsObject FindEntity()
     {
-        if (Native != null) { (Native.CanBuyMerets, Native.HasLuck) = (Model?.MeratMarketClosing != true, !Gms2); return Native.Open(Host); }
+        if (Native != null) { Native.CanBuyMerets = Model?.MeratMarketClosing != true; return Native.Open(Host); }
         static bool Is(AsClass k) { for (; k != null; k = k.Super) if (k.Name == EntityClass) return true; return false; }
         static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
         {

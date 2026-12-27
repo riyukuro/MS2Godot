@@ -126,7 +126,7 @@ public sealed partial class RandomCouponCanvas : NativeWindowCanvas
     Moving NewMoving(DrawLayer under, string clip, NativeSweep.Part p, string title)
     {
         var l = NewLayer(under, p.Add);
-        var m = new Moving { Track = new LayerTrack(l, p), First = p.First };
+        var m = new Moving { Track = new LayerTrack(l, p, adds: true), First = p.First };
         if (p.Name is Lights or Fireworks)
         {
             m.Inside = new();

@@ -3971,4 +3971,48 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>Systemfehler {0}</value>
   </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>Bonus ansehen</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>Preis ansehen</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>Heute gibt es Merets zurück!</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>Dein Rabatt heute!</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>Bald erhältlich</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>Beschreibung</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>Nächster Verkauf in: {0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>Noch: {0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>Der andere Spieler findet dein Geschenk in seinem Cash-Lager.
+Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>Selbst Gekauftes, das noch im Cash-Lager liegt,
+kannst du &lt;font color='#FF5F5F'&gt;innerhalb von 7 Tagen&lt;/font&gt; &lt;font color='#FF5F5F'&gt;zurückgeben&lt;/font&gt;.
+&lt;font color='#C0C0C0'&gt;(Nicht mehr, sobald es in deiner Tasche ist.)&lt;/font&gt;</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>Bitte lies das, bevor du den Design-Shop benutzt.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Wer gegen die Regeln für Spieler-Designs verstößt, kann gesperrt werden.&lt;/font&gt;
+- Keine Figuren oder Titel fremder Werke in Design, Name, Tags oder Text.
+- Keine fremden Logos oder Marken.
+- Keine Kopien dessen, was eine Marke oder ein Werk ausmacht.
+- Nichts, was andere Spieler verletzen kann.
+- Nichts Sexuelles: Hier spielen Menschen jeden Alters.</value>
+  </data>
 </root>

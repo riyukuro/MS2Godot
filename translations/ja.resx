@@ -3970,4 +3970,48 @@
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>システムエラー {0}</value>
   </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>ボーナスを見る</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>割引価格を見る</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>今日のメレット還元！</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>今日の割引！</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>まもなく販売</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>商品説明</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>次の販売まで：{0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>残り時間：{0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>贈り物は相手のキャッシュ倉庫に届きます。
+受け取られていなければ、7日以内は取り消せます。</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>自分で購入し、キャッシュ倉庫にあるアイテムは
+&lt;font color='#FF5F5F'&gt;7日以内&lt;/font&gt;なら&lt;font color='#FF5F5F'&gt;返品&lt;/font&gt;できます。
+&lt;font color='#C0C0C0'&gt;（カバンに移すと返品できません。）&lt;/font&gt;</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>デザインショップを使う前にお読みください。</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;デザインの決まりを破ると、ゲームの利用が制限されることがあります。&lt;/font&gt;
+- デザイン、名前、タグ、説明に他作品のキャラクターや題名を入れない。
+- 他者のロゴや商標を入れない。
+- ブランドや作品の独自の特徴をまねない。
+- 他の人を不快にさせる内容を入れない。
+- 性的な内容を入れない。あらゆる年齢の人が遊んでいます。</value>
+  </data>
 </root>

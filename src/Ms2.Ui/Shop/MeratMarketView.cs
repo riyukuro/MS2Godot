@@ -50,9 +50,9 @@ public sealed partial class MeratMarketView : WindowView
     public bool HasDesigners { get; private set; }
     public bool HasRed { get; private set; }
     /// <summary>An offer's luck can be tried here (the global client has no such button).</summary>
-    public bool HasLuck { get; internal set; } = true;
+    public Func<bool> HasLuck { get; internal set; } = static () => true;
     /// <summary>The luck of the home offer has to be tried before it has a price of its own.</summary>
-    public bool MustDraw(MarketRow r) => HasLuck && r.Undrawn;
+    public bool MustDraw(MarketRow r) => r.Undrawn && HasLuck();
     public bool HasStarShop { get; private set; }
     public bool CanBuyMerets { get; internal set; } = true;
 

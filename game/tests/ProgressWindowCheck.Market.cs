@@ -90,6 +90,8 @@ sealed class MarketCase : ProgressCase
         C.BlueBalance = C.RedBalance = static () => 5000;
     }
     public override void Listen() => C.Send = D.Sent.Add;
+    /// <summary>A market that opens asks for the offers of its first tab.</summary>
+    public override bool AsksWhenMade(object sent) => sent is MeretMarketTabRequest;
 
     // ---- the answers of a server
 
@@ -102,7 +104,7 @@ sealed class MarketCase : ProgressCase
         for (int i = 0; i < 90; i++)
         {
             int n = i, item = things[i % things.Count];
-            b.Products.Add(designs ? Design(9000 + i, item, i == 0 ? "<b>5 & 6</b>" : "Shirt " + i)
+            b.Products.Add(designs ? Design(9000 + i, item, i == 0 ? "5 & 6 < 7" : "Shirt " + i)
                 : Premium(1000 + i, item, m =>
                 {
                     m.Name = D.Field<UiModel>("hudModel").Tables.ItemName(item);
@@ -238,7 +240,7 @@ sealed class MarketCase : ProgressCase
         for (int i = 0; i < 8; i++)
         {
             int n = i;
-            b.Products.Add(Design(7000 + i, things[i], i == 0 ? "<b>5 & 6</b>" : "Own shirt " + i, u =>
+            b.Products.Add(Design(7000 + i, things[i], i == 0 ? "5 & 6 < 7" : "Own shirt " + i, u =>
             {
                 u.State = (byte)(n % 4);
                 u.SaleEnd = session.ServerTime + (n == 3 ? -60 : 86400 * n + 3600);

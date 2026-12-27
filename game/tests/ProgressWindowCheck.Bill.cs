@@ -136,6 +136,7 @@ sealed class BillCase : ProgressCase
         var page = (PhoneMarketBillWindow)window;
         await D.Tap(page.Side, "buy", 3);
         D.Check(bought == 1, $"three taps buy once, not {bought} times");
+        D.Hud.CloseWorldMapLive();             // the taps after the bill closed fall on the menu below
         await D.Seconds(0.5);
         await Now(() => Bill(3, 1, true, 2));
         page = (PhoneMarketBillWindow)D.Page;
