@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Ui;
+using Ms2.Ui.Accessibility;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using Ms2Godot.Ui;
@@ -41,9 +42,22 @@ public partial class PhoneNoticeDriver
         Check(quiet >= 2, "the field's own name ends by itself: " + string.Join("; ", OnScreen()));
     }
 
+    /// <summary>What would be said by the system's voice.</summary>
+    sealed class Said : ITtsBackend
+    {
+        public readonly System.Collections.Generic.List<string> Lines = [];
+        public bool Available => true;
+        public System.Collections.Generic.IReadOnlyList<TtsVoice> Voices { get; } = [new("one", "one", "en")];
+        public void Speak(string text, string voiceId, int volume, float pitch, float rate, long utteranceId, bool interrupt) => Lines.Add(text);
+        public void Stop() { }
+    }
+
     async Task Switch(string[] texts, bool phone)
     {
         bool was = Settings.OriginalInventory;
+        var said = new Said();
+        GameTts.SetBackendForCheck(said);
+        (Settings.Tts, Settings.TtsNotices, Settings.TtsChat) = (true, true, false);
         if (Part == null) Choose(false);
         await Quiet();
         WhisperNotifyController notes = null;
@@ -61,6 +75,7 @@ public partial class PhoneNoticeDriver
         foreach (var (name, movie, show, up) in all)
         {
             if (only != null && only != name) continue;
+            said.Lines.Clear();
             show();
             await Seconds(name == "ticker" ? 5 : .9);
             foreach (bool original in new[] { false, true, false })
@@ -75,11 +90,21 @@ public partial class PhoneNoticeDriver
                 for (int i = 0; i < 20 && original && !Letters(dialog); i++) await Seconds(.05);
                 Check(original ? Letters(dialog) : up(), $"switch {name}: it is still up with the option {original}");
             }
+            string[] read = name switch
+            {
+                "lines" => [texts[0], texts[1]],
+                "announcement" or "notes" => [texts[1]],        // a player's whisper is read as chat
+                "ticker" => [texts[0]],
+                _ => [],
+            };
+            Check(said.Lines.SequenceEqual(read.Select(TtsSpeaker.PlainText)), $"switch {name}: read aloud once each: " + string.Join(" | ", said.Lines));
             if (name == "ticker") hud.CommunityPopup.Close();
             if (name == "toast") for (int i = 0; i < 40 && toasts.Native?.Shown != null; i++) toasts.Native.Complete();
             for (int i = 0; i < 60 && name != "ticker" && up(); i++) await Seconds(.25);
             Check(name == "ticker" || !up(), $"switch {name}: it ends by itself afterwards");
         }
+        (Settings.Tts, Settings.TtsNotices) = (false, false);
+        GameTts.SetBackendForCheck(null);
         if (only is null or "tab") await SwitchTab(phone);
         Settings.OriginalInventory = was;
     }

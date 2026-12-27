@@ -111,7 +111,11 @@ public sealed class CommunityPopupController : UiController
             if (load) Open();
             queue.Enqueue((message, address));
         }
+        MessageShown?.Invoke(message);
     }
+
+    /// <summary>Ours: a line that came, once, for the reading aloud of notices.</summary>
+    public event Action<string> MessageShown;
 
     /// <summary>UIHeadUpDisplay::vfunc_2: m_68 = 1 and the movie loads.</summary>
     void Open()

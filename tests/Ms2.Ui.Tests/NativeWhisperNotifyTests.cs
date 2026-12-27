@@ -316,4 +316,22 @@ public class NativeWhisperNotifyTests
         Frames();
         Assert.That(part.Dirty, Is.False, "a note that stands is not drawn again");
     }
+
+    /// <summary>For the reading aloud of notices: a boss's or a gift's note once, not again in the other form; a whisper is read as chat.</summary>
+    [Test, GameData]
+    public void ABossesNoteIsToldOnce([Values] bool native)
+    {
+        var r = new Rig(native);
+        var told = new List<string>();
+        r.C.MessageShown += told.Add;
+        r.C.AddWhisper(1, "whisper", "");
+        r.C.AddSystemWhisper("boss", "", "note");
+        r.C.OnGift("Sender", 20300327, 3, 5);
+        for (int k = 0; k < 40; k++) r.Frame();
+        r.Switch();
+        for (int k = 0; k < 5; k++) r.Frame();
+        var stands = r.Notes().Select(n => n.Text).ToList();
+        Assert.That(stands, Has.Count.GreaterThanOrEqualTo(2).And.Contains("whisper"));
+        Assert.That(told, Has.Count.EqualTo(stands.Count - 1).And.Contains("note").And.No.Contains("whisper"));
+    }
 }

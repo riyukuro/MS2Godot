@@ -192,4 +192,20 @@ public class NativeCommunityPopupTests
         for (int i = 0; i < 400; i++) r.Frame();
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 600; i++) { r.Now += NoticeClock.FrameMs; r.C.Tick(1 / 60.0); r.C.Native.Step(); r.C.Native.Drawn(); } }), Is.Zero);
     }
+
+    /// <summary>For the reading aloud of notices: each line once, when it comes, not again at its turn or in the other form.</summary>
+    [Test, GameData]
+    public void EachLineIsToldOnce([Values] bool native)
+    {
+        var r = new Rig(native);
+        var told = new List<string>();
+        r.C.MessageShown += told.Add;
+        r.C.Show("one", "");
+        r.C.Show("two", "");
+        for (int k = 0; k < 30; k++) r.Frame();
+        r.Switch();
+        for (int k = 0; k < 30; k++) r.Frame();
+        Assert.That(r.Shown(), Does.StartWith("one"));
+        Assert.That(told, Is.EqualTo(new[] { "one", "two" }));
+    }
 }
