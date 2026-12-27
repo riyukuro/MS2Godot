@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
+using Ms2.Ui.Guide;
 using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Hud;
@@ -105,6 +106,7 @@ public sealed class GameMenuHost : NativeWindowHost, INativeGameMenu
         (menus.name, menus.x, menus.y) = ("m_menus", GameMenuWindow.MenusX, GameMenuWindow.MenusY);
         entity.addChild(menus);
         menus.SetDynamic("getChildObjectPos", Asked("getChildObjectPos", RowPlace));
+        GuideObjectNode.AnswerWidth(menus, 0);
         list = Box(entity, "m_list", 1, 1);
         Known(entity);
         PlaceBoxes();
@@ -135,6 +137,8 @@ public sealed class GameMenuHost : NativeWindowHost, INativeGameMenu
         var hit = Box(c.Button, "m_hitArea", a.W, a.H);
         (hit.x, hit.y) = (a.X - c.Button.x, a.Y - c.Button.y);
         c.Object.addChild(c.Button);
+        GuideObjectNode.AnswerWidth(c.Object, PlainTipWidth);
+        GuideObjectNode.AnswerWidth(c.Button, PlainTipWidth);
         var t = GameMenuWindow.CaptionBox;
         var tag = Box(c.Object, "tag", t.W, t.H);
         (tag.x, tag.y, tag.mouseEnabled) = (t.X, t.Y, false);

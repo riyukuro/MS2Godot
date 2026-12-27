@@ -244,6 +244,54 @@ public partial class GameMenuTests
         Assert.That(own, Is.EqualTo(movie));
     }
 
+    /// <summary>Where the guide's arrows at the game menu point, for all of them in the tables, with the entry's list open and closed.</summary>
+    static List<string> Arrows(bool own)
+    {
+        var f = new MenuForm(own);
+        var pane = new GuideEventController
+        {
+            Strings = Ms2.Ui.Guide.GuideStrings.Load(Packs(), "en"),
+            DialogOfName = n => string.Equals(n, "GameMenuDialog", StringComparison.OrdinalIgnoreCase) ? new Ms2.Ui.Guide.GuideControllerDialog(f.C) : null,
+            GameMenuChildPos = (element, clip) => GameMenuController.MenuChildPos(f.C.Table, element, clip),
+        };
+        var (_, p) = src.Open(pane.Movie, r => r.Budget = 20_000_000);
+        (p.StageW, p.StageH) = (1280, 720);
+        Assert.That(new UiHost(p, pane, NewModel()).Load(), Is.True);
+        var o = new List<string>();
+        foreach (var e in Ms2.Ui.Guide.GuideTable.Load(Packs()).Events)
+            foreach (var list in e.Elements("openAction"))
+            foreach (var action in list.Elements("action"))
+            {
+                Ms2.Ui.Guide.UiArrowDialogAction a;
+                try { a = Ms2.Ui.Guide.GuideAction.Create(action) as Ms2.Ui.Guide.UiArrowDialogAction; }
+                catch (Ms2.Ui.Guide.GuideLoadException) { continue; }
+                if (a == null || !string.Equals(a.DialogName, "GameMenuDialog", StringComparison.OrdinalIgnoreCase)) continue;
+                pane.AddArrow(new Ms2.Ui.Guide.GuideDialogArrow(a.EntityId, a.Offset, a.Direction, a.Align, a.TextId, a.DialogId, a.DialogName, a.ChildIndex, a.ChildName, a.FocusDialogNames, a.CustomPosType, a.CustomPosValue));
+                string At() => pane.ArrowPosition(a.EntityId) is var (x, y) ? $"{x:0.#},{y:0.#}" : "none";
+                string group = a.ChildName.Select(n => f.C.Table.FindByName(n)).Where(d => d != null).Select(d => f.C.Table.Find(f.C.Table.FindTopId(d.Id))?.Name).FirstOrDefault(n => n != null && f.Object(n) != null);
+                string closed = At(), open = "-";
+                if (group != null)
+                {
+                    var at = f.Middle(group);
+                    f.P.MouseMove(at.X, at.Y); f.Run(20);
+                    open = At();
+                    f.P.MouseMove(40, 40); f.Run(20);
+                }
+                o.Add($"{a.EntityId} {string.Join(".", a.ChildName)} in {group}: {closed}, open {open}");
+                pane.ReleaseArrow(a.EntityId);
+            }
+        return o;
+    }
+
+    [Test, GameData]
+    public void TheGuidesArrowsPointAtTheSamePlacesOfOurMenu()
+    {
+        var (movie, own) = (Arrows(false), Arrows(true));
+        for (int i = 0; i < movie.Count; i++) TestContext.WriteLine(movie[i] == own[i] ? "  = " + movie[i] : $"  M {movie[i]}\n  O {own[i]}");
+        Assert.That(movie.Count(l => l.Contains(": none, open ") && !l.EndsWith("none")), Is.GreaterThan(3), "arrows at rows of a list");
+        Assert.That(own, Is.EqualTo(movie));
+    }
+
     /// <summary>What one form shows of its entries, its open list and its small buttons.</summary>
     static string Looks(MenuForm f)
     {
