@@ -136,6 +136,8 @@ public partial class HudTests
         public IReadOnlyList<PlayerMenuLine> Lines => Own != null ? Own.Window.Lines : Phone.Window.Lines.Select(l => new PlayerMenuLine(l.Id, l.Label)).ToList();
         public bool Open => Own != null ? Own.Window.Open : Phone.Window.Open;
         public NativeWindowHost Host => Own != null ? Own : Phone;
+        /// <summary>Puts the menu away without the controller, for one it did not open itself.</summary>
+        public void Close() { if (Own != null) Own.Window.ClosePopup(); else Phone.Window.ClosePopup(); }
 
         public PlayerState Self => m.Player;
         public bool StreamerMode { set => m.StreamerMode = () => value; }
@@ -282,7 +284,7 @@ public partial class HudTests
         });
         Assert.That(m.Lines.Select(l => l.Id), Is.EqualTo(new[] { PopupMenuController.Block }));
         // no line left: no menu, and the one that was open is not taken for it
-        m.C.ClosePopup();
+        m.Close();
         var none = m.H.Invoke(m.H.Entity, "open", new Dictionary<string, object>
         {
             ["menu"] = new List<object> { new Dictionary<string, object> { ["id"] = (uint)PopupMenuController.HomeBlockAdd, ["label"] = " " } },
@@ -295,9 +297,10 @@ public partial class HudTests
     [Test, GameData, NonParallelizable]     // the process-wide message box
     public void TheQuestionOfALineDoesNotTakeTheSecondPress([Values] bool pc)
     {
-        var (_, boxes) = MessageBoxTests.Load();
+        var common = MessageBoxData.CommonByKey;
         try
         {
+            var (_, boxes) = MessageBoxTests.Load();
             long now = 1000;
             boxes.NowMs = () => now;
             var m = PlayerMenu.Native(pc);
@@ -314,6 +317,7 @@ public partial class HudTests
         {
             MessageBoxQueue.Clear(0);
             MessageBoxQueue.Layer = null;
+            MessageBoxData.CommonByKey = common;
         }
     }
 
