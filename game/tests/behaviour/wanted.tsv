@@ -2,7 +2,11 @@
 *	sound	.*button_over.*	.*	The movie asks for it when the mouse comes over a button, but its row in the sound table names no sound: nothing is heard in either.
 bag	tooltip	movie	drag slot .*	Beside the item that is dragged the movie still shows the tooltip of the slot it was taken from. The native window shows none.
 bag	picture|change	slot \d+|search	wheel found .*	After the wheel the name that came under the mouse lights at once. The movie lights it with the next move of the mouse.
+skill	tooltip	movie	drag skill .*	Beside the skill that is dragged the movie still shows the tooltip of the skill it was taken from. The native window shows none.
 world_map	state	typing	key Enter|over .*|out|click .*	After Enter the movie's search field looks left but still takes letters. The native one has really left it.
+skill	sound	button_click	.*skill \d+.*	The movie asks for the same click several times over: a skill's slot and the icon in it hand the press to each other. One press is one sound in the native window.
+quest	sound	button_click	(?:click|double) check \d+	The movie's check box hands its press on to its row, which clicks once more. One press is one sound in the native window.
+quest	picture	search|the rest	(?!server).*	The native journal has a search field in front of the filter, which the movie does not have.
 bag@KR	tooltip	native	drag slot .*	The dropped item explains itself with the next move of the mouse, as in the newer movie. The older movie waits until the mouse has left the slot.
 bag@KR	picture	slot \d+	drag slot .*	The slot an item was dropped on is lit, as in the newer movie. The older movie lights it only when the mouse comes back.
 bag@KR	tooltip	native	wheel slot .*	After the wheel the slot that came under the mouse explains itself at once, as in the newer movie. The older movie waits for the next move.

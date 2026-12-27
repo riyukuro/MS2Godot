@@ -51,6 +51,16 @@ public partial class WindowBehaviourDriver : Node
     {
         ["bag"] = () => new BagBehaviour(),
         ["world_map"] = () => new WorldMapBehaviour(),
+        ["shop"] = () => new ShopBehaviour(),
+        ["skill"] = () => new SkillBehaviour(),
+        ["quest"] = () => new QuestBehaviour(),
+        ["character"] = () => new CharacterBehaviour(),
+        ["friends"] = () => new FriendsBehaviour(),
+        ["mail"] = () => new MailBehaviour(),
+        ["trade"] = () => new TradeBehaviour(),
+        ["enchant"] = () => new EnchantBehaviour(),
+        ["talk"] = () => new TalkBehaviour(),
+        ["options"] = () => new OptionBehaviour(),
     };
 
     /// <summary>What was seen after one step.</summary>
