@@ -580,7 +580,7 @@ public sealed class AdPushDialogTests
         long blue = 1000, red = 0, meso = 0;
         var queue = new MeratPurchaseQueue { Send = b => { sent.Add(b); return true; }, Notice = notices.Add };
         MarketBillParam openedBill = null;
-        bool billOpen = false;
+        int bills = 0;
         var buyer = new MeratBuyer { HasPlayer = () => true, Level = () => 50, LevelCap = () => 99, JobGroup = () => 10, ServerTime = () => 1000 };
         var flow = new AdPushLimitedBuyFlow
         {
@@ -591,8 +591,7 @@ public sealed class AdPushDialogTests
             RedBalance = () => red,
             MesoBalance = () => meso,
             IsStarPointEventActive = () => true,
-            OpenMarketBill = p => { openedBill = p; billOpen = true; },
-            IsMarketBillOpen = () => billOpen,
+            OpenMarketBill = p => { openedBill = p; bills++; },
             ItemTab = _ => 0,
             EmptySlotCount = _ => 5,
             InventoryTabName = _ => "Equip",
@@ -620,9 +619,10 @@ public sealed class AdPushDialogTests
         model.HasLocalPlayer = true;
         Assert.That(new[] { 0, 1 }.Select(i => openedBill.Tooltip(new object[] { "row", i }, openedBill)), Is.All.InstanceOf<AsTooltip>(), "each row of the bundle has its tooltip");
 
-        // Double-clicking buy while bill is open does not open a second bill or send anything.
-        Assert.That(flow.OnClickBuy(bundle), Is.False);
-        Assert.That(sent, Is.Empty);
+        // A second press shows the bill anew in place of the first, which may stand under another window: the dialog of a bill takes the
+        // new one whether it is open or not (uimeratmarketcommon.cpp OpenBuyBill). It sends nothing.
+        Assert.That(flow.OnClickBuy(bundle), Is.True);
+        Assert.That((bills, sent.Count), Is.EqualTo((2, 0)));
 
         // Confirm through the loaded uimarketbilldialog movie: sends exactly once; double-click confirm sends no repeat.
         var billCtrl = new MarketBillDialogController { Text = k => k, TextId = _ => "{0}" };
@@ -649,7 +649,6 @@ public sealed class AdPushDialogTests
         for (int i = 0; i < 60; i++) billHost.Player.Tick();
         Assert.That(billCtrl.IsClosed, Is.True);
         Assert.That(queue.Running, Is.True, "bill close tween must not cancel an in-flight purchase");
-        billOpen = false;
         Assert.That(flow.OnClickBuy(bundle), Is.False);
         Assert.That(sent, Has.Count.EqualTo(1));
 
@@ -674,7 +673,6 @@ public sealed class AdPushDialogTests
         Assert.That(queue.Running, Is.False);
 
         openedBill = null;
-        billOpen = false;
         Assert.That(flow.OnClickBuy(bundle), Is.True);
         Assert.That(openedBill, Is.Not.Null);
         var secondBill = new MarketBillDialogController { Text = k => k, TextId = _ => "{0}" };

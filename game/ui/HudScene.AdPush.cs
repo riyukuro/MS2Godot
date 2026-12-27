@@ -157,7 +157,6 @@ public partial class HudScene
             FindAdProduct = live.MeratHeld.FindAdProduct,
             SalePrice = live.SaleEvents.SalePrice,
             OpenMarketBill = OpenMarketBill,
-            IsMarketBillOpen = () => MarketBillOpen,
             BlueBalance = () => CurrencyWallet.Merat(hudModel.Player),
             RedBalance = () => hudModel.Player.RedMerat,
             MesoBalance = () => hudModel.Player.Mesos,
