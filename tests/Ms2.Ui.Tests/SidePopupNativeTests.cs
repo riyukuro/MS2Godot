@@ -94,6 +94,32 @@ public class SidePopupNativeTests
 
     [Test]
     [GameData]
+    public void ANewWeddingSendsTheFoldedOneAway()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(5, "M"));
+        Run(n, 60 + 12);
+        Assert.That(n.FoldOf(NativeSidePopup.Kind.Wedding).Leaving, Is.False);
+        c.ShowPopup(P(5, "N"));
+        Assert.That(n.FoldOf(NativeSidePopup.Kind.Wedding).Leaving, Is.True);
+        Assert.That(n.Shown(NativeSidePopup.Kind.Wedding).Text, Is.EqualTo("N"));
+    }
+
+    [Test]
+    [GameData]
+    public void APressOnWhatHasGoneDoesNothing()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(4, "W"));
+        c.ShowPopup(P(5, "M"));
+        Run(n, 900);
+        Heard();
+        foreach (var spot in Enum.GetValues<NativeSidePopup.Spot>()) Assert.That(() => n.Press(spot), Throws.Nothing, spot.ToString());
+        Assert.That((Heard(), n.Any), Is.EqualTo(("", false)));
+    }
+
+    [Test]
+    [GameData]
     public void AWeddingLetsTheNextOneIn()
     {
         var (c, n) = Open();

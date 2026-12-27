@@ -151,7 +151,6 @@ public sealed partial class QuestPostWindow : IDrawnWindow, IQuestPostWindow
     // ---- the mouse
 
     bool barTaken;
-    int pressedQuest;
     public bool Pressing => Pressed.Part != QuestPostPart.None;
     public bool Counting => Scroll.Repeating;
     public void Advance(double dt) => Scroll.Advance(dt, Hover == Pressed);
@@ -192,7 +191,6 @@ public sealed partial class QuestPostWindow : IDrawnWindow, IQuestPostWindow
         MouseMove(x, y);
         if (!Takes(Hover.Part)) return;
         Look(Hover, Hover);
-        pressedQuest = QuestOf(Hover);
         switch (Hover.Part)
         {
             case QuestPostPart.Bar: barTaken = true; WindowDrag?.Invoke(); break;
@@ -208,8 +206,8 @@ public sealed partial class QuestPostWindow : IDrawnWindow, IQuestPostWindow
         var from = Pressed;
         LetGo();
         MouseMove(x, y);
-        // a press is for the quest it began on
-        if (from.Part != QuestPostPart.None && Hover == from && QuestOf(from) == pressedQuest) Click(from);
+        // a press is for the quest it began on: a new list let it go (SetRows)
+        if (from.Part != QuestPostPart.None && Hover == from) Click(from);
     }
 
     public void Click(QuestPostHit h)

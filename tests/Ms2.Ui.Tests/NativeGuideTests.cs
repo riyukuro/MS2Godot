@@ -91,6 +91,22 @@ public class NativeGuideTests
     }
 
     [Test, GameData]
+    public void WhatStoodComesAgainInANewDrawing()
+    {
+        var (c, _) = Open();
+        c.ShowTutorial(7, Line, true);
+        c.QueueOrShowTextTip(1, Tip);
+        Run(c, 60);
+        NativeGuide.NewHost(c);
+        Assert.That(new UiHost(c.PartHost.Player, c, HudTests.Model()).Load(), Is.True);
+        c.Native.Measure = new Letters();
+        Assert.That((c.Native.Shown, c.Native.ShownTip == null), Is.EqualTo(((NativeGuide.Line)null, true)));
+        c.ShowAgain();
+        Run(c, 1);
+        Assert.That((c.Native.Shown?.Tutorial, c.Native.ShownTip != null), Is.EqualTo((true, true)));
+    }
+
+    [Test, GameData]
     public void ATipIsClosedByItsButtonAndAFingerNeedsNotHitItExactly([Values] bool phone)
     {
         var (c, n) = Open(phone: phone);
@@ -107,7 +123,9 @@ public class NativeGuideTests
         Click(c, press);
         Run(c, 70);
         Assert.That(c.IsTextTipShowing, Is.True, "the one that waited");
-        Click(c, n.ClosePress);
+        // on a phone at its corner outside the tip
+        press = n.ClosePress;
+        Click(c, phone ? new RectD(press.X + press.W - 6, press.Y + 2, 4, 4) : press);
         Run(c, 70);
         Assert.That((c.IsTextTipShowing, n.Any), Is.EqualTo((false, false)));
     }
@@ -128,6 +146,34 @@ public class NativeGuideTests
                 c.ReleaseArrow(id);
             }
         Assert.That(n.Any, Is.False);
+    }
+
+    [Test, GameData]
+    public void ABalloonThatWentToTheOtherSideComesBackWhenItsTargetLeavesTheScreen()
+    {
+        var (c, n) = Open();
+        double y = 1040;
+        c.ProjectWorld = v => (v.X, y);
+        c.AddArrow(new GuideArrow(1, new(900, 0, 0), 0, 1, Balloon));
+        Run(c, 3);
+        Assert.That(n.Arrows[0].Side, Is.EqualTo(2), "no room under the target");
+        y = 1500;
+        Run(c, 3);
+        Assert.That(n.Arrows[0].Side, Is.EqualTo(0));
+    }
+
+    [Test, GameData]
+    public void ATutorialsEndLeavesAPanel()
+    {
+        var (c, n) = Open();
+        c.ShowSummary(7, Panel);
+        Run(c, 60);
+        c.HideTutorial(7);
+        Run(c, 1);
+        Assert.That(n.Shown?.Leaving, Is.False);
+        c.HideSummary(0);
+        Run(c, 1);
+        Assert.That(n.Shown?.Leaving, Is.True);
     }
 
     [Test, GameData]

@@ -14,11 +14,11 @@ public class NativeEventWidgetTests
     {
         public int Current, Most = 10;
         public bool On = true;
-        readonly int item;
+        public int Item;
 
         public Event(UiModel model, int item)
         {
-            this.item = item;
+            Item = item;
             Binder = new ItemSlotBinder(model, "TestWidget");
         }
 
@@ -26,7 +26,7 @@ public class NativeEventWidgetTests
         protected override bool BuildData(Dictionary<string, object> data)
         {
             base.BuildData(data);
-            (data["title"], data["binding"], data["max"], data["current"], data["text"]) = ("<b>Level</b>", Binder.BindNewItem(item, 4, 1), Most, Current, $"{Current}/{Most}");
+            (data["title"], data["binding"], data["max"], data["current"], data["text"]) = ("<b>Level</b>", Item == 0 ? "" : Binder.BindNewItem(Item, 4, 1), Most, Current, $"{Current}/{Most}");
             return On;
         }
     }
@@ -101,6 +101,22 @@ public class NativeEventWidgetTests
         tick += 5000;
         Click(w, p, Spot.Reward);
         Assert.That(events, Has.Count.EqualTo(3), "no answer came at all");
+    }
+
+    [Test, GameData]
+    public void AnotherRewardUnderAMouseAtRestHasItsOwnTooltip()
+    {
+        var (c, w, p) = Open();
+        var tips = new List<string>();
+        p.External = (name, args) => { if (name == "Tooltip") tips.Add((string)args[0]); return null; };
+        var (x, y) = Middle(w, Spot.Slot);
+        p.MouseMove(x, y);
+        Assert.That(tips, Is.EqualTo(new[] { "createTooltip" }));
+        tips.Clear();
+        c.Current = 4;
+        c.Item = 0;
+        c.UpdateData();
+        Assert.That(tips, Is.EqualTo(new[] { "destroyTooltip" }), "no item, no tooltip");
     }
 
     [Test, GameData]

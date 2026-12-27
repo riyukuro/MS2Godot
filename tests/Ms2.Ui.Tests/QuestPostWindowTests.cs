@@ -171,6 +171,24 @@ public class QuestPostWindowTests
 
     [Test]
     [GameData]
+    public void ItsBarMovesItAndAPhoneKeepsItInPlace([Values] bool fingers)
+    {
+        var shell = Load(Controller([1, 2]));
+        Run(shell, 0.6);
+        shell.Window.Fingers = fingers;
+        var (was, p) = ((shell.Entity.x, shell.Entity.y), shell.Player);
+        var (x, y) = shell.Entity.LocalToGlobal(200, 20);
+        Assert.That(shell.Window.HitTest(200, 20).Part, Is.EqualTo(QuestPostPart.Bar));
+        p.MouseMove(x, y);
+        p.MouseButton(true);
+        p.MouseMove(x + 60, y + 40);
+        p.Tick();
+        p.MouseButton(false);
+        Assert.That((shell.Entity.x, shell.Entity.y), Is.EqualTo(fingers ? was : (was.x + 60, was.y + 40)));
+    }
+
+    [Test]
+    [GameData]
     public void ThePadReachesEveryRowAndTheCloseButton()
     {
         var shell = Load(Controller([1, 2, 3, 4, 5]));

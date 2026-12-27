@@ -203,4 +203,35 @@ public class ChapterBookNativeTests
         p.MouseButton(false);
         Assert.That(n.Scroll.First, Is.EqualTo(n.Scroll.Last));
     }
+
+    [Test]
+    [GameData]
+    public void AFingerPullsTheStoryOfAPhone([Values] bool phone)
+    {
+        var (c, n) = Open(true, 1560, 720);
+        if (phone) n.PhoneRoom = new Ms2.Avm2.Flash.RectD(60, 10, 1440, 700);
+        n.Measured(2000, 40, 40);
+        Run(n, 200);
+        var p = c.PartHost.Player;
+        var story = n.PlaceOf(Spot.Story);
+        double x = story.X + story.W / 2, y = story.Y + story.H - 10, step = 40 * n.Seat.Scale;
+        p.MouseMove(x, y);
+        p.MouseButton(true);
+        p.MouseMove(x, y - 3 * step);
+        p.MouseButton(false);
+        p.MouseMove(x, y);
+        Assert.That((n.Scroll.First, n.Leaving), Is.EqualTo((phone ? 3 : 0, false)));
+    }
+
+    [Test]
+    [GameData]
+    public void TheButtonIsLitUnderAMouseAtRestWhenItCanBePressed()
+    {
+        var (c, n) = Open(true);
+        var ok = n.PlaceOf(Spot.Ok);
+        c.PartHost.Player.MouseMove(ok.X + ok.W / 2, ok.Y + ok.H / 2);
+        Assert.That(n.LookOf(Spot.Ok), Is.EqualTo("up"));
+        Run(n, 200);
+        Assert.That(n.LookOf(Spot.Ok), Is.EqualTo("over"));
+    }
 }
