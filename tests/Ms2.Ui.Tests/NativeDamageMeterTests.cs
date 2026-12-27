@@ -293,6 +293,21 @@ public class NativeDamageMeterTests
 
     [Test]
     [GameData]
+    public void ASlideTakesTheSameTimeAtEveryFrameRate([Values(4, 7, 10, 25)] double ms)
+    {
+        var r = new Rig("party", true);
+        for (int i = 1; i <= 4; i++) r.Hit(i, 100 * i);
+        r.Rank();
+        r.Frames(80);
+        r.Hit(1, 1000);
+        r.Rank();
+        int from = r.Meter.Rows[0].Frame;
+        for (double t = 0; t < 700; t += ms) r.Meter.Step(ms);
+        Assert.That(r.Meter.Rows[0].Frame - from, Is.EqualTo(42), "0.7 seconds of 60 frames");
+    }
+
+    [Test]
+    [GameData]
     public void AThirdMemberInASlideTakesTheSecondsPlace()
     {
         var r = new Rig("party", true);
@@ -407,6 +422,11 @@ public class NativeDamageMeterTests
         (m.Resized, m.Opened) = (() => resized++, () => opened++);
         m.Touch = true;
         Assert.That((m.Open, m.Listed), Is.EqualTo((false, kind == "own" ? 0 : 3)));
+        foreach (var b in m.Buttons)
+        {
+            var at = m.PlaceOf(b);
+            Assert.That(m.At(at.X + 3, at.Y + 3), Is.Not.SameAs(b), "a closed meter has no buttons");
+        }
         void Tap(double x, double y)
         {
             p.MouseMove(4 + x, 400 + y); p.Tick();
@@ -441,6 +461,11 @@ public class NativeDamageMeterTests
         Assert.That((r.C as PartyDpsController)?.Mode ?? ((IndividualDpsController)r.C).Mode, Is.EqualTo(1));
         Tap(40, 65);
         Assert.That((m.Open, opened), Is.EqualTo((false, 1)));
+        p.MouseMove(44, 465); p.Tick();
+        p.MouseButton(true); p.Tick();
+        p.MouseMove(700, 600); p.Tick();
+        p.MouseButton(false); p.Tick();
+        Assert.That((Rt.ToNumber(r.H.Get(r.H.Entity, "x")), Rt.ToNumber(r.H.Get(r.H.Entity, "y"))), Is.EqualTo((4.0, 400.0)), "a finger does not drag it");
         Assert.That(resized, Is.GreaterThanOrEqualTo(3));
         m.Touch = false;
         Assert.That(m.Listed, Is.EqualTo(kind == "own" ? 0 : 10));
