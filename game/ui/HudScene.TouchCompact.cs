@@ -348,24 +348,29 @@ public partial class HudScene
             return r;
         }
 
-        // a long language's box reaches the chat's line, which is drawn over its words and its close button: it moves aside where it can, or under the line
+        // the chat's line and the quests are drawn over the help's words and its close button: a long language's box moves beside the line where it can, or under them
         Rect2 BesideChat(Rect2 r, float gap)
         {
-            if (!UnderChatLine(r)) return r;
-            var line = TouchPlaceBox(TouchHudPart.ChatLine);
-            bool right = line.GetCenter().X > touchLayout.Width * .5f;
-            var aside = new Rect2(new Vector2(right ? Mathf.Floor(line.Position.X - gap - r.Size.X) : Mathf.Ceil(line.End.X + gap), r.Position.Y), r.Size);
-            if (aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap && Readable(aside)) return aside;
-            float foot = CompactBox.Intersects(aside) ? Mathf.Max(line.End.Y, CompactBox.End.Y) : line.End.Y;
-            var under = new Rect2(new Vector2(r.Position.X, Mathf.Ceil(foot + gap)), r.Size);
+            var under = r;
+            if (UnderChatLine(r))
+            {
+                var line = TouchPlaceBox(TouchHudPart.ChatLine);
+                bool right = line.GetCenter().X > touchLayout.Width * .5f;
+                var aside = new Rect2(new Vector2(right ? Mathf.Floor(line.Position.X - gap - r.Size.X) : Mathf.Ceil(line.End.X + gap), r.Position.Y), r.Size);
+                if (aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap && Readable(aside)) return aside;
+                under.Position = under.Position with { Y = Mathf.Ceil(line.End.Y + gap) };
+            }
+            if (CompactBox.Intersects(under)) under.Position = under.Position with { Y = Mathf.Ceil(CompactBox.End.Y + gap) };
             return under.End.Y <= touchLayout.Height * .75f && Readable(under) ? under : r;
         }
 
-        // the room kept for the quests is mostly empty: what they fill of it counts
-        bool Readable(Rect2 r) => !TouchHelpUnder(r) && !UnderNotices(r) && !UnderTouchButtons(r) && !UnderChatLine(r) && !CompactBox.Intersects(r);
+        bool Readable(Rect2 r) => !TouchHelpUnder(r) && !UnderNotices(r) && !UnderTouchButtons(r) && !UnderPhoneParts(r);
     }
 
-    bool UnderChatLine(Rect2 r) => TouchPlaceBox(TouchHudPart.ChatLine).Intersects(r) && MovieDialog.IsViewShown(TouchPartMovie(TouchHudPart.ChatLine));
+    /// <summary>The chat's line, and what the quests fill of their room, which is mostly empty: no movie of a part has them.</summary>
+    bool UnderPhoneParts(Rect2 r) => UnderChatLine(r) || CompactBox.Intersects(r);
+
+    bool UnderChatLine(Rect2 r) => TouchPlaceBox(TouchHudPart.ChatLine).Intersects(r);
 
     bool UnderTouchButtons(Rect2 r)
     {
@@ -385,7 +390,7 @@ public partial class HudScene
 
     bool TouchHelpFree(Rect2 r)
     {
-        if (TouchHelpUnder(r) || UnderNotices(r)) return false;
+        if (TouchHelpUnder(r) || UnderNotices(r) || UnderPhoneParts(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing
