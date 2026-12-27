@@ -17,7 +17,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         HeadingSign = Heading + "/icon", Row = "worldmap_search_result", RowTaxi = "btn_worldmap_cashTaxi", RowSign = "btn_worldmap_infoicon_", Missions = "worldmap_field_mission",
         Toggle = "export_btn_type_b_125", Prev = "export_btn_page_prev", Next = "export_btn_page_next", Take = "export_btn_type_d_b", TakeLight = "export_effect_particle3",
         Attack = Dialog + "/m_missionAttack", AttackButton = "UIWorldMapDialog_fla.worldmap_mission_27", Fortress = "UIWorldMapDialog_fla.RadarButtonBox_33", FortressButton = "UIWorldmapDialog_SkyFortressButton";
-    const int WorldFrames = 120, Radios = WorldMapState.Modes;
+    const int Radios = WorldMapState.Modes;
     static readonly StringName NodeName = "WorldMapCanvas";
     static readonly string[] RowSigns = { "dungeon", "dungeon_raid", "cashTaxi" };
 
@@ -61,13 +61,13 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     static NativePicture TabOf(NativePictures p, int frame) => p.Part(Tab, "tab", static (n, _) => n != "m_new", frame, Transform2D.Identity);
     /// <summary>The sign at a row's end; what moves in it (the chains round a hard dungeon's door) goes on by itself.</summary>
     static NativePicture SignOf(NativePictures p, string symbol, int frame) => p.Get(symbol, frame, Transform2D.Identity, NativePictures.Plays);
+    static NativePicture WorldOf(NativePictures p) => p.Get(World, p.State(World, "selected_up").End, Transform2D.Identity, NativePictures.Plays);
     static NativePicture TrackOf(NativePictures p) => p.Part(Info, "track", static (n, _) => n is null, 0, Transform2D.Identity);
 
     public static void Ask(NativePictures p)
     {
         AskTitleLight(p);
-        BackOf(p); MapGround(p); FrontOf(p); ModesBack(p); SettingsBack(p); ListBack(p); PopupBack(p); MissionsBack(p); AttackBack(p); FortressBack(p); TrackOf(p);
-        for (int f = 0; f < WorldFrames; f++) p.Get(World, p.State(World, "selected_up").End, Transform2D.Identity, f);
+        BackOf(p); MapGround(p); FrontOf(p); ModesBack(p); SettingsBack(p); ListBack(p); WorldOf(p); PopupBack(p); MissionsBack(p); AttackBack(p); FortressBack(p); TrackOf(p);
         foreach (string s in new[] { "export_btn_exit", Ok, Magnifier, "worldmap_setting", ListThumb, Row, RowTaxi, Toggle, Prev, Next, AttackButton, FortressButton }) Rests(p, s);
         foreach (string s in RowSigns) Rests(p, RowSign + s, f => SignOf(p, RowSign + s, f));
         Rests(p, Tab, f => TabOf(p, f));
@@ -209,24 +209,15 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         DrawPicture(listTrack, TrackOf(pics), At(WorldMapWindow.ListX, WorldMapWindow.ListY));
     }
 
-    /// <summary>The button of the world the islands are in: it stays lit, and a light runs along it by itself.</summary>
+    /// <summary>The button of the world the islands are in: it stays lit, and the lights in it play by themselves inside their outlines.</summary>
     void DrawWorlds()
     {
         world.Clear(); worldLight.Clear();
         var at = At(WorldMapWindow.WorldX, WorldMapWindow.WorldY);
-        int rest = pics.State(World, "selected_up").End;
-        var still = pics.Get(World, rest, Transform2D.Identity, 0);
-        for (int f = 0; f < WorldFrames; f++)
-        {
-            var pic = pics.Get(World, rest, Transform2D.Identity, f);
-            RenderingServer.CanvasItemAddAnimationSlice(world.Id, WorldFrames / Fps, f / Fps, (f + 1) / Fps);
-            DrawPicture(world, pic, at);
-            if (!pic.HasAdd) continue;
-            RenderingServer.CanvasItemAddAnimationSlice(worldLight.Id, WorldFrames / Fps, f / Fps, (f + 1) / Fps);
-            DrawPicture(worldLight, pic, at, true);
-        }
-        RenderingServer.CanvasItemAddAnimationSlice(world.Id, 1, 0, 1);
-        DrawFitted(world, Named(still, "textField"), assets.Str("$s_worldmap_btn_normalworld"), at);
+        var pic = WorldOf(pics);
+        pic.Play(world.Id, at, Fps, 0);
+        pic.Play(worldLight.Id, at, Fps, 0, true);
+        DrawFitted(world, Named(pic, "textField"), assets.Str("$s_worldmap_btn_normalworld"), at);
         for (int i = 0; i < tabs.Length; i++)
             if (i >= win.Islands) Hide(tabs[i]); else Show(tabs[i], StateOf(new(WorldMapSpot.Island, i), i == win.ShownIsland, true));
     }
