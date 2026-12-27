@@ -88,7 +88,7 @@ public partial class MeratBuyWindowTests
             static bool Copy(MeratPremiumProduct m, MeratPremiumProduct n)
             {
                 (n.Price, n.SalePrice, n.EndDate, n.BuyLimit, n.BuyLimitMax, n.BuyCount, n.Giftable, n.Type) = (m.Price, m.SalePrice, m.EndDate, m.BuyLimit, m.BuyLimitMax, m.BuyCount, m.Giftable, m.Type);
-                (n.Currency, n.RandomSale, n.RandomRate, n.RandomCount, n.RandomSaleDay, n.Point) = (m.Currency, m.RandomSale, m.RandomRate, m.RandomCount, m.RandomSaleDay, m.Point);
+                (n.ItemId, n.Currency, n.RandomSale, n.RandomRate, n.RandomCount, n.RandomSaleDay, n.Point) = (m.ItemId, m.Currency, m.RandomSale, m.RandomRate, m.RandomCount, m.RandomSaleDay, m.Point);
                 n.Subs.AddRange(m.Subs);
                 return true;
             }
@@ -564,6 +564,25 @@ public partial class MeratBuyWindowTests
         Assert.That(r.BillView.Gifting, Is.False);
         r.Buy();
         Assert.That(r.Sent.Select(b => (b.PremiumId, b.Price, b.Gift)), Is.EqualTo(new[] { (First + 1, 200L, 0) }));
+    }
+
+    /// <summary>The question about a home package stands after its bill is gone: its yes pays once, and never another price than the bill had.</summary>
+    [Test, GameData]
+    public void TheQuestionOfAHomePackagePaysOnceForThePriceItHad([Values] bool phone, [Values] bool changed)
+    {
+        var items = ProgressData.Of.Model(50).Tables.Items;
+        int package = ProgressData.Of.Model(50).Tables.ItemNameIds().Order().FirstOrDefault(i => items.Get(i)?.FunctionName == "UGCMapPackage");
+        if (package == 0) Assert.Ignore("no home packages in this data");
+        var r = new Rig(phone, g => g[1].ItemId = package);
+        r.Price(1);
+        r.B.HasNoHome = static () => true;
+        r.Buy();
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 1)), "it asks first");
+        if (changed) { r.Goods[1].Price = r.Goods[1].SalePrice = 5000; r.Home(); }
+        var asked = r.Asks;
+        asked.Callback(0, asked); asked.Callback(0, asked);
+        r.Later();
+        Assert.That(r.Sent.Select(static b => (b.PremiumId, b.Price)), Is.EqualTo(changed ? [] : new[] { (First + 1, 200L) }));
     }
 
     // ---- gifts
