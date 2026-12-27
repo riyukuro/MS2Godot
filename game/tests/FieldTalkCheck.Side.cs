@@ -62,6 +62,15 @@ public partial class FieldTalkDriver
                 var ink = Ink(alone);
                 if (ink.Size.X == 0) Fail($"side {kind}: nothing is drawn");
                 else Save(alone.GetRegion(ink), $"side-{kind}-alone");
+                if (Phone && kind == Kind.CutIn)
+                {
+                    // the picture ends at its left and its lower side; standing free it fades out there
+                    float hard = 0;
+                    for (int y = ink.Position.Y; y < ink.End.Y; y++) hard = Math.Max(hard, Far(alone.GetPixel(ink.Position.X + 1, y)));
+                    for (int x = ink.Position.X; x < ink.End.X; x++) hard = Math.Max(hard, Far(alone.GetPixel(x, ink.End.Y - 2)));
+                    Check(hard < .5f, $"side CutIn: a cut edge shows ({hard:0.00})");
+                    static float Far(Color c) => Math.Abs(c.R - Back.R) + Math.Abs(c.G - Back.G) + Math.Abs(c.B - Back.B);
+                }
                 if (Phone) Measure(kind, part, ink);
                 else Check(new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).Grow(1).Encloses(ink), $"side {kind}: {ink} leaves the screen");
             }

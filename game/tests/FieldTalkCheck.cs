@@ -16,7 +16,7 @@ namespace Ms2Godot.Tests;
 /// The talk beside the field drawn natively beside the movies' (res://tests/field_talk.tscn), in the offline HUD. After "--":
 /// <c>--options-file F</c> (needed), <c>--size WxH</c>, <c>--only a,b</c> (parts), <c>--text N</c> (percent), <c>--out DIR</c> for the pictures:
 /// the movie's, ours and the difference. With <c>--phone</c> the touch controls are up (<c>--dpi N</c>, <c>--safe l,t,r,b</c>) and the parts are measured where a phone has them:
-/// clear of the stick, the buttons and the buffs, large enough for a finger. Quits with 1 on a failure.
+/// clear of the stick, the buttons and the buffs, large enough for a finger; <c>--left</c>: for the left hand. Quits with 1 on a failure.
 /// </summary>
 public partial class FieldTalkCheck : Node
 {
@@ -37,6 +37,7 @@ public partial class FieldTalkCheck : Node
             System.Environment.SetEnvironmentVariable("MS2_TOUCH_SAFE", FieldTalkDriver.Arg("--safe") ?? "145,0,0,0");
             Settings.TouchMode = TouchOptions.Mode.On;
             Settings.TouchHelpRead = true;
+            Settings.TouchLeftHanded = OS.GetCmdlineUserArgs().Contains("--left");
             TouchDisplay.TestDevice = true;
         }
         if (FieldTalkDriver.Arg("--text") is { } text) Settings.TextSize = text.ToInt();

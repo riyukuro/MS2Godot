@@ -302,13 +302,33 @@ public sealed partial class SidePopupCanvas : NativeWindowCanvas
         {
             case Kind.CutIn:
                 sheet.Speaker.Pages.Add(picture);
-                RenderingServer.CanvasItemAddTextureRect(sheet.Speaker.Id, new Rect2(Vector2.Zero, picture.GetSize()), picture.GetRid());
+                if (phone) DrawFaded(sheet.Speaker, picture);
+                else RenderingServer.CanvasItemAddTextureRect(sheet.Speaker.Id, new Rect2(Vector2.Zero, picture.GetSize()), picture.GetRid());
                 var stands = pics.TransformAt(Symbols[(int)Kind.CutIn], Npc, StandFrame(Kind.CutIn))?.Origin ?? Vector2.Zero;
                 part.CutInStands(stands.X, stands.Y, picture.GetWidth(), picture.GetHeight());
                 break;
             case Kind.Bottom: NativeSweep.DrawThrough(sheet.Speaker, BottomMask(pics), new Rect2(PlaceIn(Symbols[(int)Kind.Bottom] + "/" + Popup, "m_portrait"), picture.GetSize()), picture); break;
             default: NativeSweep.DrawThrough(sheet.Speaker, SpeakerMask(pics, sheet.Kind), new Rect2(SpeakerAt, picture.GetSize()), picture); break;
         }
+    }
+
+    static readonly int[] FadeQuads = [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 3, 4, 7, 3, 7, 6, 4, 5, 8, 4, 8, 7];
+    const float FadeRim = .14f;
+
+    /// <summary>The picture is cut off at its left and its lower side, which a PC has at the corner of the screen. On a phone it stands
+    /// free, and those two sides fade out.</summary>
+    static void DrawFaded(DrawLayer layer, Texture2D picture)
+    {
+        Span<Vector2> points = stackalloc Vector2[9], uvs = stackalloc Vector2[9];
+        Span<Color> colors = stackalloc Color[9];
+        ReadOnlySpan<float> xs = [0, FadeRim, 1], ys = [0, 1 - FadeRim, 1];
+        for (int i = 0; i < 9; i++)
+        {
+            uvs[i] = new Vector2(xs[i % 3], ys[i / 3]);
+            points[i] = uvs[i] * picture.GetSize();
+            colors[i] = new Color(1, 1, 1, i % 3 == 0 || i / 3 == 2 ? 0 : 1);
+        }
+        RenderingServer.CanvasItemAddTriangleArray(layer.Id, FadeQuads, points, colors, uvs, texture: picture.GetRid());
     }
 
     Vector2 PlaceIn(string symbol, string child) => pics.PlaceOf(symbol, child) ?? Vector2.Zero;
