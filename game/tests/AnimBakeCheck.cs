@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
@@ -117,9 +118,9 @@ public partial class AnimBakeCheck : Node3D
             HungModel(form);
             FadeCast(form);
             FadeGlow(form);
-            FadeSort(form);
+            sorted = form;
         }
-        RigidFadeSort(table);
+        npcTable = table;
         npcs = layer;
         AddChild(new Step { Run = Session, ProcessPriority = -1 });
         AddChild(new Step { Run = Check, ProcessPriority = int.MaxValue });
@@ -319,9 +320,9 @@ public partial class AnimBakeCheck : Node3D
     /// <summary>A fade on a posed body (GitHub issue #226: the faded parts of a posed npc shared the engine's box and offset 0, so
     /// Godot drew them in any order and, with depth written, they hid one another by turns): an opaque mesh the fade swaps
     /// into its blended form is an alpha object with its own key while faded (SetNodeAlpha turns its blending on, alphaanimation.cpp
-    /// :478-545; MS2RenderListProcessor ComputeDepth on its own bound), so CharacterAlphaSort lists it with the offset its
-    /// inputs give against the engine's box (FreshOffset), the parts' offsets differ, and the restore takes it out with offset 0.</summary>
-    void FadeSort(AnimBake bake)
+    /// :478-545; MS2RenderListProcessor ComputeDepth on its own bound), so CharacterAlphaSort lists it and the engine sorts it on its
+    /// bound at the pose drawn, the parts' bounds differ, and the restore takes the bound away.</summary>
+    async Task FadeSort(AnimBake bake)
     {
         var body = mb.Build(bake.Data, "SortBody");
         AddChild(body);
@@ -331,29 +332,22 @@ public partial class AnimBakeCheck : Node3D
         var swapped = body.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
             .Where(m => m.HasMeta(NodeFade.Swap)).ToHashSet();
         NodeFade.Set(body, 0.6f, true);
-        CharacterAlphaSort.Update();
-        var offsets = new HashSet<float>();
+        await SortSpheres.Frame(GetTree(), () => new());   // a frame with the pose drawn
+        var bounds = new HashSet<(Vector3, float)>();
         int listed = 0;
-        for (int i = 0; i < CharacterAlphaSort.Count; i++)
+        foreach (var seen in await SortSpheres.Frame(GetTree(), () => SortSpheres.Characters(body)))
         {
-            var (node, _, _) = CharacterAlphaSort.At(i);
-            if (!body.IsAncestorOf(node)) continue;
-            // the update reads a posed bone from the engine at the clock (BakedPlayer.BoneGlobal), FreshOffset from the skeleton
-            // posed by it: the two part by float rounding (up to about 0.01 on the npcs carrying a partial alpha), a box
-            // not the engine's by tens of units
-            float want = CharacterAlphaSort.FreshOffset(i), got = node.SortingOffset;
-            if (Math.Abs(got - want) > 0.05f) fails.Add($"faded baked mesh {node.Name}: offset {got}, its inputs give {want}");
-            if (swapped.Contains(node)) { listed++; offsets.Add(got); }
+            if (!seen.Right) fails.Add($"faded baked mesh {seen}");
+            if (swapped.Contains(seen.Node)) { listed++; bounds.Add((seen.Given.Center, seen.Given.Radius)); }
         }
-        GD.Print($"anim bake check: fade sort: {listed} of {swapped.Count} swapped meshes sorted, {offsets.Count} distinct offsets");
+        GD.Print($"anim bake check: fade sort: {listed} of {swapped.Count} swapped meshes sorted, {bounds.Count} distinct bounds");
         if (listed < 2) fails.Add($"{listed} of the {swapped.Count} swapped meshes of the faded baked body are sorted");
-        if (offsets.Count < listed) fails.Add($"the faded baked body's {listed} swapped meshes share offsets ({offsets.Count} distinct)");
+        if (bounds.Count < 2) fails.Add($"the faded baked body's {listed} swapped meshes share one bound");
         NodeFade.Set(body, 1f, true);
-        CharacterAlphaSort.Update();
-        for (int i = 0; i < CharacterAlphaSort.Count; i++)
-            if (CharacterAlphaSort.At(i).node is { } n && swapped.Contains(n)) fails.Add($"restored baked mesh {n.Name} is still sorted");
+        foreach (var (mi, _) in CharacterAlphaSort.Listed())
+            if (swapped.Contains(mi)) fails.Add($"restored baked mesh {mi.Name} is still sorted");
         foreach (var m in swapped)
-            if (m.SortingOffset != 0f) fails.Add($"restored baked mesh {m.Name} keeps offset {m.SortingOffset}");
+            if (SortSpheres.Read(m).Has != 0f || m.SortingOffset != 0f) fails.Add($"restored baked mesh {m.Name} keeps its bound or an offset {m.SortingOffset}");
         body.QueueFree();
     }
 
@@ -363,11 +357,11 @@ public partial class AnimBakeCheck : Node3D
     /// <summary>
     /// A faded posed body of rigid meshes on bones: AnimBake.Apply takes each off its bone attachment (the engine moves its
     /// vertices), so its sort bound follows its bone, at the bone's pose at the clock times its transform under the bone, as the
-    /// client's NiBound::Update of a node under the bone gives. Each swapped rigid part's key (its offset read back against
-    /// the box Godot sorts by) is checked against that bound at two poses of one clip: a key keeps to its bone's place and
+    /// client's NiBound::Update of a node under the bone gives. Each swapped rigid part's key (of the bound the
+    /// engine sorts it on) is checked against that bound at two poses of one clip: a key keeps to its bone's place and
     /// moves with it, and parts whose bounds differ get differing keys.
     /// </summary>
-    void RigidFadeSort(NpcTable table)
+    async Task RigidFadeSort(NpcTable table)
     {
         var kfms = new Dictionary<string, string>();
         foreach (var e in packs.List(NpcArchive))
@@ -377,12 +371,12 @@ public partial class AnimBakeCheck : Node3D
         {
             var row = table.Find(id);
             if (row?.Kfm == null || !kfms.TryGetValue(row.Kfm.ToLowerInvariant(), out var entry)) { GD.Print($"anim bake check: rigid npc {id} not in this data, skipped"); continue; }
-            if (Form(row) is { } form && RigidFadeSort(id, form)) tested++;
+            if (Form(row) is { } form && await RigidFadeSort(id, form)) tested++;
         }
         if (tested == 0) fails.Add("none of the rigid bench npcs was checked");
     }
 
-    bool RigidFadeSort(int id, AnimBake bake)
+    async Task<bool> RigidFadeSort(int id, AnimBake bake)
     {
         var body = mb.Build(bake.Data, $"RigidSort{id}");
         AddChild(body);
@@ -405,26 +399,20 @@ public partial class AnimBakeCheck : Node3D
         {
             // the second pose a third of the clip on
             ModelRoutes.Play(bp, clip.SeqId, AnimClock.Now - pose * clip.Duration / 3.0);
-            CharacterAlphaSort.Update();
-            keys[pose] = new float[rigid.Count];
-            truths[pose] = new Vector3[rigid.Count];
-            var at = new Dictionary<MeshInstance3D, int>();
-            for (int i = 0; i < CharacterAlphaSort.Count; i++) at[CharacterAlphaSort.At(i).node] = i;
+            await SortSpheres.Frame(GetTree(), () => new());   // a frame with this pose drawn
+            var at = keys[pose] = new float[rigid.Count];
+            var where = truths[pose] = new Vector3[rigid.Count];
+            var seen = await SortSpheres.Frame(GetTree(), () => rigid.ConvertAll(node =>
+            {
+                var m = bake.Data.Meshes[node.GetMeta(ModelBuilder.MeshIndexMeta).AsInt32()];
+                var x = skel.GlobalTransform * bp.BoneGlobal(m.ParentBone, AnimClock.Now) * ModelBuilder.ToGodot(m.Local);
+                return new SortSpheres.Want(node, x * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]), x.Basis.Scale.X * m.Bound[3]);
+            }));
             for (int k = 0; k < rigid.Count; k++)
             {
-                var node = rigid[k];
-                var m = bake.Data.Meshes[node.GetMeta(ModelBuilder.MeshIndexMeta).AsInt32()];
-                if (!at.TryGetValue(node, out int i)) { fails.Add($"rigid npc {id}: faded mesh {node.Name} is not sorted"); continue; }
-                var x = skel.GlobalTransform * bp.BoneGlobal(m.ParentBone, AnimClock.Now) * ModelBuilder.ToGodot(m.Local);
-                var c = x * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
-                float want = (c - cam).Dot(fwd) - x.Basis.Scale.X * m.Bound[3];
-                var godotCenter = (node.GlobalTransform * node.CustomAabb).GetCenter();
-                float got = cam.DistanceTo(godotCenter) - node.SortingOffset;
-                truths[pose][k] = c;
-                keys[pose][k] = got;
-                if (Math.Abs(got - want) > 0.05f) fails.Add($"rigid npc {id} pose {pose}: mesh {node.Name} keyed {got}, its bone gives {want}");
-                float fresh = CharacterAlphaSort.FreshOffset(i);
-                if (Math.Abs(node.SortingOffset - fresh) > 0.05f) fails.Add($"rigid npc {id} pose {pose}: mesh {node.Name} offset {node.SortingOffset}, its inputs give {fresh}");
+                where[k] = seen[k].Want.Center;
+                at[k] = seen[k].Given.Key(cam, fwd);
+                if (!seen[k].Right) fails.Add($"rigid npc {id} pose {pose}: {seen[k]}");
             }
             for (int a = 0; a < rigid.Count; a++)
                 for (int b = a + 1; b < rigid.Count; b++)
@@ -442,7 +430,6 @@ public partial class AnimBakeCheck : Node3D
         if (moved == 0) fails.Add($"rigid npc {id}: no rigid mesh moved between the two poses of clip {clip.SeqId}");
         if (followed < moved) fails.Add($"rigid npc {id}: {moved - followed} of {moved} moved rigid meshes kept their key");
         NodeFade.Set(body, 1f, true);
-        CharacterAlphaSort.Update();
         body.Free();
         return true;
     }
@@ -620,11 +607,20 @@ public partial class AnimBakeCheck : Node3D
         if (d > posePos) fails.Add($"{when}: the node hung on {hungBaked.BoneName} is {d} from the other's");
     }
 
-    void Finish()
+    AnimBake sorted;
+    NpcTable npcTable;
+
+    async void Finish()
     {
+        npcs = null;
+        try
+        {
+            if (sorted != null) await FadeSort(sorted);
+            if (npcTable != null) await RigidFadeSort(npcTable);
+        }
+        catch (Exception e) { fails.Add(e.ToString()); }
         GD.Print($"anim bake check: {(fails.Count == 0 ? "OK" : "FAIL\n  " + string.Join("\n  ", fails.Take(40)))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
-        npcs = null;
     }
 
     sealed partial class Step : Node

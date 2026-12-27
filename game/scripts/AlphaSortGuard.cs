@@ -11,6 +11,8 @@ namespace Ms2Godot;
 /// <para>So each 3D world gets one draw of the lowest priority, which no camera leaves out and which draws nothing: a triangle
 /// without area. Priorities are whole numbers, so it compares right with every draw, a broken one included, ends up first in the
 /// list and stops the pass there. One instance per world, nothing per frame. No other material may use priority -128.</para>
+/// <para>An engine with patch 0050 gives such a draw a distance before it sorts, whatever the number came from (the draw's own sort
+/// bound, NativeSort, included), so its sort is a strict order by itself and the worlds get no guard there.</para>
 /// </summary>
 public partial class AlphaSortGuard : Node
 {
@@ -20,12 +22,13 @@ public partial class AlphaSortGuard : Node
     StandardMaterial3D material;
     Rid instance;
 
-    /// <summary>Guards <paramref name="view"/>'s own 3D world (the main window's, or a sub viewport with a world of its own).</summary>
-    public static AlphaSortGuard Attach(Viewport view)
+    /// <summary>The engine's sort holds by itself (patch 0050, docs/render-thread.md bug 12).</summary>
+    public static readonly bool EngineHolds = OS.HasFeature("finite_sort_keys");
+
+    /// <summary>Guards the 3D world <paramref name="at"/> is in (the main window's, or a sub viewport's own), where the engine needs it.</summary>
+    public static void Attach(Node at)
     {
-        var guard = new AlphaSortGuard { Name = nameof(AlphaSortGuard) };
-        view.AddChild(guard);
-        return guard;
+        if (!EngineHolds) at.AddChild(new AlphaSortGuard { Name = nameof(AlphaSortGuard) });
     }
 
     public override void _EnterTree()

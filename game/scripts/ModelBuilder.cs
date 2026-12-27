@@ -1504,8 +1504,7 @@ public sealed class ModelBuilder
     /// material, parameters and all, in the CASTER form of its shader, which declares no instance uniform. That form has
     /// ms2_light_off and ms2_receive as constants at their defaults, and the shadow cells never set either (MaskLights and
     /// ReceiveParam set the drawn cells only), so the shadow is the same (ms2_receive also scales the glass alpha); without
-    /// them the copy holds no block of Godot's instance uniform buffer (one per instance whose materials declare any,
-    /// InstanceUniformCensus.BufferBlocks in all). One per drawn material, shared by all its cells. Null when the mesh's
+    /// them the copy holds no place in the renderer's table of instance values, and nothing is written for it (InstanceUniformCensus). One per drawn material, shared by all its cells. Null when the mesh's
     /// material is not a field form with no next pass.
     /// </summary>
     public static ShaderMaterial FieldCaster(Mesh mesh)
@@ -2080,7 +2079,7 @@ public sealed class ModelBuilder
 
     static Shader CharacterShaderOf((string Modes, string Defines) form) => CharacterShaderOf(form.Modes, form.Defines);
 
-    static Shader CharacterShaderOf(string modes, string defines)
+    internal static Shader CharacterShaderOf(string modes, string defines)
     {
         characterShader ??= DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
         if (modes == "cull_back" && defines.Length == 0) return characterShader;
@@ -2110,10 +2109,9 @@ public sealed class ModelBuilder
 
     /// <summary>
     /// The INSTANCE_PARAMS form of a character or glow shader form (the same form otherwise), or <paramref name="s"/> itself
-    /// when it is that form already or not one of those shaders. Godot gives every instance whose materials declare an
-    /// instance uniform one block of 16 vec4s of the global shader-parameter buffer (InstanceUniformCensus.BufferBlocks in
-    /// all) whether a value is set or not, and past the end prints "Too many instances using shader instance variables" and
-    /// applies none of the instance's values. Most meshes never set one, so their shaders' default form declares none and
+    /// when it is that form already or not one of those shaders. The renderer gives every instance whose materials declare an
+    /// instance uniform a place in its table of such values and writes them there, whether one is set or not
+    /// (InstanceUniformCensus). Most meshes never set one, so their shaders' default form declares none and
     /// reads the defaults as constants; this form is for the meshes that do: a mesh a kf sequence's alpha can drive
     /// (HasAlphaController) and its glow twin from the build, a fading mesh through NodeFade's override, a chaos light
     /// layer's mesh and a portrait copy through <see cref="UseInstanceParams"/>.
@@ -2246,7 +2244,7 @@ public sealed class ModelBuilder
     /// the next <see cref="WarmInstanceForms"/>.</summary>
     static void WantInstanceForm(Shader form)
     {
-        if (form != null && instanceWanted.Add(form)) instancePending.Add(form);
+        if (form != null && instanceWanted.Add(form)) { instancePending.Add(form); namesPending.Add(form); }
     }
 
     /// <summary>
@@ -2266,16 +2264,19 @@ public sealed class ModelBuilder
             var form = InstanceForm(instancePending[i]);
             if (form == null || !instanceMade.Add(form)) continue;
             instanceWarm.Add(new ShaderMaterial { Shader = form });
+            MaterialCopy.UniformNames(form);
             made++;
         }
         instancePending.Clear();
+        foreach (var form in namesPending) MaterialCopy.UniformNames(form);
+        namesPending.Clear();
         // the BAKED_SKIN forms of the npc bodies built on the posed route or waiting for their model (also instance forms)
         for (int i = 0; i < bakedPending.Count; i++)
         {
             if (!instanceMade.Add(bakedPending[i])) continue;
             instanceWarm.Add(new ShaderMaterial { Shader = bakedPending[i] });
-            // and its uniform names, which a copy of a posed material asks (the face layer's, FaceTexture.Show): the first
-            // ask waits on the renderer, 36 ms in the first other player's move onto the engine's poses with no warm
+            // and its uniform names, which a copy of a posed material asks (the face layer's, FaceTexture.Show): the first ask
+            // builds the list of them (65 for a character, about 0.6 ms), here instead of in the frame that shows the face
             MaterialCopy.UniformNames(bakedPending[i]);
             made++;
         }
@@ -2309,6 +2310,9 @@ public sealed class ModelBuilder
         return made;
     }
 
+    // the forms a copy is made from in play before it takes its instance, posed or SEQ_UV form: the copy asks this form's uniform
+    // names (MaterialCopy.Of), not the other's, and the first ask builds the list
+    static readonly HashSet<Shader> namesPending = new();
     static readonly List<Shader> bakedPending = new();
     static readonly List<Shader> glowFadePending = new();
 
@@ -2324,6 +2328,7 @@ public sealed class ModelBuilder
     internal static void WantSeqUvForm(Shader form)
     {
         var su = SeqUvForm(form);
+        if (su != null) namesPending.Add(form);
         if (su != null && !instanceMade.Contains(su) && !seqUvPending.Contains(su)) seqUvPending.Add(su);
     }
 
@@ -2333,6 +2338,7 @@ public sealed class ModelBuilder
     internal static void WantBakedForm(Shader form)
     {
         var baked = BakedForm(form);
+        if (baked != null) namesPending.Add(form);
         if (baked != null && !instanceMade.Contains(baked) && !bakedPending.Contains(baked)) bakedPending.Add(baked);
     }
 
