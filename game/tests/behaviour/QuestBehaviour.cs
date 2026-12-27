@@ -88,6 +88,7 @@ public sealed class QuestBehaviour : BehaviourWindow
             yield return new("detail bar", -1, Box(QuestWindow.DetailBarX, QuestWindow.ViewY, QuestWindow.DetailBarWidth, QuestWindow.WholeView));
             yield return new("actions", -1, Box(QuestWindow.ViewX, QuestWindow.ActionY, QuestWindow.ViewWidth, QuestWindow.ActionHeight));
             yield return new("detail", -1, Box(QuestWindow.ViewX, QuestWindow.ViewY, QuestWindow.ViewWidth, QuestWindow.WholeView));
+            yield return new("title", -1, new(0, 0, (float)QuestWindow.Width, (float)QuestWindow.BarHeight), Runs: true);   // a light runs along it
         }
     }
 

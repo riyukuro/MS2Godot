@@ -72,7 +72,8 @@ public sealed class TradeBehaviour : BehaviourWindow
     {
         get
         {
-            foreach (var (name, spot) in Buttons) yield return new(name, -1, Box(TradeWindow.Box(spot)));
+            foreach (var (name, spot) in Buttons) yield return new(name, -1, Box(TradeWindow.Box(spot)), Lit: spot == TradeSpot.Meso);
+            yield return new("title", -1, new(0, 0, (float)TradeWindow.Width, (float)TradeWindow.BarHeight), Runs: true);   // a light runs along it
             for (int i = 0; i < 5; i++) { yield return new("theirs", i, Slot(i)); yield return new("mine", i, Slot(5 + i)); }
             yield return new("their meso", -1, new(17, (float)TradeWindow.MesoY, 260, 30));
             yield return new("their lock", -1, new(16, 666, 262, 42));

@@ -23,6 +23,7 @@ public sealed class MailBehaviour : BehaviourWindow
     public override MovieDialog Dialog => Field<MovieDialog>("mailMovie");
     public override IEnumerable<object> Askers => new object[] { Mail, book };
     public override ICollection<string> Ignored => new[] { "Unloaded" };
+    public override ICollection<string> Done => new[] { "ErrorCode" };     // a refused request frees the native window's buttons
     /// <summary>The buttons of the open letter stand where its kind has them.</summary>
     public override bool PlacesMove => true;
 
@@ -66,6 +67,7 @@ public sealed class MailBehaviour : BehaviourWindow
             yield return new("page number", -1, new(233, 583, 26, 36));
             for (int i = 0; i < MailWindowState.PageRows; i++) yield return new("row", i, Box((MailWindow.ListX, MailWindow.ListY + i * MailWindow.RowHeight, MailWindow.RowWidth, MailWindow.RowHeight)));
             yield return new("letter", -1, Box((MailWindow.PageX, MailWindow.PageY, MailWindow.PageWidth, 510)));
+            yield return new("title", -1, new(0, 0, (float)MailWindow.Width, (float)MailWindow.BarHeight), Runs: true);   // a light runs along it
         }
     }
 
