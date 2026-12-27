@@ -14,14 +14,14 @@ public partial class HudScene
     {
         Shown = () => DynamicActionOpen ? dynamicActionMovie : null,
         IsNative = () => dynamicAction?.Native != null,
-        Again = () => dynamicActionMovie = dynamicActionMovie.ReplacedBy(NewEmoteView),
+        Again = () => { dynamicActionMovie = dynamicActionMovie.ReplacedBy(NewEmoteView); OnePhonePanel(emoteLook); },
     };
 
     ProgressLook CoupleEmoteLook() => coupleEmoteLook ??= new(Native.EmoteCanvas.CoupleMovie, Native.EmoteCanvas.AskTwo)
     {
         Shown = () => CoupleActionOpen ? coupleActionMovie : null,
         IsNative = () => coupleAction?.Native != null,
-        Again = () => coupleActionMovie = coupleActionMovie.ReplacedBy(NewCoupleEmoteView),
+        Again = () => { coupleActionMovie = coupleActionMovie.ReplacedBy(NewCoupleEmoteView); OnePhonePanel(coupleEmoteLook); },
     };
 
     MovieDialog NewEmoteView()
@@ -71,7 +71,7 @@ public partial class HudScene
     {
         Shown = () => ChatEmoticonOpen ? chatEmoticonMovie : null,
         IsNative = () => chatEmoticon?.Native != null,
-        Again = () => { chatEmoticon.ShowAgain(); chatEmoticonMovie = chatEmoticonMovie.ReplacedBy(NewEmoticonView); },
+        Again = () => { chatEmoticon.ShowAgain(); chatEmoticonMovie = chatEmoticonMovie.ReplacedBy(NewEmoticonView); OnePhonePanel(emoticonLook); },
     };
 
     MovieDialog NewEmoticonView()
@@ -209,6 +209,15 @@ public partial class HudScene
         if (PhoneChatEdge() is not { } edge) return;
         foreach (var look in progressLooks)
             if (look.Page is PhonePickPanel { Window: var w } && (touchLayout.Mirrored ? w.Right > edge : w.X < edge)) look.Again();
+    }
+
+    /// <summary>The panels lie in one place on a phone: the one that opens closes the one that was there.</summary>
+    void OnePhonePanel(ProgressLook opened)
+    {
+        if (opened.Page is not PhonePickPanel) return;
+        if (opened != EmoteLook() && emoteLook.Page is PhonePickPanel) dynamicAction.Close();
+        if (opened != CoupleEmoteLook() && coupleEmoteLook.Page is PhonePickPanel) coupleAction.Close();
+        if (opened != EmoticonLook() && emoticonLook.Page is PhonePickPanel) chatEmoticon.Close();
     }
 
     /// <summary>A panel of emotes or emoticons is open: a tap in it does not fold the chat.</summary>

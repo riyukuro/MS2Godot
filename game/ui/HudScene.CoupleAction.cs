@@ -61,6 +61,7 @@ public partial class HudScene
             coupleAction.Opened();              // vfunc_65
             coupleActionMovie = NewCoupleEmoteView();
             uiRoot.AddChild(coupleActionMovie);
+            OnePhonePanel(CoupleEmoteLook());
         }
         coupleAction.SetSelectedCharacter(characterId);
     }
