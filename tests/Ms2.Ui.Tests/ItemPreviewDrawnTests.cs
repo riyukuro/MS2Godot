@@ -158,7 +158,8 @@ public class ItemPreviewDrawnTests
         r.Switch(BoardLook.Phone);
         Assert.That((r.Board.Pose, r.Board.Skin, r.Figure.Count), Is.EqualTo((1, 1, 0)));
         r.C.Dressed();
-        Assert.That(r.Figure, Is.EqualTo(new[] { $"skin {r.Board.Skins[1].Color0:X} {r.Board.Skins[1].Color1:X}", "pose 1" }), "the new picture's figure takes them");
+        Assert.That(r.Figure, Is.EqualTo(new[] { "pose 1" }), "the new picture's figure takes it, and is not built a second time for its skin");
+        Assert.That(r.C.SkinWorn, Is.EqualTo((r.Board.Skins[1].Color0, r.Board.Skins[1].Color1)), "the skin it is built in");
         Assert.That(r.C.AvatarControl.Angle.Z, Is.EqualTo(turned));
         r.Switch(BoardLook.Movie);
         Assert.That(r.Host.RT.Errors, Is.Empty);
@@ -178,7 +179,8 @@ public class ItemPreviewDrawnTests
         Assert.That((r.Board.Pose, r.Board.Skin), Is.EqualTo((2, own)));
         r.Figure.Clear();
         r.C.Dressed();
-        Assert.That(r.Figure, Is.EqualTo(new[] { $"skin {Skin0:X} {Skin1:X}", "pose 2" }));
+        Assert.That(r.Figure, Is.EqualTo(new[] { "pose 2" }));
+        Assert.That(r.C.SkinWorn, Is.EqualTo((Skin0, Skin1)));
         r.Pose(0);
         Assert.That(r.Figure[^1], Is.EqualTo("pose 0"), "the first pose can be picked again");
     }

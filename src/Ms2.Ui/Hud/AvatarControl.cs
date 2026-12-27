@@ -303,10 +303,9 @@ public sealed class AvatarControl
         if (pose >= 0) PoseChanged?.Invoke(pose);
     }
 
-    /// <summary>The figure in another picture plays the pose and wears the skin the one before did; it stays turned as it is.</summary>
-    public void Repeat(int pose, uint color0, uint color1)
+    /// <summary>The figure in another picture plays the pose the one before did; it stays turned as it is.</summary>
+    public void Repeat(int pose)
     {
-        if (color0 != 0) SkinColorChanged?.Invoke(color0, color1);
         if (pose > 0) PoseChanged?.Invoke(pose);
     }
 

@@ -177,12 +177,12 @@ public sealed class ItemPreviewController : UiController
         OnCallback("OnAvatarSkinColor", [skins[skin].Color0, skins[skin].Color1]);
     }
 
-    /// <summary>The figure was made anew for a picture of another size: it goes on with the pose and the skin that are picked.</summary>
-    public void Dressed()
-    {
-        var (color0, color1, _) = Skin > 0 && Skin < skins.Count ? skins[Skin] : default;
-        if (Pose > 0 || Skin > 0) AvatarControl?.Repeat(Pose, color0, color1);
-    }
+    /// <summary>The two colours of the picked skin, which a figure made anew for a picture of another size is built in; null for its own.</summary>
+    public (uint Color0, uint Color1)? SkinWorn =>
+        Skin > 0 && Skin < skins.Count && skins[Skin] is { Color0: not 0 } worn ? (worn.Color0, worn.Color1) : null;
+
+    /// <summary>The figure was made anew for a picture of another size, in <see cref="SkinWorn"/>: it goes on with the pose that is picked.</summary>
+    public void Dressed() => AvatarControl?.Repeat(Pose);
 
     bool PosesShown => Avatar == AvatarKind.Pc && Data != null && ShowsActionList(Data);
 

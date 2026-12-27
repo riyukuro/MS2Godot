@@ -154,7 +154,7 @@ public partial class HudScene
                         defaultLook = new Ms2Godot.Net.CharacterLook(0, "", (byte)c.AvatarGender, 10, defItems, defSkin ?? default);
                     }
                     built = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.AvatarControl,
-                        Ms2.Ui.Shop.ShopController.PreviewMinDistance, own => c.Dress(own), stepsDone: c.StepsDone, other: defaultLook);
+                        Ms2.Ui.Shop.ShopController.PreviewMinDistance, own => c.Dress(own), stepsDone: c.StepsDone, other: defaultLook, skin: c.SkinWorn);
                 }
                 break;
             case ItemPreviewController.AvatarKind.Cube:

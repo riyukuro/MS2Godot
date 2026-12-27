@@ -140,14 +140,17 @@ public sealed partial class AvatarView : Node
     /// negative raises it: the merat preview's UgcshopCharCameraLookat z 70 is -5).</param>
     /// <param name="eyeDistance">The eye's start distance from the target (the merat preview's |UgcshopCharCameraPos|, 220); 0: the
     /// character camera's 190.</param>
+    /// <param name="skin">The preview skin colours the model is built in (<see cref="SetSkinColor"/>); null: its own.</param>
     public static AvatarView Create(PackSet packs, string nifXml, Vector2I size, AvatarControl control,
         float minDistance = MinDistance, Func<IReadOnlyList<Ms2.Net.Packets.EquipItem>, IReadOnlyList<Ms2.Net.Packets.EquipItem>> dress = null,
-        int stepsDone = 0, Ms2Godot.Net.CharacterLook other = null, float modelScale = 1f, float targetDrop = 0f, float eyeDistance = 0f)
+        int stepsDone = 0, Ms2Godot.Net.CharacterLook other = null, float modelScale = 1f, float targetDrop = 0f, float eyeDistance = 0f,
+        (uint Color0, uint Color1)? skin = null)
     {
         if (string.IsNullOrEmpty(nifXml) || control == null) return null;
         var av = new AvatarView { Name = "AvatarView", control = control, packs = packs, nifXml = nifXml, dress = dress, minDistance = minDistance, otherLook = other,
             modelScale = modelScale > 0f ? modelScale : 1f, targetHeight = TargetHeight - targetDrop,
-            eyeDistance = eyeDistance > 0f ? eyeDistance : EyeDistance };
+            eyeDistance = eyeDistance > 0f ? eyeDistance : EyeDistance,
+            skinOverride = skin is { } worn ? PackedSkin(worn.Color0, worn.Color1) : null };
         av.zoom = new AvatarZoom(av.eyeDistance, minDistance, MaxDistance, ZoomSpeed, ZoomSteps, stepsDone);
         av.dressedWith = av.Worn();
         if (!av.BuildModel(packs, nifXml, size)) { av.QueueFree(); return null; }
@@ -192,9 +195,17 @@ public sealed partial class AvatarView : Node
         catch (Exception ex) { GD.PushWarning("avatar view: " + ex.Message); return false; }
     }
 
+#if MS2_TESTHOOKS
+    /// <summary>The models built by all views so far, for the scripted checks.</summary>
+    public static int DressesScripted;
+#endif
+
     /// <summary>The model in the player's current look (<see cref="Look.PlayerLook"/>), in its idle, lit, with its pivot.</summary>
     void Dress(PackSet packs, string nifXml)
     {
+#if MS2_TESTHOOKS
+        DressesScripted++;
+#endif
         builder = ModelBuilder.Ui(packs, nifXml);
         dressedItems = null;
         var listed = dress;
@@ -255,15 +266,15 @@ public sealed partial class AvatarView : Node
 
     /// <summary>The worn items changed (the shop preview's list): the model is built again once, on the main thread, keeping the turn and
     /// the zoom. Nothing is polled; an idle view costs no allocation. A burst of changes (a try-on and a MyCharacter change in one frame)
-    /// is one rebuild.</summary>
+    /// is one rebuild; a view on its way out builds nothing.</summary>
     public void Refresh()
     {
-        if (redrawQueued || !IsInstanceValid(this) || view == null) return;
+        if (redrawQueued || !IsInstanceValid(this) || IsQueuedForDeletion() || view == null) return;
         redrawQueued = true;
         Callable.From(() =>
         {
             redrawQueued = false;
-            if (!IsInstanceValid(this) || view == null) return;
+            if (!IsInstanceValid(this) || IsQueuedForDeletion() || view == null) return;
             try
             {
                 var old = copy;

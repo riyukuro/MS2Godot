@@ -401,8 +401,15 @@ public partial class RewardWindowDriver : WorkWindowDriver
             case "windows":
                 bool first = own ??= Settings.OriginalInventory;
                 Settings.OriginalInventory = first ^ a[0] == "other";
+                int dresses = AvatarView.DressesScripted;
                 Call("ShowNativeParts");
                 await Frames(2);
+                if (open == preview)
+                {
+                    await Seconds(1);
+                    GD.Print($"   the figure was dressed {AvatarView.DressesScripted - dresses} times for the other look");
+                    Check(AvatarView.DressesScripted - dresses <= 1, "the figure is dressed more than once for one change of look");
+                }
                 Check(Drawn == null == Settings.OriginalInventory, "the window is drawn as it is set");
                 break;
             case "close": if (open is { IsClosed: false }) open.Close(); break;
