@@ -1316,6 +1316,18 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>O jogo não conseguiu se reiniciar.</value>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve">
+    <value>Login seguro</value>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve">
+    <value>Já oferecido</value>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve">
+    <value>Esquecer</value>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
+    <value>Esquecido ao salvar</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Criar conta</value>
   </data>
@@ -1375,6 +1387,18 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>O servidor não respondeu. Tente de novo; se o ID já estiver em uso, sua conta pode estar pronta: tente entrar.</value>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>Mostrar senha</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>Este servidor recebia sua senha por uma conexão protegida. No momento, ele não oferece essa conexão. Enviar a senha sem ela, só desta vez?</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
+    <value>Não enviar</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve">
+    <value>Enviar assim</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Câmera</value>

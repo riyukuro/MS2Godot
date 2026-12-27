@@ -44,9 +44,10 @@ public static class RegisterClient {
     public const int TimeoutMs = 15000;
 
     /// <summary>
-    /// Never throws but for <paramref name="ct"/>. <paramref name="id"/> is what the player typed; the login sends it with
+    /// Never throws but for <paramref name="ct"/> and the held password. <paramref name="id"/> is what the player typed; the login sends it with
     /// <paramref name="region"/> after it, and here the two go apart. <paramref name="http"/> null is the process's client.
-    /// <paramref name="webOnly"/>: this server had the web login before, so a connection without it sends no password.
+    /// <paramref name="webOnly"/>: this server had the web login before, so a connection without it sends no password
+    /// and ends with <see cref="PasswordHeldException"/>, for the player to be asked.
     /// <paramref name="heard"/> gets what this connection's hello offered.
     /// </summary>
     public static async Task<RegisterAnswer> AskAsync(string host, int port, string id, string region, string password, byte[] machineId = null,
@@ -81,12 +82,12 @@ public static class RegisterClient {
                         if (!agreed.Has(ServerExtension.Register)) return new RegisterAnswer(RegisterStatus.Closed);
                         limit.CancelAfter(timeoutMs);
                         if (agreed.Has(ServerExtension.WebLogin)) return await PostAsync(address, id, region, password, machineId, http, limit.Token);
-                        if (webOnly) return new RegisterAnswer(RegisterStatus.Failed);
+                        if (webOnly) throw new PasswordHeldException();
                         await transport.SendAsync(new RegisterRequest(id, password, region, machineId), limit.Token);
                         break;
                 }
             }
-        } catch (Exception) when (!ct.IsCancellationRequested) {
+        } catch (Exception e) when (e is not PasswordHeldException && !ct.IsCancellationRequested) {
             return new RegisterAnswer(RegisterStatus.Failed);
         }
     }

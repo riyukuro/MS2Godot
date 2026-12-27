@@ -1794,6 +1794,22 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>The game could not start itself again.</value>
     <comment>Server page: under the list, the restart failed.</comment>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Secure Login</value>
+    <comment>Server page: name of a line in the dialog for a server. The line stands there when the server once took passwords over a protected (https) connection.</comment>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve" weblate-flags="max-length:34">
+    <value>Offered before</value>
+    <comment>Server page: value of that line. The server protected the password at a login before; the game asks when it no longer does.</comment>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Forget</value>
+    <comment>Server page: button beside that line. The game forgets that the server had it and does not ask about it any more.</comment>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve" weblate-flags="max-length:34">
+    <value>Forgotten once saved</value>
+    <comment>Server page: value of that line after a press on the button Forget. It is forgotten when the dialog is saved.</comment>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve" weblate-flags="max-length:24">
     <value>Create Account</value>
     <comment>Login screen: the button that opens the window for a new account, and that window's title.</comment>
@@ -1873,6 +1889,22 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>The server did not answer. Try again; if the ID is taken then, your account may be ready: try to log in.</value>
     <comment>New account window: no answer came, so it is not known whether the account was made.</comment>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>Show Password</value>
+    <comment>New account window on a phone: name of the button with an eye in the password field, for screen readers. It shows both passwords while it is on.</comment>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>This server used to take your password over a protected connection. Right now it does not offer that. Send your password without it, just this once?</value>
+    <comment>Question before a login or before a new account is made. The server used to take the password over a protected connection and does not offer that this time.</comment>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve" weblate-flags="max-length:16">
+    <value>Do Not Send</value>
+    <comment>The safe answer to that question: nothing is sent.</comment>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve" weblate-flags="max-length:16">
+    <value>Send Anyway</value>
+    <comment>The other answer to that question: the password is sent this once.</comment>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Camera</value>

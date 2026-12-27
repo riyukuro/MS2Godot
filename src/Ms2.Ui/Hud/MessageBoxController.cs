@@ -1668,7 +1668,7 @@ public sealed class MessageBoxController : UiController
         string method = key switch
         {
             "enter" => data.EnterAllowed ? "onEnterKey" : null,
-            "escape" => data.NoEscape ? null : "onEscapeKey",
+            "escape" => data.NoEscape ? null : data.SafeFirst ? "onEnterKey" : "onEscapeKey",       // the movie's Escape answers with the last button
             "up" => "onUpKey",
             "left" => "onLeftKey",
             "down" => "onDownKey",

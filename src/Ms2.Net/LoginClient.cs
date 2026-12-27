@@ -138,6 +138,9 @@ public sealed class LoginClient {
     public Action<int> OnWaitingTicketUpdate { get; init; }
     /// <summary>The HTTP client of the web login (<see cref="WebLogin.FetchAsync"/>); null is the process's, with the system's trust.</summary>
     public System.Net.Http.HttpClient WebLoginHttp { get; init; }
+    /// <summary>This server took passwords over https before (<see cref="ServerExtension.WebLogin"/>): on a connection where it does not
+    /// offer that, nothing is sent and <see cref="PasswordHeldException"/> is thrown, for the player to be asked.</summary>
+    public bool HoldPassword { get; init; }
     /// <summary>The https address the login server offered for the web login (extension command WebLogin) on this connection.</summary>
     string webLoginUrl;
     public LoginClient(TcpTransport transport) { this.transport = transport; }
@@ -245,7 +248,9 @@ public sealed class LoginClient {
     /// returned. Any other connection sends <see cref="BuildLogin"/> as before.
     /// </summary>
     async Task<(IOutPacket login, LoginResult refusal)> LoginPacketAsync(byte type, string user, string password, byte[] machineId, CancellationToken ct) {
-        if ((Ticket != null && transport.Profile.IsGms2) || !WebLoginAgreed) return (BuildLogin(type, user, password, machineId), null);
+        bool launcher = Ticket != null && transport.Profile.IsGms2;
+        if (HoldPassword && !launcher && !WebLoginAgreed && password.Length > 0) throw new PasswordHeldException();
+        if (launcher || !WebLoginAgreed) return (BuildLogin(type, user, password, machineId), null);
         var answer = await WebLogin.FetchAsync(webLoginUrl, user, password, WebLoginHttp, ct);
         if (!answer.Ok) return (null, answer.Refusal);
         if (!transport.Profile.IsGms2) return (WebLogin.TicketForm(type, answer.Ticket, type == ServerListType ? (short) 0 : Channel, machineId), null);
@@ -448,6 +453,9 @@ public sealed class CharacterCreateRefused : Exception {
 public sealed class ReconnectGaveUpException(int attempts) : Exception($"no connection after {attempts} attempt(s)") {
     public int Attempts { get; } = attempts;
 }
+
+/// <summary>A server that took passwords over https before does not offer that on this connection, so the password was not sent.</summary>
+public sealed class PasswordHeldException() : Exception("the server no longer offers the web login; no password was sent");
 
 /// <summary>CNetworkService::OnVersionResult @0x14153af70 (networkservice.cpp:854-857): server refused the client version.</summary>
 public sealed class VersionMismatchException : Exception {

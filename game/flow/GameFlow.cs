@@ -729,7 +729,7 @@ public partial class GameFlow : Node
                             return;
                         }
                         if (live.LastVersionMismatch) return;
-                        if (live.LastWaitingTicketCancelled) { ls.ServerList?.FailConnect(); return; }
+                        if (live.LastWaitingTicketCancelled || live.LastPasswordHeld) { ls.ServerList?.FailConnect(); return; }
                         if (live.LastLoginRefusal is { } refusal)
                         {
                             Ui.MessageBoxLayer.Ensure(this);
@@ -767,7 +767,7 @@ public partial class GameFlow : Node
         }
         var scene = GetTree().CurrentScene as Ui.LoginScene;
         if (live.LastVersionMismatch) return;
-        if (live.LastWaitingTicketCancelled)
+        if (live.LastWaitingTicketCancelled || live.LastPasswordHeld)   // the player's own no: no box
         {
             if (scene is { } waitScene && waitScene.Controller != null)
                 Ms2.Ui.LoginConnectFailure.Run(waitScene.DialogOpen ? waitScene.Controller.ShowConnectFailure : null, waitScene.Scene.FailConnect);
@@ -909,6 +909,7 @@ public partial class GameFlow : Node
             case ServerListConnectEnd.Failed:
                 GD.Print("lobby: the server list's login failed; back to the login scene");
                 Go(State.Login);
+                if (live.LastPasswordHeld) break;   // the player's own no
                 Ui.MessageBoxLayer.Ensure(this);
                 if (live.LastLoginRefusal is { } r) FrontEndBoxes.LoginRefused(r);
                 else Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FrontEndConnection.ConnectFailedWithHint(live.LastConnectError, Ms2.Ui.Hud.MessageBoxData.Common), 0, null, "");

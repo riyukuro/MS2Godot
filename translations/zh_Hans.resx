@@ -1314,6 +1314,18 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>游戏无法自动重新启动。</value>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve">
+    <value>安全登录</value>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve">
+    <value>以前支持</value>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve">
+    <value>忘记</value>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
+    <value>保存后忘记</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>创建账号</value>
   </data>
@@ -1373,6 +1385,18 @@
   </data>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>服务器没有回应。请重试；如果提示账号已被使用，可能已经创建成功，请尝试登录。</value>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>显示密码</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>此服务器以前通过受保护的连接接收你的密码，但现在没有提供这种连接。仅此一次，不用保护直接发送密码吗？</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
+    <value>不发送</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve">
+    <value>仍然发送</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>镜头</value>

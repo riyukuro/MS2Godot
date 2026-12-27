@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Launch;
 using NUnit.Framework;
 
@@ -77,12 +78,40 @@ public class RegisterFormTests
         Fill();
         answer.SetResult(new RegisterAnswer(RegisterStatus.NotAllowed, RegisterRule.PasswordLength, 12, 30));
         await form.SubmitAsync();
-        Assert.That((form.Note, form.Wrong), Is.EqualTo((T(RegisterText.PasswordLength, 12, 30), RegisterField.Password)));
+        Assert.That((form.Note, form.Wrong), Is.EqualTo((T(RegisterText.PasswordLength, 12, 16), RegisterField.Password)), "never more than the login's field holds");
+    }
+
+    /// <summary>An account whose id or password the login's own fields do not hold is of no use.</summary>
+    [Test]
+    public async Task WhatTheLoginCannotTakeIsNotMade()
+    {
+        Assert.That((RegisterForm.IdRoom, RegisterForm.PasswordRoom), Is.EqualTo((20, 16)));
+        Assert.That(RegisterForm.IdRoom, Is.LessThanOrEqualTo(LoginView.IdLength));
+        Fill(password: "sixteen letters!");
+        Assert.That((form.Ready, form.TooLong(RegisterField.Password)), Is.EqualTo((true, false)));
+        Fill(password: "seventeen letters");
+        Assert.That((form.Ready, form.TooLong(RegisterField.Password), form.Password), Is.EqualTo((false, true, "seventeen letters")), "told, not cut");
+        await form.SubmitAsync();
+        Assert.That((form.Note, form.Wrong), Is.EqualTo((T(RegisterText.PasswordLength, 8, 16), RegisterField.Password)));
+        Fill(id: new string('a', 21));
+        Assert.That((form.Ready, form.TooLong(RegisterField.Id), form.TooLong(RegisterField.Again)), Is.EqualTo((false, true, false)));
+        await form.SubmitAsync();
+        Assert.That((form.Note, form.Wrong, sent.Count), Is.EqualTo((T(RegisterText.IdLength, 3, 20), RegisterField.Id, 0)));
+    }
+
+    /// <summary>"Do not send" is no failure: the window is as before, with what was typed.</summary>
+    [Test]
+    public async Task APasswordThePlayerKeepsIsNoFailure()
+    {
+        Fill();
+        answer.SetException(new Ms2.Net.PasswordHeldException());
+        await form.SubmitAsync();
+        Assert.That((form.Busy, form.Ready, form.Note, form.Wrong, form.Password), Is.EqualTo((false, true, "", RegisterField.None, "a good one")));
     }
 
     [TestCase("ab", "a good one", null, RegisterText.IdLength, RegisterField.Id, 3, 20)]
     [TestCase("a b c", "a good one", null, RegisterText.IdLetters, RegisterField.Id, 0, 0)]
-    [TestCase("player", "short", null, RegisterText.PasswordLength, RegisterField.Password, 8, 64)]
+    [TestCase("player", "short", null, RegisterText.PasswordLength, RegisterField.Password, 8, 16)]
     [TestCase("player", " a good one", null, RegisterText.PasswordLetters, RegisterField.Password, 0, 0)]
     [TestCase("longplayer", "LongPlayer", null, RegisterText.PasswordIsId, RegisterField.Password, 0, 0)]
     [TestCase("player", "a good one", "a good two", RegisterText.NotTheSame, RegisterField.Again, 0, 0)]
@@ -107,7 +136,7 @@ public class RegisterFormTests
         Assert.That((form.Good(RegisterField.Password), form.Good(RegisterField.Again)), Is.EqualTo((true, false)));
         form.Type(RegisterField.Again, "a good one");
         Assert.That(form.Good(RegisterField.Again), Is.True);
-        Assert.That((form.IdRule, form.PasswordRule), Is.EqualTo((T(RegisterText.IdRule, 3, 20), T(RegisterText.PasswordRule, 8, 64))));
+        Assert.That((form.IdRule, form.PasswordRule), Is.EqualTo((T(RegisterText.IdRule, 3, 20), T(RegisterText.PasswordRule, 8, 16))));
     }
 
     [Test]
@@ -202,27 +231,29 @@ public class RegisterFormTests
             return givenUp ? Task.FromCanceled<RegisterAnswer>(new CancellationToken(true)) : Task.FromResult(new RegisterAnswer(RegisterStatus.Closed));
         }
         RegisterOffers.Note("example.test", 20001, Yes);
-        try { Assert.That((await RegisterOffers.Request("example.test", 20001, Ask)).Status, Is.EqualTo(RegisterStatus.Closed)); }
+        try { Assert.That((await RegisterOffers.Request("example.test", 20001, Ask, Never)).Status, Is.EqualTo(RegisterStatus.Closed)); }
         catch (OperationCanceledException) when (givenUp) { }
         Assert.That(RegisterOffers.Has("example.test", 20001), Is.False);
-        Assert.That((await RegisterOffers.Request("example.test", 20001, Ask)).Status, Is.EqualTo(RegisterStatus.Closed));
+        Assert.That((await RegisterOffers.Request("example.test", 20001, Ask, Never)).Status, Is.EqualTo(RegisterStatus.Closed));
         Assert.That(asked, Is.EqualTo(1), "a server that does not offer it is not asked");
     }
 
-    /// <summary>A server that took passwords over https once gets none in a packet for the rest of the run, whatever its later hellos say.</summary>
+    static PasswordConsent Never => new(() => throw new InvalidOperationException("nobody is asked"));
+
+    /// <summary>A server that took passwords over https once gets none in a packet without the player's word, whatever its later hellos say.</summary>
     [Test]
     public async Task TheWebLoginOfAServerIsRemembered([Values] bool byLogin)
     {
         var told = new List<bool>();
         Task<RegisterAnswer> Ask(bool webOnly, Action<ExtensionSet> heard) { told.Add(webOnly); return Task.FromResult(new RegisterAnswer(RegisterStatus.Failed)); }
         RegisterOffers.Note("example.test", 20001, Yes);
-        await RegisterOffers.Request("example.test", 20001, Ask);
+        await RegisterOffers.Request("example.test", 20001, Ask, Never);
         if (byLogin) RegisterOffers.Learn("example.test", 20001, ExtensionSet.Of(ServerExtension.Register, ServerExtension.WebLogin));
         else RegisterOffers.Note("example.test", 20001, Yes with { WebLogin = true });
         RegisterOffers.Note("example.test", 20001, Yes);
         RegisterOffers.Note("other.test", 20001, Yes);
-        await RegisterOffers.Request("Example.Test", 20001, Ask);
-        await RegisterOffers.Request("other.test", 20001, Ask);
+        await RegisterOffers.Request("Example.Test", 20001, Ask, Never);
+        await RegisterOffers.Request("other.test", 20001, Ask, Never);
         Assert.That(told, Is.EqualTo(new[] { false, true, false }));
     }
 

@@ -41,6 +41,48 @@ public class ServerListTests
         Assert.That(loaded.Entries[1].Port, Is.EqualTo(1));
     }
 
+    /// <summary>Every entry of the address knows that the server took passwords over https; the file keeps it, another address drops it.</summary>
+    [Test]
+    public void TheWebLoginIsKeptByAddress()
+    {
+        var list = new ServerList();
+        list.Add("A", "example.test:6553", out _);
+        list.Add("B", "Example.Test:6553", out _);
+        list.Add("C", "example.test:6554", out _);
+        Assert.That((list.HasWebLogin("example.test", 6553), list.LearnWebLogin("EXAMPLE.test", 6553), list.LearnWebLogin("example.test", 6553)), Is.EqualTo((false, true, false)), "the second time is no news");
+        Assert.That(list.Save(StorePath, out string problem), Is.True, problem);
+        var loaded = ServerList.Load(StorePath);
+        Assert.That(loaded.Entries.Select(e => e.WebLogin), Is.EqualTo(new[] { true, true, false }));
+        Assert.That(File.ReadAllText(StorePath).Split("web_login"), Has.Length.EqualTo(3), "only the two");
+        Assert.That(loaded.Edit(0, "A again", "example.test:6553", out _), Is.True);
+        Assert.That(loaded.Edit(1, "B", "other.test:6553", out _), Is.True);
+        Assert.That(loaded.Entries.Select(e => e.WebLogin), Is.EqualTo(new[] { true, false, false }), "a new name keeps it");
+        Assert.That((loaded.ForgetWebLogin("example.test", 6553), loaded.ForgetWebLogin("example.test", 6553)), Is.EqualTo((true, false)));
+        Assert.That(loaded.Save(StorePath, out problem), Is.True, problem);
+        Assert.That(ServerList.Load(StorePath).Entries.Any(e => e.WebLogin), Is.False);
+    }
+
+    /// <summary>A second client that learned it meanwhile is not undone, and a word of a newer version in its place stays.</summary>
+    [Test]
+    public void TheWebLoginOfAnotherClientStays()
+    {
+        var first = new ServerList();
+        first.Add("A", "192.0.2.1:6553", out _);
+        first.Save(StorePath, out _);
+        var second = ServerList.Load(StorePath);
+        second.LearnWebLogin("192.0.2.1", 6553);
+        Assert.That(second.Save(StorePath, out _), Is.True);
+        first.Add("B", "192.0.2.2:6553", out _);
+        Assert.That(first.Save(StorePath, out _), Is.True);
+        Assert.That(ServerList.Load(StorePath).HasWebLogin("192.0.2.1", 6553), Is.True);
+        File.WriteAllText(StorePath, File.ReadAllText(StorePath).Replace("true", "\"later\""));
+        var third = ServerList.Load(StorePath);
+        Assert.That(third.Count, Is.EqualTo(2));
+        third.Add("C", "192.0.2.3:6553", out _);
+        third.Save(StorePath, out _);
+        Assert.That(File.ReadAllText(StorePath), Does.Contain("\"later\""));
+    }
+
     [Test]
     public void EditAndRemoveChangeTheSavedFile()
     {

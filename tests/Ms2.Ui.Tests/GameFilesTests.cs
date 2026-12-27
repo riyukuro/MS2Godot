@@ -386,6 +386,64 @@ public class GameFilesTests
         Assert.That((p.B.Question, w.Focus), Is.EqualTo((ServerAsk.Edit, ServerSpot.FilesSet)));
     }
 
+    /// <summary>A server that took passwords over https has a row that says so; its button lets it be forgotten with the save.</summary>
+    [Test]
+    public void TheWebLoginHasARowThatForgetsIt()
+    {
+        var p = Open(l => l.LearnWebLogin("192.0.2.1", 6553));
+        var gone = new List<string>();
+        p.B.Forgotten = (host, port) => gone.Add(host + ":" + port);
+        var w = new ServerWindow(p.B) { Sound = _ => { } };
+        p.B.AskAdd();
+        Assert.That((p.B.HasWeb, w.Parts.Contains(ServerSpot.WebForget)), Is.EqualTo((false, false)));
+        double before = w.AskHeight;
+        p.B.No();
+        void Edit(string name)
+        {
+            p.B.Choose(Enumerable.Range(0, p.B.Count).First(i => p.B.NameOf(i) == name));
+            p.B.AskEdit();
+        }
+        Edit("S1");
+        Assert.That(p.B.HasWeb, Is.False, "another server");
+        p.B.No();
+        Edit("S0");
+        Assert.That((p.B.HasWeb, p.B.WebText, w.AskHeight), Is.EqualTo((true, LaunchText.WebKnown, before + ServerWindow.FieldStep)));
+        var (set, forget, yes) = (w.BoxOf(ServerSpot.FilesSet), w.BoxOf(ServerSpot.WebForget), w.BoxOf(ServerSpot.Yes));
+        Assert.That((forget.X, forget.Right, forget.H), Is.EqualTo((set.X, set.Right, set.H)));
+        Assert.That(yes.Y, Is.GreaterThan(forget.Bottom + ServerWindow.ErrorHeight));
+        w.MouseDown(forget.X + 5, forget.Y + 5);
+        w.MouseUp(forget.X + 5, forget.Y + 5);
+        Assert.That((p.B.WebText, gone.Count), Is.EqualTo((LaunchText.WebGoes, 0)), "not before the save");
+        p.B.No();
+        Edit("S0");
+        Assert.That(p.B.WebText, Is.EqualTo(LaunchText.WebKnown), "Cancel keeps it");
+        p.B.ForgetWeb();
+        p.B.Yes();
+        Assert.That(gone, Is.EqualTo(new[] { "192.0.2.1:6553" }));
+        Edit("S0");
+        Assert.That(p.B.HasWeb, Is.False);
+        Assert.That(ServerList.Load(StorePath).HasWebLogin("192.0.2.1", 6553), Is.False);
+    }
+
+    [Test]
+    public void ThePageForFingersHasTheWebLoginsRow()
+    {
+        var p = Open(l => l.LearnWebLogin("192.0.2.1", 6553));
+        var w = new ServerPhoneWindow(p.B, new PhoneKit(new PhoneMetrics(PhonePartsTests.Phone, ServerPhoneWindow.Width), new PhonePartsTests.Letters())) { Click = () => { } };
+        p.B.Choose(Enumerable.Range(0, p.B.Count).First(i => p.B.NameOf(i) == "S0"));
+        p.B.AskEdit();
+        w.Settle();
+        PhonePart Part(string name) => w.Popup.Parts.Single(x => x.Name == name);
+        Assert.That((Part("web forget").Box.Right, Part("web forget").Why), Is.EqualTo((w.AddressField.Right, (string)null)));
+        Part("web forget").Tap();
+        w.Settle();
+        Assert.That((p.B.WebGoes, Part("web forget").Why), Is.EqualTo((true, LaunchText.WebGoes)));
+        p.B.No();
+        p.B.AskAdd();
+        w.Settle();
+        Assert.That(w.Popup.Parts.Any(x => x.Name == "web forget"), Is.False);
+    }
+
     [Test]
     public void ThePageForFingersHasTheRow()
     {

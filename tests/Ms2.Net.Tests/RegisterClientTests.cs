@@ -110,9 +110,11 @@ public class RegisterClientTests {
 
     // a server that had the web login and does not offer it now: the hello may have been changed on the way
     [Test] public async Task WithoutTheWebLoginTheServerHadNoPasswordGoesOut() {
-        var (answer, sent) = await Ask(Registers, srv => AnswerFrame(srv, 0), webOnly: true);
-        Assert.That(answer.Status, Is.EqualTo(RegisterStatus.Failed));
-        Assert.That(sent, Is.Empty);
+        var heard = new List<ExtensionSet>();
+        Assert.ThrowsAsync<PasswordHeldException>(() => Ask(Registers, srv => AnswerFrame(srv, 0), webOnly: true, heard: heard.Add));
+        Assert.That(heard, Is.EqualTo(new[] { Registers }), "the player is asked with the server's newest word known");
+        var (answer, sent) = await Ask(Registers, srv => AnswerFrame(srv, 0));
+        Assert.That((answer.Status, sent.Count), Is.EqualTo((RegisterStatus.Made, 1)), "after a yes it goes in the packet");
     }
 
     [Test] public async Task TheHelloOfTheRequestIsHeard([Values] bool stock) {

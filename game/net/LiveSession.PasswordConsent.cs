@@ -1,0 +1,48 @@
+using Godot;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Launch;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// The question before a password goes out in a game packet to a server that took it over https before (<see cref="PasswordConsent"/>):
+/// for the login's two connections and for a new account.
+/// </summary>
+public partial class LiveSession
+{
+    /// <summary>This login's word of the player; null for a login that goes on with the kept id and password.</summary>
+    PasswordConsent consent;
+
+    /// <summary>The last login ended because the player did not want the password sent.</summary>
+    public bool LastPasswordHeld { get; private set; }
+
+    void PasswordStays()
+    {
+        LastPasswordHeld = true;
+        GD.Print("live: the server no longer offers the web login and the player keeps the password; nothing was sent");
+    }
+
+    /// <summary>The servers that took passwords over https are kept in the server list's file. It is read only at a login or a new account.</summary>
+    static void WebLoginOnFile()
+    {
+        if (WebLoginMemory.Kept != null) return;
+        string path = ProjectSettings.GlobalizePath("user://" + ServerList.DefaultFileName);
+        WebLoginMemory.Kept = (host, port) => ServerList.Load(path).HasWebLogin(host, port);
+        WebLoginMemory.Keep = (host, port) =>
+        {
+            var list = ServerList.Load(path);
+            if (list.LearnWebLogin(host, port) && !list.Save(path, out string problem)) GD.PushWarning("live: the server list is not written: " + problem);
+        };
+    }
+
+    PasswordConsent AskPlainPassword() => new(() =>
+    {
+        var said = new TaskCompletionSource<bool>();
+        Ui.MessageBoxLayer.Ensure(this);
+        var box = MessageBoxQueue.CreateWithCallback(LaunchText.Of(RegisterText.PlainAsk), 1, (button, _) => { said.TrySetResult(button == 1); return true; });
+        box.SetButtonLabels(LaunchText.Of(RegisterText.PlainNo), LaunchText.Of(RegisterText.PlainYes), "");
+        box.SafeFirst = true;
+        MessageBoxQueue.Show(box);
+        return said.Task;
+    });
+}
