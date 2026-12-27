@@ -102,6 +102,7 @@ public partial class PlayerMenuDriver : WindowDriver
         await Lines();
         await Beside();
         await Switch();
+        await Options();
         Menu.ClosePopup();
         await Seconds(0.5);
         await Rests(Canvas, () => Win.Dirty);
@@ -205,6 +206,40 @@ public partial class PlayerMenuDriver : WindowDriver
         await Press(Key.Escape);
         await Frames(3);
         Check(!IsOpen, "Esc closes it");
+    }
+
+    /// <summary>The text size and a screen reader while the menu is open: it stays, the letters grow, and it goes back.</summary>
+    async Task Options()
+    {
+        Player();
+        await Seconds(0.8);
+        int was = Settings.TextSize;
+        async Task<float> Letters()
+        {
+            await Seconds(0.3);
+            var (w, (ink, _)) = (Win, await Drawn(Movie));
+            return ink("trophy number", w.X + PlayerMenuWindow.Width / 2, w.Y + 163, 40, PlayerMenuWindow.ProfileHead - 163, 60).Size.Y;
+        }
+        float small = await Letters();
+        Settings.TextSize = 150;
+        float large = await Letters();
+        Check(IsOpen && large > small, $"the open menu's trophy number grows with the text size (a line's field has no room to): {small:0.0} to {large:0.0}");
+        await Align("text 150");
+        await Shot("text 150");
+        Settings.TextSize = was;
+        float again = await Letters();
+        Check(Math.Abs(again - small) < 0.6, $"and go back: {again:0.0}");
+        Call("EnsureOptionHost");
+        var options = Field<ExperimentalOptions>("ownOptions");
+        foreach (bool on in new[] { true, false })
+        {
+            Settings.ScreenReader = on;
+            options.ScreenReaderChanged();
+            await Frames(3);
+            Check(IsOpen && Win is { Lines.Count: > 0 }, $"a screen reader {(on ? "on" : "off")} leaves the open menu");
+        }
+        Menu.ClosePopup();
+        await Seconds(0.4);
     }
 
     /// <summary>The option that brings the original windows.</summary>

@@ -142,6 +142,7 @@ public partial class GameMenuDriver : WindowDriver
         await Seconds(0.3);
         Check(asked.Count == 1, "one click asks once: " + string.Join(", ", asked));
         asked.Clear();
+        await OpenList(g.Item);
         Settings.OriginalInventory = true;
         Call("ShowNativeParts");
         await Seconds(1);
@@ -167,5 +168,60 @@ public partial class GameMenuDriver : WindowDriver
         Reader(false);
         await Seconds(0.5);
         await Shot("back");
+    }
+
+    /// <summary>The options change while a list is open: the text size, a screen reader and "Original windows", the last two by what the
+    /// option window runs.</summary>
+    async Task OpenList(GameMenuItem group)
+    {
+        async Task Open(string when)
+        {
+            await Away();
+            await Seconds(0.3);
+            await Move(Icon(group));
+            await Seconds(0.6);
+            Check(Win?.Open != null, "a list is open " + when);
+        }
+        await Open("with the usual letters");
+        int was = Settings.TextSize;
+        foreach (int size in new[] { 150, was })
+        {
+            Settings.TextSize = size;
+            await Seconds(0.3);
+            Check(Win.Open != null && Canvas.RowGrown > 1 == size > 100, $"the open list's rows are written at {size} %: {Canvas.RowGrown:0.00}");
+            await Shot($"list open, text {size}");
+        }
+        Call("EnsureOptionHost");
+        var options = Field<ExperimentalOptions>("ownOptions");
+        foreach (var (what, turn) in new (string, Action<bool>)[]
+                 { ("a screen reader", on => { Settings.ScreenReader = on; options.ScreenReaderChanged(); }), ("the original windows", on => { Settings.OriginalInventory = on; options.OriginalWindowsChanged(); }) })
+        {
+            await Open("before " + what);
+            turn(true);
+            await Seconds(0.4);
+            Check(Menu.Native == null && Movie.View.Native == null, what + ": the original menu takes over from an open list");
+            await Away();
+            await Move(Icon(group));
+            await Seconds(0.6);
+            await Shot("list of the original with " + what);
+            turn(false);
+            await Seconds(0.4);
+            Check(Win is { Open: null } or { Open.Rows.Count: > 0 }, what + " off: ours is back");
+            await Open("after " + what);
+            // most rows open their window, by its number
+            var def = Menu.Table.FindByName(Win.Open.Rows[1].Name);
+            void Window(int id) => asked.Add("window " + id);
+            Menu.ToggleDialog += Window;
+            asked.Clear();
+            await Click(Row(group, 1));
+            await Seconds(0.3);
+            Menu.ToggleDialog -= Window;
+            Check(asked.SequenceEqual([def.Action != null ? def.Name : "window " + def.UiId]) && Win.Open == null,
+                $"the row {def.Name} picked after {what} asks once and closes the list: {string.Join(", ", asked)}");
+            Menu.OnCallback(def.Name, []);   // its window goes again
+            asked.Clear();
+        }
+        await Away();
+        await Seconds(0.3);
     }
 }

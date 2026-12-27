@@ -1278,6 +1278,7 @@ public partial class HudScene : Node, IUiStageHost
     Ms2.Formats.Options.GameOptionDialog optionDialog;      // UIGameOptionDialog (0x4ef3), its C++ side, kept between opens as the client keeps it
     GameOptionHost optionHost;
     OptionView optionView;
+    ExperimentalOptions ownOptions;
     MovieDialog optionMovie => optionView?.Movie;      // its window, from open until OnEndClose
 
     /// <summary>
@@ -1336,7 +1337,7 @@ public partial class HudScene : Node, IUiStageHost
         optionHost.QuickSlots = new OptionQuickSlots(this);
         optionDialog = optionHost.Dialog = new Ms2.Formats.Options.GameOptionDialog(optionHost);
         optionView = new OptionView(assets, optionHost, optionDialog);
-        var ownOptions = new ExperimentalOptions
+        ownOptions = new ExperimentalOptions
         {
             RememberUtilityPanelsChanged = ApplyRememberUtilityPanels,
             OriginalRewardToastsChanged = on => { if (rewardNotify != null) rewardNotify.OriginalToasts = on; },
