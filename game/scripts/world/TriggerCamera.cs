@@ -164,7 +164,8 @@ public sealed class TriggerCamera
         public bool BoxContains(int boxId, System.Numerics.Vector3 p, float margin) => owner.localTarget?.BoxContains(boxId, p, margin) ?? false;
     }
 
-    System.Numerics.Vector3? NpcTargetPosition() =>
+    /// <summary>Where the npc of the local camera stands (MS2 axes), null without one.</summary>
+    internal System.Numerics.Vector3? NpcTargetPosition() =>
         NpcTargetId == 0 ? null : ObjectPose?.Invoke(NpcTargetId)?.Position ?? ObjectPosition?.Invoke(NpcTargetId);
 
     Ms2.Ui.ILocalCameraTarget ActiveLocalTarget => NpcTargetId != 0 ? (npcTarget ??= new NpcLocalTarget(this)) : localTarget;

@@ -71,7 +71,7 @@ public partial class HudScene
             return;
         }
         var at = dungeonLobby.PartHost.Entity;
-        var (place, width, bottom) = PhoneTopPart.Of(NoticeRoomNow(m, 1, 0f), new(at.x, at.y, NativeLobbyTitle.Wide, NativeLobbyTitle.High));
+        var (place, width, bottom) = PhoneTopPart.Of(NoticeRoomNow(m, 1, 0f, out _), new(at.x, at.y, NativeLobbyTitle.Wide, NativeLobbyTitle.High));
         title.SetWidth(width);
         m.FitTo(place);
         phoneLobbyBottom = bottom;

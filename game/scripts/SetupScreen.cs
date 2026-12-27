@@ -3,7 +3,8 @@ using Godot;
 namespace Ms2Godot;
 
 /// <summary>
-/// Main scene. When the data folder and nif.xml are configured it hands over to the field scene; otherwise it asks for the
+/// Main scene. When the data folder and nif.xml are configured it hands over to the field scene; otherwise, and once
+/// for a Data folder found beside the executable, which it then names and offers to change, it asks for the
 /// client's Data folder (and for nif.xml only when neither the submodule nor the shipped copy next to the executable is
 /// found, or an explicit override is invalid) and saves the choice to user://settings.cfg. Then, when the UI code for this
 /// client's Gfx.m2d is not built yet, it builds it with a progress bar (<see cref="UiCode"/>), loads it and goes on.
@@ -63,19 +64,8 @@ public partial class SetupScreen : Control
             Theme = theme;
         }
         RunFiles.Check();       // a server's own files that cannot be used: those of all servers, and the list says why
-        if (Settings.Ready)
-        {
-            StartupBackdrop.ResetCubeClock();
-            // a data folder the player has not chosen a language on asks first (LanguagePick); a normal restart goes straight on
-            bool ask = GameOptions.LanguagePickNeeded;
-            bool quick = QuickSetupDue();
-            backdrop = new StartupBackdrop(showProgress: !ask && !quick);
-            AddChild(backdrop);
-            if (ask) ShowLanguagePick(() => ThenQuickSetup(() => PrepareUiCode(false)));
-            else if (quick) ThenQuickSetup(() => PrepareUiCode(false));
-            else CallDeferred(nameof(PrepareUiCode), false);
-            return;
-        }
+        if (PhoneStores() is { } stores && !PhoneReady(stores)) { ShowPhoneFiles(stores); return; }
+        if (Settings.Ready && !AskFoundData) { StartReady(); return; }
         dataDir = Settings.CommonDataDir;       // what is chosen here is for every start
         nifPath = Settings.NifXml;
         showNifRow = Settings.BundledNifXml == null || Settings.NifProblem(nifPath) != null;
@@ -141,16 +131,106 @@ public partial class SetupScreen : Control
         Refresh();
     }
 
+    /// <summary>The start with everything there: the first questions when they are due, then the game's preparation.</summary>
+    void StartReady()
+    {
+        StartupBackdrop.ResetCubeClock();
+        // a data folder the player has not chosen a language on asks first (LanguagePick); a normal restart goes straight on
+        bool ask = GameOptions.LanguagePickNeeded;
+        bool quick = QuickSetupDue();
+        backdrop = new StartupBackdrop(showProgress: !ask && !quick);
+        AddChild(backdrop);
+        if (ask) ShowLanguagePick(() => ThenQuickSetup(() => PrepareUiCode(false)));
+        else if (quick) CallDeferred(nameof(QuickSetupThenUiCode));      // the root takes no new child while this node is entering
+        else CallDeferred(nameof(PrepareUiCode), false);
+    }
+
+    // ---- a phone's game files
+
+#if MS2_TESTHOOKS
+    internal static System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> TestPhoneStores;
+#endif
+
+    /// <summary>The app's own folders on a phone, null on a desktop: its player says where the files are instead (this screen's form).</summary>
+    internal static System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> PhoneStores()
+    {
+#if MS2_TESTHOOKS
+        if (TestPhoneStores != null) return TestPhoneStores;
+#endif
+        if (!System.OperatingSystem.IsAndroid()) return null;
+        System.Collections.Generic.List<Ms2.Ui.Launch.PhoneFiles.Store> stores = null;
+        try { stores = AndroidFiles.Stores(); }
+        catch (System.IO.IOException e) { GD.PushWarning("game files: " + e.Message); }
+        if (stores is { Count: > 0 }) return stores;
+        // the phone's own folder is known without Java; a card shows at the next start
+        return Settings.AndroidFilesDir() is { } own ? new[] { new Ms2.Ui.Launch.PhoneFiles.Store(own, false) } : null;
+    }
+
+    /// <summary>Whether a phone's start goes straight on: the game files are the ones the page let pass before.</summary>
+    static bool PhoneReady(System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> stores)
+    {
+        KeepNifXml();
+        if (RunFiles.Folder != null) return true;       // a server's own files, looked at already
+        string dir = Settings.CommonDataDir;
+        if (Ms2.Ui.Launch.PhoneCopy.Of(Settings.PhoneCopy) is { Second: false } || Settings.DataProblem(dir) != null) return false;
+        if (!stores.Any(s => Ms2.Ui.Launch.PhoneFiles.Under(s.Folder, dir))) return true;     // set by hand, and not for the page to judge
+        return Ms2.Ui.Launch.GameFiles.Print(dir) is { } print && print == Settings.PhoneFilesSeen;
+    }
+
+    /// <summary>The page that brings the game files here (<see cref="Ui.Launch.PhoneFilesPage"/>), then the start as ever.</summary>
+    void ShowPhoneFiles(System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> stores)
+    {
+        // nothing here is new to a new install. The quick setup is not for a phone: it asks for a window's mode and size
+        if (!Godot.FileAccess.FileExists(Settings.UserConfig)) Settings.SaveNewsSeen(Ms2.Ui.Launch.WhatsNew.Newest);
+        Ui.Launch.PhoneFilesPage page = null;
+        page = new Ui.Launch.PhoneFilesPage(stores, second: false, text: null, done: files =>
+        {
+            if (!Ms2.Ui.Launch.GameFolder.Same(files.Folder, Settings.CommonDataDir)) Settings.Save(files.Folder, null);
+            Settings.PhoneFilesSeen = Ms2.Ui.Launch.GameFiles.Print(Settings.CommonDataDir);
+            page.QueueFree();
+            GameOptions.Load();
+            StartReady();
+        });
+        AddChild(page);
+    }
+
+    /// <summary>An app has no folder beside it: the file it carries (nifxml, with its licence) goes to where a downloaded one would be.</summary>
+    static void KeepNifXml()
+    {
+        string at = ProjectSettings.GlobalizePath(Settings.DownloadedNifXml);
+        // one the player or a run named is theirs
+        if (Settings.NifXml != at && Settings.NifProblem(Settings.NifXml) == null) return;
+        foreach (var name in new[] { "LICENSE", "nif.xml" })
+        {
+            using var from = typeof(SetupScreen).Assembly.GetManifestResourceStream("nifxml/" + name);
+            if (from == null) return;
+            try { Ms2.Formats.Options.NifXmlLookup.Carry(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(at), name), from); }
+            catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { GD.PushWarning("nif.xml: " + e.Message); return; }
+        }
+        Settings.InvalidateNifXml();
+    }
+
+    /// <summary>The page shows for the game files found beside the executable, with that folder filled in, until the player has started
+    /// with them. Without it they would neither see which files the game took nor have a place to take others.</summary>
+    static bool AskFoundData => RunFiles.Folder == null && Settings.AskFoundData;
+
+    bool IsFoundData => Settings.CommonDataSource == Ms2.Ui.Launch.DataFolderSource.Beside && Ms2.Ui.Launch.GameFolder.Same(dataDir, Settings.CommonDataDir);
+
     void Refresh()
     {
         var dp = Settings.DataProblem(dataDir);
         var np = Settings.NifProblem(nifPath);
         dataLabel.Text = string.IsNullOrEmpty(dataDir) ? "(not set)" : dataDir;
         if (nifLabel != null) nifLabel.Text = string.IsNullOrEmpty(nifPath) ? "(not set)" : nifPath;
-        if (pending == null) status.Text = dp != null ? "Data folder: " + dp : np != null ? "nif.xml: " + np : "Ready.";
+        if (pending == null) status.Text = dp != null ? "Data folder: " + dp : np != null ? "nif.xml: " + np
+            : IsFoundData ? FoundText() : "Ready.";
         start.Disabled = dp != null || np != null;
         if (download != null) download.Disabled = pending != null;
     }
+
+    static string FoundText() => Settings.SavedDataDir is { Length: > 0 } gone
+        ? string.Format(Ms2.Ui.Launch.LaunchText.Of(Ms2.Ui.Launch.LaunchText.FilesInstead), gone)
+        : Ms2.Ui.Launch.LaunchText.Of(Ms2.Ui.Launch.LaunchText.FilesBeside);
 
     void StartDownload()
     {
@@ -187,7 +267,8 @@ public partial class SetupScreen : Control
     {
         bool hadSettings = Godot.FileAccess.FileExists(Settings.UserConfig);
         bool hadGameOption = System.IO.File.Exists(GameOptions.FilePath);
-        var err = Settings.Save(dataDir, showNifRow ? nifPath : null);
+        var err = Settings.Save(Ms2.Ui.Launch.DataFolderLookup.ToSave(dataDir, Settings.CommonDataDir, Settings.CommonDataSource), showNifRow ? nifPath : null,
+            IsFoundData ? Ms2.Ui.Launch.DataFolderLookup.Accepted(Settings.SavedDataDir) : null);
         if (err != Error.Ok) { status.Text = "Could not save the settings: " + err; return; }
         if (!hadSettings)
         {
@@ -222,6 +303,9 @@ public partial class SetupScreen : Control
         if (!QuickSetupDue()) { next(); return; }
         Ui.QuickSetup.Open(next);
     }
+
+    /// <summary>A start whose quick setup was left open in the last run.</summary>
+    void QuickSetupThenUiCode() => ThenQuickSetup(() => PrepareUiCode(false));
 
     /// <summary>The language pick over the backdrop; the choice is saved with the data set (GameOptions.ConfirmLanguage), then <paramref name="next"/>.</summary>
     void ShowLanguagePick(System.Action next)

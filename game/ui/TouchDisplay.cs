@@ -60,6 +60,14 @@ public static class TouchDisplay
     public static float Keyboard(Viewport vp) => TestKeyboard > 0f ? TestKeyboard :
         SystemKeyboard.Height is > 0f and var px ? px / Mathf.Max(0.01f, vp.GetFinalTransform().Scale.X) : 0f;
 
+    /// <summary>The options and the screen ask for the phone's game menu. The controls hidden by a key do not matter: the menu's
+    /// captions do not come and go for a key press.</summary>
+    public static bool CompactMenu(Viewport vp)
+    {
+        bool touch = Ms2.Formats.Options.TouchOptions.Wanted(Settings.TouchMode, Device);
+        return touch && Ms2.Formats.Options.TouchOptions.CompactMenu(Settings.TouchCompactControls, touch, Read(vp).ShortSideMm);
+    }
+
     public static Measure Read(Viewport vp)
     {
         float scale = Mathf.Max(0.01f, vp.GetFinalTransform().Scale.X);

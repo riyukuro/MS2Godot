@@ -993,6 +993,165 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_enchant_transfer" xml:space="preserve">
     <value>Transfert d'enchantement</value>
   </data>
+  <data name="$s_ms2godot_files_title" xml:space="preserve">
+    <value>Vos fichiers du jeu</value>
+  </data>
+  <data name="$s_ms2godot_files_title_second" xml:space="preserve">
+    <value>D'autres fichiers du jeu pour ce serveur</value>
+  </data>
+  <data name="$s_ms2godot_files_intro" xml:space="preserve">
+    <value>MS2Godot ne contient aucun fichier du jeu. Placez une fois ceux de votre propre client MapleStory 2 sur ce téléphone : son dossier Data, {0} sans les films, jusqu'à {1} avec eux.</value>
+  </data>
+  <data name="$s_ms2godot_files_cable" xml:space="preserve">
+    <value>Par câble depuis un PC Windows</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps" xml:space="preserve">
+    <value>1. Branchez le téléphone. Dans son message USB, choisissez Transfert de fichiers.
+2. Sur le PC, ouvrez le téléphone, puis Stockage interne &gt; Android &gt; data &gt; {0} &gt; files.
+3. Copiez-y le dossier Data du client.
+4. Revenez ici. Cette page voit les fichiers arriver.</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps_second" xml:space="preserve">
+    <value>1. Branchez le téléphone. Dans son message USB, choisissez Transfert de fichiers.
+2. Sur le PC, ouvrez le téléphone, puis Stockage interne &gt; Android &gt; data &gt; {0} &gt; files.
+3. Copiez-y le dossier Data de l'autre client sous un nouveau nom, par exemple Data2.
+4. Revenez ici. Un dossier complet apparaît comme bouton.</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_other" xml:space="preserve">
+    <value>Sur Mac ou Linux, utilisez le script de copie : voir docs/android.md de MS2Godot.</value>
+  </data>
+  <data name="$s_ms2godot_files_folder" xml:space="preserve">
+    <value>Depuis un dossier de ce téléphone</value>
+  </data>
+  <data name="$s_ms2godot_files_folder_text" xml:space="preserve">
+    <value>Les fichiers sont déjà sur ce téléphone, une carte SD ou une clé USB ? Choisissez leur dossier et l'application les copie dans le sien.</value>
+  </data>
+  <data name="$s_ms2godot_files_folder_note" xml:space="preserve">
+    <value>Android ne donne pas accès au dossier Download lui-même, seulement à un dossier qu'il contient.</value>
+  </data>
+  <data name="$s_ms2godot_files_choose" xml:space="preserve">
+    <value>Choisir le dossier</value>
+  </data>
+  <data name="$s_ms2godot_files_start" xml:space="preserve">
+    <value>Lancer le jeu</value>
+  </data>
+  <data name="$s_ms2godot_files_start_without" xml:space="preserve">
+    <value>Lancer sans eux</value>
+  </data>
+  <data name="$s_ms2godot_files_checking" xml:space="preserve">
+    <value>Lecture des fichiers du jeu...</value>
+  </data>
+  <data name="$s_ms2godot_files_closed" xml:space="preserve">
+    <value>Les fichiers sont là, mais Android ne laisse pas l'application les lire : leur dossier a été créé avant le premier démarrage. Sur le PC, supprimez le dossier Data du téléphone, puis copiez-le de nouveau.</value>
+  </data>
+  <data name="$s_ms2godot_files_complete" xml:space="preserve">
+    <value>Tous les fichiers nécessaires sont là. Si le PC copie encore, attendez qu'il ait fini.</value>
+  </data>
+  <data name="$s_ms2godot_files_part" xml:space="preserve">
+    <value>{0} sur environ {1} sont là.</value>
+  </data>
+  <data name="$s_ms2godot_files_missing" xml:space="preserve">
+    <value>Manquants ou encore incomplets : {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_more" xml:space="preserve">
+    <value>{0} et {1} autres</value>
+  </data>
+  <data name="$s_ms2godot_files_can_leave" xml:space="preserve">
+    <value>Facultatif</value>
+  </data>
+  <data name="$s_ms2godot_files_films" xml:space="preserve">
+    <value>Films, {0}. Sans eux, les films du jeu ne sont pas joués.</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_english" xml:space="preserve">
+    <value>Voix anglaises, {0}. Sans elles, personne ne parle dans cette langue.</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_korean" xml:space="preserve">
+    <value>Voix coréennes, {0}. Sans elles, personne ne parle dans cette langue.</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_chinese" xml:space="preserve">
+    <value>Voix chinoises, {0}. Sans elles, personne ne parle dans cette langue.</value>
+  </data>
+  <data name="$s_ms2godot_files_uninstall" xml:space="preserve">
+    <value>Désinstaller MS2Godot supprime aussi les fichiers du jeu dans son dossier.</value>
+  </data>
+  <data name="$s_ms2godot_files_not_read" xml:space="preserve">
+    <value>Le dossier ne peut pas être lu. Choisissez-le de nouveau.</value>
+  </data>
+  <data name="$s_ms2godot_files_inside" xml:space="preserve">
+    <value>Ce dossier se trouve dans Data. Choisissez le dossier Data lui-même ou celui au-dessus.</value>
+  </data>
+  <data name="$s_ms2godot_files_nothing" xml:space="preserve">
+    <value>Ce dossier ne contient aucun fichier du jeu. Choisissez le dossier Data d'un client MapleStory 2 ou un dossier qui le contient.</value>
+  </data>
+  <data name="$s_ms2godot_files_incomplete" xml:space="preserve">
+    <value>Des fichiers manquent dans ce dossier ou n'ont pas été copiés jusqu'au bout : {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_needed" xml:space="preserve">
+    <value>Les fichiers nécessaires, {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_move" xml:space="preserve">
+    <value>Supprimer chaque original une fois sa copie vérifiée. Ne demande que {0} d'espace libre.</value>
+  </data>
+  <data name="$s_ms2godot_files_card" xml:space="preserve">
+    <value>Les mettre sur la carte SD. {0} y sont libres.</value>
+  </data>
+  <data name="$s_ms2godot_files_room" xml:space="preserve">
+    <value>Demande {0} d'espace libre, {1} sont libres.</value>
+  </data>
+  <data name="$s_ms2godot_files_no_room" xml:space="preserve">
+    <value>Demande {0} d'espace libre, seuls {1} sont libres : il manque {2}. Retirez quelque chose ou faites de la place.</value>
+  </data>
+  <data name="$s_ms2godot_files_copy" xml:space="preserve">
+    <value>Copier</value>
+  </data>
+  <data name="$s_ms2godot_files_back" xml:space="preserve">
+    <value>Retour</value>
+  </data>
+  <data name="$s_ms2godot_files_progress" xml:space="preserve">
+    <value>{0} sur {1}</value>
+  </data>
+  <data name="$s_ms2godot_files_left" xml:space="preserve">
+    <value>encore {0} minutes environ</value>
+  </data>
+  <data name="$s_ms2godot_files_left_little" xml:space="preserve">
+    <value>encore une minute environ</value>
+  </data>
+  <data name="$s_ms2godot_files_file_now" xml:space="preserve">
+    <value>Copie de {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_comparing" xml:space="preserve">
+    <value>Comparaison de {0} avec son original</value>
+  </data>
+  <data name="$s_ms2godot_files_awake" xml:space="preserve">
+    <value>Laissez MS2Godot ouvert et le téléphone en charge ; l'écran reste allumé. Après une coupure, la copie reprend où elle en était.</value>
+  </data>
+  <data name="$s_ms2godot_files_stop" xml:space="preserve">
+    <value>Arrêter</value>
+  </data>
+  <data name="$s_ms2godot_files_go_on" xml:space="preserve">
+    <value>Continuer</value>
+  </data>
+  <data name="$s_ms2godot_files_stopped" xml:space="preserve">
+    <value>Arrêté. Ce qui est copié reste, et la copie reprendra de là.</value>
+  </data>
+  <data name="$s_ms2godot_files_full" xml:space="preserve">
+    <value>Le stockage est plein. Libérez {0}, puis continuez : rien n'est copié deux fois.</value>
+  </data>
+  <data name="$s_ms2godot_files_gone" xml:space="preserve">
+    <value>Le dossier n'est plus lisible. Remettez la carte ou la clé, puis continuez.</value>
+  </data>
+  <data name="$s_ms2godot_files_failed" xml:space="preserve">
+    <value>La copie de {0} a échoué. Continuer réessaie.</value>
+  </data>
+  <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
+    <value>Les fichiers sont là. Certains originaux n'ont pas été supprimés : vérifiez-les avant de les supprimer.</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>Le dossier de l'application contient déjà d'autres fichiers du jeu. La copie les remplace.</value>
+  </data>
+  <data name="$s_ms2godot_files_use" xml:space="preserve">
+    <value>Utiliser {0}</value>
+  </data>
   <data name="$s_ms2godot_server_connect" xml:space="preserve">
     <value>Se connecter</value>
   </data>
@@ -1156,6 +1315,66 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>Le jeu n'a pas pu redémarrer.</value>
+  </data>
+  <data name="$s_ms2godot_register_title" xml:space="preserve">
+    <value>Créer un compte</value>
+  </data>
+  <data name="$s_ms2godot_register_id" xml:space="preserve">
+    <value>Identifiant</value>
+  </data>
+  <data name="$s_ms2godot_register_password" xml:space="preserve">
+    <value>Mot de passe</value>
+  </data>
+  <data name="$s_ms2godot_register_again" xml:space="preserve">
+    <value>Répéter le mot de passe</value>
+  </data>
+  <data name="$s_ms2godot_register_send" xml:space="preserve">
+    <value>Créer</value>
+  </data>
+  <data name="$s_ms2godot_register_id_rule" xml:space="preserve">
+    <value>{0} à {1} lettres A-Z, chiffres, - ou _</value>
+  </data>
+  <data name="$s_ms2godot_register_password_rule" xml:space="preserve">
+    <value>{0} à {1} lettres, chiffres ou signes, différent de l'identifiant</value>
+  </data>
+  <data name="$s_ms2godot_register_sending" xml:space="preserve">
+    <value>Création du compte...</value>
+  </data>
+  <data name="$s_ms2godot_register_made" xml:space="preserve">
+    <value>Ton compte est prêt. Tu peux te connecter.</value>
+  </data>
+  <data name="$s_ms2godot_register_taken" xml:space="preserve">
+    <value>Cet identifiant a déjà un compte. Choisis-en un autre.</value>
+  </data>
+  <data name="$s_ms2godot_register_id_length" xml:space="preserve">
+    <value>L'identifiant doit avoir de {0} à {1} caractères.</value>
+  </data>
+  <data name="$s_ms2godot_register_id_letters" xml:space="preserve">
+    <value>L'identifiant ne peut avoir que les lettres A-Z, des chiffres, - et _.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_length" xml:space="preserve">
+    <value>Le mot de passe doit avoir de {0} à {1} caractères.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_letters" xml:space="preserve">
+    <value>Le mot de passe peut avoir les lettres A-Z sans accent, des chiffres et les signes d'un clavier anglais, sans espace au début ni à la fin.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_is_id" xml:space="preserve">
+    <value>Le mot de passe ne peut pas être l'identifiant.</value>
+  </data>
+  <data name="$s_ms2godot_register_not_the_same" xml:space="preserve">
+    <value>Les deux mots de passe sont différents.</value>
+  </data>
+  <data name="$s_ms2godot_register_not_allowed" xml:space="preserve">
+    <value>Le serveur n'accepte pas cet identifiant ou ce mot de passe.</value>
+  </data>
+  <data name="$s_ms2godot_register_limited" xml:space="preserve">
+    <value>Trop de tentatives ou de nouveaux comptes depuis ta connexion. Réessaie plus tard.</value>
+  </data>
+  <data name="$s_ms2godot_register_closed" xml:space="preserve">
+    <value>Ce serveur ne prend pas de nouveau compte pour le moment.</value>
+  </data>
+  <data name="$s_ms2godot_register_failed" xml:space="preserve">
+    <value>Le serveur n'a pas répondu. Réessaie ; si l'identifiant est alors pris, ton compte est peut-être prêt : essaie de te connecter.</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Caméra</value>

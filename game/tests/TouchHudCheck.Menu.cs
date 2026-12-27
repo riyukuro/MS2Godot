@@ -5,6 +5,7 @@ using Godot;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Touch;
 using Ms2Godot.Ui;
 
@@ -16,6 +17,55 @@ public partial class TouchHudDriver
 {
     /// <summary>The middles of the icons at home, by name, before the controls come up.</summary>
     Dictionary<string, Vector2> menuHome;
+
+    /// <summary>The menu the game draws itself; null while the movie's own is on.</summary>
+    GameMenuHost OwnMenu => ((GameMenuController)Get("gameMenu"))?.Native as GameMenuHost;
+
+    bool HasList(string name, AsContainer button) => OwnMenu is { } own ? own.Menu.Find(name)?.Rows != null : Rt.ToBoolean(PartMovie(TouchHudPart.MenuIcons).Host.Get(button, "dropdown"));
+    bool ListOpen(string name, AsContainer button) => OwnMenu is { } own ? own.Menu.Open?.Name == name : PartMovie(TouchHudPart.MenuIcons).Host.GetSlot(button, "_dropdownRef") is AsContainer;
+    bool AnyListOpen => MenuEntries().Any(e => ListOpen(e.Name, e.Button));
+
+    /// <summary>The open list on the screen: its left upper corner, its lower edge and its width.</summary>
+    (Vector2 At, float Foot, float Width) OpenList(string name, AsContainer button)
+    {
+        var m = PartMovie(TouchHudPart.MenuIcons);
+        var t = m.View.GetGlobalTransformWithCanvas();
+        Vector2 On(AsDisplayObject o, double x, double y) { var (gx, gy) = o.LocalToGlobal(x, y); return t * new Vector2((float)gx, (float)gy); }
+        if (OwnMenu is { } own)
+        {
+            var r = own.Menu.ListBox(own.Menu.Find(name)).Box;
+            var stage = (AsDisplayObject)m.Host.Entity;
+            var (from, to) = (On(stage, r.X, r.Y), On(stage, r.X + r.W, r.Y + r.H));
+            return (from, to.Y, to.X - from.X);
+        }
+        var list = (AsContainer)m.Host.GetSlot(button, "_dropdownRef");
+        float unit = t.Scale.X;
+        var at = On(list, 0, 0);
+        return (at, at.Y + (float)Rt.ToNumber(m.Host.Get(list.Children.OfType<AsContainer>().First(c => c.InstanceName == "bg"), "height")) * unit, 178f * unit);
+    }
+
+    /// <summary>The rows of the open list by name, with their left upper corners on the menu's stage.</summary>
+    IEnumerable<(string Name, double X, double Y)> OpenRows(string name, AsContainer button)
+    {
+        var m = PartMovie(TouchHudPart.MenuIcons);
+        if (OwnMenu is { } own)
+        {
+            var e = own.Menu.Find(name);
+            for (int i = 0; i < e.Rows.Count; i++)
+            {
+                var r = own.Menu.RowBox(e, i);
+                var (x, y) = ((AsDisplayObject)m.Host.Entity).LocalToGlobal(r.X, r.Y);
+                yield return (e.Rows[i].Name, x, y);
+            }
+            yield break;
+        }
+        var list = (AsContainer)m.Host.GetSlot(button, "_dropdownRef");
+        foreach (var row in list.Children.OfType<AsContainer>().First(c => c.InstanceName == "container").Children.OfType<AsContainer>())
+        {
+            var (x, y) = row.LocalToGlobal(0, 0);
+            yield return (row.InstanceName, x, y);
+        }
+    }
 
     IEnumerable<(string Name, AsContainer Entry, AsContainer Button)> MenuEntries()
     {
@@ -150,16 +200,34 @@ public partial class TouchHudDriver
     IEnumerator<int> QuestButton(string when)
     {
         var m = PartMovie(TouchHudPart.MenuIcons);
-        m.Host.Invoke("setQuest", true, true);
+        SetQuest(true);
         yield return Settle();
         var (quest, camera) = ((AsContainer)m.Host.Child("m_quest"), (AsContainer)m.Host.Child("m_camera"));
-        double dx = quest.Matrix.Tx - camera.Matrix.Tx, dy = quest.Matrix.Ty - camera.Matrix.Ty;
-        Check(quest.IsVisible && Math.Abs(dx - 39.0) < .01 && Math.Abs(dy + 141.0) < .01, $"{when}: the quest button is {dx:0.0},{dy:0.0} from the portrait's camera button, 39,-141 at home");
+        if (OwnMenu is { } own)
+        {
+            // under a finger the camera button stands beside the portrait: the quest button's middle keeps its place over the head
+            var (face, at) = (own.Menu.PlaceOf(GameMenuPart.Portrait), own.Menu.PlaceOf(GameMenuPart.Quest));
+            var (face0, at0) = (GameMenuWindow.BoxOf(GameMenuPart.Portrait), GameMenuWindow.BoxOf(GameMenuPart.Quest));
+            double sx = at.X + at.W / 2 - face.X - (at0.X + at0.W / 2 - face0.X), sy = at.Y + at.H / 2 - face.Y - (at0.Y + at0.H / 2 - face0.Y);
+            Check(quest.IsVisible && Math.Abs(sx) < .01 && Math.Abs(sy) < .01, $"{when}: the quest button is {sx:0.0},{sy:0.0} from its place over the portrait, seen {quest.IsVisible}");
+            Check(Math.Abs(quest.Matrix.Tx - at.X) < .01 && Math.Abs(quest.Matrix.Ty - at.Y) < .01, $"{when}: the quest button's object is at {quest.Matrix.Tx:0.0},{quest.Matrix.Ty:0.0}, its picture at {at.X:0.0},{at.Y:0.0}");
+        }
+        else
+        {
+            double dx = quest.Matrix.Tx - camera.Matrix.Tx, dy = quest.Matrix.Ty - camera.Matrix.Ty;
+            Check(quest.IsVisible && Math.Abs(dx - 39.0) < .01 && Math.Abs(dy + 141.0) < .01, $"{when}: the quest button is {dx:0.0},{dy:0.0} from the portrait's camera button, 39,-141 at home");
+        }
         CheckClear($"{when}, quest button");
         Shot($"{when}-quest");
         yield return 1;
-        m.Host.Invoke("setQuest", false, false);
+        SetQuest(false);
         yield return Settle();
+    }
+
+    void SetQuest(bool on)
+    {
+        if (OwnMenu is { } own) ((IGameMenuView)own).SetQuest(on, on);
+        else PartMovie(TouchHudPart.MenuIcons).Host.Invoke("setQuest", on, on);
     }
 
     int CellAt(Vector2 at) => (int)Call("TouchMenuCell", at);
@@ -264,45 +332,42 @@ public partial class TouchHudDriver
             var at = MenuMiddle(button);
             var owner = OwnerAt(at);
             Check(owner == (layout.InStickZone(at.X) && at.Y > layout.Height * .45f ? TouchOwner.Either : TouchOwner.Ui), $"{when}: a finger on {name} is the {owner}'s");
-            if (!Rt.ToBoolean(m.Host.Get(button, "dropdown"))) continue;
-            object List() => m.Host.GetSlot(button, "_dropdownRef");
+            if (!HasList(name, button)) continue;
+            bool List() => ListOpen(name, button);
             // every second one at its cell's corner, beside the drawn icon
             var tap = lists % 2 == 0 ? at : at + new Vector2(-.44f, .3f) * 7f * layout.PxPerMm;
             Finger(0, tap, true);
             yield return 3;
             Finger(0, tap, false);
-            for (int i = 0; i < 60 && List() is not AsContainer; i++) yield return 1;
+            for (int i = 0; i < 60 && !List(); i++) yield return 1;
             yield return Settle(350);
-            if (List() is not AsContainer list)
+            if (!List())
             {
                 Check(false, $"{when}: a tap at {tap - at} on {name} opens nothing (rests {Get("touchRests")}, icon {Call("TouchListIcon", hud.GetViewport(), at)})");
                 continue;
             }
             lists++;
-            var (x0, y0) = list.LocalToGlobal(0, 0);
-            var t = m.View.GetGlobalTransformWithCanvas();
-            var p = t * new Vector2((float)x0, (float)y0);
-            Check(p.X >= layout.InsetLeft && p.X + 178f * unit <= layout.Width - layout.InsetRight + .5f && p.Y >= layout.InsetTop,
-                $"{when}: the list of {name} from {p.X:0},{p.Y:0} to {p.X + 178f * unit:0} is not in the safe area");
-            float foot = p.Y + (float)Rt.ToNumber(m.Host.Get(list.Children.OfType<AsContainer>().First(c => c.InstanceName == "bg"), "height")) * unit;
+            var (p, foot, wide) = OpenList(name, button);
+            Check(p.X >= layout.InsetLeft && p.X + wide <= layout.Width - layout.InsetRight + .5f && p.Y >= layout.InsetTop,
+                $"{when}: the list of {name} from {p.X:0},{p.Y:0} to {p.X + wide:0} is not in the safe area");
             Check(foot <= at.Y - 10f * unit && foot > at.Y - 5f * layout.PxPerMm - 30f * unit, $"{when}: the list of {name} ends at {foot:0}, its icon's middle is at {at.Y:0}");
-            Say($"{when}: the list of {name} from {p.X:0},{p.Y:0} to {p.X + 178f * unit:0},{foot:0}, its icon at {at.X:0},{at.Y:0}");
-            CheckRowArrows(when, name, m, entry, list);
+            Say($"{when}: the list of {name} from {p.X:0},{p.Y:0} to {p.X + wide:0},{foot:0}, its icon at {at.X:0},{at.Y:0}");
+            CheckRowArrows(when, name, m, entry, button);
             if (lists == 1) { Shot($"{when}-list"); yield return 1; }
             // a second tap closes it, or a finger that comes down for the controls; neither opens a window
             var next = lists % 2 == 0 ? at : FreePoint();
             Finger(0, next, true);
             yield return 3;
             Finger(0, next, false);
-            for (int i = 0; i < 30 && List() is AsContainer; i++) yield return 1;
-            Check(List() is not AsContainer, $"{when}: the list of {name} stays open");
+            for (int i = 0; i < 30 && List(); i++) yield return 1;
+            Check(!List(), $"{when}: the list of {name} stays open");
             yield return 5;
-            Check(List() is not AsContainer, $"{when}: the list of {name} opens again");
+            Check(!List(), $"{when}: the list of {name} opens again");
             Check(Windows() == windows, $"{when}: a tap on {name} opens a window");
         }
         Check(lists >= 3, $"{when}: {lists} lists");
         // a drag that starts on an icon is the stick; beside the icons a tap opens nothing and a drag is the stick too
-        var first = MenuEntries().First(e => Rt.ToBoolean(m.Host.Get(e.Button, "dropdown")));
+        var first = MenuEntries().First(e => HasList(e.Name, e.Button));
         var icons = PlaceBox(TouchHudPart.MenuIcons);
         var starts = new List<(string What, Vector2 At)> { ("beside the icons", new Vector2(layout.StickX, icons.Position.Y - .6f * layout.PxPerMm)) };
         if (byStick) starts.Add((first.Name, MenuMiddle(first.Button)));
@@ -318,7 +383,7 @@ public partial class TouchHudDriver
                 yield return 3;
                 Finger(0, from, false);
                 yield return 10;
-                Check(!MenuEntries().Any(e => m.Host.GetSlot(e.Button, "_dropdownRef") is AsContainer), $"{when}: a tap {what} opens a list");
+                Check(!AnyListOpen, $"{when}: a tap {what} opens a list");
             }
             Finger(0, from, true);
             yield return 3;
@@ -328,22 +393,21 @@ public partial class TouchHudDriver
             Finger(0, from + new Vector2(0f, -6f * layout.PxPerMm), false);
             yield return 10;
             Check(!reader.StickHeld, $"{when}: the stick stays after a drag from {what}");
-            Check(!MenuEntries().Any(e => m.Host.GetSlot(e.Button, "_dropdownRef") is AsContainer), $"{when}: a drag from {what} opens a list");
+            Check(!AnyListOpen, $"{when}: a drag from {what} opens a list");
         }
     }
 
     /// <summary>A guide's arrow to a row of an open list is told the row's own place: from its corner a few units aside, as on a PC.</summary>
-    void CheckRowArrows(string when, string name, MovieDialog m, AsContainer entry, AsContainer list)
+    void CheckRowArrows(string when, string name, MovieDialog m, AsContainer entry, AsContainer button)
     {
         var clip = new Ms2.Ui.Guide.GuideObjectNode(m.Host, entry.Parent);
         int rows = 0;
-        foreach (var row in list.Children.OfType<AsContainer>().First(c => c.InstanceName == "container").Children.OfType<AsContainer>())
+        foreach (var (row, rowX, rowY) in OpenRows(name, button))
         {
-            if (Call("GameMenuChildPos", row.InstanceName, clip) is not Ms2.Ui.Guide.GuideMenuMoved { Fail: false } moved) continue;
+            if (Call("GameMenuChildPos", row, clip) is not Ms2.Ui.Guide.GuideMenuMoved { Fail: false } moved) continue;
             rows++;
             var (x, y) = entry.Parent.LocalToGlobal(moved.X, moved.Y);
-            var (rowX, rowY) = row.LocalToGlobal(0, 0);
-            Check(Math.Abs(x - rowX) < 10.0 && Math.Abs(y - rowY) < 10.0, $"{when}: the arrow to {row.InstanceName} in the list of {name} is {x - rowX:0.#},{y - rowY:0.#} units off the row");
+            Check(Math.Abs(x - rowX) < 10.0 && Math.Abs(y - rowY) < 10.0, $"{when}: the arrow to {row} in the list of {name} is {x - rowX:0.#},{y - rowY:0.#} units off the row");
         }
         Check(rows > 0, $"{when}: no row of the list of {name} answers a guide's arrow");
     }
