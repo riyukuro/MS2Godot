@@ -18,11 +18,12 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// godot --path game res://tests/dungeon_windows.tscn -- [--phone] [--size 1920x1080] [--scale 50..200] [--text 100|150|200] [--quick] [--only finder,room,...] [--shot-dir dir]:
+/// godot --path game res://tests/dungeon_windows.tscn -- [--phone] [--size 1920x1080] [--scale 50..200] [--text 100|150|200] [--state least|most] [--quick] [--only finder,room,...] [--shot-dir dir]:
 /// the dungeon windows of a HudScene without a session, one after the other. On the PC each stands where its movie stands, rests without
 /// drawing, survives a close and an open in one frame and a turn of "Original windows" both ways, and closes with the Escape key. With
 /// --phone each fills the screen and is measured (<see cref="PhoneMeasure"/>). --scale is the interface size of the options; --quick only opens
-/// each once and scrolls it. Quits with 0 when every state holds.
+/// each once and scrolls it. --rounds 1280x720/150/100,3120x1440/100/200/L,... takes only pictures and measures, one after the other in the
+/// same run: screen, interface size, text size and, for a phone, the side of its cut-out. Quits with 0 when every state holds.
 /// </summary>
 public partial class DungeonWindowsCheck : Node
 {
@@ -173,6 +174,11 @@ public partial class DungeonWindowsDriver : Node
             tables.IndividualDrops.Has(1);
             GD.Print($"dungeon windows: the drop table takes {drops.Elapsed.TotalMilliseconds:0.0} ms");
             string[] only = DungeonWindowsCheck.Arg("--only")?.Split(',');
+            if (DungeonWindowsCheck.Arg("--rounds") is { } rounds)
+            {
+                foreach (string round in rounds.Split(',')) await Round(round, Cases().Where(c => only == null || only.Contains(c.Name)));
+                return;
+            }
             foreach (var c in Cases().Where(c => only == null || only.Contains(c.Name)))
             {
                 try { await (Phone && !c.Shown ? OnPhone(c) : OnPc(c)); }
@@ -182,6 +188,64 @@ public partial class DungeonWindowsDriver : Node
             }
         }
         finally { (Settings.OriginalInventory, Settings.TouchWindows) = (original, touch); }
+    }
+
+    /// <summary>The windows on one screen: each is whole, its lists reach their end, and there is a picture of it.</summary>
+    async Task Round(string round, IEnumerable<Case> cases)
+    {
+        const double Inches = 6.7;
+        var p = round.Split('/');
+        var wh = p[0].Split('x');
+        Wanted = new Vector2I(int.Parse(wh[0]), int.Parse(wh[1]));
+        Settings.TextSize = int.Parse(p[2]);
+        if (Phone)
+        {
+            TouchDisplay.TestDpi = (float)(new Vector2(Wanted.X, Wanted.Y).Length() / Inches);
+            float cut = p.Length > 3 && p[3] != "-" ? Wanted.X * 0.046f : 0;
+            TouchDisplay.TestSafe = p.Length > 3 && p[3] == "R" ? new(0, 0, cut, 0) : new(cut, 0, 0, 0);
+        }
+        UiScale.SetExtraScale(int.Parse(p[1]));
+        ScreenMode.ApplyRequest(new WindowRequest(false, false, Wanted.X, Wanted.Y));
+        await Seconds(1.5);
+        var have = ScreenMode.PixelSize(GetWindow());
+        Check((int)have.X == Wanted.X && (int)have.Y == Wanted.Y, $"{round}: the window is {have}");
+        string name = round.Replace('/', '-');
+        foreach (var c in cases)
+        {
+            c.Open();
+            await Seconds(0.7);
+            if (Fill(c)) await Seconds(1.2);
+            if (Of(c) is not { } m) { Check(false, $"{round} {c.Name} does not open"); continue; }
+            if (m.View?.Native is PhonePlainCanvas canvas)
+            {
+                await Measure($"{name}-{c.Name}", canvas);
+                foreach (var area in canvas.Window.Areas.Where(a => !a.Hidden && a.List is { } l && l.Content > l.View.H).ToArray())
+                {
+                    area.List.Scroll.Jump(area.List.Content - area.List.View.H);
+                    canvas.Window.Mark(area);
+                    await Measure($"{name}-{c.Name}-{area.Name}-end", canvas);
+                }
+            }
+            else
+            {
+                await Move(new Vector2(3, 3));
+                await Seconds(0.3);
+                using (await Picture($"{name}-{c.Name}")) { }
+                Whole(m, $"{round} {c.Name}");
+                if ((m.PadWindow as FinderWindowHost)?.Window.Scroll is { Last: > 0 } f)
+                {
+                    f.MoveTo(f.Last);
+                    using (await Picture($"{name}-{c.Name}-end")) { }
+                }
+                if ((m.PadWindow as RoomWindowHost)?.Window.Text.Bar is { Last: > 0 } r)
+                {
+                    r.MoveTo(r.Last);
+                    using (await Picture($"{name}-{c.Name}-end")) { }
+                }
+            }
+            c.Shut();
+            await Seconds(0.3);
+        }
     }
 
     // ---- the PC
@@ -195,6 +259,7 @@ public partial class DungeonWindowsDriver : Node
         GD.Print($"dungeon windows {c.Name}: first open {watch.Elapsed.TotalMilliseconds:0.0} ms, {(GC.GetAllocatedBytesForCurrentThread() - before) / 1024} KB");
         GD.Print($"dungeon windows {c.Name}: longest frame of the first open {await LongestFrame(watch):0.0} ms, before it {idle:0.0} ms");
         await Seconds(1.2);
+        if (Fill(c)) await Seconds(1.5);   // its pictures are read
         if (Of(c) is not { } m) { Check(false, $"{c.Name} does not open"); return; }
         Check(Drawn(m) != null, $"{c.Name} is not drawn by the engine");
         if (Drawn(m) == null) return;
@@ -205,7 +270,7 @@ public partial class DungeonWindowsDriver : Node
         Whole(m, c.Name);
         bool ran = false, smaller = ((AsDisplayObject)m.Host.Entity).scaleX < 1;   // drawn to fit a small stage: not where the movie stands
         for (int i = 0; i < 60; i++) { ran |= Drawn(Of(c)).IsProcessing(); await Frames(1); }
-        Check(!ran, $"{c.Name} works while it rests");
+        Check(!ran || DungeonWindowsCheck.Arg("--state") == "most" && c.Name == "room", $"{c.Name} works while it rests");   // the sign of its event sways
         await Lists(c);
         if (DungeonWindowsCheck.Has("--quick")) { c.Shut(); await Frames(3); return; }
 
@@ -216,6 +281,7 @@ public partial class DungeonWindowsDriver : Node
         Check(Of(c) is { } old && Drawn(old) == null, $"{c.Name}: the original window did not come");
         if (Of(c) is { } movie)
         {
+            if (DungeonWindowsCheck.Arg("--state") == "most" && c.Name == "room") DungeonWindowsStates.EventOfMovie(movie, Field<DungeonRoomDialogController>("dungeonRoom"));
             if (c.Name == "finder") await Seconds(3);   // the original fades its tiles in as their pictures come
             using (await Picture($"{c.Name}-movie")) { }
             var its = Place(movie, c.Name + " movie");
@@ -270,6 +336,13 @@ public partial class DungeonWindowsDriver : Node
         return most;
     }
 
+    bool Fill(Case c)
+    {
+        if (DungeonWindowsCheck.Arg("--state") is not { } state || Of(c) == null) return false;
+        new DungeonWindowsStates(state == "most", Field<UiModel>("hudModel"), name => typeof(HudScene).GetField(name, Private)?.GetValue(hud) as UiController).Fill(c.Name);
+        return true;
+    }
+
     /// <summary>No part of the window lies beside the screen.</summary>
     void Whole(MovieDialog m, string what)
     {
@@ -319,6 +392,7 @@ public partial class DungeonWindowsDriver : Node
         await Seconds(1);
         if (Of(c)?.View?.Native is not PhonePlainCanvas canvas) { Check(false, $"{c.Name} has no page for a phone"); return; }
         var page = canvas.Window;
+        if (Fill(c)) await Seconds(1.5);
         await Measure(c.Name, canvas);
         bool ran = false;
         for (int i = 0; i < 60; i++) { ran |= canvas.IsProcessing(); await Frames(1); }
