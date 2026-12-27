@@ -208,6 +208,11 @@ public partial class NativePictureCensusCheck : Node
     /// shows nothing there either.</summary>
     static bool OnlyKorean(string movie, string what) => movie == DungeonResultCanvas.Movie && what == "no class newrecord_02";
 
+    /// <summary>Parts not every version's movie has: the note about chances in the bill (the newest Korean one only) and the event mark
+    /// on a job's tab (the Korean ones only). The canvases draw nothing for them there.</summary>
+    static bool NotEverywhere(string movie, string part) => movie == MarketBillCanvas.Movie && part == "UIMarketBillDialog chances"
+        || movie == JobChoiceCanvas.Movie && part == "UICharacterCreateSelectDialog_tab_job event";
+
     /// <summary>The glow of the search window's small buttons brightens for a moment after a press: only the frames its states rest at are
     /// drawn, and those must be whole.</summary>
     static bool BetweenRests(NativePictures pics, string movie, string symbol, int frame, string what) => movie == DungeonSearchCanvas.Movie
@@ -255,7 +260,7 @@ public partial class NativePictureCensusCheck : Node
         if (art.Pictures.Broken is { } broken) fails.Add($"{at}: the window does not open: {broken}");
         foreach (string left in art.Pictures.Missing) fails.Add($"{at}: asked for, not whole: {left}");
         // the parts of a balloon's skin are told apart by their depth, and the plain skins have none under the text
-        foreach (string part in art.Pictures.Unknown.Where(p => movie != BalloonSignArt.Movie || !p.EndsWith(" under") && !p.EndsWith(" between"))) fails.Add($"{at}: asked for, not in the symbol: {part}");
+        foreach (string part in art.Pictures.Unknown.Where(p => !NotEverywhere(movie, p)).Where(p => movie != BalloonSignArt.Movie || !p.EndsWith(" under") && !p.EndsWith(" between"))) fails.Add($"{at}: asked for, not in the symbol: {part}");
 
         // a masked picture covers what its mask leaves of it, not the corners beside a turned mask
         foreach (var (symbol, part) in art.Pictures.Masked)
@@ -267,11 +272,11 @@ public partial class NativePictureCensusCheck : Node
         foreach (var (file, size) in art.Pictures.PageSizes)
             if (sized.Add(file) && assets.Atlas(file)?.GetSize() is { } real && real != size) fails.Add($"{at}: {file} is {real}, the layout says {size}");
 
-        // the names the window's code holds beside the ones it asked for: what is drawn later only (a colour, "#0000FF", or a text link, "event:full", is no name)
+        // the names the window's code holds beside the ones it asked for: what is drawn later only (a colour, "#0000FF", a text link, "event:full", or a picture's address, "img://", is no name)
         var symbols = new HashSet<string>(art.Pictures.Made.Select(m => m.Name.Split(' ')[0]));
         foreach (var type in naming)
             foreach (var f in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
-                if (f.FieldType == typeof(string) && f.GetValue(null) is string name && name.Length > 2 && !IsColour(name) && !name.StartsWith("event:", StringComparison.Ordinal) && art.Pictures.Has(name)) symbols.Add(name);
+                if (f.FieldType == typeof(string) && f.GetValue(null) is string name && name.Length > 2 && !IsColour(name) && !name.StartsWith("event:", StringComparison.Ordinal) && !name.Contains("://", StringComparison.Ordinal) && art.Pictures.Has(name)) symbols.Add(name);
 
         if (movie is "uiinventorydialog" or CharacterCanvas.Movie or StoreCanvas.BankMovie or StoreCanvas.CubeMovie or ShopCanvas.Movie or EnchantCanvas.Movie or BlackMarketCanvas.Movie or QuestCanvas.Movie or MailCanvas.Movie or GuildCanvas.Movie or TradeCanvas.Movie or PartySearchCanvas.Movie)
             foreach (string name in BagSlotLook.Symbols) if (!art.Pictures.Has(name)) fails.Add($"{at}: no slot picture {name}");

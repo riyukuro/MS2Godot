@@ -163,6 +163,7 @@ public partial class NativeArtCostCheck : Node
             foreach (var art in Arts)
             {
                 if (art.Movie == FieldRewardsCanvas.Movie && !FieldRewardsCanvas.In(assets)) continue;
+                if (art.Movie == RandomCouponCanvas.Movie && assets.Packs.FindByFileName("Resource/Gfx", RandomCouponCanvas.Movie + ".gfx") == null) continue;
                 Make(assets, art.Movie, art.Ask);
                 Collect();
                 var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);
