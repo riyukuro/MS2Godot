@@ -238,9 +238,9 @@ public partial class RegisterWindowDriver : Node
     {
         Form0(tag);
         // an id that was typed comes along, the password does not
+        scene.Controller.TakeMade("");      // what the size before left there
         if (!phone)
         {
-            scene.Controller.TakeMade("");
             if (LoginKeys == 2) await Key(Godot.Key.Tab);
             if (LoginKeys == 0) await Key(Godot.Key.Tab);
             await Type("half");
@@ -361,6 +361,8 @@ public partial class RegisterWindowDriver : Node
         Check(scene.AccountPage == null && Login == (Id, 0) && scene.Controller.IdHidden, $"{tag}: on a stream the form holds {Login}, hidden {scene.Controller.IdHidden}");
         Check(LoginKeys == (phone ? 0 : 2), $"{tag}: on a stream the keys are on {LoginKeys} after OK");
         await Picture(tag + " after on a stream");
+        Rect2 badge = StreamerModeBadge.Box, under = scene.AccountEntry.Box;
+        Check(badge.HasArea() && !badge.Intersects(under) && scene.GetViewportRect().Encloses(badge), $"{tag}: the streamer badge {badge} is not clear of the button {under}");
         scene.DrawingChanged();
         await Seconds(1);
         Check(Login == (Id, 0) && scene.Controller.IdHidden, tag + ": built again the form shows the new id");

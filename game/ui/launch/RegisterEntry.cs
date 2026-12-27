@@ -73,14 +73,17 @@ sealed partial class RegisterEntry : Control
         Fit();
     }
 
+    public override void _ExitTree() => StreamerModeBadge.StandOn(this, 0);
+
     /// <summary>Where the button is on the screen.</summary>
     internal Rect2 Box => Phone != null ? PhonePainter.R(Phone.Box) : new Rect2((float)Button.Box.X, (float)Button.Box.Y, (float)Button.Box.W, (float)Button.Box.H);
 
     public void Fit()
     {
-        if (Button == null) return;
         var screen = ScreenMode.PixelSize(GetWindow());
-        Button.Fit(screen.X, screen.Y, UiScale.For(screen));
+        Button?.Fit(screen.X, screen.Y, UiScale.For(screen));
+        StreamerModeBadge.StandOn(this, screen.Y - Box.Position.Y);
+        if (Button == null) return;
         (canvas.Position, canvas.Scale) = (new Vector2((float)Button.Box.X, (float)Button.Box.Y), new Vector2((float)Button.Scale, (float)Button.Scale));
         canvas.TextChanged();
     }
