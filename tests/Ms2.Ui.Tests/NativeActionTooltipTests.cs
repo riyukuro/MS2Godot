@@ -203,6 +203,29 @@ public class NativeActionTooltipTests
         Assert.That(r.H.Entity is AsDisplayObject { visible: true }, Is.False);
     }
 
+    /// <summary>A caption that comes long after the last one begins with its first frame, not with those of the time between.</summary>
+    [Test, GameData]
+    public void TheNextCaptionBeginsAtItsFirstFrame()
+    {
+        var r = new Rig(true);
+        r.Action = 1;
+        for (int i = 0; i < 60; i++) r.Frame();
+        Assert.That(r.C.Native.Frame, Is.EqualTo(NativeActionTooltip.Standing));
+        r.Now += 5000;
+        r.C.Native.Step();
+        r.Action = ActionTooltipController.NoAction;
+        r.C.Refresh();
+        for (int i = 0; i < 60; i++) r.Frame();
+        Assert.That(r.C.Native.Frame, Is.EqualTo(NativeActionTooltip.Gone));
+        r.Now += 5000;
+        r.C.Native.Step();
+        r.Action = 1;
+        r.C.Refresh();
+        int before = r.C.Native.Frame;
+        r.Frame();
+        Assert.That(r.C.Native.Frame, Is.LessThanOrEqualTo(2), $"from {before}");
+    }
+
     /// <summary>Larger letters make the button and the panel wider, and what the canvas laid out is always held.</summary>
     [Test, GameData]
     public void LargerLettersGetTheirRoom()
