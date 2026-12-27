@@ -48,7 +48,8 @@ public sealed partial class BeforeAfter : Node
     internal static void Hook()
     {
         if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_BA"))) return;
-        timer = new System.Threading.Timer(_ => { try { Callable.From(Attach).CallDeferred(); } catch (Exception) { /* the engine is not up yet */ } }, null, 200, 50);
+        // the main thread's own queue: the timer's thread asks nothing of the engine, which may not be up yet or already gone
+        timer = new System.Threading.Timer(_ => { try { Dispatcher.SynchronizationContext.Post(_ => Attach(), null); } catch (NullReferenceException) { /* no queue yet: the next tick */ } }, null, 200, 50);
     }
 #pragma warning restore CA2255
 
