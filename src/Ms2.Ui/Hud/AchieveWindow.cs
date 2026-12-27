@@ -21,7 +21,7 @@ public sealed class AchieveWindow : PlacedWindow
     public const double ListX = 189, ListY = 119, RowWidth = 584, ListHeight = 586, RowHeight = 149, RowStep = 146;
     public const double BarX = 777, BarY = 121, BarWide = 22, Arrow = 22, BarTrack = 537;
     public const double KindsX = 186, KindsY = 75, KindsWidth = 177, KindsHeight = 42;
-    public const double SearchX = 597, SearchY = 80, SearchWidth = 204, SearchHeight = 30, TextX = 7, TextY = 6;
+    public const double SearchX = 597, SearchY = 80, SearchWidth = 204, SearchHeight = 30, TextX = 5, TextY = 4;
     public const double GoX = 774, GoY = 83, GoWidth = 24, GoHeight = 25, CrossWidth = 22;
     public const double FilterX = 433, FilterY = 80, FilterWidth = 160, FilterHeight = 30, ChoiceHeight = 26;
     /// <summary>The box of the reward kinds.</summary>
@@ -40,7 +40,7 @@ public sealed class AchieveWindow : PlacedWindow
     public AchieveView View { get; }
     /// <summary>The description of a trophy takes two lines, which the letters decide.</summary>
     public Func<int, bool> TwoLines = static _ => false;
-    /// <summary>How far the text of a reward goes; its item's tooltip and its colours stand by it.</summary>
+    /// <summary>How far the text of a reward goes, which its item's tooltip stands by.</summary>
     public Func<int, double> RewardWidth = static _ => 200;
 
     public AchieveWindow(AchieveView view) : base(2)
@@ -51,7 +51,7 @@ public sealed class AchieveWindow : PlacedWindow
         view.Back = Back;
         List.Place(ListX, ListY, RowWidth, ListHeight);
         List.Bar.Place(BarX, BarY, BarWide, Arrow, BarTrack);
-        List.Bar.MinThumb = 22;
+        List.Bar.MinThumb = List.Bar.MaxThumb = BarTrack / 2;
         Tabs.Place(TabsX, TabsY, TabWidth, TabsHigh);
         List.Hide();
     }
@@ -96,6 +96,9 @@ public sealed class AchieveWindow : PlacedWindow
     public static double SlotsY(AchieveRow r) => r.Lines == 0 ? 8 : (r.Needs.Count > 0 ? 22 : 19) + LineStep * r.Lines;
     /// <summary>The place of the reward's line in a row.</summary>
     public static double RewardY(bool done, bool twoLines) => !done && twoLines ? 83.5 : 106;
+    /// <summary>The line of a reward: the colours it gives, then its text.</summary>
+    public const double RewardX = 113, ColorStep = 25, ColorDown = 1, ColorWidth = 22.8, ColorHeight = 21.6;
+    public static double RewardTextX(AchieveRow r) => RewardX + ColorStep * r.Colors.Count;
 
     /// <summary>The place of one of the last trophies on the page, and of its picture's box.</summary>
     static readonly double[] clearX = [57, 198, 339, 480], clearY = [201, 361, 521];
@@ -155,9 +158,9 @@ public sealed class AchieveWindow : PlacedWindow
         int first = row * InRow;
         Put(into, AchieveSpot.Mark, first, x + 518, y + 8, 28, 26, r.Id);
         Put(into, AchieveSpot.Expand, first, x + 552, y + 10, 22, 22, r.Id);
-        double reward = y + RewardY(r.Done, TwoLines(row)), end = x + 113 + RewardWidth(row);
-        if (r.Item != 0) Put(into, AchieveSpot.Reward, first, x + 113, reward + 2, end - x - 113, 23, r.Id, pad: false, finger: false);
-        for (int i = 0; i < r.Colors.Count; i++) Put(into, AchieveSpot.Color, first + i, end + 6 + 22 * i, reward + 4, 18, 18, r.Id, pad: false);
+        double reward = y + RewardY(r.Done, TwoLines(row)), text = x + RewardTextX(r);
+        if (r.Item != 0) Put(into, AchieveSpot.Reward, first, text, reward + 2, RewardWidth(row), 23, r.Id, pad: false, finger: false);
+        for (int i = 0; i < r.Colors.Count; i++) Put(into, AchieveSpot.Color, first + i, x + RewardX + ColorStep * i, reward + ColorDown, ColorWidth, ColorHeight, r.Id, pad: false);
         Put(into, AchieveSpot.Claim, first, x + 495, y + 104, 72, 29, r.Id, !View.CanClaim(row));
         if (!View.IsOpen(row)) return;
         double dx = x + DetailX, dy = y + DetailY, slots = dy + SlotsY(r);
@@ -223,7 +226,7 @@ public sealed class AchieveWindow : PlacedWindow
     protected override PlacedMarks HoverMarks(PlaceHit from, PlaceHit to) => from.Part == (int)AchieveSpot.Clear || to.Part == (int)AchieveSpot.Clear ? PlacedMarks.Own : PlacedMarks.None;
 
     protected override int FieldPart => (int)AchieveSpot.Search;
-    protected override double FieldX => SearchX + TextX;
+    protected override double FieldX => SearchX + TextX + 2;
     protected override void Typed() => Relay(PlacedMarks.Search | PlacedMarks.States);
 
     // ---- the pad

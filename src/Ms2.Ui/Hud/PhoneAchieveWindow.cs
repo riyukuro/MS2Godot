@@ -254,15 +254,14 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
 
     void BuildReward(PhonePart p, AchieveRow r, int x, int y, int room)
     {
-        int size = M.S(36), box = M.S(40), colors = r.Colors.Count * (box + M.S(6));
-        double wide = Kit.Put(p, PhoneMarkup.Text(r.Reward), size, Good, x, y, room - colors);
-        int at = x + (int)Math.Ceiling(wide) + M.Gap;
+        int box = M.S(40), at = x;
         foreach (var c in r.Colors)
         {
-            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(at, y - box / 2, box, box), c.Color & 0xffffff));
-            if (c.Second is { } second) p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(at + box / 2, y - box / 2, box - box / 2, box), second & 0xffffff));
+            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(at, y - box / 2, box, box), (c.Second ?? c.Color) & 0xffffff));
             at += box + M.S(6);
         }
+        if (at > x) at += M.Gap - M.S(6);
+        Kit.Put(p, PhoneMarkup.Text(r.Reward), M.S(36), Good, at, y, room - (at - x));
     }
 
     // ---- what an open trophy shows

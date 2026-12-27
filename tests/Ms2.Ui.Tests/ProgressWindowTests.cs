@@ -568,6 +568,41 @@ public class ProgressWindowTests
         }
     }
 
+    /// <summary>The guide reads no item file on the game's thread: a row stands without its item until a worker has read it, then the item
+    /// shows by itself, once, and the window rests again.</summary>
+    [GameData]
+    [Test]
+    public void TheItemsOfTheGuideAreReadBesideTheGame([Values] bool phone)
+    {
+        var d = ProgressData.Of;
+        var model = new UiModel(new GameTables(d.Packs, "en")) { HasLocalPlayer = true, FeatureEnabledByName = f => LobbyFeatures.IsEnabled(d.Packs, f) };
+        (model.Player.Level, model.Player.JobGroup) = (40, 30);
+        var c = new LevelUpGuideController { Table = d.Quests, State = QuestShotState.Guides(d.Quests, 40, 60), Rows = LevelUpGuideController.LoadContents(d.Table("recommendcontents"), d.Available) };
+        var hand = new ProgressHand(c, model, phone, () => { var h = new LevelUpGuideWindowHost(c); return (h, h.Window); },
+            kit => { var page = new PhoneLevelUpGuideWindow(kit); c.Native = page.View; return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; })); });
+        c.Native.ShutEvent();
+        hand.Run(0.2);
+        if (!phone) _ = hand.Pc.Places;
+        var items = model.Tables.Items;
+        foreach (var r in c.Native.Path.Rewards.Take(9)) Assert.That(r.Reward, Is.Null, $"quest {r.Id}");
+        Assert.That(items.FileLoads, Is.Zero, "nothing is read before a frame has passed");
+        int moves = 0;
+        c.Native.Moved += _ => moves++;
+        c.Update();
+        Assert.That(SpinWait.SpinUntil(() => { c.Update(); return moves > 0; }, 20000), "the items were read");
+        int files = items.FileLoads;
+        var shown = c.Native.Path.Rewards.Take(9).ToList();
+        foreach (var r in shown)
+        {
+            var fits = c.Table.Quest(r.Id).Complete.ChoiceRewards.LastOrDefault(x => x.ItemId != 0 && items.Get(x.ItemId)?.IsJobRecommended(30) == true);
+            Assert.That(r.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits?.ItemId ?? 0), $"quest {r.Id}");
+        }
+        Assert.That(shown.Count(static r => r.Reward != null), Is.Positive);
+        Assert.That(items.FileLoads, Is.EqualTo(files), "the window reads none itself");
+        for (int i = 0; i < 50; i++) { c.Update(); Thread.Sleep(1); }
+        Assert.That(moves, Is.EqualTo(1), "and rests");
+    }
+
     /// <summary>Opening the dictionary asks for no monster's data, and a later opening has the list of the first.</summary>
     [GameData]
     [Test]
@@ -942,5 +977,72 @@ public class ProgressWindowTests
         if (!c.Native.CanSetKinds) { c.Native.SetKinds(); Assert.That(c.Native.KindsOpen, Is.True, "without a kind there is nothing to show"); }
         if (phone) r.Hand.Page.Back(); else Assert.That(r.Hand.Pc.Back(), Is.True);
         Assert.That((c.Native.KindsOpen, c.IsClosed, c.Native.Filled), Is.EqualTo((false, false, filled)), "the box alone, and nothing is chosen");
+    }
+
+    // ---- where the movies put things
+
+    /// <summary>The thumb of a list that scrolls is half its track, however long the list is.</summary>
+    [GameData]
+    [Test]
+    public void AThumbIsHalfItsTrack([Values(Kind.Trophy, Kind.Daily, Kind.Mastery)] Kind kind)
+    {
+        var w = Rig.Of(kind, false).Hand.Pc;
+        var bars = w.Lists.Where(l => !l.Hidden && l.Bar.Track > 0).Select(l => l.Bar).ToList();
+        Assert.That(bars, Is.Not.Empty);
+        foreach (int rows in new[] { 1000, 100000 })
+            foreach (var bar in bars)
+            {
+                bar.SetRows(rows, 999);
+                Assert.That(bar.ThumbHeight, Is.EqualTo(bar.Track / 2).Within(1e-9), $"{rows} rows");
+            }
+    }
+
+    /// <summary>The colours of a reward stand before its words, on the phone's page too; there each is the one that covers the other.</summary>
+    [GameData]
+    [Test]
+    public void TheColoursOfARewardStandBeforeItsWords([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Trophy, phone);
+        var c = (AchieveController)r.C;
+        var v = c.Native;
+        // the row shows the reward of the grade that is next: each trophy that gives a colour stands at that grade
+        var palettes = ProgressData.Of.Tables.ColorPalettes;
+        var gives = palettes.Ids.SelectMany(palettes.Rows).Where(p => p.AchieveId > 0).Select(p => (p.AchieveId, p.AchieveGrade)).Distinct()
+            .Where(p => c.Book.Find(p.AchieveId)?.Data?.Grade(p.AchieveGrade)?.Reward is { Type: 8 }).ToList();
+        if (gives.Count == 0) Assert.Ignore("no trophy of this data gives a colour");
+        foreach (var (id, grade) in gives) c.Book.Apply(new AchieveMessage.Update(id, new(2, 0, grade, grade, false, 0, new Dictionary<int, long>())));
+        int row = -1;
+        for (int tab = 1; tab < v.Nodes.Count && row < 0; tab++)
+        {
+            v.PickTab(tab);
+            r.Hand.Run(0.1);
+            row = Enumerable.Range(0, v.Count).FirstOrDefault(i => v.RowOf(i).Colors.Count > 0, -1);
+        }
+        Assert.That(row, Is.GreaterThanOrEqualTo(0), $"one of the {gives.Count} trophies that give a colour is listed");
+        var it = v.RowOf(row);
+        if (phone)
+        {
+            var page = (PhoneAchieveWindow)r.Hand.Page;
+            var list = page.List.List;
+            for (int y = 0; y < list.Content && !r.Hand.Has("trophy " + it.Id); y += list.View.H / 2) { list.Scroll.MoveTo(y); r.Hand.Run(0.5); }
+            var card = r.Hand.Part("trophy " + it.Id);
+            var fills = card.Icons.Where(i => i.Name == PhoneIcon.Fill).ToList();
+            var text = card.Texts.First(t => t.Text == PhoneMarkup.Text(it.Reward));
+            Assert.That(fills.Select(f => f.Color), Is.EqualTo(it.Colors.Select(c => (c.Second ?? c.Color) & 0xffffff)));
+            Assert.That(text.X, Is.GreaterThan(fills.Max(f => f.Box.Right)));
+            return;
+        }
+        var w = (AchieveWindow)r.Hand.Pc;
+        w.List.Bar.MoveTo((int)w.List.Top(row));
+        w.MarkAll();
+        double told = w.List.X + AchieveWindow.RewardTextX(it), last = 0;
+        for (int i = 0; i < it.Colors.Count; i++)
+        {
+            var p = w.PlaceOf(new((int)AchieveSpot.Color, row * AchieveWindow.InRow + i)).Value;
+            Assert.That(p.X, Is.GreaterThanOrEqualTo(i == 0 ? w.List.X + AchieveWindow.RewardX : last));
+            last = p.Right;
+        }
+        Assert.That(told, Is.GreaterThan(last));
+        if (w.PlaceOf(new((int)AchieveSpot.Reward, row * AchieveWindow.InRow)) is { } reward) Assert.That(reward.X, Is.EqualTo(told));
     }
 }

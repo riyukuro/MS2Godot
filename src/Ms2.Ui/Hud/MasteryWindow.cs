@@ -38,7 +38,6 @@ public sealed class MasteryWindow : PlacedWindow
         view.First = () => List.First;
         view.ScrollTo = row => { if (List.Bar.MoveTo((int)(row * RowHigh))) Relay(PlacedMarks.Scrolled | PlacedMarks.States); };
         Path.Place(PathX, PathY, PathWidth, PathLook.High);
-        Path.Bar.MinThumb = List.Bar.MinThumb = Things.Bar.MinThumb = 25;
     }
 
     public RowList Path => Lists[0];
@@ -71,6 +70,7 @@ public sealed class MasteryWindow : PlacedWindow
             double bar = ListHeight - 3;
             List.Place(ListX, ListY, RowWidth, ListHeight);
             List.Bar.Place(BarX, ListY, BarWide, Arrow, bar - 2 * Arrow);
+            HalfThumb(List.Bar);
             List.SetRows(View.Rows.Count, RowHigh);
         }
         else if ((what & MasteryChange.Picked) != 0) List.MarkAll();
@@ -81,6 +81,7 @@ public sealed class MasteryWindow : PlacedWindow
             {
                 Things.Place(PageX, PageY, ThingsWidth, ThingsHeight);
                 Things.Bar.Place(PageX + ThingBarX, PageY - 1, BarWide, Arrow, ThingsHeight + 2 - 2 * Arrow);
+                HalfThumb(Things.Bar);
                 Things.SetRows((p.Things.Count + InRow - 1) / InRow, ThingStepY);
                 if (shown != p.Id) Things.Bar.MoveTo(0);
             }
@@ -89,6 +90,7 @@ public sealed class MasteryWindow : PlacedWindow
         Relay(PlacedMarks.All & ~PlacedMarks.Own);
     }
     int shown;
+    static void HalfThumb(ListScroll bar) => bar.MinThumb = bar.MaxThumb = bar.Track / 2;
 
     // ---- the links of the page, which stand where its text puts them
 
