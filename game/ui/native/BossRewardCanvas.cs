@@ -29,7 +29,7 @@ public sealed partial class BossRewardCanvas : PlacedCanvas
         Rests(p, Exit);
         Own(p, Dialog); Own(p, Preview); Own(p, Portrait);
         Rests(p, Info);
-        AskSlots(p); AskSlotLight(p);
+        AskSlots(p);
     }
 
     protected override bool Members(string binding, List<(string Name, object Value)> members) => host.Members(binding, members);

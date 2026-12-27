@@ -341,6 +341,7 @@ src/Ms2.Ui/Hud/PcBangDialogController.cs	target	-	game data
 src/Ms2.Ui/Hud/PetSystemDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/PetSystemDialogController.cs	t.Name	-	game data
 src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	need.Name	-	game data
+src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	r.Links[i].Name	-	game data
 src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	Worn.Name	2	the own name as the character window's controller hands it over, already the shown one
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	data.TryGetValue("tooltip", out object name) ? name : null	-	game data

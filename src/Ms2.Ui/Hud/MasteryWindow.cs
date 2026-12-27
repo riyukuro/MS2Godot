@@ -38,7 +38,6 @@ public sealed class MasteryWindow : PlacedWindow
         view.First = () => List.First;
         view.ScrollTo = row => { if (List.Bar.MoveTo((int)(row * RowHigh))) Relay(PlacedMarks.Scrolled | PlacedMarks.States); };
         Path.Place(PathX, PathY, PathWidth, PathLook.High);
-        Path.Bar.MinThumb = List.Bar.MinThumb = Things.Bar.MinThumb = 25;
     }
 
     public RowList Path => Lists[0];
@@ -71,6 +70,7 @@ public sealed class MasteryWindow : PlacedWindow
             double bar = ListHeight - 3;
             List.Place(ListX, ListY, RowWidth, ListHeight);
             List.Bar.Place(BarX, ListY, BarWide, Arrow, bar - 2 * Arrow);
+            HalfThumb(List.Bar);
             List.SetRows(View.Rows.Count, RowHigh);
         }
         else if ((what & MasteryChange.Picked) != 0) List.MarkAll();
@@ -81,6 +81,7 @@ public sealed class MasteryWindow : PlacedWindow
             {
                 Things.Place(PageX, PageY, ThingsWidth, ThingsHeight);
                 Things.Bar.Place(PageX + ThingBarX, PageY - 1, BarWide, Arrow, ThingsHeight + 2 - 2 * Arrow);
+                HalfThumb(Things.Bar);
                 Things.SetRows((p.Things.Count + InRow - 1) / InRow, ThingStepY);
                 if (shown != p.Id) Things.Bar.MoveTo(0);
             }
@@ -89,6 +90,7 @@ public sealed class MasteryWindow : PlacedWindow
         Relay(PlacedMarks.All & ~PlacedMarks.Own);
     }
     int shown;
+    static void HalfThumb(ListScroll bar) => bar.MinThumb = bar.MaxThumb = bar.Track / 2;
 
     // ---- the links of the page, which stand where its text puts them
 
@@ -107,12 +109,16 @@ public sealed class MasteryWindow : PlacedWindow
         into.Add((int)part, index, x, y, w, h, thing, off, finger ? FingerHit.Target : FingerHit.None, pad);
 
     public static double NeedY(MasteryPageKind kind) => kind == MasteryPageKind.Rune ? 128 : 122;
-    public static double ResultY(MasteryPageKind kind) => kind switch { MasteryPageKind.Rune => 426, MasteryPageKind.Craft => 340, _ => 334 };
+    public static double ResultY(MasteryPage p) => p.Kind switch { MasteryPageKind.Rune => p.OtherJob ? 395 : 426, MasteryPageKind.Craft => 340, _ => 334 };
+    /// <summary>How far down the page a name of one line goes to stand next to the line under it, and how far that line goes up.</summary>
+    public const double NameDown = 17, GainUp = 14.5;
+    /// <summary>What <see cref="NameDown"/> is at a larger text size: the name grows up from its lower edge, not into the line under it.</summary>
+    public static double NameDownAt(double height, double grown) => NameDown - (height - height / Math.Max(1, grown));
     public static double CraftY(MasteryPageKind kind) => kind == MasteryPageKind.Rune ? 492 : 406;
     /// <summary>Where the button of a kind of gear stands: weapons over armor, or all in one row.</summary>
-    public (double X, double Y) SlotAt(int i) => !View.AllSlots ? (FilterX + i * FilterStep, 162)
-        : i < MasteryView.Weapons ? (FilterX + i * FilterStep, 148) : (FilterX + (i - MasteryView.Weapons) * FilterStep, 180);
-    public static (double X, double Y) GradeAt(int i) => (FilterX + i * FilterStep, 237);
+    public (double X, double Y) SlotAt(int i) => !View.AllSlots ? (FilterX + i * FilterStep, 149)
+        : i < MasteryView.Weapons ? (FilterX + i * FilterStep, 135) : (FilterX + (i - MasteryView.Weapons) * FilterStep, 167);
+    public static (double X, double Y) GradeAt(int i) => (FilterX + i * FilterStep, 224);
 
     protected override void Lay(PlaceList into)
     {
@@ -159,7 +165,7 @@ public sealed class MasteryWindow : PlacedWindow
         into.Begin();
         for (int i = 0; i < links.Count; i++) Put(into, MasterySpot.Link, i, links[i].X, links[i].Y, links[i].Width, links[i].Height, p.Id);
         for (int i = 0; i < Math.Min(p.Needs.Count, MostSlots); i++) Put(into, MasterySpot.Need, i, PageX + SlotX + i * SlotStep, PageY + NeedY(p.Kind), Slot, Slot, p.Id);
-        for (int i = 0; i < Math.Min(p.Results.Count, MostSlots); i++) Put(into, MasterySpot.Result, i, PageX + SlotX + i * SlotStep, PageY + ResultY(p.Kind), Slot, Slot, p.Id);
+        for (int i = 0; i < Math.Min(p.Results.Count, MostSlots); i++) Put(into, MasterySpot.Result, i, PageX + SlotX + i * SlotStep, PageY + ResultY(p), Slot, Slot, p.Id);
         if (View.Crafts) Put(into, MasterySpot.Craft, 0, PageX + CraftX, PageY + CraftY(p.Kind), CraftWidth, CraftHeight, p.Id, !p.CanCraft);
     }
 

@@ -94,7 +94,7 @@ public sealed partial class RoomCanvas : PlacedCanvas
         p.Stretch(ListGround, (float)RoomWindow.ComboBox.W + 2, (float)RoomWindow.ComboBox.H + 2);
         Rests(p, Exit);
         AskBar(p, Scroller, RoomWindow.ContentBarWidth, RoomWindow.ContentBarTrack);
-        AskSlots(p); AskSlotLight(p);
+        AskSlots(p);
     }
 
     const int Rooms = 0, Text = 1;

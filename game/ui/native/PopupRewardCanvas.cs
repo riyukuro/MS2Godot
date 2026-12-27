@@ -39,7 +39,7 @@ public sealed partial class PopupRewardCanvas : PlacedCanvas
         Own(p, Dialog); Own(p, United); p.Get(GaugeBar);
         Own(p, Item); p.Get(ItemGround); p.Get(Point); p.Get(Check);
         Own(p, Count); Rests(p, Reset); Rests(p, Info);
-        AskSlots(p); AskSlotLight(p);
+        AskSlots(p);
     }
 
     /// <summary>The window's top left corner in the dialog's own places: the title bar's.</summary>
