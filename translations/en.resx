@@ -770,6 +770,14 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Choose something in the list.</value>
     <comment>Phone guild page: beside a list with nothing chosen in it.</comment>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>Choose dungeons</value>
+    <comment>Phone dungeon finder: opens the list of the dungeons a party is searched for.</comment>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>Reward steps</value>
+    <comment>Phone dungeon finder: opens the steps of the weekly reward with their items.</comment>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>There is nothing here yet.</value>
     <comment>Phone guild page: in place of an empty list.</comment>
@@ -1274,6 +1282,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>You have locked this item.</value>
     <comment>Shop on a phone: why the item cannot be sold. The player locked it against mistakes.</comment>
   </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>No reward waits here yet.</value>
+    <comment>Trophies on a phone: why the button that takes a trophy's rewards is grey.</comment>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>One moment, please.</value>
     <comment>Shop on a phone: why the buttons are grey while the server's answer is awaited.</comment>
@@ -1515,6 +1527,15 @@ Try to connect all the same?</value>
     <value>No folder chosen.</value>
     <comment>Server page and start screen: why a folder of game files cannot be used.</comment>
   </data>
+  <data name="$s_ms2godot_server_files_beside" xml:space="preserve">
+    <value>These game files were found beside the game. Press Start to use them, or choose another folder.</value>
+    <comment>Start screen, first start: under the folder the game found by itself. The other words of that screen are English in every language.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_instead" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The folder you chose before cannot be used now: {0}
+These game files were found beside the game. Press Start to use them until it is back, or choose another folder.</value>
+    <comment>Start screen: under the folder the game found by itself. {0} is the path of the folder. The other words of that screen are English in every language.</comment>
+  </data>
   <data name="$s_ms2godot_server_files_gone" xml:space="preserve">
     <value>The folder does not exist.</value>
     <comment>Server page and start screen: why a folder of game files cannot be used.</comment>
@@ -1562,6 +1583,86 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>The game could not start itself again.</value>
     <comment>Server page: under the list, the restart failed.</comment>
+  </data>
+  <data name="$s_ms2godot_register_title" xml:space="preserve" weblate-flags="max-length:24">
+    <value>Create Account</value>
+    <comment>Login screen: the button that opens the window for a new account, and that window's title.</comment>
+  </data>
+  <data name="$s_ms2godot_register_id" xml:space="preserve" weblate-flags="max-length:20">
+    <value>ID</value>
+    <comment>New account window: name of the field for the ID the player wants to log in with.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password" xml:space="preserve" weblate-flags="max-length:20">
+    <value>Password</value>
+    <comment>New account window: name of the field for the password.</comment>
+  </data>
+  <data name="$s_ms2godot_register_again" xml:space="preserve" weblate-flags="max-length:28">
+    <value>Repeat Password</value>
+    <comment>New account window: name of the second password field, for the same password again.</comment>
+  </data>
+  <data name="$s_ms2godot_register_send" xml:space="preserve" weblate-flags="max-length:16">
+    <value>Create</value>
+    <comment>New account window: the button that makes the account.</comment>
+  </data>
+  <data name="$s_ms2godot_register_id_rule" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} to {1} letters A-Z, digits, - or _</value>
+    <comment>New account window: the rule under the ID field. {0} and {1} = the fewest and the most characters.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password_rule" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} to {1} letters, digits or signs, not the same as the ID</value>
+    <comment>New account window: the rule under the password field. {0} and {1} = the fewest and the most characters.</comment>
+  </data>
+  <data name="$s_ms2godot_register_sending" xml:space="preserve">
+    <value>Creating the account...</value>
+    <comment>New account window: while the server is asked.</comment>
+  </data>
+  <data name="$s_ms2godot_register_made" xml:space="preserve">
+    <value>Your account is ready. You can log in now.</value>
+    <comment>New account window: the account was made.</comment>
+  </data>
+  <data name="$s_ms2godot_register_taken" xml:space="preserve">
+    <value>This ID already has an account. Choose another one.</value>
+    <comment>New account window: refusal, somebody has this ID.</comment>
+  </data>
+  <data name="$s_ms2godot_register_id_length" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The ID needs {0} to {1} characters.</value>
+    <comment>New account window: refusal. {0} and {1} = the fewest and the most characters.</comment>
+  </data>
+  <data name="$s_ms2godot_register_id_letters" xml:space="preserve">
+    <value>The ID can only have the letters A-Z, digits, - and _.</value>
+    <comment>New account window: refusal.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password_length" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The password needs {0} to {1} characters.</value>
+    <comment>New account window: refusal. {0} and {1} = the fewest and the most characters.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password_letters" xml:space="preserve">
+    <value>The password can have the letters A-Z, digits and the signs of an English keyboard, with no space at either end.</value>
+    <comment>New account window: refusal. Letters with accents and letters of other scripts are not taken.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password_is_id" xml:space="preserve">
+    <value>The password cannot be the same as the ID.</value>
+    <comment>New account window: refusal.</comment>
+  </data>
+  <data name="$s_ms2godot_register_not_the_same" xml:space="preserve">
+    <value>The two passwords are not the same.</value>
+    <comment>New account window: the second password field has another text than the first.</comment>
+  </data>
+  <data name="$s_ms2godot_register_not_allowed" xml:space="preserve">
+    <value>The server does not allow this ID or password.</value>
+    <comment>New account window: refusal for a reason this version of the game does not know.</comment>
+  </data>
+  <data name="$s_ms2godot_register_limited" xml:space="preserve">
+    <value>Too many tries or new accounts from your connection. Try again later.</value>
+    <comment>New account window: refusal, the server limits both per internet address.</comment>
+  </data>
+  <data name="$s_ms2godot_register_closed" xml:space="preserve">
+    <value>This server does not take new accounts right now.</value>
+    <comment>New account window: refusal, also during maintenance or when the server is full.</comment>
+  </data>
+  <data name="$s_ms2godot_register_failed" xml:space="preserve">
+    <value>The server did not answer. Try again; if the ID is taken then, your account may be ready: try to log in.</value>
+    <comment>New account window: no answer came, so it is not known whether the account was made.</comment>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Camera</value>

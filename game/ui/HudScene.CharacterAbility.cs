@@ -91,7 +91,7 @@ public partial class HudScene
         Action<Ms2.Net.Packets.CharacterAbilityMessage> onPacket = m =>
         {
             // the client tests only the dialog's movie (m_30): here it is there from open until OnEndClose
-            if (m is Ms2.Net.Packets.CharacterAbilityMessage.Loaded) { if (characterAbilityMovie != null) characterAbility.BuildAbilityTable(); }
+            if (m is Ms2.Net.Packets.CharacterAbilityMessage.Loaded) { if (characterAbilityMovie != null) characterAbility.OnLoaded(); }
             else if (m is Ms2.Net.Packets.CharacterAbilityMessage.Learned l && table.GetAbility(l.Id) is { } a && characterAbilityMovie != null)
                 characterAbility.OnAbilityLearned(a);
             gameMenu?.UpdateCharacterAbilityNotify();
@@ -124,7 +124,7 @@ public partial class HudScene
         if (GuideRefusesOpen("CharacterAbilityDialog")) return;
         if (characterAbility == null) CharacterAbility();
         if (characterAbilityMovie != null) { characterAbilityMovie.Host.Unload(); characterAbilityMovie.QueueFree(); characterAbilityMovie = null; }
-        characterAbilityMovie = new MovieDialog(assets, characterAbility, hudModel, ScreenMode.PixelSize(GetWindow()));
+        characterAbilityMovie = NewAbilityView();
         uiRoot.AddChild(characterAbilityMovie);
         gameMenu?.OnDialogOpened(GameMenuController.CharacterAbilityUiId);
     }

@@ -50,6 +50,12 @@ public static class UiRaster
     static int Unstretch(int reported, float scale) =>
         float.IsFinite(scale) && scale > 1f ? (int)System.MathF.Floor(reported / scale + 1e-3f) : reported;
 
+    /// <summary>The size a screenshot of the window is saved in: the chosen resolution, as the client's back buffer has it, also
+    /// while the picture is drawn at the screen's pixels. The picture's own size without one (a framed window) and for a picture
+    /// that is not larger.</summary>
+    public static (int W, int H) SavedSize(int pictureW, int pictureH, int contentW, int contentH) =>
+        contentW > 0 && contentH > 0 && (pictureW > contentW || pictureH > contentH) ? (contentW, contentH) : (pictureW, pictureH);
+
     /// <summary>A readable font's oversampling (its cached size over its ramp size) at a UI raster scale of
     /// <paramref name="rasterScale"/>: the glyphs are rasterized at the screen's pixels.</summary>
     public static float ReadableOversampling(float cached, float ramp, float rasterScale) =>

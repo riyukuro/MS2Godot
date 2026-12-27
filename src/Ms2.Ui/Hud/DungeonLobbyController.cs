@@ -49,18 +49,24 @@ public sealed class DungeonLobbyController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Title = PartHost == null ? null : new NativeLobbyTitle(Host, PartHost.Entity);
         var web = Host.Child("m_webGuideButton");
         var title = Host.Child("m_title");
-        if (web == null || title == null) { Host.RT.NoteMissing("dungeon lobby: m_webGuideButton or m_title"); return; }
-        BindWebGuideButton("m_webGuideButton");                         // FUN_1419260d0(name, 0), uidungeonlobby.cpp:83
+        if (Title == null)
+        {
+            if (web == null || title == null) { Host.RT.NoteMissing("dungeon lobby: m_webGuideButton or m_title"); return; }
+            BindWebGuideButton("m_webGuideButton");                         // FUN_1419260d0(name, 0), uidungeonlobby.cpp:83
+        }
         var room = Model.Tables.DungeonRooms.GetRoom((uint)RoomId);
         if (room == null) return;
         string group = room.GroupType > 0 && room.GroupType < AchieveController.DungeonGroupKeys.Length
             ? Model.Tables.Common("s_enum_dungeon_group_" + AchieveController.DungeonGroupKeys[room.GroupType]) ?? "" : "";
         string name = Model.Tables.FieldEnteranceName((int)room.Id) ?? "";
-        SetText(title, ClientFormat.Format(Model.Tables.Common("s_dungeonLobby_title") ?? "", group, name));
-        if (Host.Child("m_subTitle") is { } sub)
-            SetText(sub, ClientFormat.Format(Model.Tables.Common("s_dungeonLobby_subTitle") ?? "", (uint)Size));
+        string head = ClientFormat.Format(Model.Tables.Common("s_dungeonLobby_title") ?? "", group, name);
+        string line = ClientFormat.Format(Model.Tables.Common("s_dungeonLobby_subTitle") ?? "", (uint)Size);
+        if (Title != null) { Title.Set(head, line); return; }
+        SetText(title, head);
+        if (Host.Child("m_subTitle") is { } sub) SetText(sub, line);
         if (room.GroupType == 2 || room.GroupType == 3)
         {
             // only moved: the client never shows it here, BindWebGuideButton decides the visibility
@@ -69,6 +75,18 @@ public sealed class DungeonLobbyController : UiController
             Host.Set(web, "x", x); Host.Set(web, "y", y);
         }
         else Host.SetVisible(web, false);   // m_pWebGuideButton->vfunc_4(false), uidungeonlobby.cpp:113
+    }
+
+    /// <summary>What the engine draws in place of the movie (<see cref="UiController.PartHost"/>), null with the movie.</summary>
+    public NativeLobbyTitle Title { get; private set; }
+
+    /// <summary>The movie's alignment(): in the middle, below the upper edge.</summary>
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (PartHost == null) return base.AlignEntity(stageW, stageH);
+        Host.Set(PartHost.Entity, "x", (stageW - NativeLobbyTitle.Wide) / 2);
+        Host.Set(PartHost.Entity, "y", NativeLobbyTitle.FromTop);
+        return false;
     }
 
     void SetText(object clip, string text) { if (Field(clip) is { } f) Host.Set(f, "text", text); }

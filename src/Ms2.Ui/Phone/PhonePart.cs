@@ -24,6 +24,8 @@ public readonly record struct PhoneIcon(string Name, PhoneRect Box, uint Color =
 {
     /// <summary>No picture: the box filled with the colour.</summary>
     public const string Fill = "fill";
+    /// <summary>A picture wider than its box loses its sides.</summary>
+    public bool Cut { get; init; }
 }
 
 /// <summary>What the layout asks of the font and the pictures. Sizes are pixels.</summary>

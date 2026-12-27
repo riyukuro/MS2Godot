@@ -76,8 +76,9 @@ exactly the original client's packets. See [docs/server-extensions.md](docs/serv
 ## Download
 
 Test builds for Linux and Windows are on [Releases](https://github.com/riyukuro/MS2Godot/releases) as pre-releases
-named `client-<commit>`; the newest 5 are kept. They need your own KMS2, GMS2 or CMS2 game install. The builds run on the
-patched engine and on the Satori garbage collector ([docs/satori-gc.md](docs/satori-gc.md)). See
+named `client-<commit>`; the newest 5 are kept. A release whose notes name an APK has the Android app too
+([docs/android.md](docs/android.md)). They need your own KMS2, GMS2 or CMS2 game install. The builds run on the
+patched engine, those for Linux and Windows on the Satori garbage collector ([docs/satori-gc.md](docs/satori-gc.md)). See
 [docs/client-builds.md](docs/client-builds.md).
 
 Two optional parts are set up on your own machine, never shipped: NVIDIA DLSS Ray Reconstruction for the path tracer
@@ -114,7 +115,8 @@ game on it: the main thread is then busy for about 1 to 2.5 ms a frame instead o
 ([docs/render-thread.md](docs/render-thread.md)). And it adds the NVIDIA path tracer and headphone spatial audio
 ([docs/headphone-spatial-audio.md](docs/headphone-spatial-audio.md)). On stock Godot these options are locked.
 
-On the first run the game shows a setup screen. Choose the client's `Data` folder (release builds bundle `nif.xml`, and
+On the first run the game shows a setup screen. A release build finds the client's `Data` folder by itself when it lies beside
+the executable; otherwise choose it (release builds bundle `nif.xml`, and
 a recursive clone has it in `external/nifxml`; only a source checkout without the submodule asks for `nif.xml`). Paths
 are kept in `user://settings.cfg`. More on this, on the window and on the options file:
 [Settings and options](https://github.com/riyukuro/MS2Godot/wiki/Settings-and-Options).

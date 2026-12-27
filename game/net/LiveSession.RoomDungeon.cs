@@ -53,6 +53,8 @@ public partial class LiveSession
     /// <summary>The dungeon room window's OnRoomPacket (@0x1412b8d60) hears the 0x1A packet after the record manager applied it:
     /// (command, notice kind). The command is the client's number of the kind (AddRecord 6, RewardNotice 7, AddReward 20).</summary>
     public event Action<int, int> DungeonRoomPacket;
+    /// <summary>The weekly reward's reset was refused (the errors 0x1F to 0x21); its notice is shown here.</summary>
+    public event Action DungeonResetRefused;
 
     /// <summary>DungeonRecordManagerCli::OnError's codes 1-0x1E and their argument: the HUD shows the notice (<see cref="DungeonRoomErrorNotice"/>).</summary>
     public event Action<int, int> RoomDungeonErrorReceived;
@@ -127,7 +129,11 @@ public partial class LiveSession
                     0x21 => "s_room_dungeon_error_shutdown_united_reawrd_reset",
                     _ => null,
                 };
-                if (key != null) SystemNoticeSink?.Invoke(MessageBoxData.CommonByKey(key) ?? "");
+                if (key != null)
+                {
+                    SystemNoticeSink?.Invoke(MessageBoxData.CommonByKey(key) ?? "");
+                    DungeonResetRefused?.Invoke();
+                }
                 else if (DungeonRoomErrorNotice.KindOf(m.Error) is not RoomErrorKind.None && RoomDungeonErrorReceived is { } shown)
                     shown(m.Error, m.ErrorArg);   // no HUD listening: logged as not applied below
                 else ReadNotApplied("RoomDungeonError", m.Error);

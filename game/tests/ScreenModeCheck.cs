@@ -14,6 +14,9 @@ namespace Ms2Godot.Tests;
 /// at a few frames a second where the first window step did not (<see cref="TooSlow"/>), fails (GitHub issue #10: the window
 /// came back from full screen at 2 fps). On a display that has no full screen
 /// (<see cref="FullScreenProbe"/>) the full modes' steps are left out and named; the windowed steps still run.
+/// With --mouse the scene lies in window pixels as the game's own do and shows a frame and a cross at the content's edges; in each
+/// step the pointer is put on three places of the window and must be read at the content's own w x h (<see cref="MouseStep"/>).
+/// The desktop's size must be the same after every step: no mode switches the display.
 /// </summary>
 public partial class ScreenModeCheck : Node
 {
@@ -49,7 +52,61 @@ public partial class ScreenModeCheck : Node
             if (a[i] == "--steps") steps = a[i + 1].Split(',').Select(Parse).ToArray();
             if (a[i] == "--hold") holdMs = ulong.Parse(a[i + 1]);
         }
+        desktop = DisplayServer.ScreenGetSize(DisplayServer.GetPrimaryScreen());
+        if (a.Contains("--mouse")) { AddChild(edges = new Edges()); ScreenMode.UseWindowPixels(GetWindow()); }
         if (shots != null) Directory.CreateDirectory(shots);
+    }
+
+    Vector2I desktop;
+    Edges edges;
+    int mouseAt = -1;
+    static readonly Vector2[] MousePlaces = { new(0.25f, 0.75f), new(0.5f, 0.5f), new(0.9f, 0.1f) };
+
+    /// <summary>The content's w x h with a line along its edges and a cross through it, so a cut or shifted picture shows.</summary>
+    partial class Edges : Control
+    {
+        public Vector2 Pointer;
+        public override void _Process(double delta) => QueueRedraw();
+        public override void _Draw()
+        {
+            Vector2 size = ScreenMode.PixelSize(GetWindow());
+            DrawRect(new Rect2(Vector2.Zero, size), Colors.DarkSlateGray);
+            DrawRect(new Rect2(2, 2, size.X - 4, size.Y - 4), Colors.Yellow, false, 4);
+            DrawLine(Vector2.Zero, size, Colors.Gray, 2);
+            DrawLine(new Vector2(size.X, 0), new Vector2(0, size.Y), Colors.Gray, 2);
+            DrawCircle(size / 2, size.Y / 4, Colors.SteelBlue);
+            DrawCircle(Pointer, 10, Colors.Red);
+            DrawString(GetThemeDefaultFont(), new Vector2(40, 80), $"content {size.X} x {size.Y}, window {DisplayServer.WindowGetSize()}", fontSize: 32);
+        }
+    }
+
+    /// <summary>One place of the pointer after the other: put it there in window pixels, and some frames later ask the game where it is.
+    /// The content w x h is scaled into the window with its aspect kept and centred.</summary>
+    void MouseStep()
+    {
+        if (edges == null || step < 0) return;
+        ulong run = Time.GetTicksMsec() - stepStart, slot = holdMs / (ulong)(MousePlaces.Length + 1);
+        int at = (int)(run / slot) - 1;
+        if (at == mouseAt || at >= MousePlaces.Length) return;
+        if (mouseAt >= 0) MouseReport();
+        mouseAt = at;
+        if (at < 0) return;
+        var size = DisplayServer.WindowGetSize();
+        DisplayServer.WarpMouse((Vector2I)(MousePlaces[at] * size));
+    }
+
+    void MouseReport()
+    {
+        if (edges == null || mouseAt < 0) return;
+        Vector2 real = DisplayServer.WindowGetSize(), content = ScreenMode.PixelSize(GetWindow());
+        float scale = Math.Min(real.X / content.X, real.Y / content.Y);
+        var put = (Vector2)(Vector2I)(MousePlaces[mouseAt] * real);
+        var want = (put - (real - content * scale) / 2) / scale;
+        var got = edges.Pointer = edges.GetViewport().GetMousePosition();
+        var os = DisplayServer.MouseGetPosition() - DisplayServer.WindowGetPosition();
+        bool ok = got.DistanceTo(want) <= 1f + 1f / scale;
+        if (!ok) failures++;
+        GD.Print($"screen mode: {(ok ? "" : "FAIL ")}[{steps[step].Name}] pointer at window {put} (the system says {os}): the content reads {got}, expected {want}");
     }
 
     static (string, WindowRequest) Parse(string t)
@@ -102,9 +159,11 @@ public partial class ScreenModeCheck : Node
         }
         if (delta > slowest) slowest = delta;
         if (delta > 0.1) slow++;
+        MouseStep();
         if (Time.GetTicksMsec() < due) return;
         if (step >= 0 && MeasureAgain()) return;
-        if (step >= 0) Report();
+        if (step >= 0) { MouseReport(); Report(); }
+        mouseAt = -1;
         if (++step >= steps.Length)
         {
             GD.Print($"screen mode: {(failures == 0 ? "ok" : "FAIL")}, {failures} failures{(skipped > 0 ? $", {skipped} steps skipped" : "")}");
@@ -131,7 +190,31 @@ public partial class ScreenModeCheck : Node
         bool full = r.Borderless;
         GD.Print($"screen mode: [{name}] mode {w.Mode} borderless {w.Borderless} top {w.AlwaysOnTop} size {w.Size} real {real} pos {w.Position} " +
                  $"content {ScreenMode.PixelSize(w)} emulated {ScreenMode.Emulated} visible {w.GetVisibleRect()} screen {screen}");
+        if (screen != desktop) { failures++; GD.Print($"screen mode: FAIL [{name}] the desktop is {screen}, it was {desktop}"); }
         if (full && real != screen) { failures++; GD.Print($"screen mode: FAIL [{name}] the window is {real}, not the screen {screen}"); }
+        if (OperatingSystem.IsWindows())
+        {
+            // the engine derives the window's state from its rectangle there, and ignores a size or a position in the wrong one
+            var at = DisplayServer.WindowGetPosition();
+            var origin = DisplayServer.ScreenGetPosition(DisplayServer.GetPrimaryScreen());
+            if (full && at != origin) { failures++; GD.Print($"screen mode: FAIL [{name}] the window is at {at}, the screen at {origin}"); }
+            if (w.Borderless != full || w.AlwaysOnTop != r.Fullscreen) { failures++; GD.Print($"screen mode: FAIL [{name}] borderless {w.Borderless}, on top {w.AlwaysOnTop}"); }
+            // what the clock's timer costs once a second while nothing changes
+            const int Calls = 1000;
+            ScreenMode.FollowScreen();
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            ulong began = Time.GetTicksUsec();
+            for (int i = 0; i < Calls; i++) ScreenMode.FollowScreen();
+            double usec = (Time.GetTicksUsec() - began) / (double)Calls;
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            GD.Print($"screen mode: [{name}] following the screen costs {usec:0.0} us and {bytes / (double)Calls:0.0} bytes a second");
+            if (bytes >= Calls || usec > 500) { failures++; GD.Print($"screen mode: FAIL [{name}] following the screen costs too much"); }
+            bool? active = WindowOrder.Active;
+            bool top = WindowOrder.TopMostNow;
+            GD.Print($"screen mode: [{name}] the game has the focus: {active}, above all windows: {top}");
+            if (active is { } on && top != (r.Fullscreen && !r.Maximize && on)) { failures++; GD.Print($"screen mode: FAIL [{name}] above all windows {top}, focus {on}"); }
+            if (!full && w.Mode != Window.ModeEnum.Windowed) { failures++; GD.Print($"screen mode: FAIL [{name}] the framed window is {w.Mode}"); }
+        }
         if (!full)
         {
             // GitHub issue #10: a framed window must fit the work area with its frame (a client the size of the screen plus a

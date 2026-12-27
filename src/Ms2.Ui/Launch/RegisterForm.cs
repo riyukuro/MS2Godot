@@ -1,0 +1,163 @@
+using System.Globalization;
+using Ms2.Net;
+using Ms2.Net.Packets;
+
+namespace Ms2.Ui.Launch;
+
+public enum RegisterField { None, Id, Password, Again }
+
+/// <summary>
+/// The window that makes an account, without its looks (design: the login screen's "Create account"): the three fields, the rules it shows, what
+/// is wrong with them, the request and the words for each answer. All of it runs on the game's thread. The password is kept only
+/// while the window is open and is never in a text of this class.
+/// </summary>
+public sealed class RegisterForm
+{
+    // ---- what it is told and what it tells
+
+    /// <summary>A text by its key (<see cref="RegisterText"/>).</summary>
+    public Func<string, string> Text = key => LaunchText.Of(key);
+    /// <summary>Sends the request to the login server: id and password as typed.</summary>
+    public Func<string, string, CancellationToken, Task<RegisterAnswer>> Send;
+    /// <summary>Something that shows is different now.</summary>
+    public Action Changed;
+    /// <summary>The account is there: the login takes the id over. The player logs in with the password themselves.</summary>
+    public Action<string> Made;
+
+    // ---- the fields
+
+    /// <summary>How much the fields take: a longer text would be refused, and is not cut without a word.</summary>
+    public const int IdRoom = RegisterRules.MaxId, PasswordRoom = RegisterRules.MaxPassword;
+
+    public string Id { get; private set; } = "";
+    public string Password { get; private set; } = "";
+    public string Again { get; private set; } = "";
+
+    /// <summary>What a field holds now. What was said about it before goes.</summary>
+    public void Type(RegisterField field, string text)
+    {
+        if (Busy || Done || closed) return;
+        text ??= "";
+        switch (field)
+        {
+            case RegisterField.Id: Id = text; break;
+            case RegisterField.Password: Password = text; break;
+            case RegisterField.Again: Again = text; break;
+            default: return;
+        }
+        if (Wrong == field || Wrong == RegisterField.None || Wrong == RegisterField.Again) (Note, Wrong) = ("", RegisterField.None);
+        Changed?.Invoke();
+    }
+
+    /// <summary>A field is as the rules want it: for the mark beside it.</summary>
+    public bool Good(RegisterField field) => field switch
+    {
+        // each by itself: the other one is a text that breaks no rule
+        RegisterField.Id => RegisterRules.Check(Id, new string('.', RegisterRules.MinPassword)) == null,
+        RegisterField.Password => RegisterRules.Check(new string('-', RegisterRules.MinId), Password) == null && !string.Equals(Id, Password, StringComparison.OrdinalIgnoreCase),
+        RegisterField.Again => Again.Length > 0 && Again == Password,
+        _ => false,
+    };
+
+    /// <summary>The rules, one line under each of the first two fields.</summary>
+    public string IdRule => Filled(RegisterText.IdRule, RegisterRules.MinId, RegisterRules.MaxId);
+    public string PasswordRule => Filled(RegisterText.PasswordRule, RegisterRules.MinPassword, RegisterRules.MaxPassword);
+
+    // ---- the request
+
+    /// <summary>The request is under way: the fields and the button wait.</summary>
+    public bool Busy { get; private set; }
+    /// <summary>The account is there; the window has nothing more to do.</summary>
+    public bool Done { get; private set; }
+    /// <summary>What is wrong or what became of the request, "" for nothing.</summary>
+    public string Note { get; private set; } = "";
+    /// <summary>The field the note is about: it gets the focus.</summary>
+    public RegisterField Wrong { get; private set; }
+    /// <summary>The request can go out: every field is as it has to be.</summary>
+    public bool Ready => !Busy && !Done && Good(RegisterField.Id) && Good(RegisterField.Password) && Good(RegisterField.Again);
+
+    readonly CancellationTokenSource life = new();
+    bool closed;
+
+    /// <summary>The button and Enter. What the rules refuse is told here and not sent: a request counts as a try on the server.</summary>
+    public async void Submit() => await SubmitAsync();
+
+    internal async Task SubmitAsync()
+    {
+        if (Busy || Done || closed || Send == null) return;
+        if (RegisterRules.Check(Id, Password) is { } broken) { Tell(broken); return; }
+        if (Again != Password) { Say(RegisterText.NotTheSame, RegisterField.Again); return; }
+        Busy = true;
+        Say(RegisterText.Sending, RegisterField.None);
+        RegisterAnswer answer;
+        try { answer = await Send(Id, Password, life.Token); }
+        catch (Exception) { answer = new RegisterAnswer(RegisterStatus.Failed); }
+        if (closed) return;
+        Busy = false;
+        Tell(answer);
+        if (Done) Made?.Invoke(Id);
+    }
+
+    void Tell(RegisterAnswer answer)
+    {
+        switch (answer.Status)
+        {
+            case RegisterStatus.Made:
+                Done = true;
+                Password = Again = "";
+                Say(RegisterText.WasMade, RegisterField.None);
+                break;
+            case RegisterStatus.Taken: Say(RegisterText.Taken, RegisterField.Id); break;
+            case RegisterStatus.NotAllowed: Refused(answer); break;
+            case RegisterStatus.Limited: Say(RegisterText.Limited, RegisterField.None); break;
+            case RegisterStatus.Closed: Say(RegisterText.Closed, RegisterField.None); break;
+            default: Say(RegisterText.Failed, RegisterField.None); break;
+        }
+    }
+
+    /// <summary>The rule that is broken, with the limits of whoever refused: the server's own may be others than those the window shows.</summary>
+    void Refused(RegisterAnswer answer)
+    {
+        (string key, RegisterField field) = answer.Rule switch
+        {
+            RegisterRule.IdLength => (RegisterText.IdLength, RegisterField.Id),
+            RegisterRule.IdCharacters => (RegisterText.IdLetters, RegisterField.Id),
+            RegisterRule.PasswordLength => (RegisterText.PasswordLength, RegisterField.Password),
+            RegisterRule.PasswordCharacters => (RegisterText.PasswordLetters, RegisterField.Password),
+            RegisterRule.PasswordIsId => (RegisterText.PasswordIsId, RegisterField.Password),
+            _ => (RegisterText.NotAllowed, RegisterField.Id),
+        };
+        (Note, Wrong) = (Filled(key, answer.Min, answer.Max), field);
+        Changed?.Invoke();
+    }
+
+    void Say(string key, RegisterField wrong)
+    {
+        (Note, Wrong) = (Text(key), wrong);
+        Changed?.Invoke();
+    }
+
+    string Filled(string key, int min, int max) => string.Format(CultureInfo.InvariantCulture, Text(key), min, max);
+
+    /// <summary>The window goes: an answer still under way is not heard, and the password is dropped.</summary>
+    public void Close()
+    {
+        if (closed) return;
+        closed = true;
+        Password = Again = "";
+        Changed = null; Made = null;
+        life.Cancel();
+        life.Dispose();
+    }
+}
+
+/// <summary>The texts of <see cref="RegisterForm"/> by their keys; Cancel, OK and Close are the client's (<see cref="LaunchText"/>).</summary>
+public static class RegisterText
+{
+    const string P = "$s_ms2godot_register_";
+    public const string Title = P + "title", Id = P + "id", Password = P + "password", Again = P + "again", Send = P + "send",
+        IdRule = P + "id_rule", PasswordRule = P + "password_rule", Sending = P + "sending", WasMade = P + "made", Taken = P + "taken",
+        IdLength = P + "id_length", IdLetters = P + "id_letters", PasswordLength = P + "password_length", PasswordLetters = P + "password_letters",
+        PasswordIsId = P + "password_is_id", NotTheSame = P + "not_the_same", NotAllowed = P + "not_allowed", Limited = P + "limited",
+        Closed = P + "closed", Failed = P + "failed";
+}

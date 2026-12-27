@@ -1,0 +1,86 @@
+using Ms2.Avm2;
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// What a controller tells its window and what the window reports, apart from how it is drawn: the window with a mouse and the page of
+/// the phone both hold one, so the rules of a window are written once. The host that joins it says the rest.
+/// </summary>
+public abstract class WindowView
+{
+    /// <summary>Puts the window on the stage of the dialogs.</summary>
+    public Func<UiHost, AsObject> Opening;
+    public AsObject Open(UiHost host) => Opening?.Invoke(host);
+    /// <summary>The size the window is centred by.</summary>
+    public (double Width, double Height) CentredSize;
+    /// <summary>It fills the screen: nothing centres or drags it.</summary>
+    public bool CoversStage;
+    /// <summary>Closes the innermost box that is open over it; whether there was one.</summary>
+    public Func<bool> Back = static () => false;
+    public bool StepBack() => Back();
+    /// <summary>Reports as the movie's callbacks do, and gives the controller's answer.</summary>
+    public Func<string, object[], object> Report = static (_, _) => null;
+    protected object Tell(string name, params object[] args) => Report(name, args);
+
+    // ---- the items it shows
+
+    public UiModel Model;
+    /// <summary>What a slot shows of its item (<see cref="BagSlotLook.Read"/>); false for an empty one.</summary>
+    public bool Members(ItemInfoSlot slot, List<(string Name, object Value)> into)
+    {
+        into.Clear();
+        return slot != null && Model != null && slot.Members(into, Model, Model.ItemSlotSources);
+    }
+    public IDictionary<string, object> TipOf(ItemInfoSlot slot) => Model != null && slot?.Tooltip(Model) is { Count: > 0 } tip ? tip : null;
+
+    // ---- its place
+
+    /// <summary>What stands out over the window's upper edge; the window is placed with it.</summary>
+    public double Above;
+    /// <summary>Ours: on a stage smaller than the window (a small screen, a large interface) the original's hides its title or its last
+    /// rows. This one is drawn as much smaller as it has to be.</summary>
+    public double Fit { get; private set; } = 1;
+    /// <summary><see cref="Fit"/> is another one.</summary>
+    public Action Fitted = static () => { };
+    const double FitMargin = 4;
+
+    /// <summary>Takes the size for a stage; whether it is another one than before.</summary>
+    bool FitTo(double stageW, double stageH)
+    {
+        var (w, h) = CentredSize;
+        double now = CoversStage || stageW <= 0 || stageH <= 0 || w <= 0 || h <= 0 ? 1
+            : Math.Min(1, Math.Min(stageW / (w + 2 * FitMargin), stageH / (h + Above + 2 * Math.Max(Above, FitMargin))));
+        if (now == Fit) return false;
+        Fit = now;
+        Fitted();
+        return true;
+    }
+
+    /// <summary>Centres the window on the stage of the dialogs.</summary>
+    public bool Align(UiHost host, double stageW, double stageH)
+    {
+        if (CoversStage) return true;
+        Put(host, (stageW - CentredSize.Width * Fit) / 2, (stageH - (CentredSize.Height + Above) * Fit) / 2);
+        return true;
+    }
+
+    /// <summary>A controller's layout for a stage: a window that is drawn smaller to fit it stays whole on it, also where the player
+    /// left it.</summary>
+    public void Layout(UiController controller, Action<double, double> own, double stageW, double stageH)
+    {
+        bool other = FitTo(stageW, stageH);
+        own(stageW, stageH);
+        if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other) return;
+        var (x, y) = controller.Position();
+        double top = Above * Fit;
+        var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - CentredSize.Width * Fit)), Math.Clamp(y, top, Math.Max(top, stageH - CentredSize.Height * Fit)));
+        if (nx != x || ny != y) Put(host, nx, ny);
+    }
+
+    static void Put(UiHost host, double x, double y)
+    {
+        host.Set(host.Entity, "x", x);
+        host.Set(host.Entity, "y", y);
+    }
+}
