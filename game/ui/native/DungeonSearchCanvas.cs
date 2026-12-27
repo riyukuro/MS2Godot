@@ -43,12 +43,15 @@ public sealed partial class DungeonSearchCanvas : RewardPanelCanvas
         AskCommon(p, null, 0);
         Board(p); Frame(p, Dialog); Own(p, Map); Dimmed(p);
         p.Get(PagePicture); p.Get(PagePicture, RaidPicture);
-        p.Get(Busy); p.Sweep(BusyArrow); p.Sweep(BusyPulse); TellsOf(p); FadeOf(p);
+        BusyGround(p); p.Sweep(BusyArrow); p.Sweep(BusyPulse); TellsOf(p); FadeOf(p);
         Rests(p, FindButton); Rests(p, CancelButton); Rests(p, SettingButton);
         for (int i = 0; i < DungeonSearchModel.Subs; i++) { Rests(p, buttons[i]); p.TransformOf(Map, labels[i]); }
         p.Get(Plate);
         if (HasPanel(p, Dialog)) AskPanel(p, Dialog);
     }
+
+    /// <summary>What stands still of the search sign: the arrow with its light and the text over it are clips that move, drawn as such.</summary>
+    static NativePicture BusyGround(NativePictures p) => p.Part(Busy, "ground", static (_, _) => true, 0, Transform2D.Identity, to: 2);
 
     /// <summary>"Searching for a party": the text fades with the light round the arrow, whose clip holds it.</summary>
     static PictureText TellsOf(NativePictures p) => p.Get(BusyPulse + "/" + BusyText).Texts[0];
@@ -148,7 +151,7 @@ public sealed partial class DungeonSearchCanvas : RewardPanelCanvas
         busy[n].Clear(); arrow[n].Clear(); pulse[n].Clear(); tells[n].Clear();
         if (!searching) return;
         var at = PlaceOfPage(n) + BusyPlace;
-        DrawPicture(busy[n], pics.Get(Busy), at);
+        DrawPicture(busy[n], BusyGround(pics), at);
         Put(arrow[n], new Transform2D(new Vector2(0.9f, 0), new Vector2(0, 0.9f), at + new Vector2(5.75f, 3.45f)));
         pics.Sweep(BusyArrow).Draw(arrow[n]);
         pics.Sweep(BusyPulse).Draw(pulse[n], at + PulsePlace);

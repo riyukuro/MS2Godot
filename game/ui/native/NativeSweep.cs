@@ -176,6 +176,44 @@ public sealed partial class NativePictures
         get { foreach (var (symbol, s) in sweeps) foreach (var part in s.Parts) if (part.Mask != null) yield return (symbol, part); }
     }
 
+    /// <summary>The masked clips that a still picture of their parent holds too, where it shows: a still picture cuts by the mask's box
+    /// only, so what the clip has in its first frame inside that box and beside the mask is there all the time (for the scene test).</summary>
+    public IEnumerable<string> DrawnTwice()
+    {
+        foreach (var (symbol, s) in sweeps)
+        {
+            int cut = symbol.LastIndexOf("/@", StringComparison.Ordinal);
+            if (cut <= 0 || s.Parts.Sum(Beside) is var beside && beside < 1) continue;
+            int first = int.Parse(symbol.AsSpan(symbol.LastIndexOf(',') + 1));
+            foreach (var k in cache.Keys)
+                if (k.Symbol == symbol[..cut] && k.Part == "" && k.Frame >= first) { yield return $"{symbol} ({beside:0} px²)"; break; }
+        }
+    }
+
+    /// <summary>How much of a part's first frame lies in its mask's box and not in the mask.</summary>
+    static float Beside(NativeSweep.Part part)
+    {
+        if (part.Mask == null || part.First > 0 || part.Frames[0].Mul.A <= 0) return 0;
+        var box = new Rect2(part.Mask[0][0], Vector2.Zero);
+        foreach (var piece in part.Mask) foreach (var p in piece) box = box.Expand(p);
+        float sum = 0;
+        foreach (var q in part.At(0).Quads)
+        {
+            var to = q.Turned ? part.Frames[0].Xf * q.Xf : part.Frames[0].Xf;
+            var corners = new[] { to * q.Dst.Position, to * new Vector2(q.Dst.End.X, q.Dst.Position.Y), to * q.Dst.End, to * new Vector2(q.Dst.Position.X, q.Dst.End.Y) };
+            sum += Shared(corners, new[] { box.Position, new Vector2(box.End.X, box.Position.Y), box.End, new Vector2(box.Position.X, box.End.Y) });
+            foreach (var piece in part.Mask) sum -= Shared(corners, piece);
+        }
+        return sum;
+    }
+
+    static float Shared(Vector2[] a, Vector2[] b)
+    {
+        float sum = 0;
+        foreach (var p in Geometry2D.IntersectPolygons(a, b)) sum += Area(p, 0);
+        return sum;
+    }
+
     /// <summary>The symbol's moving pictures, those under a mask with its shape (<see cref="Outline"/>). With
     /// <paramref name="added"/> every part that has a picture must be an added one: the caller draws them all into one additive layer. A mask of many pieces
     /// is for a caller with <paramref name="stencils"/> only.</summary>

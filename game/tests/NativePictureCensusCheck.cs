@@ -163,6 +163,10 @@ public partial class NativePictureCensusCheck : Node
     /// of one colour, so nothing of it can be seen.</summary>
     static bool TooFaint(string movie, string what) => movie == FinderCanvas.Movie && what is ("colour offset at depth 3" or "colour offset at depth 14");
 
+    /// <summary>The light behind "new record" is in the Korean picture library only: the global one has no such name, and the original
+    /// shows nothing there either.</summary>
+    static bool OnlyKorean(string movie, string what) => movie == DungeonResultCanvas.Movie && what == "no class newrecord_02";
+
     /// <summary>The glow of the search window's small buttons brightens for a moment after a press: only the frames its states rest at are
     /// drawn, and those must be whole.</summary>
     static bool BetweenRests(NativePictures pics, string movie, string symbol, int frame, string what) => movie == DungeonSearchCanvas.Movie
@@ -212,6 +216,12 @@ public partial class NativePictureCensusCheck : Node
         // the parts of a balloon's skin are told apart by their depth, and the plain skins have none under the text
         foreach (string part in art.Pictures.Unknown.Where(p => movie != BalloonSignArt.Movie || !p.EndsWith(" under") && !p.EndsWith(" between"))) fails.Add($"{at}: asked for, not in the symbol: {part}");
 
+        // a masked picture covers what its mask leaves of it, not the corners beside a turned mask
+        foreach (var (symbol, part) in art.Pictures.Masked)
+            if (part.Spill > NativePictures.MostSpill) fails.Add($"{at}: {symbol}, the picture at depth {part.Depth} covers {part.Spill:0.00} times what its mask shows");
+
+        foreach (string symbol in art.Pictures.DrawnTwice()) fails.Add($"{at}: {symbol} moves under a mask, and a still picture shows it too");
+
         // a worker cuts turned and masked pieces by the page's size in the layout
         foreach (var (file, size) in art.Pictures.PageSizes)
             if (sized.Add(file) && assets.Atlas(file)?.GetSize() is { } real && real != size) fails.Add($"{at}: {file} is {real}, the layout says {size}");
@@ -241,7 +251,7 @@ public partial class NativePictureCensusCheck : Node
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
                     frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
-                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !TooFaint(movie, what) && !BetweenRests(p, movie, symbol, f, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
+                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !TooFaint(movie, what) && !OnlyKorean(movie, what) && !BetweenRests(p, movie, symbol, f, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
                 }
                 if (found.Scope.Symbol(found.Id)?["timeline"]?["children"] is JsonArray children)

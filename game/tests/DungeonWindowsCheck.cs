@@ -159,6 +159,17 @@ public partial class DungeonWindowsDriver : Node
         }, () => Field<DungeonSearchSelectController>("dungeonSearchSelect").Close());
         yield return new("finder", "dungeonControlCenterMovie", () => Call("OpenDungeonControlCenter"), () => Call("CloseDungeonControlCenterMovie"));
         yield return new("room", "dungeonRoomMovie", () => Call("OpenDungeonRoom", (Func<DungeonRoomDialogController, bool>)null), () => Call("CloseDungeonRoomMovie"));
+        yield return new("roomsearching", "dungeonRoomMovie", () =>
+        {
+            Book(Searching(0x7f));
+            uint room = (uint)Field<UiModel>("hudModel").Tables.DungeonRooms.RoomList.First(static r => r.IsUseRandomMatch && Ms2.Quest.QuestCommon.ClubBuffTypeOf(r.GroupType) > 0).Id;
+            Call("OpenDungeonRoom", (Func<DungeonRoomDialogController, bool>)(d => d.OpenRoom(room)));
+            Check(Field<DungeonRoomDialogController>("dungeonRoom").Panel.Board.SearchSign, "the room window does not say that a party is searched for");
+        }, () =>
+        {
+            Call("CloseDungeonRoomMovie");
+            Book(null);
+        });
         yield return new("lobby", "dungeonLobbyMovie", () => Call("OnDungeonWaiting", new DungeonWaiting(LobbyRoom(), 4)), () => Call("CloseDungeonLobby"), Shown: true);
         yield return new("clock", "timerDialogMovie", () => Room(RoomTimerMessage.TimerDialog, 754), () => Room(0, 0), Shown: true);
         yield return new("gauge", "timerGaugeMovie", () => Room(RoomTimerMessage.TimerDialog + 1, 900), () => Room(0, 0), Shown: true);
@@ -182,10 +193,10 @@ public partial class DungeonWindowsDriver : Node
     }
 
     /// <summary>A party the server looks for a dungeon for: the window shows that it searches, and how to stop it.</summary>
-    static PartyBook Searching()
+    static PartyBook Searching(int groups = 1 << 1)
     {
         var book = new PartyBook();
-        book.Apply(new PartyDungeonMatchRegister(1, true, false, 1 << 1), 1, true);
+        book.Apply(new PartyDungeonMatchRegister(1, true, false, groups), 1, true);
         return book;
     }
 
@@ -417,7 +428,7 @@ public partial class DungeonWindowsDriver : Node
         // the results come in one after the other: the rank's clip ends last
         if (c.Name.StartsWith("reward")) for (int i = 0; i < 25 && Drawn(Of(c)).IsProcessing(); i++) await Seconds(0.2);
         for (int i = 0; i < 60; i++) { ran |= Drawn(Of(c)).IsProcessing(); await Frames(1); }
-        Check(!ran || DungeonWindowsCheck.Arg("--state") == "most" && c.Name == "room", $"{c.Name} works while it rests");   // the sign of its event sways
+        Check(!ran || DungeonWindowsCheck.Arg("--state") == "most" && c.Name == "room" || c.Name == "roomsearching", $"{c.Name} works while it rests");   // the sign of its event sways, and so does the one of the search
         await Lists(c);
         if (Phone && Of(c).PadWindow is ClosingPhotoHost photo) Fingers(c, photo.Window);
         if (Phone && Of(c).PadWindow is DungeonResultHost result) Fingers(c, result.Window);
