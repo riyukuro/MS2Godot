@@ -91,6 +91,34 @@ public class ChapterBookNativeTests
 
     [Test]
     [GameData]
+    public void EscPressesTheButtonOfABook()
+    {
+        var (c, n) = Open(true);
+        Run(n, 60);
+        Assert.That(c.EscapeKey(), Is.True, "nothing under the page takes the key");
+        Assert.That(n.Leaving, Is.False, "nobody can read it yet");
+        Run(n, 200);
+        Assert.That(c.EscapeKey(), Is.True);
+        Assert.That(n.Leaving, Is.True);
+        Run(n, 60);
+        Assert.That(hidden, Is.EqualTo(1));
+        Assert.That(c.EscapeKey(), Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void AStoryFollowsStreamerModeInPlace()
+    {
+        var (c, n) = Open(true);
+        Run(n, 200);
+        n.Tell("other words");
+        c.OnStreamerModeChanged();
+        Assert.That(n.Shown.Story, Is.Not.Empty.And.Not.EqualTo("other words"));
+        Assert.That((n.Frame, n.GroundFrame), Is.EqualTo((168, 119)), "the page stays where it was");
+    }
+
+    [Test]
+    [GameData]
     public void ABookNamesItsRewards()
     {
         var (_, n) = Open(true);

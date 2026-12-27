@@ -8,6 +8,14 @@ public partial class ChapterBookController
     /// <summary>The time in milliseconds the native page runs by.</summary>
     public Func<long> Ticks = () => Environment.TickCount64;
 
+    /// <summary>Not in the client, whose page knows no key: Esc, or a pad's button for it, presses the button of a book.</summary>
+    public override bool EscapeKey() => Native?.PressKey() == true;
+
+    public override void OnStreamerModeChanged()
+    {
+        if (Epilogue != 0) Native?.Tell(StoryOf(Epilogue));
+    }
+
     void ShowNative()
     {
         Native = new NativeChapterBook(Host, PartHost.Entity, () => (uint)Ticks()) { Over = () => OnCallback("onHide", []) };

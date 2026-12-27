@@ -95,6 +95,14 @@ public sealed class NativeChapterBook : NativeHudPart
         Mark();
     }
 
+    /// <summary>The story reads another way now (the streamer mode was switched); the page stays as it is.</summary>
+    internal void Tell(string story)
+    {
+        if (Shown is not { IsBook: true } page || page.Story == story) return;
+        Shown = page with { Story = story };
+        MarkAll();
+    }
+
     /// <summary>The frame of the name's or the book's clip.</summary>
     public int Frame =>
         Shown is not { } p ? 0
@@ -305,6 +313,15 @@ public sealed class NativeChapterBook : NativeHudPart
         Mark();
     }
     const string OkSound = "Chapterbook_ButtonClick";
+
+    /// <summary>Ours: the key that closes things (or a pad's button for it) presses the book's button, so that one needs no mouse for it.
+    /// True while the page is up: nothing opens under it.</summary>
+    public bool PressKey()
+    {
+        if (Shown == null) return false;
+        Press(Hits[(int)Spot.Ok]);
+        return true;
+    }
 
     public override AsTooltip TooltipOf(object hit) => null;
 }
