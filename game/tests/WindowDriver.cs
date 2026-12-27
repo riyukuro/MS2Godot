@@ -260,7 +260,7 @@ public abstract partial class WindowDriver : Node
     // ---- what it costs
 
     /// <summary>How long this thread has worked and how long it stood in line for a processor, in ms (Linux; elsewhere nothing).</summary>
-    static (double Worked, double InLine) Thread()
+    protected static (double Worked, double InLine) Thread()
     {
         const string stat = "/proc/thread-self/schedstat";
         if (!File.Exists(stat)) return default;

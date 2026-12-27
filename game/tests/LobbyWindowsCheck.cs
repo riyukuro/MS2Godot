@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -261,6 +262,31 @@ public partial class LobbyWindowsDriver : WindowDriver
         await See("list", Window());
         await Changes("list", "DrawingChanged", Window);
         await AtRest(Window());
+        await Opening();
+    }
+
+    /// <summary>What the opening of the list costs in both forms: the call, and the most this thread works in one frame of the second
+    /// after it. The length of a frame says nothing here: on a busy PC it is the wait for the picture.</summary>
+    async Task Opening()
+    {
+        bool was = Settings.OriginalInventory;
+        var took = new Dictionary<bool, List<string>> { [false] = new(), [true] = new() };
+        for (int i = 0; i < 8; i++)
+        {
+            Settings.OriginalInventory = !Settings.OriginalInventory;
+            var watch = Stopwatch.StartNew();
+            Do("DrawingChanged");
+            double call = watch.Elapsed.TotalMilliseconds, most = 0, last = Thread().Worked;
+            while (watch.ElapsedMilliseconds < 1000)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                double now = Thread().Worked;
+                (most, last) = (Math.Max(most, now - last), now);
+            }
+            took[Settings.OriginalInventory].Add(FormattableString.Invariant($"{call:0.0}/{most:0.0}"));
+        }
+        GD.Print($"   list opens (ms of the call / most work in a frame after it): own {string.Join(", ", took[false])}; original {string.Join(", ", took[true])}");
+        Check(Settings.OriginalInventory == was, "list: the form is the chosen one again");
     }
 
     // ---- the notice at the list
