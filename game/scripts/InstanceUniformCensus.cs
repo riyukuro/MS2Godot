@@ -4,20 +4,16 @@ using Godot;
 
 namespace Ms2Godot;
 
-/// <summary>Diagnostic, off unless MS2_IUCENSUS is set: how many geometry instances hold a block of Godot's global
-/// shader-parameter buffer. Godot gives every instance whose materials declare an <c>instance uniform</c> one block of 16 vec4s
-/// (MAX_INSTANCE_UNIFORM_INDICES) of <c>rendering/limits/global_shader_variables/buffer_size</c> (65536 vec4s by default, 4096
-/// instances; project.godot sets 262144, 16384); past that it prints "Too many instances using shader instance variables"
-/// and the instance's values are not applied. Hidden instances hold theirs too, and an instance keeps its block from its first
-/// sync with such a material until it is freed: hiding it, an override that declares none, a null mesh or a null base give
-/// nothing back (measured on Godot 4.7.2: 3000 such instances, then any of those on all of them, then 3000 more: 1905 "Too many"
-/// errors each; freeing them: none). The engine's reason (servers/rendering/instance_uniforms.cpp, 4.7.2): a material change
-/// (materials_start) only marks the instance's parameters invalid and keeps them, and materials_finish frees the block only
-/// when the instance has no parameter at all, so the block goes back only at instance_free. SetInstanceShaderParameter of a
-/// name no material declares adds a parameter too, so it also takes a block, which this census does not see (it counts the
-/// declared parameter lists): set one only after the material that declares it (NodeFade.Apply, UseInstanceParams first).
-/// BufferBlocks is the project setting; the compatibility renderer keeps the buffer in a uniform block capped by the
-/// driver's GL_MAX_UNIFORM_BLOCK_SIZE (64 KB on most, 256 blocks), whatever the setting.
+/// <summary>Diagnostic, off unless MS2_IUCENSUS is set: how many geometry instances hold a block of the renderer's table of
+/// instance values. Every instance whose materials declare an <c>instance uniform</c> has one, a hidden instance too, as long as
+/// the values the materials declare; it goes back when the instance is freed or its materials declare none any more, and a value
+/// set for a name no material declares takes none. With our engine the table starts at 64 KB and doubles when it is full (engine
+/// patch 0101, tests/instance_block.tscn).
+/// An engine without that patch (4.8 as released) has a table of a fixed size, <c>rendering/limits/global_shader_variables/buffer_size</c>
+/// (project.godot: 262144 vec4s), takes 16 of them for every instance (MAX_INSTANCE_UNIFORM_INDICES), keeps them until the
+/// instance is freed, and past the end (BufferBlocks instances) prints "Too many instances using shader instance variables" and
+/// applies none of the instance's values. The compatibility renderer's table stays fixed with both, in a uniform block capped by
+/// the driver's GL_MAX_UNIFORM_BLOCK_SIZE (64 KB on most) whatever the setting.
 /// The census asks the server for each instance's parameter list (what the
 /// allocation is decided on) and prints the count by shader (by its parameter names) and by creator (the nearest C# node above
 /// it and the node name with digits folded), at frame 300 and every 1200 frames after.</summary>
@@ -38,7 +34,7 @@ public sealed partial class InstanceUniformCensus : Node
         Print("frame " + frames, GetTree().Root);
     }
 
-    /// <summary>The blocks the buffer has room for: buffer_size / 16 (MAX_INSTANCE_UNIFORM_INDICES vec4s per instance).</summary>
+    /// <summary>The instances a table of fixed size has room for (an engine without patch 0101): buffer_size / 16.</summary>
     public static int BufferBlocks => (int)ProjectSettings.GetSetting("rendering/limits/global_shader_variables/buffer_size") / 16;
 
     /// <summary>One census: the geometry instances under a root, the ones holding a block (and of those the hidden ones and the
