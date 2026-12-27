@@ -208,8 +208,8 @@ public class GameFilesTests
         Assert.That(Directory.GetFiles(dir, "*", SearchOption.AllDirectories), Is.EqualTo(new[] { In("Data", "mine.txt") }));
     }
 
-    /// <summary>A tree that remembers what was deleted and changes a copy behind the back of the one who made it.</summary>
-    sealed class Watched(string root, string spoil) : IFileTree
+    /// <summary>A tree that remembers what was deleted.</summary>
+    sealed class Watched(string root) : IFileTree
     {
         readonly DiskTree disk = new(root);
         public List<string> Deleted = new();
@@ -217,21 +217,30 @@ public class GameFilesTests
         public IReadOnlyList<TreeItem> List(string folder) => disk.List(folder);
         public SafeFileHandle Open(string file) => disk.Open(file);
         public bool Delete(string file) { Deleted.Add(file); return true; }
-        public void Spoil() { using var f = File.OpenWrite(spoil); f.Position = f.Length / 2; f.WriteByte(0xff); }
     }
 
     [Test]
     public void AnOriginalWhoseCopyDiffersIsNotDeleted()
     {
-        var dir = Client(In("Data"));
-        var tree = new Watched(dir, In("app", "Resource/Model/Tool.m2d") + "." + new FileInfo(In("Data", "Resource/Model/Tool.m2d")).Length + ".part");
-        var only = Find(dir).Files.Where(f => f.Name == "Tool.m2d").ToArray();
-        // a byte in a place that is written already
-        var copy = new GameFileCopy(tree, only, In("app"), true, Plenty) { Safe = 32 };
-        copy.Writing = at => { if (at + 32 >= only[0].Size) tree.Spoil(); };
-        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.Failed));
+        // a copy that is here already, of the same size, beginning and end, with one byte in its middle that is another
+        const string name = "Resource/Model/Tool.m2d";
+        var bytes = new byte[3 << 20];
+        new Random(1).NextBytes(bytes);
+        foreach (var dir in new[] { "Data", "app" })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(In(dir, name))!);
+            if (dir == "app") bytes[bytes.Length / 2] ^= 1;
+            File.WriteAllBytes(In(dir, name), bytes);
+        }
+        var tree = new Watched(In("Data"));
+        var only = new[] { new GameFile(name, FilePart.Game, In("Data", name), bytes.Length) };
+        Assert.That(new GameFileCopy(tree, only, In("app"), true, Plenty).Run(default), Is.EqualTo(CopyEnd.Failed));
         Assert.That(tree.Deleted, Is.Empty);
-        Assert.That(File.Exists(In("app", "Resource/Model/Tool.m2d")), Is.False);
+        Assert.That(File.Exists(In("app", name)), Is.False);
+        // the next run makes the copy anew
+        Assert.That(new GameFileCopy(tree, only, In("app"), true, Plenty).Run(default), Is.EqualTo(CopyEnd.Done));
+        Assert.That(File.ReadAllBytes(In("app", name)), Is.EqualTo(File.ReadAllBytes(In("Data", name))));
+        Assert.That(tree.Deleted, Has.Count.EqualTo(1));
     }
 
     /// <summary>Counts what is written after a break at the <paramref name="n"/>th write.</summary>
