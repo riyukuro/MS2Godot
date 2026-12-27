@@ -62,14 +62,27 @@ public partial class DeleteCharacterDriver : Node
 
     static string Sn(string name) => Session.List().Find(c => c.User.Name == name)?.User.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>The movie's row of character <paramref name="sn"/> (its renderer's data.charSN), -1 without one.</summary>
-    int MovieRow(string sn)
+    /// <summary>The list's row of character <paramref name="sn"/>, -1 without one: the native list's, else the movie's (its
+    /// renderer's data.charSN).</summary>
+    int RowOf(string sn)
     {
+        if (Dialog?.Native is { } own) return own.IndexOf(sn);
         if (Dialog?.Host is not { } h) return -1;
         for (int i = 0; i < 8; i++)
             if (h.Invoke(h.Entity, "getCharacterRenderer", i) is { } r && Ms2.Avm2.Rt.ToString(h.Get(h.Get(r, "data"), "charSN")) == sn) return i;
         return -1;
     }
+
+    /// <summary>How far row <paramref name="row"/>'s deletion is, as the list shows it.</summary>
+    CharacterDelete DeleteOf(int row)
+    {
+        if (Dialog.Native is { } own) return own.IsCharacter(row) ? own.Rows[row].Delete : CharacterDelete.None;
+        var r = Renderer(row);
+        return Visible(r, "m_finalDelete") ? CharacterDelete.Ready : Visible(r, "m_delete") ? CharacterDelete.Waiting : CharacterDelete.None;
+    }
+    string WaitText(int row) => Dialog.Native is { } own ? own.IsCharacter(row) ? own.Rows[row].Wait ?? "" : "" : DeleteLabel(Renderer(row));
+    void CancelDelete(int row) { if (Dialog.Native is { } own) own.CancelDelete(row); else Dialog.Host.Invoke(Renderer(row), "onClickCancelDelete", (object)null); }
+    void FinalDelete(int row) { if (Dialog.Native is { } own) own.FinalDelete(row); else Dialog.Host.Invoke(Renderer(row), "onClickFinalDelete", (object)null); }
 
     object Renderer(int row) => Dialog?.Host is { } h ? h.Invoke(h.Entity, "getCharacterRenderer", row) : null;
     bool Visible(object r, string member) => Dialog.Host.Get(r, member) is { } m && Ms2.Avm2.Rt.ToBoolean(Dialog.Host.Get(m, "visible"));
@@ -208,12 +221,12 @@ public partial class DeleteCharacterDriver : Node
                     GD.Print($"delete character: refused with '{want}'");
                     MessageBoxLayer.Instance.Click(0);
                     await Frames(30);
-                    if (Session.List().Count != before || Sn(name) == null || MovieRow(sn) < 0) return Fail($"'{name}' left the list");
+                    if (Session.List().Count != before || Sn(name) == null || RowOf(sn) < 0) return Fail($"'{name}' left the list");
                     return true;
                 }
                 if (kind == "delete")
                 {
-                    if (!await Until(() => Sn(name) == null && MovieRow(sn) < 0, 900)) return Fail($"'{name}' is still on the list (box '{MessageBoxQueue.Current()?.Msg}')");
+                    if (!await Until(() => Sn(name) == null && RowOf(sn) < 0, 900)) return Fail($"'{name}' is still on the list (box '{MessageBoxQueue.Current()?.Msg}')");
                     await Frames(120);
                     Shot(kind, name);
                     if (MessageBoxLayer.Instance?.Shown == true) return Fail($"a box after the delete: '{MessageBoxQueue.Current()?.Msg}'");
@@ -222,12 +235,12 @@ public partial class DeleteCharacterDriver : Node
                 }
                 if (!await Until(() => Dialog.DeleteTimeOf(sn) > 0, 900)) return Fail($"'{name}' got no delete wait (box '{MessageBoxQueue.Current()?.Msg}')");
                 await Frames(60);
-                var r = Renderer(MovieRow(sn));
-                GD.Print($"delete character: '{name}' waits {Dialog.DeleteSecondsLeft(sn)} s, the row says '{DeleteLabel(r)}', final delete button {(Visible(r, "m_finalDelete") ? "shown" : "hidden")}");
+                int row = RowOf(sn);
+                GD.Print($"delete character: '{name}' waits {Dialog.DeleteSecondsLeft(sn)} s, the row says '{WaitText(row)}', its state is {DeleteOf(row)}");
                 Shot(kind, name);
-                if (!Visible(r, "m_delete") || Visible(r, "m_finalDelete")) return Fail("the row is not in the wait state");
+                if (DeleteOf(row) != CharacterDelete.Waiting) return Fail("the row is not in the wait state");
                 string waiting = (MessageBoxData.CommonByKey("s_char_delete_waiting") ?? "").Split("{0}")[0];
-                if (waiting.Length == 0 || !DeleteLabel(r).StartsWith(waiting)) return Fail($"the wait label is not s_char_delete_waiting ('{waiting}')");
+                if (waiting.Length == 0 || !WaitText(row).StartsWith(waiting)) return Fail($"the wait label is not s_char_delete_waiting ('{waiting}')");
                 // the movie's requestDelete moves the selection off the waiting row (selectedNewValidIndex, its own
                 // OnSelectCharacter) and its selectedIndex setter refuses a waiting row, so neither the start button nor a row
                 // click reaches the waiting character; the dialog also refuses it in OnGameStart (:2259)
@@ -242,28 +255,27 @@ public partial class DeleteCharacterDriver : Node
             {
                 if (!await ListReady()) return false;
                 string sn = Sn(name);
-                var r = Renderer(MovieRow(sn));
-                Dialog.Host.Invoke(r, "onClickCancelDelete", (object)null);
+                CancelDelete(RowOf(sn));
                 if (!await Until(() => Dialog.DeleteTimeOf(sn) == 0, 900)) return Fail("the wait was not cancelled");
                 await Frames(60);
                 Shot(kind, name);
-                return !Visible(Renderer(MovieRow(sn)), "m_delete") || Fail("the row still shows its delete state");
+                return DeleteOf(RowOf(sn)) == CharacterDelete.None || Fail("the row still shows its delete state");
             }
             case "final":
             {
                 if (!await ListReady()) return false;
                 string sn = Sn(name);
-                var r = Renderer(MovieRow(sn));
-                GD.Print($"delete character: '{name}' delete time {Dialog.DeleteTimeOf(sn)}, final delete button {(Visible(r, "m_finalDelete") ? "shown" : "hidden")}");
+                int row = RowOf(sn);
+                GD.Print($"delete character: '{name}' delete time {Dialog.DeleteTimeOf(sn)}, its state is {DeleteOf(row)}");
                 Shot("ready", name);
-                if (!Visible(r, "m_finalDelete")) return Fail("the row is not in the ready state");
-                Dialog.Host.Invoke(r, "onClickFinalDelete", (object)null);
+                if (DeleteOf(row) != CharacterDelete.Ready) return Fail("the row is not in the ready state");
+                FinalDelete(row);
                 if (!await Until(() => MessageBoxLayer.Instance is { Shown: true }, 600)) return Fail("no final delete box");
                 await Frames(30);
                 GD.Print($"delete character: the final delete box asks '{MessageBoxQueue.Current()?.Msg}'");
                 Shot("finalask", name);
                 MessageBoxLayer.Instance.Click(0);
-                if (!await Until(() => Sn(name) == null && MovieRow(sn) < 0, 900)) return Fail($"'{name}' is still on the list (box '{MessageBoxQueue.Current()?.Msg}')");
+                if (!await Until(() => Sn(name) == null && RowOf(sn) < 0, 900)) return Fail($"'{name}' is still on the list (box '{MessageBoxQueue.Current()?.Msg}')");
                 await Frames(120);
                 Shot(kind, name);
                 return true;

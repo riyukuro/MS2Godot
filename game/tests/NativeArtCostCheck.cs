@@ -140,6 +140,7 @@ public partial class NativeArtCostCheck : Node
         var again = Time(() => pics.Prepare(ask));
         int remade = pics.Flattened - flattened;
         var made = pics.Made.ToArray();
+        if (remade > 0) { ask(pics); GD.Print($"native art cost: {movie}: not laid out ahead: {string.Join(", ", pics.Late.Distinct())}"); }
         return ($"layouts {read.Kb:0} KB {read.Ms:0.0} ms, pictures {first.Kb:0} KB {first.Ms:0.0} ms, again {again.Kb:0} KB and {remade} made again; "
             + $"{made.Length} pictures, {made.Sum(p => p.Picture.Quads.Count)} pieces, {pics.AtlasFiles().Count} atlases", first.Kb, remade, made.Length > 0 || pics.AtlasFiles().Count > 0);
     }

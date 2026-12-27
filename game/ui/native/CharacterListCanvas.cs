@@ -58,7 +58,7 @@ public sealed partial class CharacterListCanvas : PlacedCanvas
         Texts(p, false); Texts(p, true); Lock(p); WaitGround(p); Only(p, Wait(p), "m_label");
         foreach (int f in new[] { Usual, Off, Picked }) ChildAt(p, Row, "m_profileBg", f);
         foreach (string s in new[] { Job, JobPicked }) foreach (int f in p.Timeline(s).Labels.Values) p.Get(s, f);
-        foreach (string s in new[] { BurningSign, ExitIcon, OptionIcon, RegionIcon }) p.Get(s);
+        foreach (string s in new[] { ExitIcon, OptionIcon, RegionIcon }) p.Get(s);     // the burning sign is a whole image: only its texture tells the size
         p.Get(MoveGround, 0, moveSize);
         foreach (string s in new[] { UpArrow, DownArrow, StartButton, DeleteButton, ServersButton, Corner, RowButton }) Rests(p, s);
         Rests(p, BurningButton, f => p.Part(BurningButton, "face", burningFace, f, Transform2D.Identity));
