@@ -79,7 +79,7 @@ public class ControllerHookSiteTests
         ("A listener beside work the class has already done, or that its reader polls: nobody has to listen.",
             @"AnimatedFunctionCubeTracker.EntryAdded BeautyShopScene.OnLeaveCameraMode CashMarketState.BuyLimitsChanged CurrencyFeed.TokenChanged
               FieldProperties.MusicConcertApplied FittingDollStore.Posed InstrumentManager.ItemChanged MeratPurchaseQueue.Answered
-              PetInventory.SlotsReset UiHost.Invoked"),
+              UiHost.Invoked"),
         ("Its own way when unset: the hook replaces the class's answer, the game uses the class's.",
             "BreakableObjects.Pick MicrogameManager.WithinDistance SmartPushField.Interaction WorldMapQuests.QuestName"),
         ("The answer is the same without it: the item lock is tested beside it.", "ItemBreakManager.TransferLocked"),

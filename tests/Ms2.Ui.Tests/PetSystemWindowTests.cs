@@ -575,6 +575,27 @@ public class PetSystemWindowTests
 
     [GameData]
     [Test]
+    public void ABagThatComesAfterThePetsInfoIsShown([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look);
+        r.Bag.ResetSlots(0);
+        r.C.NotifyPage(1);
+        Assert.That((r.View.Info.Has, r.View.Info.HasBag), Is.EqualTo((true, false)), "another pet's info, its bag still to come");
+        r.Hand.Redraws("the bag came", () => r.Bag.ResetSlots(14));
+        Assert.That((r.View.Info.HasBag, r.View.Info.Bag.Count, Rig.Filled(r.View.Info.Bag)), Is.EqualTo((true, 14, 0)));
+        Assert.That(r.View.Info.Count, Does.Contain("14"));
+        r.Hand.Redraws("an item came", () => r.Bag.Apply(new PetInventoryMessage.Add(r.Items[ExpUid].Record), null, null));
+        Assert.That(Rig.Filled(r.View.Info.Bag), Is.EqualTo(1));
+        r.Show(PetComposePage.Frame);
+        r.Bag.ResetSlots(4);
+        Assert.That(r.C.HasPetBagSlots, Is.False, "another tab has no bag to make");
+        r.C.Close();
+        r.Bag.ResetSlots(28);
+        Assert.That(r.C.HasPetBagSlots, Is.False, "nothing listens after the close");
+    }
+
+    [GameData]
+    [Test]
     public void ItClosesWhileItWaits([ValueSource(nameof(Looks))] BoardLook look)
     {
         var r = new Rig(look, PetComposePage.Frame);

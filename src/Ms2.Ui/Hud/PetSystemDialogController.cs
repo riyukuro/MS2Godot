@@ -574,6 +574,14 @@ public sealed class PetInfoPage : PetSystemTab
         else if (ev == 2) ResetPreview();
     }
 
+    /// <summary>The slots of the pet's bag made and filled again, the rest of the page left as it is.</summary>
+    public void BagReset()
+    {
+        if (root == null) return;
+        ResetInventory();
+        FillInventory();
+    }
+
     /// <summary>vfunc_4: Basic and Inventory drop their bags (RemoveEquipSlotBag; PetInfoInventory::vfunc_2 FUN_140dbc420);
     /// the preview unloads its render target and drops its avatar (PetInfoPreview::vfunc_2 @0x140cbbb30).</summary>
     public override void Leave()

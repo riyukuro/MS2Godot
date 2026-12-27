@@ -84,6 +84,7 @@ public partial class PetSystemDialogController : IPetSlotOwner
         model.ItemAdded += OnPetBagAdded;
         model.ItemRemoved += OnPetBagRemoved;
         model.ItemChanged += OnPetBagChanged;
+        model.SlotsReset += OnPetBagReset;
     }
 
     /// <summary>FUN_140dbc420: the bag's slots cleared and the binding dropped; the dtor leaves the item events
@@ -95,6 +96,7 @@ public partial class PetSystemDialogController : IPetSlotOwner
             petBagEvents.ItemAdded -= OnPetBagAdded;
             petBagEvents.ItemRemoved -= OnPetBagRemoved;
             petBagEvents.ItemChanged -= OnPetBagChanged;
+            petBagEvents.SlotsReset -= OnPetBagReset;
             petBagEvents = null;
         }
         petSlots = null;
@@ -102,6 +104,15 @@ public partial class PetSystemDialogController : IPetSlotOwner
 
     /// <summary>vfunc_il1 (@0x140dbc5c0): the events reach the bag while the window is open and not closing.</summary>
     bool PetBagListens => !closing && !IsClosed;
+
+    /// <summary>The pet's bag was made anew while the page shows it. The server sends a summoned pet's info before its bag: at the
+    /// info event the bag still has no slots, and without this the page said "no bag" until the tab was changed.</summary>
+    void OnPetBagReset()
+    {
+        if (!PetBagListens || page is not PetInfoPage info) return;
+        info.BagReset();
+        FillNative();
+    }
 
     /// <summary>vfunc_il6 (@0x140dbc610): the item's slot gets its uid and is pushed; then the window's event 3.</summary>
     void OnPetBagAdded(EquipItem it)
