@@ -224,9 +224,9 @@ esac
         self.cert = re.search(r"^CERTIFICATE=([0-9a-f]{64})$", read(HERE, "sign-apk.sh"), re.M).group(1)
         self.assertEqual("07b278b57c1f02844da50113a048868fd7ebc107940d985f916159aa834f8716", self.cert)
 
-    def sign(self, **env):
+    def sign(self, script=os.path.join(HERE, "sign-apk.sh"), **env):
         secrets = {"ANDROID_KEYSTORE_BASE64": base64.b64encode(self.KEYSTORE).decode(), "ANDROID_KEYSTORE_PASSWORD": self.PASSWORD}
-        r = self.run_script(os.path.join(HERE, "sign-apk.sh"), self.path("in.apk"), self.path("out.apk"),
+        r = self.run_script(script, self.path("in.apk"), self.path("out.apk"),
                             **{"APKSIGNER": self.path("apksigner"), "RUNNER_TEMP": self.path("runner"), "LOG": self.path("log"), "CERT": self.cert,
                                "FAIL": "", **secrets, **env})
         log = read(self.path("log")) if os.path.exists(self.path("log")) else ""
@@ -258,6 +258,33 @@ esac
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertIn(f"--ks-pass file:{self.path('pw')} ", log)
         self.assertTrue(os.path.exists(self.path("ks")))
+
+    def test_a_line_end_behind_the_password_is_not_part_of_it(self):
+        for end in ("\n", "\r\n"):
+            r, _ = self.sign(ANDROID_KEYSTORE_PASSWORD=self.PASSWORD + end)
+            self.assertEqual((0, self.PASSWORD), (r.returncode, read(self.path("log.pass"))), r.stderr)
+
+    def test_half_of_the_secrets_is_named_as_missing(self):
+        for env, text in (({"ANDROID_KEYSTORE_PASSWORD": ""}, "no password for the keystore"), ({"ANDROID_KEYSTORE_BASE64": ""}, "no keystore")):
+            r, log = self.sign(**env)
+            self.assertEqual((2, f"sign-apk.sh: {text}\n", ""), (r.returncode, r.stderr, log))
+
+    def test_apksigner_is_taken_only_with_its_pinned_hash(self):
+        """No program of another archive runs, and none gets the key."""
+        write(self.path("bin/curl"), '#!/bin/bash\nwhile [ "$1" != -o ]; do shift; done\ncp "$TOOLS" "$2"\n', 0o755)
+        with zipfile.ZipFile(self.path("tools.zip"), "w") as z:
+            info = zipfile.ZipInfo("android-16/apksigner")
+            info.external_attr = 0o755 << 16
+            z.writestr(info, self.SIGNER)
+        r, log = self.sign(APKSIGNER="", PATH=self.path("bin") + ":" + os.environ["PATH"], TOOLS=self.path("tools.zip"))
+        self.assertNotEqual(0, r.returncode)
+        self.assertEqual("", log)
+        self.assertFalse(os.path.exists(self.path("out.apk")))
+        # the same archive with its own hash in the script goes through
+        write(self.path("sign-apk.sh"), re.sub(r"(?m)^TOOLS_SHA256=.*$", "TOOLS_SHA256=" + sha256(self.path("tools.zip")), read(HERE, "sign-apk.sh")))
+        r, log = self.sign(script=self.path("sign-apk.sh"), APKSIGNER="", PATH=self.path("bin") + ":" + os.environ["PATH"], TOOLS=self.path("tools.zip"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn("call sign ", log)
 
     def test_another_certificate_stops_the_apk(self):
         for cert in ("0" * 64, "", f"{self.cert}\nSigner #2 certificate SHA-256 digest: {'0' * 64}"):

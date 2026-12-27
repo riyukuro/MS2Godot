@@ -22,10 +22,12 @@ TOOLS_SHA256=a7b5889e4a79fcf3b0976bef40d401f4240fb1eed891d9d91169da1111e11d78
 # the secrets leave the environment before any program starts
 key=${ANDROID_KEYSTORE_BASE64:-} password=${ANDROID_KEYSTORE_PASSWORD:-}
 unset ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD
+password=${password%%[$'\r\n']*}    # the first line, as apksigner reads it from a file: a line end may have come along
 in=${1:?usage: sign-apk.sh <unsigned.apk> <signed.apk>}
 out=${2:?usage: sign-apk.sh <unsigned.apk> <signed.apk>}
 [ -f "$in" ] || { echo "sign-apk.sh: no $in" >&2; exit 2; }
-[ -n "$key$password" ] || [ -n "${ANDROID_KEYSTORE_FILE:-}" ] || { echo "sign-apk.sh: no keystore" >&2; exit 2; }
+if [ -n "$key" ]; then [ -n "$password" ] || { echo "sign-apk.sh: no password for the keystore" >&2; exit 2; }
+else [ -f "${ANDROID_KEYSTORE_FILE:-}" ] && [ -f "${ANDROID_KEYSTORE_PASSWORD_FILE:-}" ] || { echo "sign-apk.sh: no keystore" >&2; exit 2; }; fi
 tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/sign.XXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 
@@ -44,7 +46,7 @@ if [ -n "$key" ]; then
     pass=env:MS2_APK_PASSWORD
 else
     store=$ANDROID_KEYSTORE_FILE
-    pass=file:${ANDROID_KEYSTORE_PASSWORD_FILE:?}
+    pass=file:$ANDROID_KEYSTORE_PASSWORD_FILE
 fi
 # Android 7 and later read signature schemes 2 and 3, so there is no v1 one (files in META-INF)
 MS2_APK_PASSWORD=$password "$signer" sign --ks "$store" --ks-key-alias "$ALIAS" --ks-pass "$pass" \

@@ -131,15 +131,16 @@ esac
 """
 
     def setUp(self):
-        self.release = block(block(workflow("client.yml"), "jobs"), "release", 2)
+        jobs = block(workflow("client.yml"), "jobs")
+        self.release, self.ci = block(jobs, "release", 2), block(jobs, "ci", 2)
 
-    def steps(self):
-        return re.split(r"^      - ", block(self.release, "steps", 4), flags=re.M)[1:]
+    def steps(self, job):
+        return re.split(r"^      - ", block(job, "steps", 4), flags=re.M)[1:]
 
     def release_step(self, **env):
-        """Runs the shell of the release job's CI step with a stand-in gh; the exit code and the output."""
-        step = [s for s in self.steps() if s.startswith("name: CI passed\n")]
-        self.assertEqual(1, len(step), "the release job checks CI")
+        """Runs the shell of the ci job's step with a stand-in gh; the exit code and the output."""
+        step = [s for s in self.steps(self.ci) if s.startswith("name: CI passed\n")]
+        self.assertEqual(1, len(step), "the ci job checks CI")
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "gh"), "w", encoding="utf-8") as f:
                 f.write(self.GH)
@@ -149,21 +150,25 @@ esac
         return r.returncode, r.stdout + r.stderr
 
     def test_a_release_by_hand_checks_ci_before_it_publishes(self):
-        steps = self.steps()
-        check = [i for i, s in enumerate(steps) if "tools/release/ci-passed.sh" in s]
-        publish = [i for i, s in enumerate(steps) if "tools/release/publish.sh" in s]
+        """In a job of its own, which signing waits for too (AndroidWorkflow)."""
+        check = [s for s in self.steps(self.ci) if "run: tools/release/ci-passed.sh" in s]
+        publish = [s for s in self.steps(self.release) if "tools/release/publish.sh" in s]
         self.assertEqual((1, 1), (len(check), len(publish)))
-        self.assertLess(check[0], publish[0])
-        self.assertTrue(evaluate("${{" + value(steps[check[0]], "if") + "}}", {"github.event_name": "workflow_dispatch"}))
-        self.assertNotIn("continue-on-error", steps[check[0]])
-        self.assertNotIn("if:", steps[publish[0]])    # an if: with always() would publish after a failed check
+        self.assertIn("ci", value(self.release, "needs").strip("[]").split(", "))
+        self.assertIn("needs.ci.result == 'success'", self.release)
+        self.assertTrue(evaluate("${{" + value(check[0], "if") + "}}", {"github.event_name": "workflow_dispatch"}))
+        self.assertNotIn("continue-on-error", self.ci)
+        self.assertNotIn("if:", publish[0])    # an if: with always() would publish after a failed step
 
     def test_the_publish_input_names_the_ci_condition(self):
         publish = block(block(block(block(workflow("client.yml"), "on"), "workflow_dispatch", 2), "inputs", 4), "publish", 6)
         self.assertIn("if CI passed for the commit", value(publish, "description"))
 
-    def test_the_release_job_may_read_the_ci_runs(self):
-        self.assertIn("actions: read", block(self.release, "permissions", 4))
+    def test_each_job_has_only_the_rights_it_needs(self):
+        rights = lambda job: sorted(re.findall(r"^      (\w+: \w+)", block(job, "permissions", 4), re.M))
+        self.assertEqual(["actions: read", "contents: read"], rights(self.ci))
+        self.assertEqual(["contents: write"], rights(self.release))
+        self.assertEqual("contents: read", block(workflow("client.yml"), "permissions").strip())
 
     def test_the_named_workflow_exists_and_runs_on_main(self):
         self.assertIn("branches: [main]", block(block(workflow("ci.yml"), "on"), "push", 2))
@@ -188,12 +193,12 @@ class AndroidWorkflow(unittest.TestCase):
     AFTER_CI = {"github.event_name": "workflow_run", "github.ref": MAIN, "vars.CLIENT_AUTO_PUBLISH": "true",
                 "github.repository": "o/r", "github.event.workflow_run.conclusion": "success", "github.event.workflow_run.event": "push",
                 "github.event.workflow_run.head_branch": "main", "github.event.workflow_run.head_repository.full_name": "o/r"}
-    MADE = {"needs.export.result": "success", "needs.android.outputs.made": "true"}
+    MADE = {"needs.export.result": "success", "needs.ci.result": "success", "needs.android.outputs.made": "true"}
     HOSTED = r"actions/[\w-]+@[0-9a-f]{40}\s+# v\d+\.\d+\.\d+"
 
     def setUp(self):
         self.text = workflow("client.yml")
-        self.jobs = {n: block(block(self.text, "jobs"), n, 2) for n in ("export", "android", "sign", "release")}
+        self.jobs = {n: block(block(self.text, "jobs"), n, 2) for n in ("export", "android", "ci", "sign", "release")}
 
     def runs(self, job, *contexts):
         m = re.search(r"^    if: >-\n((?:      [^\n]*\n)+)", self.jobs[job], re.M)
@@ -204,16 +209,16 @@ class AndroidWorkflow(unittest.TestCase):
 
     def test_only_a_run_that_publishes_from_main_reaches_the_key(self):
         for run in (self.BY_HAND, self.AFTER_CI):
-            self.assertTrue(self.runs("sign", run, self.MADE))
-            self.assertTrue(self.runs("release", run, self.MADE))
+            for job in ("ci", "sign", "release"):
+                self.assertTrue(self.runs(job, run, self.MADE), (job, run))
         for name, run in {"a trial": self.TRIAL, "another branch": {**self.BY_HAND, "github.ref": "refs/heads/x"},
                           "automatic publishing off": {**self.AFTER_CI, "vars.CLIENT_AUTO_PUBLISH": ""},
                           "failed CI": {**self.AFTER_CI, "github.event.workflow_run.conclusion": "failure"},
                           "a pull request": {**self.BY_HAND, "github.event_name": "pull_request"},
                           "a push": {**self.BY_HAND, "github.event_name": "push"}}.items():
             with self.subTest(name):
-                self.assertFalse(self.runs("sign", run, self.MADE))
-                self.assertFalse(self.runs("release", run, self.MADE))
+                for job in ("ci", "sign", "release"):
+                    self.assertFalse(self.runs(job, run, self.MADE), job)
         self.assertNotIn("pull_request", block(self.text, "on"))
         for other in (n for n in os.listdir(os.path.join(REPO, ".github", "workflows")) if n != "client.yml"):
             self.assertNotRegex(workflow(other), r"android-signing|secrets\.ANDROID", other)
@@ -221,8 +226,8 @@ class AndroidWorkflow(unittest.TestCase):
     def test_a_ci_run_of_a_pull_request_or_a_fork_makes_no_apk(self):
         for change in ({"github.event.workflow_run.event": "pull_request"}, {"github.event.workflow_run.head_branch": "x"},
                        {"github.event.workflow_run.head_repository.full_name": "other/r"}):
-            for job in ("export", "android"):
-                self.assertFalse(self.runs(job, self.AFTER_CI, change), (job, change))
+            for job in ("export", "android", "sign"):   # sign by itself too: GitHub counts such a run as one of main
+                self.assertFalse(self.runs(job, self.AFTER_CI, self.MADE, change), (job, change))
         for run in (self.BY_HAND, self.TRIAL, self.AFTER_CI):
             for job in ("export", "android"):
                 self.assertTrue(self.runs(job, run), (job, run))
@@ -232,10 +237,67 @@ class AndroidWorkflow(unittest.TestCase):
                        {"needs.android.result": "failure", "needs.sign.result": "skipped"}):
             self.assertTrue(self.runs("release", self.BY_HAND, self.MADE, result), result)
         self.assertFalse(self.runs("sign", self.BY_HAND, self.MADE, {"needs.android.outputs.made": "false"}))
-        for stop in ({"needs.export.result": "failure"}, {"needs.export.result": "skipped"}, {"cancelled": True}):
+        for stop in ({"needs.export.result": "failure"}, {"needs.export.result": "skipped"}, {"needs.ci.result": "failure"},
+                     {"needs.ci.result": "skipped"}, {"cancelled": True}):
             self.assertFalse(self.runs("release", self.BY_HAND, self.MADE, stop), stop)
-        self.assertEqual("[export, android, sign]", value(self.jobs["release"], "needs"))
+        self.assertEqual("[export, ci, android, sign]", value(self.jobs["release"], "needs"))
         self.assertNotRegex(self.jobs["export"], r"(?m)^    needs:")
+
+    def test_nothing_is_signed_for_a_release_that_does_not_come(self):
+        """A signed APK stays with the run for two weeks: none of a commit CI refused, none when Linux or Windows failed."""
+        self.assertEqual("export", value(self.jobs["ci"], "needs"))
+        self.assertEqual("[android, ci]", value(self.jobs["sign"], "needs"))
+        for job in ("ci", "sign"):   # without such a function a job runs only after everything it needs has passed
+            self.assertNotRegex(self.jobs[job], r"always\(\)|cancelled\(\)|failure\(\)")
+        for result in ("failure", "skipped", "cancelled", ""):
+            self.assertFalse(self.runs("sign", self.BY_HAND, self.MADE, {"needs.ci.result": result}), result)
+
+    def test_an_android_step_that_hangs_fails_before_its_job_is_cancelled(self):
+        for job, names in (("android", ("Engine", "Android tools", "Export")), ("sign", ("Sign",))):
+            limits = []
+            for name in names:
+                step = [s for s in self.steps(job) if s.startswith(f"name: {name}\n")]
+                self.assertEqual(1, len(step), name)
+                limits.append(int(value(step[0], "timeout-minutes")))
+            self.assertLess(sum(limits), int(re.search(r"^    timeout-minutes: (\d+)$", self.jobs[job], re.M)[1]))
+
+    def test_every_action_of_the_client_workflow_is_pinned(self):
+        uses = re.findall(r"uses: (.*)", self.text)
+        self.assertGreater(len(uses), 10)
+        for u in uses:
+            self.assertRegex(u, rf"^{self.HOSTED}$")
+
+    def test_the_apk_that_is_signed_is_the_one_that_was_checked(self):
+        """The shell of both jobs, with a stand-in check: the hash goes from one to the other."""
+        self.assertEqual("${{ steps.check.outputs.sha256 }}", value(block(self.jobs["android"], "outputs", 4), "sha256"))
+        check = next(s for s in self.steps("android") if "id: check\n" in s)
+        steps = self.steps("sign")
+        take = [i for i, s in enumerate(steps) if "UNSIGNED: ${{ needs.android.outputs.sha256 }}\n" in s]
+        self.assertEqual(1, len(take))
+        self.assertLess(take[0], next(i for i, s in enumerate(steps) if "secrets." in s))
+        run = lambda s: value(s, "run") if "run: |" not in s else re.sub(r"(?m)^          ", "", s.split("run: |\n", 1)[1])
+        name = "MS2Godot-012345678-android-arm64-unsigned.apk"
+        with tempfile.TemporaryDirectory() as d:
+            for folder in ("bin", "dist", "unsigned"):
+                os.mkdir(os.path.join(d, folder))
+            out, python = os.path.join(d, "out"), os.path.join(d, "bin", "python")
+            for path in (os.path.join(d, "dist", name), os.path.join(d, "unsigned", name)):
+                with open(path, "w") as f:
+                    f.write("apk")
+            env = {"PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"], "SHA": "0123456789abcdef", "GITHUB_OUTPUT": out, "RUNNER_TEMP": d}
+            sh = lambda code, **more: subprocess.run(["bash", "-e", "-c", code], cwd=d, capture_output=True, text=True, env={**env, **more}).returncode
+            for rc in (1, 0):
+                with open(python, "w") as f:
+                    f.write(f"#!/bin/sh\nexit {rc}\n")
+                os.chmod(python, 0o755)
+                self.assertEqual(rc, sh(run(check)))
+                self.assertEqual(rc == 0, os.path.exists(out))
+            with open(out) as f:
+                digest = f.read().strip().removeprefix("sha256=")
+            self.assertEqual(hashlib.sha256(b"apk").hexdigest(), digest)
+            self.assertEqual(0, sh(run(steps[take[0]]), UNSIGNED=digest))
+            for other in ("0" * 64, ""):
+                self.assertNotEqual(0, sh(run(steps[take[0]]), UNSIGNED=other))
 
     def test_an_engine_release_without_a_template_skips_the_apk(self):
         """The step's own shell, on an engine/release.txt with and without an android line."""
