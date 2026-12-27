@@ -83,7 +83,7 @@ public sealed partial class ChatTabCanvas : PlacedCanvas
         }
     }
 
-    static readonly Rect2 checkRoom = Box(27, 1, 293, 26), radioRoom = Box(22, 1, 293, 26);
+    static readonly Rect2 checkRoom = Box(27, 1, 293, 26), radioRoom = Box(25, 1, 293, 26);
 
     protected override Face? FaceOf(in Place p)
     {

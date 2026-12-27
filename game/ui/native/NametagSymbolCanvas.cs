@@ -11,7 +11,7 @@ public sealed partial class NametagSymbolCanvas : PlacedCanvas
     /// <summary>The frame of a row without a description, and that of a symbol that is earned.</summary>
     const int TitleOnly = 10, Earned = 10;
     /// <summary>The original's texts stand a little lower than their fields, and a title without a description in the middle of the row.</summary>
-    static readonly Vector2 textDown = At(0, 1.8), aloneDown = At(0, 11.6);
+    static readonly Vector2 titleDown = At(-.2, 2.1), textDown = At(-.2, .9), aloneDown = At(0, 11.6);
     static readonly StringName NodeName = "NametagSymbolCanvas";
 
     readonly NametagSymbolWindow win;
@@ -54,7 +54,7 @@ public sealed partial class NametagSymbolCanvas : PlacedCanvas
         var ground = RowOf(pics, two);
         DrawPicture(v.Under, ground, Vector2.Zero);
         DrawPicture(v.Over, IconOf(pics, s), At(53, 20));
-        DrawText(v.Over, Named(ground, two ? "m_title" : "title"), s.Title, two ? textDown : aloneDown);
+        DrawText(v.Over, Named(ground, two ? "m_title" : "title"), s.Title, two ? titleDown : aloneDown);
         if (two) DrawWhole(v.Over, Named(ground, "m_desc"), s.Text, textDown, middle: true);
     }
 

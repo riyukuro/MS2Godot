@@ -69,7 +69,7 @@ public sealed partial class EmoticonCanvas : PlacedCanvas
         {
             var e = view.Emoticons[i];
             var at = At(c * EmoticonWindow.Step, 0);
-            RowIcon(v, new Rect2(at + At(6, 6), new Vector2(56, 56)), e.Icon);
+            RowIcon(v, new Rect2(at + At(6, 6), new Vector2(55, 55)), e.Icon);
             if (!e.Enabled) DrawPicture(v.Over, OutOf(pics), at);
             if (e.IsNew) DrawPicture(v.Over, pics.Get(New), at + At(30.85, 0.35));
         }
