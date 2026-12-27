@@ -608,6 +608,8 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         var from = hover;
         hover = to;
         if (from == pressed) strayed = true;
+        // the chosen tab is pressed anew when a held mouse comes back to it
+        if (to == pressed && to.Part == BagPart.Tab && to.Index == selectedTab) UiSound.Play(PartSounds[(int)BagPart.Tab]);
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
     }
