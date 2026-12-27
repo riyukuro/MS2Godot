@@ -70,26 +70,32 @@ public class WorldMapState : IWorldMapWindow
     public int Islands { get; private set; } = 1;
     /// <summary>The tab of the last island that showed.</summary>
     public int Island { get; private set; }
-    bool second;
+    int[] islands = { 0 };
 
     /// <summary>The world of a tab, and its caption.</summary>
-    public int IslandWorld(int tab) => AllIslands[!second && tab > 0 ? tab + 1 : tab];
-    public string IslandLabel(int tab) => IslandLabels[!second && tab > 0 ? tab + 1 : tab];
-    /// <summary>The tab of the shown world, -1 for one without.</summary>
-    public int ShownIsland { get { for (int i = 0; i < Islands; i++) if (IslandWorld(i) == World) return i; return -1; } }
+    public int IslandWorld(int tab) => AllIslands[islands[tab]];
+    public string IslandLabel(int tab) => IslandLabels[islands[tab]];
+    /// <summary>The lit tab: the clicked one at once, before the server's answer brings its map; else the shown world's, -1 for one without.</summary>
+    public int ShownIsland { get; private set; } = -1;
+    int TabOf(int world) { for (int i = 0; i < Islands; i++) if (IslandWorld(i) == world) return i; return -1; }
 
-    public void SetIslands(bool second, int island)
+    /// <summary>The tabs: the islands that have a map in the data (a client without the third island has no fields of it in its
+    /// world map table, and no tab), the second one only with its feature.</summary>
+    public void SetIslands(bool second, int island, Func<int, bool> mapped)
     {
-        this.second = second;
-        Islands = second ? AllIslands.Length : AllIslands.Length - 1;
+        var shown = Enumerable.Range(0, AllIslands.Length).Where(i => i == 0 || (second || i != 1) && mapped(AllIslands[i])).ToArray();
+        islands = shown;
+        Islands = shown.Length;
         Island = Math.Clamp(island, 0, Islands - 1);
+        ShownIsland = TabOf(World);
         Mark(WorldMapDirty.World);
     }
 
     public void PickIsland(int tab)
     {
-        if ((uint)tab >= (uint)Islands || IslandWorld(tab) == World) return;
-        Island = tab;
+        if ((uint)tab >= (uint)Islands || tab == ShownIsland) return;
+        Island = ShownIsland = tab;
+        Mark(WorldMapDirty.World);
         Tell("onChangeWorld", IslandWorld(tab));
     }
 
@@ -112,7 +118,8 @@ public class WorldMapState : IWorldMapWindow
     {
         if (world != World) flight.Forget();
         World = world;
-        if (ShownIsland is >= 0 and var tab) Island = tab;
+        ShownIsland = TabOf(world);
+        if (ShownIsland >= 0) Island = ShownIsland;
         Mode = mode;
         (Tickets, AdvancedTickets) = (tickets, advancedTickets);
         filling = true;

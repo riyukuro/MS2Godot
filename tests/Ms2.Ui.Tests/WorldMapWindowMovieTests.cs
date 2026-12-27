@@ -329,6 +329,24 @@ public partial class WorldMapTests
         Assert.That(bad, Is.Empty, bad.Count + " steps differ\n" + string.Join("\n", bad.Take(60)));
     }
 
+    /// <summary>A client whose world map table has no field of the third island has no tab for it (its movie shows two).</summary>
+    [Test]
+    [GameData]
+    public void AnIslandWithoutFieldsHasNoTab()
+    {
+        Packs();
+        static int[] Tabs(Atlas a) => Enumerable.Range(0, a.W.Islands).Select(a.W.IslandWorld).ToArray();
+        var all = Tabs(Atlas.Open(true, null));
+        Assert.That(all, Does.Contain(105));
+        var less = WorldMapTable.Load(packs, GameTables.Shared(packs, "en").MapName, id => meta.ParentFields.TryGetValue(id, out int p) ? p : null);
+        less.Worlds.Remove(105);
+        var a = Atlas.Open(true, c => c.Table = less);
+        Assert.That(Tabs(a), Is.EqualTo(all.Where(w => w != 105)));
+        Assert.That(a.W.ShownIsland, Is.Zero);
+        var last = a.W.Box(new(WorldMapSpot.Island, all.Length - 1));
+        Assert.That(a.W.HitTest(last.X + last.Width / 2, last.Y + last.Height / 2).Part, Is.Not.EqualTo(WorldMapSpot.Island), "nothing to press where it would be");
+    }
+
     [Test]
     [GameData]
     public void TheWindowPansAndZoomsAsTheMovieDoes()
@@ -573,6 +591,58 @@ public partial class WorldMapTests
                                 wrong.Add($"type {type} ground {ground} seen {seen} done {done} goals {goals}: movie '{string.Join(" ", shown)}' tag {tag}, window '{mine}' tag {f.Has(MapMark.Event)}");
                         }
         Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+    }
+
+    /// <summary>The tab that is lit and what a click asks for while the server's answer to the last click is still on its way.</summary>
+    [Test]
+    [GameData]
+    public void AnIslandsTabIsLitBeforeTheAnswerAsTheMoviesIs()
+    {
+        var asked = new List<string>();
+        var (movie, window) = Both(c => c.SendRequestWorldmap = (mode, radio, world) => asked.Add($"{mode},{radio},{world}"));
+        var rows = new List<string>();
+        string Lit(Atlas a)
+        {
+            if (a.W != null) return a.W.ShownIsland.ToString();
+            var lit = new SortedSet<int>();
+            void Walk(AsDisplayObject d)
+            {
+                if (!d.IsVisible) return;
+                if (d is AsMovieClip && Rt.ToBoolean(a.H.Get(d, "selected")))
+                {
+                    var r = a.H.Invoke(d, "getBounds", a.Entity);
+                    double x = Rt.ToNumber(a.H.Get(r, "x")) + Rt.ToNumber(a.H.Get(r, "width")) / 2, y = Rt.ToNumber(a.H.Get(r, "y")) + Rt.ToNumber(a.H.Get(r, "height")) / 2;
+                    for (int i = 0; i < window.W.Islands; i++)
+                        if (window.W.Box(new(WorldMapSpot.Island, i)) is var b && x > b.X && x < b.X + b.Width && y > b.Y && y < b.Y + b.Height) lit.Add(i);
+                }
+                if (d is AsContainer c) foreach (var k in c.Children.ToArray()) Walk(k);
+            }
+            Walk(a.Entity);
+            return lit.Count == 0 ? "-1" : string.Join("+", lit);
+        }
+        void Do(string what, Action<Atlas> act)
+        {
+            string Is(Atlas a) { asked.Clear(); act(a); return $"tab {Lit(a)}, asks [{string.Join(" ", asked)}]"; }
+            var (m, w) = (Is(movie), Is(window));
+            rows.Add($"{(m == w ? "  " : "! ")}{what}: movie {m} | window {w}");
+        }
+        void Click(WorldMapSpot part, int i = 0) => Do($"click {part} {i}", a => { var (x, y, w, h) = window.W.Box(new(part, i)); a.Click(x + w / 2, y + h / 2); });
+        void Answer() => Do("the answer", a => { a.C.OnWorldmap(Signs()); a.Drain(); });
+        Answer();
+        Click(WorldMapSpot.Island, 1);
+        Click(WorldMapSpot.Island, 1);
+        Click(WorldMapSpot.Island, 0);
+        Click(WorldMapSpot.Island, 1);
+        Answer();
+        Click(WorldMapSpot.Island, 1);
+        Click(WorldMapSpot.World);
+        Answer();
+        Click(WorldMapSpot.Island, 0);
+        Click(WorldMapSpot.World);
+        Answer();
+        TestContext.Out.WriteLine(string.Join("\n", rows));
+        Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
+        Assert.That(rows.Any(r => r.Contains("movie tab 1")), "the movie's tabs were found");
     }
 
     /// <summary>The same pictures as the movie's in each world, the goals shown there or shown already when it opens.</summary>
