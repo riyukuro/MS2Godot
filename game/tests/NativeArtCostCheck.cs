@@ -39,7 +39,7 @@ public partial class NativeArtCostCheck : Node
         ("ticker", CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, 150),
         ("action caption", ActionTooltipCanvas.Movie, ActionTooltipCanvas.Ask, 75),
         ("offer buttons", SmartPushCanvas.Movie, SmartPushCanvas.Ask, 370),
-        ("top bar", UpperHudCanvas.Movie, UpperHudCanvas.Ask, 900),
+        ("top bar", UpperHudCanvas.Movie, UpperHudCanvas.Ask, 560),
         ("whisper notes", WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, 100),
         ("reward toasts", RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, 6300),
         ("notice tab", NoticeDialogCanvas.Movie, NoticeDialogCanvas.Ask, 60),
@@ -145,9 +145,9 @@ public partial class NativeArtCostCheck : Node
         var pics = new NativePictures(layouts, movie);
         var read = Time(() => layouts.Find(movie, "no_such_class"));    // the movie's layout and the shared ones
         var first = Time(() => pics.Prepare(ask));
-        int flattened = pics.Flattened;
+        int flattened = pics.Flattened - pics.LeftToDraw;     // (whole images are left to the first draw each time)
         var again = Time(() => pics.Prepare(ask));
-        int remade = pics.Flattened - flattened;
+        int remade = pics.Flattened - pics.LeftToDraw - flattened;
         var made = pics.Made.ToArray();
         return ($"layouts {read.Kb:0} KB {read.Ms:0.0} ms, pictures {first.Kb:0} KB {first.Ms:0.0} ms, again {again.Kb:0} KB and {remade} made again; "
             + $"{made.Length} pictures, {made.Sum(p => p.Picture.Quads.Count)} pieces, {pics.AtlasFiles().Count} atlases", first.Kb, remade, made.Length > 0 || pics.AtlasFiles().Count > 0);

@@ -554,15 +554,21 @@ public partial class TouchHudDriver
         yield return 1;
         // with the large windows, as on every phone, the bar at the top is one for fingers
         var windows = Settings.TouchWindows;
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
         Settings.TouchWindows = TouchOptions.Mode.On;       // this computer has no touch screen
-        yield return Settle(300);
-        Check(Open == "Menu", "the large windows close the menu");
+        yield return Settle(1200);      // the screen is read twice a second
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        yield return Settle();
+        Check(Open == "Menu", "with the large windows a tap on the icon opens no menu");
         CheckCompact("menu-phone");
         CheckTopBar();
         Shot("compact-menu-phone");
         yield return 1;
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
         Settings.TouchWindows = windows;
-        yield return Settle(300);
+        yield return Settle(1200);
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        yield return Settle();
         foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
         Check(Open == "None", "a second tap on the icon does not close the menu");
         var free = new Vector2(layout.Width * .5f, layout.Height * .42f);

@@ -373,7 +373,7 @@ public sealed partial class NativePictures
         {
             p = Flatten(symbol, frame, place, nested, keep, within, from, to, null, outer);
             if (!preparing) Late.Add(symbol);
-            else if (p.NeedsTexture) return p;      // the main thread flattens it when it is first drawn
+            else if (p.NeedsTexture) { LeftToDraw++; return p; }      // the main thread flattens it when it is first drawn
             cache[key] = p;
         }
         Textured(p);
@@ -406,6 +406,9 @@ public sealed partial class NativePictures
     /// <summary>The pictures made so far (for the scene test).</summary>
     internal IEnumerable<(string Name, NativePicture Picture)> Made =>
         cache.Select(p => ($"{p.Key.Symbol} {p.Key.Frame} {p.Key.Place} {p.Key.Nested} {p.Key.Part} {p.Key.Within} {p.Key.Outer}", p.Value));
+
+    /// <summary>How often <see cref="Prepare"/> left a picture to the first draw: a whole image, whose size only its texture tells.</summary>
+    internal int LeftToDraw;
 
     /// <summary>How many of them there are, without making their names.</summary>
     public int MadeCount => cache.Count;
