@@ -74,10 +74,11 @@ public abstract class PhoneProgressWindow : PhoneWindow
         l.Sized();
     }
 
-    /// <summary>The places and the persons a text names, as buttons below the lines of the area's list.</summary>
-    protected void AddLinks(PhoneArea a, string html, Action<string> follow)
+    /// <summary>The lines of the sheet, and below them the places and the persons <paramref name="html"/> names, as buttons.</summary>
+    protected void SheetWithLinks(PhoneArea a, PhoneRect room, string html, Action<string> follow)
     {
         var links = PhoneQuestWindow.Links(html);
+        SheetLines(a, Sheet, room, links.Count > 0);
         if (links.Count == 0) return;
         var l = a.List;
         int g = M.Gap, y = l.Content + 2 * g, half = (l.View.W - g) / 2, lines = (links.Count + 1) / 2, step = M.Tap + g;

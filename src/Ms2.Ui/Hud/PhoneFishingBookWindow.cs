@@ -120,7 +120,6 @@ public sealed class PhoneFishingBookWindow : PhoneProgressWindow
             foreach (var (label, value) in new[] { ("$s_fishingbook_count", d.Total), ("$s_fishingbook_bigfish_count", d.Big), ("$s_fishingbook_big_size", d.Best) })
                 Sheet.Lines.Add(new PhoneLine(PhoneLineKind.Main, PhoneMarkup.Text(T(label)), Soft) { Right = PhoneMarkup.Text(value), RightColor = PhoneKit.Gold });
         int top = content.Y + M.Foot + g;
-        SheetLines(page, Sheet, new PhoneRect(content.X, top, content.W, FootTop + M.Foot - top));
-        AddLinks(page, d.About, address => View.Follow(address));
+        SheetWithLinks(page, new PhoneRect(content.X, top, content.W, FootTop + M.Foot - top), d.About, address => View.Follow(address));
     }
 }
