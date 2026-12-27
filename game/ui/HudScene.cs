@@ -3740,7 +3740,7 @@ public partial class HudScene : Node, IUiStageHost
         if (k.Keycode == Key.Escape && ExitPhotoModeOnEscape()) return true;
         if (MovieLayerHost.Layers.CurrentSubScene == SubSceneId.UiHidden) return false;   // UISceneGameScreenShot::vfunc_13
         if (k.Keycode == Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && minimapSide?.EscapeKey() == true) return true;
-        if (k.Keycode == Key.Escape && chapterBook?.EscapeKey() == true) return true;     // ours: the page of a chapter, before the windows under it
+        if (k.Keycode == Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && chapterBook?.EscapeKey() == true) return true;   // ours: the page of a chapter, before the windows under it
         if (field && PartyDpsKeys(k)) return true;
         if (ItemOptionCreateKeys(k, field)) return true;          // UIItemOptionCreateDialog::vfunc_13 Enter/Tab, HandleDebugHotkeys left Ctrl+O
         bool actions = Ms2.Ui.InputBlock.ActionKeys && !observerActionKeysDisabled;   // FUN_141431fc0
