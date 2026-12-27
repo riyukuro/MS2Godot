@@ -106,6 +106,12 @@ public partial class FieldTalkDriver
 
         // at a control of a window
         string bag = Phone ? "m_itemOption" : "m_itemEnchant";
+        if (Phone && Call(hud, "OfflineMe") is Ms2.Net.Packets.MyCharacter { Titles: { Count: 0 } own })
+        {
+            // the bag shows a title only to a character that has one
+            var names = ((Ms2.Ui.UiModel)Get("hudModel")).Tables;
+            own.Titles.Add((uint)Enumerable.Range(10000001, 5000).First(i => names.TitleName(i).Length > 0));
+        }
         hud.OpenInventoryScripted();
         await Seconds(1.2);
         c.AddArrow(new GuideDialogArrow(7001, default, 0, 1, words[words.Length / 2], 0, "InventoryDialog", -1, [bag], [], "", 0));
