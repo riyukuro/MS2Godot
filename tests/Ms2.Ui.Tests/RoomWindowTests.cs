@@ -710,9 +710,10 @@ public class RoomWindowTests
         var head = parts.Single(static p => p.Name == "head 4");
         var slots = parts.Where(static p => p.Name.StartsWith("season item", StringComparison.Ordinal)).ToArray();
         Assert.That(slots.Select(static p => p.Chosen), Is.EqualTo(new[] { true, true, true }));
-        int gap = k.B.Phone.Kit.M.Gap;
-        Assert.That(slots[0].Box.Y - head.Box.Bottom, Is.GreaterThanOrEqualTo(gap));
-        Assert.That((slots[0].Box.X, slots[1].Box.X - slots[0].Box.Right), Is.EqualTo((head.Box.X, gap)));
+        int rings = 2 * k.B.Phone.Kit.M.Rim;
+        Assert.That(slots[0].Box.X, Is.EqualTo(head.Box.X));
+        Assert.That(slots[0].Box.Y - head.Box.Bottom, Is.GreaterThan(rings));
+        Assert.That(slots[1].Box.X - slots[0].Box.Right, Is.GreaterThan(rings + 1), "the rings of two neighbours touch");
     }
 
     /// <summary>The largest score is told to its last digit in every size of letters: under its name when it has no room beside it.</summary>
