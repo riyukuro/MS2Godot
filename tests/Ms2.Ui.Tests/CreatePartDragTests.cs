@@ -115,6 +115,22 @@ public class CreatePartDragTests
         Assert.That((p.Look.ValuesOf(id).X, p.Look.ValuesOf(id).Y), Is.EqualTo((x, y)));
     }
 
+    /// <summary>The global client names the slot (WriteItemInfo), and its movie finds the skin's cells and hidden row by it.</summary>
+    [Test, GameData]
+    public void TheRowsNameTheirSlot()
+    {
+        var p = new Page();
+        foreach (var (category, name) in new[] { (Hair, "HR"), (Face, "FA"), (Makeup, "FD"), (Skin, "") })
+        {
+            p.Calls.Clear();
+            p.C.OnLoadComplete();
+            p.Open(category);
+            var rows = p.Calls.Last(c => c.Method == "buildItems").Args[0];
+            var first = rows is System.Collections.IList l ? l[0] : p.C.Host.Get(rows, "0");
+            Assert.That(Rt.ToString(p.C.Host.Get(first, "slotname")), Is.EqualTo(name), "category " + category);
+        }
+    }
+
     [Test, GameData]
     public void AMakeupIsMovedOnTheFaceAndTheRequestCarriesIt()
     {

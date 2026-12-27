@@ -474,6 +474,7 @@ public sealed partial class CharacterCreateController : UiController, IItemDragE
             ("editable", Look.Customize(id).Editable),
             ("isSkinBg", slot is EquipSlot.FA or EquipSlot.FD),
             ("isHideSlot", id == CreateLook.SkinItem),
+            ("slotname", slot?.ToString() ?? ""),      // the global client's movie takes both from this name
             ("itemmovie", Look.MovieOf(id)),
         };
     }

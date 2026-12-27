@@ -187,6 +187,7 @@ public static class ItemColoringPayload
         {
             ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", d.CustomIconPath),
             ("editable", m?.CapEditable ?? false), ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
+            ("slotname", group == 0 ? "" : ((Ms2.Net.Packets.EquipSlot)group).ToString()),   // what the global client's movie reads in place of the two
         };
     }
 
