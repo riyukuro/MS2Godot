@@ -55,9 +55,9 @@ public partial class HudScene
         part.Finger = PhoneWindows.Form == WindowForm.Phone;
         if (!part.Finger) { m.FitTo(null); return; }
         if (part.Buttons.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
-        ReadOnlySpan<RectD> below = [TickerBeside(TouchHudPart.StatBar), TickerBeside(TouchHudPart.CastBar), TickerBeside(TouchHudPart.Buffs), TickerBeside(TouchHudPart.Debuffs), HighlightRow()];
+        ReadOnlySpan<RectD> below = [HudBeside(TouchHudPart.StatBar), HudBeside(TouchHudPart.CastBar), HudBeside(TouchHudPart.Buffs), HudBeside(TouchHudPart.Debuffs), HighlightRow(under: true)];
         var room = part.Room;
-        var place = SmartPushPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, room.W, room.H, TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), below, TickerBeside(TouchHudPart.KillCount));
+        var place = SmartPushPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, room.W, room.H, HudBeside(TouchHudPart.Stick), HudBeside(TouchHudPart.Buttons), below, HudBeside(TouchHudPart.KillCount));
         smartPushBox = new(place.X, place.Y, room.W * place.Scale, room.H * place.Scale);
         m.FitTo(new FitPlace(place.Scale, place.X - (float)(at.x + room.X) * place.Scale, place.Y - (float)(at.y + room.Y) * place.Scale));
     }

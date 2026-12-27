@@ -159,9 +159,10 @@ public partial class HudScene
     }
 
     /// <summary>The notice buttons over the health globe, in pixels; none while there are none: a toast stands above them.</summary>
-    RectD HighlightRow()
+    /// <param name="under">Also while a phone's window lies over them, as <see cref="HudBeside"/>.</param>
+    RectD HighlightRow(bool under = false)
     {
-        if (!touchPlaced || PhoneWindows.Covers || highlightMenu?.Native is not HighlightBarHost { Bar: { Count: > 0 } row }) return default;
+        if (!touchPlaced || PhoneWindows.Covers && !under || highlightMenu?.Native is not HighlightBarHost { Bar: { Count: > 0 } row }) return default;
         if (highlightMenuMovie is not { Released: false, Visible: true, View: { } view } m || m.Host?.Entity is not AsDisplayObject at) return default;
         var (panel, toScreen) = (row.Panel, view.GetGlobalTransformWithCanvas());
         var (x, y) = at.LocalToGlobal(panel.X, panel.Y);
@@ -170,9 +171,13 @@ public partial class HudScene
         return new(from.X, from.Y, to.X - from.X, to.Y - from.Y);
     }
 
-    RectD TickerBeside(TouchHudPart part)
+    /// <summary>The box of a part for a notice, which comes in front of a phone's window: under one there is nothing to keep off.</summary>
+    RectD TickerBeside(TouchHudPart part) => PhoneWindows.Covers ? default : HudBeside(part);
+
+    /// <summary>The box of a part for what stands among the parts itself: under a window all of them stay where they are.</summary>
+    RectD HudBeside(TouchHudPart part)
     {
-        if (!touchPlaced || PhoneWindows.Covers) return default;
+        if (!touchPlaced) return default;
         var b = TouchPlaceBox(part);
         return new(b.Position.X, b.Position.Y, b.Size.X, b.Size.Y);
     }

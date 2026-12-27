@@ -447,6 +447,7 @@ public partial class PhoneNoticeDriver : Node
             await Shot("caption-by-" + name);
             Check(!beside.Grow(-1).Intersects(box), $"caption {box}: over the {name} {beside}");
         }
+        await StaysUnderAWindow("caption", () => Find<Ms2Godot.Ui.Native.ActionTooltipCanvas>(Field<MovieDialog>("actionTooltip").View));
         (c.Target, c.Project) = (target, project);
         said.Take();
         await Until(() => part.Frame == NativeActionTooltip.Gone);
@@ -505,6 +506,7 @@ public partial class PhoneNoticeDriver : Node
                 }
             }
         }
+        await StaysUnderAWindow("offers", () => Find<Ms2Godot.Ui.Native.SmartPushCanvas>(Field<MovieDialog>("smartPushMovie").View));
         said.Up = false;
         await Seconds(.5);
         Check(strip.Native.Buttons.Count == 0, "the offers go with what they offer");
@@ -690,6 +692,24 @@ public partial class PhoneNoticeDriver : Node
         Menu("None");
         await Seconds(.6);
         Check(MovieDialog.IsViewShown(movie) != lean, "the top bar goes with the menu, with the few controls only");
+        if (!lean) await StaysUnderAWindow("top bar", () => Find<Ms2Godot.Ui.Native.UpperHudCanvas>(movie.View));
+    }
+
+    /// <summary>A window over the whole screen lets the parts under it show through: what stands among them does not move onto them.</summary>
+    async Task StaysUnderAWindow(string what, Func<CanvasItem> canvas)
+    {
+        var was = canvas().GetGlobalTransformWithCanvas();
+        typeof(HudScene).GetMethod("ToggleInventory", Private).Invoke(hud, null);
+        await Until(() => PhoneWindows.Covers);
+        await Seconds(.4);
+        await Shot(what.Replace(' ', '-') + "-under-window");
+        Check(PhoneWindows.Covers, $"{what}: a window is over it");
+        var now = canvas().GetGlobalTransformWithCanvas();
+        GD.Print($"phone notice {what} under a window: {was.Origin} {now.Origin}");
+        Check(now.IsEqualApprox(was), $"{what}: under a window it moves from {was} to {now}");
+        typeof(HudScene).GetMethod("ToggleInventory", Private).Invoke(hud, null);
+        await Until(() => !PhoneWindows.Covers);
+        await Seconds(.4);
     }
 
     /// <summary>The whisper, gift and boss notes: under the chat line, clear of all the parts beside them, and large enough to read.</summary>
