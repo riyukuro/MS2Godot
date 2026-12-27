@@ -180,7 +180,7 @@ public partial class RemoteNpcMagicCheck : Node3D
         Cast(702);
         await Frame();
         ulong cast = Time.GetTicksMsec();
-        // the cast sequence's keys and duration as the cast loop reads them (the model's Keys and Ends of the cast's sequence)
+        // the cast sequence's keys and duration as the cast loop reads them (the model's Keys and Told of the cast's sequence)
         List<(double time, string text)> keys = null;
         double duration = 0;
         if (typeof(NpcLayer).GetField("inst", Private)?.GetValue(npcs) is System.Collections.IDictionary insts && insts.Contains(Owner))
@@ -191,8 +191,7 @@ public partial class RemoteNpcMagicCheck : Node3D
             if (seq >= 0 && model != null && F<System.Collections.IDictionary>(model, "Keys") is { } all && all.Contains(seq))
             {
                 keys = (List<(double time, string text)>)all[seq];
-                var seqEnds = F<System.Collections.IDictionary>(model, "Ends");
-                duration = seqEnds.Contains(seq) ? (((double EndKey, double Duration, bool Loops))seqEnds[seq]).Duration : double.PositiveInfinity;
+                duration = F<Dictionary<int, ClipKeys>>(model, "Told").TryGetValue(seq, out var told) ? told.Texts.Duration : double.PositiveInfinity;
             }
         }
         if (keys != null)

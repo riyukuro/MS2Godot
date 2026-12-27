@@ -31,9 +31,6 @@ public sealed partial class NpcLayer
         /// <summary>The sequence ids that hold their last frame when over rather than going on to Idle_A (a clamped talk
         /// sequence, NpcTalkFacing.TalkRun).</summary>
         public readonly HashSet<int> HoldsLast = new();
-        /// <summary>Each loaded sequence's "end" text key (the EndOfSequence callback's, negative none), its kf duration and
-        /// whether its kf loops (cycle 0), by sequence id: what <see cref="Ms2.Net.Replay.SequenceEndClock"/> times.</summary>
-        public readonly Dictionary<int, (double EndKey, double Duration, bool Loops)> Ends = new();
         /// <summary>Each loaded sequence's text keys by sequence id, the kf's and the kfm's companion xml's
         /// (<see cref="KfCompanionKeys"/>) in time order: the attack points a cast fires at.</summary>
         public readonly Dictionary<int, List<(double time, string text)>> Keys = new();
@@ -497,7 +494,6 @@ public sealed partial class NpcLayer
     {
         public KfAnimation Kf;
         public float Reach;
-        public (double EndKey, double Duration, bool Loops) Ends;
         public List<(double time, string text)> Keys;
         public KeyTexts Told;
         public (float Start, float End) LoopKeys;
@@ -566,7 +562,6 @@ public sealed partial class NpcLayer
         // the first one in that order; then in time order once, as the sequence throws them, so a cast walks them
         // without sorting
         var keys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, companion);
-        c.Ends = (Ms2.Net.Replay.SequenceEndClock.EndKey(keys), kf.Duration, kf.Cycle == 0);
         c.Keys = Ms2.Net.Replay.CastAttackKeys.SortByTime(keys);
         c.Told = new KeyTexts(keys, kf.Duration, kf.Cycle == 0);
         // StateSkill's loop keys, from the same joined keys: most looping npc cast motions keep theirs in the companion xml
@@ -583,7 +578,7 @@ public sealed partial class NpcLayer
         return c;
     }
 
-    /// <summary>The clip of <paramref name="c"/> (null for none), its keys, ends and reach kept on the model.</summary>
+    /// <summary>The clip of <paramref name="c"/> (null for none), its keys and reach kept on the model.</summary>
     Godot.Animation MakeClip(Model m, int seqId, ClipData c, bool bones)
     {
         if (c == null) return null;
@@ -591,7 +586,6 @@ public sealed partial class NpcLayer
         var a = ClipCache.Build(c.Kf, m.Data, bones);
         if (bones) BoneClipsBuilt++;
         if (Gate() != null) m.Reach[seqId] = c.Reach;
-        m.Ends[seqId] = c.Ends;
         m.Keys[seqId] = c.Keys;
         if (!m.Told.ContainsKey(seqId)) m.Told[seqId] = new ClipKeys(c.Told);
         m.LoopKeys[seqId] = c.LoopKeys;

@@ -1201,7 +1201,8 @@ public sealed partial class RemotePc : IRemotePc
         SequenceEnds++;
         sequenceEnded = true;
         if (States.BodySequenceEnded()) return;
-        if (currentAct >= 0) States.SequenceEnded(currentAct);
+        if (States.Cur == RemotePcStates.StateCoupleEmotion) CoupleSequenceEnded();
+        else if (currentAct >= 0) States.SequenceEnded(currentAct);
         else if (States.Cur == RemotePcStates.StateSkill) States.CastSequenceEnded();
         else States.NamedSequenceEnded();
     }

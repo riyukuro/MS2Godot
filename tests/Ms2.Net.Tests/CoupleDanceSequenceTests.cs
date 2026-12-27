@@ -33,12 +33,12 @@ public class CoupleDanceSequenceTests
         public readonly List<string> Played = new();
         public EmotionRow Row(int id) => null;
         public string Animation(string name, int kind) => EmotionCast.Animation(face, name, kind);
-        public EmotionPlay Play(string sequence, bool force)
+        public bool Play(string sequence, bool force)
         {
-            if (!BodySequences.Exists(packs, body, sequence)) return default;
-            if (!force && Played.Count > 0 && Played[^1] == sequence) return default;
+            if (!BodySequences.Exists(packs, body, sequence)) return false;
+            if (!force && Played.Count > 0 && Played[^1] == sequence) return false;
             Played.Add(sequence);
-            return new EmotionPlay(true, 1.0, false, 1.0);
+            return true;
         }
         public void Offsets(float nameTag, float hpBar) { }
         public void Face(string anim) { }

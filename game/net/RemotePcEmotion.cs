@@ -31,22 +31,19 @@ public sealed partial class RemotePc : IEmotionBody
 
     /// <summary>PCBase::PlayAnimation(name, 1, bForce, false) outside the action table: the kf's own cycle (0 loop, 1 back
     /// and forth, 2 clamp); with <paramref name="force"/> the sequence starts over even when it is the one playing.</summary>
-    public EmotionPlay Play(string sequence, bool force)
+    public bool Play(string sequence, bool force)
     {
-        if (Anims == null || Anim == null) return default;
+        if (Anims == null || Anim == null) return false;
         string key = Anims.Sequence(sequence);
-        if (key == null || !Anim.HasAnimation(key)) return default;
-        if (!force && key == currentName && Anim.IsPlaying()) return default;
-        var a = Anim.GetAnimation(key);
-        Anims.Kf.TryGetValue(key, out var kf);
-        bool loop = kf == null || kf.Cycle == 0;   // the clip runs by this cycle already (ClipCache)
+        if (key == null || !Anim.HasAnimation(key)) return false;
+        if (!force && key == currentName && Anim.IsPlaying()) return false;
         bool same = key == currentName;
         PlayBlended(key, 1f);
         Anim.SpeedScale = 1f;
         if (same) Anim.SeekNow(0);
         currentAct = -1; currentName = key;
         SequenceBegun();
-        return new EmotionPlay(true, a.Length, loop, kf != null ? SequenceEndClock.EndKey(kf.TextKeys) : -1);
+        return true;
     }
 
     /// <summary>StateEmotionIdle's FUN_141670330 / FUN_141670360 (stateemotionidle.cpp:230-231, :248-249): the name tag's and

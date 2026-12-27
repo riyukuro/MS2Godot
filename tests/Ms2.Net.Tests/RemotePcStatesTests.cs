@@ -2596,12 +2596,12 @@ public class RemotePcStatesTests {
         public string Current;
         public EmotionRow Row(int id) => Rows.TryGetValue(id, out var r) ? r : null;
         public string Animation(string name, int kind) => Anims.TryGetValue((name, kind), out var a) ? a : null;
-        public EmotionPlay Play(string seq, bool force) {
-            if (!force && seq == Current) return default;
-            if (!Seqs.TryGetValue(seq, out var q)) return default;
+        public bool Play(string seq, bool force) {
+            if (!force && seq == Current) return false;
+            if (!Seqs.TryGetValue(seq, out var q)) return false;
             Current = seq; Played.Add((seq, force));
             Begin(q.len, q.loop ? q.len : -1);
-            return new EmotionPlay(true, q.len, q.loop, q.len);   // "end" at the end, as every body sequence the stun plays
+            return true;
         }
         // the played sequence's clock: the seconds to its "end" key (negative: none comes), a loop's period
         double left = -1, period = -1;
