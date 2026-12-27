@@ -552,6 +552,12 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_guild_choose" xml:space="preserve">
     <value>Choisis quelque chose dans la liste.</value>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>Choisir les donjons</value>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>Paliers de récompense</value>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>Il n'y a encore rien ici.</value>
   </data>
@@ -929,6 +935,9 @@ Enchante un équipement au-delà de sa limite.</value>
   </data>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>Cet objet est verrouillé.</value>
+  </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>Aucune récompense à récupérer pour l'instant.</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Un instant, s'il te plaît.</value>

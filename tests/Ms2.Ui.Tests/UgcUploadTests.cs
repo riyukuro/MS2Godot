@@ -1079,6 +1079,7 @@ public class UgcUploadTests
         Action<string> webAnswer = null;
         Task<UgcPrepareOutcome> workerTask = null;
         Action<UgcPrepareOutcome> deliver = null;
+        using var accepted = new ManualResetEventSlim();   // the worker starts its encode only after the accepting call came back
 
         m.SendUpload = _ => { };
         m.SendConfirm = confirmed.Add;
@@ -1088,6 +1089,7 @@ public class UgcUploadTests
             deliver = done;
             workerTask = Task.Run(() =>
             {
+                if (!accepted.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("OnUploadAccepted waits for the encode");
                 int err = UgcUploadFormat.EncodeDxt5Dds(rgba, size, size, out var dds);
                 if (err != 0) return new UgcPrepareOutcome(err, "", null);
                 var m2u = UgcUploadFormat.CompressZlib(dds);
@@ -1106,13 +1108,14 @@ public class UgcUploadTests
         ctrl.File = file;
         Assert.That(m.StartUpload(), Is.EqualTo(0));
 
-        // Main-thread OnUploadAccepted queues the worker and returns immediately without blocking on 512x512 DXT5 encode
-        var sw = System.Diagnostics.Stopwatch.StartNew();
+        // OnUploadAccepted on the main thread queues the worker and comes back without the 512x512 encode: no picture exists
+        // yet when it returns. (A time limit here would only measure how busy the machine is.)
         int acceptRc = m.OnUploadAccepted(1, 99, "99");
-        sw.Stop();
         Assert.That(acceptRc, Is.EqualTo(0));
-        Assert.That(sw.ElapsedMilliseconds, Is.LessThan(20), "main-thread OnUploadAccepted must not run 512x512 encode synchronously");
         Assert.That(workerTask, Is.Not.Null);
+        Assert.That(workerTask.IsCompleted, Is.False, "the call came back before the encode");
+        Assert.That(files.Data.ContainsKey(UgcManager.UploadM2uPath), Is.False, "nothing encoded by the accepting call");
+        accepted.Set();
         Assert.That(posted, Is.Empty, "nothing posted until worker finishes and delivers on main thread");
         Assert.That(m.Locked, Is.True);
         Assert.That(m.StartUpload(), Is.EqualTo(4), "second upload refused while worker prepares");

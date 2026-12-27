@@ -770,6 +770,14 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Choose something in the list.</value>
     <comment>Phone guild page: beside a list with nothing chosen in it.</comment>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>Choose dungeons</value>
+    <comment>Phone dungeon finder: opens the list of the dungeons a party is searched for.</comment>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>Reward steps</value>
+    <comment>Phone dungeon finder: opens the steps of the weekly reward with their items.</comment>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>There is nothing here yet.</value>
     <comment>Phone guild page: in place of an empty list.</comment>
@@ -1273,6 +1281,10 @@ Push a piece of equipment past its enchant cap.</value>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>You have locked this item.</value>
     <comment>Shop on a phone: why the item cannot be sold. The player locked it against mistakes.</comment>
+  </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>No reward waits here yet.</value>
+    <comment>Trophies on a phone: why the button that takes a trophy's rewards is grey.</comment>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>One moment, please.</value>
