@@ -79,6 +79,13 @@ class CrashNames(unittest.TestCase):
         frame = f"   #0  0x0000000000001000 n/a (game + 0x{at:x})\n"
         self.assertRegex(self.run_tool(self.log(frame, IDS.format("", build)), program).stdout, r"#0 .* number \(.*a\.c:1\)")
         self.assertNotIn(" number", self.run_tool(self.log(frame, IDS.format("", "0" * 40)), program).stdout)
+        android = f"12-26 22:00:00.000  1  1 F DEBUG   :       #01 pc {at:016x}  /data/app/x/base.apk!game (offset 0x4000) (BuildId: %s)\n"
+        p = self.run_tool(self.log(android % build), program)
+        self.assertRegex(p.stdout, rf"\(BuildId: {build}\) number \(.*a\.c:1\)")
+        self.assertEqual("", p.stderr)
+        p = self.run_tool(self.log(android % ("0" * 40)), program)
+        self.assertNotIn(" number", p.stdout)
+        self.assertIn("no symbol file for the build ids", p.stderr)
         no_tool = self.run_tool(self.log(frame, IDS.format("", build)), program, PATH=self.dir)
         self.assertEqual(no_tool.returncode, 1)
         self.assertIn("is needed", no_tool.stderr)
