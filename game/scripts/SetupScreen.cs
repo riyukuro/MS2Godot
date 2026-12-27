@@ -156,7 +156,13 @@ public partial class SetupScreen : Control
 #if MS2_TESTHOOKS
         if (TestPhoneStores != null) return TestPhoneStores;
 #endif
-        return System.OperatingSystem.IsAndroid() ? AndroidFiles.Stores() : null;
+        if (!System.OperatingSystem.IsAndroid()) return null;
+        System.Collections.Generic.List<Ms2.Ui.Launch.PhoneFiles.Store> stores = null;
+        try { stores = AndroidFiles.Stores(); }
+        catch (System.IO.IOException e) { GD.PushWarning("game files: " + e.Message); }
+        if (stores is { Count: > 0 }) return stores;
+        // the phone's own folder is known without Java; a card shows at the next start
+        return Settings.AndroidFilesDir() is { } own ? new[] { new Ms2.Ui.Launch.PhoneFiles.Store(own, false) } : null;
     }
 
     /// <summary>Whether a phone's start goes straight on: the game files are the ones the page let pass before.</summary>
@@ -165,8 +171,8 @@ public partial class SetupScreen : Control
         KeepNifXml();
         if (RunFiles.Folder != null) return true;       // a server's own files, looked at already
         string dir = Settings.CommonDataDir;
-        if (Settings.PhoneCopy != null || Settings.DataProblem(dir) != null) return false;
-        if (!stores.Any(s => dir.StartsWith(s.Folder, System.StringComparison.Ordinal))) return true;     // set by hand, and not for the page to judge
+        if (Ms2.Ui.Launch.PhoneCopy.Of(Settings.PhoneCopy) is { Second: false } || Settings.DataProblem(dir) != null) return false;
+        if (!stores.Any(s => Ms2.Ui.Launch.PhoneFiles.Under(s.Folder, dir))) return true;     // set by hand, and not for the page to judge
         return Ms2.Ui.Launch.GameFiles.Print(dir) is { } print && print == Settings.PhoneFilesSeen;
     }
 
@@ -190,19 +196,15 @@ public partial class SetupScreen : Control
     /// <summary>An app has no folder beside it: the file it carries (nifxml, with its licence) goes to where a downloaded one would be.</summary>
     static void KeepNifXml()
     {
-        if (Settings.NifProblem(Settings.NifXml) == null) return;
-        var own = typeof(SetupScreen).Assembly;
-        DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath("user://nifxml"));
+        string at = ProjectSettings.GlobalizePath(Settings.DownloadedNifXml);
+        // one the player or a run named is theirs
+        if (Settings.NifXml != at && Settings.NifProblem(Settings.NifXml) == null) return;
         foreach (var name in new[] { "LICENSE", "nif.xml" })
         {
-            using var from = own.GetManifestResourceStream("nifxml/" + name);
+            using var from = typeof(SetupScreen).Assembly.GetManifestResourceStream("nifxml/" + name);
             if (from == null) return;
-            try
-            {
-                using var to = System.IO.File.Create(ProjectSettings.GlobalizePath("user://nifxml/" + name));
-                from.CopyTo(to);
-            }
-            catch (System.IO.IOException e) { GD.PushWarning("nif.xml: " + e.Message); return; }
+            try { Ms2.Formats.Options.NifXmlLookup.Carry(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(at), name), from); }
+            catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { GD.PushWarning("nif.xml: " + e.Message); return; }
         }
         Settings.InvalidateNifXml();
     }

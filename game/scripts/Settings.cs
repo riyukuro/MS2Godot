@@ -82,7 +82,7 @@ public static class Settings
     /// (Context.getExternalFilesDir; no storage permission needed, and `adb push` can fill it): Data/ there, and
     /// nifxml/nif.xml as a release ships it. A path in user://settings.cfg still comes first. Null on every other system.
     /// </summary>
-    static string AndroidFilesDir()
+    internal static string AndroidFilesDir()
     {
         if (!OperatingSystem.IsAndroid()) return null;
         // read once: DataDir is read all over the game, from worker threads too ("" = no folder)
