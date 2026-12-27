@@ -304,6 +304,13 @@ public sealed partial class Mount
         return true;
     }
 
+    /// <summary>It stands in a preview (AvatarRidee::vfunc_12, AvatarPet::vfunc_12): Idle_A, and nobody takes its text keys, so none are kept.</summary>
+    public void StandIdle()
+    {
+        PlaySequence("Idle_A");
+        Keys.Dispose();
+    }
+
     /// <summary>
     /// PCBase::PlayAnimation(name, speed, restart, false) on the ridee, as Ridee::vfunc_123 plays its idleXMotion /
     /// runXMotion and StateTriggerFollowNpc::vfunc_3 the npc's sequence (stateemotionidle.cpp:551-559): the kfm sequence

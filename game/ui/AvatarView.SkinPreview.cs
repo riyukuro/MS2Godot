@@ -111,7 +111,7 @@ public sealed partial class AvatarView
         mount = m;
         view.AddChild(m.Visual);
         PortraitView.OwnLights(m.Visual, PortraitView.ModelViewLightDir);
-        m.PlaySequence("Idle_A");
+        m.StandIdle();
         var fx = EffectLayer();
         // kind 0: AvatarRidee::vfunc_12 plays the loopEffect with kind 0 and the ridee as the actor (avatarpc.cpp:1365-1371)
         m.LoopFx.Start(m.Data.LoopEffect, fx, path => fx.SpawnOn(path, m.Visual, Caster.CasterSystem, sound: true), h => fx.FadeOut(h, 0));
