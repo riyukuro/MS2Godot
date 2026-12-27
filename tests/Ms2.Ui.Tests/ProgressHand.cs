@@ -234,6 +234,17 @@ sealed class ProgressHand
         Page?.Settle();
     }
 
+    /// <summary>A press that is held on a place, or on the page's part of a name, while something changes under it.</summary>
+    public void HoldWhile(string name, Enum spot, int index, Action what)
+    {
+        double x, y;
+        if (Page != null) { var b = Part(name).Box; (x, y) = (b.X + b.W / 2.0, b.Y + b.H / 2.0); Page.MouseDown(x, y); }
+        else { var p = Pc.PlaceOf(new(Convert.ToInt32(spot), index)).Value; (x, y) = (p.X + p.Width / 2, p.Y + p.Height / 2); Pc.MouseDown(x, y); }
+        what();
+        if (Page != null) Page.MouseUp(x, y, false); else Pc.MouseUp(x, y, false);
+        Page?.Settle();
+    }
+
     /// <summary>Taps the first part whose name begins so.</summary>
     public void TapFirst(string name) { Page.Settle(); Tap(Page.Areas.SelectMany(Parts).First(p => p.Name.StartsWith(name, StringComparison.Ordinal)).Name); }
 

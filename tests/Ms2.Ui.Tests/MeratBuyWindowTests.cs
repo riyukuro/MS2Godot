@@ -467,6 +467,49 @@ public partial class MeratBuyWindowTests
         Assert.That(r.BillView.Rows[0].Price, Is.EqualTo(5000));
     }
 
+    public enum Under { Nothing, Price, Money, Offer }
+
+    /// <summary>The price, its money or the whole offer changes under a held mouse: the press does nothing. The same offer sent again is the same.</summary>
+    [Test, GameData]
+    public void WhatChangesUnderTheMouseOpensNothing([Values] Under what)
+    {
+        var r = new Rig(false);
+        r.Market.HoldWhile(null, MeratSpot.Buy, 0, () =>
+        {
+            if (what == Under.Price) r.Goods[0].SalePrice = 5000;
+            if (what == Under.Money) r.Goods[0].Currency = 2;
+            if (what == Under.Offer) r.Goods[0] = Rig.Product(First + 50, r.Goods[0].SalePrice);
+            r.Home();
+        });
+        Assert.That(r.Bills, Is.EqualTo(what == Under.Nothing ? 1 : 0));
+    }
+
+    /// <summary>A draw is paid too: its price does not change under the finger either.</summary>
+    [Test, GameData]
+    public void ADrawWhosePriceChangesUnderTheFingerIsNotDrawn([Values] bool phone, [Values] bool changed)
+    {
+        if (!DataSets.HoldsKmsData) Assert.Ignore("this version has no draw");
+        var r = new Rig(phone, static g => g[0].Type = 7);
+        if (phone) { r.Market.Tap("offer " + r.Oid(0)); r.Market.Run(0.5); }
+        r.Asked.Clear();
+        r.Market.HoldWhile("draw", MeratSpot.Luck, 0, () => { if (changed) r.Goods[0].Price = r.Goods[0].SalePrice = 5000; r.Home(); });
+        r.Market.Run(0.5);
+        Assert.That(r.Asked.Count, Is.EqualTo(changed ? 0 : 1));
+    }
+
+    /// <summary>A bill whose goods cannot be given has no page for a gift, also when it takes the place of one that had.</summary>
+    [Test, GameData]
+    public void ABillWithoutGiftsNeverTurnsIntoOne([Values] bool phone, [Values] bool offered)
+    {
+        var r = new Rig(phone);
+        if (offered) r.Goods[1].Giftable = 0; else r.C.Feature = static f => f != 0x45;
+        r.Home();
+        r.Price(1);
+        Assert.That((r.B.Param.Gift, r.BillView.CanGift), Is.EqualTo((false, false)));
+        r.BillView.Resume((true, "Friend", "hello"));
+        Assert.That(r.BillView.Gifting, Is.False);
+    }
+
     public enum Case { Poor, FullBag, Ended, BoughtOut }
 
     /// <summary>What stops a purchase before it is sent, both when the price is pressed and when it comes up under the open bill.</summary>

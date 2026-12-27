@@ -187,6 +187,135 @@ public class MeratMarketPageTests
         }
     }
 
+    /// <summary>What a row says of itself is changed, as an answer of the server does.</summary>
+    static void Become(MeratBuyWindowTests.Rig r, MarketRow row, params (string Key, object Value)[] what)
+    {
+        row.Take(what.ToDictionary(static w => w.Key, static w => w.Value));
+        r.View.Moved(MarketChange.Rows);
+        r.Later();
+    }
+
+    static readonly (string What, (string, object)[] Row)[] shut =
+    [
+        ("sold out", [("soldOut", true)]), ("bought as often as allowed", [("soldOutBuyLimit", true)]), ("over", [("expired", true)]),
+        ("not yet", [("firstSaleTimeBefore", true), ("startNextSaleRemainTime", 60)]), ("later again", [("startNextSaleRemainTime", 60)]),
+    ];
+
+    public enum Form { Tile, Card, Line }
+
+    /// <summary>The price of what is gone is no button, the price of what is sold later is a dead one, wherever the offer stands.</summary>
+    [Test, GameData]
+    public void WhatIsNotForSaleHasNoLitPrice([Values] Form form, [Values(0, 1, 2, 3, 4)] int why)
+    {
+        MeratBuyWindowTests.Rig r;
+        if (form == Form.Tile) r = Shop(false);
+        else r = new MeratBuyWindowTests.Rig(false);
+        if (form == Form.Line)
+        {
+            if (r.View.TabOf(MeratMarketView.Basket) == null) Assert.Ignore("this version has no basket");
+            r.Held.AddBasketLine(new MeratBasketEntry { Product = Offer(500), Currency = 1 });
+            r.View.PickTab(MeratMarketView.Basket); r.Market.Run(0.5);
+        }
+        Assert.That(r.View.Page.Kind is MarketPageKind.Cards or MarketPageKind.Sets, Is.EqualTo(form == Form.Card));
+        Assert.That(r.Market.Lit(MeratSpot.Buy), Is.True);
+        var row = r.View.Page.At(0);
+        Become(r, row, shut[why].Row);
+        Assert.That(row.Gone, Is.EqualTo(why < 3), shut[why].What);
+        bool? off = r.Market.Pc.PlaceOf(new((int)MeratSpot.Buy, 0))?.Off;
+        Assert.That(off, Is.EqualTo(why < 3 ? null : (bool?)true), shut[why].What);
+    }
+
+    /// <summary>The same for a card's price in the other money and for its draw.</summary>
+    [Test, GameData]
+    public void WhatIsNotForSaleYetHasNoLitSecondPriceAndNoDraw()
+    {
+        var r = new MeratBuyWindowTests.Rig(false, static g => { g[0].Currency = 3; g[1].Type = 7; });
+        Assert.That((r.View.Page.At(0).TwoPrices, r.Market.Lit(MeratSpot.Buy2)), Is.EqualTo((true, true)));
+        Become(r, r.View.Page.At(0), shut[3].Row);
+        Assert.That((r.Market.Pc.PlaceOf(new((int)MeratSpot.Buy2, 0)) != null, r.Market.Lit(MeratSpot.Buy2)), Is.EqualTo((true, false)));
+        if (!DataSets.HoldsKmsData) return;
+        Assert.That(r.Market.Lit(MeratSpot.Luck, 1), Is.True);
+        Become(r, r.View.Page.At(1), shut[3].Row);
+        Assert.That((r.Market.Pc.PlaceOf(new((int)MeratSpot.Luck, 1)) != null, r.Market.Lit(MeratSpot.Luck, 1)), Is.EqualTo((true, false)));
+    }
+
+    /// <summary>What was drawn today is sold for the price that was drawn.</summary>
+    [Test, GameData]
+    public void WhatWasDrawnIsSoldAndNotDrawnAgain([Values] bool phone)
+    {
+        if (!DataSets.HoldsKmsData) Assert.Ignore("this version has no draw");
+        var r = new MeratBuyWindowTests.Rig(phone, static g => g[0].Type = 7);
+        var row = r.View.Page.At(0);
+        Assert.That(r.View.MustDraw(row), Is.True);
+        Become(r, row, ("randomSaleID", 5));
+        Assert.That((row.Undrawn, r.View.MustDraw(row)), Is.EqualTo((false, false)));
+        if (phone) { r.Market.Tap("offer " + row.Oid); r.Market.Run(0.5); Assert.That((r.Market.Has("draw"), r.Market.Has("buy")), Is.EqualTo((false, true))); }
+        else Assert.That((r.Market.Pc.PlaceOf(new((int)MeratSpot.Luck, 0)) == null, r.Market.Lit(MeratSpot.Buy)), Is.EqualTo((true, true)));
+    }
+
+    /// <summary>A design hidden by whom looks has nothing to press: no price, no page of its own.</summary>
+    [Test, GameData]
+    public void AHiddenDesignHasNothingToPress([Values] bool phone)
+    {
+        var r = Shop(phone, static i => Design(2000 + i, "Shirt"), MeratMarketView.Designers);
+        var row = r.View.Page.At(0);
+        if (phone) Assert.That(r.Market.Part("offer " + row.Oid).Tap, Is.Not.Null);
+        else Assert.That(r.Market.Lit(MeratSpot.Buy), Is.True);
+        Become(r, row, ("isBlind", true));
+        if (phone) { Assert.That(r.Market.Part("offer " + row.Oid).Tap, Is.Null); return; }
+        Assert.That(new[] { MeratSpot.Buy, MeratSpot.Save, MeratSpot.Report, MeratSpot.ToBasket }.Where(s => r.Market.Pc.PlaceOf(new((int)s, 0)) != null), Is.Empty);
+        Assert.That(r.Market.Lit(MeratSpot.Offer), Is.False);
+        Assert.That(r.Market.Lit(MeratSpot.Buy, 1), Is.True, "the next one is as it was");
+    }
+
+    /// <summary>The own shop's button is the one of the design's state, and a press does not carry over to another state. What there is to collect is collected once.</summary>
+    [Test, GameData]
+    public void TheOwnShopsButtonsFollowTheirState()
+    {
+        var r = new MeratBuyWindowTests.Rig(false);
+        if (r.View.TabOf(MeratMarketView.Own) is not { Visible: true }) Assert.Ignore("this version has no such shop");
+        r.View.PickTab(MeratMarketView.Own); r.Market.Run(0.5);
+        var b = new MeretMarketBrowse { Mode = 0x0b, SalesTotal = 1200 };
+        b.Products.Add(Design(3001, "Shirt", MarketRow.OnSale));
+        r.Held.Apply(b); r.Market.Run(0.5);
+        var row = r.View.Page.At(0);
+        Assert.That(Shown(), Is.EqualTo((true, false)));
+        var told = new List<string>();
+        r.View.Report = (n, _) => { told.Add(n); return null; };
+        // sold again and stopped again between press and release: the place is the same, the design's state is not
+        r.Market.HoldWhile(null, MeratSpot.StopSale, 0, () => { });
+        Assert.That(told, Is.EqualTo(new[] { "onClickStopSale" }));
+        Become(r, row, ("saleState", MarketRow.Stopped));
+        Assert.That(Shown(), Is.EqualTo((false, true)));
+        Become(r, row, ("saleState", 0));
+        Assert.That(Shown(), Is.EqualTo((false, false)));
+        told.Clear();
+        r.Market.HoldWhile(null, MeratSpot.Delete, 0, () => Become(r, row, ("saleState", MarketRow.OnSale)));
+        Assert.That(told, Is.Empty, "it is on sale now, and that was not what was pressed");
+
+        foreach (var (can, collecting, lit) in new[] { (false, 0, false), (true, 0, true), (true, 1, false), (true, 2, true) })
+        {
+            (r.View.Page.CanCollect, r.View.Page.Collecting) = (can, collecting);
+            r.View.Moved(MarketChange.Rows); r.Later();
+            Assert.That(r.Market.Lit(MeratSpot.Collect), Is.EqualTo(lit), $"{can} {collecting}");
+        }
+
+        (bool, bool) Shown() => (r.Market.Pc.PlaceOf(new((int)MeratSpot.StopSale, 0)) != null, r.Market.Pc.PlaceOf(new((int)MeratSpot.Resale, 0)) != null);
+    }
+
+    [Test, GameData]
+    public void WhereMeretsAreNotSoldTheirButtonIsNotThere([Values] bool phone)
+    {
+        var r = new MeratBuyWindowTests.Rig(phone);
+        foreach (bool sold in new[] { true, false })
+        {
+            r.View.CanBuyMerets = sold;   // the closing Korean version sells none
+            r.View.Moved(MarketChange.Tabs | MarketChange.Page | MarketChange.Rows); r.Later();
+            Assert.That(There(), Is.EqualTo(sold));
+        }
+        bool There() => phone ? r.Market.Has("buy merets") : r.Market.Pc.PlaceOf(new((int)MeratSpot.BuyMerets, 0)) != null;
+    }
+
     /// <summary>An offer with a draw is drawn before it is sold where the draw exists; the global client has none and sells it for its price.</summary>
     [Test, GameData]
     public void AnOfferWithADrawIsSoldForItsPriceWhereThereIsNoDraw([Values] bool phone, [Values] bool global, [Values(7, 8)] int type)
@@ -338,6 +467,9 @@ public class MeratMarketPageTests
             r.Market.Run(0.5);
             Assert.That(r.View.Page.Seller, Is.EqualTo(-1), "nobody is chosen yet");
             Assert.That(r.Market.Has("empty 0"), Is.True, "and the page says that there is nothing");
+            string says = r.Market.Part("empty 0").Texts[0].Text;
+            Assert.That(says, Is.Not.Empty);
+            Assert.That(r.Market.Page.Translate("$s_ms2godot_shop_wait"), Does.Not.StartWith(says), "not that something is on its way");
         }
         r.Market.PartsFit("the list");
         if (tab is MeratMarketView.Saved or MeratMarketView.Own) return;

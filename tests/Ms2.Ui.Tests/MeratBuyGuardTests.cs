@@ -47,8 +47,6 @@ public partial class MeratBuyWindowTests
         var view = Bare(new(), gift: false);
         view.PickGift();
         Assert.That(view.Gifting, Is.False);
-        view.Resume((true, "Friend", "hello"));
-        Assert.That(view.Gifting, Is.False, "nor when it takes another form");
     }
 
     [Test]

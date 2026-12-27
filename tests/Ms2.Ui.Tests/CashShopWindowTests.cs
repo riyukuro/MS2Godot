@@ -215,6 +215,29 @@ public class CashShopWindowTests
     }
 
     /// <summary>A product of the basket that is gone meanwhile has a dead price there too.</summary>
+    public enum Pressed { Tile, Line, All }
+
+    /// <summary>A price that changes under a held mouse or finger: the press opens nothing. The same list sent again changes nothing.</summary>
+    [Test, GameData]
+    public void APriceThatChangesUnderTheFingerOpensNothing([Values] bool phone, [Values] Pressed where, [Values] bool changed)
+    {
+        var r = new Rig(phone);
+        if (where != Pressed.Tile)
+        {
+            r.State.Basket.Add(100); r.State.Basket.Add(101);
+            r.C.RefreshBasket();
+            r.View.PickTab(true);
+            if (where == Pressed.All) r.View.PickAll();
+            r.Later();
+        }
+        int at = where == Pressed.Tile ? 2 : r.View.Basket.ToList().FindIndex(static x => x.Id == 101);
+        if (phone && where != Pressed.All) { r.Shop.Tap("product 101"); r.Shop.Run(0.5); }
+        string name = where == Pressed.All ? "buy ticked" : "buy";
+        Enum spot = where == Pressed.All ? CashSpot.BuyTicked : CashSpot.Buy;
+        r.Shop.HoldWhile(name, spot, where == Pressed.All ? 0 : at, () => { if (changed) r.Prices[1] = 5000; r.Goods(); if (where != Pressed.Tile) r.C.RefreshBasket(); });
+        Assert.That(r.Bills, Is.EqualTo(changed ? 0 : 1));
+    }
+
     [Test, GameData]
     public void WhatIsGoneFromTheBasketHasADeadPrice()
     {
