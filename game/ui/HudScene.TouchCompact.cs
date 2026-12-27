@@ -333,7 +333,7 @@ public partial class HudScene
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
             var r = new Rect2(new Vector2((touchLayout.Width - size.X) * .5f, y).Round(), size);
-            return place == 0 ? BelowMeters(r, gap) : r;
+            return place == 0 ? BesideChat(BelowMeters(r, gap), gap) : r;
         }
 
         // a meter may have been put in the middle: the place under it is nearer than the one at the window's foot
@@ -345,6 +345,16 @@ public partial class HudScene
             if (UnderMeter(upper, r)) r.Position = r.Position with { Y = Mathf.Ceil(TouchPlaceBox(upper).End.Y + gap) };
             if (UnderMeter(lower, r)) r.Position = r.Position with { Y = Mathf.Ceil(TouchPlaceBox(lower).End.Y + gap) };
             return r;
+        }
+
+        // a long language's box reaches the chat's line, which is drawn over its words and its close button: it moves aside where it can
+        Rect2 BesideChat(Rect2 r, float gap)
+        {
+            var line = TouchPlaceBox(TouchHudPart.ChatLine);
+            if (!line.Intersects(r) || !MovieDialog.IsViewShown(TouchPartMovie(TouchHudPart.ChatLine))) return r;
+            bool right = line.GetCenter().X > touchLayout.Width * .5f;
+            var aside = new Rect2(new Vector2(right ? Mathf.Floor(line.Position.X - gap - r.Size.X) : Mathf.Ceil(line.End.X + gap), r.Position.Y), r.Size);
+            return aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap && TouchHelpFree(aside) ? aside : r;
         }
     }
 

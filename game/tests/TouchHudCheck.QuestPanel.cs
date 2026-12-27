@@ -265,6 +265,16 @@ public partial class TouchHudDriver
         var under = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * .15f, size.Y * .1f));
         float below = under.Position.Y - middle.End.Y;
         Check(below >= 0f && below < size.Y * .05f, $"meters: the help at {under} is not right under the meter at {middle}");
+        // a box so wide that it reaches the chat's line stands beside it, at the same height
+        var line = (Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine);
+        if (line.Size.X > 0f)
+        {
+            Places.Set(TouchHudPart.ChatLine, size.X * .7f, under.Position.Y, size.X * .2f, size.Y * .05f);
+            var beside = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * .5f, size.Y * .1f));
+            Check(beside.Position.Y == under.Position.Y && !beside.Intersects((Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine)),
+                $"meters: the help at {beside} is not beside the chat's line");
+            Places.Set(TouchHudPart.ChatLine, line.Position.X, line.Position.Y, line.Size.X, line.Size.Y);
+        }
         Places.Set(TouchHudPart.Meter, meter.Position.X, meter.Position.Y, meter.Size.X, meter.Size.Y);
 
         void Clear(string what, Rect2 box)
