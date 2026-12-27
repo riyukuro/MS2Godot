@@ -393,6 +393,7 @@ public partial class PhoneNoticeDriver : Node
                 var its = Place(other);
                 if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
             }
+            Check(Help.Size.X <= 0 || !Help.Intersects(box), $"{at}: over the first-run help {Help}");
             var row = Call<RectD>("HighlightRow");
             Check(name != "row" || row.W > 0, $"{at}: the notice buttons are not up");
             if (row.W > 0) Check(!new Rect2((float)row.X, (float)row.Y, (float)row.W, (float)row.H).Grow(-1).Intersects(box), $"{at}: over the notice buttons {row}");
@@ -474,6 +475,7 @@ public partial class PhoneNoticeDriver : Node
             var rows = c.Native.Rows.Where(r => r.Alpha > .5).ToArray();
             string at = "notes" + (ticker ? " under the ticker" : "");
             Check(canvas != null && rows.Length > 0, at + ": none stands");
+            Check(Help.Size.X <= 0, at + ": the first-run help waits");
             if (canvas == null || rows.Length == 0) return;
             var to = canvas.GetGlobalTransformWithCanvas();
             var boxes = rows.Select(r => to * new Rect2((float)r.X, (float)r.Y, (float)r.Width, (float)r.Height)).ToArray();
