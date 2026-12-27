@@ -169,8 +169,9 @@ public sealed class CreateWindow : PlacedWindow
     public override bool HasTabs => true;
     public override bool StepTab(int by) => View.Step(by);
 
-    /// <summary>The scale of the page on a stage: its own size, smaller where its parts do not fit.</summary>
-    public static double Scale(double stageWidth, double stageHeight) => Math.Min(1, Math.Min(stageWidth / LeastWidth, stageHeight / LeastHeight));
+    /// <summary>The scale of the page on a stage: its own size, larger on a tall stage as the character list is, smaller where its parts do not fit.</summary>
+    public static double Scale(double stageWidth, double stageHeight) =>
+        Math.Min(Math.Max(1, CharacterListController.StageScale(stageHeight)), Math.Min(stageWidth / LeastWidth, stageHeight / LeastHeight));
 }
 
 public sealed class CreateWindowHost : PlacedWindowHost

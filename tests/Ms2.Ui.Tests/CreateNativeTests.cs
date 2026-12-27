@@ -211,12 +211,22 @@ public class CreateNativeTests
         r.Hand.RestsForNothing();
     }
 
+    /// <summary>The movies of the lobby are as high as 1200 of the stage; a taller one draws them larger (LobbyDialog.applyScale).</summary>
+    [TestCase(1920, 1080, 1.0)]
+    [TestCase(1920, 1200, 1.0)]
+    [TestCase(3440, 1440, 1.2)]
+    [TestCase(3840, 2160, 1.8)]
+    public void ATallStageDrawsThePageLarger(int wide, int high, double scale) => Assert.That(CreateWindow.Scale(wide, high), Is.EqualTo(scale).Within(1e-9));
+
     [TestCase(1833, 1031)]
     [TestCase(1920, 1080)]
     [TestCase(2133, 1200)]
     [TestCase(3440, 1440)]
     [TestCase(1440, 1200)]
     [TestCase(1370, 1031)]
+    [TestCase(3840, 2160)]
+    [TestCase(2560, 1600)]
+    [TestCase(1200, 1920)]
     public void EveryPartStandsOnEveryStage(int wide, int high)
     {
         var c = new Character { View = new CreateView() };
