@@ -6,9 +6,12 @@ rem   copy-game-files.bat <client folder> [--no-films]      or drop the client's
 rem
 rem Files that are on the phone already are left alone, so after a break start it again. Nothing on this PC is changed.
 rem With more than one phone set ANDROID_SERIAL (adb devices).
+rem For the files of one server beside the first ones: set MS2_TO=Data2 before you start it.
 setlocal EnableExtensions DisableDelayedExpansion
 set "APP=org.ms2godot.client"
 if defined MS2_APP set "APP=%MS2_APP%"
+set "TO=Data"
+if defined MS2_TO set "TO=%MS2_TO%"
 set "FROM=%~1"
 set "FILMS=1"
 if /i "%~2"=="--no-films" set "FILMS="
@@ -63,7 +66,7 @@ if defined FILMS for %%N in (Common Emotion Item) do if exist "%DATA%\Resource\M
 for %%F in ("%DATA%\Sound\*.fsb" "%DATA%\Sound\*.fev") do call :copy "Sound/%%~nxF" || goto :failed
 call :copy "Xml.m2d" || goto :failed
 call :copy "Xml.m2h" || goto :failed
-adb shell chmod -R a+rX %FILES%/Data >nul 2>&1
+adb shell chmod -R a+rX %FILES%/%TO% >nul 2>&1
 echo Done, %COPIED% files copied. On the phone press Start the game.
 goto :end
 
@@ -78,7 +81,7 @@ call :there
 if "%HAVE%"=="%SIZE%" exit /b 0
 echo %NAME%
 rem adb makes the folders on the way
-adb push "%LOCAL%" "%FILES%/Data/%NAME%"
+adb push "%LOCAL%" "%FILES%/%TO%/%NAME%"
 if errorlevel 1 (set "WHY=The copy ended early: no room on the phone, or the cable. Start this again: it goes on with this file." & exit /b 1)
 call :there
 if not "%HAVE%"=="%SIZE%" (set "WHY=%NAME% did not come over whole. Start this again." & exit /b 1)
@@ -87,7 +90,7 @@ exit /b 0
 
 :there
 set "HAVE="
-for /f "delims=" %%S in ('adb shell "stat -c %%s '%FILES%/Data/%NAME%' 2>/dev/null"') do set "HAVE=%%S"
+for /f "delims=" %%S in ('adb shell "stat -c %%s '%FILES%/%TO%/%NAME%' 2>/dev/null"') do set "HAVE=%%S"
 exit /b 0
 
 :failed

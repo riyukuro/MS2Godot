@@ -6,10 +6,12 @@
 #
 # <client folder> is the folder Data or the one it is in. Files that are on the phone already are left alone, so after a break
 # start it again. Nothing on this computer is changed. With more than one phone set ANDROID_SERIAL (adb devices).
+# For the files of one server beside the first ones: MS2_TO=Data2 ./copy-game-files.sh ...
 set -u
 app=${MS2_APP:-org.ms2godot.client}      # another build of the app
+to=${MS2_TO:-Data}
 films=1; from=
-for a in "$@"; do case "$a" in --no-films) films=0 ;; -h|--help) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 0 ;; *) from=$a ;; esac; done
+for a in "$@"; do case "$a" in --no-films) films=0 ;; -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 0 ;; *) from=$a ;; esac; done
 die() { echo "$*" >&2; exit 1; }
 [ -n "$from" ] || die "Say where the client is: $0 <client folder> [--no-films]"
 
@@ -49,7 +51,7 @@ size() { wc -c < "$1" | tr -d ' '; }
 for f in "${list[@]}"; do
     [ -f "$data/$f" ] || { missing="$missing $f"; continue; }
     s=$(size "$data/$f")
-    [ "$(on "stat -c %s '$files/Data/$f' 2>/dev/null")" = "$s" ] || { todo+=("$f"); need=$((need + s)); }
+    [ "$(on "stat -c %s '$files/$to/$f' 2>/dev/null")" = "$s" ] || { todo+=("$f"); need=$((need + s)); }
 done
 [ -z "$missing" ] || die "Not in $data:$missing"
 [ ${#todo[@]} -gt 0 ] || { echo "Every file is on the phone already."; exit 0; }
@@ -61,9 +63,9 @@ echo "${#todo[@]} of ${#list[@]} files to copy, $need_mb MB; $free_mb MB are fre
 n=0
 for f in "${todo[@]}"; do
     n=$((n + 1)); echo "$n of ${#todo[@]}: $f"
-    on "mkdir -p '$files/Data/$(dirname "$f")'"
-    "$adb" push "$data/$f" "$files/Data/$f" < /dev/null || die "The copy ended early. Start this again: it goes on with this file."
-    [ "$(on "stat -c %s '$files/Data/$f' 2>/dev/null")" = "$(size "$data/$f")" ] || die "$f did not come over whole. Start this again."
+    on "mkdir -p '$files/$to/$(dirname "$f")'"
+    "$adb" push "$data/$f" "$files/$to/$f" < /dev/null || die "The copy ended early. Start this again: it goes on with this file."
+    [ "$(on "stat -c %s '$files/$to/$f' 2>/dev/null")" = "$(size "$data/$f")" ] || die "$f did not come over whole. Start this again."
 done
-on "chmod -R a+rX $files/Data" > /dev/null 2>&1
+on "chmod -R a+rX $files/$to" > /dev/null 2>&1
 echo "Done. On the phone press Start the game."

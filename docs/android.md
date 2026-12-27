@@ -89,7 +89,7 @@ Install the app and open it. As long as needed files are missing, the first page
 
 A server can have game files of its own, for example the global ones beside the Korean ones: open Add or Edit in the list of
 servers and press the button for its game files. The same page opens. By cable copy them beside the first folder under a new
-name, `Data2` for example.
+name, `Data2` for example; with the copy script set `MS2_TO=Data2`.
 
 If the page says that Android does not let the app read the files, their folder was made before the app's first start:
 delete `Data` on the phone and copy it again, or run `adb shell chmod -R a+rX` on it.
