@@ -652,6 +652,7 @@ sealed class DictionaryCase : TableCase
 
     public override async Task Pictures()
     {
+        if (ProgressWindowCheck.Beside) { C.OpenTabWithSearch(0, "", false); await D.Seconds(0.8); }      // what the walk before sought
         await D.Look("first");
         if (!D.WalksAlong) return;
         for (int tab = 1; tab < GameDictionaryView.Tabs; tab++)
@@ -749,7 +750,7 @@ sealed class FishingCase : TableCase
         var fish = Model.Tables.Fish;
         var caught = new List<FishingMessage.Record>();
         for (int habitat = 0; habitat < 12; habitat++)
-            foreach (uint id in fish.IdsByHabitat(habitat, true)) if (id % 3 != 0 && caught.TrueForAll(c => c.Id != id)) caught.Add(new(id, (int)(id % 40) + 1, (int)(id % 4), 30 + id % 90));
+            foreach (uint id in fish.IdsByHabitat(habitat, true)) if (id % 3 != 0 && caught.TrueForAll(c => c.Id != id)) caught.Add(new(id, (int)(id % 40) + 1, (int)(id % 4), fish.Get(id).Sizes[id % 3].Max));
         D.Field<FishingBookController>("fishingBook")?.Data.Apply(new FishingMessage.List(caught), true);
         offline = caught;
         uint low = Model.Tables.Fishing.Value(2), high = Model.Tables.Fishing.Value(3);

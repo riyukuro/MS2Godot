@@ -19,7 +19,7 @@ public sealed class LevelUpGuideWindow : PlacedWindow
     public const double KindX = 512, KindY = 266, KindStep = 120, KindSize = 22, KindWidth = 100;
     /// <summary>A picture's column and row; three rows show, each whole.</summary>
     public const int Columns = 6;
-    public const double ListX = 22, ListY = 313, ListWidth = 822, ListHeight = 382, CellStep = 144, RowHigh = 127.2, PictureX = 15, PictureY = 3, PictureSize = 70, CellHigh = 116;
+    public const double ListX = 22, ListY = 313, ListWidth = 822, ListHeight = 381, CellStep = 144, RowHigh = 127, PictureX = 15, PictureY = 3, PictureSize = 70, CellHigh = 116;
     public const double BarX = 851, BarY = 299, BarWide = 24, Arrow = 25, BarTrack = 348;
     /// <summary>The event's box: where it first stands, and its parts from its corner.</summary>
     public const double BoxX = 108, BoxY = 318, BoxW = 877, BoxH = 230, BoxHead = 44;

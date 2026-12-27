@@ -797,11 +797,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     // icons outside the slots that the readers have not finished
-    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, bool Cut)> looseWaits = new();
+    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, float? Cut)> looseWaits = new();
     int looseSeen;
 
     /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
-    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, bool cut = false)
+    /// <param name="cut">A wide picture is cut to the box's shape instead of pressed into it: so much left of its middle, in boxes.</param>
+    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null)
     {
         l.Clear();
         for (int i = looseWaits.Count - 1; i >= 0; i--) if (looseWaits[i].Layer == l) looseWaits.RemoveAt(i);
@@ -816,7 +817,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         l.Pages.Add(icon);
         var size = icon.GetSize();
         float wide = size.Y * box.Size.X / box.Size.Y;
-        if (cut && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2((size.X - wide) / 2, 0, wide, size.Y));
+        if (cut is { } left && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2(MathF.Max(0, (size.X - wide) / 2 - left * wide), 0, wide, size.Y));
         else RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
     }
 

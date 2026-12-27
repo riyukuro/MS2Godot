@@ -90,12 +90,13 @@ public sealed partial class LevelUpGuideCanvas : PlacedCanvas
             var c = view.Contents[i];
             var at = At(n * LevelUpGuideWindow.CellStep, LevelUpGuideWindow.PictureY - 1);
             DrawPicture(v.Under, CellOf(pics), at);
-            RowIcon(v, Box(at.X + LevelUpGuideWindow.PictureX, at.Y + 1, LevelUpGuideWindow.PictureSize, LevelUpGuideWindow.PictureSize), c.Image, cut: true);
+            // the wide picture of a dungeon is cut, that of a raid pressed into its box
+            RowIcon(v, Box(at.X + LevelUpGuideWindow.PictureX, at.Y + 1, LevelUpGuideWindow.PictureSize, LevelUpGuideWindow.PictureSize), c.Image, cut: c.Kind == 2 ? 0.01f : null);
             DrawPicture(v.Over, ShadeOf(pics), at);
             DrawPicture(v.Over, pics.Get(Sign(pics), c.Kind switch { 1 => Boss, 2 => Dungeon, _ => 0 }), at + (pics.PlaceOf(Cell, "m_icon") ?? At(14, 1)));
             // the movie breaks a line that is almost as wide as its field
             var label = Named(Only(pics, Cell, TextField), TextField);
-            DrawWrapped(v.Over, label with { Rect = label.Rect.GrowIndividual(-Spare, 0, -Spare, 0) }, c.Label, at);
+            DrawWrapped(v.Over, label with { Rect = label.Rect.GrowIndividual(-Spare, 0, -Spare, 0) }, c.Label, at + At(0, 0.6));
             // the picture the mouse is on has a frame of light
             if (win.Under == i) DrawPicture(v.Add, Only(pics, Cell, Light), at, true);
         }

@@ -90,7 +90,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         var at = pics.PlaceOf(page, Sign) ?? At(15, 13);
         DrawPicture(v.Under, Whole(pics, Slot), at);
         if (BagSlotLook.GradeSymbol(grade) is { } ground) DrawPicture(v.Under, pics.Get(ground), at);
-        if (icon.Length > 0) RowIcon(v, new Rect2(at, At(60, 60)), icon);
+        if (icon.Length > 0) RowIcon(v, new Rect2(at + At(0.7, 0), At(60, 60)), icon);
     }
 
     double DrawNpc(RowView v, DictionaryDetail d, List<LinkBox> links)
@@ -131,7 +131,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         {
             if (html.Length == 0) continue;
             var t = Named(Only(pics, page, field), field);
-            if (y == 0) y = t.Rect.Position.Y - 1;
+            if (y == 0) y = t.Rect.Position.Y;
             // each is as wide as the first
             t = t with { Rect = new Rect2(t.Rect.Position.X, (float)y, 364, t.Rect.Size.Y), Style = t.Style.Wrapped() };
             var block = BlockOf(t, html);

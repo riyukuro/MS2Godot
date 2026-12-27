@@ -323,7 +323,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     /// <summary>An icon in a row, between what is under and over its buttons.</summary>
     /// <param name="cut">A picture wider than its box loses its sides.</param>
-    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, bool cut = false)
+    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, float? cut = null)
     {
         if (r.IconsUsed == r.Icons.Count) r.Icons.Add(NewLayer(inside: r.IconRoot));
         RenderingServer.CanvasItemSetSelfModulate(r.Icons[r.IconsUsed].Id, tone ?? Colors.White);

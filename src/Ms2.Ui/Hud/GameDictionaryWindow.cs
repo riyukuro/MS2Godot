@@ -14,7 +14,7 @@ public sealed class GameDictionaryWindow : PlacedWindow
 {
     public const double W = 732, H = 677.95;
     public const double TabX = 10, TabY = 50.5, TabStep = 91, TabWidth = 90, TabHeight = 32;
-    public const double SearchX = 14, SearchY = 84, SearchWidth = 280, SearchHeight = 30, TextX = 5, TextY = 5, GoX = 267, GoY = 87, GoWidth = 24, GoHeight = 25;
+    public const double SearchX = 14, SearchY = 84, SearchWidth = 280, SearchHeight = 30, TextX = 5, TextY = 3.4, GoX = 267, GoY = 87, GoWidth = 24, GoHeight = 25;
     public const double ListX = 14, ListY = 117, ListWidth = 280, ListHeight = 546, RowWidth = 256, RowHigh = 30, RowStep = 30, Rows = 18, BarX = 270, BarWide = 24, Arrow = 25;
     /// <summary>The details: their place, and how much of it their text uses.</summary>
     public const double PageX = 301, PageY = 84, PageWidth = 380, PageHeight = 579, PageBarX = PageX + 392;
