@@ -23,6 +23,10 @@ public partial class LoginSavedIdCheck : Node
     public override void _Ready()
     {
         GetTree().Root.Size = new Vector2I(1280, 720);
+        // the --ip/--port server as the in-client launcher's pick, as LoginRetryCheck: the address alone starts the offline mode,
+        // whose login stores no id
+        var a = Net.LiveSession.LaunchArgs();
+        if (a.Problem == null && a.HasAddress) Net.LiveSession.UseServer(a.Host, a.Port);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new LoginSavedIdDriver());
         GameFlow.Start(GetTree());
     }
@@ -68,9 +72,11 @@ public partial class LoginSavedIdDriver : Node
     async System.Threading.Tasks.Task<bool> Login()
     {
         Key(Godot.Key.Enter);
-        await Frames(10);
         var live = Net.LiveSession.Instance;
-        await Until(() => live != null && !live.Busy, 1800);
+        if (live == null) { Fail("no live session (no --ip/--port after `--`)"); return false; }
+        // the scene fades and the dialog pops down first; the login goes out at their end
+        await Until(() => live.Busy || Flow.Current == GameFlow.State.Lobby, 300);
+        await Until(() => !live.Busy, 1800);
         return Flow.Current == GameFlow.State.Lobby || await Until(() => Flow.Current == GameFlow.State.Lobby, 60);
     }
 
