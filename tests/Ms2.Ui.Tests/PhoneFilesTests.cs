@@ -167,6 +167,11 @@ public class PhoneFilesTests
         Assert.That(p.Wants(FilePart.Films), Is.False, "the films are the first to stay away");
         Assert.That(p.Short, Is.GreaterThan(0));
         Assert.That(p.Room, Does.StartWith("[no_room"));
+        p.Text = key => key == LaunchText.PhoneNoRoom ? "{2}" : Mark(key);
+        free = 0;
+        double needs = p.Short / 1e9;
+        Assert.That(double.Parse(p.Room.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture), Is.GreaterThanOrEqualTo(needs), "told too little: " + p.Room);
+        (p.Text, free) = (Mark, 1_000_000);
         await p.Copy();
         Assert.That((p.Step, Directory.Exists(In("app", "Data"))), Is.EqualTo((PhoneStep.Choice, false)));
         free = 100L << 30;
@@ -205,6 +210,60 @@ public class PhoneFilesTests
         await q.Resume(again);
         Assert.That((got?.Complete, got?.Has(FilePart.KoreanVoices)), Is.EqualTo(((bool?)true, (bool?)true)));
         Assert.That(kept, Is.Null);
+    }
+
+    /// <summary>A break in a move: some originals are deleted, so neither folder has all files.</summary>
+    [TestCase("Resource/Image.m2d", true)]
+    [TestCase("Model/Npc.m2h", true)]
+    [TestCase("MS2Sound_BGM.fsb", true)]
+    [TestCase("Xml.m2d", true)]
+    [TestCase("Xml.m2h", true)]
+    [TestCase("Resource/Image.m2d", false)]
+    [TestCase("Xml.m2h", false)]
+    public async Task AMoveThatWasBrokenOffGoesOn(string at, bool keptIt)
+    {
+        Client(In("sd", "Data"));
+        PhoneFiles p = null;
+        var from = new Breaking(In("sd"), at, () => p.Stop());
+        p = Page();
+        await p.Look();
+        await p.Chose(from);
+        p.SetMove(true);
+        from.looked = true;
+        await p.Copy();
+        Assert.That((p.Step, File.Exists(In("sd", "Data", "Resource/Exported.m2d"))), Is.EqualTo((PhoneStep.Halted, false)));
+        var again = kept;
+        var q = Page();
+        await q.Look();
+        if (keptIt) await q.Resume(again);
+        else
+        {
+            await q.Chose(new DiskTree(In("sd")));
+            Assert.That((q.Step, q.Note), Is.EqualTo((PhoneStep.Choice, "")));
+            await q.Copy();
+        }
+        Assert.That(got?.Complete, Is.True);
+    }
+
+    [Test]
+    public async Task AServersMoveThatWasLeftGoesOnInItsFolder()
+    {
+        Client(In("app", "Data"));
+        Client(In("sd", "Data"));
+        PhoneFiles p = null;
+        var from = new Breaking(In("sd"), "Image.m2d", () => p.Stop());
+        p = Page(second: true);
+        await p.Look();
+        await p.Chose(from);
+        p.SetMove(true);
+        from.looked = true;
+        await p.Copy();
+        p.Back();
+        await p.Look();
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That((p.Step, p.Target), Is.EqualTo((PhoneStep.Choice, In("app", "Data2"))));
+        await p.Copy();
+        Assert.That((got?.Folder, got?.Complete), Is.EqualTo((In("app", "Data2"), (bool?)true)));
     }
 
     [Test]

@@ -88,6 +88,9 @@ public sealed class PhoneFiles
     public static string Size(long bytes) =>
         (bytes >= 99_500_000 ? (bytes / 1e9).ToString("0.0", CultureInfo.InvariantCulture) + " GB" : Math.Max(1, (bytes + 500_000) / 1_000_000) + " MB");
 
+    /// <summary>Room to make: never less than it takes.</summary>
+    static string SizeUp(long bytes) => Size(bytes >= 99_500_000 ? bytes + 49_999_999 : bytes + 499_999);
+
     public string Title => T(Second ? LaunchText.PhoneTitleSecond : LaunchText.PhoneTitle);
     public string Intro => T(LaunchText.PhoneIntro, Size(Least), Size(Least + GameFiles.About(FilePart.Films)));
     static long Least => GameFiles.About(FilePart.Game) + GameFiles.About(FilePart.Sound) + GameFiles.About(FilePart.EnglishVoices);
@@ -156,6 +159,7 @@ public sealed class PhoneFiles
 
     int looking;
     string stamp;
+    HashSet<string> begunSets = new();
 
     /// <summary>Looks at the app's folders. With <paramref name="go"/> a whole set goes on at once: nobody is asked at a start that has
     /// everything.</summary>
@@ -165,6 +169,7 @@ public sealed class PhoneFiles
         var sets = await Task.Run(() => stores.SelectMany(s => SetsIn(s.Folder)).ToList());
         if (turn != looking || life.IsCancellationRequested) return;
         Sets = sets.Where(s => s.Complete).ToList();
+        begunSets = sets.Where(s => !s.Complete).Select(s => s.Folder).ToHashSet(StringComparer.Ordinal);
         var best = Second ? null : sets.OrderBy(s => s.Complete ? 0 : 1).ThenByDescending(s => s.Files.Where(f => f.Id != null).Sum(f => f.Size)).FirstOrDefault();
         string now = best == null ? "" : best.Folder + "|" + best.Closed + "|" + best.Stamp;
         if (Second) now = string.Join("|", Sets.Select(s => s.Folder));
@@ -251,14 +256,15 @@ public sealed class PhoneFiles
     {
         var needed = source.Files.Where(f => GameFiles.Needed(f.Part) && f.Fault != FileFault.None).ToList();
         if (needed.Count == 0 || !Directory.Exists(target)) return needed;
-        var here = GameFiles.Find(new DiskTree(target)).Files.Where(f => f.Fault == FileFault.None).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var here = GameFiles.In(new DiskTree(target)).Files.Where(f => f.Fault == FileFault.None).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return needed.Where(f => !here.Contains(f.Path)).ToList();
     }
 
     string target;
     Store StoreNow => stores.FirstOrDefault(s => s.Card == Card) is { Folder: not null } s ? s : stores[0];
 
-    /// <summary>The folder the files go into: Data, and for one server's own the first free name after it.</summary>
+    /// <summary>The folder the files go into: Data, and for one server's own the first name after it that is free or holds what a broken-off
+    /// copy left.</summary>
     public string Target
     {
         get
@@ -266,7 +272,8 @@ public sealed class PhoneFiles
             if (target != null) return target;
             string folder = StoreNow.Folder;
             if (!Second) return Path.Combine(folder, "Data");
-            for (int n = 2; ; n++) if (!Directory.Exists(Path.Combine(folder, "Data" + n))) return Path.Combine(folder, "Data" + n);
+            for (int n = 2; ; n++)
+                if (Path.Combine(folder, "Data" + n) is var at && (!Directory.Exists(at) || begunSets.Contains(at))) return at;
         }
     }
 
@@ -292,7 +299,7 @@ public sealed class PhoneFiles
     }
     /// <summary>The bytes that are missing for the copy as it is chosen, 0 when it has room.</summary>
     public long Short => Math.Max(0, RoomFor(Move) - FreeOf(StoreNow.Folder));
-    public string Room => Short > 0 ? T(LaunchText.PhoneNoRoom, Size(RoomFor(Move)), Size(FreeOf(StoreNow.Folder)), Size(Short)) : T(LaunchText.PhoneRoom, Size(RoomFor(Move)), Size(FreeOf(StoreNow.Folder)));
+    public string Room => Short > 0 ? T(LaunchText.PhoneNoRoom, Size(RoomFor(Move)), Size(FreeOf(StoreNow.Folder)), SizeUp(Short)) : T(LaunchText.PhoneRoom, Size(RoomFor(Move)), Size(FreeOf(StoreNow.Folder)));
 
     // ---- the copy
 
@@ -338,7 +345,7 @@ public sealed class PhoneFiles
         Say(end switch
         {
             CopyEnd.Stopped => T(LaunchText.PhoneStopped),
-            CopyEnd.NoSpace => T(LaunchText.PhoneFull, Size(Math.Max(1, await Task.Run(() => RoomFor(Move)) - FreeOf(store.Folder)))),
+            CopyEnd.NoSpace => T(LaunchText.PhoneFull, SizeUp(Math.Max(1, await Task.Run(() => RoomFor(Move)) - FreeOf(store.Folder)))),
             CopyEnd.SourceGone => T(LaunchText.PhoneGone),
             _ => T(LaunchText.PhoneFailed, run.Current),
         }, end != CopyEnd.Stopped);
@@ -352,7 +359,7 @@ public sealed class PhoneFiles
         if (Open(kept.From) is not { } from) { Keep(null); Say(T(LaunchText.PhoneNotRead), true); Tell(); return; }
         await Chose(from, kept);
         if (Step != PhoneStep.Choice) return;
-        if (Short > 0) { (Step, begun) = (PhoneStep.Halted, kept); Say(T(LaunchText.PhoneFull, Size(Short)), true); Tell(); return; }
+        if (Short > 0) { (Step, begun) = (PhoneStep.Halted, kept); Say(T(LaunchText.PhoneFull, SizeUp(Short)), true); Tell(); return; }
         await Copy();
     }
 

@@ -84,6 +84,9 @@ public sealed class GameFiles
     /// chosen, or Data into Data. Of several the one nearest to the top counts, first one named Data.</summary>
     public static GameFiles Find(IFileTree tree) => FindAll(tree, 1).FirstOrDefault() ?? None(tree);
 
+    /// <summary>What is in a folder that is known to be the Data folder, however little that is yet.</summary>
+    public static GameFiles In(IFileTree data) => Look(data, data.Root, "", data.List(data.Root));
+
     /// <summary>Every Data folder in the tree, the nearest to the top first.</summary>
     public static List<GameFiles> FindAll(IFileTree tree, int most = int.MaxValue)
     {
@@ -101,12 +104,12 @@ public sealed class GameFiles
                 catch (UnauthorizedAccessException)
                 {
                     // a folder the PC made before the app had its own can be seen and not opened
-                    if (string.Equals(NameOf(place), "Data", StringComparison.OrdinalIgnoreCase)) found.Add(new() { Folder = id, Place = place, Closed = true });
+                    if (NamedData(place)) found.Add(new() { Folder = id, Place = place, Closed = true });
                     continue;
                 }
                 // Xml may be the last file of a copy that still runs
                 bool data = items.Any(i => !i.Folder && (Is(i.Name, "Xml.m2h") || Is(i.Name, "Xml.m2d")))
-                    || Is(NameOf(place), "Data") && items.Any(i => i.Folder && (Is(i.Name, "Resource") || Is(i.Name, "Sound")));
+                    || NamedData(place) && items.Any(i => i.Folder && (Is(i.Name, "Resource") || Is(i.Name, "Sound")));
                 if (data && !place.Split('/').Any(p => p.StartsWith('!')))
                     found.Add(Look(tree, id, place, items));
                 else
@@ -133,6 +136,8 @@ public sealed class GameFiles
     }
 
     static bool Is(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Data, or Data2 and so on for one server's own.</summary>
+    static bool NamedData(string place) => NameOf(place) is var n && n.StartsWith("Data", StringComparison.OrdinalIgnoreCase) && n.AsSpan(4).IndexOfAnyExceptInRange('0', '9') < 0;
     static string NameOf(string place) => place[(place.LastIndexOf('/') + 1)..];
 
     // ---- one Data folder
