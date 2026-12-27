@@ -74,14 +74,27 @@ public sealed partial class RewardNotifyCanvas : NativeWindowCanvas
     double waited;
     int iconsRead;
     bool buttonSaid;
+    /// <summary>The line over a title grows upwards with the text size: downwards it would run into the title.</summary>
+    float lineLift;
     const double LateStep = 0.5;
+    /// <summary>The smallest letters of a phone, as a part of the least height a finger needs.</summary>
+    const double LeastLetters = 1.7 / 7;
+    /// <summary>The edge of the button its label keeps off, in units.</summary>
+    const float Rim = 2;
+    double labelReach;
+    readonly Dictionary<PaintStyle, (float Grown, PaintStyle Style)> labelStyles = new();
 
     public RewardNotifyCanvas(NativeRewardNotify part, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, null, part, assets, art, image, missing)
     {
         this.part = part;
         // the movie cuts a title wider than its field in the middle of a letter: some items' names are that long
-        write = (w, _) => DrawRich(w.Layer, Roomy(w.Field), w.Text, Vector2.Zero, shrinks: true);
+        write = (w, _) =>
+        {
+            float lift = 0;
+            if (w == up.Line) lineLift = lift = HighOf(w.Field, StyleOf(w.Field)) - HighOf(w.Field, w.Field.Style);
+            DrawRich(w.Layer, Roomy(w.Field), w.Text, new(0, -lift), shrinks: true);
+        };
         Name = NodeName;
     }
 
@@ -123,7 +136,7 @@ public sealed partial class RewardNotifyCanvas : NativeWindowCanvas
             if (up.Button != null)
             {
                 bool said = toast.Frame >= ButtonSaid;
-                if (anew || said != buttonSaid) (up.Button.State, buttonSaid) = (null, said);
+                if (anew || said != buttonSaid || labelReach != part.Reach) (up.Button.State, buttonSaid) = (null, said);
                 if (up.Button.State != ButtonState) Show(up.Button, ButtonState);
             }
             up.Film.Show(toast.Frame, toast.Clock);
@@ -138,6 +151,19 @@ public sealed partial class RewardNotifyCanvas : NativeWindowCanvas
         if (title == null || title.Text.Length == 0) return 0;
         var field = Roomy(title.Field);
         return Math.Min(BlockOf(field, title.Text).Width * field.Scale.X, field.Rect.Size.X);
+    }
+
+    float HighOf(PictureText t, PaintStyle style) => style.Size * assets.LineRatios(style.FontClass).Height * t.Scale.Y;
+
+    /// <summary>For checks: the room between the line over the title and the title, in units, and what it is at the plain text size.</summary>
+    public (float Now, float Plain)? LineGap
+    {
+        get
+        {
+            if (up is not { Line: { Text.Length: > 0 } line, Title: { } title }) return null;
+            float room = title.Field.Rect.Position.Y - line.Field.Rect.Position.Y;
+            return (room + lineLift - HighOf(line.Field, StyleOf(line.Field)), room - HighOf(line.Field, line.Field.Style));
+        }
     }
 
     string ButtonState => part.Held ? "down" : part.Hovered ? "over" : "up";
@@ -227,8 +253,37 @@ public sealed partial class RewardNotifyCanvas : NativeWindowCanvas
     {
         var picture = pics.Get(Button, p.Frame);
         DrawPicture(p.Layer, picture, Vector2.Zero);
-        if (buttonSaid) foreach (var t in picture.Texts) DrawText(p.Layer, t, assets.Str(ButtonText), Vector2.Zero);
+        labelReach = part.Reach;
+        if (!buttonSaid) return;
+        foreach (var t in picture.Texts)
+            if (LabelOf(t) is { } large) DrawRich(p.Layer, large, Plain(assets.Str(ButtonText)), Vector2.Zero, middle: true, shrinks: true, freely: true);
+            else DrawText(p.Layer, t, assets.Str(ButtonText), Vector2.Zero);
     }
+
+    /// <summary>The label's field over the whole face of the button, where it may take two rows: for letters too small for a phone and,
+    /// with larger text, for words wider than their own field, which would stay as small as before. Null: the field is enough.</summary>
+    PictureText LabelOf(PictureText t)
+    {
+        float plain = t.Style.Size * t.Scale.Y, least = (float)(part.Reach * LeastLetters), drawn = InField(t);
+        if (drawn >= least - .01f && (!LargeText || drawn >= StyleOf(t).Size * t.Scale.Y - .01f)) return null;
+        var face = new Rect2(Rim, Rim, (float)NativeRewardNotify.Button.W - 2 * Rim, (float)NativeRewardNotify.Button.H - 2 * Rim);
+        float grown = Math.Max(1, least / plain);
+        if (!labelStyles.TryGetValue(t.Style, out var kept) || kept.Grown != grown)
+            labelStyles[t.Style] = kept = (grown, t.Style.Wrapped().OfLines().Sized(t.Style.Grown * grown));
+        return t with { Rect = face, Style = kept.Style };
+    }
+
+    /// <summary>The size of the label's letters in its own field, where a line that is too wide is drawn smaller.</summary>
+    float InField(PictureText t)
+    {
+        float wide = TextWidth(t, assets.Str(ButtonText)), room = TextPainter.TextRect(t.Rect, t.Scale).Size.X;
+        return StyleOf(t).Size * t.Scale.Y * (wide > room ? room / wide : 1);
+    }
+
+    /// <summary>For checks: the size of the label's letters, in units, 0 without a button.</summary>
+    public float LabelLetters => up?.Button is not { } b || pics.Get(Button, b.Frame).Texts is not [var t, ..] ? 0
+        : LabelOf(t) is { } large ? StyleOf(large).Size * t.Scale.Y * LaidOut(large, Plain(assets.Str(ButtonText)), true, true).Size
+        : InField(t);
 
     protected override bool Moves => up?.Late != null;
 

@@ -373,7 +373,8 @@ public partial class PhoneNoticeDriver : Node
             await Seconds(.8);
             Check(part.Shown != null, $"toast {name}: none shows");
             if (part.Shown == null) continue;
-            var to = Find<Ms2Godot.Ui.Native.RewardNotifyCanvas>(movie.View).GetGlobalTransformWithCanvas();
+            var canvas = Find<Ms2Godot.Ui.Native.RewardNotifyCanvas>(movie.View);
+            var to = canvas.GetGlobalTransformWithCanvas();
             float unit = to.Y.Length(), wide = (float)Math.Max(part.TitleWidth, RewardPlace.Band);
             var field = NativeRewardNotify.Bounds;
             var box = to * new Rect2((float)(field.W - wide) / 2, 0, wide, (float)field.H);
@@ -382,10 +383,15 @@ public partial class PhoneNoticeDriver : Node
             GD.Print($"phone notice {at}, stick {Place(TouchHudPart.Stick)}, buttons {Place(TouchHudPart.Buttons)}, globe {Place(TouchHudPart.StatBar)}");
             Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
             Check(unit * 16 * Math.Max(100, Settings.TextSize) / 100 >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
+            Check(name != "long" || canvas.LineGap != null, at + ": no line over the title");
+            if (canvas.LineGap is { } gap) Check(gap.Now >= gap.Plain - .5f, $"{at}: the line over the title runs into it, {gap.Now:0.0} units between them instead of {gap.Plain:0.0}");
             if (part.Shown.Type == NativeRewardNotify.LevelUp)
             {
                 var b = part.ButtonHits;
                 Check(b.H * unit >= PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1, at + ": its button large enough for a finger");
+                float label = canvas.LabelLetters * unit;
+                GD.Print($"phone notice {at}: letters of {label:0.0} pixels on the button");
+                Check(label >= 34 * PhoneMetrics.ScaleFor(screen, 0), $"{at}: the button's letters are too small, {label:0.0} pixels");
                 box = box.Merge(to * new Rect2((float)b.X, (float)b.Y, (float)b.W, (float)b.H));
             }
             foreach (var other in Enum.GetValues<TouchHudPart>())
