@@ -692,6 +692,9 @@ public partial class PhoneNoticeDriver : Node
         Menu("None");
         await Seconds(.6);
         Check(MovieDialog.IsViewShown(movie) != lean, "the top bar goes with the menu, with the few controls only");
+        await Until(() => !hud.KillCountShown);     // it fades, and the bar stands under it until then
+        Check(!hud.KillCountShown, "the kill count is away");
+        await Seconds(.3);
         if (!lean) await StaysUnderAWindow("top bar", () => Find<Ms2Godot.Ui.Native.UpperHudCanvas>(movie.View));
     }
 
