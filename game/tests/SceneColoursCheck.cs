@@ -30,8 +30,8 @@ namespace Ms2Godot.Tests;
 /// the spot, --effects "a.xml;b.xml" plays effects around it for --age seconds (0.6) before the field is stopped, and --weather
 /// N sets the field's weather. --switch ROUNDS goes through all views' options in turn, a few frames
 /// each, as a player changing them, and looks at every one of the first --frames frames (8) after a change: each must be what
-/// the view before or the new view showed, and the last one the new view's.
-/// At the end a view in another viewport is refused (GammaGuard's way out): the world's picture must not change.
+/// the view before or the new view showed, and the last one the new view's (a path traced one: traced, on the float buffer).
+/// At the end a view in another viewport is refused (GammaGuard's way out): the world's picture must not change (the first view has to show a background picture).
 /// Quits with 0 when all hold or the engine has no display colours (it says "skipped"), 1 when not, 2 when the field does not
 /// load.
 /// </summary>
@@ -125,10 +125,11 @@ public partial class SceneColoursCheck : Node
         var focus = home.Origin - home.Basis.Z * 1455;
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
+        GD.Print($"scene colours: pipelines built since the start: {Since([0, 0, 0, 0])}");
         bool bad = false;
         var (msaa, aa, scale, mode) = (root.Msaa3D, root.ScreenSpaceAA, root.Scaling3DScale, root.Scaling3DMode);
         var size = root.Size;
-        bool tracing = false;
+        bool tracing = PathTracer.Active;
         void Apply(Dictionary<string, string> set)
         {
             float Of(string k, float other) => set.TryGetValue(k, out var s) ? Number(s) : other;
@@ -141,14 +142,17 @@ public partial class SceneColoursCheck : Node
             else cam.GlobalTransform = home;
             root.Msaa3D = set.ContainsKey("msaa") ? (Viewport.Msaa)(int)Of("msaa", 0) : msaa;
             root.ScreenSpaceAA = set.TryGetValue("aa", out var kind) ? (kind == "fxaa" ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Smaa) : aa;
-            root.Scaling3DMode = set.ContainsKey("scale") ? Viewport.Scaling3DModeEnum.Fsr : set.ContainsKey("linear") ? Viewport.Scaling3DModeEnum.Bilinear : mode;
-            root.Scaling3DScale = Of("scale", Of("linear", scale));
             if (tree.CurrentScene is Field f)
             {
                 bool hdr = Of("hdr", 0) > 0, pt = Of("pt", 0) > 0;
                 if (f.PostProcessOn != hdr) f.ApplyHdr(new Ms2.Formats.Options.GameOption.Graphic { DisplayHdr = hdr });
                 if (pt != tracing) f.PtSet(tracing = pt);
+                // the tracer's lights and sky switch in its driver's own frames, which the stopped tree does not give it
+                if (f.GetNodeOrNull("PathTracing") is { } driver) driver.ProcessMode = ProcessModeEnum.Always;
             }
+            // after the path tracing switch, which puts back the scale it found
+            root.Scaling3DMode = set.ContainsKey("scale") ? Viewport.Scaling3DModeEnum.Fsr : set.ContainsKey("linear") ? Viewport.Scaling3DModeEnum.Bilinear : mode;
+            root.Scaling3DScale = Of("scale", Of("linear", scale));
             var wanted = set.TryGetValue("size", out var px) ? new Vector2I(int.Parse(px.Split('x')[0]), int.Parse(px.Split('x')[1])) : size;
             if (root.Size != wanted) root.Size = wanted;
         }
@@ -156,7 +160,16 @@ public partial class SceneColoursCheck : Node
         var shown = new Dictionary<string, Image>();
         foreach (var (name, set) in views)
         {
+            var early = BuiltBySource();
             Apply(set);
+            if (set.ContainsKey("pt"))
+            {
+                // the engine draws the raster picture until the traced pipelines are built
+                for (clock.Restart(); PathTracer.Read(root, PathTracer.Counter.Traced) != 1 && clock.Elapsed.TotalSeconds < 120;) await Frames(1);
+                bool traced = PathTracer.Read(root, PathTracer.Counter.Traced) == 1;
+                GD.Print($"scene colours {name}: path traced {traced}, after {clock.Elapsed.TotalSeconds:0.0} s");
+                if (!traced) { GD.PrintErr($"scene colours: FAIL {name} is not path traced (needs the engine's switch on at the start and MS2_PATH_TRACING=1)"); bad = true; }
+            }
             async System.Threading.Tasks.Task<Image> Shot(bool on)
             {
                 RendererSettings.SetDisplayColours(root, on && !Float(set));
@@ -173,9 +186,9 @@ public partial class SceneColoursCheck : Node
             using var again = await Shot(false);
             old.SavePng($"{dir}/{name}-old.png");
             now.SavePng($"{dir}/{name}-new.png");
-            string still = Compare(old, again, out _);
+            string ahead = Since(early), still = Compare(old, again, out _);
             string diff = Compare(old, now, out double over);
-            GD.Print($"scene colours {name}: buffer {(display ? "new" : "old")}; new against old {diff}; old against old {still}");
+            GD.Print($"scene colours {name}: buffer {(display ? "new" : "old")}; new against old {diff}; old against old {still}; pipelines built {ahead}");
             if (set.TryGetValue("want", out var want) && want != (display ? "new" : "old")) { GD.PrintErr($"scene colours: FAIL {name} is on the {(display ? "new" : "old")} buffer, not the {want} one"); bad = true; }
             if (over > Share(set) && !Float(set)) { GD.PrintErr($"scene colours: FAIL {name}: {over:0.000} % of the pixels differ by more than {max}"); bad = true; }
 
@@ -200,9 +213,13 @@ public partial class SceneColoursCheck : Node
             {
                 // another order each round, so that every option follows several others
                 var (name, set) = views[(i * (round % 2 == 0 ? 1 : views.Count - 1) + round) % views.Count];
+                var from = root.Size;
+                var built = BuiltBySource();
                 Apply(set);
-                // the bloom and the path tracer settle over many frames
-                bool settles = Float(set) || Float(beforeSet), wrong = false, last = false;
+                // the first signal is of the frame before the change; a window of another size has nothing drawn in it by then
+                if (root.Size != from) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                // the bloom settles over many frames
+                bool wrong = false, last = false;
                 var line = new System.Text.StringBuilder();
                 for (int n = 0; n < frames; n++)
                 {
@@ -212,21 +229,36 @@ public partial class SceneColoursCheck : Node
                     img.Convert(Image.Format.Rgb8);
                     var (was, isNow) = (Near(shown[before], img), Near(shown[name], img));
                     float allowed = Math.Max(Share(beforeSet), Share(set));
-                    bool fits = isNow.Over <= allowed || was.Over <= allowed || settles && Math.Min(was.Mean, isNow.Mean) <= SettleLevels;
-                    last = isNow.Over <= allowed || settles && isNow.Mean <= SettleLevels;
+                    // the tracer starts again with noise, so its frames have no picture to be held to: they have to be on its buffer
+                    bool traced = PathTracer.Read(root, PathTracer.Counter.Traced) == 1;
+                    bool tracedRight = traced && !OnDisplay(root) && (set.ContainsKey("pt") || beforeSet.ContainsKey("pt"));
+                    last = set.ContainsKey("pt") ? tracedRight : isNow.Over <= allowed || Float(set) && isNow.Mean <= SettleLevels;
+                    bool fits = last || tracedRight || was.Over <= allowed || Float(beforeSet) && was.Mean <= SettleLevels;
                     bool blank = Blank(img);
-                    line.Append(CultureInfo.InvariantCulture, $" {(OnDisplay(root) ? 'd' : 'f')}{was.Mean:0.00}/{isNow.Mean:0.00}{(blank ? "BLANK" : fits ? "" : "!")}");
+                    line.Append(CultureInfo.InvariantCulture, $" {(OnDisplay(root) ? 'd' : 'f')}{(traced ? "t" : "")}{was.Mean:0.00}/{isNow.Mean:0.00}{(blank ? "BLANK" : fits ? "" : "!")}");
                     if (fits && !blank) continue;
                     wrong = true;
                     img.SavePng($"{dir}/{before}-to-{name}-{round}-frame{n}.png");
                 }
-                GD.Print($"scene colours switch {round} {before} to {name}: per frame buffer and mean difference from before/after:{line}");
+                GD.Print($"scene colours switch {round} {before} to {name}: per frame buffer and mean difference from before/after:{line}; pipelines built: {Since(built)}");
                 if (wrong || !last) { GD.PrintErr($"scene colours: FAIL {(wrong ? "a frame is neither picture" : "the picture does not arrive")} after the switch from {before} to {name}"); bad = true; }
                 (before, beforeSet) = (name, set);
             }
         if (!Float(views[0].Set))
         {
             Apply(views[0].Set);
+            RendererSettings.SetDisplayColours(root, true);
+            // the value a refusal must leave alone has to matter in this view, or the step proves nothing
+            RenderingServer.GlobalShaderParameterSet("ms2_display_colours", 0f);
+            await Frames(10);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            bool seen;
+            using (var tex0 = root.GetTexture())
+            using (var img0 = tex0.GetImage())
+            {
+                img0.Convert(Image.Format.Rgb8);
+                seen = Near(shown[views[0].Name], img0).Over > Share(views[0].Set);
+            }
             RendererSettings.SetDisplayColours(root, true);
             var portrait = new SubViewport { Size = new Vector2I(64, 64) };
             root.AddChild(portrait);
@@ -238,7 +270,7 @@ public partial class SceneColoursCheck : Node
             img.Convert(Image.Format.Rgb8);
             var after = Near(shown[views[0].Name], img);
             bool kept = after.Over <= Share(views[0].Set);
-            GD.Print($"scene colours: another viewport's view refused: the world's mean difference {after.Mean:0.00}, over {max}: {after.Over:0.000} %");
+            GD.Print($"scene colours: another viewport's view refused: the world's mean difference {after.Mean:0.00}, over {max}: {after.Over:0.000} %{(seen ? "" : "; SKIPPED, no background picture in this view")}");
             if (!kept) { GD.PrintErr("scene colours: FAIL a refused view in another viewport changes the world"); img.SavePng($"{dir}/refused.png"); bad = true; }
             portrait.QueueFree();
         }
@@ -280,13 +312,22 @@ public partial class SceneColoursCheck : Node
         return true;
     }
 
-    static double Built() => Performance.GetMonitor(Performance.Monitor.PipelineCompilationsMesh) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSurface)
-        + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSpecialization);
+    /// <summary>The pipelines built so far: ahead for a mesh and a surface, late for a draw that waits for it, and in the background.</summary>
+    static double[] BuiltBySource() => [Performance.GetMonitor(Performance.Monitor.PipelineCompilationsMesh), Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSurface),
+        Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw), Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSpecialization)];
+
+    static string Since(double[] before)
+    {
+        var now = BuiltBySource();
+        return $"mesh {now[0] - before[0]}, surface {now[1] - before[1]}, draw {now[2] - before[2]}, specialization {now[3] - before[3]}";
+    }
+
+    static double Built() => BuiltBySource().Sum();
 
     /// <summary>The bloom and the path tracer need the float buffer whatever is asked.</summary>
     static bool Float(Dictionary<string, string> set) => set.ContainsKey("hdr") || set.ContainsKey("pt");
 
-    /// <summary>How far, in levels on average, a frame may be from both pictures while the bloom or the path tracer settles.</summary>
+    /// <summary>How far, in levels on average, a frame may be from both pictures while the bloom settles.</summary>
     const double SettleLevels = 3;
 
     float Share(Dictionary<string, string> set) => set.TryGetValue("share", out var most) ? Number(most) : share;

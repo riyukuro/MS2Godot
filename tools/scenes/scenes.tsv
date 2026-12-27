@@ -73,6 +73,9 @@ setup_nifxml	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg
 quick_setup	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	
 option_restart	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	--set 1 --manifest @TMP@/manifest.txt ;; --verify 1 --manifest @TMP@/manifest.txt
 sun_shadow_contrast	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --label tria ;; --options-file @OPTS@ --field 02000062 --spawn 700,-300,900 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --label lith --want 0.51	900
+# scene_colours_check: the scene in display colours against the float buffer, on a map whose background picture is in view (the
+#   refusal step needs it), with one FXAA and one HDR view so that the buffers change both ways. Says "skipped" on an engine without them.
+scene_colours_check	-		--options-file @OPTS@ --field 02000103 --spawn -4743,2465,3289 --no-npcs --dir @TMP@ --max 2 --share 0.01 --switch 1 --views far:yaw=45,pitch=20,view=3500,want=new;fxaa:aa=fxaa,want=old,share=0.1;hdr:hdr=1	900
 # day_night: the cycle on Tria at noon, dusk, night and dawn from one camera (the sun moves, the light shines down, noon
 #   keeps the field's own sun), a server ambient and sun at night (they win; the field's own re-sent hands them back to the
 #   cycle), then the option off (the cycle must not run).
