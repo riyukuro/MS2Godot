@@ -95,6 +95,7 @@ public partial class GammaGuard : Node
             }
             decode = ImageTexture.CreateFromImage(lut);
         }
+        if (!Ms2Bloom.NoPasses) RendererSettings.RefuseDisplayColours(cam.GetViewport());
         if (env != null && env.AdjustmentColorCorrection == decode) return;
         var own = (Ms2Bloom.NoPasses ? env : (Godot.Environment)env?.Duplicate()) ?? new Godot.Environment { AmbientLightSource = Godot.Environment.AmbientSource.Disabled };
         own.AdjustmentEnabled = true;
