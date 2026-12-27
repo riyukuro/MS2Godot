@@ -370,7 +370,7 @@ public sealed class ServerList
     public bool Add(string name, string address, out string problem)
     {
         if (!TryEntry(name, address, out var entry, out problem)) return false;
-        entries.Add(entry with { Id = ids++ });
+        entries.Add(Known(entry) with { Id = ids++ });
         return true;
     }
 
@@ -382,9 +382,12 @@ public sealed class ServerList
         if (!TryEntry(name, address, out var entry, out problem)) return false;
         // another address is another server: what was learned of the old one goes
         var old = entries[index];
-        entries[index] = old.Host == entry.Host && old.Port == entry.Port ? old with { Name = entry.Name } : entry with { Unknown = old.Unknown, Id = old.Id, Files = old.Files };
+        entries[index] = SameServer(old, entry) ? old with { Name = entry.Name, Host = entry.Host } : Known(entry) with { Unknown = old.Unknown, Id = old.Id, Files = old.Files };
         return true;
     }
+
+    /// <summary>With what the other entries at its address know of the web login.</summary>
+    ServerEntry Known(ServerEntry entry) => WebLoginOf(entry.Host, entry.Port) is { } web ? entry with { WebLogin = true, WebHost = web.Length > 0 ? web : null } : entry;
 
     /// <summary>Drops the entry at <paramref name="index"/>; false when it is not there any more.</summary>
     public bool RemoveAt(int index)

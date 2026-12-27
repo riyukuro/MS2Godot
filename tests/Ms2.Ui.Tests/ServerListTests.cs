@@ -83,6 +83,24 @@ public class ServerListTests
         Assert.That(File.ReadAllText(StorePath), Does.Contain("\"later\""));
     }
 
+    /// <summary>The same address in other letters is the same server, and an entry that comes to a known address knows what the others there do.</summary>
+    [Test]
+    public void AnEntryAtAKnownAddressKeepsTheWebLogin()
+    {
+        var list = new ServerList();
+        list.Add("A", "example.test:6553", out _);
+        list.LearnWebLogin("example.test", 6553, "one.test");
+        list.Edit(0, "A", "Example.Test:6553", out _);
+        Assert.That((list.Entries[0].Address, list.Entries[0].WebHost), Is.EqualTo(("Example.Test:6553", "one.test")));
+        list.Add("B", "EXAMPLE.test:6553", out _);
+        list.Add("C", "other.test:6553", out _);
+        Assert.That(list.Entries.Select(e => e.WebHost), Is.EqualTo(new[] { "one.test", "one.test", null }));
+        list.Edit(2, "C", "example.test:6553", out _);
+        list.RemoveAt(0);
+        list.RemoveAt(0);
+        Assert.That(list.WebLoginOf("example.test", 6553), Is.EqualTo("one.test"), "the entry that was moved there");
+    }
+
     /// <summary>The https host is kept with it: the first one stays until it is forgotten, also when two clients write the file.</summary>
     [Test]
     public void TheHttpsHostIsKeptByAddress()

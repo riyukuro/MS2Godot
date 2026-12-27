@@ -425,6 +425,37 @@ public class GameFilesTests
         Assert.That(ServerList.Load(StorePath).WebLoginOf("192.0.2.1", 6553), Is.Null);
     }
 
+    /// <summary>The row comes with the dialog: an answer of the server while it is open moves nothing. The run forgets with the last entry of an address.</summary>
+    [Test]
+    public void TheWebLoginsRowStaysAsTheDialogOpened()
+    {
+        var p = Open(l => { l.Add("Twin", "192.0.2.1:6553", out _); l.Add("Solo", "192.0.2.9:6553", out _); });
+        var gone = new List<string>();
+        p.B.Forgotten = (host, port) => gone.Add(host + ":" + port);
+        var word = new TaskCompletionSource<ServerAnswer>();
+        p.B.Probe = (_, _, _) => word.Task;
+        void At(string name) => p.B.Choose(Enumerable.Range(0, p.B.Count).First(i => p.B.NameOf(i) == name));
+        p.B.Refresh();
+        At("S0");
+        p.B.AskEdit();
+        word.SetResult(new ServerAnswer(true, 5, ServerKind.Korean, WebLogin: true));
+        Assert.That(p.B.HasWeb, Is.False);
+        p.B.No();
+        p.B.AskEdit();
+        Assert.That(p.B.HasWeb, Is.True);
+        p.B.AddressText = "192.0.2.5:6553";
+        p.B.Yes();
+        Assert.That(gone, Is.Empty, "the twin still knows it");
+        At("Twin");
+        p.B.AskRemove();
+        p.B.Yes();
+        At("Solo");
+        p.B.AskEdit();
+        p.B.AddressText = "192.0.2.10:6553";
+        p.B.Yes();
+        Assert.That(gone, Is.EqualTo(new[] { "192.0.2.1:6553", "192.0.2.9:6553" }));
+    }
+
     [Test]
     public void ThePageForFingersHasTheWebLoginsRow()
     {
