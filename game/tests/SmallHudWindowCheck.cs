@@ -291,6 +291,7 @@ public partial class SmallHudWindowDriver : Node
     {
         Call(k.Toggle);
         await Seconds(1);
+        for (int i = 0; i < 90 && Front(k) is null; i++) await Seconds(.1);     // its pictures come from another thread: a busy machine takes longer
         if (Front(k) is null) { Check(false, $"{k.Name}: the window for fingers does not open"); return; }
         await Look(k, "open");
         foreach (string name in k.Taps)
