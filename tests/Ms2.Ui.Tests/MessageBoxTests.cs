@@ -208,7 +208,7 @@ public partial class MessageBoxTests
         Assert.That(opened, Has.Count.EqualTo(1));
     }
 
-    static (UiHost, MessageBoxController) Load(Func<string, string> translate = null, Func<string, bool> features = null)
+    internal static (UiHost, MessageBoxController) Load(Func<string, string> translate = null, Func<string, bool> features = null)
     {
         if (packs == null)
         {
