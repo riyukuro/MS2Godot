@@ -153,6 +153,21 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
         Assert.That(C.IsClosed, Is.True, "the close button closes");
     }
 
+    /// <summary>The parts of a list whose names begin so leave the same room on its left as on its right, to the pixel: all of them together, or each row of them.</summary>
+    public void KeepsSides(string name, bool eachRow = false)
+    {
+        Phone.Settle();
+        int seen = 0;
+        foreach (var list in Phone.Areas.Select(static a => a.List).Where(static l => l != null))
+            foreach (var row in list.Parts.Where(p => p.Name.StartsWith(name)).GroupBy(p => eachRow ? p.Box.Y : 0))
+            {
+                int left = row.Min(static p => p.Box.X), right = list.View.W - row.Max(static p => p.Box.Right);
+                Assert.That(Math.Abs(left - right), Is.LessThanOrEqualTo(1), $"{name} on {Phone.Kit.M.Screen}: {left} left, {right} right");
+                seen++;
+            }
+        Assert.That(seen, Is.Not.Zero, name);
+    }
+
     /// <summary>The page's own rules: a target is large enough, inside the screen's safe part, and no two lie over each other.</summary>
     public void FitsFingers()
     {

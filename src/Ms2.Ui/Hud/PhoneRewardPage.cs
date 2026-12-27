@@ -26,7 +26,7 @@ public abstract class PhoneRewardPage<TModel>(PhoneKit kit, TModel model) : Phon
         into.Add(Kit.Button("reset", box, PhoneMarkup.Text(T("$s_dungeon_popup_reward_reset")), m.AskReset, why: m.ResetEnabled ? null : "", size: M.Text(40)));
 
     /// <summary>How the steps are laid out in a width.</summary>
-    protected readonly record struct StepGrid(int Columns, int Wide, int Pitch, int High, int Cell, int Size);
+    protected readonly record struct StepGrid(int Left, int Columns, int Wide, int Pitch, int High, int Cell, int Size);
 
     protected StepGrid GridOf(PopupRewardModel m, int width)
     {
@@ -34,7 +34,10 @@ public abstract class PhoneRewardPage<TModel>(PhoneKit kit, TModel model) : Phon
         foreach (var s in m.Steps) wide = Math.Max(wide, (int)Math.Ceiling(Kit.Width(PhoneMarkup.Text(s.Count), size)) + 2 * M.Gap);
         int columns = Math.Clamp(width / wide, 1, Math.Max(1, n)), rows = (n + columns - 1) / columns;
         int pitch = cell + M.Gap + M.S(20) + M.Gap + PhoneKit.LinePitch(size) + 2 * M.Gap;
-        return new(columns, width / columns, pitch, Math.Max(0, rows * pitch - 2 * M.Gap), cell, size);
+        wide = width / columns;
+        // the pixels the columns leave over go to both sides
+        int left = (width - (columns - 1) * wide - cell) / 2 - (wide - cell) / 2;
+        return new(left, columns, wide, pitch, Math.Max(0, rows * pitch - 2 * M.Gap), cell, size);
     }
 
     /// <summary>The steps in an area's list, from a height of its content on. A tap or a held finger shows an item's details.</summary>
@@ -44,7 +47,7 @@ public abstract class PhoneRewardPage<TModel>(PhoneKit kit, TModel model) : Phon
         for (int i = 0; i < m.Steps.Count; i++)
         {
             var (s, index) = (m.Steps[i], i);
-            int x = i % g.Columns * g.Wide, y = top + i / g.Columns * g.Pitch, under = y + g.Cell + M.Gap;
+            int x = g.Left + i % g.Columns * g.Wide, y = top + i / g.Columns * g.Pitch, under = y + g.Cell + M.Gap;
             void Details() { if (index < m.Steps.Count && m.Steps[index].Binding is { } binding) ShowDetails(binding, area.Box); }
             var slot = Kit.SlotAt("item " + i, i, new PhoneRect(x + (g.Wide - g.Cell) / 2, y, g.Cell, g.Cell), Details);
             slot.Binding = s.Binding;

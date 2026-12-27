@@ -361,4 +361,15 @@ public class DungeonSearchWindowTests
                     k.B.FitsFingers();
                 }
     }
+
+    [Test, GameData]
+    public void ThePhonesColumnsKeepTheirSides([Range(0, 11)] int more)
+    {
+        // a width of every remainder: a whole pixel a column must not all go to one side
+        foreach (double text in new[] { 1, 1.5, 2 })
+        {
+            var k = Make(true, weekly: 5, text: text, screen: new PhoneScreen(1280 + more, 720, 270));
+            foreach (string part in new[] { "sub ", "item ", "gauge ", "reset" }) k.B.KeepsSides(part, eachRow: part == "sub ");
+        }
+    }
 }

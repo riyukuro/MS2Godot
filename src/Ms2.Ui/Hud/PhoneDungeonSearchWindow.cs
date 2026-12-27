@@ -63,9 +63,9 @@ public sealed class PhoneDungeonSearchWindow : PhoneRewardPage<DungeonSearchMode
         for (int i = 0; i < DungeonSearchModel.Subs; i++)
         {
             if (!Model.HasSub(i)) continue;
-            // the last row's buttons share its whole width
-            int sub = i, column = at % SubColumns, n = Math.Min(SubColumns, count - at + column), wide = (c.W - (n - 1) * gap) / n;
-            area.List.Parts.Add(Kit.Button("sub " + i, new PhoneRect(column * (wide + gap), y + at / SubColumns * (M.Button + gap), wide, M.Button),
+            // a row's buttons share its whole width to the pixel, the last row's too
+            int sub = i, column = at % SubColumns, n = Math.Min(SubColumns, count - at + column), x = column * (c.W + gap) / n, end = (column + 1) * (c.W + gap) / n - gap;
+            area.List.Parts.Add(Kit.Button("sub " + i, new PhoneRect(x, y + at / SubColumns * (M.Button + gap), end - x, M.Button),
                 PhoneMarkup.Text(T(DungeonSearchWindow.SubKey(i))), () => Model.Sub(sub), PhoneLook.Cell));
             at++;
         }
@@ -76,7 +76,7 @@ public sealed class PhoneDungeonSearchWindow : PhoneRewardPage<DungeonSearchMode
             y = Counts(area.List.Parts, new PhoneRect(0, y + 2 * gap, c.W, c.H), m) + gap;
             if (m.ResetVisible)
             {
-                Reset(area.List.Parts, new PhoneRect(c.W / 4, y, c.W / 2, M.Button), m);
+                Reset(area.List.Parts, new PhoneRect((c.W - c.W / 2) / 2, y, c.W / 2, M.Button), m);
                 y += M.Button + gap;
             }
             var g = GridOf(m, c.W);
