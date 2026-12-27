@@ -159,7 +159,9 @@ public abstract class PhoneProgressWindow : PhoneWindow
         {
             var p = Card("goal start", new PhoneRect(0, 0, view.W, high), () => look(-1), chosen(-1) ? PhoneLook.CardOn : PhoneLook.Card);
             p.Chosen = chosen(-1);
-            Kit.Put(p, PhoneMarkup.Text(first), M.S(42), PhoneKit.Gold, 2 * g + slot, high / 2, view.W - slot - 4 * g);
+            // no reward: it says what stands there in the window with a mouse, from the card's edge, so that no slot seems to be missing
+            Kit.Put(p, PhoneMarkup.Text(first), M.S(42), PhoneKit.Gold, 2 * g, high / 2 - M.S(34), view.W - 4 * g);
+            Kit.Put(p, PhoneMarkup.Text(T("$s_levelup_guide_start")).ReplaceLineEndings(" "), M.S(42), PhoneKit.White, 2 * g, high / 2 + M.S(34), view.W - 4 * g);
             l.Parts.Add(p);
         }
         for (int i = 0; i < path.Count; i++)

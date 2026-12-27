@@ -829,6 +829,22 @@ public class ProgressWindowTests
         Assert.That((Way().Pressed, Way().IsAt(1, Way()[1].Goal)), Is.EqualTo((id, true)));
     }
 
+    /// <summary>The first row of the phone's way has no reward: it says that the adventure begins, as the other window's mark does, and does not
+    /// look like a reward whose slot is missing.</summary>
+    [GameData]
+    [Test]
+    public void TheWayBeginsWithTheAdventure([Values(Kind.Guide, Kind.Package)] Kind kind)
+    {
+        var page = Rig.Of(kind, true).Hand.Page;
+        page.Settle();
+        var way = page.Areas.First(a => a.Name == "rewards");
+        way.List.Scroll.Jump(0);
+        var start = way.Find("goal start");
+        Assert.That(start.Texts.Select(t => t.Text), Is.EqualTo(new[] { "s_levelup_guide_1lv", "s_levelup_guide_start" }));
+        int slot = way.List.Parts.First(p => p.Kind == PhoneKind.Slot).Box.X;
+        Assert.That(start.Texts.Select(t => t.X), Is.All.LessThan(slot + page.Kit.M.Tap / 2), "no empty place before the words");
+    }
+
     /// <summary>A quest that is no longer complete by the time its reward is pressed, which the window has not heard of yet, sends nothing.</summary>
     [GameData]
     [Test]
