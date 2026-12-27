@@ -113,7 +113,7 @@ public class NativeFightBarTests
         public uint Now = 10_000;
         public long NpcHp = 1000, NpcMost = 1000, Hp = 800;
         public readonly NpcDuelHpBarController C;
-        public readonly UiHost H;
+        public UiHost H { get; private set; }
 
         public Duel(bool native, int ms, int bars)
         {
@@ -125,6 +125,14 @@ public class NativeFightBarTests
                 FindNpc = id => id == 77 ? new NpcDuelHpBarController.Npc(21000003, 0, "", 37, NpcHp, NpcMost) : null,
             };
             C.StartDuelBar(77, ms, bars);
+            Show(native);
+        }
+
+        /// <summary>Opens the bar in one of its views, or gives the open one the other view.</summary>
+        public void Show(bool native)
+        {
+            H?.Unload();
+            C.PartHost = null;
             H = Host(C, native ? NativeDuelBar.NewHost(C) : null);
         }
 
@@ -317,6 +325,28 @@ public class NativeFightBarTests
         Assert.That((c.Native == null, c.Ended, said), Is.EqualTo((toMovie, ending, first)));
         Run(200);
         Assert.That(hidden, Is.EqualTo(ending ? 1 : 0));
+    }
+
+    /// <summary>The option "Original windows" changed in the middle of a duel: the npc, the bars left and the end stay.</summary>
+    [Test, GameData]
+    public void TheDuelGoesOnInItsOtherView()
+    {
+        var d = new Duel(true, 65_000, 4);
+        void Run(int frames) { for (int i = 0; i < frames; i++) d.Go(); }
+        Run(60);
+        d.NpcHp = 600;
+        Run(60);
+        var (bars, name) = (d.C.Native.BarText, d.C.Native.LeftName);
+        d.Show(false);
+        Run(5);
+        Assert.That((d.C.Native, d.C.ObjectId, d.C.BarCount), Is.EqualTo(((NativeDuelBar)null, 77, 4)));
+        Assert.That(Rt.ToString(d.H.Get(Of(d.H, "m_rightBarCount"), "text")), Is.EqualTo(bars));
+        int left = d.C.LeftMs;
+        d.Show(true);
+        Run(60);
+        Assert.That((d.C.Native.BarText, d.C.Native.LeftName), Is.EqualTo((bars, name)));
+        Assert.That(d.C.LeftMs, Is.EqualTo(left - 60 * 17));
+        Assert.That(string.Concat(d.C.Native.Time.Select(t => t.Now)), Is.EqualTo("0101"));
     }
 
     [Test, GameData]

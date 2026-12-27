@@ -21,7 +21,7 @@ public class NativeDamageMeterTests
         public readonly BattleRecordManager Records;
         public readonly PartyBook Book;
         public readonly UiController C;
-        public readonly UiHost H;
+        public UiHost H { get; private set; }
 
         public Rig(string kind, bool native, int members = 4)
         {
@@ -34,6 +34,17 @@ public class NativeDamageMeterTests
                 "chaos" => new ChaosDpsController(Book, Records) { SelfCharacterId = () => Self },
                 _ => new IndividualDpsController(Records) { SelfCharacterId = () => Self },
             };
+            this.kind = kind;
+            Show(native);
+        }
+
+        readonly string kind;
+
+        /// <summary>Opens the meter in one of its views, or gives the open one the other view.</summary>
+        public void Show(bool native)
+        {
+            H?.Unload();
+            C.PartHost = null;
             var packs = TestData.Packs(DataSets.Dir());
             var model = new UiModel(GameTables.Shared(packs, "en"));
             if (native)
@@ -123,6 +134,55 @@ public class NativeDamageMeterTests
             var (movie, ours) = ((IndividualDpsController)rigs[0].C, (IndividualDpsController)rigs[1].C);
             Assert.That((ours.MeterText, ours.TimeText, ours.Title, ours.Mode), Is.EqualTo((movie.MeterText, movie.TimeText, movie.Title, movie.Mode)));
             Assert.That(ours.Native.Title, Is.EqualTo(movie.Title));
+        }
+    }
+
+    /// <summary>The option "Original windows" changed in the middle of a fight: mode, ranking, tallies and clock go on in the other view.</summary>
+    [Test]
+    [GameData]
+    public void AMeterGoesOnInItsOtherView([Values("party", "chaos")] string kind)
+    {
+        var r = new Rig(kind, true);
+        for (int i = 1; i <= 4; i++) r.Hit(i, 1234 * i);
+        r.Now += 3000;
+        for (int i = 0; i < 2; i++) r.C.OnCallback("onTextToggle", Array.Empty<object>());
+        void Settle() { r.Rank(); r.Frames(80); }
+        Settle();
+        var before = r.Reads();
+        foreach (bool native in new[] { false, true })
+        {
+            r.Show(native);
+            Assert.That(r.Meter != null, Is.EqualTo(native));
+            Settle();
+            Assert.That(r.Reads(), Is.EqualTo(before), "engine: " + native);
+            r.Hit(1, 9_999_999);
+            r.Now += 5000;
+            Settle();
+            Assert.That(r.Reads(), Is.Not.EqualTo(before), "the fight goes on");
+            before = r.Reads();
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void TheOwnMeterGoesOnInItsOtherView()
+    {
+        var r = new Rig("own", true, 0);
+        var c = (IndividualDpsController)r.C;
+        void Tick() { r.Rank(); r.Now += 200; r.Rank(); }      // the meter writes every 100 ms
+        r.C.OnCallback("onTextToggle", Array.Empty<object>());
+        r.Hit(Self, 4321);
+        r.Now += 1700;
+        Tick();
+        foreach (bool native in new[] { false, true })
+        {
+            var before = (c.MeterText, c.TimeText, c.Title, c.Mode);
+            r.Show(native);
+            Assert.That((c.MeterText, c.TimeText, c.Title, c.Mode), Is.EqualTo(before), "engine: " + native);
+            r.Hit(Self, 98_765);
+            r.Now += 2000;
+            Tick();
+            Assert.That(c.TimeText, Is.Not.EqualTo(before.TimeText));
         }
     }
 
