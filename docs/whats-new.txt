@@ -15,6 +15,8 @@ en: Windows: no black terminal window opens any more while the game prepares its
 ko: Windows: \uAC8C\uC784\uC744 \uCC98\uC74C \uC2E4\uD589\uD558\uAC70\uB098 \uC5C5\uB370\uC774\uD2B8\uD55C \uB4A4 \uC900\uBE44\uD558\uB294 \uB3D9\uC548 \uAC80\uC740 \uD130\uBBF8\uB110 \uCC3D\uC774 \uB354 \uC774\uC0C1 \uC5F4\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: On phones and other large screens the loading screen fills the whole screen while the game's windows open for the first time.
 ko: \uD734\uB300\uD3F0 \uB4F1 \uD070 \uD654\uBA74\uC5D0\uC11C \uAC8C\uC784 \uCC3D\uC744 \uCC98\uC74C \uC900\uBE44\uD558\uB294 \uB3D9\uC548\uC5D0\uB3C4 \uB85C\uB529 \uD654\uBA74\uC774 \uD654\uBA74 \uC804\uCCB4\uB97C \uCC44\uC6C1\uB2C8\uB2E4.
+en: Windows, when the game is started with Direct3D 12: long play no longer fills the log with errors about missing room for textures.
+ko: Windows\uC5D0\uC11C Direct3D 12\uB85C \uC2E4\uD589\uD560 \uB54C: \uC624\uB798 \uD50C\uB808\uC774\uD558\uBA74 \uD14D\uC2A4\uCC98\uB97C \uB4F1\uB85D\uD560 \uC790\uB9AC\uAC00 \uBAA8\uC790\uB77C \uB85C\uADF8\uC5D0 \uC624\uB958\uAC00 \uC313\uC774\uB358 \uBB38\uC81C\uB97C \uACE0\uCCE4\uC2B5\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
