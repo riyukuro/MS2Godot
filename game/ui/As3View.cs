@@ -1598,6 +1598,7 @@ public partial class As3View : Node2D
         SetProcess(false);
         SetProcessInput(false);
         SetProcessUnhandledInput(false);
+        RetireNative();
         if (IsInsideTree()) LeaveTree();
     }
 

@@ -37,30 +37,36 @@ sealed class ProgressData
     }
 }
 
-/// <summary>A window of the player's progress over its real controller, as the engine draws it for a mouse or as a phone's page: presses go
+/// <summary>A window of the player's progress and its phone page.</summary>
+sealed class ProgressHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (PhoneProgressWindow, PhoneProgressHost)> page, PhoneScreen? screen = null, double text = 1)
+    : WindowHand<PhoneProgressWindow, PhoneProgressHost>(controller, model, phone, pc, page, screen, text);
+
+/// <summary>A window over its real controller, as the engine draws it for a mouse or as a phone's page: presses go
 /// through the places the player sees.</summary>
-sealed class ProgressHand
+class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWindowHost
 {
     readonly UiController controller;
     readonly UiModel model;
     readonly Func<(PlacedWindowHost, PlacedWindow)> pc;
-    readonly Func<PhoneKit, (PhoneProgressWindow, PhoneProgressHost)> page;
+    readonly Func<PhoneKit, (TPage, THost)> page;
     readonly PhoneScreen? screen;
     readonly double text;
+    readonly int phoneWidth;
     double now;
     /// <summary>The seconds this hand let go by.</summary>
     public double Now => now;
     UiHost host;
-    PhoneProgressHost pageHost;
+    THost pageHost;
     Player player;
 
     public PlacedWindow Pc { get; private set; }
     public PlacedWindowHost PcHost { get; private set; }
-    public PhoneProgressWindow Page { get; private set; }
+    public TPage Page { get; private set; }
 
-    public ProgressHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (PhoneProgressWindow, PhoneProgressHost)> page, PhoneScreen? screen = null, double text = 1)
+    public WindowHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (TPage, THost)> page, PhoneScreen? screen = null, double text = 1, int phoneWidth = PhoneWorkWindow.LayoutWidth)
     {
         (this.controller, this.model, this.pc, this.page, this.screen, this.text) = (controller, model, pc, page, screen, text);
+        this.phoneWidth = phoneWidth;
         Open(phone);
     }
 
@@ -70,7 +76,7 @@ sealed class ProgressHand
         pageHost = null;
         if (phone)
         {
-            (Page, pageHost) = page(PhoneHand.KitOf(screen, text));
+            (Page, pageHost) = page(PhoneHand.KitOf(screen, text, phoneWidth));
             Page.Clock = () => now;
             player = pageHost.Player;
         }
@@ -265,6 +271,11 @@ sealed class ProgressHand
             foreach (var p in Parts(a))
                 if (p.Tap != null) Assert.That(Math.Min(p.Box.W, p.Box.H), Is.GreaterThanOrEqualTo(Page.M.Tap), $"{when}: {p.Name} in {a.Name}");
             NoneHides(a.Parts, a.Name, when);
+            // the topmost area takes the touch: none lies over what another one's tapped parts need
+            if (Page.Popup.Hidden)
+                foreach (var over in Page.Areas.SkipWhile(o => o != a).Skip(1))
+                    if (!over.Hidden && over != Page.Frame && over != Page.Note)
+                        foreach (var p in a.Parts) if (p.Tap != null && p.Box.W > 0) Assert.That(Overlap(p.Box, over.Box), Is.False, $"{when}: {over.Name} lies over {p.Name} in {a.Name}");
             if (a.List is not { Parts.Count: > 0 } list) continue;
             NoneHides(list.Parts, "the list of " + a.Name, when);
             foreach (var p in list.Parts) Assert.That(p.Box.X >= 0 && p.Box.Right <= list.View.W, Is.True, $"{when}: {p.Name} in the list of {a.Name}");

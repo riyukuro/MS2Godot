@@ -29,7 +29,7 @@ public partial class MoveStartCheck : Node
         });
         typeof(FieldContents).GetMethod("ShowLoadingOverField", Private).Invoke(field, new object[]
         {
-            "", (Action)(() => captured++),
+            (Action)(() => captured++),
         });
     }
 

@@ -138,7 +138,7 @@ public sealed partial class MeratMarketWindow
     protected override void FigureFreed() => View.FigureUp();
     protected override void FigureWheeled(int steps) => View.FigureWheel(steps);
 
-    protected override void Taken(PlaceHit part) => Slide(part);
+    protected override void Taken(PlaceHit part, double x, double y) => Slide(part);
     protected override void Dragged(PlaceHit part, double byX, double byY) => Slide(part);
     void Slide(PlaceHit part)
     {

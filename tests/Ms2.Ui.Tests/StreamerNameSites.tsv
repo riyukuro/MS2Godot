@@ -46,6 +46,7 @@ game/ui/native/BoardFilm.cs	s?.Name	-	game data
 game/ui/native/BoardFilm.cs	resultName	-	game data
 game/ui/native/BoardFilm.cs	s?.ResultName	-	game data
 game/ui/native/ChapterBookCanvas.cs	name	-	game data
+game/ui/native/CharacterListCanvas.cs	r.Name	2	masked where it is drawn: the value is the shown name
 game/ui/native/CommunityCanvas.cs	look.Name	1	not a name of a player: the text style of the name line
 game/ui/native/CommunityCanvas.cs	row.Name	1	masked before: the row holds what ShownName gave
 game/ui/native/GuildCanvas.Pages.cs	win.MasterName	1	masked before: the controller gives the window the shown name and finds the real one for the request
@@ -147,6 +148,9 @@ src/Ms2.Ui/Hud/CommunityModel.cs	row.Name	1	not drawn: the answer goes to the co
 src/Ms2.Ui/Hud/CommunityQueryController.cs	b.Name	2	masked where it is drawn: Notice puts ShownName on it
 src/Ms2.Ui/Hud/CommunityQueryController.cs	m.Name	8	masked where it is drawn: Notice puts ShownName on it
 src/Ms2.Ui/Hud/CommunityQueryModel.cs	[mode, Name, Memo]	2	not drawn: the answer goes to the controller, which turns a label back into the real name
+src/Ms2.Ui/Hud/CreateWindow.cs	"label " + name	-	game data
+src/Ms2.Ui/Hud/CreateWindow.cs	c.Name	-	game data
+src/Ms2.Ui/Hud/CreateWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/CurrencyFeed.cs	name	-	game data
 src/Ms2.Ui/Hud/CutSceneCinematicController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonClosingPhotoWindow.cs	m.Name	10	masked where it is drawn: Notice puts ShownName on it
@@ -261,6 +265,7 @@ src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	Board.OtherName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemSocketUnlockPage.cs	SelectedName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemSocketUnlockPage.cs	b.Name	-	game data
 src/Ms2.Ui/Hud/ItemTreasureMapDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/JobChoiceWindow.cs	job.Name ?? ""	-	game data
 src/Ms2.Ui/Hud/KeySettingSelectController.cs	name	-	game data
 src/Ms2.Ui/Hud/KeySettingSelectController.cs	target	-	game data
 src/Ms2.Ui/Hud/LapenshardSystemController.cs	tabs[i].Name	-	game data

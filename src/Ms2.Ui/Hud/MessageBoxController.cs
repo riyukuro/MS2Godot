@@ -269,7 +269,7 @@ public static class MessageBoxQueue
 public sealed class MessageBoxController : UiController
 {
     public override string Movie => "uimessagebox";
-    public override bool OpensKeyboard => true;
+    public override bool OpensKeyboard => data is not { InputByTap: true };
     public override bool FullViewportOverlay => true;
     protected override string EntityMethod => "closeCurrent";
     protected override bool IsDialog => false;

@@ -106,6 +106,7 @@ public partial class LoginScene : Control, ILanguageScene
         // (GFxMovieBackground::vfunc_16) and the open dialogs align again (UIDialog::vfunc_43 -> alignment)
         GetViewport().SizeChanged += QueueRelayout;
         UiScale.Changed += QueueRelayout;
+        LobbyArt.Prepare(packs, GetWindow());       // the character list stands with the characters
         TellTime("screen");
     }
 
@@ -379,15 +380,14 @@ public partial class LoginScene : Control, ILanguageScene
     /// The login background as it is when the character select opens over it: the login dialog gone (the client
     /// pops it down before the list opens), one frame drawn, then kept.
     /// </summary>
-    public async System.Threading.Tasks.Task<ImageTexture> CaptureBackdrop()
+    public async System.Threading.Tasks.Task<Texture2D> CaptureBackdrop()
     {
         if (dialog != null) dialog.Visible = false;
         if (serverListDialog != null) serverListDialog.Visible = false;
         // a frame without the dialogs (DrawnFrame); none drawn (headless, minimized) or the scene gone: no backdrop
         bool drawn = await DrawnFrame.Next(GetTree());
         if (!drawn || !IsInstanceValid(this) || !IsInsideTree()) return null;
-        var image = GetViewport().GetTexture().GetImage();
-        return image != null ? ImageTexture.CreateFromImage(image) : null;
+        return await KeptFrame.OfScreen(this);
     }
 
     /// <summary>

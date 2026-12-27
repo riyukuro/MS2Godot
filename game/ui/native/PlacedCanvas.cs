@@ -16,6 +16,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         Magnifier = "export_btn_search", Cross = "export_btn_cancel_s", Exit = "export_btn_exit", CheckBox = "export_checkbox_white", WoodBar = "export_scroll_wood", ButtonA = "export_btn_type_a";
     /// <summary>How wide those are by themselves.</summary>
     protected const double EntryWide = 90, DropDownWide = 90, ListRowWide = 171, CheckBoxWide = 120, ListGroundSize = 20;
+    /// <summary>The room for the words on the lobby's yellow button of 218: its field goes from edge to edge.</summary>
+    protected const double LobbyButtonRoom = 196;
 
     /// <summary>The picture of a place: a symbol with states and the text in it.</summary>
     protected readonly record struct Face(string Symbol, string Label = null)
@@ -46,7 +48,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public float Least { get; init; }
         /// <summary>The one line stays where the file has it and grows both ways with the text size.</summary>
         public bool Grows { get; init; }
-        /// <summary>The most width of that line, 0 for its field's.</summary>
+        /// <summary>The most width of the line, 0 for its field's.</summary>
         public double Most { get; init; }
         public Color? Color { get; init; }
         /// <summary>How much lower the text stands than the symbol has it.</summary>
@@ -645,6 +647,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         if (face.TextX != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(face.TextX, 0), t.Rect.Size - new Vector2(face.TextX, 0)) };
         string s = Words(face.Label);
         float wide = t.Rect.Size.X - 4;
+        if (face.Most > 0) wide = Math.Min(wide, (float)face.Most);
         bool middle = face.Middle || TextWidth(t, s) > wide || LargeText;
         if (face.Lower != 0)
         {

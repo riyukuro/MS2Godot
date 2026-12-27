@@ -119,6 +119,11 @@ public partial class NativeArtCostCheck : Node
         ("banner", BannerCanvas.Movie, BannerCanvas.Ask, 15),
         ("mail note", MailNoteCanvas.Movie, MailNoteCanvas.Ask, 470),
         ("server list", ServerCanvas.Movie, ServerCanvas.Ask, 920),
+        ("character list", CharacterListCanvas.Movie, CharacterListCanvas.Ask, 1500),
+        ("notice at the character list", LoginNoticeCanvas.Movie, LoginNoticeCanvas.Ask, 2000),
+        ("film of the creation", GuideMovieCanvas.Movie, GuideMovieCanvas.Ask, 1100),
+        ("job page of the creation", JobChoiceCanvas.Movie, JobChoiceCanvas.Ask, 9000),
+        ("look page of the creation", CreateCanvas.Movie, CreateCanvas.Ask, 9000),
         ("server list boxes", ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, 30),
         ("name signs", NameSignArt.Movie, NameSignArt.Ask, 100),
         ("health bars", HpBarArt.Movie, HpBarArt.Ask, 100),
@@ -169,6 +174,7 @@ public partial class NativeArtCostCheck : Node
         var again = Time(() => pics.Prepare(ask));
         int remade = pics.Flattened - flattened;
         var made = pics.Made.ToArray();
+        if (remade > 0) { ask(pics); GD.Print($"native art cost: {movie}: not laid out ahead: {string.Join(", ", pics.Late.Distinct())}"); }
         return ($"layouts {read.Kb:0} KB {read.Ms:0.0} ms, pictures {first.Kb:0} KB {first.Ms:0.0} ms, again {again.Kb:0} KB and {remade} made again; "
             + $"{made.Length} pictures, {made.Sum(p => p.Picture.Quads.Count)} pieces, {pics.AtlasFiles().Count} atlases", first.Kb, remade, made.Length > 0 || pics.AtlasFiles().Count > 0);
     }

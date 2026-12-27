@@ -352,6 +352,8 @@ public sealed class MessageBoxData
 
     /// <summary>The answer is refused with anything but digits, though the input takes all: <see cref="Avm2.Flash.AsTextField.KeyboardDigits"/>.</summary>
     public bool InputDigits;
+    /// <summary>The words are to be read and the page behind looked at first: a phone's keyboard waits for a tap on the input.</summary>
+    public bool InputByTap;
 
     /// <summary>SetInput @0x141a01d30.</summary>
     public void SetInput(int mode, string def, int max, int showLimit, int maxLine)

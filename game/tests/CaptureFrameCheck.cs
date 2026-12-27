@@ -83,9 +83,62 @@ public partial class CaptureFrameCheck : Node3D
             await Churn();
             Expect($"select capture {i}", await CharacterListScene.CaptureField(this));
         }
-        await CoverCapture();
+        try
+        {
+            await KeptPictures();
+            await CoverCapture();
+        }
+        catch (Exception e) { Fail(e.ToString()); }
         GD.Print($"capture frame: {(failures == 0 ? "ok" : "FAIL")}, {failures} failures");
         GetTree().Quit(failures == 0 ? 0 : 1);
+    }
+
+    /// <summary>The pictures kept over a change of scene (KeptFrame): the field alone and the whole window, still the same after what they
+    /// were taken of has moved and new pictures were drawn, given back once, and taken without reading the graphics card's memory: the
+    /// longest stretch of the main thread is printed beside that of a picture that is read back.</summary>
+    async Task KeptPictures()
+    {
+        var box = GetChild<MeshInstance3D>(1);
+        int before = KeptFrame.Count;
+        for (int i = 0; i < Captures; i++)
+        {
+            await Churn();
+            var (field, held) = await Timed(() => KeptFrame.OfField(this));
+            var (screen, _) = await Timed(() => KeptFrame.OfScreen(this));
+            var (read, readHeld) = await Timed(() => CharacterListScene.CaptureField(this));
+            GD.Print($"capture frame: longest frame, kept {held:0.0} ms, read back {readHeld:0.0} ms");
+            box.Visible = false;    // the next scene is another one
+            await Churn();
+            Expect($"kept field {i}", field?.GetImage());
+            var shown = screen?.GetImage();
+            if (shown == null || shown.GetPixel(8, 8) is not { R: > 0.6f, B: < 0.5f }) Fail($"kept window {i}: the UI band is missing");
+            if (shown != null && shown.GetPixel(shown.GetWidth() / 2, shown.GetHeight() / 2) is not { G: > 0.6f, B: < 0.5f }) Fail($"kept window {i}: the box is missing");
+            box.Visible = true;
+            if (KeptFrame.Count != before + 2) Fail($"kept pictures: {KeptFrame.Count} held, not {before + 2}");
+            KeptFrame.Drop(field);
+            KeptFrame.Drop(field);
+            var over = KeptFrame.Over(this, 40, screen);
+            over.GetParent().QueueFree();
+            await Frames(2);
+            if (KeptFrame.Count != before) Fail($"kept pictures: {KeptFrame.Count - before} never given back");
+        }
+    }
+
+    /// <summary>The answer and the longest time between two frames until it was there.</summary>
+    async Task<(T Got, double Longest)> Timed<T>(Func<Task<T>> take)
+    {
+        await Frames(5);
+        double longest = 0;
+        ulong last = Time.GetTicksUsec();
+        var task = take();
+        while (!task.IsCompleted)
+        {
+            await Frames(1);
+            ulong now = Time.GetTicksUsec();
+            longest = Math.Max(longest, (now - last) / 1000.0);
+            last = now;
+        }
+        return (await task, longest);
     }
 
     /// <summary>The loading screen's screenshot over a field move: captured offscreen so the live red UI layer stays
@@ -102,7 +155,7 @@ public partial class CaptureFrameCheck : Node3D
         typeof(FieldContents).GetMethod("BuildOverlay", Private).Invoke(field, null);   // the field's loading screen
         await Frames(20);   // its first, slow draws over: the frames are drawn at the pace of the window again
         long at = Engine.GetFramesDrawn(), taken = -1;
-        typeof(FieldContents).GetMethod("ShowLoadingOverField", Private).Invoke(field, new object[] { "", (Action)(() => { done = true; taken = Engine.GetFramesDrawn(); }) });
+        typeof(FieldContents).GetMethod("ShowLoadingOverField", Private).Invoke(field, new object[] { (Action)(() => { done = true; taken = Engine.GetFramesDrawn(); }) });
         for (int i = 0; i < 60 && !done; i++)
         {
             if (!uiLayer.Visible) uiHid = true;

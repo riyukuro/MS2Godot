@@ -197,6 +197,8 @@ public abstract class PlacedWindow : IDrawnWindow
 
     // the pad's place looks as under the mouse, whatever is under the resting one
     PlaceHit lit;
+    /// <summary>The pad's focus stands on a place, and the mouse did not move since.</summary>
+    protected bool ByPad => lit.Any;
     public void Light(PlaceHit hit) { lit = hit; SetHover(hit); }
 
     void SetPressed(PlaceHit to)
@@ -219,10 +221,11 @@ public abstract class PlacedWindow : IDrawnWindow
         SetHover(HitTest(x, y));
     }
 
+    /// <summary>The mouse went down on a part that takes presses: a slider goes there at once.</summary>
+    protected virtual void Taken(PlaceHit part, double x, double y) { }
+
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
-    /// <summary>The mouse went down on a part that can be used; a slider goes there at once.</summary>
-    protected virtual void Taken(PlaceHit part) { }
     /// <summary>Where the mouse is.</summary>
     protected (double X, double Y) Mouse => (mouseX, mouseY);
 
@@ -283,7 +286,7 @@ public abstract class PlacedWindow : IDrawnWindow
             case WindowPart.Thumb: Hold(ScrollPart.Thumb); break;
             case WindowPart.Track: Hold(ScrollPart.Track); break;
             case var part when part == FigurePart: TakeFigure(0); break;
-            default: if (under == null && Enabled(hover)) Taken(hover); break;
+            default: if (under == null && hover.Part > WindowPart.Track && Enabled(hover)) Taken(hover, x, y); break;
         }
         if ((held = under) is { } f) f.Press(x - FieldStart(hover.Part), ShiftDown(), Now());
         void Hold(ScrollPart part)
