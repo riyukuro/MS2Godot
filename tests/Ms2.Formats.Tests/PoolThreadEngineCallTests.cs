@@ -395,6 +395,10 @@ public class PoolThreadEngineCallTests
         new("tests/PlayerFilesCheck.cs", "using var client = listener.AcceptTcpClient()", null,
             "the web answer check's own loopback server: it accepts one connection and writes the answer (System.Net.Sockets, no " +
             "engine), and the check waits for it before it goes on"),
+        new("tests/NativeEventsCheck.cs", "var xml = KfCompanionKeys.Load(packs, archive, KfCompanionKeys.XmlEntry(e))", null,
+            "the animation event check scene's reading of the kfm and kf files: KfmFile, KfAnimation and KfCompanionKeys (Ms2.Formats, " +
+            "PackSet reads), the key texts as plain objects in a concurrent bag; the clips and the engine's players are made on the main " +
+            "thread afterwards"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,
             "the options-threads check scene: reads the options from 8 threads on purpose and joins them before it quits"),
         new("tests/FieldMaterialFormCheck.cs", "GC.WaitForPendingFinalizers()", null,
