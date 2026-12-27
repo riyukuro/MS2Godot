@@ -36,12 +36,15 @@ public sealed class SequenceKeys : IDisposable
     /// <summary>The engine's side, null before the first <see cref="Begun"/>.</summary>
     internal KeyTrack Track => track;
 
+    /// <summary>The keys are being handed on right now.</summary>
+    internal bool Taking => taking;
+
     /// <summary>Some keys wait (no engine call).</summary>
     public bool Any => track != null && track.Any;
 
     /// <summary>
     /// <paramref name="name"/> was played on <paramref name="anim"/>, after its Play and Seek calls. <paramref name="goesOn"/>: it was
-    /// playing and plays on, so its keys go on too.
+    /// playing and plays on, so its keys go on too; one that has ended and stands at its end stays ended.
     /// </summary>
     public void Begun(AnimationPlayer anim, string name, bool goesOn = false)
     {
@@ -54,8 +57,9 @@ public sealed class SequenceKeys : IDisposable
             else { if (at >= earlier) earlierName = current; earlier = int.MaxValue; }
             track.Restart();
         }
+        if (!goesOn || current != name || anim.IsPlaying()) Ended = false;
+        EndedNow = false;
         if (current != name) { before = current; current = name; }
-        Ended = EndedNow = false;
     }
 
     /// <summary>The current sequence was taken back to its start by a seek of its state: its keys come again from 0.</summary>
@@ -97,6 +101,8 @@ public sealed class SequenceKeys : IDisposable
         track?.Dispose();
         track = null;
         player = null;
+        earlier = 0;   // the keys that waited are gone with it
+        taking = false;
     }
 }
 
