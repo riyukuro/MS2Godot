@@ -394,6 +394,20 @@ sealed class GuideCase : TableCase
     public override void Prepare() => Guides(40, 60);
     public override void Open() => D.Call("OpenLevelUpGuide");
     public override Type Page => typeof(PhoneLevelUpGuideWindow);
+    /// <summary>One name of the global data; with a 4K window the movie has it on one line too.</summary>
+    const string Early = "The Fire Dragon";
+    public override IEnumerable<Godot.Rect2> EarlyBreaks
+    {
+        get
+        {
+            if (D.Window is not LevelUpGuideWindow w) yield break;
+            const double LabelWide = 108, LabelHigh = 42;
+            for (int i = 0; i < w.View.Contents.Count; i++)
+                if (w.View.Contents[i].Label == Early)
+                    yield return new((float)(LevelUpGuideWindow.ListX + LevelUpGuideWindow.PictureX + i % LevelUpGuideWindow.Columns * LevelUpGuideWindow.CellStep + (LevelUpGuideWindow.PictureSize - LabelWide) / 2),
+                        (float)(w.List.YOf(i / LevelUpGuideWindow.Columns) + LevelUpGuideWindow.PictureY + LevelUpGuideWindow.PictureSize), (float)LabelWide, (float)LabelHigh);
+        }
+    }
     LevelUpGuideController C => (LevelUpGuideController)D.Controller;
     bool listening;
     public override void Listen() { if (!listening) C.SendGuideReward += id => D.Sent.Add(id); listening = true; }

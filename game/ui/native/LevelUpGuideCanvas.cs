@@ -13,7 +13,7 @@ public sealed partial class LevelUpGuideCanvas : PlacedCanvas
     const int Boss = 18, Dungeon = 9;
     /// <summary>What lies over a picture begins at this depth.</summary>
     const int Shade = 8;
-    const float Spare = 1.5f;
+    const float Spare = 0.4f;
     static readonly StringName NodeName = "LevelUpGuideCanvas";
     static readonly PathArt way = new("UILevelUpGuideDialog_guideEntity", "UILevelUpGuideDialog_guideBar", LevelUpPackageWindow.Way) { First = "$s_levelup_guide_1lv" };
 
@@ -94,7 +94,7 @@ public sealed partial class LevelUpGuideCanvas : PlacedCanvas
             RowIcon(v, Box(at.X + LevelUpGuideWindow.PictureX, at.Y + 1, LevelUpGuideWindow.PictureSize, LevelUpGuideWindow.PictureSize), c.Image, cut: c.Kind == 2 ? 0.01f : null);
             DrawPicture(v.Over, ShadeOf(pics), at);
             DrawPicture(v.Over, pics.Get(Sign(pics), c.Kind switch { 1 => Boss, 2 => Dungeon, _ => 0 }), at + (pics.PlaceOf(Cell, "m_icon") ?? At(14, 1)));
-            // the movie breaks a line that is almost as wide as its field
+            // a line that fills its field to the last bit breaks, as in the movie: the list's edge would cut its first letter
             var label = Named(Only(pics, Cell, TextField), TextField);
             DrawWrapped(v.Over, label with { Rect = label.Rect.GrowIndividual(-Spare, 0, -Spare, 0) }, c.Label, at + At(0, 0.6));
             // the picture the mouse is on has a frame of light

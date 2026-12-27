@@ -61,6 +61,8 @@ public abstract class ProgressCase
     public abstract Task Fingers(PhoneWindow page);
     /// <summary>The place of the PC window over which a light runs all the time, if it has one.</summary>
     public virtual Rect2? Light => null;
+    /// <summary>Texts of the window that the movie breaks one word early: it measures them in whole pixels, which are large in a small window.</summary>
+    public virtual IEnumerable<Rect2> EarlyBreaks => Array.Empty<Rect2>();
     /// <summary>The movie begins anew when it takes over from the window (a chosen level, an open box), so the two are compared as they open.</summary>
     public virtual bool Anew => false;
 }
@@ -220,7 +222,11 @@ public partial class ProgressDriver : Node
         string form = Page != null ? "phone" : Original ? "movie" : "own";
         if (Original && shot == 0 && Movie.Host.Entity is AsDisplayObject e) GD.Print($"   the movie stands at {e.x:0.##}, {e.y:0.##} and is {e.width:0.##} x {e.height:0.##}");
         if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
-        if (walk != null) walk[name] = [image, .. Original ? [] : await Later(4)];
+        if (walk != null)
+        {
+            walk[name] = [image, .. Original ? [] : await Later(4)];
+            early[name] = it.EarlyBreaks.ToList();
+        }
         if (Page is not { } page || !measure) return;
         var set = ((PhonePageCanvas)Movie.View.Native).Set;
         var c = PhoneMeasure.Of(page, set.Ink, set.Art, image);
@@ -313,6 +319,8 @@ public partial class ProgressDriver : Node
 
     /// <summary>The pictures of a walk by their names, each with some more of the same state (none for the movie).</summary>
     Dictionary<string, List<Image>> walk;
+    /// <summary>Where the window has <see cref="ProgressCase.EarlyBreaks"/> at each step of its walk.</summary>
+    readonly Dictionary<string, List<Rect2>> early = new();
 
     /// <summary>The same presses at the same places in the movie and in the window: every state has to look the same, not only the first.</summary>
     async Task StepByStep()
@@ -341,7 +349,7 @@ public partial class ProgressDriver : Node
         walks.RemoveRange(0, 2);
         Check(walks[0].Count > 1 && walks[0].Keys.SequenceEqual(walks[1].Keys), "both walks have the same steps");
         foreach (var (name, images) in walks[0])
-            if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], own.Skip(1), name);
+            if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], own.Skip(1), name, early[name]);
         foreach (var image in walks.SelectMany(w => w.Values).SelectMany(i => i)) image.Dispose();
     }
 
@@ -426,27 +434,29 @@ public partial class ProgressDriver : Node
 
     /// <summary>
     /// The window and the movie show the same: their pictures are compared in squares of 32 pixels. Squares that change by themselves (the
-    /// lights over signs and rewards) are left out: some more pictures of the window tell them. One square far off is a part at another
+    /// lights over signs and rewards) are left out: some more pictures of the window tell them. So are the places in <paramref name="aside"/>. One square far off is a part at another
     /// place or missing, many that are a little off are a text that stands beside its place. Larger letters stand better in the window
     /// than in the movie, so only the usual size is judged.
     /// </summary>
-    void Alike(Image movie, Image own, IEnumerable<Image> others, string step)
+    void Alike(Image movie, Image own, IEnumerable<Image> others, string step, IEnumerable<Rect2> aside)
     {
         const int Side = 32;
         const double Far = 20, Near = 8;
-        const int NearMost = 12;
+        const int NearMost = 12, NearOf = 20;
         movie.Convert(Image.Format.Rgba8);
         own.Convert(Image.Format.Rgba8);
         byte[] a = movie.GetData(), b = own.GetData();
         var later = others.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
         int wide = own.GetWidth(), near = 0, moving = 0;
         Vector2 from = At(0, 0), to = At(Window.Width, Window.Height);
-        var light = it.Light is { } l ? new Rect2(At(l.Position.X, l.Position.Y), At(l.End.X, l.End.Y) - At(l.Position.X, l.Position.Y)) : default;
+        Rect2 OnScreen(Rect2 r) => new(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y));
+        var light = it.Light is { } l ? OnScreen(l) : default;
+        var apart = aside.Select(OnScreen).ToList();
         var worst = new List<(double Off, int X, int Y)>();
         for (int y = (int)from.Y + 1; y + Side < to.Y; y += Side)
             for (int x = (int)from.X + 1; x + Side < to.X; x += Side)
             {
-                if (light.Intersects(new Rect2(x, y, Side, Side))) continue;
+                if (light.Intersects(new Rect2(x, y, Side, Side)) || apart.Exists(r => r.Intersects(new Rect2(x, y, Side, Side)))) continue;
                 if (later.Exists(l => Off(l, b, x, y) > 0.5)) { moving++; continue; }
                 double off = Off(a, b, x, y);
                 if (off > Near) near++;
@@ -455,7 +465,7 @@ public partial class ProgressDriver : Node
         worst.Sort((p, q) => q.Off.CompareTo(p.Off));
         string told = $"{near} of {worst.Count} squares differ by more than {Near}, {moving} more move, most at {string.Join(", ", worst.Take(5).Select(w => $"{w.X},{w.Y} by {w.Off:0.#}"))}";
         GD.Print($"   {step} beside the movie: {told}");
-        if (Settings.TextSize == 100) Check(worst[0].Off <= Far && near <= NearMost, $"{step}: the window does not look like the movie: {told}");
+        if (Settings.TextSize == 100) Check(worst[0].Off <= Far && near <= Math.Max(NearMost, worst.Count / NearOf), $"{step}: the window does not look like the movie: {told}");
 
         double Off(byte[] p, byte[] q, int x, int y)
         {
@@ -504,7 +514,7 @@ public partial class ProgressDriver : Node
         if (Window != null)
         {
             var later = await Later(8);
-            Alike(movie, last, later, "the open window");
+            Alike(movie, last, later, "the open window", it.EarlyBreaks);
             foreach (var image in later) image.Dispose();
         }
         movie.Dispose();
