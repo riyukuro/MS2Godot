@@ -363,6 +363,8 @@ public sealed class MapPainter
         return Letter(s[i - 1]) && Letter(s[i]) && !"\u30fc\u30a1\u30a3\u30a5\u30a7\u30a9\u30c3\u30e3\u30e5\u30e7\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087".Contains(s[i]);
     }
 
+    static readonly Color PvpName = Color.Color8((byte)(WorldMapMarks.PvpName >> 16), (byte)(WorldMapMarks.PvpName >> 8 & 0xff), (byte)(WorldMapMarks.PvpName & 0xff));
+
     void DrawName(DrawLayer l, MapField f)
     {
         var t = NameField(f);
@@ -370,14 +372,15 @@ public sealed class MapPainter
         // the original writes the first letters of a name that has no room; here all of it, smaller, and a very long one on two lines
         float room = t.Rect.Size.X - 4, width = Math.Min(room, canvas.TextWidth(t, f.Name));
         var (space, share) = NameLines(t, f.Name);
-        if (space < 0) canvas.DrawTextWithin(l, t, f.Name, at, room);
+        Color? color = f.Pvp ? PvpName : null;
+        if (space < 0) canvas.DrawTextWithin(l, t, f.Name, at, room, color);
         else
         {
             string first = f.Name[..space], second = f.Name[space..].TrimStart(' ');
             float most = share / canvas.Grown(t);
             var half = new Vector2(0, t.Style.Size * share * LineStep / 2);
-            canvas.DrawTextWithin(l, t, first, at - half, room, null, true, most);
-            canvas.DrawTextWithin(l, t, second, at + half, room, null, true, most);
+            canvas.DrawTextWithin(l, t, first, at - half, room, color, true, most);
+            canvas.DrawTextWithin(l, t, second, at + half, room, color, true, most);
             width = most * Math.Max(canvas.TextWidth(t, first), canvas.TextWidth(t, second));
         }
         if (!f.Pvp) return;
@@ -401,9 +404,9 @@ public sealed class MapPainter
 
     void DrawSigns(Spot s, MapField f)
     {
-        for (var mark = MapMark.Party; mark <= MapMark.Event; mark++)
+        foreach (var mark in WorldMapMarks.Drawn)
         {
-            if (mark == MapMark.AirTaxi || !f.Has(mark)) continue;
+            if (!f.Has(mark)) continue;
             var at = At(f.X, f.Y) + At(WorldMapMarks.Place(f, mark));
             switch (mark)
             {

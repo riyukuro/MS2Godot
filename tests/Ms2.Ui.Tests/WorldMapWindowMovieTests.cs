@@ -116,6 +116,7 @@ public partial class WorldMapTests
             ["m_mypcIcon"] = MapMark.Self, ["m_shadowgateIcon"] = MapMark.Gate, ["m_myhouseIcon"] = MapMark.House, ["m_bossIcon"] = MapMark.Boss, ["m_portalIcon"] = MapMark.Portal,
             ["m_ranking"] = MapMark.Ranking, ["m_functionNpcIcon"] = MapMark.Npc,
         };
+        public static MapMark MarkOf(string part) => part != null && Parts.TryGetValue(part, out var mark) ? mark : MapMark.None;
         static string N(double v) => (Math.Round(v * 2) / 2).ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Every field that stands on the ground with its corner on the map and its marks at their places from there.</summary>
@@ -591,6 +592,57 @@ public partial class WorldMapTests
                                 wrong.Add($"type {type} ground {ground} seen {seen} done {done} goals {goals}: movie '{string.Join(" ", shown)}' tag {tag}, window '{mine}' tag {f.Has(MapMark.Event)}");
                         }
         Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+    }
+
+    /// <summary>The name of a field where players may fight is red and has a sign beside it, at the height of its first line.</summary>
+    [Test]
+    [GameData]
+    public void AFieldForFightsIsNamedAsInTheMovie()
+    {
+        var (movie, window) = Both();
+        var wrong = new List<string>();
+        int fights = 0;
+        foreach (var f in window.W.Fields.Where(f => f.ShowName && f.Name.Length > 0))
+        {
+            if (TileAndCell(movie.H, f.Field).Tile is not { } tile) continue;
+            var name = (AsTextField)movie.H.Get(tile, "m_fieldName");
+            uint color = f.Pvp ? WorldMapMarks.PvpName : 0xffffff;
+            if (Rt.ToNumber(name.textColor) != color) wrong.Add($"{f.Name}: name {name.textColor:x} in the movie, {color:x} in the window");
+            var sign = tile.Children.FirstOrDefault(c => c.Class?.Name.ToString() == "worldmapicon_pvp");
+            if (sign != null != f.Pvp) wrong.Add($"{f.Name}: the movie {(sign == null ? "has no" : "has a")} sign");
+            if (sign == null) continue;
+            fights++;
+            double x = name.x + name.width / 2 - name.textWidth / 2 - WorldMapMarks.PvpGap, y = WorldMapMarks.PvpY[f.Look];
+            if (Math.Abs(sign.x - x) > 1.5 || Math.Abs(sign.y - y) > 0.5) wrong.Add($"{f.Name} (look {f.Look}): sign at {sign.x:0.0},{sign.y:0.0} in the movie, {x:0.0},{y:0.0} in the window");
+        }
+        Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+        Assert.That(fights, Is.Positive);
+    }
+
+    /// <summary>Of two signs on one field the same one lies in front: a field's rank covers the banner of its event.</summary>
+    [Test]
+    [GameData]
+    public void TheSignsOfAFieldLieOverEachOtherAsInTheMovie()
+    {
+        var (movie, window) = Both();
+        foreach (var a in new[] { movie, window })
+        {
+            a.C.OnWorldmap(Signs());
+            a.C.OnCallback("onRadioBtn", new object[] { 1 });
+            a.C.OnWorldmap(new Worldmap(1, null, null, Ranks()));
+            a.Drain();
+        }
+        var pairs = new HashSet<(MapMark Below, MapMark Above)>();
+        foreach (var f in window.W.Fields)
+        {
+            if (TileAndCell(movie.H, f.Field).Tile is not { } tile) continue;
+            var marks = tile.Children.Where(c => c.visible).Select(c => c.Class?.Name.ToString() == "UIWorldMapDialog_eventtag_event" ? MapMark.Event : Atlas.MarkOf(c.name)).Where(m => m != MapMark.None).ToList();
+            for (int i = 0; i < marks.Count; i++)
+                for (int k = i + 1; k < marks.Count; k++) pairs.Add((marks[i], marks[k]));
+        }
+        Assert.That(pairs, Does.Contain((MapMark.Event, MapMark.Ranking)));
+        var wrong = pairs.Where(p => Array.IndexOf(WorldMapMarks.Drawn, p.Below) >= Array.IndexOf(WorldMapMarks.Drawn, p.Above)).ToList();
+        Assert.That(wrong, Is.Empty, string.Join(", ", wrong));
     }
 
     /// <summary>The light an event puts on its field is there on the fields the movie lights and on no other: not on a picture nobody can
