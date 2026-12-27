@@ -769,6 +769,27 @@ public class ProgressWindowTests
         Assert.That(r.Opened, Is.EqualTo(1));
     }
 
+    /// <summary>Two rewards at one level: one of them shows as chosen, the last or the one that was pressed.</summary>
+    [Test]
+    public void OneOfTwoRewardsAtALevelIsChosen()
+    {
+        var v = new LevelUpPackageView();
+        int asked = 0;
+        v.Report = (_, _) => { asked++; return null; };
+        v.SetPath([.. new[] { 25, 35, 35, 45 }.Select((goal, i) => new PathReward(i + 1, PathState.Locked, goal, "", (Ms2.Ui.Items.ItemInfoSlot)null))], 35);
+        v.Choose(35);
+        Assert.That(Lit(), Is.EqualTo(new[] { 2 }));
+        v.PickLevel(1);
+        Assert.That((Lit(), asked, v.Chosen), Is.EqualTo((new[] { 1 }, 1, 35)));
+        v.PickLevel(1);
+        Assert.That(asked, Is.EqualTo(1), "the chosen one asks nothing");
+        v.PickLevel(3);
+        v.Choose(25);
+        Assert.That(Lit(), Is.EqualTo(new[] { 0 }));
+
+        int[] Lit() => [.. Enumerable.Range(0, v.Path.Count).Where(v.IsChosen)];
+    }
+
     // ---- the learning quests
 
     /// <summary>A chapter opens and shuts by itself, a quest shows its own page, and a window in another form keeps what is open.</summary>

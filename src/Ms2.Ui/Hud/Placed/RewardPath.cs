@@ -45,10 +45,23 @@ public sealed class RewardPath
     /// <summary>What the player has of what the goals count.</summary>
     public int Reached { get; private set; }
 
-    public void Set(IEnumerable<PathReward> list) { rewards.Clear(); rewards.AddRange(list); }
+    public void Set(IEnumerable<PathReward> list) { rewards.Clear(); rewards.AddRange(list); pressed = -1; }
     public bool Reach(int now) { if (now == Reached) return false; Reached = now; return true; }
 
     public int IndexOf(int id) { for (int i = 0; i < rewards.Count; i++) if (rewards[i].Id == id) return i; return -1; }
+
+    int pressed = -1;
+    /// <summary>A goal was pressed, which of those with the same number it was.</summary>
+    public void Press(int i) => pressed = i;
+    /// <summary>Whether this is the one place that shows as chosen while that goal is: the global data has two rewards at one level. The
+    /// pressed one, else the last of them.</summary>
+    public bool IsAt(int i, int goal)
+    {
+        if (rewards[i].Goal != goal) return false;
+        if ((uint)pressed < (uint)rewards.Count && rewards[pressed].Goal == goal) return i == pressed;
+        for (int n = i + 1; n < rewards.Count; n++) if (rewards[n].Goal == goal) return false;
+        return true;
+    }
     public bool Ready(int i) => (uint)i < (uint)rewards.Count && rewards[i].State == PathState.Ready;
 
     /// <summary>How much of the way from the reward before to this one is done.</summary>

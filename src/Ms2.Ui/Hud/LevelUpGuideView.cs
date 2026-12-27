@@ -78,10 +78,12 @@ public sealed class LevelUpGuideView : WindowView
     /// <summary>The first level's, for -1.</summary>
     public int LevelOf(int reward) => reward < 0 ? 1 : Path[reward].Goal;
     /// <summary>Whether a place on the way is the chosen one; the way begins with the first level.</summary>
-    public bool IsChosen(int reward) => reward < 0 ? Path.Count == 0 || Chosen < Path[0].Goal : Path[reward].Goal == Chosen;
+    public bool IsChosen(int reward) => reward < 0 ? Path.Count == 0 || Chosen < Path[0].Goal : Path.IsAt(reward, Chosen);
     public void PickLevel(int reward)
     {
         if (reward >= Path.Count || IsChosen(reward)) return;
+        Path.Press(reward);
+        if (LevelOf(reward) == Chosen) Moved(GuideChange.Path);
         Tell("onLevelSelect", LevelOf(reward));
     }
     public void PickContent(int row)

@@ -34,12 +34,13 @@ public sealed class LevelUpPackageView : WindowView
         Moved(PackageChange.Path);
     }
     /// <summary>Whether a place on the way is the chosen one; the way begins with the first level, -1.</summary>
-    public bool IsChosen(int reward) => reward < 0 ? Path.Count == 0 || Chosen < Path[0].Goal : Path[reward].Goal == Chosen;
+    public bool IsChosen(int reward) => reward < 0 ? Path.Count == 0 || Chosen < Path[0].Goal : Path.IsAt(reward, Chosen);
     public void PickLevel(int reward)
     {
         if (reward >= Path.Count || IsChosen(reward)) return;
         int level = reward < 0 ? 1 : Path[reward].Goal;
-        Choose(level);
+        Path.Press(reward);
+        if (level == Chosen) Moved(PackageChange.Path); else Choose(level);
         Tell("onLevelSelect", level);
     }
     public void Again() => Moved(PackageChange.Path);
