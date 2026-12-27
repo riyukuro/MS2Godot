@@ -741,4 +741,21 @@ public class PetSystemWindowTests
         var r = new Rig(look, before: Talented);
         EveryPage(r, _ => r.Hand.RestsForNothing());
     }
+
+    [GameData]
+    [Test]
+    public void ASmallStageShowsTheWholeWindow([Values(853, 640)] int stageW)
+    {
+        var r = new Rig(BoardLook.Desktop);
+        var window = r.Hand.Pc;
+        (double W, double H) stage = (stageW, stageW * 9 / 16);
+        r.C.Layout(stage.W, stage.H);
+        var (x, y) = r.C.Position();
+        double fit = r.View.Fit;
+        Assert.That(fit, Is.LessThan(1));
+        Assert.That(x >= 0 && y >= 0 && x + window.Width * fit <= stage.W && y + window.Height * fit <= stage.H, Is.True, $"at {x} {y}, {fit} of its size");
+        Assert.That((r.Hand.PcHost.Entity.scaleX, r.Hand.PcHost.Entity.scaleY), Is.EqualTo((fit, fit)), "it is drawn as small");
+        r.C.Layout(1280, 720);
+        Assert.That((r.View.Fit, r.Hand.PcHost.Entity.scaleX), Is.EqualTo((1.0, 1.0)), "with room again it has its size");
+    }
 }

@@ -388,4 +388,31 @@ public class ItemLockWindowTests
         Frames();
         Assert.That(Alloc.Least(Frames), Is.Zero);
     }
+
+    [GameData]
+    [Test]
+    public void ASmallStageShowsTheWholeWindow([Values] bool bagOpen)
+    {
+        var r = new Rig(BoardLook.Desktop);
+        UiHost bag = null;
+        if (bagOpen)
+        {
+            var c = new InventoryController { View = new InventoryView(r.Items) };
+            var host = new BagWindowHost(c);
+            (host.Player.StageW, host.Player.StageH) = (426, 240);
+            host.Player.Translate = static k => k.TrimStart('$');
+            Assert.That((bag = new UiHost(host.Player, c, r.Model)).Load(), Is.True);
+            r.C.OpenInventory = () => c;
+        }
+        var window = r.Pc.Pc;
+        r.C.Layout(426, 240);
+        var (x, y) = r.C.Position();
+        double fit = r.View.Fit;
+        Assert.That(fit, Is.LessThan(1));
+        Assert.That(x >= 0 && y >= 0 && x + window.Width * fit <= 426 && y + window.Height * fit <= 240, Is.True, $"at {x} {y}, {fit} of its size");
+        Assert.That(r.Pc.PcHost.Entity.scaleX, Is.EqualTo(fit), "it is drawn as small");
+        r.C.Layout(1280, 720);
+        Assert.That((r.View.Fit, r.Pc.PcHost.Entity.scaleX), Is.EqualTo((1.0, 1.0)), "with room again it has its size");
+        bag?.Unload();
+    }
 }

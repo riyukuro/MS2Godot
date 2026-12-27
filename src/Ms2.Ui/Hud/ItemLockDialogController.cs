@@ -82,6 +82,10 @@ public sealed partial class ItemLockDialogController : UiController, IDragSlotOw
     /// (its x minus this width, its y); else UIDialog's.</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native is { } n) n.Layout(this, Placed, stageW, stageH); else Placed(stageW, stageH);
+    }
+    void Placed(double stageW, double stageH)
+    {
         if (Host?.Entity != null && OpenInventory() is { } inv) { PlaceLeftOf(inv); return; }
         base.Layout(stageW, stageH);
     }

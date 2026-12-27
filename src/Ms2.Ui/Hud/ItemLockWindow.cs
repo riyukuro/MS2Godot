@@ -120,6 +120,7 @@ public sealed class ItemLockWindowHost : PlacedWindowHost
         window.Filled = CheckDragged;
     }
 
+    protected override bool Fits => true;
     protected override string SlotAt(double x, double y) =>
         Window.HitTest(x, y) is var h && (LockSpot)h.Part == LockSpot.Slot ? ItemLockDialogController.SlotName(h.Index) : null;
     protected override long ItemIn(string binding) => Window.View.ItemIn(binding);

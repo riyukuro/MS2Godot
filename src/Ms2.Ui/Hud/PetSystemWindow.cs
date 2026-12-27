@@ -231,6 +231,7 @@ public sealed class PetSystemWindowHost : PlacedWindowHost
     protected override WindowLook? Finds(double x, double y) =>
         Window.HitTest(x, y) is var h && (PetSpot)h.Part == PetSpot.Submit ? new(FingerHit.Risky, FingerSpot.Plain) : base.Finds(x, y);
 
+    protected override bool Fits => true;
     protected override string SlotAt(double x, double y) => Window.CellOf(Window.HitTest(x, y))?.Binding;
     protected override long ItemIn(string binding) => Window.View.ItemIn(binding);
     /// <summary>The tooltip stands above what it is about.</summary>
