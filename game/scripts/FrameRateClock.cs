@@ -31,15 +31,16 @@ public partial class FrameRateClock : Node
     public static float ShaderTime => (float)shaderTime;
     static double shaderTime;
     /// <summary>About the renderer's own time, which animation slices run on: the whole length of every frame, where the process
-    /// step is cut after a long one. It is for where a slice begins; the renderer counts drawn frames only and starts again after an hour.</summary>
+    /// step is cut after a long one. It is for where a slice begins; the renderer counts drawn frames only and starts again after the project's rollover time.</summary>
     public static double RenderTime { get; private set; }
+    static readonly double rollover = (double)ProjectSettings.GetSetting("rendering/limits/time/time_rollover_secs", 3600.0);
     double ticked = -1;
     static readonly StringName SceneTime = "ms2_scene_time";
 
     public override void _Process(double delta)
     {
         double now = Time.GetTicksUsec() / 1_000_000.0;
-        RenderTime = (RenderTime + (ticked < 0 ? delta : (now - ticked) * Engine.TimeScale)) % 3600;
+        RenderTime = (RenderTime + (ticked < 0 ? delta : (now - ticked) * Engine.TimeScale)) % rollover;
         ticked = now;
         shaderTime = SceneClock.Advance(shaderTime, delta);
         RenderingServer.GlobalShaderParameterSet(SceneTime, (float)shaderTime);

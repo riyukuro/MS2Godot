@@ -56,7 +56,7 @@ public sealed partial class MailNoteCanvas : PlacedCanvas
         pics.Sweep(Ring).Draw(NewLayer(true, ring));
         place = NewLayer();
         note = new LayerTrack(NewLayer(inside: place), pics.Tracks(Clip).Parts[0]);
-        Ground = note.Layer;
+        Inside = note.Layer;
         base.Make();
     }
 

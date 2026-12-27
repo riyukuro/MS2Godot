@@ -107,7 +107,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     /// <summary>What stands on the window's buttons and stays there in all their states (<see cref="DrawGround"/>).</summary>
     protected DrawLayer Over => over;
     /// <summary>What the window's own buttons lie in.</summary>
-    protected DrawLayer OnWindow => onWindow.Root;
+    protected DrawLayer ButtonLayer => onWindow.Root;
     /// <summary>What is behind everything: a layer in it lies over its pictures and under all else.</summary>
     protected DrawLayer Back => back;
     readonly List<DrawLayer> icons = new();

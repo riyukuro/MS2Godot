@@ -121,7 +121,7 @@ public sealed partial class SceneTitleCanvas : PlacedCanvas
         if (rights != null) Pose(rights, new Transform2D(0, At(win.CopyRight.X, win.CopyRight.Y)));
         if (buttons == (float)view.ButtonsAlpha) return;
         buttons = (float)view.ButtonsAlpha;
-        foreach (var l in new[] { OnWindow, Over }) RenderingServer.CanvasItemSetModulate(l.Id, new Color(1, 1, 1, buttons));
+        foreach (var l in new[] { ButtonLayer, Over }) RenderingServer.CanvasItemSetModulate(l.Id, new Color(1, 1, 1, buttons));
 
         void Pose(Coming c, Transform2D place)
         {

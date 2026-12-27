@@ -14,7 +14,10 @@ public sealed class MailNoteHost : PlacedWindowHost
     {
         Window = window;
         var view = window.View;
-        (view.Show, view.Detail, view.Leave, view.Join) = (controller.ShowClick, controller.DetailClick, controller.CloseClick, controller.OnTimeClick);
+        view.Show = controller.ShowClick;
+        view.Detail = controller.DetailClick;
+        view.Leave = controller.CloseClick;
+        view.Join = controller.OnTimeClick;
         Join(view, () => { if (controller.Native == view) controller.Native = null; });
         window.Moved = Resize;
         controller.Native = view;
