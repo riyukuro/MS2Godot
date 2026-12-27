@@ -19,6 +19,7 @@ public partial class NoticeLookCheck : Node
 {
     public override void _Ready()
     {
+        Ui.Native.LetterLine.AsTheMovies = true;
         GetTree().Root.Size = new Vector2I(1280, 720);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new NoticeLookDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -261,26 +262,6 @@ public partial class NoticeLookDriver : Node
         return (apart, lines);
     }
 
-    /// <summary>
-    /// The letters the game's fonts lack come from the system's font. The engine lowers the movie's whole line for one of them; ours
-    /// stands where a line without one does. So these are not compared pixel by pixel: the movie's line may stand lower, never higher,
-    /// and what is drawn must have the same colours (<see cref="Net"/>).
-    /// </summary>
-    static bool MovieLowered(string name) => name.Split('-') is var w && (w.Contains("ja") || w.Contains("zh") || w.Contains("th") || w.Contains("de") || w.Contains("font"));
-    const int MostLowered = 6;
-    const double MostNet = 12;
-
-    /// <summary>How much brighter or darker one picture is than the other, per pixel that differs: next to nothing for a line that only moved.</summary>
-    static double Net(byte[] p, byte[] q, int apart)
-    {
-        Span<long> sum = stackalloc long[3];
-        for (int i = 0; i < p.Length; i++) sum[i % 3] += q[i] - p[i];
-        return Math.Max(Math.Abs(sum[0]), Math.Max(Math.Abs(sum[1]), Math.Abs(sum[2]))) / (double)Math.Max(1, apart);
-    }
-
-    /// <summary>An edge of ours that stands higher by no more than the engine's lowering stands right.</summary>
-    static int Upward(int off) => Math.Max(off, Math.Min(0, off + MostLowered));
-
     /// <summary>The box of what is drawn over the plain ground.</summary>
     static Rect2I Ink(byte[] p, int w, int h)
     {
@@ -319,17 +300,10 @@ public partial class NoticeLookDriver : Node
         if (size != ours.GetSize()) { Fail($"{name}: {size} and {ours.GetSize()}"); return; }
         byte[] p = movie.GetData(), q = ours.GetData(), d = new byte[p.Length];
         var (apart, lines) = Differ(p, q, d);
-        bool lowered = apart > allow && MovieLowered(name);
-        double net = lowered ? Net(p, q, apart) : 0;
         Rect2I a = Ink(p, size.X, size.Y), b = Ink(q, size.X, size.Y);
         var off = new[] { b.Position.X - a.Position.X, b.Position.Y - a.Position.Y, b.End.X - a.End.X, b.End.Y - a.End.Y };
-        Say($"{name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; drawn {a.Size.X}x{a.Size.Y} at {a.Position}, edges off by {string.Join(" ", off)}{(lowered ? $", brighter or darker by {net:0.0}" : "")}");
-        if (lowered)
-        {
-            (off[1], off[3]) = (Upward(off[1]), Upward(off[3]));
-            if (net > MostNet && !edgesOnly) Fail($"{name}: brighter or darker by {net:0.0}");
-        }
-        else if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
+        Say($"{name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; drawn {a.Size.X}x{a.Size.Y} at {a.Position}, edges off by {string.Join(" ", off)}");
+        if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
         // the movie keeps the emergency text's room of the plain size, so a larger text breaks out of the band: ours stays in it
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
         // the movie's notes keep the plain size's width and height too
