@@ -357,6 +357,7 @@ public class SelfActingWindowTests
         Set();
         int count = r.View.Skills.Count;
         double own = r.Hand.Pc.PlaceOf(new((int)SkillSetSpot.Skill, count - 1)).Value.Y;
+        var centred = ((object)r.View.CentredSize.Width, (object)r.View.CentredSize.Height);
         r.Hand.Close();
         r.C.Native = null;
         var movie = HudTests.Load(r.C, r.Model);
@@ -364,6 +365,7 @@ public class SelfActingWindowTests
         for (int i = 0; i < 20; i++) movie.Player.Advance(1000.0 / 60, 1);
         var cells = (AsContainer)((AsContainer)movie.FindNamed("m_skillList")).Children[1];
         double top = ((AsDisplayObject)movie.Entity).LocalToGlobal(0, 0).Item2;
+        Assert.That(centred, Is.EqualTo((movie.Get(movie.Entity, "width"), movie.Get(movie.Entity, "height"))));
         Assert.That((count, own), Is.EqualTo((cells.Children.Count, Math.Round(cells.Children[^1].LocalToGlobal(0, 0).Item2 - top, 3))));
     }
 

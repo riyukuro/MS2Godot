@@ -26,7 +26,7 @@ public sealed class SkillSetWindow : PlacedWindow
         View = view;
         List.Place(ListX, ListY, ListWide, ListHigh);
         List.Bar.Place(BarX, BarY, EmoteWindow.BarWide, EmoteWindow.Arrow, BarHigh - 2 * EmoteWindow.Arrow);
-        view.CentredSize = (Wide, High);
+        view.CentredSize = (Wide, 442.9);       // as high as the movie says it is
         view.Moved = skills =>
         {
             if (Menu >= view.Tabs.Count) Menu = -1;
