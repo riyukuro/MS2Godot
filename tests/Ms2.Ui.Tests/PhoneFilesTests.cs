@@ -232,10 +232,18 @@ public class PhoneFilesTests
         from.looked = true;
         await p.Copy();
         Assert.That((p.Step, File.Exists(In("sd", "Data", "Resource/Exported.m2d"))), Is.EqualTo((PhoneStep.Halted, false)));
-        var again = kept;
+        var again = PhoneCopy.Of(kept.Text());
         var q = Page();
         await q.Look();
-        if (keptIt) await q.Resume(again);
+        if (keptIt)
+        {
+            // the bar begins with what was moved before
+            double left = Directory.GetFiles(In("sd"), "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+            double? first = null;
+            q.Changed = () => { if (q.Step == PhoneStep.Copying) first ??= q.Share; };
+            await q.Resume(again);
+            Assert.That(first, Is.EqualTo(1 - left / again.Total).Within(1e-9).And.GreaterThan(0));
+        }
         else
         {
             await q.Chose(new DiskTree(In("sd")));

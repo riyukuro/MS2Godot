@@ -18,8 +18,9 @@ public enum PhoneStep
     Halted,
 }
 
-/// <summary>What a copy was doing, kept so that the next start goes on with it.</summary>
-public sealed record PhoneCopy(string From, string To, bool Move, FilePart[] Parts)
+/// <summary>What a copy was doing, kept so that the next start goes on with it. Total: the bytes of all its files, those too whose originals a
+/// move has deleted by then.</summary>
+public sealed record PhoneCopy(string From, string To, bool Move, FilePart[] Parts, long Total = 0)
 {
     public string Text() => JsonSerializer.Serialize(this);
     public static PhoneCopy Of(string text)
@@ -317,8 +318,12 @@ public sealed class PhoneFiles
     PhoneCopy begun;
     GameFileCopy copy;
     TimeLeft pace;
+    /// <summary>The bytes an earlier run moved: their originals are gone, so this run does not know them.</summary>
+    long moved;
 
-    public async Task Copy()
+    public Task Copy() => Copy(null);
+
+    async Task Copy(PhoneCopy resumed)
     {
         // after a halt what is left is asked anew: a move has deleted some of the originals
         if (Step == PhoneStep.Halted) { await Resume(begun); return; }
@@ -326,8 +331,9 @@ public sealed class PhoneFiles
         target = Target;
         var files = Chosen;
         var store = StoreNow;
-        Keep(begun = new PhoneCopy(tree.Root, target, Move, wanted.ToArray()));
         copy = new GameFileCopy(tree, files, target, Move, () => FreeOf(store.Folder));
+        moved = Move && resumed != null ? Math.Max(0, resumed.Total - copy.Total) : 0;
+        Keep(begun = new PhoneCopy(tree.Root, target, Move, wanted.ToArray(), copy.Total + moved));
         (pace, stop) = (new TimeLeft(), CancellationTokenSource.CreateLinkedTokenSource(life.Token));
         Step = PhoneStep.Copying;
         Say("");
@@ -369,7 +375,7 @@ public sealed class PhoneFiles
         await Chose(from, kept);
         if (Step != PhoneStep.Choice) return;
         if (Short > 0) { (Step, begun) = (PhoneStep.Halted, kept); Say(T(LaunchText.PhoneFull, SizeUp(Short)), true); Tell(); return; }
-        await Copy();
+        await Copy(kept);
     }
 
     public void Stop() => stop?.Cancel();
@@ -385,8 +391,8 @@ public sealed class PhoneFiles
         _ = Look();
     }
 
-    public double Share => copy is { Work: > 0 } c ? Math.Clamp(c.WorkDone / (double)c.Work, 0, 1) : 0;
-    public string Progress => copy == null ? "" : T(LaunchText.PhoneProgress, Size(copy.Copied), Size(copy.Total));
+    public double Share => copy is { Work: > 0 } c ? Math.Clamp((c.WorkDone + 2 * moved) / (double)(c.Work + 2 * moved), 0, 1) : 0;
+    public string Progress => copy == null ? "" : T(LaunchText.PhoneProgress, Size(copy.Copied + moved), Size(copy.Total + moved));
     public string FileNow => copy?.Current is not { } name ? "" : T(copy.Checking ? LaunchText.PhoneComparing : LaunchText.PhoneFileNow, name);
 
     /// <summary>The time left in words. Asked about once a second with the clock's seconds.</summary>
