@@ -571,7 +571,27 @@ public partial class RegisterWindowDriver : Node
         else await Key(Godot.Key.Escape);
         await Seconds(0.3);
         Check(scene.AccountPage == null, tag + ": the window stays open");
+        await Questions(tag);
         looked++;
+    }
+
+    /// <summary>The two questions before a password goes out another way than before, the second with the longest host: Escape is the first button.</summary>
+    async Task Questions(string tag)
+    {
+        MessageBoxLayer.Ensure(scene);
+        foreach (var (name, host) in new[] { ("plain", null), ("moved", new string('w', 60) + ".example.test") })
+        {
+            int answered = -1;
+            var box = MessageBoxQueue.CreateWithCallback(RegisterText.Question(host, false), 1, (button, _) => { answered = button; return true; });
+            box.SetButtonLabels(LaunchText.Of(RegisterText.PlainNo), LaunchText.Of(RegisterText.PlainYes), "");
+            box.SafeFirst = true;
+            MessageBoxQueue.Show(box);
+            await Seconds(0.8);
+            await Picture($"{tag} question {name}");
+            await Key(Godot.Key.Escape);
+            await Seconds(0.5);
+            Check(answered == 0 && MessageBoxQueue.Current() == null, $"{tag}: Escape answers the question {name} with {answered}");
+        }
     }
 
     async Task Measure(string name, PhoneWindow window, RegisterPhonePage page)

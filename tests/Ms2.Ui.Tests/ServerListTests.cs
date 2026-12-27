@@ -90,8 +90,9 @@ public class ServerListTests
         var list = new ServerList();
         list.Add("A", "example.test:6553", out _);
         list.LearnWebLogin("example.test", 6553, "one.test");
+        list.Learn(0, ServerKind.Global);
         list.Edit(0, "A", "Example.Test:6553", out _);
-        Assert.That((list.Entries[0].Address, list.Entries[0].WebHost), Is.EqualTo(("Example.Test:6553", "one.test")));
+        Assert.That((list.Entries[0].Address, list.Entries[0].WebHost, list.Entries[0].Kind), Is.EqualTo(("Example.Test:6553", "one.test", ServerKind.Global)));
         list.Add("B", "EXAMPLE.test:6553", out _);
         list.Add("C", "other.test:6553", out _);
         Assert.That(list.Entries.Select(e => e.WebHost), Is.EqualTo(new[] { "one.test", "one.test", null }));

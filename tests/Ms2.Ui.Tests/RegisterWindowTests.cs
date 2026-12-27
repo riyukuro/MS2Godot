@@ -127,6 +127,19 @@ public class RegisterWindowTests
     }
 
     [Test]
+    public void APressThatIsLetGoElsewhereDoesNothing()
+    {
+        var (w, a, closes) = Desk(filled: true);
+        foreach (var part in new[] { AccountSpot.Send, AccountSpot.Cancel })
+        {
+            var b = w.BoxOf(part);
+            w.MouseDown(b.X + 5, b.Y + 5);
+            w.MouseUp(b.X + 5, b.Bottom + 5);
+        }
+        Assert.That((a.Sent.Count, closes()), Is.EqualTo((0, 0)));
+    }
+
+    [Test]
     public void EscapeClosesInEveryState()
     {
         var (w, a, closes) = Desk(filled: true);
