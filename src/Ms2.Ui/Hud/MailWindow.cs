@@ -227,6 +227,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     public bool Counting => Text.Repeating;
     /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it; a letter keeps its own.</summary>
     public bool TooltipWaits => Pressing && !strayed && hover == pressed && !OnRow(pressed);
+    public bool KeepsTooltip => OnRow(hover);
 
     static bool OnRow(MailHit h) => h.Part is MailSpot.Row or MailSpot.Mark or MailSpot.Sender or MailSpot.Left;
 

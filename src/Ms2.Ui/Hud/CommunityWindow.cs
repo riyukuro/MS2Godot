@@ -271,6 +271,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public bool Pressing => Pressed.Part != CommunityPart.None || barTaken || Scroll.Dragging || Model.Field?.Dragging == true;
     /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it.</summary>
     public bool TooltipWaits => Pressing && !strayed && Hover == Pressed && Pressed.Part != CommunityPart.Memo;
+    public bool KeepsTooltip => Hover.Part == CommunityPart.Memo;
     public bool Counting => Scroll.Repeating || Model.Counting || trophiesWait is > 0 and <= TrophiesDelay;
 
     public void Advance(double dt)
