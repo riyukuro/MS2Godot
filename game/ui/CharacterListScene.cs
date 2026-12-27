@@ -207,13 +207,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         base._ExitTree();       // the art stays for the lobby's next scene; the field lets go of it (LobbyArt.Release)
     }
 
-    void OnStreamerModeChanged(bool _)
-    {
-        if (!IsInsideTree() || layer == null || controller == null) return;
-        dialog?.QueueFree();
-        BuildList(false, false);
-        controller.FadeInComplete();
-    }
+    /// <summary>The names are drawn when the rows are filled; what is picked or asked of the server stays.</summary>
+    void OnStreamerModeChanged(bool _) => ListAgain(true);
 
     /// <summary>The option "Original windows" or the screen changed: the open list in the window that is chosen now, with everything it had
     /// under way. A list that is leaving, or that waits for its next scene, stays: that scene opens the chosen one.</summary>
@@ -223,10 +218,10 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         NoticeAgain();
     }
 
-    void ListAgain()
+    void ListAgain(bool always = false)
     {
         if (!IsInsideTree() || layer == null || controller is not { Occupied: false } old || dialog == null || !IsInstanceValid(dialog)) return;
-        if (!LobbyArt.Outdated(dialog, WindowLook, GetWindow())) return;
+        if (!always && !LobbyArt.Outdated(dialog, WindowLook, GetWindow())) return;
         bool input = old.InputOn;
         carried = old;
         dialog.QueueFree();

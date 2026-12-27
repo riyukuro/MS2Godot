@@ -239,6 +239,23 @@ public class CharacterListNativeTests
 
     [Test]
     [GameData]
+    public void InStreamerModeNoNameIsDrawn([Values] bool phone)
+    {
+        var r = new Rig(phone, [Row("Ara", "11"), Row("Bra", "12", 1_000_000 + 90_000), Row("Cra", "13")]);
+        r.C.Model.StreamerMode = () => true;
+        r.C.RefreshLobby();
+        r.C.OnNameChanged(1, "13", "Dra");
+        r.Run(0.5);
+        Assert.That(r.View.Rows.Take(3).Select(x => x.Name), Is.EqualTo(new[] { "Player 1", "Player 2", "Player 4" }).Or.EqualTo(new[] { "Player 1", "Player 2", "Player 3" }));
+        Assert.That(r.View.Character?.Name, Does.StartWith("Player "));
+        if (phone)
+            Assert.That(r.Hand.Page.Areas.SelectMany(a => a.List == null ? a.Parts : a.Parts.Concat(a.List.Parts)).SelectMany(p => p.Texts).Select(t => t.Text),
+                Has.None.Contains("Ara").And.None.Contains("Bra").And.None.Contains("Dra").And.Some.Contains("Player 1"));
+        Assert.That(r.C.Characters.Select(c => c.CharName), Is.EqualTo(new[] { "Ara", "Bra", "Dra" }), "what is typed and saved is the real name");
+    }
+
+    [Test]
+    [GameData]
     public void TheDeletionIsAboutTheCharacterThatStandsThere([Values] bool phone)
     {
         var r = new Rig(phone, [Row("A", "11", 999_000), Row("B", "12"), Row("C", "13")], c => c.SavedSn = "12");
