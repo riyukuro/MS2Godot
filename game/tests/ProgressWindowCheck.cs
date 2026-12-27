@@ -59,6 +59,8 @@ public abstract class ProgressCase
     public abstract Task Fingers(PhoneWindow page);
     /// <summary>The place of the PC window over which a light runs all the time, if it has one.</summary>
     public virtual Rect2? Light => null;
+    /// <summary>The movie begins anew when it takes over from the window (a chosen level, an open box), so the two are compared as they open.</summary>
+    public virtual bool Anew => false;
 }
 
 public partial class ProgressDriver : Node
@@ -444,6 +446,13 @@ public partial class ProgressDriver : Node
             Check(IsOpen && Original == original, "the option changes the open window at once");
             Nothing("the option");
             await Look(original ? "switched" : "switched-back");
+            if (it.Anew && !ProgressWindowCheck.Phone)
+            {
+                Controller.CloseAtOnce();
+                it.Open();
+                await Seconds(1.2);
+                await Look("anew");
+            }
             if (original) (movie, last) = (last, null);
         }
         if (Window != null) await Alike(movie, last);

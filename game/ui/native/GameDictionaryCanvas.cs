@@ -15,7 +15,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
     /// <summary>The own width of an entry's picture.</summary>
     const double RowWide = 248;
     /// <summary>Below the first of an item's texts, and between them.</summary>
-    const double TextGap = 10, Bottom = 12;
+    const double TextGap = 9, Bottom = 12;
     /// <summary>How far right of its field the movie sets what it says of an npc.</summary>
     static readonly Vector2 aside = At(4, 0);
     static readonly StringName NodeName = "GameDictionaryCanvas";
@@ -116,7 +116,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         var stars = pics.Get(head, pics.FrameOf(head, "_" + number));
         DrawPicture(v.Under, stars, at);
         var name = Named(stars, TextField);
-        DrawTextWithin(v.Over, name, item.Name, at, name.Rect.Size.X - 4);
+        DrawTextWithin(v.Over, name, item.Name, at + At(0, 1.3), name.Rect.Size.X - 4);
         DrawPortrait(v, page, d.Icon, d.Entry.LevelOrGrade);
         at = pics.PlaceOf(page, "m_stat") ?? At(85, 72);
         if (item.Title.Length > 0) DrawRich(v.Over, Named(pics.Part(Stat, "m_textField0", static (n, _) => n == "m_textField0", item.Value.Length > 0 ? pics.FrameOf(Stat, "_2") : 0, Transform2D.Identity), "m_textField0"), item.Title, at, shrinks: true);
@@ -131,7 +131,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         {
             if (html.Length == 0) continue;
             var t = Named(Only(pics, page, field), field);
-            if (y == 0) y = t.Rect.Position.Y;
+            if (y == 0) y = t.Rect.Position.Y - 1;
             // each is as wide as the first
             t = t with { Rect = new Rect2(t.Rect.Position.X, (float)y, 364, t.Rect.Size.Y), Style = t.Style.Wrapped() };
             var block = BlockOf(t, html);

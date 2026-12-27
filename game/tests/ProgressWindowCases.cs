@@ -387,6 +387,7 @@ sealed class MasteryCase : TableCase
 
 sealed class GuideCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "levelUpGuideMovie";
     public override string ControllerField => "levelUpGuide";
     public override void Prepare() => Guides(40, 60);
@@ -481,6 +482,7 @@ sealed class GuideCase : TableCase
 
 sealed class LearningCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "learningQuestMovie";
     public override string ControllerField => "learningQuest";
     public override void Prepare()
@@ -555,6 +557,7 @@ sealed class LearningCase : TableCase
 
 sealed class PackageCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "levelUpPackageMovie";
     public override string ControllerField => "levelUpPackage";
     public override void Prepare()
@@ -632,11 +635,12 @@ sealed class PackageCase : TableCase
         await D.Look("level");
         D.Nothing("looking about");
     }
-    public override Task Pictures() => Walk(("level", 215, 208, true), ("slot-tip", 195, 300, false), ("prev1", 27, 208, true), ("prev2", 27, 208, true), ("prev3", 27, 208, true), ("prev4", 27, 208, true), ("prev5", 27, 208, true), ("prev6", 27, 208, true), ("prev7", 27, 208, true), ("prev8", 27, 208, true), ("start-level", 72, 208, true));
+    public override Task Pictures() => Walk(("level", 215, 208, true), ("box", 646, 208, true), ("slot-tip", 195, 300, false), ("prev1", 27, 208, true), ("prev2", 27, 208, true), ("prev3", 27, 208, true), ("prev4", 27, 208, true), ("prev5", 27, 208, true), ("prev6", 27, 208, true), ("prev7", 27, 208, true), ("prev8", 27, 208, true), ("start-level", 72, 208, true));
 }
 
 sealed class DictionaryCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "gameDictionaryMovie";
     public override string ControllerField => "gameDictionary";
     public override void Prepare() => Model.Player.Level = 60;
@@ -736,6 +740,7 @@ sealed class DictionaryCase : TableCase
 
 sealed class FishingCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "fishingBookMovie";
     public override string ControllerField => "fishingBook";
     public override void Prepare()

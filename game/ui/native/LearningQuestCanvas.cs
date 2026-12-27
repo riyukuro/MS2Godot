@@ -71,7 +71,8 @@ public sealed partial class LearningQuestCanvas : PlacedCanvas
             GroundSlot(at + At(LearningQuestWindow.ItemX + i * LearningQuestWindow.ItemStep, LearningQuestWindow.ItemY), LearningQuestWindow.ItemSize, view, items[i]);
         var low = at - At(0, (items.Count == 0 ? Up : 0) - 2);
         if (exp.Length > 0) DrawRich(front, Named(Only(pics, Reward(pics), Exp), Exp), exp, low);
-        if (meso.Length > 0) DrawRich(front, Named(Only(pics, Reward(pics), Meso), Meso), meso, low);
+        // alone the mesos stand where the exp would
+        if (meso.Length > 0) DrawRich(front, Named(Only(pics, Reward(pics), Meso), Meso), meso, low + At(0, exp.Length > 0 ? 2 : -28));
     }
 
     protected override Face? FaceOf(in Place p) => (LearningSpot)p.Part switch

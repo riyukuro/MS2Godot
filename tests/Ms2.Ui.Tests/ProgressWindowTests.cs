@@ -1095,4 +1095,18 @@ public class ProgressWindowTests
         Assert.That(told, Is.GreaterThan(last));
         if (w.PlaceOf(new((int)AchieveSpot.Reward, row * AchieveWindow.InRow)) is { } reward) Assert.That(reward.X, Is.EqualTo(told));
     }
+
+    [TestCase(0), TestCase(1), TestCase(3), TestCase(8), TestCase(11)]
+    public void ABoxHasAsManySlotsAsItemsInTheMiddle(int items)
+    {
+        var w = new LevelUpPackageWindow(new LevelUpPackageView());
+        Assert.That(w.Shown, Is.EqualTo(LevelUpPackageWindow.Slots), "before a box is named");
+        w.View.SetBox(items == 0 ? "" : "a box", [.. Enumerable.Range(0, items).Select(i => new Ms2.Ui.Items.ItemInfoSlot("slot" + i, null, 0, 0x415, 0x800))]);
+        int shown = Math.Min(items, LevelUpPackageWindow.Slots);
+        Assert.That(w.Shown, Is.EqualTo(shown));
+        var at = new List<Place>();
+        for (int i = 0; i < w.Places.Count; i++) if (w.Places[i].Part == (int)PackageSpot.Item) at.Add(w.Places[i]);
+        Assert.That(at.Count, Is.EqualTo(shown), "each has a tooltip");
+        if (shown > 0) Assert.That((at[0].X + at[^1].Right) / 2, Is.EqualTo(w.SlotX(0) + (shown - 1) * LevelUpPackageWindow.ItemStep / 2 + LevelUpPackageWindow.ItemSize / 2).And.EqualTo(LevelUpPackageWindow.W / 2).Within(1));
+    }
 }

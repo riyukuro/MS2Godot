@@ -22,7 +22,9 @@ public sealed class LevelUpPackageView : WindowView
     public string BoxTitle { get; private set; } = "";
     public IReadOnlyList<ItemInfoSlot> Items { get; private set; } = [];
     public void Choose(int level) { if (level == Chosen) return; Chosen = level; Moved(PackageChange.Path | PackageChange.Box); }
-    public void SetBox(string title, IReadOnlyList<ItemInfoSlot> items) { (BoxTitle, Items) = (title, items); Moved(PackageChange.Box); }
+    /// <summary>The chosen level has no box, so there are no places for its items either.</summary>
+    public bool NoBox { get; private set; }
+    public void SetBox(string title, IReadOnlyList<ItemInfoSlot> items) { (BoxTitle, Items, NoBox) = (title, items, title.Length == 0); Moved(PackageChange.Box); }
 
     public bool CanTake(int reward) => Path.Ready(reward) && !Claiming(Path[reward].Id);
     public void PickReward(int reward)

@@ -15,7 +15,7 @@ public sealed partial class FishingBookCanvas : PlacedCanvas
     const int Light = 8, NoMedal = 30;
     const double GaugeWide = 375, GaugeHigh = 20;
     /// <summary>An unknown fish is its own shadow, on a trace of its rank's ground.</summary>
-    static readonly Color shadow = new(0, 0, 0, 0.2f), trace = new(1, 1, 1, 0.2f);
+    static readonly Color shadow = new(0.25f, 0.25f, 0.25f, 0.2f), trace = new(1, 1, 1, 0.2f);
     /// <summary>The ground of a rank is as large as a bag's slot, a fish's place is larger.</summary>
     static readonly Transform2D wide = new(new Vector2(1.2f, 0), new Vector2(0, 1.2f), Vector2.Zero);
     static readonly StringName NodeName = "FishingBookCanvas";
@@ -86,9 +86,9 @@ public sealed partial class FishingBookCanvas : PlacedCanvas
         if (view.Detail is not { } d) return;
         string medal = Frames(pics, "m_fishMedal");
         if (d.Rank > 1) pics.Get(BigGrade, pics.FrameOf(BigGrade, "_" + d.Rank.ToString(CultureInfo.InvariantCulture))).Draw(l.Id, at + At(11, 5), d.Known ? Colors.White : trace);
-        GroundIcon(new Rect2(at + At(12, 6), At(118, 118)), d.Icon, d.Known ? null : shadow);
+        GroundIcon(new Rect2(at + At(12, 6), At(120, 120)), d.Icon, d.Known ? null : shadow);
         DrawPicture(l, pics.Get(medal, pics.FrameOf(medal, "_" + d.Medal.ToString(CultureInfo.InvariantCulture))), pics.PlaceOf(Dialog, "m_fishMedal") ?? At(591, 148));
-        DrawText(l, Named(t, "m_fishName"), d.Name, Vector2.Zero);
+        DrawText(l, Named(t, "m_fishName"), d.Name, At(0, 1.8));
         DrawText(l, Named(t, "m_fishingExp"), d.Area, Vector2.Zero);
         DrawText(l, Named(t, "m_fishGrade"), d.Grade, Vector2.Zero);
         if (!d.Known) return;
@@ -102,7 +102,7 @@ public sealed partial class FishingBookCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (FishingSpot)p.Part switch
     {
         FishingSpot.Close => new(Exit),
-        FishingSpot.Tab => new(Tab, FishingBookView.TabLabel(p.Index)) { Part = words, Room = new Rect2(26, 5, 151, 23), Selected = p.Index == view.Tab },
+        FishingSpot.Tab => new(Tab, FishingBookView.TabLabel(p.Index)) { Part = words, Room = new Rect2(25, 5, 152, 23), Selected = p.Index == view.Tab },
         FishingSpot.Before => new(Before),
         FishingSpot.After => new(After),
         FishingSpot.Fish => new(Tile) { Part = bare, From = Light, Selected = p.Index == view.Place },
