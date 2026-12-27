@@ -121,7 +121,8 @@ public partial class HudScene
 
     /// <summary>
     /// Left Ctrl+Q (the physical keys; IsKeyDown(0x1d) and WasKeyPressed(0x10), uiscenegame.cpp:1313) toggles the meter in a
-    /// party; Escape closes it. The toggle is UISceneGamePlay::vfunc_13 (uiscenegame.cpp:1098), the UI scene's key handler,
+    /// party; Escape passes it (its ctor sets flag 0, which UIDialog::vfunc_13 leaves out, uidialog.cpp:846). The toggle is
+    /// UISceneGamePlay::vfunc_13 (uiscenegame.cpp:1098), the UI scene's key handler,
     /// while the quick slot keys read the keyboard on their own: CKeyTable's key tests go through
     /// MS2InputService::WasKeyPressedGated (ms2inputservice.cpp:263), which for a key outside the modifier group
     /// (0x92..0xa1) is the raw NiInputKeyboard KeyWasPressed (:973) with no Ctrl test, so a Q bound to a quick slot casts too.
