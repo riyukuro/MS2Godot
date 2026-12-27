@@ -304,6 +304,7 @@ public partial class HudScene
         if (r.Size == Vector2.Zero && part != TouchHudPart.BossBar && m.Host.Controller?.PartHost is { } own) r = TouchRect(m, e, own.Area);
         if (r.Size.X <= 0f || r.Size.Y <= 0f) return;
         r.Position -= shift;
+        if (m.Host.Controller?.PartHost is NativePartHost { Drop: not 0 and var drop }) r.Position -= new Vector2(0f, (float)drop * unit);      // it opens or closes
         if (loader.Matrix.A is > 0.0 and < 1.0 and var made)      // a chat that was made smaller, at its own size
         {
             var corner = m.View.GetGlobalTransformWithCanvas().Origin;

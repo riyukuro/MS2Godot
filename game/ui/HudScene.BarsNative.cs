@@ -94,7 +94,8 @@ public partial class HudScene
         {
             if (m is not { Released: false } || m.Host?.Entity is not AsDisplayObject at) return;
             var place = FightBarPlace.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over, left, right, wide, high, letters);
-            m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
+            double rest = at.y - ((m.Host.Controller?.PartHost as NativePartHost)?.Drop ?? 0);        // it opens and closes about its place
+            m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)rest * place.Scale));
             var room = new Rect2(place.X, place.Y, (float)wide * place.Scale, place.Foot - place.Y);
             fightBarsBox = fightBarsBox.Size.X > 0f ? fightBarsBox.Merge(room) : room;
             over = place.Foot;

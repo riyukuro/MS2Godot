@@ -16,10 +16,10 @@ public class NativeFightBarTests
 {
     const double Frame = 1000.0 / 60 + .001;
 
-    static UiHost Host(UiController c, INativeWindowHost part)
+    static UiHost Host(UiController c, INativeWindowHost part, Ms2.Formats.Options.WindowAnimationMode mode = default)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var model = new UiModel(GameTables.Shared(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en")) { WindowAnimation = () => mode };
         Player p;
         if (part != null) p = part.Player;
         else
@@ -104,6 +104,71 @@ public class NativeFightBarTests
         c.Refresh();
         Assert.That((part.Title, part.Titled), Is.EqualTo(("Another", title.Length > 0)));
         Assert.That(part.TakeMarks(), Is.EqualTo(title.Length > 0 ? NativeScoreGauge.Marks.Texts : NativeScoreGauge.Marks.None));
+    }
+
+    static UiController Bar(bool duel) => duel ? new NpcDuelHpBarController { NowMs = () => 0 } : new ShadowExpeditionBossBarController();
+    static NativePartHost Drawn(UiController c) => c is NpcDuelHpBarController d ? NativeDuelBar.NewHost(d) : NativeScoreGauge.NewHost((ShadowExpeditionBossBarController)c);
+
+    static string Stand(UiHost h)
+    {
+        var e = (AsDisplayObject)h.Entity;
+        return FormattableString.Invariant($"{e.x:0.#},{e.y:0.#} x{e.scaleX:0.##} y{e.scaleY:0.##} a{e.alpha:0.##} {e.visible}");
+    }
+
+    /// <summary>A bar that opens and closes: where it stands, how large and how clear it is in each frame, and the frame it is gone in;
+    /// also one closed while it opens.</summary>
+    [Test, GameData]
+    public void ABarOpensAndClosesAsItsMovie([Values] bool duel, [Values] Ms2.Formats.Options.WindowAnimationMode mode, [Values(0, 1, 5, 12, 40)] int openFor)
+    {
+        List<string> Motion(bool native)
+        {
+            var c = Bar(duel);
+            int gone = 0;
+            c.Unloaded += () => gone++;
+            var h = Host(c, native ? Drawn(c) : null, mode);
+            var seen = new List<string> { "open " + Stand(h) };
+            for (int i = 0; i < openFor; i++) { h.Player.Tick(); seen.Add("open " + Stand(h)); }
+            c.Close();
+            for (int i = 0; i < 40 && gone == 0; i++) { h.Player.Tick(); seen.Add("close " + Stand(h)); }
+            for (int i = 0; i < 20; i++) h.Player.Tick();
+            seen.Add($"gone {gone} closed {c.IsClosed}");
+            return seen;
+        }
+        var movie = Motion(false);
+        Assert.That(movie[^1], Is.EqualTo("gone 1 closed True"));
+        Assert.That(Motion(true), Is.EqualTo(movie));
+    }
+
+    /// <summary>Closed at once in the middle of its closing, a bar is gone then, and nothing of the motion comes after.</summary>
+    [Test, GameData]
+    public void ABarThatClosesCanGoAtOnce([Values] bool duel)
+    {
+        var c = Bar(duel);
+        int gone = 0;
+        c.Unloaded += () => gone++;
+        var h = Host(c, Drawn(c));
+        for (int i = 0; i < 40; i++) h.Player.Tick();
+        c.Close();
+        h.Player.Tick();
+        Assert.That(gone, Is.Zero);
+        c.CloseAtOnce();
+        Assert.That(gone, Is.EqualTo(1));
+        for (int i = 0; i < 20; i++) h.Player.Tick();
+        Assert.That(gone, Is.EqualTo(1));
+    }
+
+    /// <summary>Whoever measures a bar that moves finds its place, and one that stands is not worked on.</summary>
+    [Test, GameData]
+    public void ABarThatMovesTellsItsPlace([Values] bool duel)
+    {
+        var c = Bar(duel);
+        var part = Drawn(c);
+        var h = Host(c, part);
+        double place = part.Entity.y - part.Drop;
+        Assert.That(part.Drop, Is.EqualTo(25));
+        for (int i = 0; i < 40; i++) { h.Player.Tick(); Assert.That(part.Entity.y - part.Drop, Is.EqualTo(place).Within(1e-9)); }
+        Assert.That((part.Drop, part.Entity.y, part.Entity.alpha), Is.EqualTo((0.0, place, 1.0)));
+        Assert.That(part.Entity.hasEventListener("enterFrame"), Is.False);
     }
 
     // ---- the duel
