@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
-using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
 using Ms2.Formats.World;
@@ -50,8 +49,8 @@ public sealed class IndividualDropTable
     {
         /// <summary>The data has the flat GMS2 rows (no individualItemDrop_Final.xml).</summary>
         public bool Gms2;
-        /// <summary>The files; Kept is the rows' text of one that is not plain, whose places are in that text.</summary>
-        public readonly List<(string Entry, byte[] Kept)> Files = new();
+        /// <summary>The files; Rows are the read rows of one that is not plain, whose places are numbers in that list.</summary>
+        public readonly List<(string Entry, List<TableXml.Node> Rows)> Files = new();
         /// <summary>The boxes in the order the files name them, each with its first and its last piece.</summary>
         public readonly Dictionary<int, (int First, int Last)> Boxes = new();
         /// <summary>The first <see cref="Count"/>: rows of one box that follow each other in a file; Next is the box's next piece, 0 at the
@@ -96,15 +95,11 @@ public sealed class IndividualDropTable
     {
         if (tree)
         {
-            var kept = new MemoryStream();
-            using var x = TableXml.Read(packs, "Xml", entry);
-            foreach (var row in x.Root.Elements())
-            {
-                int start = (int)kept.Length;
-                kept.Write(Encoding.UTF8.GetBytes(row.ToXElement().ToString(SaveOptions.DisableFormatting)));
-                Add(found, row, start, (int)kept.Length - start, false);
-            }
-            found.Files.Add((entry, kept.ToArray()));
+            // the rows as they are, never written out again: such a file may hold characters no XML writer takes
+            var kept = new List<TableXml.Node>();
+            foreach (var row in TableXml.Read(packs, "Xml", entry).Keep().Root.Elements())
+                if (Add(found, row, kept.Count, 1, false)) kept.Add(row);
+            found.Files.Add((entry, kept));
             return true;
         }
         using var rows = TableXml.Rows(packs, "Xml", entry);
@@ -167,13 +162,18 @@ public sealed class IndividualDropTable
             next = piece.Next;
             if (next != 0 && all.Pieces[next].File == piece.File) continue;
             var (entry, kept) = all.Files[piece.File];
-            using (var x = TableXml.Parts(kept != null ? new MemoryStream(kept, false) : packs.OpenRead("Xml", entry), parts))
-                foreach (var row in x.Root.Elements())
-                    if (all.Gms2) AddGms2Row(groups, row); else AddKmsGroups(kms, row);
+            if (kept != null)
+                foreach (var (row, _) in parts) Add(kept[row]);
+            else
+                using (var x = TableXml.Parts(packs.OpenRead("Xml", entry), parts))
+                    foreach (var row in x.Root.Elements())
+                        Add(row);
             if (next == 0) break;
             parts.Clear();
         }
         return built.GetOrAdd(boxId, all.Gms2 ? groups.Values.ToList() : kms);
+
+        void Add(TableXml.Node row) { if (all.Gms2) AddGms2Row(groups, row); else AddKmsGroups(kms, row); }
     }
 
     void AddKmsGroups(List<Group> groups, TableXml.Node box)

@@ -162,6 +162,19 @@ public class IndividualDropRowsTests
         for (int i = 0; i < 2; i++) Assert.Throws<System.Xml.XmlException>(() => t.Has(30000001));
     }
 
+    /// <summary>A character no XML writer takes, in a file only the client's reader takes, costs neither the table nor the character's row.</summary>
+    [Test]
+    public void ACharacterNoWriterTakesLosesNothing()
+    {
+        string kms = KmsRows.Replace("itemID=\"1\"", "itemID=\"1\" memo=\"a & \u0001\""), gms2 = Rows.Replace("item=\"1\"", "item=\"1\" memo=\"a & \u0001\"");
+        using (var pack = new SmallPack((Kms, Doc(kms)), ("table/individualitemdrop.xml", Doc(Rows))))
+        using (var packs = pack.Open())
+            Assert.That(Same(packs), Is.GreaterThanOrEqualTo(3));
+        using (var pack = new SmallPack(("table/individualitemdrop.xml", Doc(gms2)), ("table/individualitemdrop_pet.xml", Doc(Rows))))
+        using (var packs = pack.Open())
+            Assert.That(Same(packs), Is.GreaterThanOrEqualTo(3));
+    }
+
     /// <summary>The first question takes a small part of what the documents took (25 MB for the KMS file, 61 MB for the GMS2 files), and
     /// a question about a box already asked for next to nothing.</summary>
     [Test]
