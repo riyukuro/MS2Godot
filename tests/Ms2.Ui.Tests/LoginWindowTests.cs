@@ -71,14 +71,59 @@ public class LoginWindowTests
         f.Id(); f.Type("someone");
         f.Password(); f.Type("secret");
         Assert.That((f.C.Id, f.C.Password), Is.EqualTo(("someone", "secret")));
+        bool Found() => f.Pc.Look(f.Pc.Entity.x + LoginWindow.LoginX + 20, f.Pc.Entity.y + LoginWindow.LoginY + 20) != default;
+        if (!phone) Assert.That(Found(), Is.True, "the button is under the mouse");
         f.Login(); f.Login(); f.C.EnterKey();
         Assert.That(f.Connects, Is.EqualTo(1), "a second press while the form goes sends nothing");
+        if (!phone) Assert.That(Found(), Is.False, "a form that goes takes no mouse and no finger");
         Assert.That(f.V.Id.Focused || f.V.Password.Focused, Is.False, "no key goes into a form that is not there");
         f.Run(0.6);
         Assert.That((f.Ended, f.V.Gone), Is.EqualTo((1, true)));
         f.C.EnterKey();
         if (phone) Assert.That(f.Part("log in"), Is.Null); else f.Login();
         Assert.That(f.Connects, Is.EqualTo(1), "nor when it is gone");
+    }
+
+    /// <summary>A press on the other line ends the writing in the first: a letter that is still put together there stays there.</summary>
+    [Test]
+    public void ThePressOnTheOtherLineEndsTheWritingInTheFirst()
+    {
+        var f = new Form();
+        var ended = new List<NativeTextField>();
+        f.Pc.Window.FinishTyping = ended.Add;
+        f.Id(); f.Type("some");
+        f.Id();
+        Assert.That(ended, Is.Empty, "a press in the line that is written goes on in it");
+        f.Password();
+        Assert.That(ended, Is.EqualTo(new[] { f.Pc.Window.Id }));
+        Assert.That(f.V.Password.Focused, Is.True);
+    }
+
+    /// <summary>What reads the form after its window is gone finds none, and no password in it.</summary>
+    [Test]
+    public void AReleasedFormIsNotTheControllers([Values] bool phone)
+    {
+        var f = new Form(phone);
+        f.Password(); f.Type("secret");
+        if (phone) f.Page.Release(); else f.Pc.Release();
+        Assert.That(f.C.Native, Is.Null);
+    }
+
+    /// <summary>The mouse drawn over a line from its end to its begin chooses all of it: each line counts from its own begin.</summary>
+    [Test]
+    public void TheMouseChoosesWhatItIsDrawnOver([Values] bool secret)
+    {
+        var f = new Form();
+        if (secret) f.Password(); else f.Id();
+        (secret ? f.Pc.Window.Password : f.Pc.Window.Id).Pens = static t => Enumerable.Range(0, t.Length + 1).Select(static i => i * 8.0).ToArray();
+        f.Type("someone");
+        var (win, line) = (f.Pc.Window, secret ? f.Pc.Window.Password : f.Pc.Window.Id);
+        line.Update(new ImeComposition());
+        double y = (secret ? LoginWindow.PasswordY : LoginWindow.IdY) + 12;
+        win.MouseDown(LoginWindow.LineX + LoginWindow.IdWide - 2, y);
+        win.MouseMove(LoginWindow.LineX + 1, y);
+        win.MouseUp(LoginWindow.LineX + 1, y, false);
+        Assert.That((line.Field.selectionBeginIndex, line.Field.selectionEndIndex), Is.EqualTo((0, 7)));
     }
 
     [Test]

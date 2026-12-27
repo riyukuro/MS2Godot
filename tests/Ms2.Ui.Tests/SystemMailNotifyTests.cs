@@ -211,6 +211,7 @@ public class SystemMailNotifyTests
     sealed class Note
     {
         public ulong Now = 1000;
+        public int Comings;
         public readonly List<string> Told = new();
         public readonly SystemMailNotifyDialogController C;
         public readonly MailNoteHost Native;
@@ -224,6 +225,7 @@ public class SystemMailNotifyTests
             var m = new UiModel(tb) { OpenExternalWeb = u => Told.Add("web " + u) };
             C = new() { Table = table, JobGroup = () => 0, NowMs = () => Now, PlaySound = Told.Add, UserConditionText = _ => "https://example.invalid/", ChatCommand = Told.Add };
             if (onTime) { C.SetOnTime(true); C.SetHideTimer(60_000); }
+            C.Coming = () => Comings++;
             C.OnPacket(new UserConditionEventPacket(0, 1));
             var p = native ? (Native = new MailNoteHost(C, room)).Player : src.Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries).Item2;
             (p.StageW, p.StageH) = (width, height);
@@ -316,6 +318,7 @@ public class SystemMailNotifyTests
         n.Frames(30);
         var view = n.Native.Window.View;
         Assert.That((view.Title.Length > 0, view.Item != null, n.C.EventOpen), Is.EqualTo((true, true, true)));
+        Assert.That(n.Comings, Is.EqualTo(1), "its pictures are begun with the mail's packet");
         n.Told.Clear();
         n.Press(MailNoteSpot.Detail);
         n.Press(MailNoteSpot.Leave);

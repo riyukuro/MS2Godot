@@ -121,7 +121,11 @@ public class SceneTitleTests
         foreach (var spot in new[] { SceneTitleSpot.Exit, SceneTitleSpot.Option, SceneTitleSpot.Prev }) Press(s, spot);
         Assert.That(s.Sent, Is.EqualTo(new[] { "exit", "option", "prev" }));
         s.Sent.Clear();
+        var option = s.Native.Window.PlaceOf(new((int)SceneTitleSpot.Option)).Value;
+        bool Found() => s.Native.Look(option.X + 20, option.Y + 20) != default;
+        Assert.That(Found(), Is.True, "the button is under the mouse");
         s.C.HideMovie();
+        Assert.That(Found(), Is.False, "a title that goes takes no mouse and no finger");
         Press(s, SceneTitleSpot.Option);
         s.Frames(30);
         Press(s, SceneTitleSpot.Option);
@@ -140,6 +144,42 @@ public class SceneTitleTests
         s.C.FailConnect();
         s.Frames(30);
         Assert.That((s.Native.Window.View.Alpha, s.Sent.Count), Is.EqualTo((1.0, 0)));
+    }
+
+    /// <summary>A login may fail before the picture's own event has shown the title: it comes then.</summary>
+    [Test]
+    public void ARefusalBeforeTheTitleShowsIt()
+    {
+        var s = new Screen(1920, 1080);
+        s.Native.Window.View.FailConnect(true, true, false);
+        s.Frames(60);
+        Assert.That((s.Native.Window.View.Shown, s.Native.Window.View.ButtonsAlpha), Is.EqualTo((true, 1.0)));
+        Press(s, SceneTitleSpot.Option);
+        Assert.That(s.Sent, Is.EqualTo(new[] { "option" }));
+    }
+
+    /// <summary>The frame that built the screen is long: the title, the form and the note of a mail do not skip their coming in for it.</summary>
+    [Test]
+    public void ALongFrameSkipsNothing()
+    {
+        var title = new SceneTitleView();
+        title.Show(true, true, true, false);
+        title.Advance(3);
+        Assert.That((title.Frame, title.ButtonsAlpha), Is.EqualTo((3.0, 0.1)).Within(0.001));
+        var form = new LoginView { FocusOnShow = false };
+        form.Popup();
+        form.Advance(3);
+        Assert.That((form.Moves, form.Scale), Is.EqualTo((true, 1.035)));
+        var note = new MailNoteView();
+        note.Open(false);
+        note.Advance(3);
+        Assert.That(note.Frame, Is.EqualTo(3).Within(0.001));
+        // a second press on its button while it goes does not begin that again
+        note.Close();
+        for (int i = 0; i < 4; i++) note.Advance(0.05);
+        note.Close();
+        note.Advance(0.05);
+        Assert.That(note.Shows, Is.False);
     }
 
     [Test]
@@ -173,6 +213,8 @@ public class SceneTitleTests
             Assert.That(p.X * scale, Is.GreaterThanOrEqualTo(m.SafeLeft));
             Assert.That(p.Bottom * scale, Is.LessThanOrEqualTo(m.SafeBottom));
             Assert.That(p.Right * scale, Is.LessThanOrEqualTo(formLeft), "beside the form");
+            var t = win.Taken;
+            Assert.That(p.X >= t.X - 0.01 && p.Y >= t.Y - 0.01 && p.Right <= t.X + t.Width + 0.01 && p.Bottom <= t.Y + t.Height + 0.01, Is.True, "the screen takes the finger on it");
         }
         var logo = win.Logo;
         Assert.That(logo.Y * scale, Is.GreaterThanOrEqualTo(m.SafeTop));
