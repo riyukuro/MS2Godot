@@ -56,6 +56,7 @@ public class NativeArtSiteTests
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
         "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "LapenshardFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
         "MergeCanvas.Ask", "ScrollCanvas.Ask", "NoticeFilm.Ask",
+        "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask" };
 
     [Test]
@@ -105,12 +106,15 @@ public class NativeArtSiteTests
     public void EveryAskHasARowInTheCheck(string check)
     {
         var asks = Sources().Where(s => s.File.StartsWith("ui/native/", StringComparison.Ordinal))
-            .SelectMany(s => Regex.Matches(s.Text, @"public static void (Ask\w*)\(NativePictures ").Select(m => $"{Path.GetFileName(s.File).Split('.')[0]}.{m.Groups[1].Value}"))
+            .SelectMany(s => Regex.Matches(s.Text, @"public static void (Ask\w*)\(NativePictures ").Select(m => $"{ClassAt(s.Text, m.Index)}.{m.Groups[1].Value}"))
             .Except(Shared).ToList();
         Assert.That(asks, Has.Count.GreaterThanOrEqualTo(19));
         var text = File.ReadAllText(Path.Combine(GameDir(), "tests", check));
         Assert.That(asks.Where(a => !Regex.IsMatch(text, $@"\b{Regex.Escape(a)}\b")), Is.Empty, $"no row in game/tests/{check}");
     }
+
+    /// <summary>The class of the file's top level that this place is in: a file can hold two canvases.</summary>
+    static string ClassAt(string text, int at) => Regex.Matches(text[..at], @"^\w[\w ]*\bclass (\w+)", RegexOptions.Multiline)[^1].Groups[1].Value;
 
     /// <summary>An icon the readers bring later is drawn by NativeWindowCanvas.LookForReadIcons, which asks the canvas what the slot shows: without
     /// ShownLook the slot stays without its icon until something else draws it.</summary>

@@ -174,7 +174,7 @@ void fragment() {{
 	vec4 c = COLOR;
 	if (ms2_hdr_2d > 0.5) c.rgb = cm_to_srgb(c.rgb);
 	float a = dot(cm_a, c) + (cm_o.a < 0.0 ? cm_o.a : cm_o.a * c.a);
-	vec4 out_c = clamp(vec4(dot(cm_r, c) + cm_o.r, dot(cm_g, c) + cm_o.g, dot(cm_b, c) + cm_o.b, a), 0.0, 1.0);
+	vec4 out_c = clamp(vec4(dot(cm_r, c) + cm_o.r, dot(cm_g, c) + cm_o.g, dot(cm_b, c) + cm_o.b, a), 0.0, 1.0);{1}
 	if (ms2_hdr_2d > 0.5) out_c.rgb = cm_to_lin(out_c.rgb);
 	COLOR = out_c;
 }}";
@@ -187,10 +187,11 @@ void fragment() {{
     /// nodes with equal maps never end up on two materials).</summary>
     const int Cap = 1024;
 
-    /// <summary>The shader of a blend (0 normal, 1 add, 2 multiply, 3 subtract, as <see cref="CanvasItemMaterial"/> does it).</summary>
+    /// <summary>The shader of a blend (0 normal, 1 add, 2 multiply, 3 subtract, as <see cref="CanvasItemMaterial"/> does it, multiply as <see cref="MultiplyBlend"/>).</summary>
     internal static Shader ShaderOf(int blend) => shaders[blend] ??= new Shader { Code = CodeOf(blend) };
 
-    static string CodeOf(int blend) => string.Format(Code, blend switch { 1 => "blend_add", 2 => "blend_mul", 3 => "blend_sub", _ => "blend_mix" });
+    static string CodeOf(int blend) => string.Format(Code, blend switch { 1 => "blend_add", 2 => "blend_mul", 3 => "blend_sub", _ => "blend_mix" },
+        blend == 2 ? "\n	out_c = vec4(mix(vec3(1.0), out_c.rgb, out_c.a), 1.0);" : "");
 
     /// <summary>Every form of this class's shader, for the compile check.</summary>
     internal static System.Collections.Generic.IEnumerable<(string Name, string Code)> ShaderForms()

@@ -35,6 +35,7 @@ login_typing	-		--options-file @OPTS@ --window-ui=classic ;; --options-file @OPT
 note_window	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1920x1080 ;; --options-file @OPTS@ --phone --size 2400x1080
 progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=classic	600
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
+reward_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 lapenshard_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 quest_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,life	420
@@ -132,6 +133,7 @@ phone_break	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x144
 phone_merge	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_progress	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --window achieve,daily,adventure,ability,mastery --options-file @OPTS@ --shot-dir @TMP@	600
 phone_scroll	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	600
+phone_reward	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_board	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --window limit --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window limit --text 150 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window transfer --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window transfer --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_quests	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600
 option_native	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@ MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--options-file @OPTS@ --part pages,align,window --text 100,150 --size 1920x1080 --shot-dir @TMP@ ;; --options-file @OPTS@ --part phone --text 100,150 --size 3120x1440 --shot-dir @TMP@ ;; --options-file @OPTS@ --language de --part align --window-ui=native --size 1920x1080	900

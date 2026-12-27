@@ -8,6 +8,9 @@ namespace Ms2.Ui.Tests;
 /// <summary>Every window drawn by the engine names the sound of its parts: a part without one has to be in the list here.</summary>
 public class NativeWindowSoundTests
 {
+    /// <summary>The windows of the reward boxes share their parts; a slot of theirs only shows, a tile to pick clicks.</summary>
+    static readonly string[] RewardBox = { "None", "Body", "Bar", "Slot", "Figure", "Track" };
+
     /// <summary>The parts that make no sound of their own in the movies' windows either (compared in the windows' own tests).</summary>
     static readonly Dictionary<string, string[]> Silent = new()
     {
@@ -64,6 +67,10 @@ public class NativeWindowSoundTests
         [nameof(AdventureLevelWindow)] = new[] { "None", "Body", "Bar", "Track", "PathItem", "Item", "Ability", "Goal" },
         [nameof(MergeWindow)] = new[] { "None", "Body", "Item", "Crystal", "Picked", "Need", "Info", "BarTrack" },
         [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
+        [nameof(SelectBoxWindow)] = RewardBox,
+        [nameof(MultiOpenWindow)] = RewardBox,
+        [nameof(PreviewWindow)] = RewardBox,
+        [nameof(OpenBoxWindow)] = RewardBox,
         [nameof(LoginWindow)] = new[] { "None", "Body", "Bar", "Id", "Password", "Help" },
         [nameof(SceneTitleWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(BannerWindow)] = new[] { "None", "Body", "Bar" },

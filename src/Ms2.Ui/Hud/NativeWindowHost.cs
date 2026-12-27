@@ -15,6 +15,8 @@ public interface INativeWindow
     bool TooltipWaits => Pressing;
     /// <summary>Something in the window runs by itself.</summary>
     bool Counting { get; }
+    /// <summary>What runs now is only for the eye: a hidden window need not go on with it.</summary>
+    bool Idles => false;
     void Advance(double dt);
     /// <summary>Has the window drawn again, or its running parts looked at.</summary>
     void Wake();
@@ -436,6 +438,8 @@ public abstract partial class NativeWindowHost : INativeWindowHost
 
     /// <summary>Time has to pass for the window: it moves, or something in it counts.</summary>
     public bool Running => motion != Motion.None || window.Counting;
+    /// <summary>Time may stand still while the window is hidden.</summary>
+    public bool Idles => motion == Motion.None && window.Idles;
 
     void StartMotion(bool open)
     {

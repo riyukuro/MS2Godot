@@ -28,7 +28,7 @@ These scenes do not touch the Flash UI path (`LoginScene`, `HudScene`).
 ## Parts of the main display
 
 These are in the game itself and take the place of a whole movie: the own buffs, the target bar, the minimap, the exp bars, the main
-bar, the cast bar, the kill counter, the quest tracker and the party frames. The option "Original windows" shows the movies again,
+bar, the cast bar, the kill counter, the quest tracker, the party frames, the notices, the fight meters and the bars under a boss's. The option "Original windows" shows the movies again,
 also while playing. A part whose pictures are not in the player's files falls back to its movie by itself.
 
 - What is shown is worked out without Godot in `src/Ms2.Ui/Hud/Native*.cs`, by the client's own controller, which is the same for
@@ -44,9 +44,13 @@ also while playing. A part whose pictures are not in the player's files falls ba
 - Lines and notices that come, stand and go by a timeline of the movie (`SystemTextCanvas`, `TopLayerNotifyCanvas`, the light of `CommunityPopupCanvas`, `WhisperNotifyCanvas`, `RewardNotifyCanvas`) are played by `NoticeFilm`: it reads the clip's
   layers and frames from the player's movie, the canvas writes the texts. It draws only the frame that changed, and nothing at rest.
   The tab of the notice page (`NoticeDialogCanvas`) only slides: its layers move and nothing is drawn again.
+- The fight meters are one canvas (`DamageMeterCanvas`: the party's, the own and the global version's chaos meter), the bars under the boss's
+  bar three (`ShieldBarCanvas`, `ScoreGaugeCanvas`, `DuelBarCanvas`). Numbers that change many times a second are `LiveText`: letters in a
+  buffer of their own, drawn by `DrawLive` letter by letter, so that a fight makes no text objects. A bar's front and trail are a `SteadyFill`.
 - `tests/kill_cast_look.tscn` and `tests/target_bar_look.tscn` step a movie and its canvas by one clock and compare the pixels.
   `tests/main_bar_look.tscn` puts both forms into the same state and compares the pictures (`--only a,b`, `--out DIR`, `--allow N`).
   `tests/notice_look.tscn` does the same for the lines and notices, frame by frame.
+  `tests/meter_look.tscn` and `tests/fight_bar_look.tscn` do it for the fight meters and bars, `--phone` shows the form of a phone.
   `tests/main_bar_cost.tscn` counts what a change draws again, and the time and the memory of a frame.
 
 ## A window and the gamepad
@@ -165,6 +169,30 @@ and its button are; everything else is taken from the movie's layout by the name
   look that comes next. A controller sends nothing without them.
 - Texts under each other (`ScrollPlan.Flow`) push the button down; `ScrollWindow.Taller` says by how much.
 - A new kind needs a plan in `ScrollPlan.All`, a `ScrollStage` in the hud, a rig in `ItemScrollWindowTests` and a step in `scroll_window`.
+
+## The windows of reward boxes
+
+`RewardWindow` is the desktop window under all of them: title bar, close button, slots, tiles, buttons, at most one list and at most one
+character to turn. A window says where its parts are and what a click does. `RewardCanvas` draws the shared parts.
+
+- A controller tells its window one board (`Show`), made anew after every change. The window sends nothing itself.
+- An opening is asked for once. The button stays off until the answer or a refusal is there, and closing is possible all the time.
+- `FigureGrip` turns and zooms a character for the mouse and for a finger; the shop uses it too. The figure's picture comes from the same
+  `AvatarControl` as the movie's, so the pose, the skin colour and the angle stay when the look is changed.
+- Phone pages derive from `PhoneUpgradeWindow` like those of the scrolls.
+- `reward_window` and `phone_reward` walk through every window; a new one needs its steps there.
+
+### The boxes that open before the player's eyes
+
+`OpenBoxWindow` (desktop) and `PhoneOpenBoxWindow` are the capsule machine, the Lullu box and the pet box; `OpenBoxBoard.Kind` tells them apart.
+
+- `OpenBoxFilm` is the one clock: the press starts it, the request goes out in the frame the movie sends it in, the answer goes on from there.
+  Both looks and a change between them read the same film, so nothing is sent twice.
+- `OpenBoxArt` shows the film with the movie's own clips through `NoticeFilm`: machine or box, strip with the items, fireworks. Clips that go
+  round for ever (balls, lights) are played by the renderer. A light whose added colour changes is drawn a second time as its shape alone
+  (`AddedColour`), so that it needs no work per frame either.
+- The machine's rows of items never stand still: its canvas runs all the time, moves layers only and makes no garbage.
+- `PetCards` are the pets that came out, on a band over everything (desktop) or over the page (phone).
 
 ## Signs over heads and places
 

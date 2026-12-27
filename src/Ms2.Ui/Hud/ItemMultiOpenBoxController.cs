@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.Items;
@@ -41,33 +42,55 @@ public sealed class ItemMultiOpenBoxController : ModalDialogController
 
     public ItemMultiOpenBoxController(int multiOpenMax) { State = new ItemMultiOpenBox(multiOpenMax); }
 
+    /// <summary>The global client closes the open bag when this window comes and opens it again when the window goes
+    /// (OnLoadComplete and vfunc_67's MS2_GMS2 parts): closes it and says whether it was open. Null for the Korean client.</summary>
+    public Func<bool> CloseBag;
+    public Action ReopenBag;
+    bool bagClosed, started;
+
+    /// <summary>The window drawn by the engine; null while the movie shows it.</summary>
+    public IRewardWindow<MultiOpenBoard> Native { get; set; }
+    public override bool CoversStage => Native is { CoversStage: true };
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
+
+    /// <summary>A drawn window has no alignment() of its own: it stands in the middle as its movie does.</summary>
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null || CoversStage) return base.AlignEntity(stageW, stageH);
+        SetPositionInt((int)(stageW - MultiOpenWindow.Wide) / 2, (int)(stageH - MultiOpenWindow.High) / 2);
+        return true;
+    }
+
     object countText;
 
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        countText = Host.Child("m_count");
-        ShowCount();
+        countText = Native == null ? Host.Child("m_count") : null;
         Item item = FindItemById?.Invoke(State.BoxId);
         if (item != null)
         {
             Model.UnregisterItemSlot(TypeName);                                       // DestroyItemInfoSlot(GetTypeName()), :104
             Model.ItemSlots[TypeName] = new ItemInfoSlot(TypeName, item, 0, 1, 0);  // CreateItemInfoSlot(GetTypeName(), item, 0, 1, 0), :105
-            Host.Invoke(Host.Entity, "setItem", TypeName);                          // m_30->Invoke("setItem", GetTypeName()), :107
-            State.Loaded(NowMs(), true);
+            if (Native == null) Host.Invoke(Host.Entity, "setItem", TypeName);      // m_30->Invoke("setItem", GetTypeName()), :107
         }
-        else
-        {
-            State.Loaded(NowMs(), FindItemById == null && InBag(State.BoxId));
-        }
+        ShowCount();
+        // another view of an open window loads again: a request can be on its way, so nothing is sent for that
+        if (started) return;
+        started = true;
+        State.Loaded(NowMs(), FindItemById == null ? InBag(State.BoxId) : item != null);
+        bagClosed = CloseBag?.Invoke() == true;
     }
 
     /// <summary>FUN_140c3fca0 (@0x140c3fca0): the "m_count" text, s_item_multi_open_box_count (used, total).</summary>
     void ShowCount()
     {
-        if (countText == null) return;
+        if (countText == null && Native == null) return;
         var (used, total) = State.CountText;
-        Host.Set(countText, "text", ClientFormat.Format(Model.Tables.Common("s_item_multi_open_box_count") ?? "", used, total));
+        string text = ClientFormat.Format(Model.Tables.Common("s_item_multi_open_box_count") ?? "", used, total);
+        if (Native == null) Host.Set(countText, "text", text);
+        else if (Host.Entity != null) Native.Show(new MultiOpenBoard(Model.ItemSlots.ContainsKey(TypeName) ? TypeName : null, text));
     }
 
     /// <summary>vfunc_28 (@0x140c3f810): OnCancel stops the pending send and closes.</summary>
@@ -81,7 +104,10 @@ public sealed class ItemMultiOpenBoxController : ModalDialogController
     /// <summary>vfunc_15 (@0x140c3f8a0): the request that fell due, sent once.</summary>
     public void Tick()
     {
-        if (State.Tick(NowMs()) is { } request) Send(request);
+        if (State.Tick(NowMs()) is not { } request) return;
+        // the last of them can have been sold or thrown away since the answer before
+        if (FindItemById == null ? InBag(State.BoxId) : FindItemById(State.BoxId) != null) Send(request);
+        else Close();
     }
 
     /// <summary>OnOpenResult (@0x140c3fa80): result 2 updates the count and goes on or closes; 3 and 4 show their box and close.</summary>
@@ -107,6 +133,7 @@ public sealed class ItemMultiOpenBoxController : ModalDialogController
         State.Close();
         countText = null;
         base.Close();
+        if (bagClosed) { bagClosed = false; ReopenBag?.Invoke(); }
         Closing?.Invoke();
     }
 }

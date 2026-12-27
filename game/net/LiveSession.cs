@@ -8371,17 +8371,22 @@ public partial class LiveSession : Node
             else if (dpsRun)
             {
                 // MS2_LIVE_PARTY "askdps:<name>" / "answerdps": after the invite and the join both clients open the party damage meter
-                // (Ctrl+Q's toggle), each spawns a mob (MS2_LIVE_COMBAT_MOB) and attacks it until it dies (the combat run's attack step);
+                // (Ctrl+Q's toggle; on a phone the entry in the other member's menu), each spawns a mob (MS2_LIVE_COMBAT_MOB) and attacks it until it dies (the combat run's attack step);
                 // the ranking, the group's timer and each mode of the meter are logged and shot while the other's hits arrive.
                 if (asker)
                 {
                     UserBlock who = null;
                     await Until(() => (who = pl.FieldUsers().FirstOrDefault(u => u.Name == partner)) != null, 60 * 120);
                     await Frames(120);
-                    ph.PartyLinkClick("inviteParty," + partner);
                 }
                 else await Box("invite", 120);
-                bool joined = await Joined(true, 60);
+                // the slower client may still wait for its opening movie when the first invite's countdown ends: ask again
+                bool joined = false;
+                for (int ask = 0; ask < (asker ? 4 : 1) && !joined; ask++)
+                {
+                    if (asker) ph.PartyLinkClick("inviteParty," + partner);
+                    joined = await Joined(true, asker ? 25 : 60);
+                }
                 GD.Print($"live: party {role}: joined {joined}");
                 await Frames(60 * 3);
                 async Task PressKeyOf(Godot.Key key, bool ctrl, KeyLocation where = KeyLocation.Unspecified)
@@ -8392,13 +8397,33 @@ public partial class LiveSession : Node
                         await Frames(4);
                     }
                 }
-                // Ctrl+Q as the keyboard gives it: the left Ctrl down, Q down and up under it, the Ctrl up
-                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = true, CtrlPressed = true, Location = KeyLocation.Left });
-                await Frames(4);
-                await PressKeyOf(Godot.Key.Q, true);
-                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = false, Location = KeyLocation.Left });
+                bool fingers = false;
+#if MS2_TESTHOOKS
+                // a phone: a tap on the other member, a tap on the meter's entry of its menu; a key would end the phone's form
+                async Task TapMeter()
+                {
+                    async Task Tap(Vector2 at) { Instance.FightFinger(0, at, true); await Frames(4); Instance.FightFinger(0, at, false); await Frames(20); }
+                    long other = pl.Party.Members.FirstOrDefault(m => m.CharacterId != pl.CharacterId && ph.TouchMemberScripted(m.CharacterId) != null)?.CharacterId ?? 0;   // one who left the game too
+                    if (ph.TouchMemberScripted(other) is not { } row) { GD.Print($"live: party {role}: no member's row to tap"); return; }
+                    await Tap(row);
+                    await Until(() => ph.TouchMeterEntryScripted() != null, 60 * 10);
+                    PShot("dps_menu");
+                    if (ph.TouchMeterEntryScripted() is { } entry) await Tap(entry);
+                    else GD.Print($"live: party {role}: the member's menu has no meter entry");
+                }
+                fingers = ph.TouchPlays;
+                if (fingers) await TapMeter();
+#endif
+                if (!fingers)
+                {
+                    // Ctrl+Q as the keyboard gives it: the left Ctrl down, Q down and up under it, the Ctrl up
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = true, CtrlPressed = true, Location = KeyLocation.Left });
+                    await Frames(4);
+                    await PressKeyOf(Godot.Key.Q, true);
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = false, Location = KeyLocation.Left });
+                }
                 await Frames(60);
-                GD.Print($"live: party {role}: Ctrl+Q opened the meter: {ph.PartyDpsText().StartsWith("open True")}");
+                GD.Print($"live: party {role}: {(fingers ? "the member's menu" : "Ctrl+Q")} opened the meter: {ph.PartyDpsText().StartsWith("open True")}");
                 if (!ph.PartyDpsText().StartsWith("open True")) GD.Print($"live: party {role}: dps toggle (scripted): {ph.PartyDpsToggleScripted()}");
                 await Frames(60 * 3);
                 GD.Print($"live: party {role}: dps before: {ph.PartyDpsText()}");
@@ -8421,9 +8446,12 @@ public partial class LiveSession : Node
                 await Frames(60 * 20);                                   // the other client's attacks arrive meanwhile
                 GD.Print($"live: party {role}: dps at the end: {ph.PartyDpsText()}");
                 PShot("dps_end");
-                await PressKeyOf(Godot.Key.Escape, false);
+#if MS2_TESTHOOKS
+                if (fingers) await TapMeter();
+#endif
+                if (!fingers) await PressKeyOf(Godot.Key.Escape, false);
                 await Frames(60 * 2);
-                GD.Print($"live: party {role}: Esc closed the meter: {!ph.PartyDpsText().StartsWith("open True")}");
+                GD.Print($"live: party {role}: {(fingers ? "the member's menu" : "Esc")} closed the meter: {!ph.PartyDpsText().StartsWith("open True")}");
                 PShot("dps_closed");
             }
             else if (typedChat)

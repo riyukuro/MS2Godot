@@ -7847,6 +7847,56 @@ public partial class LiveSession
                         Check($"item {id}: the machine closed", hud.GachaBoxScripted() == null);
                         break;
                     }
+                    case "bagstack":    // bagstack:<item id>:<count>[:refused]: that many boxes given, one double clicked, what the bag asks first said yes to and the count box answered with all of them: the window opens them in its batches, the boxes used, the window closed; refused: a box the server has no drops for
+                    {
+                        var parts = arg.Split(':');
+                        int id = int.Parse(parts[0]), want = int.Parse(parts[1]), answers = 0; bool refused = parts.Length > 2;
+                        if (Count(id) < want) { long g0 = Count(id); hud.SubmitChatLine($"/item {id} --amount {want - g0}"); await until(() => Count(id) >= want, 60 * 5); await frames(30); }
+                        long n0 = Count(id);
+                        void Answered(ItemBoxResult r) { if (r.ItemId == id) { answers++; GD.Print($"live: combat stack {id}: answer {r.Result}, opened {r.Opened}"); } }
+                        live.ItemBoxResulted += Answered;
+                        GD.Print($"live: combat stack {id} ({n0} held): {(hud.BagUseScripted(hud.BagSlotScripted(id, live.Items.TabOf(id))) ? "double clicked" : "no slot")}");
+                        await frames(30);
+                        var ask = hud.ShownBoxScripted();
+                        const int countBox = 0x29;   // OpenItemBoxContents' "how many" box; an item that is kept or bound by its use asks before it
+                        if (ask != null && ask.Type != countBox)
+                        {
+                            Shot($"stack_{id}_use.png");
+                            hud.BagBoxAnswerScripted(ask, 0, ask.Extra);
+                            await until(() => hud.ShownBoxScripted() is { Type: countBox }, 60 * 5); await frames(30);
+                            ask = hud.ShownBoxScripted();
+                        }
+                        Shot($"stack_{id}_ask.png");
+                        bool asked = ask is { Type: countBox } && hud.BagBoxAnswerScripted(ask, 0, $"0,{want}");
+                        var first = hud.StackWindowScripted();       // as it opens: a quick answer closes it before the picture
+                        await until(() => (first ??= hud.StackWindowScripted()) != null, 60 * 5); await frames(15);
+                        Shot($"stack_{id}.png");
+                        await until(() => hud.StackWindowScripted() == null, 60 * 20); await frames(60);
+                        live.ItemBoxResulted -= Answered;
+                        string why = hud.ShownBoxScripted()?.Msg;
+                        Shot($"stack_{id}_end.png");
+                        Check($"item {id}: asked {asked}, the window opened ({first?.Used} of {first?.Total}) and closed, {answers} answer(s), used by the server {n0} -> {Count(id)}, told \"{why}\"",
+                              asked && first is { } f && f.Total == want && hud.StackWindowScripted() == null
+                              && (refused ? answers == 1 && Count(id) == n0 && !string.IsNullOrEmpty(why) : Count(id) == n0 - want && why == null));
+                        if (hud.ShownBoxScripted() is { } told) { hud.BagBoxAnswerScripted(told, 0, told.Extra); await frames(30); }
+                        break;
+                    }
+                    case "bagpreview":  // bagpreview:<item id>: the item given when missing and previewed from the bag: the window with its figure, turned, closed; nothing used
+                    {
+                        int id = int.Parse(arg);
+                        if (Count(id) == 0) { hud.SubmitChatLine($"/item {id}"); await until(() => Count(id) > 0, 60 * 5); await frames(30); }
+                        long n0 = Count(id);
+                        hud.BagSlotScripted(id, live.Items.TabOf(id)); await frames(30);
+                        bool pressed = hud.BagPreviewScripted(id);
+                        await until(() => hud.ItemPreviewOpenScripted, 60 * 5); await frames(120);
+                        Shot($"preview_{id}.png");
+                        Check($"item {id}: pressed {pressed}, the preview shows item {hud.ItemPreviewItemIdScripted}", pressed && hud.ItemPreviewOpenScripted && hud.ItemPreviewItemIdScripted == id);
+                        hud.FaceItemPreviewScripted(90f); await frames(30);
+                        Shot($"preview_{id}_turned.png");
+                        hud.ItemPreviewCloseScripted(); await frames(60);
+                        Check($"item {id}: the preview closed, the item kept ({n0} -> {Count(id)})", !hud.ItemPreviewOpenScripted && Count(id) == n0);
+                        break;
+                    }
                     case "baglullu":    // baglullu:<item id>[:multi]: the Lullu box item, its keys and boxes given, the item double clicked, the box's open button: a key and a box used per open, the result bound
                     {
                         var parts = arg.Split(':');

@@ -82,26 +82,28 @@ public partial class HudScene
     {
         if (ChaosDpsOpen || uiRoot == null || partyBook == null || !partyBook.IsInParty) return;
         if (GuideRefusesOpen("ChaosDPSDialog")) return;
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        if (PartyDpsRecords() is not { } records) return;
+        var live = Ms2Godot.Net.LiveSession.Instance;
         if (chaosDpsMovie != null) { chaosDpsMovie.Host.Unload(); chaosDpsMovie.QueueFree(); chaosDpsMovie = null; }
         WatchChaosDps();
         menuModel ??= NewModel();
-        var c = new ChaosDpsController(partyBook, live.BattleRecords)
+        var c = new ChaosDpsController(partyBook, records)
         {
-            SelfCharacterId = () => live.CharacterId,
+            SelfCharacterId = () => live?.CharacterId ?? PartyFixture.SelfCharacterId,
             MeterOn = ChaosMeterOn,
             FeatureEnabled = () => hudModel.IsFeatureEnabled(0xbe),
             ClearMeterOption = () => { if (GameOptions.Current.InterfaceOption is { } o) o.EnableChaosDamageMeter = false; },
-            PartyChat = text => ChatLog.SendUserChat(new UserChatRequest(7, text, "", 0)),
+            PartyChat = text => { if (live != null) ChatLog.SendUserChat(new UserChatRequest(7, text, "", 0)); },
             RememberState = Settings.RememberUtilityPanels,
         };
-        if (live.GameSession is { } gs) c.ServerNow = () => gs.ServerTime;
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        if (live?.GameSession is { } gs) c.ServerNow = () => gs.ServerTime;
+        var m = NewMeterView(c, chaosMeterLook);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (chaosDpsMovie == m) chaosDpsMovie = null;
+            if (chaosDpsMovie is not { } shown) return;
+            shown.Host.Unload();
+            shown.QueueFree();
+            chaosDpsMovie = null;
         };
         chaosDps = c; chaosDpsMovie = m;
         GD.Print($"chaos dps: load={m.Loaded}");
@@ -127,7 +129,9 @@ public partial class HudScene
     /// <summary>UIChaosDPSDialog::vfunc_72 each frame while it is open.</summary>
     void TickChaosDps()
     {
-        if (ChaosDpsOpen) chaosDps.Update(Time.GetTicksMsec());
+        if (!ChaosDpsOpen) return;
+        chaosDps.Update(Time.GetTicksMsec());
+        chaosDps.Native?.Step(GetProcessDeltaTime() * 1000);
     }
 
     /// <summary>Live runs: the options' Apply with the chaos meter set to <paramref name="on"/>; true while it is open.</summary>

@@ -2016,7 +2016,7 @@ public partial class HudScene : Node, IUiStageHost
             UpperHpBar = TargetBar,
             TickMs = () => (uint)Time.GetTicksMsec(),
             IsClassicBanners = () => Settings.ClassicSystemBanners,
-            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhoneMerge(text) || SayInPhoneScroll(text) || SayInPhonePartySearch(text) || SayInPhoneProgress(text),
+            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhoneMerge(text) || SayInPhoneScroll(text) || SayInPhoneBox(text) || SayInPhonePartySearch(text) || SayInPhoneProgress(text),
         };
         SystemText.SystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound (the emergency line's "emergency_notice")
         SystemText.MessageShown += GameTts.SpeakNotice;      // opt-in accessibility TTS across all system notice paths
@@ -8455,6 +8455,8 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide?.Process(Time.GetTicksMsec());
         TargetBar?.Process();
         LapenshardShieldBarTick();           // UILapenshardShieldBar::vfunc_15
+        ScoreGaugeTick();
+        PlaceFightBars();                    // before the notices, which stand under them on a phone
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
         ugcCamera?.Tick();                   // UIUGCCameraDialog::vfunc_72: the snapshot two frames after the shutter
