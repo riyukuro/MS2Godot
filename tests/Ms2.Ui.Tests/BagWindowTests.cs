@@ -148,6 +148,30 @@ public class BagWindowTests
         Assert.That(b.W.HitTest(24, 684), Is.EqualTo(new BagHit(BagPart.Button, 0)));
     }
 
+    /// <summary>One client's movie has six buttons in a grid of its own. Its break button stands in the first column, where the
+    /// others have it in the second; that is all the window has to know it by.</summary>
+    [Test]
+    public void TheClientWithSixButtonsHasThemInItsOwnGrid()
+    {
+        (string, double, double)[] Shown(Bag b) => b.W.Buttons.Where(x => !x.Hidden).Select(x => (x.Name, b.W.ButtonPlace(x).X, b.W.ButtonPlace(x).Y)).OrderBy(x => x.Item2).ThenBy(x => x.Item3).ToArray();
+        var b = new Bag();
+        var full = Shown(b);
+        b.W.PlaceButtons(208);
+        Assert.That(Shown(b), Is.EqualTo(full), "the grid of the others stays");
+
+        b.W.PlaceButtons(23);
+        b.I.HideButton("m_unlimitedEnchant");   // a feature of its own; the other two are never there, even with their feature on
+        b.I.LayoutButtons();
+        Assert.That(Shown(b), Is.EqualTo(new[]
+        {
+            ("m_itemBreak", 23.0, 703.0), ("m_itemLock", 23.0, 743.0),
+            ("m_openBank", 208.0, 703.0), ("m_slotExpand", 208.0, 743.0),
+            ("m_range", 395.0, 703.0), ("m_itemOption", 395.0, 743.0),
+        }));
+        b.Click(24, 704);
+        Assert.That(b.Take(), Has.Length.EqualTo(1).And.All.Contains("Break"), "the button is pressed where it stands");
+    }
+
     [Test]
     public void ATabIsSelectedOnTheReleaseAndTheBagStartsAtItsTop()
     {

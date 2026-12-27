@@ -53,6 +53,7 @@ public sealed partial class BagCanvas : NativeWindowCanvas
         if (pics.PlaceOf(Dialog, "m_item1") is { } first) win.PlaceSlots(first.X, first.Y);
         else if (pics.PlaceOf(Dialog, "m_itemBag") is { } list) win.PlaceSlots(list.X, list.Y, 1);
         else pics.Fail(Dialog + ": no slots");
+        if (pics.PlaceOf(Dialog, "m_itemBreak") is { } brk) win.PlaceButtons(brk.X);
         for (int i = 0; i < slots.Length; i++) slots[i] = NewLayer();
         clocks = NewLayer(); MakeGlow();
         scrollUp = NewPart(Up, 0, DrawPlain); scrollDown = NewPart(Down, 0, DrawPlain); thumb = NewPart(Thumb, 0, DrawPlain);

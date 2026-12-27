@@ -24,7 +24,9 @@ public enum BagDirty { None = 0, Tabs = 1, Buttons = 2, Scroll = 4, Texts = 8, S
 public sealed class BagButton
 {
     public readonly string Name, Callback, Label;
-    public readonly int Column, Row;
+    /// <summary>Its place in the grid while every button is there.</summary>
+    public int Column { get; internal set; }
+    public int Row { get; internal set; }
     public bool Hidden, Enabled = true;
     public string Tooltip = "";
     /// <summary>The row it stands on once the hidden ones above it are left out.</summary>
@@ -425,13 +427,30 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         Mark(BagDirty.Buttons);
     }
 
-    void IBagWindow.LayoutButtons()
+    /// <summary>One client's bag has six buttons only, two in each column: its movie has break and lock in the first column, where
+    /// the others have enchant, and shows none of the enchant, options, socket and merge buttons whatever the features say.</summary>
+    static readonly (string Name, int Column, int Row)[] ShortGrid =
+        { ("m_itemBreak", 0, 1), ("m_itemLock", 0, 2), ("m_openBank", 1, 1), ("m_slotExpand", 1, 2), ("m_range", 2, 1), ("m_itemOption", 2, 2) };
+    static readonly string[] NotInShortGrid = { "m_itemEnchant", "m_itemRemakeOption", "m_itemSocketAndGem", "m_itemMerge", "m_itemEnchantTransform" };
+
+    /// <summary>Takes the grid that belongs to the player's own files, known by where their movie has the break button.</summary>
+    public void PlaceButtons(double breakX)
+    {
+        if (breakX >= ButtonX[1]) return;
+        foreach (var (name, column, row) in ShortGrid) (Button(name).Column, Button(name).Row) = (column, row);
+        foreach (string name in NotInShortGrid) Button(name).Hidden = true;
+        LayoutButtons();
+    }
+
+    void IBagWindow.LayoutButtons() => LayoutButtons();
+
+    void LayoutButtons()
     {
         int most = 0;
         for (int column = 0; column < ButtonX.Length; column++)
         {
             int row = 0;
-            foreach (var b in Buttons) if (b.Column == column && !b.Hidden) b.ShownRow = row++;
+            foreach (var b in Buttons.Where(b => b.Column == column && !b.Hidden).OrderBy(b => b.Row)) b.ShownRow = row++;
             most = Math.Max(most, row);
         }
         buttonsY = ButtonY + (ButtonRows - most) * ButtonStep / 2;
