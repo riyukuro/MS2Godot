@@ -51,6 +51,7 @@ public partial class PhoneNoticeDriver
         using var caption = new SaidCaption(hud);
         using var offers = new SaidOffers(Field<SmartPushManager>("smartPushManager"));
         var strip = Field<SmartPushStripController>("smartPushStrip");
+        var top = Field<UpperHudController>("upperHudSide");
         (string Name, string Movie, Action Show, Func<bool> Up)[] all =
         [
             ("lines", "systemText", () => { Show(SystemTextController.Warning2, texts[0]); Show(SystemTextController.Gm, texts[1]); }, () => OnScreen().Length > 0),
@@ -60,6 +61,7 @@ public partial class PhoneNoticeDriver
             ("offers", "smartPushMovie", () => offers.Up = offers.On = true, () => strip.Native is { Buttons.Count: 2 } n && n.Buttons.Any(b => b.Active)),
             ("notes", "whisperNotifyMovie", () => { notes = Field<WhisperNotifyController>("whisperNotify"); notes.AddWhisper(77100, texts[0], ""); notes.AddSystemWhisper("boss", "", texts[1]); },
                 () => notes.Native is { } n && n.Rows.Any(r => r.Alpha > .5)),
+            ("top", "upperHud", () => { Menu("Menu"); top.SetNotice(texts[0]); }, () => top.Native is { NoticeRun.Length: > 0 } && MovieDialog.IsViewShown(Field<MovieDialog>("upperHud"))),
             ("toast", "rewardNotifyMovie", () => { toasts.ShowMoney(12345678, 5); toasts.ShowSkillLevelUp(); }, () => toasts.Native is { Shown: not null }),
         ];
         string only = MailWindowCheck.Arg("--only");
@@ -71,6 +73,7 @@ public partial class PhoneNoticeDriver
             foreach (bool original in new[] { false, true, false })
             {
                 if (original != Settings.OriginalInventory) { Choose(original); await Seconds(.35); }
+                if (name == "top" && phone) { await Seconds(2); Menu("Menu"); await Seconds(.6); }     // the controls are laid out anew, without the menu
                 var dialog = Field<MovieDialog>(movie);
                 bool native = dialog?.Host.Controller is UiController { PartHost: not null };
                 await Shot($"switch-{name}-{(original ? "movie" : native ? "own" : "own-wrong")}");
@@ -82,10 +85,12 @@ public partial class PhoneNoticeDriver
             }
             if (name == "ticker") hud.CommunityPopup.Close();
             if (name == "caption") caption.Take();
+            if (name == "top") { top.SetNotice(""); Menu("None"); }
             if (name == "offers") offers.Up = false;
             if (name == "toast") for (int i = 0; i < 40 && toasts.Native?.Shown != null; i++) toasts.Native.Complete();
-            for (int i = 0; i < 60 && name != "ticker" && up(); i++) await Seconds(.25);
-            Check(name == "ticker" || !up(), $"switch {name}: it ends by itself afterwards");
+            bool runsOut = name == "ticker" || name == "top" && !phone;       // they run out to the end of their line first
+            for (int i = 0; i < 60 && !runsOut && up(); i++) await Seconds(.25);
+            Check(runsOut || !up(), $"switch {name}: it ends by itself afterwards");
         }
         if (only is null or "tab") await SwitchTab(phone);
         Settings.OriginalInventory = was;
@@ -131,11 +136,12 @@ public partial class PhoneNoticeDriver
             tab.ToggleShowHide();
             await Seconds(.8);
         }
+    }
 
-        void Menu(string which)
-        {
-            var open = typeof(HudScene).GetMethod("SetTouchOpen", Private);
-            open.Invoke(hud, [Enum.Parse(open.GetParameters()[0].ParameterType, which)]);
-        }
+    /// <summary>The compact controls open one of their pieces, or none; nothing happens with the client's own places.</summary>
+    void Menu(string which)
+    {
+        var open = typeof(HudScene).GetMethod("SetTouchOpen", Private);
+        open.Invoke(hud, [Enum.Parse(open.GetParameters()[0].ParameterType, which)]);
     }
 }

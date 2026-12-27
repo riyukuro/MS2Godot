@@ -84,6 +84,7 @@ public partial class HudScene
         ShowCastBar();
         ShowActionTooltip();
         ShowSmartPush();
+        ShowUpperHud();
         ShowSystemText();
         ShowTopLayer();
         ShowCommunityPopup();

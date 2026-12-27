@@ -40,7 +40,7 @@ also while playing. A part whose pictures are not in the player's files falls ba
   worker. Loops that never change are played by the renderer (`NativeSweep`) and cost no frame time here.
 - The canvases are in this folder: `BuffIconCanvas`, `TargetBarCanvas`, `CastBarCanvas`, `KillCountCanvas`, `ExpBarCanvas`, and for
   the main bar `MainInfoCanvas` (HP, SP, EP, mount, message line), `SlotRow` (any set of slots, also without the bar), `MainBarCanvas`
-  (buttons and page), `PadCanvas` (the gamepad's pictures) and `DragIcon`.
+  (buttons and page), `PadCanvas` (the gamepad's pictures) and `DragIcon`. The bar at the top is `UpperHudCanvas`.
 - Lines and notices that come, stand and go by a timeline of the movie (`SystemTextCanvas`, `TopLayerNotifyCanvas`, the light of `CommunityPopupCanvas`, `WhisperNotifyCanvas`, `RewardNotifyCanvas`, `ActionTooltipCanvas`, `SmartPushCanvas`) are played by `NoticeFilm`: it reads the clip's
   layers and frames from the player's movie, the canvas writes the texts. It draws only the frame that changed, and nothing at rest.
   The tab of the notice page (`NoticeDialogCanvas`) only slides: its layers move and nothing is drawn again.

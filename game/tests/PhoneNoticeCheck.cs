@@ -235,6 +235,7 @@ public partial class PhoneNoticeDriver : Node
         if (Part != null) await Notes(texts);
         if (Part != null) await Rewards(texts[0]);
         if (Part != null) await Tab();
+        if (Part != null) await TopBar(texts[0]);
         await Changing(texts[0]);
         foreach (var line in Lines) Hide(line.Clip);
         await Seconds(.3);
@@ -427,7 +428,7 @@ public partial class PhoneNoticeDriver : Node
                 Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
                 foreach (var other in Enum.GetValues<TouchHudPart>())
                 {
-                    if (other == TouchHudPart.Screen) continue;
+                    if (other is TouchHudPart.Screen or TouchHudPart.ChatText) continue;    // the chat's lines fade by themselves
                     var place = Place(other);
                     if (place.Size.X > 0 && place.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {place}");
                 }
@@ -504,11 +505,8 @@ public partial class PhoneNoticeDriver : Node
         if (c?.Native is not { } part) return;
         c.Service = new WebBrowserService();        // no browser is asked
         c.NoticeUrl = "";
-        var open = typeof(HudScene).GetMethod("SetTouchOpen", Private);
-        var menu = Enum.Parse(open.GetParameters()[0].ParameterType, "Menu");
-        var none = Enum.Parse(open.GetParameters()[0].ParameterType, "None");
         Check(!MovieDialog.IsViewShown(movie), "the tab is away with the menu closed");
-        open.Invoke(hud, [menu]);
+        Menu("Menu");
         await Seconds(.6);
         Check(MovieDialog.IsViewShown(movie), "the tab stands beside the open menu");
         await Shot("tab-menu");
@@ -539,9 +537,61 @@ public partial class PhoneNoticeDriver : Node
         Check(!part.Open && part.Away, "the panel is away after Back");
         c.ToggleShowHide();
         await Seconds(.6);
-        open.Invoke(hud, [none]);
+        Menu("None");
         await Seconds(.6);
         Check(!part.Open && !MovieDialog.IsViewShown(movie), "the menu's close folds the tab");
+    }
+
+    /// <summary>The bar at the top: away without the menu; beside it large enough for a finger and to read, in the safe area, off all
+    /// that stays on the screen with the menu open.</summary>
+    async Task TopBar(string text)
+    {
+        var movie = Field<MovieDialog>("upperHud");
+        var c = Field<UpperHudController>("upperHudSide");
+        Check(c?.Native != null, "the top bar is native");
+        if (c?.Native is not { } part) return;
+        Check(!MovieDialog.IsViewShown(movie), "the top bar is away with the menu closed");
+        Menu("Menu");
+        await Seconds(.6);
+        Check(MovieDialog.IsViewShown(movie), "the top bar stands beside the open menu");
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        double least = PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1;
+        foreach (string with in new[] { "", " with a notice", " under a kill count" })
+        {
+            bool full = with.Length > 0, kills = with.Contains("kill");
+            if (full && !kills) c.SetNotice(text);
+            for (int i = 0; i < 25 && kills; i++) hud.KillCount.OnNpcKilled(true, 1, 0, false, 50, 50);
+            await Seconds(!full ? .2 : kills ? .5 : 2);
+            await Shot(!full ? "top" : kills ? "top-kills" : "top-notice");
+            Check(MovieDialog.IsViewShown(Field<MovieDialog>("killCount")) == kills, $"the kill count shows: {kills}");
+            var entity = (AsDisplayObject)movie.Host.Entity;
+            var to = movie.View.GetGlobalTransformWithCanvas();
+            Rect2 On(RectD r) => to * new Rect2((float)(entity.x + r.X), (float)(entity.y + r.Y), (float)r.W, (float)r.H);
+            var box = On(part.Room);
+            string at = $"top bar {box}{with}, letters {16 * to.Y.Length():0} pixels";
+            GD.Print($"phone notice {at}, rows {part.RowsH:0}, widest {part.Widest:0}, money \"{part.Meso}\" \"{part.Merat}\"");
+            Check(part.Finger, at + ": in the form for a finger");
+            Check(16 * to.Y.Length() >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
+            Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height, at + ": in the safe area");
+            Check(!full || part.NoticeRun.Length > 0, at + ": the notice runs");
+            foreach (var b in Enum.GetValues<TopButton>().Select(k => part[k]).Where(b => b.Shown))
+            {
+                var its = On(new RectD(b.X, b.Y, NativeUpperHud.FingerButton, NativeUpperHud.FingerButton));
+                Check(its.Size.X >= least && its.Size.Y >= least && box.Grow(1).Encloses(its), $"{at}: {b.Kind} {its} large enough for a finger");
+            }
+            foreach (var other in Enum.GetValues<TouchHudPart>())
+            {
+                if (other is TouchHudPart.Home or TouchHudPart.Safe or TouchHudPart.Across or TouchHudPart.Screen) continue;
+                if (other == TouchHudPart.KillCount && !kills) continue;        // its place is kept, and free without a count
+                var its = Place(other);
+                if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
+            }
+        }
+        hud.KillCount.Hide();
+        c.SetNotice("");
+        Menu("None");
+        await Seconds(.6);
+        Check(!MovieDialog.IsViewShown(movie), "the top bar goes with the menu");
     }
 
     /// <summary>The whisper, gift and boss notes: under the chat line, clear of all the parts beside them, and large enough to read.</summary>

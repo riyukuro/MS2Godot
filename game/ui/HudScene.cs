@@ -184,6 +184,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareTargetBarArt();
         PrepareKillCastArt();
         PrepareActionTooltipArt();
+        PrepareUpperHudArt();
         PrepareSystemTextArt();
         PrepareNoticeTabArt();
         PrepareChatArt();
@@ -1558,7 +1559,7 @@ public partial class HudScene : Node, IUiStageHost
                 model.Features.Add(id);
         model.Player.Mesos = data.Mesos;
         SeedWallet(model.Player);
-        upperHudSide = new Ms2.Ui.Hud.UpperHudController { MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
+        upperHudSide = new Ms2.Ui.Hud.UpperHudController { TickMs = () => (uint)Time.GetTicksMsec(), MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
             Maids = () => Ms2Godot.Net.LiveSession.Instance?.Maids, ServerTime = MasteryNow,
             Language = ClientLanguageIndex, BuildCommit = GatePath != null ? "" : ShortBuildCommit() };
         upperHudSide.GamePadClick += use => GameOptions.SetGamepadEnabled(GameOptions.GamePad, use, use);
@@ -1578,7 +1579,7 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide.ToggleKeySettingSelect += ToggleKeySettingSelect;
         upperHudSide.ToggleKeyboardGuide += ToggleKeyboardGuide;
         upperHudSide.PcBangClick += OnUpperHudPcBangClick;
-        upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));
+        upperHud = NewUpperHud();
         ui.AddChild(upperHud);
         WatchPcBang();
         WatchNotices();
@@ -8388,6 +8389,7 @@ public partial class HudScene : Node, IUiStageHost
         TickNativeNotice();
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
         TickNativeSmartPush();
+        TickNativeUpperHud();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72

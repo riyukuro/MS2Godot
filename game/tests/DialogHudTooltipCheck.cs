@@ -264,7 +264,8 @@ public partial class DialogHudTooltipDriver : Node
         if (menuHit is { } gm) probes.Add(new HudProbe("menu_bar", gameMenuMovie, gm.Name, gm.Point));
         else Fail("baseline: could not find a menu bar button that opens a tooltip");
 
-        var upperHit = await FindTooltipTarget(upperHud, upperHud.Host?.Entity as AsDisplayObject);
+        var upperHit = upperHud.Host?.Controller is UpperHudController { Native: { } top } ? await FindTooltipTarget(upperHud, top)
+            : await FindTooltipTarget(upperHud, upperHud.Host?.Entity as AsDisplayObject);
         if (upperHit is { } uh) probes.Add(new HudProbe("upper_hud", upperHud, uh.Name, uh.Point));
         else GD.Print("dialog hud tooltip: note: no immediate upper_hud tooltip target found");
 

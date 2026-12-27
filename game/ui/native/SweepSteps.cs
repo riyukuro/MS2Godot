@@ -15,15 +15,17 @@ public sealed class SweepSteps
     readonly DrawLayer[] layers;
     readonly ShaderMaterial[] maps;         // of the parts that add to their colours; each has a layer of its own
     readonly LayerTrack[] tracks;           // of the parts that are drawn once and moved
+    readonly bool again;
     int shown = -1;
 
     public int Frames => clip.Frames;
 
     /// <param name="add">The whole clip is an added picture of what it stands in.</param>
-    /// <param name="moves">Parts of one picture behind no mask are drawn once, and a frame only moves them.</param>
+    /// <param name="moves">Parts of one picture behind no mask are drawn once, and a frame only moves them; what a mask cuts is cut in the
+    /// first round only.</param>
     public SweepSteps(NativeWindowCanvas canvas, DrawLayer under, NativeSweep clip, bool add, bool moves = false)
     {
-        this.clip = clip;
+        (this.clip, again) = (clip, moves);
         layers = new DrawLayer[clip.Parts.Count];
         maps = new ShaderMaterial[layers.Length];
         tracks = new LayerTrack[layers.Length];
@@ -36,6 +38,7 @@ public sealed class SweepSteps
                 layers[i] = canvas.NewLayer(under, adds);
                 NativeSweep.DrawPart(layers[i], Whole, 0, part.Pictures[0]);
                 tracks[i] = new LayerTrack(layers[i], part);
+                tracks[i].Show(shown);
                 continue;
             }
             if (i > 0 && tracks[i - 1] == null && part.Adds == null && maps[i - 1] == null && (add || part.Add == clip.Parts[i - 1].Add)) { layers[i] = layers[i - 1]; continue; }
@@ -62,7 +65,8 @@ public sealed class SweepSteps
             if (tracks[i] != null || frame >= part.Frames.Length) continue;
             if (maps[i] != null && part.Adds[frame] is var plus)      // the picture is drawn with what multiplies it already
                 ColorMap.Set(maps[i], new ColorMap(new(1, 0, 0, 0), new(0, 1, 0, 0), new(0, 0, 1, 0), new(0, 0, 0, 1), new(plus.R, plus.G, plus.B, plus.A)));
-            NativeSweep.DrawPart(layers[i], part, frame, part.At(frame));
+            if (again) NativeSweep.DrawAgain(layers[i], part, frame);
+            else NativeSweep.DrawPart(layers[i], part, frame, part.At(frame));
         }
     }
 }

@@ -39,6 +39,7 @@ public partial class NativeArtCostCheck : Node
         ("ticker", CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, 150),
         ("action caption", ActionTooltipCanvas.Movie, ActionTooltipCanvas.Ask, 75),
         ("offer buttons", SmartPushCanvas.Movie, SmartPushCanvas.Ask, 370),
+        ("top bar", UpperHudCanvas.Movie, UpperHudCanvas.Ask, 900),
         ("whisper notes", WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, 100),
         ("reward toasts", RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, 6300),
         ("notice tab", NoticeDialogCanvas.Movie, NoticeDialogCanvas.Ask, 60),

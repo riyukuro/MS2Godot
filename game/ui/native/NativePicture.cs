@@ -483,6 +483,15 @@ public sealed partial class NativePictures
         w.To.Quads.AddRange(pieces);
     }
 
+    /// <summary>A picture that is one image of the packs.</summary>
+    void Walk(Walker w, string file, Rect2 region)
+    {
+        Flattened++;
+        pieces.Clear();
+        w.Image(file, region);
+        w.To.Quads.AddRange(pieces);
+    }
+
     LayoutSymbol Read(string symbol) => Found(symbol) is { } f ? f.Scope.Read(f.Id) : null;
     static string ClassOf(UiScope scope, LayoutSymbol.Child k) => k.Class ?? (k.Id < 0 ? null : scope.Read(k.Id)?.Class);
 
@@ -1157,6 +1166,8 @@ public sealed partial class NativePictures
             if (clip is { } c && !c.Encloses(box)) { To.Left.Add("polygon cut by a mask"); return; }
             Owner.pieces.Add(new PictureQuad { Dst = box, Mul = color, Add = add, Grey = grey, Shape = PictureShape.Of(at, null, plus) });
         }
+
+        public void Image(string file, Rect2 region) => Bitmap(null, file, region, Transform2D.Identity, Transform2D.Identity, Colors.White, false, null, null);
 
         void Bitmap(Texture2D tex, string file, Rect2 region, Transform2D fm, Transform2D xf, Color mul, bool add, Grid grid, Rect2? clip)
         {

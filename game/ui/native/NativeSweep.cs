@@ -32,7 +32,11 @@ public sealed class NativeSweep
         /// <summary>What each frame adds to the picture's colours, null when none does. <see cref="Draw"/> has no use for it: a canvas
         /// item's colour only multiplies.</summary>
         public Color[] Adds;
+        internal Cut[][] Kept;
     }
+
+    /// <summary>A piece of a picture that a mask lets through.</summary>
+    internal readonly record struct Cut(Texture2D Tex, Vector2[] Points, Color[] Color, Vector2[] Uvs);
 
     public readonly List<Part> Parts = new();
     public int Frames;
@@ -74,21 +78,54 @@ public sealed class NativeSweep
                 layer.Pages.Add(q.Tex);
                 continue;
             }
-            var corners = new[] { to * q.Dst.Position, to * new Vector2(q.Dst.End.X, q.Dst.Position.Y), to * q.Dst.End, to * new Vector2(q.Dst.Position.X, q.Dst.End.Y) };
-            foreach (var shape in part.Mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
+            foreach (var cut in CutsOf(part.Mask, q, to, mul))
             {
-                if (piece.Length < 3) continue;
-                var back = to.AffineInverse();
-                var size = q.Tex.GetSize();
-                var uvs = new Vector2[piece.Length];
-                for (int i = 0; i < piece.Length; i++)
-                    uvs[i] = (q.Src.Position + (back * piece[i] - q.Dst.Position) / q.Dst.Size * q.Src.Size) / size;
-                if (at != Vector2.Zero) for (int i = 0; i < piece.Length; i++) piece[i] += at;
+                if (at != Vector2.Zero) for (int i = 0; i < cut.Points.Length; i++) cut.Points[i] += at;
                 before?.Invoke();
-                RenderingServer.CanvasItemAddPolygon(layer.Id, piece, new[] { mul * q.Mul }, uvs, q.Tex.GetRid());
-                layer.Pages.Add(q.Tex);
+                Draw(layer, cut);
             }
         }
+    }
+
+    /// <summary>The part's own picture in one frame, for a clip that goes round and round: what its mask cuts is cut once a frame of the
+    /// clip and kept for the next round.</summary>
+    public static void DrawAgain(DrawLayer layer, Part part, int frame)
+    {
+        if (part.Mask == null) { DrawPart(layer, part, frame, part.At(frame)); return; }
+        var (xf, mul) = part.Frames[frame];
+        if (mul.A <= 0) return;
+        var kept = part.Kept ??= new Cut[part.Frames.Length][];
+        if (kept[frame] == null)
+        {
+            var cuts = new List<Cut>();
+            foreach (var q in part.At(frame).Quads)
+                if (q.Tex != null) cuts.AddRange(CutsOf(part.Mask, q, q.Turned ? xf * q.Xf : xf, mul));
+            kept[frame] = cuts.ToArray();
+        }
+        foreach (var cut in kept[frame]) Draw(layer, cut);
+    }
+
+    static void Draw(DrawLayer layer, in Cut cut)
+    {
+        RenderingServer.CanvasItemAddPolygon(layer.Id, cut.Points, cut.Color, cut.Uvs, cut.Tex.GetRid());
+        layer.Pages.Add(cut.Tex);
+    }
+
+    static List<Cut> CutsOf(Vector2[][] mask, PictureQuad q, Transform2D to, Color mul)
+    {
+        var cuts = new List<Cut>();
+        var corners = new[] { to * q.Dst.Position, to * new Vector2(q.Dst.End.X, q.Dst.Position.Y), to * q.Dst.End, to * new Vector2(q.Dst.Position.X, q.Dst.End.Y) };
+        var back = to.AffineInverse();
+        var size = q.Tex.GetSize();
+        foreach (var shape in mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
+        {
+            if (piece.Length < 3) continue;
+            var uvs = new Vector2[piece.Length];
+            for (int i = 0; i < piece.Length; i++)
+                uvs[i] = (q.Src.Position + (back * piece[i] - q.Dst.Position) / q.Dst.Size * q.Src.Size) / size;
+            cuts.Add(new(q.Tex, piece, new[] { mul * q.Mul }, uvs));
+        }
+        return cuts;
     }
 
     /// <summary>Issues every frame into <paramref name="layer"/>, moved by <paramref name="at"/>; with <paramref name="add"/> only the
@@ -152,18 +189,26 @@ public sealed partial class NativePictures
                 continue;
             }
             var (scope, id, count) = (f.Scope, c.Id, 1);
+            (string File, Rect2 Region)? image = null;
             if (id < 0)         // a clip of the shared library, placed by its class: it has no script and plays its frames
             {
-                if (FoundClass(c.Class) is not { } shared) { Fail(symbol + ": no class " + c.Class); continue; }
-                (scope, id) = shared;
-                count = Math.Max(1, scope.Read(id)?.Frames ?? 1);
+                if (FoundClass(c.Class) is { } shared)
+                {
+                    (scope, id) = shared;
+                    count = Math.Max(1, scope.Read(id)?.Frames ?? 1);
+                }
+                // or an image a movie exports, as in Walker.Symbol
+                else if (c.Class != null && art.Assets.ExportedImageRegion(scope.MovieKey, movie, c.Class) is { File: not null } named) image = named;
+                else { Fail(symbol + ": no class " + c.Class); continue; }
             }
             var pictures = new NativePicture[count];
             for (int i = 0; i < count; i++)
             {
                 var picture = pictures[i] = new NativePicture { OnSheet = onSheet };
+                var walker = new Walker { Owner = this, To = picture };
+                if (image is { } whole) Walk(walker, whole.File, whole.Region);
                 // its own scale goes along for a picture with a grid, whose corners that scale leaves as they are
-                Walk(new Walker { Owner = this, To = picture }, scope, id, i, Transform2D.Identity, NativeArt.Matrix(c.Place));
+                else Walk(walker, scope, id, i, Transform2D.Identity, NativeArt.Matrix(c.Place));
                 if (picture.Left.Count > 0) Fail(symbol + ": " + picture.Left[0]);
             }
             var (frames, adds) = FramesOf(c, s.Frames);
