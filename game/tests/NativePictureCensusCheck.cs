@@ -250,10 +250,15 @@ public partial class NativePictureCensusCheck : Node
             if (assets.Packs.FindByFileName("Resource/Gfx", file) == null) fails.Add($"{at}: no atlas {file}");
         // a window of placed parts has the light over its title bar when the movie has it, and only then
         const string Light = "export_dialog_efc";
+        // (a movie may hold a copy of it without a name: as long and as large)
+        static string Shape(JsonNode symbol) => symbol == null ? null : symbol["timeline"]?["frames"] + " " + symbol["bounds"]?.ToJsonString();
+        string light = layouts.Find("component_v1", Light) is { } common ? Shape(common.Scope.Symbol(common.Id)) : null;
+        bool Lit(string s) => layouts.Find(movie, s) is { } f && f.Scope.Symbol(f.Id)?["timeline"]?["children"] is JsonArray c
+            && c.Any(one => (string)one["class"] == Light || light != null && (int?)one["id"] is { } id && Shape(f.Scope.Symbol(id)) == light);
         foreach (var type in naming.Where(t => t.IsSubclassOf(typeof(PlacedCanvas))))
         {
             bool has = type.GetProperty("HasLight", BindingFlags.Instance | BindingFlags.NonPublic)?.DeclaringType == typeof(PlacedCanvas);
-            if (has != symbols.Any(s => s.Length > 0 && layouts.Symbol(movie, s)?["timeline"]?["children"] is JsonArray c && c.Any(one => (string)one["class"] == Light)))
+            if (has != symbols.Any(s => s.Length > 0 && Lit(s)))
                 fails.Add($"{at}: the light of the title bar {(has ? "is not in the movie" : "is left out")}");
         }
         if (seen.Count == 0 || quads + texts == 0) fails.Add($"{at}: nothing walked");
