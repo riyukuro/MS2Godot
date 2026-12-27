@@ -87,7 +87,7 @@ exit /b 0
 
 :there
 set "HAVE="
-for /f "delims=" %%S in ('adb shell "stat -c %%s %FILES%/Data/%NAME% 2>/dev/null"') do set "HAVE=%%S"
+for /f "delims=" %%S in ('adb shell "stat -c %%s '%FILES%/Data/%NAME%' 2>/dev/null"') do set "HAVE=%%S"
 exit /b 0
 
 :failed
