@@ -192,6 +192,39 @@ public class SkillElementsTests
 
     [Test]
     [GameData]
+    public void TheReadAheadHoldsWhatACastCanTurnInto()
+    {
+        // the skill of a jump, the default one, a combo's next and the ones an effect swaps in: a cast looks them up on its frame
+        var packs = new PackSet(DataSets.Dir());
+        var tables = new GameTables(packs, "en");
+        var skills = tables.Skills.Skills;
+        int ReadNow() => SkillTable.For(packs).ReadCount;
+        int extra = 0;
+        foreach (var job in tables.Skills.Jobs.AllJobs.GroupBy(j => j.JobGroupId).Select(g => g.Key).Where(j => j > 0))
+        {
+            tables.PrefetchSkillDamage(job).Wait();
+            var own = tables.Skills.Jobs.GetJobData(job).Skills.SelectMany(s => s.SubSkillIds.Append(s.SkillId)).ToHashSet();
+            int read = ReadNow();
+            foreach (uint id in own)
+            {
+                if (skills.GetSkillData(id) is not { } s) continue;
+                var next = s.Levels.SelectMany(l => l.Change.ChangeSkillId.Append(l.Combo.OutputSkill).Append(l.Combo.InputSkill)).Append(s.Jump).Append(s.UseDefaultSkillId);
+                foreach (uint to in next.Distinct().Where(i => i != 0 && !own.Contains(i))) if (skills.Read(to)) extra++;
+            }
+            Assert.That(ReadNow(), Is.EqualTo(read), $"job {job}: a skill was read by its lookup");
+        }
+        TestContext.Out.WriteLine($"{extra} lookups of skills outside the jobs' trees");
+        Assert.That(extra, Is.GreaterThan(0));
+        // a weapon's normal attack is in no tree: read when the weapon is taken in the hand
+        uint attack = tables.Skills.Skills.Ids.First(i => !tables.Skills.Jobs.AllJobs.Any(j => j.Skills.Any(s => s.SkillId == i || s.SubSkillIds.Contains(i))));
+        tables.PrefetchSkill(attack).Wait();
+        int before = ReadNow();
+        Assert.That(skills.Read(attack), Is.True);
+        Assert.That(ReadNow(), Is.EqualTo(before));
+    }
+
+    [Test]
+    [GameData]
     public void LookupsFromManyThreadsGetOneRowWithItsOtherTablesFilled()
     {
         var stored = new PackSet(DataSets.Dir());

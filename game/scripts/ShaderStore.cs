@@ -24,7 +24,11 @@ internal sealed class ShaderStore
     public Shader Of<T>(string key, T from, Func<T, Shader> make) => made.TryGetValue(key, out var kept) ? kept.Value : Make(key, from, make);
 
     // apart, so that a kept shader's lookup makes no closure
-    Shader Make<T>(string key, T from, Func<T, Shader> make) => made.GetOrAdd(key, new Lazy<Shader>(() => make(from))).Value;
+    Shader Make<T>(string key, T from, Func<T, Shader> make)
+    {
+        if (StallRecorder.Enabled) StallRecorder.Note("shader " + key);
+        return made.GetOrAdd(key, new Lazy<Shader>(() => make(from))).Value;
+    }
 
     static readonly ConcurrentDictionary<Shader, Lazy<bool>> ready = new();
 

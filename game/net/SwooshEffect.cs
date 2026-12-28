@@ -65,6 +65,7 @@ public sealed partial class SwooshEffect : MeshInstance3D
         public Skeleton3D Sk; public int Bone;
         public Node3D Node;
         public EffectInstance Fx; public int FxNode;
+        public EffectInstance Holder; public int Play;   // the effect the node, bone or effect node is of, and which play of it (EffectInstance.PlayNo)
         public readonly bool Found => Sk != null || Node != null || Fx != null;
     }
     TrailNode trail1, trail2;
@@ -438,14 +439,25 @@ uniform bool detail_alpha = false;
         TrailNode b1 = default, b2 = default;
         if (within == null) Walk(actor, n1, n2, ref b1, ref b2);
         else for (int i = 0; i < within.Count; i++) if (IsInstanceValid(within[i])) Walk(within[i], n1, n2, ref b1, ref b2);
-        trail1 = Pick(b1, n1);
-        trail2 = Pick(b2, n2);
+        trail1 = Held(Pick(b1, n1));
+        trail2 = Held(Pick(b2, n2));
         if (!trail1.Found && FxTrace) GD.Print($"CSwooshEffect can't find TrailNode1 [{n1}]");
         if (!trail2.Found && FxTrace) GD.Print($"CSwooshEffect can't find TrailNode2 [{n2}]");
         tracking = trail1.Found && trail2.Found;
         if (FxTrace) GD.Print($"fx: swoosh {n1}/{n2} on {actor.Name}: {(tracking ? "tracking" : "nodes missing")} at {Time.GetTicksMsec()}");
         if (!tracking) NodesMissing++;
     }
+
+    /// <summary>The trail node with the effect it is under, which may be played again after it ends (EffectPool).</summary>
+    static TrailNode Held(TrailNode t)
+    {
+        for (Node n = t.Sk != null ? t.Sk : t.Node != null ? t.Node : t.Fx; n != null; n = n.GetParent())
+            if (n is EffectInstance e) { t.Holder = e; t.Play = e.PlayNo; break; }
+        return t;
+    }
+
+    /// <summary>A trail node of this swoosh is an effect part's, for the checks.</summary>
+    internal bool OnEffect => trail1.Holder != null || trail2.Holder != null;
 
     /// <summary>A bone first, then a node of that name, then an effect instance's node.</summary>
     TrailNode Pick(TrailNode walked, string name)
@@ -478,11 +490,12 @@ uniform bool detail_alpha = false;
         for (int i = 0; i < count; i++) Walk(n.GetChild(i), name1, name2, ref t1, ref t2);
     }
 
-    /// <summary>The node's world point this frame; false when what holds it was freed. <paramref name="sk"/> and
+    /// <summary>The node's world point this frame; false when what holds it was freed or ended. <paramref name="sk"/> and
     /// <paramref name="skWorld"/> carry the last skeleton read and its world transform, so a second node on it reads neither again.</summary>
     static bool Point(in TrailNode t, ref Skeleton3D sk, ref Transform3D skWorld, out Vector3 at)
     {
         at = default;
+        if (t.Holder != null && (!IsInstanceValid(t.Holder) || t.Holder.PlayNo != t.Play)) return false;   // the effect ended
         if (t.Sk != null)
         {
             if (!IsInstanceValid(t.Sk)) return false;

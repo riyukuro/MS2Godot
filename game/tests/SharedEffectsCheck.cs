@@ -44,6 +44,8 @@ public partial class SharedEffectsCheck : Node3D
         Effects = Enumerable.Range(0, 12).Select(table.GradeEffect).Where(static e => !string.IsNullOrEmpty(e)).Distinct().ToArray();
         GD.Print($"shared effects: {string.Join(", ", Effects)}");
         builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        // surfaces at the same depth are drawn in the order of the renderer's slots: ended effects the pool keeps would change it
+        EffectPool.Paused = true;
         AddChild(camera = new Camera3D { Far = 5000, Fov = 40, Current = true, CullMask = Arg("--masks") != null ? GlowPass.Bit : 1 });
         AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(6000, 6000) }, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.32f, 0.28f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }, Layers = 1 | GlowPass.Bit });
         var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0, Position = new Vector3(0, -5, 0) };

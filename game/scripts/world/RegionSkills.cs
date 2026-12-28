@@ -42,6 +42,9 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     /// <summary>The field's hold on the effect scenes played here (NifCache); null holds nothing.</summary>
     public NifCache.Lease Lease;
     readonly Dictionary<int, List<Node3D>> kept = new();
+    // the ended nif parts, played again by a later spawn of the same file: a cast every second built its nodes and materials anew
+    EffectPool pool;
+    internal EffectPool Pool => pool;
     // kept handles belonging to another PC or pet (kind 3 or 4), so mid-fight party join/leave updates fx_opacity_group in place
     readonly Dictionary<int, (int OwnerId, int Kind, bool Support)> keptOpacityOwners = new();
     // the sounds of each kept effect: stopped with it (CSoundEventEffect::vfunc_5), left to play on when it is released
@@ -657,6 +660,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
         {
             if (!IsInstanceValid(n)) continue;
             if (ScreenEffects.RequestEnd(n)) continue;   // a post effect ends by its own fade out
+            if (n is EffectInstance part) part.KeptIn = null;   // the handle is gone: a part that ends here leaves no list (this one is walked)
             if (seconds <= 0)
             {
                 if (n is EffectInstance fx && NifEffectFade.SurvivesStop(fx.NotForceStop, fx.LoopPart))
@@ -671,7 +675,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
                         eo.MoveUnder(this);
                     continue;
                 }
-                n.QueueFree();
+                if (n is EffectInstance ended) ended.Stop(); else n.QueueFree();
                 continue;
             }
             if (n is EffectInstance fxi) { fxi.StartFadeOut(seconds); continue; }
@@ -693,7 +697,11 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
             FadeOut(h, 0);
             if (nodes == null) continue;
             foreach (var n in nodes)
-                if (IsInstanceValid(n) && n is EffectInstance or EffectObjectNode && !n.IsQueuedForDeletion()) n.QueueFree();
+            {
+                if (!IsInstanceValid(n)) continue;
+                if (n is EffectInstance fx) fx.Stop();   // nothing for those the fade out ended: the pool has them
+                else if (n is EffectObjectNode && !n.IsQueuedForDeletion()) n.QueueFree();
+            }
         }
     }
 
@@ -942,7 +950,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
                 if (sc == null) { Spawned++; continue; }
             }
             if (part.ReferCount(casterKind) == -1) continue;   // counted by the pre-pass above
-            var fx = EffectInstance.For(part, casterKind, sc, builder, duration, seed++, isDanger, opacityGroup);
+            if (pool == null) AddChild(pool = new EffectPool(), false, InternalMode.Back);
+            var fx = pool.For(part, casterKind, sc, builder, duration, isDanger, opacityGroup, seed++);
             fx.Delay = part.StartDelay;
             fx.NotForceStop = part.NotForceStop;
             fx.OffFadeOut = part.OffFadeOut;

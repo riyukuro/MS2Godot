@@ -101,6 +101,8 @@ public static class RendererSettings
     static readonly StringName UseDisplayColoursMethod = "viewport_set_use_display_colors", DisplayColoursParam = "ms2_display_colours";
     static int displayColoursBound = -1;   // as saturateEachBlendBound
     static bool displayColoursOff;
+    /// <summary>The world was last asked to be drawn in display colours, and the engine can.</summary>
+    public static bool DisplayColours { get; private set; }
     static Rid displayViewport;   // whose scene DisplayColoursParam speaks of
 
     /// <summary>Asks the engine to draw a viewport's 3D scene in display colours (engine patch 0106): straight into an 8-bit
@@ -121,6 +123,7 @@ public static class RendererSettings
         }
         if (displayColoursBound != 1) return;
         bool on = enable && !displayColoursOff;
+        DisplayColours = on;
         rs.Call(UseDisplayColoursMethod, displayViewport = vp.GetViewportRid(), on);
         rs.GlobalShaderParameterSet(DisplayColoursParam, on ? 1f : 0f);   // the sky picture on the world's background canvas (backdrop.gdshader)
     }

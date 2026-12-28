@@ -250,8 +250,8 @@ ground, a crowd): the load readied the models it knew, and these were not among 
 | first bow skill | 61-64 ms | the strips of swooshes and beams, which no model names |
 
 **The list.** `res://tests/shader_form_scan.tscn` reads every model, effect and item of a data set and writes each shader form it can
-draw in to `game/shaders/shader_forms.txt`: 721 forms (147 field, 258 character, 251 effect, 65 glow; 1,826 with their vertex formats)
-from 29,262 files of the Korean data; the 696 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
+draw in to `game/shaders/shader_forms.txt`: 761 forms (147 field, 258 character, 291 effect, 65 glow; 1,881 with their vertex formats)
+from 29,262 files of the Korean data; the 744 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
 `shader_compile` draws every one of them.
 
 **Setup** compiles the whole list once, after its field, on workers. The list alone / the whole warm-up, one run each:

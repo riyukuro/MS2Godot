@@ -19,7 +19,7 @@ namespace Ms2Godot.Net;
 /// <item>the npcs the field can spawn, with their own spawn, keep, regen, damage and dead effects: its npc spawn points
 /// (all of them, the ones a trigger spawns later too) and the npcs its region spawn rows can pick
 /// (<see cref="AddFieldNpcs"/>);</item>
-/// <item>the own PC's skill book (<see cref="AddBook"/>) and its level-up effects (<see cref="AddOwnCommon"/>);</item>
+/// <item>the own PC's skill book (<see cref="AddBook"/>), its level-up and exp orb effects (<see cref="AddOwnCommon"/>) and its steps' on the field's grounds (<see cref="AddGrounds"/>);</item>
 /// <item>an npc that arrives without having been listed (<see cref="AddNpc"/>).</item>
 /// </list>
 /// The field's load works the list through behind the loading screen (<see cref="Step"/>); what comes later is worked
@@ -329,8 +329,9 @@ public sealed partial class EffectPreload : Node
     /// <summary>The commonResource.xml keys of the effects the own PC plays without a skill: OnLevelUp's and OnPrestige kind
     /// 2's (<see cref="LiveSession.LevelUpEffectKey"/>, <see cref="LiveSession.AdventureLevelUpEffectKey"/>) and the Job
     /// packet mode 2's (<see cref="LiveSession.JobChangeEffectKey"/>, which otherwise reads and builds EFF_ChangeJobs.xml in
-    /// the frame the job changes).</summary>
-    public static readonly string[] OwnCommonEffectKeys = { LiveSession.LevelUpEffectKey, LiveSession.AdventureLevelUpEffectKey, LiveSession.JobChangeEffectKey };
+    /// the frame the job changes), and the exp orb's flight and arrival (<see cref="ExpOrbLayer"/>: the first kill's frame).</summary>
+    public static readonly string[] OwnCommonEffectKeys = { LiveSession.LevelUpEffectKey, LiveSession.AdventureLevelUpEffectKey, LiveSession.JobChangeEffectKey,
+        LiveSession.GetExpEffectKey, LiveSession.GetExpEndEffectKey };
 
     /// <summary>The own PC's common effects (<see cref="OwnCommonEffectKeys"/>, their paths from
     /// <paramref name="commonResource"/>), as the own PC's: a level-up plays the effect in the frame its packet comes, which
@@ -339,6 +340,17 @@ public sealed partial class EffectPreload : Node
     {
         if (commonResource == null) return;
         foreach (var key in OwnCommonEffectKeys) AddFile(commonResource(key), Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+    }
+
+    /// <summary>The own PC's step, jump and landing effects on <paramref name="grounds"/>, every action's
+    /// (<see cref="World.GroundEffects"/>): the first step on a ground otherwise reads and builds its effect in that frame.</summary>
+    public void AddGrounds(Ms2.Audio.GroundEffectTable steps, IEnumerable<string> grounds)
+    {
+        foreach (string ground in grounds)
+            foreach (var (_, blocks) in steps.Actions(ground))
+                foreach (var files in blocks)
+                    foreach (string f in files)
+                        AddFile(f, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
     /// <summary>
