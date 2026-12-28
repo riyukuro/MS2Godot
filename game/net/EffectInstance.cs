@@ -18,7 +18,7 @@ static class FxParam
         HoEmi = "ho_emi", HoSpec = "ho_spec", HoPower = "ho_power", AlphaTest = "alpha_test", AlphaRef = "alpha_ref",
         HasDark = "has_dark", DarkTex = "dark_tex", DarkR0 = "dark_r0", DarkR1 = "dark_r1", DarkUv2 = "dark_uv2", DarkClamp = "dark_clamp", DarkFilter = "dark_filter",
         HasDecal = "has_decal", DecalTex = "decal_tex", DecalR0 = "decal_r0", DecalR1 = "decal_r1", DecalUv2 = "decal_uv2", DecalClamp = "decal_clamp", DecalFilter = "decal_filter",
-        CbDanger = "cb_danger", OpacityGroup = "fx_opacity_group",
+        CbDanger = "cb_danger", CopyRows = "copy_rows", CopyFace = "copy_face", OpacityGroup = "fx_opacity_group",
         SpecularOn = "specular_on", MatSpecular = "mat_specular", SpecPower = "spec_power", HasNormal = "has_normal", NormalClamp = "normal_clamp", NormalFilter = "normal_filter",
         HasGloss = "has_gloss", GlossR0 = "gloss_r0", GlossR1 = "gloss_r1", GlossClamp = "gloss_clamp", GlossFilter = "gloss_filter", HasHair = "has_hair", HairTex = "hair_tex",
         HasEnv = "has_env", EnvTex = "env_tex", EnvU = "env_u", EnvV = "env_v", HasCtrl = "has_ctrl", CtrlTex = "ctrl_tex", Glass = "glass", SoftDepth = "soft_depth";
@@ -59,6 +59,10 @@ public sealed partial class EffectInstance : Node3D
         // again at the next placement (set while hidden, when nothing is posed)
         public Transform3D LastFrame; public Transform3D[] BoneLast; public bool Repose;
         public bool Static, Placed;                               // no node from it to the root animates or faces the camera: placed once
+        // a leader's mesh (SetupCopy): how it gets its place, the billboard above it (-1), its rows, their skin's binds and whether
+        // they wait to be written, a still one's place, and its glow twin's node
+        public CopyForm Copy; public int Board = -1; public Vector4[] CopyRows; public Transform3D[] CopyBinds; public bool CopyDirty;
+        public Transform3D CopyAt = Transform3D.Identity; public MeshInstance3D Twin;
         public EffectMorph Morph; public int MorphTargets;        // the drawn morph and its offset targets (CUSTOM0-3), 0 for none
         public Vector4 LastW;                                     // the morph weights last set (morph_w)
         // the client's alpha key (KeyOf): Keyed for a blended, sorted mesh with a bound, keyed on its bones' spheres
@@ -1340,9 +1344,10 @@ LAMPSCHAR
         WithShimmer(WithMorph(WithFog(WithDefine(MeshCode, SurfaceDefines(surface))), morphTargets), false).Replace("CLEARED", "false").Replace("MESHSTATE", state).Replace("BLEND", "blend_mix");
 
     /// <summary>The code of an effect mesh's standard shader form (<see cref="MeshShader"/>).</summary>
-    static string MeshFormCode(string state, bool add, bool one, int morphTargets, SurfaceForm surface)
+    static string MeshFormCode(string state, bool add, bool one, int morphTargets, SurfaceForm surface) => MeshFormCode(MeshCode, state, add, one, morphTargets, surface);
+    static string MeshFormCode(string source, string state, bool add, bool one, int morphTargets, SurfaceForm surface)
     {
-        string code = WithMorph(WithFog(WithDefine(MeshCode, SurfaceDefines(surface))), morphTargets).Replace("MESHSTATE", state);
+        string code = WithMorph(WithFog(WithDefine(source, SurfaceDefines(surface))), morphTargets).Replace("MESHSTATE", state);
         // where a pixel of no opacity may end early (CLEARED): any under a blend by the opacity that writes no depth, else
         // the ones the alpha test drops; a glass block's highlights raise the opacity later
         string cleared = one || !state.Contains(NoDepthWrite) ? "!alpha_pass(0.0)" : "true";
@@ -1542,8 +1547,9 @@ void fragment() {
     }
 
     /// <summary>The code of an effect mesh's glow mask shader form (<see cref="MaskShader"/>).</summary>
-    static string MaskFormCode(string state, bool blend, int morphTargets) =>
-        WithMorph(MaskCode.Replace("MAPDECL", MapDecl), morphTargets).Replace("MESHSTATE", state)
+    static string MaskFormCode(string state, bool blend, int morphTargets) => MaskFormCode(MaskCode, state, blend, morphTargets);
+    static string MaskFormCode(string source, string state, bool blend, int morphTargets) =>
+        WithMorph(source.Replace("MAPDECL", MapDecl), morphTargets).Replace("MESHSTATE", state)
             .Replace(", MASKBLEND", blend ? ", blend_mix" : "")
             .Replace("MASKALPHA", blend ? "ALPHA = clamp((has_tex ? map_tex(tex, map_uv(base_uv2 ? UV2 : UV, base_r0, base_r1), base_clamp, base_filter).a : 1.0) * (vc_opacity ? COLOR.a : alpha), 0.0, 1.0) * fx_oa;" + (state.Contains(NoDepthWrite) ? "\n    if (block_clear(ALPHA)) discard;" : "") : "");
 
@@ -1579,6 +1585,7 @@ void fragment() {
             yield return ($"effect quad shimmer [{c}]", PartFormCode(c, true, false, false));
         }
         foreach (var f in CasterForms()) yield return f;
+        foreach (var f in CopyShaderForms()) yield return f;
         foreach (var h in HoTechnique.All)
             foreach (var particle in new[] { false, true })
             {
@@ -1618,7 +1625,7 @@ void fragment() {
         var gm = shared;
         if (gm == null)
         {
-            gm = Own(new ShaderMaterial { Shader = MaskShader(m, mirrored, ms.MorphTargets), RenderPriority = ms.Mat.RenderPriority });
+            gm = Own(new ShaderMaterial { Shader = ms.Copy != CopyForm.Still ? CopyMaskShader(m, ms.Copy == CopyForm.Skin) : MaskShader(m, mirrored, ms.MorphTargets), RenderPriority = ms.Mat.RenderPriority });
             foreach (var name in MaterialCopy.UniformNames(gm.Shader))
             {
                 using var v = ms.Mat.GetShaderParameter(name);   // a texture's Variant is tracked: disposed, not left to the finalizer
@@ -1629,6 +1636,7 @@ void fragment() {
         var twin = Own(new MeshInstance3D { Mesh = ms.Node.Mesh, MaterialOverride = gm, Name = NodeName(ms.Def.Mesh.Name ?? "mesh", "_glow"), Layers = GlowPass.Bit, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         if (ms.Node.Skin != null) { twin.Skin = ms.Node.Skin; twin.Skeleton = TwinBones; }   // drawn on the same bones (FollowBones)
         ms.Node.AddChild(twin);
+        ms.Twin = twin;
         Draw(ms);
         return gm;
     }
@@ -1656,9 +1664,9 @@ void fragment() {
     /// the shader's <c>cb_danger</c> parameter once so colour-blind presets remap it live via <c>ms2_cb_mode</c>.</param>
     /// <param name="opacityGroup">Party / other-player opacity group (<see cref="EffectOpacityOptions"/>): sets the shader's
     /// <c>fx_opacity_group</c> parameter once so <c>ms2_fx_opacity</c> dims it live without extra materials.</param>
-    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full)
+    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, bool leads = false)
     {
-        this.scene = scene; this.mb = mb; this.useLighting = useLighting; this.cycleLit = cycleLit; this.danger = danger; this.opacityGroup = opacityGroup; rng = new Random(seed); turbulence = ParticleForces.RandomState(seed);
+        this.scene = scene; this.mb = mb; this.useLighting = useLighting; this.cycleLit = cycleLit; this.danger = danger; this.opacityGroup = opacityGroup; this.leads = leads; rng = new Random(seed); turbulence = ParticleForces.RandomState(seed);
         world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
         hidden = new bool[scene.Nodes.Count]; hidDone = new bool[scene.Nodes.Count]; visDyn = scene.Nodes.Any(n => n.Vis != null);
         if (effectLod && scene.AnyLod) { lodCulled = new bool[scene.Nodes.Count]; ApplyLod(); }
@@ -1706,7 +1714,7 @@ void fragment() {
             KeyOf(ms, false);
             ms.Static = !Dyn(em.Node) && !moving;
             ms.Node.Visible = false;              // shown by the first Place
-            if (follow)
+            if (follow && !leads)
             {
                 FollowBones(ms);
                 ms.SkinDyn = new bool[em.SkinNodes.Length];
@@ -1843,6 +1851,7 @@ void fragment() {
             systems.Add(ps);
         }
         Advance(0);
+        if (leads) { MakeSharedDraws(); StepSharedDraws(); }
     }
 
     /// <summary>The client removes an effect once the game time passes start + duration (CEffect::vfunc_9, OnTick), with no tail
@@ -1949,7 +1958,8 @@ void fragment() {
         // a morph with more offset targets than custom arrays keeps the positions with its fixed weights baked
         if ((ms.MorphTargets = MorphTargetsOf(em)) > 0) ms.Morph = em.Morph;
         ms.Ho = em.Ho;
-        var mat = Own(new ShaderMaterial { Shader = ShaderOf(em, add, mirrored, ms.MorphTargets) });
+        if (leads) ms.Copy = CopyFormOf(scene, em);
+        var mat = Own(new ShaderMaterial { Shader = ms.Copy != CopyForm.Still ? CopyShader(m, ms.Copy == CopyForm.Skin) : ShaderOf(em, add, mirrored, ms.MorphTargets) });
         if (danger) mat.SetShaderParameter(FxParam.CbDanger, true);
         if (opacityGroup != EffectOpacityGroup.Full) mat.SetShaderParameter(FxParam.OpacityGroup, (int)opacityGroup);
         if (m.NoFog) mat.SetShaderParameter(FxParam.NoFog, true);
@@ -1963,6 +1973,7 @@ void fragment() {
         ms.Base = m.Textures.TryGetValue(ms.BaseKey, out var bn) ? mb.Texture(bn) : null;
         ms.BaseMap = m.Maps.GetValueOrDefault(ms.BaseKey);
         ms.Mat = mat; ms.Add = add;
+        if (leads) SetupCopy(scene, ms);
         ms.BaseT = new TexTransform(); ms.GlowT = new TexTransform(); ms.DetailT = new TexTransform(); ms.NormalT = new TexTransform();
         ms.DarkT = new TexTransform(); ms.DecalT = new TexTransform();
         if (ms.Ho != null) HoSetup(ms, m);
@@ -2675,6 +2686,7 @@ void fragment() {
     /// </summary>
     void Place(MeshState ms, in Transform3D node, bool hide)
     {
+        if (leads) { PlaceCopy(ms, node, hide); return; }
         if (ms.Skel != null) { PlaceBones(ms, node, hide); return; }
         var w = ms.HasSkinFrame ? node * ms.SkinFrame : node;
         bool finite = w.IsFinite();
@@ -2933,6 +2945,7 @@ void fragment() {
     /// </summary>
     Transform3D Face(int i, in Transform3D w, Vector3 camLocal)
     {
+        if (leads) return w;   // each place turns to the camera on its own (copy_face)
         float s = w.Basis.Column0.Length();
         if (!(s > 0)) return w;
         var inv = w.Basis.Orthonormalized().Transposed();
@@ -3065,6 +3078,7 @@ void fragment() {
             // system that has particles again takes those of this step. A mesh-particle system's clones have their own (DrawClones)
             if (ps.Shading != null && (ps.Count > 0 && ps.Shown || WriteIdle)) ShadeSystem(ps);
         }
+        if (sharedDraws != null) StepSharedDraws();
         if (ProbeOn) { long q3 = System.Diagnostics.Stopwatch.GetTimestamp(); seg[0] += q1 - q0; seg[1] += q2 - q1; seg[2] += q3 - q2; }
     }
 

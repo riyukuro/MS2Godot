@@ -23,7 +23,8 @@ public sealed partial class GpuCensus
         if (dropEffects == null) field.AddChild(dropEffects = new World.RegionSkills(field.Packs, builder));
         var icons = field.Packs.List("Resource/Image").Where(static n => n.StartsWith("item/", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".png", StringComparison.OrdinalIgnoreCase)).Order().Take(8).ToArray();
         var fx = Array.IndexOf(hidden, "effect") >= 0 ? null : dropEffects;
-        drops = new DropLayer(field, builder, 1, static _ => true, static _ => false, d => icons[d.ObjectId % icons.Length]) { Effects = () => fx };
+        drops = new DropLayer(field, builder, 1, static _ => true, static _ => false, d => icons[d.ObjectId % icons.Length]) { Effects = () => fx, EffectPerItem = Env("MS2_CENSUS_DROPS_OWN") != "" };
+        drops.ReadyEffects();
         // the places the drop command of a server gives: thrown from one point
         for (int i = 0; i < count; i++)
             drops.Add(new FieldAddItem

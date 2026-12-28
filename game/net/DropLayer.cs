@@ -240,7 +240,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         var motion = new DropMotion(k, look.Style, d.ObjectId, pet);
         uint fade = DropPickup.FadeUntil(Clock(), d.DropKind, pet, d.PetTrap, constants.PetTrapVisibleDelayMs);
         var drop = new Drop { Root = root, Motion = motion, Packet = d, FadeUntil = fade, Held = fade != 0 && !pet, Hidden = fade != 0,
-            Style = look.Style, Effects = new DropEffects(Effects(), PlaySound), Meso = d.Amount,
+            Style = look.Style, Effects = new DropEffects(EffectsOf(), PlaySound), Meso = d.Amount,
             Type = ItemType(d.ItemId), Visual = visual, Item = item, Set = k, Owner = OwnerNpc(d.SourceObjectId) };
         root.Visible = !drop.Hidden;
         Casters(drop);
@@ -252,6 +252,18 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         }
         drops[d.ObjectId] = drop;
     }
+
+    /// <summary>The field's service; the items' rest effects through its shared ones (<see cref="SharedEffects"/>).</summary>
+    IRegionSkillEffects EffectsOf() => Effects() is { } fx && fx is World.RegionSkills skills && !EffectPerItem ? skills.Shared : Effects();
+    /// <summary>Behind the loading screen, once <see cref="Effects"/> is set: the rarities' effects are made and their forms ready.</summary>
+    internal void ReadyEffects()
+    {
+        if (EffectsOf() is not SharedEffects shared) return;
+        foreach (int grade in table.Grades) shared.Ready(table.GradeEffect(grade));
+    }
+
+    /// <summary>Checks: each item with an effect of its own.</summary>
+    internal bool EffectPerItem;
 
     /// <summary>SetState(1): the throw from the packet position raised by 70; the drop sound when it found the ground.</summary>
     void LaunchDrop(Drop drop)

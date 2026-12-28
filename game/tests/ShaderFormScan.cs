@@ -43,6 +43,7 @@ public partial class ShaderFormScan : Node
             bool glow = GlowPass.Wanted;
             GlowPass.Wanted = true;
             Walk(Math.Max(1, (Arg("--step") ?? "1").ToInt()));
+            Leaders();
             GlowPass.Wanted = glow;
             var found = Named();
             Report(found, clock, Arg("--stats"));
@@ -55,6 +56,29 @@ public partial class ShaderFormScan : Node
         }
         catch (Exception e) { GD.PrintErr($"shader form scan: FAIL {e}"); }
         GetTree().Quit(code);
+    }
+
+    // the rarities' effects as the items on the ground draw them (SharedEffects)
+    void Leaders()
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var skills = new World.RegionSkills(packs, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs));
+        AddChild(skills);
+        var table = new Ms2.Formats.World.ItemDropTable(packs);
+        foreach (var effect in table.Grades.Select(table.GradeEffect).Where(static e => !string.IsNullOrEmpty(e)).Distinct())
+        {
+            if (skills.OneLoop(effect) is not var (part, scene, _)) { GD.Print($"shader form scan: {effect} is played by each item"); continue; }
+            var leader = Net.EffectInstance.Leader(scene, skills.Builder, 1, part.UseLighting);
+            foreach (var (s, f) in Net.SharedEffects.Forms(leader))
+            {
+                if (!seen.TryGetValue(s, out var e)) seen[s] = e = new Seen { First = effect };
+                e.Formats.Add(f);
+                e.Uses++;
+                e.From["shared effect"] = e.From.GetValueOrDefault("shared effect") + 1;
+            }
+            leader.Free();
+        }
+        skills.Free();
     }
 
     void Walk(int step)
@@ -126,6 +150,7 @@ public partial class ShaderFormScan : Node
             ShaderFormList.Form form;
             if (ModelBuilder.NameOfForm(s) is { } n) form = new(n.Family, n.Modes, n.Defines, formats, e.Uses);
             else if (names.TryGetValue(s.Code, out var name)) form = new("effect", name, "", formats, e.Uses);
+            else if (Net.EffectInstance.FixedName(s, names.GetValueOrDefault) is { } set) form = new("effect", set, "", formats, e.Uses);
             else { fails.Add($"{e.First}: a shader no list of forms has"); continue; }
             if (ShaderFormList.Code(form) != s.Code) fails.Add($"{e.First}: the text of {form.Key} is not the one the mesh takes");
             if (!found.TryAdd(form.Key, (form, e))) fails.Add($"{form.Key}: two shaders of one name");
