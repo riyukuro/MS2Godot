@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-29]
+en: First start: the window keeps answering and the bar keeps moving while the game prepares its data.
+ko: \uCCAB \uC2E4\uD589: \uAC8C\uC784 \uB370\uC774\uD130\uB97C \uC900\uBE44\uD558\uB294 \uB3D9\uC548 \uCC3D\uC774 \uBA48\uCD94\uC9C0 \uC54A\uACE0, \uC9C4\uD589 \uB9C9\uB300\uAC00 \uACC4\uC18D \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
+
 [2026-12-28]
 en: Bag and bank: the arrow keys choose a name in the search list, and Enter takes it.
 ko: \uAC00\uBC29\uACFC \uCC3D\uACE0: \uAC80\uC0C9 \uBAA9\uB85D\uC5D0\uC11C \uBC29\uD5A5\uD0A4\uB85C \uC774\uB984\uC744 \uACE0\uB974\uACE0 Enter\uB85C \uC120\uD0DD\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
