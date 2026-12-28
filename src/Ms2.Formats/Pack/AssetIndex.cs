@@ -111,23 +111,40 @@ public sealed class AssetIndex
     /// <summary>The llids that resolve, each with its path (an llid whose uuid has no path resolves to nothing, so it is left out).</summary>
     sealed class Table
     {
-        readonly Dictionary<Id, Row> rows;
+        readonly Guid[] ids;                    // in order
+        readonly Row[] rows;                    // each one's path
+        readonly Dictionary<string, Row> others = new();    // the ids that are no GUID
         readonly string[] folders;
         readonly Cache.BlockBytes names;
 
         public Table(Dictionary<Id, Id> uuids, Paths paths)
         {
             (folders, names) = (paths.Folders, Cache.BlockBytes.Of(paths.Names));
-            rows = new(Math.Min(uuids.Count, paths.Rows.Count));
+            (ids, rows) = (new Guid[uuids.Count], new Row[uuids.Count]);
+            int n = 0;
             foreach (var (llid, uuid) in uuids)
-                if (paths.Rows.TryGetValue(uuid, out var at)) rows.Add(llid, at);
+            {
+                if (!paths.Rows.TryGetValue(uuid, out var at)) continue;
+                if (llid.Other != null) others.Add(llid.Other, at);
+                else (ids[n], rows[n++]) = (llid.Guid, at);
+            }
+            if (n < ids.Length) { Array.Resize(ref ids, n); Array.Resize(ref rows, n); }
+            Array.Sort(ids, rows);
         }
 
-        public int Count => rows.Count;
+        public int Count => rows.Length + others.Count;
+
+        bool TryRow(in Id id, out Row row)
+        {
+            if (id.Other != null) return others.TryGetValue(id.Other, out row);
+            int i = Array.BinarySearch(ids, id.Guid);
+            row = i < 0 ? default : rows[i];
+            return i >= 0;
+        }
 
         public string Find(string llid)
         {
-            if (!rows.TryGetValue(Id.Of(llid), out var r)) return null;
+            if (!TryRow(Id.Of(llid), out var r)) return null;
             Span<byte> bytes = stackalloc byte[r.Length];
             names.Read(r.At, bytes);
             Span<char> name = stackalloc char[r.Length];
@@ -135,7 +152,7 @@ public sealed class AssetIndex
         }
 
         /// <summary>The bytes held for the paths, and those of the paths.</summary>
-        public (long Held, long Paths) Size => (names.Held + folders.Sum(f => 30L + 2 * f.Length), rows.Values.Sum(r => (long)r.Length + folders[r.Folder].Length));
+        public (long Held, long Paths) Size => (names.Held + folders.Sum(f => 30L + 2 * f.Length), rows.Concat(others.Values).Sum(r => (long)r.Length + folders[r.Folder].Length));
     }
 
     /// <summary>The lines of a file that name an id: "&lt;urn:uuid:ID&gt; &lt;.../llid|relpath&gt; "value" ...": the id, then a predicate ending in
