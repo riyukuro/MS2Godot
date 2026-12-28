@@ -204,6 +204,29 @@ public partial class AtlasReadAheadCheck : Node
                 Is(tex != null && tex.GetImage().GetData().AsSpan().SequenceEqual(plain[r.File]), $"{r.File}: packed and unpacked, its pixels differ");
             }
             Is(UiAssets.AtlasMainReads == main, "a packed atlas was read again on the main thread");
+
+            // a dialog that has none left to read: one is taken, the others are unpacked with it and packed again when no frame takes them
+            var few = files.Where(f => plain[f].Length >= UiAssets.PackLeast).Take(UiAssets.AtlasesWaiting - 1).ToList();
+            Is(few.Count > 1, $"{few.Count} large atlases for the check of the ones left");
+            assets.LetGoRecent();
+            fresh = new UiAssets(PackSet.Shared(Settings.DataDir));
+            foreach (var f in files) fresh.Atlas(f)?.Dispose();
+            fresh.LetGoRecent();
+            fresh = new UiAssets(PackSet.Shared(Settings.DataDir));
+            reads = fresh.ReadAtlases(few, "packed again");
+            if (reads == null) { Is(false, "nothing to read ahead for the check of the ones left"); return; }
+            int Raw() => reads.Files.Count(r => r.State == 1 || r.State == 2 && r.Pixels?.Packed == null);
+            async System.Threading.Tasks.Task Settle() { for (int i = 0; i < 300 && Raw() > 0; i++) await ToSignal(GetTree().CreateTimer(0.01), SceneTreeTimer.SignalName.Timeout); }
+            UiAssets.WaitRead(reads);
+            await Settle();
+            Is(Raw() == 0, $"{Raw()} of {few.Count} atlases not packed");
+            await ToSignal(GetTree().CreateTimer(0.2), SceneTreeTimer.SignalName.Timeout);      // the packing worker has ended
+            fresh.Atlas(few[0])?.Dispose();
+            await ToSignal(GetTree().CreateTimer(0.03), SceneTreeTimer.SignalName.Timeout);
+            await Settle();
+            GD.Print($"atlas read-ahead: {few.Count} atlases, one taken, {Raw()} of the others left unpacked");
+            Is(Raw() == 0, $"{Raw()} atlases stay unpacked after another of their dialog was taken");
+            foreach (var f in few) Is(fresh.Atlas(f)?.GetImage().GetData().AsSpan().SequenceEqual(plain[f]) == true, $"{f}: packed twice, its pixels differ");
         }
         finally { (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (was, after); }
     }
