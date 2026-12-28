@@ -1191,8 +1191,24 @@ LAMPSCHAR
         bool shimmer = d.Material.Mesh.Shimmer;
         bool one = Unweighted(d.AlphaFlags);
         var form = !shimmer && d.Material.CharacterMaterial ? QuadForm.Pixel : !shimmer && soft && d.Material.SoftParticles ? QuadForm.Soft : QuadForm.Plain;
-        string key = cull + (shimmer ? " shimmer" : one ? " one" : d.Additive ? " add" : " mix") + (form == QuadForm.Plain ? "" : " " + form);
-        return partShaders.Of(key, (cull, shimmer, add: d.Additive, one, form), static f => new Shader { Code = PartFormCode(f.cull, f.shimmer, f.add, f.one, f.form) });
+        return QuadShader(cull, shimmer, d.Additive, one, form);
+    }
+
+    static Shader QuadShader(string cull, bool shimmer, bool add, bool one, QuadForm form)
+    {
+        string key = cull + (shimmer ? " shimmer" : one ? " one" : add ? " add" : " mix") + (form == QuadForm.Plain ? "" : " " + form);
+        return partShaders.Of(key, (cull, shimmer, add, one, form), static f => new Shader { Code = PartFormCode(f.cull, f.shimmer, f.add, f.one, f.form) });
+    }
+
+    /// <summary>The particle quads' shaders any effect can take (<see cref="PlayShaders"/>): the plain and the shimmer form,
+    /// each blend, with both cull sides (every system culls one: the list of the data's forms). Any thread.</summary>
+    internal static IEnumerable<Shader> QuadShaders()
+    {
+        foreach (var cull in new[] { CullMode(FaceCull.Back), CullMode(FaceCull.Front) })
+        {
+            foreach (var (_, add, one) in Blends) yield return QuadShader(cull, false, add, one, QuadForm.Plain);
+            yield return QuadShader(cull, true, false, false, QuadForm.Plain);
+        }
     }
 
     /// <summary>The standard quad shader's forms: plain, the character materials' (their light per pixel) and

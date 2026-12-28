@@ -79,10 +79,11 @@ public partial class BlobShadow : MeshInstance3D
 
     /// <summary>The material of many squares in one draw, each with its strength in its instance's custom data
     /// (<see cref="Net.DropShadows"/>).</summary>
+    internal static Shader InstancedShader => instancedShader ??= GD.Load<Shader>("res://shaders/drop_shadow.gdshader");
+
     internal static ShaderMaterial NewInstancedMaterial()
     {
-        instancedShader ??= GD.Load<Shader>("res://shaders/drop_shadow.gdshader");
-        var m = new ShaderMaterial { Shader = instancedShader };
+        var m = new ShaderMaterial { Shader = InstancedShader };
         m.SetShaderParameter(ShaderParam.ShadowTex, texture);
         return m;
     }

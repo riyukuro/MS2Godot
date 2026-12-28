@@ -1203,7 +1203,7 @@ public sealed partial class ModelBuilder
         var canon = lines.Length == 0 ? "" : string.Join('\n', lines) + "\n";
         return glowForms[defines] = glowShaders.Of(canon, canon, static defines =>
         {
-            glowCode ??= DrawTables.Code(GD.Load<Shader>("res://shaders/field_glow.gdshader").Code);
+            glowCode ??= LoadGlowCode();
             int nl = glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1;
             var made = new Shader { Code = defines.Length == 0 ? glowCode : glowCode.Insert(nl, defines) };
             glowDefines[made] = defines;
@@ -2112,9 +2112,20 @@ public sealed partial class ModelBuilder
 
     static Shader CharacterShaderOf((string Modes, string Defines) form) => CharacterShaderOf(form.Modes, form.Defines);
 
+    static Shader LoadCharacterShader() => DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
+    static string LoadGlowCode() => DrawTables.Code(GD.Load<Shader>("res://shaders/field_glow.gdshader").Code);
+
+    /// <summary>Loads the character and glow shader files now (main thread, once in a process): a worker that is first to
+    /// need them has the engine load them through the main thread, and hangs when that waits for the worker meanwhile.</summary>
+    internal static void LoadShaderFiles()
+    {
+        characterShader ??= LoadCharacterShader();
+        glowCode ??= LoadGlowCode();
+    }
+
     internal static Shader CharacterShaderOf(string modes, string defines)
     {
-        characterShader ??= DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
+        characterShader ??= LoadCharacterShader();
         if (modes == "cull_back" && defines.Length == 0) return characterShader;
         return characterShaders.Of(defines + modes, (modes, defines), static form =>
         {
@@ -2235,16 +2246,17 @@ public sealed partial class ModelBuilder
     /// an override take the form too: NodeFade's restore drops its override, and a value set while it was on (a chaos
     /// layer going on mid-fade) must still be declared by what draws after. A draw already in that form is left as it is,
     /// so a second call does nothing. The copies made are added to <paramref name="made"/> for a caller that frees them.
+    /// <paramref name="shared"/>: the copy per material, one for every draw of it (<see cref="NodeFade.Out"/>).
     /// </summary>
-    internal static void UseInstanceParams(GeometryInstance3D g, List<Resource> made = null)
+    internal static void UseInstanceParams(GeometryInstance3D g, List<Resource> made = null, Dictionary<ShaderMaterial, ShaderMaterial> shared = null)
     {
         UseInstanceParamsCalls++;
         // a copy replaces a material a colour boost may hold (and carries its value at the copy): the boost gathers again
-        if (g.MaterialOverride is ShaderMaterial o && InstanceCopy(o) is { } oc) { g.MaterialOverride = oc; made?.Add(oc); BoostMaterials.Swapped(g); }
+        if (g.MaterialOverride is ShaderMaterial o && InstanceCopy(o, shared) is { } oc) { g.MaterialOverride = oc; made?.Add(oc); BoostMaterials.Swapped(g); }
         if (g is not MeshInstance3D mi || mi.Mesh == null) return;
         int n = mi.Mesh.GetSurfaceCount();
         for (int i = 0; i < n; i++)
-            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm) is { } c)
+            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm, shared) is { } c)
             {
                 mi.SetSurfaceOverrideMaterial(i, c);
                 made?.Add(c);
@@ -2257,7 +2269,16 @@ public sealed partial class ModelBuilder
 
     /// <summary>A copy of <paramref name="m"/> in the INSTANCE_PARAMS form (<see cref="InstanceForm"/>); null when it is in
     /// that form already or not a character or glow material.</summary>
-    internal static ShaderMaterial InstanceCopy(ShaderMaterial m)
+    internal static ShaderMaterial InstanceCopy(ShaderMaterial m) => InstanceCopy(m, null);
+
+    static ShaderMaterial InstanceCopy(ShaderMaterial m, Dictionary<ShaderMaterial, ShaderMaterial> shared)
+    {
+        if (shared == null || m == null || HasInstanceParams(m.Shader)) return NewInstanceCopy(m);
+        if (!shared.TryGetValue(m, out var copy)) shared[m] = copy = NewInstanceCopy(m);
+        return copy;
+    }
+
+    static ShaderMaterial NewInstanceCopy(ShaderMaterial m)
     {
         var form = m == null ? null : InstanceForm(m.Shader);
         if (form == m?.Shader) return null;

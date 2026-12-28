@@ -81,6 +81,9 @@ internal sealed class ShaderStore
             foreach (var sign in others) sign.Wait();
     }
 
+    /// <summary>Whether <see cref="Draws"/> had <paramref name="s"/> compiled for <paramref name="format"/> (the checks).</summary>
+    internal static bool Drawable(Shader s, ulong format) => draws.TryGetValue((s, format), out var sign) && sign.IsSet;
+
     /// <summary><see cref="Draws"/> for pairs nobody else asks for, kept nowhere.</summary>
     internal static void Compile(List<(Shader Shader, ulong Format)> pairs)
     {

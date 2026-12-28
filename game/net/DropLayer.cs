@@ -13,7 +13,6 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
 {
-    static readonly string[] ModelArchives = { "Resource/Model/Item", "Resource/Model/Effect", "Resource/Model/Map" };
     const string IconArchive = "Resource/Image";
     const string UrnPrefix = "urn:gamebryo-scenegraph:";
 
@@ -34,6 +33,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         public long Meso;            // m_n64Meso: the add packet's amount, then the pickup's value (SetMeso)
         public float Faded;          // seconds into the removal fade (vfunc_40(1, 0, 0, 0.5))
         public List<GeometryInstance3D> Meshes;   // the drop's meshes the fade sets
+        public readonly List<MeshInstance3D> FadeMeshes = new();   // those of them SetNodeAlpha sets (NodeFade.Collect)
         public bool Requested;       // m_n294 (FUN_141192840): set by each pickup request, cleared by a mode 1 refusal
         public int Type;             // the item's property type (CItemData::GetType), for the auto loot options and the pet's loot flags (a meso id is type 4: the pet's meso flag)
         public DropShadow Shadow;    // its CObjectShadow (kind 4) while the level shows the simple one
@@ -50,7 +50,15 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     readonly Func<int, bool> known, isPet;
     readonly Func<FieldAddItem, string> iconPath;
     readonly Dictionary<int, Drop> drops = new();
-    readonly Dictionary<string, ModelData> models = new(StringComparer.OrdinalIgnoreCase);
+    readonly DropModels models;
+    // one mesh with its materials per model, one glow material per mesh, one icon material per mesh material and icon, and one
+    // copy of each of those for the drops that fade out: a drop's own values (its place, turn, alpha) are its instances'
+    readonly BuilderMeshes meshes = new();
+    readonly Dictionary<ModelMesh, Material> glowMaterials = new();
+    readonly Dictionary<(ShaderMaterial Own, Texture2D Icon), ShaderMaterial> iconMaterials = new();
+    readonly Dictionary<ShaderMaterial, ShaderMaterial> fadeCopies = new();
+    /// <summary>The materials made for drops (the icons' and the fades'), for the checks.</summary>
+    internal int MaterialsMade => iconMaterials.Count + fadeCopies.Count;
     readonly Dictionary<string, Texture2D> icons = new();
     readonly DropRay ray;
     RayQuery query;
@@ -150,11 +158,17 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         Name = "DropLayer";
         packs = field.Packs;
         this.builder = builder; this.ownCharacterId = ownCharacterId; this.known = known; this.isPet = isPet; this.iconPath = iconPath;
-        table = new ItemDropTable(packs);
+        models = field.Drops ?? new DropModels(packs, builder);
+        table = models.Table;
         constants = DropConstants.From(Ms2.Ui.FeatureElements.Constants(packs));
         ray = Cast;
         if (FieldShadows.SimpleShadow(GraphicOptionTable.DropItem)) BlobShadow.Load(packs);
         field.AddChild(this);
+        // every model once, behind the loading screen: its meshes, materials and textures are there before its first drop
+        foreach (var asset in table.Assets())
+            if (models.Of(asset) is { } md) builder.Build(md, "DropItemNIF", meshes.For(builder), glowMaterials).Free();
+        models.Built();
+        PlayShaders.Finish();
     }
 
     static Vector3 G(System.Numerics.Vector3 p) => new(p.X, p.Z, -p.Y);
@@ -197,9 +211,9 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         bool pet = !d.IsMeso && isPet(d.ItemId);
         var look = table.Look(d.ItemId, d.Amount, d.Rarity, pet);
         if (look == null) { Skipped++; return; }
-        var md = Model(look.Asset);
+        var md = models.Of(look.Asset);
         if (md == null) { NoModel++; return; }
-        var visual = builder.Build(md, "DropItemNIF");
+        var visual = builder.Build(md, "DropItemNIF", meshes.For(builder), glowMaterials);
         float scale = look.Style.Scale;
         visual.Scale = new Vector3(scale, scale, scale);
         if (pet) PlayControllers(visual, md);
@@ -285,6 +299,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         drops.Remove(objectId);
         d.Meshes = new List<GeometryInstance3D>();
         CollectMeshes(d.Root, d.Meshes);
+        NodeFade.Collect(d.Root, d.FadeMeshes);
         d.Faded = 0;
         fading.Add(d);
     }
@@ -384,22 +399,6 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         drop.Root.QueueFree();
     }
 
-    ModelData Model(string asset)
-    {
-        if (string.IsNullOrEmpty(asset)) return null;
-        if (models.TryGetValue(asset, out var md)) return md;
-        md = null;
-        string file = asset + ".nif";
-        foreach (var archive in ModelArchives)
-        {
-            string entry = packs.Exists(archive, file.ToLowerInvariant()) ? file.ToLowerInvariant() : packs.FindByFileName(archive, file);
-            if (entry == null) continue;
-            try { md = builder.LoadModel(archive, entry); break; }
-            catch (Exception e) { GD.PushWarning($"drop model {asset}: {e.Message}"); }
-        }
-        return models[asset] = md;
-    }
-
     static readonly StringName ControllersClip = "controllers";
     static readonly NodePath PlayerPath = "Model/AnimationPlayer";
 
@@ -426,7 +425,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         if (mesh == null || string.IsNullOrEmpty(path)) return;
         var tex = Icon(path);
         if (tex == null) return;
-        ApplyIconTexture(mesh, tex);
+        ApplyIconTexture(mesh, tex, iconMaterials);
     }
 
     /// <summary>
@@ -435,19 +434,22 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     /// grade models), alpha test, fog and billboard face mode it was built with. The shadow-only twin of a blended mesh
     /// (ModelBuilder.Attached) is cut by the same base map in the client's shadow write, so it gets the icon too.
     /// </summary>
-    internal static void ApplyIconTexture(MeshInstance3D mesh, Texture2D tex)
+    /// <param name="shared">the copies made so far: drops with one model and icon draw with one material</param>
+    internal static void ApplyIconTexture(MeshInstance3D mesh, Texture2D tex, Dictionary<(ShaderMaterial Own, Texture2D Icon), ShaderMaterial> shared = null)
     {
         if ((mesh.MaterialOverride ?? mesh.Mesh?.SurfaceGetMaterial(0)) is not ShaderMaterial own) return;
-        mesh.MaterialOverride = WithBaseMap(own, tex);
+        mesh.MaterialOverride = WithBaseMap(own, tex, shared);
         if (mesh.GetNodeOrNull(mesh.Name + "_shadow") is MeshInstance3D twin && twin.MaterialOverride is ShaderMaterial caster)
-            twin.MaterialOverride = WithBaseMap(caster, tex);
+            twin.MaterialOverride = WithBaseMap(caster, tex, shared);
     }
 
-    static ShaderMaterial WithBaseMap(ShaderMaterial own, Texture2D tex)
+    static ShaderMaterial WithBaseMap(ShaderMaterial own, Texture2D tex, Dictionary<(ShaderMaterial Own, Texture2D Icon), ShaderMaterial> shared)
     {
+        if (shared != null && shared.TryGetValue((own, tex), out var made)) return made;
         var copy = MaterialCopy.Of(own);
         copy.SetShaderParameter(ShaderParam.HasTex, true);
         copy.SetShaderParameter(ShaderParam.BaseTex, tex);
+        if (shared != null) shared[(own, tex)] = copy;
         return copy;
     }
 
@@ -512,13 +514,20 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         if (drops.Count > 0) PickupFrame(down, down && !keyWasDown);
         PetPickupFrame();
         keyWasDown = down;
+        for (int i = 0; i < FreesPerFrame && faded.TryDequeue(out var root); i++) root.QueueFree();
         if (fading.Count > 0) Fade(dt);
         if (gone.Count == 0) return;
         foreach (var d in gone) Remove(d.Packet.ObjectId);
         gone.Clear();
     }
 
-    /// <summary>The removed drops' alpha (<see cref="DropPickup.RemoveAlpha"/>) as the meshes' transparency; freed at 0.</summary>
+    // the drops that have faded out, hidden and still to be freed: a field cleared of its items at once ends all their fades in
+    // one frame, and a free costs about as much as the drop's build
+    readonly Queue<Node3D> faded = new();
+    const int FreesPerFrame = 6;
+
+    /// <summary>The removed drops' alpha (<see cref="DropPickup.RemoveAlpha"/>) as the meshes' transparency; at 0 the drop is
+    /// hidden, its effects end, and its nodes wait for their turn to be freed.</summary>
     void Fade(float dt)
     {
         for (int i = fading.Count - 1; i >= 0; i--)
@@ -526,8 +535,16 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
             var d = fading[i];
             d.Faded += dt;
             float alpha = DropPickup.RemoveAlpha(d.Faded);
-            if (alpha <= 0 || !IsInstanceValid(d.Root)) { Free(d); fading.RemoveAt(i); continue; }
-            SetFade(d.Root, d.Meshes, alpha);
+            if (alpha <= 0)
+            {
+                fading.RemoveAt(i);
+                d.Effects.Stop();   // the dtor
+                d.Shadow?.Free();
+                d.Root.Visible = false;
+                faded.Enqueue(d.Root);
+                continue;
+            }
+            SetFade(d.FadeMeshes, d.Meshes, alpha, fadeCopies);
         }
     }
 
@@ -535,9 +552,9 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     /// The drop's alpha on every mesh: SetNodeAlpha's factor on the character materials (<see cref="NodeFade"/>: the blended icon and
     /// effect planes dim with it, an opaque box mesh draws blended while it fades), and the transparency of the other meshes.
     /// </summary>
-    internal static void SetFade(Node root, List<GeometryInstance3D> meshes, float alpha)
+    internal static void SetFade(List<MeshInstance3D> fade, List<GeometryInstance3D> meshes, float alpha, Dictionary<ShaderMaterial, ShaderMaterial> copies)
     {
-        NodeFade.Set(root, alpha, true);
+        NodeFade.Out(fade, alpha, copies);
         foreach (var m in meshes) if (IsInstanceValid(m)) m.Transparency = 1 - alpha;
     }
 

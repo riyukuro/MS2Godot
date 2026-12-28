@@ -31,16 +31,11 @@ internal sealed class ShaderFormWarm
     /// <summary>The shaders not in the list, made by a class of their own from one text and drawn from its own meshes.</summary>
     static IEnumerable<(string Name, string Code, ulong[] Formats)> Own()
     {
-        const Mesh.ArrayFormat strip = Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatTexUV;
-        // the swoosh's mesh is built without an index array, the ribbon's, beam's and lightning's with one
-        ulong[] strips = { Version | (ulong)strip, Version | (ulong)(strip | Mesh.ArrayFormat.FormatIndex) };
-        foreach (var (name, code) in Net.SwooshEffect.ShaderForms()) yield return (name, code, strips);
+        foreach (var (name, code) in Net.SwooshEffect.ShaderForms()) yield return (name, code, Net.SwooshEffect.Formats);
         ulong[] primitive = { Net.EffectInstance.QuadFormat };
         foreach (var (name, code) in World.AoeTelegraphProjector.ShaderForms()) yield return (name, code, primitive);
         foreach (var (name, code) in Net.CombatLayer.ShaderForms()) yield return (name, code, primitive);
     }
-
-    const ulong Version = (ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion;
 
     internal ShaderFormWarm()
     {
