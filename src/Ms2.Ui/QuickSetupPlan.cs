@@ -29,7 +29,7 @@ public static class QuickSetupPlan
 
     /// <summary>The display page's screen modes, in list order: those of the options' Graphics page, the exclusive one only where the game can.</summary>
     public static string[] ModeLabels(bool exclusive) => exclusive
-        ? new[] { ScreenModes.WindowName, ScreenModes.BorderlessName, ScreenModes.ExclusiveName } : new[] { ScreenModes.WindowName, ScreenModes.BorderlessName };
+        ? new[] { ScreenModes.WindowLabel, ScreenModes.BorderlessLabel, ScreenModes.ExclusiveLabel } : new[] { ScreenModes.WindowLabel, ScreenModes.BorderlessLabel };
 
     /// <summary>What a choice of that list does, in a line.</summary>
     public static string ModeTip(int index) => index switch { 2 => ScreenModes.ExclusiveTip, 1 => ScreenModes.BorderlessTip, _ => ScreenModes.WindowTip };

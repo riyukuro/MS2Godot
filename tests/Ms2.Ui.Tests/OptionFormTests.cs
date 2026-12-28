@@ -167,7 +167,7 @@ public class OptionFormTests
         c.Selected, c.Value, c.Min, c.Max, c.Kind == OptionKind.Drop ? c.Index : -1, string.Concat(c.Items.Select(i => i + "|")))).ToList();
 
     /// <summary>Our screen modes have names of their own.</summary>
-    static readonly string OurWindow = Ms2.Formats.World.OwnWords.Key(ScreenModes.WindowName), OurBorderless = Ms2.Formats.World.OwnWords.Key(ScreenModes.BorderlessName);
+    static readonly string OurWindow = Ms2.Formats.World.OwnWords.Key(ScreenModes.WindowLabel), OurBorderless = Ms2.Formats.World.OwnWords.Key(ScreenModes.BorderlessLabel);
 
     /// <summary>What differs between the open page and the movie's.</summary>
     static List<string> Differences(Pair p, int tab, double within = 1) => Differences(p.H, p.Form, tab, within);

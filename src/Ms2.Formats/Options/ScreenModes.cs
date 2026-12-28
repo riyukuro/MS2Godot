@@ -40,7 +40,7 @@ public sealed class ScreenModes
     public readonly IReadOnlyList<DisplayMode> Modes;
 
     /// <summary>The names of the choices and what each does, the same in the options and in the quick setup (<see cref="Ms2.Formats.World.OwnWords"/>).</summary>
-    public const string WindowName = "Window", BorderlessName = "Borderless full screen", ExclusiveName = "Exclusive full screen",
+    public const string WindowLabel = "Window", BorderlessLabel = "Borderless full screen", ExclusiveLabel = "Exclusive full screen",
         WindowTip = "The game runs in a window with a frame.",
         BorderlessTip = "The game fills the screen as a window without a frame. Switching to another program is easy.",
         ExclusiveTip = "The game has the screen to itself while you play. If that is not possible, it stays borderless.";

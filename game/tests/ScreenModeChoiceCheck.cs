@@ -25,7 +25,7 @@ public partial class ScreenModeChoiceDriver : WindowDriver
     protected override string Title => "screen mode choice";
 
     static readonly string[] Radios = { GraphicOptionPage.ExclusiveScreenControl, "m_screenModeWindow", "m_screenModeFullWindow" };     // by the stored mode
-    static readonly string[] Names = { ScreenModes.ExclusiveName, ScreenModes.WindowName, ScreenModes.BorderlessName };
+    static readonly string[] Names = { ScreenModes.ExclusiveLabel, ScreenModes.WindowLabel, ScreenModes.BorderlessLabel };
     static readonly string[] Tips = { ScreenModes.ExclusiveTip, ScreenModes.WindowTip, ScreenModes.BorderlessTip };
 
     bool can = true, refuses, has;

@@ -25,7 +25,7 @@ public class QuickSetupPlanTests
     [Test]
     public void ScreenModeListMapsToTheStoredModes()
     {
-        Assert.That(QuickSetupPlan.ModeLabels(true), Is.EqualTo(new[] { ScreenModes.WindowName, ScreenModes.BorderlessName, ScreenModes.ExclusiveName }));
+        Assert.That(QuickSetupPlan.ModeLabels(true), Is.EqualTo(new[] { ScreenModes.WindowLabel, ScreenModes.BorderlessLabel, ScreenModes.ExclusiveLabel }));
         // GameOption.Graphic.ScreenMode: 0 full screen, 1 window, 2 full window
         foreach (int before in new[] { 0, 1, 2 })
             Assert.That(new[] { 0, 1, 2 }.Select(i => QuickSetupPlan.ScreenModeOf(i, before, true)), Is.EqualTo(new[] { 1, 2, 0 }), $"from {before}");
@@ -40,7 +40,7 @@ public class QuickSetupPlanTests
     [Test]
     public void WithoutTheExclusiveScreenAStoredFullScreenIsKept()
     {
-        Assert.That(QuickSetupPlan.ModeLabels(false), Is.EqualTo(new[] { ScreenModes.WindowName, ScreenModes.BorderlessName }));
+        Assert.That(QuickSetupPlan.ModeLabels(false), Is.EqualTo(new[] { ScreenModes.WindowLabel, ScreenModes.BorderlessLabel }));
         Assert.That(new[] { 0, 1, 2 }.Select(m => QuickSetupPlan.IndexOfScreenMode(m, false)), Is.EqualTo(new[] { 1, 0, 1 }));
         foreach (int mode in new[] { 0, 1, 2 })
             Assert.That(QuickSetupPlan.ScreenModeOf(QuickSetupPlan.IndexOfScreenMode(mode, false), mode, false), Is.EqualTo(mode), "untouched");

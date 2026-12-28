@@ -75,7 +75,7 @@ public static class OptionRows
     static OptionRowDef Drop(string name, double x, double y, double width) => new(OptionKind.Drop, name, null, x, y, width, 30);
 
     /// <summary>The screen modes, in our words: the client names two and calls the borderless one full screen, ours are three.</summary>
-    static OptionRowDef ScreenChoice(string name, string words, string tip, double y) => Radio("screenMode", name, "", y) with
+    static OptionRowDef ScreenChoice(string control, string words, string tip, double y) => Radio("screenMode", control, "", y) with
     { Text = OwnWords.Key(words) ?? words, Tip = OwnWords.Key(tip) ?? tip, Or = "m_screenMode" };
 
     static OptionRowDef[] Camera() => new[]
@@ -208,9 +208,9 @@ public static class OptionRows
         Drop("m_multisampling", 23, 243.75, 195),
         Line(284.05, 1.3),
         Head("screenmode", 295.05),
-        ScreenChoice("m_screenModeWindow", ScreenModes.WindowName, ScreenModes.WindowTip, 324),
-        ScreenChoice("m_screenModeFullWindow", ScreenModes.BorderlessName, ScreenModes.BorderlessTip, 356),
-        ScreenChoice(GraphicOptionPage.ExclusiveScreenControl, ScreenModes.ExclusiveName, ScreenModes.ExclusiveTip, 388) with
+        ScreenChoice("m_screenModeWindow", ScreenModes.WindowLabel, ScreenModes.WindowTip, 324),
+        ScreenChoice("m_screenModeFullWindow", ScreenModes.BorderlessLabel, ScreenModes.BorderlessTip, 356),
+        ScreenChoice(GraphicOptionPage.ExclusiveScreenControl, ScreenModes.ExclusiveLabel, ScreenModes.ExclusiveTip, 388) with
         { Needs = "m_screenModeFullWindow", Clip = GraphicOptionPage.ExclusiveScreenControl, Adds = 32 },
         Line(389.95, 1.3),
         Check("m_showFrameRate", "showFrameRate", 20.35, 401, 451.9) with { Tip = S + "tooltip_fps" },
