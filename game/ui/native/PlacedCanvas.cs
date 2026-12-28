@@ -53,6 +53,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public Color? Color { get; init; }
         /// <summary>How much lower the text stands than the symbol has it.</summary>
         public float Lower { get; init; }
+        /// <summary>How much larger its letters are than the symbol's.</summary>
+        public float Grown { get; init; } = 1;
         /// <summary>How much further right the text stands, and so much less room it has.</summary>
         public float TextX { get; init; }
         /// <summary>Where the picture stands from the place's corner.</summary>
@@ -60,7 +62,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         /// <summary>It is the ground of a row: the row's icons lie over it, and all its other buttons.</summary>
         public bool Under { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -96,6 +98,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public DrawLayer Under, Add, Over;
         internal readonly List<DrawLayer> Turned = new();
         internal int TurnedUsed;
+        /// <summary>Where the row's top is on the screen, for the rows its underlines take.</summary>
+        public float Top { get; internal set; }
     }
 
     sealed class ListView
@@ -162,6 +166,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected virtual float LightY => TitleLightY;
     /// <summary>A light goes over the title bar.</summary>
     protected virtual bool HasLight => true;
+    /// <summary>The layer the lists with their bars, or the window's own buttons, are drawn in, for a window whose parts come in one
+    /// after the other; null for the window itself. It is made before <see cref="Make"/> of this class runs.</summary>
+    protected virtual DrawLayer ListsIn => null;
+    /// <inheritdoc cref="ListsIn"/>
+    protected virtual DrawLayer ButtonsIn => null;
     /// <summary>The slots with a light under the mouse: <see cref="OnWindow"/> for those of the window, or a list of one row; null for none.</summary>
     protected virtual int? LitSlots => null;
     protected const int OnWindow = -1;
@@ -184,9 +193,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     /// <summary>A bar of <see cref="BarOf"/> at the heights a window has it.</summary>
     protected static void AskBar(NativePictures p, string bar, double width, params double[] heights)
     {
-        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb");
+        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb"); p.Get(bar + "/track", OffOf(p, bar));
         foreach (double h in heights) p.Fitted(bar, "track", 0, At(width, h));
     }
+    /// <summary>The frame of a bar's groove when there is nothing to scroll.</summary>
+    static int OffOf(NativePictures p, string bar) => p.State(bar + "/track", "disabled").End;
     /// <summary>The states of a symbol at the size a place gives it, and at its own for its text.</summary>
     protected static void AskStretched(NativePictures p, string symbol, double by, double byHeight = 1, Func<string, string, bool> part = null)
     {
@@ -235,8 +246,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             field = NewField(entry, win.Field);
         }
         // a button may stand on the line that is written in
-        onWindow = new Group { Root = NewLayer() };
-        over = NewLayer();
+        onWindow = new Group { Root = NewLayer(inside: ButtonsIn) };
+        over = NewLayer(inside: ButtonsIn);
         for (int i = 0; i < lists.Length; i++) if (!InBox(i)) MakeBar(i);
         boxBack = NewLayer();
         for (int i = 0; i < lists.Length; i++) if (InBox(i)) { MakeList(i); MakeBar(i); }
@@ -246,7 +257,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     void MakeList(int i)
     {
-        var v = lists[i] = new ListView { List = win.Lists[i], Cut = NewLayer() };
+        var v = lists[i] = new ListView { List = win.Lists[i], Cut = NewLayer(inside: ListsIn) };
         v.Moved = NewLayer(inside: v.Cut);
     }
 
@@ -254,10 +265,10 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     {
         var v = lists[i];
         if ((v.Bar = BarOf(i)) == null) return;
-        v.Track = NewLayer();
-        v.Up = NewPart(v.Bar + "/upArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y)));
-        v.Down = NewPart(v.Bar + "/downArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y + v.List.Bar.Arrow + v.List.Bar.Track)));
-        v.Thumb = NewPart(v.Bar + "/thumb", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(1, v.List.Bar.ThumbHeight / pics.Get(p.Symbol).Bounds.Size.Y)), At(v.List.Bar.X, v.List.Bar.ThumbY)));
+        v.Track = NewLayer(inside: ListsIn);
+        v.Up = NewPart(v.Bar + "/upArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y)), NewLayer(inside: ListsIn));
+        v.Down = NewPart(v.Bar + "/downArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y + v.List.Bar.Arrow + v.List.Bar.Track)), NewLayer(inside: ListsIn));
+        v.Thumb = NewPart(v.Bar + "/thumb", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(1, v.List.Bar.ThumbHeight / pics.Get(p.Symbol).Bounds.Size.Y)), At(v.List.Bar.X, v.List.Bar.ThumbY)), NewLayer(inside: ListsIn));
     }
 
     protected override void Fill()
@@ -312,6 +323,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         }
         else if (marked >= 0) foreach (var r in v.Rows) if (r.Row == marked) r.Row = -1;
         int first = l.First, end = l.End;
+        var screen = GetGlobalTransformWithCanvas();
         foreach (var r in v.Rows) if (r.Row < first || r.Row >= end) r.Row = -1;
         for (int row = first; row < end; row++)
         {
@@ -320,6 +332,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             r.Row = row;
             RenderingServer.CanvasItemSetTransform(r.Root.Id, new Transform2D(0, l.Sideways ? At(l.Top(row), 0) : At(0, l.Top(row))));
             RenderingServer.CanvasItemSetVisible(r.Root.Id, true);
+            r.Top = (screen * (l.Sideways ? At(0, l.Y) : At(0, l.Y - l.Bar.First + l.Top(row)))).Y;
             r.Under.Clear(); r.Add.Clear(); r.Over.Clear();
             for (int i = 0; i < r.TurnedUsed; i++) r.Turned[i].Clear();
             r.TurnedUsed = 0;
@@ -357,7 +370,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     /// <summary>An icon in a row, between what is under and over its buttons.</summary>
     /// <param name="cut">A picture wider than its box loses its sides.</param>
-    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, bool cut = false)
+    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, float? cut = null)
     {
         if (r.IconsUsed == r.Icons.Count) r.Icons.Add(NewLayer(inside: r.IconRoot));
         RenderingServer.CanvasItemSetSelfModulate(r.Icons[r.IconsUsed].Id, tone ?? Colors.White);
@@ -502,11 +515,19 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         if (v.Bar == null) return;
         var bar = v.List.Bar;
         bool shows = bar.Track > 0 && !v.List.Hidden && (bar.Last > 0 || BarStays(v.Up.Index));
-        if (content || v.BarHeight != (shows ? bar.Track : 0))
+        // with nothing to scroll the groove shows its switched off frame, which some bars leave empty
+        double height = !shows ? 0 : bar.Last > 0 ? bar.Track : -bar.Track;
+        if (content || v.BarHeight != height)
         {
-            v.BarHeight = shows ? bar.Track : 0;
+            v.BarHeight = height;
             v.Track.Clear();
-            if (shows && (bar.Last > 0 || TrackStays(v.Up.Index))) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            if (shows && bar.Last > 0) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            else if (shows && TrackStays(v.Up.Index))
+            {
+                string track = v.Bar + "/track";
+                var size = pics.Get(track).Bounds.Size;
+                DrawPicture(v.Track, pics.Get(track, OffOf(pics, v.Bar), Scaled(bar.Width / size.X, bar.Track / size.Y)), At(bar.X, bar.Y + bar.Arrow));
+            }
         }
         if (!shows) { Hide(v.Up); Hide(v.Down); Hide(v.Thumb); return; }
         ShowBar(v.Up, WindowPart.Up); ShowBar(v.Down, WindowPart.Down);
@@ -644,6 +665,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         if (face.Grows) { One(part.Layer, t, Words(face.Label), at, face.Most, face.Color); return; }
         if (face.Room is { } room) t = t with { Rect = room };
         else if (!own && !face.Letters) t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + new Vector2(b.Size.X - (float)(face.Wide > 0 ? face.Wide : b.Size.X), 0)) };
+        if (face.Grown != 1) t = t with { Style = t.Style.Sized(t.Style.Grown * face.Grown) };
         if (face.TextX != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(face.TextX, 0), t.Rect.Size - new Vector2(face.TextX, 0)) };
         string s = Words(face.Label);
         float wide = t.Rect.Size.X - 4;

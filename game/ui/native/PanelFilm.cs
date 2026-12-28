@@ -12,8 +12,6 @@ abstract class PanelFilm : IUpgradeFilm
 {
     /// <summary>The panel's hole: its clip is far larger than what is seen of it.</summary>
     public static readonly Rect2 PanelHole = new(0, 15.95f, (float)EnchantWindow.PanelWidth, (float)EnchantWindow.PanelHeight);
-    static readonly StringName CurveName = "curve", CountName = "count";
-    const int LongestCurve = 128;
 
     protected readonly NativeWindowCanvas canvas;
     protected readonly NativePictures pics;
@@ -30,7 +28,6 @@ abstract class PanelFilm : IUpgradeFilm
     protected readonly List<LayerTrack> chain = new();
     /// <summary>The pictures of the result's slot that run on their own or show through its mask: drawn anew with each frame.</summary>
     protected readonly List<(DrawLayer Layer, NativeSweep.Part Part)> resultLights = new();
-    static Shader pulse, pulseAdded;
     readonly List<ShaderMaterial> pulses = new();
 
     /// <summary><paramref name="canvas"/> gives the layers, <paramref name="pics"/> are the enchant movie's, whatever the canvas draws
@@ -98,24 +95,8 @@ abstract class PanelFilm : IUpgradeFilm
         canvas.DrawAllLines(own, pics.Get(ani + "/m_selectNotice/m_text").Texts[0], words(notice), part.Frames[0].Xf.Origin);
     }
 
-    /// <summary>A clip that only fades, over and over: its own fading, played by the renderer.</summary>
-    protected void Breathe(DrawLayer l, NativeSweep.Part part)
-    {
-        var curve = new float[LongestCurve];
-        int count = Math.Min(part.Frames.Length, LongestCurve);
-        for (int i = 0; i < count; i++) curve[i] = part.Frames[i].Mul.A;
-        ref Shader shader = ref part.Add ? ref pulseAdded : ref pulse;
-        shader ??= new Shader
-        {
-            Code = "shader_type canvas_item; " + (part.Add ? "render_mode blend_add; " : "") + "uniform float curve[128]; uniform int count = 1;"
-                + " void vertex() { COLOR.a *= curve[int(mod(TIME * 60.0, float(count)))]; }",
-        };
-        var material = new ShaderMaterial { Shader = shader };
-        material.SetShaderParameter(CurveName, curve);
-        material.SetShaderParameter(CountName, count);
-        pulses.Add(material);
-        RenderingServer.CanvasItemSetMaterial(l.Id, material.GetRid());
-    }
+    /// <summary>Fades a clip over and over (<see cref="NativeSweep.Breathe"/>).</summary>
+    protected void Breathe(DrawLayer l, NativeSweep.Part part) => pulses.Add(NativeSweep.Breathe(l, part));
 
     /// <summary>The chosen item's slot with its running lights.</summary>
     void MakeHolder(DrawLayer l)

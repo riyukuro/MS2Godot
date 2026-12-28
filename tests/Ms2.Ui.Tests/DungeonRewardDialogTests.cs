@@ -50,7 +50,7 @@ public class DungeonRewardDialogTests
         return r;
     }
 
-    static int AnItemId()
+    internal static int AnItemId()
     {
         foreach (int id in new[] { 20000001, 20000002, 30000001, 30000002, 40100001, 11000001, 90000001, 20300001 })
             if (Tables().Items.Get(id) != null) return id;
@@ -58,7 +58,7 @@ public class DungeonRewardDialogTests
         return 0;
     }
 
-    static void Info(ByteWriter w, (byte key, int value)[] rewards, (int id, int count, int rank)[] items)
+    internal static void Info(ByteWriter w, (byte key, int value)[] rewards, (int id, int count, int rank)[] items)
     {
         w.WriteInt(rewards.Length);
         foreach (var (key, value) in rewards) { w.WriteByte(key); w.WriteInt(value); }
@@ -76,7 +76,7 @@ public class DungeonRewardDialogTests
         return DungeonRewardPacket.Read(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
     }
 
-    static DungeonRewardPacket Mode(byte mode, Action<ByteWriter> body = null)
+    internal static DungeonRewardPacket Mode(byte mode, Action<ByteWriter> body = null)
     {
         var w = new ByteWriter();
         w.WriteByte(mode);
@@ -614,6 +614,18 @@ public class DungeonRewardDialogTests
         var solo = Open(Result((int)room.Id, true, false, 1, 0, none.a, none.b, none.a, none.b));
         solo.C.OnPartyLeaveButton();
         Assert.That(solo.Sent, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheMoviesPartyLeaveIsSentOnce()
+    {
+        Info0(out var none);
+        var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
+        var e = Open(Result((int)room.Id, true, true, 1, 0, none.a, none.b, none.a, none.b));
+        e.C.OnPartyLeaveButton();
+        e.C.OnPartyLeaveButton();
+        Assert.That(e.Sent.Select(p => p.GetType()), Is.EqualTo(new[] { typeof(PartyLeaveRequest), typeof(DungeonRewardCloseRequest) }));
     }
 
     [Test]

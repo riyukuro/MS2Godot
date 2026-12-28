@@ -266,6 +266,10 @@ public sealed class PhoneMeasure
                 int x = Math.Max(r.X, close.X), y = Math.Max(r.Y, close.Y);
                 return new PhoneRect(x, y, Math.Min(r.Right, close.Right) - x, Math.Min(r.Bottom, close.Bottom) - y);
             }
+        // under a file's picture they are looked for from its lower edge: a light place in it is no letter
+        foreach (var i in s.Part.Icons)
+            if (!PhoneArt.Owns(i.Name) && i.Box.Bottom + s.Dy is var under && under > r.Y && under <= e.Position.Y)
+                r = new PhoneRect(r.X, under, r.W, r.Bottom - under);
         return r;
     }
 
@@ -363,7 +367,10 @@ public sealed class PhoneMeasure
             if (t.Text.Contains("$s_") || t.Text.Contains("</") || t.Text.Contains("{0}")) Fault(a, NameOf(p), $"\"{t.Text}\" is a key or markup, not a text");
             if (t.Size < m.Least) Fault(a, NameOf(p), $"text of {t.Size} is too small to read");
             var seen = Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color);
-            bool Beside((double X, double Y, double Right, double Bottom) d) => Math.Abs(d.X - e.Position.X) > Thin || Math.Abs(d.Right - e.End.X) > Thin
+            // the faint end of a word is lost before a word of another colour that touches it (a place and its comma)
+            double end = e.End.X - s.Dx;
+            bool touched = p.Texts.Any(o => o.Y == t.Y && o.Color != t.Color && o.X > t.X && o.X - end < Room);
+            bool Beside((double X, double Y, double Right, double Bottom) d) => Math.Abs(d.X - e.Position.X) > Thin || Math.Abs(d.Right - e.End.X) > Thin + (touched ? 0.25 : 0)
                 || Math.Abs(d.Y - e.Position.Y) > Thin || Math.Abs(d.Bottom - e.End.Y) > Thin + 0.25;      // the tail of a small letter fades out
             if (seen is not { } d) Fault(a, NameOf(p), $"\"{t.Text}\" is not drawn");
             else
@@ -635,6 +642,10 @@ public sealed class PhoneMeasure
     void Margins(PhoneArea a, List<Seen> parts)
     {
         var solid = parts.Where(s => s.Part.Kind is PhoneKind.Button or PhoneKind.Tab or PhoneKind.Slot).ToList();
+        // over slots that stand in as far as the words do, the button at the end of a heading or a picture ends the line, no margin
+        if (solid.Any(s => s.Part.Kind == PhoneKind.Slot))
+            solid.RemoveAll(s => s.Part.Kind != PhoneKind.Slot && s.Box.Right == a.Box.Right - m.Gap && parts.Any(t => t.Part.Kind is PhoneKind.Text or PhoneKind.Picture
+                && t.Box.X - a.Box.X <= 2 * m.Gap && t.Box.Right <= s.Box.X && t.Box.Y < s.Box.Bottom && t.Box.Bottom > s.Box.Y));
         if (solid.Count == 0 || a.Box.Empty) return;
         int left = solid.Min(s => s.Box.X) - a.Box.X, right = a.Box.Right - solid.Max(s => s.Box.Right);
         var first = solid.MinBy(s => s.Box.X).Part;

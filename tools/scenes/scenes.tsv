@@ -35,7 +35,7 @@ login_typing	-		--options-file @OPTS@ --window-ui=classic ;; --options-file @OPT
 register_live	live-script			
 register_window	-		--options-file @OPTS@ --sizes 1280x720,1920x1080 ;; --options-file @OPTS@ --classic ;; --options-file @OPTS@ --phone --sizes 2400x1080,1280x720 ;; --options-file @OPTS@ --looks --scales 100,150,200 --sizes 1280x720,2560x1440 ;; --options-file @OPTS@ --looks --phone --sizes 2400x1080,1280x720	400
 note_window	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1920x1080 ;; --options-file @OPTS@ --phone --size 2400x1080
-progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=classic ;; --options-file @OPTS@ --window market,bill,cash --window-ui=native ;; --options-file @OPTS@ --window market,bill,cash --window-ui=classic	600
+progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,guide,learning,package,dictionary,fishing --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,guide,learning,package,dictionary,fishing --window-ui=classic ;; --options-file @OPTS@ --window market,bill,cash --window-ui=native ;; --options-file @OPTS@ --window market,bill,cash --window-ui=classic	1200
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 reward_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
@@ -83,8 +83,9 @@ quick_setup	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg
 option_restart	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	--set 1 --manifest @TMP@/manifest.txt ;; --verify 1 --manifest @TMP@/manifest.txt
 sun_shadow_contrast	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --label tria ;; --options-file @OPTS@ --field 02000062 --spawn 700,-300,900 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --label lith --want 0.51	900
 # scene_colours_check: the scene in display colours against the float buffer, on a map whose background picture is in view (the
-#   refusal step needs it), with one FXAA and one HDR view so that the buffers change both ways. Says "skipped" on an engine without them.
-scene_colours_check	-		--options-file @OPTS@ --field 02000103 --spawn -4743,2465,3289 --no-npcs --dir @TMP@ --max 2 --share 0.01 --switch 1 --views far:yaw=45,pitch=20,view=3500,want=new;fxaa:aa=fxaa,want=old,share=0.1;hdr:hdr=1	900
+#   refusal step needs it), with one FXAA view so that the buffers change both ways, and one HDR view: its bloom runs on the 8 bit buffer.
+#   Says "skipped" on an engine without them.
+scene_colours_check	-		--options-file @OPTS@ --field 02000103 --spawn -4743,2465,3289 --no-npcs --dir @TMP@ --max 2 --share 0.01 --switch 1 --views far:yaw=45,pitch=20,view=3500,want=new;fxaa:aa=fxaa,want=old,share=0.1;hdr:hdr=1,want=new,share=0.5	900
 # day_night: the cycle on Tria at noon, dusk, night and dawn from one camera (the sun moves, the light shines down, noon
 #   keeps the field's own sun), a server ambient and sun at night (they win; the field's own re-sent hands them back to the
 #   cycle), then the option off (the cycle must not run).
@@ -138,7 +139,7 @@ phone_page	-		--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 -
 phone_enchant	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_break	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --window dismantle --text 150 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window donation --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_merge	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
-phone_progress	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --window achieve,daily,adventure,ability,mastery --options-file @OPTS@ --shot-dir @TMP@	600
+phone_progress	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --window achieve,daily,adventure,ability,mastery,guide,learning,package,dictionary,fishing --options-file @OPTS@ --shot-dir @TMP@	900
 lobby_windows	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 1920x1080 --part list,notice,job --options-file @OPTS@ --shot-dir @TMP@ ;; --size 1920x1080 --part film,create --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --part list,notice,job --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --part film,create --options-file @OPTS@ --shot-dir @TMP@	600
 phone_scroll	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_reward	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	1500
@@ -156,7 +157,7 @@ phone_home	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part 
 phone_first_start	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	300
 phone_notice	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --window-ui=classic --shot-dir @TMP@ ;; --size 3120x1440 --hand left --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --part switch --size 3120x1440 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --part switch --form pc --size 1920x1080 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@	1200
 notice_look	-		--out @TMP@ ;; --cost --out @TMP@	1500
-small_hud_windows	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 1920x1080 --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --form phone --options-file @OPTS@ --shot-dir @TMP@	900
+small_hud_windows	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--window-ui=native --size 1920x1080 --options-file @OPTS@ --shot-dir @TMP@ ;; --window-ui=native --size 3120x1440 --form phone --options-file @OPTS@ --shot-dir @TMP@	900
 phone_bag	-		--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@		
 phone_shop	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part walk --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --part forms --shot-dir @TMP@	600
 phone_market	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part looks --shot-dir @TMP@ ;; --size 3120x1440 --part sell --shot-dir @TMP@ ;; --size 3120x1440 --part questions:yes --shot-dir @TMP@ ;; --size 3120x1440 --part questions:back --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --part filters --shot-dir @TMP@ ;; --size 3120x1440 --part life	600

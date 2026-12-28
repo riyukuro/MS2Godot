@@ -63,11 +63,20 @@ public sealed class IndividualDropTable
 
     const string KmsFile = "table/individualitemdrop_final.xml";
 
-    // built whole, then published by one write: a thread that finds it set reads all of it (GameTables.Shared)
-    Places All() => places ??= FindAll();
+    // built whole, then published by one write: a thread that finds it set reads all of it (GameTables.Shared). One that comes while
+    // another reads waits for the rest of that read (GameTables.PrefetchItemTooltip)
+    Places All()
+    {
+        if (places is { } there) return there;
+        lock (built) return places ??= FindAll();
+    }
+
+    /// <summary>The passes over the files so far.</summary>
+    public int Loads;
 
     Places FindAll()
     {
+        Loads++;
         var files = new List<string>();
         bool gms2 = false;
         if (packs != null)

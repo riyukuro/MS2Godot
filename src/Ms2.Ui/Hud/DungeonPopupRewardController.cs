@@ -64,16 +64,10 @@ public sealed class DungeonPopupRewardController : PlainController<PopupRewardMo
     {
         if (Native == null || reward == null) return;
         changesAt = env.Records.NextChange();
-        var rows = new PopupRewardStep[reward.Steps.Count];
-        for (int i = 0; i < rows.Length; i++)
-            if (reward.Steps[i] is var s) rows[i] = new(s.Count, s.Row.UiPosX, s.Row.UiShowBg, s.Reached, s.ItemId != 0 ? SlotName + i : null);
-        Native.SetReset(reward.ResetVisible, !reward.ResetOut);
-        Native.Set(reward.WeeklyText, reward.DailyText, reward.DailyVisible, reward.GaugeWidth, rows);
+        reward.ShowIn(Native, SlotName);
     }
 
-    DungeonUnitedReward.Step StepOf(string binding) =>
-        reward != null && binding != null && binding.StartsWith(SlotName, StringComparison.Ordinal)
-        && int.TryParse(binding.AsSpan(SlotName.Length), out int i) && i >= 0 && i < reward.Steps.Count ? reward.Steps[i] : null;
+    DungeonUnitedReward.Step StepOf(string binding) => reward?.StepOf(binding, SlotName);
 
     public override bool SlotMembers(string binding, List<(string Name, object Value)> members) => StepOf(binding) is { } s
         ? s.ItemId != 0 && ItemSlot.BuildById(members, s.ItemId, s.Rank, 0, Model, Model.ItemSlotSources)

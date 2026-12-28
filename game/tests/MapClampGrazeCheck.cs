@@ -88,7 +88,7 @@ public partial class MapClampGrazeCheck : Node
         string hint = (aniso ? "filter_linear_mipmap_anisotropic" : "filter_linear_mipmap") + (native ? ", repeat_disable" : ", repeat_enable");
         return new Shader
         {
-            Code = "shader_type spatial;\nrender_mode unshaded, cull_disabled;\nuniform " + (layer ? "sampler2DArray" : "sampler2D") + " chk_t : " + hint + ";\nuniform float chk_span = 1.0;\n"
+            Code = "shader_type spatial;\n" + ModelBuilder.MapModesDefine + "render_mode unshaded, cull_disabled;\nuniform " + (layer ? "sampler2DArray" : "sampler2D") + " chk_t : " + hint + ";\nuniform float chk_span = 1.0;\n"
                 + "uniform vec2 chk_vs = vec2(1.0);\nuniform vec2 chk_vo = vec2(0.0);\n#include \"" + inc + "\"\n"
                 + "void fragment() { vec2 o = (UV - 0.5) * chk_span * chk_vs + vec2(1.0) + chk_vo; ALBEDO = " + expr + ".rgb; }\n",
         };

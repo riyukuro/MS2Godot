@@ -40,8 +40,8 @@ also while playing. A part whose pictures are not in the player's files falls ba
   worker. Loops that never change are played by the renderer (`NativeSweep`) and cost no frame time here.
 - The canvases are in this folder: `BuffIconCanvas`, `TargetBarCanvas`, `CastBarCanvas`, `KillCountCanvas`, `RandomCouponCanvas`, `ExpBarCanvas`, and for
   the main bar `MainInfoCanvas` (HP, SP, EP, mount, message line), `SlotRow` (any set of slots, also without the bar), `MainBarCanvas`
-  (buttons and page), `PadCanvas` (the gamepad's pictures) and `DragIcon`.
-- Lines and notices that come, stand and go by a timeline of the movie (`SystemTextCanvas`, `TopLayerNotifyCanvas`, the light of `CommunityPopupCanvas`, `WhisperNotifyCanvas`, `RewardNotifyCanvas`) are played by `NoticeFilm`: it reads the clip's
+  (buttons and page), `PadCanvas` (the gamepad's pictures) and `DragIcon`. The bar at the top is `UpperHudCanvas`.
+- Lines and notices that come, stand and go by a timeline of the movie (`SystemTextCanvas`, `TopLayerNotifyCanvas`, the light of `CommunityPopupCanvas`, `WhisperNotifyCanvas`, `RewardNotifyCanvas`, `ActionTooltipCanvas`, `SmartPushCanvas`) are played by `NoticeFilm`: it reads the clip's
   layers and frames from the player's movie, the canvas writes the texts. It draws only the frame that changed, and nothing at rest.
   The tab of the notice page (`NoticeDialogCanvas`) only slides: its layers move and nothing is drawn again.
 - The fight meters are one canvas (`DamageMeterCanvas`: the party's, the own and the global version's chaos meter), the bars under the boss's
@@ -268,3 +268,8 @@ The windows of the player's progress have no film and no frames to count: a list
 | Meret Market | `MeratMarketView` | the pages a version has come from its tabs; the figure and the houses are the market's own views, shown in a `FigurePart` |
 | Bill | `MarketBillView` | of merets, of the shops and of the cash shop; one press is one purchase, and a price that changed under the press is none |
 | Cash shop | `CashShopView` | Korean version only |
+| Level-up guide | `LevelUpGuideView` | the ways of a level as pictures; a press opens the window or the map; a level's reward is asked for once |
+| Story quests | `LearningQuestView` | chapters that open and close, the quest's film (`WindowFilm`), one start or reward per press |
+| Level-up rewards | `LevelUpPackageView` | the rewards by level (`RewardPath`) and what is in the chosen box |
+| Dictionary | `GameDictionaryView` | only the rows on screen are made; places and persons in a text can be pressed |
+| Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |

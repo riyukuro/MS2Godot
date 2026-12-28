@@ -92,4 +92,17 @@ public sealed class PhonePainter
         dark.Dispose();
         thumb.Dispose();
     }
+
+    public static bool IsTick(string icon) => icon is SmallWindow.TickOn or SmallWindow.TickOff;
+
+    /// <summary>A box to tick, with its tick or empty.</summary>
+    public void Tick(DrawLayer l, in PhoneIcon i)
+    {
+        Look(l, PhoneLook.Field, i.Box);
+        if (i.Name != SmallWindow.TickOn) return;
+        var at = new Vector2(i.Box.X, i.Box.Y);
+        float s = i.Box.W;
+        var line = new[] { at + new Vector2(0.24f, 0.52f) * s, at + new Vector2(0.43f, 0.70f) * s, at + new Vector2(0.76f, 0.31f) * s };
+        RenderingServer.CanvasItemAddPolyline(l.Id, line, new[] { PhoneArt.Rgb(PhoneKit.Yellow) }, Math.Max(2, s * 0.12f), true);
+    }
 }

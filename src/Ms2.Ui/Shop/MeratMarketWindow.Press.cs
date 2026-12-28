@@ -148,7 +148,6 @@ public sealed partial class MeratMarketWindow
     }
 
     protected override int FieldPart => (int)MeratSpot.Search;
-    protected override double FieldX => SearchX + TextX + 2;
     protected override void Typed() => Relay(PlacedMarks.Search | PlacedMarks.States);
 
     // ---- the pad

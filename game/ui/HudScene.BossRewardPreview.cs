@@ -36,7 +36,7 @@ public partial class HudScene
         }
         c.Unloaded += CloseBossRewardPreviewMovie;
         bossRewardPreview = c;
-        bossRewardPreviewMovie = BossRewardView.New(c);
+        bossRewardPreviewMovie = NewPlainView(BossRewardLook(), c);
         GD.Print($"boss reward preview: npc {npc} items {c.Items.Count} load={bossRewardPreviewMovie.Loaded}");
         uiRoot.AddChild(bossRewardPreviewMovie);
     }

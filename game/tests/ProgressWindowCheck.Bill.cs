@@ -18,6 +18,8 @@ sealed class BillCase : ProgressCase
     public override string MovieField => "marketBillMovie";
     public override string ControllerField => "marketBill";
     public override Type Page => typeof(PhoneMarketBillWindow);
+    /// <summary>The movie stands half a pixel lower, so every line and edge of it is a little off: looked at beside each other.</summary>
+    public override (double Far, int NearMost) Likeness => (43, 45);
     MarketBillDialogController C => (MarketBillDialogController)D.Controller;
     MarketBillView View => C.Native;
     readonly List<int> things = new();

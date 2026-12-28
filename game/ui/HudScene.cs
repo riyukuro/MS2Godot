@@ -185,6 +185,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareKillCastArt();
         PrepareGuideArt();
         PrepareEventWidgetArt();
+        PrepareActionTooltipArt();
+        PrepareUpperHudArt();
         PrepareSystemTextArt();
         PrepareNoticeTabArt();
         PrepareChatArt();
@@ -729,7 +731,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
         RelayoutPhoneTokenPocket();
-        RelayoutPhonePlain();
+        RelayoutDisplayParts();
         RelayoutPhoneSystemMenu();
         RelayoutPhoneRevival();
         RelayoutPhoneMarket();
@@ -1562,7 +1564,7 @@ public partial class HudScene : Node, IUiStageHost
                 model.Features.Add(id);
         model.Player.Mesos = data.Mesos;
         SeedWallet(model.Player);
-        upperHudSide = new Ms2.Ui.Hud.UpperHudController { MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
+        upperHudSide = new Ms2.Ui.Hud.UpperHudController { TickMs = () => (uint)Time.GetTicksMsec(), MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
             Maids = () => Ms2Godot.Net.LiveSession.Instance?.Maids, ServerTime = MasteryNow,
             Language = ClientLanguageIndex, BuildCommit = GatePath != null ? "" : ShortBuildCommit() };
         upperHudSide.GamePadClick += use => GameOptions.SetGamepadEnabled(GameOptions.GamePad, use, use);
@@ -1582,7 +1584,7 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide.ToggleKeySettingSelect += ToggleKeySettingSelect;
         upperHudSide.ToggleKeyboardGuide += ToggleKeyboardGuide;
         upperHudSide.PcBangClick += OnUpperHudPcBangClick;
-        upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));
+        upperHud = NewUpperHud();
         ui.AddChild(upperHud);
         WatchPcBang();
         WatchNotices();
@@ -1658,6 +1660,7 @@ public partial class HudScene : Node, IUiStageHost
             && Ms2Godot.Net.LiveSession.Instance is { } ls ? ls.ActionKeyCode(fc.CurrentAction) : ActionTooltipController.NoAction;
         ActionTooltip = new ActionTooltipController
         {
+            TickMs = () => (uint)Time.GetTicksMsec(),
             HasPlayer = () => Ms2Godot.Net.LiveSession.Instance is { HasLocalPlayer: true },
             // Unk_ActionKeyManager::IsEnabled: off while the player observes (stateobserver.cpp:405, :425)
             Enabled = () => Ms2Godot.Net.LiveSession.Instance is not { } ls || ls.OwnCurStateIdNow != StateObserverController.StateId,
@@ -1674,7 +1677,7 @@ public partial class HudScene : Node, IUiStageHost
             OffsetX = constants.Int(ActionTooltipController.OffsetXKey, ActionTooltipController.DefaultOffsetX),
             OffsetY = constants.Int(ActionTooltipController.OffsetYKey, ActionTooltipController.DefaultOffsetY),
         };
-        actionTooltip = new MovieDialog(assets, ActionTooltip, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        actionTooltip = NewActionTooltip();
         ui.AddChild(actionTooltip);
     }
 
@@ -2735,7 +2738,7 @@ public partial class HudScene : Node, IUiStageHost
     {
         if (smartPushMovie == null)
         {
-            var strip = new SmartPushStripController();
+            var strip = smartPushStrip = new SmartPushStripController { TickMs = () => (uint)Time.GetTicksMsec() };
             smartPushManager = new SmartPushManager(hudModel.Tables.SmartPush, SmartPushNotices, key => hudModel.Tables.Common(key) ?? "", new SmartPushField
             {
                 HasPlayer = () => true,
@@ -2806,7 +2809,7 @@ public partial class HudScene : Node, IUiStageHost
                 sales.AutoActionChanged += refresh;
                 unwatchAutoActionSale = () => sales.AutoActionChanged -= refresh;
             }
-            smartPushMovie = new MovieDialog(assets, strip, hudModel, ScreenMode.PixelSize(GetWindow()));
+            smartPushMovie = NewSmartPush();
         }
         ui.AddChild(smartPushMovie);
     }
@@ -4190,6 +4193,7 @@ public partial class HudScene : Node, IUiStageHost
                 if (i < eventWidgets.Count && eventWidgets[i].Host.Controller is Ms2.Ui.Hud.LevelUpPackageWidgetController w) w.OnQuestUpdated(id);
             levelUpGuide?.OnQuestUpdated(id);
             levelUpPackage?.OnQuestUpdated(id);
+            learningQuest?.OnQuestUpdated(id);
             int qtype = questTable?.Quest(id)?.Type ?? -1;
             if (qtype == 3)
             {
@@ -4590,7 +4594,7 @@ public partial class HudScene : Node, IUiStageHost
         }
         levelUpGuide.Table = questTable;
         levelUpGuide.State = log.State;
-        levelUpGuideMovie = new MovieDialog(assets, levelUpGuide, hudModel, ScreenMode.PixelSize(GetWindow()));
+        levelUpGuideMovie = NewGuideView();
         uiRoot.AddChild(levelUpGuideMovie);
         gameMenu?.OnDialogOpened(0x4efa);
     }
@@ -4649,7 +4653,7 @@ public partial class HudScene : Node, IUiStageHost
         }
         // the link's tab and search reach the load through OpenTabWithSearch (its fields, read by OnLoadComplete)
         if (tab >= 0) gameDictionary.OpenTabWithSearch(tab, search ?? "", true);
-        gameDictionaryMovie = new MovieDialog(assets, gameDictionary, hudModel, ScreenMode.PixelSize(GetWindow()));
+        gameDictionaryMovie = NewDictionaryView();
         uiRoot.AddChild(gameDictionaryMovie);
     }
 
@@ -4657,7 +4661,6 @@ public partial class HudScene : Node, IUiStageHost
     // ---- learning quest: uilearningquestdialog run by its own ActionScript, UILearningQuestDialog's C++ side as LearningQuestController
 
     MovieDialog learningQuestMovie;
-    MovieVideo learningQuestVideo;
     Ms2.Ui.Hud.LearningQuestController learningQuest;
     Action unwatchLearningQuest;
     static SortedDictionary<int, Ms2.Ui.Hud.LearningQuestController.Learning> learningRows;   // CLearningQuestTable, read once
@@ -4718,7 +4721,6 @@ public partial class HudScene : Node, IUiStageHost
             learningQuestMovie?.Host.Unload();
             learningQuestMovie?.QueueFree();
             learningQuestMovie = null;
-            learningQuestVideo = null;
             gameMenu?.OnDialogClosed(0x4f18);
         };
         c.LoadSeen();
@@ -4741,11 +4743,8 @@ public partial class HudScene : Node, IUiStageHost
     void OpenLearningQuestMovie()
     {
         if (learningQuestMovie != null) { learningQuestMovie.Host.Unload(); learningQuestMovie.QueueFree(); learningQuestMovie = null; }
-        var m = learningQuestMovie = new MovieDialog(assets, learningQuest, hudModel, ScreenMode.PixelSize(GetWindow()));
-        learningQuestVideo = new MovieVideo(m, assets.Packs, () =>
-            m.Host.Child("m_video") is Ms2.Avm2.Flash.AsContainer video ? video.getChildByName("videoPlayer") : null);
-        m.AddChild(learningQuestVideo);
-        uiRoot.AddChild(m);
+        learningQuestMovie = NewLearningView();
+        uiRoot.AddChild(learningQuestMovie);
         gameMenu?.OnDialogOpened(0x4f18);
     }
 
@@ -7145,7 +7144,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareQuestPostArt();
         PrepareTokenPocketArt();
         PrepareKeySettingSelectArt();
-        PreparePlainArts();
+        foreach (var v in DisplayParts) v.Prepare();
+        PrepareKeyboardGuideArt();
         PrepareSystemMenuArt();
         PrepareRevivalArt();
         PreparePopupMenuArt();
@@ -8394,6 +8394,7 @@ public partial class HudScene : Node, IUiStageHost
         TickIndividualDps();                                                 // UIIndividualDPSDialog::vfunc_72
         TickPerformance();                                                   // CMainSystem::OnTick's rate, UIPerformanceDialog::vfunc_72
         TickAdPush();                                                        // UIAdPushDialog::vfunc_72
+        TickFieldRewards();
         TickDungeonRoom();                                                   // UIDungeonRoomDialog's list
         TickDungeonSearchSetting();                                          // UIDungeonSearchSettingDialog's list
         TickDungeonSearchSelect();                                           // UIDungeonSearchSelectDialog's list
@@ -8411,6 +8412,8 @@ public partial class HudScene : Node, IUiStageHost
         (notice?.Host.Controller as NoticeDialogController)?.Update((uint)Time.GetTicksMsec());     // UINoticeDialog::vfunc_72
         TickNativeNotice();
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
+        TickNativeSmartPush();
+        TickNativeUpperHud();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
@@ -8483,6 +8486,7 @@ public partial class HudScene : Node, IUiStageHost
             OpenBlueprintMarketOnEntry();
         }
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
+        TickNativeActionTooltip();
         SystemText?.HideFieldName(PhoneWindows.Covers);
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
         TopLayer?.Native?.Step();
@@ -8506,6 +8510,8 @@ public partial class HudScene : Node, IUiStageHost
         ShopTick();                          // UIShopDialog::vfunc_72
         DailyMissionFrame();
         if (AdventureLevelUp) adventureLevel.Update();
+        if (LevelUpPackageOpen) levelUpPackage.Update();
+        if (levelUpGuideMovie != null) levelUpGuide.Update();
         StampEventFrame();                   // NotifyGameStart's FUN_140ed7f90
         CashAttendTick();                    // UICashAttendDialog::vfunc_15
         VipTick();                           // UIVIPDialog::vfunc_72 & UIVIPGoodsShopDialog::vfunc_72

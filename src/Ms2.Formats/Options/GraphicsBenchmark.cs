@@ -45,7 +45,7 @@ public static class GraphicsBenchmark
 
     static readonly string[] VariantSuffixes =
     {
-        " laptop gpu", " /pcie/sse2",
+        " laptop gpu", " /pcie/sse2", " graphics", " series",
         " 24gb", " 20gb", " 16gb", " 12gb", " 11gb", " 10gb", " 8gb", " 6gb", " 4gb", " 3gb", " 2gb",
     };
 
@@ -58,8 +58,8 @@ public static class GraphicsBenchmark
     /// <paramref name="bandwidth"/> against <c>benchmarkOption.xml</c> &lt;option level bandWidth/&gt; in ascending level order.</item>
     /// <item>Otherwise: lowercases, removes trademark markers (<c>(r)</c>, <c>(tm)</c>) and repeated spaces, strips leading
     /// "nvidia " / "amd ", and looks up &lt;vga name value/&gt; in <c>benchmark.xml</c> (exact match first, then stripped of
-    /// trailing VRAM/variant suffixes such as " 6gb"); if found with non-zero value, matches &lt;option level value/&gt; in
-    /// <c>benchmarkOption.xml</c>.</item>
+    /// trailing VRAM/variant suffixes such as " 6gb" and of the driver's " graphics", " series" or "(RADV ...)"); if found with
+    /// non-zero value, matches &lt;option level value/&gt; in <c>benchmarkOption.xml</c>.</item>
     /// <item>When unlisted: only named post-2016 high-tier discrete families receive the table's top tier so modern hardware
     /// is never downgraded; all other unlisted cards (old low-end discrete and unknown integrated GPUs) keep the client's
     /// tier 1 fallback (:2033).</item>
@@ -182,6 +182,9 @@ public static class GraphicsBenchmark
     static string StripVariantSuffixes(string lowered)
     {
         string s = lowered.Trim();
+        // Mesa ends the name with its own: "AMD Radeon RX 480 Graphics (RADV POLARIS10)"
+        int mesa = s.IndexOf(" (radv ", StringComparison.Ordinal);
+        if (mesa > 0) s = s[..mesa];
         bool changed = true;
         while (changed)
         {

@@ -32,12 +32,14 @@ public partial class HudScene
         }
         var c = keyboardGuide = new KeyboardGuideDialogController();
         c.DeviceName = () => GameOptionHost.InputDeviceName(assets.Packs);
-        var m = keyboardGuideMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var m = keyboardGuideMovie = NewKeyboardGuideView(c);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (keyboardGuideMovie == m) keyboardGuideMovie = null;
+            // the other form may have taken the place of the first
+            if (keyboardGuide != c || keyboardGuideMovie is not { } open) return;
+            keyboardGuideMovie = null;
+            open.Host.Unload();
+            open.QueueFree();
         };
         uiRoot.AddChild(m);
     }
