@@ -475,6 +475,12 @@ public sealed class EffectMesh
     /// 0 (NiD3DShaderConstantMap.cpp:2334-2360), so the block draws its emissive alone as LightingE does.</summary>
     public static int PartLightForm(int form, bool useLighting) => useLighting ? form : 0;
 
+    /// <summary>No light changes the block's colour: its ambient and diffuse colours are black at all times and no vertex colour
+    /// takes their place, and it has no highlights (<see cref="Surface"/>, <see cref="CharacterMaterial"/>). Its shader need not
+    /// go through the field's lamps for each vertex.</summary>
+    public bool Unlit => Colors.Count == 0 && !VertexColors.Diffuse && !VertexColors.Ambient && !Surface && !CharacterMaterial
+        && (LightingE || Mesh.Diffuse is { } d && d[0] == 0 && d[1] == 0 && d[2] == 0 && (Mesh.Ambient is not { } a || a[0] == 0 && a[1] == 0 && a[2] == 0));
+
     /// <summary>The ambient and diffuse accumulators of light form <paramref name="form"/> (<see cref="LightForm"/>) for one
     /// channel: the field's ambient light, the directional light's colour and ambient colour, and ndl = max(0, N . -dir), or for
     /// form 3 the character light's intensity (<see cref="CharacterIntensity"/>) in its place, which can go above 1.

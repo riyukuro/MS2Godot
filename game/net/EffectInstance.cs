@@ -2056,7 +2056,7 @@ void fragment() {
     /// ColorBoost with the client's defaults, as ModelBuilder's character material).</summary>
     void LightSetup(ShaderMaterial mat, EffectMesh em)
     {
-        mat.SetShaderParameter(FxParam.LightForm, EffectMesh.PartLightForm(em.LightForm, useLighting));
+        mat.SetShaderParameter(FxParam.LightForm, em.Unlit ? 0 : EffectMesh.PartLightForm(em.LightForm, useLighting));
         // ColorBoost counts without the lights as well: a part with useLighting off, LIGHTING_E
         if (!em.CharacterMaterial) return;
         var x = em.Mesh.ExtraFloats;
