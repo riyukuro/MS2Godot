@@ -84,6 +84,8 @@ public sealed class ChatTabWindow : PlacedWindow
     public static double LitTo(double share, double track) => ThumbAt(share, track) + ThumbWide / 2 - TrackIn - 1.2;
     public static double SwitchX(int depth) => depth switch { 0 => 14, 1 => 62, _ => 110 };
 
+    protected override bool KeepsItsTooltip(int part) => (ChatTabSpot)part == ChatTabSpot.Entire;
+
     protected override void Lay(PlaceList into)
     {
         void Put(ChatTabSpot part, double x, double y, double w, double h, int index = 0, bool off = false) => into.Add((int)part, index, x, y, w, h, 0, off, FingerHit.Target, true);
@@ -128,6 +130,18 @@ public sealed class ChatTabWindow : PlacedWindow
     }
 
     // ---- the sliders
+
+    /// <summary>The slider that is held, by its value's words and where its thumb is; none when no slider is.</summary>
+    public (ChatTabSpot Slider, string Value, double Middle, double Top)? Held
+    {
+        get
+        {
+            if (!IsSlider(Pressed) || PlaceOf(Pressed) is not { } p) return null;
+            var slider = (ChatTabSpot)Pressed.Part;
+            var (words, share, track) = slider == ChatTabSpot.Alpha ? (View.AlphaWord, View.AlphaShare, AlphaTrack) : (View.FontWord, View.FontShare, FontTrack);
+            return (slider, words, p.X + ThumbAt(share, track) + ThumbWide / 2, p.Y);
+        }
+    }
 
     protected override void Taken(PlaceHit part, double x, double y) => Slide(part);
     protected override void Dragged(PlaceHit part, double byX, double byY) => Slide(part);

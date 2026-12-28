@@ -127,6 +127,44 @@ public partial class HudTests
         Assert.That((tab.Name, r.Rig.Dialog.IsClosed, r.Rig.Log.NewTabMode), Is.EqualTo(("T3", true, 0)));
     }
 
+    /// <summary>What is applied is applied: the button is off until the next change.</summary>
+    [Test, GameData]
+    public void ApplyIsOffAfterItWasPressed([Values] bool phone)
+    {
+        var r = new TabHand(phone);
+        r.Press(ChatTabSpot.HideDamage, "hide");
+        Assert.That(r.View.CanApply, Is.True);
+        r.Press(ChatTabSpot.Apply, "apply");
+        Assert.That(r.View.CanApply, Is.False);
+        r.Hand.Run(0.5);
+        r.Press(ChatSwitch.World);
+        Assert.That(r.View.CanApply, Is.True);
+        r.Hand.Close();
+    }
+
+    /// <summary>The names as the original's field takes them, seen in it: letters of another alphabet count twice, and one more is taken as
+    /// long as the count is under six.</summary>
+    [Test, GameData]
+    public void TheNameTakesAsManyLettersAsTheOriginals([Values] bool phone)
+    {
+        var r = new TabHand(phone);
+        var line = r.View.Line;
+        var field = line is NativeTextField n ? n.Field : ((PhoneTextLine)line).Field;
+        const string ga = "\uAC00", na = "\uB098", da = "\uB2E4", ra = "\uB77C";
+        foreach (var (has, at, typed, then) in new[]
+        {
+            ("", 0, "abcdefgh", "abcdef"), ("", 0, ga + na + da + ra, ga + na + da), (ga + na + "1", 3, "ab", ga + na + "1a"), (ga + na + "1", 0, "ab", "a" + ga + na + "1"),
+            ("N", 1, ga + na + da + ra, "N" + ga + na + da), ("a" + ga + na + "1", 4, "c", "a" + ga + na + "1"),
+        })
+        {
+            r.View.SetName(has);
+            field.setSelection(at, at);
+            foreach (char c in typed) field.TypeText(c.ToString());
+            Assert.That(r.Name, Is.EqualTo(then), $"{typed} typed into {has} at {at}");
+        }
+        r.Hand.Close();
+    }
+
     [Test, GameData]
     public void ClosingTheOwnTabSettingsForgetsATabThatWasNeverApplied([Values] bool phone, [Values] bool applied, [Values] bool switched)
     {
@@ -174,11 +212,14 @@ public partial class HudTests
             double y = p.Y + p.Height / 2;
             w.MouseDown(p.X + 1, y);
             Assert.That(Value(), Is.EqualTo(least));
+            Assert.That(w.Held, Is.Not.Null);
+            Assert.That((w.Held.Value.Slider, w.Held.Value.Value), Is.EqualTo((spot, spot == ChatTabSpot.Alpha ? "0%" : least + "pt")));
             w.MouseMove(p.X + p.Width / 2, y);
             Assert.That(Value(), Is.InRange((least + most) / 2 - 1, (least + most) / 2 + 2));
             w.MouseMove(p.X + p.Width + 60, y + 40);
             Assert.That(Value(), Is.EqualTo(most));
             w.MouseUp(p.X + p.Width + 60, y + 40, false);
+            Assert.That(w.Held, Is.Null);
         }
         r.Hand.PadReachesAll();
         r.Hand.RestsForNothing();

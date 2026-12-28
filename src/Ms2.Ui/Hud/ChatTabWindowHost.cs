@@ -26,6 +26,14 @@ public sealed class ChatTabWindowHost : PlacedWindowHost
         Window.View.NameShown = () => { Window.Field.Focus(true); Window.Field.Select(0, Window.Field.Text.Length); };
     }
 
+    const int TipOverLeft = 5;
+    /// <summary>How wide the box of "apply to all" is with its words in the original.</summary>
+    const double EntireWide = 345;
+    protected override void ShowTooltip(in Place at)
+    {
+        if ((ChatTabSpot)at.Part == ChatTabSpot.Entire) TextTooltip(Localize(ChatTabView.EntireHint), at.X, at.Y + ChatTabWindow.CheckUp, EntireWide, at.Height, TipOverLeft);
+    }
+
     protected override bool PadAdjusts(in PadPart p) => ChatTabWindow.IsSlider(new(p.Kind, p.Index));
     protected override bool PadAdjust(in PadPart p, int by)
     {

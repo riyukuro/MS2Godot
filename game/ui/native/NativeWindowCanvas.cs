@@ -504,7 +504,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>The field moved so that its one line stands halfway down the height from <paramref name="top"/> on, that of what it
     /// labels, at any text size.</summary>
-    protected PictureText Beside(PictureText t, double top, double height)
+    protected internal PictureText Beside(PictureText t, double top, double height)
     {
         var style = StyleOf(t);
         float line = assets.LineRatios(style.FontClass).Height * style.Size * t.Scale.Y, rim = TextPainter.TextRect(t.Rect, t.Scale).Position.Y - t.Rect.Position.Y;

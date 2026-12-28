@@ -18,12 +18,13 @@ public readonly record struct ChatSwitchLine(string Label, ChatSwitch All, int D
 /// </summary>
 public sealed class ChatTabView : WindowView
 {
-    /// <summary>How long the original's field for the name is.</summary>
+    /// <summary>How many letters the original's field for the name takes. Those of another alphabet than the Latin one count twice there
+    /// (<see cref="Fits"/>).</summary>
     public const int NameChars = 6;
     public const int Count = (int)ChatSwitch.SystemNotice + 1, MostAlpha = 100;
     const string Key = "$s_talkpanelsetting_";
     public const string TitleLabel = Key + "title", NameLabel = Key + "tab", LookLabel = Key + "default", AlphaLabel = Key + "transparent", FontLabel = Key + "fontsize", DamageLabel = Key + "damage",
-        ShowLabel = Key + "show", HideLabel = Key + "hide", EntireLabel = Key + "entire", ApplyLabel = Key + "apply", OkLabel = Key + "ok";
+        ShowLabel = Key + "show", HideLabel = Key + "hide", EntireLabel = Key + "entire", EntireHint = Key + "tooltip_entire", ApplyLabel = Key + "apply", OkLabel = Key + "ok";
 
     static readonly ChatSwitchLine[] lines =
     [
@@ -98,6 +99,8 @@ public sealed class ChatTabView : WindowView
     public const int LeastFont = 12, MostFont = MessengerBrowser.MaxFontSize;
     public void PickFont(double share) => SetFont(LeastFont + (int)Math.Round(share * (MostFont - LeastFont)));
     public void SetFont(int to) { to = Math.Clamp(to, LeastFont, MostFont); if (to == FontSize) return; FontSize = to; Changed(); }
+    public string AlphaWord => Alpha.ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
+    public string FontWord => FontSize.ToString(System.Globalization.CultureInfo.InvariantCulture) + "pt";
     public double AlphaShare => (double)Alpha / MostAlpha;
     public double FontShare => (double)(FontSize - LeastFont) / (MostFont - LeastFont);
 
@@ -107,14 +110,31 @@ public sealed class ChatTabView : WindowView
     public ITextLine Line { get; private set; }
     string name = "";
     public string Name => Line?.Text ?? name;
-    public void TakeLine(ITextLine line) { Line = line; line.SetText(name); }
-    public void SetName(string text) { name = text; Line?.SetText(text); }
+    public void TakeLine(ITextLine line) { Line = line; line.SetText(name); count = CountOf(name); }
+    public void SetName(string text) { name = text; Line?.SetText(text); count = CountOf(text); }
     /// <summary>The name is there to be written over.</summary>
     public Action NameShown = static () => { };
-    public void NameTyped() { CanApply = true; Moved(); }
+    public void NameTyped()
+    {
+        if (CountOf(Name) > count) Line?.TakeBack(Fits);
+        count = CountOf(Name);
+        CanApply = true;
+        Moved();
+    }
+    int count;
+    static int CountOf(string text) { int n = 0; foreach (char c in text) n += c < 0x100 ? 1 : 2; return n; }
+    /// <summary>The field takes a letter as long as those it has count less than <see cref="NameChars"/>.</summary>
+    static bool Fits(string before) => CountOf(before) < NameChars;
 
     // ---- what the buttons report
 
-    public void Apply() { if (CanApply) Tell("eventApply"); }
+    /// <summary>Until the next change there is nothing more to apply, whether the tab took this or not.</summary>
+    public void Apply()
+    {
+        if (!CanApply) return;
+        CanApply = false;
+        Tell("eventApply");
+        Moved();
+    }
     public void Ok() => Tell("OnOk");
 }

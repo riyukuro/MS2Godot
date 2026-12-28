@@ -39,6 +39,7 @@ public sealed partial class ChatTabCanvas : PlacedCanvas
         p.Fitted(Gauge, "track", 0, AlphaTrack);
         p.Fitted(Gauge, "track", 0, FontTrack);
         p.Fitted(Gauge, "m_statusBar", 0, At(6.8, 6));
+        SliderBubble.Ask(p);
     }
 
     protected override string BarOf(int list) => Bar;
@@ -83,6 +84,22 @@ public sealed partial class ChatTabCanvas : PlacedCanvas
         }
     }
 
+    // ---- the words over a held slider
+
+    SliderBubble bubble;
+    protected override void Make() { base.Make(); bubble = new(this, pics, Fps); }
+    protected override bool Moves => bubble.Moves || base.Moves;
+    protected override void Move(double delta) { base.Move(delta); bubble.Move(delta); }
+    protected override void FillMore(PlacedMarks m)
+    {
+        if (win.Held is not { } held) { bubble.Hide(); return; }
+        bubble.Show(held.Slider, held.Value, held.Middle, held.Top);
+        if (bubble.Moves) Wake();
+    }
+
+    /// <summary>A held slider looks held wherever the mouse goes.</summary>
+    string HeldState(ChatTabSpot slider) => win.Pressed.Part == (int)slider ? "down" : null;
+
     static readonly Rect2 checkRoom = Box(27, 1, 293, 26), radioRoom = Box(25, 1, 293, 26);
 
     protected override Face? FaceOf(in Place p)
@@ -90,8 +107,8 @@ public sealed partial class ChatTabCanvas : PlacedCanvas
         switch ((ChatTabSpot)p.Part)
         {
             case ChatTabSpot.Close: return new(Exit);
-            case ChatTabSpot.Alpha: return new(Thumb) { Off = At(ChatTabWindow.ThumbAt(view.AlphaShare, ChatTabWindow.AlphaTrack), 0) };
-            case ChatTabSpot.Font: return new(Thumb) { Off = At(ChatTabWindow.ThumbAt(view.FontShare, ChatTabWindow.FontTrack), 0) };
+            case ChatTabSpot.Alpha: return new(Thumb) { Off = At(ChatTabWindow.ThumbAt(view.AlphaShare, ChatTabWindow.AlphaTrack), 0), State = HeldState(ChatTabSpot.Alpha) };
+            case ChatTabSpot.Font: return new(Thumb) { Off = At(ChatTabWindow.ThumbAt(view.FontShare, ChatTabWindow.FontTrack), 0), State = HeldState(ChatTabSpot.Font) };
             case ChatTabSpot.ShowDamage: return new(Radio, ChatTabView.ShowLabel) { Selected = view.ShowsDamage, Room = radioRoom };
             case ChatTabSpot.HideDamage: return new(Radio, ChatTabView.HideLabel) { Selected = !view.ShowsDamage, Room = radioRoom };
             case ChatTabSpot.Entire: return new(Check, ChatTabView.EntireLabel) { Selected = view.Entire, Room = checkRoom, Off = At(0, ChatTabWindow.CheckUp) };

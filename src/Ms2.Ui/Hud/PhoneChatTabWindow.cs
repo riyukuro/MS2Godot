@@ -79,8 +79,8 @@ public sealed class PhoneChatTabWindow : PhoneProgressWindow
         l.View = new PhoneRect(NameLine.X, top, NameLine.W, look.Box.Bottom - g - top);
         l.Row = M.Tap + g;
         int w = l.View.W, y = 0, label = Math.Min(w * 2 / 5, (int)Math.Ceiling(Math.Max(Kit.Width(T(ChatTabView.AlphaLabel), Letters), Kit.Width(T(ChatTabView.FontLabel), Letters))) + 4 * g);
-        y = Slide("alpha", ChatTabView.AlphaLabel, View.Alpha + "%", View.AlphaShare, View.PickAlpha, y);
-        y = Slide("font", ChatTabView.FontLabel, Id(View.FontSize), View.FontShare, View.PickFont, y);
+        y = Slide("alpha", ChatTabView.AlphaLabel, View.AlphaWord, View.AlphaShare, View.PickAlpha, y);
+        y = Slide("font", ChatTabView.FontLabel, View.FontWord, View.FontShare, View.PickFont, y);
         l.Parts.Add(Kit.Text("damage", T(ChatTabView.DamageLabel), Letters, PhoneKit.Gold, g, y + M.S(34), width: w - 2 * g));
         y += M.S(68);
         int half = (w - g) / 2;
