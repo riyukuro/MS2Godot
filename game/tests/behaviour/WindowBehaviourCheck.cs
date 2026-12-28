@@ -88,6 +88,8 @@ public partial class WindowBehaviourDriver : Node
     /// <summary>One difference. The same fault found twice has the same <see cref="Mark"/>.</summary>
     sealed record Difference(int At, string Step, string Kind, string Subject, string Words, bool Held)
     {
+        /// <summary>The whole call with its values, so that a decided line can name one packet.</summary>
+        public string Call { get; init; }
         public string Mark => (Held ? "held " : "") + Step.Split(' ')[0] + "|" + Kind + "|" + Regex.Replace(Subject, @"\d+", "#");
     }
 
@@ -248,7 +250,7 @@ public partial class WindowBehaviourDriver : Node
         var all = new List<Difference>();
         for (int i = 0; i < movie.Count && i < native.Count; i++)
             foreach (var d in Differences(i, movie[i], native[i]))
-                if (wanted.FirstOrDefault(w => w.Kind.IsMatch(d.Kind) && w.Subject.IsMatch(d.Subject) && w.Step.IsMatch(d.Step)) is { } w)
+                if (wanted.FirstOrDefault(w => w.Kind.IsMatch(d.Kind) && (w.Subject.IsMatch(d.Subject) || d.Call is { } call && w.Subject.IsMatch(call)) && w.Step.IsMatch(d.Step)) is { } w)
                     wantedSeen[w.Reason] = wantedSeen.GetValueOrDefault(w.Reason) + 1;
                 else all.Add(d);
         return (movie, native, all);
@@ -287,7 +289,8 @@ public partial class WindowBehaviourDriver : Node
         shown.Clear();
         recorder.Take();
         lock (sounds) sounds.Clear();
-        UiSound.Requested = (name, _) => { lock (sounds) sounds.Add(name); };
+        // a dialog that opens by itself beside the window is named
+        UiSound.Requested = (name, _) => { string of = UiSound.Dialog; lock (sounds) sounds.Add(of == null || window.Dialog is not { } d || d.Host == null || d.Host.Id == of ? name : $"{name} of {of}"); };
         var seen = new List<Seen>();
         try
         {
@@ -478,8 +481,8 @@ public partial class WindowBehaviourDriver : Node
             if (a.SequenceEqual(b)) continue;
             var more = new List<string>(b);
             var less = a.Where(x => !more.Remove(x)).ToList();
-            foreach (var x in less) yield return D(kind, x.Split('(')[0], $"only the movie asks {kind} {x}");
-            foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}");
+            foreach (var x in less) yield return D(kind, x.Split('(')[0], $"only the movie asks {kind} {x}") with { Call = x };
+            foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}") with { Call = x };
             if (less.Count + more.Count == 0) yield return D(kind, "order", $"{kind}s in another order: {string.Join(" ", a)}, native {string.Join(" ", b)}");
         }
         foreach (var x in movie.Tooltips.Where(x => !native.Tooltips.Any(y => SameTip(x, y)))) yield return D("tooltip", "movie", "only the movie shows the tooltip " + x);

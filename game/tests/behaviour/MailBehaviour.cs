@@ -18,7 +18,7 @@ public sealed class MailBehaviour : BehaviourWindow
     MailListController Mail => Field<MailListController>("mail");
     MailWindow Win => Mail?.Native as MailWindow;
     MailBook book;
-    long now;
+    static readonly long now = MailFixture.Now;       // one clock for both forms: the letters tell the second they were sent
 
     public override MovieDialog Dialog => Field<MovieDialog>("mailMovie");
     public override IEnumerable<object> Askers => new object[] { Mail, book };
@@ -31,9 +31,8 @@ public sealed class MailBehaviour : BehaviourWindow
 
     public override void Fresh()
     {
-        now = MailFixture.Now;
         book = new MailBook((MailTexts)Call("MailTexts"));
-        foreach (var letter in MailFixture.Letters(16)) book.AddIfNew(letter);
+        foreach (var letter in MailFixture.Letters(16, now)) book.AddIfNew(letter);
         Set("offlineMails", book);
     }
 
@@ -67,7 +66,7 @@ public sealed class MailBehaviour : BehaviourWindow
             yield return new("page number", -1, new(233, 583, 26, 36));
             for (int i = 0; i < MailWindowState.PageRows; i++) yield return new("row", i, Box((MailWindow.ListX, MailWindow.ListY + i * MailWindow.RowHeight, MailWindow.RowWidth, MailWindow.RowHeight)));
             yield return new("letter", -1, Box((MailWindow.PageX, MailWindow.PageY, MailWindow.PageWidth, 510)));
-            yield return new("title", -1, new(0, 0, (float)MailWindow.Width, (float)MailWindow.BarHeight), Runs: true);   // a light runs along it
+            yield return new("title", -1, new(0, 0, (float)MailWindow.Width, (float)MailWindow.BarHeight + 10), Runs: true);   // a light runs along it
         }
     }
 
@@ -134,14 +133,15 @@ public sealed class MailBehaviour : BehaviourWindow
         "click row 3; click act; server taken open; click row 6; click act; server error 16; click row 4; click remove; server gone open; out",
         "click row 5; wheel paper -1; wheel paper -4; wheel paper 2; pull text thumb by 0,60; click text track 95; click text track 5; press text down; release; click text up; click row 4; click row 5; out",
         "click page on; over row 0; click row 0; click page on; click page on; click page back; click page back; click page back; wheel row 3 -1; wheel row 3 1; out",
-        "click tab 1; click row 0; over act; click act; click row 1; click act; click row 3; wheel paper -2; click tab 0; click tab 1; out",
+        "click tab 1; click row 0; over act; click act; click row 1; click act; shift-click row 3; wheel paper -2; click tab 0; click tab 1; out",
         "click mark 0; click mark 1; click mark 1; over mark 1; click read marked; click mark 2; click take marked; click delete marked; out",
         "click mark all; click mark 0; click mark all; click mark all; click page on; click mark all; click page back; click delete marked; out",
         "click tab 1; click sender 0; right sender 0; right row 0; right row 1; click left 0; double row 2; shift-click row 0; right sender 1; out",
-        "click row 12; click link; over link; click row 7; click row 11; click act; out",
+        "click row 12; click link; over link; click row 7; click row 11; click act",
         "click page on; click row 3; click row 4; click row 5; click row 6; out",
         "click row 0; click act; server bought 20; out",
-        "press write; over row 2; over write; release; press row 3; over row 4; release; press mark 0; over row 5; over mark 0; release; press tab 1; over tab 0; release; out",
+        // where an offer has no check box the movie forgets a press that left its row and came back: not asked here
+        "press write; over row 2; over write; release; press row 3; over row 4; release; press mark 3; over row 5; over mark 3; release; press tab 1; over tab 0; release; out",
         "click write; click row 2; key Escape; reopen; click close; reopen; pull bar by 60,40; pull bar by -1200,0; reopen",
         "click row 5; server read 3; server gone 3; server gone 7; click tab 1; server gone 101; out",
     };

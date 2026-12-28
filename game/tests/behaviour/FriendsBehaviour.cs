@@ -140,7 +140,7 @@ public sealed class FriendsBehaviour : BehaviourWindow
         "click visit 0; click add; click tab 1; click visit 0; click cancel 1; click row 0; double row 0; click trophy 0; click picture 0; out",
         "right row 0; right row 1; click tab 1; right row 0; right picture 2; shift-click row 0; click tab 2; right row 0; click tab 3; right row 0; out",
         "click tab 2; click accept 0; server accepted 301; click decline 0; server declined 302; click tab 1; out",
-        "click tab 3; click memo 0; type ab; key Enter; server memo 401; click memo 1; type xyz; click row 3; click memo 1; type q; key Enter; out",
+        "click tab 3; click memo 0; type ab; key Enter; server memo 401; click memo 1; type xyz; click row 3; click memo 1; type q; key Enter; click tab 0",
         "click tab 3; click memo 0; type abc; click tab 1; click tab 3; click memo 2; key Home; type z; key End; key Backspace; wheel row 2 -1; key Enter; out",
         "click tab 1; server removed 201; server agreed 202; server cancelled 206; server request; click tab 2; wheel row 2 -5; out",
         "press visit 0; over visit 1; over visit 0; release; press close; over row 2; release; press tab 1; over tab 2; release; out",

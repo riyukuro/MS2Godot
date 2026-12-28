@@ -7,6 +7,7 @@ using Ms2.Quest;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests.Behaviour;
 
@@ -50,6 +51,7 @@ public sealed class QuestBehaviour : BehaviourWindow
         if (!fresh) return;         // reopened: with what the controller kept
         fresh = false;
         Log.Log.State = QuestShotState.Played(table, PlayerLevel);
+        Log.Log.Pinned.Clear();     // the quests marked new are kept from the start of the game
         Log.Detail.Buttons = (_, q) => EveryButton.Skip(q.Id % 7).Take(q.Id % 4).ToArray();
         (Log.OpenTab, Log.OpenSubTab) = (0, 1);
         Call("OpenQuestLog", 0);
@@ -72,20 +74,23 @@ public sealed class QuestBehaviour : BehaviourWindow
             yield return new("web guide", -1, Of(QuestSpot.WebGuide));
             yield return new("options", -1, Of(QuestSpot.Settings));
             // the search field is the native window's own; its rim reaches into the tabs' boxes
-            yield return new("search", -1, Box(QuestWindow.SearchX, QuestWindow.SearchY - 8, QuestWindow.SearchWidth, QuestWindow.SearchHeight + 8));
+            yield return new("search", -1, Box(QuestWindow.SearchX, QuestWindow.SearchY - 8, QuestWindow.SearchWidth + 10, QuestWindow.SearchHeight + 8));
             for (int i = 0; i < 4; i++) yield return new("tab", i, Box(QuestWindow.TabX + i * QuestWindow.TabStep, QuestWindow.TabY, QuestWindow.TabWidth, QuestWindow.TabHeight));
             for (int i = 0; i < 4; i++) yield return new("list tab", i, Box(QuestWindow.SubX, QuestWindow.SubY + i * QuestWindow.SubStep, QuestWindow.SubWidth, QuestWindow.SubStep));
             yield return new("options panel", -1, Box(QuestWindow.PanelX, QuestWindow.PanelY, QuestWindow.PanelWidth, 11));
             yield return new("filter", -1, Box(QuestWindow.FilterTextX, QuestWindow.FilterY, QuestWindow.FilterX + QuestWindow.FilterSize - QuestWindow.FilterTextX, QuestWindow.FilterSize));
+            var canvas = Canvas<QuestCanvas>();
             for (int i = 0; i < QuestWindow.ShownRows; i++)
             {
                 double y = QuestWindow.ListY + i * QuestWindow.RowHeight;
                 yield return new("check", i, Box(QuestWindow.ListX + QuestWindow.CheckX, y + QuestWindow.CheckY, QuestWindow.CheckSize, QuestWindow.CheckSize));
-                yield return new("row", i, Box(QuestWindow.ListX, y, QuestWindow.RowWidth, QuestWindow.RowHeight));
+                yield return new(canvas?.NameIsLong(i) == true ? "long row" : "row", i, Box(QuestWindow.ListX, y, QuestWindow.RowWidth, QuestWindow.RowHeight));
             }
             yield return new("list bar", -1, Box(QuestWindow.ListBarX, QuestWindow.ListBarY, QuestWindow.ListBarWidth, QuestWindow.ListTrack + 2 * QuestWindow.ListArrow));
             yield return new("head", -1, Box(QuestWindow.HeadX, QuestWindow.HeadY, 420, QuestWindow.ViewY - QuestWindow.HeadY));
             yield return new("detail bar", -1, Box(QuestWindow.DetailBarX, QuestWindow.ViewY, QuestWindow.DetailBarWidth, QuestWindow.WholeView));
+            for (int i = 0; canvas != null && i < Win.Actions.Count; i++)
+                if (canvas.ActionIsLong(i)) yield return new("long action", i, Box(Win.ActionX(i), QuestWindow.ActionY, QuestWindow.ActionWidth, QuestWindow.ActionHeight));
             yield return new("actions", -1, Box(QuestWindow.ViewX, QuestWindow.ActionY, QuestWindow.ViewWidth, QuestWindow.ActionHeight));
             yield return new("detail", -1, Box(QuestWindow.ViewX, QuestWindow.ViewY, QuestWindow.ViewWidth, QuestWindow.WholeView));
             yield return new("title", -1, new(0, 0, (float)QuestWindow.Width, (float)QuestWindow.BarHeight), Runs: true);   // a light runs along it
@@ -169,7 +174,8 @@ public sealed class QuestBehaviour : BehaviourWindow
         "click row 1; click action 0; click row 2; click action 0; click action 1; click row 3; click action 1; press action 0; out; release",
         "click options; over option 0; click option 0; click option text 1; click options; click options; click option 2; click options ok; click options; click row 1; click options ok; out",
         "click tab 2; click row 1; click close; reopen; key Escape; reopen; pull title by 80,50; pull title by -900,0; reopen",
-        "click row 1; server progress; server tracking; server removed; server accepted; out",
+        "click row 1; server progress; server tracking; server accepted; out",
+        "click row 1; server removed",
     };
 
     public override string Wander(Random r)

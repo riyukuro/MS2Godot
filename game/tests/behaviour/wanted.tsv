@@ -6,7 +6,7 @@ skill	tooltip	movie	drag skill .*	Beside the skill that is dragged the movie sti
 world_map	state	typing	key Enter|over .*|out|click .*	After Enter the movie's search field looks left but still takes letters. The native one has really left it.
 skill	sound	button_click	.*skill \d+.*	The movie asks for the same click several times over: a skill's slot and the icon in it hand the press to each other. One press is one sound in the native window.
 quest	sound	button_click	(?:click|double) check \d+	The movie's check box hands its press on to its row, which clicks once more. One press is one sound in the native window.
-quest	picture	search|the rest	(?!server).*	The native journal has a search field in front of the filter, which the movie does not have.
+quest	picture	search	.*	The native journal has a search field in front of the filter, which the movie does not have.
 bag@KR	tooltip	native	drag slot .*	The dropped item explains itself with the next move of the mouse, as in the newer movie. The older movie waits until the mouse has left the slot.
 bag@KR	picture|change	slot \d+	drag slot .*	The slot an item was dropped on is lit, as in the newer movie. The older movie lights it only when the mouse comes back.
 bag@KR	tooltip	native	wheel slot .*	After the wheel the slot that came under the mouse explains itself at once, as in the newer movie. The older movie waits for the next move.
@@ -37,32 +37,53 @@ world_map	time	window	(over|press) mark AirTaxi	The sign under the mouse turns a
 world_map	motion	map|the rest	click ok|server signs	The movie makes the map's fields anew and fades each in over 20 frames. The native map only changes the signs.
 world_map@text150	picture	map|fortress	pull .*|out|wheel .*|click .*	At the larger text size the movie's red sign covers the first letters of a field's name. The native one moves aside.
 world_map@text150	tooltip|state	movie|native|tooltip	over filter \d+	The tooltip stands beside the words, and in the native window they follow the text size the player chose.
-friends	tooltip	movie	(over|click) trophy \d	The native window draws the trophies' own tooltip itself, with room for the words of every language. It shows and hides when the movie's does.
+friends	tooltip|state	movie|tooltip	(over|click) trophy \d	The native window draws the trophies' own tooltip itself, with room for the words of every language. It shows and hides when the movie's does.
 friends	picture	row \d+|the rest	(over|click) trophy \d	The trophies' tooltip, drawn by the native window itself.
 friends	change	row \d+|the rest	(over|click) trophy \d	The trophies' tooltip, drawn by the native window itself.
 friends	sound	button_click	(click|press|double) visit \d+	The movie's button hands its press on to its row, which clicks once more. One press is one sound in the native window.
-friends	sound|call	button_click|Send.BuddyRequest .Protocol=4.*	click (accept|decline) 0	After an answer to a request the native buttons of that person rest until the server has said yes or three seconds have gone. The movie sends every click.
-friends	tooltip	movie|native	server accepted 301|click decline 0	The resting buttons of an answered request explain nothing.
-friends	picture|change	row 0	server accepted 301|click decline 0	The resting buttons of an answered request are grey in the native window.
-friends	state	typing	click memo 1|type q|key Enter	A note clicked again before the server has answered: the native field goes on from what was typed, the movie's from the old note.
-friends	call	Send.BuddyRequest .Protocol=10.*	key Enter	The same: the note that was typed on from another beginning.
+friends	sound|call	button_click|Send.BuddyRequest .Protocol=4,.*	click (accept|decline) 0	After an answer to a request the native buttons of that person rest until the server has said yes or three seconds have gone. The movie sends every click.
+friends	tooltip|state	movie|native|tooltip	server accepted 301|click decline 0|server declined 302	The resting buttons of an answered request explain nothing.
+friends	picture|change	row 0	click accept 0|server accepted 301|click decline 0|server declined 302	The resting buttons of an answered request are grey in the native window.
+friends	state|picture	typing|row 1	click memo 1|type q|key Enter	A note clicked again before the server has answered: the native field goes on from what was typed, the movie's from the old note.
+friends	call	Send.BuddyRequest .Protocol=10,.*	key Enter	The same: the note that was typed on from another beginning.
 friends	sound|state	dialog_close|open	key Escape	Escape in a note that is typed ends the typing in the native window. The movie closes the whole window.
 friends	picture|change|motion	row \d+|scroll bar|the rest	pull thumb by 0,300	The movie loses hold of a slowly pulled thumb when its rows are made anew. The native one follows the mouse.
-friends	change	row 0	over cancel 1	The trophies' own tooltip goes with a short fade.
-trade	call	Send.TradeRequest .Mode=10.*	click meso|key Enter	A click into the field sends the same amount again in the movie. The native window sends it when typing has ended.
+friends	change	row \d	over cancel 1	The trophies' own tooltip goes with a short fade.
+trade	call	Send.TradeRequest .Mode=10,.*	click meso|key Enter	A click into the field sends the same amount again in the movie. The native window sends it when typing has ended.
 trade	state|picture	typing|meso|the rest	key Enter	Enter ends the typing of the mesos in the native window, as in the original's other number fields.
+trade	change	meso|the rest	click bar	The movie's field is still lit after Enter and goes dark with the next click beside it.
 trade	tooltip|state	native|tooltip	over (my|their) name \d|shift-click theirs 0|drag .*	In the native window a row is the item's slot over its whole width, not only its picture.
 trade	picture|change	(mine|theirs) \d	over (my|their) name \d|over mine 4	The row lights up over its whole width.
 trade	call	LinkItem.*	shift-click theirs 0	A shift click names the partner's item in the chat too, as the client's code has it for both sides.
-trade	call|sound	(ItemSound|Send.TradeRequest .Mode=(9|11)).*|button_click	right mine 1|click lock	A lock is sent once until the server has answered, and a locked side takes nothing back. The movie sends it all and the server refuses.
-trade	picture	theirs \d|their meso|the rest	server .*|out|click lock|over .*	What the partner changed after I had locked is marked in the native window.
+trade	call|sound	(ItemSound|Send.TradeRequest .Mode=(9|11),).*|button_click	right mine 1|click lock	A lock is sent once until the server has answered, and a locked side takes nothing back. The movie sends it all and the server refuses.
+trade	picture	theirs \d|their meso|the rest	server .*|out|click (lock|confirm)|over .*	What the partner changed after I had locked is marked in the native window.
 mail	picture	write	.*	The write button's sign and words stand in the middle together. In the movie they stand three pixels further left.
-mail	picture	letter	click row 0|over slot 0|over slot 1|over act|over remove|over paper	An offer's price: the movie shows a placeholder word and prices that lie over each other.
+mail	picture	letter	click (row|mark) 0|(over|click) slot [01]|over act|over remove|over paper	An offer's price: the movie shows a placeholder word and prices that lie over each other.
 mail	picture	letter	double row 2|shift-click row 0|right sender 1|out	A player's letter that holds something can be taken in the native window. The movie writes two words over each other on a grey button.
 mail	picture	row 3	.*	A long sender's name is made smaller to fit. The movie cuts it.
-mail	tooltip	native	click row 3|over row 2	A title that is cut explains itself in the native window.
+mail	tooltip|state	native|tooltip	(shift-)?click row 3|over row 2	A title that is cut explains itself in the native window.
 trade	picture|change	lock|the rest	(click|press) lock|release	The lock rests grey until the server has answered. The movie's stays yellow and sends once more with each click.
 trade	picture|change	lock	server open mine|out	A lock that is free again under the mouse is lit. The movie's lights up with the next move.
 trade	picture	meso|the rest	server open mine|out	Unlocked, the native window shows the mesos the server knows of. The movie goes on with the typed ones it never took back.
 trade	picture|change	cancel	server .*|over confirm|click confirm|out	When a side unlocks after my confirm the trade can be cancelled again. The movie leaves the button dead.
 trade	state	cursor	key Escape	The movie keeps the pointer of a field left with Escape until the mouse moves.
+quest	picture	long row \d+	.*	A long name is written smaller and whole. The movie cuts it.
+quest	picture	long action \d	.*	Words that are wider than their button are written smaller and whole. The movie breaks and cuts them.
+quest	picture	detail	shift-click row 4	The text's lines break where the client's own measure of the letters has them. The movie measures them at the screen's size, and one word more fits on a line.
+quest	change	(row|check) \d+	click list tab 3|click action 1	The rows of a list that is filled again rest in one shade. The movie leaves the row that was under the mouse a touch lighter.
+quest	picture|change	(row|long row|check) \d+|list bar	server removed	After a quest was taken out the native list stays where it was. The movie's jumps.
+mail	picture	letter	over mark 1	A bought offer's second button says that it deletes. The movie's still has its placeholder word.
+mail	change	letter	server error 16	The letter's buttons rest from the click until the server has answered. The movie's go on.
+mail	picture	letter	server bought 20	A note that is wider than its field is written smaller and whole. The movie cuts it.
+mail	sound	button_click	(press|click|double) mark [2-9]	The movie's check box hands its press on to its row, which clicks once more. One press is one sound in the native window.
+quest	picture	list bar	over list thumb|release|out	The movie's thumb keeps its light when the held mouse has gone over it. The native one goes dark again.
+quest	picture	the rest	server removed	After a quest was taken out the native list stays where it was. The movie's jumps.
+trade	tooltip|state	native|tooltip	over mine 3	With the button held from the mesos the movie does not explain the first thing the mouse comes to.
+friends	motion|time	row \d|window	type xyz	The light round a note that is typed beats and its cursor blinks, each on its own clock.
+mail	picture	letter	click row 1	An offer that is over: the movie's second button still has its placeholder word.
+mail	picture	row 2	server gone (3|7|101)|out	A long sender's name is made smaller to fit. The movie cuts it.
+mail	tooltip	native	over write	The title that is cut explains itself while the mouse passes it.
+mail	picture|change	letter	click act	The letter's buttons rest from the click until the server has answered. The movie's go on.
+mail	picture	letter	shift-click row 3|wheel paper -2	The native letter ends with its last line. The movie's scrolls on into an empty rest, so its thumb is shorter.
+trade	call	Send.TradeRequest .Mode=10,.* Amount=0,.*	click (bar|lock)	The movie's field, still open after Enter, sends the amount again when it is left.
+trade	sound	dialog_open of uiinventorydialog	open	The bag that opens beside the trade, not the trade: which play finds it closed is chance.

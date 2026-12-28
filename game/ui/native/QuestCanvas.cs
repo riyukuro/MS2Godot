@@ -382,6 +382,11 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         }
     }
 
+    /// <summary>The name of the quest in this place of the list is wider than its field: it is written smaller.</summary>
+    internal bool NameIsLong(int place) =>
+        win.List.First + place is var row && row < win.RowCount && win.Row(row) is { } n && rows[place].Symbol == QuestRow
+        && Named(pics.Get(Name_), "textField") is var name && TextWidth(name, n.Label) > name.Rect.Size.X - 4;
+
     void DrawListBar()
     {
         var bar = win.List;
@@ -494,6 +499,10 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
             if (win.Id == 0 || i >= win.Actions.Count) Hide(actions[i]); else Show(actions[i], LookOf(QuestSpot.Action, i));
         }
     }
+
+    /// <summary>The words of this button of the shown quest are wider than it: they are written smaller.</summary>
+    internal bool ActionIsLong(int i) =>
+        Named(pics.Get(Action), "textField") is var t && TextWidth(t, assets.Str(win.Actions[i].Label)) > t.Rect.Size.X - 4;
 
     void DrawAction(Part p)
     {

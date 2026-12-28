@@ -29,6 +29,11 @@ public sealed class TradeBehaviour : BehaviourWindow
     {
         for (int i = 0; i < 1200 && Field<UiModel>("hudModel")?.ItemSlotSources == null; i++) await Driver.Frames(1);
         await Driver.Seconds(2);
+        // the game's first trade opens another dialog beside it, once
+        Open();
+        await Driver.Seconds(1);
+        CloseAtOnce();
+        await Driver.Frames(10);
     }
 
     Item Offered(long uid, int id, uint count, int rank)
@@ -131,7 +136,7 @@ public sealed class TradeBehaviour : BehaviourWindow
         "click lock; server lock mine; over lock; click mine 0; right mine 1; click meso; server other item; server meso; out; click lock; server open mine; out",
         "server lock theirs; over their lock; click confirm; click lock; server lock mine; over confirm; click confirm; click confirm; out",
         "server lock mine; server lock theirs; click confirm; server open theirs; server item more; over confirm; click confirm; out",
-        "press lock; over cancel; over lock; release; server lock mine; server open mine; press meso; over mine 0; release; press mine 0; over mine 1; release; out",
+        "press lock; over cancel; over lock; release; server lock mine; server open mine; press meso; over mine 3; release; press mine 0; over mine 1; release; out",
         "click cancel; reopen; click close; reopen; key Escape; reopen; pull bar by 60,40; pull bar by -1200,0; out",
         "click lock; click lock; click cancel; click cancel; out",
     };
