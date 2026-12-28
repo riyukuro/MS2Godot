@@ -51,7 +51,7 @@ public sealed class PhoneArt
     }
 
     /// <summary>Straight-alpha pixels, 4 bytes each.</summary>
-    sealed record Pixels(int W, int H, byte[] D)
+    internal sealed record Pixels(int W, int H, byte[] D)
     {
         public Pixels Crop(int x, int y, int w, int h)
         {
@@ -104,13 +104,45 @@ public sealed class PhoneArt
         public double Light(int i) => 0.299 * D[i] + 0.587 * D[i + 1] + 0.114 * D[i + 2];
     }
 
-    /// <summary>An icon as it is kept: the shapes are made twelve times as large, and all of them open were 52 MB.</summary>
-    sealed class Kept(Pixels p)
+    /// <summary>An icon as it is kept: the shapes are made twelve times as large, and all of them open were 52 MB. Of a white shape only how
+    /// much of each pixel is covered.</summary>
+    internal sealed class Kept
     {
-        readonly Ms2.Formats.Cache.PackedBytes bytes = new(p.D);
-        public readonly int W = p.W, H = p.H;
-        public Pixels Open() => new(W, H, bytes.Open());
+        readonly Ms2.Formats.Cache.PackedBytes bytes;
+        readonly bool shape;
+        public readonly int W, H;
+
+        public Kept(Pixels p)
+        {
+            (W, H) = (p.W, p.H);
+            shape = White(p.D);
+            if (!shape) { bytes = new(p.D); return; }
+            var covered = new byte[p.D.Length / 4];
+            for (int i = 0; i < covered.Length; i++) covered[i] = p.D[4 * i + 3];
+            bytes = new(covered);
+        }
+
+        static bool White(ReadOnlySpan<byte> d)
+        {
+            foreach (uint at in System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(d)) if ((at & 0xffffff) != 0xffffff) return false;
+            return true;
+        }
+
+        public int Held => bytes.Held;
+
+        public Pixels Open()
+        {
+            var d = bytes.Open();
+            if (!shape) return new(W, H, d);
+            var whole = new byte[d.Length * 4];
+            var to = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(whole.AsSpan());
+            for (int i = 0; i < d.Length; i++) to[i] = (uint)d[i] << 24 | 0xffffff;
+            return new(W, H, whole);
+        }
     }
+
+    /// <summary>What the icons take, and how many there are (checks).</summary>
+    internal (int Count, long Held, long Open) IconBytes => (icons.Values.Count(k => k != null), icons.Values.Sum(k => (long)(k?.Held ?? 0)), icons.Values.Sum(k => k == null ? 0 : 4L * k.W * k.H));
 
     /// <summary>A frame as it is drawn: its texture and the edges that keep their size, or a line of one colour around a ground.</summary>
     public sealed class Stretched
