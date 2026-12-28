@@ -35,6 +35,8 @@ public sealed partial class GpuCensus
         GD.Print($"census {name}: {drops.Count} drops ({drops.Skipped} skipped, {drops.NoModel} without a model) at {at}");
     }
 
+    void ReadyDropEffects() => drops.ReadyEffects();
+
     int hiddenNodes = -1;
 
     void HideDrops()

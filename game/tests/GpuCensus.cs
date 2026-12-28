@@ -7,6 +7,7 @@
 //   MS2_CENSUS_FX=n               n skill effects near the PC on a loop
 //   MS2_CENSUS_DROPS=n[:grade[:item]]  n dropped items that lie round a point in front of the PC (grade 0: every grade in turn; item
 //                                 20000001 without one); MS2_CENSUS_DROPS_HIDE=mesh,icon,effect,shadow,twin or the start of a node's name leaves those of theirs out
+//   MS2_CENSUS_DROP_PHASES=n:grade,...  the frames with n items falling, lying and taken away, each phase by itself (GpuCensus.DropPhases.cs)
 //   MS2_CENSUS_PASS_TIMES=n       at the end n frames drawn without a present: their time, and with the engine's --gpu-profile
 //                                 every render pass's on the GPU and the render thread (census-draws, census-pass)
 //   MS2_CENSUS_GLOW_AB=1          effect glow lights (path tracing, option on) shown and hidden in turns per window
@@ -256,6 +257,7 @@ public sealed partial class GpuCensus : Node
         if (nrem > 0) SpawnRemotes(nrem, builder, at);
         else if (Env("MS2_CENSUS_ENTER").Length > 0) SpawnEnter(builder, at);
         if (Env("MS2_CENSUS_DROPS").Length > 0) SpawnDrops(builder, at + fwd * near);
+        if (Env("MS2_CENSUS_DROP_PHASES").Length > 0) MeasureDropPhases(builder, at + fwd * near);
         int nfx = EnvI("MS2_CENSUS_FX", 0);
         if (nfx > 0)
         {
