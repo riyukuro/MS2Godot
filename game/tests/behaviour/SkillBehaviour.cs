@@ -38,12 +38,13 @@ public sealed class SkillBehaviour : BehaviourWindow
         var c = Book;
         if (!c.Points.BySource.TryGetValue(0, out var points)) c.Points.BySource[0] = points = new();
         for (int r = 1; r <= 3; r++) points[r] = c.Points.ByRank[r] = 90;
-        c.OnJob(1, Mixed(2));
+        c.OnJob(1, Mixed(2, false));
         c.OnSkillBookTree(SkillBookTreePacket.Read(new ByteReader(SkillBookTreePacket.WriteTabs(3, 1,
             new[] { new SkillTreeTab(1, "Boss", new List<(int, int)>()), new SkillTreeTab(2, "Field 2", new List<(int, int)>()) }))));
     }
 
-    SkillBook Mixed(int rank)
+    /// <param name="news">Every fifth skill has the badge of a new one, whose light runs without an end.</param>
+    SkillBook Mixed(int rank, bool news)
     {
         var jobs = Field<UiModel>("hudModel").Tables.Skills.Jobs;
         return new SkillBook
@@ -53,7 +54,7 @@ public sealed class SkillBehaviour : BehaviourWindow
             {
                 int max = Math.Max(1, (int)jobs.GetSkillMaxLevel(r.SkillId));
                 bool learnt = r.IsLearn || r.GetRequireLevel(1) <= Level && i % 3 != 2;
-                return new BookSkill((int)r.SkillId, learnt ? Math.Min(max, (i % 4) switch { 3 => max, 0 => 3, _ => 1 }) : 1, i % 5 == 4, learnt, false);
+                return new BookSkill((int)r.SkillId, learnt ? Math.Min(max, (i % 4) switch { 3 => max, 0 => 3, _ => 1 }) : 1, news && i % 5 == 4, learnt, false);
             }).ToList(),
         };
     }
@@ -75,6 +76,7 @@ public sealed class SkillBehaviour : BehaviourWindow
         get
         {
             yield return new("close", -1, Box(SkillWindow.CloseX, SkillWindow.CloseY, SkillWindow.CloseWidth, SkillWindow.CloseHeight));
+            yield return new("title", -1, Box(0, 0, SkillWindow.Width, SkillWindow.TabY), Runs: true);   // a light runs along it
             for (int i = 0; i < 4; i++) yield return new("tab", i, Box(SkillWindow.TabX + i * SkillWindow.TabStep, SkillWindow.TabY, SkillWindow.TabWidth, SkillWindow.TabHeight));
             for (int i = 0; i < 2; i++) yield return new("rank", i, Box(SkillWindow.RankX, SkillWindow.RankTop(i), SkillWindow.RankWidth, SkillWindow.RankHeight));
             yield return new("lapenshard", -1, Box(SkillWindow.RankX, SkillWindow.LapenshardY, SkillWindow.RankWidth, SkillWindow.RankHeight));
@@ -119,7 +121,7 @@ public sealed class SkillBehaviour : BehaviourWindow
     {
         switch (what)
         {
-            case "new book": Book.OnJob(1, Mixed(2)); break;
+            case "new book": Book.OnJob(1, Mixed(2, true)); break;
             case "third tab":
                 Book.OnSkillBookTree(SkillBookTreePacket.Read(new ByteReader(SkillBookTreePacket.WriteTabs(3, 2,
                     Enumerable.Range(1, 3).Select(i => new SkillTreeTab(i, "Tab " + i, new List<(int, int)>())).ToArray()))));

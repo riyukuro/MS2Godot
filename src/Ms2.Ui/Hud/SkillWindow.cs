@@ -159,7 +159,8 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
     public void Wake() => Mark(SkillDirty.Motion);
     public void MarkAll() { Mark(SkillDirty.All); for (int i = 0; i < SkillCount; i++) MarkSkill(i); }
 
-    // the learnt skill the last press was on: as the movie's, it stays lit until something else is pressed
+    // the learnt skill the last press was on stays lit until something else is pressed. The movie never puts such a light out: after a few
+    // clicks several skills are lit at once
     uint keptSkill;
     // the other rank's button after a click that did not change the rank: no light until the mouse comes again or presses
     SkillWindowHit plain;

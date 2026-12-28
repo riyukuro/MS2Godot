@@ -2,7 +2,9 @@
 *	sound	.*button_over.*	.*	The movie asks for it when the mouse comes over a button, but its row in the sound table names no sound: nothing is heard in either.
 bag	tooltip	movie	drag slot .*	Beside the item that is dragged the movie still shows the tooltip of the slot it was taken from. The native window shows none.
 bag	picture|change	slot \d+|search|the rest	wheel found .*	After the wheel the name that came under the mouse lights at once. The movie lights it with the next move of the mouse.
+skill	tooltip	movie	drag skill .*	Beside the skill that is dragged the movie still shows the tooltip of the skill it was taken from. The native window shows none.
 world_map	state	typing	key Enter|over .*|out|click .*	After Enter the movie's search field looks left but still takes letters. The native one has really left it.
+skill	sound	button_click	.*skill \d+.*	The movie asks for the same click several times over: a skill's slot and the icon in it hand the press to each other. One press is one sound in the native window.
 quest	sound	button_click	(?:click|double) check \d+	The movie's check box hands its press on to its row, which clicks once more. One press is one sound in the native window.
 quest	picture	search	.*	The native journal has a search field in front of the filter, which the movie does not have.
 bag@KR	tooltip	native	drag slot .*	The dropped item explains itself with the next move of the mouse, as in the newer movie. The older movie waits until the mouse has left the slot.
@@ -85,3 +87,6 @@ mail	picture|change	letter	click act	The letter's buttons rest from the click un
 mail	picture	letter	shift-click row 3|wheel paper -2	The native letter ends with its last line. The movie's scrolls on into an empty rest, so its thumb is shorter.
 trade	call	Send.TradeRequest .Mode=10,.* Amount=0,.*	click (bar|lock)	The movie's field, still open after Enter, sends the amount again when it is left.
 trade	sound	dialog_open of uiinventorydialog	open	The bag that opens beside the trade, not the trade: which play finds it closed is chance.
+skill	picture|change	skill 0	double skill 2|drag skill 1 -> outside	A clicked skill is lit until something else is pressed. The movie never puts the light out, so that several are lit after a few clicks.
+skill	tooltip	native	drag skill 1 -> outside	The movie forgets the mouse where a skill was dropped, and the skill it lies on does not explain itself when it is taken next.
+skill	picture|change	skill 2	click plus [23]	A skill just learnt: the movie's button stays dark until the mouse comes anew. The native one lights up under the mouse.
