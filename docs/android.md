@@ -241,7 +241,8 @@ again, then the home screen for a minute):
 
 While the game is not in front it gives memory back (`game/scripts/BackgroundMemory.cs`), 3 seconds after the pause: windows' pictures and
 atlases that are not open, models and textures nothing shows, the garbage of the managed heap, the C library's free pages. What the
-field and the HUD show stays, so nothing loads on the return and the connection is not touched. It takes about 0.7 seconds, while nothing is drawn.
+field and the HUD show stays, so nothing loads on the return and the connection is not touched. It takes about 0.7 seconds in all, in four parts,
+while nothing is drawn; a return ends it after the part that runs.
 Android's own call that memory is short (`onTrimMemory`) lets the same caches go while the game is in front, at most once a minute.
 The log says `memory: given back ...` with the numbers. Mono's collector does not compact its heap, so most of the memory of a
 managed heap that shrank stays with the app.
