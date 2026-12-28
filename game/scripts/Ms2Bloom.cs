@@ -648,21 +648,22 @@ void main() {
         else Run(On(display, 12), size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(4, dofMaskA, true));
     }
 
-    /// <summary>The scene copy the shimmer's final pass reads (held only while a shimmer mesh is drawn).</summary>
+    /// <summary>The scene copy the shimmer's final pass reads (held as long as the pass holds its target).</summary>
     void FreeShimmerTargets()
     {
         if (sceneCopy.IsValid) rd.FreeRid(sceneCopy);
         sceneCopy = default;
     }
 
-    /// <summary>The shimmer target when a shimmer mesh is drawn this frame, else an invalid id (and the copy goes).</summary>
+    /// <summary>The shimmer target when a shimmer mesh is drawn this frame, else an invalid id (and the copy goes once the pass
+    /// let its target go: a skill's hazes come and go several times in a cast).</summary>
     Rid ShimmerTarget(Vector2I size, RenderData renderData, bool display)
     {
         var pass = Shimmer;   // read once: the main thread owns the field
         var tex = pass != null && pass.Drawn && IsInstanceValid(pass) && HasShimmer(display) ? pass.Texture() : default;
         if (!tex.IsValid)
         {
-            if (sceneCopy.IsValid) FreeShimmerTargets();
+            if (sceneCopy.IsValid && !(pass != null && pass.Kept && IsInstanceValid(pass))) FreeShimmerTargets();
             return default;
         }
         if (size != copySize || display != copyDisplay || !sceneCopy.IsValid)
@@ -682,7 +683,7 @@ void main() {
     Rid occludeDepth;
     Vector2I occludeSize;
 
-    /// <summary>The outline blur's full-size target (OutlineRenderStep m_c0), held only while something is outlined. A second
+    /// <summary>The outline blur's full-size target (OutlineRenderStep m_c0), held as long as the pass holds its mask. A second
     /// target (m_b8) is not needed: one of the two passes is always a copy.</summary>
     void FreeOutlineTargets()
     {
@@ -690,14 +691,15 @@ void main() {
         outlineV = default;
     }
 
-    /// <summary>The outline mask when it is drawn this frame, else an invalid id (and the blur targets go).</summary>
+    /// <summary>The outline mask when it is drawn this frame, else an invalid id (and the blur target goes once the
+    /// pass let its mask go).</summary>
     Rid OutlineMask(Vector2I size)
     {
         var pass = Outline;   // read once: the main thread owns the field
         var mask = pass != null && pass.Drawn && IsInstanceValid(pass) ? pass.Texture() : default;
         if (!mask.IsValid)
         {
-            if (outlineV.IsValid) FreeOutlineTargets();
+            if (outlineV.IsValid && !(pass != null && pass.Kept && IsInstanceValid(pass))) FreeOutlineTargets();
             return default;
         }
         if (size != outlineSize || !outlineV.IsValid)
