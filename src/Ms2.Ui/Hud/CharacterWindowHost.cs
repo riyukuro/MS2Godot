@@ -49,6 +49,9 @@ public sealed partial class CharacterWindowHost : NativeWindowHost
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
         (Window.Width, CharacterWindow.Height, Window.Width, CharacterWindow.BarHeight);
 
+    public override (double X, double Y, double Width)? GuidePlace(string name) =>
+        name == "m_title" ? (CharacterWindow.TitleX, CharacterWindow.TitleY, Window.TitleButtonWidth) : null;
+
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == CharacterSpot.DragBar;
 
     protected override string SlotAt(double x, double y) =>

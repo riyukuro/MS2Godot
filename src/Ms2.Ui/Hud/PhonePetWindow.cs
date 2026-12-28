@@ -249,8 +249,6 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
     /// <summary>The place of the drawn pet: as large on every page, so it is not made anew.</summary>
     PhoneRect FigureAt(int y) { var c = ContentOf(pet); return new PhoneRect(c.X, y, c.W, Math.Min(M.S(FigureHigh), c.H - M.S(330 + (M.TextScale - 1) * 192))); }
     PhoneRect figure;
-    bool turning;
-    double turnedTo;
 
     public override (PhoneArea Area, PhoneRect Box)? Figure => figure.Empty || View.Avatar == null ? null : (pet, figure);
 
@@ -263,16 +261,15 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
 
     void Turn(double at)
     {
-        double x = at * figure.W;
-        if (!turning) { turning = true; View.TakePet(); }
-        else if (x != turnedTo) View.TurnPet(x - turnedTo);
-        turnedTo = x;
+        // as far on every screen as on the one the layout is drawn for
+        double x = at * figure.W * 1000 / M.S(1000);
+        if (View.Grip.Held) View.Grip.Move(x, 0); else View.Grip.Take(FigureGrip.Turning, x, 0);
     }
-    public override bool Counting => base.Counting || turning;
+    public override bool Counting => View.Grip.Held || base.Counting;
     public override void Advance(double dt)
     {
+        if (!Pressing) View.Grip.Drop();
         base.Advance(dt);
-        if (turning && !Pressing) turning = false;
     }
 
     void BuildPet()

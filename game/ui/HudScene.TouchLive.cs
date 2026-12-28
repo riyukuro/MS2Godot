@@ -2,8 +2,10 @@
 using Godot;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 using Ms2.Ui.Skills;
 using Ms2.Ui.Touch;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Ui;
 
@@ -60,5 +62,21 @@ public partial class HudScene
     }
 
     internal float TouchMmScripted => touchLayout.PxPerMm;
+
+    /// <summary>The middle of a party member's row and of the damage meter's entry in the open member menu, in viewport pixels; null while it is not there.</summary>
+    internal Vector2? TouchMemberScripted(long id)
+    {
+        if (party?.Part?.RowOf(id.ToString()) is not { } row || partyMovie is not { } m || !MovieDialog.IsViewShown(m)) return null;
+        var r = party.Part.PlaceOf(row);
+        var (x, y) = party.Part.Root.LocalToGlobal(r.X + r.W / 2, r.Y + r.H / 2);
+        return m.View.GetGlobalTransformWithCanvas() * new Vector2((float)x, (float)y);
+    }
+
+    internal Vector2? TouchMeterEntryScripted()
+    {
+        if (popupMenu is not { IsClosed: false } || popupMovie?.View.Native is not PhoneMenuCanvas c) return null;
+        return c.Window.Popup.Find(PhoneMenuWindow.PartOf(PopupMenuController.PartyMeter)) is { } line
+            ? popupMovie.View.GetGlobalTransformWithCanvas() * (c.Transform * new Vector2((float)(line.Box.X + line.Box.W / 2), (float)(line.Box.Y + line.Box.H / 2))) : null;
+    }
 }
 #endif

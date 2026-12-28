@@ -19,6 +19,21 @@ public partial class HudScene : Ms2Godot.Net.IGuideHudState
     public int? InventoryTab =>
         inventory != null && inventoryMovie != null && !inventory.IsClosed ? inventory.SelectedTab : null;
 
+    /// <summary>Port extension, not in the client: where a dialog's stage lies on the guide's, and how large, when it is drawn at another
+    /// size or place than a PC's (a phone's); null for one that is not. An arrow of the guide counts its place in the dialog's units.</summary>
+    (double Scale, double X, double Y)? GuideDialogPlace(GuideDialog dialog)
+    {
+        if (guideEvent?.View is not { } guide || dialog is not GuideControllerDialog { Controller: { } c }) return null;
+        foreach (var m in MovieDialog.Open)
+        {
+            if (m.Host?.Controller != c) continue;
+            if (m.Fitted == null && m.StageScale == 0f || m.View is not { } view) return null;
+            var at = guide.GetGlobalTransformWithCanvas().AffineInverse() * view.GetGlobalTransformWithCanvas();
+            return (at.X.X, at.Origin.X, at.Origin.Y);
+        }
+        return null;
+    }
+
     /// <summary>CGuideConditionCanObserveMode::vfunc_3 (unit_1413a9df0.cpp:404-410): UIPartyDialog::IsObserveModeAvailable.</summary>
     public bool? CanObserveMode => party?.IsObserveModeAvailable();
 
@@ -105,9 +120,22 @@ public partial class HudScene : Ms2Godot.Net.IGuideHudState
     /// <summary>GetPartyDialogPosition (@0x14195f3a0, uiguideeventarrow.cpp:837-848) -> UIPartyDialog::FUN_141a75680.</summary>
     (double X, double Y)? GuidePartyCameraPos() => party?.GuideCameraButtonPosition();
 
-    /// <summary>GetMessengerTargetPosition (@0x14195f530, uiguideeventarrow.cpp:851-860): UIMessengerBrowser::GetFirstWindow root.</summary>
-    GuideNode GuideMessengerFirstWindow() =>
-        ChatLog?.Windows is { Count: > 0 } w ? GuideControllerDialog.Of(w[0])?.Root : null;
+    /// <summary>GetMessengerTargetPosition (@0x14195f530, uiguideeventarrow.cpp:851-860): UIMessengerBrowser::GetFirstWindow root. A
+    /// phone's chat draws every window in one of its own.</summary>
+    GuideNode GuideMessengerFirstWindow() => GuideMessengerWindow() is { } c ? GuideControllerDialog.Of(c)?.Root : null;
+
+    Ms2.Ui.UiController GuideMessengerWindow() =>
+        phoneChat != null ? groupBrowser : ChatLog?.Windows is { Count: > 0 } w ? w[0] : null;
+
+    /// <summary>The open window an arrow points into. The arrows of a kind name no dialog: the kind says which one it is.</summary>
+    Ms2.Ui.UiController GuideArrowWindow(GuideDialogArrow arrow) => Ms2.Ui.Hud.GuideEventController.ArrowKindOf(arrow.PosKind) switch
+    {
+        >= 2 and <= 6 => inventory,
+        10 => party,
+        11 => GuideMessengerWindow(),
+        12 => cubePalette,
+        _ => (((arrow.DialogId != 0 ? FindGuideDialogOf(arrow.DialogId) : null) ?? FindGuideDialog(arrow.DialogName)) as GuideControllerDialog)?.Controller,
+    };
 
     /// <summary>GetCubeTypePosition (@0x14195f5a0, uiguideeventarrow.cpp:863-871): UIUGCCubePaletteDialog::GetCubeTypeRowPosition.</summary>
     (double X, double Y)? GuideCubeTypeRowPos(int typeId) => cubePalette?.GetCubeTypeRowPosition(typeId);

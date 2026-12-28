@@ -54,7 +54,7 @@ public partial class Player
     /// zero velocity; on casting finished, raises NurturingCompleted and enters Idle; on move input, enters Walk;
     /// replays the action animation when the sequence ends.
     /// </summary>
-    void NurturingUpdate(bool hasInput, float dt)
+    void NurturingUpdate(bool hasInput)
     {
         kVel = Vector3.Zero;
         if (Nurturing.CastFinished)
@@ -69,6 +69,6 @@ public partial class Player
             return;
         }
         string anim = NurturingState.ActionAnimation(Nurturing.Sub);
-        if (EmotionSequenceEnded(dt)) PlayEmotion(anim, true);
+        if (bodyKeys.EndedNow) PlayEmotion(anim, true);
     }
 }

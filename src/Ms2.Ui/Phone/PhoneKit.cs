@@ -20,7 +20,8 @@ public sealed class PhoneKit
 
     // ---- labels
 
-    /// <summary>The lines a label takes in a room of this size, and the text size it needs for that.</summary>
+    /// <summary>The lines a label takes in a room of this size, and the text size it needs for that. More than two lines are only for what
+    /// is cut otherwise.</summary>
     public (string[] Lines, int Size) Fit(string label, int size, double width, double height, int most = 2)
     {
         string[] given = label.Split('\n');
@@ -31,6 +32,7 @@ public sealed class PhoneKit
             if (given.Length == 1 && most > 1 && Halves(label, s) is { } two && Holds(two, s, width, height)) return (two, s);
             if (s > smallest) continue;
             string one = label.Replace('\n', ' ');
+            if (most > 2 && ByWords(one, s, width) is { } more && more.Length <= most && Holds(more, s, width, height)) return (more, s);
             // two lines keep more of the words than one
             return (most > 1 && Font.Cap(s) + LinePitch(s) <= height && (Halves(one, s) ?? LetterHalves(one, s, width)) is { } cut
                 ? new[] { Cut(cut[0], s, width), Cut(cut[1], s, width) } : new[] { Cut(one, s, width) }, s);
@@ -50,6 +52,16 @@ public sealed class PhoneKit
         double each = (width + M.Gap) / cells.Count - M.Gap - 2 * M.TextMargin;
         foreach (var c in cells) if (!Holds(new[] { c.Label }, M.Least, each, M.Button) && !(Halves(c.Label, M.Least) is { } two && Holds(two, M.Least, each, M.Button))) return false;
         return true;
+    }
+
+    /// <summary>As many lines as the words need in this width.</summary>
+    string[] ByWords(string label, int size, double width)
+    {
+        var lines = new List<string>();
+        foreach (string word in label.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (lines.Count > 0 && Width(lines[^1] + " " + word, size) <= width) lines[^1] += " " + word;
+            else lines.Add(word);
+        return lines.ToArray();
     }
 
     /// <summary>Two lines as even as the words allow.</summary>
@@ -134,7 +146,7 @@ public sealed class PhoneKit
             return p;
         }
         int gap = iw == 0 ? 0 : column ? M.S(20) : M.Gap;
-        var (lines, s) = Fit(label, size, column || iw == 0 ? width : width - iw - gap, column && iw > 0 ? height - ih - gap : height);
+        var (lines, s) = Fit(label, size, column || iw == 0 ? width : width - iw - gap, column && iw > 0 ? height - ih - gap : height, 3);
         p.LabelSize = s;
         double cap = Font.Cap(s), block = cap + (lines.Length - 1) * LinePitch(s);
         if (iw == 0 || column)
@@ -178,7 +190,14 @@ public sealed class PhoneKit
     }
 
     /// <summary>A picture of which only the shape is wanted has its label's colour; any other one keeps its own, unless its button is off.</summary>
-    static bool IsShape(string icon) => icon != null && (icon.IndexOf('#') is var movie && movie < 0 || icon.IndexOf(':', movie) >= 0 && !icon.EndsWith(":all", StringComparison.Ordinal) && !icon.EndsWith(":still", StringComparison.Ordinal));
+    static bool IsShape(string icon)
+    {
+        if (icon == null) return false;
+        int movie = icon.IndexOf('#');
+        // the movies' shared pictures, the coins among them, are coloured
+        if (movie < 0) return !icon.StartsWith("export_", StringComparison.Ordinal);
+        return icon.IndexOf(':', movie) >= 0 && !icon.EndsWith(":all", StringComparison.Ordinal) && !icon.EndsWith(":still", StringComparison.Ordinal);
+    }
 
     static readonly Action Nothing = () => { };
 
@@ -276,7 +295,7 @@ public sealed class PhoneKit
     /// <summary>The sign of the cell that goes on to the next ones.</summary>
     public const string Next = "down";
 
-    double Shape(string icon) => Font.Shape(icon) is > 0 and var s ? s : 1;
+    public double Shape(string icon) => Font.Shape(icon) is > 0 and var s ? s : 1;
 
     // ---- texts, lines, slots
 
@@ -294,6 +313,25 @@ public sealed class PhoneKit
         var p = new PhonePart { Name = name, Kind = PhoneKind.Text, Look = PhoneLook.None, Box = new PhoneRect(left, middle - h / 2, w, h), Label = s, LabelSize = size };
         p.Texts.Add(new PhoneText(s, size, color, x, middle, align));
         return p;
+    }
+
+    /// <summary>A slider: its knob stands inside the track at both ends, and the finger may be anywhere in the box.</summary>
+    /// <param name="slide">Gets the new share, 0 to 1; null while it is off.</param>
+    public void Slider(List<PhonePart> into, string name, PhoneRect box, double share, Action<double> slide)
+    {
+        int knob = M.S(60), high = M.S(88), thick = M.S(28), middle = box.Y + box.H / 2;
+        var track = new PhoneRect(box.X, middle - thick / 2, box.W, thick);
+        int at = track.X + (int)Math.Round((track.W - knob) * Math.Clamp(share, 0, 1));
+        into.Add(new PhonePart { Name = "track " + name, Kind = PhoneKind.Line, Look = PhoneLook.Field, Box = track });
+        if (slide != null && at + knob / 2 - track.X > thick)
+            into.Add(new PhonePart { Name = "share " + name, Kind = PhoneKind.Line, Look = PhoneLook.Yellow, Box = track with { W = at + knob / 2 - track.X } });
+        into.Add(new PhonePart { Name = "knob " + name, Kind = PhoneKind.Line, Look = slide != null ? PhoneLook.Grey : PhoneLook.Off, Box = new PhoneRect(at, middle - high / 2, knob, high) });
+        double edge = knob / 2.0 / track.W;
+        into.Add(new PhonePart
+        {
+            Name = "slider " + name, Kind = PhoneKind.Field, Look = PhoneLook.None, Box = box,
+            Slide = slide != null ? v => slide(Math.Clamp((v - edge) / (1 - 2 * edge), 0, 1)) : null,
+        });
     }
 
     /// <summary>A line in a part, smaller or cut when it is longer than its room; <paramref name="cut"/>: only cut. The width it takes.</summary>
@@ -469,6 +507,13 @@ public sealed class PhoneKit
     public static int SignHeight(int size) => size;
     public int SignWidth(string icon, int size) => (int)Math.Round(SignHeight(size) * Shape(icon));
     public static int SignGap(int size) => Math.Max(4, size / 5);
+
+    /// <summary>The room of a line's letters and pictures.</summary>
+    public double Wide(IEnumerable<PhoneRun> runs, int size) => runs.Sum(r => r.Icon != null ? SignWidth(r.Icon, size) + SignGap(size) : Advance(r.Text, size));
+
+    /// <summary>Strikes a line through that begins at <paramref name="from"/> and whose room ends at <paramref name="to"/>.</summary>
+    public void Strike(PhonePart line, int from, int to, int middle, uint color) =>
+        line.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(from + M.S(2), middle - M.S(2), Math.Max(1, to - from - M.S(9)), Math.Max(2, M.S(3))), color));
 
     /// <summary>One wrapped line of a text, its first letter at <paramref name="x"/>, in a row of <paramref name="pitch"/> from <paramref name="y"/>.</summary>
     public PhonePart Line(string name, PhoneRun[] runs, int size, int x, int y, int pitch)

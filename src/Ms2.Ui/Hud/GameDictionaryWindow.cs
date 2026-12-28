@@ -13,9 +13,9 @@ public enum DictionarySpot
 public sealed class GameDictionaryWindow : PlacedWindow
 {
     public const double W = 732, H = 677.95;
-    public const double TabX = 10, TabY = 50.5, TabWidth = 91, TabHeight = 32;
-    public const double SearchX = 14, SearchY = 84, SearchWidth = 280, SearchHeight = 30, TextX = 5, TextY = 5, GoX = 267, GoY = 87, GoWidth = 24, GoHeight = 25;
-    public const double ListX = 14, ListY = 117, ListWidth = 280, ListHeight = 546, RowWidth = 256, RowHigh = 30, RowStep = ListHeight / 18, BarX = 270, BarWide = 24, Arrow = 25;
+    public const double TabX = 10, TabY = 50.5, TabStep = 91, TabWidth = 90, TabHeight = 32;
+    public const double SearchX = 14, SearchY = 84, SearchWidth = 280, SearchHeight = 30, TextX = 5, TextY = 4, GoX = 267, GoY = 87, GoWidth = 24, GoHeight = 25;
+    public const double ListX = 14, ListY = 117, ListWidth = 280, ListHeight = 546, RowWidth = 256, RowHigh = 30, RowStep = 30, Rows = 18, BarX = 270, BarWide = 24, Arrow = 25;
     /// <summary>The details: their place, and how much of it their text uses.</summary>
     public const double PageX = 301, PageY = 84, PageWidth = 380, PageHeight = 579, PageBarX = PageX + 392;
 
@@ -30,11 +30,12 @@ public sealed class GameDictionaryWindow : PlacedWindow
         View = view;
         view.CentredSize = (W, H);
         view.Moved = Moved;
-        List.Place(ListX, ListY, RowWidth, ListHeight);
+        List.Place(ListX, ListY, RowWidth, Rows * RowStep);
         List.Bar.Place(BarX, ListY, BarWide, Arrow, ListHeight - 2 * Arrow);
         Page.Place(PageX, PageY, PageWidth, PageHeight);
         Page.Bar.Place(PageBarX, PageY, BarWide, Arrow, PageHeight - 2 * Arrow);
-        List.Bar.MinThumb = Page.Bar.MinThumb = 25;
+        List.Bar.HalfThumb();
+        Page.Bar.HalfThumb();
     }
 
     public RowList List => Lists[0];
@@ -77,7 +78,7 @@ public sealed class GameDictionaryWindow : PlacedWindow
     protected override void Lay(PlaceList into)
     {
         into.Begin();
-        for (int i = 0; i < GameDictionaryView.Tabs; i++) into.Add((int)DictionarySpot.Tab, i, TabX + i * TabWidth, TabY, TabWidth, TabHeight);
+        for (int i = 0; i < GameDictionaryView.Tabs; i++) into.Add((int)DictionarySpot.Tab, i, TabX + i * TabStep, TabY, TabWidth, TabHeight);
         into.Begin();
         into.Add((int)DictionarySpot.Search, 0, SearchX, SearchY, SearchWidth, SearchHeight);
         into.Add((int)DictionarySpot.Magnifier, 0, GoX, GoY, GoWidth, GoHeight);
@@ -106,7 +107,6 @@ public sealed class GameDictionaryWindow : PlacedWindow
     }
 
     protected override int FieldPart => (int)DictionarySpot.Search;
-    protected override double FieldX => SearchX + TextX;
 
     public override (int Part, int Index) PadFirst => ((int)DictionarySpot.Row, Math.Max(View.Row, List.First));
     object lists = new();

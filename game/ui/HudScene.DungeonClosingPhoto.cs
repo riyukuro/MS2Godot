@@ -5,6 +5,7 @@ using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 
 namespace Ms2Godot.Ui;
 
@@ -36,7 +37,7 @@ public partial class HudScene
             ShownName = name => hudModel.ShownName(name),
             NowMs = () => (long)Time.GetTicksMsec(),
             HasLocalPlayer = () => hudModel.HasLocalPlayer,
-            FindPlayer = uid => live?.LookOfCharacter(uid) is { } look ? new ClosingActor(look.CharacterId, look.Name, look.Job) : null,
+            FindPlayer = uid => live?.LookOfCharacter(uid) is { } look ? new ClosingActor(look.CharacterId, look.Name, look.Job, look) : null,
             PlayWinPose = PlayClosingPhotoWinPose,
             LocalCharacterId = () => live?.Me?.User?.CharacterId ?? 0,
             FieldId = () => live?.WorldFieldId ?? 0,       // WorldService::GetFieldId: 0 from a GameToGame on (uidungeonclosingphotodialog.cpp:224)
@@ -75,7 +76,7 @@ public partial class HudScene
         if (GuideRefusesOpen("DungeonClosingPhotoDialog")) return false;
         dungeonModel ??= NewModel(hudModel);
         var c = new DungeonClosingPhotoDialogController { Window = ClosingPhotoWindow() };
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
+        var m = NewClosingPhotoView(c);
         if (!m.Loaded)
         {
             // no movie, so no close timer either: an open photo would hold the result window back until the field is left
@@ -87,34 +88,114 @@ public partial class HudScene
         c.Unloaded += () =>
         {
             FreeClosingPhotoViews();
-            m.Host.Unload();
-            m.QueueFree();
-            if (closingPhotoMovie == m) closingPhotoMovie = null;
+            if (closingPhoto != c || closingPhotoMovie is not { } shown) return;
+            closingPhotoMovie = null;
+            shown.Host.Unload();
+            shown.QueueFree();
         };
-        // each member's loadRenderTarget asks for "img://<movie>:avatar/<w>/<h>/<index>": the copy of that character in its own view
-        string avatar = "img://" + m.Host.Id + ":avatar/";
-        if (m.View is { } v) v.ImageLookup = url =>
-            {
-                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.IsClosed) return null;
-                if (EntryIndexOf(url) is not { } idx || idx < 0 || idx >= c.Window.Entries.Count) return null;
-                if (!closingPhotoViews.TryGetValue(idx, out var view))
-                {
-                    var e = c.Window.Entries[idx];
-                    if (e.Avatar == null || AvatarView.SizeOf(url) is not { } size) return null;
-                    var look = Ms2Godot.Net.LiveSession.Instance?.LookOfCharacter(e.Uid);
-                    view = AvatarView.Create(assets.Packs, Settings.NifXml, size, e.Avatar, other: look);
-                    if (view == null) return null;
-                    closingPhotoViews[idx] = view;
-                    AddChild(view);
-                    c.Window.AvatarReady(e);       // vfunc_25: the entry's pose
-                }
-                return view.Image;
-            };
         closingPhoto = c; closingPhotoMovie = m;
         GD.Print($"dungeon closing photo: {c.Window.Entries.Count} members load={m.Loaded}");
         uiRoot.AddChild(m);
         return true;
     }
+
+    /// <summary>The photo drawn by the engine, or by its movie (the option "Original windows").</summary>
+    MovieDialog NewClosingPhotoView(DungeonClosingPhotoDialogController c)
+    {
+        var art = ClosingPhotoView.Art.Finish(assets);
+        var host = art == null ? null : NewClosingPhotoHost(c);
+        var m = new MovieDialog(assets, c, dungeonModel ??= NewModel(hudModel), ScreenMode.PixelSize(GetWindow()), native: host);
+        if (m.View is not { } v) return m;
+        // each member's loadRenderTarget asks for "img://<movie>:avatar/<w>/<h>/<index>": the copy of that character in its own view
+        string avatar = "img://" + m.Host.Id + ":avatar/";
+        v.ImageLookup = url => url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) ? ClosingPhotoPicture(c, url) : null;
+        if (host == null) return m;
+        OnPhoneStage(m, ClosingPhotoView.Laid);
+        v.ShowNative(new Native.ClosingPhotoCanvas(host, i => v.ResolveImage(FormattableString.Invariant(
+            $"{avatar}{Native.ClosingPhotoCanvas.PictureWidth(host.Window.Layout)}/{Native.ClosingPhotoCanvas.AvatarHeight}/{i}")), assets, art, v.ResolveImage, what =>
+        {
+            ClosingPhotoView.Art.Refuse(what);
+            if (closingPhotoMovie == m && IsInsideTree()) ClosingPhotoView.Show();
+        }));
+        return m;
+    }
+
+    /// <summary>A phone's photo is the same with letters that can be read and buttons a finger hits, by the size of the screen.</summary>
+    ClosingPhotoHost NewClosingPhotoHost(DungeonClosingPhotoDialogController c)
+    {
+        var metrics = ClosingPhotoView.Laid = ClosingPhotoMetrics();
+        if (metrics == null) return new(c);
+        double unit = 1 / PhoneStageScale(metrics.Screen);
+        return new(c, metrics.Small * unit, metrics.Tap * unit);
+    }
+
+    /// <summary>The pixels to a unit of the stage with which a whole picture of 1920x1080 units (the photo, the result) fills a phone's
+    /// screen: a small screen with many pixels has the client's own stage in pixels, where the picture would be a small one in the middle.</summary>
+    static double PhoneStageScale(PhoneScreen screen) => Math.Min(screen.Width / ClosingPhotoLayout.Width, screen.Height / ClosingPhotoLayout.Height);
+
+    static void OnPhoneStage(MovieDialog m, PhoneMetrics laid)
+    {
+        if (laid == null) return;
+        m.PlacedByOwner = true;
+        m.SetStageScale((float)PhoneStageScale(laid.Screen));
+    }
+
+    /// <summary>The window was made for another screen: another phone's, or a phone's and there is none now, or the other way round.</summary>
+    internal static bool OtherSizes(PhoneMetrics laid, PhoneMetrics now) => now == null || laid == null ? now != laid : !now.Same(laid);
+
+    PhoneMetrics ClosingPhotoMetrics() => PhoneUi.Chosen(GetWindow()) ? PhoneUi.MetricsFor(GetWindow(), (int)ClosingPhotoLayout.Width) : null;
+
+    Texture2D ClosingPhotoPicture(DungeonClosingPhotoDialogController c, string url)
+    {
+        if (c.IsClosed || EntryIndexOf(url) is not { } idx || idx < 0 || idx >= c.Window.Entries.Count) return null;
+        if (AvatarView.SizeOf(url) is not { } size) return null;
+        // a phone's cards say how wide the picture is, and with their count they change
+        if (closingPhotoViews.TryGetValue(idx, out var view) && view.Size != size)
+        {
+            view.QueueFree();
+            closingPhotoViews.Remove(idx);
+            view = null;
+        }
+        if (view == null)
+        {
+            var e = c.Window.Entries[idx];
+            // the look of the packet's time, as the client's copy: the member can have left the field since, and a view without a look is the own character
+            if (e.Avatar == null || e.Actor?.Look is not Ms2Godot.Net.CharacterLook look) return null;
+            view = AvatarView.Create(assets.Packs, Settings.NifXml, size, e.Avatar, other: look);
+            if (view == null) return null;
+            closingPhotoViews[idx] = view;
+            AddChild(view);
+            c.Window.AvatarReady(e);       // vfunc_25: the entry's pose
+        }
+        return view.Image;
+    }
+
+    /// <summary>The photo in the list of the windows that follow the option and the screen.</summary>
+    sealed class PhotoView : DisplayPart
+    {
+        public HudScene Hud;
+        public readonly MailPictures Art = new(Native.ClosingPhotoCanvas.Movie, Native.ClosingPhotoCanvas.Ask);
+        /// <summary>The phone's sizes the photo was made for, null for a PC's.</summary>
+        public PhoneMetrics Laid;
+
+        public override void Prepare() => Art.Prepare(Hud.assets);
+
+        public override void Show()
+        {
+            if (Hud.ClosingPhotoOpen && Hud.closingPhotoMovie != null && (Art.Finish(Hud.assets) != null) != (Hud.closingPhoto.Native != null)) Replace();
+        }
+
+        public override void Relayout()
+        {
+            if (!Hud.ClosingPhotoOpen || Hud.closingPhotoMovie == null || Hud.closingPhoto.Native == null) return;
+            if (OtherSizes(Laid, Hud.ClosingPhotoMetrics())) Replace();
+        }
+
+        void Replace() => Hud.closingPhotoMovie = Hud.closingPhotoMovie.ReplacedBy(() => Hud.NewClosingPhotoView(Hud.closingPhoto));
+    }
+
+    PhotoView closingPhotoView;
+    PhotoView ClosingPhotoView => closingPhotoView ??= new() { Hud = this };
 
     /// <summary>The entry's copy takes the win pose (weapons held and the battle face, whatever the member's own combat state).</summary>
     void PlayClosingPhotoWinPose(ClosingEntry e)

@@ -40,9 +40,8 @@ public sealed partial class LevelUpPackageCanvas : PlacedCanvas
         DrawPicture(back, Only(pics, Dialog, BoxGround), Vector2.Zero);
         foreach (var t in frame.Texts) if (t.Initial is ['$', ..]) DrawText(back, t, assets.Str(t.Initial), Vector2.Zero);
         if (view.BoxTitle.Length > 0) DrawText(front, Named(Only(pics, Dialog, BoxTitle), BoxTitle), view.BoxTitle, Vector2.Zero);
-        if (view.IsChosen(-1)) return;       // the start has no box
-        for (int i = 0; i < LevelUpPackageWindow.Slots; i++)
-            GroundSlot(At(LevelUpPackageWindow.ItemX + i * LevelUpPackageWindow.ItemStep, LevelUpPackageWindow.ItemY), LevelUpPackageWindow.ItemSize, view, i < view.Items.Count ? view.Items[i] : null);
+        for (int i = 0; i < win.Shown; i++)
+            GroundSlot(At(win.SlotX(i), LevelUpPackageWindow.ItemY), LevelUpPackageWindow.ItemSize, view, i < view.Items.Count ? view.Items[i] : null);
     }
 
     protected override Face? FaceOf(in Place p) => (PackageSpot)p.Part switch
@@ -50,6 +49,7 @@ public sealed partial class LevelUpPackageCanvas : PlacedCanvas
         PackageSpot.Close => new(Exit),
         PackageSpot.Before => new(Before),
         PackageSpot.After => new(After),
+        PackageSpot.PathItem or PackageSpot.Item => SlotFace(p),
         PackageSpot.Take => TakeFace(way),
         PackageSpot.Goal => GoalFace(way, view.Path, p.Index, view.IsChosen(p.Index)),
         _ => null,

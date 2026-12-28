@@ -1316,6 +1316,18 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>Le jeu n'a pas pu redémarrer.</value>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve">
+    <value>Connexion sûre</value>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve">
+    <value>Déjà proposée</value>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve">
+    <value>Oublier</value>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
+    <value>Oubliée à l'enregistrement</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Créer un compte</value>
   </data>
@@ -1375,6 +1387,21 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>Le serveur n'a pas répondu. Réessaie ; si l'identifiant est alors pris, ton compte est peut-être prêt : essaie de te connecter.</value>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>Afficher le mot de passe</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>Jusqu'ici, ce serveur recevait ton mot de passe par une connexion protégée. Il ne la propose pas en ce moment. Envoyer ton mot de passe sans elle, juste cette fois ?</value>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>Jusqu'ici, ce serveur recevait ton mot de passe à une autre adresse. Il en donne maintenant une nouvelle : {0}. Y envoyer ton mot de passe, juste cette fois ?</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
+    <value>Ne pas envoyer</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve">
+    <value>Envoyer</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Caméra</value>
@@ -3446,6 +3473,9 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>Fixé par le préréglage console portable.</value>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>Demande du travail à la carte graphique, surtout si elle est ancienne.</value>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>Nécessite une carte NVIDIA compatible ray tracing.</value>
   </data>
@@ -3842,11 +3872,23 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>Fenêtre</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>Plein écran fenêtré</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>Plein écran sans bordure</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>Plein écran</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>Plein écran exclusif</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>Le jeu s'affiche dans une fenêtre avec un cadre.</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>Le jeu remplit l'écran comme une fenêtre sans cadre. Passer à un autre programme est facile.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>Le jeu a l'écran pour lui seul pendant que tu joues. Si c'est impossible, il reste sans bordure.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>Le plein écran exclusif n'a pas bien démarré la dernière fois. Le jeu est maintenant sans bordure.</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Clavier et souris</value>
@@ -4189,5 +4231,53 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>Erreur système {0}</value>
+  </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>Garder le nom</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>Connexion par nom régional (ex. userKR)</value>
+  </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>Voir mon bonus</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>Voir mon prix</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>Des merets rendus aujourd'hui !</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>Votre remise du jour !</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>Bientôt en vente</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>Prochaine vente dans : {0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>Temps restant : {0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>L'autre joueur trouve votre cadeau dans son dépôt cash.
+Il peut être rendu pendant 7 jours tant qu'il n'en est pas sorti.</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>Vos achats laissés ici peuvent être &lt;font color='#FF5F5F'&gt;rendus&lt;/font&gt; &lt;font color='#FF5F5F'&gt;sous 7 jours&lt;/font&gt;.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>À lire avant d'utiliser la boutique de créations.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Qui enfreint les règles des créations peut être privé de jeu.&lt;/font&gt;
+- Ni personnages ni titres d'autres œuvres dans la création, son nom, ses tags ou son texte.
+- Ni logos ni marques d'autrui.
+- Pas de copie de ce qui fait l'identité d'une marque ou d'une œuvre.
+- Rien qui puisse blesser d'autres joueurs.
+- Rien de sexuel : on joue ici à tout âge.</value>
   </data>
 </root>

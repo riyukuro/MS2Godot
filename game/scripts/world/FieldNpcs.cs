@@ -63,6 +63,9 @@ public sealed class FieldNpcs
     readonly Dictionary<ModelData, Dictionary<Godot.Animation, float>> reachOf = new();
     readonly Dictionary<Godot.Animation, (string Entry, string SeqName)> kfEntryOf = new();
     readonly Dictionary<Godot.Animation, KfAnimation> seqKfs = new();
+    // the text keys of the kf an animation was made from, and those given to the engine for an actor somebody listens to
+    readonly Dictionary<Godot.Animation, List<(double time, string text)>> textKeys = new();
+    readonly Dictionary<Godot.Animation, ClipKeys> clipKeys = new();
     int actorSeed;
 
     /// <summary>Stops the placed bodies' players while they cannot be seen (null: they always run).</summary>
@@ -171,6 +174,15 @@ public sealed class FieldNpcs
 
     internal KfAnimation SeqKfOf(Godot.Animation a) => a != null && seqKfs.TryGetValue(a, out var kf) ? kf : null;
 
+    /// <summary>The text keys an animation of <see cref="Anim"/> throws, for a <see cref="KeyTrack"/> on its own clock.</summary>
+    ClipKeys KeysOf(Godot.Animation a)
+    {
+        if (a == null || !textKeys.TryGetValue(a, out var keys)) return null;
+        if (!clipKeys.TryGetValue(a, out var k))
+            clipKeys[a] = k = new ClipKeys(new KeyTexts(keys, a.Length, a.LoopMode == Godot.Animation.LoopModeEnum.Linear));
+        return k;
+    }
+
     /// <summary>The kfm's sequence of that name as an animation, or null; it runs by its kf's cycle type (<see cref="ClipCache"/>).
     /// <paramref name="byCycle"/> (a trigger actor's): the name is matched exactly, as ReactorLayer finds a reactor's.</summary>
     Godot.Animation Anim(ActorModel m, string seqName, bool byCycle = false)
@@ -204,6 +216,7 @@ public sealed class FieldNpcs
                 a = ClipCache.Build(kf, m.Md);
                 kfEntryOf[a] = (entry, seq.Name);
                 if (HasSeqEffects(kf)) seqKfs[a] = kf;
+                textKeys[a] = kf.TextKeys;
                 if (Gate != null) KeepReach(m.Md, a, OffscreenAnimation.Reach(m.Md, kf));
             }
         }
@@ -326,9 +339,12 @@ public sealed class FieldNpcs
 
         /// <summary>The sequence it plays (m_currentSequenceID's name), null before the first.</summary>
         public string Sequence { get; private set; }
-        /// <summary>The length in seconds of the sequence <see cref="PlayAnimation(string, bool)"/> last started (its
-        /// EndOfSequence time), 0 before the first.</summary>
-        public double SequenceLength { get; private set; }
+        /// <summary>The text keys of the sequence <see cref="PlayAnimation(string, bool)"/> last started, for the
+        /// <see cref="KeyTrack"/> of an owner that waits for one (its "end" is EndOfSequence). The track runs by a clock of its own, as
+        /// the <see cref="Gate"/> stops the player of an unseen actor. Null before the first, and for a <see cref="Held"/> actor, whose paused
+        /// manager throws none.</summary>
+        public ClipKeys SequenceKeys => Held ? null : owner.KeysOf(clip);
+        Godot.Animation clip;
 
         /// <summary>The active sequence's time (s) in its cycle (the sequence's m_fOffset-shifted local time that
         /// StateUseFurniture::vfunc_3 reads, stateusefurnituredata.cpp:216-222); false with no sequence playing.</summary>
@@ -414,7 +430,7 @@ public sealed class FieldNpcs
             if (sequence != null && sequence == Sequence && !force) return true;
             var a = player == null || !GodotObject.IsInstanceValid(player) || string.IsNullOrEmpty(sequence) ? null : owner.Anim(model, sequence, byCycle: true);
             if (a == null) return false;
-            if (Held) { Sequence = sequence; SequenceLength = a.Length; return true; }
+            if (Held) { Sequence = sequence; clip = a; return true; }
             // a stopped (unseen) player first takes the time it missed, then changes sequence from there
             owner.Gate?.Settle(player);
             owner.Gate?.Widen(player, owner.ReachOf(model.Md, a), a);
@@ -446,7 +462,7 @@ public sealed class FieldNpcs
             else owner.Gate?.Played(player);
             seqFx?.NotifyPlay(played, forceRestart: force, chainPending: chainPending);
             Sequence = sequence;
-            SequenceLength = a.Length;
+            clip = a;
             return true;
         }
 

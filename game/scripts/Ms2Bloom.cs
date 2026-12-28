@@ -37,6 +37,11 @@ namespace Ms2Godot;
 /// The heat shimmer (click 6) is read by the bloom's final pass (modes 14-16 for 2, 5 and 7) while <see cref="Shimmer"/>
 /// draws a shimmer mesh: the scene copied first (17), so a pixel can read the scene at its offset, and in fastshimmer mode 0
 /// the view depth written for the next frame's occluder test (18). Those passes compile the first frame that draws one.
+/// Display colours (<see cref="RendererSettings.SetDisplayColours"/>): the engine draws the scene straight into an 8-bit buffer,
+/// as the client's A8R8G8B8 target (8 bits with HDR on too), and shows it as it is. Then there is nothing to convert: without
+/// the bloom this effect runs no pass, and every pass that reads or writes the scene has a form for that buffer
+/// (<see cref="On"/>). What a frame does follows the format of the buffer it is handed (<see cref="DisplayColours"/>), so an
+/// option changed between two frames never converts twice or not at all.
 /// </summary>
 public partial class Ms2Bloom : CompositorEffect
 {
@@ -118,22 +123,33 @@ public partial class Ms2Bloom : CompositorEffect
     RenderingDevice rd;
     // 5 and 6: the final pass with the bloom (2) or without it (3), and the outline; 7: the bloom sum kept gamma for the depth
     // of field; 8-12 its passes, 13 its last pass with the outline; 14-16: 2, 5 and 7 with the shimmer, 17 the scene copy it
-    // reads, 18 the view depth of fastshimmer mode 0
+    // reads, 18 the view depth of fastshimmer mode 0; from 19 on the same passes on a scene in display colours (On)
     static readonly string[] ModeDefines =
     {
         "0", "1", "2", "3", "4", "2\n#define OUTLINE", "3\n#define OUTLINE", "2\n#define DOF_OUT", "8", "9", "10", "11", "12",
         "12\n#define OUTLINE", "2\n#define SHIMMER", "2\n#define OUTLINE\n#define SHIMMER", "2\n#define DOF_OUT\n#define SHIMMER",
-        "17", "18",
+        "17", "18", "3\n#define OUTLINE\n#define DISPLAY", "8\n#define DISPLAY", "12\n#define DISPLAY",
+        "12\n#define OUTLINE\n#define DISPLAY", "0\n#define DISPLAY", "2\n#define DISPLAY", "2\n#define OUTLINE\n#define DISPLAY",
+        "2\n#define DOF_OUT\n#define DISPLAY", "2\n#define SHIMMER\n#define DISPLAY", "2\n#define OUTLINE\n#define SHIMMER\n#define DISPLAY",
+        "2\n#define DOF_OUT\n#define SHIMMER\n#define DISPLAY", "17\n#define DISPLAY",
     };
     static readonly int Modes = ModeDefines.Length;
-    /// <summary>The first depth of field mode: 7 to 13 are compiled on the first frame that draws it (<see cref="DofReady"/>).</summary>
-    const int FirstDofMode = 7;
-    /// <summary>The first shimmer mode: 14 to 18 are compiled on the first frame that draws a shimmer mesh (<see cref="ShimmerReady"/>).</summary>
-    const int FirstShimmerMode = 14;
-    /// <summary>Render thread: 0 the depth of field's shaders not compiled yet, 1 compiled, -1 they failed (it stays off).</summary>
-    int dofShaders;
-    /// <summary>Render thread: as dofShaders, for the shimmer's passes.</summary>
-    int shimmerShaders;
+
+    /// <summary>The form of a pass for the buffer the frame has: its own mode on the float buffer; on display colours the mode
+    /// that reads and writes that buffer (3 has none: there is nothing to convert). A pass that does not touch the scene is one mode.</summary>
+    static int On(bool display, int mode) => !display ? mode : mode switch
+    {
+        6 => 19, 8 => 20, 12 => 21, 13 => 22, 0 => 23, 2 => 24, 5 => 25, 7 => 26, 14 => 27, 15 => 28, 16 => 29, 17 => 30, _ => mode,
+    };
+
+    /// <summary>The passes compiled together, on the render thread, by the first frame that needs them (<see cref="Has"/>); modes 0
+    /// to 6 are compiled at the start.</summary>
+    enum Step { Dof, DofFloat, DofDisplay, DofBloomDisplay, Shimmer, ShimmerFloat, ShimmerDisplay, OutlineDisplay, BloomDisplay }
+    static readonly int[][] StepModes = { new[] { 9, 10, 11 }, new[] { 7, 8, 12, 13 }, new[] { 20, 21, 22 }, new[] { 26 }, new[] { 18 },
+        new[] { 14, 15, 16, 17 }, new[] { 27, 28, 29, 30 }, new[] { 19 }, new[] { 23, 24, 25 } };
+    const int FirstStepMode = 7;
+    /// <summary>Render thread, by <see cref="Step"/>: 0 not compiled yet, 1 compiled, -1 they failed (the step stays off).</summary>
+    readonly int[] steps = new int[StepModes.Length];
     readonly Rid[] shaders = new Rid[ModeDefines.Length], pipes = new Rid[ModeDefines.Length];
     Rid sampler, point, bright, blurH, blurV, black, outlineV, dofA, dofB, dofMaskA, dofMaskB, sceneCopy;
     Vector2I quarter, outlineSize, dofSize, copySize;
@@ -176,7 +192,16 @@ vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4
 // In HDR (hdr_max > 1.0): on path-traced frames (traced > 0.5), PtEncode already tone-mapped to [0, hdr_max] via agx_hdr,
 // so no second compression is applied; on raster frames, values in [0, 1] linear (paper white) stay identical to SDR while
 // highlights and bloom above 1.0 roll smoothly into (1.0, hdr_max) with a C1 shoulder (HdrDisplay.ExtendHighlightLinear).
+// On display colours the engine shows the buffer as it is, so nothing is converted.
+#ifdef DISPLAY
+#define SCENE rgba8
+#else
+#define SCENE rgba16f
+#endif
 vec3 hdr_finish(vec3 g) {
+#ifdef DISPLAY
+	return g;
+#endif
 	if (pc.hdr_max <= 1.0) return to_linear(g);
 	vec3 lin = to_linear(max(g, vec3(0.0)));
 	if (pc.traced > 0.5) return min(lin, vec3(pc.hdr_max));
@@ -188,7 +213,7 @@ vec3 hdr_finish(vec3 g) {
 // The client's scene target is 8-bit (A8R8G8B8: CreateRenderTargetSurface @0x1416a3cd0, postprocessingservice.cpp:1519-1556),
 // and the steps read their copy of it (CopyTargetToTexture @0x1416abb30), so the scene they read is at most 1
 #if MODE == 0
-layout(rgba16f, set = 0, binding = 0) uniform restrict readonly image2D scene;
+layout(SCENE, set = 0, binding = 0) uniform restrict readonly image2D scene;
 layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
 layout(set = 0, binding = 2) uniform sampler2D glow;
 void main() {
@@ -240,7 +265,7 @@ void main() {
 }
 #elif MODE == 8
 // Dof_DownSample: one linear tap of the 8-bit scene at the quarter texel's centre, the middle 2x2 of its 4x4 block
-layout(rgba16f, set = 0, binding = 0) uniform restrict readonly image2D scene;
+layout(SCENE, set = 0, binding = 0) uniform restrict readonly image2D scene;
 layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
 void main() {
 	ivec2 q = ivec2(gl_GlobalInvocationID.xy);
@@ -308,8 +333,8 @@ void main() {
 }
 #elif MODE == 17
 // the scene the shimmer's final pass reads at a pixel's offset (it writes the scene in place)
-layout(rgba16f, set = 0, binding = 0) uniform restrict readonly image2D scene;
-layout(rgba16f, set = 0, binding = 1) uniform restrict writeonly image2D dst;
+layout(SCENE, set = 0, binding = 0) uniform restrict readonly image2D scene;
+layout(SCENE, set = 0, binding = 1) uniform restrict writeonly image2D dst;
 void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	if (any(greaterThanEqual(p, imageSize(dst)))) return;
@@ -351,7 +376,7 @@ vec3 outline(vec3 s, vec2 uv) {
 }
 #endif
 #if MODE == 2
-layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
+layout(SCENE, set = 0, binding = 0) uniform restrict image2D scene;
 layout(set = 0, binding = 1) uniform sampler2D bloom;
 " + PtTone.Glsl + PtTone.HdrGlsl + PtTone.InverseGlsl + PtTone.InverseHdrGlsl + PtTone.AddGlsl + @"#ifdef SHIMMER
 // The bloom final pixel shader with the shimmer (the client's final ps, postprocessing.fxo HeatShimmer): s0 the scene and
@@ -359,7 +384,7 @@ layout(set = 0, binding = 1) uniform sampler2D bloom;
 //   s = s2(uv); uv2 = uv + (2 s.rg - 1) * 0.01; bent = s and s2(uv2) both off (0.5, 0.5) by more than 0.03 in r or g
 //   out = (s0(bent ? uv2 : uv) + bloomscale s1(same uv)) * (1 + s.b)
 // texture 6 is 8-bit (A8R8G8B8), so its values are read at that precision
-layout(rgba16f, set = 0, binding = 5) uniform restrict readonly image2D scopy;
+layout(SCENE, set = 0, binding = 5) uniform restrict readonly image2D scopy;
 layout(set = 0, binding = 6) uniform sampler2D shimmer;
 vec3 q8(vec3 x) { return floor(clamp(x, 0.0, 1.0) * 255.0 + 0.5) / 255.0; }
 bool moved(vec3 s) { return abs(s.r - 0.5) > 0.03 || abs(s.g - 0.5) > 0.03; }
@@ -393,7 +418,7 @@ void main() {
 }
 #elif MODE == 12
 // Dof_DepthOfField: s0 the blurred quarter scene (linear), s1 the scene, s2 the mask (point): lerp(scene, blur, mask.x)
-layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
+layout(SCENE, set = 0, binding = 0) uniform restrict image2D scene;
 layout(set = 0, binding = 1) uniform sampler2D blur;
 layout(set = 0, binding = 4) uniform sampler2D dmask;
 void main() {
@@ -410,7 +435,7 @@ void main() {
 	imageStore(scene, p, vec4(hdr_finish(g), c.a));
 }
 #else
-layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
+layout(SCENE, set = 0, binding = 0) uniform restrict image2D scene;
 void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(scene);
@@ -450,7 +475,7 @@ void main() {
             return;
         }
         var dof = DofDefines();
-        for (int m = 0; m < FirstDofMode; m++)
+        for (int m = 0; m < FirstStepMode; m++)
             if (!Compile(m, dof))
             {
                 rd = null;
@@ -495,42 +520,45 @@ void main() {
         return true;
     }
 
-    /// <summary>The depth of field's passes (modes 7-13), compiled on the render thread the first frame that draws it, so
-    /// with advancedEffect off (the default) and in the gamma-only views no time goes to them. A failed compile leaves the
-    /// depth of field off; the bloom and the conversion keep running.</summary>
-    bool DofReady()
+    /// <summary>A step's passes are there: compiled on the render thread by the first frame that needs them, so the steps nobody
+    /// turned on (the depth of field, a shimmer mesh, the other buffer's forms) take no time. A failed compile leaves that step
+    /// off; the others keep running.</summary>
+    bool Has(Step step)
     {
-        if (dofShaders == 0)
+        ref int state = ref steps[(int)step];
+        if (state == 0)
         {
-            dofShaders = 1;
-            var dof = DofDefines();
-            for (int m = FirstDofMode; m < FirstShimmerMode; m++)
-                if (!Compile(m, dof))
+            state = 1;
+            var defines = DofDefines();
+            foreach (int m in StepModes[(int)step])
+                if (!Compile(m, defines))
                 {
-                    dofShaders = -1;
+                    state = -1;
                     break;
                 }
         }
-        return dofShaders > 0;
+        return state > 0;
     }
 
-    /// <summary>The shimmer's passes (modes 14-18), compiled on the render thread the first frame that draws a shimmer mesh;
-    /// a failed compile leaves the shimmer off (its meshes bend nothing).</summary>
-    bool ShimmerReady()
+    bool HasDof(bool display) => Has(Step.Dof) && (display ? Has(Step.DofDisplay) && (ConvertOnly || Has(Step.DofBloomDisplay)) : Has(Step.DofFloat));
+    bool HasShimmer(bool display) => Has(Step.Shimmer) && Has(display ? Step.ShimmerDisplay : Step.ShimmerFloat);
+
+    // the colour buffers seen and whether each holds display colours; render thread only. A freed texture's id is never handed
+    // out again, so an entry stays true, and the map is cleared when it grows
+    readonly System.Collections.Generic.Dictionary<Rid, bool> displayBuffers = new();
+
+    /// <summary>The engine draws this frame in display colours: its colour buffer is 8-bit. Asked of the device once a buffer.</summary>
+    bool DisplayColours(Rid color)
     {
-        if (shimmerShaders == 0)
-        {
-            shimmerShaders = 1;
-            var dof = DofDefines();
-            for (int m = FirstShimmerMode; m < Modes; m++)
-                if (!Compile(m, dof))
-                {
-                    shimmerShaders = -1;
-                    break;
-                }
-        }
-        return shimmerShaders > 0;
+        if (displayBuffers.TryGetValue(color, out var known)) return known;
+        if (displayBuffers.Count >= 16) displayBuffers.Clear();
+        using var format = rd.TextureGetFormat(color);
+        return displayBuffers[color] = format.Format == RenderingDevice.DataFormat.R8G8B8A8Unorm;
     }
+
+    /// <summary>The last frame was drawn in display colours (a check reads it).</summary>
+    public bool OnDisplayColours => onDisplayColours;
+    volatile bool onDisplayColours;
 
     /// <summary>The passes compiled so far (a check reads it once the effect has drawn).</summary>
     public int CompiledPasses
@@ -568,8 +596,8 @@ void main() {
     }
 
     /// <summary>DepthOfFieldRenderStep (postprocessingservice.cpp:548-628) on the gamma scene in <paramref name="color"/>,
-    /// then the outline (step 0x11) and the conversion.</summary>
-    void RunDof(Vector2I size, Vector2I window, Rid color, Rid depth, Rid mask)
+    /// then the outline (step 0x11) and the conversion (none on <paramref name="display"/> colours).</summary>
+    void RunDof(Vector2I size, Vector2I window, Rid color, Rid depth, Rid mask, bool display)
     {
         var q = size / 4;
         var wq = window / 4;   // the blur steps are fractions of the window, so the effect keeps its width in window pixels when FSR draws smaller
@@ -582,7 +610,7 @@ void main() {
             dofMaskA = Target(size);
             dofMaskB = Target(size);
         }
-        Run(8, q, Vector2.Zero, Image(0, color), Image(1, dofA));
+        Run(On(display, 8), q, Vector2.Zero, Image(0, color), Image(1, dofA));
         Run(9, q, new Vector2(1f / wq.X, 0), Sampled(0, dofA), Image(1, dofB));
         Run(9, q, new Vector2(0, 1f / wq.Y), Sampled(0, dofB), Image(1, dofA));
         Run(10, size, Vector2.Zero, Sampled(0, depth, true), Image(1, dofMaskA));
@@ -591,9 +619,9 @@ void main() {
         if (mask.IsValid)
         {
             Run(4, size, OutlineStep(window), Sampled(0, mask, true), Image(1, outlineV));
-            Run(13, size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(2, mask, true), Sampled(3, outlineV, true), Sampled(4, dofMaskA, true));
+            Run(On(display, 13), size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(2, mask, true), Sampled(3, outlineV, true), Sampled(4, dofMaskA, true));
         }
-        else Run(12, size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(4, dofMaskA, true));
+        else Run(On(display, 12), size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(4, dofMaskA, true));
     }
 
     /// <summary>The scene copy the shimmer's final pass reads (held only while a shimmer mesh is drawn).</summary>
@@ -604,20 +632,21 @@ void main() {
     }
 
     /// <summary>The shimmer target when a shimmer mesh is drawn this frame, else an invalid id (and the copy goes).</summary>
-    Rid ShimmerTarget(Vector2I size, RenderData renderData)
+    Rid ShimmerTarget(Vector2I size, RenderData renderData, bool display)
     {
         var pass = Shimmer;   // read once: the main thread owns the field
-        var tex = pass != null && pass.Drawn && IsInstanceValid(pass) && ShimmerReady() ? pass.Texture() : default;
+        var tex = pass != null && pass.Drawn && IsInstanceValid(pass) && HasShimmer(display) ? pass.Texture() : default;
         if (!tex.IsValid)
         {
             if (sceneCopy.IsValid) FreeShimmerTargets();
             return default;
         }
-        if (size != copySize || !sceneCopy.IsValid)
+        if (size != copySize || display != copyDisplay || !sceneCopy.IsValid)
         {
             FreeShimmerTargets();
             copySize = size;
-            sceneCopy = Target(size, RenderingDevice.DataFormat.R16G16B16A16Sfloat);
+            copyDisplay = display;
+            sceneCopy = Target(size, display ? RenderingDevice.DataFormat.R8G8B8A8Unorm : RenderingDevice.DataFormat.R16G16B16A16Sfloat);
         }
         // fastshimmer mode 0: this frame's view depth for the next frame's occluder test (ShimmerPass.DepthTarget)
         occludeDepth = pass.Occlude ? ShimmerPass.DepthTarget(out occludeSize) : default;
@@ -625,6 +654,7 @@ void main() {
         return tex;
     }
 
+    bool copyDisplay;   // the scene copy has the format of the buffer it copies
     Rid occludeDepth;
     Vector2I occludeSize;
 
@@ -755,17 +785,21 @@ void main() {
         window = new Vector2I(bw, bh);
         if (window.X < size.X || window.Y < size.Y) window = size;
         var mask = size.X > 0 && size.Y > 0 ? OutlineMask(size) : default;
-        bool dof = Dof && size.X >= 4 && size.Y >= 4 && DofReady() && DofSetup(renderData);
+        bool display = size.X > 0 && size.Y > 0 && DisplayColours(buffers.GetColorLayer(0, false));
+        onDisplayColours = display;
+        bool dof = Dof && size.X >= 4 && size.Y >= 4 && HasDof(display) && DofSetup(renderData);
         if (!dof && dofA.IsValid) FreeDofTargets();
-        if (ConvertOnly)
+        // the outline's form for display colours: compiled behind the loading cover, not at the first outline
+        if (display && ConvertOnly) Has(Step.OutlineDisplay);
+        if (ConvertOnly || display && !Has(Step.BloomDisplay))
         {
             if (sceneCopy.IsValid) FreeShimmerTargets();   // HDR off: no bloom final, no shimmer (ShimmerPass is off too)
             for (uint view = 0; view < buffers.GetViewCount(); view++)
             {
                 var c = buffers.GetColorLayer(view, false);
-                if (dof) RunDof(size, window, c, buffers.GetDepthLayer(view, false), mask);
-                else if (mask.IsValid) RunOutline(6, size, window, c, mask, default);
-                else Run(3, size, Vector2.Zero, Image(0, c));
+                if (dof) RunDof(size, window, c, buffers.GetDepthLayer(view, false), mask, display);
+                else if (mask.IsValid && (!display || Has(Step.OutlineDisplay))) RunOutline(On(display, 6), size, window, c, mask, default);
+                else if (!display) Run(3, size, Vector2.Zero, Image(0, c));
             }
             return;
         }
@@ -780,30 +814,30 @@ void main() {
             blurV = Target(q);
         }
         var texel = 1f / (window.X / 4);   // the client steps both blur passes by 1 / width
-        var shimmer = ShimmerTarget(size, renderData);
+        var shimmer = ShimmerTarget(size, renderData, display);
         Uniform copy = shimmer.IsValid ? Image(5, sceneCopy) : default, bent = shimmer.IsValid ? Sampled(6, shimmer, true) : default;
         for (uint view = 0; view < buffers.GetViewCount(); view++)
         {
             var color = buffers.GetColorLayer(view, false);
             var glowPass = Glow;   // read once: the main thread owns the field
             var glowTex = glowPass != null && IsInstanceValid(glowPass) ? glowPass.Texture() : default;
-            Run(0, q, Vector2.Zero, Image(0, color), Image(1, bright), Sampled(2, glowTex.IsValid ? glowTex : black));
+            Run(On(display, 0), q, Vector2.Zero, Image(0, color), Image(1, bright), Sampled(2, glowTex.IsValid ? glowTex : black));
             Run(1, q, new Vector2(texel, 0), Sampled(0, bright, true), Image(1, blurH));
             Run(1, q, new Vector2(0, texel), Sampled(0, blurH, true), Image(1, blurV));
             if (shimmer.IsValid)
             {
                 if (view == 0 && occludeDepth.IsValid) Run(18, occludeSize, Vector2.Zero, Sampled(0, buffers.GetDepthLayer(view, false), true), Image(1, occludeDepth));
-                Run(17, size, Vector2.Zero, Image(0, color), Image(1, sceneCopy));
+                Run(On(display, 17), size, Vector2.Zero, Image(0, color), Image(1, sceneCopy));
             }
             if (dof)
             {
-                if (shimmer.IsValid) Run(16, size, Vector2.Zero, Image(0, color), Sampled(1, blurV), default, default, default, copy, bent);
-                else Run(7, size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
-                RunDof(size, window, color, buffers.GetDepthLayer(view, false), mask);
+                if (shimmer.IsValid) Run(On(display, 16), size, Vector2.Zero, Image(0, color), Sampled(1, blurV), default, default, default, copy, bent);
+                else Run(On(display, 7), size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
+                RunDof(size, window, color, buffers.GetDepthLayer(view, false), mask, display);
             }
-            else if (mask.IsValid) RunOutline(shimmer.IsValid ? 15 : 5, size, window, color, mask, Sampled(1, blurV), copy, bent);
-            else if (shimmer.IsValid) Run(14, size, Vector2.Zero, Image(0, color), Sampled(1, blurV), default, default, default, copy, bent);
-            else Run(2, size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
+            else if (mask.IsValid) RunOutline(On(display, shimmer.IsValid ? 15 : 5), size, window, color, mask, Sampled(1, blurV), copy, bent);
+            else if (shimmer.IsValid) Run(On(display, 14), size, Vector2.Zero, Image(0, color), Sampled(1, blurV), default, default, default, copy, bent);
+            else Run(On(display, 2), size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
         }
     }
 
@@ -855,6 +889,7 @@ void main() {
             if (point.IsValid) rd.FreeRid(point);
             if (black.IsValid) rd.FreeRid(black);
             sets.Clear();
+            displayBuffers.Clear();
             rd = null;
         }
     }

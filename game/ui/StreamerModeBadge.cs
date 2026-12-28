@@ -14,6 +14,24 @@ public sealed partial class StreamerModeBadge : CanvasLayer
     static SceneTree watchedTree;
     static bool watching;
     Control root;
+    PanelContainer pill;
+    const float Under = 10;
+    static Node liftedBy;
+    static float lift;
+
+    /// <summary>Something of the screen is in the badge's corner: the badge stands on it.</summary>
+    /// <param name="high">From the screen's lower edge to the top of what is there; 0 = it is gone.</param>
+    public static void StandOn(Node what, float high)
+    {
+        if (high <= 0 && liftedBy != what) return;      // another one is there by now
+        (liftedBy, lift) = high > 0 ? (what, high) : (null, 0);
+        if (instance != null && IsInstanceValid(instance)) instance.Place();
+    }
+
+    void Place() { if (pill != null) pill.OffsetBottom = -Math.Max(Under, lift + Under / 2); }
+
+    /// <summary>Where the badge is, for the checks.</summary>
+    internal static Rect2 Box => BadgeVisible && instance.pill != null ? instance.pill.GetGlobalRect() : default;
 
     /// <summary>Ensures one badge layer exists on the scene tree root when Streamer mode is active, deferring node
     /// creation until Streamer mode is first turned on so the default-off path allocates no nodes or Godot bridge stubs.</summary>
@@ -60,12 +78,12 @@ public sealed partial class StreamerModeBadge : CanvasLayer
         var anchor = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         anchor.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 
-        var pill = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pill = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         pill.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
         pill.GrowHorizontal = Control.GrowDirection.Begin;
         pill.GrowVertical = Control.GrowDirection.Begin;
         pill.OffsetRight = -12;
-        pill.OffsetBottom = -10;
+        Place();
 
         var box = new StyleBoxFlat
         {

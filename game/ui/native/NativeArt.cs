@@ -86,6 +86,9 @@ public sealed class NativeArt
         return list;
     }
 
+    /// <summary>The movie's own symbols.</summary>
+    internal UiScope OwnScope(string movie) => ScopesOf(movie) is { Count: > 0 } own ? own[0] : null;
+
     /// <summary>In a symbol's path: the first part without a name that is a clip with frames of its own. With a label behind it
     /// ("*blue") the one that stands in the frame of that label.</summary>
     public const string Running = "*";
@@ -94,10 +97,12 @@ public sealed class NativeArt
     /// <summary>In a symbol's path, with a depth and a frame behind it ("@8,30"): the part that stands there in that frame.</summary>
     public const string Standing = "@";
 
-    /// <summary>Finds a symbol: by class in the movie (and its libraries), then in the shared movies.</summary>
+    /// <summary>Finds a symbol: by class in the movie (and its libraries), then in the shared movies. "movie:symbol" is one of another
+    /// movie, which the client finds by its name because that movie is loaded too.</summary>
     public (UiScope Scope, int Id)? Find(string movie, string symbol)
     {
         if (string.IsNullOrEmpty(symbol)) return null;
+        if (symbol.IndexOf(':') is > 0 and int colon && colon < symbol.Length - 1) (movie, symbol) = (symbol[..colon], symbol[(colon + 1)..]);
         var parts = symbol.Split('/');
         var head = FindHead(movie, parts[0]);
         if (head == null) return null;
@@ -174,8 +179,8 @@ public sealed class NativeArt
         if (cls.StartsWith("nametag_", StringComparison.Ordinal))
             foreach (var sc in ScopesOf("commonNameTag"))
                 if (sc.Symbols.IdOf(cls) is >= 0 and var id) return (sc, id);
-        // so are the clips of the kill counter's grades
-        if (cls.StartsWith("killcount_", StringComparison.Ordinal))
+        // so are the clips of the kill counter's grades and of the game's logo
+        if (cls.StartsWith("killcount_", StringComparison.Ordinal) || cls.StartsWith("logo_", StringComparison.Ordinal))
             foreach (var sc in ScopesOf("commonimage"))
                 if (sc.Symbols.IdOf(cls) is >= 0 and var id) return (sc, id);
         return null;

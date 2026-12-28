@@ -1,5 +1,6 @@
 using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
+using Ms2.Ui.Guide;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2.Ui.Phone;
@@ -429,6 +430,33 @@ public partial class InventoryTests
     }
 
     [Test, GameData]
+    public void AGuideFindsTheTitleOnThePhone()
+    {
+        Packs();
+        var p = LoadPhone();
+        var host = (IGuidePlaces)p.N;
+        ICharacterWindow half = p.W.Worn;
+        void At(string part, string why)
+        {
+            p.W.Settle();
+            Assert.That(host.GuidePlace("m_title"), Is.Not.Null.And.EqualTo(p.N.PlaceOfPart(part)), why);
+        }
+        half.SetTitles(new CharacterTitle[] { new(0, "None"), new(5, "Five") }, 0, 2, true);
+        At("character", "the bag shows: first to the character");
+        p.Tap(p.W.Middle, "character");
+        At("character more", "then to the menu");
+        p.Tap(p.W.Details, "character more");
+        At("titles", "then to the entry");
+        p.Tap(p.W.Popup, "titles");
+        p.W.Settle();
+        Assert.That(host.GuidePlace("m_title"), Is.Null, "the titles show");
+        half.SetTitles(new CharacterTitle[] { new(0, "None") }, 0, 1, false);
+        Assert.That(p.C.EscapeKey());
+        p.W.Settle();
+        Assert.That(host.GuidePlace("m_title"), Is.Null, "nothing to choose from");
+    }
+
+    [Test, GameData]
     public void ATitleIsChosenByWhatItIsAndNotByItsRow()
     {
         Packs();
@@ -746,6 +774,24 @@ public partial class InventoryTests
             Assert.That(cell.Box.Bottom, Is.GreaterThan(l.View.H), "the last category lies below the first page");
             Assert.That((cell.Box.Y >= l.Scroll.Offset, cell.Box.Bottom <= l.Scroll.Offset + l.View.H), Is.EqualTo((true, true)));
         }
+    }
+
+    /// <summary>The sort button rests for a second after a tap, as the window's does.</summary>
+    [Test, GameData]
+    public void ThePhonesSortButtonRestsForASecond()
+    {
+        Packs();
+        var p = LoadPhone();
+        int sent = 0;
+        p.C.View.RequestSort = (_, _) => sent++;
+        p.Tap(p.W.Grid, "sort");
+        Assert.That((sent, p.W.Counting), Is.EqualTo((1, true)));
+        p.W.Advance(0.9);
+        p.Tap(p.W.Grid, "sort");
+        Assert.That(sent, Is.EqualTo(1), "it still rests");
+        p.W.Advance(0.2);
+        p.Tap(p.W.Grid, "sort");
+        Assert.That(sent, Is.EqualTo(2));
     }
 
     /// <summary>The field covers its place in the title bar at any scale of the stage; the window's text size has the player's one in it.</summary>

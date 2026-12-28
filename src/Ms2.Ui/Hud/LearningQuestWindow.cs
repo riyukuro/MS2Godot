@@ -13,7 +13,7 @@ public enum LearningSpot
 public sealed class LearningQuestWindow : PlacedWindow
 {
     public const double W = 1035, H = 823;
-    public const double ListX = 34, ListY = 100, ListWidth = 256, ListHeight = 620, RowHigh = 31, BarX = 295, BarY = 101, BarWide = 24, Arrow = 25, BarTrack = 563;
+    public const double ListX = 34, ListY = 100, ListWidth = 256, ListHeight = 620, RowHigh = 31, BarX = 295, BarY = 101, BarWide = 24, Arrow = 25, BarTrack = 566;
     public const double FilmX = 427, FilmY = 185, FilmWidth = 489, FilmHeight = 275;
     /// <summary>The rewards of taking a quest and of ending it, and the slots of each from its corner.</summary>
     public const double AcceptX = 385, CompleteX = 697, RewardY = 566, ItemX = -1, ItemY = 30, ItemStep = 53, ItemSize = 49;

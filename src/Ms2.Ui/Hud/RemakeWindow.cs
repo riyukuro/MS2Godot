@@ -79,9 +79,9 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
     }
 
     public RemakeHit Hover => hover;
-    public bool Down(RemakeHit h) => pressed == h && hover == h;
+    public bool Down(RemakeHit h) => !strayed && pressed == h && hover == h;
     public bool Pressing => pressed.Part != RemakePart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Runs || ItemScroll.Repeating;
 
     // ---- drawing again
@@ -209,8 +209,8 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
         _ => true,
     };
 
-    /// <summary>The original centres the text over the box's left part, whose right end the attributes seldom reach.</summary>
-    const double TipWidth = 258;
+    /// <summary>The original centres the text over this width, a little more than the box's.</summary>
+    const double TipWidth = 390;
 
     /// <summary>The whole text of a box, and the place it stands over.</summary>
     public (string Text, double X, double Y, double Width, double Height, int Align)? TextTooltip(RemakeHit h) => h.Part switch
@@ -301,13 +301,12 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
 
     public void MouseUp(double x, double y, bool shift = false)
     {
-        var (from, held, item) = (pressed, hover, pressedItem);
+        var (from, item) = (pressed, pressedItem);
         ItemScroll.Release();
         MouseMove(x, y);
         bool dropped = from.Part != RemakePart.None && pressed != from;
         SetPressed(RemakeHit.None);
         pressedItem = 0;
-        if (from.Part != RemakePart.None && hover == held && hover != from && hover.Part != RemakePart.None) Hovered?.Invoke(hover, hover);
         if (dropped || from.Part == RemakePart.None || hover != from) return;
         // another item came into the slot between press and release
         if (from.Part == RemakePart.Item && (item == 0 || EnchantWindowState.UidOf(BindingOf(from)) != item)) return;

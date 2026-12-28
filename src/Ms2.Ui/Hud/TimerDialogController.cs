@@ -43,6 +43,29 @@ public sealed class TimerDialogController : UiController, IRoomTimerWindow
     public string LastTimeCall { get; private set; } = "";
     public bool EffectRunning => effectRunning;
 
+    /// <summary>The clock as the engine draws it; null while the movie shows it.</summary>
+    public NativeTimer Clock { get; private set; }
+    /// <summary>The window's width as the movie centres it, and how far from the top it stands, and the size it gives the
+    /// clock it shares with the triggers (measured on the running movie, both versions).</summary>
+    public const double Wide = 272, FromTop = 180, Scale = .8;
+
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        Clock = PartHost == null ? null : new NativeTimer(Host, PartHost.Entity, firstStands: false);
+        if (PartHost is not { Entity: var clip }) return;
+        Host.Set(clip, "scaleX", Scale);
+        Host.Set(clip, "scaleY", Scale);
+    }
+
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (PartHost == null) return base.AlignEntity(stageW, stageH);
+        Host.Set(PartHost.Entity, "x", (stageW - Wide) / 2);
+        Host.Set(PartHost.Entity, "y", FromTop);
+        return false;
+    }
+
     /// <summary>UITimerDialog::vfunc_84 (@0x141b26ae0): UITimerBase's (@0x140edeb10: the three kept), then the next shown time
     /// is a reset.</summary>
     public void SetTime(uint s, uint d, int o)
@@ -55,14 +78,16 @@ public sealed class TimerDialogController : UiController, IRoomTimerWindow
     public void ShowIncreaseEffect()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "showIncreaseEffect");
+        if (Clock != null) Clock.Increase();
+        else Host.Invoke(Host.Entity, "showIncreaseEffect");
     }
 
     /// <summary>vfunc_86 (@0x141b26b90): showDecreaseEffect.</summary>
     public void ShowDecreaseEffect()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "showDecreaseEffect");
+        if (Clock != null) Clock.Decrease();
+        else Host.Invoke(Host.Entity, "showDecreaseEffect");
     }
 
     /// <summary>UITimerBase::vfunc_87 (@0x140edeb80): nothing.</summary>
@@ -120,7 +145,9 @@ public sealed class TimerDialogController : UiController, IRoomTimerWindow
         {
             ShownTime = $"{min:00}{sec:00}";
             LastTimeCall = reset ? "resetTime" : "setTime";
-            Host.Invoke(Host.Entity, LastTimeCall, ShownTime);
+            if (Clock == null) Host.Invoke(Host.Entity, LastTimeCall, ShownTime);
+            else if (reset) Clock.Reset(ShownTime);
+            else Clock.Set(ShownTime);
             reset = false;
         }
         if (!effectRunning && min == 0 && sec <= 10)

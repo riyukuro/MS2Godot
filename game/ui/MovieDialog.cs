@@ -70,6 +70,9 @@ public partial class MovieDialog : Node2D
     /// </summary>
     public bool OwnMovie { get; init; }
 
+    /// <summary>What the dialog's pictures and texts are read from.</summary>
+    internal UiAssets Assets { get; }
+
     public MovieDialog(UiAssets assets, UiController controller, UiModel model, Vector2 window, ICharacterFolder folder = null,
         INativeWindowHost native = null)
     {
@@ -94,6 +97,7 @@ public partial class MovieDialog : Node2D
         }
         // a window without a movie brings its own player: nothing to read, parse or run
         this.native = native;
+        Assets = assets;
         var (rt, p) = native != null ? (native.Player.RT, native.Player) : src.Open(controller.Movie, r => r.Budget = 20_000_000, controller.Libraries);
         perf?.Step("layout+abc-load");
         Player = p;

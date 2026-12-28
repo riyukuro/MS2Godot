@@ -66,6 +66,9 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
     string bind = "";         // m_strBind
     bool loaded;
 
+    /// <summary>The bar the engine draws in place of the movie (<see cref="UiController.PartHost"/>), null with the movie.</summary>
+    public NativeShieldBar Native { get; private set; }
+
     /// <summary>FUN_141986d30: the movie is loaded.</summary>
     public bool IsLoaded => loaded;
     /// <summary>GetBuff (@0x140c5f990).</summary>
@@ -87,6 +90,7 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
     {
         loaded = false;
         bind = "";
+        Native = null;
     }
 
     /// <summary>SetBuff (@0x140c5f8f0): the same effect again does nothing; else the bar is loaded when it is not, the effect
@@ -100,11 +104,15 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
         if (!loaded) OpenRequested?.Invoke();
     }
 
-    /// <summary>OnLoadComplete (@0x140c5f1d0): UIObject's, then OpenShieldBar.</summary>
+    /// <summary>OnLoadComplete (@0x140c5f1d0): UIObject's, then OpenShieldBar. Ours: the bar that changes its view in the middle of its
+    /// end ends in the new one too.</summary>
     public override void OnLoadComplete()
     {
         loaded = true;
+        Native = PartHost == null ? null : new NativeShieldBar(Host) { Gone = Hide };
+        bool ends = ended && !pending;
         OpenShieldBar();
+        if (ends) PlayEnd();
     }
 
     /// <summary>vfunc_3 (@0x140c5f5b0): UIHeadUpDisplay::vfunc_3 (unloaded), no effect, and the reward notify's
@@ -121,7 +129,7 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
     /// OpenShieldBar (@0x140c5fbd0): m_bImpending and m_bEnded cleared, m_tick started; with an effect, the skill slot bound
     /// as <see cref="BindName"/> (SkillSlot(name, 0, uiTypeValue, 0, 0), fixed), open(shield value, the level's hpValue,
     /// the time left, the binding), and when the level lets skills be used (attackPossibleSkillIDs) the reward notify's
-    /// s_lapenshard_skill_possible_msg with the first skill's name; m_nPending cleared.
+    /// s_lapenshard_skill_possible_msg with the first skill's name; m_nPending cleared. Another view of the same bar (ours) does not say it again.
     /// </summary>
     void OpenShieldBar()
     {
@@ -131,8 +139,13 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
         if (buff == null || Host?.Entity == null) return;
         bind = BindName;
         var level = buff.LevelData;
-        Host.Invoke(Host.Entity, "open", (double)buff.Shield, (double)(level?.ShieldHpValue ?? 0), RemainText(), bind);
-        if (level?.AttackPossibleSkillIds is { Length: > 0 } skills)
+        if (Native != null)
+        {
+            Native.Open(SlotMembers() ?? new());
+            ShowValue();
+        }
+        else Host.Invoke(Host.Entity, "open", (double)buff.Shield, (double)(level?.ShieldHpValue ?? 0), RemainText(), bind);
+        if (pending && level?.AttackPossibleSkillIds is { Length: > 0 } skills)
         {
             uint skill = skills[0];
             string msg = ClientFormat.Format(Model.Tables.Common("s_lapenshard_skill_possible_msg") ?? "", Model.Tables.SkillName(skill));
@@ -149,16 +162,33 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
     /// </summary>
     public string RemainText()
     {
-        if (buff == null) return "";
+        Span<char> to = stackalloc char[RemainRoom];
+        return buff == null ? "" : new string(to[..RemainText(to)]);
+    }
+
+    const int RemainRoom = 48;
+
+    int RemainText(Span<char> to)
+    {
         long span = (long)(buff.EndTick * 0.001f) - (long)(ServerTick() * 0.001f);
-        long seconds = span % 60, minutes = span / 60 % 60;
-        return Pad2(minutes) + ":" + Pad2(seconds);
+        int n = Pad2(to, 0, span / 60 % 60);
+        to[n++] = ':';
+        return Pad2(to, n, span % 60);
     }
 
     /// <summary>fmt's "{0:02}" of an integer: zero-padded to two characters, a minus sign counted in the width.</summary>
-    static string Pad2(long v) => v < 0
-        ? "-" + (-v).ToString("0", CultureInfo.InvariantCulture)
-        : v.ToString("00", CultureInfo.InvariantCulture);
+    static int Pad2(Span<char> to, int at, long v)
+    {
+        v.TryFormat(to[at..], out int n, v < 0 ? default : "00", CultureInfo.InvariantCulture);
+        return at + n;
+    }
+
+    /// <summary>The bar's values, written in place: a hit on the shield makes nothing.</summary>
+    void ShowValue()
+    {
+        Span<char> to = stackalloc char[RemainRoom];
+        Native.Set(buff.Shield, buff.LevelData?.ShieldHpValue ?? 0, to[..RemainText(to)]);
+    }
 
     /// <summary>
     /// vfunc_15 (@0x140c5f610) every frame with the movie and an effect: a pending open; then, until the end plays, every
@@ -177,11 +207,12 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
         uint remain = buff.RemainTicks;
         if (!impending && remain < 5000)
         {
-            Host.Invoke(Host.Entity, "impending");
+            if (Native != null) Native.Impend(); else Host.Invoke(Host.Entity, "impending");
             impending = true;
         }
         if (remain == 0) return;
-        Host.Invoke(Host.Entity, "setValue", (double)buff.Shield, (double)(buff.LevelData?.ShieldHpValue ?? 0), RemainText());
+        if (Native != null) ShowValue();
+        else Host.Invoke(Host.Entity, "setValue", (double)buff.Shield, (double)(buff.LevelData?.ShieldHpValue ?? 0), RemainText());
     }
 
     /// <summary>PlayEnd (@0x140c5faf0): once, with the movie and an effect: end(shield value); the movie hides at once for
@@ -190,7 +221,7 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
     {
         if (ended || Host?.Entity == null || buff == null) return;
         ended = true;
-        Host.Invoke(Host.Entity, "end", (double)buff.Shield);
+        if (Native != null) Native.End(buff.Shield); else Host.Invoke(Host.Entity, "end", (double)buff.Shield);
     }
 
     /// <summary>vfunc_28 (@0x140c5f870): onEndComplete hides the bar (vfunc_3).</summary>
@@ -227,9 +258,12 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
     /// FindKeyByQuickSlot(0, 0), the first quick slot's key), the cooldown's total and remaining time (0 for a skill whose
     /// UseCoolDownShowUI is off) and the cooldown strings; disableDrag 1 (IsFixed, FUN_141761990 :1433). Built at the open.
     /// </summary>
-    public override object GetBinding(string name)
+    public override object GetBinding(string name) =>
+        name == BindName && SlotMembers() is { } slot ? Host.Obj(slot.ToArray()) : base.GetBinding(name);
+
+    List<(string Name, object Value)> SlotMembers()
     {
-        if (name != BindName || bind.Length == 0 || buff?.LevelData is not { } level) return base.GetBinding(name);
+        if (bind.Length == 0 || buff?.LevelData is not { } level) return null;
         var w = SlotWorld?.Invoke() ?? new SlotWorld
         {
             Tables = Model.Tables.Skills, ItemData = Model.Tables.Items.Get, Level = Model.Player.Level, HasPc = Model.HasLocalPlayer,
@@ -261,6 +295,6 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
         d.Add(("cooldownMinStr", Model.Tables.Common("s_word_min") ?? ""));
         d.Add(("cooldownHourStr", Model.Tables.Common("s_word_hour") ?? ""));
         d.Add(("cooldownDayStr", Model.Tables.Common("s_word_day") ?? ""));
-        return Host.Obj(d.ToArray());
+        return d;
     }
 }

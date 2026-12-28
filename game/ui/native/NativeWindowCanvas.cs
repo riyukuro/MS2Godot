@@ -30,6 +30,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         public bool Runs;
         /// <summary>It comes in with its film each time it shows; the others are there at once and play only from state to state.</summary>
         public bool Enters;
+        /// <summary>For a button whose press plays to its end (<see cref="ShowPress"/>), else null.</summary>
+        public PressPlay Press;
         /// <summary>Whose pictures it shows, null for the canvas's own.</summary>
         public NativePictures Of;
     }
@@ -169,7 +171,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     public override void _Notification(int what)
     {
         // drawn again by the engine: also when the screen pixels per unit change without the canvas moving
-        if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) drawn.MarkAll(); }
+        if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) DrawAgain(); }
         else if (what == NotificationVisibilityChanged) { if (Filled && IsVisibleInTree()) Wake(); }
         else if (what == NotificationPredelete) Free_();
     }
@@ -188,7 +190,19 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         add = null;
     }
 
-    protected void Wake() => SetProcess(true);
+    protected void Wake() { if (!LetGo) SetProcess(true); }
+
+    /// <summary>The window's dialog was released: nothing of the canvas is on screen any more, and its nodes are freed over the next frames,
+    /// in any order. It hears of no change and draws nothing until its own turn comes: the window may already have another canvas.</summary>
+    internal bool LetGo { get; private set; }
+
+    internal void Retire()
+    {
+        LetGo = true;
+        Filled = false;
+        if (drawn.Changed == Wake) drawn.Changed = null;
+        SetProcess(false);
+    }
 
     /// <summary>The canvas does not run while nothing changes, so the view tells it.</summary>
     public virtual void TextChanged()
@@ -196,6 +210,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (!Filled) return;
         grown.Clear();
         Follow();
+        DrawAgain();
+    }
+
+    /// <summary>All of it, the lines of text entry too: they draw themselves and look at no mark.</summary>
+    void DrawAgain()
+    {
+        foreach (var f in fields) f.Again();
         drawn.MarkAll();
     }
 
@@ -221,7 +242,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (!Hosted && (!IsVisibleInTree() || !drawn.Dirty && (late | soon) == 0 && looseWaits.Count == 0 && running.Count == 0 && glowFrame < 0 && !Moves)) SetProcess(false);
     }
 
-    bool Hosted => shell != null && shell.Running;
+    bool Hosted => shell != null && shell.Running && (!shell.Idles || IsVisibleInTree());
 
     void Flush()
     {
@@ -235,10 +256,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     // ---- canvas items
 
+    /// <summary>The layer that the layers made from now on lie in, where they name none: for a window whose one part moves as a whole while the rest stays.</summary>
+    protected DrawLayer Inside { get; set; }
+
     /// <summary>A layer over the ones made before it. One <paramref name="inside"/> another moves, fades and is cut with that.</summary>
     protected internal DrawLayer NewLayer(bool additive = false, DrawLayer inside = null)
     {
-        var l = new DrawLayer(inside?.Id ?? GetCanvasItem(), layers.Count, additive ? add : null);
+        var l = new DrawLayer((inside ?? Inside)?.Id ?? GetCanvasItem(), layers.Count, additive ? add : null);
         layers.Add(l);
         return l;
     }
@@ -252,18 +276,19 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     const int PulseFrames = 80;
-    /// <summary>The light round the box that has the keys. The renderer plays its frames, nothing is drawn again for them: what is
-    /// drawn into the same layers later shows with the last frame only.</summary>
+    /// <summary>The light round the box that has the keys, from its first frame when the box gets them. The renderer plays its frames,
+    /// nothing is drawn again for them: what is drawn into the same layers later shows with the last frame only.</summary>
     protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at)
     {
         int frame = pics.State(symbol, "focused").End;
+        double since = l.PulseSince(symbol, place, at);
         for (int f = 0; f < PulseFrames; f++)
         {
             var pic = pics.Get(symbol, frame, place, f);
-            RenderingServer.CanvasItemAddAnimationSlice(l.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps);
+            RenderingServer.CanvasItemAddAnimationSlice(l.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps, since);
             pic.Draw(l.Id, at, Colors.White);
             if (!pic.HasAdd) continue;
-            RenderingServer.CanvasItemAddAnimationSlice(add.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps);
+            RenderingServer.CanvasItemAddAnimationSlice(add.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps, since);
             pic.Draw(add.Id, at, Colors.White, true);
         }
     }
@@ -283,13 +308,15 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>Shows a part in a state: the state's animation from its start when the state is new (from its end when the window
     /// is filled the first time), and the part drawn again in any case.</summary>
-    protected internal void Show(Part p, string state)
+    /// <param name="through">The state whose animation it runs on into, null for none.</param>
+    protected internal void Show(Part p, string state, string through = null)
     {
         if (p.State != state)
         {
             bool first = !p.Enters && (p.State == null || !Filled);
             p.State = state;
             (p.First, p.Rest) = (p.Of ?? pics).State(p.Symbol, state);
+            if (through != null) p.Rest = (p.Of ?? pics).State(p.Symbol, through).End;
             p.Frame = first ? p.Rest : p.First;
             p.Time = 0;
             if (p.Frame < p.Rest && !p.Runs) { p.Runs = true; running.Add(p); }
@@ -298,7 +325,16 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         p.Draw(p);
     }
 
-    protected internal static void Hide(Part p) { p.Layer.Clear(); p.State = null; p.Rest = p.Frame; }
+    /// <summary><see cref="Show"/> for a button whose picture lets "down" run on into "release".</summary>
+    protected internal void ShowPress(Part p, string state)
+    {
+        p.Press ??= new PressPlay();
+        if (p.Press.Ask(state, p.Runs && p.State == "down") is not { } next) { Show(p, p.State ?? state); return; }
+        if (next == "down" && p.State == "down") p.State = "";   // pressed again while it plays: from its start
+        Show(p, next, next == "down" ? "release" : null);
+    }
+
+    protected internal static void Hide(Part p) { p.Layer.Clear(); p.State = null; p.Rest = p.Frame; p.Press = null; }
 
     void Animate(double delta)
     {
@@ -309,7 +345,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             p.Time += delta;
             int f = Math.Min(p.Rest, p.First + (int)(p.Time * Fps));
             if (f != p.Frame && p.State != null) { p.Frame = f; p.Layer.Clear(); p.Draw(p); drew = true; }
-            if (f >= p.Rest || p.State == null) { p.Runs = false; running.RemoveAt(i); }
+            if (f < p.Rest && p.State != null) continue;
+            p.Runs = false;
+            running.RemoveAt(i);
+            if (p.State != null && p.Press?.Ended() is { } next) { Show(p, next); drew = true; }
         }
         if (glowFrame >= 0)
         {
@@ -683,6 +722,9 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     /// <summary>Whether a text that no longer fits its row at a larger size goes on in the next one instead of staying smaller.</summary>
     protected virtual bool GrowsByWrapping(PictureText t) => false;
 
+    /// <summary>Whether the window makes the room a larger text needs, so that it takes the whole of the text size option.</summary>
+    protected virtual bool HasRoom(PictureText t) => false;
+
     /// <summary>The style a field's text is drawn with at the text size the player chose.</summary>
     protected virtual PaintStyle StyleOf(PictureText t)
     {
@@ -690,7 +732,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (grown.TryGetValue(t.Style, out var s)) return s;
         s = t.Style;
         var size = t.Rect.Size / t.Scale;
-        float k = TextSizePolicy.ComputeScale(textPercent, s.Size, size.X, size.Y, assets.LineRatios(s.FontClass).Height, s.Multiline, GrowsByWrapping(t), false, s.Input,
+        float k = HasRoom(t) ? Math.Min(textPercent, TextSizePolicy.MaxPercent) / 100f : TextSizePolicy.ComputeScale(textPercent, s.Size, size.X, size.Y, assets.LineRatios(s.FontClass).Height, s.Multiline, GrowsByWrapping(t), false, s.Input,
             t.Name, movie, 1);
         return grown[t.Style] = k > 1.001f ? s.Sized(s.Grown * k) : s;
     }
@@ -824,11 +866,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     // icons outside the slots that the readers have not finished
-    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, bool Cut)> looseWaits = new();
+    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, float? Cut)> looseWaits = new();
     int looseSeen;
 
     /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
-    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, bool cut = false)
+    /// <param name="cut">A wide picture is cut to the box's shape instead of pressed into it: so much left of its middle, in boxes.</param>
+    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null)
     {
         l.Clear();
         for (int i = looseWaits.Count - 1; i >= 0; i--) if (looseWaits[i].Layer == l) looseWaits.RemoveAt(i);
@@ -843,7 +886,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         l.Pages.Add(icon);
         var size = icon.GetSize();
         float wide = size.Y * box.Size.X / box.Size.Y;
-        if (cut && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2((size.X - wide) / 2, 0, wide, size.Y));
+        if (cut is { } left && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2(MathF.Max(0, (size.X - wide) / 2 - left * wide), 0, wide, size.Y));
         else RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
     }
 
@@ -976,6 +1019,16 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         glow.Clear(); glowAdd.Clear();
         glowFrame = -1;
         if (slot >= 0) { glowTime = 0; DrawGlow(0); }
+    }
+
+    DrawLayer glowUnder;
+    /// <summary>The light goes along with a layer and is cut like it; null for the window's own. <see cref="GlowOn"/> then counts from there.</summary>
+    protected void GlowUnder(DrawLayer under)
+    {
+        if (under == glowUnder) return;
+        glowUnder = under;
+        RenderingServer.CanvasItemSetParent(glow.Id, under?.Id ?? GetCanvasItem());
+        RenderingServer.CanvasItemSetParent(glowAdd.Id, under?.Id ?? GetCanvasItem());
     }
 
     /// <summary>How much of the light shows, that of its slot.</summary>

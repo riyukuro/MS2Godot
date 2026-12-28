@@ -16,4 +16,12 @@ public static class PhoneTopPart
         float top = MathF.Round(room.Top - (float)NoticeRoom.Above * room.Scale), s = room.Scale;
         return (new(s, MathF.Round(room.Middle - (float)(part.X + part.W / 2) * s), MathF.Round(top - (float)part.Y * s)), width, top + (float)part.H * s);
     }
+
+    /// <summary>The same for a part whose width cannot change: it is drawn smaller where the room is narrower than it.</summary>
+    public static (FitPlace At, float Bottom) Whole(NoticeRoom room, in RectD part)
+    {
+        float s = (float)Math.Min(room.Scale, 2 * room.Half / part.W);
+        var (at, _, bottom) = Of(room with { Scale = s, Top = room.Top - (float)NoticeRoom.Above * (room.Scale - s) }, part);
+        return (at, bottom);
+    }
 }

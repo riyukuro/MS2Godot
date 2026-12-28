@@ -668,6 +668,79 @@ over the pairs, 600 frames each. Main and render are the threads' own time in ms
 Every frame of both maps is the same picture as before with both data sets (`--fixed-fps 60 --write-movie`), outside the box
 around the player, whose hair differs between two runs of one build too.
 
+## The scene in the colours of the screen (patch 0106)
+
+The client draws its scene into a target with 8 bits a channel, in the values the screen shows, with its HDR option on or off
+(CreateRenderTargetSurface @0x1416a3cd0).
+The shaders here write the same values. The engine took them for linear light in a 16-bit buffer, so every frame made a round trip
+over the whole picture: a copy to 8 bits for the see-through draws, the copy back, a pass from display values to linear light and
+the tonemapper's pass back to display values.
+
+A viewport can be asked for display colours now (`viewport_set_use_display_colors`). Its scene is drawn in 8 bits from the start,
+opaque and see-through, and where nothing is left to do to the picture it is drawn into the viewport's own texture: no pass
+follows. `RendererSettings.SetDisplayColours` is the only door to it, and an engine without the patch keeps the old way.
+
+| Case | Way |
+|---|---|
+| Plain, with the HDR option's bloom on or off, also with item outlines and ray traced sun or ambient shadow | into the viewport's texture |
+| MSAA | 8-bit samples, resolved into the viewport's texture |
+| SMAA, FSR 1 | an 8-bit scene, which the filter reads itself |
+| Brightness, contrast or a colour correction of the environment | an 8-bit scene, a copy and the one pass that does it |
+| FXAA, a 3D scale without FSR | the 16-bit buffer, as before: these filters mixed linear light |
+| HDR output, path tracing | the 16-bit buffer, as before |
+| Character windows, portraits, the views of glow, shimmer and outlines | the 16-bit buffer, as before |
+
+The engine chooses by itself when an option changes in play (`RenderSceneBuffersRD::configure`). An effect that writes the colour
+buffer tells the two apart by the format of the texture (`Ms2Bloom`); a shader of the background by `ms2_display_colours`.
+
+Check: `tests/scene_colours_check.tscn` stops a field, takes each picture old, new and old again, and compares the levels per
+channel. With `--switch` it goes through all options in turn and compares each picture with the one the option showed before.
+
+GPU time of the passes, old and new way in turns on the same spot of Tria (medians, ms):
+
+| Pass | 3060, 1080p | 3060, 4K | Radeon iGPU, 1080p |
+|---|---|---|---|
+| Copy of the background | 0.09 -> none | 0.31 -> none | 0.52 -> none |
+| See-through draws, before with their copy | 0.33 -> 0.25 | 1.04 -> 0.74 | 2.75 -> 2.40 |
+| Copy back | 0.08 -> none | 0.84 -> none | 0.35 -> none |
+| To linear light, tonemapper | 0.18 -> none | 0.70 -> none | 0.99 -> none |
+| All passes | 4.13 -> 3.70 | 8.91 -> 7.27 | 24.35 -> 22.04 |
+
+The 3060 was held at one clock for this (1.95 GHz, memory 7.3 GHz). A card that is not busy lowers its clock, and then the times of
+two builds cannot be compared.
+
+Measured again at 1080p in an engine that also has the patches 0102 to 0105, 0110 and 0111 (sum of all passes, medians, ms):
+
+| Engine | 3060 | Radeon iGPU |
+|---|---|---|
+| Without these patches and 0106 | 3.43 | 23.05 |
+| With them, old way | 2.45 | 16.95 |
+| With them, new way | 1.93 | 14.77 |
+
+With the HDR option on, at 1080p in the same engine, both ways in turns on one spot (medians, ms, Radeon iGPU at 2.2 GHz). Until
+its bloom could read and write the 8-bit scene, this option kept the 16-bit buffer:
+
+| Pass | Queenstown | Tria |
+|---|---|---|
+| Copy of the background and see-through draws | 0.63 -> 0.30 | 2.35 -> 2.03 |
+| Copy back | 0.33 -> none | 0.33 -> none |
+| To linear light, tonemapper | 1.05 -> 0.13 | 1.04 -> 0.13 |
+| The bloom's passes | 1.40 -> 1.03 | 1.39 -> 1.02 |
+| Sum of all passes | 14.35 -> 12.21 | 16.88 -> 14.83 |
+
+The bloom then starts from a scene rounded to 8 bits, as the client's does. In most views that moves the picture by 1 or 2 of 255
+levels, by more than 2 in 0.2 % of it. An even, bright area that lies just at the threshold of the bright pass can fall on the other
+side of it: a pale cloud of field 02000010 lost 9 levels of its green (1.5 % of that view by more than 2). Dark parts moved by 2
+levels at most, and nothing over white is lost, because the bright pass and the final mix cut the scene at white before too.
+
+The 3060 needs a second program that keeps it busy to hold its clock, and that program shows up in the times: slices of 0.25 ms in
+single passes on Vulkan, in every pass on Direct3D 12, the empty ones too. Compare pass by pass, never the sums on Direct3D 12. The
+3.43 may hold one such slice, in the sun map. The passes that 0106 takes away are 0.41 ms on the 3060, with that program and without.
+
+The background picture is drawn opaque. 35 of the shipped pictures have a border of a few columns with an alpha of 217 to 254, and the
+engine's clear colour (77) shone through there. The client blends the picture into a texture it never clears, so its border ends at
+the picture's own colour after a few frames. Check: `tests/backdrop_border.tscn`.
+
 ## Cost in the game
 
 Measured on 4.7.2 with its patches. `tools/perfgate/census.sh` on one release export of the game with the patched

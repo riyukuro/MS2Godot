@@ -38,6 +38,7 @@ public static class RendererSettings
     public static void ApplyVsync(bool on)
     {
         if (DisplayServer.GetName() == "headless") return;
+        if (ExclusiveScreen.Active) ExclusiveScreen.Changes(taken: true);   // the engine takes the monitor anew for it
         DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
     }
 
@@ -90,6 +91,43 @@ public static class RendererSettings
         var rs = RenderingServer.Singleton;
         if (saturateEachBlendBound < 0) saturateEachBlendBound = rs.HasMethod(SaturateEachBlendMethod) ? 1 : 0;
         if (saturateEachBlendBound == 1) rs.Call(SaturateEachBlendMethod, viewport, enable);
+    }
+
+    static readonly StringName UseDisplayColoursMethod = "viewport_set_use_display_colors", DisplayColoursParam = "ms2_display_colours";
+    static int displayColoursBound = -1;   // as saturateEachBlendBound
+    static bool displayColoursOff;
+    static Rid displayViewport;   // whose scene DisplayColoursParam speaks of
+
+    /// <summary>Asks the engine to draw a viewport's 3D scene in display colours (engine patch 0106): straight into an 8-bit
+    /// buffer the picture is then shown from as it is, as the client's A8R8G8B8 scene target, instead of a float buffer that is
+    /// copied to 8 bits and back for the see-through surfaces, converted to linear and converted back for the screen. For the
+    /// world without path tracing, whose shaders write display values; the HDR option's bloom reads and writes them too, as the
+    /// client's does on its 8-bit target. The engine keeps the float buffer by itself while HDR output, FXAA or a scale without
+    /// FSR needs one, and <see cref="Ms2Bloom"/> follows the buffer it gets, so this is safe at any time. The engine's method is
+    /// called by name, so an engine without it skips this.</summary>
+    public static void SetDisplayColours(Viewport vp, bool enable)
+    {
+        if (vp == null) return;
+        var rs = RenderingServer.Singleton;
+        if (displayColoursBound < 0)
+        {
+            displayColoursBound = rs.HasMethod(UseDisplayColoursMethod) ? 1 : 0;
+            displayColoursOff = Ms2Bloom.NoPasses || TestHooks.Env(Hook.DISPLAY_COLOURS) == "0";
+        }
+        if (displayColoursBound != 1) return;
+        bool on = enable && !displayColoursOff;
+        rs.Call(UseDisplayColoursMethod, displayViewport = vp.GetViewportRid(), on);
+        rs.GlobalShaderParameterSet(DisplayColoursParam, on ? 1f : 0f);   // the sky picture on the world's background canvas (backdrop.gdshader)
+    }
+
+    /// <summary>A view converts through its environment (<see cref="GammaGuard"/>), which a buffer in display colours must not
+    /// go through: the world keeps the float buffer from now on. A view in another viewport (a portrait, a character window)
+    /// has its float buffer anyway and leaves the world as it is.</summary>
+    public static void RefuseDisplayColours(Viewport vp)
+    {
+        if (vp == null || vp.GetViewportRid() != displayViewport) return;
+        SetDisplayColours(vp, false);
+        displayColoursOff = true;
     }
 
     /// <summary>The size the 3D world is drawn at in <paramref name="parent"/>: the window's size, scaled down while FSR is on.
@@ -189,6 +227,7 @@ public static class RendererSettings
         root.ScreenSpaceAA = Settings.ScreenAa;
         ApplyFsr(root);
         HdrOutput.Apply(root);
+        SetDisplayColours(root, !PathTracer.Active);   // the path tracing switch sets it again (Field.SyncDisplayColours)
         ApplyFrameLimit();
         ApplyColourBlind();
         ApplyEffectOpacity();

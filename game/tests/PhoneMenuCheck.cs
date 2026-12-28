@@ -283,7 +283,7 @@ public partial class PhoneMenuDriver : Node
         var rest = new[]
         {
             PopupMenuController.ViewOwnCharacter, PopupMenuController.LeaveParty, PopupMenuController.ReadyCheck, PopupMenuController.InviteToParty, PopupMenuController.Unfriend, PopupMenuController.Block,
-            PopupMenuController.HomeBlockAdd, PopupMenuController.HomeRevive, PopupMenuController.ViewPet, PopupMenuController.UnsummonPet, PopupMenuController.SummonParty, PopupMenuController.CreateClub,
+            PopupMenuController.HomeBlockAdd, PopupMenuController.HomeRevive, PopupMenuController.ViewPet, PopupMenuController.UnsummonPet, PopupMenuController.SummonParty, PopupMenuController.CreateClub, PopupMenuController.PartyMeter,
         };
         var languages = packs.List("Xml").Where(e => e.StartsWith("string/") && e.EndsWith("/korflash.xml")).Select(e => e.Split('/')[1]).Distinct().Order().ToList();
         Check(languages.Count > 0, "the data has no language");
@@ -296,6 +296,7 @@ public partial class PhoneMenuDriver : Node
             {
                 PopupMenuController.SummonParty => flash.GetValueOrDefault("$s_party_recall_button"),
                 PopupMenuController.CreateClub => flash.GetValueOrDefault("$s_party_createclub_button"),
+                PopupMenuController.PartyMeter => flash.GetValueOrDefault("$s_partydps_bottom_bar"),
                 _ => tables.PopupMenuName(id),
             };
             foreach (var (part, all) in new[] { ("all", ids), ("rest", rest) })

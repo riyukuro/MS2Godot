@@ -34,9 +34,9 @@ public sealed partial class LevelUpPackageController
     public void Update() => claims.Expire();
     void Unanswered(int quest) => Native?.Again();
 
-    /// <summary>The level whose box shows, kept while an open window changes its form.</summary>
-    ushort? kept;
-    public void Keep() { if (Native is { Chosen: > 0 } v) kept = (ushort)v.Chosen; }
+    /// <summary>The level whose box shows and the reward that was pressed for it, kept while an open window changes its form.</summary>
+    (ushort Level, int Pressed)? kept;
+    public void Keep() { if (Native is { Chosen: > 0 } v) kept = ((ushort)v.Chosen, v.Path.Pressed); }
 
     void FillNativeRows()
     {
@@ -50,6 +50,14 @@ public sealed partial class LevelUpPackageController
             list.Add(new(q.Id, state, QuestLevel(q), LevelText(QuestLevel(q)), () => RewardOf(q, TypeName)));
         }
         Native.SetPath(list, (ushort)Pc.Level);
+    }
+
+    /// <summary>What the player gets out of a box that names it apart from its function's words, as the box's own tooltip tells it.</summary>
+    List<(ItemDropEntry Entry, bool Show)> ItemsOfBox(ItemData box)
+    {
+        var items = new List<ItemDropEntry>();
+        if (box.FunctionName == "OpenItemBox") Model.Tables.IndividualDrops.GetBoxItems(Model.Tables.Items, box.OpenItemBoxId, Pc.JobGroup, Pc.Gender, true, items);
+        return [.. items.Select(i => (i, true))];
     }
 
     void FillNativeBox(string title, List<string> bound) =>

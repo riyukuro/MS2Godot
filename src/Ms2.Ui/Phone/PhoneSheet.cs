@@ -13,6 +13,8 @@ public sealed record PhoneLine(PhoneLineKind Kind, IReadOnlyList<PhoneRun> Runs,
     public uint? Paint2 { get; init; }
     /// <summary>A line is drawn above it, as above a heading.</summary>
     public bool Parted { get; init; }
+    /// <summary>Struck through, as a price that is no longer asked.</summary>
+    public bool Struck { get; init; }
     /// <summary>What it has in brackets, the range of an attribute, stays in one line.</summary>
     public bool Ranged { get; init; }
 }
@@ -147,8 +149,9 @@ public abstract partial class PhoneWindow
         }
     }
 
-    /// <summary>The list of the lines, in <paramref name="room"/>. For a window that places the lines itself.</summary>
-    protected void SheetLines(PhoneArea a, PhoneSheet sheet, PhoneRect room)
+    /// <summary>The list of the lines, in <paramref name="room"/>. For a window that places the lines itself. One that puts
+    /// <paramref name="more"/> below them measures the list itself afterwards: measured before, it would lose its place.</summary>
+    protected void SheetLines(PhoneArea a, PhoneSheet sheet, PhoneRect room, bool more = false)
     {
         int g = M.Gap, pitch = Math.Max(M.S(60), M.Text(60)), head = M.Text(42), main = M.Text(40), small = M.Text(36), socket = M.S(52);
         int whole = Math.Max(1, room.H / pitch);
@@ -185,12 +188,14 @@ public abstract partial class PhoneWindow
             }
             foreach (var runs in line.Ranged ? Kit.WrapRanges(line.Runs, size, right - x) : Kit.Wrap(line.Runs, size, right - x))
             {
-                list.Parts.Add(Kit.Line(a.Name + " line " + n++, runs, size, x, y, pitch));
+                var p = Kit.Line(a.Name + " line " + n++, runs, size, x, y, pitch);
+                if (line.Struck) Kit.Strike(p, x, x + (int)Math.Ceiling(Kit.Wide(runs, size)), y + pitch / 2, line.Runs[0].Color);
+                list.Parts.Add(p);
                 y += pitch;
             }
         }
         list.Content = y;
-        list.Sized();
+        if (!more) list.Sized();
         if (y > list.View.H) list.Bar = new PhoneRect(a.Box.Right - M.S(13), list.View.Y, M.S(6), list.View.H);
     }
 }

@@ -19,9 +19,6 @@ public abstract class PhoneProgressWindow : PhoneWindow
 
     protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
 
-    /// <summary>The movie that plays on the page and where, null for none.</summary>
-    public virtual (PhoneArea Area, PhoneRect Box, string Movie)? Film => null;
-
     /// <summary>Where a figure that the engine renders stands under the parts of an area, null for none, and its picture's address by its size.</summary>
     public virtual (PhoneArea Area, PhoneRect Box)? Figure => null;
     public Func<int, int, string> FigureOf = static (_, _) => null;
@@ -47,31 +44,11 @@ public abstract class PhoneProgressWindow : PhoneWindow
 
     protected static PhonePart Card(string name, PhoneRect box, Action tap, PhoneLook look = PhoneLook.Card) => new() { Name = name, Kind = PhoneKind.Field, Look = look, Box = box, Tap = tap, Clicks = tap != null };
 
-    /// <summary>A list of rows that are all as high: at least <paramref name="least"/>, and so much more that whole ones fill the view and
-    /// none is cut while the list rests. The height they have.</summary>
-    protected int Rows(PhoneList l, PhoneRect view, int least, int count)
-    {
-        l.Clear();
-        l.Rim = M.Rim;
-        int g = M.Gap, fit = Math.Max(1, (view.H + g) / (least + g)), high = count > fit ? (view.H + g) / fit - g : least;
-        l.Row = high + g;
-        l.View = count > fit ? new PhoneRect(view.X, view.Y, view.W, fit * l.Row - g) : view;
-        l.Content = Math.Max(0, count * l.Row - g);
-        return high;
-    }
-
-    /// <summary>The bar beside a list that does not fit its view.</summary>
-    protected void Barred(PhoneArea a)
-    {
-        var l = a.List;
-        l.Bar = l.Content > l.View.H ? new PhoneRect(a.Box.Right - M.S(11), l.View.Y, M.S(6), l.View.H) : default;
-        l.Sized();
-    }
-
-    /// <summary>The places and the persons a text names, as buttons below the lines of the area's list.</summary>
-    protected void AddLinks(PhoneArea a, string html, Action<string> follow)
+    /// <summary>The lines of the sheet, and below them the places and the persons <paramref name="html"/> names, as buttons.</summary>
+    protected void SheetWithLinks(PhoneArea a, PhoneRect room, string html, Action<string> follow)
     {
         var links = PhoneQuestWindow.Links(html);
+        SheetLines(a, Sheet, room, links.Count > 0);
         if (links.Count == 0) return;
         var l = a.List;
         int g = M.Gap, y = l.Content + 2 * g, half = (l.View.W - g) / 2, lines = (links.Count + 1) / 2, step = M.Tap + g;
@@ -152,7 +129,9 @@ public abstract class PhoneProgressWindow : PhoneWindow
         {
             var p = Card("goal start", new PhoneRect(0, 0, view.W, high), () => look(-1), chosen(-1) ? PhoneLook.CardOn : PhoneLook.Card);
             p.Chosen = chosen(-1);
-            Kit.Put(p, PhoneMarkup.Text(first), M.S(42), PhoneKit.Gold, 2 * g + slot, high / 2, view.W - slot - 4 * g);
+            // no reward: it says what stands there in the window with a mouse, from the card's edge, so that no slot seems to be missing
+            Kit.Put(p, PhoneMarkup.Text(first), M.S(42), PhoneKit.Gold, 2 * g, high / 2 - M.S(34), view.W - 4 * g);
+            Kit.Put(p, PhoneMarkup.Text(T("$s_levelup_guide_start")).ReplaceLineEndings(" "), M.S(42), PhoneKit.White, 2 * g, high / 2 + M.S(34), view.W - 4 * g);
             l.Parts.Add(p);
         }
         for (int i = 0; i < path.Count; i++)

@@ -62,13 +62,20 @@ public partial class PhoneNoticeDriver
         await Quiet();
         WhisperNotifyController notes = null;
         var toasts = Call<RewardNotifyController>("EnsureRewardNotify");
+        using var caption = new SaidCaption(hud);
+        using var offers = new SaidOffers(Field<SmartPushManager>("smartPushManager"));
+        var strip = Field<SmartPushStripController>("smartPushStrip");
+        var top = Field<UpperHudController>("upperHudSide");
         (string Name, string Movie, Action Show, Func<bool> Up)[] all =
         [
             ("lines", "systemText", () => { Show(SystemTextController.Warning2, texts[0]); Show(SystemTextController.Gm, texts[1]); }, () => OnScreen().Length > 0),
             ("announcement", "topLayer", () => hud.TopLayer.ShowMessage(texts[1], 9000), () => hud.TopLayer.Native is { Frame: >= 0 }),
             ("ticker", "communityPopup", () => hud.CommunityPopup.Show(texts[0], ""), () => hud.CommunityPopup.Native != null && hud.CommunityPopupUp),
+            ("caption", "actionTooltip", () => caption.Say(texts[0][..Math.Min(texts[0].Length, 30)]), () => hud.ActionTooltip.Native is { Frame: >= 0 and < NativeActionTooltip.Gone }),
+            ("offers", "smartPushMovie", () => offers.Up = offers.On = true, () => strip.Native is { Buttons.Count: 2 } n && n.Buttons.Any(b => b.Active)),
             ("notes", "whisperNotifyMovie", () => { notes = Field<WhisperNotifyController>("whisperNotify"); notes.AddWhisper(77100, texts[0], ""); notes.AddSystemWhisper("boss", "", texts[1]); },
                 () => notes.Native is { } n && n.Rows.Any(r => r.Alpha > .5)),
+            ("top", "upperHud", () => { Menu("Menu"); top.SetNotice(texts[0]); }, () => top.Native is { NoticeRun.Length: > 0 } && MovieDialog.IsViewShown(Field<MovieDialog>("upperHud"))),
             ("toast", "rewardNotifyMovie", () => { toasts.ShowMoney(12345678, 5); toasts.ShowSkillLevelUp(); }, () => toasts.Native is { Shown: not null }),
         ];
         string only = MailWindowCheck.Arg("--only");
@@ -81,6 +88,7 @@ public partial class PhoneNoticeDriver
             foreach (bool original in new[] { false, true, false })
             {
                 if (original != Settings.OriginalInventory) { Choose(original); await Seconds(.35); }
+                if (name == "top" && phone) { await Seconds(2); Menu("Menu"); await Seconds(.6); }     // the controls are laid out anew, without the menu
                 var dialog = Field<MovieDialog>(movie);
                 bool native = dialog?.Host.Controller is UiController { PartHost: not null };
                 await Shot($"switch-{name}-{(original ? "movie" : native ? "own" : "own-wrong")}");
@@ -89,6 +97,7 @@ public partial class PhoneNoticeDriver
                 // a toast taken up in its first moment writes its letters a few frames later, as in its own timeline
                 for (int i = 0; i < 20 && original && !Letters(dialog); i++) await Seconds(.05);
                 Check(original ? Letters(dialog) : up(), $"switch {name}: it is still up with the option {original}");
+                if (name == "offers") Check(((RectD)typeof(HudScene).GetField("smartPushBox", Private)!.GetValue(hud)!).W > 0 == (phone && !original), $"switch offers: the others keep off its row only on a phone, option {original}");
             }
             string[] read = name switch
             {
@@ -99,9 +108,13 @@ public partial class PhoneNoticeDriver
             };
             Check(said.Lines.SequenceEqual(read.Select(TtsSpeaker.PlainText)), $"switch {name}: read aloud once each: " + string.Join(" | ", said.Lines));
             if (name == "ticker") hud.CommunityPopup.Close();
+            if (name == "caption") caption.Take();
+            if (name == "top") { top.SetNotice(""); Menu("None"); }
+            if (name == "offers") offers.Up = false;
             if (name == "toast") for (int i = 0; i < 40 && toasts.Native?.Shown != null; i++) toasts.Native.Complete();
-            for (int i = 0; i < 60 && name != "ticker" && up(); i++) await Seconds(.25);
-            Check(name == "ticker" || !up(), $"switch {name}: it ends by itself afterwards");
+            bool runsOut = name == "ticker" || name == "top" && !phone;       // they run out to the end of their line first
+            for (int i = 0; i < 60 && !runsOut && up(); i++) await Seconds(.25);
+            Check(runsOut || !up(), $"switch {name}: it ends by itself afterwards");
         }
         (Settings.Tts, Settings.TtsNotices) = (false, false);
         GameTts.SetBackendForCheck(null);
@@ -149,11 +162,12 @@ public partial class PhoneNoticeDriver
             tab.ToggleShowHide();
             await Seconds(.8);
         }
+    }
 
-        void Menu(string which)
-        {
-            var open = typeof(HudScene).GetMethod("SetTouchOpen", Private);
-            open.Invoke(hud, [Enum.Parse(open.GetParameters()[0].ParameterType, which)]);
-        }
+    /// <summary>The compact controls open one of their pieces, or none; nothing happens with the client's own places.</summary>
+    void Menu(string which)
+    {
+        var open = typeof(HudScene).GetMethod("SetTouchOpen", Private);
+        open.Invoke(hud, [Enum.Parse(open.GetParameters()[0].ParameterType, which)]);
     }
 }

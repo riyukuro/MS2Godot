@@ -143,13 +143,14 @@ public class ItemTooltipTablesTests
             var gt = new GameTables(packs, "en");
             var asks = new Action[]
             {
-                () => gt.PrefetchItemTooltip().Wait(),
+                gt.ReadItemTooltip,
                 () => gt.PrefetchItems(ids).Wait(),
                 () => Assert.That(ids.Select(id => Row(gt.Items.Get(id))), Is.EqualTo(want)),
                 () => Assert.That(gt.ItemOptions.SingleGrade(code), Is.EqualTo(wantGrade)),
                 () => Assert.That(gt.ItemOptions.EnchantLimitOf(gt.Items.Get(ids[0])), Is.EqualTo(wantLimit)),
                 () => Assert.That(gt.ItemOptions.ConstantOptions(gt.Items.Get(ids[0]), 1)?.Stat, Is.EquivalentTo(wantConstant?.Stat ?? new())),
                 () => Assert.That(gt.GemstoneUpgrades.Find(wantGem == null ? 0 : probe.GemstoneUpgrades.ItemIds.First())?.NextItemId, Is.EqualTo(wantGem?.NextItemId)),
+                () => Assert.That(gt.IndividualDrops.BoxIds, Is.Not.Empty),
                 () => Assert.That(gt.ItemOptions.IsExclusiveOptionName(gt.ItemOptions.StatOptionName(0)), Is.True),
             };
             var barrier = new Barrier(asks.Length);
@@ -166,9 +167,31 @@ public class ItemTooltipTablesTests
             Assert.That(gt.ItemOptions.Loads[(int)ItemOptionTables.Table.SingleGrades], Is.EqualTo(1));
             Assert.That(gt.ItemOptions.Loads[(int)ItemOptionTables.Table.Limits], Is.EqualTo(1));
             Assert.That(gt.GemstoneUpgrades.Loads, Is.EqualTo(1), "gemstone table reads");
+            Assert.That(gt.IndividualDrops.Loads, Is.EqualTo(1), "drop table reads");
             Assert.That(gt.Items.FileLoads, Is.EqualTo(ids.Select(id => id / 100000).Distinct().Count()), "itemdata file reads");
             Assert.That(ids.All(gt.Items.HasLoaded), Is.True);
         }
+    }
+
+    /// <summary>A window that asks for a table does not wait until a worker has read another one; two that ask for the same get one read.</summary>
+    [Test]
+    [GameData]
+    public void ATableIsNotHeldUpByTheReadOfAnother()
+    {
+        var gt = new GameTables(new PackSet(DataSets.Dir()), "en");
+        string slow = null, quick = null;
+        int reads = 0;
+        using var started = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        string Slow() { Interlocked.Increment(ref reads); started.Set(); go.Wait(); return "slow"; }
+        var one = Task.Factory.StartNew(() => gt.Once(ref slow, Slow), TaskCreationOptions.LongRunning);
+        started.Wait();
+        var two = Task.Factory.StartNew(() => gt.Once(ref slow, Slow), TaskCreationOptions.LongRunning);
+        var other = Task.Factory.StartNew(() => gt.Once(ref quick, () => "quick"), TaskCreationOptions.LongRunning);
+        bool free = other.Wait(TimeSpan.FromSeconds(20));
+        go.Set();
+        Assert.That(free, Is.True, "read while the slow one was still at it");
+        Assert.That((one.Result, two.Result, other.Result, reads), Is.EqualTo(("slow", "slow", "quick", 1)));
     }
 
     /// <summary>The prefetch reads once per tables (each field load calls it), and reads only what the first gear hover reads:
@@ -179,11 +202,8 @@ public class ItemTooltipTablesTests
     {
         var packs = new PackSet(DataSets.Dir());
         var gt = new GameTables(packs, "en");
-        var first = gt.PrefetchItemTooltip();
-        var second = gt.PrefetchItemTooltip();
-        Assert.That(second, Is.SameAs(Task.CompletedTask), "a later call queues nothing");
-        first.Wait();
-        Assert.That(gt.PrefetchItemTooltip(), Is.SameAs(Task.CompletedTask));
+        gt.ReadItemTooltip();
+        gt.ReadItemTooltip();
         var loads = gt.ItemOptions.Loads;
         Assert.That(loads[(int)ItemOptionTables.Table.Constants], Is.Zero, "constant options");
         Assert.That(loads[(int)ItemOptionTables.Table.SingleGrades], Is.Zero, "GMS2 single grades (the worn items' prefetch reads them)");
@@ -192,6 +212,9 @@ public class ItemTooltipTablesTests
         Assert.That(loads[(int)ItemOptionTables.Table.Specials], Is.EqualTo(1));
         Assert.That(loads[(int)ItemOptionTables.Table.Randoms], Is.EqualTo(gt.Locale == "NA" ? 1 : 0), "random options: the first gear tooltip and the pet window read them on GMS2 data");
         Assert.That(gt.GemstoneUpgrades.Loads, Is.EqualTo(1));
+        Assert.That(gt.IndividualDrops.Loads, Is.EqualTo(1), "the places of the boxes");
+        gt.IndividualDrops.BoxIds.First();
+        Assert.That(gt.IndividualDrops.Loads, Is.EqualTo(1), "a box finds them read");
 
         // the worn items: read by the first prefetch, then found read
         var ids = GearIds.Where(id => new GameTables(packs, "en").Items.Get(id) != null).ToArray();
@@ -211,7 +234,7 @@ public class ItemTooltipTablesTests
     public void TheFirstPetTextAfterThePrefetchReadsNoBigTable()
     {
         var gt = new GameTables(new PackSet(DataSets.Dir()), "en");
-        gt.PrefetchItemTooltip().Wait();
+        gt.ReadItemTooltip();
         var d = gt.Pets.Ids.Select(gt.Pets.Find).Select(p => gt.Items.Get((int)p.GetItemId())).First(x => x is { IsPetItem: true });
         var it = Item.Create(d, 3);
         it.Record = new Ms2.Net.Packets.EquipItem { Id = d.Id, Uid = 1, Rarity = 3, PetLevel = 5 };

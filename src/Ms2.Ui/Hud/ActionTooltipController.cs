@@ -62,8 +62,14 @@ public sealed class ActionTooltipController : UiController
     /// <summary>The two Client::Constants offsets (<see cref="OffsetXKey"/>, <see cref="OffsetYKey"/>).</summary>
     public int OffsetX = DefaultOffsetX, OffsetY = DefaultOffsetY;
 
+    /// <summary>The clock of the caption that is drawn by the engine, in milliseconds.</summary>
+    public Func<uint> TickMs = () => 0;
+    /// <summary>Ours: the caption without its movie, null while the movie shows it.</summary>
+    public NativeActionTooltip Native { get; private set; }
+
     // m_pAction (the shown action's key, -1 for none), m_strTitle, m_strText, m_kTarget
-    int shownAction = -1;
+    int shownAction = -1, shownKey;
+    (int, Ms2.Formats.Options.PadPromptStyle, PadModel) shownPad;
     string shownTitle = "", shownText = "";
     Vec3? target;
     bool placed, forFinger;
@@ -80,6 +86,15 @@ public sealed class ActionTooltipController : UiController
     /// <summary>The entity's last place (SetPositionInt / SetPositionFloat).</summary>
     public (float X, float Y) Place { get; private set; }
 
+    /// <summary>A display that takes over from another one has nothing on it yet: the next frame shows the action there.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        shownAction = -1;
+        placed = false;
+        Native = PartHost is { } host ? new NativeActionTooltip(Host, host.Entity, () => TickMs(), host.SetArea) : null;
+    }
+
     /// <summary>
     /// Unk_ActionKeyManager::Update's tooltip test (actionkeyobject.cpp:586-596), with the current action unchanged: a
     /// refresh when the tooltip shows another action, or its title or caption differ from the current action's.
@@ -89,6 +104,8 @@ public sealed class ActionTooltipController : UiController
         int cur = HasPlayer() ? Current() : NoAction;
         if (cur == NoAction) return false;                 // GetCurrentAction: no action under m_nCur
         if (shownAction == cur && forFinger != TouchWords.On) return true;      // ours: a finger has no key to press
+        // ours: the pad was switched on or off, another one or other signs were chosen, or the key was changed, beside the object. The client keeps the old key until the action changes.
+        if (shownAction == cur && (shownKey != HintKey(KeyRows) || shownPad != PadLook())) return true;
         return shownAction != cur || shownTitle != Title() || shownText != Caption();
     }
 
@@ -148,12 +165,15 @@ public sealed class ActionTooltipController : UiController
     }
 
     /// <summary>GetKeyHintText (@0x1418b1990): the key name of the hint's action at priority 2 with the gamepad, else 0.</summary>
-    string KeyHintText()
-    {
-        int action = CurrentOrNone() == 0x1d ? ActionKey1dCode : ActionKeyCode;
-        var keys = Keys?.Invoke() ?? Host?.Model?.Keys;
-        return keys == null ? "" : keys.GetKeyName(keys.FindKeyByActionAndPriority(action, Gamepad() ? 2 : 0));
-    }
+    string KeyHintText() => KeyRows is { } keys ? keys.GetKeyName(HintKey(keys)) : "";
+
+    KeyTable KeyRows => Keys?.Invoke() ?? Host?.Model?.Keys;
+
+    /// <summary>The key of the hint's action, 0 without one.</summary>
+    int HintKey(KeyTable keys) => keys == null ? 0 : keys.FindKeyByActionAndPriority(CurrentOrNone() == 0x1d ? ActionKey1dCode : ActionKeyCode, Gamepad() ? 2 : 0);
+
+    /// <summary>What the pad's signs look like, while the pad is on.</summary>
+    (int, Ms2.Formats.Options.PadPromptStyle, PadModel) PadLook() => Gamepad() && KeyRows is { } keys ? keys.PadLook : default;
 
     /// <summary>FUN_1418b1ab0 (@0x1418b1ab0): with the entity and a current action whose caption is not empty, keep the
     /// action, its title, caption and target (lifted 75), place the entity and show it.</summary>
@@ -169,11 +189,20 @@ public sealed class ActionTooltipController : UiController
         shownText = text;
         target = Target();
         if (target is { } t) target = t with { Z = t.Z + TargetLift };   // the z of m_kTarget
-        PlaceEntity();
+        if (Native == null) PlaceEntity();
         ShownKeyText = KeyHintText();
+        shownKey = HintKey(KeyRows);
+        shownPad = PadLook();
         ShownKind = Kind();
-        Host.Invoke(Host.Entity, "show", ShownKeyText, text, ShownKind);
         forFinger = TouchWords.On;
+        if (Native != null)
+        {
+            Host.SetVisible(Host.Entity, true);
+            Native.Show(ShownKeyText, text, ShownKind, forFinger);
+            PlaceEntity();      // its words say how wide it is, and by that it keeps on the screen
+            return;
+        }
+        Host.Invoke(Host.Entity, "show", ShownKeyText, text, ShownKind);
         if (forFinger) HideKey();
         // ChromaSDK::OnKeySkill: no keyboard lighting here
     }
@@ -195,7 +224,8 @@ public sealed class ActionTooltipController : UiController
     {
         if (shownAction < 0) return;
         shownAction = -1;
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "hide");
+        if (Native != null) Native.Hide();
+        else if (Host?.Entity != null) Host.Invoke(Host.Entity, "hide");
         // ChromaSDK::ResetKeys: no keyboard lighting here
     }
 
@@ -224,6 +254,7 @@ public sealed class ActionTooltipController : UiController
         if (Place == (x, y) && placed) return;
         placed = true;
         Place = (x, y);
+        if (Native != null && Host.Entity is AsDisplayObject own) { (own.x, own.y) = (x, y); return; }
         Host.Set(Host.Entity, "x", (double)x);
         Host.Set(Host.Entity, "y", (double)y);
     }

@@ -129,6 +129,10 @@ vec2 map_uv(int m, vec2 uv) {
 	return vec2(dot(r0, vec3(uv, 1.0)), dot(r1, vec3(uv, 1.0)));
 }
 
+// MAP_MODES: some map of the mesh is clamped where its uv leaves 0..1, or has a filter mode that is not the sampler's own
+// (ModelBuilder.MapModesDefine). Without it uv_clamp and uv_filter are 0, where map_tex is the plain read, so those forms are the
+// plain read alone: the choice and the taps of map_tex cost a shader that never takes them its size and registers.
+#ifdef MAP_MODES
 // Per drawn map m its clamp mode (NifModel TexMap.Clamp): bit 2 m clamps S, bit 2 m + 1 clamps T; 0 wraps every map. The
 // client sets the map's clamp mode on its texture stage (MS2FragmentShader::PrepareTextureStage, ms2fragmentshader.cpp:462,
 // :681-682), so a clamped map whose uv leaves 0..1 (a transform scaling it about its centre, a uv controller, the mesh's own
@@ -165,3 +169,16 @@ vec4 flip_sample(sampler2DArray s, int m, vec3 uv) {
 vec4 filter_sample(sampler2D s, int m, vec2 uv) {
 	return map_tex(s, uv, 0, map_fl(m));
 }
+#else
+vec4 map_sample(sampler2D s, int m, vec2 uv) {
+	return texture(s, uv);
+}
+
+vec4 flip_sample(sampler2DArray s, int m, vec3 uv) {
+	return texture(s, uv);
+}
+
+vec4 filter_sample(sampler2D s, int m, vec2 uv) {
+	return texture(s, uv);
+}
+#endif

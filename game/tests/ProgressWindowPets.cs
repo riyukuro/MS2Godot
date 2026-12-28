@@ -38,7 +38,7 @@ class PetCase : TableCase
     public override void Prepare()
     {
         var items = Tables.Items;
-        Tables.PrefetchItemTooltip().Wait();   // in the game a field load has read them
+        Tables.ReadItemTooltip();   // in the game a field load has read them
         Kinds = [.. Tables.Pets.Ids.Select(Tables.Pets.Find).Where(p => p.Type == 1 && items.Get((int)p.GetItemId()) is { IsPetItem: true } d && d.PetId == p.Id && !string.IsNullOrEmpty(Tables.ItemName(d.Id)))
             .OrderByDescending(p => p.PassiveSkill != null).ThenByDescending(p => p.SlotNum).Take(20).Select(p => items.Get((int)p.GetItemId()))];
         long uid = First;

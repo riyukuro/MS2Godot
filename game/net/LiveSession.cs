@@ -269,6 +269,7 @@ public partial class LiveSession : Node
 
     public LiveSession()
     {
+        SaleEvents.Global = () => GameProfile.IsGms2;
         HomeRows = new Ms2.Ui.HomeOptionRows(fieldEntry.CubeMap);
         InitDungeonRecords();
         Movie = new Ms2.Ui.Hud.CutSceneMovie(Send) { SoundFade = Ms2Godot.FieldAudio.CutSceneSoundFade, Layers = Ms2Godot.Ui.MovieLayerHost.Layers, AutoFindPause = () => AutoFind.Pause(), AutoFindResume = () => autoFind?.Resume(), TalkToNearestNpc = () => World.FieldContents.Current?.TalkToNearestNpc(), CutSceneHoldsKeys = () => Cinematic.KeyMode };
@@ -371,6 +372,10 @@ public partial class LiveSession : Node
         if (LiveCheck) GD.Print($"live: auto-equip put on {item.Id} uid {item.Uid}");
         AutoEquipPutOn?.Invoke(item.Id);
     }
+
+    // of the field's own pc now: the exit outlives a field, and must not hold the pc of the one it was first wired in
+    string OwnActionNameAt(int type, int index) =>
+        player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;
 
     /// <summary>The own pc's exit from a state the server put it into (Ms2.Ui.OwnStateExit), with no move state of the body.</summary>
     readonly Ms2.Ui.OwnStateExit ownStateExit = new();
@@ -543,9 +548,10 @@ public partial class LiveSession : Node
         bool atOnce = ownStateExit.Enter(st, Me.ObjectId);
         if (fresh && ownStateExit.State == st) OwnStateEnterPlayed = ownStateExit.Played;
         ServerStatesEntered++;
-        ServerStateExitLeft = atOnce ? 0 : ownStateExit.State == st ? ownStateExit.Left : -1;
+        ServerStateExitLeft = atOnce ? 0 : ownStateExit.State != st ? -1
+            : ownStateExit.Sequence is { } last ? OwnSequenceSeconds(last) ?? -1 : ownStateExit.Left;
         if (fresh && ownStateExit.State == st)
-            if (LiveCheck) GD.Print($"live: server state 0x{st:x} runs its own exit: {ownStateExit.Cause}{(ownStateExit.Sequence != null ? " " + ownStateExit.Sequence : "")}, {(ownStateExit.Left < 0 ? "none comes" : $"{ownStateExit.Left:0.###} s")}{(ownStateExit.Played != null ? ", plays " + ownStateExit.Played : "")}{(ownStateExit.Hidden ? ", hidden" : "")}");
+            if (LiveCheck) GD.Print($"live: server state 0x{st:x} runs its own exit: {ownStateExit.Cause}{(ownStateExit.Sequence != null ? " " + ownStateExit.Sequence : "")}, {(ServerStateExitLeft < 0 ? "no time known" : $"{ServerStateExitLeft:0.###} s")}{(ownStateExit.Played != null ? ", plays " + ownStateExit.Played : "")}{(ownStateExit.Hidden ? ", hidden" : "")}");
         int fallback = ownStateExit.TakeFallback();
         bool dash = ownStateExit.TakeDashEffect();
         if (player != null && IsInstanceValid(player)) player.SwimEffectsServerState(st);   // the body's state's vfunc_5
@@ -717,7 +723,8 @@ public partial class LiveSession : Node
         bool stunned = OwnBuffList?.IsStunned ?? false;   // FUN_1409709b0
         int st = ownStateExit.State;
         if (st == 0) return;
-        if (ownStateExit.Advance(delta, Me.State, stunned) && Me.LeaveServerState(st))
+        bool ended = player != null && IsInstanceValid(player) && player.StateSequenceEnded(ownStateExit.Plays);
+        if (ownStateExit.Advance(delta, Me.State, stunned, ended) && Me.LeaveServerState(st))
         {
             if (LiveCheck) GD.Print($"live: server state 0x{st:x} left by its own exit");
             // the own exit enters StateIdle (vfunc_59(1), StateStun's at statestun.cpp:137-170), whose vfunc_4 rests the face
@@ -2277,6 +2284,8 @@ public partial class LiveSession : Node
         LastServerListEmpty = false;
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
+        LastPasswordHeld = false;
+        consent = AskPlainPassword();   // a yes counts for this login: the server list and the connect that follows
         try
         {
             var args = LaunchArgs();
@@ -2299,18 +2308,27 @@ public partial class LiveSession : Node
             login?.Dispose();
             string ticket = args.HasAddress ? args.Ticket : null;
             string machinePath = ticket != null ? ProjectSettings.GlobalizePath("user://machine-id") : null;
-            ServerListAnswer listed;
-            using (var first = new TcpTransport())
+            WebLoginOnFile();
+            var listed = await consent.Run(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), async before =>
             {
-                listed = await new LoginClient(first)
+                using var first = new TcpTransport();
+                bool heard = false;
+                var client = new LoginClient(first)
                 {
-                    Ticket = ticket, MachineIdPath = machinePath,
+                    Ticket = ticket, MachineIdPath = machinePath, WebLoginBefore = before,
                     OnVersionResult = ShowVersionResultBox,
                     OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, first),
-                }.ServerListAsync(host, port, user + "KR", pass, machine);
-                Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered);
-                if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(listed.ChannelLoad)}");
-            }
+                };
+                try
+                {
+                    var answer = await client.ServerListAsync(host, port, user + "KR", pass, machine);
+                    heard = true;
+                    if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(answer.ChannelLoad)}");
+                    return answer;
+                }
+                catch (PasswordHeldException) { heard = true; throw; }
+                finally { if (heard) Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered, client.WebLoginHost); }
+            });
             if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return null; }
             var list = keptList = listed.List;
             if (listed.ChannelLoad != null) ChannelLoads.Set(listed.ChannelLoad); else ChannelLoads.Clear();
@@ -2337,6 +2355,7 @@ public partial class LiveSession : Node
             GD.PushWarning($"live: login connect failed, socket error {LastConnectError}: {ex.Message}");
             return null;
         }
+        catch (PasswordHeldException) { PasswordStays(); return null; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return null; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -2353,6 +2372,7 @@ public partial class LiveSession : Node
         LastConnectError = 0;
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
+        LastPasswordHeld = false;
         try
         {
             var args = LaunchArgs();
@@ -2384,14 +2404,27 @@ public partial class LiveSession : Node
             AdBanners.Clear();
             gameRanking?.Clear();
             ResetBalance();
-            login?.Dispose();
-            UseLogin(new TcpTransport());
-            var o = await new LoginClient(login)
+            WebLoginOnFile();
+            var word = Ms2.Ui.Launch.PasswordConsent.Last(ref consent, AskPlainPassword);
+            // the same server under both names: the list may tell an address of its own
+            string webBefore = Ms2.Ui.Launch.WebLoginMemory.Either(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), Ms2.Ui.Launch.WebLoginMemory.Of(serverHost, serverPort));
+            var o = await word.Run(webBefore, async before =>
             {
-                Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel,
-                OnVersionResult = ShowVersionResultBox,
-                OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, login),
-            }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
+                login?.Dispose();
+                UseLogin(new TcpTransport());
+                var transport = login;
+                try
+                {
+                    return await new LoginClient(transport)
+                    {
+                        Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel, WebLoginBefore = before,
+                        OnVersionResult = ShowVersionResultBox,
+                        OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, transport),
+                    }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
+                }
+                // closed before the question: an open one the server gives up would be a lost connection
+                catch (PasswordHeldException) { transport.Dispose(); throw; }
+            });
             if (!o.Success) { GD.PushWarning($"live: login refused, state {o.Result.State} {o.Result.Message}"); LastLoginRefusal = o.Result; return false; }
             accountId = o.Result.AccountId;
             try
@@ -2440,6 +2473,7 @@ public partial class LiveSession : Node
             GD.PushWarning($"live: login connect failed, socket error {LastConnectError}: {ex.Message}");
             return false;
         }
+        catch (PasswordHeldException) { PasswordStays(); return false; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return false; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -2450,6 +2484,7 @@ public partial class LiveSession : Node
         if (again)
         {
             if (keptList == null) { GD.PushWarning("live: no server list kept to connect again"); return false; }
+            consent = null;   // a login of its own
             list = Ms2.Ui.ServerListPick.WithChannels(keptList, pickedServer, channelTabs);
         }
         else
@@ -2543,8 +2578,9 @@ public partial class LiveSession : Node
             switch (m.Command)
             {
                 case CharacterListCommand.DeleteEntry:
-                    Session.Characters.RemoveAll(c => c.User.CharacterId == id);
-                    if (Session.SelectedIndex >= Session.Characters.Count) Session.SelectedIndex = Math.Max(0, Session.Characters.Count - 1);
+                    int row = Session.Characters.FindIndex(c => c.User.CharacterId == id);
+                    if (row >= 0) Session.Characters.RemoveAt(row);
+                    Session.SelectedIndex = Ms2.Ui.CharacterListController.RowAfterRemoval(Session.SelectedIndex, row, Session.Characters.Count);
                     GD.Print($"live: character deleted: {entry.User.Name} id {id}");
                     break;
                 case CharacterListCommand.BeginDelete:
@@ -3974,10 +4010,7 @@ public partial class LiveSession : Node
         player.GlideEffectStop = StopGlideEffect;
         player.DeadExit += StopDeathEffect;     // StateDead::vfunc_5 (statedead.cpp:179-181)
         WireNurturingPlayer(player);
-        ownStateExit.SequenceLength ??= OwnSequenceSeconds;
-        ownStateExit.SequenceCycle ??= n => player != null && IsInstanceValid(player) ? player.SequenceCycle(n) : default;
-        ownStateExit.ActionLength ??= n => player != null && IsInstanceValid(player) ? player.ActionSeconds(n) : null;
-        ownStateExit.ActionNameAt ??= (type, index) => player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;
+        ownStateExit.ActionNameAt ??= OwnActionNameAt;
         ownStateExit.SummonRideeDurationMs = SummonRideeDuration;   // Client::Constants SummonRideeDuration and RecallCastingTime
         ownStateExit.RecallCastingTimeMs = Constants()?.Int("RecallCastingTime", 5000) ?? 5000;
         player.SetBattleStance(SelfInBattle);
@@ -8371,17 +8404,22 @@ public partial class LiveSession : Node
             else if (dpsRun)
             {
                 // MS2_LIVE_PARTY "askdps:<name>" / "answerdps": after the invite and the join both clients open the party damage meter
-                // (Ctrl+Q's toggle), each spawns a mob (MS2_LIVE_COMBAT_MOB) and attacks it until it dies (the combat run's attack step);
+                // (Ctrl+Q's toggle; on a phone the entry in the other member's menu), each spawns a mob (MS2_LIVE_COMBAT_MOB) and attacks it until it dies (the combat run's attack step);
                 // the ranking, the group's timer and each mode of the meter are logged and shot while the other's hits arrive.
                 if (asker)
                 {
                     UserBlock who = null;
                     await Until(() => (who = pl.FieldUsers().FirstOrDefault(u => u.Name == partner)) != null, 60 * 120);
                     await Frames(120);
-                    ph.PartyLinkClick("inviteParty," + partner);
                 }
                 else await Box("invite", 120);
-                bool joined = await Joined(true, 60);
+                // the slower client may still wait for its opening movie when the first invite's countdown ends: ask again
+                bool joined = false;
+                for (int ask = 0; ask < (asker ? 4 : 1) && !joined; ask++)
+                {
+                    if (asker) ph.PartyLinkClick("inviteParty," + partner);
+                    joined = await Joined(true, asker ? 25 : 60);
+                }
                 GD.Print($"live: party {role}: joined {joined}");
                 await Frames(60 * 3);
                 async Task PressKeyOf(Godot.Key key, bool ctrl, KeyLocation where = KeyLocation.Unspecified)
@@ -8392,13 +8430,33 @@ public partial class LiveSession : Node
                         await Frames(4);
                     }
                 }
-                // Ctrl+Q as the keyboard gives it: the left Ctrl down, Q down and up under it, the Ctrl up
-                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = true, CtrlPressed = true, Location = KeyLocation.Left });
-                await Frames(4);
-                await PressKeyOf(Godot.Key.Q, true);
-                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = false, Location = KeyLocation.Left });
+                bool fingers = false;
+#if MS2_TESTHOOKS
+                // a phone: a tap on the other member, a tap on the meter's entry of its menu; a key would end the phone's form
+                async Task TapMeter()
+                {
+                    async Task Tap(Vector2 at) { Instance.FightFinger(0, at, true); await Frames(4); Instance.FightFinger(0, at, false); await Frames(20); }
+                    long other = pl.Party.Members.FirstOrDefault(m => m.CharacterId != pl.CharacterId && ph.TouchMemberScripted(m.CharacterId) != null)?.CharacterId ?? 0;   // one who left the game too
+                    if (ph.TouchMemberScripted(other) is not { } row) { GD.Print($"live: party {role}: no member's row to tap"); return; }
+                    await Tap(row);
+                    await Until(() => ph.TouchMeterEntryScripted() != null, 60 * 10);
+                    PShot("dps_menu");
+                    if (ph.TouchMeterEntryScripted() is { } entry) await Tap(entry);
+                    else GD.Print($"live: party {role}: the member's menu has no meter entry");
+                }
+                fingers = ph.TouchPlays;
+                if (fingers) await TapMeter();
+#endif
+                if (!fingers)
+                {
+                    // Ctrl+Q as the keyboard gives it: the left Ctrl down, Q down and up under it, the Ctrl up
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = true, CtrlPressed = true, Location = KeyLocation.Left });
+                    await Frames(4);
+                    await PressKeyOf(Godot.Key.Q, true);
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = false, Location = KeyLocation.Left });
+                }
                 await Frames(60);
-                GD.Print($"live: party {role}: Ctrl+Q opened the meter: {ph.PartyDpsText().StartsWith("open True")}");
+                GD.Print($"live: party {role}: {(fingers ? "the member's menu" : "Ctrl+Q")} opened the meter: {ph.PartyDpsText().StartsWith("open True")}");
                 if (!ph.PartyDpsText().StartsWith("open True")) GD.Print($"live: party {role}: dps toggle (scripted): {ph.PartyDpsToggleScripted()}");
                 await Frames(60 * 3);
                 GD.Print($"live: party {role}: dps before: {ph.PartyDpsText()}");
@@ -8421,9 +8479,12 @@ public partial class LiveSession : Node
                 await Frames(60 * 20);                                   // the other client's attacks arrive meanwhile
                 GD.Print($"live: party {role}: dps at the end: {ph.PartyDpsText()}");
                 PShot("dps_end");
-                await PressKeyOf(Godot.Key.Escape, false);
+#if MS2_TESTHOOKS
+                if (fingers) await TapMeter();
+#endif
+                if (!fingers) await PressKeyOf(Godot.Key.Escape, false);
                 await Frames(60 * 2);
-                GD.Print($"live: party {role}: Esc closed the meter: {!ph.PartyDpsText().StartsWith("open True")}");
+                GD.Print($"live: party {role}: {(fingers ? "the member's menu" : "Esc")} closed the meter: {!ph.PartyDpsText().StartsWith("open True")}");
                 PShot("dps_closed");
             }
             else if (typedChat)

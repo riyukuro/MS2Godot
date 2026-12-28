@@ -48,6 +48,7 @@ sealed class DailyCase : TableCase
 {
     public override string MovieField => "dailyMissionMovie";
     public override string ControllerField => "dailyMission";
+    public override string OwnWord => "$s_dailymission_title";
     // both versions' tables have the window switched off
     public override void Prepare()
     {
@@ -388,11 +389,26 @@ sealed class MasteryCase : TableCase
 
 sealed class GuideCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "levelUpGuideMovie";
     public override string ControllerField => "levelUpGuide";
     public override void Prepare() => Guides(40, 60);
     public override void Open() => D.Call("OpenLevelUpGuide");
     public override Type Page => typeof(PhoneLevelUpGuideWindow);
+    /// <summary>One name of the global data; only a window at about its own size has it on two lines in the movie, a larger one on one line too.</summary>
+    const string Early = "The Fire Dragon";
+    public override IEnumerable<Godot.Rect2> EarlyBreaks
+    {
+        get
+        {
+            if (D.Window is not LevelUpGuideWindow w || D.Drawn >= 1.1f) yield break;
+            const double LabelWide = 108, LabelHigh = 42;
+            for (int i = 0; i < w.View.Contents.Count; i++)
+                if (w.View.Contents[i].Label == Early)
+                    yield return new((float)(LevelUpGuideWindow.ListX + LevelUpGuideWindow.PictureX + i % LevelUpGuideWindow.Columns * LevelUpGuideWindow.CellStep + (LevelUpGuideWindow.PictureSize - LabelWide) / 2),
+                        (float)(w.List.YOf(i / LevelUpGuideWindow.Columns) + LevelUpGuideWindow.PictureY + LevelUpGuideWindow.PictureSize), (float)LabelWide, (float)LabelHigh);
+        }
+    }
     LevelUpGuideController C => (LevelUpGuideController)D.Controller;
     bool listening;
     public override void Listen() { if (!listening) C.SendGuideReward += id => D.Sent.Add(id); listening = true; }
@@ -446,6 +462,16 @@ sealed class GuideCase : TableCase
         D.Nothing("looking about");
     }
 
+    /// <summary>An item whose file is read while its row shows takes its place there, without anything else having to happen.</summary>
+    async Task ItemsShow(PhoneLevelUpGuideWindow w, string what)
+    {
+        var canvas = (Ms2Godot.Ui.Native.PhonePageCanvas)D.Canvas;
+        int Without() => canvas.BareSlots(w.Path).Count(p => p.Shows is PathReward { Bare: false });
+        int first = Without();
+        for (int i = 0; i < 50 && Without() > 0; i++) await D.Seconds(0.1);
+        D.Check(Without() == 0, $"{what} show their items ({Without()} slots stay empty, {first} at first)");
+    }
+
     public override async Task Fingers(PhoneWindow page)
     {
         var w = (PhoneLevelUpGuideWindow)page;
@@ -453,6 +479,7 @@ sealed class GuideCase : TableCase
         await D.Tap(w.Path, "event");
         D.Check(w.OnEvent, "the event's rewards show");
         await D.Look("event");
+        await ItemsShow(w, "the event's rewards");
         int id = v.Event[v.Event.Next].Id;
         await D.Tap(w.Path, $"take {id}", 2);
         D.Once<int>("two taps on a reward ask once");
@@ -466,6 +493,7 @@ sealed class GuideCase : TableCase
         await D.Tap(w.Path, $"goal {v.Path[id].Id}");
         D.Check(v.Chosen == v.Path[id].Goal, "the level is chosen");
         await D.Look("level");
+        await ItemsShow(w, "the levels' rewards");
         await D.Tap(w.List, $"content {v.Contents.First(c => c.Kind == 1).Id}");
         await D.Look("boss");
         await D.Press(Key.Escape);
@@ -482,6 +510,7 @@ sealed class GuideCase : TableCase
 
 sealed class LearningCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "learningQuestMovie";
     public override string ControllerField => "learningQuest";
     public override void Prepare()
@@ -556,6 +585,7 @@ sealed class LearningCase : TableCase
 
 sealed class PackageCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "levelUpPackageMovie";
     public override string ControllerField => "levelUpPackage";
     public override void Prepare()
@@ -567,7 +597,7 @@ sealed class PackageCase : TableCase
         if (own.Count > 2) state.Rewards(own, 3);
         var ids = own.Count > 2 ? own : Quests.CollectType3QuestsByGuideType(2).Where(q => q.Conditions.Count > 0).Take(8).Select(q => q.Id).ToList();
         Godot.GD.Print($"   the package has {ids.Count} quests, {own.Count} of its own: {string.Join(" ", ids)}");
-        // the boxes of the package have no list of what is in them: some of the guide's event, which have one, stand beside them
+        // the movie does not tell what is in the boxes of the package: some of the guide's event, of which it does, stand beside them
         var levels = ids.Select(id => Level(Quests.Quest(id))).ToHashSet();
         foreach (var q in Quests.CollectType3QuestsByGuideType(2))
         {
@@ -583,6 +613,16 @@ sealed class PackageCase : TableCase
         D.Set("levelUpPackageShot", rule);
     }
     public override void Open() => D.Call("OpenLevelUpPackage");
+    /// <summary>The title and the items of a box whose items the movie does not tell.</summary>
+    public override IEnumerable<Godot.Rect2> OwnParts
+    {
+        get
+        {
+            if (D.Window is not LevelUpPackageWindow { View: { Items.Count: > 0 } v }) yield break;
+            if (Enumerable.Range(0, v.Path.Count).Any(i => v.Path[i].Goal == v.Chosen && v.Path[i].Reward?.Item?.Data.FunctionArgs.Count == 0))
+                yield return new(40, 236, (float)LevelUpPackageWindow.W - 80, 104);
+        }
+    }
     public override Type Page => typeof(PhoneLevelUpPackageWindow);
     LevelUpPackageController C => (LevelUpPackageController)D.Controller;
     bool listening;
@@ -633,11 +673,12 @@ sealed class PackageCase : TableCase
         await D.Look("level");
         D.Nothing("looking about");
     }
-    public override Task Pictures() => Walk(("level", 215, 208, true), ("slot-tip", 195, 300, false), ("prev1", 27, 208, true), ("prev2", 27, 208, true), ("prev3", 27, 208, true), ("prev4", 27, 208, true), ("prev5", 27, 208, true), ("prev6", 27, 208, true), ("prev7", 27, 208, true), ("prev8", 27, 208, true), ("start-level", 72, 208, true));
+    public override Task Pictures() => Walk(("level", 215, 208, true), ("box", 646, 208, true), ("slot-tip", 195, 300, false), ("prev1", 27, 208, true), ("prev2", 27, 208, true), ("prev3", 27, 208, true), ("prev4", 27, 208, true), ("prev5", 27, 208, true), ("prev6", 27, 208, true), ("prev7", 27, 208, true), ("prev8", 27, 208, true), ("start-level", 72, 208, true));
 }
 
 sealed class DictionaryCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "gameDictionaryMovie";
     public override string ControllerField => "gameDictionary";
     public override void Prepare() => Model.Player.Level = 60;
@@ -645,11 +686,20 @@ sealed class DictionaryCase : TableCase
     public override Type Page => typeof(PhoneGameDictionaryWindow);
     GameDictionaryController C => (GameDictionaryController)D.Controller;
     static readonly string[] tabs = ["all", "npcs", "monsters", "items"];
+    public override Action<double> Roll => part =>
+    {
+        if (D.Window is GameDictionaryWindow w) { if (w.List.Bar.MoveTo((int)(part * w.List.Bar.Last))) w.MarkAll(); return; }
+        // the wheel's way through the page: a notch moves it by some rows
+        if (D.Page is not PhoneGameDictionaryWindow page) return;
+        var list = page.List.List;
+        page.Wheel(list.View.X + list.View.W / 2, list.View.Y + list.View.H / 2, part * list.Scroll.Max > list.Scroll.Offset ? -3 : 3);
+    };
 
     public override async Task Pictures()
     {
+        if (ProgressWindowCheck.Beside) { C.OpenTabWithSearch(0, "", false); await D.Seconds(0.8); }      // what the walk before sought
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         for (int tab = 1; tab < GameDictionaryView.Tabs; tab++)
         {
             await D.On(14 + 92 * tab + 40, 66, true);
@@ -690,6 +740,15 @@ sealed class DictionaryCase : TableCase
             D.Check(name == "nothing" ? v.Rows.Count == 0 && v.Detail == null : v.Detail != null, $"{name}: {v.Rows.Count} found");
             await D.Look(name);
             D.Check(!w.Dirty, $"{name} is drawn");
+        }
+        // the longest names end inside the page, which cuts what stands right of it
+        foreach (var e in C.Entries.Where(e => e.Type is 1 or 2).DistinctBy(e => e.Name).OrderByDescending(e => e.Name.Length).Take(6).ToList())
+        {
+            C.OpenTabWithSearch(e.Type, e.Name, true);
+            await D.Frames(4);
+            const double X = GameDictionaryWindow.PageX + GameDictionaryWindow.PageWidth, Y = GameDictionaryWindow.PageY;
+            float bright = await D.Brightest(X - 1, Y + 20, X, Y + GameDictionaryWindow.PageHeight - 20);
+            D.Check(v.Detail != null && bright < 0.5f, $"the page cuts the letters of \"{e.Name}\": {bright:0.00}");
         }
         C.OpenTabWithSearch(0, "", false);
         await D.Click(DictionarySpot.Search);
@@ -737,6 +796,7 @@ sealed class DictionaryCase : TableCase
 
 sealed class FishingCase : TableCase
 {
+    public override bool Anew => true;
     public override string MovieField => "fishingBookMovie";
     public override string ControllerField => "fishingBook";
     public override void Prepare()
@@ -744,7 +804,7 @@ sealed class FishingCase : TableCase
         var fish = Model.Tables.Fish;
         var caught = new List<FishingMessage.Record>();
         for (int habitat = 0; habitat < 12; habitat++)
-            foreach (uint id in fish.IdsByHabitat(habitat, true)) if (id % 3 != 0 && caught.TrueForAll(c => c.Id != id)) caught.Add(new(id, (int)(id % 40) + 1, (int)(id % 4), 30 + id % 90));
+            foreach (uint id in fish.IdsByHabitat(habitat, true)) if (id % 3 != 0 && caught.TrueForAll(c => c.Id != id)) caught.Add(new(id, (int)(id % 40) + 1, (int)(id % 4), fish.Get(id).Sizes[id % 3].Max));
         D.Field<FishingBookController>("fishingBook")?.Data.Apply(new FishingMessage.List(caught), true);
         offline = caught;
         uint low = Model.Tables.Fishing.Value(2), high = Model.Tables.Fishing.Value(3);
@@ -754,13 +814,19 @@ sealed class FishingCase : TableCase
     public override void Open()
     {
         if (D.Field<FishingBookController>("fishingBook") == null) { D.Call("FishingBookSide"); D.Field<FishingBookController>("fishingBook").Data.Apply(new FishingMessage.List(offline), true); }
+        // one new fish of the first habitat and one of the second: closing the book forgets that they are new
+        var book = D.Field<FishingBookController>("fishingBook");
+        var fish = Model.Tables.Fish;
+        foreach (int habitat in new[] { 0, 1 })
+            if (fish.IdsByHabitat(habitat, true).OrderBy(id => fish.Get(id).Mastery).ThenBy(id => fish.Get(id).Rank).Skip(2).FirstOrDefault(id => book.Data.Find(id) != null) is > 0 and var id)
+                book.Data.Find(id).IsNew = true;
         D.Call("OpenFishingBook");
     }
 
     public override async Task Pictures()
     {
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         // a fish of the second row, the next page, a fish of it, back, and the other habitats
         foreach (var (name, x, y) in new[] { ("fish", 155.0, 368.0), ("page2", 260, 584), ("page2-fish", 232, 292), ("page1", 192, 584), ("sea", 260, 188), ("other", 60, 225), ("special", 260, 225), ("special-fish", 155, 292) })
         {

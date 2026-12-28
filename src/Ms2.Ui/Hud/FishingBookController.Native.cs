@@ -36,13 +36,14 @@ public sealed partial class FishingBookController
         Native.Model = Model;
         var (atTab, atPage, fish) = kept ?? default;
         kept = null;
-        (tab, page) = (atTab, atPage);
+        // the phone lists the whole habitat: the window opens at the page of the fish that shows
+        int at = fish == 0 ? -1 : SortedIds(atTab).IndexOf(fish);
+        (tab, page) = (atTab, at < 0 ? atPage : at / PageSize);
         Fill(tab);
         SetFisher();
         int place = 0;
         for (int i = 0; i < PageSize; i++) if (Native.At(i)?.Id == fish) place = i;
         Native.PickPlace(place);
-        if (fish != 0 && shown != fish) SetFish(fish);
     }
 
     void FillNative(List<uint> ids)

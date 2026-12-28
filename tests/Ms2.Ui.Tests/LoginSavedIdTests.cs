@@ -83,6 +83,20 @@ public class LoginSavedIdTests
         Assert.That(typed.ToString(), Does.Not.Contain("typed"), "neither the id nor the password in a log line");
     }
 
+    /// <summary>Ours: the id of an account that was made in streamer mode is in the movie's form too, in stars.</summary>
+    [Test, GameData]
+    public void TheNameOfANewAccountIsHiddenInTheMovie()
+    {
+        var (c, _) = Open("someaccount", new List<bool>());
+        bool Stars(LoginDialogController of, string line) => of.Host.Get(of.Host.Get(of.Host.Get(of.Host.Entity, line), "textField"), "displayAsPassword") is true;
+        c.TakeMade("player", hidden: true);
+        Assert.That((c.Id, Stars(c, "m_inputID"), Stars(c, "m_inputPW")), Is.EqualTo(("player", true, true)));
+        (c, _) = Open("someaccount", new List<bool>(), c.Typed());
+        Assert.That((c.Id, Stars(c, "m_inputID")), Is.EqualTo(("player", true)), "built again");
+        c.IdHidden = false;
+        Assert.That(Stars(c, "m_inputID"), Is.False);
+    }
+
     /// <summary>Ours: a second language switch can come before the movie of the first rebuild has loaded: what is carried stays, and
     /// with nothing carried there is nothing typed (not an empty id, which would replace the stored one).</summary>
     [Test]

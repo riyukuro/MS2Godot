@@ -29,8 +29,15 @@ enchant_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OP
 board_window	-		--options-file @OPTS@ --window-ui=native --window limit ;; --options-file @OPTS@ --window-ui=classic --window limit ;; --options-file @OPTS@ --window-ui=native --window transfer ;; --options-file @OPTS@ --window-ui=classic --window transfer	420
 break_window	-		--options-file @OPTS@ --window-ui=native --window dismantle ;; --options-file @OPTS@ --window-ui=classic --window dismantle ;; --options-file @OPTS@ --window-ui=native --window donation ;; --options-file @OPTS@ --window-ui=classic --window donation	420
 merge_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	420
-progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,guide,learning,package,dictionary,fishing,pets,otherpet,lock --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,guide,learning,package,dictionary,fishing,pets,otherpet,lock --window-ui=classic	1200
+login_picture	-		--options-file @OPTS@	300
+login_screen	-		--options-file @OPTS@ --sizes 1280x720,1920x1080,2560x1440 ;; --options-file @OPTS@ --phone --sizes 2400x1080,1280x720	200
+login_typing	-		--options-file @OPTS@ --window-ui=classic ;; --options-file @OPTS@ --window-ui=native
+register_live	live-script			
+register_window	-		--options-file @OPTS@ --sizes 1280x720,1920x1080 ;; --options-file @OPTS@ --classic ;; --options-file @OPTS@ --phone --sizes 2400x1080,1280x720 ;; --options-file @OPTS@ --looks --scales 100,150,200 --sizes 1280x720,2560x1440 ;; --options-file @OPTS@ --looks --phone --sizes 2400x1080,1280x720	400
+note_window	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1920x1080 ;; --options-file @OPTS@ --phone --size 2400x1080
+progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,guide,learning,package,dictionary,fishing --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,guide,learning,package,dictionary,fishing --window-ui=classic ;; --options-file @OPTS@ --window market,bill,cash,pets,otherpet,lock --window-ui=native ;; --options-file @OPTS@ --window market,bill,cash,pets,otherpet,lock --window-ui=classic	1200
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
+reward_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 lapenshard_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 quest_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,life	420
@@ -59,6 +66,7 @@ key_preset_move	-		--options-file @OPTS@
 rt_ao	-		--field 02000001_tw_tria --no-npcs --dir @TMP@ --label off --ao off --still ;; --field 02000001_tw_tria --no-npcs --dir @TMP@ --label on --ao on --still --ref @TMP@/off.png --dark 568,152,32,32 --open 496,616,32,32 ;; --field 02000001_tw_tria --dir @TMP@ --label npcs --ao on --still --min-capsules 2
 quality_shot	-	MS2_SCREEN_AA=smaa MS2_ANISOTROPIC=16	--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --want-ssaa smaa --want-af 16 --timed 30 --steps base:;off:aa=off,af=4	900
 screen_mode	-		--options-file @OPTS@
+screen_mode_choice	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@ --shot-dir @TMP@
 native_res_ui	wm		
 window_row	display<2560x1440		--options-file @OPTS@
 hud_resize	bare>=1920x1080		
@@ -75,6 +83,10 @@ setup_nifxml	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg
 quick_setup	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	
 option_restart	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	--set 1 --manifest @TMP@/manifest.txt ;; --verify 1 --manifest @TMP@/manifest.txt
 sun_shadow_contrast	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --label tria ;; --options-file @OPTS@ --field 02000062 --spawn 700,-300,900 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --label lith --want 0.51	900
+# scene_colours_check: the scene in display colours against the float buffer, on a map whose background picture is in view (the
+#   refusal step needs it), with one FXAA view so that the buffers change both ways, and one HDR view: its bloom runs on the 8 bit buffer.
+#   Says "skipped" on an engine without them.
+scene_colours_check	-		--options-file @OPTS@ --field 02000103 --spawn -4743,2465,3289 --no-npcs --dir @TMP@ --max 2 --share 0.01 --switch 1 --views far:yaw=45,pitch=20,view=3500,want=new;fxaa:aa=fxaa,want=old,share=0.1;hdr:hdr=1,want=new,share=0.5	900
 # day_night: the cycle on Tria at noon, dusk, night and dawn from one camera (the sun moves, the light shines down, noon
 #   keeps the field's own sun), a server ambient and sun at night (they win; the field's own re-sent hands them back to the
 #   cycle), then the option off (the cycle must not run).
@@ -87,6 +99,11 @@ worn_glow_census	-			3000
 field_lights_shot	-		--dir @TMP@
 multisample_shot	-		--dir @TMP@
 sun_shadow_footprint	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 400 --dir @TMP@ --label tria
+# sun_box_*: the sun's map held to the original's square: filter and border against the numbers on paper, when the field uses it, and its
+#   picture against a map fitted to the view. They say "skipped" on an engine without it.
+sun_box_filter	-		
+sun_box_state	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs	900
+sun_box_shots	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --dir @TMP@	900
 rt_shadow	-		--options-file @OPTS@ --dir @TMP@ --label off --rt off --shadow-level 3 ;; --options-file @OPTS@ --dir @TMP@ --label on --rt on --ref @TMP@/off --shadow-level 3
 field_steady	-		--options-file @OPTS@ --field 02020120_bf --no-npcs --object-growth 0 ;; --options-file @OPTS@ --object-growth 6 --slack 150 ;; --options-file @OPTS@ --field 02000551_bf --mobs 23000101,21000101x3 --object-growth 20 --slack 150 ;; --options-file @OPTS@ --field 02200001_dg --mobs 23000400x3 --cast-every 60 --object-growth 20 --slack 150	
 own_dash_cancel	-		--options-file @OPTS@ --no-npcs
@@ -124,7 +141,9 @@ phone_enchant	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1
 phone_break	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --window dismantle --text 150 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window donation --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_merge	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_progress	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --window achieve,daily,adventure,ability,mastery,guide,learning,package,dictionary,fishing,pets,otherpet,lock --options-file @OPTS@ --shot-dir @TMP@	1200
+lobby_windows	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 1920x1080 --part list,notice,job --options-file @OPTS@ --shot-dir @TMP@ ;; --size 1920x1080 --part film,create --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --part list,notice,job --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --part film,create --options-file @OPTS@ --shot-dir @TMP@	600
 phone_scroll	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	600
+phone_reward	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	1500
 phone_board	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --window limit --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window limit --text 150 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window transfer --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window transfer --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_quests	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600
 option_native	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@ MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--options-file @OPTS@ --part pages,align,window --text 100,150 --size 1920x1080 --shot-dir @TMP@ ;; --options-file @OPTS@ --part phone --text 100,150 --size 3120x1440 --shot-dir @TMP@ ;; --options-file @OPTS@ --language de --part align --window-ui=native --size 1920x1080	900
@@ -139,7 +158,7 @@ phone_home	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part 
 phone_first_start	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	300
 phone_notice	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --options-file @OPTS@ --window-ui=classic --shot-dir @TMP@ ;; --size 3120x1440 --hand left --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --part switch --size 3120x1440 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@ ;; --part switch --form pc --size 1920x1080 --options-file @OPTS@ --window-ui=native --shot-dir @TMP@	1200
 notice_look	-		--out @TMP@ ;; --cost --out @TMP@	1500
-small_hud_windows	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 1920x1080 --options-file @OPTS@ --shot-dir @TMP@ ;; --size 3120x1440 --form phone --options-file @OPTS@ --shot-dir @TMP@	900
+small_hud_windows	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--window-ui=native --size 1920x1080 --options-file @OPTS@ --shot-dir @TMP@ ;; --window-ui=native --size 3120x1440 --form phone --options-file @OPTS@ --shot-dir @TMP@	900
 phone_bag	-		--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@		
 phone_shop	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part walk --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --part forms --shot-dir @TMP@	600
 phone_market	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --part looks --shot-dir @TMP@ ;; --size 3120x1440 --part sell --shot-dir @TMP@ ;; --size 3120x1440 --part questions:yes --shot-dir @TMP@ ;; --size 3120x1440 --part questions:back --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --part filters --shot-dir @TMP@ ;; --size 3120x1440 --part life	600
@@ -165,6 +184,7 @@ wild_pet_tag	-		--options-file @OPTS@
 minimap_and_scale	-	XDG_DATA_HOME=@TMP@/xdg	--window-ui=classic ;; --window-ui=native
 server_list	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1280x720 --text 150 ;; --options-file @OPTS@ --size 3120x1440 --touch ;; --options-file @OPTS@ --size 1280x720 --only options ;; --options-file @OPTS@ --size 3120x1440 --touch --only options		
 server_restart	live-script
+field_talk	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@	--options-file @OPTS@ --size 1920x1080 ;; --options-file @OPTS@ --phone --size 3120x1440 --dpi 512 --safe 145,0,0,0 ;; --options-file @OPTS@ --phone --size 1280x720 --dpi 267 --text 200	900
 name_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 hp_bar_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 head_gauge_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
@@ -172,4 +192,7 @@ balloon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 place_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 damage_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 overhead_cost	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg MS2_OVERHEAD_CASES=1,30	--window-ui=native	300
+random_coupon_look	-		--options-file @OPTS@
 phone_files	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 200 --shot-dir @TMP@	300	
+window_behaviour	-		--options-file @OPTS@ --walks 0 --window bag ;; --options-file @OPTS@ --walks 0 --window world_map --part 1/2 ;; --options-file @OPTS@ --walks 0 --window world_map --part 2/2	900	--fixed-fps 60
+window_first_open	-		--options-file @OPTS@ --field 02000001_tw_tria --no-npcs --window-ui=native	600

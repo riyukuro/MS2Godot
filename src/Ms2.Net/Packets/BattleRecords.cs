@@ -202,24 +202,32 @@ public sealed class BattleRecordManager {
     /// 2 and 3 their per second over the run (float seconds, 0 for no damage or no time), 4 hit rate and 5 critical rate
     /// (%f, float), 6 damage taken, 7 exp, 8 meso; integers as %I64d.
     /// </summary>
-    public string RecordValueText(int group, long id, int type) {
-        var r = groups[group].GetRecord(id);
-        if (r == null) return "";
+    public string RecordValueText(int group, long id, int type) =>
+        !TryValue(group, id, type, out long whole, out float rate) ? "" : IsRate(type) ? Real(rate) : Int(whole);
+
+    /// <summary>The hit rate and the critical rate; the other modes are whole numbers.</summary>
+    public static bool IsRate(int type) => type is 4 or 5;
+
+    /// <summary>The same value as a number, for what is drawn many times in a fight: <paramref name="rate"/> for the two rates,
+    /// <paramref name="whole"/> for the others. False without a record or for another mode.</summary>
+    public bool TryValue(int group, long id, int type, out long whole, out float rate) {
+        (whole, rate) = (0, 0);
+        if (groups[group].GetRecord(id) is not { } r || type is < 0 or > 8) return false;
         switch (type) {
-            case 0: return Int(r.Amount(BattleRecord.Dealt));
-            case 1: return Int(r.Amount(BattleRecord.BossDealt));
-            case 2: return Int(PerSecond(group, r.Amount(BattleRecord.Dealt)));
-            case 3: return Int(PerSecond(group, r.Amount(BattleRecord.BossDealt)));
-            case 4: { long total = r.Amount(BattleRecord.Attacks), hits = r.Amount(BattleRecord.Hits);
-                return Real(total != 0 ? 100.0f / total * hits : 0.0f); }
-            case 5: { long hits = r.Amount(BattleRecord.Hits), crits = r.Amount(BattleRecord.Crits);
-                return Real(hits != 0 ? 100.0f / hits * crits : 0.0f); }
-            case 6: return Int(r.Amount(BattleRecord.Taken));
-            case 7: return Int(r.Amount(BattleRecord.Exp));
-            case 8: return Int(r.Amount(BattleRecord.Meso));
+            case 0: whole = r.Amount(BattleRecord.Dealt); break;
+            case 1: whole = r.Amount(BattleRecord.BossDealt); break;
+            case 2: whole = PerSecond(group, r.Amount(BattleRecord.Dealt)); break;
+            case 3: whole = PerSecond(group, r.Amount(BattleRecord.BossDealt)); break;
+            case 4: rate = Percent(r.Amount(BattleRecord.Attacks), r.Amount(BattleRecord.Hits)); break;
+            case 5: rate = Percent(r.Amount(BattleRecord.Hits), r.Amount(BattleRecord.Crits)); break;
+            case 6: whole = r.Amount(BattleRecord.Taken); break;
+            case 7: whole = r.Amount(BattleRecord.Exp); break;
+            case 8: whole = r.Amount(BattleRecord.Meso); break;
         }
-        return "";
+        return true;
     }
+
+    static float Percent(long of, long part) => of != 0 ? 100.0f / of * part : 0.0f;
 
     long PerSecond(int group, long damage) {
         float seconds = ElapsedMs(group) * 0.001f;                       // FUN_14028d280

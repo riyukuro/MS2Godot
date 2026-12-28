@@ -60,11 +60,9 @@ public sealed class PhoneGameDictionaryWindow : PhoneProgressWindow
     {
         View.SetSearch("");
         if (View.Line is not { Focused: true }) View.PickSearch();
-        sought = "";
     }
-    string sought = "";
     /// <summary>The field was left: the list is that of what is written in it.</summary>
-    public void SearchLeft() { ShowSearch(View.Search, false); if (View.Search != sought) { sought = View.Search; View.PickSearch(); } }
+    public void SearchLeft() { ShowSearch(View.Search, false); if (View.Search != View.Sought) View.PickSearch(); }
     public void SearchTyped() => ShowSearch(View.Search, View.Line is { Focused: true });
     protected override bool LeaveSearch()
     {
@@ -147,8 +145,7 @@ public sealed class PhoneGameDictionaryWindow : PhoneProgressWindow
         SheetHead(page, Sheet, content with { H = M.Foot });
         page.Parts[0].Icons.Add(new PhoneIcon(d.Icon, page.Parts[0].Box.Less(M.S(8))));
         int top = content.Y + M.Foot + g;
-        SheetLines(page, Sheet, new PhoneRect(content.X, top, content.W, FootTop + M.Foot - top));
-        if (d.Tip == null) AddLinks(page, d.Content, address => View.Follow(address));
+        SheetWithLinks(page, new PhoneRect(content.X, top, content.W, FootTop + M.Foot - top), d.Tip == null ? d.Content : "", address => View.Follow(address));
     }
 }
 

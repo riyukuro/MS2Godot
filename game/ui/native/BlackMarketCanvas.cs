@@ -595,7 +595,7 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
             count++;
             if (win.Focused == f) focus = i;
             // the pictures have no state of their own for a press
-            Turn(entries[i], !win.Editable(f) ? "disabled" : win.Focused == f ? "focused" : win.Hover == new MarketHit(MarketSpot.Field, i) ? "over" : "default", all);
+            Turn(entries[i], !win.Editable(f) ? "disabled" : win.Focused == f ? "focused" : f != MarketField.MesoPrice && win.Hover == new MarketHit(MarketSpot.Field, i) ? "over" : "default", all);
             if (all) PlaceEntry(f, fields[i]);
         }
         showing = count;

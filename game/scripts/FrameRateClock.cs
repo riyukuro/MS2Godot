@@ -32,8 +32,10 @@ public partial class FrameRateClock : Node
     // here and not in a scene's own node, so the start page and every scene have it
     public override void _Notification(int what)
     {
-        if (what is (int)NotificationApplicationFocusIn or (int)NotificationApplicationFocusOut
-            or (int)NotificationWMWindowFocusIn or (int)NotificationWMWindowFocusOut) ScreenMode.FollowFocus();
+        bool comes = what is (int)NotificationApplicationFocusIn or (int)NotificationWMWindowFocusIn;
+        if (!comes && what is not ((int)NotificationApplicationFocusOut or (int)NotificationWMWindowFocusOut)) return;
+        ExclusiveScreen.Changes(comes);
+        ScreenMode.FollowFocus();
     }
 
     /// <summary>The scene time the field and character shaders run their controllers on: the client's game clock
@@ -43,14 +45,27 @@ public partial class FrameRateClock : Node
     /// so the C# side reading this value (the traced signal lamps) stays in phase with the lens it follows.</summary>
     public static float ShaderTime => (float)shaderTime;
     static double shaderTime;
+    /// <summary>The time the renderer plays the slices of a canvas item at, for what begins now: given as their offset. It has the
+    /// whole length of every frame it draws, where the process step is cut after a long one; a minimised window draws none, and its
+    /// clock stands. It starts again after the project's rollover time.</summary>
+    public static double RenderTime { get; private set; }
+    static readonly double rollover = (double)ProjectSettings.GetSetting("rendering/limits/time/time_rollover_secs", 3600.0);
+    double ticked = -1;
+    const double CutStep = 0.1;     // the engine gives the scene no more than its eight physics steps, 0.13 s
     static readonly StringName SceneTime = "ms2_scene_time";
 
     public override void _Process(double delta)
     {
+        double now = Time.GetTicksUsec() / 1_000_000.0;
+        // a short step is the renderer's own too, and the only right one in a run with a fixed frame rate
+        double step = ticked < 0 || delta < CutStep ? delta : Math.Max(delta, (now - ticked) * Engine.TimeScale);
+        if (DisplayServer.WindowCanDraw()) RenderTime = (RenderTime + step) % rollover;
+        ticked = now;
         ScreenMode.FollowSize();
+        ExclusiveScreen.Drawn();
         shaderTime = SceneClock.Advance(shaderTime, delta);
         RenderingServer.GlobalShaderParameterSet(SceneTime, (float)shaderTime);
-        FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);
+        FrameRateMeter.Process.Tick(now);
         GcRecorder.Tick();
     }
 }

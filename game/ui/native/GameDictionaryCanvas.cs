@@ -15,7 +15,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
     /// <summary>The own width of an entry's picture.</summary>
     const double RowWide = 248;
     /// <summary>Below the first of an item's texts, and between them.</summary>
-    const double TextGap = 10, Bottom = 12;
+    const double TextGap = 9, Bottom = 12;
     /// <summary>How far right of its field the movie sets what it says of an npc.</summary>
     static readonly Vector2 aside = At(4, 0);
     static readonly StringName NodeName = "GameDictionaryCanvas";
@@ -90,21 +90,28 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         var at = pics.PlaceOf(page, Sign) ?? At(15, 13);
         DrawPicture(v.Under, Whole(pics, Slot), at);
         if (BagSlotLook.GradeSymbol(grade) is { } ground) DrawPicture(v.Under, pics.Get(ground), at);
-        if (icon.Length > 0) RowIcon(v, new Rect2(at, At(60, 60)), icon);
+        if (icon.Length > 0) RowIcon(v, new Rect2(at + At(0.7, 0), At(60, 60)), icon);
+    }
+
+    /// <summary>A field no wider than the page, which cuts what stands right of it: the movie's own fields of an npc end up to 6 beyond it.</summary>
+    static PictureText InPage(PictureText t, Vector2 at)
+    {
+        float over = at.X + t.Rect.End.X - (float)GameDictionaryWindow.PageWidth - 1;      // the letters end 2 before their field does
+        return over <= 0 ? t : t with { Rect = t.Rect.GrowSide(Side.Right, -over) };
     }
 
     double DrawNpc(RowView v, DictionaryDetail d, List<LinkBox> links)
     {
         string page = PageOf(pics, Npc);
         DrawPortrait(v, page, d.Icon, d.Entry.LevelOrGrade);
-        var name = Named(Only(pics, page, "m_name"), "m_name");
+        var name = InPage(Named(Only(pics, page, "m_name"), "m_name"), aside);
         DrawTextWithin(v.Over, name, d.Entry.Name, aside + At(0, 3), name.Rect.Size.X - 4);
-        DrawRich(v.Over, Named(Only(pics, page, "m_info"), "m_info"), d.Info, aside, shrinks: true);
+        DrawRich(v.Over, InPage(Named(Only(pics, page, "m_info"), "m_info"), aside), d.Info, aside, shrinks: true);
         var at = (pics.PlaceOf(page, "m_content") ?? At(9, 80)) + aside;
-        var t = Named(pics.Get(Content), TextField);
+        var t = InPage(Named(pics.Get(Content), TextField), at);
         var block = BlockOf(t, d.Content);
         t = Taller(t, block.Height + 4 - t.Rect.Size.Y);
-        DrawBlock(v.Over, t, block, at);
+        DrawBlock(v.Over, t, block, at, v.Top);
         AddLinks(links, block, t, at);
         return at.Y + t.Rect.End.Y;
     }
@@ -116,7 +123,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         var stars = pics.Get(head, pics.FrameOf(head, "_" + number));
         DrawPicture(v.Under, stars, at);
         var name = Named(stars, TextField);
-        DrawTextWithin(v.Over, name, item.Name, at, name.Rect.Size.X - 4);
+        DrawTextWithin(v.Over, name, item.Name, at + At(0, 1.3), name.Rect.Size.X - 4);
         DrawPortrait(v, page, d.Icon, d.Entry.LevelOrGrade);
         at = pics.PlaceOf(page, "m_stat") ?? At(85, 72);
         if (item.Title.Length > 0) DrawRich(v.Over, Named(pics.Part(Stat, "m_textField0", static (n, _) => n == "m_textField0", item.Value.Length > 0 ? pics.FrameOf(Stat, "_2") : 0, Transform2D.Identity), "m_textField0"), item.Title, at, shrinks: true);
@@ -132,10 +139,9 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
             if (html.Length == 0) continue;
             var t = Named(Only(pics, page, field), field);
             if (y == 0) y = t.Rect.Position.Y;
-            // each is as wide as the first
-            t = t with { Rect = new Rect2(t.Rect.Position.X, (float)y, 364, t.Rect.Size.Y), Style = t.Style.Wrapped() };
+            t = t with { Rect = new Rect2(t.Rect.Position.X, (float)y, t.Rect.Size.X, t.Rect.Size.Y), Style = t.Style.Wrapped() };
             var block = BlockOf(t, html);
-            DrawBlock(v.Over, t = Taller(t, block.Height + 4 - t.Rect.Size.Y), block, Vector2.Zero);
+            DrawBlock(v.Over, t = Taller(t, block.Height + 4 - t.Rect.Size.Y), block, Vector2.Zero, v.Top);
             y = t.Rect.End.Y + TextGap;
         }
         return y;

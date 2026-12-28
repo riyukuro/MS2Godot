@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Numerics;
 using System.Text;
 using System.Xml.Linq;
@@ -28,7 +29,7 @@ namespace Ms2.Net.Tests;
 /// idle (FUN_1417f0070) unless a next cast is queued.</item>
 /// </list>
 /// The other PC is the port's own state (<see cref="RemotePcStates"/>) driven frame by frame with the body's text keys, as
-/// RemotePc (game/net/RemotePc.cs TextKeys, OnAnimationFinished, SeekCast) drives it. The own PC is the port's
+/// RemotePc (game/net/RemotePc.cs TakeKeys, SequenceEnd, SeekCast) drives it. The own PC is the port's
 /// <see cref="SkillLoop"/>, <see cref="SkillFollow.IsLastMotion"/> and <see cref="SkillCast.NextMotion"/> called in the
 /// order HudScene.Cast.cs calls them (TickOwnAttacks / OwnKeys / OwnLoopEnd / SeekOwnLoop, TickOwnSync's release,
 /// OwnSequenceEnding / OwnEndStep / OwnNextMotion), with no key held after the press and nothing queued.
@@ -39,7 +40,7 @@ namespace Ms2.Net.Tests;
 public class SkillSequenceSweepTests
 {
     const float Dt = 1f / 60f;
-    const double KeysFromStart = Ms2.Net.Replay.SkillMotion.KeysFromStart;
+    const double KeysFromStart = KeyWalk.FromStart;
     const float StuckSeconds = 60f;
     internal static readonly string[] Bodies = { "male", "female" };
 
@@ -295,7 +296,7 @@ public class SkillSequenceSweepTests
             {
                 pc.Pos = Math.Min(pc.Pos + Dt * pc.Rate, kf.Duration);
                 bool finished = pc.Pos >= kf.Duration;
-                // RemotePc.TextKeys: the keys crossed since the last frame (from the start after an activation or a seek)
+                // RemotePc.TakeKeys: the keys crossed since the last frame (from the start after an activation or a seek)
                 pc.Seeked = false;
                 double from = pc.LastPos, to = pc.Pos;
                 foreach (var (kt, key) in kf.TextKeys)
@@ -374,7 +375,7 @@ public class SkillSequenceSweepTests
                 keyPos = finished ? Math.Max(keyPos, kf.Duration) : pos;
                 while (true)
                 {
-                    double tk = SkillLoop.NextTextKey(prev, keyPos, loopStart, chargingCombo, pointTime, chargingAttack, loopEnd);
+                    double tk = KeyWalk.Next(prev, keyPos, loopStart, chargingCombo, pointTime, chargingAttack, loopEnd);
                     if (tk < 0) break;
                     if (loopStart == tk) loop.OnLoopStart(loopStart, now);
                     if (chargingCombo == tk) loop.OnChargingCombo(level.Combo.ChargingSkill, false, now, 0, ref sweepWindow);

@@ -23,7 +23,7 @@ public abstract class PlainModel : WindowView
 }
 
 /// <summary>A controller whose window is drawn by the engine while <see cref="Native"/> is set, else by its movie.</summary>
-public abstract class PlainController<TModel> : UiController where TModel : PlainModel
+public abstract class PlainController<TModel> : UiController, IPlainOwner<TModel> where TModel : PlainModel
 {
     /// <summary>What the drawn window shows; null while the movie is the window.</summary>
     public TModel Native { get; set; }
@@ -55,6 +55,7 @@ public abstract class PlainWindow<TModel> : PlacedWindow where TModel : PlainMod
     {
         Model = model ?? new();
         Model.CentredSize = (Width, Height);
+        Model.Back = Back;
         Model.Changed = what =>
         {
             Refreshed(what);

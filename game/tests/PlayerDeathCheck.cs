@@ -196,9 +196,10 @@ public partial class PlayerDeathCheck : Node3D
         bool clamped = regenAnim != null && regenAnim.LoopMode == Godot.Animation.LoopModeEnum.None;
         Expect(clamped, $"tomb regen '{initial}' is not clamped (loop {regenAnim?.LoopMode})");
         if (clamped) ap.Advance(regenAnim.Length + 0.05);
+        tomb._Process(0);
         Expect(tomb.State.State == Ms2.Ui.Hud.Tombstone.Idle
-            && string.Equals(tomb.State.Play, tomb.State.IdleSequence, System.StringComparison.OrdinalIgnoreCase),
-            $"tomb after its regen: state {tomb.State.State}, asks '{tomb.State.Play}' (idle '{tomb.State.IdleSequence}')");
+            && string.Equals(tomb.Current, tomb.State.IdleSequence, System.StringComparison.OrdinalIgnoreCase),
+            $"tomb after its regen: state {tomb.State.State}, plays '{tomb.Current}' (idle '{tomb.State.IdleSequence}')");
         int? stage = tomb.Hit(1, 5);
         Expect(stage == 1 && tomb.State.State == Ms2.Ui.Hud.Tombstone.Hit, $"tomb hit 1 of 5: stage {stage}, state {tomb.State.State}");
         // SetState(6, 1000) (breakableobject.cpp:270-339) asks for a random damage entry, forced

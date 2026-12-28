@@ -48,6 +48,8 @@ public static class Hook
     public const string CHECK_SCENE = "MS2_CHECK_SCENE";
     public const string DAY_NIGHT_TIME = "MS2_DAY_NIGHT_TIME";
     public const string DISCORD_IPC_PATH = "MS2_DISCORD_IPC_PATH";
+    /// <summary>0 = the world is always drawn into the float buffer (<see cref="RendererSettings.SetDisplayColours"/>), to compare the two.</summary>
+    public const string DISPLAY_COLOURS = "MS2_DISPLAY_COLOURS";
     public const string DSWEEP_ENTER = "MS2_DSWEEP_ENTER";
     public const string DSWEEP_OUT = "MS2_DSWEEP_OUT";
     public const string FIRSTUSE = "MS2_FIRSTUSE";
@@ -216,6 +218,7 @@ public static class Hook
     public const string CHECK_SCENE = null;
     public const string DAY_NIGHT_TIME = null;
     public const string DISCORD_IPC_PATH = null;
+    public const string DISPLAY_COLOURS = null;
     public const string DSWEEP_ENTER = null;
     public const string DSWEEP_OUT = null;
     public const string FIRSTUSE = null;

@@ -157,6 +157,8 @@ public class LearningQuestGateTests
         Assert.That(home.HasNoHome, Is.False);
         c.OnCallback("onOk", Array.Empty<object>());
         Assert.That((modelHouse, started), Is.EqualTo((1, new[] { 1 })));
+        c.OnCallback("onOk", Array.Empty<object>());
+        Assert.That(started, Is.EqualTo(new[] { 1, 1 }), "the client's own window asks at every press");
     }
 
     /// <summary>The guide's only quest listener slot is the completed quest's (vfunc_o178_2 @0x140ea1da0): a quest that starts,

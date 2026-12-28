@@ -17,6 +17,9 @@ public sealed class LevelUpPackageWindow : PlacedWindow
     public const double ItemX = 164, ItemY = 273, ItemSize = 60, ItemStep = 70;
     /// <summary>So many slots the window has.</summary>
     public const int Slots = 8;
+    /// <summary>The slots that show: as many as the box has items, in the middle; all of them while no box was named yet.</summary>
+    public int Shown => View.NoBox ? 0 : View.Items.Count == 0 ? Slots : Math.Min(Slots, View.Items.Count);
+    public double SlotX(int i) => ItemX + (i + (Slots - Shown) / 2.0) * ItemStep;
     /// <summary>The way of this window and of the level-up guide's two.</summary>
     public static readonly PathLook Way = new(114, 36, 6);
 
@@ -61,7 +64,7 @@ public sealed class LevelUpPackageWindow : PlacedWindow
         Put(into, PackageSpot.After, 0, AfterX, PageY, PageSize, PageSize, off: Path.Bar.First >= Path.Bar.Last);
         Put(into, PackageSpot.Close, 0, 841, 10, 26, 27);
         into.Begin();
-        for (int i = 0; i < Math.Min(Slots, View.Items.Count); i++) Put(into, PackageSpot.Item, i, ItemX + i * ItemStep, ItemY, ItemSize, ItemSize, View.Items[i].Item?.Data.Id ?? 0);
+        for (int i = 0; i < Math.Min(Slots, View.Items.Count); i++) Put(into, PackageSpot.Item, i, SlotX(i), ItemY, ItemSize, ItemSize, View.Items[i].Item?.Data.Id ?? 0);
     }
 
     protected override void Click(PlaceHit hit, bool shift)

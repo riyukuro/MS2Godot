@@ -228,6 +228,7 @@ public class ProgressWindowTests
             if (ids.Count < 3) Assert.Ignore("the data has no package");
             var state = QuestShotState.Guides(d.Quests, 40, 60);
             state.Rewards(ids, 3);
+            Quests = state;
             var rule = new LevelUpPackageRule();
             rule.Apply(new GameEventMessage(1, [], [], false) { LevelUpPackageEvents = [new LevelUpPackageEvent(1, 1, string.Join(",", ids))] });
             var c = new LevelUpPackageController { Table = d.Quests, State = state, Rule = rule };
@@ -603,6 +604,29 @@ public class ProgressWindowTests
         Assert.That(moves, Is.EqualTo(1), "and rests");
     }
 
+    /// <summary>The caret goes to the edge of a letter nearest the mouse, counted from where the text is drawn, and the two windows with the same
+    /// field for a search have its text at the same height.</summary>
+    [GameData]
+    [Test]
+    public void AClickInTheSearchPutsTheCaretAtTheNearestLetter([Values(Kind.Trophy, Kind.Dictionary)] Kind kind)
+    {
+        var w = Rig.Of(kind, false).Hand.Pc;
+        var f = w.Field;
+        f.Pens = static s => Enumerable.Range(0, s.Length + 1).Select(static i => i * 10.0).ToArray();
+        f.SetText("abcdef");
+        f.Update(null);
+        double left = f.Field.x + 2, y = f.Field.y + f.Field.height / 2;   // as NativeFieldView draws it
+        foreach (var (x, caret) in new[] { (14.0, 10.0), (16, 20), (24, 20), (26, 30) })
+        {
+            w.MouseMove(left + x, y);
+            w.MouseDown(left + x, y);
+            w.MouseUp(left + x, y, false);
+            f.Update(null);
+            Assert.That(f.CaretX, Is.EqualTo(caret), $"a click {x} right of the text's begin");
+        }
+        Assert.That(GameDictionaryWindow.TextY, Is.EqualTo(AchieveWindow.TextY));
+    }
+
     /// <summary>Opening the dictionary asks for no monster's data, and a later opening has the list of the first.</summary>
     [GameData]
     [Test]
@@ -769,6 +793,201 @@ public class ProgressWindowTests
         Assert.That(r.Opened, Is.EqualTo(1));
     }
 
+    /// <summary>Two rewards at one level: one of them shows as chosen, the last or the one that was pressed.</summary>
+    [Test]
+    public void OneOfTwoRewardsAtALevelIsChosen()
+    {
+        var v = new LevelUpPackageView();
+        int asked = 0;
+        v.Report = (_, _) => { asked++; return null; };
+        v.SetPath([.. new[] { 25, 35, 35, 45 }.Select((goal, i) => new PathReward(i + 1, PathState.Locked, goal, "", (Ms2.Ui.Items.ItemInfoSlot)null))], 35);
+        v.Choose(35);
+        Assert.That(Lit(), Is.EqualTo(new[] { 2 }));
+        v.PickLevel(1);
+        Assert.That((Lit(), asked, v.Chosen), Is.EqualTo((new[] { 1 }, 1, 35)));
+        v.PickLevel(1);
+        Assert.That(asked, Is.EqualTo(1), "the chosen one asks nothing");
+        v.PickLevel(3);
+        v.Choose(25);
+        Assert.That(Lit(), Is.EqualTo(new[] { 0 }));
+
+        // a quest was updated: the way is filled anew, with the first reward gone
+        v.PickLevel(1);
+        v.SetPath(Way((25, 1), (35, 2), (35, 3), (45, 4)), 35);
+        Assert.That(Lit(), Is.EqualTo(new[] { 1 }), "the pressed one stays chosen");
+        v.SetPath(Way((35, 2), (35, 3), (45, 4)), 35);
+        Assert.That(Lit(), Is.EqualTo(new[] { 0 }), "and is known by its reward, wherever it stands");
+        var other = new LevelUpPackageView();
+        other.Path.KeepPressed(v.Path.Pressed);
+        other.SetPath(Way((25, 1), (35, 2), (35, 3), (45, 4)), 35);
+        other.Choose(35);
+        Assert.That(other.IsChosen(1), Is.True, "the window in its other form shows the same");
+
+        static PathReward[] Way(params (int Goal, int Id)[] all) => [.. all.Select(static x => new PathReward(x.Id, PathState.Locked, x.Goal, "", (Ms2.Ui.Items.ItemInfoSlot)null))];
+        int[] Lit() => [.. Enumerable.Range(0, v.Path.Count).Where(v.IsChosen)];
+    }
+
+    /// <summary>A reward whose item turned out to be none is known to have none, so that a page draws no empty slot for it.</summary>
+    [Test]
+    public void ARewardWithoutAnItemIsBareOnceItWasAskedFor()
+    {
+        var there = new PathReward(1, PathState.Locked, 10, "", static () => null);
+        Assert.That(there.Bare, Is.False, "nobody has looked yet");
+        _ = there.Reward;
+        Assert.That(there.Bare, Is.True);
+        Assert.That(new PathReward(1, PathState.Locked, 10, "", (Ms2.Ui.Items.ItemInfoSlot)null).Bare, Is.True);
+    }
+
+    /// <summary>The reward that was pressed is the chosen one in the other form of the window too: of two at a level it could be either.</summary>
+    [GameData]
+    [Test]
+    public void ThePressedRewardStaysChosenInTheOtherForm([Values(Kind.Guide, Kind.Package)] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        RewardPath Way() => r.C is LevelUpGuideController g ? g.Native.Path : ((LevelUpPackageController)r.C).Native.Path;
+        if (r.C is LevelUpGuideController guide) guide.Native.PickLevel(1); else ((LevelUpPackageController)r.C).Native.PickLevel(1);
+        int id = Way()[1].Id;
+        Assert.That(Way().Pressed, Is.EqualTo(id));
+        r.Hand.Switch(!phone, r.BeforeSwitch);
+        Assert.That((Way().Pressed, Way().IsAt(1, Way()[1].Goal)), Is.EqualTo((id, true)));
+    }
+
+    /// <summary>The first row of the phone's way has no reward: it says that the adventure begins, as the other window's mark does, and does not
+    /// look like a reward whose slot is missing.</summary>
+    [GameData]
+    [Test]
+    public void TheWayBeginsWithTheAdventure([Values(Kind.Guide, Kind.Package)] Kind kind)
+    {
+        var page = Rig.Of(kind, true).Hand.Page;
+        page.Settle();
+        var way = page.Areas.First(a => a.Name == "rewards");
+        way.List.Scroll.Jump(0);
+        var start = way.Find("goal start");
+        Assert.That(start.Texts.Select(t => t.Text), Is.EqualTo(new[] { "s_levelup_guide_1lv", "s_levelup_guide_start" }));
+        int slot = way.List.Parts.First(p => p.Kind == PhoneKind.Slot).Box.X;
+        Assert.That(start.Texts.Select(t => t.X), Is.All.LessThan(slot + page.Kit.M.Tap / 2), "no empty place before the words");
+    }
+
+    /// <summary>A quest that is no longer complete by the time its reward is pressed, which the window has not heard of yet, sends nothing.</summary>
+    [GameData]
+    [Test]
+    public void ARewardThatIsGoneIsNotAskedFor([Values(Kind.Guide, Kind.Package)] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        var way = r.C is LevelUpGuideController g ? g.Native.Path : ((LevelUpPackageController)r.C).Native.Path;
+        r.Quests.Reward(way[Enumerable.Range(0, way.Count).First(way.Ready)].Id);
+        Assert.That(r.Lit(), Is.True, "it looks as before");
+        r.Press();
+        Assert.That((r.Sent.Count, r.Claims.Any), Is.EqualTo((0, false)));
+        r.Hand.Model.Player.JobGroup = 1;
+        r.Later();
+        r.Press();
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 0)), "a beginner is not even asked");
+    }
+
+    /// <summary>The kinds of contents that were unticked stay so in the other form of the guide.</summary>
+    [GameData]
+    [Test]
+    public void TheKindsOfTheGuideStayChosenInTheOtherForm([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Guide, phone);
+        var c = (LevelUpGuideController)r.C;
+        int kind = c.Native.Contents[0].Kind;
+        c.Native.PickKind(kind);
+        int left = c.Native.Contents.Count;
+        r.Hand.Switch(!phone, r.BeforeSwitch);
+        Assert.That((c.Native.Shows(kind), c.Native.Contents.Count, c.Native.Contents.Any(x => x.Kind == kind)), Is.EqualTo((false, left, false)));
+    }
+
+    /// <summary>Whoever answers the beginner's question after the guide was closed gets the reward asked for all the same.</summary>
+    [GameData]
+    [Test]
+    public void TheBeginnersAnswerCountsWithTheGuideClosed([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Guide, phone);
+        r.Hand.Model.Player.JobGroup = 1;
+        r.Press();
+        r.C.Close();
+        r.Hand.Run(1);
+        r.Hand.Close();
+        Assert.That((r.C.IsClosed, r.Sent.Count), Is.EqualTo((true, 0)));
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Another job gets other items: their files too are read beside the game.</summary>
+    [GameData]
+    [Test]
+    public void TheItemsOfAnotherJobAreReadBesideTheGame([Values] bool phone)
+    {
+        var d = ProgressData.Of;
+        var model = new UiModel(new GameTables(d.Packs, "en")) { HasLocalPlayer = true, FeatureEnabledByName = f => LobbyFeatures.IsEnabled(d.Packs, f) };
+        (model.Player.Level, model.Player.JobGroup) = (60, 110);
+        var c = new LevelUpGuideController { Table = d.Quests, State = QuestShotState.Guides(d.Quests, 60, 60), Rows = LevelUpGuideController.LoadContents(d.Table("recommendcontents"), d.Available) };
+        var hand = new ProgressHand(c, model, phone, () => { var h = new LevelUpGuideWindowHost(c); return (h, h.Window); },
+            kit => { var page = new PhoneLevelUpGuideWindow(kit); c.Native = page.View; return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; })); });
+        var items = model.Tables.Items;
+        Read();
+        hand.Close();
+        model.Player.JobGroup = 10;
+        hand.Reopen(phone);
+        int files = items.FileLoads;
+        foreach (var r in c.Native.Path.Rewards) _ = r.Reward;
+        Assert.That(items.FileLoads, Is.EqualTo(files), "the window reads none itself");
+        Read();
+        foreach (var r in c.Native.Path.Rewards)
+        {
+            var fits = c.Table.Quest(r.Id).Complete.ChoiceRewards.LastOrDefault(x => x.ItemId != 0 && items.Get(x.ItemId)?.IsJobRecommended(10) == true);
+            Assert.That(r.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits?.ItemId ?? 0), $"quest {r.Id}");
+        }
+
+        void Read()
+        {
+            Assert.That(SpinWait.SpinUntil(() => { c.Update(); return c.Native.Path.Rewards.Count(static r => r.Reward == null) == 0; }, 60000), "the items were read");
+        }
+    }
+
+    // ---- the level up package
+
+    /// <summary>A level without a box shows no items of the one before.</summary>
+    [GameData]
+    [Test]
+    public void ALevelWithoutABoxShowsNoItems([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Package, phone);
+        var c = (LevelUpPackageController)r.C;
+        var v = c.Native;
+        v.PickLevel(0);
+        v.SetBox("a box", [v.Path[0].Reward]);
+        c.OnCallback("onLevelSelect", [v.Path[0].Goal - 1]);
+        Assert.That((v.Items.Count, v.NoBox), Is.EqualTo((0, true)));
+    }
+
+    /// <summary>The event's boxes name what is in them apart from their function's words, where the original does not look: its places stay
+    /// empty for each of them. Our window shows what the player gets.</summary>
+    [GameData]
+    [Test]
+    public void AChosenLevelShowsWhatIsInItsBox([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Package, phone);
+        var c = (LevelUpPackageController)r.C;
+        var v = c.Native;
+        int boxes = 0;
+        for (int i = 0; i < v.Path.Count; i++)
+        {
+            var box = c.Model.Tables.Items.Get(v.Path[i].Reward.Item.ItemId);
+            if (box.FunctionArgs.Count > 0) continue;
+            boxes++;
+            v.PickLevel(i);
+            var drops = new List<ItemDropEntry>();
+            c.Model.Tables.IndividualDrops.GetBoxItems(c.Model.Tables.Items, box.OpenItemBoxId, c.Model.Player.JobGroup, c.Model.Player.Gender, true, drops);
+            Assert.That(drops, Is.Not.Empty);
+            Assert.That(v.Items.Select(s => (s.Item.ItemId, (int)s.Item.Count)), Is.EqualTo(drops.Select(d => (d.ItemId, d.Count))));
+            Assert.That((v.NoBox, v.BoxTitle.Length > 0, v.Items.Count <= LevelUpPackageWindow.Slots), Is.EqualTo((false, true, true)));
+        }
+        Assert.That(boxes, Is.Positive);
+    }
+
     // ---- the learning quests
 
     /// <summary>A chapter opens and shuts by itself, a quest shows its own page, and a window in another form keeps what is open.</summary>
@@ -841,7 +1060,148 @@ public class ProgressWindowTests
         Assert.That((c.Native.Rows.Count, c.Native.Notice), Is.EqualTo((0, "$s_gamedictionary_notice_no_result")));
     }
 
+    /// <summary>The list of a phone is that of what stands in the search once its field was left, and only then is it sought again.</summary>
+    [GameData]
+    [Test]
+    public void LeavingTheSearchListsWhatStandsInIt()
+    {
+        var r = Rig.Of(Kind.Dictionary, true);
+        var c = (GameDictionaryController)r.C;
+        var v = c.Native;
+        int all = v.Rows.Count;
+        string name = v.Rows[5].Name;
+        r.Hand.Tap("search");
+        Assert.That(v.Line.Focused, Is.True);
+        v.Line.SetText(name);
+        v.Line.Focus(false);
+        r.Later();
+        int found = v.Rows.Count;
+        Assert.That((found > 0, found < all), Is.EqualTo((true, true)));
+
+        // emptied while it is being written in
+        r.Hand.Tap("search");
+        r.Later();
+        r.Hand.Tap("clear search");
+        v.Line.Focus(false);
+        r.Later();
+        Assert.That((v.Search, v.Rows.Count), Is.EqualTo(("", all)), "an empty search lists everything");
+
+        // a tab lists what fits the text already
+        r.Hand.Tap("search");
+        v.Line.SetText(name);
+        r.Hand.Tap("tab " + v.Rows[5].Type);
+        v.PickRow(0);
+        var (filled, told) = (v.Filled, v.Detail);
+        Assert.That(told, Is.Not.Null);
+        v.Line.Focus(false);
+        r.Later();
+        Assert.That((v.Filled, v.Detail), Is.EqualTo((filled, told)), "and the chosen entry stays");
+    }
+
+    /// <summary>What was searched for, and the list it left, stay in the other form of the window.</summary>
+    [GameData]
+    [Test]
+    public void TheSearchStaysInTheOtherForm([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Dictionary, phone);
+        var c = (GameDictionaryController)r.C;
+        string word = c.Native.Rows[5].Name;
+        int all = c.Native.Rows.Count;
+        c.Native.SetSearch(word);
+        c.Native.PickSearch();
+        int found = c.Native.Rows.Count;
+        Assert.That(found, Is.LessThan(all));
+        r.Hand.Switch(!phone, r.BeforeSwitch);
+        Assert.That((c.Native.Search, c.Native.Rows.Count), Is.EqualTo((word, found)));
+        c.Native.SetSearch("\u0001");
+        r.Hand.Switch(phone, r.BeforeSwitch);
+        Assert.That((c.Native.Search, c.Native.Rows.Count), Is.EqualTo(("\u0001", 0)), "written, but not searched for yet");
+    }
+
     // ---- the fishing book
+
+    /// <summary>A fish caught for the first time is marked, with its habitat, until the book is closed.</summary>
+    [GameData]
+    [Test]
+    public void AFirstCatchIsMarkedUntilTheBookCloses([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Fishing, phone);
+        var c = (FishingBookController)r.C;
+        c.Native.PickTab(1);
+        Assert.That((c.Native.Fish.Any(f => f.New), c.Native.News.Any(n => n)), Is.EqualTo((false, false)));
+        uint fish = c.Native.Fish.First(f => !f.Known).Id;
+        c.Data.Apply(new FishingMessage.Result(fish, 50, true, false, new FishingMessage.Record(fish, 1, 0, 50)), true);
+        c.RefreshCurrentTab();
+        Assert.That(c.Native.Fish.Where(f => f.New).Select(f => f.Id), Does.Contain(fish));
+        Assert.That(c.Native.News, Is.EqualTo(new[] { false, true, false, false }));
+        r.C.Close();
+        r.Hand.Close();
+        r.Hand.Reopen(phone);
+        c.Native.PickTab(1);
+        Assert.That((c.Native.Fish.Any(f => f.New), c.Native.News.Any(n => n), c.Native.Fish.First(f => f.Id == fish).Known), Is.EqualTo((false, false, true)));
+    }
+
+    /// <summary>A fish beyond the first page that was chosen on a phone shows on its own page of the window.</summary>
+    [GameData]
+    [Test]
+    public void TheWindowOpensAtThePageOfTheChosenFish()
+    {
+        var r = Rig.Of(Kind.Fishing, true);
+        var c = (FishingBookController)r.C;
+        int tab = Enumerable.Range(0, FishingBookView.Tabs).First(t => c.SortedIds(t).Count > FishingBookController.PageSize);
+        c.Native.PickTab(tab);
+        uint fish = c.SortedIds(tab)[FishingBookController.PageSize + 2];
+        c.Native.PickFish(fish);
+        r.Hand.Switch(false, r.BeforeSwitch);
+        Assert.That((c.Native.Tab, c.Page, c.Native.Place, c.Native.At(2).Id, c.Native.Detail.Id), Is.EqualTo((tab, 1, 2, fish, fish)));
+    }
+
+    /// <summary>A catch while the book is open is counted for the fish that shows, whose text stays where it was scrolled to.</summary>
+    [GameData]
+    [Test]
+    public void ACatchIsCountedInTheOpenBook([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Fishing, phone, new PhoneScreen(1280, 720, 480));
+        var c = (FishingBookController)r.C;
+        var page = r.Hand.Page as PhoneFishingBookWindow;
+        var bar = page?.Page.List.Scroll;
+        // on a phone one whose text is longer than its page
+        var known = c.Native.Fish.First(f =>
+        {
+            if (!f.Known) return false;
+            c.Native.PickFish(f.Id);
+            page?.Settle();
+            return page == null || bar.Max >= 20;
+        });
+        var before = c.Native.Detail;
+        bar?.Jump(20);
+        int at = bar?.Offset ?? 0;
+        c.Data.Apply(new FishingMessage.Result(known.Id, 999, true, false, new FishingMessage.Record(known.Id, 12345, 3, 999)), true);
+        c.RefreshCurrentTab();
+        page?.Settle();
+        Assert.That(c.Native.Detail.Total, Does.Contain("12").And.Contain("345"));
+        Assert.That((c.Native.Detail.Id, c.Native.Detail.Total == before.Total), Is.EqualTo((known.Id, false)));
+        Assert.That(bar?.Offset ?? 0, Is.EqualTo(at), "its text stays where it is");
+        if (phone) Assert.That(at, Is.Positive, "there was something to scroll");
+    }
+
+    /// <summary>A finger has no tooltip: the gauge of the page tells how far the mastery is, but not at the last grade, which has no end.</summary>
+    [GameData]
+    [Test]
+    public void ThePageTellsHowFarTheMasteryIs()
+    {
+        var r = Rig.Of(Kind.Fishing, true);
+        var c = (FishingBookController)r.C;
+        r.Hand.Model.Player.FishingMastery = 5;
+        c.SetFisher();
+        var f = c.Native.Fisher;
+        Assert.That((f.Now, f.Last), Is.EqualTo((5u, false)));
+        Assert.That(r.Hand.Part("far mastery").Texts[0].Text, Does.EndWith("5 / " + f.Whole));
+        r.Hand.Model.Player.FishingMastery = 2_000_000_000;
+        c.SetFisher();
+        Assert.That(c.Native.Fisher.Last, Is.True);
+        Assert.That(r.Hand.Part("far mastery").Texts[0].Text, Does.Not.Contain(" / "));
+    }
 
     /// <summary>The pages hold every fish of a habitat once, a fish shows what the movie would tell, and the other form shows the same.</summary>
     [GameData]
@@ -1196,5 +1556,19 @@ public class ProgressWindowTests
         }
         Assert.That(told, Is.GreaterThan(last));
         if (w.PlaceOf(new((int)AchieveSpot.Reward, row * AchieveWindow.InRow)) is { } reward) Assert.That(reward.X, Is.EqualTo(told));
+    }
+
+    [TestCase(0), TestCase(1), TestCase(3), TestCase(8), TestCase(11)]
+    public void ABoxHasAsManySlotsAsItemsInTheMiddle(int items)
+    {
+        var w = new LevelUpPackageWindow(new LevelUpPackageView());
+        Assert.That(w.Shown, Is.EqualTo(LevelUpPackageWindow.Slots), "before a box is named");
+        w.View.SetBox(items == 0 ? "" : "a box", [.. Enumerable.Range(0, items).Select(i => new Ms2.Ui.Items.ItemInfoSlot("slot" + i, null, 0, 0x415, 0x800))]);
+        int shown = Math.Min(items, LevelUpPackageWindow.Slots);
+        Assert.That(w.Shown, Is.EqualTo(shown));
+        var at = new List<Place>();
+        for (int i = 0; i < w.Places.Count; i++) if (w.Places[i].Part == (int)PackageSpot.Item) at.Add(w.Places[i]);
+        Assert.That(at.Count, Is.EqualTo(shown), "each has a tooltip");
+        if (shown > 0) Assert.That((at[0].X + at[^1].Right) / 2, Is.EqualTo(w.SlotX(0) + (shown - 1) * LevelUpPackageWindow.ItemStep / 2 + LevelUpPackageWindow.ItemSize / 2).And.EqualTo(LevelUpPackageWindow.W / 2).Within(1));
     }
 }

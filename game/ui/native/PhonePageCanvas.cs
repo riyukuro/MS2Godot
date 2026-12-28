@@ -6,7 +6,7 @@ using Ms2.Ui.Phone;
 namespace Ms2Godot.Ui.Native;
 
 /// <summary>The picture of a phone's page that needs nothing but its parts. A slot whose part says which item it shows (<see cref="PhonePart.Shows"/>)
-/// is drawn as every item slot.</summary>
+/// is drawn as every item slot; so is one of a <see cref="PhonePlainWindow"/> that names its item's binding.</summary>
 sealed partial class PhonePageCanvas : PhoneCanvas
 {
     static readonly StringName NodeName = "PhonePageCanvas";
@@ -28,9 +28,9 @@ sealed partial class PhonePageCanvas : PhoneCanvas
     protected override void Fill()
     {
         base.Fill();
-        var plays = (Page as PhoneProgressWindow)?.Film;
+        var plays = Page.Film;
         if (plays == null && film == null) return;
-        film ??= new WindowFilm(this, assets.Packs);
+        film ??= new WindowFilm(this, assets.Packs, Page is PhoneGuideMovieWindow guide ? guide.View.Say : null);
         if (plays is { } f && Above(f.Area) is { } over) film.Show(over, new Rect2(f.Box.X, f.Box.Y, f.Box.W, f.Box.H), f.Movie); else film.Show(null, default, "");
     }
 
@@ -53,6 +53,13 @@ sealed partial class PhonePageCanvas : PhoneCanvas
         {
             members.Clear();
             look.Read(work.Members(area, part, members) ? members : null);
+            return look;
+        }
+        if (Page is PhonePlainWindow plain)
+        {
+            if (part.Binding == null) return null;
+            members.Clear();
+            look.Read(plain.ShownOn(part.Binding, members) ? members : null);
             return look;
         }
         if ((part.Shows as ItemInfoSlot ?? (part.Shows as PathReward)?.Reward) is not { } item || (Page as PhoneProgressWindow)?.Shown is not { } view) return null;

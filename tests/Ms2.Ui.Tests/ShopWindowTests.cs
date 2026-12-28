@@ -162,9 +162,9 @@ public partial class ShopWindowTests
         double x = c.X + 10, y = c.Y + 10;
         s.W.MouseMove(x, y);
         s.W.MouseDown(x, y);
-        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((s.W.Hover, true)));
+        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((s.W.Hover, false)), "a product keeps its tooltip");
         s.W.MouseMove(-20, -20);
-        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((ShopHit.None, true)), "away");
+        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((ShopHit.None, false)), "away");
         s.W.MouseMove(x, y);
         Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((ShopHit.None, false)), "back");
         Assert.That(s.W.Pressed, Is.EqualTo(s.W.Hover), "letting go is still its click");
@@ -173,9 +173,9 @@ public partial class ShopWindowTests
         Assert.That(s.W.Down, Is.EqualTo(s.W.Hover), "a new press");
     }
 
-    /// <summary>No tooltip comes while a button is held; the part the button is let go on shows its own.</summary>
+    /// <summary>The part a held mouse comes to is told then, and not again when the button is let go on it.</summary>
     [Test]
-    public void ThePartAPressEndsOnIsHoveredAgain()
+    public void ThePartTheHeldMouseComesToIsToldOnce()
     {
         var s = new Shop();
         var told = new List<string>();
@@ -185,7 +185,7 @@ public partial class ShopWindowTests
         s.W.MouseDown(At(0).X, At(0).Y);
         s.W.MouseMove(At(1).X, At(1).Y);
         s.W.MouseUp(At(1).X, At(1).Y, false);
-        Assert.That(told, Is.EqualTo(new[] { "None 0 > Cell 0 free", "Cell 0 > Cell 1 held", "Cell 1 > Cell 1 free" }));
+        Assert.That(told, Is.EqualTo(new[] { "None 0 > Cell 0 free", "Cell 0 > Cell 1 held" }));
         Assert.That(s.Take(), Is.Empty);
         told.Clear();
         s.W.MouseDown(At(1).X, At(1).Y);
@@ -425,10 +425,19 @@ public partial class ShopWindowTests
         s.W.MouseDown(x, y);
         s.W.MouseMove(x + 5, y + 2);
         s.W.MouseUp(x + 5, y + 2, false);
-        Assert.That(s.Take(), Is.EqualTo(new[] { "OnAvatarMouseDown(0)", "OnAvatarMouseMove(0,5,2)", "OnAvatarMouseUp()" }));
+        Assert.That(s.Take(), Is.EqualTo(new[] { "OnAvatarMouseDown(0)", "OnAvatarMouseMove(5,2,0)", "OnAvatarMouseUp()" }));
         s.W.MouseDown(x, y);
         s.W.MouseGone();
         Assert.That(s.Take(), Is.EqualTo(new[] { "OnAvatarMouseDown(0)", "OnAvatarMouseUp()" }), "a turn cut off ends");
+        var figure = new Hud.AvatarControl(new Hud.AvatarRotateLimit(0, 360), 0, 0, 0);
+        var report = s.W.Report;
+        s.W.Report = (name, args) => figure.OnPcCallback(name, args);
+        float before = figure.Angle.Z;
+        s.W.MouseDown(x, y); s.W.MouseMove(x + 40, y); s.W.MouseUp(x + 40, y, false);
+        Assert.That(figure.Angle.Z, Is.EqualTo(before), "the left button does not turn it");
+        s.W.RightDown(x, y); s.W.MouseMove(x + 40, y); s.W.RightUp(x + 40, y);
+        Assert.That(figure.Angle.Z, Is.Not.EqualTo(before), "the right one does");
+        s.W.Report = report;
         s.I.SetWorn(3, [("itemID", 5u), ("iconPath", "a.png")], null);
         s.I.SetWorn(4, [("itemID", 6u), ("iconPath", "b.png")], null);
         Assert.That(s.W.Worn.Select(w => w.Slot), Is.EqualTo(new[] { 4, 3 }), "the newest at the top");

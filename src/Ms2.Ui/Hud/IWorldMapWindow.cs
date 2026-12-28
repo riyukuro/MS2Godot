@@ -21,7 +21,7 @@ public interface IWorldMapWindow
     (double X, double Y) Inside(double x, double y, double stageW, double stageH);
 
     /// <summary>The islands there are, and the one the world button goes back to; the window keeps the latter while it is open.</summary>
-    void SetIslands(bool second, int island);
+    void SetIslands(bool second, int island, Func<int, bool> mapped);
     int Island { get; }
     /// <summary>Whether a zoom step glides.</summary>
     bool ZoomGlide { get; set; }

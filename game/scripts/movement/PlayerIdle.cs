@@ -17,7 +17,6 @@ namespace Ms2Godot;
 public partial class Player
 {
     readonly OwnIdleSub idle = new();
-    SequencePass idleSeqPass;
     string boreKey;     // the BORE entry's sequence this bore sub started
     Func<int> boreIndex;    // BoreIndex, made once: a method group passed per frame allocates its delegate
 
@@ -87,7 +86,7 @@ public partial class Player
         {
             if (boreKey != null && boreKey == CurrentAnim)
             {
-                if (!idleSeqPass.Ended(Anim)) return true;
+                if (!bodyKeys.Ended) return true;
                 idle.SequenceEnded(true);
                 boreKey = null;
                 RestFace();     // EndOfSequence -> PlayStandAnimation's FUN_14166f8f0(0, 1) (stateidle.cpp:458-464, :529)
@@ -98,7 +97,6 @@ public partial class Player
             if (key == null) { idle.SequenceEnded(true); return false; }
             boreKey = key;
             PlaySequence(key, 1f, false);
-            idleSeqPass.Start();
             return true;
         }
         if (idle.IsTalk)
@@ -116,13 +114,12 @@ public partial class Player
             if (key == null) { idle.SequenceEnded(false); return false; }   // Played is null without the kf in the library
             if (key == CurrentAnim)
             {
-                if (!idleSeqPass.Ended(Anim)) return true;
+                if (!bodyKeys.Ended) return true;
                 idle.SequenceEnded(false);
                 return false;
             }
             if (SkillSequencePlaying()) return true;
             PlaySequence(key, 1f, false);
-            idleSeqPass.Start();
             return true;
         }
         return false;

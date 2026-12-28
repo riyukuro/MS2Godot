@@ -1315,6 +1315,18 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>ゲームを再起動できませんでした。</value>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve">
+    <value>安全なログイン</value>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve">
+    <value>以前は対応</value>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve">
+    <value>忘れる</value>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
+    <value>保存すると忘れます</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>アカウント作成</value>
   </data>
@@ -1374,6 +1386,21 @@
   </data>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>サーバーから返事がありません。もう一度お試しください。IDが使われていると出たら、アカウントができているかもしれないので、ログインしてみてください。</value>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>パスワードを表示</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>このサーバーは、これまで保護された接続でパスワードを受け取っていました。今はその接続がありません。今回だけ、保護なしでパスワードを送信しますか？</value>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>このサーバーは、これまで別のアドレスでパスワードを受け取っていました。今は新しいアドレスを示しています: {0}。今回だけ、そこにパスワードを送信しますか？</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
+    <value>送信しない</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve">
+    <value>それでも送信</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>カメラ</value>
@@ -3445,6 +3472,9 @@
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>携帯ゲーム機向け設定で決まっています。</value>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>グラフィックカードの負担が増えます。古いカードほど大きくなります。</value>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>レイトレーシング対応のNVIDIA GPUが必要です。</value>
   </data>
@@ -3841,11 +3871,23 @@
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>ウィンドウモード</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>全体ウィンドウモード</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>ボーダーレス全画面</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>全画面モード</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>排他的全画面</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>枠のあるウィンドウでゲームを表示します。</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>枠のないウィンドウで画面全体に表示します。ほかのプログラムへ簡単に切り替えられます。</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>プレイ中はゲームが画面を独占します。できない場合はボーダーレスのままです。</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>前回、排他的全画面を正しく開始できませんでした。今はボーダーレスで表示しています。</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>キーボードとマウス</value>
@@ -4188,5 +4230,53 @@
   </data>
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>システムエラー {0}</value>
+  </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>名前を保存</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>地域名でログイン (例: userKR)</value>
+  </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>ボーナスを見る</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>割引価格を見る</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>今日のメレット還元！</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>今日の割引！</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>まもなく販売</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>商品説明</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>次の販売まで：{0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>残り時間：{0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>贈り物は相手のキャッシュ倉庫に届きます。
+受け取られていなければ、7日以内は取り消せます。</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>ここに残る自分の購入品は&lt;font color='#FF5F5F'&gt;7日以内&lt;/font&gt;なら&lt;font color='#FF5F5F'&gt;返品&lt;/font&gt;できます。</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>デザインショップを使う前にお読みください。</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;デザインの決まりを破ると、ゲームの利用が制限されることがあります。&lt;/font&gt;
+- デザイン、名前、タグ、説明に他作品のキャラクターや題名を入れない。
+- 他者のロゴや商標を入れない。
+- ブランドや作品の独自の特徴をまねない。
+- 他の人を不快にさせる内容を入れない。
+- 性的な内容を入れない。あらゆる年齢の人が遊んでいます。</value>
   </data>
 </root>

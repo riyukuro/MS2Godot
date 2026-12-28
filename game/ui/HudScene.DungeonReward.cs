@@ -3,6 +3,7 @@ using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 
 namespace Ms2Godot.Ui;
 
@@ -68,34 +69,94 @@ public partial class HudScene
     {
         if (!hudModel.HasLocalPlayer) return false;
         if (GuideRefusesOpen("DungeonReward")) return false;
-        // the HUD's model: its player is the local player SetCharacterInfo reads (the name and the sub job of m_charInfo)
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var m = NewDungeonRewardView(c);
         c.Unloaded += () =>
         {
             FreeDungeonRewardView();
-            m.Host.Unload();
-            m.QueueFree();
-            if (dungeonRewardMovie == m) dungeonRewardMovie = null;
+            if (dungeonReward != c || dungeonRewardMovie is not { } shown) return;
+            dungeonRewardMovie = null;
+            shown.Host.Unload();
+            shown.QueueFree();
         };
-        // m_rewardAvatar's loadRenderTarget asks for "img://<movie>:avatar/<w>/<h>": the copy of the player in the shared view, made at
-        // the first ask (the camera of ApplyCharCamera with the 300 far zoom of vfunc_25 @0x140e21dc0 is the view's default)
-        string avatar = "img://" + m.Host.Id + ":avatar/";
-        if (m.View is { } v) v.ImageLookup = url =>
-            {
-                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.Avatar == null || c.IsClosed) return null;
-                if (dungeonRewardView == null && AvatarView.SizeOf(url) is { } size
-                    && (dungeonRewardView = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.Avatar)) != null)
-                {
-                    AddChild(dungeonRewardView);
-                    c.AvatarReady();      // vfunc_25: the pose of the result
-                }
-                return dungeonRewardView?.Image;
-            };
         dungeonReward = c; dungeonRewardMovie = m;
         GD.Print($"dungeon reward: type {c.Type} win={c.Win} load={m.Loaded}");
         uiRoot.AddChild(m);
         return true;
     }
+
+    /// <summary>The result drawn by the engine, or by its movie (the option "Original windows").</summary>
+    MovieDialog NewDungeonRewardView(DungeonRewardDialogController c)
+    {
+        var art = RewardView.Art.Finish(assets);
+        var host = art == null ? null : NewDungeonResultHost(c);
+        // the HUD's model: its player is the local player SetCharacterInfo reads (the name and the sub job of m_charInfo)
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()), native: host);
+        if (m.View is not { } v) return m;
+        // m_rewardAvatar's loadRenderTarget asks for "img://<movie>:avatar/<w>/<h>": the copy of the player in the shared view, made at
+        // the first ask (the camera of ApplyCharCamera with the 300 far zoom of vfunc_25 @0x140e21dc0 is the view's default)
+        string avatar = "img://" + m.Host.Id + ":avatar/";
+        v.ImageLookup = url =>
+        {
+            if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.Avatar == null || c.IsClosed) return null;
+            if (dungeonRewardView == null && AvatarView.SizeOf(url) is { } size
+                && (dungeonRewardView = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.Avatar)) != null)
+            {
+                AddChild(dungeonRewardView);
+                c.AvatarReady();      // vfunc_25: the pose of the result
+            }
+            return dungeonRewardView?.Image;
+        };
+        if (host == null) return m;
+        OnPhoneStage(m, RewardView.Laid);
+        string asked = FormattableString.Invariant($"{avatar}{Native.DungeonResultCanvas.AvatarWidth}/{Native.DungeonResultCanvas.AvatarHeight}");
+        v.ShowNative(new Native.DungeonResultCanvas(host, () => v.ResolveImage(asked), assets, art, v.ResolveImage, what =>
+        {
+            RewardView.Art.Refuse(what);
+            if (dungeonRewardMovie == m && IsInsideTree()) RewardView.Show();
+        }));
+        return m;
+    }
+
+    /// <summary>A phone's result is the same with letters that can be read and buttons a finger hits, by the size of the screen.</summary>
+    DungeonResultHost NewDungeonResultHost(DungeonRewardDialogController c)
+    {
+        var metrics = RewardView.Laid = ClosingPhotoMetrics();
+        if (metrics == null) return new(c);
+        double unit = 1 / PhoneStageScale(metrics.Screen);
+        return new(c, metrics.Small * unit, metrics.Tap * unit);
+    }
+
+    /// <summary>The result in the list of the windows that follow the option and the screen.</summary>
+    sealed class ResultWindowView : DisplayPart
+    {
+        public HudScene Hud;
+        public readonly MailPictures Art = new(Native.DungeonResultCanvas.Movie, Native.DungeonResultCanvas.Ask);
+        /// <summary>The phone's sizes the window was made for, null for a PC's.</summary>
+        public PhoneMetrics Laid;
+
+        public override void Prepare() => Art.Prepare(Hud.assets);
+
+        public override void Show()
+        {
+            if (Hud.DungeonRewardOpen && Hud.dungeonRewardMovie != null && (Art.Finish(Hud.assets) != null) != (Hud.dungeonReward.Native != null)) Replace();
+        }
+
+        public override void Relayout()
+        {
+            if (!Hud.DungeonRewardOpen || Hud.dungeonRewardMovie == null || Hud.dungeonReward.Native == null) return;
+            if (OtherSizes(Laid, Hud.ClosingPhotoMetrics())) Replace();
+        }
+
+        void Replace()
+        {
+            // its end plays on by itself; a new window would stand open again
+            if (Hud.dungeonReward.Native?.Closing == true) return;
+            Hud.dungeonRewardMovie = Hud.dungeonRewardMovie.ReplacedBy(() => Hud.NewDungeonRewardView(Hud.dungeonReward));
+        }
+    }
+
+    ResultWindowView rewardView;
+    ResultWindowView RewardView => rewardView ??= new() { Hud = this };
 
     /// <summary>The render target's view out of the tree: no draw and no per-frame work once the window is gone.</summary>
     void FreeDungeonRewardView()

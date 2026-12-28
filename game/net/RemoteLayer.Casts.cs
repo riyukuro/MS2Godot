@@ -450,7 +450,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
             if (have && body.anims?.TakePrefetched(low, out var ready) == true)
             {
                 // read on a worker at the spawn (PrefetchCasts): the clip is made from its keys
-                var an = ClipCache.Build(ready, body.md);
+                var an = ClipCache.Tell(ClipCache.Build(ready, body.md), ready.Kf);
                 string name = "cast_" + low;
                 if (!body.lib.HasAnimation(name)) body.lib.AddAnimation(name, an);
                 if (!body.anims.Kf.ContainsKey(name)) body.anims.AddSortedKeys(name, ready.Kf);
@@ -459,10 +459,10 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
             else if (have && packs.Exists(ModelBuilder.ModelArchive, entry))
             {
                 var kf = builder.LoadKf(entry, seq);
-                var an = ClipCache.Build(kf, body.md);   // by its kf's cycle; a looping one ends at its next pass (RemotePc)
                 string name = "cast_" + low;
+                if (body.anims != null && !body.anims.Kf.ContainsKey(name)) body.anims.AddSequenceKeys(name, low, kf);   // its companion's keys join the kf's
+                var an = ClipCache.Tell(ClipCache.Build(kf, body.md), kf);   // by its kf's cycle; a looping one ends at its next pass (RemotePc)
                 if (!body.lib.HasAnimation(name)) body.lib.AddAnimation(name, an);
-                if (body.anims != null && !body.anims.Kf.ContainsKey(name)) body.anims.AddSequenceKeys(name, low, kf);
                 sk = (an, name);
             }
         }

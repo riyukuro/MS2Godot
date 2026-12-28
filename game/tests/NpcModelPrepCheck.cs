@@ -96,6 +96,29 @@ public partial class NpcModelPrepCheck : Node3D
         return (ms, NpcLayer.MainThreadModelReads + NpcLayer.MainThreadClipReads - reads0, NpcLayer.SpawnDecodes - decodes0, body);
     }
 
+    /// <summary>A body on its skeleton of a model whose clips were made for the engine's poses (the setting changed while the
+    /// model lives): their keyframes are gone, so its clip reads them again and moves its bones.</summary>
+    void OtherRoute(int id, string attack)
+    {
+        if (attack == null || !NativePoses.On) return;
+        bool setting = Settings.NativeNpcPoses;
+        Settings.NativeNpcPoses = false;
+        Spawn(layer, id);
+        layer.PlaySequence(obj, attack);
+        Settings.NativeNpcPoses = setting;
+        int bones = 0;
+        var player = layer.RootOf(obj) is { } root ? Player(root) : null;
+        string name = $"s{layer.SequenceId(obj, attack)}";
+        if (player != null && player.HasAnimation(name))
+        {
+            var clip = player.GetAnimation(name);
+            for (int t = 0; t < clip.GetTrackCount(); t++)
+                if (clip.TrackGetType(t) is Animation.TrackType.Position3D or Animation.TrackType.Rotation3D or Animation.TrackType.Scale3D) bones++;
+        }
+        GD.Print($"npc model prep: npc {id} on its skeleton: {attack} moves {bones} bone tracks");
+        Check(bones > 0, $"npc {id} on its skeleton: {attack} moves no bone");
+    }
+
     void Frame(double dt)
     {
         frames++;
@@ -119,6 +142,8 @@ public partial class NpcModelPrepCheck : Node3D
             int made0 = NpcLayer.ClipsMade;
             string taken = Attack(layer, takenObj);
             Check(taken == null || NpcLayer.ClipsMade == made0, $"npc {ids[1]} taken by a spawn: {taken} made {NpcLayer.ClipsMade - made0} clips in play");
+            Check(layer.KeyframesHeldAfterMade() == 0, $"{layer.KeyframesHeldAfterMade()} clips' keyframes held after their clips were made");
+            OtherRoute(ids[1], taken);
             foreach (int id in ids.Skip(2))
             {
                 var (sms, reads, decodes, body) = Spawn(layer, id);

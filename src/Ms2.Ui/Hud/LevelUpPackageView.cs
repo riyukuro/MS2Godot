@@ -22,7 +22,9 @@ public sealed class LevelUpPackageView : WindowView
     public string BoxTitle { get; private set; } = "";
     public IReadOnlyList<ItemInfoSlot> Items { get; private set; } = [];
     public void Choose(int level) { if (level == Chosen) return; Chosen = level; Moved(PackageChange.Path | PackageChange.Box); }
-    public void SetBox(string title, IReadOnlyList<ItemInfoSlot> items) { (BoxTitle, Items) = (title, items); Moved(PackageChange.Box); }
+    /// <summary>The chosen level has no box, so there are no places for its items either.</summary>
+    public bool NoBox { get; private set; }
+    public void SetBox(string title, IReadOnlyList<ItemInfoSlot> items) { (BoxTitle, Items, NoBox) = (title, items, title.Length == 0); Moved(PackageChange.Box); }
 
     public bool CanTake(int reward) => Path.Ready(reward) && !Claiming(Path[reward].Id);
     public void PickReward(int reward)
@@ -32,12 +34,13 @@ public sealed class LevelUpPackageView : WindowView
         Moved(PackageChange.Path);
     }
     /// <summary>Whether a place on the way is the chosen one; the way begins with the first level, -1.</summary>
-    public bool IsChosen(int reward) => reward < 0 ? Path.Count == 0 || Chosen < Path[0].Goal : Path[reward].Goal == Chosen;
+    public bool IsChosen(int reward) => reward < 0 ? Path.Count == 0 || Chosen < Path[0].Goal : Path.IsAt(reward, Chosen);
     public void PickLevel(int reward)
     {
         if (reward >= Path.Count || IsChosen(reward)) return;
         int level = reward < 0 ? 1 : Path[reward].Goal;
-        Choose(level);
+        Path.Press(reward);
+        if (level == Chosen) Moved(PackageChange.Path); else Choose(level);
         Tell("onLevelSelect", level);
     }
     public void Again() => Moved(PackageChange.Path);

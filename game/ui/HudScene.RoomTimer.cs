@@ -86,7 +86,7 @@ public partial class HudScene
     void OpenTimerDialog()
     {
         if (timerDialogMovie != null) return;
-        timerDialogMovie = new MovieDialog(assets, timerDialog, hudModel, ScreenMode.PixelSize(GetWindow()));
+        timerDialogMovie = ClockView.New(timerDialog);
         uiRoot.AddChild(timerDialogMovie);
     }
 
@@ -101,7 +101,7 @@ public partial class HudScene
     void OpenTimerGauge()
     {
         if (timerGaugeMovie != null) return;
-        timerGaugeMovie = new MovieDialog(assets, timerGauge, hudModel, ScreenMode.PixelSize(GetWindow()));
+        timerGaugeMovie = GaugeView.New(timerGauge);
         GD.Print($"timer gauge: open load={timerGaugeMovie.Loaded}");
         uiRoot.AddChild(timerGaugeMovie);
     }

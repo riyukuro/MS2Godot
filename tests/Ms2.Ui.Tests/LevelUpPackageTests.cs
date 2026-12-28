@@ -189,6 +189,8 @@ public class LevelUpPackageTests
         Assert.That(o.Sent, Is.Empty, "a quest the character does not know");
         o.C.OnCallback("onReceiveItem", new object[] { 91u });
         Assert.That(o.Sent, Is.EqualTo(new[] { 91 }), "the complete quest: Quest mode 0x1b");
+        o.C.OnCallback("onReceiveItem", new object[] { 91u });
+        Assert.That(o.Sent, Is.EqualTo(new[] { 91, 91 }), "the client's own window asks at every press");
         Assert.That(o.C.OnCallback("onLevelSelect", new object[] { 20 }), Is.True);
         Assert.That(o.C.OnCallback("onNotACallback", Array.Empty<object>()), Is.False);
     }

@@ -157,7 +157,7 @@ public partial class Player
     /// @0x140b810d0 (:536-557): in 0x93 the idle (battle idle in battle) without a restart; then SyncWithPartner.
     /// EndOfSequence @0x140b81670 (:627-652): the end of the current animation plays the next, or stops the state.
     /// </summary>
-    void CoupleUpdate(bool hasInput, float dt)
+    void CoupleUpdate(bool hasInput)
     {
         kVel = Vector3.Zero;
         if (hasInput)
@@ -185,7 +185,7 @@ public partial class Player
         // STILL-OPEN: FUN_14166f8f0(0, 1) after it
         if (Couple.Sub == CoupleEmotionState.Waiting) PlayAct(InBattle ? Act.BattleIdle : Act.Idle);
         SyncWithPartner(p);
-        if (coupleAni != null && EmotionSequenceEnded(dt) && Anims?.Sequence(coupleAni) == CurrentAnim)
+        if (coupleAni != null && bodyKeys.EndedNow && Anims?.Sequence(coupleAni) == CurrentAnim)
         {
             if (!PlayNextCoupleAni())
             {

@@ -78,6 +78,13 @@ public partial class RemoteBakeFadeCheck : Node3D
                 fails.Add($"{mi.Name} is at {NodeFade.AlphaOf(mi)?.ToString() ?? "no fade"} right after the unbake, not {Half}");
         foreach (var mi in hidden) mi.Visible = true;
         NodeFade.Set(s.Visual, 1f, true);
+        // a body a stun pauses in the middle of a blend goes on with it later: the time it stood still does not count for the swap back
+        var pc = layer.PcOf(Id);
+        double begun = s.BegunAt;
+        pc.SetStunPaused(true);
+        layer.Poses._Process(0.25); layer.Poses._Process(0.25);
+        pc.SetStunPaused(false);
+        if (s.Baked || System.Math.Abs(s.BegunAt - begun - 0.5) > 1e-6) fails.Add($"half a second in a stun's pause: its blend began {s.BegunAt - begun:0.###} s later, not 0.5 (posed {s.Baked})");
         GD.Print($"remote bake fade: {rigid.Count} worn rigid items, {hidden.Count} baked meshes hidden at the fade's start");
         Done(fails.Count == 0 ? null : string.Join("; ", fails.Take(8)));
     }

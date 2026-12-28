@@ -157,7 +157,7 @@ public abstract class PlacedWindow : IDrawnWindow
 
     public PlaceHit Hover => hover;
     public PlaceHit Pressed => pressed;
-    public bool Pressing => pressed.Any;
+    public bool Pressing => pressed.Any || figureButton >= 0;
     public virtual bool Counting => Runs || Repeating;
     bool Repeating { get { foreach (var l in lists) if (l.Bar.Repeating) return true; return false; } }
 
@@ -197,6 +197,8 @@ public abstract class PlacedWindow : IDrawnWindow
 
     // the pad's place looks as under the mouse, whatever is under the resting one
     PlaceHit lit;
+    /// <summary>The pad's focus stands on a place, and the mouse did not move since.</summary>
+    protected bool ByPad => lit.Any;
     public void Light(PlaceHit hit) { lit = hit; SetHover(hit); }
 
     void SetPressed(PlaceHit to)
@@ -206,37 +208,62 @@ public abstract class PlacedWindow : IDrawnWindow
         Mark(PlacedMarks.States);
     }
 
-    public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
+    public virtual string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
 
     public void MouseMove(double x, double y)
     {
         var (byX, byY) = (x - mouseX, y - mouseY);
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
-        if (turning.Any && (byX != 0 || byY != 0)) RightDragged(turning, byX, byY);
-        if (Field is { Dragging: true } f) { f.Drag(x - FieldX); return; }
+        if (figureButton >= 0) { FigureDragged(figureButton, x - figureX, y - figureY); return; }
+        if (held is { Dragging: true } f) { f.Drag(x - FieldStart(pressed.Part)); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
     }
 
+    /// <summary>The mouse went down on a part that takes presses: a slider goes there at once.</summary>
+    protected virtual void Taken(PlaceHit part, double x, double y) { }
+
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
+    /// <summary>Where the mouse is.</summary>
+    protected (double X, double Y) Mouse => (mouseX, mouseY);
 
-    /// <summary>A part that is turned with the right button held (a drawn pet): the press, then how far the mouse went since the last call.</summary>
-    protected virtual bool RightTakes(PlaceHit part) => false;
-    protected virtual void RightDragged(PlaceHit part, double byX, double byY) { }
-    PlaceHit turning;
+    // ---- a figure in the window: either button turns or moves it while it is held, the wheel brings it nearer
 
-    /// <summary>The wheel over a part that is no list; true when the window used it.</summary>
-    protected virtual bool WheelOver(PlaceHit part, int steps) => false;
+    int figureButton = -1;
+    double figureX, figureY;
+    /// <summary>The part the figure stands in, -1 for none.</summary>
+    protected virtual int FigurePart => -1;
+    protected virtual void FigureHeld(int button) { }
+    protected virtual void FigureDragged(int button, double fromX, double fromY) { }
+    protected virtual void FigureFreed() { }
+    protected virtual void FigureWheeled(int steps) { }
 
-    public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = turning = default; }
+    void TakeFigure(int button)
+    {
+        DropFigure();
+        (figureButton, figureX, figureY) = (button, mouseX, mouseY);
+        FigureHeld(button);
+        CursorDelegate.Turns(true);
+    }
+    void DropFigure()
+    {
+        if (figureButton < 0) return;
+        figureButton = -1;
+        FigureFreed();
+        CursorDelegate.Turns(false);
+    }
+
+    public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; }
 
     void LetGo()
     {
         if (OnBar(pressed)) Lists[pressed.Index].Bar.Release();
         SetPressed(default);
-        Field?.Release();
+        DropFigure();
+        held?.Release();
+        held = null;
         if (!barTaken) return;
         barTaken = false;
         WindowDrop?.Invoke();
@@ -247,7 +274,8 @@ public abstract class PlacedWindow : IDrawnWindow
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);
-        if (hover.Part != FieldPart || Field == null) EndTyping();
+        var under = FieldOf(hover.Part);
+        if (under == null || Typing != under) EndTyping();
         // a press beside an open box closes it and does nothing else; the window can still be moved with it
         if (Places.Over != int.MaxValue && !(OnBar(hover) && places.HasOver(hover.Index)) && (Places.Find(hover) is var on && (on < 0 || on < places.Over)) && CloseOver() && hover.Part != WindowPart.Bar) return;
         SetPressed(hover);
@@ -259,8 +287,10 @@ public abstract class PlacedWindow : IDrawnWindow
             case WindowPart.Down: Hold(ScrollPart.Down); break;
             case WindowPart.Thumb: Hold(ScrollPart.Thumb); break;
             case WindowPart.Track: Hold(ScrollPart.Track); break;
-            case var part when part == FieldPart && Field is { } f: f.Press(x - FieldX, ShiftDown(), Now()); break;
+            case var part when part == FigurePart: TakeFigure(0); break;
+            default: if (under == null && hover.Part > WindowPart.Track && Enabled(hover)) Taken(hover, x, y); break;
         }
+        if ((held = under) is { } f) f.Press(x - FieldStart(hover.Part), ShiftDown(), Now());
         void Hold(ScrollPart part)
         {
             if (!Enabled(pressed)) return;
@@ -289,16 +319,17 @@ public abstract class PlacedWindow : IDrawnWindow
     public void RightDown(double x, double y)
     {
         MouseMove(x, y);
+        if (hover.Any && hover.Part == FigurePart && figureButton < 0) { TakeFigure(1); return; }
         rightOn = HasRightClick(hover) ? hover : default;
         rightThing = ThingOf(rightOn);
-        turning = RightTakes(hover) ? hover : default;
     }
 
     // one pressed beside the window is told as let go at (-1, -1)
     public void RightUp(double x, double y)
     {
+        if (figureButton == 1) { DropFigure(); MouseMove(x, y); return; }
         var from = rightOn;
-        rightOn = turning = default;
+        rightOn = default;
         if (!from.Any) return;
         MouseMove(x, y);
         if (hover == from && ThingOf(from) == rightThing) RightClick(from, x, y);
@@ -320,7 +351,7 @@ public abstract class PlacedWindow : IDrawnWindow
 
     public bool Wheel(double x, double y, int steps)
     {
-        if (WheelOver(HitTest(x, y), steps)) return true;
+        if (FigurePart >= 0 && HitTest(x, y).Part == FigurePart) { FigureWheeled(Math.Sign(steps)); return true; }
         if (ListAt(x, y) is not (>= 0 and var i) || Lists[i].Bar.Last == 0) return false;
         if (!Places.HasOver(i)) CloseOver();
         Lists[i].Bar.Wheel(steps);
@@ -328,21 +359,31 @@ public abstract class PlacedWindow : IDrawnWindow
         return true;
     }
 
-    // ---- the text field, of which a window has at most one
+    // ---- the text field; a window with more than one says which part has which
 
     /// <summary>The part the field is; the window says its place as any other's.</summary>
     protected virtual int FieldPart => -1;
     /// <summary>Where the field is now, null on a page without it.</summary>
     public Place? FieldPlace => FieldPart < 0 ? null : PlaceOf(new(FieldPart));
-    /// <summary>Where the text begins in the window.</summary>
-    protected virtual double FieldX => 0;
     public NativeTextField Field { get; private set; }
+    /// <summary>The field of a part, null where nothing is written.</summary>
+    protected virtual NativeTextField FieldOf(int part) => part == FieldPart ? Field : null;
+    /// <summary>Where the text of a part begins in the window: a movie's field has 2 units free before it.</summary>
+    protected virtual double FieldStart(int part) => FieldOf(part).Field.x + 2;
+    /// <summary>The field the keys go to, null while they are the game's.</summary>
+    protected virtual NativeTextField Typing => Field is { Focused: true } f ? f : null;
+    NativeTextField held;       // the one the mouse was pressed in
     /// <summary>What is being composed in the field becomes text.</summary>
     public Action<NativeTextField> FinishTyping = static _ => { };
 
     public void TakeField(NativeTextField field)
     {
         Field = field;
+        Follow(field);
+    }
+    /// <summary>What is written in the field is drawn again when it changes.</summary>
+    protected void Follow(NativeTextField field)
+    {
         field.Changed += () => { Mark(PlacedMarks.Search); Typed(); };
         field.FocusChanged += _ => Mark(PlacedMarks.Search);
     }
@@ -351,7 +392,7 @@ public abstract class PlacedWindow : IDrawnWindow
     /// <summary>The keys are the game's again; what is written stays in the field.</summary>
     protected void EndTyping()
     {
-        if (Field is not { Focused: true } f) return;
+        if (Typing is not { } f) return;
         FinishTyping(f);
         f.Focus(false);
     }

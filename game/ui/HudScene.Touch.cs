@@ -554,6 +554,14 @@ public partial class HudScene
         touchMouseSeen = false;
     }
 
+    /// <summary>The focus goes: no finger is down any more, and the keys the controls hold go up with the next frame. The controls stay as they are.</summary>
+    void LetGoOfTouches()
+    {
+        if (!IsInsideTree() || (touchDown == 0 && touchReader is not { AnyFinger: true })) return;
+        ForgetTouchFingers(GetViewport());
+        touchReader?.ReleaseAll();
+    }
+
     /// <summary>A window opened: a finger that had yet to be a tap, the stick or a scroll was meant for what was there before, so
     /// its lift is no click on the window.</summary>
     void DropWaitingTouches()

@@ -104,8 +104,9 @@ public class PoolThreadEngineCallTests
             "callback (GuildDialogController.OnGuildMarksAnswer) parses the body (XDocument) into its own set under marksLock, " +
             "ignoring an answer of an older request (marksGeneration), and makes no engine call; the next Tick on the main thread " +
             "hands the marks to the page (ApplyHistoryGuildMarks)"),
-        new("ui/WindowTables.cs", "WorldMap(packs, language)", null,
-            "Prefetch, the window tables read ahead in the field's loading step: WorldMapTable, FieldMissionTable, the guild " +
+        new("ui/WindowTables.cs", "tables, CancellationToken.None, TaskCreationOptions.LongRunning", null,
+            "Prefetch, the window tables read on three threads of their own in the field's loading step, which waits for them: " +
+            "WorldMapTable, FieldMissionTable, the guild " +
             "tables, SeasonDataTable, BanTextChecker, MailTexts, GameTables (ReadWindowTables) and QuestMapGraph (Ms2.Ui/Ms2.Quest/Ms2.Formats, " +
             "PackSet reads: no engine), published through Lazy entries; the string language (an options read) is taken on the " +
             "main thread first (Field), a failed build is dropped and built again at the window's open, and the warnings go " +
@@ -339,10 +340,17 @@ public class PoolThreadEngineCallTests
         new("ui/UiAssets.cs", "Task.Run(() => { foreach (var f in FontCache.TextFonts)", null,
             "ReadTextFonts, the bytes of the text fonts: the install's TTF file or its build from the font library (FontCache, TtfWriter, " +
             "SwfMovie; no engine), published through Lazy entries; the engine's fonts are made of them on the main thread"),
-        new("ui/LauncherScene.cs", "new UiMovie(assets, movie)", null,
-            "the backdrop of the page before the login: the movie's layout (UiAssets.LoadLayout, a copy of its own; JSON, no engine) and the " +
-            "names of its atlases, given to the readers' queue (ReadAtlases: pack lookups under its locks; AtlasCache.ReadsAhead was asked on " +
-            "the main thread first); the nodes and textures are made on the main thread from the task's result"),
+        new("ui/LoginPicture.cs", "Task.Run(static () => CodeAhead.Compile(", null,
+            "code compiled ahead of its first run, as LauncherScene's CompileBackdrop"),
+        new("ui/LoginPicture.cs", "var film = NativePictures.FilmOf(assets, Movie)", null,
+            "the moving picture behind the login: the movie's layout as a film (NativePictures.FilmOf: lists of rectangles, colours and maths " +
+            "structs, no engine call), the names of its atlases given to the readers' queue (ReadAtlases: pack lookups under its locks) and the " +
+            "times of its events read from the movie's code (LoginTitleEvents, no engine); the task waits for those readers, and the nodes and " +
+            "textures are made on the main thread from its result"),
+        new("ui/LoginPicture.cs", "ContinueWith(_ => UiAssets.DropAtlasReads(gone.reads))", null,
+            "a login picture let go while it is still read: takes its files back out of the readers' queue under that queue's lock (no engine call)"),
+        new("tests/LoginPictureCheck.cs", "Task.Run(() => NativePictures.FilmOf(assets, name))", null,
+            "a check that measures how long a login picture's film takes to read, off the main thread as the game reads it (LoginPicture)"),
         new("ui/LauncherScene.cs", "Task.Run(CompileBackdrop)", null,
             "code compiled ahead of its first run (CodeAhead: RuntimeHelpers.PrepareMethod only, which calls none of it and runs no " +
             "static initialiser)"),
@@ -358,6 +366,10 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/LobbyArt.cs", "t.Result.EndReads()", "EngineCalls.Gate",
+            "a lobby window left before its pictures were laid out: once they are, the atlases read ahead for them are let go " +
+            "(UiAssets.DropAtlasReads, under the readers' lock; its perf log line prints), under EngineCalls.Gate while the quit has " +
+            "not closed it"),
         new("ui/native/NativePictures.Later.cs", "new NativePictures(new NativeArt(art.Assets), movie)", null,
             "the symbols and backgrounds of players' names laid out when a sign first asks for them, one task after the other with a maker " +
             "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
@@ -398,6 +410,10 @@ public class PoolThreadEngineCallTests
         new("tests/PlayerFilesCheck.cs", "using var client = listener.AcceptTcpClient()", null,
             "the web answer check's own loopback server: it accepts one connection and writes the answer (System.Net.Sockets, no " +
             "engine), and the check waits for it before it goes on"),
+        new("tests/NativeEventsCheck.cs", "var xml = KfCompanionKeys.Load(packs, archive, KfCompanionKeys.XmlEntry(e))", null,
+            "the animation event check scene's reading of the kfm and kf files: KfmFile, KfAnimation and KfCompanionKeys (Ms2.Formats, " +
+            "PackSet reads), the key texts as plain objects in a concurrent bag; the clips and the engine's players are made on the main " +
+            "thread afterwards"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,
             "the options-threads check scene: reads the options from 8 threads on purpose and joins them before it quits"),
         new("tests/FieldMaterialFormCheck.cs", "GC.WaitForPendingFinalizers()", null,
@@ -441,6 +457,9 @@ public class PoolThreadEngineCallTests
             "the one thread that speaks to Android's Java classes through the engine's bridge (JavaClassWrapper): each piece of work, a " +
             "folder listed, a file opened or deleted, runs between EngineCalls.Enter and Leave, which the quit waits for, and none " +
             "begins once the quit has closed the engine calls (Ask); the copy itself reads by file descriptors, no engine"),
+        new("scripts/AndroidFiles.cs", "TellMainThread(act)", null,
+            "only the wait before a call on the main thread: the call itself is handed to the thread above (Tell), which asks for " +
+            "nothing once the quit has closed the engine calls"),
         new("tests/WrapperRaceCheck.cs", "GC.Collect(0)", null,
             "the collector beside the same check's third part, garbage collections only, no engine; joined before the check goes on"),
     };

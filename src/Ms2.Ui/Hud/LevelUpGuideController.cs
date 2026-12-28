@@ -197,17 +197,17 @@ public sealed partial class LevelUpGuideController : UiController
         // CQuest::IsComplete (@0x1416c63b0, questmanager_1.cpp:106-113) requires state 1 (active)
         if (State?.Get(quest) is not { IsActive: true, Complete: true }) return;
         if (Table?.Quest(quest) is not { } q) return;
-        if (!Model.HasLocalPlayer || claims.Out(quest)) return;
+        if (!Model.HasLocalPlayer || Native != null && claims.Out(quest)) return;
         if (q.GuideType == 1 && Pc.JobGroup == 1)
         {
-            if (asking) return;      // one question at a time, however often the reward is pressed
+            if (Native != null && asking) return;      // one question at a time, however often the reward is pressed; the movie asks at each press
             asking = true;
             var box = MessageBoxQueue.Create(1, Model.Tables.Common("s_recommend_contents_newbie_warn") ?? "", null, "");
             box.Append((uint)quest);
             box.Callback = (result, d) =>
             {
                 asking = false;
-                if (result != 0 || IsClosed) return true;
+                if (result != 0) return true;       // the answer counts with the guide closed too (SendQuestMode24)
                 Ask((int)d.ArgUInt(0, 0));
                 return true;
             };
@@ -218,9 +218,10 @@ public sealed partial class LevelUpGuideController : UiController
 
     bool asking;
 
-    /// <summary>Asks for a reward, once until the answer.</summary>
+    /// <summary>Asks for a reward; our window once until the answer, the movie each time (SendQuestMode24 @0x140f85290 tests nothing).</summary>
     void Ask(int quest)
     {
+        if (Native == null) { SendGuideReward?.Invoke(quest); return; }
         if (State?.Get(quest) is not { IsActive: true, Complete: true }) return;      // taken while the question was open
         claims.Expire();
         if (!claims.Begin(quest)) return;

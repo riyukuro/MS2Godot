@@ -1428,7 +1428,6 @@ public sealed partial class NpcTalk : Node
 #if MS2_TESTHOOKS
         ActionKeysTakenScripted++;
 #endif
-        PopupKey(PopupNpcTalkController.PopupKey.Talk);    // the popup's vfunc_13 does not take the key
         if (window != null)
         {
             side.Key(TalkCinematicController.TalkKey.Next);

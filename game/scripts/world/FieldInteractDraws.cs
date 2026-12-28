@@ -80,8 +80,8 @@ public sealed class FieldInteractDraws
     readonly List<Node> playerOutline = new();                              // the local player's, in black
     readonly HashSet<MeshInstance3D> ownMarked = new();                     // the own avatar's meshes with an outline of their own (a part being edited)
     static readonly StandardMaterial3D[] flatInks = new StandardMaterial3D[3];
-    static Shader outlineMaskShader, outlineMaskBakedShader;
-    static readonly ShaderMaterial[] maskInks = new ShaderMaterial[3], maskInksBaked = new ShaderMaterial[3];
+    static readonly Shader[] outlineMaskShaders = new Shader[4];
+    static readonly ShaderMaterial[] maskInks = new ShaderMaterial[12];
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MeshInstance3D, BakedPlayer> bakedTwinOwners = new();
 
     /// <summary>The outline mask (texture 10); null: no outline is drawn.</summary>
@@ -686,7 +686,7 @@ public sealed class FieldInteractDraws
 
     /// <summary>What a copy writes into the mask: an outlined object (colour index 1), the local player's cover, or a marked part
     /// of the own avatar (colour index 0; FUN_1414d37a0, ms2outlinepreprocessor.cpp:162).</summary>
-    enum Ink { Green, Black, Red }
+    internal enum Ink { Green, Black, Red }
 
     static Godot.Vector3 InkColour(Ink ink) => ink switch { Ink.Green => new(0, 1, 0), Ink.Red => new(1, 0, 0), _ => Godot.Vector3.Zero };
 
@@ -699,24 +699,30 @@ public sealed class FieldInteractDraws
         CullMode = BaseMaterial3D.CullModeEnum.Disabled,   // the silhouette, whichever faces the model draws
     };
 
-    static Shader OutlineMaskBakedShader()
+    /// <summary>The outline mask shader in its posed form (<paramref name="baked"/>, ModelBuilder.BakedSkinDefine) and, for a
+    /// base map with a clamp or filter mode to draw, its MAP_MODES form (<paramref name="modes"/>, ModelBuilder.MapModesDefine).</summary>
+    static Shader OutlineMaskShader(bool baked, bool modes)
     {
-        if (outlineMaskBakedShader != null) return outlineMaskBakedShader;
-        outlineMaskShader ??= GD.Load<Shader>("res://shaders/outline_mask.gdshader");
-        var src = outlineMaskShader.Code;
+        ref var slot = ref outlineMaskShaders[(baked ? 1 : 0) | (modes ? 2 : 0)];
+        if (slot != null) return slot;
+        var plain = outlineMaskShaders[0] ??= GD.Load<Shader>("res://shaders/outline_mask.gdshader");
+        if (!baked && !modes) return plain;
+        var src = plain.Code;
         int at = src.IndexOf('\n', src.IndexOf("shader_type", StringComparison.Ordinal)) + 1;
-        return outlineMaskBakedShader = new Shader { Code = src.Insert(at, ModelBuilder.BakedSkinDefine) };
+        return slot = new Shader { Code = src.Insert(at, (baked ? ModelBuilder.BakedSkinDefine : "") + (modes ? ModelBuilder.MapModesDefine : "")) };
     }
 
-    static ShaderMaterial OutlineMaskTemplate(Ink ink, bool baked)
+    static ShaderMaterial OutlineMaskTemplate(Ink ink, bool baked, bool modes)
     {
-        ref var slot = ref (baked ? maskInksBaked : maskInks)[(int)ink];
+        ref var slot = ref maskInks[(int)ink * 4 + (baked ? 1 : 0) + (modes ? 2 : 0)];
         if (slot != null) return slot;
-        var shader = baked ? OutlineMaskBakedShader() : (outlineMaskShader ??= GD.Load<Shader>("res://shaders/outline_mask.gdshader"));
-        slot = new ShaderMaterial { Shader = shader };
+        slot = new ShaderMaterial { Shader = OutlineMaskShader(baked, modes) };
         slot.SetShaderParameter(ShaderParam.ForceColor, InkColour(ink));
         return slot;
     }
+
+    // the base map's bits of field_uv's uv_clamp and uv_filter (map 0), the one map the mask reads
+    static bool BaseMapModes(ShaderMaterial src) => ((IntParam(src, ShaderParam.UvClamp) | IntParam(src, ShaderParam.UvFilter)) & 3) != 0;
 
     static ShaderMaterial SourceShader(Material surface)
     {
@@ -764,13 +770,13 @@ public sealed class FieldInteractDraws
     /// <summary>The outline mask material for one surface (MS2ForceColorMaterial, ms2forcecolormaterial.cpp:20-41): shares
     /// the flat unshaded material for opaque static surfaces, else clones <c>outline_mask.gdshader</c> via
     /// <see cref="MaterialCopy.Of"/> carrying the surface's alpha-test, UV/alpha-anim, morph, billboard and posed-form uniforms.</summary>
-    static Material OutlineMaterialFor(Material surface, Ink ink, out bool baked)
+    internal static Material OutlineMaterialFor(Material surface, Ink ink, out bool baked)
     {
         baked = false;
         var src = SourceShader(surface);
         if (src == null || !NeedsMaskShader(src, out bool alphaTest, out bool morph, out bool billboard, out baked))
             return FlatOutlineMaterial(ink);
-        var m = MaterialCopy.Of(OutlineMaskTemplate(ink, baked));
+        var m = MaterialCopy.Of(OutlineMaskTemplate(ink, baked, alphaTest && BaseMapModes(src)));
         if (alphaTest)
         {
             m.SetShaderParameter(ShaderParam.AlphaTest, true);

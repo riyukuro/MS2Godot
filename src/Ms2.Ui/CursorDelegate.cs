@@ -35,7 +35,7 @@ namespace Ms2.Ui;
 public sealed class CursorDelegate
 {
     /// <summary>DelegateMouseCursor's CURSOR_ constants used here.</summary>
-    public const uint Hand = 0, Move = 2, Text = 3, Drag = 5, Talk = 9, Interact = 11;
+    public const uint Hand = 0, Move = 2, Text = 3, Rotate = 4, Drag = 5, Talk = 9, Interact = 11;
 
     /// <summary>The text field and UTF-16 range [Begin, End) of the clickable html "event:" link currently under the mouse,
     /// or (null, 0, 0) when none.</summary>
@@ -48,7 +48,7 @@ public sealed class CursorDelegate
     /// (lx, ly), -1 when the point is outside every glyph of a registered view field, or -2 when the field has no view.</summary>
     public static System.Func<AsTextField, double, double, int> TextFieldGlyphAt;
 
-    static readonly object[] HandArgs = { Hand };
+    static readonly object[] HandArgs = { Hand }, RotateArgs = { Rotate };
     static CursorDelegate activeLinkOwner;
 
     readonly Player player;
@@ -520,6 +520,14 @@ public sealed class CursorDelegate
         if (holder != 0 && holder != id) return;
         current = type;
         UiHost.MouseCursor?.Call("fireCursorEvent", new object[] { type });
+    }
+
+    /// <summary>A window drawn without its movie turns a character by the mouse, or lets go of it: what the movie's own character view
+    /// asks of the cursor then (<see cref="Listen"/>).</summary>
+    public static void Turns(bool on)
+    {
+        current = on ? Rotate : Hand;
+        UiHost.MouseCursor?.Call("fireCursorEvent", on ? RotateArgs : HandArgs);
     }
 
     /// <summary>fireCursorMouseEvent(label).</summary>

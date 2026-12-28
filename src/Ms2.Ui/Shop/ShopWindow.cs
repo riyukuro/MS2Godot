@@ -464,16 +464,19 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     bool strayed;
     /// <summary>The part that looks pressed: until the held mouse has left it once; back on it, it looks as any part under the mouse.</summary>
     public ShopHit Down => strayed ? default : pressed;
-    double mouseX = -1, mouseY = -1, pressX, pressY;
+    double mouseX = -1, mouseY = -1;
     // a press is for the product, the worn item or the category it began on: the list can change before the button is let go
     object pressedOn;
-    int figureButton = -1;
+    FigureGrip grip;
+    FigureGrip Grip => grip ??= new((name, args) => Report?.Invoke(name, args));
     ShopHit rightPressed;
     object rightOn;
     bool barTaken;
 
-    public bool Pressing => pressed.Part != ShopPart.None || figureButton >= 0;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool Pressing => pressed.Part != ShopPart.None || grip is { Held: true };
+    // a press takes the tooltip of a tab, the check box and the reset button; a product, its buttons and the search field keep theirs
+    public bool TooltipWaits => grip is { Held: true } || pressed.Part != ShopPart.None && !strayed && hover == pressed && !hover.OnProduct && hover.Part != ShopPart.Search;
+    public bool KeepsTooltip => hover.OnProduct || hover.Part == ShopPart.Search;
     public bool Counting => Scroll.Repeating;
 
     object On(ShopHit h) => h.OnProduct && h.Index < rows.Count ? (long)rows[h.Index].Kind << 32 | (uint)rows[h.Index].Serial
@@ -569,19 +572,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         SetPressed(ShopHit.None);
         rightPressed = ShopHit.None;
         (pressedOn, rightOn) = (null, null);
-        DropFigure();
-    }
-    void DropFigure()
-    {
-        if (figureButton < 0) return;
-        figureButton = -1;
-        Say("OnAvatarMouseUp");
-    }
-    void TakeFigure(int button, double x, double y)
-    {
-        DropFigure();
-        (figureButton, pressX, pressY) = (button, x, y);
-        Say("OnAvatarMouseDown", button);
+        grip?.Drop();
     }
 
     static readonly PressSounds PartSounds = PressSounds.Of(
@@ -614,7 +605,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     {
         (mouseX, mouseY) = (x, y);
         padLit = ShopHit.None;
-        if (figureButton >= 0) { Say("OnAvatarMouseMove", figureButton, x - pressX, y - pressY); return; }
+        if (grip?.Move(x, y) == true) return;
         if (Scroll.Dragging) { Scroll.Drag(y); return; }
         SetHover(HitTest(x, y));
     }
@@ -634,7 +625,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         switch (hover.Part)
         {
             case ShopPart.DragBar: barTaken = true; WindowDrag?.Invoke(); break;
-            case ShopPart.Figure: TakeFigure(0, x, y); break;
+            case ShopPart.Figure: Grip.Take(0, x, y); break;
             // the whole box takes the cursor, also its edge around the text field
             case ShopPart.Search: if (!SearchFocused) SearchFocus?.Invoke(true); break;
             case ShopPart.ScrollUp or ShopPart.ScrollDown or ShopPart.Thumb or ShopPart.Track:
@@ -649,11 +640,8 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     {
         var from = pressed;
         var item = pressedOn;
-        var held = hover;
         Drop();
         MouseMove(x, y);
-        // the button was let go on another part than it was pressed on: that part's tooltip was held back until now
-        if (from.Part != ShopPart.None && hover == held && hover != from && hover.Part != ShopPart.None) Hovered?.Invoke(hover, hover);
         if (from.Part == ShopPart.None || hover != from || !Equals(item, On(from))) return;
         Click(from, x, y, shift);
     }
@@ -780,14 +768,14 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     {
         if (pressed.Part != ShopPart.None) return;
         MouseMove(x, y);
-        if (hover.Part == ShopPart.Figure) { TakeFigure(1, x, y); return; }
+        if (hover.Part == ShopPart.Figure) { Grip.Take(FigureGrip.Turning, x, y); return; }
         (rightPressed, rightOn) = (hover, On(hover));
     }
     public void RightUp(double x, double y)
     {
-        if (figureButton == 1)
+        if (grip is { Button: FigureGrip.Turning })
         {
-            DropFigure();
+            grip.Drop();
             if (x < 0 && y < 0) MouseGone(); else MouseMove(x, y);
             return;
         }
@@ -802,7 +790,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     public bool Wheel(double x, double y, int notches)
     {
         if (!Enabled || notches == 0 || Pressing) return false;
-        if (HitTest(x, y).Part == ShopPart.Figure) { Say("OnAvatarMouseWheel", Math.Sign(notches)); return true; }
+        if (HitTest(x, y).Part == ShopPart.Figure) { Grip.Wheel(notches); return true; }
         if (!Layout.List.Has(x, y)) return false;
         Scroll.Wheel(notches);
         MouseMove(x, y);

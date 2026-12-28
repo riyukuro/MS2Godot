@@ -38,6 +38,7 @@ public sealed partial class LearningQuestCanvas : PlacedCanvas
     {
         AskCommon(p, WoodBar, LearningQuestWindow.BarWide, LearningQuestWindow.BarTrack);
         AskSlots(p);
+        AskSlotLight(p, LearningQuestWindow.ItemSize);
         GroundOf(p); Only(p, Dialog, TextField); Only(p, Dialog, Name_);
         Rests(p, Ok); Rests(p, Shut); Rests(p, Chapter, f => p.Part(Chapter, "face", words, f, Transform2D.Identity)); Rests(p, Quest);
         p.Get(New);
@@ -71,12 +72,14 @@ public sealed partial class LearningQuestCanvas : PlacedCanvas
             GroundSlot(at + At(LearningQuestWindow.ItemX + i * LearningQuestWindow.ItemStep, LearningQuestWindow.ItemY), LearningQuestWindow.ItemSize, view, items[i]);
         var low = at - At(0, (items.Count == 0 ? Up : 0) - 2);
         if (exp.Length > 0) DrawRich(front, Named(Only(pics, Reward(pics), Exp), Exp), exp, low);
-        if (meso.Length > 0) DrawRich(front, Named(Only(pics, Reward(pics), Meso), Meso), meso, low);
+        // alone the mesos stand where the exp would
+        if (meso.Length > 0) DrawRich(front, Named(Only(pics, Reward(pics), Meso), Meso), meso, low + At(0, exp.Length > 0 ? 2 : -28));
     }
 
     protected override Face? FaceOf(in Place p) => (LearningSpot)p.Part switch
     {
         LearningSpot.Close => new(Shut),
+        LearningSpot.Accept or LearningSpot.Complete => SlotFace(p),
         LearningSpot.Start => new(Ok, "$s_learningquest_ok"),
         LearningSpot.Row => new(view.Rows[p.Index].Quest < 0 ? Chapter : Quest, view.LabelOf(p.Index)) { Part = view.Rows[p.Index].Quest < 0 ? words : null, Selected = p.Index == view.Row },
         _ => null,

@@ -30,7 +30,10 @@ public sealed partial class CreateLook
     Animation Clip(ModelBuilder builder, string entry, Ms2.Formats.Model.ModelData md)
     {
         if (!clips.TryGetValue(entry, out var a))
-            clips[entry] = a = builder.HasKf(entry) ? ModelBuilder.BuildAnimation(builder.LoadKf(entry), md) : null;
+        {
+            var kf = builder.HasKf(entry) ? builder.LoadKf(entry) : null;
+            clips[entry] = a = kf == null ? null : ClipCache.Tell(ModelBuilder.BuildAnimation(kf, md), kf);   // a pose ends on its "end" key
+        }
         return a;
     }
 

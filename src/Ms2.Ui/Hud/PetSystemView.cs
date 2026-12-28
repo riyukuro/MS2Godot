@@ -142,10 +142,7 @@ public sealed partial class PetSystemView : WindowView
     public void Rename() { if (Info.CanRename) Tell("OnChangeName"); }
     public void PressTalent(int i) { if ((uint)i < (uint)Info.Talents.Count && Info.Talents[i].Press is { } press) Tell(press); }
 
-    // ---- turning the pet: the window's calls carry how far the mouse is from where the button went down
-
-    double turned;
-    public void TakePet() { turned = 0; Tell("onAvatarMouseDown", 1); }
-    public void TurnPet(double byX) => Tell("onAvatarMouseMove", turned += byX, 0.0, 1);
-    public void ZoomPet(int notches) { if (Avatar != null) Tell("onAvatarMouseWheel", notches); }
+    FigureGrip grip;
+    /// <summary>The drawn pet under the mouse or a finger.</summary>
+    public FigureGrip Grip => grip ??= new((name, args) => Tell(name, args));
 }

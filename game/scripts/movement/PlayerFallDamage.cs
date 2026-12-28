@@ -48,7 +48,7 @@ public partial class Player
     void FallDamageUpdate(bool hasInput)
     {
         kVel = Vector3.Zero;
-        if (fallDamageAnim.Length > 0 && CurrentAnim == fallDamageAnim && !Anim.IsPlaying()) { Enter(MoveState.Idle); return; }
+        if (fallDamageAnim.Length > 0 && CurrentAnim == fallDamageAnim && bodyKeys.Ended) { Enter(MoveState.Idle); return; }
         if (hasInput && CanAct) Enter(MoveState.Walk);
     }
 }

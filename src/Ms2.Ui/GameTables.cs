@@ -1742,18 +1742,19 @@ public sealed partial class GameTables
     /// own: the shared one is left as it is).</summary>
     internal void UseItemDescriptions(Ms2.Ui.Items.ItemDescriptionTable rows) => System.Threading.Volatile.Write(ref itemDescriptions, rows);
     /// <summary>The item description rows of the string languages (<see cref="Ms2.Ui.Items.ItemDescriptionTable"/>), read
-    /// from the language files on first use (the field's prefetch, <see cref="PrefetchItemTooltip"/>).</summary>
+    /// from the language files on first use (the field's prefetch, <see cref="ReadItemTooltip"/>).</summary>
     public Ms2.Ui.Items.ItemDescriptionTable ItemDescriptions => Once(ref itemDescriptions,
         () => packs == null ? Ms2.Ui.Items.ItemDescriptionTable.Empty : Ms2.Ui.Items.ItemDescriptionTable.Load(packs, strings?.Languages ?? Array.Empty<string>()));
 
-    /// <summary>The tables an item tooltip reads, read once each: a thread that asks for one while another reads it waits
-    /// for that read instead of reading the files again (the field's prefetch reads them on a worker).</summary>
-    readonly object tooltipGate = new();
-    T Once<T>(ref T field, Func<T> make) where T : class
+    /// <summary>A table read once: a thread that asks for it while another reads it waits for that read instead of reading the
+    /// files again (the field's prefetch reads them on workers). Each table has its own gate, so nobody waits for the read of
+    /// another table.</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> gates = new();
+    internal T Once<T>(ref T field, Func<T> make, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(field))] string table = "") where T : class
     {
         var v = System.Threading.Volatile.Read(ref field);
         if (v != null) return v;
-        lock (tooltipGate)
+        lock (gates.GetOrAdd(table, _ => new object()))
         {
             if (field == null) System.Threading.Volatile.Write(ref field, make());
             return field;
@@ -2235,14 +2236,14 @@ public sealed partial class GameTables
             try { Items.Get(id); } catch { }
     });
     /// <summary>
-    /// Reads the tables the first item tooltip reads, on a worker (the field's prefetch): the item descriptions,
-    /// the merge option, extraction, set, housing, enchant transform and gemstone tables, and the option constants.
+    /// Reads the tables the first item tooltip reads; the caller is a worker (the field's prefetch): the item descriptions,
+    /// the merge option, extraction, set, housing, enchant transform and gemstone tables, the option constants, and where the drop boxes lie.
     /// Read on the frame of the first hover, they took it to 290-505 ms (GitHub issue #12). Only the first call reads (each
-    /// field load calls it; the tables outlive the field); a later one returns a finished task.
+    /// field load calls it; the tables outlive the field).
     /// </summary>
-    public System.Threading.Tasks.Task PrefetchItemTooltip() =>
-        System.Threading.Interlocked.Exchange(ref itemTooltipPrefetched, 1) != 0 ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() =>
+    public void ReadItemTooltip()
     {
+        if (System.Threading.Interlocked.Exchange(ref itemTooltipPrefetched, 1) != 0) return;
         try { _ = ItemDescriptions; } catch { }
         try { _ = MergeOptions; } catch { }
         try { _ = Extraction; } catch { }
@@ -2251,7 +2252,8 @@ public sealed partial class GameTables
         try { _ = EnchantTransform; } catch { }
         try { GemstoneUpgrades.Find(0); } catch { }
         try { ItemOptions.Prefetch(); } catch { }
-    });
+        try { IndividualDrops.Has(0); } catch { }       // a box's tooltip, and the rewards by level show a box at once
+    }
     int itemTooltipPrefetched;
     /// <summary>
     /// Reads the tables the shop, market, character and skill windows read on their first open; the caller is a worker (the

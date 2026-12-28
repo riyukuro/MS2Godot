@@ -738,6 +738,9 @@ public sealed class AdditionalTable
                         double.TryParse(v.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double f) && f == Math.Floor(f)
                             ? ((long)f).ToString(CultureInfo.InvariantCulture) : v.Trim())));
                 if (n == "InvokeEffect" && (string)e.Attribute("types") is { Length: > 0 }) Gms2InvokeTypes(e);
+                // the global client knows no "only one's own" (2): any value but 0 shows the icon (additionalcli_1.cpp:637,
+                // additionalcli_2.cpp:1578 of that version)
+                if (n == "UI" && Xml.Int(e, "iconOnOff") != 0) e.SetAttributeValue("iconOnOff", "1");
                 lv.Add(e);
             }
             if (Gms2SpecialAbilities.FromLevel(l) is { } sa) lv.Add(sa);

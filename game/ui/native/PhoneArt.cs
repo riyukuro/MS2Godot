@@ -31,14 +31,14 @@ public sealed class PhoneArt
 
     /// <summary>The icons the windows' shared parts use. Any other name is a sprite's (<see cref="Sprite"/>), with ":dark", ":light" or ":alpha" when
     /// only its shape is wanted, ":key" for the sign on a key, ":face" for a sign without its black line, or ":all" when it is made of several that lie on each other (a box and its tick), ":still" for those without the
-    /// lights that shine over them, and "/down" after
-    /// it for a shape that points right and has to point down.</summary>
+    /// lights that shine over them, ":top" for the shape of the last of them (a sign that lies on its key as a picture of its own), and "/down" after
+    /// it for a shape that points right and has to point down ("/up": up).</summary>
     static readonly Dictionary<string, string> Names = new()
     {
         ["close"] = "component_v1#export_btn_close_40x40@9:dark", ["search"] = "component_v1#export_btn_search:dark", ["lock"] = "component_v1#export_slot_condition_lock:light",
         // the bag's two padlocks, a pair of one size: what can be locked, and what is
         ["unlocked"] = "component_v1#export_common_icon_unlock:face", ["locked"] = "component_v1#export_common_icon_lock:face",
-        ["arrow"] = "component_v1#export_btn_page_next:alpha", ["down"] = "component_v1#export_btn_page_next:alpha/down", ["back"] = "component_v1#export_lobbyicon_prev2:alpha", ["gear"] = "component_v1#export_lobbyicon_option:alpha",
+        ["arrow"] = "component_v1#export_btn_page_next:alpha", ["down"] = "component_v1#export_btn_page_next:alpha/down", ["up"] = "component_v1#export_btn_page_next:alpha/up", ["back"] = "component_v1#export_lobbyicon_prev2:alpha", ["gear"] = "component_v1#export_lobbyicon_option:alpha",
         // the signs of the money inside the texts
         ["export_common_icon_meso"] = "component_v1#export_icon_meso", ["export_common_icon_meso_h21"] = "component_v1#export_icon_meso", ["export_common_icon_merat"] = "component_v1#export_icon_merat",
         ["icon_merat22.png"] = "component_v1#export_icon_merat",
@@ -104,6 +104,14 @@ public sealed class PhoneArt
         public double Light(int i) => 0.299 * D[i] + 0.587 * D[i + 1] + 0.114 * D[i + 2];
     }
 
+    /// <summary>An icon as it is kept: the shapes are made twelve times as large, and all of them open were 52 MB.</summary>
+    sealed class Kept(Pixels p)
+    {
+        readonly Ms2.Formats.Cache.PackedBytes bytes = new(p.D);
+        public readonly int W = p.W, H = p.H;
+        public Pixels Open() => new(W, H, bytes.Open());
+    }
+
     /// <summary>A frame as it is drawn: its texture and the edges that keep their size, or a line of one colour around a ground.</summary>
     public sealed class Stretched
     {
@@ -134,7 +142,7 @@ public sealed class PhoneArt
     readonly Dictionary<string, NativePictures> movies = new();
     readonly Dictionary<string, Pixels> pages = new();
     readonly Dictionary<PhoneLook, Stretched> frames = new();
-    readonly Dictionary<string, Pixels> icons = new();       // by the name that a window gives; null = there is none
+    readonly Dictionary<string, Kept> icons = new();       // by the name that a window gives; null = there is none
     readonly Dictionary<(string, int, int), Texture2D> drawn = new();
     /// <summary>The pictures inside the slots, as the bag's window draws them.</summary>
     public NativeWindowArt Slots { get; private set; }
@@ -157,7 +165,7 @@ public sealed class PhoneArt
         frames[PhoneLook.Card] = new Stretched { Line = m.S(3), LineColor = Rgb(0x3c434d), Ground = Rgb(0x23272d) };
         frames[PhoneLook.CardHead] = new Stretched { Line = m.S(3), LineColor = Rgb(0x4a525e), Ground = Rgb(0x343a43) };
         frames[PhoneLook.CardOn] = new Stretched { Line = m.S(3), LineColor = Rgb(PhoneKit.Gold), Ground = Rgb(0x4a3d12) };
-        icons[PhoneIcon.Fill] = new Pixels(1, 1, new byte[] { 255, 255, 255, 255 });
+        icons[PhoneIcon.Fill] = new(new Pixels(1, 1, new byte[] { 255, 255, 255, 255 }));
         foreach (var n in Names.Keys.Concat(names).SelectMany(Whole)) Master(n);
         pages.Clear();
         movies.Clear();
@@ -208,7 +216,7 @@ public sealed class PhoneArt
     /// <summary>A sprite of the client: "movie#symbol", "movie#symbol@frame" or "movie#symbol@state" (a button's state at rest), the symbol by its class, or a
     /// child of it as "class/child"
     /// (the classes are the same in every data set, the sprites' numbers are not).</summary>
-    Pixels Sprite(string name, bool all = false, bool still = false)
+    Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
     {
         int at = name.IndexOf('#'), end = name.IndexOf('@');
         string movie = name[..at], symbol = end < 0 ? name[(at + 1)..] : name[(at + 1)..end];
@@ -232,6 +240,11 @@ public sealed class PhoneArt
             if (Together(still ? pic.Quads.Where(q => !q.Add).ToList() : pic.Quads) is { } whole) return whole;
             Missing.Add(name);       // a layer of it alone would show the wrong thing
             return null;
+        }
+        if (top)
+        {
+            var q = pic.Quads[^1];
+            return Page(q.File)?.Crop((int)Math.Round(q.Src.Position.X), (int)Math.Round(q.Src.Position.Y), (int)Math.Round(q.Src.Size.X), (int)Math.Round(q.Src.Size.Y));
         }
         // a symbol with a grid gives its sprite in parts, which lie to each other in the picture as they do in the file
         var (src, first) = (pic.Quads[0].Src, pic.Quads[0]);
@@ -381,26 +394,51 @@ public sealed class PhoneArt
     // ---- icons
 
     /// <summary>An icon as large as it can be drawn from, without anything around it: its own colours, or its shape in white.</summary>
-    Pixels Master(string name)
+    Kept Master(string name) => icons.TryGetValue(name, out var had) ? had : icons[name] = Made(name) is { } p ? new Kept(p) : null;
+
+    Pixels Made(string name)
     {
-        if (icons.TryGetValue(name, out var p)) return p;
+        if (name == Eye) return EyeShape();
         string s = Names.GetValueOrDefault(name, name);
-        if (string.IsNullOrEmpty(s) || !Owns(s)) return icons[name] = null;
+        if (string.IsNullOrEmpty(s) || !Owns(s)) return null;
         if (s.IndexOf('#') < 0)
         {
             // the texts name the shared pictures without their movie: one that is exported by itself, as a token's sign is, or a sprite
-            if (Exported("component_v1", s) is { } sign) return icons[name] = sign.Trim(64);
+            if (Exported("component_v1", s) is { } sign) return sign.Trim(64);
             s = "component_v1#" + s;
         }
-        bool turned = s.EndsWith("/down", StringComparison.Ordinal);
-        if (turned) s = s[..^5];
+        int turns = s.EndsWith("/down", StringComparison.Ordinal) ? 1 : s.EndsWith("/up", StringComparison.Ordinal) ? 3 : 0;
+        if (turns > 0) s = s[..s.LastIndexOf('/')];
         int colon = s.IndexOf(':');
         string how = colon < 0 ? "" : s[(colon + 1)..];
         var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, "key" => Cut.Key, "face" => Cut.Face, _ => Cut.Alpha };
-        p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still");
+        var p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still", how == "top");
         if (p != null) p = cut == Cut.Own ? p.Trim(64) : Shaped(p, cut).Trim(64);
-        if (turned) p = p?.Turned();
-        return icons[name] = p;
+        for (int i = 0; i < turns; i++) p = p?.Turned();
+        return p;
+    }
+
+    /// <summary>The sign that shows a password, which the client has no picture of: an eye.</summary>
+    public const string Eye = "eye";
+
+    static Pixels EyeShape()
+    {
+        const int w = 384, h = 232;
+        const double line = 26, ball = 52, light = 20;
+        // the lids are two arcs through both corners: their circles stand under and over the middle
+        const double half = w / 2.0, high = h / 2.0, arc = (half * half + high * high) / (2 * high);
+        var d = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                double dx = x + 0.5 - half, dy = y + 0.5 - high, off = arc - high;
+                double inside = arc - Math.Max(Math.Sqrt(dx * dx + (dy - off) * (dy - off)), Math.Sqrt(dx * dx + (dy + off) * (dy + off)));
+                double lids = Math.Min(inside, line - inside), middle = Math.Sqrt(dx * dx + dy * dy);
+                double seen = Math.Max(lids, Math.Min(ball - middle, middle - light));
+                int i = (y * w + x) * 4;
+                (d[i], d[i + 1], d[i + 2], d[i + 3]) = (255, 255, 255, (byte)Math.Clamp(255 * (seen + 0.5), 0, 255));
+            }
+        return new Pixels(w, h, d);
     }
 
     /// <summary>An image of a movie by the name it is exported under; null = it exports none.</summary>
@@ -450,7 +488,7 @@ public sealed class PhoneArt
         return big;
     }
 
-    Pixels Known(string name)
+    Kept Known(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
         if (icons.TryGetValue(name, out var p)) return p;
@@ -469,8 +507,8 @@ public sealed class PhoneArt
     /// differ from the ground by more than <paramref name="than"/>. For the checks; null = nothing is seen of it.</summary>
     public Rect2I? Seen(string name, int w, int h, Color color, Func<int, Color> ground, int than)
     {
-        if (Known(name) is not { } p) return null;
-        p = p.Sized(w, h, Image.Interpolation.Lanczos);
+        if (Known(name) is not { } kept) return null;
+        var p = kept.Open().Sized(w, h, Image.Interpolation.Lanczos);
         int x0 = w, y0 = h, x1 = -1, y1 = -1;
         for (int y = 0; y < h; y++)
         {
@@ -496,7 +534,7 @@ public sealed class PhoneArt
         if (drawn.TryGetValue((name, w, h), out var t)) return t;
         if (Known(name) is { } p)
         {
-            using var img = p.Sized(w, h, Image.Interpolation.Lanczos).ToImage();
+            using var img = p.Open().Sized(w, h, Image.Interpolation.Lanczos).ToImage();
             t = ImageTexture.CreateFromImage(img);
         }
         return drawn[(name, w, h)] = t;

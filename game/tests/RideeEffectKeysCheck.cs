@@ -56,12 +56,11 @@ public partial class RideeEffectKeysCheck : Node3D
         Check(key != null, $"riding {RideId} has no {Sequence}");
         if (key == null) { Done(); return; }
         typeof(RemotePc).GetMethod("PlayKey", Private).Invoke(ridee, new object[] { key, 1f });
-        var textKeys = typeof(RemotePc).GetMethod("TextKeys", Private);
         double length = ridee.Anim.GetAnimation(key)?.Length ?? 0;
         for (double t = 0; t <= length + 0.1; t += 0.05)
         {
             ridee.Anim.Advance(0.05);
-            textKeys.Invoke(ridee, null);
+            ridee.TakeKeys();
         }
         Check(seen.Contains(Expected), $"{Sequence} ({length:0.###} s) inserted [{string.Join(", ", seen)}], expected {Expected}");
         GD.Print($"ridee effect keys: riding {RideId} {Sequence} inserted [{string.Join(", ", seen)}]");

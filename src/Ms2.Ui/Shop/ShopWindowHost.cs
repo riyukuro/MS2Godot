@@ -63,6 +63,9 @@ public sealed partial class ShopWindowHost : NativeWindowHost
 
     protected override (double Width, double Height)? OuterSize => (Window.Layout.Centred.Width, Window.Layout.OuterHeight ?? Window.PanelHeight);
 
+    public override (double X, double Y, double Width)? GuidePlace(string name) =>
+        name == "m_resetList" && Window.ResetButtonShown && Window.Layout.Reset is var at ? (at.X, at.Y, at.Width) : null;
+
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == ShopPart.DragBar;
 
     protected override WindowLook? Finds(double x, double y)
@@ -149,7 +152,7 @@ public sealed partial class ShopWindowHost : NativeWindowHost
         ShopPart.Cell or ShopPart.Buy => Window.RowAt(part) is { } row && !ShopWindow.ShowsOnly(row) ? Ask("", RowObject(row)) : null,
         ShopPart.Preview => Text("$s_meratmarket_tooltip_btn_preview"),
         ShopPart.Tab => part.Index < Window.Tabs.Count ? Text(Window.Tabs[part.Index].Tooltip) : null,
-        ShopPart.Usable => Text("$s_tooltip_shop_showenable"),
+        ShopPart.Usable => Window.Form == ShopForm.Pssb ? null : Text("$s_tooltip_shop_showenable"),
         ShopPart.Search => Text("$s_tooltip_shop_input_search"),
         ShopPart.UnequipAll => Text("$s_meratmarket_tooltip_btn_unequip_all"),
         ShopPart.MyEquip => Text("$s_meratmarket_tooltip_btn_show_myequip"),

@@ -20,7 +20,6 @@ public partial class Player
     float fishingBoreTimer;
     float fishingBoreDuration = 10f;
     bool fishingFaced;
-    double fishingSeqLeft = -1;
     int fishingPlayedSub;
 
     /// <summary>Current StateFishing sub-state (0x75..0x79; 0 outside StateFishing).</summary>
@@ -60,7 +59,6 @@ public partial class Player
         fishingBoreTimer = 0f;
         fishingBoreDuration = boreDurationSec > 0f ? boreDurationSec : 10f;
         fishingFaced = false;
-        fishingSeqLeft = -1;
         fishingPlayedSub = 0;
         kVel = Vector3.Zero;
         if (!FishingModels.Enter(rodItemId))
@@ -77,7 +75,6 @@ public partial class Player
         if (State != MoveState.Fishing || sub == 0 || fishingSub == sub) return;
         fishingSub = sub;
         if (sub != FishingState.SubIdle) fishingBoreTimer = 0f;
-        fishingSeqLeft = -1;
         fishingPlayedSub = 0;
     }
 
@@ -108,7 +105,6 @@ public partial class Player
         fishingRodText = null;
         fishingBoreTimer = 0f;
         fishingFaced = false;
-        fishingSeqLeft = -1;
         fishingPlayedSub = 0;
         FishingModels.Exit();
         FishingStateExited?.Invoke();
@@ -152,7 +148,6 @@ public partial class Player
                 fishingBoreTimer = 0f;
                 fishingBoreAlt = !fishingBoreAlt;
                 fishingPlayedSub = 0;
-                fishingSeqLeft = -1;
             }
         }
         else
@@ -167,36 +162,18 @@ public partial class Player
             PlayFishingSequence(anim);
         }
         // StateFishing::EndOfSequence (:304-338): advance one-shot sub-states 0x75, 0x77, 0x79
-        if (fishingSub is FishingState.SubStart or FishingState.SubBore or FishingState.SubEnd && fishingSeqLeft >= 0)
+        if ((fishingSub is FishingState.SubStart or FishingState.SubBore or FishingState.SubEnd) && bodyKeys.EndedNow)
         {
-            fishingSeqLeft -= dt;
-            if (fishingSeqLeft <= 0)
-            {
-                int ended = fishingSub;
-                fishingSeqLeft = -1;
-                fishingSub = FishingState.SubIdle;
-                fishingPlayedSub = 0;
-                FishingSequenceEnded?.Invoke(ended);
-            }
+            int ended = fishingSub;
+            fishingSub = FishingState.SubIdle;
+            fishingPlayedSub = 0;
+            FishingSequenceEnded?.Invoke(ended);
         }
     }
 
     void PlayFishingSequence(string name)
     {
-        bool oneShot = fishingSub is FishingState.SubStart or FishingState.SubBore or FishingState.SubEnd;
-        if (string.IsNullOrEmpty(name) || Anims == null || Anim == null)
-        {
-            fishingSeqLeft = oneShot ? 0 : -1;
-            return;
-        }
-        string key = Anims.Sequence(name);
-        if (key == null)
-        {
-            fishingSeqLeft = oneShot ? 0 : -1;
-            return;
-        }
-        var a = Anim.GetAnimation(key);
-        PlaySequence(key, 1f, restart: true);
-        fishingSeqLeft = oneShot ? a.Length + Math.Max(blendHold, 0f) : -1;
+        if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
+        if (Anims.Sequence(name) is { } key) PlaySequence(key, 1f, restart: true);
     }
 }

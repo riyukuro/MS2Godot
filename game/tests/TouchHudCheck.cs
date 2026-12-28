@@ -27,7 +27,8 @@ namespace Ms2Godot.Tests;
 /// holds itself), <c>--pictures none</c> only saves a picture of each of the four layouts, and with names of parts
 /// (<c>--pictures Party,Quests</c>) without those, <c>--hide Party,Quests</c> checks the four layouts without them, <c>--part hud</c> or <c>--part layouts</c> runs only the first half or only the four
 /// layouts (<c>--part right</c>, <c>left</c>: one hand's), so that they can run side by side; <c>--part quests</c> only checks the
-/// quests and the party as one panel in the corner (on a phone's screen), <c>quests-window</c> the panel and the chat behind an open window; <c>--part compact</c> plays the compact controls
+/// quests and the party as one panel in the corner (on a phone's screen), <c>quests-window</c> the panel and the chat behind an open window,
+/// <c>quests-meters</c> the party's damage meter from a member's menu and beside the chaos meter; <c>--part compact</c> plays the compact controls
 /// (<c>--boss NPC</c>: with that boss), <c>compact-places</c> measures them in all four layouts, <c>compact-guests</c> what a field shows for a while beside them (<c>--chat off</c>: with the chat windows),
 /// <c>compact-after</c> whether the chat and the tracker come back from a fight; <c>--part field-event</c> opens a field event's entrance
 /// and an NPC's side talk beside them; <c>--part state</c> checks what
@@ -158,7 +159,7 @@ public partial class TouchHudDriver : Node, ICastingEventListener
     void Done()
     {
         SetProcess(false);
-        Say(fails.Count == 0 ? "OK" : $"FAIL {fails.Count}");
+        Say(fails.Count == 0 ? "OK" : $"FAIL {fails.Count}: {string.Join(" | ", fails)}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
@@ -410,7 +411,7 @@ public partial class TouchHudDriver : Node, ICastingEventListener
         long all = GC.GetAllocatedBytesForCurrentThread() - before;
         Say($"a tick takes {took / (double)n:0.00} us");
         var place = (Action)Delegate.CreateDelegate(typeof(Action), hud, typeof(HudScene).GetMethod("PlaceTouchParts", Private)!);
-        var shown = (Func<uint>)Delegate.CreateDelegate(typeof(Func<uint>), hud, typeof(HudScene).GetMethod("TouchPartsShown", Private)!);
+        var shown = (Func<ulong>)Delegate.CreateDelegate(typeof(Func<ulong>), hud, typeof(HudScene).GetMethod("TouchPartsShown", Private)!);
         var guide = (QuestGuideController)Get("questGuideSide");
         Cost("a placing round", place);
         Cost("a look at what shows", () => shown());
@@ -494,7 +495,7 @@ public partial class TouchHudDriver : Node, ICastingEventListener
     IEnumerator<int> Run()
     {
         layout = (TouchLayout)Get("touchLayout");
-        bool compact = Part is "compact" or "compact-places" or "compact-guests" or "compact-after" or "field-event" or "notices", panel = Part is "quests" or "quests-left" or "quests-right" or "quests-window";
+        bool compact = Part is "compact" or "compact-places" or "compact-guests" or "compact-after" or "field-event" or "notices", panel = Part is "quests" or "quests-left" or "quests-right" or "quests-window" or "quests-meters";
         TouchControlsDriver.Seed(hud, dash: compact || panel, compact || panel ? TouchLayout.CompactPlaces : TouchLayout.Places);
         Settings.TouchCompactChat = !FullChat && (compact && Part != "compact-after" || panel) ? TouchOptions.Mode.Auto : TouchOptions.Mode.Off;    // off: the chat windows have places among the others
         Settings.TouchCompactControls = compact || panel ? TouchOptions.Mode.Auto : TouchOptions.Mode.Off;

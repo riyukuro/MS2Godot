@@ -135,7 +135,7 @@ public sealed partial class PetAvatarView : Node
     void Shown()
     {
         if (mount == null || !IsInsideTree()) return;
-        mount.PlaySequence("Idle_A");
+        mount.StandIdle();
         StartKeepEffect();
     }
 

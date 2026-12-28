@@ -5,18 +5,20 @@ using Ms2.Ui.Phone;
 
 namespace Ms2Godot.Ui;
 
-/// <summary>The own drawing of the windows of the player's progress (trophies, missions, levels, masteries, books) and when their movies open
+/// <summary>The own drawing of the windows of the player's progress (trophies, missions, levels, masteries, books) and of the dungeons, and when their movies open
 /// instead: with the option "Original windows", or when the player's UI packs lack a part. One row for each window.</summary>
 public partial class HudScene
 {
-    /// <summary>A window of the player's progress: its pictures, its dialog and how it opens in each of its forms.</summary>
-    sealed class ProgressLook(string movie, Action<Native.NativePictures> ask) : DrawnLook(movie, ask)
+    /// <summary>One of these windows: its pictures, its dialog and how it opens in each of its forms.</summary>
+    class ProgressLook(string movie, Action<Native.NativePictures> ask) : DrawnLook(movie, ask)
     {
         /// <summary>The window's dialog, null while it is closed.</summary>
         public Func<MovieDialog> Shown;
         public Func<bool> IsNative;
         /// <summary>The open window anew in the form that is chosen now, with what it showed.</summary>
         public Action Again;
+        /// <summary>What the dialog reads its player and its tables from; null: the display's own.</summary>
+        public Func<UiModel> Model;
         public PhoneWindow Page => Shown()?.View?.Native is Native.PhonePageCanvas c ? c.Page : null;
     }
 
@@ -27,11 +29,11 @@ public partial class HudScene
         Func<PhoneKit, (PhoneWindowHost Host, PhoneWindow Page)> phone)
     {
         MovieDialog m = null;
-        var art = BoardArt(look);
-        if (art != null && !look.PhoneBroken && PhoneUi.Chosen(GetWindow()) && PhoneUi.For(assets, GetWindow(), phoneWidth) is { } set)
+        var model = look.Model?.Invoke() ?? hudModel;
+        if (PagesFor(look) && PhoneUi.For(assets, GetWindow(), phoneWidth) is { } set)
         {
             var (host, page) = phone(set.Kit());
-            m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()), native: host);
+            m = new MovieDialog(assets, c, model, ScreenMode.PixelSize(GetWindow()), native: host);
             m.View?.ShowNative(new Native.PhonePageCanvas(look.Movie, host, page, assets, set, m.View.ResolveImage, what =>
             {
                 GD.PushWarning($"{look.Movie}: the desktop's window opens, the UI packs lack a part of the phone's ({what})");
@@ -40,9 +42,10 @@ public partial class HudScene
             }));
             return m;
         }
-        if (art == null) return new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var art = BoardArt(look);
+        if (art == null) return new MovieDialog(assets, c, model, ScreenMode.PixelSize(GetWindow()));
         var (window, canvas) = desktop();
-        m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()), native: window);
+        m = new MovieDialog(assets, c, model, ScreenMode.PixelSize(GetWindow()), native: window);
         if (m.View != null)
             m.View.ShowNative(canvas(art, m.View.ResolveImage, what =>
             {
@@ -52,14 +55,19 @@ public partial class HudScene
         return m;
     }
 
-    void PrepareProgressArts(Action<DrawnLook> prepare) { foreach (var look in ProgressLooks) prepare(look); }
+    /// <summary>The window opens as a page for fingers.</summary>
+    bool PagesFor(ProgressLook look) => !look.PhoneBroken && PhoneUi.Chosen(GetWindow());
+
+    /// <summary>A page draws nothing of the desktop's pictures: they are not made for it.</summary>
+    void PrepareProgressArts(Action<DrawnLook> prepare) { foreach (var look in ProgressLooks) if (!PagesFor(look)) prepare(look); }
 
     /// <summary>Every window of this kind, made at the first ask.</summary>
     List<ProgressLook> ProgressLooks
     {
         get
         {
-            if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook()]);
+            if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(),
+                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), .. FieldRewardsThere ? [FieldRewardsLook()] : Array.Empty<ProgressLook>()]);
             return progressLooks;
         }
     }
@@ -81,7 +89,7 @@ public partial class HudScene
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
     void ShowProgressWindows()
     {
-        foreach (var look in progressLooks) if (look.Shown() != null && look.IsNative() == Settings.OriginalInventory) look.Again();
+        foreach (var look in progressLooks) if (look.Shown() != null && look.IsNative() != (PagesFor(look) || BoardArt(look) != null)) look.Again();
     }
 
     // ---- the trophies

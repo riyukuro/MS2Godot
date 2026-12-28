@@ -164,19 +164,11 @@ public sealed partial class PetSystemWindow : PlacedWindow
 
     // ---- the pet that is drawn: the right button turns it, the wheel brings it nearer
 
-    protected override bool RightTakes(PlaceHit part)
-    {
-        if ((PetSpot)part.Part != PetSpot.Pet || View.Avatar == null) return false;
-        View.TakePet();
-        return true;
-    }
-    protected override void RightDragged(PlaceHit part, double byX, double byY) => View.TurnPet(byX);
-    protected override bool WheelOver(PlaceHit part, int steps)
-    {
-        if ((PetSpot)part.Part != PetSpot.Pet || View.Avatar == null) return false;
-        View.ZoomPet(steps);
-        return true;
-    }
+    protected override int FigurePart => View.Avatar == null ? -1 : (int)PetSpot.Pet;
+    protected override void FigureHeld(int button) => View.Grip.Take(button, 0, 0);
+    protected override void FigureDragged(int button, double fromX, double fromY) => View.Grip.Move(fromX, fromY);
+    protected override void FigureFreed() => View.Grip.Drop();
+    protected override void FigureWheeled(int steps) => View.Grip.Wheel(steps);
 
     // ---- the clocks of cooling items run down here, the controller tells only their start and end
 

@@ -151,10 +151,13 @@ public sealed partial class FishingBookController : UiController
         Data.ClearNew();
     }
 
-    /// <summary>RefreshCurrentTab (@0x140f419e0): the current tab filled again (a catch result while the book is open).</summary>
+    /// <summary>RefreshCurrentTab (@0x140f419e0): the current tab filled again (a catch result while the book is open). Our window also
+    /// tells the new counts of the fish that shows, which the movie does at the next press.</summary>
     public void RefreshCurrentTab()
     {
-        if (Loaded) Fill(tab);
+        if (!Loaded) return;
+        Fill(tab);
+        if (Native is { Detail: { } told } && DetailOf(told.Id) is { } now && now != told) Native.SetDetail(now);
     }
 
     /// <summary>
@@ -185,7 +188,7 @@ public sealed partial class FishingBookController : UiController
         string strTitle = title == 0 ? Common("s_fishing_none_title") : Model.Tables.TitleName((int)title);
         string strGrade = GradeName(grade);
         if (grade == Mastery.MaxGrade) strGrade += " " + Common("s_fishing_mastery_gauge_level_max");
-        return new(title, strTitle, strGrade, exp - baseValue, nextBase - baseValue);
+        return new(title, strTitle, strGrade, exp - baseValue, nextBase - baseValue, grade == Mastery.MaxGrade);
     }
 
     /// <summary>

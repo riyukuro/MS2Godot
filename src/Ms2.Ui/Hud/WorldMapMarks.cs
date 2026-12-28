@@ -2,7 +2,7 @@ using Ms2.Avm2;
 
 namespace Ms2.Ui.Hud;
 
-/// <summary>What stands on a field of the map, from the back to the front.</summary>
+/// <summary>What stands on a field of the map; of two that take the mouse the later one lies in front.</summary>
 public enum MapMark
 {
     None, Party, Buddy, Dungeon, Quest, Taxi, Self, Gate, House, Boss, Portal, Npc, Stars, Ranking, Found,
@@ -49,6 +49,10 @@ public sealed class MapField
     public double EventX, EventY, EventScale = 1;
     // the radio button's part
     public bool Progress, Marked;
+    /// <summary>How often the field was chosen: its flag falls anew each time, also on the field that has it.</summary>
+    public int Finds;
+    /// <summary>A field of the island in the sky throws a shadow; the clouds round it throw none.</summary>
+    public bool Throws => Shadow && !Cloud;
     public string Ranking, RankingChannel = "";
 
     static readonly string[] None = Array.Empty<string>();
@@ -101,8 +105,9 @@ public sealed class MapField
             int all = Number(stars, "total"), done = Number(stars, "clear");
             (f.Stars, f.StarsDone, f.StarsTip, f.allStars) = (Math.Min(WorldMapMarks.MostStars, all), done, Text(stars, "tooltip"), all > 0 && done >= all);
         }
-        // an event without words lights its field and has no tag
-        if ((f.EventLit = Yes(o, "eventField")) && Text(o, "eventIcon") is { Length: > 0 } icon && Text(o, "eventStr") is { Length: > 0 } words && WorldMapMarks.EventLooks.ContainsKey(icon))
+        // an event without words lights its field and has no tag; a picture such as the sea takes no light
+        f.EventLit = Yes(o, "eventField") && !f.Scenery;
+        if (Yes(o, "eventField") && Text(o, "eventIcon") is { Length: > 0 } icon && Text(o, "eventStr") is { Length: > 0 } words && WorldMapMarks.EventLooks.ContainsKey(icon))
         {
             (f.Event, f.EventText) = (icon, words);
             (f.EventX, f.EventY) = (Number(o, "eventTagOffsetX"), Number(o, "eventTagOffsetY"));
@@ -118,6 +123,7 @@ public sealed class MapField
     {
         Progress = Number(o, "recommendMap") == 1 || Of(o, "quest") is object[] { Length: > 0 };
         Marked = Of(o, "fieldSearchID") is { } id && Rt.ToUint32(id) == Field;
+        if (Marked) Finds++;
         (Ranking, RankingChannel) = (Of(o, "ranking") as string, Text(o, "rankingChannel"));
         if (Ranking is "" or "0") Ranking = null;
     }
@@ -134,7 +140,7 @@ public sealed class MapField
     }
 
     /// <summary>What shows of the field: in the view of the exploration's goals only its stars.</summary>
-    public bool Has(MapMark mark) => !Scenery && (!StarsShown || mark is MapMark.Stars or MapMark.AirTaxi or MapMark.Event) && mark switch
+    public bool Has(MapMark mark) => !Scenery && (!StarsShown || mark is MapMark.Stars or MapMark.Event) && mark switch
     {
         MapMark.Party => Party.Length > 0,
         MapMark.Buddy => Buddies.Length > 0,
@@ -153,9 +159,12 @@ public sealed class MapField
         MapMark.Found => Marked,
         MapMark.Progress => Progress,
         MapMark.Event => Event != null && !Cloud,
-        MapMark.AirTaxi => !Flies,
+        MapMark.AirTaxi => TakesAirTaxi,
         _ => false,
     };
+
+    /// <summary>The air taxi goes there. In the view of the exploration's goals its sign stays away, a second click on the field still calls it.</summary>
+    public bool TakesAirTaxi => !Flies && !Scenery;
 }
 
 /// <summary>Where the fields lie on the map and the marks on a field: the places the original window shows them at, measured on the
@@ -193,8 +202,18 @@ public static class WorldMapMarks
     /// <summary>The field its name stands in.</summary>
     public static readonly (double X, double Y, double Width)[] Name = { (-20, 40, 140), (30, 80, 140), (73, 120, 150), (73, 120, 150), (140, 160, 124) };
     /// <summary>How high the sign of a field for fights stands; it is left of the name.</summary>
-    public static readonly double[] PvpY = { 38, 38, 78, 78, 118 };
+    public static readonly double[] PvpY = { 38, 78, 118, 118, 158 };
     public const double PvpGap = 23;
+    /// <summary>The colour of such a field's name; the others are white.</summary>
+    public const uint PvpName = 0xff3737;
+
+    /// <summary>The signs as they are drawn, from the back to the front: a field's rank stands before the banner of its event. (The air
+    /// taxi's sign comes only under the mouse.)</summary>
+    public static readonly MapMark[] Drawn =
+    {
+        MapMark.Party, MapMark.Buddy, MapMark.Dungeon, MapMark.Quest, MapMark.Taxi, MapMark.Self, MapMark.Gate, MapMark.House, MapMark.Boss,
+        MapMark.Portal, MapMark.Npc, MapMark.Stars, MapMark.Found, MapMark.Progress, MapMark.Event, MapMark.Ranking,
+    };
 
     static readonly (double X, double Y)[]
         AirTaxi = { (74.5, 31.35), (142, 68), (247, 77), (245, 85), (314, 123) },
@@ -291,6 +310,10 @@ public static class WorldMapMarks
         var a = Area(f, mark);
         return mark switch { MapMark.Quest => (0, 0, 18, 24), MapMark.Boss => (0, 0, 22, 17), _ => (0, 0, a.Width, a.Height) };
     }
+
+    /// <summary>The signs that hold a button in the movie: they light up under the mouse and go down with it. A station does when it
+    /// takes a passenger.</summary>
+    public static bool Answers(MapField f, MapMark mark) => mark is MapMark.Dungeon or MapMark.Boss || mark == MapMark.Taxi && WorldMapState.TakesTaxi(f);
 
     /// <summary>What flies over the map takes the mouse here, from its place.</summary>
     public static (double X, double Y, double Width, double Height) FlyingArea(int type) => type == 1 ? (-123.95, -57, 253, 166) : (-120, -73, 240, 160);

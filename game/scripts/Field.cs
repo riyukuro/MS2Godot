@@ -333,6 +333,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         fieldData = fd;
         FieldShadows.Begin(packs, fd?.ShadowOptionHighLevel ?? 0);
         bool hdrOn = Ms2.Formats.Options.GraphicGates.IsHdrEnabled(fd, GameOptions.Current.GraphicOption);
+        RendererSettings.SetDisplayColours(GetViewport(), !PathTracer.Active);   // before the first surface: its pipelines are made for the buffer it will be drawn into
         var fb = new FieldBuilder(packs, assets, builder) { InstancingGrid = fd?.InstancingGrid ?? 0, CastsShadows = FieldShadows.MapObjects, ShadowLevel = FieldShadows.Level };
         var contents = new World.FieldContents(packs, builder, assets);   // animated props, actors, npcs, portals
         fb.DrawsInstance = contents.Props.TakesModel;
@@ -445,6 +446,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         await contents.PrepareAsync(map, fieldName, player, offlineContents, staged ? Budget : null,
             (c, t) => ReportScaledProgress(Ms2.Ui.LoadingProgressController.ContentsProgress(c, t)));
         DeviceTextures.LoadEnds(fieldName);
+        await WaitForWindowTables();
         if (staged) UiCode.CompactUnderCover(fieldName);   // the build's last step, under the loading screen (its settle frames follow, still covered)
         // From here to the end of the load, one frame: FieldContents.FinishStart adopts the loading screen into the field,
         // so no frame is drawn between it and Loaded. The field is enabled again first, as it was throughout the one-frame
@@ -719,11 +721,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         packs.Prefetch("Resource/Exported", "Resource/Model/Map", "Resource/Model/Effect", "Resource/Model/Npc", "Resource/Model/Textures", "Resource/Image", "Resource/Model/Character", "Resource/Model/Item");   // every field's build opens these; their indexes open side by side
         World.FieldContents.Prefetch(packs);   // the npc and region spawn tables
         Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).PrefetchSkillDamage(Flow.Session.Chosen?.User?.JobCode ?? 0);   // the own job's skills; any other one is read at its first lookup, a field's npcs' and the skill book's behind the loading screen (EffectPreload)
-        _ = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).PrefetchItemTooltip();   // the first item tooltip reads them
         World.NpcTalk.PrefetchScripts(packs);   // the first talk check reads it
         // shared UI movie parses overlap the field build; then the level-up notice and the revival dialog, which open on their own in play
         Ui.UiAssets.Prefetch(packs, new[] { "gfxfontlib", "commonNameTag", "component_v1" }, "uirewardnotify", "uirevivaldialog");
-        Ui.WindowTables.Prefetch(packs, GameOptions.StringLanguage);   // the world map, guild and mail windows' tables, read once per pack set
+        windowTables = Ui.WindowTables.Prefetch(packs, GameOptions.StringLanguage);   // the windows' and the item tooltip's tables, read once per pack set and language
         // the PC's time zone (TimeZoneInfo.Local: the zone file read and parsed, 14-18 ms CPU cold) is read once per process at the first
         // local time; on a worker here, not at the first chat line's timestamp or an AS3 Date on the main thread
         System.Threading.Tasks.Task.Run(() => _ = DateTime.Now);
@@ -1180,6 +1181,19 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (keys.IsCompletedSuccessfully) EffectPreloader.AddOwnBodyKeys(keys.Result, player.FaceEmotion?.Group);
         GD.Print($"MS2Godot own bore effects: {EffectPreloader.OwnFiles.Count - before} files listed from {(keys.IsCompletedSuccessfully ? keys.Result.Count : 0)} keys, {waited} frames waited, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
     }
+    System.Threading.Tasks.Task windowTables;
+    /// <summary>The loading screen stays until the windows' tables are read (<see cref="Ui.WindowTables"/>): a window that opened
+    /// while they were still read stopped the game until they were. They are read from the start of the load and most often done
+    /// here. A load without a loading screen does not wait; there the first window does.</summary>
+    async System.Threading.Tasks.Task WaitForWindowTables()
+    {
+        var reads = windowTables;
+        windowTables = null;
+        if (reads == null || !staged) return;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        int waited = await LoadWait.ForTask(reads, staged, NextFrame);
+        GD.Print($"MS2Godot window tables: {waited} frames waited, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
+    }
     /// <summary>
     /// The own PC's bore clips built behind the loading screen: ActionAnims.Played builds a sequence at its first play and keeps
     /// it per weapon prefix and name, so the first time the bore timer (BoreWaitingTickMs of standing) picked bore_a, bore_b or
@@ -1254,9 +1268,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (bloom != null) bloom.ConvertOnly = !hdrOn;
         glow?.SetActive(hdrOn);
         this.hdrOn = hdrOn;
+        SyncDisplayColours();
         if (shimmer != null) shimmer.Enabled = shimmerOn && hdrOn;   // the click is read only by the bloom's final pass
     }
     bool hdrOn;   // the last SwitchPostProcess
+
+    /// <summary>The world in display colours, as the client's 8-bit target with HDR on or off, unless the path tracer needs values
+    /// the screen has not.</summary>
+    void SyncDisplayColours() => RendererSettings.SetDisplayColours(GetViewport(), pt == null);
     /// <summary>The field's shimmer viewport (ShimmerPass), null before the setup.</summary>
     public ShimmerPass Shimmer => shimmer;
     /// <summary>The bloom and its final pass run (HDR on, SwitchPostProcess).</summary>

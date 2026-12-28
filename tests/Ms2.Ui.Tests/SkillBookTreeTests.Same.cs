@@ -31,7 +31,7 @@ public partial class SkillBookTreeTests
         public double Time => Frames * 1000.0 / 60;
         public void Tick() { Frames++; P.Tick(); }
 
-        AsDisplayObject Window => N != null ? N.Entity : (AsDisplayObject)H.Entity;
+        public AsDisplayObject Entity => N != null ? N.Entity : (AsDisplayObject)H.Entity;
 
         /// <summary>The tabs get their ids from the clock: they are named by their place.</summary>
         string Hex(Ms2.Net.Wire.IOutPacket p)
@@ -96,7 +96,7 @@ public partial class SkillBookTreeTests
             for (int i = 0; i < ticks; i++) Tick();
         }
 
-        public void Move(double lx, double ly) { var (x, y) = Window.LocalToGlobal(lx, ly); P.MouseMove(x, y); Tick(); }
+        public void Move(double lx, double ly) { var (x, y) = Entity.LocalToGlobal(lx, ly); P.MouseMove(x, y); Tick(); }
         public void Click(double lx, double ly) { Move(lx, ly); P.MouseButton(true); Tick(); P.MouseButton(false); Settle(2); }
 
         bool On(string child) => Rt.ToBoolean(H.Get(H.Child(child), "enabled"));
@@ -217,8 +217,7 @@ public partial class SkillBookTreeTests
                         foreach (var s in new[] { own, movie }) s.Move(x, y);
                         d.Check(own, movie, "over " + part, $"level {level} tree {r} over {id} {part}");
                         foreach (var s in new[] { own, movie }) s.Click(x, y);
-                        // ours takes the tooltip away for a press on the skill, which may become a drag
-                        d.Check(own, movie, "click " + part, $"level {level} tree {r} click {id} {part}", tips: part != SkillPart.Skill);
+                        d.Check(own, movie, "click " + part, $"level {level} tree {r} click {id} {part}");
                         foreach (var s in new[] { own, movie }) s.Move(700, 80);
                         d.Check(own, movie, "off " + part, $"level {level} tree {r} off {id} {part}");
                     }
@@ -226,6 +225,27 @@ public partial class SkillBookTreeTests
             }
         }
         Assert.That(d.ToString(), Is.Empty);
+    }
+
+    /// <summary>A held button takes the tooltip of its own part only: the next part the mouse comes to shows its own at once.</summary>
+    [Test, GameData]
+    public void TheTooltipsWithAHeldButtonAreTheMovies()
+    {
+        List<string> Walk(bool native)
+        {
+            var s = Open(native, 10, 1, 40);
+            var places = Open(true, 10, 1, 40).N;
+            (double, double) Skill(int i, SkillPart part) => On(places, places.Window.Skill(i).Id, part);
+            return HeldTooltips.Walk(s.H, s.Entity, k => s.Settle(k),
+                ("a skill's plus to a skill", Skill(0, SkillPart.Next), Skill(1, SkillPart.Skill)),
+                ("the title to a skill", (700, 26), Skill(1, SkillPart.Skill)),
+                ("a plus to another", Skill(0, SkillPart.Next), Skill(1, SkillPart.Next)),
+                ("the apply button to a skill", (580, 903), Skill(1, SkillPart.Skill)),
+                ("the points to a skill", (SkillWindow.PointX + SkillWindow.PointWidth / 2, SkillWindow.PointY + 10), Skill(1, SkillPart.Skill)));
+        }
+        var movie = Walk(false);
+        TestContext.WriteLine(string.Join("\n", movie));
+        Assert.That(Walk(true), Is.EqualTo(movie));
     }
 
     /// <summary>A long random use of the window, the server's answers included.</summary>

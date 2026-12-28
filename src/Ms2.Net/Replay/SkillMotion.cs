@@ -72,7 +72,6 @@ public sealed class SkillMotion
         Speed = speedScale;
         RotZ = rotZ;
         Duration = Elapsed = PausedAir = 0f;
-        KeyMark = KeysFromStart;   // the record's sequence is activated anew
     }
 
     /// <summary>
@@ -113,44 +112,14 @@ public sealed class SkillMotion
     }
 
     /// <summary>
-    /// The sequence's text keys the play passed this frame, in order: each key with <paramref name="after"/> &lt; time
-    /// &lt;= <paramref name="upTo"/> goes to <see cref="TextKey"/>.
-    /// </summary>
-    public void TextKeys(ISkillMotionOwner owner, List<(double time, string text)> keys, double after, double upTo)
-    {
-        for (int i = 0; i < keys.Count; i++)
-        {
-            var (t, key) = keys[i];
-            if (TextKeyPass.Crossed(after, upTo, t, false)) TextKey(owner, key);
-        }
-    }
-
-    /// <summary>The read mark that puts every key of the sequence still to come, a key at time 0 too: an activated sequence's
-    /// first update throws its keys from 0 (NiControllerSequence::ThrowAllTextKeys with m_bNeedFirstTextKey set).</summary>
-    public const double KeysFromStart = -1;   // the same "from 0" as TextKeyPass.FromStart, read through the plain (after, upTo] crossing
-
-    /// <summary>The sequence time the own PC's keys were read up to (<see cref="ReadKeys"/>).</summary>
-    public double KeyMark { get; private set; } = KeysFromStart;
-
-    /// <summary>The own PC's TextKeyEvent feed for one frame: the keys after <see cref="KeyMark"/> up to
-    /// <paramref name="upTo"/> (<see cref="TextKeys"/>), then the mark moves there.</summary>
-    public void ReadKeys(ISkillMotionOwner owner, List<(double time, string text)> keys, double upTo)
-    {
-        TextKeys(owner, keys, KeyMark, upTo);
-        KeyMark = upTo;
-    }
-
-    /// <summary>
     /// StateSkill's SetTargetAnimation(seq, m_fSpeed, true), Update and SetOffset (the loop's next round, loopend
     /// stateskill.cpp:932-937; the charging release's skip, vfunc_8 :710-714): the forced restart deactivates the sequence
     /// (NiActorManager::Reset) and the Update activates it again with an update that throws no keys (NiActorManager::Update,
-    /// m_bNeedFirstTextKey stays set), so the next frame throws its keys from 0 up to the new time
-    /// (<see cref="KeysFromStart"/>). <paramref name="loopRestart"/>: the loop's round, after which FUN_1417f1a90 runs
-    /// (<see cref="ArmMovePhases"/>, :941).
+    /// m_bNeedFirstTextKey stays set), so the next frame throws its keys from 0 up to the new time.
+    /// <paramref name="loopRestart"/>: the loop's round, after which FUN_1417f1a90 runs (<see cref="ArmMovePhases"/>, :941).
     /// </summary>
     public void Restarted(ISkillMotionOwner owner, bool loopRestart)
     {
-        KeyMark = KeysFromStart;
         if (loopRestart) ArmMovePhases(owner);
     }
 

@@ -34,18 +34,22 @@ public sealed class PhoneFishingBookWindow : PhoneProgressWindow
         page = AddArea("page", Inside.X + left + M.Gap, Inside.W - left - M.Gap, true);
         View.Moved = Changes;
         Take(View);
+        told = View.Detail?.Id;
     }
 
     public override void Start() { SetTitle(T("$s_fishingbook_title"), null); MarkAll(); }
 
     int tab;
+    uint? told;
     void Changes(FishingChange what)
     {
         if ((what & FishingChange.List) != 0 && tab != View.Tab) { tab = View.Tab; list.List.Scroll.Jump(0); }
         // the chosen fish is lit in the list
         Mark(list);
         if ((what & FishingChange.Detail) == 0) return;
-        page.List.Scroll.Jump(0);
+        // new counts of the same fish leave its text where it is
+        if (told != View.Detail?.Id) page.List.Scroll.Jump(0);
+        told = View.Detail?.Id;
         Mark(page);
     }
 
@@ -62,7 +66,8 @@ public sealed class PhoneFishingBookWindow : PhoneProgressWindow
         var f = View.Fisher;
         list.Parts.Add(Kit.Text("fisher", PhoneMarkup.Text(f.Title), M.S(44), PhoneKit.Gold, content.X + g, content.Y + head / 2, width: content.W / 2));
         var bar = new PhoneRect(content.X + content.W / 2 + g, content.Y + M.S(8), content.W - content.W / 2 - g, M.S(50));
-        Gauge(list.Parts, "mastery", bar, f.Part, PhoneMarkup.Text(f.Grade));
+        // a finger has no tooltip that tells the numbers
+        Gauge(list.Parts, "mastery", bar, f.Part, PhoneMarkup.Text(f.Grade) + (f.Last || f.Whole == 0 ? "" : "   " + f.Now + " / " + f.Whole));
         int y = content.Y + head + g;
         var tabs = new PhoneKit.Cell[FishingBookView.Tabs];
         for (int i = 0; i < tabs.Length; i++) { int t = i; tabs[i] = new("tab " + Id(i), T(FishingBookView.TabLabel(i)) + (View.News[i] ? " \u25cf" : ""), () => View.PickTab(t)); }
@@ -120,7 +125,6 @@ public sealed class PhoneFishingBookWindow : PhoneProgressWindow
             foreach (var (label, value) in new[] { ("$s_fishingbook_count", d.Total), ("$s_fishingbook_bigfish_count", d.Big), ("$s_fishingbook_big_size", d.Best) })
                 Sheet.Lines.Add(new PhoneLine(PhoneLineKind.Main, PhoneMarkup.Text(T(label)), Soft) { Right = PhoneMarkup.Text(value), RightColor = PhoneKit.Gold });
         int top = content.Y + M.Foot + g;
-        SheetLines(page, Sheet, new PhoneRect(content.X, top, content.W, FootTop + M.Foot - top));
-        AddLinks(page, d.About, address => View.Follow(address));
+        SheetWithLinks(page, new PhoneRect(content.X, top, content.W, FootTop + M.Foot - top), d.About, address => View.Follow(address));
     }
 }

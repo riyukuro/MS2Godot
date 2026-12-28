@@ -17,6 +17,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         public PhonePart Part;
         public bool Drawn, Late;
         public string Waits;         // the icon the readers have not finished
+        public bool Bare;            // there was nothing to show yet
     }
 
     /// <summary>The parts of an area that move together.</summary>
@@ -249,13 +250,14 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         DrawRings(s, parts);
     }
 
-    /// <summary>A slot of the list before that shows the same, and was not taken yet, becomes the next one.</summary>
+    /// <summary>A slot of the list before that shows the same, and was not taken yet, becomes the next one. One that had nothing to show is
+    /// asked anew: its item may have been read since.</summary>
     static bool TakeDrawn(Sheet s, PhonePart p)
     {
         for (int i = s.Used; i < s.Slots.Count; i++)
         {
             var slot = s.Slots[i];
-            if (!slot.Drawn || slot.Late || slot.Part is not { Shows: { } shows } was || was.Box.W != p.Box.W || was.Box.H != p.Box.H || !shows.Equals(p.Shows)) continue;
+            if (!slot.Drawn || slot.Late || slot.Bare || slot.Part is not { Shows: { } shows } was || was.Box.W != p.Box.W || was.Box.H != p.Box.H || !shows.Equals(p.Shows)) continue;
             (s.Slots[i], s.Slots[s.Used]) = (s.Slots[s.Used], slot);
             return true;
         }
@@ -281,6 +283,14 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
             slot.Drawn = true;
             DrawSlot(a, slot, false);
         }
+    }
+
+    /// <summary>The slots of an area that were drawn with nothing to show (checks).</summary>
+    internal IEnumerable<PhonePart> BareSlots(PhoneArea area)
+    {
+        foreach (var v in views)
+            foreach (var s in v.Area == area ? new[] { v.Still, v.Moving } : [])
+                for (int i = 0; i < (s?.Used ?? 0); i++) if (s.Slots[i] is { Drawn: true, Bare: true } slot) yield return slot.Part;
     }
 
     void DrawRings(Sheet s, List<PhonePart> parts)
@@ -335,7 +345,17 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
 
     void DrawInside(DrawLayer l, PhonePart p, Vector2 at)
     {
-        foreach (var i in p.Icons) DrawIcon(l, i.Name, i.Box, i.Color, at, i.Cut);
+        foreach (var i in p.Icons)
+        {
+            if (PhonePainter.IsTick(i.Name)) { painter.Tick(l, i with { Box = i.Box.Moved((int)at.X, (int)at.Y) }); continue; }
+            if (i.WhenRead && As3View.PackImage(i.Name) is { } entry && !assets.ImageReady(entry, true))
+            {
+                if (!unread.Contains(entry)) unread.Add(entry);
+                Wake();
+                continue;
+            }
+            DrawIcon(l, i.Name, i.Box, i.Color, at, i.Cut);
+        }
         foreach (var t in p.Texts) Ink.Draw(l.Id, t, at, oversampling);
     }
 
@@ -356,6 +376,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         (v.Late, v.Waits) = (false, null);
         var p = v.Part;
         var look = LookOf(a, p);
+        v.Bare = look == null;
         if (look == null || look.Empty) { DrawInside(v.Texts, p, new Vector2(-p.Box.X, -p.Box.Y)); return; }     // the mark of what goes here
         foreach (var layer in look.Under) DrawMark(v.Pictures, layer);
         string entry = As3View.PackImage(look.Icon);
@@ -457,6 +478,26 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
     bool soon;
     int iconsSeen;
 
+    // pictures on other parts the readers have not finished, and what they had read when these were last looked for
+    readonly List<string> unread = new();
+    int unreadSeen;
+
+    void LookForReadPictures()
+    {
+        if (unread.Count == 0 || unreadSeen == assets.ImagesRead) return;
+        unreadSeen = assets.ImagesRead;
+        bool came = false;
+        for (int i = unread.Count - 1; i >= 0; i--)
+        {
+            if (!assets.ImageReady(unread[i], true)) continue;
+            unread.RemoveAt(i);
+            came = true;
+        }
+        if (!came) return;
+        foreach (var v in views) window.Mark(v.Area);
+        window.Settle();
+    }
+
     void LookForReadIcons()
     {
         if (!soon || iconsSeen == assets.ImagesRead) return;
@@ -478,12 +519,13 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         }
     }
 
-    protected override bool Moves => late || ahead || soon;
+    protected override bool Moves => late || ahead || soon || unread.Count > 0;
 
     protected override void Move(double delta)
     {
         if (ahead) DrawAhead();
         LookForReadIcons();
+        LookForReadPictures();
         if (!late || (lateTime += delta) < LateStep) return;
         lateTime = 0;
         bool came = false;

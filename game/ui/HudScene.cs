@@ -183,6 +183,10 @@ public partial class HudScene : Node, IUiStageHost
         PrepareBuffArt();
         PrepareTargetBarArt();
         PrepareKillCastArt();
+        PrepareGuideArt();
+        PrepareEventWidgetArt();
+        PrepareActionTooltipArt();
+        PrepareUpperHudArt();
         PrepareSystemTextArt();
         PrepareNoticeTabArt();
         PrepareChatArt();
@@ -727,7 +731,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
         RelayoutPhoneTokenPocket();
-        RelayoutPhonePlain();
+        RelayoutDisplayParts();
         RelayoutPhoneSystemMenu();
         RelayoutPhoneRevival();
         RelayoutPhoneMarket();
@@ -1560,7 +1564,7 @@ public partial class HudScene : Node, IUiStageHost
                 model.Features.Add(id);
         model.Player.Mesos = data.Mesos;
         SeedWallet(model.Player);
-        upperHudSide = new Ms2.Ui.Hud.UpperHudController { MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
+        upperHudSide = new Ms2.Ui.Hud.UpperHudController { TickMs = () => (uint)Time.GetTicksMsec(), MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
             Maids = () => Ms2Godot.Net.LiveSession.Instance?.Maids, ServerTime = MasteryNow,
             Language = ClientLanguageIndex, BuildCommit = GatePath != null ? "" : ShortBuildCommit() };
         upperHudSide.GamePadClick += use => GameOptions.SetGamepadEnabled(GameOptions.GamePad, use, use);
@@ -1580,7 +1584,7 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide.ToggleKeySettingSelect += ToggleKeySettingSelect;
         upperHudSide.ToggleKeyboardGuide += ToggleKeyboardGuide;
         upperHudSide.PcBangClick += OnUpperHudPcBangClick;
-        upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));
+        upperHud = NewUpperHud();
         ui.AddChild(upperHud);
         WatchPcBang();
         WatchNotices();
@@ -1656,6 +1660,7 @@ public partial class HudScene : Node, IUiStageHost
             && Ms2Godot.Net.LiveSession.Instance is { } ls ? ls.ActionKeyCode(fc.CurrentAction) : ActionTooltipController.NoAction;
         ActionTooltip = new ActionTooltipController
         {
+            TickMs = () => (uint)Time.GetTicksMsec(),
             HasPlayer = () => Ms2Godot.Net.LiveSession.Instance is { HasLocalPlayer: true },
             // Unk_ActionKeyManager::IsEnabled: off while the player observes (stateobserver.cpp:405, :425)
             Enabled = () => Ms2Godot.Net.LiveSession.Instance is not { } ls || ls.OwnCurStateIdNow != StateObserverController.StateId,
@@ -1672,7 +1677,7 @@ public partial class HudScene : Node, IUiStageHost
             OffsetX = constants.Int(ActionTooltipController.OffsetXKey, ActionTooltipController.DefaultOffsetX),
             OffsetY = constants.Int(ActionTooltipController.OffsetYKey, ActionTooltipController.DefaultOffsetY),
         };
-        actionTooltip = new MovieDialog(assets, ActionTooltip, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        actionTooltip = NewActionTooltip();
         ui.AddChild(actionTooltip);
     }
 
@@ -1768,9 +1773,11 @@ public partial class HudScene : Node, IUiStageHost
             // camera projection and the gates
             DialogOfName = FindGuideDialog,
             DialogOfId = FindGuideDialogOf,
+            DialogPlace = GuideDialogPlace,
             ArrowBlocked = GuidePopupOrBoxOpen,
             DialogArrowBlocked = GuideCinematicOrBox,
             TopDialogName = () => Ms2.Ui.Hud.DialogGates.TopEntity(MovieDialog.Live, 4)?.TypeName,
+            TopDialogAlso = () => phoneBag != null && Ms2.Ui.Hud.DialogGates.TopEntity(MovieDialog.Live, 4) == inventory ? myInfo?.TypeName : null,
             ProjectWorld = ProjectGuideWorld,
             GameMenuChildPos = GameMenuChildPos,
             FoldedMenuPos = TouchFoldedMenuPos,
@@ -1823,9 +1830,7 @@ public partial class HudScene : Node, IUiStageHost
         guideEventLayer = new CanvasLayer { Layer = GuideEventCanvasLayer, Offset = UiScale.MovieOrigin };
         MovieLayerHost.Bind(guideEventLayer, Ms2.Ui.CommonDepth.GuideEvent);
         AddChild(guideEventLayer);
-        // the HUD's model: the key table (the bindings a key token names, CKeyTable::GetActionKeyName, uiguideeventarrow.cpp:389-460)
-        // and the own player's name (ReplaceValueWords); a model of its own had the empty key table, so each keyAction key drew blank
-        guideEvent = new MovieDialog(assets, GuideEvent, hudModel, ScreenMode.PixelSize(GetWindow()));
+        guideEvent = NewGuideEvent();
         guideEventLayer.AddChild(guideEvent);
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {
@@ -1865,8 +1870,12 @@ public partial class HudScene : Node, IUiStageHost
     /// as its one kept guide wrapper. The HUD holds one movie per dialog, as the client holds one dialog object per UI class, and
     /// its always-on movies (the game menu, the minimap, the main player info) answer like the client's.
     /// </summary>
-    public Ms2.Ui.Guide.GuideDialog FindGuideDialog(string name) =>
-        Ms2.Ui.Guide.GuideControllerDialog.Of(Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, name));
+    public Ms2.Ui.Guide.GuideDialog FindGuideDialog(string name)
+    {
+        var open = Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, name);
+        // the phone's bag shows the character as well: what stands for the parts of that window is in the bag
+        return Ms2.Ui.Guide.GuideControllerDialog.Of(open != null && open == myInfo && phoneBag != null ? inventory : open);
+    }
 
     /// <summary>
     /// FUN_141274f80 (unit_141274d10_uihelpers.cpp:181-191): CUIService::FUN_141adcbb0's any-shown-window gate first —
@@ -1914,6 +1923,7 @@ public partial class HudScene : Node, IUiStageHost
                 !(it.ExpiryTime > 0 && it.ExpiryTime <= now)));      // FUN_140528980: not expired
         }
         guideInventory.Items = guideItems;
+        guideInventory.Slots = inventoryMovie.PhoneBag;
         if (NativeBag is { } bag) { guideInventory.ScrollPage = bag.FirstRow; return guideInventory; }
         var host = inventoryMovie.Host;
         var list = host.Child("m_itemBagEx");
@@ -1939,6 +1949,7 @@ public partial class HudScene : Node, IUiStageHost
         for (int i = 0; i < inv.Tabs.Count; i++)
             if (string.Equals(inv.Tabs[i].Name, name, StringComparison.Ordinal)) { index = i; break; }
         if (index < 0) return null;
+        if (inventoryMovie.PhoneBag is { } bag) return bag.KindAt(index) is { } kind ? (kind.X, kind.Y, 0, 0) : null;
         if (NativeBag != null) return (Ms2.Ui.Hud.BagWindow.TabX, Ms2.Ui.Hud.BagWindow.TabY, 0, index * Ms2.Ui.Hud.BagWindow.TabStep);
         var host = inventoryMovie.Host;
         var bar = host.Child("m_tab");
@@ -1952,7 +1963,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>UIGuideEventArrowDialog::vfunc_2's gates (uiguideeventarrow.cpp:569-575): the cinematic sub scene or a
     /// shown message box.</summary>
     bool GuideCinematicOrBox() =>
-        Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId == 0x6200041 || MessageBoxLayer.Instance?.Shown == true || PhoneWindows.HasScreen;
+        Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId == 0x6200041 || MessageBoxLayer.Instance?.Shown == true || PhoneWindows.HasScreen && GuideEvent?.Native == null;
 
     /// <summary>
     /// UIGuideEventArrow::vfunc_2's projection (@0x14195dee0): the camera's place of the point (FUN_140af0700) at the
@@ -2016,7 +2027,7 @@ public partial class HudScene : Node, IUiStageHost
             UpperHpBar = TargetBar,
             TickMs = () => (uint)Time.GetTicksMsec(),
             IsClassicBanners = () => Settings.ClassicSystemBanners,
-            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhoneMerge(text) || SayInPhoneScroll(text) || SayInPhonePartySearch(text) || SayInPhoneProgress(text),
+            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhoneMerge(text) || SayInPhoneScroll(text) || SayInPhoneBox(text) || SayInPhonePartySearch(text) || SayInPhoneProgress(text),
         };
         SystemText.SystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound (the emergency line's "emergency_notice")
         SystemText.MessageShown += GameTts.SpeakNotice;      // opt-in accessibility TTS across all system notice paths
@@ -2727,7 +2738,7 @@ public partial class HudScene : Node, IUiStageHost
     {
         if (smartPushMovie == null)
         {
-            var strip = new SmartPushStripController();
+            var strip = smartPushStrip = new SmartPushStripController { TickMs = () => (uint)Time.GetTicksMsec() };
             smartPushManager = new SmartPushManager(hudModel.Tables.SmartPush, SmartPushNotices, key => hudModel.Tables.Common(key) ?? "", new SmartPushField
             {
                 HasPlayer = () => true,
@@ -2798,7 +2809,7 @@ public partial class HudScene : Node, IUiStageHost
                 sales.AutoActionChanged += refresh;
                 unwatchAutoActionSale = () => sales.AutoActionChanged -= refresh;
             }
-            smartPushMovie = new MovieDialog(assets, strip, hudModel, ScreenMode.PixelSize(GetWindow()));
+            smartPushMovie = NewSmartPush();
         }
         ui.AddChild(smartPushMovie);
     }
@@ -2891,6 +2902,7 @@ public partial class HudScene : Node, IUiStageHost
         // the state sync leaves the old PC's banner and rps/dance state while it is still the own PC
         microgame?.ToIdle();
         player = null; field = null;
+        LetGoOfPlayer();
         ownTagMagics.Clear();                        // their owner is gone (FindObjectById, magicdata.cpp:1399): no box of theirs in the new field
         playerNameTag?.FieldChanged();
         playerBar?.FieldChanged();
@@ -2928,6 +2940,15 @@ public partial class HudScene : Node, IUiStageHost
         SystemMenuFacts();
         FieldMoves++;
         worldLoadPending = true;
+    }
+
+    /// <summary>The old field's own PC is held by nothing here any more: what each part wired it for is wired again when it next needs a
+    /// PC, for some of them minutes later or never, and the PC holds its whole field (70 MB of managed memory in a town).</summary>
+    void LetGoOfPlayer()
+    {
+        UnbindObserverPlayer();
+        (couplePlayer, bannerPlayer, rpsPlayer, dancePlayer, ownGatePlayer, padRadialPlayer) = (null, null, null, null, null, null);
+        coupleHost = null;
     }
 
     /// <summary>
@@ -3520,6 +3541,7 @@ public partial class HudScene : Node, IUiStageHost
     public override void _Input(InputEvent e)
     {
         var vp = GetViewport();   // taken before the dispatches, which can change the scene
+        if (IsInstanceValid(player)) player.TellWaitingKeys();   // the last frame's text keys come before this frame's input
         PadFocusInput(e);
         if (TouchInputEvent(e, vp)) return;   // a finger on the touch controls (HudScene.Touch)
         bool padActive = e is InputEventJoypadButton { Pressed: true }
@@ -3594,6 +3616,7 @@ public partial class HudScene : Node, IUiStageHost
         CubePaletteBackspaceKey(e);
         if (CubePaletteEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // ahead of the chat's Return (HudScene.CubePalette)
         if (StoreEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // ahead of the chat's Return (HudScene.Storage)
+        if (ItemSearchArrowKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
         if (TradeEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // the same for the mesos typed into the trade window
         if (QuestSearchEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // the same for the quest journal's search
         if (CommunityEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // and for a name or a note of the friends window
@@ -3734,6 +3757,7 @@ public partial class HudScene : Node, IUiStageHost
         if (k.Keycode == Key.Escape && ExitPhotoModeOnEscape()) return true;
         if (MovieLayerHost.Layers.CurrentSubScene == SubSceneId.UiHidden) return false;   // UISceneGameScreenShot::vfunc_13
         if (k.Keycode == Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && minimapSide?.EscapeKey() == true) return true;
+        if (k.Keycode == Key.Escape && !Ms2.Ui.InputBlock.TextFieldFocused() && chapterBook?.EscapeKey() == true) return true;   // ours: the page of a chapter, before the windows under it
         if (field && PartyDpsKeys(k)) return true;
         if (ItemOptionCreateKeys(k, field)) return true;          // UIItemOptionCreateDialog::vfunc_13 Enter/Tab, HandleDebugHotkeys left Ctrl+O
         bool actions = Ms2.Ui.InputBlock.ActionKeys && !observerActionKeysDisabled;   // FUN_141431fc0
@@ -4132,20 +4156,12 @@ public partial class HudScene : Node, IUiStageHost
         if (log != null && !EventWidgetOpen<Ms2.Ui.Hud.LevelUpPackageWidgetController>())
             widgets.Add(new Ms2.Ui.Hud.LevelUpPackageWidgetController(hudModel) { Table = questTable, State = log.State });
         if (!EventWidgetOpen<Ms2.Ui.Hud.BurningEventWidgetController>()) widgets.Add(NewBurningWidget(Ms2Godot.Net.LiveSession.Instance));
-        var ui = eventWidgetRoot;
         foreach (var c in Ms2.Ui.Hud.EventWidgetSet.ToOpen(widgets, t => eventWidgets.Exists(m => m.Host.Controller.GetType() == t)))
         {
-            var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-            c.Unloaded += () =>
-            {
-                eventWidgets.Remove(m); m.Host.Unload(); m.QueueFree();
-                if (burningWidget == c) burningWidget = null;
-            };
             if (c is Ms2.Ui.Hud.BurningEventWidgetController burning) burningWidget = burning;   // the EventReward 0x0f reply updates the open one
             c.OpenUi += () => { if (c is Ms2.Ui.Hud.LevelUpPackageWidgetController && levelUpGuide is not { IsClosed: false }) OpenLevelUpGuide(); };   // vfunc_87: OpenDialog(0x4efa)
             if (c is Ms2.Ui.Hud.LevelUpPackageWidgetController package) package.SendGuideReward += SendGuideReward;
-            eventWidgets.Add(m);
-            ui.AddChild(m);
+            AddEventWidget(c);
         }
     }
 
@@ -7135,9 +7151,11 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMailArt();
         PrepareGuildArt();
         PrepareGuildHouseArt();
+        PrepareQuestPostArt();
         PrepareTokenPocketArt();
         PrepareKeySettingSelectArt();
-        PreparePlainArts();
+        foreach (var v in DisplayParts) v.Prepare();
+        PrepareKeyboardGuideArt();
         PrepareSystemMenuArt();
         PrepareRevivalArt();
         PreparePopupMenuArt();
@@ -7149,6 +7167,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareCommunityArt();
         PrepareNoticeArts();
         World.NpcTalk.PrepareArt(assets);
+        World.NpcTalk.PreparePopupArt(assets);
         MessageBoxLayer.Instance?.PrepareArt();
         if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
         if (!tooltipArtAsked) { tooltipArtAsked = true; TooltipLayer.Instance?.PrepareItems(); }
@@ -8371,6 +8390,9 @@ public partial class HudScene : Node, IUiStageHost
         TickPhoneChat(delta);
         TickPhoneHouse(delta);
         TickPhoneHelps();
+        TickPhoneTalk();
+        TickPhoneSidePopup();
+        TickPhoneGuide();
         if (ChatEmoticonOpen) chatEmoticon.Process();          // UIChatEmoticonDialog::vfunc_15
         if (FittingDollOpen) fittingDoll.Update();             // UIFittingDollDialog::vfunc_15 (@0x141933a90)
         if (ItemMultiOpenOpen) itemMultiOpen.Tick();                          // UIItemMultiOpenBoxDialog::vfunc_15
@@ -8382,6 +8404,7 @@ public partial class HudScene : Node, IUiStageHost
         TickIndividualDps();                                                 // UIIndividualDPSDialog::vfunc_72
         TickPerformance();                                                   // CMainSystem::OnTick's rate, UIPerformanceDialog::vfunc_72
         TickAdPush();                                                        // UIAdPushDialog::vfunc_72
+        TickFieldRewards();
         TickDungeonRoom();                                                   // UIDungeonRoomDialog's list
         TickDungeonSearchSetting();                                          // UIDungeonSearchSettingDialog's list
         TickDungeonSearchSelect();                                           // UIDungeonSearchSelectDialog's list
@@ -8399,6 +8422,8 @@ public partial class HudScene : Node, IUiStageHost
         (notice?.Host.Controller as NoticeDialogController)?.Update((uint)Time.GetTicksMsec());     // UINoticeDialog::vfunc_72
         TickNativeNotice();
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
+        TickNativeSmartPush();
+        TickNativeUpperHud();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
@@ -8452,6 +8477,9 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide?.Process(Time.GetTicksMsec());
         TargetBar?.Process();
         LapenshardShieldBarTick();           // UILapenshardShieldBar::vfunc_15
+        ScoreGaugeTick();
+        PlaceFightBars();                    // before the notices, which stand under them on a phone
+        randomCoupon?.Process();             // the film of a drawn coupon
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
         ugcCamera?.Tick();                   // UIUGCCameraDialog::vfunc_72: the snapshot two frames after the shutter
@@ -8469,12 +8497,15 @@ public partial class HudScene : Node, IUiStageHost
             OpenBlueprintMarketOnEntry();
         }
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
+        TickNativeActionTooltip();
         SystemText?.HideFieldName(PhoneWindows.Covers);
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
         TopLayer?.Native?.Step();
         TickNativeAnnouncement();            // before the lines, which stand under it on a phone
         SystemText?.Native?.Step();
         TickNativeNotices();
+        TickNativeSidePopup();
+        TickNativeChapterBook();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry

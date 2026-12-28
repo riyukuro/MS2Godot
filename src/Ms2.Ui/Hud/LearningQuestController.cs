@@ -241,7 +241,7 @@ public sealed partial class LearningQuestController : UiController
             else
             {
                 claims.Expire();
-                if (!claims.Begin(learningId)) return false;       // asked for already: once until the answer
+                if (Native != null && !claims.Begin(learningId)) return false;       // asked for already: once until the answer; the movie asks at each press
                 SendStart?.Invoke(learningId);
                 Native?.Again();
             }
