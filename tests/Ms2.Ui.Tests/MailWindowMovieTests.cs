@@ -71,7 +71,7 @@ public partial class MailWindowMovieTests
     public void AHeldButtonExplainsItselfAsInTheMovie([ValueSource(nameof(Letters))] int letter)
     {
         var (movie, own) = Both(letter);
-        HeldTooltips.AreTheMovies(movie.H, own.H, own.Native, MailWindow.Width, MailWindow.Height);
+        HeldTooltips.AreTheMovies(movie.H, own.H, own.Native, MailWindow.Width, MailWindow.Height, delays: true);
     }
 
     [Test, GameData]

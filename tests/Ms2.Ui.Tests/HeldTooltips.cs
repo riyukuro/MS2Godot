@@ -57,7 +57,8 @@ static class HeldTooltips
 
     /// <summary>With the button held the parts of the two windows explain themselves at the same steps.</summary>
     /// <param name="round">Goes back from the last part to the first at the end.</param>
-    public static void AreTheMovies(UiHost movie, UiHost native, NativeWindowHost window, double width, double height, bool round = true)
+    /// <param name="delays">Also the side a tooltip stands on, when it comes and how long it stays.</param>
+    public static void AreTheMovies(UiHost movie, UiHost native, NativeWindowHost window, double width, double height, bool round = true, bool delays = false)
     {
         void Pass(UiHost h, NativeWindowHost w, int n) { for (int i = 0; i < n; i++) { h.Player.Tick(); w?.Advance(1 / 60.0); } }
         Action<int> onMovie = n => Pass(movie, null, n), onNative = n => Pass(native, window, n);
@@ -74,7 +75,7 @@ static class HeldTooltips
         var walks = Pairs(found);
         if (!round) walks = walks[..^1];
         Assert.That(walks, Is.Not.Empty);
-        var (own, theirs) = (Walk(native, w, onNative, walks), Walk(movie, m, onMovie, walks));
+        var (own, theirs) = (Walk(native, w, onNative, delays, walks), Walk(movie, m, onMovie, delays, walks));
         Assert.That(own.Zip(theirs).Where(s => s.First != s.Second).Select(s => $"{s.Second}in the movie, natively {s.First[(s.First.LastIndexOf(':') + 2)..]}"), Is.Empty);
     }
 
@@ -89,7 +90,10 @@ static class HeldTooltips
     /// <summary>After each step of each walk: the tooltip that shows (its part's width) and whether one was asked for in the step.</summary>
     /// <param name="pass">Lets so many frames pass.</param>
     /// <param name="walks">Each from one part to another, both as places in the window.</param>
-    public static List<string> Walk(UiHost h, AsDisplayObject window, Action<int> pass, params (string Name, (double X, double Y) From, (double X, double Y) To)[] walks)
+    public static List<string> Walk(UiHost h, AsDisplayObject window, Action<int> pass, params (string Name, (double X, double Y) From, (double X, double Y) To)[] walks) => Walk(h, window, pass, false, walks);
+
+    /// <param name="delays">Also the side a tooltip stands on, when it comes and how long it stays.</param>
+    public static List<string> Walk(UiHost h, AsDisplayObject window, Action<int> pass, bool delays, params (string Name, (double X, double Y) From, (double X, double Y) To)[] walks)
     {
         var p = h.Player;
         string shown = "none", asked = "";
@@ -99,7 +103,11 @@ static class HeldTooltips
             if (what == "Tooltip")
             {
                 shown = "none";
-                if (args[0] is "createTooltip") { shown = $"{Rt.ToNumber(h.Get(args.OfType<AsObject>().Last(), "width")):0} wide"; asked = "+"; }
+                if (args[0] is "createTooltip")
+                {
+                    shown = $"{Rt.ToNumber(h.Get(args.OfType<AsObject>().Last(), "width")):0} wide"; asked = "+";
+                    if (delays) shown += Delays(h, args.OfType<AsObject>().First());
+                }
             }
             return ext(what, args);
         };
@@ -120,4 +128,8 @@ static class HeldTooltips
         p.External = ext;
         return steps;
     }
+
+    /// <summary>The side a tooltip stands on, when it comes and how long it stays, as it was asked for.</summary>
+    public static string Delays(UiHost h, AsObject tip) =>
+        string.Concat(new[] { "tooltipAlign", "onDelay", "offDelay" }.Select(k => tip.HasDynamic(k) ? $" {k} {Rt.ToNumber(h.Get(tip, k)):0}" : $" no {k}"));
 }

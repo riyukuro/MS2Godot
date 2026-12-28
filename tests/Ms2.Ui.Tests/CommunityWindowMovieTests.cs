@@ -64,7 +64,7 @@ public partial class CommunityWindowMovieTests
     public void AHeldButtonExplainsItselfAsInTheMovie([ValueSource(nameof(Tabs))] int tab)
     {
         var (movie, own) = (Friends.Open(false, tab), Friends.Open(true, tab));
-        HeldTooltips.AreTheMovies(movie.H, own.H, own.Native, own.Native.Window.Width, 560);
+        HeldTooltips.AreTheMovies(movie.H, own.H, own.Native, own.Native.Window.Width, 560, delays: true);
     }
 
     [Test, GameData]

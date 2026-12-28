@@ -39,7 +39,7 @@ public partial class TradeWindowTests
     public void AHeldButtonExplainsItselfAsInTheMovie()
     {
         var (movie, own) = (new Beside(true), new Beside(false));
-        HeldTooltips.AreTheMovies(movie.H, own.H, own.Native, TradeWindow.Width, TradeWindow.Height);
+        HeldTooltips.AreTheMovies(movie.H, own.H, own.Native, TradeWindow.Width, TradeWindow.Height, delays: true);
     }
 
     [Test, GameData]
