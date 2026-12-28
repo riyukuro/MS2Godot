@@ -251,6 +251,7 @@ public sealed class GameOptionHost : IGameOptionDialogHost
 
     public GameOption Options => GameOptions.Current;
     public ScreenModes Modes => ScreenMode.Modes;
+    public bool ExclusiveScreenOffered => ExclusiveScreen.Offered;
     public string AdapterName => RenderingServer.GetVideoAdapterName();
 
     /// <summary>Cached CGameOption::GetBenchmarkLevel (gameoption.cpp:1943) for Reset to Defaults and the 0x84d hardware warning.</summary>

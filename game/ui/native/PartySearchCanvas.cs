@@ -23,7 +23,7 @@ public sealed partial class PartySearchCanvas : NativeWindowCanvas
     readonly Part[] rows = new Part[PartySearchState.PageRows], whispers = new Part[PartySearchState.PageRows], joins = new Part[PartySearchState.PageRows], sorts = new Part[SortRows];
     const int SortRows = 4;
     readonly Part[] buttons = new Part[PartySpot.SearchGo - PartySpot.Close + 1];
-    DrawLayer back, sweep, front, texts, number, typed, list;
+    DrawLayer back, sweep, front, texts, number, typed, list, entryLight;
     Part entry, sort;
     NativeFieldView field;
 
@@ -97,7 +97,8 @@ public sealed partial class PartySearchCanvas : NativeWindowCanvas
         for (int i = 0; i < rows.Length; i++) { whispers[i] = NewPart(Whisper, i, DrawWhisper); joins[i] = NewPart(Join, i, DrawJoin); }
         texts = NewLayer(); front = NewLayer(); number = NewLayer();
         sort = NewPart(DropDown, 0, DrawSort);
-        entry = NewPart(Entry, 0, p => DrawPicture(p.Layer, pics.Get(Entry, p.Frame, EntrySize), At(PartySearchWindow.Box(PartySpot.Search))));
+        entry = NewPart(Entry, 0, p => DrawEntry(p, At(PartySearchWindow.Box(PartySpot.Search))));
+        entryLight = NewLayer(true);
         typed = NewLayer();
         field = NewField(typed, win.Search);
         for (int i = 0; i < buttons.Length; i++) buttons[i] = NewPart(FaceOf(PartySpot.Close + i).Symbol, (int)PartySpot.Close + i, DrawButton);
@@ -199,9 +200,16 @@ public sealed partial class PartySearchCanvas : NativeWindowCanvas
         DrawText(number, Named(Only(pics, Dialog, PageNumber), PageNumber), (win.Page + 1).ToString(CultureInfo.InvariantCulture), Vector2.Zero);
     }
 
+    void DrawEntry(Part p, Vector2 at)
+    {
+        entryLight.Clear();
+        if (p.State == "focused" && p.Frame == pics.State(Entry, "focused").End) DrawPulse(p.Layer, entryLight, Entry, EntrySize, at);
+        else DrawPicture(p.Layer, pics.Get(Entry, p.Frame, EntrySize), at);
+    }
+
     void DrawSearch()
     {
-        Show(entry, win.Search.Focused || win.Hover.Part == PartySpot.Search ? "over" : "default");
+        Show(entry, win.Search.Focused ? "focused" : "default");
         var style = StyleOf(Named(pics.Get(Entry), TextField));
         var (x, y, _, _) = PartySearchWindow.Box(PartySpot.Search);
         field.Place(style.AsInput(), new Rect2(At(x + PartySearchWindow.TextX, y + PartySearchWindow.TextY), At(PartySearchWindow.TextWidth, PartySearchWindow.TextHeight)), assets.LineRatios(style.FontClass).Height * style.Size);

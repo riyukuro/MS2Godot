@@ -106,6 +106,7 @@ public partial class GameFlow : Node
         IdleFrameCapHost.Ensure(this);     // the idle frame cap (options, Performance), off by default
         UiAudio.Ensure(this);              // the UI sounds' players, which outlive every field (PlaySystemSound's FMOD channels)
         CrashReport.ShowIfCrashed();       // port extension: the box when the previous run ended without a clean quit
+        ExclusiveScreen.TellIfGivenUp();   // port extension: and the line when that was the exclusive full screen
         Session.GameScene = GameScene;
         UiBridge.ToHost += OnHost;
         CharacterCreateScene.CharacterCreated += OnCreated;

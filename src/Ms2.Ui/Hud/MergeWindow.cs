@@ -29,7 +29,7 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
 
     /// <summary>The window's picture.</summary>
     public const double Width = 891, Height = 748;
-    public const double SlotSize = 60, SlotStep = 62, NeedStep = 160, IconSize = 72;
+    public const double SlotSize = 60, SlotStep = 63, NeedStep = 160, IconSize = 72;
     const double FitMargin = 4;
     /// <summary>The scene with the moulds: what a layout without the rest of the window shows of the film.</summary>
     public static readonly Rect Scene = new(55, 56, 516, 636);
@@ -52,6 +52,10 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
     public Action<MergeHit, MergeHit> Hovered;
     /// <summary>A click with Shift held on an item of the lists.</summary>
     public Action<string> SlotLinked;
+    /// <summary>The mouse pulls the item out of this slot.</summary>
+    public Action<string> SlotDrag;
+    /// <summary>The slots were filled again.</summary>
+    public Action Filled;
     /// <summary>The item in a slot, 0 for none.</summary>
     public Func<string, long> ItemAt = static _ => 0;
     /// <summary>The item in a slot of the list has a merged value already: the original gives it an orange rim.</summary>
@@ -65,10 +69,11 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
 
     MergeHit hover, pressed;
     bool strayed;
-    double mouseX, mouseY = -1;
+    double pressX, pressY, mouseX, mouseY = -1;
     long pressedItem;
     MergeDirty dirty = MergeDirty.All;
     readonly List<(string, object)> members = new(48);
+    readonly BagSlotLook dragLook = new();
 
     public MergeWindow()
     {
@@ -83,9 +88,9 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
     }
 
     public MergeHit Hover => hover;
-    public bool Down(MergeHit h) => pressed == h && hover == h;
+    public bool Down(MergeHit h) => !strayed && pressed == h && hover == h;
     public bool Pressing => pressed.Part != MergePart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Runs || Array.Exists(scrolls, static s => s.Repeating);
 
     // ---- its size on a small stage
@@ -129,6 +134,7 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
         scrolls[ItemBar].SetRows((Board.Items.Count + Columns - 1) / Columns, ShownRows);
         scrolls[CrystalBar].SetRows(CrystalsShown ? (Board.Crystals.Count + Columns - 1) / Columns : 0, ShownRows);
         if (hover.Part is MergePart.Item or MergePart.Crystal) Hovered?.Invoke(hover, hover);
+        Filled?.Invoke();
     }
 
     protected override void PreviewChanged() => scrolls[PreviewBar].MoveTo(0);
@@ -271,6 +277,13 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
     {
         (mouseX, mouseY) = (x, y);
         if (Array.Find(scrolls, static s => s.Dragging) is { } scroll) { scroll.Drag(y); return; }
+        if (pressedItem != 0 && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
+        {
+            var (binding, item) = (BindingOf(pressed), pressedItem);
+            pressedItem = 0;
+            SetPressed(default);
+            if (binding != null && ItemAt(binding) == item && Read(binding, dragLook) is { Empty: false, NoDrag: false }) SlotDrag?.Invoke(binding);
+        }
         SetHover(HitTest(x, y));
     }
 
@@ -292,8 +305,9 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);
+        (pressX, pressY) = (x, y);
         SetPressed(hover);
-        pressedItem = hover.Part is MergePart.Item or MergePart.Crystal ? ItemAt(BindingOf(hover)) : 0;
+        pressedItem = BindingOf(hover) is { } slot ? ItemAt(slot) : 0;
         if (hover.Part is not (MergePart.BarUp or MergePart.BarDown or MergePart.BarThumb or MergePart.BarTrack)) return;
         var scroll = scrolls[hover.Index];
         scroll.Press(scroll.PartAt(x, y), y);
@@ -302,10 +316,9 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
 
     public void MouseUp(double x, double y, bool shift = false)
     {
-        var (from, held, item) = (pressed, hover, pressedItem);
+        var (from, item) = (pressed, pressedItem);
         LetGo();
         MouseMove(x, y);
-        if (from.Part != MergePart.None && hover == held && hover != from && hover.Part != MergePart.None) Hovered?.Invoke(hover, hover);
         if (from.Part == MergePart.None || hover != from) return;
         if (from.Part is MergePart.Item or MergePart.Crystal)
         {

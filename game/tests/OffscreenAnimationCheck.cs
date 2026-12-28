@@ -287,8 +287,49 @@ public partial class OffscreenAnimationCheck : Node3D
         if (worst > 1e-3f) fails.Add($"{what}: a bone pose differs from its twin's by {worst}");
     }
 
+    sealed class Scene { public Vector3? At() => Vector3.Zero; }
+
+    /// <summary>A field's contents with a player of theirs, which something else goes on holding (as a pool or a queued call does).</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    (WeakReference Scene, FieldContents Contents) Played(AnimationPlayer player, Node3D space)
+    {
+        var scene = new Scene();
+        var contents = new FieldContents();
+        contents.Animations.Focus = scene.At;
+        contents.Animations.Add(player, space, 10);
+        if (!contents.Animations.Has(player)) fails.Add("the leaving field: its player is not registered");
+        AddChild(contents);
+        return (new WeakReference(scene), contents);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void Leave((WeakReference Scene, FieldContents Contents) of) { of.Contents.GetParent().RemoveChild(of.Contents); of.Contents.Free(); }
+
+    /// <summary>A field that has gone is let go though a player of it is still held: the character list stayed for the whole play.</summary>
+    void Leaves()
+    {
+        var space = new Node3D();
+        var player = new AnimationPlayer();
+        space.AddChild(player);
+        AddChild(space);
+        var scene = LeftScene(player, space);
+        for (int i = 0; i < 3 && scene.IsAlive; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+        if (scene.IsAlive) fails.Add("the leaving field: its scene is held by a player that outlived it");
+        GC.KeepAlive(player);
+        space.QueueFree();
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    WeakReference LeftScene(AnimationPlayer player, Node3D space)
+    {
+        var of = Played(player, space);
+        Leave(of);
+        return of.Scene;
+    }
+
     void Finish()
     {
+        try { Leaves(); } catch (Exception e) { fails.Add(e.ToString()); }
         GD.Print($"offscreen animation check: {(fails.Count == 0 ? "OK" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }

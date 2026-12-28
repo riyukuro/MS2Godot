@@ -1,0 +1,35 @@
+# Differences between a native window and the original's movie that were decided: window, kind (call, sound, tooltip, state, picture, change, time), subject, step, reason. The middle three are patterns for the whole text.
+*	sound	.*button_over.*	.*	The movie asks for it when the mouse comes over a button, but its row in the sound table names no sound: nothing is heard in either.
+bag	tooltip	movie	drag slot .*	Beside the item that is dragged the movie still shows the tooltip of the slot it was taken from. The native window shows none.
+bag	picture|change	slot \d+|search|the rest	wheel found .*	After the wheel the name that came under the mouse lights at once. The movie lights it with the next move of the mouse.
+world_map	state	typing	key Enter|over .*|out|click .*	After Enter the movie's search field looks left but still takes letters. The native one has really left it.
+bag@KR	tooltip	native	drag slot .*	The dropped item explains itself with the next move of the mouse, as in the newer movie. The older movie waits until the mouse has left the slot.
+bag@KR	picture|change	slot \d+	drag slot .*	The slot an item was dropped on is lit, as in the newer movie. The older movie lights it only when the mouse comes back.
+bag@KR	tooltip	native	wheel slot .*	After the wheel the slot that came under the mouse explains itself at once, as in the newer movie. The older movie waits for the next move.
+bag@KR	picture|change	slot \d+	wheel slot .*	After the wheel the slot that came under the mouse is lit at once, as in the newer movie. The older movie waits for the next move.
+world_map	picture	goals( .*)?	.*	The native window writes a long name whole and smaller where the movie cuts it off ("Show Exploration Details").
+world_map	picture	search|the rest	key Enter|out|click row .*	After Enter the movie's search field looks left but still takes letters. The native one has really left it.
+world_map	motion|change	search|the rest	key Enter|out|click row .*	After Enter the movie's search field looks left but still takes letters. The native one has really left it.
+bag@KR	state	tooltip	wheel slot .*	After the wheel the slot that came under the mouse explains itself at once, as in the newer movie. The older movie waits for the next move.
+bag	tooltip	movie|native	release|over slot .*	The movie explains the slot an item is dropped on at the release, before the mouse has moved. The native window explains it with the next move.
+bag	state	tooltip	release|over slot .*|drag slot .*	The movie explains the slot an item is dropped on at the release, before the mouse has moved. The native window explains it with the next move.
+bag	time	window	drag slot .*	The server's answer draws every slot anew: in the movie the light of the slot under the mouse goes out and comes in again. In the native window it stays.
+bag@KR	picture|change	slot \d+	release|press tab .*|over slot .*|out	The older movie lights the slot an item is dropped on at the release. The native window lights it with the next move of the mouse.
+bag@KR	time	window	wheel slot .*	After the wheel the slot that came under the mouse is lit at once, as in the newer movie. The older movie waits for the next move.
+bag@text150	picture	search	over found .*|click found .*|click title|out|type .*|key .*	The typed word follows the text size the player chose, as every text of the native window. The movie keeps it small.
+world_map	picture|motion|change	long name	.*	The native window writes a long name whole and smaller where the movie cuts it off.
+world_map	picture|motion|change	mode 0	server signs|out	When the server's signs come in, the movie lights the clicked mode's button again under the resting mouse. The native window lights it when the mouse comes back.
+bag@text150	picture	slot 9	pull title by 60,40	The window stands between two pixels: the mark of an improved item is one pixel wider.
+world_map	picture|motion|change	long row.*	.*	The native window writes a long name of the list whole and smaller where the movie cuts it off.
+world_map	picture|motion|change	panel	.*	The words of the native settings stand in the middle of their boxes. In the movie they stand a little higher.
+world_map	tooltip	movie	server signs	When the server's signs come in, the movie draws the map's signs anew and takes the one behind the mode buttons as under the mouse.
+world_map	motion	map|mode 1	server signs	When the server's signs come in, the movie draws the map's signs anew and takes the one behind the mode buttons as under the mouse.
+world_map	.*	.*	pull field .*	The movie takes a pull that begins on a field for a click on it as well. The native window only pulls the map.
+world_map	picture|motion|change	row 25	.*	The movie shows the upper edge of the next line below the list's last one. The native list ends with a whole line.
+world_map	tooltip	movie	pull (sea|title) .*|wheel map .*|click map	What passes under a resting mouse while the map moves explains itself in the movie for a moment. The native window waits until the map stands.
+world_map@text150	picture	search	.*	At the larger text size the prompt has no room: the movie cuts its end off, the native window writes it whole and a little smaller.
+world_map	time	window	open|reopen|click island \d+|click ok	The movie makes the map's fields five a frame and fades each in over 20 frames. The native map stands whole at once, 0.4 s sooner.
+world_map	time	window	(over|press) mark AirTaxi	The sign under the mouse turns and blinks without an end in both. Some of its squares change too seldom to be known as such, and which ones depends on when the turning began.
+world_map	motion	map|the rest	click ok|server signs	The movie makes the map's fields anew and fades each in over 20 frames. The native map only changes the signs.
+world_map@text150	picture	map|fortress	pull .*|out|wheel .*|click .*	At the larger text size the movie's red sign covers the first letters of a field's name. The native one moves aside.
+world_map@text150	tooltip|state	movie|native|tooltip	over filter \d+	The tooltip stands beside the words, and in the native window they follow the text size the player chose.

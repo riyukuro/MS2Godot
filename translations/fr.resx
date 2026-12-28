@@ -3875,11 +3875,23 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>Fenêtre</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>Plein écran fenêtré</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>Plein écran sans bordure</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>Plein écran</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>Plein écran exclusif</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>Le jeu s'affiche dans une fenêtre avec un cadre.</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>Le jeu remplit l'écran comme une fenêtre sans cadre. Passer à un autre programme est facile.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>Le jeu a l'écran pour lui seul pendant que tu joues. Si c'est impossible, il reste sans bordure.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>Le plein écran exclusif n'a pas bien démarré la dernière fois. Le jeu est maintenant sans bordure.</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Clavier et souris</value>

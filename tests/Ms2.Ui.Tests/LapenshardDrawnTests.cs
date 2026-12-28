@@ -680,4 +680,14 @@ public class LapenshardDrawnTests
         Assert.That((r.C.CurrentTab, r.Sent.Count), Is.EqualTo((Equip, 0)), "nothing is sent by that");
         if (look == BoardLook.Phone) Assert.That(r.Hand.P.Picked, Is.EqualTo(r.Bag[0].Uid));
     }
+
+    /// <summary>With the button held the movie still explains every part the mouse comes to; only the pressed part loses its tooltip.</summary>
+    [GameData]
+    [Test]
+    public void TheTooltipsWithAHeldButtonAreTheMovies()
+    {
+        Rig Of(BoardLook look) { var r = new Rig(look, Fill); return r; }
+        var (movie, native) = (Of(BoardLook.Movie), Of(BoardLook.Desktop));
+        HeldTooltips.AreTheMovies(movie.Host, native.Host, native.Hand.Pc, 930, 648);
+    }
 }

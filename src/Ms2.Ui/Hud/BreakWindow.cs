@@ -97,9 +97,9 @@ public sealed partial class BreakWindow : BreakWindowState, IDrawnWindow
     }
 
     public BreakHit Hover => hover;
-    public bool Down(BreakHit h) => pressed == h && hover == h;
+    public bool Down(BreakHit h) => !strayed && pressed == h && hover == h;
     public bool Pressing => pressed.Part != BreakPart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Runs || Array.Exists(scrolls, static s => s.Repeating);
 
     // ---- its size on a small stage
@@ -371,10 +371,9 @@ public sealed partial class BreakWindow : BreakWindowState, IDrawnWindow
 
     public void MouseUp(double x, double y, bool shift = false)
     {
-        var (from, held, item) = (pressed, hover, pressedItem);
+        var (from, item) = (pressed, pressedItem);
         LetGo();
         MouseMove(x, y);
-        if (from.Part != BreakPart.None && hover == held && hover != from && hover.Part != BreakPart.None) Hovered?.Invoke(hover, hover);
         if (from.Part == BreakPart.None || hover != from || !Enabled(from)) return;
         if (from.Part == BreakPart.Item)
         {

@@ -1,0 +1,133 @@
+From 0e06b4e9a167b7f705bdd9d547577165cecdffdc Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 23:52:49 -0600
+Subject: [PATCH] Android: .NET assemblies are mapped from the APK
+
+The assemblies were decompressed and copied to the heap, where they stay for the
+app's life, about 85 MB that a phone cannot give back. The export stores them
+uncompressed now and the runtime reads them where they lie in the APK: only the
+pages used are in memory, and the system can drop those and read them again. The
+APK grows by what the compression saved. An APK with compressed assemblies runs
+as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/mono/mono_gd/gd_mono.cpp          | 20 ++++++++++++++----
+ platform/android/export/export_plugin.cpp |  1 +
+ platform/android/file_access_android.cpp  | 25 +++++++++++++++++++++++
+ platform/android/file_access_android.h    |  2 ++
+ 4 files changed, 44 insertions(+), 4 deletions(-)
+
+diff --git a/modules/mono/mono_gd/gd_mono.cpp b/modules/mono/mono_gd/gd_mono.cpp
+index 76c41d9..c3ed5c3 100644
+--- a/modules/mono/mono_gd/gd_mono.cpp
++++ b/modules/mono/mono_gd/gd_mono.cpp
+@@ -60,6 +60,8 @@
+ #ifndef TOOLS_ENABLED
+ #ifdef ANDROID_ENABLED
+ #include "../thirdparty/mono_delegates.h"
++
++#include "platform/android/file_access_android.h"
+ #endif
+ #endif
+ 
+@@ -563,14 +565,24 @@ MonoAssembly *load_assembly_from_pck(MonoAssemblyName *p_assembly_name, char **p
+ 		return nullptr;
+ 	}
+ 
+-	Vector<uint8_t> data = FileAccess::get_file_as_bytes(path);
+-	ERR_FAIL_COND_V_MSG(data.is_empty(), nullptr, ".NET: Could not read assembly in '" + path + "'.");
++	// Mapped from the APK when it is stored uncompressed there: the system can drop such pages and read them again, the
++	// copies of all assemblies on the heap it cannot.
++	Vector<uint8_t> copied;
++	uint64_t length = 0;
++	const uint8_t *data = FileAccessAndroid::map_asset(path, length);
++	const bool mapped = data != nullptr;
++	if (!mapped) {
++		copied = FileAccess::get_file_as_bytes(path);
++		data = copied.ptr();
++		length = copied.size();
++	}
++	ERR_FAIL_COND_V_MSG(length == 0, nullptr, ".NET: Could not read assembly in '" + path + "'.");
+ 
+ 	MonoImageOpenStatus status = MONO_IMAGE_OK;
+ 
+ 	MonoImage *image = mono_image_open_from_data_with_name(
+-			reinterpret_cast<char *>(data.ptrw()), data.size(),
+-			/*need_copy*/ true,
++			reinterpret_cast<char *>(const_cast<uint8_t *>(data)), length,
++			/*need_copy*/ !mapped,
+ 			&status,
+ 			ref_only,
+ 			assembly_name.utf8().get_data());
+diff --git a/platform/android/export/export_plugin.cpp b/platform/android/export/export_plugin.cpp
+index b0250dd..d5116a3 100644
+--- a/platform/android/export/export_plugin.cpp
++++ b/platform/android/export/export_plugin.cpp
+@@ -657,6 +657,7 @@ bool EditorExportPlatformAndroid::_should_compress_asset(const String &p_path, c
+ 		".ctex", // Compressed textures are usually already compressed
+ 		".stex", // Streamable textures are already compressed
+ 		".pck", // Pack.
++		".dll", // .NET assemblies: mapped at runtime instead of copied to the heap.
+ 		// Trailer for easier processing
+ 		nullptr
+ 	};
+diff --git a/platform/android/file_access_android.cpp b/platform/android/file_access_android.cpp
+index 23afb52..3f0942d 100644
+--- a/platform/android/file_access_android.cpp
++++ b/platform/android/file_access_android.cpp
+@@ -35,6 +35,7 @@
+ #include "core/string/print_string.h"
+ 
+ #include <android/asset_manager_jni.h>
++#include <unistd.h>
+ 
+ AAssetManager *FileAccessAndroid::asset_manager = nullptr;
+ jobject FileAccessAndroid::j_asset_manager = nullptr;
+@@ -71,6 +72,30 @@ Error FileAccessAndroid::open_internal(const String &p_path, int p_mode_flags) {
+ 	return OK;
+ }
+ 
++const uint8_t *FileAccessAndroid::map_asset(const String &p_path, uint64_t &r_length) {
++	const String path = p_path.simplify_path().trim_prefix("res://");
++	AAsset *mapped = AAssetManager_open(asset_manager, path.utf8().get_data(), AASSET_MODE_BUFFER);
++	if (!mapped) {
++		return nullptr;
++	}
++	// Only an uncompressed asset has a place in the APK. The buffer of a compressed one would be a copy on the heap.
++	off64_t start = 0;
++	off64_t length = 0;
++	const int fd = AAsset_openFileDescriptor64(mapped, &start, &length);
++	const void *data = nullptr;
++	if (fd >= 0) {
++		::close(fd);
++		data = AAsset_getBuffer(mapped);
++	}
++	if (!data) {
++		AAsset_close(mapped);
++		return nullptr;
++	}
++	// The asset stays open: closing it would unmap the data.
++	r_length = length;
++	return static_cast<const uint8_t *>(data);
++}
++
+ void FileAccessAndroid::_close() {
+ 	if (!asset) {
+ 		return;
+diff --git a/platform/android/file_access_android.h b/platform/android/file_access_android.h
+index 4d2ce19..5e9d571 100644
+--- a/platform/android/file_access_android.h
++++ b/platform/android/file_access_android.h
+@@ -90,6 +90,8 @@ public:
+ 	virtual void close() override;
+ 
+ 	static void setup(jobject p_asset_manager);
++	// The bytes of an asset stored uncompressed, mapped from the APK for as long as the app runs. Null for a compressed one.
++	static const uint8_t *map_asset(const String &p_path, uint64_t &r_length);
+ 
+ 	static void terminate();
+ 
+-- 
+2.56.1
+

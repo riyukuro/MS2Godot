@@ -3873,11 +3873,23 @@
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>窗口模式</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>全屏窗口模式</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>无边框全屏</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>全屏模式</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>独占全屏</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>游戏在带边框的窗口中运行。</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>游戏以无边框窗口铺满屏幕，可以轻松切换到其他程序。</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>游玩时屏幕由游戏独占。无法独占时，保持无边框。</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>上次独占全屏未能正常启动，现在以无边框模式运行。</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>键盘和鼠标</value>

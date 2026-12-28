@@ -38,9 +38,9 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
     readonly BagSlotLook dragLook = new();
 
     public ScrollHit Hover => hover;
-    public bool Down(ScrollHit h) => pressed == h && hover == h;
+    public bool Down(ScrollHit h) => !strayed && pressed == h && hover == h;
     public bool Pressing => pressed.Part != ItemScrollPart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Runs;
     public void Advance(double dt) => Step(dt);
 
@@ -109,8 +109,6 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
     double firstRow = 44, rowStep = 20;
     ScrollRect LockAt(int row) => new(Plan.Values.X + ScrollPlan.LockX - 1, ValuesAt.Y + firstRow + row * rowStep - ScrollPlan.LockSize / 2, ScrollPlan.LockSize, Math.Min(ScrollPlan.LockSize, rowStep));
 
-    /// <summary>The original centres the text over the box's left part, whose right end the values seldom reach.</summary>
-    const double TipWidth = 258;
     /// <summary>The whole text of a box.</summary>
     public string TextIn(ScrollHit h) => h.Part switch
     {
@@ -118,7 +116,6 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
         ItemScrollPart.Set => h.Index == 0 ? Board.Choice?.Before : Board.Choice?.After,
         _ => null,
     };
-    public ScrollRect TextBox(ScrollHit h) => BoxOf(h) with { Width = TipWidth };
 
     /// <summary>How much further down the window goes than the original's empty one, for its texts.</summary>
     public double Taller { get; private set; }
@@ -253,10 +250,9 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
 
     public void MouseUp(double x, double y, bool shift = false)
     {
-        var (from, held, item) = (pressed, hover, pressedItem);
+        var (from, item) = (pressed, pressedItem);
         LetGo();
         MouseMove(x, y);
-        if (from.Part != ItemScrollPart.None && hover == held && hover != from && hover.Part != ItemScrollPart.None) Hovered?.Invoke(hover, hover);
         if (from.Part == ItemScrollPart.None || hover != from) return;
         // another item can have come into the slot between press and release
         if (from.Part == ItemScrollPart.Slot) { if (shift && item != 0 && ItemOf(from) == item) SlotLinked?.Invoke(BindingOf(from)); }

@@ -193,6 +193,8 @@ public interface IGameOptionDialogHost
     bool IsFeatureEnabled(int feature);
     /// <summary>MS2InputService::GetPadKind (m_nPadKind, FUN_140a58540): 0 none, 1 XInput pad, 2 DualShock pad, 3 Steam pad.</summary>
     int GetPadKind() => 0;
+    /// <summary>Ours: the game can take the monitor exclusively, so the full screen (0) is a choice beside the full window.</summary>
+    bool ExclusiveScreenOffered => false;
     /// <summary>CreateMessageBox(6, s_gameoption_input_reset_message), AddStringArg(<paramref name="padArg"/>), SetButtonPreset(2) and
     /// the callback FUN_1412523d0 (vfunc_12 @0x141251e90): the callback gets the clicked button and the string arg.</summary>
     void ResetMessageBox(string padArg, Func<int, string, bool> callback) { }
@@ -2633,12 +2635,21 @@ public sealed class GraphicOptionPage : OptionPage
         return 0;
     }
 
+    /// <summary>Ours: the choice of the exclusive full screen on our own options window.</summary>
+    public const string ExclusiveScreenControl = "m_screenModeExclusive";
+    bool HasExclusiveRow => Host.ExclusiveScreenOffered && Tab.IsSelected(ExclusiveScreenControl) != null;
+
     /// <summary>@0x14124aff0.</summary>
     public override void FillControls()
     {
         FillResolutionCombo();
-        Tab.SetSelected("m_screenModeWindow", State.ScreenMode == 1);
-        Tab.SetSelected("m_screenModeFullWindow", State.ScreenMode == 2);
+        // Intentional deviation from retail: the client has no row for the full screen (0) and marks none for it. Ours has one where the
+        // exclusive full screen is offered; elsewhere, and on a page without that row, it is shown as the full window it looks like.
+        Tab.SetClipShown(ExclusiveScreenControl, Host.ExclusiveScreenOffered);
+        int shown = ScreenModes.Shown(State.ScreenMode, HasExclusiveRow);
+        Tab.SetSelected("m_screenModeWindow", shown == 1);
+        Tab.SetSelected("m_screenModeFullWindow", shown == 2);
+        if (HasExclusiveRow) Tab.SetSelected(ExclusiveScreenControl, shown == 0);
         Tab.SetSelected("m_showFrameRate", State.ShowFrameRate);
         Tab.SetValue("m_effectStep", State.EffectStep);
         Tab.SetValue("m_quality", State.Quality);
@@ -2673,8 +2684,9 @@ public sealed class GraphicOptionPage : OptionPage
             State.ResolutionIndex = res;
             GetModeSize(res, ref State.Width, ref State.Height);
         }
-        if (Tab.IsSelected("m_screenModeWindow") == true) State.ScreenMode = 1;
-        if (Tab.IsSelected("m_screenModeFullWindow") == true) State.ScreenMode = 2;
+        if (HasExclusiveRow && Tab.IsSelected(ExclusiveScreenControl) == true) State.ScreenMode = 0;
+        else if (Tab.IsSelected("m_screenModeFullWindow") == true) State.ScreenMode = ScreenModes.Stored(2, State.ScreenMode, HasExclusiveRow);
+        else if (Tab.IsSelected("m_screenModeWindow") == true) State.ScreenMode = 1;
         if (Tab.IsSelected("m_showFrameRate") is bool fr) State.ShowFrameRate = fr;
         if (Tab.GetValue("m_effectStep") is float es) State.EffectStep = (int)es;
         if (Tab.GetValue("m_quality") is float q) State.Quality = (int)q;

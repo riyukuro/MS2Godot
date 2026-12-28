@@ -3874,11 +3874,23 @@
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>ウィンドウモード</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>全体ウィンドウモード</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>ボーダーレス全画面</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>全画面モード</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>排他的全画面</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>枠のあるウィンドウでゲームを表示します。</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>枠のないウィンドウで画面全体に表示します。ほかのプログラムへ簡単に切り替えられます。</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>プレイ中はゲームが画面を独占します。できない場合はボーダーレスのままです。</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>前回、排他的全画面を正しく開始できませんでした。今はボーダーレスで表示しています。</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>キーボードとマウス</value>

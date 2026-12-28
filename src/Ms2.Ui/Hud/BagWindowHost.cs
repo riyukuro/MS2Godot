@@ -51,6 +51,8 @@ public sealed partial class BagWindowHost : NativeWindowHost
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
         (BagWindow.Width, BagWindow.Height, BagWindow.BarWidth, BagWindow.BarHeight);
 
+    protected override (double Width, double Height)? OuterSize => (BagWindow.OuterWidth, BagWindow.OuterHeight);
+
     protected override void Built(AsMovieClip e)
     {
         var f = Search = Make<AsTextField>("flash.text.TextField");
@@ -63,7 +65,7 @@ public sealed partial class BagWindowHost : NativeWindowHost
         e.addChild(f);
         const double Margin = 2;   // of a text field around its text
         f.x = BagWindow.SearchX + BagWindow.SearchTextX - Margin; f.y = BagWindow.SearchY + BagWindow.SearchTextY - Margin;
-        f.width = BagWindow.SearchWidth - 2 * BagWindow.SearchTextX; f.height = BagWindow.SearchHeight - BagWindow.SearchTextY;
+        f.width = BagWindow.GoX - f.x; f.height = BagWindow.SearchHeight - BagWindow.SearchTextY;
         Listen(f, "change", _ => { Window.SearchChanged(f.text); controller.OnSearchTextChanged(); });
         Listen(f, "focusIn", _ => Window.SearchFocusChanged(true));
         Listen(f, "focusOut", _ => Window.SearchFocusChanged(false));

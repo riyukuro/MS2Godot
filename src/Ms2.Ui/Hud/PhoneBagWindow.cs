@@ -242,7 +242,7 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
         var foot = new List<PhoneKit.Cell>
         {
             new("expand", expand, () => Press("m_slotExpand", new object[] { (uint)tab < (uint)tabs.Length ? Tr(tabs[tab].Label) : "" }), Icon: Plus),
-            new("sort", Tr("$s_inventory_range"), () => Press("m_range")),
+            new("sort", Tr("$s_inventory_range"), Sort),
             new("dismantle", Tr("$s_inventory_item_break"), () => Press("m_itemBreak"), Why("m_itemBreak")),
             new("bag more", Own("more"), GridMenu),
         };
@@ -250,6 +250,15 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
         breakInMenu = !Kit.RowHolds(foot, FootOf(a).W);
         if (breakInMenu) foot.RemoveAt(2);
         Kit.ButtonRow(a.Parts, "bag foot", FootOf(a), foot, M.Small, column: true);
+    }
+
+    double sortRests;
+    /// <summary>As the window's sort button, which is off for a second after a click.</summary>
+    void Sort()
+    {
+        if (sortRests > 0) return;
+        sortRests = BagWindow.SortRest;
+        Press("m_range");
     }
 
     static string SlotPart(int i) => "slot " + i;
@@ -631,11 +640,12 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
 
     /// <summary>The cooldown a slot of the bag shows, (0, 0) when none runs.</summary>
     public (float Remain, float Total) Cooldown(int i) => cooldowns.TryGetValue(i, out var c) ? (c.Remain, c.Total) : default;
-    public override bool Counting => base.Counting || cooldowns.Count > 0;
+    public override bool Counting => base.Counting || cooldowns.Count > 0 || sortRests > 0;
 
     public override void Advance(double dt)
     {
         base.Advance(dt);
+        if (sortRests > 0) sortRests -= dt;
         if (cooldowns.Count == 0) return;
         ended.Clear();
         foreach (var (i, c) in cooldowns)
@@ -653,6 +663,7 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
     {
         Rest();
         ClosePopup();
+        sortRests = 0;
         (slot, binding, uid, replaced, sheetTab, page) = (-1, null, 0, null, 0, false);
         MarkAll();
     }

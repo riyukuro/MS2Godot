@@ -474,7 +474,9 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     bool barTaken;
 
     public bool Pressing => pressed.Part != ShopPart.None || grip is { Held: true };
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    // a press takes the tooltip of a tab, the check box and the reset button; a product, its buttons and the search field keep theirs
+    public bool TooltipWaits => grip is { Held: true } || pressed.Part != ShopPart.None && !strayed && hover == pressed && !hover.OnProduct && hover.Part != ShopPart.Search;
+    public bool KeepsTooltip => hover.OnProduct || hover.Part == ShopPart.Search;
     public bool Counting => Scroll.Repeating;
 
     object On(ShopHit h) => h.OnProduct && h.Index < rows.Count ? (long)rows[h.Index].Kind << 32 | (uint)rows[h.Index].Serial
@@ -638,11 +640,8 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     {
         var from = pressed;
         var item = pressedOn;
-        var held = hover;
         Drop();
         MouseMove(x, y);
-        // the button was let go on another part than it was pressed on: that part's tooltip was held back until now
-        if (from.Part != ShopPart.None && hover == held && hover != from && hover.Part != ShopPart.None) Hovered?.Invoke(hover, hover);
         if (from.Part == ShopPart.None || hover != from || !Equals(item, On(from))) return;
         Click(from, x, y, shift);
     }

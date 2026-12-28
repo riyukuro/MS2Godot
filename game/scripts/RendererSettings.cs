@@ -43,6 +43,7 @@ public static class RendererSettings
     public static void ApplyVsync(bool on)
     {
         if (DisplayServer.GetName() == "headless") return;
+        if (ExclusiveScreen.Active) ExclusiveScreen.Changes(taken: true);   // the engine takes the monitor anew for it
         DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
     }
 
