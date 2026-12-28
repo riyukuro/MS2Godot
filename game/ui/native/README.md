@@ -275,3 +275,4 @@ The windows of the player's progress have no film and no frames to count: a list
 | Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |
 | Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
+| Attendance | `AttendGiftView` | the days of up to three events; early participation asks first, and one press is one request; a new day shows while it is open |

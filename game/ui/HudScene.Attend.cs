@@ -83,9 +83,7 @@ public partial class HudScene
         if (GuideRefusesOpen("AttendGiftDialog")) return;
         WatchAttend();
         if (AttendGiftOpen) return;
-        if (attendGiftMovie != null) { attendGiftMovie.Host.Unload(); attendGiftMovie.QueueFree(); attendGiftMovie = null; }
-        var tables = hudModel.Tables;
-        var c = new AttendGiftDialogController(live.AttendDialog)
+        ShowAttendGift(new AttendGiftDialogController(live.AttendDialog)
         {
             Send = live.SendAttendance,
             FindItemUid = live.FirstItemUid,
@@ -94,16 +92,21 @@ public partial class HudScene
             IsPreviewHudOn = () => itemPreviewHudOn,            // ItemPreviewMgr::IsHudOn (uiattendgiftdialog.cpp:628)
             PreviewItem = item => OpenItemPreview(item, 0),     // ItemPreviewMgr::OpenPreview(item, 0) (uiattendgiftdialog.cpp:628)
             ShowDetail = WebBrowser.Navigate,                   // FUN_1418fe220 (uiattendgiftdialog.cpp:294)
-        };
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        });
+    }
+
+    /// <summary>Opens the window over its controller.</summary>
+    void ShowAttendGift(AttendGiftDialogController c)
+    {
+        if (attendGiftMovie != null) { attendGiftMovie.Host.Unload(); attendGiftMovie.QueueFree(); attendGiftMovie = null; }
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (attendGiftMovie == m) attendGiftMovie = null;
+            if (formChanges) return;
+            if (attendGift == c && attendGiftMovie is { } gone) { gone.Host.Unload(); gone.QueueFree(); attendGiftMovie = null; }
             gameMenu?.OnDialogClosed(0x4eb8);
         };
-        attendGift = c; attendGiftMovie = m;
+        attendGift = c;
+        var m = attendGiftMovie = NewAttendView();
         GD.Print($"attend gift: load={m.Loaded}");
         uiRoot.AddChild(m);
         gameMenu?.OnDialogOpened(0x4eb8);

@@ -16,7 +16,7 @@ namespace Ms2.Ui.Hud;
 /// STILL-OPEN: GetClientPlatform()->vfunc_43(2, 0, 1000) at the end of OnLoadComplete (the platform's call, not recovered);
 /// the item preview window of the right click (<see cref="PreviewItem"/> is the owner's, as the shop's).
 /// </summary>
-public sealed class AttendGiftDialogController : UiController
+public sealed partial class AttendGiftDialogController : UiController
 {
     public const int UiId = 0x4eb8;
     /// <summary>The gift slots of the list (UpdateGiftList's 0x1c).</summary>
@@ -45,7 +45,8 @@ public sealed class AttendGiftDialogController : UiController
         state.UpdateEventButtons = UpdateEventButtons;
         state.UpdateUsePointButton = UpdateUsePointButton;
         state.Close = Close;
-        Unloaded += state.Unload;
+        state.Answered = OnAnswered;
+        Unloaded += OnUnloaded;
     }
 
     public AttendGiftState State => state;
@@ -92,9 +93,19 @@ public sealed class AttendGiftDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        BindDragBar();   // BindDragBar("m_dragBar")
+        bool again = keeps;
+        keeps = false;
+        if (Native == null) BindDragBar();   // BindDragBar("m_dragBar")
         state.RebuildActiveEvents();
-        state.UpdateSelectedEvent();
+        if (!again) state.UpdateSelectedEvent();
+        if (Native == null && !BindMovie()) return;
+        if (!again && state.Values.GetBool(0, 100, 0, false)) Send(new AttendanceWindowOpened());
+        RefreshAll();
+    }
+
+    /// <summary>The movie's children and their clicks; false when it lacks one the load needs.</summary>
+    bool BindMovie()
+    {
         BindCloseButton("m_closeButton");
         giftList = Host.Child("m_giftList");
         pay = Host.Child("m_payAttendButton");
@@ -103,7 +114,7 @@ public sealed class AttendGiftDialogController : UiController
         if (pay == null || detail == null || usePoint == null)
         {
             Host.RT.NoteMissing("attend gift dialog: m_payAttendButton, m_detailButton or m_usePointButton");     // GfxExceptionSwfLoad (:64-66)
-            return;
+            return false;
         }
         buttons.Clear();
         for (int i = 0; i < ButtonCount; i++)
@@ -117,8 +128,7 @@ public sealed class AttendGiftDialogController : UiController
         Host.Set(pay, "isHtml", true);                       // SetHtml (asbutton.cpp:54)
         Listen(pay, OnPay);
         Listen(usePoint, SendSelectedEventRequest);
-        if (state.Values.GetBool(0, 100, 0, false)) Send(new AttendanceWindowOpened());
-        RefreshAll();
+        return true;
     }
 
     void Listen(object target, Action a)
@@ -175,6 +185,9 @@ public sealed class AttendGiftDialogController : UiController
     public void RefreshAll()
     {
         if (!Loaded) return;
+        day = state.Today;
+        if (question != null && !ReferenceEquals(askedFor, state.Selected)) DropQuestion();
+        if (Native != null) { FillNative(); return; }
         UpdateEventButtons();
         UpdateGiftList();
         UpdatePayButton();
@@ -196,16 +209,30 @@ public sealed class AttendGiftDialogController : UiController
     public void UpdateEventButtons()
     {
         if (!Loaded) return;
-        IReadOnlyList<AttendGiftEvent> events = state.Requested != null ? new[] { state.Requested } : state.ActiveEvents;
+        if (Native != null) { FillNativeEvents(); return; }
+        IReadOnlyList<AttendGiftEvent> events = ShownEvents;
         for (int i = 0; i < ButtonCount && i < buttons.Count; i++)
         {
             if (i >= events.Count) { Host.SetVisible(buttons[i], false); continue; }
             var e = events[i];
             Host.SetVisible(buttons[i], true);
-            Host.Set(buttons[i], "label", Common("s_attendGift_title_name", FormatMonthDay(e.Begin), FormatMonthDay(state.EndTime(e)), state.TitleWithPoints(e)));
+            Host.Set(buttons[i], "label", EventLabel(e));
             Host.Set(buttons[i], "selected", ReferenceEquals(e, state.Selected));
         }
     }
+
+    IReadOnlyList<AttendGiftEvent> ShownEvents => state.Requested != null ? new[] { state.Requested } : state.ActiveEvents;
+    string EventLabel(AttendGiftEvent e) => Common("s_attendGift_title_name", FormatMonthDay(e.Begin), FormatMonthDay(state.EndTime(e)), state.TitleWithPoints(e));
+
+    /// <summary>The number of the day the player is at, and whether its gift was given.</summary>
+    (int Day, bool CheckedIn) DayOf(AttendGiftEvent e)
+    {
+        bool checkedIn = state.IsCheckedInToday(e);
+        return (state.GetAttendedDays(e) + (checkedIn ? 0 : 1), checkedIn);
+    }
+
+    string PeriodText(AttendGiftEvent e) => e.Kind == 2 && !state.HasTime(e.Id) ? Common("s_attend_gift_item_require", Model.Tables.ItemName(e.ValueId))
+        : Common("s_attendGift_event_period", DateText(e.Begin), DateText(state.EndTime(e)));
 
     /// <summary>
     /// UpdateGiftList (@0x14102DA40): for a loaded window and a shown event, the 28 slots: an empty object past the event's gifts, else
@@ -218,9 +245,7 @@ public sealed class AttendGiftDialogController : UiController
         if (!Loaded || giftList == null) return;
         var e = state.Selected;
         if (e == null) return;
-        int attended = state.GetAttendedDays(e);
-        bool checkedIn = state.IsCheckedInToday(e);
-        if (!checkedIn) attended++;
+        var (attended, checkedIn) = DayOf(e);
         var slots = new List<object>();
         for (int i = 0; i < SlotCount; i++)
         {
@@ -245,10 +270,7 @@ public sealed class AttendGiftDialogController : UiController
         Host.Set(giftList, "dataProvider", dp);
         Host.Invoke(giftList, "invalidate");                 // vfunc_24(true)
         Host.Invoke(giftList, "validateNow");
-        string period;
-        if (e.Kind == 2 && !state.HasTime(e.Id)) period = Common("s_attend_gift_item_require", Model.Tables.ItemName(e.ValueId));
-        else period = Common("s_attendGift_event_period", DateText(e.Begin), DateText(state.EndTime(e)));
-        Host.SetChildText("m_eventPeriod", period);
+        Host.SetChildText("m_eventPeriod", PeriodText(e));
         Host.Set(detail, "enabled", !string.IsNullOrEmpty(e.Description));
     }
 
@@ -267,6 +289,8 @@ public sealed class AttendGiftDialogController : UiController
         return tip.Data;
     }
 
+    static string PayKey(AttendGiftEvent e) => e.PayType switch { 1 => "s_attendGift_payAttend_meso_button", 2 => "s_attendGift_payAttend_merat_button", _ => null };
+
     /// <summary>UpdatePayButton (@0x14102E490): hidden; for an event with a pay type 1 (meso) or 2 (merat) shown with its label.</summary>
     public void UpdatePayButton()
     {
@@ -274,9 +298,9 @@ public sealed class AttendGiftDialogController : UiController
         Host.SetVisible(pay, false);
         var e = state.Selected;
         if (e == null) return;
-        string key = e.PayType switch { 1 => "s_attendGift_payAttend_meso_button", 2 => "s_attendGift_payAttend_merat_button", _ => null };
-        if (key == null) return;
+        if (PayKey(e) is not { } key) return;
         Host.SetVisible(pay, true);
+        Host.Set(pay, "enabled", !asked.Out(PayAsk));
         Host.Set(pay, "label", Model.Tables.Common(key) ?? "");
     }
 
@@ -286,6 +310,7 @@ public sealed class AttendGiftDialogController : UiController
     /// </summary>
     public void UpdateUsePointButton()
     {
+        if (Native != null) { if (Loaded) { FillNativeEvents(); FillNativeUse(); } return; }
         if (usePoint == null) return;
         Host.SetChildVisible("m_footerText", true);
         Host.SetVisible(usePoint, false);
@@ -295,7 +320,7 @@ public sealed class AttendGiftDialogController : UiController
         int points = state.UsablePoints(e);
         Host.SetVisible(usePoint, true);
         Host.Set(usePoint, "label", Common("s_attendGift_usePoint_button", (uint)points));
-        Host.Set(usePoint, "enabled", (uint)points > 0);
+        Host.Set(usePoint, "enabled", (uint)points > 0 && !asked.Out(UseAsk));
     }
 
     // ---- the requests ----
@@ -303,8 +328,9 @@ public sealed class AttendGiftDialogController : UiController
     /// <summary>SendSelectedEventRequest (@0x14102F0E0): Attendance mode 8 with the shown event; nothing without one.</summary>
     public void SendSelectedEventRequest()
     {
-        if (state.Selected == null) return;
+        if (state.Selected == null || !asked.Begin(UseAsk)) return;
         Send(new AttendanceSelectEvent(state.Selected.Id));
+        UpdateUsePointButton();
     }
 
     /// <summary>
@@ -316,7 +342,7 @@ public sealed class AttendGiftDialogController : UiController
     public void OnPay()
     {
         var e = state.Selected;
-        if (e == null || e.PayType == 0) return;
+        if (e == null || e.PayType == 0 || Asking || asked.Out(PayAsk)) return;
         if (state.GetAttendedDays(e) >= e.Gifts.Count) { Plain("s_attendGift_payAttend_attend_all"); return; }
         if (state.UsedPayAttends(e) >= e.MaxPayAttends) { Plain("s_attendGift_payAttend_uesd_all"); return; }
         string key = null;
@@ -333,6 +359,7 @@ public sealed class AttendGiftDialogController : UiController
         box.SetCheckbox0(Model.Tables.Common("s_attendGift_payAttend_coupon") ?? "", couponUid != 0);
         box.Check0Enabled = couponUid != 0;
         box.Append(couponUid);
+        (question, askedFor) = (box, e);
         ShowBox(box);
     }
 
@@ -342,11 +369,17 @@ public sealed class AttendGiftDialogController : UiController
     /// </summary>
     public bool OnAttendanceMsgBox(int result, MessageBoxData data)
     {
+        if (question != data) return true;
+        question = null;
         if (result == 0)
         {
             long uid = 0;
             if (CheckboxChecked(data, 0)) uid = data.ArgLong(0, 0);
-            if (state.Selected != null) Send(new AttendanceEarlyParticipation(state.Selected.Id, uid));
+            if (state.Selected != null && asked.Begin(PayAsk))
+            {
+                Send(new AttendanceEarlyParticipation(state.Selected.Id, uid));
+                if (Native != null) FillNativePay(); else UpdatePayButton();
+            }
         }
         return true;
     }
