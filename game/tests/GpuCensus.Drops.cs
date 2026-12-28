@@ -50,7 +50,7 @@ public sealed partial class GpuCensus
                     : node.EndsWith("_shadow", StringComparison.Ordinal) || (g.Layers & 1) == 0 ? "twin" : "mesh";
                 string key = $"{kind} {g.GetClass()} {(g is MeshInstance3D mi ? mi.Mesh?.GetFaces().Length / 3 : 0)} tris layers {g.Layers:x} cast {g.CastShadow} {(g.IsVisibleInTree() ? "" : "hidden ")}{node}";
                 kinds[key] = kinds.GetValueOrDefault(key) + 1;
-                if (Array.IndexOf(hidden, kind) >= 0) { g.Visible = false; hiddenNodes++; }
+                if (Array.IndexOf(hidden, kind) >= 0 || Array.Exists(hidden, h => node.StartsWith(h, StringComparison.Ordinal))) { g.Visible = false; hiddenNodes++; }
             }
             for (int i = 0; i < n.GetChildCount(); i++) Walk(n.GetChild(i), where);
         }
