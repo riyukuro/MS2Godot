@@ -913,7 +913,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     // field (UpdateDynamicEntities, ms2scenegraphservice.cpp:239); the old field's are freed with its scene.
 
     /// <summary>Main-thread time a field load takes per frame before it gives the frame back.</summary>
-    const long BudgetMs = 10;
+    static readonly long BudgetMs = OperatingSystem.IsAndroid() ? PhoneBudgetMs : 10;
+    /// <summary>The same on phones, whose frames wait for the display much longer than a PC's: with 10 ms of work in frames of
+    /// 33 ms a load mostly waits. At 60 frames a second the longer share costs no time (one frame in two is left out), below
+    /// that it halves the number of frames the build takes.</summary>
+    const long PhoneBudgetMs = 24;
     /// <summary>The same behind setup's own cover: nothing moves there but its bar and its cube, so the frames are longer
     /// and the load loses less time between them.</summary>
     const long SetupBudgetMs = 60;
