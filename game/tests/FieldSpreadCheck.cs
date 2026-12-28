@@ -11,7 +11,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// How even the frames of a standing field are and what a slow one has more of (res://tests/field_spread.tscn, in a window,
 /// uncapped: --disable-vsync; Linux). Opens field.tscn with the field's own --field, waits until it stands, then measures in
-/// turn, --rounds times (default 3), --seconds each (default 10):
+/// turn, --rounds times (default 3), --seconds each (default 10), the first --parts of (default 4):
 /// - all: the field as it is; - stopped: no script of ours runs a frame, the picture goes on; - no 3D: stopped, and the world
 /// is not drawn; - empty: stopped, and nothing at all is drawn but the clear colour.
 /// Printed for each: average, median, mean of the worst 1 % and 0.1 % of the frames in ms, and for the frames round the
@@ -25,6 +25,8 @@ public partial class FieldSpreadCheck : Node
 {
     const int LoadFrames = 60 * 300;
     static readonly string[] Parts = { "all", "stopped", "no 3D", "empty" };
+    /// <summary>--parts: how many of <see cref="Parts"/> are measured, from the first.</summary>
+    int parts = Parts.Length;
     readonly record struct Row(float Wall, float MainCpu, float MainReady, float RenderCpu, float RenderReady);
 
     /// <summary>A thread's schedstat: nanoseconds on a core, nanoseconds ready for one.</summary>
@@ -61,13 +63,19 @@ public partial class FieldSpreadCheck : Node
 
     readonly string outFile = System.Environment.GetEnvironmentVariable("MS2_SPREAD_OUT");
     readonly List<string> lines = new();
+    /// <summary>The frames that asked for <see cref="ReadGpu"/>, in order.</summary>
+    readonly List<int> asks = new();
     /// <summary>The card's part of a line, written by the render thread and taken by the main one.</summary>
     volatile string gpu = "";
+    /// <summary>When the render thread came to a frame of ours (it draws it next): the frame and the time, Stopwatch's.</summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<(int Frame, long At)> drawn = new();
+    int asked;
     Callable readGpu;
 
     /// <summary>Render thread: the last frame whose time stamps are in: its number, its begin and length on the card, its passes.</summary>
     void ReadGpu()
     {
+        drawn.Enqueue((++asked, Stopwatch.GetTimestamp()));
         var rd = RenderingServer.GetRenderingDevice();
         uint n = rd.GetCapturedTimestampsCount();
         if (n < 2) { gpu = ""; return; }
@@ -92,6 +100,7 @@ public partial class FieldSpreadCheck : Node
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "--rounds") rounds = int.Parse(args[i + 1], CultureInfo.InvariantCulture);
+            if (args[i] == "--parts") parts = int.Parse(args[i + 1], CultureInfo.InvariantCulture);
             if (args[i] == "--seconds") seconds = double.Parse(args[i + 1], CultureInfo.InvariantCulture);
         }
         ThreadCost.FindRenderThread();
@@ -139,6 +148,7 @@ public partial class FieldSpreadCheck : Node
                 var x = rows[part][^1];
                 lines.Add(F($"{Parts[part]}\t{frames}\t{now * 1000.0 / Stopwatch.Frequency:0.0000}\t{x.Wall:0.0000}\t{x.MainCpu:0.000}\t{x.MainReady:0.000}\t{x.RenderCpu:0.000}\t{x.RenderReady:0.000}\t{gpu}"));
             }
+            asks.Add(frames);
             RenderingServer.CallOnRenderThread(readGpu);
         }
         last = now;
@@ -148,7 +158,7 @@ public partial class FieldSpreadCheck : Node
     void Next()
     {
         part++;
-        if (part == Parts.Length) { part = 0; round++; }
+        if (part == parts) { part = 0; round++; }
         if (round == rounds) { Print(); GetTree().Quit(); part = -1; wait = 1e9; return; }
         field.ProcessMode = part == 0 ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
         var root = GetTree().Root;
@@ -170,8 +180,10 @@ public partial class FieldSpreadCheck : Node
 
     void Print()
     {
+        // file.draw: when the render thread began with each frame, to join a list of presents to the frames
+        if (outFile != null) File.WriteAllLines(outFile + ".draw", drawn.Where(d => d.Frame <= asks.Count).Select(d => F($"{asks[d.Frame - 1]}\t{d.At * 1000.0 / Stopwatch.Frequency:0.0000}")).Prepend("frame\tdraw_ms"));
         if (outFile != null) File.WriteAllLines(outFile, lines.Prepend("part\tframe\tat_ms\twall\tmain\tmain_ready\trender\trender_ready\tgpu_frame\tgpu_begin\tgpu_ms\tpasses"));
-        for (int p = 0; p < Parts.Length; p++)
+        for (int p = 0; p < parts; p++)
         {
             var r = rows[p];
             if (r.Count < 1000) { GD.Print($"field spread: {Parts[p]}: only {r.Count} frames"); continue; }
