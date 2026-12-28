@@ -32,8 +32,10 @@ public partial class ShimmerPass : SubViewport
     public const uint WatchBit = 1u << 21;
     /// <summary>The size kept while nothing was drawn for <see cref="HoldSeconds"/>.</summary>
     public static readonly Vector2I Idle = new(2, 2);
-    /// <summary>How long the full-size target is kept after its last use (the outline's too).</summary>
-    public const double HoldSeconds = 30;
+    /// <summary>How long the full-size target is kept after its last use (the outline's too). It does not raise the most video
+    /// memory a fight needs, since the same buffers are there during each use; it only keeps them between two. Phones, which
+    /// share that memory with everything else, keep them just longer than one cast (about 6 s).</summary>
+    public static readonly double HoldSeconds = OS.HasFeature("mobile") ? 10 : 30;
 
     static readonly List<ShimmerPass> live = new();
     static readonly HashSet<ShimmerWatch> seen = new();   // the notifiers on screen
