@@ -92,6 +92,7 @@ the request. The scene
 `res://tests/screen_mode_choice.tscn` checks the choice with a stand-in for the engine.
 
 `StuckKeys` lets go of the keys and mouse buttons that the engine still holds after the focus went and came back: it reads the presses of
-a frame after it has released the held keys, so a quick Alt+Tab, or one in a slow frame, left Alt down, and it does not release the mouse
-buttons at all. `res://tests/stuck_keys.tscn` checks it; with `--watch 60` on Windows it says each change of the held keys, the focus and
+a frame after it has released the held keys, so an Alt+Tab in a long frame left Alt down, and it does not release the mouse buttons
+at all. A trip that is over within one frame brings no message of the focus, so Alt and the Windows key are compared with the keyboard
+in every frame, the others only after such a message. `res://tests/stuck_keys.tscn` checks it; with `--watch 60` on Windows it says each change of the held keys, the focus and
 the window's place.

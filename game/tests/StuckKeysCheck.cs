@@ -58,7 +58,7 @@ public partial class StuckKeysCheck : Node
     async Task Run(bool before)
     {
         // off Windows the stand-in gets the scan codes, on Windows the virtual keys
-        int d = OperatingSystem.IsWindows() ? 'D' : 0x20;
+        int d = OperatingSystem.IsWindows() ? 'D' : 0x20, alt = OperatingSystem.IsWindows() ? 0xa4 : 0x38;
         if (!before) StuckKeys.Down = down.Contains;
         await Rest(5);
 
@@ -84,10 +84,29 @@ public partial class StuckKeysCheck : Node
         await Rest(4);
         Check(!Input.IsPhysicalKeyPressed(Key.D), "D stayed pressed");
 
-        // without a change of the focus nobody asks the keyboard: keys that come from elsewhere (the touch buttons, a check) stay
+        // back within one long frame: no message of the focus comes; the keys that lead away are let go all the same, unless they are held
+        Press(Key.Alt, KeyLocation.Right);
+        Press(Key.Meta, KeyLocation.Left);
+        await Rest(3);
+        Check(!Input.IsPhysicalKeyPressed(Key.Alt) && !Input.IsPhysicalKeyPressed(Key.Meta), "Alt or the Windows key stayed pressed without a message of the focus");
+        down.Add(alt);
+        Press(Key.Alt, KeyLocation.Left);
+        await Rest(8);
+        Check(Input.IsPhysicalKeyPressed(Key.Alt), "Alt was let go, and the player holds it");
+        down.Clear();
+        await Rest(3);
+        Check(!Input.IsPhysicalKeyPressed(Key.Alt), "Alt stayed pressed after the player let go");
+
+        // without a change of the focus nobody asks for the others: keys that come from elsewhere (the touch buttons, a check) stay
         Press(Key.F);
         await Rest(8);
         Check(Input.IsPhysicalKeyPressed(Key.F), "F was let go without a change of the focus");
+    }
+
+    int news;
+    public override void _Notification(int what)
+    {
+        if (what is (int)NotificationApplicationFocusIn or (int)NotificationApplicationFocusOut or (int)NotificationWMWindowFocusIn or (int)NotificationWMWindowFocusOut) news++;
     }
 
     public override void _Process(double delta)
@@ -97,7 +116,7 @@ public partial class StuckKeysCheck : Node
         var held = new List<string>();
         foreach (var key in new[] { Key.Alt, Key.Tab, Key.Meta, Key.Shift, Key.Ctrl, Key.D, Key.S, Key.Escape }) if (Input.IsPhysicalKeyPressed(key)) held.Add(key.ToString());
         foreach (var b in new[] { MouseButton.Left, MouseButton.Right, MouseButton.Middle }) if (Input.IsMouseButtonPressed(b)) held.Add("mouse " + b);
-        string now = $"held [{string.Join(' ', held)}] focus {DisplayServer.WindowIsFocused()} top-most {OperatingSystem.IsWindows() && WindowOrder.TopMostNow} {DisplayServer.WindowGetMode()}";
+        string now = $"held [{string.Join(' ', held)}] focus {DisplayServer.WindowIsFocused()} top-most {OperatingSystem.IsWindows() && WindowOrder.TopMostNow} {DisplayServer.WindowGetMode()} focus messages {news}";
         if (now != last) GD.Print($"stuck keys: {DateTime.Now:HH:mm:ss.fff} {last = now}");
         if (Time.GetTicksMsec() > watch * 1000) GetTree().Quit();      // not the frame steps: a long frame has a short one
     }

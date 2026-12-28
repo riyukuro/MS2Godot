@@ -10,7 +10,9 @@ namespace Ms2Godot;
 /// (process_events and _process_key_events, display_server_windows.cpp), so the Alt of a quick Alt+Tab, or of one in a slow frame,
 /// stays down: its release went to the other program. The mouse buttons are not released at all. The game reads the held keys, so
 /// the character would jump or turn until the key is pressed again. For a few frames after each change of the focus every key the
-/// engine holds is compared with the keyboard, and one that is up gets its release event as if it had come from the system.
+/// engine holds is compared with the keyboard, and one that is up gets its release event as if it had come from the system. When the
+/// player is back within one long frame there is no message of the focus at all, so Alt and the Windows key, which lead away from
+/// the game, are compared in every frame.
 /// </summary>
 public static class StuckKeys
 {
@@ -37,8 +39,8 @@ public static class StuckKeys
     /// <summary>Every frame, before anything reads a key.</summary>
     public static void Frame()
     {
-        if (frames == 0) return;
-        frames--;
+        if (frames == 0 && !LeftBehind(Key.Alt, AltId) && !LeftBehind(Key.Meta, MetaId)) return;
+        if (frames > 0) frames--;
         bool any = false;
         foreach (var (id, key) in Keys)
         {
@@ -65,6 +67,10 @@ public static class StuckKeys
         }
         if (any || mouse) Input.FlushBufferedEvents();
     }
+
+    const int AltId = 0x38, MetaId = 0x82;      // the left ones' ids
+
+    static bool LeftBehind(Key key, int id) => Down != null && Input.IsPhysicalKeyPressed(key) && !IsDown(id) && !IsDown(KeyboardKeys.OtherSideOf(id));
 
     static bool HasKeyboard => DisplayServer.GetName() != "headless";
 
