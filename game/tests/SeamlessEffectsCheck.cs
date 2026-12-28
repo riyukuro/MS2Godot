@@ -154,7 +154,7 @@ public partial class SeamlessEffectsCheck : Node3D
         Must(withBalloon.Count == 0, $"{withBalloon.Count} npcs of the old channel keep their balloon out of the tree");
         await Until(() => false, 0.1);
         Must(Holders(fx) == 0, $"{Holders(fx)} nodes of the magics stayed in the field");
-        Must(parts.Count > 0 && !parts.Any(IsInstanceValid), "a part of the npc's effect or the chair stayed");
+        Must(parts.Count > 0 && !parts.Any(p => IsInstanceValid(p) && p.IsInsideTree()), "a part of the npc's effect or the chair stayed");
         foreach (var old in F<Queue<Node>>(session, "oldLayers")) old.Free();
         balloons.Free();
         typeof(LiveSession).GetProperty(nameof(LiveSession.Instance))!.SetValue(null, null);

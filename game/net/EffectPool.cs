@@ -8,8 +8,9 @@ using Ms2.Formats.World;
 namespace Ms2Godot.Net;
 
 /// <summary>
-/// The finished effects of a layer whose plays keep no handle (<see cref="CombatLayer"/>: hits, casts, magic ends), out of the
-/// tree, to be played again: a hit then makes no node, material or particle buffer. A play of the same nif with the same
+/// The finished effects of a layer (<see cref="CombatLayer"/>: hits, casts, magic ends, whose plays keep no handle;
+/// <see cref="Ms2Godot.World.RegionSkills"/>: the kept ones too, whose handle's lists let go of an effect as it comes here), out of the
+/// tree, to be played again: a hit or a cast then makes no node, material or particle buffer. A play of the same nif with the same
 /// lighting, danger colour and shadow takes one as the constructor leaves a new one (<see cref="EffectInstance.Again"/>), so
 /// what is drawn is the same; only its random stream goes on where the last play left it. An effect with a count of copies
 /// (<see cref="EffectReferRings{T}"/>) keeps its counted place when it comes here; the place names it no longer.
@@ -71,7 +72,11 @@ internal sealed partial class EffectPool : Node
         // an effect on an actor of another layer (the own player) can outlive this one
         if (!IsInstanceValid(this) || IsQueuedForDeletion()) { fx.QueueFree(); return; }
         fx.LeavePlay();
-        fx.GetParent()?.RemoveChild(fx);
+        if (fx.GetParent() is { } host)
+        {
+            host.RemoveChild(fx);
+            if (fx.GetParent() != null) { fx.QueueFree(); return; }   // the host is entering or leaving the tree: it goes with it
+        }
         if (order.Count >= Cap)
         {
             var old = order.First.Value;

@@ -70,6 +70,15 @@ public sealed partial class EffectInstance
         countedFile = null;
     }
 
+    /// <summary>Ends it at once (a kept effect's stop), as its own end does: to the pool it came from, to be played again, else
+    /// freed. Nothing once it has ended.</summary>
+    internal void Stop()
+    {
+        if (Finished) return;
+        Finished = true;
+        if (Release != null && IsInsideTree()) Release(this); else QueueFree();
+    }
+
     void LeaveKept()
     {
         KeptIn?.Remove(this);

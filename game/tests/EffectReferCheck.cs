@@ -124,7 +124,7 @@ public partial class EffectReferCheck : Node3D
         skills.FadeOut(h1, 0);
         Want(shown.All(f => !f.IsQueuedForDeletion() && !f.Finished), "stopping the older effect stopped the newer one's copy");
         skills.FadeOut(h2, 0);
-        Want(shown.All(f => f.IsQueuedForDeletion()), "the newer effect does not hold its copy");
+        Want(shown.All(f => f.Finished && !f.IsInsideTree()), "the newer effect does not hold its copy");
 
         // a caster that leaves the map in the frame of the next play: the copy it held goes on on the other one
         foreach (var host in new[] { a, b }) host.SetMeta(EffectAttach.PlainNodeMeta, true);
@@ -136,7 +136,7 @@ public partial class EffectReferCheck : Node3D
         a.Free();
         Want(held.All(IsInstanceValid), "the leaving caster took the next play's copies along");
         skills.FadeOut(h3, 0); skills.FadeOut(h4, 0);
-        foreach (var fx in held) if (IsInstanceValid(fx)) fx.Free();
+        Want(held.All(f => IsInstanceValid(f) && !f.IsInsideTree()), "the stopped copies are not kept for the next play");
         a = Host("A2");
         a.SetMeta(EffectAttach.PlainNodeMeta, true);
 

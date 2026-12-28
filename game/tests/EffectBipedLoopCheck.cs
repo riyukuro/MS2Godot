@@ -135,7 +135,7 @@ public partial class EffectBipedLoopCheck : Node3D
                 }
             }
             skills.FadeOut(h, 0);
-            foreach (var fx in fxs) if (IsInstanceValid(fx)) fx.Free();
+            foreach (var fx in fxs) if (IsInstanceValid(fx) && fx.IsInsideTree()) fx.Free();   // a stopped one is kept for the next play (EffectPool)
 
             foreach (var part in parts.Where(p => p.LoopPeriod > 0 && !string.IsNullOrEmpty(p.FilePath)))
             {
@@ -176,7 +176,7 @@ public partial class EffectBipedLoopCheck : Node3D
                 if (fx.Clock > 9.9f) ran++;
             }
             skills.FadeOut(o, 0);
-            foreach (var fx in runs) if (IsInstanceValid(fx)) fx.Free();
+            foreach (var fx in runs) if (IsInstanceValid(fx) && fx.IsInsideTree()) fx.Free();
         }
         Want(ran > 5, $"{ran} looping parts without bipedLoop run on");
     }
