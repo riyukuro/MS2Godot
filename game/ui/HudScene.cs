@@ -7173,6 +7173,7 @@ public partial class HudScene : Node, IUiStageHost
         MessageBoxLayer.Instance?.PrepareArt();
         if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
         if (!tooltipArtAsked) { tooltipArtAsked = true; TooltipLayer.Instance?.PrepareItems(); }
+        ReadEmotesAhead();
     }
 
     bool bagArtBroken;      // the player's UI packs lack a part of the native bag

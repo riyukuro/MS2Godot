@@ -92,6 +92,20 @@ public partial class HudScene
         return dynamicAction.CapturingKey && dynamicAction.OnKey(IdOfKey(k));
     }
 
+    int emotesRead;         // how many the list had at the last read
+
+    /// <summary>The own emotes' data is read on a worker, not on the frame that opens the window. The list comes after the field, and
+    /// grows with each one learnt.</summary>
+    void ReadEmotesAhead()
+    {
+        var own = (Ms2Godot.Net.LiveSession.Instance?.Emotions ?? offlineEmotions).All;
+        if (own.Count == emotesRead) return;
+        emotesRead = own.Count;
+        var ids = new uint[own.Count];
+        for (int i = 0; i < ids.Length; i++) ids[i] = (uint)own[i].Id;
+        hudModel.Tables.PrefetchEmotes(ids);
+    }
+
     void OpenDynamicAction()
     {
         DynamicAction();
