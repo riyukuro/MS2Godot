@@ -240,6 +240,7 @@ public sealed class WorldMapBehaviour : BehaviourWindow
         "click search; type a; key Enter; over row 0; click row 0; click mode 2; out; click island 1; out; key Escape",
         "click settings; over filter 0; over filter 1; click filter 1; out; click ok; out; click settings; click settings; out; click settings; click map; out",
         "click goals; out; over goal panel; click goal next; click goal back; over goal prize; click goal take; click goals; out",
+        "press goals; out; release; press goals; out; over goals; release; out",
         "over mark AirTaxi; over mark Taxi; over mark Boss; over mark Party; over mark Quest; out; click mark Taxi; out",
         "pull title by 40,30; pull title by -900,0; pull title by 0,900; pull title by 0,-900; reopen; click tickets; over tickets; out",
         "click mode 2; wheel map 3; click island 1; click close; reopen; out; key Escape; reopen; click fortress; out",

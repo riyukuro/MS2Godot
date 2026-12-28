@@ -13,8 +13,8 @@ public class NativePartTooltipTests
     {
         var number = typeof(NativeHudPart).GetProperty("TooltipId", BindingFlags.Instance | BindingFlags.NonPublic)!;
         // the buffs' strips are given theirs: the own buffs', the target's and those of a duel's enemy
-        var taken = new List<(string Part, int Number)> { ("own buffs", -1), ("target's buffs", -4), ("duel's buffs", -34) };
-        foreach (var part in typeof(NativeHudPart).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(NativeHudPart)) && !t.IsAbstract && t != typeof(BuffStrip)))
+        var taken = new List<(string Part, int Number)> { ("own buffs", -1), ("target's buffs", -4), ("duel's buffs", -34), ("parts that only show something", NativeShownPart.NoTooltip) };
+        foreach (var part in typeof(NativeHudPart).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(NativeHudPart)) && !t.IsAbstract && !t.IsSubclassOf(typeof(NativeShownPart)) && t != typeof(BuffStrip)))
         {
             object made = RuntimeHelpers.GetUninitializedObject(part);
             taken.Add((part.Name, (int)number.GetValue(made)!));

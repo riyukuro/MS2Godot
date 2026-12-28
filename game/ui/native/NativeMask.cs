@@ -12,7 +12,7 @@ public sealed class NativeMask
 {
     /// <summary>The figure's place in the picture, with one empty pixel around it, so that nothing shows beside it.</summary>
     public readonly Rect2I Box;
-    readonly byte[] dots;
+    byte[] dots;                // until the picture is made
     ShaderMaterial material;
     ImageTexture texture;
 
@@ -67,6 +67,7 @@ public sealed class NativeMask
     {
         if (material != null) return material;
         texture = ImageTexture.CreateFromImage(Image.CreateFromData(Box.Size.X, Box.Size.Y, false, Image.Format.R8, dots));
+        dots = null;
         material = new ShaderMaterial { Shader = shader ??= new Shader { Code = Code } };
         material.SetShaderParameter(pMask, texture);
         material.SetShaderParameter(pBox, new Vector4(Box.Position.X, Box.Position.Y, Box.Size.X, Box.Size.Y));

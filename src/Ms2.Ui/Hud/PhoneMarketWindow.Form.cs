@@ -10,7 +10,7 @@ public sealed partial class PhoneMarketWindow
     readonly record struct Value(string Name, string Text, Action Tap, bool Picks = false, string Why = null, double Share = 1, bool Hint = false);
 
     /// <summary>Rows laid out one under the other, in the area itself or in its list.</summary>
-    sealed class Rows
+    new sealed class Rows
     {
         public List<PhonePart> Into;
         public int X, Y, W;

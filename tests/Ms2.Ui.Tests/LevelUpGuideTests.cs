@@ -282,6 +282,8 @@ public class LevelUpGuideTests
         // Skipped lower step Lv. 10 sends Quest 0x18
         ctrl.OnCallback("onReceiveItem", new object[] { (uint)lv10 });
         Assert.That(sent, Is.EqualTo(new[] { lv10 }));
+        ctrl.OnCallback("onReceiveItem", new object[] { (uint)lv10 });
+        Assert.That(sent, Is.EqualTo(new[] { lv10, lv10 }), "the client's own window asks at every press");
 
         // Server reply marks Lv. 10 rewarded; OnQuestUpdated transitions it in place to inactive
         state.Set(RewardedWithCompleteFlag(lv10));

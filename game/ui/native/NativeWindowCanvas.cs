@@ -308,13 +308,15 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>Shows a part in a state: the state's animation from its start when the state is new (from its end when the window
     /// is filled the first time), and the part drawn again in any case.</summary>
-    protected internal void Show(Part p, string state)
+    /// <param name="through">The state whose animation it runs on into, null for none.</param>
+    protected internal void Show(Part p, string state, string through = null)
     {
         if (p.State != state)
         {
             bool first = !p.Enters && (p.State == null || !Filled);
             p.State = state;
             (p.First, p.Rest) = (p.Of ?? pics).State(p.Symbol, state);
+            if (through != null) p.Rest = (p.Of ?? pics).State(p.Symbol, through).End;
             p.Frame = first ? p.Rest : p.First;
             p.Time = 0;
             if (p.Frame < p.Rest && !p.Runs) { p.Runs = true; running.Add(p); }
@@ -329,11 +331,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         p.Press ??= new PressPlay();
         if (p.Press.Ask(state, p.Runs && p.State == "down") is not { } next) { Show(p, p.State ?? state); return; }
         if (next == "down" && p.State == "down") p.State = "";   // pressed again while it plays: from its start
-        Show(p, next);
-        if (next == "down") p.Rest = (p.Of ?? pics).State(p.Symbol, "release").End;
+        Show(p, next, next == "down" ? "release" : null);
     }
 
-    protected internal static void Hide(Part p) { p.Layer.Clear(); p.State = null; p.Rest = p.Frame; }
+    protected internal static void Hide(Part p) { p.Layer.Clear(); p.State = null; p.Rest = p.Frame; p.Press = null; }
 
     void Animate(double delta)
     {
@@ -863,11 +864,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     // icons outside the slots that the readers have not finished
-    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, bool Cut)> looseWaits = new();
+    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, float? Cut)> looseWaits = new();
     int looseSeen;
 
     /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
-    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, bool cut = false)
+    /// <param name="cut">A wide picture is cut to the box's shape instead of pressed into it: so much left of its middle, in boxes.</param>
+    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null)
     {
         l.Clear();
         for (int i = looseWaits.Count - 1; i >= 0; i--) if (looseWaits[i].Layer == l) looseWaits.RemoveAt(i);
@@ -882,7 +884,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         l.Pages.Add(icon);
         var size = icon.GetSize();
         float wide = size.Y * box.Size.X / box.Size.Y;
-        if (cut && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2((size.X - wide) / 2, 0, wide, size.Y));
+        if (cut is { } left && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2(MathF.Max(0, (size.X - wide) / 2 - left * wide), 0, wide, size.Y));
         else RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
     }
 

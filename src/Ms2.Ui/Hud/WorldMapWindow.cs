@@ -324,8 +324,11 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
                 if (Math.Abs(x - pressX) <= DragFrom && Math.Abs(y - pressY) <= DragFrom) return;
                 View.Take(pressX, pressY);
                 last = null;
+                stays = FieldOf(pressed) != null;
                 SetHover(new(WorldMapSpot.Map, -1));
             }
+            // the field goes along with the mouse, unless the mouse was faster or the map is at its end
+            if (stays && !(HitTest(x, y) is { Part: WorldMapSpot.Map } on && on.Index == pressed.Index)) stays = false;
             View.Drag(x, y);
             return;
         }
@@ -382,6 +385,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
     MapField last;
     long lastAt;
     bool lastAsked;
+    bool stays;     // the mouse is still on the field that a pull of the map began on
 
     public void MouseUp(double x, double y, bool shift)
     {
@@ -389,7 +393,15 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
         bool dragged = View.Dragging;
         LetGo();
         MouseMove(x, y);
-        if (from.Part == WorldMapSpot.None || dragged) return;
+        if (from.Part == WorldMapSpot.None) return;
+        if (dragged)
+        {
+            // a pull chooses the field it began on when the mouse never left it; it asks nothing and is no first click of two
+            if (!stays || hover.Part != WorldMapSpot.Map || hover.Index != from.Index) return;
+            FocusSearch(false);
+            PickField(FieldOf(from), MapMark.None);
+            return;
+        }
         // the map moved by itself, or a sign was put beside the one that was pressed: the same field is meant
         if (hover != from && !(hover.Part == WorldMapSpot.Map && from.Part == WorldMapSpot.Map && hover.Index == from.Index && hover.Mark == from.Mark)) return;
         Click(from);

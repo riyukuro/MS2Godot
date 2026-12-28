@@ -83,7 +83,7 @@ public partial class HudScene
     MailNoteRoom MailRoom()
     {
         var screen = PhoneUi.ScreenOf(GetWindow());
-        var (left, right, over, _) = FreeAbove(screen, LobbyFoot);
+        var (left, right, over, _) = FreeAbove(screen, PhoneTopsAbove(PhoneTop.Notices));
         return MailRoomIn(screen, left, right, over);
     }
 

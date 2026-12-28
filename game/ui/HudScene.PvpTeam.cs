@@ -75,7 +75,7 @@ public partial class HudScene
     void OnPvpTeamTimer(Net.LiveSession live, TriggerDialogCommand c)
     {
         if ((uint)c.Duration == 0) return;
-        OpenTriggerTimer(live);
+        OpenTriggerTimer(live.FieldTimer);
         OpenTeamScore(live);
     }
 

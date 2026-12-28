@@ -120,7 +120,7 @@ public partial class WindowBehaviourDriver : Node
         bool original = Settings.OriginalInventory;
         try { bad = await Run(); }
         catch (Exception e) { Say("FAIL " + e); }
-        Say($"{Engine.GetProcessFrames()} frames in {Time.GetTicksMsec() / 1000} s, {reading.ElapsedMilliseconds / 1000} s of them for {read} pictures");
+        Say($"{Engine.GetProcessFrames()} frames in {Time.GetTicksMsec() / 1000} s, {reading.ElapsedMilliseconds / 1000} s of them for {read} pictures, {late} late motions of the display left out");
         Settings.OriginalInventory = original;
         RenderingServer.RenderLoopEnabled = true;
         if (outDir != null)
@@ -277,6 +277,7 @@ public partial class WindowBehaviourDriver : Node
     async Task<List<Seen>> Play(List<string> steps, bool original, List<Seen> first = null)
     {
         Settings.OriginalInventory = original;
+        GetParent().MoveChild(this, -1);     // the last one hears of the mouse first
         window.Fresh();
         nextPlace = 0;
         mouse = new Vector2(-1, -1);
@@ -626,6 +627,16 @@ public partial class WindowBehaviourDriver : Node
     }
 
     Vector2 At(string place) { var p = Place(place); return At(p.X, p.Y); }
+
+    /// <summary>The display tells of a pointer that was put somewhere in a motion of its own, now and then only frames later. The mouse
+    /// has gone on by then: for that moment it would be back over the part it left.</summary>
+    public override void _Input(InputEvent ev)
+    {
+        if (ev is not InputEventMouseMotion m || mouse.X < 0 || m.Position.DistanceTo(mouse) < 2) return;
+        late++;
+        GetViewport().SetInputAsHandled();
+    }
+    int late;
 
     void Move(Vector2 p, MouseButtonMask held = 0)
     {

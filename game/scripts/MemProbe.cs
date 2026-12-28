@@ -18,7 +18,7 @@ namespace Ms2Godot;
 /// <item>the process: VmRSS, RssAnon, RssFile, VmSwap (/proc/self/status);</item>
 /// <item>the managed heap: GC.GetGCMemoryInfo (heap size, committed, fragmented, each generation's size and fragmentation after
 ///   the last collection), GC.GetTotalMemory, the collection counts;</item>
-/// <item>native malloc (glibc mallinfo2): arena bytes, mmapped bytes, in use, free inside the arenas;</item>
+/// <item>native malloc (mallinfo2 of glibc, mallinfo of Android): arena bytes, mmapped bytes, in use, free inside the arenas;</item>
 /// <item>Godot: Performance MemoryStatic, ObjectCount, ObjectResourceCount, ObjectNodeCount, ObjectOrphanNodeCount,
 ///   RenderVideoMemUsed / RenderTextureMemUsed / RenderBufferMemUsed, and the wrappers GodotSharp's DisposablesTracker holds.</item>
 /// </list>
@@ -113,11 +113,13 @@ public sealed partial class MemProbe : Node
     struct MallInfo2 { public nint arena, ordblks, smblks, hblks, hblkhd, usmblks, fsmblks, uordblks, fordblks, keepcost; }
 
     [DllImport("libc", EntryPoint = "mallinfo2")] static extern MallInfo2 mallinfo2();
+    /// <summary>Android's: the older name, but with fields of pointer size already.</summary>
+    [DllImport("libc", EntryPoint = "mallinfo")] static extern MallInfo2 mallinfoAndroid();
 
     static (long arena, long hblkhd, long uordblks, long fordblks) MallInfo()
     {
-        if (!OperatingSystem.IsLinux()) return default;
-        try { var m = mallinfo2(); return (m.arena, m.hblkhd, m.uordblks, m.fordblks); }
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid()) return default;
+        try { var m = OperatingSystem.IsAndroid() ? mallinfoAndroid() : mallinfo2(); return (m.arena, m.hblkhd, m.uordblks, m.fordblks); }
         catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException) { return default; }
     }
 

@@ -319,7 +319,7 @@ public sealed partial class NpcLayer
 
     /// <summary>Under the loading screen: a clip a worker read is made, as <see cref="Anim"/> makes it for the route the
     /// model's bodies take (for a body the engine poses with no bone track), so the sequence's first play in the field makes none.
-    /// The read stays on the model for the other route's clip (a body on its skeleton).</summary>
+    /// The read's keyframes go with it (<see cref="MakeClip"/>).</summary>
     void WarmClip(Model m, int seqId, bool baked)
     {
         if ((baked ? m.PoseFree : m.Anims).ContainsKey(seqId) || m.Clips == null || !m.Clips.TryGetValue(seqId, out var c)) return;

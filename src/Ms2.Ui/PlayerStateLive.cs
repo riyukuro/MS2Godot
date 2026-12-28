@@ -67,6 +67,9 @@ public static class PlayerStateLive
         // PC::GetGender (pc.cpp:1804), set from the user block at OnAddUser (SetGender(proxy.m_14), scenestategame.cpp:11142);
         // no status event. GetItemRequirementError (inventory.cpp:1590) and every other gender check read it.
         p.Gender = u.Gender;
+        // PC::GetMastery(1), the fishing skill of the own user block (the character list entry has none): the fishing book, the world map and
+        // the minimap read it. OnMastery keeps the block's list current; no status event.
+        if (me?.User?.Mastery is { Length: > 1 } mastery) p.FishingMastery = (uint)mastery[1];
         Set(ref p.AdventureLevel, u.PrestigeLevel, StatusEvent.AdventureLevel);
         me ??= new MyCharacter();
         bool stats = me.Stats0[Health] > 0;

@@ -591,6 +591,32 @@ public partial class InventoryTests
         Assert.That(n.Player.RT.Errors, Is.Empty);
     }
 
+    /// <summary>The item that was just let go is taken up again under the resting mouse: the mouse's first move then carries it on,
+    /// it does not take the press back.</summary>
+    [Test, GameData]
+    public void APressRightAfterADropHolds()
+    {
+        Packs();
+        var book = new ItemBook();
+        var (n, c, _, _) = NativeDragBag(48, m => Named(m, 1).Select(id => Bag(id, 60, 0, 1)).ToArray(), book);
+        var stage = new UiStage();
+        stage.Add(c.Host, () => (n.Player.MouseX, n.Player.MouseY), () => 0);
+        stage.DragSlots.Add(c);
+        n.Join(stage);
+        c.CursorOverUi = () => false;
+        c.View.RequestMove = (uid, slot) => book.Apply(new ItemMessage.Move(0, 0, uid, slot));
+        MoveToSlot(n, 0);
+        n.Player.MouseButton(true);
+        MoveToSlot(n, 9);
+        n.Player.MouseButton(false);
+        Assert.That((c.View.ItemAt(c.View.Tab, 9)?.Uid, n.DragSlot), Is.EqualTo((60L, -1)), "dropped");
+        n.Player.MouseButton(true);
+        MoveToSlot(n, 12);
+        Assert.That(n.DragSlot, Is.EqualTo(9));
+        n.Player.MouseButton(false);
+        Assert.That(n.Player.RT.Errors, Is.Empty);
+    }
+
     [Test, GameData]
     public void TheGuideFindsTheNativeBagsTabsWhereTheMovieHasThem()
     {

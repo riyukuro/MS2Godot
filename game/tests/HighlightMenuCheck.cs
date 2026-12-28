@@ -42,6 +42,29 @@ public partial class HighlightMenuDriver : WindowDriver
         return At(Movie, (b.X, b.Y, b.W, b.H));
     }
 
+    const int Kinds = 6;
+
+    /// <summary>The light behind a button turns: its corner of the screen is another one a moment later.</summary>
+    async Task Turns(int kind)
+    {
+        const int half = 24, least = 40;
+        const float seen = 0.06f;
+        var at = Button(kind);
+        var area = new Rect2I((int)at.X - half, (int)at.Y - half, 2 * half, 2 * half);
+        using var before = GetViewport().GetTexture().GetImage();
+        await Seconds(0.35);
+        using var after = GetViewport().GetTexture().GetImage();
+        int other = 0;
+        for (int y = area.Position.Y; y < area.End.Y; y++)
+            for (int x = area.Position.X; x < area.End.X; x++)
+            {
+                var (a, b) = (before.GetPixel(x, y), after.GetPixel(x, y));
+                if (Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B))) > seen) other++;
+            }
+        GD.Print($"the light behind the button of {HighlightGameMenuController.Kinds[kind]}: {other} pixels changed");
+        Check(other >= least, $"the light behind a button turns: {other} pixels changed, at least {least} wanted");
+    }
+
     protected override async Task Walk()
     {
         bool native = !Settings.OriginalInventory;
@@ -53,6 +76,7 @@ public partial class HighlightMenuDriver : WindowDriver
         await Away();
         await Seconds(0.6);
         await Shot("all");
+        await Turns(Kinds - 1);
         await Move(Button(1));
         await Seconds(0.8);
         await Shot("marked");

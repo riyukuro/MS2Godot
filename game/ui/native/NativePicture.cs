@@ -267,6 +267,13 @@ public sealed class NativePicture
         return i;
     }
 
+    /// <summary>One piece alone, for a canvas that draws another one of them itself.</summary>
+    internal void DrawPiece(Rid ci, int i)
+    {
+        if (OnSheet) ToSheet();
+        Issue(ci, Quads[i], Vector2.Zero, Colors.White);
+    }
+
     static void Issue(Rid ci, in PictureQuad q, Vector2 at, Color modulate)
     {
         var color = q.Mul * modulate;
@@ -476,6 +483,15 @@ public sealed partial class NativePictures
         pieces.Clear();
         if (w.Nested != Walker.Plays || !w.Loop(scope, id, place, own ?? place, Colors.White, false, grid, null, 0))
             w.Symbol(scope, id, frame, place, own ?? place, Colors.White, false, grid, null, 0);
+        w.To.Quads.AddRange(pieces);
+    }
+
+    /// <summary>A picture that is one image of the packs.</summary>
+    void Walk(Walker w, string file, Rect2 region)
+    {
+        Flattened++;
+        pieces.Clear();
+        w.Image(file, region);
         w.To.Quads.AddRange(pieces);
     }
 
@@ -1178,6 +1194,8 @@ public sealed partial class NativePictures
             if (clip is { } c && !c.Encloses(box)) { To.Left.Add("polygon cut by a mask"); return; }
             Owner.pieces.Add(new PictureQuad { Dst = box, Mul = color, Add = add, Grey = grey, Shape = PictureShape.Of(at, null, plus) });
         }
+
+        public void Image(string file, Rect2 region) => Bitmap(null, file, region, Transform2D.Identity, Transform2D.Identity, Colors.White, false, null, null);
 
         void Bitmap(Texture2D tex, string file, Rect2 region, Transform2D fm, Transform2D xf, Color mul, bool add, Grid grid, Rect2? clip)
         {

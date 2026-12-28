@@ -157,9 +157,22 @@ public partial class TouchHudDriver
         float left = Places.X(TouchHudPart.Quests), right = left + Places.Width(TouchHudPart.Quests), first = float.MaxValue, last = 0f;
         foreach (var row in rows)
             for (float x = 2f; x < layout.Width; x += 4f)
-                if (Call("TouchPieceAt", new Vector2(x, row.Y)) is TouchPiece.Taps && (TouchChatOver(new Vector2(x, row.Y)) == null)) (first, last) = (Mathf.Min(first, x), Mathf.Max(last, x));
+                if (Call("TouchPieceAt", new Vector2(x, row.Y)) is TouchPiece.Taps && TouchChatOver(new Vector2(x, row.Y)) == null && !NoticesAt(new Vector2(x, row.Y))) (first, last) = (Mathf.Min(first, x), Mathf.Max(last, x));
         Say($"tracker: {left:0} to {right:0}, takes a finger from {first:0} to {last:0}");
-        Check(first >= left - 8f && last <= right + 8f, "the tracker takes a finger beside its rows");
+        Check(first >= left - 8f && last <= right + 8f, $"the tracker takes a finger beside its rows: {Taker(new Vector2(first, rows.Count > 0 ? rows[0].Y : 0f))}");
+    }
+
+    /// <summary>The notices' folded handle at the screen's edge can stand beside the quests: a tap there is its own.</summary>
+    bool NoticesAt(Vector2 at) => Get("notice") is MovieDialog m && ViewShown(m) && m.View.HitsShapesAt(at);
+
+    /// <summary>What takes the finger at a point, by name.</summary>
+    string Taker(Vector2 at)
+    {
+        var on = new List<string>();
+        foreach (var name in new[] { "PhoneChatAt", "PhoneCardAt", "PhoneFurnitureAt", "CompactPanelAt", "TouchBuffAt" }) if (Call(name, at) is true) on.Add(name);
+        foreach (var name in new[] { "questGuide", "communityPopup", "rewardNotifyMovie", "notice" })
+            if (Get(name) is MovieDialog m && ViewShown(m) && m.View.HitsShapesAt(at)) on.Add($"{name} {OnScreen(m, (AsDisplayObject)m.Host.Entity)}");
+        return $"{at.X:0},{at.Y:0} {string.Join(", ", on)}";
     }
 
     MovieDialog TouchChatOver(Vector2 at) => Call("TouchChatAt", at) as MovieDialog;

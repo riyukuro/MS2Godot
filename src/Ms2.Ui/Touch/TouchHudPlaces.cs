@@ -138,6 +138,8 @@ public sealed class TouchHudPlaces
         new(TouchHudPart.ChatText, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Stick, 1f, 0f, 4f), A(TouchHudPart.Stick, .5f, 1f)),
         new(TouchHudPart.ChatText, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Stick, 1f, 0f, 4f), A(TouchHudPart.CastBar, 0f, 1f, -4f)),
         new(TouchHudPart.ChatText, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Stick, 1f, 0f, 4f), A(TouchHudPart.Buffs, 0f, 1f, -4f)),
+        // with a large interface the line of chat over the stick is wider than that: beside it
+        new(TouchHudPart.ChatText, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.ChatLine, 1f, 0f, 4f), A(TouchHudPart.CastBar, 0f, 1f, -4f)),
 
         // the party and the minimap: at home, but not under a camera or a round corner; a party the player left where a thumb is now
         // goes to the client's own place
@@ -713,6 +715,9 @@ public sealed class TouchHudPlaces
         float need = over && p.LeastH > 0f ? p.LeastH * cut : p.MinH > 0f ? p.MinH * cut : home.H, ownX = mirror ? 1f - row.X.Own : row.X.Own;
         if (!Along(row.X, mirror, home, home.W, true, out float x) && !stay) return false;
         if (!Along(row.Y, false, home, need, false, out float y) && !stay) return false;
+        // the compact controls' menu is opened and closed all the time: it is out of the strip with a camera or round corners. The
+        // full controls have it at the window's edge as the client has: the buffs beside it need the room
+        if (layout.IsCompact && part is TouchHudPart.MenuRow or TouchHudPart.MenuIcons) x = OffTheSides(x, home.W);
         bool ownPlaceX = AtHome(row.X), ownPlaceY = AtHome(row.Y);
         if (stay && !ownPlaceX) x = was.X + ownX * (was.W - home.W);     // the same size: the same place to the bit
         if (stay && !ownPlaceY) y = was.Y + row.Y.Own * (was.H - need);
@@ -778,8 +783,7 @@ public sealed class TouchHudPlaces
     {
         if (a.Part == TouchHudPart.Safe)
         {
-            float side = layout.HudSide;
-            at = wide ? side + OutOfInsets(home.X - side, home.W, layout.InsetLeft - side, layout.InsetRight - side, layout.Width - 2f * side)
+            at = wide ? OffTheSides(home.X, home.W)
                 : OutOfInsets(home.Y, home.H, layout.InsetTop, layout.InsetBottom, layout.Height);
             return true;
         }
@@ -792,6 +796,12 @@ public sealed class TouchHudPlaces
         var (point, self, offset) = mirror ? (1f - a.At, 1f - a.Own, -a.Offset) : (a.At, a.Own, a.Offset);
         at = (wide ? b.X + b.W * point : b.Y + b.H * point) - own * self + offset * unit;
         return b.W > 0f;
+    }
+
+    float OffTheSides(float x, float w)
+    {
+        float side = layout.HudSide;
+        return side + OutOfInsets(x - side, w, layout.InsetLeft - side, layout.InsetRight - side, layout.Width - 2f * side);
     }
 
     /// <summary>What reaches into an inset goes out of it, as far from the safe area's edge as it was from the window's but no

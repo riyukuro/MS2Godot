@@ -25,7 +25,8 @@ public sealed partial class QuickSetup : CanvasLayer
     readonly Control[] pages = new Control[3];
     int page;
     bool closed;
-    Label title, status, keepLabel, preview;
+    Label title, status, keepLabel, preview, modeTip;
+    bool exclusive;
     Button back, next, skip;
     HBoxContainer navRow, keepRow;
     Button keepButton;
@@ -158,8 +159,13 @@ public sealed partial class QuickSetup : CanvasLayer
         p.AddThemeConstantOverride("separation", 8);
         ScreenMode.ExpectFirstStart();
         var g = GameOptions.Current.GraphicOption;
-        modeOption = Choice(p, "Mode", OwnWords.Of("Screen mode"), QuickSetupPlan.ModeLabels);
-        modeOption.Select(QuickSetupPlan.IndexOfScreenMode(g.ScreenMode));
+        exclusive = ExclusiveScreen.Offered;
+        modeOption = Choice(p, "Mode", OwnWords.Of("Screen mode"), QuickSetupPlan.ModeLabels(exclusive));
+        modeOption.Select(QuickSetupPlan.IndexOfScreenMode(g.ScreenMode, exclusive));
+        p.AddChild(modeTip = Hint(""));   // a line under the choice, not a hover text: a pad has no pointer
+        modeTip.Name = "ModeTip";
+        modeOption.ItemSelected += _ => ShowModeTip();
+        ShowModeTip();
         sizes = QuickSetupPlan.Sizes(ScreenMode.Modes.Modes);
         var labels = new string[sizes.Count];
         for (int i = 0; i < sizes.Count; i++)
@@ -249,6 +255,8 @@ public sealed partial class QuickSetup : CanvasLayer
         }
     }
 
+    void ShowModeTip() => modeTip.Text = OwnWords.Of(QuickSetupPlan.ModeTip(modeOption.Selected));
+
     /// <summary>Display: the UI scale at once; a changed mode or size is switched (ScreenMode.Switch, the Graphics page's
     /// switch) and asked to keep; else on to the next page.</summary>
     void ApplyDisplay()
@@ -261,7 +269,7 @@ public sealed partial class QuickSetup : CanvasLayer
         }
         Settings.FirstRunUiScaleSuggested = 0;   // the player chose: no first-run scale banner
         var g = GameOptions.Current.GraphicOption;
-        int mode = QuickSetupPlan.ScreenModeOf(modeOption.Selected);
+        int mode = QuickSetupPlan.ScreenModeOf(modeOption.Selected, g.ScreenMode, exclusive);
         int row = sizeOption.Selected >= 0 && sizeOption.Selected < sizes.Count ? sizes[sizeOption.Selected].Row : g.ResolutionIndex;
         bool sameSize = sizes.Exists(z => z.Row == row && z.Width == g.Width && z.Height == g.Height);   // the stored row can be another list's
         if (mode == g.ScreenMode && (sameSize || row == g.ResolutionIndex)) { ShowPage(1); return; }
@@ -317,7 +325,8 @@ public sealed partial class QuickSetup : CanvasLayer
         revertTo = null;
         ScreenMode.PutBack(r.Mode, r.Row, r.Width, r.Height);
         GameOptions.Save();
-        modeOption.Select(QuickSetupPlan.IndexOfScreenMode(r.Mode));   // perf-ok: OptionButton.Select, not LINQ
+        modeOption.Select(QuickSetupPlan.IndexOfScreenMode(r.Mode, exclusive));   // perf-ok: OptionButton.Select, not LINQ
+        ShowModeTip();
         int si = QuickSetupPlan.IndexOfSize(sizes, r.Width, r.Height, r.Row);
         if (si >= 0) sizeOption.Select(si);   // perf-ok: OptionButton.Select, not LINQ
         EndKeep();

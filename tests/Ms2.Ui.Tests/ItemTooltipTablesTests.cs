@@ -150,6 +150,7 @@ public class ItemTooltipTablesTests
                 () => Assert.That(gt.ItemOptions.EnchantLimitOf(gt.Items.Get(ids[0])), Is.EqualTo(wantLimit)),
                 () => Assert.That(gt.ItemOptions.ConstantOptions(gt.Items.Get(ids[0]), 1)?.Stat, Is.EquivalentTo(wantConstant?.Stat ?? new())),
                 () => Assert.That(gt.GemstoneUpgrades.Find(wantGem == null ? 0 : probe.GemstoneUpgrades.ItemIds.First())?.NextItemId, Is.EqualTo(wantGem?.NextItemId)),
+                () => Assert.That(gt.IndividualDrops.BoxIds, Is.Not.Empty),
                 () => Assert.That(gt.ItemOptions.IsExclusiveOptionName(gt.ItemOptions.StatOptionName(0)), Is.True),
             };
             var barrier = new Barrier(asks.Length);
@@ -166,6 +167,7 @@ public class ItemTooltipTablesTests
             Assert.That(gt.ItemOptions.Loads[(int)ItemOptionTables.Table.SingleGrades], Is.EqualTo(1));
             Assert.That(gt.ItemOptions.Loads[(int)ItemOptionTables.Table.Limits], Is.EqualTo(1));
             Assert.That(gt.GemstoneUpgrades.Loads, Is.EqualTo(1), "gemstone table reads");
+            Assert.That(gt.IndividualDrops.Loads, Is.EqualTo(1), "drop table reads");
             Assert.That(gt.Items.FileLoads, Is.EqualTo(ids.Select(id => id / 100000).Distinct().Count()), "itemdata file reads");
             Assert.That(ids.All(gt.Items.HasLoaded), Is.True);
         }
@@ -209,6 +211,9 @@ public class ItemTooltipTablesTests
         Assert.That(loads[(int)ItemOptionTables.Table.Stats], Is.EqualTo(1));
         Assert.That(loads[(int)ItemOptionTables.Table.Specials], Is.EqualTo(1));
         Assert.That(gt.GemstoneUpgrades.Loads, Is.EqualTo(1));
+        Assert.That(gt.IndividualDrops.Loads, Is.EqualTo(1), "the places of the boxes");
+        gt.IndividualDrops.BoxIds.First();
+        Assert.That(gt.IndividualDrops.Loads, Is.EqualTo(1), "a box finds them read");
 
         // the worn items: read by the first prefetch, then found read
         var ids = GearIds.Where(id => new GameTables(packs, "en").Items.Get(id) != null).ToArray();

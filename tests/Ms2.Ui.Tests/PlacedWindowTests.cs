@@ -275,7 +275,7 @@ public class RewardPathTests
     static RewardPath Way(int reached, params (int Goal, PathState State)[] rewards)
     {
         var p = new RewardPath();
-        p.Set(rewards.Select((r, i) => new PathReward(i + 1, r.State, r.Goal, "", null)));
+        p.Set(rewards.Select((r, i) => new PathReward(i + 1, r.State, r.Goal, "", make: null)));
         p.Reach(reached);
         return p;
     }

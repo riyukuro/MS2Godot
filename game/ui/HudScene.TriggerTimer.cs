@@ -34,7 +34,7 @@ public partial class HudScene
     {
         if ((uint)c.Duration > 0)
         {
-            OpenTriggerTimer(live);
+            OpenTriggerTimer(live.FieldTimer);
             triggerTimer.SetOffsetY(c.OffsetY);
             triggerTimer.SetAlign(c.Align == "TR" ? TriggerTimerDialogController.AlignTopRight : TriggerTimerDialogController.AlignCenter);
         }
@@ -48,21 +48,20 @@ public partial class HudScene
     }
 
     /// <summary>OpenDialog(0x4e95): the timer's object made once, its movie loaded when it is not (an open timer stays as it is).</summary>
-    void OpenTriggerTimer(Net.LiveSession live)
+    void OpenTriggerTimer(WorldTimer timer)
     {
         if (triggerTimer == null)
             triggerTimer = new TriggerTimerDialogController
             {
-                Timer = live.FieldTimer,
                 ServerTick = () => Net.LiveSession.Instance?.ServerTick ?? 0,
                 PlayEffect = triggerTimerEffect.Play,
                 StopEffect = triggerTimerEffect.Stop,
             };
-        triggerTimer.Timer = live.FieldTimer;
+        triggerTimer.Timer = timer;
         if (triggerTimerMovie == null)
         {
             triggerTimer.Unloaded += TriggerTimerUnloaded;
-            triggerTimerMovie = new MovieDialog(assets, triggerTimer, hudModel, ScreenMode.PixelSize(GetWindow()));
+            triggerTimerMovie = TriggerClockView.New(triggerTimer);
             uiRoot.AddChild(triggerTimerMovie);
         }
     }

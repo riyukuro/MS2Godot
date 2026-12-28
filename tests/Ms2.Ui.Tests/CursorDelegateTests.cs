@@ -153,6 +153,57 @@ public class CursorDelegateTests
         Assert.That(cursor.GetCursorType(), Is.EqualTo(4), "changeType(CURSOR_ROTATE)");
         Fire(rt, p.Stage, "rightMouseUp");
         Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), "changeType(CURSOR_HAND)");
+        Fire(rt, area, "mouseDown");
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Rotate), "the left button shows it too");
+        Fire(rt, p.Stage, "mouseUp");
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), "and the hand after it");
+    }
+
+    sealed class FigureWindow : PlacedWindow
+    {
+        public override double Width => 100;
+        public override double Height => 100;
+        public override PressSounds Sounds => default;
+        protected override void Click(PlaceHit hit, bool shift) { }
+        protected override int FigurePart => WindowPart.First;
+        protected override void Lay(PlaceList into) => into.Add(WindowPart.First, 0, 0, 0, 100, 100);
+    }
+
+    /// <summary>The windows without a movie ask for the same: the turning cursor while a button holds the character, the hand after it,
+    /// also when the window loses the mouse.</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void AWindowWithoutAMovieShowsTheRotateCursorToo(string env)
+    {
+        var cursor = Cursor(env);
+        var character = new CharacterWindow();
+        ((ICharacterWindow)character).ShowAvatar(true);
+        const double x = CharacterWindow.AvatarX + CharacterWindow.AvatarWidth / 2, y = CharacterWindow.AvatarY + CharacterWindow.AvatarHeight / 2;
+        Turned("the character window", character, x, y);
+        var grip = new FigureGrip(static (_, _) => { });
+        grip.Take(FigureGrip.Turning, 1, 1);
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Rotate), "a held figure");
+        grip.Drop();
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), "let go");
+        Turned("a placed window", new FigureWindow(), 50, 50);
+
+        void Turned(string what, IDrawnWindow w, double px, double py)
+        {
+            w.RightDown(px, py);
+            Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Rotate), what + ": the right button turns");
+            w.MouseMove(px + 9, py);
+            Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Rotate), what + ": while it turns");
+            w.RightUp(px + 9, py);
+            Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), what + ": let go");
+            w.RightDown(px, py);
+            w.MouseGone();
+            Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), what + ": the mouse is gone");
+            w.MouseDown(px, py);
+            Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Rotate), what + ": the left button shows it too");
+            w.MouseUp(px, py, false);
+            Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), what + ": the left button let go");
+        }
     }
 
     /// <summary>

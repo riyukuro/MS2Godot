@@ -16,7 +16,7 @@ namespace Ms2Godot;
 /// system's file chooser. Such a folder has no path; its files are listed and opened by address, and what comes back is a file
 /// descriptor that reads as fast as a path does.
 /// </summary>
-static class AndroidFiles
+static partial class AndroidFiles
 {
     /// <summary>
     /// The one thread that speaks to Java. The engine binds a thread to Java when it first calls it and never unbinds it, and Android ends
@@ -53,6 +53,52 @@ static class AndroidFiles
             catch (Exception e) { EngineCalls.Warn("Android files: " + e.Message); }
             finally { EngineCalls.Leave(); }
         });
+    }
+
+    /// <summary>Runs <paramref name="act"/> on the engine's main thread after <paramref name="delay"/>, also while the app is paused: a deferred
+    /// call waits for the next frame, and there is none before the app is back.</summary>
+    public static void OnMainThreadLater(TimeSpan delay, Action act)
+    {
+        if (!OperatingSystem.IsAndroid()) return;
+        _ = System.Threading.Tasks.Task.Delay(delay).ContinueWith(_ => TellMainThread(act));
+    }
+
+    static void TellMainThread(Action act) => Java.Tell(() =>
+    {
+        using var runtime = Engine.GetSingleton("AndroidRuntime");
+        using var activity = runtime.Call("getActivity").AsGodotObject();
+        using var godot = activity?.Call("getGodot").AsGodotObject();
+        using var run = runtime.Call("createRunnableFromGodotCallable", Callable.From(act)).AsGodotObject();
+        godot?.Call("runOnRenderThread", run);
+        if (Thrown() is { } why) EngineCalls.Warn("Android: " + why);
+    });
+
+    static LowMemory lowMemory;
+
+    /// <summary>Android's word that memory is short (ComponentCallbacks2.onTrimMemory) goes to <see cref="BackgroundMemory.Asked"/>. Once,
+    /// at the start.</summary>
+    public static void ListenForLowMemory()
+    {
+        if (!OperatingSystem.IsAndroid() || lowMemory != null) return;
+        lowMemory = new LowMemory();
+        Java.Tell(() =>
+        {
+            using var wrapper = Engine.GetSingleton("JavaClassWrapper");
+            using var proxy = wrapper.Call("create_proxy", lowMemory, new[] { "android.content.ComponentCallbacks2" }).AsGodotObject();
+            using var app = App();
+            if (proxy != null) app.Call("registerComponentCallbacks", proxy);
+            if (Thrown() is { } why) EngineCalls.Warn("Android: no word when memory is short: " + why);
+        });
+    }
+
+    /// <summary>The interface's methods, by Java's names. They come on Android's own thread, and the answer runs on the engine's.</summary>
+    sealed partial class LowMemory : GodotObject
+    {
+#pragma warning disable IDE1006
+        public void onTrimMemory(int level) => OnMainThreadLater(TimeSpan.Zero, () => BackgroundMemory.Asked(level));
+        public void onLowMemory() { }     // the older call: Android sends both
+        public void onConfigurationChanged(GodotObject config) { }
+#pragma warning restore IDE1006
     }
 
     static GodotObject App() => Engine.GetSingleton("AndroidRuntime").Call("getApplicationContext").AsGodotObject();

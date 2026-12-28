@@ -455,7 +455,7 @@ public partial class WorldMapTests
         a.To(x + 30, y); a.To(x, y);
         a.P.MouseButton(false); a.Pass(4);
         Assert.That(rig.Boxes, Is.Empty);
-        Assert.That(a.Said.Where(s => s.StartsWith("on")), Is.Empty);
+        Assert.That(a.Said.Where(s => s.StartsWith("on") && !s.StartsWith("onmouseclicktile(")), Is.Empty);
     }
 
     /// <summary>A stage smaller than the window: the interface at 150 and 200 % of a full HD screen, at 150 % of 2560x1440, and one that
@@ -1042,6 +1042,9 @@ public partial class WorldMapTests
             var (told, tells) = (Tips(movie), Tips(window));
             Assert.That(told, Does.Contain("tooltip "), "the movie explains filter " + i);
             Assert.That(tells, Is.EqualTo(told), "filter " + i);
+            // drawn, it stands over the box and the words that show, as wide as they are
+            window.W.PlaceFilter(i, 123.4);
+            Assert.That(Tips(window), Does.Match($" at {Math.Round(window.Entity.x + WorldMapWindow.CheckX * window.Entity.scaleX)},\\d+,123,"), "filter " + i + ", drawn");
         }
     }
 
@@ -1287,5 +1290,105 @@ public partial class WorldMapTests
     {
         static (float, float, float, float) Of(Atlas a) => (a.C.WindowWidth(), a.C.WindowClampWidth(), a.C.WindowClampHeight(), a.C.WindowTitleBarHeight());
         Assert.That(Of(Atlas.Open(true, Travelled)), Is.EqualTo(Of(Atlas.Open(false, Travelled))));
+    }
+
+    static void Everywhere(Atlas movie, Atlas window, Action<Atlas> act) { act(movie); act(window); }
+    static string Calls(Atlas a) => string.Join(" ", a.Said.Where(s => s.StartsWith("on")));
+
+    /// <summary>With the exploration's goals shown no field has the air taxi's sign: a click where it would be is one on the field, and a
+    /// second one still calls the taxi.</summary>
+    [Test]
+    [GameData]
+    public void TheGoalsViewHasNoAirTaxiSign()
+    {
+        var (movie, window) = Both();
+        var b = window.W.Box(new(WorldMapSpot.MissionToggle));
+        Everywhere(movie, window, a => { a.Click(b.X + b.Width / 2, b.Y + b.Height / 2); a.Drain(); });
+        Assert.That(window.W.MissionMode, Is.True);
+        var f = window.W.Fields.First(f => f.TakesAirTaxi && f.StarsShown && !f.Sealed && window.W.View.WindowPoint(f.X, f.Y) is { X: > 200 and < 1100, Y: > 200 and < 800 });
+        var (on, p) = (window.W.View.WindowPoint(f.X + f.Width / 2, f.Y + f.Height / 2), WorldMapMarks.Place(f, MapMark.AirTaxi));
+        var sign = window.W.View.WindowPoint(f.X + p.X + 2, f.Y + p.Y + 1);
+        string Walk(Atlas a, Func<bool> shows)
+        {
+            var rows = new List<string>();
+            a.Move(on.X, on.Y); a.Pass(30);
+            rows.Add($"over the field: sign {shows()}");
+            a.Said.Clear(); a.Press(4); a.Press(60);
+            rows.Add("two on the field: " + Calls(a));
+            a.Move(sign.X, sign.Y); a.Pass(30);
+            rows.Add($"over its place: sign {shows()}");
+            a.Said.Clear(); a.Press(60);
+            rows.Add("a click there: " + Calls(a));
+            return string.Join("\n", rows);
+        }
+        string wanted = Walk(movie, () => Atlas.Find(TileAndCell(movie.H, (uint)f.Field).Tile, "m_cashtaxiIcon") is { IsVisible: true });
+        TestContext.Out.WriteLine(wanted);
+        Assert.That(wanted, Does.Contain("sign False").And.Contain("oncashtaxi(").And.Not.Contain("sign True"));
+        Assert.That(Walk(window, () => f.Has(MapMark.AirTaxi)), Is.EqualTo(wanted));
+    }
+
+    /// <summary>The flag falls on a field each time it is chosen, also when it stands there already or came back to it, and not when only
+    /// the mouse moves.</summary>
+    [Test]
+    [GameData]
+    public void TheFlagFallsWithEveryChoice()
+    {
+        var (movie, window) = Both();
+        var fields = window.W.Fields.Where(f => !f.Scenery && !f.Flies && !f.Sealed && !f.Has(MapMark.Taxi) && !f.Has(MapMark.Boss) && !f.Has(MapMark.Portal)
+            && window.W.View.WindowPoint(f.X + f.Width / 2, f.Y + f.Height / 2) is { X: > 200 and < 1100, Y: > 200 and < 800 } at && window.W.HitTest(at.X, at.Y).Part == WorldMapSpot.Map
+            && window.W.FieldAt(at.X, at.Y, out var mark) == f && mark == MapMark.None).Take(2).ToList();
+        Assert.That(fields, Has.Count.EqualTo(2));
+        AsMovieClip Flag(MapField f) => Atlas.Find(TileAndCell(movie.H, (uint)f.Field).Tile, "m_fieldSearch") as AsMovieClip;
+        var finds = fields.ToDictionary(f => f, f => f.Finds);
+        void Step(string what, Action<Atlas> act)
+        {
+            Everywhere(movie, window, act);
+            foreach (var f in fields)
+            {
+                bool theirs = Flag(f) is { IsVisible: true } m && m.currentFrame < m.totalFrames, ours = f.Marked && f.Finds != finds[f];
+                TestContext.Out.WriteLine($"{what} {f.Field}: movie {Flag(f)?.IsVisible} {Flag(f)?.currentFrame}, ours marked {f.Marked} {f.Finds - finds[f]}");
+                Assert.That(ours, Is.EqualTo(theirs), $"{what}: the flag of {f.Field} falls");
+                finds[f] = f.Finds;
+            }
+            Everywhere(movie, window, a => a.Pass(80));
+        }
+        Action<Atlas> Choose(MapField f) => a =>
+        {
+            var at = window.W.View.WindowPoint(f.X + f.Width / 2, f.Y + f.Height / 2);
+            a.Click(at.X, at.Y, 4);
+        };
+        Step("the first", Choose(fields[0]));
+        Step("another", Choose(fields[1]));
+        Assert.That(finds[fields[1]], Is.Positive, "the second field is reached");
+        Step("the same again", Choose(fields[1]));
+        Step("back", Choose(fields[0]));
+        Step("the mouse away", a => { a.Move(1690, 985); a.Pass(4); });
+        Step("another mode", a => { var r = window.W.Box(new(WorldMapSpot.Mode, 2)); a.Click(r.X + r.Width / 2, r.Y + r.Height / 2, 4); });
+    }
+
+    /// <summary>A pull that begins on a field chooses it when it ends, as long as the field goes along under the mouse; one that is faster
+    /// than the map chooses nothing. No pull is the first click of two.</summary>
+    [GameData]
+    [TestCase(60, 0, 20)]
+    [TestCase(150, 80, 40)]
+    [TestCase(150, 80, 5)]
+    [TestCase(400, 0, 2)]
+    public void APullThatBeginsOnAFieldChoosesIt(int dx, int dy, int steps)
+    {
+        var (movie, window) = Both();
+        var f = window.W.Fields.First(f => !f.Scenery && !f.Flies && window.W.View.WindowPoint(f.X, f.Y) is { X: > 420 and < 1000, Y: > 300 and < 800 });
+        var on = window.W.View.WindowPoint(f.X + f.Width / 2, f.Y + f.Height / 2);
+        string Pull(Atlas a)
+        {
+            a.Move(on.X, on.Y); a.Pass(30); a.Said.Clear();
+            a.P.MouseButton(true); a.Pass(2);
+            for (int i = 1; i <= steps; i++) { a.To(on.X + (double)dx * i / steps, on.Y + (double)dy * i / steps); a.Pass(1); }
+            string held = Calls(a); a.Said.Clear();
+            a.P.MouseButton(false); a.Pass(4);
+            return $"held [{held}] let go [{Calls(a)}]";
+        }
+        string wanted = Pull(movie);
+        TestContext.Out.WriteLine(wanted);
+        Assert.That(Pull(window), Is.EqualTo(wanted));
     }
 }

@@ -23,7 +23,7 @@ public sealed class DebugInfoReport
     public string GpuDriver;
     /// <summary>The render path: the rendering method and driver, and the path tracer when it runs.</summary>
     public string RenderPath;
-    /// <summary>The window mode (windowed, borderless, fullscreen, exclusive fullscreen).</summary>
+    /// <summary>The window mode (window, borderless full screen, fullscreen, exclusive full screen).</summary>
     public string ScreenMode;
     /// <summary>The size of the screen the window is on.</summary>
     public int ScreenWidth, ScreenHeight;

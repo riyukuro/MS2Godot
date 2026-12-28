@@ -3872,11 +3872,23 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>Fenstermodus</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>Vollbild-Fenstermodus</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>Randloses Vollbild</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>Vollbildmodus</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>Exklusives Vollbild</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>Das Spiel läuft in einem Fenster mit Rahmen.</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>Das Spiel füllt den Bildschirm als Fenster ohne Rahmen. Der Wechsel zu anderen Programmen ist einfach.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>Der Bildschirm gehört beim Spielen allein dem Spiel. Ist das nicht möglich, bleibt es randlos.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>Das exklusive Vollbild ist beim letzten Mal nicht richtig gestartet. Das Spiel läuft jetzt randlos.</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Tastatur und Maus</value>

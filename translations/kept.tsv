@@ -1273,8 +1273,12 @@ $s_ms2godot_say_the_quick_brown_fox_jumps_over_the	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_this_display_mode_cannot_be_used_here	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_keep_this_display_it_goes_back_in_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_window	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_say_full_window_borderless	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_say_full_screen	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_borderless_full_screen	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_exclusive_full_screen	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_window_tip	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_borderless_tip	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_exclusive_tip	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_exclusive_given_up	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_keyboard_and_mouse	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_game_pad	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_export_settings_2	de es fr ja ko pt_BR zh_Hans
@@ -1389,6 +1393,8 @@ s_unlimited_enchant_err_lack_ingredient	de es fr ja ko pt_BR zh_Hans
 s_unlimited_enchant_err_lack_meso	de es fr ja ko pt_BR zh_Hans
 s_unlimited_enchant_err_max_unlimited_grade	de es fr ja ko pt_BR zh_Hans
 s_unlimited_enchant_err_system	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_login_save_name	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_login_locale_name	de es fr ja ko pt_BR zh_Hans
 $s_meratmarket_text_random_payback_check	de es fr ja pt_BR zh_Hans
 $s_meratmarket_text_random_sale_check	de es fr ja pt_BR zh_Hans
 $s_random_coupon_payback_text	de es fr ja pt_BR zh_Hans
@@ -1401,5 +1407,3 @@ $s_marketbill_notice_cashshop_gift	de es fr ja pt_BR zh_Hans
 $s_cashshop_refund	de es fr ja pt_BR zh_Hans
 $s_msgbox_ugc_shop_terms_title	de es fr ja pt_BR zh_Hans
 $s_msgbox_ugc_shop_terms_content	de es fr ja pt_BR zh_Hans
-$s_ms2godot_login_save_name	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_login_locale_name	de es fr ja ko pt_BR zh_Hans

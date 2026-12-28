@@ -185,7 +185,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
     void DrawPlaces(DrawLayer l, PictureText t, string html, Vector2 at)
     {
         var block = BlockOf(t, html);
-        DrawBlock(l, t, block, at);
+        DrawBlock(l, t, block, at, GetGlobalTransformWithCanvas().Origin.Y);
         AddLinks(links, block, t, at);
     }
 

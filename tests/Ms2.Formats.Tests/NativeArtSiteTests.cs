@@ -18,6 +18,8 @@ public class NativeArtSiteTests
         ["TargetBarCanvas.Ask"] = "a monster beside the place the character enters at is its target at once",
         ["KillCountCanvas.Ask"] = "its dialog is made with the HUD, and the first kill shows it at once",
         ["CastBarCanvas.Ask"] = "its dialog is made with the HUD, and the first cast shows it at once",
+        ["ActionTooltipCanvas.Ask"] = "its dialog is made with the HUD, and an npc beside the place the character enters at shows it at once",
+        ["UpperHudCanvas.Ask"] = "always shown: clock, money and buttons",
         ["SystemTextCanvas.Ask"] = "the field's name comes up with the first frames of a field",
         ["NoticeDialogCanvas.Ask"] = "the tab's handle stands at the edge from the first frame of a field",
         ["GuideCanvas.Ask"] = "a tutorial's line may come with the first frames of a field",
@@ -60,7 +62,8 @@ public class NativeArtSiteTests
         "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "LapenshardFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
         "MergeCanvas.Ask", "ScrollCanvas.Ask", "NoticeFilm.Ask",
         "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
-        "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask" };
+        "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
+        "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask" };
 
     [Test]
     public void EveryPartOfTheHudIsListed()

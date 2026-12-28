@@ -32,7 +32,7 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
     /// <summary>What needs a mouse, a keyboard, a window or a desktop around the game.</summary>
     internal static readonly HashSet<string> Away = new(StringComparer.Ordinal)
     {
-        "m_screenModeWindow", "m_screenModeFullWindow", "m_resolution", "m_monitor",
+        "m_screenModeWindow", "m_screenModeFullWindow", Ms2.Formats.Options.GraphicOptionPage.ExclusiveScreenControl, "m_resolution", "m_monitor",
         "m_enableMouseControl", "m_cameraMouseSensitivity", "m_cameraMouseInvertY", "m_systemCursor", "m_cursorSize", "m_minimapWheelZoom", "m_tooltipDelay",
         "m_minimapTabToggle", "m_msgboxKeyHints", "m_oppositeKeysLastWins", "m_screenshotShiftNoUi",
         "m_windowEdgeSnap", "m_alertFlash", "m_alertDesktop",
@@ -50,7 +50,7 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
     readonly PhoneArea pages, rows;
     public OptionForm Form { get; }
     public PhoneArea Pages => pages;
-    public PhoneArea Rows => rows;
+    public new PhoneArea Rows => rows;
     public Func<UiHost, Ms2.Avm2.AsObject> Opening;
     /// <summary>The keyboard opens for the search field, or goes.</summary>
     public Action<bool> SearchFocus;

@@ -436,10 +436,10 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
     }
 
     /// <summary>One client's bag has six buttons only, two in each column: its movie has break and lock in the first column, where
-    /// the others have enchant, and shows none of the enchant, options, socket and merge buttons whatever the features say.</summary>
+    /// the others have enchant, and has none of the other buttons whatever the features say.</summary>
     static readonly (string Name, int Column, int Row)[] ShortGrid =
         { ("m_itemBreak", 0, 1), ("m_itemLock", 0, 2), ("m_openBank", 1, 1), ("m_slotExpand", 1, 2), ("m_range", 2, 1), ("m_itemOption", 2, 2) };
-    static readonly string[] NotInShortGrid = { "m_itemEnchant", "m_itemRemakeOption", "m_itemSocketAndGem", "m_itemMerge", "m_itemEnchantTransform" };
+    static readonly string[] NotInShortGrid = { "m_itemEnchant", "m_itemRemakeOption", "m_itemSocketAndGem", "m_itemMerge", "m_itemEnchantTransform", "m_unlimitedEnchant" };
 
     /// <summary>Takes the grid that belongs to the player's own files, known by where their movie has the break button.</summary>
     public void PlaceButtons(double breakX)
@@ -608,6 +608,8 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         var from = hover;
         hover = to;
         if (from == pressed) strayed = true;
+        // the chosen tab is pressed anew when a held mouse comes back to it
+        if (to == pressed && to.Part == BagPart.Tab && to.Index == selectedTab) UiSound.Play(PartSounds[(int)BagPart.Tab]);
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
     }

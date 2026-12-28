@@ -245,12 +245,14 @@ public abstract class PlacedWindow : IDrawnWindow
         DropFigure();
         (figureButton, figureX, figureY) = (button, mouseX, mouseY);
         FigureHeld(button);
+        CursorDelegate.Turns(true);
     }
     void DropFigure()
     {
         if (figureButton < 0) return;
         figureButton = -1;
         FigureFreed();
+        CursorDelegate.Turns(false);
     }
 
     public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; }
@@ -363,12 +365,11 @@ public abstract class PlacedWindow : IDrawnWindow
     protected virtual int FieldPart => -1;
     /// <summary>Where the field is now, null on a page without it.</summary>
     public Place? FieldPlace => FieldPart < 0 ? null : PlaceOf(new(FieldPart));
-    /// <summary>Where the text begins in the window.</summary>
-    protected virtual double FieldX => 0;
     public NativeTextField Field { get; private set; }
     /// <summary>The field of a part, null where nothing is written.</summary>
     protected virtual NativeTextField FieldOf(int part) => part == FieldPart ? Field : null;
-    protected virtual double FieldStart(int part) => FieldX;
+    /// <summary>Where the text of a part begins in the window: a movie's field has 2 units free before it.</summary>
+    protected virtual double FieldStart(int part) => FieldOf(part).Field.x + 2;
     /// <summary>The field the keys go to, null while they are the game's.</summary>
     protected virtual NativeTextField Typing => Field is { Focused: true } f ? f : null;
     NativeTextField held;       // the one the mouse was pressed in

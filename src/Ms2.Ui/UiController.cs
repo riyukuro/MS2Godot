@@ -646,9 +646,12 @@ public abstract class UiController
     {
         if (Host.Get(Host.Entity, "m_panel") is AsObject panel)
             return (float)Math.Ceiling(Rt.ToNumber(Host.Get(panel, "width")));
-        var v = Host.Invoke(Host.Entity, "getWindowWidth");
+        var v = AskWindow("getWindowWidth");
         return Rt.IsNullish(v) ? 0f : (float)Math.Ceiling(Rt.ToNumber(v));
     }
+
+    /// <summary>What the window's movie says; null for one that has no such method: asking would only record an error.</summary>
+    object AskWindow(string method) => Host.Has(Host.Entity, method) ? Host.Invoke(Host.Entity, method) : null;
 
     /// <summary>Width used for on-screen clamping and snapping, covering the panel/window and any top-right close button.</summary>
     internal float WindowClampWidth()
@@ -677,7 +680,7 @@ public abstract class UiController
             h = (float)Math.Ceiling(Rt.ToNumber(Host.Get(panel, "height")));
         if (h <= 0f)
         {
-            var v = Host.Invoke(Host.Entity, "getWindowHeight");
+            var v = AskWindow("getWindowHeight");
             if (!Rt.IsNullish(v)) h = (float)Math.Ceiling(Rt.ToNumber(v));
         }
         if (h <= 0f) h = (float)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "height")));

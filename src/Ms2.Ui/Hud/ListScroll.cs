@@ -59,6 +59,8 @@ public sealed class ListScroll
     public double MaxThumb = double.PositiveInfinity;
     /// <summary>The thumb never gets shorter than this; with the same <see cref="MaxThumb"/> it has one length for every list.</summary>
     public double MinThumb;
+    /// <summary>The common bar's thumb is half its track, however long the list is. After <see cref="Place"/>.</summary>
+    public void HalfThumb() => MinThumb = MaxThumb = Track / 2;
 
     /// <summary>0 when nothing is to scroll.</summary>
     public double ThumbHeight => Last == 0 ? 0 : Math.Max(MinThumb, Math.Min(MaxThumb, Track * ShownRows / Rows));

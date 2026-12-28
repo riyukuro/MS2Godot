@@ -50,41 +50,26 @@ public abstract class PhoneProgressWindow : PhoneWindow
         if (text.Length > 0) into.Add(Kit.Text("far " + name, text, M.S(34), PhoneKit.White, bar.X + bar.W / 2, bar.Y + bar.H / 2, PhoneAlign.Middle, inside.W));
     }
 
-    /// <summary>A list of rows that are all as high: at least <paramref name="least"/>, and so much more that whole ones fill the view and
-    /// none is cut while the list rests. The height they have.</summary>
-    protected int Rows(PhoneList l, PhoneRect view, int least, int count)
-    {
-        l.Clear();
-        l.Rim = M.Rim;
-        int g = M.Gap, fit = Math.Max(1, (view.H + g) / (least + g)), high = count > fit ? (view.H + g) / fit - g : least;
-        l.Row = high + g;
-        l.View = count > fit ? new PhoneRect(view.X, view.Y, view.W, fit * l.Row - g) : view;
-        l.Content = Math.Max(0, count * l.Row - g);
-        return high;
-    }
-
-    /// <summary>The bar beside a list that does not fit its view.</summary>
-    protected void Barred(PhoneArea a)
-    {
-        var l = a.List;
-        l.Bar = l.Content > l.View.H ? new PhoneRect(a.Box.Right - M.S(11), l.View.Y, M.S(6), l.View.H) : default;
-        l.Sized();
-    }
-
-    /// <summary>The places and the persons a text names, as buttons below the lines of the area's list.</summary>
-    protected void AddLinks(PhoneArea a, string html, Action<string> follow)
+    /// <summary>The lines of the sheet, and below them the places and the persons <paramref name="html"/> names, as buttons.</summary>
+    protected void SheetWithLinks(PhoneArea a, PhoneRect room, string html, Action<string> follow)
     {
         var links = PhoneQuestWindow.Links(html);
+        SheetLines(a, Sheet, room, links.Count > 0);
         if (links.Count == 0) return;
         var l = a.List;
-        int g = M.Gap, y = l.Content + 2 * g, half = (l.View.W - g) / 2;
+        int g = M.Gap, y = l.Content + 2 * g, half = (l.View.W - g) / 2, lines = (links.Count + 1) / 2, step = M.Tap + g;
+        if (y + lines * step - g > l.View.H)
+        {       // a page that scrolls: the buttons stand on whole rows of the view, so none is cut where it comes to rest
+            step = (l.View.H + g) / Math.Max(1, (l.View.H + g) / step);
+            y = (l.Content + g + step - 1) / step * step;
+        }
         for (int i = 0; i < links.Count; i++)
         {
             string address = links[i].Address;
-            l.Parts.Add(Kit.Button("link " + Id(i), new PhoneRect(i % 2 * (half + g), y + i / 2 * (M.Tap + g), links.Count == 1 ? l.View.W : half, M.Tap), PhoneMarkup.Text(links[i].Name), () => follow(address), size: M.S(38)));
+            l.Parts.Add(Kit.Button("link " + Id(i), new PhoneRect(i % 2 * (half + g), y + i / 2 * step, links.Count == 1 ? l.View.W : half, M.Tap), PhoneMarkup.Text(links[i].Name), () => follow(address), size: M.S(38)));
         }
-        l.Content = y + (links.Count + 1) / 2 * (M.Tap + g) - g;
-        l.Row = M.Tap + g;
+        l.Content = y + lines * step - g;
+        l.Row = step;
         Barred(a);
     }
 
@@ -150,7 +135,9 @@ public abstract class PhoneProgressWindow : PhoneWindow
         {
             var p = Card("goal start", new PhoneRect(0, 0, view.W, high), () => look(-1), chosen(-1) ? PhoneLook.CardOn : PhoneLook.Card);
             p.Chosen = chosen(-1);
-            Kit.Put(p, PhoneMarkup.Text(first), M.S(42), PhoneKit.Gold, 2 * g + slot, high / 2, view.W - slot - 4 * g);
+            // no reward: it says what stands there in the window with a mouse, from the card's edge, so that no slot seems to be missing
+            Kit.Put(p, PhoneMarkup.Text(first), M.S(42), PhoneKit.Gold, 2 * g, high / 2 - M.S(34), view.W - 4 * g);
+            Kit.Put(p, PhoneMarkup.Text(T("$s_levelup_guide_start")).ReplaceLineEndings(" "), M.S(42), PhoneKit.White, 2 * g, high / 2 + M.S(34), view.W - 4 * g);
             l.Parts.Add(p);
         }
         for (int i = 0; i < path.Count; i++)
@@ -164,7 +151,12 @@ public abstract class PhoneProgressWindow : PhoneWindow
             Kit.Put(p, PhoneMarkup.Text(r.Label), M.S(42), r.State == PathState.Locked ? PhoneKit.White : PhoneKit.Gold, x, y + g + M.S(26), room);
             l.Parts.Add(p);
             if (r.State != PathState.Taken) Gauge(l.Parts, Id(r.Id), new PhoneRect(x, p.Box.Bottom - g - M.S(42), room - button - g, M.S(42)), path.PartOf(i), "");
-            if (r.Reward != null) l.Parts.Add(ItemAt("item " + Id(r.Id), new PhoneRect(g, y + (high - slot) / 2, slot, slot), r.Reward, a));
+            if (!r.Bare)
+            {
+                var gift = Kit.SlotAt("item " + Id(r.Id), 0, new PhoneRect(g, y + (high - slot) / 2, slot, slot), () => { if (r.Reward is { } item) ShowItem(item, a); });
+                gift.Shows = r;        // its item is made when it comes into sight
+                l.Parts.Add(gift);
+            }
             string why = can(i) ? null : r.State == PathState.Ready ? T(WaitLabel) : PhoneMarkup.Text(r.Label);
             var box = new PhoneRect(view.W - button - g, p.Box.Bottom - g - M.Tap, button, M.Tap);
             if (r.State == PathState.Taken) Kit.Put(p, "\u2713", M.S(60), Good, box.X + button / 2, box.Y + box.H / 2, button, align: PhoneAlign.Middle);

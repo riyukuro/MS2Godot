@@ -239,7 +239,6 @@ public sealed class AchieveWindow : PlacedWindow
     protected override PlacedMarks HoverMarks(PlaceHit from, PlaceHit to) => from.Part == (int)AchieveSpot.Clear || to.Part == (int)AchieveSpot.Clear ? PlacedMarks.Own : PlacedMarks.None;
 
     protected override int FieldPart => (int)AchieveSpot.Search;
-    protected override double FieldX => SearchX + TextX + 2;
     protected override void Typed() => Relay(PlacedMarks.Search | PlacedMarks.States);
 
     // ---- the pad

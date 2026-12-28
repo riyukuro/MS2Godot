@@ -38,6 +38,7 @@ public static class RendererSettings
     public static void ApplyVsync(bool on)
     {
         if (DisplayServer.GetName() == "headless") return;
+        if (ExclusiveScreen.Active) ExclusiveScreen.Changes(taken: true);   // the engine takes the monitor anew for it
         DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
     }
 
@@ -100,9 +101,10 @@ public static class RendererSettings
     /// <summary>Asks the engine to draw a viewport's 3D scene in display colours (engine patch 0106): straight into an 8-bit
     /// buffer the picture is then shown from as it is, as the client's A8R8G8B8 scene target, instead of a float buffer that is
     /// copied to 8 bits and back for the see-through surfaces, converted to linear and converted back for the screen. For the
-    /// world without HDR (bloom) and without path tracing, whose shaders write display values. The engine keeps the float
-    /// buffer by itself while HDR output, FXAA or a scale without FSR needs one, and <see cref="Ms2Bloom"/> follows the buffer it
-    /// gets, so this is safe at any time. The engine's method is called by name, so an engine without it skips this.</summary>
+    /// world without path tracing, whose shaders write display values; the HDR option's bloom reads and writes them too, as the
+    /// client's does on its 8-bit target. The engine keeps the float buffer by itself while HDR output, FXAA or a scale without
+    /// FSR needs one, and <see cref="Ms2Bloom"/> follows the buffer it gets, so this is safe at any time. The engine's method is
+    /// called by name, so an engine without it skips this.</summary>
     public static void SetDisplayColours(Viewport vp, bool enable)
     {
         if (vp == null) return;
@@ -225,7 +227,7 @@ public static class RendererSettings
         root.ScreenSpaceAA = Settings.ScreenAa;
         ApplyFsr(root);
         HdrOutput.Apply(root);
-        SetDisplayColours(root, !g.DisplayHdr && !PathTracer.Active);   // each field sets it again for its own HDR switch
+        SetDisplayColours(root, !PathTracer.Active);   // the path tracing switch sets it again (Field.SyncDisplayColours)
         ApplyFrameLimit();
         ApplyColourBlind();
         ApplyEffectOpacity();

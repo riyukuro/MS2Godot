@@ -150,7 +150,7 @@ public abstract class PhoneTradeWindow : PhoneWindow, IPhoneBagPage
         foreach (var p in area.List.Parts) p.Chosen = p.Slot == chosen;
     }
 
-    protected void Barred(PhoneArea area) =>
+    protected new void Barred(PhoneArea area) =>
         area.List.Bar = area.List.Content > area.List.View.H ? new PhoneRect(area.Box.Right - M.S(11), area.List.View.Y, M.S(6), area.List.View.H) : default;
 
     /// <summary>A list without rows, and what is said in its place.</summary>

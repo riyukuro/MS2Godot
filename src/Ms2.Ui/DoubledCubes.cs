@@ -95,7 +95,7 @@ public sealed class DoubledCubes
     /// <summary>The positions taken so far.</summary>
     public int Count => drawn.Count;
 
-    public void Clear() => drawn.Clear();
+    public void Clear() { drawn.Clear(); drawn.TrimExcess(); }
 }
 
 /// <summary>A cube model's shape as <see cref="DoubledCubes"/> compares it: its triangles, their area in model space and
