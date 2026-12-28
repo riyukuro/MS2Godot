@@ -220,3 +220,28 @@ The largest cut is engine patch 0047: the engine kept a parsed copy of every sha
 shader when a pipeline first needs it. What is left in a town is about half native memory (Mono, the caches of the
 graphics driver, fonts, shader sources) and half the managed heap (game tables, packs, models, the Flash runtime).
 The emulator's graphics driver takes part of this for itself; a phone's driver will take another amount.
+
+A second round, on a server with all npcs (2026-12-28; 20 seconds after each change of map; the first town, four other maps, the first town
+again, then the home screen for a minute):
+
+| Where | Before | Now |
+|---|---|---|
+| The first town | 2475 | 2062 |
+| The four maps after it | 2503 to 2550 | 1952 to 2071 |
+| Back in the first town | 2648 | 2103 |
+| The home screen after that | 2589 | 2007 |
+
+- A field that was left stayed in memory: the HUD, the own character's states and a stopped animation player held its player. It goes now,
+  and the video memory no longer grows with each change of map.
+- What was read only to build something goes once that is built: the npcs' keyframes, the entities of the static shadow casters, the table
+  reader's arrays.
+- Engine patch 0112 keeps no second copy of the pipeline cache (32 MiB).
+- Engine patch 0113 maps the .NET assemblies from the APK. They are stored uncompressed in it for that: 68 MiB less memory, 66 MB more APK
+  for each processor.
+
+While the game is not in front it gives memory back (`game/scripts/BackgroundMemory.cs`), 3 seconds after the pause: windows' pictures and
+atlases that are not open, models and textures nothing shows, the garbage of the managed heap, the C library's free pages. What the
+field and the HUD show stays, so nothing loads on the return and the connection is not touched. It takes about 0.7 seconds, while nothing is drawn.
+Android's own call that memory is short (`onTrimMemory`) lets the same caches go while the game is in front, at most once a minute.
+The log says `memory: given back ...` with the numbers. Mono's collector does not compact its heap, so most of the memory of a
+managed heap that shrank stays with the app.
