@@ -283,7 +283,7 @@ namespace Ms2.Avm2.Flash
                     RT.CallProperty(dm, Name.Public("init"), new object[] { Stage });
                 // and listens for the right button on the stage (Main.addedToStage, after TooltipManager.init)
                 if (InGame) ListenForRightButton();
-                var rootSym = new JsonObject { ["kind"] = "sprite", ["timeline"] = Layout["root"]?.DeepClone() };
+                var rootSym = new JsonObject { ["kind"] = "sprite", ["timeline"] = Ms2.Swf.LayoutPart.Copy(Layout["root"]) };
                 var name = (string)Layout["documentClass"];
                 var cls = name == null ? null : RT.GetClass(name);
                 if (name != null && cls == null) RT.NoteMissing("document class " + name);
@@ -1421,11 +1421,9 @@ namespace Ms2.Avm2.Flash
         /// none and this gives 0x0 where the client's bitmap has the decoded size.</summary>
         static (int W, int H)? PlacedImage(SymbolScope scope, int id)
         {
-            foreach (var n in scope.Layout?["subImages"] as JsonArray ?? new JsonArray())
-                if (J.Iv(n["id"]) == id) return ((int)Math.Round(J.D(n["w"]) ?? 0), (int)Math.Round(J.D(n["h"]) ?? 0));
-            foreach (var n in scope.Layout?["images"] as JsonArray ?? new JsonArray())
-                if (J.Iv(n["id"]) == id) return (J.I(n["width"]) ?? 0, J.I(n["height"]) ?? 0);
-            return null;
+            var images = Ms2.Swf.LayoutImages.Of(scope.Layout);
+            if (images.TryPiece(id, out var piece)) return ((int)Math.Round(piece.W), (int)Math.Round(piece.H));
+            return images.TryImage(id, out var image) ? (image.Width, image.Height) : null;
         }
 
         /// <summary>A Bitmap standing for an image file; the renderer draws it from <see cref="AsBitmapData.Source"/>.</summary>
@@ -1504,9 +1502,9 @@ namespace Ms2.Avm2.Flash
         {
             var sc = new SymbolScope { Key = key, Symbols = Ms2.Swf.LayoutSymbols.Of(layout["symbols"]), Layout = layout };
             if (sc.Symbols != null)
-                foreach (var (id, s) in sc.Symbols)
-                    if ((string)s["class"] is string cn) { sc.Classes[cn] = int.Parse(id); classSymbols.TryAdd(cn, (sc, int.Parse(id))); }
-            var rootSym = new JsonObject { ["kind"] = "sprite", ["timeline"] = layout["root"]?.DeepClone() };
+                foreach (var n in sc.Symbols.Named)
+                    if (n.Class is string cn) { sc.Classes[cn] = n.Id; classSymbols.TryAdd(cn, (sc, n.Id)); }
+            var rootSym = new JsonObject { ["kind"] = "sprite", ["timeline"] = Ms2.Swf.LayoutPart.Copy(layout["root"]) };
             var name = (string)layout["documentClass"];
             var cls = name == null ? null : RT.GetClass(name);
             if (name != null && cls == null) RT.NoteMissing("document class " + name);

@@ -192,9 +192,9 @@ public partial class UiAssetsShareCheck : Node
 
     static IEnumerable<string> Files(System.Text.Json.Nodes.JsonObject layout)
     {
-        IEnumerable<System.Text.Json.Nodes.JsonNode> images = (layout?["images"] as System.Text.Json.Nodes.JsonArray ?? new()).AsEnumerable();
+        IEnumerable<System.Text.Json.Nodes.JsonNode> images = (Ms2.Swf.LayoutPart.Of(layout?["images"]) as System.Text.Json.Nodes.JsonArray ?? new()).AsEnumerable();
         if (layout?["library"] is System.Text.Json.Nodes.JsonObject lib)
-            foreach (var (_, v) in lib) images = images.Concat(v?["images"] as System.Text.Json.Nodes.JsonArray ?? new());
+            foreach (var (_, v) in lib) images = images.Concat(Ms2.Swf.LayoutPart.Of(v?["images"]) as System.Text.Json.Nodes.JsonArray ?? new());
         foreach (var n in images)
             if (n?["file"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var f) && f.Length > 0) yield return f;
     }

@@ -51,6 +51,9 @@ public class LayoutCodecTests
             Array.Fill(once, (byte)0xEE);
             stored += bin.Length; held += blocks.Held;
             if (LayoutCodec.Diff(built, packed) is { } d7) bad.Add($"{k} (from blocks): {d7}");
+            if (ImagesDiff(built, packed) is { } d8) bad.Add($"{k}: images: {d8}");
+            foreach (var (lib, node) in built["library"] as JsonObject ?? [])
+                if (ImagesDiff((JsonObject)node, packed["library"]?[lib] as JsonObject) is { } d9) bad.Add($"{k} library {lib}: images: {d9}");
             if (LayoutSymbols.Of(built["symbols"]) is { } some && LayoutSymbols.Of(packed["symbols"]) is { } some2)
                 foreach (var (id, sym) in some.Take(50))
                     if (PlainDiff(sym, some2.Read(int.Parse(id))) is { } d6) bad.Add($"{k} symbol {id} as plain values from blocks: {d6}");
@@ -92,6 +95,57 @@ public class LayoutCodecTests
         Assert.That(held, Is.LessThan(stored * 0.3), "held in blocks");
         Assert.That(symbols, Is.GreaterThan(10_000), "symbols compared as plain values");
         Assert.That(librarySymbols, Is.GreaterThan(1_000), "library symbols compared as plain values");
+    }
+
+    /// <summary>The first difference between a built layout's image lists and the rows read from the stored one's bytes, null for none.</summary>
+    static string ImagesDiff(JsonObject built, JsonObject stored)
+    {
+        var rows = LayoutImages.Of(stored);
+        int images = 0, pieces = 0;
+        foreach (var n in (JsonArray)built["images"])
+        {
+            images++;
+            if (!rows.TryImage((int)n["id"], out var i) || i != new LayoutImages.Image((int)n["id"], (string)n["file"], (int?)n["width"] ?? 0, (int?)n["height"] ?? 0)) return $"image {n["id"]} read as {i}";
+        }
+        foreach (var n in (JsonArray)built["subImages"])
+        {
+            pieces++;
+            if (!rows.TryPiece((int)n["id"], out var p) || (p.Id, p.Image) != ((int)n["id"], (int)n["image"])
+                || ((double)p.X, (double)p.Y, (double)p.W, (double)p.H) != ((double)n["x"], (double)n["y"], (double)n["w"], (double)n["h"])) return $"piece {n["id"]} read as {p}";
+        }
+        if (rows.Images.Length != images || rows.Pieces.Length != pieces) return $"{rows.Images.Length} + {rows.Pieces.Length} rows for {images} + {pieces}";
+        var other = LayoutImages.Of(built);
+        return other.Images.SequenceEqual(rows.Images) && other.Pieces.SequenceEqual(rows.Pieces) ? null : "the built layout's rows differ";
+    }
+
+    /// <summary>What every movie's layout holds once it is read and its images were asked for: its parts stay bytes.</summary>
+    [Test, NonParallelizable]
+    [GameData]
+    public void AReadLayoutHoldsNoTreesOfItsParts()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bins = new List<byte[]>();
+        foreach (var e in packs.List("Resource/Gfx").Where(n => n.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase)))
+            try { bins.Add(LayoutCodec.Write(LayoutJson.Build(SwfMovie.Parse(packs.Read("Resource/Gfx", e)), Path.GetFileNameWithoutExtension(e), null))); }
+            catch (FormatException) { }
+        static long Now() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }
+        var held = new List<object>();
+        long start = Now();
+        foreach (var bin in bins)
+        {
+            var l = LayoutCodec.Read(bin, bin.Length, (at, to) => bin.AsSpan(at, to.Length).CopyTo(to), 0);
+            LayoutImages.Of(l);
+            held.Add(l);
+        }
+        long read = Now() - start;
+        int layouts = held.Count;
+        var trees = new List<JsonNode>();
+        foreach (JsonObject l in held.ToArray())
+            foreach (string part in new[] { "root", "images", "subImages", "namedInstances", "coverage" }) trees.Add(LayoutPart.Of(l[part]));
+        long all = Now() - start - read;
+        GC.KeepAlive(held); GC.KeepAlive(trees);
+        TestContext.Out.WriteLine($"{layouts} layouts hold {read / 1e6:0.0} MB; the trees of their parts would be {all / 1e6:0.0} MB more");
+        Assert.That(all, Is.GreaterThan(read), "the parts are the larger share");
     }
 
     /// <summary>The first difference between a symbol's JSON tree and its plain values, null for none.</summary>
