@@ -24,7 +24,9 @@ namespace Ms2Godot.Tests;
 /// The shaders of a mirrored placement that many meshes take must be among the ones made ready ahead (PlayShaders).
 /// Both get the same random stream, which a kept effect otherwise takes on from its last play.
 /// MS2_REPLAY_ONLY=text takes only the nifs whose path has it; MS2_REPLAY_PART=i/n every n-th from the i-th (0 to n-1), so that
-/// n processes share the list (one alone takes about five minutes). Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
+/// n processes share the list (one alone takes about five minutes).
+/// MS2_REPLAY_PICTURES=1, in a window: the ones named are drawn instead, played again beside new, and every picture must be the
+/// same; MS2_REPLAY_SHOTS=folder keeps the fullest picture of each, again on the left and new on the right. Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class EffectReplayCheck : Node3D
 {
@@ -36,12 +38,15 @@ public partial class EffectReplayCheck : Node3D
     static readonly FieldInfo Rng = F(Fx, "rng"), Turbulence = F(Fx, "turbulence"), Systems = F(Fx, "systems"), Meshes = F(Fx, "meshes");
     static readonly Dictionary<Shader, (StringName Name, string Text)[]> uniforms = new();
 
+    readonly List<(string Row, GeometryInstance3D Node)> drawnAs = new();   // what the last Drawn read, unsorted
     int fails, nifs, compared, meshRows, cloneRows, quadRows, unread;
     readonly Dictionary<string, int> causes = new();
 
-    public override void _Ready()
+    public override void _Ready() => _ = Checked();
+
+    async System.Threading.Tasks.Task Checked()
     {
-        try { Run(); }
+        try { if (System.Environment.GetEnvironmentVariable("MS2_REPLAY_PICTURES") == "1") await Pictures(); else Run(); }
         catch (Exception e) { fails++; GD.PrintErr($"effect replay: FAIL {e}"); }
         GD.Print(fails == 0 ? "effect replay: PASS" : $"effect replay: FAIL ({fails})");
         GetTree().Quit(fails == 0 ? 0 : 1);
@@ -88,6 +93,7 @@ public partial class EffectReplayCheck : Node3D
     List<string> Drawn(EffectInstance fx, bool count)
     {
         var rows = new List<string>();
+        drawnAs.Clear();
         var shared = new Dictionary<ulong, object>();
         foreach (var ps in (IEnumerable)Systems.GetValue(fx))
             if (F(ps.GetType(), "Clones").GetValue(ps) is IEnumerable clones)
@@ -126,7 +132,7 @@ public partial class EffectReplayCheck : Node3D
                     Add(row, l.GlobalTransform);
                     break;
             }
-            if (row.Length > 0) rows.Add(row.ToString());
+            if (row.Length > 0) { rows.Add(row.ToString()); if (n is GeometryInstance3D g) drawnAs.Add((rows[^1], g)); }
             for (int i = 0; i < n.GetChildCount(); i++) Walk(n.GetChild(i));
         }
         Walk(fx);
@@ -162,7 +168,7 @@ public partial class EffectReplayCheck : Node3D
         if (causes[cause] <= 40) GD.PrintErr($"effect replay: FAIL {nif} ({play}): {what}");
     }
 
-    void Run()
+    static (PackSet, ModelBuilder, SortedDictionary<string, EffectPart>, string) Plays()
     {
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
@@ -177,6 +183,100 @@ public partial class EffectReplayCheck : Node3D
                 if (p.Type == "nif" && Entry(p) is { } entry && (string.IsNullOrEmpty(only) || entry.Contains(only, StringComparison.OrdinalIgnoreCase)))
                     plays.TryAdd($"{entry} light={p.UseLighting} shadow={p.UseShadow}", p);
         }
+        return (packs, builder, plays, only);
+    }
+
+    /// <summary>A play cut off half way, with everything on it that a caller may change.</summary>
+    static void Disturb(EffectInstance old)
+    {
+        foreach (var dt in new[] { 0.05f, 0.1f, 0.1f }) if (!old.Finished) old._Process(dt);
+        if (!old.Finished)
+        {
+            old.Scale = new Vector3(-7, 7, 7); old.SetOpacityGroup(EffectOpacityGroup.Party); old.ExternalAlpha = 0.3f; old.StartFadeOut(0.5f);
+            for (int i = 0; i < 2 && !old.Finished; i++) old._Process(0.1);
+            if (!old.Finished) { old.OwnShown = false; old.OutOfRange = true; old.Stopped = true; old.Visible = false; old.ProcessMode = ProcessModeEnum.Disabled; old.Stop(); }
+        }
+    }
+
+    async System.Threading.Tasks.Task Pictures()
+    {
+        var (packs, builder, plays, only) = Plays();
+        string shots = System.Environment.GetEnvironmentVariable("MS2_REPLAY_SHOTS");
+        var views = new SubViewport[2];
+        for (int k = 0; k < 2; k++)
+        {
+            views[k] = new SubViewport { Size = new Vector2I(480, 360), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            AddChild(views[k]);
+            using var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.35f, 0.3f, 0.45f) };
+            // every layer: colour, glow mask, haze
+            views[k].AddChild(new Camera3D { Current = true, Position = new Vector3(0, 500, 800), RotationDegrees = new Vector3(-28, 0, 0), Far = 20000, CullMask = 0xFFFFF, Environment = env });
+            // one transparent thing in each at all times, as in a field: the renderer rounds the background once more as soon as
+            // there is one, and a system played again counts from the start (its box is known), a new one from its first particle
+            views[k].AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(4, 4) }, Position = new Vector3(0, 0, -900), MaterialOverride = new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(1, 1, 1, 0.5f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } });
+        }
+        int pictures = 0, different = 0, blank = 0;
+        foreach (var (nif, part) in plays)
+        {
+            var scene = CombatLayer.SharedScene(packs, builder, Entry(part), NifCache.CacheClass.DependTime, null, "check");
+            if (scene == null || scene.Meshes.Count == 0 && scene.Systems.Count == 0) continue;
+            part.MyReferCount = part.OtherReferCount = 0;
+            nifs++;
+            EffectPool pool = new(), none = new(); AddChild(pool); AddChild(none);
+            EffectInstance Play(EffectPool from, int view)
+            {
+                var fx = from.For(part, EffectOwner.KindMyPc, scene, builder, part.Duration, false, EffectOpacityGroup.Full, Seed);
+                fx.ProcessMode = ProcessModeEnum.Disabled; views[view].AddChild(fx);
+                return fx;
+            }
+            var old = Play(pool, 0);
+            Disturb(old);
+            if (pool.Count != 1) { Fail(nif, "picture", $"not kept: {pool.Count}"); old.Free(); pool.Free(); none.Free(); continue; }
+            Reseed(old);
+            EffectInstance again = Play(pool, 0), made = Play(none, 1);
+            if (again != old) Fail(nif, "picture", "not played again");
+            bool any = false, off = false; int most = 0;
+            for (int s = 0; s < Steps.Length && !again.Finished && !made.Finished; s++)
+            {
+                again._Process(Steps[s]); made._Process(Steps[s]);
+                if (again.Finished || made.Finished) break;
+                // things at exactly the same depth have no order of their own in the renderer: each gets one, by what it draws
+                Order(again); Order(made);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                using var a = views[0].GetTexture().GetImage(); using var b = views[1].GetTexture().GetImage();
+                byte[] x = a.GetData(), y = b.GetData();
+                pictures++;
+                int drawn = 0;
+                for (int j = 4; j < y.Length; j++) if (y[j] != y[j & 3]) drawn++;
+                any |= drawn > 0;
+                bool same = x.AsSpan().SequenceEqual(y);
+                if (!same) { different++; if (!off) Fail(nif, "picture", $"differs: step {s}: {x.Zip(y).Count(p => p.First != p.Second)} values, at most by {x.Zip(y).Max(p => Math.Abs(p.First - p.Second))}; corner {x[0]},{x[1]},{x[2]} new {y[0]},{y[1]},{y[2]}; objects {Objects(views[0])} new {Objects(views[1])}"); }
+                if (string.IsNullOrEmpty(shots) || off || same && drawn <= most) { off |= !same; continue; }
+                (most, off) = (drawn, off || !same);
+                using var both = Image.CreateEmpty(960, 360, false, a.GetFormat());
+                both.BlitRect(a, new Rect2I(0, 0, 480, 360), Vector2I.Zero); both.BlitRect(b, new Rect2I(0, 0, 480, 360), new Vector2I(480, 0));
+                both.SavePng(shots.PathJoin(nif.Split(' ')[0].GetFile().GetBaseName() + ".png"));
+            }
+            if (!any) blank++;
+            foreach (var fx in new[] { again, made }) if (IsInstanceValid(fx) && fx.GetParent() is SubViewport) fx.Free();
+            pool.Free(); none.Free();
+        }
+        GD.Print($"effect replay: {nifs} nifs, {pictures} pictures played again and new, {different} different, {blank} nifs that showed nothing");
+        if (nifs == 0 || blank == nifs) { fails++; GD.PrintErr($"effect replay: FAIL nothing drawn for *{only}*"); }
+    }
+
+    static int Objects(SubViewport v) => RenderingServer.ViewportGetRenderInfo(v.GetViewportRid(), RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.ObjectsInFrame);
+
+    void Order(EffectInstance fx)
+    {
+        Drawn(fx, false);
+        int at = 0;
+        foreach (var (_, node) in drawnAs.OrderBy(d => d.Row, StringComparer.Ordinal)) node.SortingOffset = ++at * 0.002f;
+    }
+
+    void Run()
+    {
+        var (packs, builder, plays, only) = Plays();
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         PlayShaders.Finish();
         GD.Print($"effect replay: the shaders any field needs ready in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
@@ -204,13 +304,7 @@ public partial class EffectReplayCheck : Node3D
                 return fx;
             }
             var old = Play(pool, new Vector3(-300, 40, 0), 0);
-            foreach (var dt in new[] { 0.05f, 0.1f, 0.1f }) if (!old.Finished) old._Process(dt);
-            if (!old.Finished)
-            {
-                old.Scale = new Vector3(-7, 7, 7); old.SetOpacityGroup(EffectOpacityGroup.Party); old.ExternalAlpha = 0.3f; old.StartFadeOut(0.5f);
-                for (int i = 0; i < 2 && !old.Finished; i++) old._Process(0.1);
-                if (!old.Finished) { old.OwnShown = false; old.OutOfRange = true; old.Stopped = true; old.Visible = false; old.ProcessMode = ProcessModeEnum.Disabled; old.Stop(); }
-            }
+            Disturb(old);
             foreach (var play in new[] { "after a cut", "after its end" })
             {
                 if (pool.Count != 1) { Fail(nif, play, $"not kept: {pool.Count}"); break; }
