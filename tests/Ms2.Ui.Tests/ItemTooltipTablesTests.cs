@@ -242,6 +242,7 @@ public class ItemTooltipTablesTests
         it.Record.Options.Stat[0][3] = 10;
         it.Record.Options.Stat[2][8] = 5;
         var tooltip = new ItemTooltip(new UiModel(gt), 0);
+        // alloc-window: only the first text can read a table, a second finds it kept
         long before = GC.GetAllocatedBytesForCurrentThread();
         string text = tooltip.OptionDescription(it);
         long kb = (GC.GetAllocatedBytesForCurrentThread() - before) / 1024;
