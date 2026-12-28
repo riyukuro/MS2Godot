@@ -59,6 +59,21 @@ public sealed partial class MinimapController : UiController, Ms2.Ui.Skills.ISto
     /// <summary>The player's profile image (BuildPlayerData imgpath, FUN_141028be0) and character id.</summary>
     public string PlayerImage = "";
     public long CharacterId;
+    /// <summary>The picture key <see cref="PlayerImage"/> was last asked for with, null before the first.</summary>
+    string playerPicture;
+
+    /// <summary>The own user block's picture key: <paramref name="path"/> (GetProfileImagePath with the default image) is asked
+    /// for a key it was not asked for yet, and a path that differs goes to the movie (<see cref="OnProfileImage"/>). The own
+    /// stats come many times a second in a fight; asking with each looked for the file and, as long as the server had
+    /// none, started its download again. The client asks when a window builds or refreshes.</summary>
+    public void OnOwnPicture(string key, Func<long, string, string> path)
+    {
+        key ??= "";
+        if (key == playerPicture) return;
+        playerPicture = key;
+        string image = path(CharacterId, key);
+        if (image != PlayerImage) OnProfileImage(CharacterId, image);
+    }
 
     /// <summary>vfunc_ugc_1 (@0x141a383b0), UIUGCEventDispatcher's profile picture: changePlayer("%I64u" id, path) once the
     /// movie is up. <paramref name="path"/> is GetProfileImagePath(key, 1).</summary>
