@@ -31,7 +31,9 @@ public sealed class LazyRows<T> where T : class
     public T Get(int id)
     {
         if (made.TryGetValue(id, out var kept)) return kept;
-        if (!rows.Has(id)) return null;
-        return made.GetOrAdd(id, rows.Read(id, e => pick(e) is { Exists: true } picked ? make(id, picked) : null));
+        return rows.Has(id) ? Make(id) : null;
     }
+
+    // apart from Get: what the lambda holds is allocated where its method begins, and an answer that is there costs nothing
+    T Make(int id) => made.GetOrAdd(id, rows.Read(id, e => pick(e) is { Exists: true } picked ? make(id, picked) : null));
 }
