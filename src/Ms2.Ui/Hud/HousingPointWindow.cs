@@ -109,7 +109,7 @@ public sealed class HousingPointWindow : PlacedWindow
     {
         into.Begin();
         var now = View.Now;
-        Put(HousingPointSpot.Grade, 0, InfoX + 7, InfoY, 62, 52);
+        Put(HousingPointSpot.Grade, 0, InfoX + 7, InfoY, 62, 54);
         Put(HousingPointSpot.Help, 0, InfoX + 13.8 + TitleWide, InfoY + 72, 22, 22, pad: false);
         if (now.Icon.Length > 0) Put(HousingPointSpot.Gift, 0, InfoX + 277, InfoY + 69, 60, 61, pad: false);
         Put(HousingPointSpot.Take, 0, InfoX + 277, InfoY + 132, TakeWidth, TakeHeight, off: !now.Reward);

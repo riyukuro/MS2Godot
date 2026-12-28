@@ -59,6 +59,7 @@ public sealed partial class CubePaletteCanvas : PlacedCanvas
     protected override bool InBox(int list) => list == 1;
     protected override bool HasLight => false;
     protected override string EntrySymbol => Search;
+    protected override bool EntryLights => false;
     protected override string EntryHint => "$s_ugc_cube_palette_dialog_search_item";
 
     // ---- the window and the piece that was chosen

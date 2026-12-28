@@ -174,6 +174,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected virtual string EntryHint => null;
     protected virtual Color HintColor => new(0xaaaaaaff);
     protected virtual string EntrySymbol => Entry;
+    /// <summary>The field to type in lights under the mouse too, not only while it is written in.</summary>
+    protected virtual bool EntryLights => true;
     protected virtual float LightY => TitleLightY;
     /// <summary>A light goes over the title bar. A window without one asks for its pictures with <see cref="AskPlain"/>.</summary>
     protected virtual bool HasLight => true;
@@ -777,7 +779,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         RenderingServer.CanvasItemSetVisible(entry.Id, shows);
         if (!shows) { Hide(line); return; }
         var p = EntryPlace;
-        Show(line, win.Field.Focused || win.Hover == p.Hit ? "over" : "default");
+        Show(line, win.Field.Focused || (EntryLights && win.Hover == p.Hit) ? "over" : "default");
         var style = StyleOf(Named(pics.Get(EntrySymbol), TextField));
         var f = win.Field.Field;
         field.Place(style.AsInput(), Box(f.x, f.y, f.width, f.height), assets.LineRatios(style.FontClass).Height * style.Size);

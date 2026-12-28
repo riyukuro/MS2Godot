@@ -90,11 +90,11 @@ public sealed class CubePaletteWindow : PlacedWindow
     public const double MainX = 151, SubX = 309, OrderX = 467, DropY = 9, DropWidth = 154, DropHigh = 30, ChoiceHigh = 26, BoxBottom = 7;
     public const double UsableX = 628, OwnedX = 851, CheckY = 13, CheckWidth = 160, CheckHigh = 23;
     public const double SearchX = 1018, SearchY = 9, SearchWidth = 264, SearchHigh = 30, TextX = 5, TextY = 5, GoX = 1255, GoY = 12, GoWidth = 24, GoHigh = 25;
-    public const double PreviewX = 153, PreviewY = 51, PictureX = 36, PictureY = 33, PictureSize = 78, DestroyX = 121, DestroyY = 159, DestroyWidth = 22, DestroyHigh = 23;
+    public const double PreviewX = 153, PreviewY = 51, PreviewWidth = 150, PreviewHigh = 188, DestroyX = 121, DestroyY = 159, DestroyWidth = 22, DestroyHigh = 23;
     const double BoxBarX = 130, BoxBarWide = 23;
 
     static readonly PressSounds sounds = PressSounds.Of(
-        (CubePaletteSpot.None, "nothing"), (CubePaletteSpot.Body, "the panel"), (CubePaletteSpot.Bar, "it is not dragged"), (CubePaletteSpot.Close, "it has no such button"),
+        (CubePaletteSpot.None, "nothing"), (CubePaletteSpot.Body, "the panel"), (CubePaletteSpot.Bar, "it is not dragged"), (CubePaletteSpot.Track, "the bar's groove"), (CubePaletteSpot.Close, "it has no such button"),
         (CubePaletteSpot.Search, "a field to write in"), (CubePaletteSpot.Picture, "a picture that explains itself"));
 
     public CubePaletteView View { get; }
@@ -229,7 +229,7 @@ public sealed class CubePaletteWindow : PlacedWindow
         Put(CubePaletteSpot.Magnifier, 0, GoX, GoY, GoWidth, GoHigh);
         if (View.Preview is { } shown)
         {
-            Put(CubePaletteSpot.Picture, 0, PreviewX + PictureX, PreviewY + PictureY, PictureSize, PictureSize, shown.Cube.ItemId, pad: false);
+            Put(CubePaletteSpot.Picture, 0, PreviewX, PreviewY, PreviewWidth, PreviewHigh, shown.Cube.ItemId, pad: false);
             if (shown.Destroy) Put(CubePaletteSpot.Destroy, 0, PreviewX + DestroyX, PreviewY + DestroyY, DestroyWidth, DestroyHigh, ThingOf(shown.Cube));
         }
         into.Begin(0);
