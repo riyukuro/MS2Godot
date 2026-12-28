@@ -1182,14 +1182,16 @@ LAMPSCHAR
     /// <summary>A particle system's shader: its _HO technique's (EffectMesh.Ho on Material), else the standard quad shader,
     /// with the culled side of the system's draw mode (ReadSystem's ModelData.ReadDrawState) under the placement's world
     /// (<paramref name="mirrored"/>, FaceCulls.UnderWorld). The quads never write depth.</summary>
-    static Shader PartShader(ParticleSystemDef d, bool mirrored)
+    static Shader PartShader(ParticleSystemDef d, bool mirrored) => PartShader(d, mirrored, SoftParticles);
+
+    static Shader PartShader(ParticleSystemDef d, bool mirrored, bool soft)
     {
         string cull = CullMode(d.Material.Mesh.Cull.UnderWorld(mirrored));
         if (d.Material.Ho is { } ho) return HoShader(ho, cull + ", depth_draw_never", true, BlendOn(d.AlphaFlags), d.Additive, Unweighted(d.AlphaFlags));
         bool shimmer = d.Material.Mesh.Shimmer;
         bool one = Unweighted(d.AlphaFlags);
-        var form = !shimmer && d.Material.CharacterMaterial ? QuadForm.Pixel : !shimmer && SoftParticles && d.Material.SoftParticles ? QuadForm.Soft : QuadForm.Plain;
-        string key = cull + (one ? " one" : d.Additive ? " add" : " mix") + (shimmer ? " shimmer" : "") + (form == QuadForm.Plain ? "" : " " + form);
+        var form = !shimmer && d.Material.CharacterMaterial ? QuadForm.Pixel : !shimmer && soft && d.Material.SoftParticles ? QuadForm.Soft : QuadForm.Plain;
+        string key = cull + (shimmer ? " shimmer" : one ? " one" : d.Additive ? " add" : " mix") + (form == QuadForm.Plain ? "" : " " + form);
         return partShaders.Of(key, (cull, shimmer, add: d.Additive, one, form), static f => new Shader { Code = PartFormCode(f.cull, f.shimmer, f.add, f.one, f.form) });
     }
 
@@ -1357,38 +1359,49 @@ LAMPSCHAR
     /// <summary>On the worker that read <paramref name="scene"/>: the shaders an instance of it draws with
     /// (<see cref="ShaderOf"/>, <see cref="MaskShader"/>, <see cref="PartShader"/>), translated
     /// (<see cref="ShaderStore.Ready"/>), so that the main thread's materials take them at no cost. A mirrored placement's are left to it.</summary>
-    internal static void ReadyShaders(EffectScene scene)
+    internal static void ReadyShaders(EffectScene scene, bool casts = false)
     {
         if (scene == null || !EngineCalls.Enter()) return;
         var draws = new List<(Shader, ulong)>();
         try
         {
-            void Ready(Shader s, ulong format)
+            FormsOf(scene, false, SoftParticles, casts, (s, format) =>
             {
                 ShaderStore.Ready(s);
                 if (!draws.Contains((s, format))) draws.Add((s, format));
-            }
-            void Mesh(EffectMesh em)
-            {
-                if (em?.Mesh == null) return;
-                int morphs = MorphTargetsOf(em);
-                ulong format = ModelBuilder.FormOf(em.Mesh, uv2: true, vertexColor: em.Ho?.VertexColor ?? em.VertexColors.Any, effectMorphs: morphs);
-                Ready(ShaderOf(em, Adds(em.Mesh), false, morphs), format);
-                if (GlowPass.Wanted && em.GlowMask) Ready(MaskShader(em.Mesh, false, morphs), format);
-            }
-            foreach (var em in scene.Meshes) Mesh(em);
-            foreach (var d in scene.Systems)
-            {
-                // a mesh particle system's masters are among the meshes
-                if (d.Emitters.Count > 0 && !d.MeshParticles) Ready(PartShader(d, false), QuadFormat);
-            }
+            });
         }
         finally { EngineCalls.Leave(); }
         ModelBuilder.ReadyDraws(draws);
     }
 
+    /// <summary>The forms an instance of <paramref name="scene"/> draws in, each with its vertex format: every mesh's own, its
+    /// glow mask's and its shadow twin's, and every particle system's. Any thread. The list of all forms is made from it too
+    /// (<see cref="ShaderFormList"/>).</summary>
+    /// <param name="mirrored">under a mirrored world, whose culled side is the other one</param>
+    /// <param name="soft">with the option <see cref="SoftParticles"/> follows</param>
+    /// <param name="casts">with the shadow twins of <see cref="CastShadows"/></param>
+    internal static void FormsOf(EffectScene scene, bool mirrored, bool soft, bool casts, Action<Shader, ulong> take)
+    {
+        void Mesh(EffectMesh em)
+        {
+            if (em?.Mesh == null) return;
+            int morphs = MorphTargetsOf(em);
+            ulong format = ModelBuilder.FormOf(em.Mesh, uv2: true, vertexColor: em.Ho?.VertexColor ?? em.VertexColors.Any, effectMorphs: morphs);
+            take(ShaderOf(em, Adds(em.Mesh), mirrored, morphs), format);
+            if (GlowPass.Wanted && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs), format);
+            if (casts && Casts(em)) take(CasterShader(CullMode(em.Mesh.Cull.UnderWorld(mirrored)), AlphaTest(em.Mesh.AlphaFlags) >= 0 && em.Mesh.Textures.ContainsKey("base"), morphs), format);
+        }
+        foreach (var em in scene.Meshes) Mesh(em);
+        foreach (var d in scene.Systems)
+        {
+            // a mesh particle system's masters are among the meshes
+            if (d.Emitters.Count > 0 && !d.MeshParticles) take(PartShader(d, mirrored, soft), QuadFormat);
+        }
+    }
+
     // a QuadMesh's vertex format (every PrimitiveMesh's)
-    const ulong QuadFormat = (ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatNormal
+    internal const ulong QuadFormat = (ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatNormal
         | Mesh.ArrayFormat.FormatTangent | Mesh.ArrayFormat.FormatTexUV | Mesh.ArrayFormat.FormatIndex);
 
     // The blend of an effect block's NiAlphaProperty as the renderer hands its factors to D3D (NiDX9RenderState::ApplyAlpha,

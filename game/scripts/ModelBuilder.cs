@@ -10,7 +10,7 @@ namespace Ms2Godot;
 /// Builds Godot nodes from MS2 model data at run time: Skeleton3D, skinned MeshInstance3D, AnimationPlayer.
 /// Units stay 1:1 with the files (the female body is about 100 tall); the returned root rotates Z-up to Y-up.
 /// </summary>
-public sealed class ModelBuilder
+public sealed partial class ModelBuilder
 {
     public const string ModelArchive = "Resource/Model/Character";
     public const string TextureArchive = "Resource/Model/Textures";
@@ -2552,41 +2552,11 @@ public sealed class ModelBuilder
         try
         {
             foreach (var m in md.Meshes)
-            {
-                if (m.Shimmer || m.Lines) continue;
-                bool uv2 = DetailOnUv2(m);
-                void One(Shader s, bool bones)
+                CharacterFormsOf(m, plain, baked, late ? FormUse.Later : FormUse.First, (s, format) =>
                 {
-                    if (s == null) return;
                     ShaderStore.Ready(s);
-                    var draw = (s, FormOf(m, uv2, bones: bones));
-                    if (!draws.Contains(draw)) draws.Add(draw);
-                }
-                void Ready(Shader s)
-                {
-                    if (s == null) return;
-                    if (plain) One(s, false);
-                    if (baked) One(BakedForm(s), true);
-                }
-                bool seqDriven = m.HasAlphaController || HasSeqFlip(m);
-                var own = CharacterShader(m);
-                if (seqDriven) own = InstanceForm(own);
-                var glow = HasGlowTwin(m) ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, GlowModes(m), NightGlowTwin(m)) : null;
-                if (!late)
-                {
-                    Ready(own);
-                    Ready(glow);
-                    if (m.Blend != BlendForm.Opaque && ShadowCullingKeeps(m)) Ready(CharacterShaderOf(CullMode(m), ""));
-                    continue;
-                }
-                if (Fades(m))
-                {
-                    Ready(InstanceForm(FadeForm(m, own)));
-                    if (glow != null && plain) One(GlowFadeForm(glow, m.ZWrite), false);
-                    if (glow != null && baked) One(GlowFadeForm(BakedForm(glow), m.ZWrite), true);
-                }
-                if (m.HasSeqUv) { Ready(SeqUvForm(own)); Ready(SeqUvForm(glow)); }
-            }
+                    if (!draws.Contains((s, format))) draws.Add((s, format));
+                });
         }
         finally { EngineCalls.Leave(); }
         return draws;
