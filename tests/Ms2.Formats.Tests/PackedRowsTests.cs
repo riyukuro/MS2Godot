@@ -30,6 +30,20 @@ public class PackedRowsTests
         Assert.That(rows.Read(1, n => n["n"] == "c" ? "found" : null), Is.EqualTo("found"));
     }
 
+    [TestCase("</ms2>")]
+    [TestCase("</ms2 >\r\n")]
+    [TestCase("<!-- </item> --></ms2>")]
+    [TestCase("</ms2><!-- end -->")]
+    [TestCase("</ms2>\n<!-- <item id=\"2\"></item> -->\n")]
+    [TestCase("</ms2><!-- </ms2> -->")]
+    public void TheLastRowEndsWhereTheRootDoes(string end)
+    {
+        var rows = Of("<ms2><item id=\"1\" n=\"a\"/><item id=\"2\" n=\"b\"><in>t</in></item>" + end);
+        Assert.That(rows.Ids, Is.EqualTo(new[] { 1, 2 }));
+        Assert.That(rows.Get(2).ToXElement().ToString(System.Xml.Linq.SaveOptions.DisableFormatting), Is.EqualTo("<item id=\"2\" n=\"b\"><in>t</in></item>"));
+        Assert.That(rows.Get(1)["n"], Is.EqualTo("a"));
+    }
+
     [Test, NonParallelizable]
     [GameData]
     public void EveryItemAndModelRowIsTheListedOne()

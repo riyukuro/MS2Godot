@@ -255,7 +255,8 @@ A third round, measured the same way (2026-12-28; one run each):
 | The home screen after that | 1944 | 1502 |
 
 - Tables, texts, layouts, item and model files, quest and talk scripts are held packed and opened a part at a time when they are asked for
-  (`BlockBytes`, `PackedRows` and `LazyRows` in `src/Ms2.Formats`). A row takes well below 0.1 ms the first time and nothing after that.
+  (`BlockBytes`, `PackedRows` and `LazyRows` in `src/Ms2.Formats`). Opening one takes up to
+  ten microseconds; what is asked for again and again, such as an item's data or its tooltip text, stays open.
 - What was held twice is held once: archive names, the Flash classes' members, equal texts, mesh arrays the engine has too.
 - What a load threw away again is not made: large arrays for textures, skinning and icons come from shared ones, so fewer holes stay
   between those that live.

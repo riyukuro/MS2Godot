@@ -899,6 +899,14 @@ public sealed class UiAssets
 
     static bool Waits(AtlasRead r) => r.Pixels is { Packed: null } px && px.Bytes.Count >= PackLeast && !ready.Contains(r.Owner.Name);
 
+    // under readGate: pixels that begin to wait are packed once they have waited a while
+    static void PackLater(AtlasRead r)
+    {
+        if (!PacksWaiting || !Waits(r)) return;
+        packable.Add(r.Owner.Packs);
+        if (!packer) { packer = true; System.Threading.Tasks.Task.Run(PackWaiting); }
+    }
+
     // under readGate: the dialog's other packed atlases are most likely drawn in the same frame
     static void UnpackRest(AtlasReads reads)
     {
@@ -915,7 +923,7 @@ public sealed class UiAssets
                 {
                     reads.Reading--;
                     if (reads.Dropped) { px?.Release(); r.State = 3; AtlasReadsLetGo++; Forget(reads.Packs, r); }
-                    else { (r.Pixels, r.State, r.Since) = (px, 2, System.Environment.TickCount64); reads.Waiting++; }
+                    else { (r.Pixels, r.State, r.Since) = (px, 2, System.Environment.TickCount64); reads.Waiting++; PackLater(r); }
                     System.Threading.Monitor.PulseAll(readGate);
                 }
             });
@@ -1046,11 +1054,7 @@ public sealed class UiAssets
                     r.State = 2;
                     r.Since = System.Environment.TickCount64;
                     reads.Waiting++;
-                    if (PacksWaiting && px != null && Waits(r))
-                    {
-                        packable.Add(reads.Packs);
-                        if (!packer) { packer = true; System.Threading.Tasks.Task.Run(PackWaiting); }
-                    }
+                    PackLater(r);
                 }
                 System.Threading.Monitor.PulseAll(readGate);
             }
