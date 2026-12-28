@@ -90,6 +90,7 @@ effect	effect shadow [cull_disabled] morph3		80036d1c7,80036d1d7,80036d1f7	3768
 character	cull_disabled	INSTANCE_PARAMS BAKED_SKIN	800001c07,800001c15,800001c17,800001c1d,800001c1f,800001c37,800001c3f	3741
 character	blend_mix, cull_back, depth_draw_never	BLEND MAP_UV MAP_MODES INSTANCE_PARAMS BAKED_SKIN	800001c15,800001c17,800001c1f,800001c37	3673
 character	blend_mix, cull_back, depth_draw_never	BLEND MAP_UV MAP_MODES INSTANCE_PARAMS	800001015,800001017,80000101f,800001037	3554
+effect	effect mesh [cull_disabled, depth_draw_never] mix morph0 each		800001017,800001037	3252
 character	cull_disabled		800001007,800001015,800001017,80000101d,80000101f,800001037,80000103f	2996
 effect	effect shadow [cull_disabled] test morph0		800001017,80000101f,800001037	2936
 effect	effect mesh [cull_disabled, depth_draw_never] mix morph3		80036d1c7,80036d1d7,80036d1f7	2792
@@ -123,9 +124,11 @@ effect	effect mask [cull_back, depth_draw_always] mix morph0		800001017,80000101
 effect	effect mask [cull_front, depth_draw_always] mix morph0		800001017,80000101f,800001037,80000103f	1800
 effect	effect mesh [cull_disabled, depth_draw_always] mix morph0		800001015,800001017,80000101f,800001035,800001037	1796
 character	blend_add, cull_back, depth_draw_never	BLEND MAP_UV INSTANCE_PARAMS BAKED_SKIN	800001c15,800001c17,800001c1d,800001c1f,800001c37	1795
+effect	effect mask [cull_disabled, depth_draw_never] mix morph0 each		800001017,800001037	1792
 effect	effect mesh shimmer surface [cull_disabled] morph0		800001017,80000101f	1784
 effect	effect mesh surface [cull_back, depth_draw_always] mix morph0		800001007,800001017,80000101f,800001037	1780
 effect	effect mesh surface [cull_front, depth_draw_always] mix morph0		800001007,800001017,80000101f,800001037	1780
+effect	effect mesh [cull_disabled, depth_draw_never] add morph0 each		800001017,800001037	1748
 effect	effect ho EffectUVDistortionMaskWrap_HO [cull_disabled, depth_draw_never] mix morph0		800001017,800001037	1712
 character	blend_mix, cull_back, depth_draw_always	BLEND	800001007,80000100f,800001015,800001017,80000101f	1657
 glow		BAKED_SKIN BLEND CULL_NONE INSTANCE_PARAMS ZWRITE	800001c07,800001c17,800001c1f	1644
@@ -176,11 +179,14 @@ effect	effect quad [cull_back] one		800001017	792
 effect	effect quad [cull_front] one		800001017	792
 effect	effect mask [cull_back, depth_draw_never] mix morph1		80000d057,80000d077	784
 effect	effect mask [cull_front, depth_draw_never] mix morph1		80000d057,80000d077	784
+effect	effect mesh [cull_back, depth_draw_never] mix morph0 each		800001017,800001037	780
+effect	effect mesh [cull_front, depth_draw_never] mix morph0 each		800001017,800001037	780
 field		BLEND MAP_MODES OWN_LIGHTS CULL_NONE	800001003,800001013,800001033,80000f053,80000f073,8000510b3,800061093	776
 effect	effect mesh [cull_back, depth_draw_never] mix morph1		80000d057,80000d077	750
 effect	effect mesh [cull_front, depth_draw_never] mix morph1		80000d057,80000d077	750
 field		BLEND ADD MAP_MODES OWN_LIGHTS CULL_NONE	800001001,800001003,800001011,800001013,800001033,80000f051,800061093	750
 character	cull_disabled	INSTANCE_PARAMS	800001007,800001017,80000101f	745
+effect	effect ho EffectUVDistortionMaskGlow_HO [cull_disabled, depth_draw_never] mix morph0 each		800001017	728
 effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_back, depth_draw_never] mix morph0		800001017,800001037	726
 effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_front, depth_draw_never] mix morph0		800001017,800001037	726
 effect	effect mesh [cull_disabled, depth_draw_always] add morph0		800001017,80000101f,800001037	720
@@ -218,8 +224,8 @@ character	blend_mix, cull_disabled, depth_draw_never	BLEND MAP_UV MAP_MODES SEQ_
 character	blend_mix, cull_disabled, depth_draw_never	BLEND MAP_UV MAP_MODES SEQ_UV INSTANCE_PARAMS	800001017,800001037,80000103f	490
 character	blend_add, cull_back, depth_draw_never	BLEND MAP_UV MAP_MODES INSTANCE_PARAMS SEQ_UV	800001015,800001017,800001037	486
 character	blend_add, cull_back, depth_draw_never	BLEND MAP_UV MAP_MODES INSTANCE_PARAMS SEQ_UV BAKED_SKIN	800001c15,800001c17,800001c37	486
-effect	effect quad shimmer [cull_back]		800001017	460
-effect	effect quad shimmer [cull_front]		800001017	460
+effect	effect quad shimmer [cull_back]		800001017	464
+effect	effect quad shimmer [cull_front]		800001017	464
 field		BLEND ADD MAP_MODES OWN_LIGHTS	800001003,800001011,800001013,800001033,80000f051,80000f073	459
 effect	effect ho EffectUVDistortionMaskGlow_HO [cull_back, depth_draw_never] mix morph0		800001017	450
 effect	effect ho EffectUVDistortionMaskGlow_HO [cull_front, depth_draw_never] mix morph0		800001017	450
@@ -251,6 +257,8 @@ field		BLEND FADE SHELL MAP_MODES LAMP_SHADOW	800001011,800001013,800001017,8000
 effect	effect mesh surface [cull_disabled, depth_draw_always] mix morph0		800001017	324
 glow		BLEND CULL_NONE SEQ_UV	800001015,800001017,80000101f,800001037	323
 glow		BLEND CULL_NONE MAP_MODES	800001013,800001017,800001033,800001037,80000103f	319
+effect	effect mask [cull_back, depth_draw_never] mix morph0 each		800001017,800001037	316
+effect	effect mask [cull_front, depth_draw_never] mix morph0 each		800001017,800001037	316
 character	blend_add, cull_disabled, depth_draw_always	BLEND INSTANCE_PARAMS	800001017,80000101f	292
 glow		BLEND CULL_NONE MAP_MODES SEQ_UV	800001017,800001037,80000103f	288
 glow		BLEND CULL_NONE ZWRITE	800001013,800001017	285
@@ -286,7 +294,9 @@ field		BLEND ADD MAP_MODES CULL_NONE LAMP_SHADOW	800001013,800001033	235
 character	blend_mix, cull_disabled, depth_draw_always	BLEND MAP_UV MAP_MODES INSTANCE_PARAMS	800001017,80000101f,800001037	234
 effect	effect ho EffectDissolve_HO particle [cull_back, depth_draw_never] mix morph0		800001017	234
 effect	effect ho EffectDissolve_HO particle [cull_front, depth_draw_never] mix morph0		800001017	234
+effect	effect mesh [cull_back, depth_draw_never] add morph0 each		800001017,800001037	232
 effect	effect mesh [cull_back, depth_draw_never] add morph1		80000d057	232
+effect	effect mesh [cull_front, depth_draw_never] add morph0 each		800001017,800001037	232
 effect	effect mesh [cull_front, depth_draw_never] add morph1		80000d057	232
 character	blend_mix, cull_back, depth_draw_never	BLEND MAP_UV SEQ_UV	800001015,800001017,80000101f,800001037	223
 character	blend_mix, cull_back, depth_draw_never	BLEND MAP_UV SEQ_UV INSTANCE_PARAMS	800001015,800001017,80000101f,800001037	223
@@ -325,6 +335,7 @@ character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV INSTANCE_PARAMS S
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV INSTANCE_PARAMS SEQ_UV BAKED_SKIN	800001c17,800001c37	152
 character	blend_add, cull_back, depth_draw_always	BLEND MAP_UV INSTANCE_PARAMS	800001017,800001037	150
 character	blend_mix, cull_back, depth_draw_always	BLEND ENV_MAP	800001017,80000101f	149
+effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_disabled, depth_draw_never] mix morph0 each		800001017,800001037	148
 glow		BAKED_SKIN BLEND INSTANCE_PARAMS MAP_MODES ZWRITE	800001c17,800001c37	145
 field		BLEND FADE MAP_MODES CULL_NONE	800001013,800001033,80000f053,80000f073,8000510b3	142
 field		BLEND FADE MAP_MODES CULL_NONE LAMP_SHADOW	800001013,800001033,80000f053,80000f073,8000510b3	142
@@ -357,6 +368,7 @@ field		BLEND CHARACTER	800001017	111
 field		BLEND CHARACTER CASTER	800001017	111
 field		BLEND CHARACTER LAMP_SHADOW	800001017	111
 character	blend_mix, cull_disabled, depth_draw_always	BLEND MAP_UV INSTANCE_PARAMS	800001015,800001017,800001035	108
+effect	effect ho EffectUVDistortionMaskWrap_HO [cull_disabled, depth_draw_never] mix morph0 each		800001017	108
 glow		BLEND CULL_NONE INSTANCE_PARAMS MAP_MODES SEQ_UV ZWRITE	800001017,800001037	106
 effect	effect mesh surface character [cull_disabled, depth_draw_never] mix morph0		800001017	104
 character	blend_add, cull_back, depth_draw_never	BLEND MAP_UV SEQ_UV	800001017,80000101d,80000101f,800001037	103
@@ -367,6 +379,7 @@ field		CHARACTER CULL_NONE LAMP_SHADOW	800001007,800001017	103
 field		CHARACTER MAP_MODES OWN_LIGHTS CULL_NONE	800001007,800001017	103
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV SEQ_UV INSTANCE_PARAMS BAKED_SKIN	800001c17,800001c37	100
 effect	effect ho EffectDissolve_HO [cull_disabled, depth_draw_always] mix morph0		800001017	100
+effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_disabled, depth_draw_never] add morph0 each		800001017,800001037	100
 character	blend_mix, cull_disabled, depth_draw_always	BLEND ENV_MAP INSTANCE_PARAMS	800001017	98
 effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_back, depth_draw_never] add morph0		800001017,800001037	98
 effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_front, depth_draw_never] add morph0		800001017,800001037	98
@@ -394,6 +407,7 @@ character	blend_add, cull_disabled, depth_draw_always	BLEND MAP_UV MAP_MODES INS
 effect	effect shadow [cull_back] morph3		80036d1d7,80036d1f7	78
 effect	effect shadow [cull_front] morph3		80036d1d7,80036d1f7	78
 character	blend_add, cull_disabled, depth_draw_always	BLEND	800001017,80000101f	77
+effect	effect ho EffectUVDistortionMask_HO [cull_disabled, depth_draw_never] mix morph0 each		800001017	76
 field		CASTER CULL_NONE	800001013	76
 field		CULL_NONE	800001013	76
 field		CULL_NONE LAMP_SHADOW	800001013	76
@@ -419,6 +433,7 @@ effect	effect shadow [cull_back] morph2		80006d0d7	56
 effect	effect shadow [cull_front] morph2		80006d0d7	56
 character	blend_premul_alpha, cull_back, depth_draw_always	BLEND ONE INSTANCE_PARAMS BAKED_SKIN	800001c17	53
 glow		BAKED_SKIN BLEND INSTANCE_PARAMS NIGHT_GLOW ZWRITE	800001c17	53
+effect	effect ho EffectUVDistortionMaskGlow_HO [cull_disabled, depth_draw_never] add morph0 each		800001017	52
 glow		BLEND INSTANCE_PARAMS NIGHT_GLOW ZWRITE	800001017	51
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV SEQ_UV	800001017,800001037	50
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV SEQ_UV INSTANCE_PARAMS	800001017,800001037	50
@@ -444,6 +459,7 @@ effect	effect mesh surface [cull_back, depth_draw_never] mix morph3		80036d1d7,8
 effect	effect mesh surface [cull_front, depth_draw_never] mix morph3		80036d1d7,80036d1f7	42
 character	cull_back	MAP_UV INSTANCE_PARAMS	800001017,800001037	41
 glow		BLEND SEQ_UV ZWRITE	800001017,80000101f,800001037	41
+effect	effect ho EffectUVDistortionMaskWrap_HO [cull_disabled, depth_draw_never] add morph0 each		800001017	40
 character	cull_back	MAP_UV	800001017,800001037	39
 field		BLEND MAP_MODES	800001013,800001033,80000f053,80000f073	39
 field		BLEND MAP_MODES CASTER	800001013,800001033,80000f053,80000f073	39
@@ -462,6 +478,8 @@ character	cull_back	MAP_UV SEQ_UV INSTANCE_PARAMS	800001017,800001037	34
 effect	effect mesh [cull_back, depth_draw_never] mix morph3		80036d1d7	34
 effect	effect mesh [cull_front, depth_draw_never] mix morph3		80036d1d7	34
 effect	effect ho EffectDissolve_HO [cull_disabled, depth_draw_always] add morph0		800001017	32
+effect	effect ho EffectUVDistortionMaskGlow_HO [cull_back, depth_draw_never] mix morph0 each		800001017	32
+effect	effect ho EffectUVDistortionMaskGlow_HO [cull_front, depth_draw_never] mix morph0 each		800001017	32
 effect	effect mesh [cull_disabled, depth_draw_never] one morph0		800001017	32
 field		MAP_MODES	800001013	32
 field		MAP_MODES CASTER	800001013	32
@@ -489,6 +507,8 @@ effect	effect shadow [cull_disabled] morph4		801b6d3d7	28
 character	blend_mix, cull_back, depth_draw_always	BLEND INSTANCE_PARAMS SEQ_UV	800001017,80000101f	26
 character	blend_mix, cull_back, depth_draw_always	BLEND INSTANCE_PARAMS SEQ_UV BAKED_SKIN	800001c17,800001c1f	26
 character	blend_mix, cull_disabled, depth_draw_always	BLEND MAP_UV SEQ_UV INSTANCE_PARAMS BAKED_SKIN	800001c17	26
+effect	effect ho EffectUVDistortionMaskWrap_HO [cull_back, depth_draw_never] mix morph0 each		800001017	26
+effect	effect ho EffectUVDistortionMaskWrap_HO [cull_front, depth_draw_never] mix morph0 each		800001017	26
 effect	effect mesh shimmer [cull_back] morph1		80000d057	26
 effect	effect mesh shimmer [cull_front] morph1		80000d057	26
 character	blend_add, cull_back, depth_draw_always	BLEND MAP_UV INSTANCE_PARAMS SEQ_UV	800001017,800001037	25
@@ -519,14 +539,20 @@ effect	effect ho EffectUVDistortionMaskGlow_HO [cull_back, depth_draw_always] mi
 effect	effect ho EffectUVDistortionMaskGlow_HO [cull_back, depth_draw_never] add morph0		800001017	18
 effect	effect ho EffectUVDistortionMaskGlow_HO [cull_front, depth_draw_always] mix morph0		800001017	18
 effect	effect ho EffectUVDistortionMaskGlow_HO [cull_front, depth_draw_never] add morph0		800001017	18
+effect	effect mesh [cull_back, depth_draw_always] mix morph0 each		800001017,800001037	18
 effect	effect mesh [cull_back, depth_draw_always] mix morph2		80006d0d7	18
+effect	effect mesh [cull_front, depth_draw_always] mix morph0 each		800001017,800001037	18
 effect	effect mesh [cull_front, depth_draw_always] mix morph2		80006d0d7	18
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV MAP_MODES	800001017,80000101f,800001037	17
 character	blend_premul_alpha, cull_back, depth_draw_always	BLEND ONE	800001017	17
 glow		BLEND CULL_NONE MAP_MODES SEQ_UV ZWRITE	800001017	17
 character	blend_add, cull_disabled, depth_draw_always	BLEND MAP_UV	800001017	16
+effect	effect ho EffectUVDistortionMask_HO [cull_disabled, depth_draw_never] add morph0 each		800001017	16
+effect	effect mask [cull_back, depth_draw_always] mix morph0 each		800001017,800001037	16
 effect	effect mask [cull_back, depth_draw_always] mix morph1		80000d057	16
+effect	effect mask [cull_front, depth_draw_always] mix morph0 each		800001017,800001037	16
 effect	effect mask [cull_front, depth_draw_always] mix morph1		80000d057	16
+effect	effect mesh shimmer [cull_disabled] morph0 each		800001037	16
 effect	effect mesh shimmer surface [cull_disabled] morph1		80000d057	16
 character	blend_mix, cull_back, depth_draw_always, depth_test_disabled	BLEND INSTANCE_PARAMS	800001017	15
 character	blend_mix, cull_back, depth_draw_always, depth_test_disabled	BLEND INSTANCE_PARAMS BAKED_SKIN	800001c17	15
@@ -574,6 +600,8 @@ character	blend_mix, cull_disabled, depth_draw_never	BLEND SEQ_UV	800001017,8000
 character	blend_mix, cull_disabled, depth_draw_never	BLEND SEQ_UV INSTANCE_PARAMS	800001017,80000101f	10
 character	cull_disabled	ENV_MAP	800001017	10
 character	cull_disabled	ENV_MAP INSTANCE_PARAMS	800001017	10
+effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_back, depth_draw_never] mix morph0 each		800001017	10
+effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_front, depth_draw_never] mix morph0 each		800001017	10
 character	blend_add, cull_back, depth_draw_always	BLEND MAP_UV MAP_MODES INSTANCE_PARAMS BAKED_SKIN	800001c17	9
 character	blend_premul_alpha, cull_back, depth_draw_never	BLEND ONE MAP_UV MAP_MODES INSTANCE_PARAMS BAKED_SKIN	800001c17	9
 glow		BLEND INSTANCE_PARAMS MAP_MODES SEQ_UV ZWRITE	800001017,800001037	9
@@ -599,6 +627,8 @@ character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV ENV_MAP INSTANCE_
 character	blend_premul_alpha, cull_back, depth_draw_never	BLEND ONE	800001015,800001017	6
 character	blend_premul_alpha, cull_back, depth_draw_never	BLEND ONE MAP_UV MAP_MODES INSTANCE_PARAMS	800001017	6
 character	cull_back	SEQ_UV INSTANCE_PARAMS BAKED_SKIN	800001c17	6
+effect	effect ho EffectUVDistortionMaskWrap_HO [cull_back, depth_draw_never] add morph0 each		800001017	6
+effect	effect ho EffectUVDistortionMaskWrap_HO [cull_front, depth_draw_never] add morph0 each		800001017	6
 effect	effect mask [cull_back, depth_draw_always] mix morph2		80006d0d7	6
 effect	effect mask [cull_front, depth_draw_always] mix morph2		80006d0d7	6
 effect	effect mesh [cull_back, depth_draw_always] mix morph1		80000d047,80000d057	6
@@ -614,8 +644,10 @@ character	blend_add, cull_disabled, depth_draw_never	BLEND SEQ_UV INSTANCE_PARAM
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV ENV_MAP INSTANCE_PARAMS	80000101f	4
 effect	effect ho EffectDissolve_HO [cull_back, depth_draw_never] mix morph0		800001017	4
 effect	effect ho EffectDissolve_HO [cull_front, depth_draw_never] mix morph0		800001017	4
+effect	effect ho EffectUVDistortionMaskGlow_HO [cull_back, depth_draw_always] mix morph0 each		800001017	4
 effect	effect ho EffectUVDistortionMaskGlow_HO [cull_disabled, depth_draw_never] mix morph1		80000d057	4
 effect	effect ho EffectUVDistortionMaskGlow_HO [cull_disabled, depth_draw_never] mix morph2		80006d0d7	4
+effect	effect ho EffectUVDistortionMaskGlow_HO [cull_front, depth_draw_always] mix morph0 each		800001017	4
 effect	effect ho EffectUVDistortionMaskWrap_HO [cull_back, depth_draw_always] mix morph0		800001017	4
 effect	effect ho EffectUVDistortionMaskWrap_HO [cull_front, depth_draw_always] mix morph0		800001017	4
 effect	effect mask [cull_disabled, depth_draw_never] opaque morph0		800001017	4
@@ -623,7 +655,9 @@ effect	effect mesh [cull_back, depth_draw_always] mix morph3		80036d1d7	4
 effect	effect mesh [cull_back, depth_draw_never] mix morph4		801b6d3d7	4
 effect	effect mesh [cull_front, depth_draw_always] mix morph3		80036d1d7	4
 effect	effect mesh [cull_front, depth_draw_never] mix morph4		801b6d3d7	4
+effect	effect mesh shimmer [cull_back] morph0 each		800001017	4
 effect	effect mesh shimmer [cull_back] morph3		80036d1d7	4
+effect	effect mesh shimmer [cull_front] morph0 each		800001017	4
 effect	effect mesh shimmer [cull_front] morph3		80036d1d7	4
 effect	effect mesh surface [cull_disabled, depth_draw_never] mix morph3		80036d1d7	4
 effect	effect mesh surface character [cull_back, depth_draw_never] mix morph1		80000d057	4
@@ -659,7 +693,11 @@ character	blend_mix, cull_disabled, depth_draw_always	BLEND INSTANCE_PARAMS SEQ_
 character	blend_mix, cull_disabled, depth_draw_always	BLEND INSTANCE_PARAMS SEQ_UV BAKED_SKIN	800001c17	2
 character	cull_back	MAP_UV MAP_MODES SEQ_UV INSTANCE_PARAMS BAKED_SKIN	800001c17	2
 effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_back, depth_draw_always] add morph0		800001037	2
+effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_back, depth_draw_never] add morph0 each		800001017	2
 effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_front, depth_draw_always] add morph0		800001037	2
+effect	effect ho EffectUVDistortionMaskGlowWrap_HO [cull_front, depth_draw_never] add morph0 each		800001017	2
+effect	effect ho EffectUVDistortionMask_HO [cull_back, depth_draw_never] add morph0 each		800001017	2
+effect	effect ho EffectUVDistortionMask_HO [cull_front, depth_draw_never] add morph0 each		800001017	2
 effect	effect mask [cull_back, depth_draw_always] mix morph4		801b6d3d7	2
 effect	effect mask [cull_back, depth_draw_never] mix morph4		801b6d3d7	2
 effect	effect mask [cull_back, depth_draw_never] opaque morph3		80036d1d7	2
@@ -671,11 +709,13 @@ effect	effect mesh [cull_back, depth_draw_always] add morph2		80006d0d7	2
 effect	effect mesh [cull_back, depth_draw_always] mix morph4		801b6d3d7	2
 effect	effect mesh [cull_back, depth_draw_never, depth_test_disabled] add morph0		800001015	2
 effect	effect mesh [cull_back, depth_draw_never, depth_test_disabled] mix morph0		800001005	2
+effect	effect mesh [cull_back, depth_draw_never] one morph0 each		800001017	2
 effect	effect mesh [cull_front, depth_draw_always, depth_test_disabled] mix morph0		800001017	2
 effect	effect mesh [cull_front, depth_draw_always] add morph2		80006d0d7	2
 effect	effect mesh [cull_front, depth_draw_always] mix morph4		801b6d3d7	2
 effect	effect mesh [cull_front, depth_draw_never, depth_test_disabled] add morph0		800001015	2
 effect	effect mesh [cull_front, depth_draw_never, depth_test_disabled] mix morph0		800001005	2
+effect	effect mesh [cull_front, depth_draw_never] one morph0 each		800001017	2
 effect	effect mesh surface [cull_back, depth_draw_always] one morph0		800001017	2
 effect	effect mesh surface [cull_front, depth_draw_always] one morph0		800001017	2
 effect	effect mesh surface character [cull_back, depth_draw_always] mix morph2		80006d0d7	2
