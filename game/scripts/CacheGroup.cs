@@ -98,7 +98,7 @@ internal static class CacheGroup
                 {
                     var mask = next < 0 ? all : masks[next];
                     if (SetAffinity(main, MaskBytes, mask) != 0 | SetAffinity(render, MaskBytes, mask) != 0) { Free(); return; }   // not allowed here
-                    GD.Print(next < 0 ? "cache groups: the main and render thread go free" : $"cache groups: the main and render thread stay on group {next} of {groups.Count} ({groups[next].CacheKb / 1024} MB)");
+                    EngineCalls.Print(next < 0 ? "cache groups: the main and render thread go free" : $"cache groups: the main and render thread stay on group {next} of {groups.Count} ({groups[next].CacheKb / 1024} MB)");
                 }
                 current = next;
                 if (current >= 0) FreeOthers();
