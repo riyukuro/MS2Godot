@@ -518,11 +518,11 @@ public sealed partial class EffectPreload : Node
         var textures = new List<(string, string, string)>();
         var keys = new HashSet<string>();
         foreach (var n in names)
-            if (mb.FindQuiet(n) is { Entry: not null } at && keys.Add(ModelBuilder.TextureKey(at.Archive, at.Entry)))
-                textures.Add((ModelBuilder.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
+            if (mb.FindQuiet(n) is { Entry: not null } at && keys.Add(mb.TextureKey(at.Archive, at.Entry)))
+                textures.Add((mb.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
         foreach (var part in f.Parts)
-            if (OverrideEntry(part) is { } ov && keys.Add(ModelBuilder.TextureKey(ov.Archive, ov.Entry)))
-                textures.Add((ModelBuilder.TextureKey(ov.Archive, ov.Entry), ov.Archive, ov.Entry));
+            if (OverrideEntry(part) is { } ov && keys.Add(mb.TextureKey(ov.Archive, ov.Entry)))
+                textures.Add((mb.TextureKey(ov.Archive, ov.Entry), ov.Archive, ov.Entry));
         f.Parsed = parsed;
         f.Textures = textures;
     }
@@ -619,7 +619,7 @@ public sealed partial class EffectPreload : Node
             // cache at the cast), held for the field (overrideTextures)
             if (OverrideEntry(part) is { } ov)
             {
-                if (mb.TextureEntry(ov.Archive, ov.Entry) is { } ovTex && overrideKeys.Add(ModelBuilder.TextureKey(ov.Archive, ov.Entry)))
+                if (mb.TextureEntry(ov.Archive, ov.Entry) is { } ovTex && overrideKeys.Add(mb.TextureKey(ov.Archive, ov.Entry)))
                     overrideTextures.Add(ovTex);
                 Overrides++;
                 continue;

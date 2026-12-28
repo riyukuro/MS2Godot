@@ -20,6 +20,7 @@ namespace Ms2Godot.Tests;
 /// <item>at Reduced, a model picture that can lose its largest level loads at half its width and height, with the level
 /// count one less; faces, effects and small pictures load as at Full;</item>
 /// <item>the lobby has the full pictures at either setting, and Full after Reduced gives the full ones again;</item>
+/// <item>a map's builder keeps its detail over a map change;</item>
 /// <item>a picture a player made (the look of a shirt or a sign) stays full at Reduced.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
@@ -32,7 +33,7 @@ public partial class TextureDetailCheck : Node
     public override async void _Ready()
     {
         string set = System.Environment.GetEnvironmentVariable("MS2_TEXTURE_DETAIL");
-        try { Pictures(); await PlayerPicture(); }
+        try { Pictures(); AcrossAMapChange(); await PlayerPicture(); }
         catch (Exception e) { fails.Add(e.ToString()); }
         finally { Choose(set); }
         GD.Print($"texture detail: {(fails.Count == 0 ? "ok" : $"FAIL ({fails.Count})\n  " + string.Join("\n  ", fails.Take(40)))}");
@@ -76,9 +77,8 @@ public partial class TextureDetailCheck : Node
         {
             var (archive, entry) = picked[i];
             bool can = DdsTopLevel.TopBytes(packs.Read(archive, entry)) > 0;
-            bool face = entry.Contains("face", StringComparison.OrdinalIgnoreCase);
-            bool half = can && !face && archive != effects;
-            if (half) halved++; else if (can && face) faces++; else if (can) fx++; else small++;
+            bool half = can && TextureDetailOptions.Halves(archive, entry);
+            if (half) halved++; else if (can && archive == effects) fx++; else if (can) faces++; else small++;
             var got = Size(reduced.TextureEntry(archive, entry));
             Expect(got == (half ? (sizes[i].W / 2, sizes[i].H / 2, sizes[i].Levels - 1) : sizes[i]), $"{archive}/{entry}: {got} at Reduced, {sizes[i]} at Full, {(half ? "should be halved" : "should stay")}");
         }
@@ -87,6 +87,25 @@ public partial class TextureDetailCheck : Node
         for (int i = 0; i < picked.Count; i += 10)
             Expect(Size(back.TextureEntry(picked[i].Archive, picked[i].Entry)) == sizes[i], $"{picked[i].Entry}: not full after going back");
         GD.Print($"texture detail check: {picked.Count} pictures: {halved} halved; kept full: {faces} faces, {fx} effects, {small} small ones or ones without levels");
+    }
+
+    /// <summary>A map's builder goes on with its own detail when the next map has the other one: a worker of the old map that
+    /// ends late has a key and pixels that fit each other, and the new map's picture is its own.</summary>
+    void AcrossAMapChange()
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        string entry = packs.List(ModelBuilder.TextureArchive).First(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)
+            && TextureDetailOptions.Halves(ModelBuilder.TextureArchive, n) && DdsTopLevel.TopBytes(packs.Read(ModelBuilder.TextureArchive, n)) > 0);
+        int Width(ModelBuilder b) { using var img = b.DecodeOffThread(ModelBuilder.TextureArchive, entry); return img?.GetWidth() ?? 0; }
+        foreach (var (first, next) in new[] { ("reduced", "full"), ("full", "reduced") })
+        {
+            var old = Begin(packs, first);
+            string key = old.TextureKey(ModelBuilder.TextureArchive, entry);
+            int width = Width(old);
+            var now = Begin(packs, next);
+            Expect(old.TextureKey(ModelBuilder.TextureArchive, entry) == key && Width(old) == width, $"{entry}: the {first} map's builder changed with the {next} map");
+            Expect(now.TextureKey(ModelBuilder.TextureArchive, entry) != key && Width(now) == (first == "full" ? width / 2 : width * 2), $"{entry}: the {next} map took the {first} map's picture");
+        }
     }
 
     static (int W, int H, int Levels) Size(Texture2D t)

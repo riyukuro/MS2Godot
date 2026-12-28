@@ -159,8 +159,8 @@ public sealed partial class NpcLayer
             var textures = new List<(string, string, string)>();
             var keys = new HashSet<string>();
             foreach (var n in names)
-                if (mb.FindQuiet(n) is { Entry: not null } at && keys.Add(ModelBuilder.TextureKey(at.Archive, at.Entry)))
-                    textures.Add((ModelBuilder.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
+                if (mb.FindQuiet(n) is { Entry: not null } at && keys.Add(mb.TextureKey(at.Archive, at.Entry)))
+                    textures.Add((mb.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
             p.KfmEntry = kfmEntry; p.Folder = folder; p.Kfm = kfm; p.NifEntry = nif; p.Textures = textures;
             p.Data = md;
             var read = ReadClips(kfmEntry, folder, md, kfm, null, p.Live = NativePoses.On ? AnimBake.MakeLive(md, kfm.Root) : null);

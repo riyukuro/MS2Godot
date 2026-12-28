@@ -10,7 +10,7 @@ namespace Ms2Godot;
 /// The texture detail in force (<see cref="TextureDetailOptions"/>, <see cref="Settings.TextureDetail"/>): taken over when a
 /// field starts to load, so a change shows from the next map on and one map never mixes the two. The lobby (character select
 /// and creation) always has the full pictures. Every picture of a model goes through <see cref="ModelBuilder"/>'s one decode,
-/// which asks here; the interface, icons and players' own pictures have loaders of their own and never do.
+/// which goes by the detail in force when the builder was made, so a worker that ends after a map change still fits its key; the interface, icons and players' own pictures have loaders of their own and never do.
 /// </summary>
 public static class TextureDetail
 {
@@ -36,9 +36,6 @@ public static class TextureDetail
         ModelBuilder.DropUi();
         GD.Print("textures: " + (want ? "reduced" : "full") + " from this map on");
     }
-
-    /// <summary>Whether this picture is halved in the current field. Any thread.</summary>
-    public static bool Halves(string archive, string entry) => reduced && TextureDetailOptions.Halves(archive, entry);
 
     /// <summary>The DDS file without its largest level (<see cref="DdsTopLevel.Drop"/>), counted.</summary>
     internal static Span<byte> Halve(Span<byte> file)

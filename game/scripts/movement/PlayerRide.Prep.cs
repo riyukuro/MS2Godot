@@ -79,7 +79,7 @@ public sealed partial class Mount
         ModelBuilder.TextureNames(md, names);
         var archives = Searching(mb.TextureArchives, archive);
         foreach (var n in names)
-            if (ModelBuilder.FindTexture(packs, archives, n) is { Entry: not null } at && ModelBuilder.TextureKey(at.Archive, at.Entry) is var key && keys.Add(key))
+            if (ModelBuilder.FindTexture(packs, archives, n) is { Entry: not null } at && mb.TextureKey(at.Archive, at.Entry) is var key && keys.Add(key))
                 a.Textures.Add((key, at.Archive, at.Entry));
         return a;
     }

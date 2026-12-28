@@ -2900,9 +2900,15 @@ public sealed class ModelBuilder
         });
     }
 
+    /// <summary>This builder's pictures are the reduced ones (<see cref="TextureDetail"/>): fixed when it is made, so that a key and
+    /// the pixels under it always belong together, whatever map loads meanwhile.</summary>
+    internal readonly bool Reduced = TextureDetail.Reduced;
+
+    bool Halves(string archive, string entry) => Reduced && Ms2.Formats.Options.TextureDetailOptions.Halves(archive, entry);
+
     /// <summary>The <see cref="NifCache"/> key of a texture entry; a halved picture (<see cref="TextureDetail"/>) has a key of its own.</summary>
-    internal static string TextureKey(string archive, string entry) =>
-        (TextureDetail.Halves(archive, entry) ? archive + "/" + entry + TextureDetail.KeyEnd : archive + "/" + entry).ToLowerInvariant();
+    internal string TextureKey(string archive, string entry) =>
+        (Halves(archive, entry) ? archive + "/" + entry + TextureDetail.KeyEnd : archive + "/" + entry).ToLowerInvariant();
 
     /// <summary>The texture files this builder read and decoded on the main thread (a texture or flipbook frame with no staged pixels).</summary>
     internal int Decodes;
@@ -3072,9 +3078,9 @@ public sealed class ModelBuilder
     }
 
     /// <summary>The texture file's pixels; the bytes are a read buffer the caller drops after (the DDS header fix is made in it).</summary>
-    static Image Decode(Span<byte> bytes, string archive, string entry)
+    Image Decode(Span<byte> bytes, string archive, string entry)
     {
-        if (TextureDetail.Halves(archive, entry)) bytes = TextureDetail.Halve(bytes);
+        if (Halves(archive, entry)) bytes = TextureDetail.Halve(bytes);
         var img = new Image();
         // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
         // goes over with that field cleared (PackedBytes.LoadTexture)
