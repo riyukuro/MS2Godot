@@ -415,6 +415,7 @@ void fragment() {
         => NifCache.Model(packs, SceneKey(entry), cls, lease, parsed ?? (() =>
         {
             CallerParses++;
+            if (StallRecorder.Enabled) StallRecorder.Note($"{what} {entry}");
             if (LiveSession.LiveCheck) GD.Print($"live: {what} {entry} read by its caller");
             return ParseScene(packs, mb.Spec, entry, what);
         }));
