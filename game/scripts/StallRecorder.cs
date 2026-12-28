@@ -55,6 +55,7 @@ public sealed partial class StallRecorder : Node
     ThreadStats.Sample lastMain;
     int gc0, gc1, gc2; TimeSpan gcPause; long alloc; long jitN; TimeSpan jitTime;
     readonly ulong[] pipes = new ulong[PipeKinds.Length];
+    const string NoPipes = "0/0/0/0/0";     // one per kind of PipeKinds
     static readonly RenderingServer.RenderingInfo[] PipeKinds = {
         RenderingServer.RenderingInfo.PipelineCompilationsCanvas, RenderingServer.RenderingInfo.PipelineCompilationsMesh,
         RenderingServer.RenderingInfo.PipelineCompilationsSurface, RenderingServer.RenderingInfo.PipelineCompilationsDraw,
@@ -242,11 +243,12 @@ public sealed partial class StallRecorder : Node
             lock (notes) r.Notes = notes.Length == 0 ? null : notes.ToString();
             lock (cardLock) { r.CardMs = cardMs; r.CardFrame = cardFrame; }
             // canvas, then those made ahead with a mesh, those a surface or a draw waited for, and the specialised ones made beside the drawing
-            for (int k = 0; k < PipeKinds.Length; k++)
+            for (int k = 0; k < PipeKinds.Length; k++) r.Pipes += RenderingServer.GetRenderingInfo(PipeKinds[k]) - pipes[k];
+            r.PipesByKind = NoPipes;     // nearly every frame: a text of its own only when one was made
+            if (r.Pipes != 0)
             {
-                ulong made = RenderingServer.GetRenderingInfo(PipeKinds[k]) - pipes[k];
-                r.Pipes += made;
-                r.PipesByKind += k == 0 ? made : "/" + made;
+                r.PipesByKind = "";
+                for (int k = 0; k < PipeKinds.Length; k++) r.PipesByKind += (k == 0 ? "" : "/") + (RenderingServer.GetRenderingInfo(PipeKinds[k]) - pipes[k]);
             }
             Enqueue(r);
         }
@@ -330,6 +332,7 @@ public sealed partial class StallRecorder : Node
         Machine.Sample armMachine;
         readonly System.Collections.Generic.Dictionary<int, Done> done = new();
         readonly Row[] rows = new Row[64];
+        readonly System.Text.StringBuilder row = new(1024);
 
         /// <summary>The sampler's part of one finished stall, kept until the main thread's row for that frame arrives.</summary>
         sealed class Done { public int Samples; public string States, Wchan, Syscall; public Machine.Delta Machine; }
@@ -347,7 +350,9 @@ public sealed partial class StallRecorder : Node
 
         void Loop()
         {
-            double arm = rec.thresholdMs / 2;
+            // a run that keeps every frame has a threshold near zero: only a frame that is really late is looked at (the machine's
+            // numbers cost some 30 KB each, and their garbage made the collections such a run then showed)
+            double arm = Math.Max(rec.thresholdMs / 2, 4);
             int lastSeen = -1;
             while (!stop)
             {
@@ -433,12 +438,15 @@ public sealed partial class StallRecorder : Node
             done.Remove(r.Frame);
             double blocked = Math.Max(0, r.FrameMs - r.CpuMs - r.RunqMs);
             var m = d?.Machine ?? default;
-            w.WriteLine(string.Format(ci,
-                "stall\t{0:F1}\t{1}\t{2}\t{3:F1}\t{4:F1}\t{5:F1}\t{6:F1}\t{7:F1}\t{8:F1}\t{9:F1}\t{10}\t{11:F1}\t{12:F1}\t{13:F1}\t{14}\t{15}\t{16}"
-                + "\t{17}\t{18}\t{19}\t{20:F1}\t{21}\t{22}\t{23:F1}\t{24}\t{25}\t{26}\t{27}\t{28}\t{29:F1}\t{30:F1}\t{31:F1}\t{32:F2}\t{33:F0}\t{34}\t{35}\t{36}\t{37}\t{38:F2}\t{39:F2}\t{40:F3}\t{41}\t{42}",
-                t, r.Frame, r.Step, r.FrameMs, r.InputMs, r.PhysMs, r.GapMs, r.ProcMs, r.PostMs, r.DrawMs, r.PhysSteps, r.CpuMs, r.RunqMs, blocked, r.Slices, r.MinFlt, r.MajFlt,
-                r.Gc0, r.Gc1, r.Gc2, r.GcPauseMs, r.AllocKb, r.JitN, r.JitMs, r.Pipes, d?.Samples ?? 0, d?.States ?? "", d?.Wchan ?? "", d?.Syscall ?? "",
-                m.PsiCpuMs, m.PsiMemMs, m.PsiIoMs, m.OtherBusy, m.ProcCpuMs, r.StartNs, r.EndNs, r.Covered ? 1 : 0, r.PipesByKind, r.RenderMs, r.RenderReadyMs, r.CardMs, r.CardFrame, r.Notes));
+            // one builder for all rows, no text and no boxed number of its own: a run that keeps every frame writes hundreds a second
+            row.Clear();
+            row.Append(ci, $"stall\t{t:F1}\t{r.Frame}\t{r.Step}\t{r.FrameMs:F1}\t{r.InputMs:F1}\t{r.PhysMs:F1}\t{r.GapMs:F1}\t{r.ProcMs:F1}\t{r.PostMs:F1}");
+            row.Append(ci, $"\t{r.DrawMs:F1}\t{r.PhysSteps}\t{r.CpuMs:F1}\t{r.RunqMs:F1}\t{blocked:F1}\t{r.Slices}\t{r.MinFlt}\t{r.MajFlt}\t{r.Gc0}\t{r.Gc1}");
+            row.Append(ci, $"\t{r.Gc2}\t{r.GcPauseMs:F1}\t{r.AllocKb}\t{r.JitN}\t{r.JitMs:F1}\t{r.Pipes}\t{d?.Samples ?? 0}\t{d?.States}\t{d?.Wchan}");
+            row.Append(ci, $"\t{d?.Syscall}\t{m.PsiCpuMs:F1}\t{m.PsiMemMs:F1}\t{m.PsiIoMs:F1}\t{m.OtherBusy:F2}\t{m.ProcCpuMs:F0}\t{r.StartNs}");
+            row.Append(ci, $"\t{r.EndNs}\t{(r.Covered ? 1 : 0)}\t{r.PipesByKind}\t{r.RenderMs:F2}\t{r.RenderReadyMs:F2}\t{r.CardMs:F3}\t{r.CardFrame}\t{r.Notes}");
+            row.Append('\n');
+            foreach (var part in row.GetChunks()) w.Write(part.Span);
         }
     }
 
