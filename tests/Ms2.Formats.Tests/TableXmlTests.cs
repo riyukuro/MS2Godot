@@ -30,6 +30,37 @@ public class TableXmlTests
         Assert.That(t.Root.Value, Is.EqualTo(value));
     }
 
+    /// <summary>The spare arrays may be let go while a reader is at work: it reads on, and what it gives back later is taken.</summary>
+    [Test]
+    public void AReaderOutlivesTheSpares()
+    {
+        var data = Encoding.UTF8.GetBytes("<ms2>" + string.Concat(Enumerable.Range(0, 5000).Select(i => $"<row id=\"{i}\"/>")) + "</ms2>");
+        using (var t = TableXml.Read(data))
+        {
+            TableXml.LetGoSpares();
+            Assert.That(t.ItemCount, Is.EqualTo(5001));
+            Assert.That(t.At(5000)["id"], Is.EqualTo("4999"));
+        }
+        TableXml.LetGoSpares();
+        using var again = TableXml.Read(data);
+        Assert.That(again.ItemCount, Is.EqualTo(5001));
+    }
+
+    /// <summary>The lists of a large table do not stay after the spares are let go (each worker thread kept its own).</summary>
+    [Test]
+    public void TheSparesAreLetGo()
+    {
+        var data = Encoding.UTF8.GetBytes("<ms2>" + string.Concat(Enumerable.Range(0, 300_000).Select(i => "<r a=\"1\"/>")) + "</ms2>");
+        static long Held() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }
+        TableXml.LetGoSpares();
+        long before = Held();
+        var threads = Enumerable.Range(0, 4).Select(_ => new Thread(() => { using var t = TableXml.Read(data); })).ToList();
+        foreach (var t in threads) t.Start();
+        foreach (var t in threads) t.Join();
+        TableXml.LetGoSpares();
+        Assert.That(Held() - before, Is.LessThan(4 << 20));
+    }
+
     /// <summary>A kept tree reads as before, also after a Dispose, and holds arrays of its own size: a small file's tree takes a
     /// few hundred bytes where the rented arrays take 22 KB.</summary>
     [TestCase("<ms2><row id=\"1\" v=\"&amp;x\">text</row><row id=\"2\"/></ms2>")]
