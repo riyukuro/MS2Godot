@@ -213,7 +213,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         Listen(stage, "mouseWheel", ev => { if (Over(ev)) { var (x, y) = At(); window.Wheel(x, y, Math.Sign(ev.delta)); } });
         Listen(stage, "rightMouseDown", ev =>
         {
-            if (DragBinding == null && Over(ev)) { var (x, y) = At(); window.RightDown(x, y); }
+            if (DragBinding == null && Over(ev)) { dropSeen = false; var (x, y) = At(); window.RightDown(x, y); }
             else window.RightUp(-1, -1);   // an earlier press whose release was never heard is over
         });
         Listen(stage, "rightMouseUp", ev =>
@@ -294,6 +294,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     void Down(AsMouseEvent ev)
     {
         if (!Over(ev)) { window.PressedOutside(); return; }
+        dropSeen = false;   // the press is the part's: the mouse's next move does not take it back
         if (!window.KeepsTooltip) HideTooltip();
         if (RaisedByPress) Send("OnTopMostLayer");
         var (x, y) = At();
@@ -566,6 +567,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
             ClearDrag();
             Stage?.CancelNativeDrag(Player);   // the windows that light up for a dragged item hear that it is over
         }
+        dropSeen = false;
         window.MouseGone();
         HideTooltip();
     }
