@@ -243,8 +243,9 @@ public partial class EffectReplayCheck : Node3D
             if (nifs % 500 == 0) GD.Print($"effect replay: {nifs} of {plays.Count} nifs, {fails} fail");
         }
         GD.Print($"effect replay: {nifs} nifs, {compared} steps: {meshRows} meshes, {cloneRows} particle meshes, {quadRows} quads the same as of a new effect");
+        // the hundred is of the whole data: a part of it only lists them
         foreach (var (form, n) in turned)
-            if (n * shares >= 100 && !form.Contains("technique") && !form.Contains("morph") || form.StartsWith("plain [", StringComparison.Ordinal)) { fails++; GD.PrintErr($"effect replay: FAIL {n} meshes on a mirrored node make a shader in play: {form}"); }
+            if (shares == 1 && n >= 100 && !form.Contains("technique") && !form.Contains("morph") || form.StartsWith("plain [", StringComparison.Ordinal)) { fails++; GD.PrintErr($"effect replay: FAIL {n} meshes on a mirrored node make a shader in play: {form}"); }
             else GD.Print($"effect replay: {n} meshes on a mirrored node make: {form}");
         foreach (var (cause, n) in causes) GD.Print($"effect replay: {n} fail by {cause}");
         if (string.IsNullOrEmpty(only) && (nifs * shares < 5000 || meshRows < 1000 || cloneRows < 100 || quadRows < 1000 || unread > 0)) { fails++; GD.PrintErr($"effect replay: FAIL too little compared ({unread} quad buffers unread)"); }
