@@ -593,7 +593,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     /// <summary>The node where the drop is now, for one the shader does not move.</summary>
     static void Carry(Drop d)
     {
-        if (d.Item is { Lies: true }) d.Item.Lie(-1);
+        if (d.Item is { Lies: true }) d.Item.Rise();
         var at = G(d.Motion.Position);
         d.Root.Position = at;
         d.Shadow?.Follow(at, !d.Hidden);

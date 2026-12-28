@@ -132,7 +132,7 @@ sealed class DropItemDraw
         float away = (high - low).X / 2 / Mathf.Sqrt(3);
         shape.IconRadius = icon.Bound[3] * iconAt.Basis.X.Length();
         (shape.FarRadius, shape.NearRadius) = (Mathf.Min(panel - away, shape.IconRadius - 1), Mathf.Max(panel + away, shape.IconRadius + 1));
-        foreach (var (_, _, draw, _) in materials) Rows(draw);
+        foreach (var (_, _, draw, shadow) in materials) { Rows(draw); Rows(shadow); }
         return shape;
     }
 
@@ -262,9 +262,11 @@ sealed class DropItemDraw
         /// <summary>SetNodeAlpha's factor on the item (<see cref="NodeFade"/>).</summary>
         public void Alpha(float alpha) { Look.Z = alpha; Write(); }
 
-        /// <summary>The item came to rest at <paramref name="since"/> on <see cref="Tick"/>'s clock where its node stands, unturned; below 0: its
-        /// node carries it again.</summary>
-        public void Lie(float since) { Look.W = since; Write(); }
+        /// <summary>The item came to rest at <paramref name="since"/> on <see cref="Tick"/>'s clock where its node stands, unturned.</summary>
+        public void Lie(float since) { Look.W = Mathf.Max(since, 0f); Write(); }
+
+        /// <summary>Its node carries it again.</summary>
+        public void Rise() { Look.W = -1; Write(); }
 
         internal void Write()
         {
