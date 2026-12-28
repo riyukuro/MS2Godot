@@ -493,6 +493,35 @@ public sealed class UiAssets
     }
 
     /// <summary>
+    /// The symbols are read while a window's pictures are made; of 9 MB of them a window that opens later asks for a few again. So
+    /// they go once no picture was made for a while: a window made meanwhile finds what the others have read.
+    /// </summary>
+    internal void SymbolsRead()
+    {
+        symbolsOf = Packs;
+        symbolsRead.Change(SymbolsKeptMs, System.Threading.Timeout.Infinite);
+    }
+    internal static int SymbolsKeptMs = 5000;
+    static volatile PackSet symbolsOf;
+    static readonly System.Threading.Timer symbolsRead = new(static _ => { foreach (var s in ReadSymbols(symbolsOf)) s.LetGoRead(); });
+
+    /// <summary>The symbols of every layout that <see cref="ReadLayout"/> gave and somebody still holds.</summary>
+    internal static List<LayoutSymbols> ReadSymbols(PackSet packs)
+    {
+        var all = new List<LayoutSymbols>();
+        if (packs != null && readLayouts.TryGetValue(packs, out var held))
+            lock (held)
+                foreach (var w in held.Values)
+                {
+                    if (!w.TryGetTarget(out var layout)) continue;
+                    if (LayoutSymbols.Of(layout["symbols"]) is { } own) all.Add(own);
+                    if (layout["library"] is not JsonObject lib) continue;
+                    foreach (var (_, v) in lib) if (LayoutSymbols.Of(v["symbols"]) is { } s) all.Add(s);
+                }
+        return all;
+    }
+
+    /// <summary>
     /// The image an exported name stands for, looked up as MovieImpl::FindExportedResource does for an IMG tag's url
     /// (TextField::ProcessImageTags, sfr_gfx_03e.cpp:1441; sfr_gfx_01i.cpp:2534): in the field's own movie
     /// <paramref name="movie"/> and its imports (MovieDefImpl::GetExportedResource, sfr_gfx_04.cpp:1292: its own exports

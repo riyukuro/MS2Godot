@@ -118,6 +118,31 @@ public class LayoutCodecTests
         return other.Images.SequenceEqual(rows.Images) && other.Pieces.SequenceEqual(rows.Pieces) ? null : "the built layout's rows differ";
     }
 
+    /// <summary>Symbols read as plain values can be let go: read again they are the same, and who has one keeps it.</summary>
+    [Test]
+    [GameData]
+    public void ASymbolLetGoIsReadAgain()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var l = LayoutJson.Build(SwfMovie.Parse(packs.Read("Resource/Gfx", packs.FindByFileName("Resource/Gfx", "uiinventorydialog.gfx"))), "uiinventorydialog", null);
+        var bin = LayoutCodec.Write(l);
+        var how = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+        foreach (var symbols in new[] { LayoutSymbols.Of(LayoutCodec.Read(bin)["symbols"]), LayoutSymbols.Of(l["symbols"]) })
+        {
+            var ids = l["symbols"].AsObject().Select(p => int.Parse(p.Key)).ToArray();
+            var before = ids.Select(symbols.Read).ToArray();
+            Assert.That(symbols.ReadCount, Is.EqualTo(ids.Length));
+            symbols.LetGoRead();
+            Assert.That(symbols.ReadCount, Is.Zero);
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var again = symbols.Read(ids[i]);
+                Assert.That(again, Is.Not.SameAs(before[i]));
+                Assert.That(System.Text.Json.JsonSerializer.Serialize(again, how), Is.EqualTo(System.Text.Json.JsonSerializer.Serialize(before[i], how)));
+            }
+        }
+    }
+
     /// <summary>What every movie's layout holds once it is read and its images were asked for: its parts stay bytes.</summary>
     [Test, NonParallelizable]
     [GameData]

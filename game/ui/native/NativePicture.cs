@@ -438,7 +438,7 @@ public sealed partial class NativePictures
             ask(this);
             ask(this);      // finds every picture made: a release build compiles the finding here too, not at the first open
         }
-        finally { preparing = false; }
+        finally { preparing = false; art.Assets.SymbolsRead(); }
     }
 
     /// <summary>The atlas files the pictures made so far lie in.</summary>

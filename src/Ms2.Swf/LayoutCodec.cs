@@ -124,6 +124,16 @@ public sealed class LayoutSymbols : IEnumerable<KeyValuePair<string, JsonObject>
         return stored.Read(id);
     }
 
+    /// <summary>Lets go of the plain values read so far: who has one keeps it, the next <see cref="Read"/> decodes anew.</summary>
+    public void LetGoRead()
+    {
+        Volatile.Write(ref read, null);
+        Volatile.Read(ref stored)?.LetGoRead();
+    }
+
+    /// <summary>How many symbols are held as plain values (checks).</summary>
+    public int ReadCount => Volatile.Read(ref read)?.Count ?? Volatile.Read(ref stored)?.ReadCount ?? 0;
+
     /// <summary>The id of the first symbol (in id order) whose class is <paramref name="className"/>, -1 for none. Decodes nothing.</summary>
     public int IdOf(string className)
     {
