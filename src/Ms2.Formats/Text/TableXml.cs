@@ -681,7 +681,7 @@ public sealed partial class TableXml : IDisposable
     string ValueOf(int i)
     {
         ref readonly var a = ref attrs[i];
-        return a.ValueLength >= 0 ? Encoding.UTF8.GetString(text, a.Value, a.ValueLength) : Decoded(a.Value, a.ValueLength & int.MaxValue, true);
+        return a.ValueLength >= 0 ? RecentStrings.Of(text.AsSpan(a.Value, a.ValueLength)) : Decoded(a.Value, a.ValueLength & int.MaxValue, true);
     }
 
     string TextOf(int i)
