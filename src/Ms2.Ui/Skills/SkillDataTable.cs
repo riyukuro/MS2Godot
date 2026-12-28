@@ -1119,6 +1119,25 @@ public sealed class SkillDataTable : Ms2.Formats.World.ISkillRowSource
     /// reads whole files reads them all.</summary>
     public bool Read(uint id) => Row(id) != null;
 
+    /// <summary>
+    /// Reads skill <paramref name="id"/> and every skill a cast of it can turn into, so none is read on the frame of a cast: the one of a
+    /// jump (GetCastSkillId), the default one it falls back to, the combo's input and output and the ones its effects swap in
+    /// (MyPC::FUN_141526c80), of every level, and theirs. <paramref name="seen"/>: the ones done; <paramref name="read"/> is told each.
+    /// </summary>
+    public void ReadWithLinks(uint id, HashSet<uint> seen, Action<uint> read = null)
+    {
+        if (id == 0 || !seen.Add(id) || Row(id) is not { } s) return;
+        read?.Invoke(id);
+        ReadWithLinks(s.Jump, seen, read);
+        ReadWithLinks(s.UseDefaultSkillId, seen, read);
+        foreach (var l in s.Levels)
+        {
+            ReadWithLinks(l.Combo.InputSkill, seen, read);
+            ReadWithLinks(l.Combo.OutputSkill, seen, read);
+            foreach (uint to in l.Change.ChangeSkillId) ReadWithLinks(to, seen, read);
+        }
+    }
+
     SkillData Row(uint id)
     {
         if (Single() is not { } one) return All().TryGetValue(id, out var row) ? row : null;

@@ -7886,6 +7886,7 @@ public partial class HudScene : Node, IUiStageHost
         world.RightHandSkill = right != null ? hudModel.Tables.Items.Get(right.Id)?.ObjectWeaponSkillId ?? 0 : 0;
         world.NormalAttackSkill = Ms2.Ui.Skills.SkillCast.NormalAttackSkillId(
             world.Weapon is { } hands ? weaponActions.FindAction(hands.Right, hands.Left) : null, weaponActions, world.RightHandSkill);
+        if (world.NormalAttackSkill != hudModel.NormalAttackSkill) hudModel.Tables.PrefetchSkill((uint)world.NormalAttackSkill);
         hudModel.NormalAttackSkill = world.NormalAttackSkill;
         // WorldService::FUN_141bdb660 -> CubeMapInformationService::FUN_1410c3cd0: the home's rows of the kind, for the own account and party
         if (live != null) world.CubeState = kind => live.CubeMap.PermissionApplies(kind, live.OwnAccountId, hudModel.HasLocalPlayer, live.Party.IsMemberByAccountId);
