@@ -2209,16 +2209,25 @@ public sealed partial class GameTables
         try { SkillDescriptionText(0); Gms2SkillDescription(0, 0); } catch { }
         try { Additional.Open(); LevelDescs(); } catch { }      // the first buff's icon and its tooltip
     });
+    /// <summary>Reads one skill, and the ones it can turn into, on a worker: the normal attack of a weapon just taken in the hand,
+    /// which is not in the job's tree.</summary>
+    public System.Threading.Tasks.Task PrefetchSkill(uint id) => id == 0 ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() =>
+    {
+        try
+        {
+            var motions = Ms2.Formats.World.SkillTable.For(packs);
+            Skills.Skills.ReadWithLinks(id, new HashSet<uint>(), i => motions.Has((int)i));
+        }
+        catch { }
+    });
     void ReadJobSkills(int jobCode)
     {
         var job = Skills.Jobs.GetJobData(jobCode) ?? Skills.Jobs.GetJobData(1);
         if (job == null) return;
         // the cast motions' table is these tables' own, but after a change of the language it stays the first language's
         var motions = Ms2.Formats.World.SkillTable.For(packs);
-        void Read(uint id)
-        {
-            if (Skills.Skills.Read(id)) motions.Has((int)id);
-        }
+        var seen = new HashSet<uint>();
+        void Read(uint id) => Skills.Skills.ReadWithLinks(id, seen, i => motions.Has((int)i));
         foreach (var s in job.Skills)
         {
             Read(s.SkillId);

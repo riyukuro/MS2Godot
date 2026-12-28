@@ -297,6 +297,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         PrefetchFieldTables();
         var spec = ModelBuilder.SharedSpec(nifxml);
         var builder = new ModelBuilder(spec, packs);
+        if (Net.LiveSession.Active) { Net.PlayShaders.Start(); Drops = new Net.DropModels(packs, builder); }
         AssetIndex assets;
         FlatLibrary flats;
         FieldMap map;
@@ -416,6 +417,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         finally { fb.EndPrep(); }
         AddFieldDraws(fb, map, contents, builder, fieldName);
         var regionSkills = AddFieldEffects(fb, map, fd, contents, builder, taxis, taxiField, dayNightHere, out var particlesByEntity);
+        foreach (var _ in ScriptsAhead.Steps()) await Budget();   // before the preload makes the first effects
         while (EffectPreloader.Step()) await Budget();
         long tBuild = sw.ElapsedMilliseconds;
         GD.Print($"MS2Godot effect preload: {EffectPreloader.Files} effect files, {EffectPreloader.Scenes} scenes, {EffectPreloader.Built} built, {EffectPreloader.Ms:0} ms (longest step {EffectPreloader.MaxStepMs:0} ms); workers parsed {EffectPreloader.ParsedOff} scenes and decoded {EffectPreloader.DecodedOff} textures, the steps {EffectPreloader.ParsedInStep} and {EffectPreloader.DecodedInStep}");
@@ -605,6 +607,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         bloom.Dof = dof;
         Net.EffectInstance.SoftParticles = dof;   // the same option enables SoftParticlesManager (gameoptionstruct.cpp:1983-1987)
         bloom.SyncDepth();
+        bloom.MakeSteps(RendererSettings.DisplayColours);
         AddChild(camera);
         if (PathTracer.Active) PtSet(true);
         listener = new AudioListener3D();
@@ -664,6 +667,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             int files = EffectPreloader.NpcFiles.Count;
             Audio.PredecodeNpcSounds(EffectPreloader);
             Audio.PredecodeHitSounds(EffectPreloader);   // and the hit sounds of the own PC's and the npcs' attacks on each other
+            Net.LiveSession.Instance?.PredecodeObjectSounds();   // and of the own PC's on the field's objects
             if (Net.LiveSession.Instance?.Me.User is { } me)
                 Audio.PredecodeOwnSounds(EffectPreloader, me.JobCode, me.Gender);   // and the own skills' sounds and attack voice
             GD.Print($"MS2Godot npc sounds queued: {files} effect files, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
@@ -677,6 +681,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             // the ground's effect files of a step or a landing: the sound parts play in FootstepSounds, the nif parts here
             var ground = new World.GroundEffects(packs, builder) { Lease = models };
             AddChild(ground);
+            EffectPreloader?.AddGrounds(steps.Table, FootstepSounds.GroundsOf(map.Entities));   // built behind the loading screen, as the rest of its list
             steps.EffectFile = f => ground.Play(f, player.GlobalPosition, player.Visual?.GlobalRotation.Y ?? 0);
             steps.Ground = () => player.GroundMaterial;
             // PlayEffects' tests for MyPC (groundeffectdata.cpp:278-291): the job group's battle stance "run*" skip; MyPC passes
@@ -878,9 +883,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         Audio = FieldAudio.Start(this, data, packs, fieldName, map, player, player?.Anim);   // sound: game/audio
         if (Audio != null) Triggers.Bind(Audio);   // the sound trigger objects' music and ambient sounds
-        // the own PC's common effects' sounds (level-up, job change), decoded ahead as their scenes are (EffectPreload.AddOwnCommon)
+        // the own PC's common effects' sounds (level-up, job change, exp orb), decoded ahead as their scenes are (EffectPreload.AddOwnCommon)
         // the job code is 0 at the first field after login (the own user comes with this field's FieldAddUser): the plain event,
-        // which is every job's while these effects have no job sounds (EffectPart.JobEvents is null for all three)
+        // which is every job's while these effects have no job sounds (EffectPart.JobEvents is null for all of them)
         if (Audio != null && Net.LiveSession.Instance is { } own && packs != null)
         {
             var common = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
@@ -927,6 +932,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>True once the field is built (the client's IsLoadingComplete); false while a field load is under way.</summary>
     public static bool LoadComplete { get; private set; }
+    /// <summary>A field is in the tree or loads: work that can wait for the login or the character list stands still.</summary>
+    internal static bool Underway => Active != null || !LoadComplete;
     /// <summary>Raised once, when the whole field is built and shown.</summary>
     public event Action Loaded;
     public bool IsLoaded { get; private set; }
@@ -1243,6 +1250,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>Raised after the field is built (live mode adds its remote players and npcs here).</summary>
     public static event Action<Field, ModelBuilder> Built;
     public PackSet Packs => packs;
+    /// <summary>The dropped items' models, read beside the load of a live field; null in any other.</summary>
+    internal Net.DropModels Drops { get; private set; }
     /// <summary>The field's cube map, the player's CubeGrid (null before the player is made).</summary>
     public Movement.CubeGrid Cubes => player?.Cubes;
 

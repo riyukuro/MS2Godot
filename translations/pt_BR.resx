@@ -654,6 +654,9 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>Compilando os gráficos do mapa: {0} quadros até agora</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>Compilando os gráficos: {0} de {1}</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>Preparando o novo idioma. Ele será usado assim que estiver pronto.</value>
   </data>

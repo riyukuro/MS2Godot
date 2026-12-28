@@ -168,7 +168,10 @@ public partial class EffectShadowCheck : Node3D
         }
         Want(sided > 10, $"{sided} mirrored meshes with one side");
         Want(parts.Count > 200 && twins > 200, $"{parts.Count} nifs with {twins} shadow meshes");
+        // the alpha is read off the material, which a mesh that is not drawn leaves behind
+        EffectInstance.WriteIdle = true;
         Blended(parts.Select(p => (p.Key, p.Value.Part)), Made);
+        EffectInstance.WriteIdle = false;
         gliders.Sort((a, b) => b.Draws.CompareTo(a.Draws));
         GD.Print($"effect shadow: {parts.Count} nifs, {twins} shadow meshes, {none} nifs where nothing casts, {own} parameters followed");
         GD.Print($"effect shadow: 20 gliders: {20 * gliders.Average(g => g.Draws):0} draws and {20 * gliders.Average(g => g.Tris):0} triangles for each shadow split on average, {gliders.Take(20).Sum(g => g.Draws)} draws and {gliders.OrderByDescending(g => g.Tris).Take(20).Sum(g => g.Tris)} triangles for the twenty largest");

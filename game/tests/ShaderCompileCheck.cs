@@ -114,6 +114,7 @@ public partial class ShaderCompileCheck : Node
     static readonly Dictionary<string, string[]> NotForms = new()
     {
         ["character_lit.gdshader"] = new[] { "MS2_FOG_SHARE_PACKED", "BLEND", "ONE" },
+        ["drop_item.gdshader"] = new[] { "MS2_FOG_SHARE_PACKED" },
         ["field_lit.gdshader"] = new[] { "OWN_LIGHTS", "CHARACTER", "DYE" },
     };
 
@@ -242,6 +243,14 @@ public partial class ShaderCompileCheck : Node
         var forms = ShaderFileForms().ToList();
         foreach (var (name, code) in BuiltForms())
             forms.Add(new Form(GroupOf(name), name, TypeOf.Match(code).Groups[1].Value, code));
+        // what the data draws in, letter for letter: the forms above take the map forms in one cull and depth state each
+        // (MapNames), and a mesh draws them in others
+        var known = forms.Select(static f => f.Code).ToHashSet(StringComparer.Ordinal);
+        foreach (var f in ShaderFormList.Load())
+        {
+            var code = ShaderFormList.Code(f) ?? throw new InvalidOperationException($"the list of forms names {f.Key}, which no builder makes");
+            if (known.Add(code)) forms.Add(new Form("listed " + f.Family, "listed " + f.Key.Replace('\t', ' '), TypeOf.Match(code).Groups[1].Value, code));
+        }
         return forms;
     }
 

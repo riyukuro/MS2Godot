@@ -652,6 +652,9 @@
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>필드 그래픽 컴파일 중: 지금까지 {0}프레임</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>그래픽 컴파일 중: {1}개 중 {0}개</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>새 언어를 준비하고 있습니다. 준비가 끝나면 바로 적용됩니다.</value>
   </data>

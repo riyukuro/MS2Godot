@@ -29,6 +29,7 @@ public sealed partial class NpcLayer
         /// <summary>0 nothing started, 1 the model read, 2 the pixels, 3 nothing left; the stage's work runs in Work.</summary>
         public int Stage;
         public Task Work;
+        public Task Compiles;                         // what the driver compiles for the body (ModelBuilder.ReadyShadersBeside), set by the read
         public string KfmEntry, Folder, NifEntry, Error;
         public KfmFile Kfm;
         public ModelData Data;
@@ -135,10 +136,27 @@ public sealed partial class NpcLayer
                     p.Work = Task.Run(() => DecodeTextures(p));
                     break;
                 default:
+                    if (!Compiled(p, wait)) return false;
                     p.Stage = 3;
                     return true;
             }
         }
+    }
+
+    /// <summary>Whether the driver has what the body of <paramref name="p"/> draws first. A spawn behind the loading screen
+    /// does not wait for it: that screen stays until the engine has nothing left to compile (FieldContents' settle frames).</summary>
+    static bool Compiled(ModelPrep p, bool wait)
+    {
+        if (p.Compiles is not { } work) return true;
+        if (!work.IsCompleted)
+        {
+            if (!wait) return false;
+            if (World.FieldContents.CoverUp) return true;
+            try { work.Wait(); } catch (AggregateException) { }
+        }
+        if (work.IsFaulted) p.Error ??= work.Exception?.InnerException?.Message ?? "failed";
+        p.Compiles = null;
+        return true;
     }
 
     /// <summary>The worker's model: the row's kfm and its nif read and parsed as <see cref="LoadModel"/> reads them, and
@@ -166,7 +184,7 @@ public sealed partial class NpcLayer
             var read = ReadClips(kfmEntry, folder, md, kfm, null, p.Live = NativePoses.On ? AnimBake.MakeLive(md, kfm.Root) : null);
             bool live = p.Live is { Refused: null };
             if (!live) NativeMeshes.Ahead(md);   // a body that plays in the engine has meshes of its own form
-            ModelBuilder.ReadyShaders(md, plain: true, baked: live);   // a live body's materials are copies of the plain ones
+            p.Compiles = ModelBuilder.ReadyShadersBeside(md, plain: true, baked: live);   // a live body's materials are copies of the plain ones
             p.CompanionEntry = read.CompanionEntry; p.Companion = read.Companion;
             p.Clips = read.Clips;
             p.Free = read.Free; p.FreeReach = read.FreeReach;

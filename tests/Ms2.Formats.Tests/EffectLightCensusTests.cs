@@ -110,7 +110,9 @@ public class EffectLightCensusTests
         var count = new SortedDictionary<string, int>(StringComparer.Ordinal);
         void Add(string k) => count[k] = count.GetValueOrDefault(k) + 1;
         var samples = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        int blocks = 0;
+        int blocks = 0, unlit = 0;
+        var wrong = new List<string>();
+        double[] lit = new double[3], dif = new double[3], amb = new double[3];
         foreach (var entry in packs.List(Archive).Where(e => e.EndsWith(".nif", StringComparison.Ordinal)).OrderBy(e => e, StringComparer.Ordinal))
         {
             EffectScene sc;
@@ -120,6 +122,16 @@ public class EffectLightCensusTests
             foreach (var (kind, em, normals) in items)
             {
                 blocks++;
+                if (em.Unlit)
+                {
+                    // the shader leaves the lamps out: no colour of the block takes a light at any time
+                    unlit++;
+                    foreach (double t in new[] { 0, 0.37, 1.9 })
+                    {
+                        em.Shade(t, true, lit, dif, amb);
+                        if (dif.Concat(amb).Any(c => c != 0) || em.VertexColors.Diffuse || em.VertexColors.Ambient) wrong.Add($"{entry} {em.Mesh.Name} at {t}");
+                    }
+                }
                 string key = $"{kind} form {em.LightForm}{(normals ? "" : " no normals")}";
                 Add($"{key}: blocks");
                 foreach (var l in maps)
@@ -142,7 +154,9 @@ public class EffectLightCensusTests
                         }
             }
         }
-        TestContext.Out.WriteLine($"{DataSets.Var}: {blocks} blocks");
+        TestContext.Out.WriteLine($"{DataSets.Var}: {blocks} blocks, {unlit} that no light changes");
+        Assert.That(wrong, Is.Empty);
+        Assert.That(unlit, Is.GreaterThan(1000));
         foreach (var (k, c) in count) TestContext.Out.WriteLine($"{DataSets.Var}:   {k}: {c}");
         foreach (var (k, s) in samples) TestContext.Out.WriteLine($"{DataSets.Var}: e.g. {k}: {s}");
         Assert.That(blocks, Is.GreaterThan(40000));

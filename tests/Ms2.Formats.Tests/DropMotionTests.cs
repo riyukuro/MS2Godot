@@ -168,6 +168,22 @@ public class DropMotionTests {
         Assert.That(m.Position.X, Is.EqualTo(rest.X));
     }
 
+    /// <summary>An item that lies is moved by the shader, from the seconds it has lain alone: that is where Advance has it, whatever the frames were.</summary>
+    [Test] public void ARestingDropIsWhereItsRestTimeSays() {
+        var m = Launched(out var rest);
+        Assert.That(m.RestTime, Is.Null, "in the throw");
+        for (int i = 0; i < 600 && m.State == DropMotion.FlyOut; i++) m.Advance(0.016f, null);
+        for (int i = 0; i < 500; i++) {
+            m.Advance(0.0041f + i % 7 * 0.003f, null);
+            float bob = -15f * MathF.Sin(2f * MathF.PI * m.RestTime!.Value);
+            Assert.That(m.Position.Z - rest.Z, Is.EqualTo(bob).Within(0.05f), $"after {m.RestTime} s");
+            Assert.That(m.Spin.Y - 360f * 0.2f * m.RestTime.Value, Is.EqualTo(0f).Within(0.1f).Or.EqualTo(-360f).Within(0.1f).Or.EqualTo(-720f).Within(0.1f), "0.2 turns a second about y");
+        }
+        m.PickFailed();
+        for (int i = 0; i < 100; i++) m.Advance(0.016f, null);
+        Assert.That((m.State, m.RestTime), Is.EqualTo((DropMotion.Rest, (float?)null)), "after a hop the bob starts again and the turn goes on");
+    }
+
     [Test] public void APickupFliesToThePickerHoversAndSinks() {
         var m = Launched(out _);
         for (int i = 0; i < 600 && m.State == DropMotion.FlyOut; i++) m.Advance(0.016f, null);

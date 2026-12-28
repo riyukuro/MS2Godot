@@ -242,6 +242,15 @@ public static class NodeFade
             if (GodotObject.IsInstanceValid(meshes[i])) Apply(meshes[i], alpha, restore, shared);
     }
 
+    /// <summary>SetNodeAlpha on the meshes <see cref="Collect"/> took, for a fade that only ends with the tree freed (a removed
+    /// drop's): the copies the fade draws with, blended, instance form and glow, are <paramref name="copies"/>', one per
+    /// material for every tree that fades out with that table, as the alpha is each mesh's own.</summary>
+    public static void Out(List<MeshInstance3D> meshes, float alpha, Dictionary<ShaderMaterial, ShaderMaterial> copies)
+    {
+        for (int i = 0; i < meshes.Count; i++)
+            if (GodotObject.IsInstanceValid(meshes[i])) Apply(meshes[i], alpha, false, copies, true);
+    }
+
     /// <summary><see cref="Set(Node, float, bool)"/> with force for a fade whose value changes on most frames (the sight band's edge):
     /// the tree is walked once when the fade starts, or when a collected mesh was freed (a model rebuilt by an equip change); the
     /// frames in between set the cached <paramref name="cache"/> list. A value of 1 walks the tree once more and drops the cache.
@@ -282,10 +291,10 @@ public static class NodeFade
         for (int i = 0; i < count; i++) Walk(n.GetChild(i), alpha, force, restore);
     }
 
-    static void Apply(MeshInstance3D mi, float alpha, bool restore, Dictionary<ShaderMaterial, ShaderMaterial> shared = null)
+    static void Apply(MeshInstance3D mi, float alpha, bool restore, Dictionary<ShaderMaterial, ShaderMaterial> shared = null, bool ends = false)
     {
         if (!mi.HasMeta(Meta)) { CastOnly(mi, restore); return; }
-        if (TwinOf(mi) is { } twin) ApplyGlow(twin, alpha, restore);
+        if (TwinOf(mi) is { } twin) ApplyGlow(twin, alpha, restore, ends ? shared : null);
         CastOnly(mi, restore);
         if (restore)
         {
@@ -313,7 +322,7 @@ public static class NodeFade
         // restore; put in it when the fade starts
         if (!mi.HasMeta(Override) && !mi.HasMeta(Fading))
         {
-            ModelBuilder.UseInstanceParams(mi);
+            ModelBuilder.UseInstanceParams(mi, null, ends ? shared : null);
             mi.SetMeta(Fading, true);
         }
         // the root's added material: -1 * factor, clamped to 0 by the target
@@ -325,7 +334,7 @@ public static class NodeFade
     /// material back (unless something else replaced the copy meanwhile). A twin no fade copy was made for is left as it is
     /// by the restore (no node_alpha set); one that had a copy gets node_alpha 1, which its own material reads when it is in
     /// an instance form (a posed body's BAKED_SKIN copy is one).</summary>
-    static void ApplyGlow(MeshInstance3D g, float alpha, bool restore)
+    static void ApplyGlow(MeshInstance3D g, float alpha, bool restore, Dictionary<ShaderMaterial, ShaderMaterial> shared = null)
     {
         if (restore)
         {
@@ -339,7 +348,11 @@ public static class NodeFade
         }
         if (!g.HasMeta(GlowCopy))
         {
-            if (g.MaterialOverride is not ShaderMaterial own || FadeCopy(g, own) is not { } copy) return;
+            if (g.MaterialOverride is not ShaderMaterial own) return;
+            ShaderMaterial copy;
+            if (shared == null) copy = FadeCopy(g, own);
+            else if (!shared.TryGetValue(own, out copy)) shared[own] = copy = FadeCopy(g, own);
+            if (copy == null) return;
             g.SetMeta(GlowOwn, own);
             g.SetMeta(GlowCopy, copy);
             g.MaterialOverride = copy;

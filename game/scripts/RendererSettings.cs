@@ -27,10 +27,15 @@ public static class RendererSettings
         _ => Viewport.Msaa.Disabled,
     };
 
+    const string MsaaSetting = "rendering/anti_aliasing/quality/msaa_3d";
+
     /// <summary>The world viewport's multisampling from a framebuffer mode.</summary>
     public static void ApplyMultisample(Viewport world, int fbMode)
     {
-        if (world != null) world.Msaa3D = Msaa(fbMode);
+        if (world == null) return;
+        world.Msaa3D = Msaa(fbMode);
+        // what the engine makes a mesh's pipelines for ahead of its first draw (it reads the setting every frame)
+        if ((int)ProjectSettings.GetSetting(MsaaSetting, 0) != (int)world.Msaa3D) ProjectSettings.SetSetting(MsaaSetting, (int)world.Msaa3D);
     }
 
     /// <summary>The window's vsync. In the client vsync clears COptimizer's frame limit (ms2renderservice.cpp:607-609); here
@@ -96,6 +101,8 @@ public static class RendererSettings
     static readonly StringName UseDisplayColoursMethod = "viewport_set_use_display_colors", DisplayColoursParam = "ms2_display_colours";
     static int displayColoursBound = -1;   // as saturateEachBlendBound
     static bool displayColoursOff;
+    /// <summary>The world was last asked to be drawn in display colours, and the engine can.</summary>
+    public static bool DisplayColours { get; private set; }
     static Rid displayViewport;   // whose scene DisplayColoursParam speaks of
 
     /// <summary>Asks the engine to draw a viewport's 3D scene in display colours (engine patch 0106): straight into an 8-bit
@@ -116,6 +123,7 @@ public static class RendererSettings
         }
         if (displayColoursBound != 1) return;
         bool on = enable && !displayColoursOff;
+        DisplayColours = on;
         rs.Call(UseDisplayColoursMethod, displayViewport = vp.GetViewportRid(), on);
         rs.GlobalShaderParameterSet(DisplayColoursParam, on ? 1f : 0f);   // the sky picture on the world's background canvas (backdrop.gdshader)
     }
