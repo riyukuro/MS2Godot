@@ -316,11 +316,11 @@ public sealed class ShapeDraw
     }
 
     /// <summary>
-    /// Whether a fill of alpha 0 changes pixels under <paramref name="m"/>: mix, add and subtract scale the source by its
-    /// alpha, so it leaves the target as it was; multiply (target times source colour) and premultiplied alpha do not, and
-    /// neither may a shader.
+    /// Whether a fill of alpha 0 changes pixels under <paramref name="m"/>: mix, add, subtract and the movies'
+    /// multiply (<see cref="MultiplyBlend"/>) scale the source by its alpha, so it leaves the target as it was; the engine's own
+    /// multiply (target times source colour) and premultiplied alpha do not, and neither may another shader.
     /// </summary>
-    internal static bool ClearShows(Material m) => m is { } && m is not CanvasItemMaterial
+    internal static bool ClearShows(Material m) => m is { } && !MultiplyBlend.Is(m) && m is not CanvasItemMaterial
     {
         BlendMode: CanvasItemMaterial.BlendModeEnum.Mix or CanvasItemMaterial.BlendModeEnum.Add or CanvasItemMaterial.BlendModeEnum.Sub,
     };

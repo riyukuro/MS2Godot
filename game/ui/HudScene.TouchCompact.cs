@@ -118,6 +118,7 @@ public partial class HudScene
     /// <summary>Before the parts are measured: what is put away, and the map's form.</summary>
     void SyncTouchCompact()
     {
+        SizeEventWidgets();
         FoldTouchMovies();
         SyncTouchMap();
     }
@@ -128,9 +129,11 @@ public partial class HudScene
         SizeHighlightMenu();
         if (playerInfo != null) playerInfo.MessageLift = compact ? bottomAlign.Height : 0;     // a quest's progress over the icons at the health globe
         bool page = phoneHouse != null && housePage;
-        if (!compact && !phoneChatOpen && !windowOver && !page && !touchFolding) return;
+        // one place for the two rankings: the party's own has it while it is open, as the player asked for it
+        bool oneMeter = touchPlaced && PartyDpsOpen && ChaosDpsOpen;
+        if (!compact && !phoneChatOpen && !windowOver && !page && !oneMeter && !touchFolding) return;
         if (!compact) touchAway = 0;
-        touchFolding = compact || phoneChatOpen || windowOver || page;
+        touchFolding = compact || phoneChatOpen || windowOver || page || oneMeter;
         bool menu = compact && touchOpen != TouchOpen.Menu, map = compact && touchOpen == TouchOpen.Map;
         FoldTouchMovie(gameMenuMovie, menu || noticeOver);
         FoldTouchMovie(upperHud, menu || noticeOver);
@@ -150,8 +153,11 @@ public partial class HudScene
         FoldTouchMovie(targetBar, map || compact && TouchBossAway);
         FoldTouchMovie(killCount, map);
         FoldTouchMovie(survivalKillLogMovie, map);
-        FoldTouchMovie(partyMovie, map || noticeOver || TouchAway(TouchHudPart.Party));
-        FoldTouchMovie(questGuide, map || phoneChatOpen || noticeOver || TouchAway(TouchHudPart.Quests));
+        FoldTouchMovie(partyDpsMovie, map || noticeOver);
+        FoldTouchMovie(chaosDpsMovie, map || noticeOver || oneMeter);
+        FoldTouchMovie(individualDpsMovie, map || noticeOver);
+        FoldTouchMovie(partyMovie, map || PopupsCoverQuests || noticeOver || TouchAway(TouchHudPart.Party));
+        FoldTouchMovie(questGuide, map || phoneChatOpen || PopupsCoverQuests || noticeOver || TouchAway(TouchHudPart.Quests));
         FoldTouchMovie(globalPortalMovie, phoneChatOpen || windowOver);       // the event's entrance stands over a left-handed chat's line
         FoldTouchMovie(groupMessenger, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.GroupChat));
         foreach (var m in messengers) FoldTouchMovie(m.Movie, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.Chat));
@@ -171,6 +177,13 @@ public partial class HudScene
             FoldTouchMovies();
         }
         bool away = GuideWaits();
+        // the engine's own arrows find their control in a window over the phone's screen, and nothing else of the guide lies over it
+        if (GuideEvent?.Native is { } drawn)
+        {
+            bool pointed = away && PhoneWindows.HasScreen && !(phoneChatOpen || phoneHouse is { Open: true } || phoneMenuFor != null && popupMenu is { IsClosed: false });
+            drawn.OnlyArrows = pointed;
+            if (pointed && drawn.Points) away = false;
+        }
         if (guideEvent != null && guideEvent.Folded != away) FoldTouchMovie(guideEvent, away);
     }
 
@@ -306,7 +319,7 @@ public partial class HudScene
 
     int touchHelpAt;        // the place it has
 
-    /// <summary>The help's box in the middle of the window: under the boss bar's place, in that (the help is away in a fight), above
+    /// <summary>The help's box in the middle of the window: under the boss bar's place and a meter there, in that (the help is away in a fight), above
     /// the cast bar's, or under the Design Lab's window. It takes the first that is clear of the other parts and keeps it while it is.</summary>
     Rect2 TouchHelpPlace(Vector2 size)
     {
@@ -318,8 +331,8 @@ public partial class HudScene
             if (i >= 0) touchHelpAt = i;
             return r;
         }
-        // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces or the Design Lab's
-        // window, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
+        // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces, the Design Lab's
+        // window, a fight's meter or a bar of it, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
         for (int n = 0; n < 8; n++)
         {
             int i = n & 3;
@@ -335,31 +348,84 @@ public partial class HudScene
             float unit = touchFloor.Unit, gap = TouchHudPlaces.Gap * unit;
             float y = place switch
             {
-                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneCardBox is { Size.X: > 0f } card ? card.End.Y + gap : 0f),
+                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneCardBox is { Size.X: > 0f } card ? card.End.Y + gap : fightBarsBox.Size.X > 0f ? fightBarsFoot + gap : 0f),
                 1 => touchLayout.InsetTop + gap,
                 3 => LabConsoleBox.End.Y + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
-            return new Rect2(new Vector2((touchLayout.Width - size.X) * .5f, y).Round(), size);
+            var r = new Rect2(new Vector2((touchLayout.Width - size.X) * .5f, y).Round(), size);
+            return place == 0 ? BesideChat(BelowMeters(r, gap), gap) : r;
         }
+
+        // a meter may have been put in the middle: the place under it is nearer than the one at the window's foot
+        Rect2 BelowMeters(Rect2 r, float gap)
+        {
+            var first = TouchPlaceBox(TouchHudPart.Meter);
+            var (upper, lower) = first.Position.Y <= TouchPlaceBox(TouchHudPart.OwnMeter).Position.Y
+                ? (TouchHudPart.Meter, TouchHudPart.OwnMeter) : (TouchHudPart.OwnMeter, TouchHudPart.Meter);
+            if (UnderMeter(upper, r)) r.Position = r.Position with { Y = Mathf.Ceil(TouchPlaceBox(upper).End.Y + gap) };
+            if (UnderMeter(lower, r)) r.Position = r.Position with { Y = Mathf.Ceil(TouchPlaceBox(lower).End.Y + gap) };
+            return r;
+        }
+
+        // the chat's line and the quests are drawn over the help's words and its close button: a long language's box moves beside the line where it can, or
+        // under them. Where neither is free it stands beside the line on the rim of a skill's button: a tap there puts the help away
+        Rect2 BesideChat(Rect2 r, float gap)
+        {
+            Rect2 under = r, rim = r;
+            if (UnderChatLine(r))
+            {
+                var line = TouchPlaceBox(TouchHudPart.ChatLine);
+                bool right = line.GetCenter().X > touchLayout.Width * .5f;
+                var aside = new Rect2(new Vector2(right ? Mathf.Floor(line.Position.X - gap - r.Size.X) : Mathf.Ceil(line.End.X + gap), r.Position.Y), r.Size);
+                if (aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap)
+                {
+                    if (Readable(aside)) return aside;
+                    rim = aside = BelowQuests(aside);      // the chat's line is mostly the longer of the two
+                    if (Readable(aside)) return aside;
+                }
+                under.Position = under.Position with { Y = Mathf.Ceil(line.End.Y + gap) };
+            }
+            under = BelowQuests(under);
+            return under.End.Y <= touchLayout.Height * .75f && Readable(under) ? under : Readable(rim, .5f) ? rim : r;
+
+            Rect2 BelowQuests(Rect2 at) => CompactBox.Intersects(at) ? new(new Vector2(at.Position.X, Mathf.Ceil(CompactBox.End.Y + gap)), at.Size) : at;
+        }
+
+        bool Readable(Rect2 r, float share = 1f) => !TouchHelpUnder(r) && !UnderNotices(r) && !UnderTouchButtons(r, share) && !UnderPhoneParts(r);
+    }
+
+    /// <summary>The chat's line, and what the quests fill of their room, which is mostly empty: no movie of a part has them.</summary>
+    bool UnderPhoneParts(Rect2 r) => UnderChatLine(r) || CompactBox.Intersects(r);
+
+    bool UnderChatLine(Rect2 r) => TouchPlaceBox(TouchHudPart.ChatLine).Intersects(r);
+
+    /// <param name="share">How much of a button's radius counts.</param>
+    bool UnderTouchButtons(Rect2 r, float share = 1f)
+    {
+        for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
+            if (touchLayout.Radius(b) is > 0f and var radius && r.Grow(radius * share).HasPoint(new Vector2(touchLayout.X(b), touchLayout.Y(b)))) return true;
+        return false;
     }
 
     bool TouchHelpUnder(Rect2 r) => PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)
+        || fightBarsBox.Size.X > 0f && fightBarsBox.Intersects(r) || UnderMeter(TouchHudPart.Meter, r) || UnderMeter(TouchHudPart.OwnMeter, r)
         || PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r) || LabConsoleBox is { Size.X: > 0f } console && console.Intersects(r);
+
+    /// <summary>A fight meter is drawn over the help, which would be there and not be read.</summary>
+    bool UnderMeter(TouchHudPart part, Rect2 r) => TouchPlaceBox(part).Intersects(r) && MovieDialog.IsViewShown(TouchPartMovie(part));
 
     bool UnderNotices(Rect2 r) => NoticeButtonsBox is { Size.X: > 0f } notices && notices.Intersects(r);
 
     bool TouchHelpFree(Rect2 r)
     {
-        if (TouchHelpUnder(r) || UnderNotices(r)) return false;
+        if (TouchHelpUnder(r) || UnderNotices(r) || UnderPhoneParts(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing
             if (part is not (TouchHudPart.CastBar or TouchHudPart.KillCount or TouchHudPart.EventEntrance) && TouchPlaceBox(part).Intersects(r) && MovieDialog.IsViewShown(TouchPartMovie(part))) return false;
         }
-        for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
-            if (touchLayout.Radius(b) is > 0f and var radius && r.Grow(radius).HasPoint(new Vector2(touchLayout.X(b), touchLayout.Y(b)))) return false;
-        return true;
+        return !UnderTouchButtons(r);
     }
 
     /// <summary>The outermost icon of the bottom row has the compact menu's button in its place: it is the last of the icons above,
@@ -390,17 +456,19 @@ public partial class HudScene
         return own != Key && (own != english || assets.Language == "en") ? own : "";
     }
 
-    /// <summary>The touch controls are up, or pause while a text is typed, in a layout that puts parts of the HUD away.</summary>
-    bool TouchHudFolds() => (touchUp || TouchPlays && InputBlock.TextFieldFocused()) && (touchLayout.IsCompact || TouchHudPlaces.IsPhone(touchLayout));
+    /// <summary>The touch controls are up, or pause (a text is typed, a chapter's page or a scene is in front), in a layout that puts
+    /// parts of the HUD away: they stay away until a key or a pad takes over.</summary>
+    bool TouchHudFolds() => (touchUp || TouchPlays) && (touchLayout.IsCompact || TouchHudPlaces.IsPhone(touchLayout));
 
     /// <summary>A guide's arrow points at nothing the player can see: a movie that is put away (the menu's own arrows go to its
     /// icon instead, which goes with the controls while a text is typed), or the help for a keyboard.</summary>
     bool TouchGuideTargetAway(Ms2.Ui.Guide.GuideDialogArrow arrow)
     {
+        if (PhoneWindows.HasScreen && GuideArrowWindow(arrow) is var target && (target == null || PhoneWindows.Front?.Host?.Controller != target)) return true;
         if (!TouchHudFolds()) return false;
         if (string.Equals(arrow.DialogName, "GameMenuDialog", StringComparison.OrdinalIgnoreCase)) return !touchUp;
         if (arrow.ChildPath is { Count: > 0 } path && path[path.Count - 1] == "m_keyboardGuideButton") return true;
-        if (touchFolded.Count == 0 || Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, arrow.DialogName) is not { } dialog) return false;
+        if (touchFolded.Count == 0 || GuideArrowWindow(arrow) is not { } dialog) return false;
         foreach (var m in touchFolded)
             if (IsInstanceValid(m) && m.Folded && m.Host?.Controller == dialog) return true;
         return false;

@@ -60,6 +60,8 @@ public sealed class PhoneMapHost : PhoneWindowHost
         Player.SetFocus(on ? Search : null, null);
     }
 
+    protected override string GuidePart(string name) => WorldMapState.ModeOf(name) >= 0 ? "mode" : null;
+
     protected override void Built(AsMovieClip e)
     {
         var f = Search = TextInput(e, "m_inputSearch", Window.SearchTextSize, WorldMapState.SearchMaxChars);

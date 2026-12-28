@@ -14,8 +14,8 @@ namespace Ms2Godot.Tests;
 /// pcbase.cpp:3730-3732; StateSkill::vfunc_3's FUN_1417edc20), so an attack point at the time of a move key fills where the
 /// body stood before the move. Knight ShieldRush (10100091, Knight_ShieldRush_A: p0 and move0 at 0.1 s, a 450 rush with
 /// ignoreCollisionGroups 20) plays on the own player:
-/// - <see cref="Player.SkillKeysBeforeMove"/> (the HUD's attack key read) runs in the physics step that passes 0.1, with the
-///   body where it stood when the rush started;
+/// - the point's key comes to <see cref="Player.SkillKey"/> (the HUD's key handler), in the step after the one that passed 0.1, with
+///   the body where it stood when the rush started;
 /// - a read after that physics step (the HUD frame's own read, where the point used to fill) sees the body already moved;
 /// - the rush then moves the body forward.
 /// Quits with 0 when all hold, else 1.
@@ -74,10 +74,11 @@ public partial class SkillKeyOrderCheck : Node3D
         var start = pc.GlobalPosition;
         Vector3? atRead = null, afterStep = null;
         int reads = 0;
-        pc.SkillKeysBeforeMove = () =>
+        pc.SkillKey = (key, _) =>
         {
             reads++;
-            if (atRead == null && pc.SkillSequencePosition >= p0) atRead = pc.GlobalPosition;
+            if (key == "p0") atRead ??= pc.GlobalPosition;
+            pc.SkillMoveKey(key);
         };
         for (int i = 0; i < 40 && pc.SkillSequencePosition >= 0 && pc.SkillSequencePosition < 0.3; i++)
         {
@@ -86,13 +87,13 @@ public partial class SkillKeyOrderCheck : Node3D
             pc.Anim.Advance(Dt);
         }
         var end = pc.GlobalPosition;
-        Expect(reads > 0, "the key read before the move never ran");
-        Expect(atRead != null, $"no key read passed p0 ({p0})");
+        Expect(reads > 0, "no key of the cast was told");
+        Expect(atRead != null, $"the key p0 ({p0}) was not told");
         if (atRead is Vector3 a) Expect(Flat(a, start) < 1, $"the p0 read saw the body {Flat(a, start):0} from the rush's start");
         if (afterStep is Vector3 b) Expect(Flat(b, start) > 10, $"after the move0 step the body moved only {Flat(b, start):0}");
         Expect(Flat(end, start) > 200, $"the rush moved {Flat(end, start):0}");
         GD.Print($"skill key order: p0 read at {(atRead is Vector3 r ? Flat(r, start) : -1):0} from the start, after its step "
-            + $"{(afterStep is Vector3 s ? Flat(s, start) : -1):0}, rush end {Flat(end, start):0} ({reads} reads)");
+            + $"{(afterStep is Vector3 s ? Flat(s, start) : -1):0}, rush end {Flat(end, start):0} ({reads} keys)");
     }
 
     public override void _Process(double delta)

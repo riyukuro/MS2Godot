@@ -193,6 +193,8 @@ public interface IGameOptionDialogHost
     bool IsFeatureEnabled(int feature);
     /// <summary>MS2InputService::GetPadKind (m_nPadKind, FUN_140a58540): 0 none, 1 XInput pad, 2 DualShock pad, 3 Steam pad.</summary>
     int GetPadKind() => 0;
+    /// <summary>Ours: the game can take the monitor exclusively, so the full screen (0) is a choice beside the full window.</summary>
+    bool ExclusiveScreenOffered => false;
     /// <summary>CreateMessageBox(6, s_gameoption_input_reset_message), AddStringArg(<paramref name="padArg"/>), SetButtonPreset(2) and
     /// the callback FUN_1412523d0 (vfunc_12 @0x141251e90): the callback gets the clicked button and the string arg.</summary>
     void ResetMessageBox(string padArg, Func<int, string, bool> callback) { }
@@ -265,6 +267,9 @@ public interface IGameOptionDialogHost
     string AdapterName { get; }
     /// <summary>CGameOption::GetBenchmarkLevel.</summary>
     int BenchmarkLevel { get; }
+    /// <summary>Ours: whether the default options have the HDR option (the bloom) on with this graphics card
+    /// (<see cref="GraphicsBenchmark.StartsWithHdrBloom"/>).</summary>
+    bool HdrBloomByDefault => true;
     /// <summary>CGraphicOptionTable::IsHdrSupported / IsShimmerSupported (graphicoptiontable.cpp:120-146): the level is at
     /// least the table's "hdr" / "shimmer" level (Table/graphicOption.xml), false when the table has none.</summary>
     bool IsHdrSupported(int level);
@@ -2630,12 +2635,21 @@ public sealed class GraphicOptionPage : OptionPage
         return 0;
     }
 
+    /// <summary>Ours: the choice of the exclusive full screen on our own options window.</summary>
+    public const string ExclusiveScreenControl = "m_screenModeExclusive";
+    bool HasExclusiveRow => Host.ExclusiveScreenOffered && Tab.IsSelected(ExclusiveScreenControl) != null;
+
     /// <summary>@0x14124aff0.</summary>
     public override void FillControls()
     {
         FillResolutionCombo();
-        Tab.SetSelected("m_screenModeWindow", State.ScreenMode == 1);
-        Tab.SetSelected("m_screenModeFullWindow", State.ScreenMode == 2);
+        // Intentional deviation from retail: the client has no row for the full screen (0) and marks none for it. Ours has one where the
+        // exclusive full screen is offered; elsewhere, and on a page without that row, it is shown as the full window it looks like.
+        Tab.SetClipShown(ExclusiveScreenControl, Host.ExclusiveScreenOffered);
+        int shown = ScreenModes.Shown(State.ScreenMode, HasExclusiveRow);
+        Tab.SetSelected("m_screenModeWindow", shown == 1);
+        Tab.SetSelected("m_screenModeFullWindow", shown == 2);
+        if (HasExclusiveRow) Tab.SetSelected(ExclusiveScreenControl, shown == 0);
         Tab.SetSelected("m_showFrameRate", State.ShowFrameRate);
         Tab.SetValue("m_effectStep", State.EffectStep);
         Tab.SetValue("m_quality", State.Quality);
@@ -2670,8 +2684,9 @@ public sealed class GraphicOptionPage : OptionPage
             State.ResolutionIndex = res;
             GetModeSize(res, ref State.Width, ref State.Height);
         }
-        if (Tab.IsSelected("m_screenModeWindow") == true) State.ScreenMode = 1;
-        if (Tab.IsSelected("m_screenModeFullWindow") == true) State.ScreenMode = 2;
+        if (HasExclusiveRow && Tab.IsSelected(ExclusiveScreenControl) == true) State.ScreenMode = 0;
+        else if (Tab.IsSelected("m_screenModeFullWindow") == true) State.ScreenMode = ScreenModes.Stored(2, State.ScreenMode, HasExclusiveRow);
+        else if (Tab.IsSelected("m_screenModeWindow") == true) State.ScreenMode = 1;
         if (Tab.IsSelected("m_showFrameRate") is bool fr) State.ShowFrameRate = fr;
         if (Tab.GetValue("m_effectStep") is float es) State.EffectStep = (int)es;
         if (Tab.GetValue("m_quality") is float q) State.Quality = (int)q;
@@ -2834,14 +2849,16 @@ public sealed class GraphicOptionPage : OptionPage
     }
 
     /// <summary>@0x14124d7a0: the defaults (FUN_14125d8c0, then LoadGameOptionGraphic of the default document in its
-    /// default form; FUN_14125ec50, then LoadGameOptionOptimizer of the default document), then refill.</summary>
+    /// default form; FUN_14125ec50, then LoadGameOptionOptimizer of the default document), then refill. Ours: the HDR option as a
+    /// first start has it on this card, and the shimmer, which needs it, with it.</summary>
     public override void ResetToDefaults()
     {
         base.ResetToDefaults();
         var doc = Host.DefaultGameDocument ?? new System.Xml.Linq.XDocument();
         var (w, h) = Host.ScreenSize;
+        bool bloom = Host.HdrBloomByDefault;
         State = new GameOption.Graphic();
-        State.LoadDefault(doc, Host.BenchmarkLevel, Host.IsHdrSupported, Host.IsShimmerSupported, Host.Modes, w, h);
+        State.LoadDefault(doc, Host.BenchmarkLevel, level => bloom && Host.IsHdrSupported(level), level => bloom && Host.IsShimmerSupported(level), Host.Modes, w, h);
         State2 = new GameOption.Optimizer();
         State2.Load(doc);
         FillControls();

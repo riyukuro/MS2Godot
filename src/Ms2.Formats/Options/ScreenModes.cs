@@ -39,6 +39,18 @@ public sealed class ScreenModes
 {
     public readonly IReadOnlyList<DisplayMode> Modes;
 
+    /// <summary>The names of the choices and what each does, the same in the options and in the quick setup (<see cref="Ms2.Formats.World.OwnWords"/>).</summary>
+    public const string WindowLabel = "Window", BorderlessLabel = "Borderless full screen", ExclusiveLabel = "Exclusive full screen",
+        WindowTip = "The game runs in a window with a frame.",
+        BorderlessTip = "The game fills the screen as a window without a frame. Switching to another program is easy.",
+        ExclusiveTip = "The game has the screen to itself while you play. If that is not possible, it stays borderless.";
+
+    /// <summary>What a stored full screen (0) is shown as where the exclusive one is not offered: the borderless one (2), which it looks like.</summary>
+    public static int Shown(int screenMode, bool exclusiveOffered) => screenMode == 0 && !exclusiveOffered ? 2 : screenMode;
+
+    /// <summary>The mode to store for the one chosen: a stored full screen stays what it is while the choice it is shown as is not changed.</summary>
+    public static int Stored(int chosen, int before, bool exclusiveOffered) => chosen == Shown(before, exclusiveOffered) ? before : chosen;
+
     public ScreenModes(IEnumerable<DisplayMode> enumerated)
     {
         var list = new List<DisplayMode>();
@@ -108,17 +120,18 @@ public sealed class ScreenModes
     /// A size the adapter does not have falls back to 1024 x 768 (:720-745). When <paramref name="fresh"/> and
     /// <paramref name="benchmarkQuality"/> is provided, applies the hardware benchmark tier (:708-711,
     /// <see cref="GraphicsBenchmark.ApplyQuality"/>). A fresh start then stores full window and the row of the size and
-    /// saves (:746-750).
+    /// saves (:746-750). Ours: <paramref name="hdrBloom"/> false starts without the HDR option
+    /// (<see cref="GraphicsBenchmark.StartsWithHdrBloom"/>); a stored file keeps its own.
     /// </summary>
     public WindowRequest Startup(GameOption.Graphic g, bool fresh, int desktopWidth, int desktopHeight, out bool save,
-        int? benchmarkQuality = null, GraphicOptionTable qualityTable = null)
+        int? benchmarkQuality = null, GraphicOptionTable qualityTable = null, bool hdrBloom = true)
     {
         bool fullscreen = !fresh && g.ScreenMode == 0;
         bool fullWindow = fresh || g.ScreenMode == 2;
         int width = fresh ? desktopWidth : g.Width, height = fresh ? desktopHeight : g.Height;
         if (fullWindow) fullscreen = true;
         if (fresh && benchmarkQuality is { } q)
-            GraphicsBenchmark.ApplyQuality(g, q, qualityTable);
+            GraphicsBenchmark.ApplyQuality(g, q, qualityTable, hdrBloom);
         (width, height) = Available(width, height);
         save = fresh;
         if (fresh)

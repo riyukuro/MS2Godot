@@ -94,6 +94,123 @@ public class GraphicsBenchmarkTests
         Assert.That((reloaded.GraphicOption.Quality, reloaded.GraphicOption.ShadowLevel, reloaded.GraphicOption.EffectStep), Is.EqualTo((2, 1, 2)));
     }
 
+    /// <summary>The HDR option (the bloom) of a first start: off with every card as old as the client's table and with a guess, on with the
+    /// newer ones. The quality and the shadows stay what the benchmark gives.</summary>
+    [Test, GameData]
+    public void OlderCardsStartWithoutTheBloom()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bench = PackXml.Parse(packs.Read("Xml", "table/benchmark.xml"));
+        var benchOpt = PackXml.Parse(packs.Read("Xml", "table/benchmarkoption.xml"));
+        var quality = GraphicOptionTable.Parse(PackXml.Parse(packs.Read("Xml", "table/graphicoption.xml")));
+        Assert.That(quality.IsHdrSupported(3), Is.True);
+
+        GameOption.Graphic FirstStart(string card, GpuDeviceKind kind)
+        {
+            var g = new GameOption.Graphic();
+            new ScreenModes(new[] { new DisplayMode(1920, 1080, 32) }).Startup(g, fresh: true, 1920, 1080, out _,
+                GraphicsBenchmark.Evaluate(0, card, bench, benchOpt, deviceKind: kind), quality,
+                GraphicsBenchmark.StartsWithHdrBloom(card, bench, kind));
+            return g;
+        }
+
+        foreach (var (card, level) in new[]
+        {
+            ("AMD Radeon RX 580", 3), ("Radeon RX 580 Series", 3), ("AMD Radeon RX 580 2048SP", 3),
+            ("AMD Radeon RX 480", 3), ("AMD Radeon RX 570", 3), ("AMD Radeon RX 590", 3), ("AMD Radeon RX Vega 56", 3),
+            ("NVIDIA GeForce GTX 1080", 3), ("NVIDIA GeForce GTX 1080 Ti", 3), ("NVIDIA GeForce GTX 1070 Ti", 3),
+            ("NVIDIA GeForce GTX 1060 6GB", 3), ("NVIDIA GeForce GTX 1050", 2), ("AMD Radeon RX 550", 1), ("AMD Radeon RX 640", 3),
+            ("Unknown Discrete GPU", 1),
+        })
+        {
+            var g = FirstStart(card, GpuDeviceKind.Discrete);
+            Assert.That(g.DisplayHdr, Is.False, card);
+            Assert.That((g.Quality, g.ShadowLevel), Is.EqualTo((level, level)), card);
+        }
+        Assert.That(FirstStart("Radeon (TM) RX 480 Graphics", GpuDeviceKind.Discrete).DisplayHdr, Is.False, "the name of the Windows driver");
+        foreach (var card in new[] { "Intel(R) UHD Graphics 630", "AMD Radeon 780M Graphics", "Intel(R) Arc(TM) B390 GPU" })
+            Assert.That(FirstStart(card, GpuDeviceKind.Integrated).DisplayHdr, Is.False, card);
+        Assert.That(FirstStart("llvmpipe", GpuDeviceKind.Cpu).DisplayHdr, Is.False);
+
+        foreach (var card in new[]
+        {
+            "NVIDIA GeForce RTX 3060", "NVIDIA GeForce(R)  RTX 2060", "NVIDIA GeForce RTX 4090", "NVIDIA GeForce GTX 1650", "AMD Radeon RX 5600 XT",
+            "AMD Radeon RX 6400", "AMD Radeon RX 6800 XT", "AMD Radeon RX 7900 XTX", "Intel(R) Arc(TM) A750 Graphics",
+        })
+        {
+            var g = FirstStart(card, GpuDeviceKind.Discrete);
+            Assert.That((g.DisplayHdr, g.Quality, g.ShadowLevel), Is.EqualTo((true, 3, 3)), card);
+        }
+
+        foreach (var chip in new[] { "Mali-G710", "Adreno (TM) 740" })
+            Assert.That(GraphicsBenchmark.StartsWithHdrBloom(chip, bench, GpuDeviceKind.Integrated, phone: true), Is.True, "a phone's preset is as before");
+    }
+
+    /// <summary>One card has several driver names: with and without "Graphics", "Series" or "(TM)", and with Mesa's "(RADV ...)" at the
+    /// end. Each of them gets the card's own level; a card outside the table and a chip inside a processor keep level 1.</summary>
+    [Test, GameData]
+    public void EveryDriverNameOfACardGetsItsLevel()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bench = PackXml.Parse(packs.Read("Xml", "table/benchmark.xml"));
+        var benchOpt = PackXml.Parse(packs.Read("Xml", "table/benchmarkoption.xml"));
+        int Level(string name, GpuDeviceKind kind) => GraphicsBenchmark.Evaluate(0, name, bench, benchOpt, deviceKind: kind);
+
+        foreach (var (card, level) in new[] { ("RX 470", 3), ("RX 480", 3), ("RX 570", 3), ("RX 580", 3), ("RX 460", 2), ("RX 550", 1), ("RX 560", 1) })
+            foreach (var maker in new[] { "", "AMD " })
+                foreach (var radeon in new[] { "Radeon ", "Radeon (TM) ", "Radeon(TM) " })
+                    foreach (var end in new[] { "", " Graphics", " Series", " 8GB", " Graphics (RADV POLARIS10)", " Series (RADV POLARIS10)" })
+                    {
+                        string name = maker + radeon + card + end;
+                        Assert.That(Level(name, GpuDeviceKind.Discrete), Is.EqualTo(level), name);
+                        Assert.That(GraphicsBenchmark.StartsWithHdrBloom(name, bench, GpuDeviceKind.Discrete), Is.False, name);
+                    }
+
+        foreach (var name in new[]
+        {
+            "AMD Radeon(TM) Graphics", "AMD Radeon Graphics (RADV RAPHAEL)", "AMD Radeon 780M Graphics", "AMD Radeon 780M Graphics (RADV PHOENIX)",
+            "AMD Radeon(TM) R5 Graphics", "AMD Radeon(TM) R7 Graphics", "Intel(R) UHD Graphics", "Intel(R) HD Graphics 630",
+        })
+            Assert.That(Level(name, GpuDeviceKind.Integrated), Is.EqualTo(1), name);
+    }
+
+    /// <summary>The names Windows and Mesa give the graphics inside a processor and the laptop chips keep the level they had before the
+    /// endings were taken off, and a row of the table is found with an ending as without: no ending turns one card into another.</summary>
+    [Test, GameData]
+    public void AnEndingTurnsNoCardIntoAnother()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bench = PackXml.Parse(packs.Read("Xml", "table/benchmark.xml"));
+        var benchOpt = PackXml.Parse(packs.Read("Xml", "table/benchmarkoption.xml"));
+        int Level(string name) => GraphicsBenchmark.Evaluate(0, name, bench, benchOpt);
+
+        foreach (var (name, level) in new[]
+        {
+            ("Radeon Graphics", 1), ("AMD Radeon(TM) Graphics", 1), ("AMD Radeon(TM) Vega 8 Graphics", 1), ("AMD Radeon Vega 11 Graphics", 1),
+            ("AMD Radeon 780M Graphics", 1), ("AMD Radeon 890M Graphics", 1), ("AMD Radeon R7 200 Series", 1), ("AMD Custom GPU 0405 (RADV VANGOGH)", 1),
+            ("Intel(R) Iris(R) Xe Graphics", 1), ("Intel(R) Iris(R) Plus Graphics", 1), ("Intel(R) HD Graphics", 1), ("Intel(R) UHD Graphics 630", 1),
+            ("Intel(R) Arc(TM) Graphics", 1), ("Intel(R) Arc(TM) A770 Graphics", 3), ("NVIDIA GeForce MX450", 1),
+            ("NVIDIA GeForce GTX 1050 Laptop GPU", 2), ("NVIDIA GeForce GTX 1650 Laptop GPU", 3), ("NVIDIA GeForce RTX 3060 Laptop GPU", 3),
+        })
+            Assert.That(Level(name), Is.EqualTo(level), name);
+
+        var rows = bench.Root!.Elements("vga").Select(v => (string)v.Attribute("name")).Where(n => !string.IsNullOrEmpty(n)).ToList();
+        Assert.That(rows, Has.Count.GreaterThan(400));
+        foreach (var row in rows)
+            foreach (var end in new[] { " Graphics", " Series", " (RADV CHIP)" })
+                Assert.That(Level(row + end), Is.EqualTo(Level(row)), row + end);
+    }
+
+    /// <summary>A stored options file keeps its HDR option on every card.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AStoredFileKeepsItsBloom(bool stored)
+    {
+        var g = new GameOption.Graphic { DisplayHdr = stored, Quality = 3, ShadowLevel = 3 };
+        new ScreenModes(new[] { new DisplayMode(1920, 1080, 32) }).Startup(g, fresh: false, 1920, 1080, out _, 3, null, hdrBloom: false);
+        Assert.That(g.DisplayHdr, Is.EqualTo(stored));
+    }
+
     [Test, GameData]
     public void RealDataBenchmarkTablesEvaluateModernLegacyAndSoftwareAdapters()
     {

@@ -19,7 +19,7 @@ namespace Ms2Godot;
 /// windows, a crash can leave the monitor at the game's resolution, and Wayland does not allow it). Full screen and full
 /// window are a window over the whole screen whose content is rendered at w x h and scaled to it with its aspect kept
 /// (<see cref="Emulated"/>), which looks like the client's mode switch without touching the desktop: on Windows the client's
-/// frameless popup, on Linux the window manager's full-screen state (no panel, no gap) (<see cref="ScreenModes.Plan"/>).
+/// frameless popup, for the full screen (0) with the monitor to itself where the engine can (<see cref="ExclusiveScreen"/>), on Linux the window manager's full-screen state (no panel, no gap) (<see cref="ScreenModes.Plan"/>).
 /// </summary>
 public static class ScreenMode
 {
@@ -112,11 +112,13 @@ public static class ScreenMode
             return;
         }
         var g = GameOptions.Current.GraphicOption;
+        bool gaveUp = ExclusiveScreen.GiveUp(g.ScreenMode);
+        if (gaveUp) g.ScreenMode = 2;
         var desk = Desktop();
-        var (benchQuality, qualityTable) = GameOptions.FromDefault ? FirstStartQuality() : default;
+        var (benchQuality, qualityTable, hdrBloom) = GameOptions.FromDefault ? FirstStartQuality() : default;
         bool followed = Settings.Phone && !GameOptions.FromDefault && Modes.FollowScreen(g, desk.Width, desk.Height);
-        var req = Modes.Startup(g, GameOptions.FromDefault, desk.Width, desk.Height, out bool save, benchQuality, qualityTable);
-        save |= followed;
+        var req = Modes.Startup(g, GameOptions.FromDefault, desk.Width, desk.Height, out bool save, benchQuality, qualityTable, hdrBloom);
+        save |= followed | gaveUp;
         bool embedded = Engine.IsEmbeddedInEditor();
         var winSize = PixelSize(Root);
         int targetW = embedded ? winSize.X : req.Width;
@@ -127,6 +129,7 @@ public static class ScreenMode
         Ui.UiScale.SetHudMaxAspect(Settings.HudMaxAspect);
         GD.Print($"display: {Modes.Modes.Count} modes ({Modes.Modes.Count(ScreenModes.Usable)} usable), desktop {desk.Width}x{desk.Height}, start {(req.Borderless ? (req.Maximize ? "full window" : "full screen") : "window")} {req.Width}x{req.Height}");
         Apply(req);
+        ExclusiveScreen.Chosen();   // a player who sees nothing waits a while before ending the game
         if (save) GameOptions.Save(quiet: true);
         else StartupDisplay.Write(g);   // a file saved by an older build has no startup window yet
     }
@@ -138,12 +141,13 @@ public static class ScreenMode
     {
         if (Headless || Root == null || Current != null || !GameOptions.FromDefault) return;
         var desk = Desktop();
-        var (level, table) = FirstStartQuality();
-        Modes.Startup(GameOptions.Current.GraphicOption, true, desk.Width, desk.Height, out _, level, table);
+        var (level, table, hdrBloom) = FirstStartQuality();
+        Modes.Startup(GameOptions.Current.GraphicOption, true, desk.Width, desk.Height, out _, level, table, hdrBloom);
     }
 
-    /// <summary>The hardware benchmark tier and the quality rows a first start uses; nulls when the data has none.</summary>
-    static (int? Level, GraphicOptionTable Table) FirstStartQuality()
+    /// <summary>The hardware benchmark tier and the quality rows a first start uses, nulls when the data has none, and whether it has the
+    /// bloom on.</summary>
+    static (int? Level, GraphicOptionTable Table, bool HdrBloom) FirstStartQuality()
     {
         int? level = null;
         GraphicOptionTable table = null;
@@ -158,7 +162,7 @@ public static class ScreenMode
             }
             catch (Exception e) { GD.PushWarning("display benchmark: " + e.Message); }
         }
-        return (level, table);
+        return (level, table, cachedHdrBloom);
     }
 
     /// <summary>The options read back after a settings import put in force (<see cref="GameOptionReapply"/>), and the next
@@ -168,10 +172,12 @@ public static class ScreenMode
         var desk = Desktop();
         bool fresh = GameOptions.FromDefault;
         bool saved = GameOptionReapply.Apply(host, before, mouseControlBefore, fresh, desk.Width, desk.Height, fresh ? FirstStartQuality().Table : null);
+        ExclusiveScreen.Chosen();
         if (!saved) StartupDisplay.Write(GameOptions.Current.GraphicOption);   // a save writes it
     }
 
     static int? cachedBenchmarkLevel;
+    static bool cachedHdrBloom = true;   // read with the level
 
     static GpuDeviceKind MapAdapterKind(RenderingDevice.DeviceType type) => type switch
     {
@@ -195,9 +201,19 @@ public static class ScreenMode
             benchXml,
             benchOptXml,
             deviceKind: MapAdapterKind(RenderingServer.GetVideoAdapterType()));
+        cachedHdrBloom = GraphicsBenchmark.StartsWithHdrBloom(RenderingServer.GetVideoAdapterName(), benchXml,
+            MapAdapterKind(RenderingServer.GetVideoAdapterType()), Settings.Phone);
         if (Settings.Phone) level = PhonePreset.Quality(level);
         cachedBenchmarkLevel = level;
         return level;
+    }
+
+    /// <summary>Whether the default options have the HDR option (the bloom) on with this card
+    /// (<see cref="GraphicsBenchmark.StartsWithHdrBloom"/>).</summary>
+    public static bool HdrBloomByDefault(Ms2.Formats.Pack.PackSet packs = null)
+    {
+        BenchmarkLevel(packs);
+        return cachedHdrBloom;
     }
 
     /// <summary>Cached CGameOption::m_nBenchmark (gameoption.cpp:1945) for GameOptionHost (Reset to Defaults and 0x84d warning).</summary>
@@ -221,6 +237,7 @@ public static class ScreenMode
         var req = Modes.Switch(GameOptions.Current.GraphicOption, screenMode, row, out bool save);
         if (req == null) return false;
         Apply(req.Value);
+        ExclusiveScreen.Chosen();
         if (save) GameOptions.Save();
         return true;
     }
@@ -276,7 +293,8 @@ public static class ScreenMode
         var w = Root;
         Current = r;
         keepRequest++;
-        bool restyled = false;
+        bool restyled = false, exclusive = ExclusiveScreen.Wanted(r);
+        if (!exclusive) ExclusiveScreen.Ask(false);   // before the window gets smaller than its monitor
         if (Engine.IsEmbeddedInEditor())
         {
             // Not the client's: the editor's Game tab runs the project inside the editor's window, where the engine does not
@@ -331,6 +349,7 @@ public static class ScreenMode
         }
         foreach (var s in pixelScopes.Keys) SetPixels(s);
         FollowFocus(restyled);
+        if (exclusive) ExclusiveScreen.Ask(true);
         GD.Print($"display: window {w.Mode} borderless={w.Borderless} at {w.Position} size {w.Size}{(Emulated is { } e ? $", content {e.X}x{e.Y}" : "")}");
     }
 

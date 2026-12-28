@@ -20,7 +20,7 @@ namespace Ms2.Ui.Hud;
 /// The base callbacks are covered: UiHost runs the UIDialog callback (DialogCallback) before OnCallback, and UIObject's
 /// vfunc_49 (GetTooltip, @0x14131edf0) is empty in the client and in <see cref="UiController.GetTooltip"/>.
 /// </remarks>
-public sealed class FishingBookController : UiController
+public sealed partial class FishingBookController : UiController
 {
     /// <summary>UIDialog m_164 = 1: registers in s_openDialogs (vfunc_48 0x4ee6).</summary>
     public override int ListedType => 0x4ee6;
@@ -71,12 +71,20 @@ public sealed class FishingBookController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        bool again = kept != null;       // an open book in another form
+        if (Native != null)
+        {
+            ShowNative();
+            if (!again) PlaySound?.Invoke(OpenSound);
+            return;
+        }
+        kept = null;
         page = 0;
         tab = 0;
         Fill(tab);
         SetFisher();
         if (Host.Child("m_bag") is { } bag) Host.Set(bag, "selectedIndex", 0);     // ASTileList::SetSelectedIndex(0)
-        PlaySound?.Invoke(OpenSound);
+        if (!again) PlaySound?.Invoke(OpenSound);
     }
 
     /// <summary>
@@ -143,10 +151,13 @@ public sealed class FishingBookController : UiController
         Data.ClearNew();
     }
 
-    /// <summary>RefreshCurrentTab (@0x140f419e0): the current tab filled again (a catch result while the book is open).</summary>
+    /// <summary>RefreshCurrentTab (@0x140f419e0): the current tab filled again (a catch result while the book is open). Our window also
+    /// tells the new counts of the fish that shows, which the movie does at the next press.</summary>
     public void RefreshCurrentTab()
     {
-        if (Loaded) Fill(tab);
+        if (!Loaded) return;
+        Fill(tab);
+        if (Native is { Detail: { } told } && DetailOf(told.Id) is { } now && now != told) Native.SetDetail(now);
     }
 
     /// <summary>
@@ -157,11 +168,17 @@ public sealed class FishingBookController : UiController
     public void SetFisher()
     {
         if (!Model.HasLocalPlayer || !Loaded) return;
-        Host.Invoke("setFisher", FisherObject());
+        if (Native != null) Native.SetFisher(FisherNow()); else Host.Invoke("setFisher", FisherObject());
     }
 
     /// <summary>The object SetFisher sends.</summary>
     public AsObject FisherObject()
+    {
+        var f = FisherNow();
+        return Host.Obj(("fisherTitleID", f.TitleId), ("fisherTitle", f.Title), ("fisherGradeName", f.Grade), ("curMastery", f.Now), ("maxMastery", f.Whole));
+    }
+
+    Fisher FisherNow()
     {
         uint exp = Pc.FishingMastery;
         int grade = Mastery.Grade(exp);
@@ -171,8 +188,7 @@ public sealed class FishingBookController : UiController
         string strTitle = title == 0 ? Common("s_fishing_none_title") : Model.Tables.TitleName((int)title);
         string strGrade = GradeName(grade);
         if (grade == Mastery.MaxGrade) strGrade += " " + Common("s_fishing_mastery_gauge_level_max");
-        return Host.Obj(("fisherTitleID", title), ("fisherTitle", strTitle), ("fisherGradeName", strGrade),
-            ("curMastery", exp - baseValue), ("maxMastery", nextBase - baseValue));
+        return new(title, strTitle, strGrade, exp - baseValue, nextBase - baseValue, grade == Mastery.MaxGrade);
     }
 
     /// <summary>
@@ -181,14 +197,20 @@ public sealed class FishingBookController : UiController
     /// </summary>
     public void SetTabNew()
     {
-        if (!Loaded) return;
+        if (!Loaded || Native != null) return;
+        var isNew = NewTabs();
+        for (int j = 0; j < 4; j++) Host.Invoke("setTabNew", j, isNew[j]);
+    }
+
+    bool[] NewTabs()
+    {
         var isNew = new bool[4];
         foreach (var f in Data.All)
         {
             if (!f.IsNew || Table.Get(f.Id) is not { } data) continue;
             isNew[data.Habitat switch { 0 => 0, 1 => 1, 7 => 3, _ => 2 }] = true;
         }
-        for (int j = 0; j < 4; j++) Host.Invoke("setTabNew", j, isNew[j]);
+        return isNew;
     }
 
     /// <summary>
@@ -200,37 +222,40 @@ public sealed class FishingBookController : UiController
     public void SetFish(uint fishId)
     {
         if (!Loaded) return;
-        Host.Invoke("setFish", FishObject(fishId));
+        shown = fishId;
+        if (Native != null) Native.SetDetail(DetailOf(fishId)); else Host.Invoke("setFish", FishObject(fishId));
     }
 
     /// <summary>The object SetFish sends: the fish's data, or for an id without data the else branch of SetFish
     /// (uifishingbookdialog.cpp), {acquire: 0, medal: 0}.</summary>
     public AsObject FishObject(uint fishId)
     {
-        if (Table.Get(fishId) is { } data)
+        if (DetailOf(fishId) is { } d)
         {
-            int area = Mastery.Grade(data.Mastery);
-            bool known = IsFishKnown(fishId);
             var members = new List<(string, object)>
             {
-                ("iconPath", data.IconPath),
-                ("fishName", Model.Tables.StringTableText(0x1d, fishId)),
-                ("fishingExp", data.IgnoreSpotMastery ? Common("s_fishing_all_spot") : GradeName(area)),
-                ("fishRank", data.Rank),
-                ("fishGradeName", ClientFormat.Format(Model.Tables.Common(0xbda), RankName(data.Rank))),
-                ("desc", Description(data, known)),
-                ("acquire", known ? 1 : 0),
-                ("medal", known ? FishMedal(fishId) : 0),
+                ("iconPath", d.Icon), ("fishName", d.Name), ("fishingExp", d.Area), ("fishRank", d.Rank), ("fishGradeName", d.Grade),
+                ("desc", d.About), ("acquire", d.Known ? 1 : 0), ("medal", d.Medal),
             };
-            if (known)
+            if (d.Known)
             {
-                members.Add(("totalCatchCount", ClientFormat.Format(Model.Tables.Common(0xbdb), TotalCatchCount(fishId))));
-                members.Add(("bigSizeCatchCount", ClientFormat.Format(Model.Tables.Common(0xbdb), BigSizeCatchCount(fishId))));
-                members.Add(("bestRecord", ClientFormat.Format(Model.Tables.Common(0xbdc), BestRecord(fishId))));
+                members.Add(("totalCatchCount", d.Total));
+                members.Add(("bigSizeCatchCount", d.Big));
+                members.Add(("bestRecord", d.Best));
             }
             return Host.Obj(members.ToArray());
         }
         return Host.Obj(("acquire", 0), ("medal", 0));
+    }
+
+    FishDetail DetailOf(uint fishId)
+    {
+        if (Table.Get(fishId) is not { } data) return null;
+        bool known = IsFishKnown(fishId);
+        string Count(int id, int n) => known ? ClientFormat.Format(Model.Tables.Common(id), n) : "";
+        return new(fishId, data.IconPath, Model.Tables.StringTableText(0x1d, fishId), data.IgnoreSpotMastery ? Common("s_fishing_all_spot") : GradeName(Mastery.Grade(data.Mastery)), data.Rank,
+            ClientFormat.Format(Model.Tables.Common(0xbda), RankName(data.Rank)), Description(data, known), known, known ? FishMedal(fishId) : 0,
+            Count(0xbdb, TotalCatchCount(fishId)), Count(0xbdb, BigSizeCatchCount(fishId)), Count(0xbdc, BestRecord(fishId)));
     }
 
     /// <summary>
@@ -242,6 +267,7 @@ public sealed class FishingBookController : UiController
     {
         if (!Loaded) return;
         var ids = SortedIds(tabIndex);
+        if (Native != null) { FillNative(ids); return; }
         if (Host.Child("m_bag") is { } bag)
         {
             var dp = Host.Get(bag, "dataProvider");

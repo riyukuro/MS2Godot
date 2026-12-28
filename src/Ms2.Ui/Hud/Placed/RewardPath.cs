@@ -5,7 +5,34 @@ namespace Ms2.Ui.Hud;
 public enum PathState { Locked, Ready, Taken }
 
 /// <summary>A reward on a way: it waits from <see cref="Goal"/> on and is taken by its button.</summary>
-public sealed record PathReward(int Id, PathState State, int Goal, string Label, ItemInfoSlot Reward, string Name = "");
+/// <param name="there">Whether the item can be made without reading a file; until then the reward has none to show.</param>
+public sealed class PathReward(int id, PathState state, int goal, string label, Func<ItemInfoSlot> make, Func<bool> there = null)
+{
+    public PathReward(int id, PathState state, int goal, string label, ItemInfoSlot reward) : this(id, state, goal, label, (Func<ItemInfoSlot>)null)
+    {
+        this.reward = reward;
+    }
+
+    public int Id => id;
+    public PathState State => state;
+    public int Goal => goal;
+    public string Label => label;
+    /// <summary>It is known to have no item.</summary>
+    public bool Bare => Made && reward == null;
+
+    /// <summary>The item, null for none: made when it is first asked for, since most of a way is out of sight and an item's data is read from
+    /// its file. Null too while that file is read.</summary>
+    public ItemInfoSlot Reward
+    {
+        get
+        {
+            if (make is { } m && there?.Invoke() != false) { make = null; reward = m(); }
+            return reward;
+        }
+    }
+    ItemInfoSlot reward;
+    internal bool Made => make == null;
+}
 
 /// <summary>The rewards that wait on the way to a level or a number of points, and how far the player is on it. Five windows show one.</summary>
 public sealed class RewardPath
@@ -21,6 +48,22 @@ public sealed class RewardPath
     public bool Reach(int now) { if (now == Reached) return false; Reached = now; return true; }
 
     public int IndexOf(int id) { for (int i = 0; i < rewards.Count; i++) if (rewards[i].Id == id) return i; return -1; }
+
+    /// <summary>The reward whose goal was pressed, 0 for none: of those with the same number it is the chosen one, also after the way was
+    /// filled anew.</summary>
+    public int Pressed { get; private set; }
+    public void Press(int i) => Pressed = (uint)i < (uint)rewards.Count ? rewards[i].Id : 0;
+    /// <summary>The one that was pressed in the other form of the window.</summary>
+    public void KeepPressed(int id) => Pressed = id;
+    /// <summary>Whether this is the one place that shows as chosen while that goal is: the global data has two rewards at one level. The
+    /// pressed one, else the last of them.</summary>
+    public bool IsAt(int i, int goal)
+    {
+        if (rewards[i].Goal != goal) return false;
+        if (Pressed != 0 && IndexOf(Pressed) is >= 0 and var at && rewards[at].Goal == goal) return i == at;
+        for (int n = i + 1; n < rewards.Count; n++) if (rewards[n].Goal == goal) return false;
+        return true;
+    }
     public bool Ready(int i) => (uint)i < (uint)rewards.Count && rewards[i].State == PathState.Ready;
 
     /// <summary>How much of the way from the reward before to this one is done.</summary>

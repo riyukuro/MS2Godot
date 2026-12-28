@@ -503,6 +503,13 @@ public partial class PhoneChatDriver : Node
         chat.CloseList();
         chat.Shown.InputHtml = "";
         Check(!TipAway(new[] { "m_menu" }), "a guide's tip at the menu is away with the controls up");
+        var photo = Ms2.Ui.InputBlock.PhotoMode;       // stands for all that lowers the controls and is no text: a chapter's page, a scene
+        Ms2.Ui.InputBlock.PhotoMode = () => true;
+        await Frames(3);
+        bool lowered = !Get<bool>("touchUp"), tips = TipAway(new[] { "m_menu" }) && TipAway(new[] { "m_keyboardGuideButton" }, "UpperHudDialog");
+        Ms2.Ui.InputBlock.PhotoMode = photo;
+        Check(lowered && tips, $"the controls pause without a text: lowered {lowered}, the guide's tips at the parts that are away go too {tips}");
+        for (int i = 0; i < 60 && !Get<bool>("touchUp"); i++) await Frames(1);
         await Tap(chat.FieldRect);
         foreach (char c in "hello all")
         {

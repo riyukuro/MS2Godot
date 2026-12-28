@@ -17,7 +17,7 @@ namespace Ms2.Ui.Hud;
 /// The quest updates (UIQuestEventListener vfunc_o178_8, which UIQuestEventDispatcher::vfunc_1/2/3 call for a type 3
 /// quest at its start, progress and reward) reach <see cref="OnQuestUpdated"/> from the HUD's quest book watch.
 /// </remarks>
-public sealed class LevelUpGuideController : UiController
+public sealed partial class LevelUpGuideController : UiController
 {
     protected override bool TweenEnabled => true;   // UILevelUpGuideDialog ctor: SetTweenEnabled(1) (uilevelupguidedialog.cpp:153)
     /// <summary>RecommendContnets (@0x140f8a590), one &lt;contents&gt; row. <see cref="Kind"/> is 0 common, 1 boss (Code
@@ -90,7 +90,8 @@ public sealed class LevelUpGuideController : UiController
     public override void Close()
     {
         foreach (var s in slots) Model.UnregisterItemSlot(s);      // DestroyItemInfoSlot, uilevelupguidedialog.cpp:181
-        for (int i = 0; i < 3; i++)
+        if (Native != null) KeepFilters();
+        else for (int i = 0; i < 3; i++)
             if (Host.Child(FilterBoxes[i]) is { } box) filters[i] = Rt.ToBoolean(Host.Get(box, "selected"));
         base.Close();
     }
@@ -102,7 +103,9 @@ public sealed class LevelUpGuideController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        asking = false;
         if (!Model.HasLocalPlayer) return;
+        if (Native != null) { LoadNative(); return; }
         CollectLevelSteps((ushort)Pc.Level);
         for (int i = 0; i < 3; i++)
             if (Host.Child(FilterBoxes[i]) is { } box) Host.Set(box, "selected", filters[i]);
@@ -152,7 +155,7 @@ public sealed class LevelUpGuideController : UiController
     {
         if (e != StatusEvent.Level || Host?.Entity == null) return;
         ushort level = (ushort)Pc.Level;
-        Host.Invoke("setPC", (uint)level);
+        if (Native != null) Native.SetLevel(level); else Host.Invoke("setPC", (uint)level);
         SetLevelRange(level);
         UpdateContentsList();
     }
@@ -164,8 +167,14 @@ public sealed class LevelUpGuideController : UiController
     /// </summary>
     public void OnQuestUpdated(int id)
     {
+        claims.End(id);
         if (IsClosed || Host?.Entity == null) return;
         if (Table?.Quest(id) is not { Type: 3 } q) return;
+        if (Native != null)
+        {
+            if (q.GuideType == 1) FillGuideBar(); else if (q.GuideType == 2) FillEventGuides();
+            return;
+        }
         if (q.GuideType == 1)
         {
             var obj = new List<(string, object)>();
@@ -188,20 +197,36 @@ public sealed class LevelUpGuideController : UiController
         // CQuest::IsComplete (@0x1416c63b0, questmanager_1.cpp:106-113) requires state 1 (active)
         if (State?.Get(quest) is not { IsActive: true, Complete: true }) return;
         if (Table?.Quest(quest) is not { } q) return;
-        if (!Model.HasLocalPlayer) return;
+        if (!Model.HasLocalPlayer || Native != null && claims.Out(quest)) return;
         if (q.GuideType == 1 && Pc.JobGroup == 1)
         {
+            if (Native != null && asking) return;      // one question at a time, however often the reward is pressed; the movie asks at each press
+            asking = true;
             var box = MessageBoxQueue.Create(1, Model.Tables.Common("s_recommend_contents_newbie_warn") ?? "", null, "");
             box.Append((uint)quest);
             box.Callback = (result, d) =>
             {
-                if (result != 0) return true;
-                SendGuideReward?.Invoke((int)d.ArgUInt(0, 0));
+                asking = false;
+                if (result != 0) return true;       // the answer counts with the guide closed too (SendQuestMode24)
+                Ask((int)d.ArgUInt(0, 0));
                 return true;
             };
             ShowBox(box);       // FUN_140d73c60
         }
-        else SendGuideReward?.Invoke(quest);
+        else Ask(quest);
+    }
+
+    bool asking;
+
+    /// <summary>Asks for a reward; our window once until the answer, the movie each time (SendQuestMode24 @0x140f85290 tests nothing).</summary>
+    void Ask(int quest)
+    {
+        if (Native == null) { SendGuideReward?.Invoke(quest); return; }
+        if (State?.Get(quest) is not { IsActive: true, Complete: true }) return;      // taken while the question was open
+        claims.Expire();
+        if (!claims.Begin(quest)) return;
+        SendGuideReward?.Invoke(quest);
+        Native?.Again();
     }
 
     /// <summary>
@@ -271,6 +296,7 @@ public sealed class LevelUpGuideController : UiController
         if (Host?.Entity == null) return;
         var quests = (Table?.CollectType3QuestsByGuideType(1) ?? new List<QuestData>())
             .OrderBy(q => q.Conditions.Count != 1 ? 1 : 0).ThenBy(q => q.Conditions.Count == 1 ? QuestLevel(q) : 0).ToList();
+        if (Native != null) { Native.SetPath(quests.Where(q => q.Conditions.Count > 0).Select(RewardRow), Model.HasLocalPlayer ? (ushort)Pc.Level : 0); return; }
         foreach (var q in quests)
         {
             if (q.Conditions.Count == 0) continue;
@@ -290,19 +316,21 @@ public sealed class LevelUpGuideController : UiController
     void UpdateContentsList()
     {
         if (Host?.Entity == null) return;
-        if (Host.Child("m_contentsLevel") is { } title)
+        string text = low != high
+            ? ClientFormat.Format(Model.Tables.Common("s_recommend_contents_title") ?? "", low, high)
+            : ClientFormat.Format(Model.Tables.Common("s_recommend_contents_title_equal") ?? "", low);
+        var rows = Rows.Values.Where(InRange).OrderBy(r => r.Sorting).ThenBy(r => r.Id).ToList();   // std::sort, LgRowOrder
+        if (Native != null)
         {
-            string text = low != high
-                ? ClientFormat.Format(Model.Tables.Common("s_recommend_contents_title") ?? "", low, high)
-                : ClientFormat.Format(Model.Tables.Common("s_recommend_contents_title_equal") ?? "", low);
-            Host.Set(title, "text", text);      // SetTextW
+            Native.SetContents(low, text, [.. rows.Where(r => Native.Shows(r.Kind)).Select(r => new GuideContent(r.Id, r.Kind, Model.Tables.RecommendContentsName(r.Id), r.Img, r.Link.Length != 0))]);
+            return;
         }
+        if (Host.Child("m_contentsLevel") is { } title) Host.Set(title, "text", text);      // SetTextW
         if (Host.Child("m_contentsList") is not { } list) return;
         Host.Invoke(list, "resetRenderer");
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");       // ASCoreList FUN_1422dd1d0 (asdataprovider.cpp:61)
         Host.Set(list, "scrollPosition", 0);                     // ASTileList::SetScrollPosition (astilelist.cpp:84)
-        var rows = Rows.Values.Where(InRange).OrderBy(r => r.Sorting).ThenBy(r => r.Id).ToList();   // std::sort, LgRowOrder
         foreach (var row in rows)
         {
             if (row.Kind is >= 0 and <= 2 && Host.Child(FilterBoxes[row.Kind]) is { } box && !Rt.ToBoolean(Host.Get(box, "selected"))) continue;
@@ -322,14 +350,13 @@ public sealed class LevelUpGuideController : UiController
     void FillEventGuides()
     {
         if (!Model.HasLocalPlayer) return;
+        var quests = (Table?.CollectType3QuestsByGuideType(2) ?? new List<QuestData>())
+            .Where(q => State?.Get(q.Id) is { Expired: false, State: 1 or 2 } && q.Conditions.Count > 0);
+        if (Native != null) { Native.SetEvent(quests.Select(RewardRow), (ushort)Pc.Level); return; }
         if (Host.Child("m_eventDialog") is not { } ev) return;
         bool added = false;
-        foreach (var q in Table?.CollectType3QuestsByGuideType(2) ?? new List<QuestData>())
+        foreach (var q in quests)
         {
-            if (State?.Get(q.Id) is not { } rec) continue;
-            if (rec.Expired) continue;
-            if (rec.State != 1 && rec.State != 2) continue;
-            if (q.Conditions.Count == 0) continue;
             var obj = new List<(string, object)> { ("disableEvent", 1) };
             if (GuideRow(obj, q.Id))
             {
@@ -350,19 +377,19 @@ public sealed class LevelUpGuideController : UiController
     {
         if (Table?.Quest(quest) is not { } q) return false;
         if (Host?.Entity == null) return false;
-        var rec = State?.Get(quest);
-        // CQuest::IsComplete (@0x1416c63b0, questmanager_1.cpp:106-113) requires state 1 (active); rewarded quests fall through to IsRewarded
-        string state = rec is { IsActive: true, Complete: true } ? "active" : rec is { IsRewarded: true } ? "inactive" : "lock";
         if (q.Conditions.Count == 0) return false;
         ushort level = QuestLevel(q);
-        string levelStr = ClientFormat.Format(Model.Tables.Common(level == maxStep ? "s_recommend_contents_max_level" : "s_recommend_contents_level") ?? "", level);
         obj.Add(("id", (uint)q.Id));
-        obj.Add(("state", state));
+        obj.Add(("state", RowState(quest)));
         obj.Add(("level", (int)(short)level));      // FUN_1409c48f0 (a short)
-        obj.Add(("levelStr", levelStr));
+        obj.Add(("levelStr", LevelText(level)));
         BindReward(obj, q);
         return true;
     }
+
+    // CQuest::IsComplete (@0x1416c63b0, questmanager_1.cpp:106-113) requires state 1 (active); rewarded quests fall through to IsRewarded
+    string RowState(int quest) => State?.Get(quest) switch { { IsActive: true, Complete: true } => "active", { IsRewarded: true } => "inactive", _ => "lock" };
+    string LevelText(ushort level) => ClientFormat.Format(Model.Tables.Common(level == maxStep ? "s_recommend_contents_max_level" : "s_recommend_contents_level") ?? "", level);
 
     /// <summary>
     /// FUN_140f87270 (@0x140f87270, bName 0): a level or event guide quest's last choice reward with an item recommended
@@ -371,20 +398,36 @@ public sealed class LevelUpGuideController : UiController
     /// </summary>
     void BindReward(List<(string, object)> obj, QuestData q)
     {
-        if (!Model.HasLocalPlayer) return;
-        QuestRewardItem reward = null;
-        if (q.GuideType is 1 or 2)
-            foreach (var item in q.Complete.ChoiceRewards)
-                if (item.ItemId != 0 && Model.Tables.Items.Get(item.ItemId) is { } d && d.IsJobRecommended(Pc.JobGroup))
-                    reward = item;
-        if (reward == null) return;
-        var made = Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank);     // FUN_14052b130
-        if (made == null) return;
-        made.SetCountClamped(reward.Count);
         string bind = string.Create(CultureInfo.InvariantCulture, $"{TypeName}.{slots.Count + 1}");
-        Model.ItemSlots[bind] = new ItemInfoSlot(bind, made, 0, 0x415, 0x800);
+        if (RewardOf(q, bind) is not { } slot) return;
+        Model.ItemSlots[bind] = slot;
         obj.Add(("binding", bind));
         slots.Add(bind);
+    }
+
+    ItemInfoSlot RewardOf(QuestData q, string name)
+    {
+        if (!Model.HasLocalPlayer) return null;
+        if (!Fitting(Model.Tables.Items, q, Pc.JobGroup, true, out var reward) || reward == null || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;     // FUN_14052b130
+        made.SetCountClamped(reward.Count);
+        return new ItemInfoSlot(name, made, 0, 0x415, 0x800);
+    }
+
+    /// <summary>The last of a quest's choice rewards that fits the job, null for none. They are asked from the end: each stands in another item
+    /// file. False when the answer needs a file that is not read yet and <paramref name="read"/> forbids to read it.</summary>
+    static bool Fitting(ItemDataTable items, QuestData q, int job, bool read, out QuestRewardItem reward)
+    {
+        reward = null;
+        if (q.GuideType is not (1 or 2)) return true;
+        for (int i = q.Complete.ChoiceRewards.Count - 1; i >= 0; i--)
+        {
+            if (q.Complete.ChoiceRewards[i] is not { ItemId: not 0 } item) continue;
+            if (!read && !items.HasLoaded(item.ItemId)) return false;
+            if (items.Get(item.ItemId)?.IsJobRecommended(job) != true) continue;
+            reward = item;
+            return true;
+        }
+        return true;
     }
 
     /// <summary>

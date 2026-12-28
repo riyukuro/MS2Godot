@@ -9,7 +9,7 @@ namespace Ms2.Ui.Hud;
 /// method; the window draws the text while nobody types. What the window reports reaches <see cref="InventoryController"/> as the
 /// movie's callbacks do, so the bag's rules and its packets are the same ones.
 /// </summary>
-public sealed class PhoneBagHost : PhoneWindowHost
+public sealed class PhoneBagHost : PhoneWindowHost, Guide.IGuideSlots
 {
     public readonly PhoneBagWindow Window;
     public AsTextField Search { get; private set; }
@@ -37,6 +37,33 @@ public sealed class PhoneBagHost : PhoneWindowHost
         if (on) Search.visible = true;
         Player.SetFocus(on ? Search : null, null);
     }
+
+    protected override string GuidePart(string name) => name switch
+    {
+        "m_itemEnchant" => "change " + nameof(BagChange.Enchant),
+        "m_itemOption" => name,
+        "m_itemSocketAndGem" => "change " + nameof(BagChange.Sockets),
+        // the character's own window is the other half of this one
+        "m_title" when Window.HasTitles => "titles",
+        _ => null,
+    };
+    public (double X, double Y)? SlotTop(int slot)
+    {
+        if (!Window.Popup.Hidden) return null;
+        foreach (var p in Window.Grid.List.Parts)
+            if (p.Slot == slot) return PhoneWindow.Seen(Window.Grid, p) is { } at && OnStage(at) is var (x, y, w) ? (x + w / 2, y) : null;
+        return null;
+    }
+    /// <summary>The upper left corner of a category's button, or of the button that goes on to it while it is scrolled away.</summary>
+    public (double X, double Y)? KindAt(int tab) =>
+        Window.Popup.Hidden && (uint)tab < (uint)Window.Kinds.List.Parts.Count
+        && (PhoneWindow.Seen(Window.Kinds, Window.Kinds.List.Parts[tab]) ?? Window.Kinds.Find("categories next")?.Box) is { } at && OnStage(at) is var (x, y, _) ? (x, y) : null;
+    protected override string GuideMenu(string name) => name switch
+    {
+        "m_itemOption" => "bag more",
+        "m_title" => Window.ShowsCharacter ? "character more" : "character",
+        _ => null,
+    };
 
     protected override void Built(AsMovieClip e)
     {

@@ -129,11 +129,11 @@ public sealed class ChatTabWindow : PlacedWindow
 
     // ---- the sliders
 
-    protected override void PressBegins(PlaceHit on) => Slide(on);
+    protected override void Taken(PlaceHit part, double x, double y) => Slide(part);
     protected override void Dragged(PlaceHit part, double byX, double byY) => Slide(part);
     void Slide(PlaceHit part)
     {
-        double Share(double track) => Math.Clamp((MouseX - Left - SliderX - TrackIn - Lead) / (track - 2 * Lead), 0, 1);
+        double Share(double track) => Math.Clamp((Mouse.X - Left - SliderX - TrackIn - Lead) / (track - 2 * Lead), 0, 1);
         if ((ChatTabSpot)part.Part == ChatTabSpot.Alpha) View.PickAlpha(Share(AlphaTrack));
         else if ((ChatTabSpot)part.Part == ChatTabSpot.Font) View.PickFont(Share(FontTrack));
     }
@@ -141,7 +141,6 @@ public sealed class ChatTabWindow : PlacedWindow
     // ---- the name
 
     protected override int FieldPart => (int)ChatTabSpot.Name;
-    protected override double FieldX => NameFieldX + TextIn;
     protected override void Typed() => View.NameTyped();
 
     // ---- the pad

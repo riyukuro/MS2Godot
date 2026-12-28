@@ -19,6 +19,9 @@ public interface IItemSearchField
     void FocusWindow(bool on);
     /// <summary>Enter on a highlighted row of the list: its name becomes the text. A field without such a row does nothing.</summary>
     void TakeCandidate() { }
+    /// <summary>The arrow keys in the open list: the next (1) or last (-1) name is marked. False where the list is closed, and for
+    /// the movie, whose list reads the keys itself.</summary>
+    bool StepCandidate(int by) => false;
 }
 
 /// <summary>A movie's search field: its AutoCompleteTextInput child (GetChild&lt;ASTextInput&gt;). It and the rows of its list
@@ -126,6 +129,15 @@ public static class ItemSearch
     /// <summary>The box of a search that found nothing (s_store_no_item).</summary>
     public const int NoItemText = 0x937;
 
+    /// <summary>One arrow key in the list of names, as the movie's list takes it: down marks the first name, then the next ones, and
+    /// stays at the last; up from the first takes the mark away. The list moves only as far as the marked name needs to show.</summary>
+    /// <param name="marked">The marked name, -1 for none.</param>
+    public static (int Marked, int First) Step(int marked, int by, int names, int first, int rows)
+    {
+        marked = Math.Clamp(marked + by, -1, names - 1);
+        return (marked, marked < 0 ? first : Math.Clamp(first, marked - rows + 1, marked));
+    }
+
     /// <summary>
     /// OnSearchTextChanged @0x14199a620 (uiinventorydialog.cpp:1232) and UpdateSearchCandidates @0x141b10bc0
     /// (uistatuseventlistener.cpp:946): nothing unless the field has the focus and a text; the text with its trailing blanks
@@ -175,4 +187,8 @@ public static class ItemSearch
         field.FocusWindow(true);
         return true;
     }
+
+    /// <summary>An arrow key with the dialog on top: only while its field is typed into.</summary>
+    public static bool Step(UiHost host, IItemSearchField field, int by) =>
+        host?.Entity != null && (host.Model?.TopLayer == null || host.Model.TopLayer == host.Id) && field is { SearchFocused: true } && field.StepCandidate(by);
 }

@@ -703,7 +703,7 @@ public sealed class ItemTooltipLayout
     void Text(string symbol, string child, string html, double x, double top, double w, double h, string align = null, bool wrap = false)
         => Add(new TipPiece(TipKind.Text, x, top) { Symbol = symbol, Child = child, Text = html, W = w, H = h, Align = align, Wrap = wrap });
 
-    static string Rows(IReadOnlyList<object> rows)
+    internal static string Rows(IReadOnlyList<object> rows)
     {
         if (rows == null) return "";
         var text = new StringBuilder();

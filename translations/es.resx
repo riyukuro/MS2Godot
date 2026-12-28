@@ -1337,6 +1337,18 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>El juego no pudo reiniciarse.</value>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve">
+    <value>Conexión segura</value>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve">
+    <value>Ofrecida antes</value>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve">
+    <value>Olvidar</value>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
+    <value>Se olvida al guardar</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Crear cuenta</value>
   </data>
@@ -1396,6 +1408,21 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   </data>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>El servidor no respondió. Inténtalo de nuevo; si el ID ya está en uso, tu cuenta puede estar lista: intenta iniciar sesión.</value>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>Mostrar contraseña</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>Este servidor recibía tu contraseña por una conexión protegida. Ahora mismo no la ofrece. ¿Enviar la contraseña sin ella, solo esta vez?</value>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>Este servidor recibía tu contraseña en otra dirección. Ahora indica una nueva: {0}. ¿Enviar la contraseña allí, solo esta vez?</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
+    <value>No enviar</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve">
+    <value>Enviar igual</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Cámara</value>
@@ -3467,6 +3494,9 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>Fijado por el ajuste para portátiles.</value>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>Exige más a la tarjeta gráfica, sobre todo a las antiguas.</value>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>Necesita una tarjeta NVIDIA con trazado de rayos.</value>
   </data>
@@ -3863,11 +3893,23 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>Ventana</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>Ventana completa</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>Pantalla completa sin bordes</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>Pantalla completa</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>Pantalla completa exclusiva</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>El juego se muestra en una ventana con marco.</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>El juego llena la pantalla como una ventana sin marco. Es fácil cambiar a otro programa.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>El juego tiene la pantalla solo para él mientras juegas. Si no es posible, sigue sin bordes.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>La pantalla completa exclusiva no se inició bien la última vez. Ahora el juego va sin bordes.</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Teclado y ratón</value>
@@ -4216,5 +4258,47 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   </data>
   <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
     <value>Entrar con nombre regional (p. ej. userKR)</value>
+  </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>Ver mi bono</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>Ver mi precio</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>¡Hoy recuperas merets!</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>¡Tu descuento de hoy!</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>Muy pronto</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>Descripción</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>Próxima venta en: {0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>Tiempo restante: {0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>El otro jugador encuentra tu regalo en su almacén de cash.
+Se puede devolver durante 7 días mientras no lo haya sacado.</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>Tus compras que siguen aquí se pueden &lt;font color='#FF5F5F'&gt;devolver&lt;/font&gt; &lt;font color='#FF5F5F'&gt;durante 7 días&lt;/font&gt;.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>Lee esto antes de usar la tienda de diseños.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Quien incumpla las reglas de los diseños puede quedar sin acceso al juego.&lt;/font&gt;
+- Sin personajes ni títulos de otras obras en el diseño, nombre, etiquetas o texto.
+- Sin logotipos ni marcas ajenas.
+- Sin copias de lo que distingue a una marca u obra.
+- Nada que pueda ofender a otros jugadores.
+- Nada sexual: aquí juega gente de todas las edades.</value>
   </data>
 </root>

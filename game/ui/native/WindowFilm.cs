@@ -5,7 +5,8 @@ namespace Ms2Godot.Ui.Native;
 
 /// <summary>A movie of the game's archive in a window drawn by the engine: over and over, without its sound, as the original's windows play
 /// their lessons. It is made with the first movie, and plays inside of a layer of the window's canvas, whose place, light and end it shares.</summary>
-sealed class WindowFilm(Node owner, PackSet packs)
+/// <param name="caption">Takes the key of the caption that shows from now on, "" for none.</param>
+sealed class WindowFilm(NativeWindowCanvas owner, PackSet packs, Action<string> caption = null)
 {
     static readonly StringName NodeName = "Film";
     VideoPlayerNode player;
@@ -21,6 +22,8 @@ sealed class WindowFilm(Node owner, PackSet packs)
         if (player == null)
         {
             player = new VideoPlayerNode { Name = NodeName };
+            // a player that is freed ends its caption: the window of a released dialog hears nothing of it
+            if (caption != null) player.SubtitleChanged += key => { if (!owner.LetGo) caption(key); };
             owner.AddChild(player);
         }
         if (shown.Length == 0) player.SetProcess(true);

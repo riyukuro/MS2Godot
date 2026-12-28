@@ -844,6 +844,9 @@ public class StoreDialogController : UiController, IStoreSlotOwner
         return true;
     }
 
+    /// <summary>The up and down keys in the list of names under the search field (<see cref="ItemSearch.Step(UiHost, IItemSearchField, int)"/>).</summary>
+    public bool StepCandidate(int by) => SearchesItems && !closing && ItemSearch.Step(Host, SearchField, by);
+
     /// <summary>FUN_141b10ed0 (:985), the search button's and Enter's: an empty text as it is, else its text form.</summary>
     public void Search(string text) => ScrollToItem(string.IsNullOrEmpty(text) ? "" : JamoSearchText.Of(text));
 

@@ -188,9 +188,32 @@ public sealed class FieldBackdrop
 
     static System.Numerics.Vector3 ToNum(Vector3 v) => new(v.X, v.Y, v.Z);
 
+    /// <summary>Copies the background canvas layers of a view's <paramref name="env"/> from its window into another viewport that
+    /// draws the same world: that one has its own canvas, and without them its sky is the empty clear colour. The copies are for
+    /// a viewport with the float buffer (backdrop.gdshader), whatever the window draws into.</summary>
+    public static void CopyLayers(Viewport from, SubViewport to, Godot.Environment env)
+    {
+        if (env is not { BackgroundMode: Godot.Environment.BGMode.Canvas }) return;
+        var raw = from.FindChildren("*", nameof(CanvasLayer), true, false); // perf-ok: once per picture
+        using var own = (Godot.Collections.Array)raw;
+        for (int i = 0; i < raw.Count; i++)
+        {
+            if (raw[i] is not CanvasLayer { Visible: true } bg || bg.Layer > env.BackgroundCanvasMaxLayer || bg.GetViewport() != from) continue;
+            var copy = bg.Duplicate();
+            for (int c = 0; c < copy.GetChildCount(); c++)
+                if (copy.GetChild(c) is TextureRect { Material: ShaderMaterial m } picture)
+                {
+                    var material = MaterialCopy.Of(m);
+                    material.SetShaderParameter(FloatBufferName, true);
+                    picture.Material = material;
+                }
+            to.AddChild(copy);
+        }
+    }
+
     static Shader starShader;
     static Shader StarShader => starShader ??= GD.Load<Shader>("res://shaders/backdrop_stars.gdshader");
-    static readonly StringName StarsName = "stars", MoonName = "moon", MoonTextureName = "moon_tex";
+    static readonly StringName FloatBufferName = "float_buffer", StarsName = "stars", MoonName = "moon", MoonTextureName = "moon_tex";
 
     /// <summary>Frees the layer: the movie m_mapMovies slot 4 held is replaced (GFxManager::LoadBackgroundMovie, gfxmanager.cpp:174).</summary>
     public void Free()

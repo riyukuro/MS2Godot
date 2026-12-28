@@ -123,6 +123,7 @@ public sealed class SpecialAbilityHotTimes
     /// <paramref name="pcBang"/> a PC bang one does (m_d4). The flags are the held events' kinds, whatever rates they carry.</summary>
     public bool HasHotTime(bool pcBang)
     {
+        if (events.Count == 0) return false;        // asked every second: the walk below makes an object
         foreach (var kv in events.InOrder()) if (!kv.Value.PcBang || pcBang) return true;
         return false;
     }

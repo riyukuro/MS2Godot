@@ -135,15 +135,6 @@ public class SkillPauseEventTests
     }
 
     [Test]
-    public void ThePauseKeyIsHeldByTheOwnKeyWalk()
-    {
-        var walk = new Ms2.Net.Replay.SkillTagEffects.Keys();
-        walk.Set(new List<(double, string)> { (0.1, "Hit_01"), (0.12, "pauseEvent"), (0.2, "PauseEvent") }, null);
-        Assert.That(walk.Count, Is.EqualTo(1));
-        Assert.That(walk[0], Is.EqualTo((0.12, "pauseEvent", (string)null)));
-    }
-
-    [Test]
     public void ARunningPauseDoesNotAllocate()
     {
         var l = Level(Paused);

@@ -35,6 +35,7 @@ public sealed partial class MeratMarketDialogController
     /// </summary>
     void ShowClip(int kind, int slot, PreviewIcon icon, IconClip before)
     {
+        if (Native != null) { ShowWorn(); return; }
         if (IconContainer(kind) is not { } container || IconData(icon) is not { } data) return;
         var clip = before;
         if (clip != null) Host.Invoke(container, "changeEquipItem", clip.Clip, slot.ToString(CultureInfo.InvariantCulture), data);
@@ -52,7 +53,7 @@ public sealed partial class MeratMarketDialogController
             Host.Invoke(clip.Clip, "setGetTooltipFunction", tooltip);
             Host.RegisterTooltip(clip.Clip);
         }
-        if (clip.OpensProduct || !(icon.Pieces.Exists(p => ItemPackagePreview.IsActionItem(p.Data)) || ItemPackagePreview.IsActionItem(icon.Item?.Data))) return;
+        if (clip.OpensProduct || !OpensProduct(icon)) return;
         if (Host.Get(clip.Clip, "m_slot") is not { } slotClip || Rt.IsNullish(slotClip)) return;
         clip.OpensProduct = true;
         Func<object[], object> click = _ => { PreviewProduct(clip.Icon.Product); return null; };
@@ -61,7 +62,12 @@ public sealed partial class MeratMarketDialogController
 
     /// <summary>FUN_140ec20d0 (@0x140ec20d0, uimeratmarketcommon.cpp:1326): a limited set's grade and picture, else the slot of the
     /// product's item (FUN_1409c3860 with flags 0xd01); then the item id and the product's key.</summary>
-    object IconData(PreviewIcon icon)
+    object IconData(PreviewIcon icon) => IconMembers(icon) is { } slot ? Host.Obj(slot.ToArray()) : null;
+
+    /// <summary>The avatar plays it: a press on the icon opens its product again.</summary>
+    static bool OpensProduct(PreviewIcon icon) => icon.Pieces.Exists(p => ItemPackagePreview.IsActionItem(p.Data)) || ItemPackagePreview.IsActionItem(icon.Item?.Data);
+
+    List<(string, object)> IconMembers(PreviewIcon icon)
     {
         if (icon.Product is not { } p) return null;
         var slot = new List<(string, object)>();
@@ -74,12 +80,13 @@ public sealed partial class MeratMarketDialogController
         int id = p.Kind == 0 ? p.Premium?.ItemId ?? 0 : p.Ugc?.ItemId ?? 0;
         slot.Add(("itemID", id.ToString(CultureInfo.InvariantCulture)));
         slot.Add(("productOID", MeratMarketRows.Key(p.Key)));
-        return Host.Obj(slot.ToArray());
+        return slot;
     }
 
     /// <summary>UIEquipIconContainer::UnEquipItem (@0x140e2b140).</summary>
     void HideClip(int kind, PreviewIcon icon)
     {
+        if (Native != null) { ShowWorn(); return; }
         if (icon.Clip is { } clip && IconContainer(kind) is { } container) Host.Invoke(container, "unEquipItem", clip.Clip);
         icon.Clip = null;
     }
@@ -89,6 +96,7 @@ public sealed partial class MeratMarketDialogController
     {
         if (IconsOf(kind) is not { Count: > 0 } icons) return;
         icons.Clear();
+        if (Native != null) { ShowWorn(); return; }
         if (IconContainer(kind) is { } container) Host.Invoke(container, "unEquipAll");
     }
 }

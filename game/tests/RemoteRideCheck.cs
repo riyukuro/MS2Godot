@@ -119,6 +119,7 @@ public partial class RemoteRideCheck : Node3D
             GD.Print($"remote ride: riding {m.Data.Id} run speed {ridee.RunSpeed}, rider idle '{m.Data.AniPCIdle}' run '{m.Data.AniPCRun}'");
             return;
         }
+        rider.TakeKeys(); ridee?.TakeKeys();
         rider.Tick(Dt);
         if (ridee != null) RemoteLayer.TickRide(rider, rider.Visual, ridee, Dt);
         var d = ridee?.Mount.Data;

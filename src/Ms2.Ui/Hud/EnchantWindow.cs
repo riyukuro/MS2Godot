@@ -122,7 +122,7 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     /// <summary>The part that looks pressed: the held one while the mouse is on it.</summary>
     public EnchantHit Down => strayed ? default : pressed;
     public bool Pressing => pressed.Part != EnchantPart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Runs || ItemScroll.Repeating || CatalystScroll.Repeating;
 
     /// <summary>The lines' places for what is shown; a new item or update gives new ones.</summary>
@@ -377,7 +377,6 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     public void MouseUp(double x, double y, bool shift)
     {
         var from = pressed;
-        var held = hover;
         long item = pressedItem;
         ItemScroll.Release();
         CatalystScroll.Release();
@@ -386,8 +385,6 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
         bool dropped = from.Part != EnchantPart.None && pressed != from;
         SetPressed(EnchantHit.None);
         pressedItem = 0;
-        // the button was let go on another part than it was pressed on: that part's tooltip was held back until now
-        if (from.Part != EnchantPart.None && hover == held && hover != from && hover.Part != EnchantPart.None) Hovered?.Invoke(hover, hover);
         if (dropped || from.Part == EnchantPart.None || hover != from) return;
         if (from.Part is EnchantPart.Item or EnchantPart.Catalyst && (item == 0 || UidOf(BindingOf(from)) != item)) return;
         Click(from);

@@ -6,9 +6,9 @@ namespace Ms2.Ui.Hud;
 public abstract class PlainWindowHost<TWindow, TModel> : PlacedWindowHost where TWindow : PlainWindow<TModel> where TModel : PlainModel, new()
 {
     public readonly TWindow Window;
-    protected readonly PlainController<TModel> Controller;
+    protected readonly IPlainOwner<TModel> Controller;
 
-    protected PlainWindowHost(PlainController<TModel> controller, TWindow window) : base(controller.Movie, window)
+    protected PlainWindowHost(IPlainOwner<TModel> controller, TWindow window) : base(controller.Movie, window)
     {
         (Controller, Window) = (controller, window);
         // without the window the controller is as after its movie's unload

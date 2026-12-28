@@ -51,6 +51,8 @@ public sealed partial class BagWindowHost : NativeWindowHost
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
         (BagWindow.Width, BagWindow.Height, BagWindow.BarWidth, BagWindow.BarHeight);
 
+    protected override (double Width, double Height)? OuterSize => (BagWindow.OuterWidth, BagWindow.OuterHeight);
+
     protected override void Built(AsMovieClip e)
     {
         var f = Search = Make<AsTextField>("flash.text.TextField");
@@ -63,10 +65,21 @@ public sealed partial class BagWindowHost : NativeWindowHost
         e.addChild(f);
         const double Margin = 2;   // of a text field around its text
         f.x = BagWindow.SearchX + BagWindow.SearchTextX - Margin; f.y = BagWindow.SearchY + BagWindow.SearchTextY - Margin;
-        f.width = BagWindow.SearchWidth - 2 * BagWindow.SearchTextX; f.height = BagWindow.SearchHeight - BagWindow.SearchTextY;
+        f.width = BagWindow.GoX - f.x; f.height = BagWindow.SearchHeight - BagWindow.SearchTextY;
         Listen(f, "change", _ => { Window.SearchChanged(f.text); controller.OnSearchTextChanged(); });
         Listen(f, "focusIn", _ => Window.SearchFocusChanged(true));
         Listen(f, "focusOut", _ => Window.SearchFocusChanged(false));
+    }
+
+    public override (double X, double Y, double Width)? GuidePlace(string name)
+    {
+        foreach (var b in Window.Buttons)
+            if (b.Name == name && !b.Hidden)
+            {
+                var (x, y) = Window.ButtonPlace(b);
+                return (x, y, BagWindow.ButtonWidth);
+            }
+        return null;
     }
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == BagPart.DragBar;

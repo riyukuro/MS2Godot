@@ -17,15 +17,16 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         HeadingSign = Heading + "/icon", Row = "worldmap_search_result", RowTaxi = "btn_worldmap_cashTaxi", RowSign = "btn_worldmap_infoicon_", Missions = "worldmap_field_mission",
         Toggle = "export_btn_type_b_125", Prev = "export_btn_page_prev", Next = "export_btn_page_next", Take = "export_btn_type_d_b", TakeLight = "export_effect_particle3",
         Attack = Dialog + "/m_missionAttack", AttackButton = "UIWorldMapDialog_fla.worldmap_mission_27", Fortress = "UIWorldMapDialog_fla.RadarButtonBox_33", FortressButton = "UIWorldmapDialog_SkyFortressButton";
-    const int WorldFrames = 120, Radios = WorldMapState.Modes;
+    const int Radios = WorldMapState.Modes;
     static readonly StringName NodeName = "WorldMapCanvas";
     static readonly string[] RowSigns = { "dungeon", "dungeon_raid", "cashTaxi" };
 
     readonly WorldMapWindow win;
     readonly WorldMapWindowHost host;
     readonly Part[] tabs = new Part[3], radios = new Part[Radios], rows = new Part[WorldMapWindow.ShownRows], rowButtons = new Part[WorldMapWindow.ShownRows], checks = new Part[WorldMapState.Filters];
-    DrawLayer back, view, light, lightSweep, front, world, worldLight, modes, tickets, search, field, listTrack, missions, slot, missionLight, attack, fortress, popup;
+    DrawLayer back, view, light, lightSweep, front, world, modes, tickets, search, field, fieldLight, listTrack, missions, slot, missionLight, attack, fortress, popup;
     Part settings, locate, close, magnifier, thumb, toggle, prev, next, take, attackSign, fortressButton, ok;
+    DrawLayer radarLight;
     MapPainter map;
 
     public WorldMapCanvas(WorldMapWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
@@ -59,15 +60,22 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     static NativePicture FortressBack(NativePictures p) => p.Part(Fortress, "back", static (n, _) => n == "m_bgRadio", 0, Transform2D.Identity);
     /// <summary>A tab without its sign for something new, which the map never shows.</summary>
     static NativePicture TabOf(NativePictures p, int frame) => p.Part(Tab, "tab", static (n, _) => n != "m_new", frame, Transform2D.Identity);
+    /// <summary>The sign at a row's end; what moves in it (the chains round a hard dungeon's door) goes on by itself.</summary>
+    static NativePicture SignOf(NativePictures p, string symbol, int frame) => p.Get(symbol, frame, Transform2D.Identity, NativePictures.Plays);
+    const int WorldLightDepth = 3, WorldLightFrom = 40;     // the clip with the lights and their masks in the lit button
+    static NativePicture WorldOf(NativePictures p) =>
+        p.Part(World, "still", static (_, _) => true, p.State(World, "selected_up").End, Transform2D.Identity, null, int.MinValue, WorldLightDepth - 1);
+    static NativePictures.MaskedLight[] WorldLights(NativePictures p) =>
+        p.LightsIn(World, WorldLightDepth, WorldLightFrom, At(WorldMapWindow.WorldX, WorldMapWindow.WorldY));
     static NativePicture TrackOf(NativePictures p) => p.Part(Info, "track", static (n, _) => n is null, 0, Transform2D.Identity);
 
     public static void Ask(NativePictures p)
     {
         AskTitleLight(p);
-        BackOf(p); MapGround(p); FrontOf(p); ModesBack(p); SettingsBack(p); ListBack(p); PopupBack(p); MissionsBack(p); AttackBack(p); FortressBack(p); TrackOf(p);
-        for (int f = 0; f < WorldFrames; f++) p.Get(World, p.State(World, "selected_up").End, Transform2D.Identity, f);
-        foreach (string s in new[] { "export_btn_exit", Ok, Magnifier, "worldmap_setting", ListThumb, Row, RowTaxi, Toggle, Prev, Next, AttackButton, FortressButton }) Rests(p, s);
-        foreach (string s in RowSigns) Rests(p, RowSign + s);
+        BackOf(p); MapGround(p); FrontOf(p); ModesBack(p); SettingsBack(p); ListBack(p); WorldOf(p); WorldLights(p); PopupBack(p); MissionsBack(p); AttackBack(p); FortressBack(p); TrackOf(p);
+        foreach (string s in new[] { "export_btn_exit", Ok, Magnifier, "worldmap_setting", ListThumb, Row, RowTaxi, Toggle, Prev, Next, AttackButton }) Rests(p, s);
+        Rests(p, FortressButton, f => SignOf(p, FortressButton, f));
+        foreach (string s in RowSigns) Rests(p, RowSign + s, f => SignOf(p, RowSign + s, f));
         Rests(p, Tab, f => TabOf(p, f));
         Rests(p, Radio, f => { p.Get(Radio, f); p.Get(Radio, f, RadioPlace); p.Get(Radio, f, LastRadioPlace); });
         Rests(p, Box, f => { p.Get(Box, f); p.Get(Box, f, CheckPlace); });
@@ -118,7 +126,9 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         front = NewLayer();
         close = Button("export_btn_exit", WorldMapSpot.Close);
         world = NewLayer();
-        worldLight = NewLayer(true);
+        // the lights of the world's button play by themselves inside their outlines, one layer each: a layer shows its light through
+        // one figure. They are issued once
+        foreach (var light in WorldLights(pics)) NativeMask.Play(NewLayer(true), pics, light, Fps);
         for (int i = 0; i < tabs.Length; i++) tabs[i] = NewPart(Tab, i, DrawTab);
         modes = NewLayer();
         settings = Button("worldmap_setting", WorldMapSpot.Settings);
@@ -131,6 +141,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         for (int i = 0; i < rows.Length; i++) rowButtons[i] = NewPart(RowTaxi, i, DrawRowButton);
         thumb = NewPart(ListThumb, 0, p => DrawPicture(p.Layer, pics.Get(ListThumb, p.Frame), At(WorldMapWindow.ListX + 384.7, win.List.ThumbY)));
         field = NewLayer();
+        fieldLight = NewLayer(true);
         magnifier = Button(Magnifier, WorldMapSpot.SearchButton);
         missions = NewLayer();
         toggle = NewPart(Toggle, 0, DrawToggle);
@@ -143,7 +154,8 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         attack = NewLayer();
         attackSign = NewPart(AttackButton, 0, DrawAttack);
         fortress = NewLayer();
-        fortressButton = NewPart(FortressButton, 0, p => DrawPicture(p.Layer, pics.Get(FortressButton, p.Frame), At(27 + 29, 847 + 42)));
+        fortressButton = NewPart(FortressButton, 0, DrawRadar);
+        radarLight = NewLayer(true);
         popup = NewLayer();
         for (int i = 0; i < checks.Length; i++) checks[i] = NewPart(Box, i, DrawCheck);
         ok = NewPart(Ok, 0, DrawOk);
@@ -171,7 +183,11 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         else if ((d & WorldMapDirty.Marks) != 0) map.Marks();
         if ((d & WorldMapDirty.Flying) != 0) map.Flying();
         else if ((d & WorldMapDirty.View) != 0) map.PlaceFlying();
-        if ((d & (WorldMapDirty.Fields | WorldMapDirty.Lit)) != 0) map.Lit(win.FieldOf(win.Hover), win.Hover.Mark, win.Pressed == win.Hover, true);
+        if ((d & (WorldMapDirty.Fields | WorldMapDirty.Lit)) != 0)
+        {
+            string state = win.StateOf(win.Hover);
+            map.Lit(win.FieldOf(win.Hover), state == "up" ? MapMark.None : win.Hover.Mark, state == "down", true);
+        }
         if ((d & WorldMapDirty.World) != 0) DrawWorlds();
         if ((d & WorldMapDirty.Radio) != 0) DrawModes();
         if ((d & (WorldMapDirty.Buttons | WorldMapDirty.Radio)) != 0) DrawButtons();
@@ -189,8 +205,8 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
 
     public override void _ExitTree() => map?.Release();
 
-    string StateOf(WorldMapHit h, bool enabled = true) => !enabled ? "disabled" : win.Hover != h ? win.Pressed == h && h.Part == WorldMapSpot.ListThumb ? "down" : "up" : win.Pressed == h ? "down" : "over";
-    string StateOf(WorldMapHit h, bool selected, bool enabled) => (selected ? "selected_" : "") + StateOf(h, enabled);
+    string StateOf(WorldMapHit h, bool enabled = true) => win.StateOf(h, enabled);
+    string StateOf(WorldMapHit h, bool selected, bool enabled) => win.StateOf(h, selected, enabled);
 
     // ---- the frame
 
@@ -206,24 +222,14 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         DrawPicture(listTrack, TrackOf(pics), At(WorldMapWindow.ListX, WorldMapWindow.ListY));
     }
 
-    /// <summary>The button of the world the islands are in: it stays lit, and a light runs along it by itself.</summary>
+    /// <summary>The button of the world the islands are in: it stays lit.</summary>
     void DrawWorlds()
     {
-        world.Clear(); worldLight.Clear();
+        world.Clear();
         var at = At(WorldMapWindow.WorldX, WorldMapWindow.WorldY);
-        int rest = pics.State(World, "selected_up").End;
-        var still = pics.Get(World, rest, Transform2D.Identity, 0);
-        for (int f = 0; f < WorldFrames; f++)
-        {
-            var pic = pics.Get(World, rest, Transform2D.Identity, f);
-            RenderingServer.CanvasItemAddAnimationSlice(world.Id, WorldFrames / Fps, f / Fps, (f + 1) / Fps);
-            DrawPicture(world, pic, at);
-            if (!pic.HasAdd) continue;
-            RenderingServer.CanvasItemAddAnimationSlice(worldLight.Id, WorldFrames / Fps, f / Fps, (f + 1) / Fps);
-            DrawPicture(worldLight, pic, at, true);
-        }
-        RenderingServer.CanvasItemAddAnimationSlice(world.Id, 1, 0, 1);
-        DrawFitted(world, Named(still, "textField"), assets.Str("$s_worldmap_btn_normalworld"), at);
+        var pic = WorldOf(pics);
+        DrawPicture(world, pic, at);
+        DrawFitted(world, Named(pic, "textField"), assets.Str("$s_worldmap_btn_normalworld"), at);
         for (int i = 0; i < tabs.Length; i++)
             if (i >= win.Islands) Hide(tabs[i]); else Show(tabs[i], StateOf(new(WorldMapSpot.Island, i), i == win.ShownIsland, true));
     }
@@ -289,9 +295,11 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     void DrawSearch()
     {
         field.Clear();
+        fieldLight.Clear();
         if (!win.SearchShown) { Hide(magnifier); return; }
         var at = At(WorldMapWindow.SearchX, WorldMapWindow.SearchY);
-        DrawPicture(field, pics.Get(Field, pics.State(Field, win.SearchFocused ? "focused" : win.Hover.Part == WorldMapSpot.Search ? "over" : "default").End, FieldPlace), at);
+        if (win.SearchFocused) DrawPulse(field, fieldLight, Field, FieldPlace, at);
+        else DrawPicture(field, pics.Get(Field, pics.State(Field, win.Hover.Part == WorldMapSpot.Search ? "over" : "default").End, FieldPlace), at);
         if (win.SearchText.Length == 0 && !win.SearchFocused)
         {
             var t = Named(pics.Get(Field), "textField");
@@ -326,6 +334,15 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
 
     static Vector2 RowAt(int i) => At(WorldMapWindow.ListX, WorldMapWindow.ListY + i * WorldMapWindow.RowHeight);
 
+    /// <summary>The names of what is left of a row's button end there; one that has no room explains itself in a tooltip.</summary>
+    static float RoomOf(PictureText t, MapRow row) =>
+        row.Button == null ? t.Rect.Size.X - 4 : Math.Min(t.Rect.Size.X - 4, (float)WorldMapWindow.RowButtonX - 2 - t.Rect.Position.X);
+
+    /// <summary>Whether a name of the list is written smaller, as it has no room.</summary>
+    internal bool LineIsLong(int row) =>
+        (uint)row < (uint)win.Rows.Count && win.Rows[row] is { Line: not (MapLine.Fishing or MapLine.Heading) } line && pics.Get(Row).Texts is { Count: > 0 } texts &&
+        TextWidth(texts[0], assets.Str(line.Text)) > RoomOf(texts[0], line);
+
     void DrawRow(Part p)
     {
         int n = win.List.First + p.Index;
@@ -344,16 +361,16 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
                 DrawFitted(p.Layer, t, assets.Str(row.Text), at);
                 return;
         }
-        // the names of what is left of a row's button end there; one that has no room explains itself in a tooltip
-        float room = t.Rect.Size.X - 4;
-        if (row.Button != null) room = Math.Min(room, (float)WorldMapWindow.RowButtonX - 2 - t.Rect.Position.X);
+        float room = RoomOf(t, row);
         DrawFitted(p.Layer, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room + 4, t.Rect.Size.Y)) }, assets.Str(row.Text), row.Line == MapLine.Title ? at + Vector2.Down : at);
     }
 
     void DrawRowButton(Part p)
     {
         bool title = p.Symbol == RowTaxi;
-        DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), RowAt(p.Index) + At(title ? 362 : WorldMapWindow.RowButtonX, title ? 14 : 0));
+        var at = RowAt(p.Index) + At(title ? 362 : WorldMapWindow.RowButtonX, title ? 14 : 0);
+        if (title) DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), at);
+        else SignOf(pics, p.Symbol, p.Frame).Play(p.Layer.Id, at, pics.Rate, 0);
     }
 
     // ---- the exploration panel
@@ -375,7 +392,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         DrawFitted(missions, Named(own, "m_rate"), win.MissionRate, MissionsAt);
         DrawFitted(missions, Named(own, "m_count"), win.MissionCount, MissionsAt);
         DrawRich(missions, Named(own, "m_desc"), win.MissionText, MissionsAt, null, false, true);
-        Show(toggle, StateOf(new(WorldMapSpot.MissionToggle)));
+        ShowPress(toggle, StateOf(new(WorldMapSpot.MissionToggle)));
         Show(prev, StateOf(new(WorldMapSpot.RewardPrev), win.HasPrev));
         Show(next, StateOf(new(WorldMapSpot.RewardNext), win.HasNext));
         bool reward = win.RewardSlot.Length > 0;
@@ -439,11 +456,22 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     void DrawFortress()
     {
         fortress.Clear();
-        if (!win.FortressShown) { Hide(fortressButton); return; }
+        if (!win.FortressShown) { Hide(fortressButton); radarLight.Clear(); return; }
         var at = At(27, 847);
         DrawPicture(fortress, FortressBack(pics), at);
-        DrawFitted(fortress, Named(pics.Get(Fortress), "textField"), assets.Str("$s_worldmap_sky_fortress_mode"), at);
+        // as many lines as it needs, in the middle of the field's height at every text size
+        DrawLines(fortress, Named(pics.Get(Fortress), "textField"), assets.Str("$s_worldmap_sky_fortress_mode"), at);
         Show(fortressButton, StateOf(new(WorldMapSpot.Fortress), win.Following, true));
+    }
+
+    /// <summary>The radar beside it: it turns as long as the map follows the fortress.</summary>
+    void DrawRadar(Part p)
+    {
+        radarLight.Clear();
+        var pic = SignOf(pics, FortressButton, p.Frame);
+        var at = At(27 + 29, 847 + 42);
+        pic.Play(p.Layer.Id, at, pics.Rate, 0);
+        if (pic.HasAdd) pic.Play(radarLight.Id, at, pics.Rate, 0, true);
     }
 
     // ---- the settings
@@ -466,7 +494,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
 
     void DrawCheck(Part p)
     {
-        var at = At(WorldMapWindow.PanelX + 10, WorldMapWindow.FilterY + p.Index * WorldMapWindow.FilterStep);
+        var at = At(WorldMapWindow.CheckX, WorldMapWindow.FilterY + p.Index * WorldMapWindow.FilterStep);
         DrawPicture(p.Layer, pics.Get(Box, p.Frame, CheckPlace), at);
         // as far from the panel's right edge as the box is from its left one, and both lines as large as the longer one can be
         var t = Named(pics.Get(Box, p.Frame), "textField");
@@ -474,7 +502,10 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         t = t with { Rect = new Rect2(t.Rect.Position.X, 0, room + 4, 28) };
         foreach (string label in CheckLabels) widest = Math.Max(widest, TextWidth(t, assets.Str(label)));
         string s = assets.Str(CheckLabels[p.Index]);
-        DrawTextWithin(p.Layer, t, s, at, widest > room ? room * TextWidth(t, s) / widest : room, null, true);
+        float width = widest > room ? room * TextWidth(t, s) / widest : room;
+        DrawTextWithin(p.Layer, t, s, at, width, null, true);
+        // The movie's label field ends 7 past its text (its margins and the sign's own room), in whole units.
+        win.PlaceFilter(p.Index, t.Rect.Position.X + 7 + Math.Ceiling(Math.Min(width, TextWidth(t, s))));
     }
 
     void DrawOk(Part p)

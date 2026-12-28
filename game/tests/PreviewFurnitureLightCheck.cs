@@ -28,7 +28,7 @@ public partial class PreviewFurnitureLightCheck : Node3D
     /// <summary>The largest mean difference over the model's pixels (of 1).</summary>
     const float Same = 2f / 255f;
     static readonly int[] ActorItems = { 50400040 };
-    static readonly Regex Defines = new(@"#define (BLEND|ADD|SHELL|SHIMMER|FADE|CULL_NONE|CULL_FRONT)\b");
+    static readonly Regex Defines = new(@"#define (BLEND|ADD|SHELL|SHIMMER|FADE|CHARACTER|DYE|MAP_MODES|CULL_NONE|CULL_FRONT)\b");
     readonly List<string> fails = new();
 
     static void Set(string name, Variant v) => RenderingServer.GlobalShaderParameterSet(name, v);

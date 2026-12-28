@@ -50,7 +50,7 @@ public sealed partial class WorldMapWindowHost : NativeWindowHost
     }
 
     // what the window is dragged and kept on the stage by
-    protected override (double Width, double Height)? OuterSize => (WorldMapWindow.Width * Window.Fit, WorldMapWindow.Height * Window.Fit);
+    protected override (double Width, double Height)? OuterSize => (WorldMapWindow.OuterWidth * Window.Fit, WorldMapWindow.OuterHeight * Window.Fit);
 
     protected override double PartScale => Window.Fit;
 
@@ -85,7 +85,10 @@ public sealed partial class WorldMapWindowHost : NativeWindowHost
     }
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
-        (WorldMapWindow.Width, WorldMapWindow.Height, WorldMapWindow.CloseX, WorldMapWindow.BarHeight);
+        (WorldMapWindow.Width, WorldMapWindow.Height, WorldMapWindow.CloseX, WorldMapWindow.OuterBar);
+
+    public override (double X, double Y, double Width)? GuidePlace(string name) =>
+        Window.ModesShown && WorldMapState.ModeOf(name) is >= 0 and var mode && Window.Box(new(WorldMapSpot.Mode, mode)) is var (x, y, w, _) ? (x, y, w) : null;
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == WorldMapSpot.DragBar;
 
@@ -135,8 +138,10 @@ public sealed partial class WorldMapWindowHost : NativeWindowHost
         // the original's tooltips stand at what these parts show, which is a little smaller or larger than what takes the mouse
         if (to.Part == WorldMapSpot.Locate) (width, height) = (20, 26);
         else if (to.Part == WorldMapSpot.Tickets) (width, height) = (402, 49);
+        else if (to.Part == WorldMapSpot.Filter && Window.FilterShown(to.Index) is > 0 and var shown) (x, width) = (WorldMapWindow.CheckX, shown);
         var (align, stay) = Window.TooltipSide(to);
-        TextTooltip(text, x, y, width, height, align, stay);
+        // a line of the list names no times of its own
+        TextTooltip(text, x, y, width, height, align, stay, to.Part is WorldMapSpot.Row ? null : 300);
     }
 
     void FieldTooltip(MapField f, MapMark mark)

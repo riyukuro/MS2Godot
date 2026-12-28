@@ -80,7 +80,7 @@ public partial class AdventureLevelController
             ushort level = (ushort)l;
             if (LevelReward(level, TypeName) is not { } slot) continue;
             var state = RewardState(level) switch { "active" => PathState.Ready, "inactive" => PathState.Taken, _ => PathState.Locked };
-            list.Add(new(level, state, Math.Max((int)level, 1), LevelText(level), slot, slot.Item == null ? slot.Tip : Model.Tables.ItemName(slot.Item.Data.Id)));
+            list.Add(new(level, state, Math.Max((int)level, 1), LevelText(level), slot));
         }
         Native.SetPath(list, (int)Level);
     }

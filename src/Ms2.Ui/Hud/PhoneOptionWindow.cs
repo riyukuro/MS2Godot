@@ -32,7 +32,7 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
     /// <summary>What needs a mouse, a keyboard, a window or a desktop around the game.</summary>
     internal static readonly HashSet<string> Away = new(StringComparer.Ordinal)
     {
-        "m_screenModeWindow", "m_screenModeFullWindow", "m_resolution", "m_monitor",
+        "m_screenModeWindow", "m_screenModeFullWindow", Ms2.Formats.Options.GraphicOptionPage.ExclusiveScreenControl, "m_resolution", "m_monitor",
         "m_enableMouseControl", "m_cameraMouseSensitivity", "m_cameraMouseInvertY", "m_systemCursor", "m_cursorSize", "m_minimapWheelZoom", "m_tooltipDelay",
         "m_minimapTabToggle", "m_msgboxKeyHints", "m_oppositeKeysLastWins", "m_screenshotShiftNoUi",
         "m_windowEdgeSnap", "m_alertFlash", "m_alertDesktop",
@@ -50,7 +50,7 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
     readonly PhoneArea pages, rows;
     public OptionForm Form { get; }
     public PhoneArea Pages => pages;
-    public PhoneArea Rows => rows;
+    public new PhoneArea Rows => rows;
     public Func<UiHost, Ms2.Avm2.AsObject> Opening;
     /// <summary>The keyboard opens for the search field, or goes.</summary>
     public Action<bool> SearchFocus;
@@ -526,7 +526,7 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
                 int h = Grow(card, text, y, width, room, ink);
                 if (value != null) Trailing(card, value, x - side, y + h / 2, ValueRoom(c, size), on ? PhoneKit.Gold : PhoneKit.OffInk);
                 l.Parts.Add(card);
-                Kit.Slider(l.Parts, c.Name, new PhoneRect(x, y, wide, h), c.Max > c.Min ? (c.Value - c.Min) / (c.Max - c.Min) : 0, on ? v => Form.Slide(c, c.Min + v * (c.Max - c.Min)) : null);
+                Slider(l, c, new PhoneRect(x, y, wide, h));
                 return y + h + Between;
             }
             case OptionKind.Drop:
@@ -582,6 +582,9 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
         double w = Math.Max(Kit.Width(now, size), Kit.Width("100%", size));
         return (int)Math.Ceiling(w) + 2 * M.Gap;
     }
+
+    void Slider(PhoneList l, OptionControl c, PhoneRect box) =>
+        Kit.Slider(l.Parts, c.Name, box, c.Max > c.Min ? (c.Value - c.Min) / (c.Max - c.Min) : 0, c.Takes ? v => Form.Slide(c, c.Min + v * (c.Max - c.Min)) : null);
 
     PhonePart Number(OptionControl field, string title, PhoneRect box)
     {

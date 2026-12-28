@@ -218,6 +218,21 @@ public sealed class DungeonUnitedReward
     /// ASWeeklyRewardItemSlot vfunc_25: nothing for item id 0; the item's tooltip (local player, 0x20) with the "itemDamage" text the
     /// reward adds: the united reward line, then the meso and exp lines when they are above 0.
     /// </summary>
+    /// <summary>The panel's values in the model of a window the engine draws; a step's item is named by the window's slot name and its number.</summary>
+    public void ShowIn(PopupRewardModel to, string slotName)
+    {
+        var rows = new PopupRewardStep[Steps.Count];
+        for (int i = 0; i < rows.Length; i++)
+            if (Steps[i] is var s) rows[i] = new(s.Count, s.Row.UiPosX, s.Row.UiShowBg, s.Reached, s.ItemId != 0 ? slotName + i : null);
+        to.SetReset(ResetVisible, !ResetOut);
+        to.Set(WeeklyText, DailyText, DailyVisible, GaugeWidth, rows);
+    }
+
+    /// <summary>The step a slot of <see cref="ShowIn"/> belongs to.</summary>
+    public Step StepOf(string binding, string slotName) =>
+        binding != null && binding.StartsWith(slotName, StringComparison.Ordinal)
+        && int.TryParse(binding.AsSpan(slotName.Length), out int i) && i >= 0 && i < Steps.Count ? Steps[i] : null;
+
     internal AsTooltip Tooltip(Step s)
     {
         if (s.ItemId == 0) return null;

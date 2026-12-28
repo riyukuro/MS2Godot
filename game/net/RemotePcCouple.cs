@@ -34,7 +34,7 @@ public sealed partial class RemotePc
     CoupleEmotionStart coupleData;
     CoupleEmotionTable.AnimInfo coupleInfo;
     CouplePath couplePath;
-    double coupleNifStart, coupleLeft = -1, couplePeriod = -1;
+    double coupleNifStart;
     int coupleAni = -1;
     string coupleSeq;
 
@@ -54,7 +54,7 @@ public sealed partial class RemotePc
     /// </summary>
     void CoupleEnter()
     {
-        coupleInfo = null; couplePath = null; coupleSeq = null; coupleLeft = -1;
+        coupleInfo = null; couplePath = null; coupleSeq = null;
         coupleData = CoupleEmotionState.ReadTail(unchecked((uint)States.CoupleEmotion), States.CoupleTail, out int ani);
         if (coupleData == null) { States.ChangeState(RemotePcStates.StateIdle); return; }
         coupleAni = ani;
@@ -74,7 +74,7 @@ public sealed partial class RemotePc
     void CoupleExit()
     {
         NameTagOffset?.Invoke(0f);
-        coupleData = null; coupleInfo = null; couplePath = null; coupleSeq = null; coupleLeft = -1; coupleAni = -1;
+        coupleData = null; coupleInfo = null; couplePath = null; coupleSeq = null; coupleAni = -1;
     }
 
     bool LoadCouplePath(int ani)
@@ -93,17 +93,15 @@ public sealed partial class RemotePc
         coupleAni = ani;
         coupleSeq = coupleInfo.AniName(ani);
         LoadCouplePath(ani);
-        var play = Play(coupleSeq, true);
-        coupleLeft = play.Played ? play.Length : -1;
-        couplePeriod = play.Played && play.Loops ? play.Length : -1;
+        Play(coupleSeq, true);
         return true;
     }
 
     /// <summary>
     /// vfunc_3 @0x140b80f00 (:487-532) for this PC: the stops are MyPC's (nothing here); in 0x95 a partner in 0x95 or 0x96
     /// moves it to 0x96 (FUN_14166cc40, whose vfunc_2 plays the first animation). vfunc_9 @0x140b810d0 (:536-557): in 0x93
-    /// the stand (battle) idle unless it plays, then SyncWithPartner. EndOfSequence @0x140b81670: the current animation's
-    /// end plays the next (the last one ends in Stop, MyPC's).
+    /// the stand (battle) idle unless it plays, then SyncWithPartner. The end of an
+    /// animation: <see cref="CoupleSequenceEnded"/>.
     /// </summary>
     void CoupleFrame(float dt)
     {
@@ -117,17 +115,15 @@ public sealed partial class RemotePc
             if (!IsAction(key)) PlayAction(key, AnimSpeed, false);
         }
         if (partner is { } q) SyncWithPartner(q);
-        if (coupleSeq != null && coupleLeft >= 0)
-        {
-            coupleLeft -= dt;
-            if (coupleLeft <= 0)
-            {
-                coupleLeft = couplePeriod > 0 ? Math.Max(coupleLeft + couplePeriod, 1e-3) : -1;
-                if (coupleInfo != null && (coupleInfo.Loop || coupleAni < coupleInfo.LastAni))
-                    PlayCoupleAni(Math.Min(coupleAni + 1, coupleInfo.LastAni));
-                else if (coupleInfo != null) States.SaveCoupleAngles();
-            }
-        }
+    }
+
+    /// <summary>EndOfSequence @0x140b81670 (:627-652): the end of the current animation, not of the idle before it, plays the
+    /// next one; the last one's saves the angles (and ends in Stop, which is MyPC's).</summary>
+    void CoupleSequenceEnded()
+    {
+        if (coupleInfo == null || coupleSeq == null || Anims?.Sequence(coupleSeq) != currentName) return;
+        if (coupleInfo.Loop || coupleAni < coupleInfo.LastAni) PlayCoupleAni(Math.Min(coupleAni + 1, coupleInfo.LastAni));
+        else States.SaveCoupleAngles();
     }
 
     /// <summary>SyncWithPartner @0x140b82c40 (:940-1008): in 0x96 with the partner in 0x3a at the same sub and animation

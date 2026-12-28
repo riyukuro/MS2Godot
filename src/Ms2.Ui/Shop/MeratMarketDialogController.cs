@@ -49,6 +49,7 @@ public sealed partial class MeratMarketDialogController : UiController
 
     public override AsObject FindEntity()
     {
+        if (Native != null) { Native.CanBuyMerets = Model?.MeratMarketClosing != true; return Native.Open(Host); }
         static bool Is(AsClass k) { for (; k != null; k = k.Super) if (k.Name == EntityClass) return true; return false; }
         static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
         {
@@ -245,7 +246,7 @@ public sealed partial class MeratMarketDialogController : UiController
         ApplyBanners(MeratBanners());   // OnLoadInit (@0x1412e91a0)
         layerPage = Host.Child("m_layerPage");
         HookModelHouseButton();
-        if (Model?.MeratMarketClosing == true && Host.Child("m_buyMerat") is { } buyMerat && !Rt.IsNullish(buyMerat))   // global client only
+        if (Native == null && Model?.MeratMarketClosing == true && Host.Child("m_buyMerat") is { } buyMerat && !Rt.IsNullish(buyMerat))   // global client only
         {
             Host.SetVisible(buyMerat, false);
             Host.Set(buyMerat, "enabled", false);
@@ -275,7 +276,7 @@ public sealed partial class MeratMarketDialogController : UiController
         data.Add(("notice", MarketNotice() is { Length: > 0 } notice ? notice : Common(0xa46)));
         data.Add(("useMeratRefreshButton", false));   // IsRegionCN (:671): the button asks the Chinese billing for the balance, which no server here has
         data.Add(("useStarShop", Pc.StarPointEvent));   // IsStarPointEventActive (uimeratmarketdialog.cpp:673)
-        Host.Invoke(Host.Entity, "initData", Host.Obj(data.ToArray()));
+        Show(Host.Entity, "initData", Host.Obj(data.ToArray()));
         InitAvatars();
         lastTickSecond = lastRandomRefreshTime = Buyer.ServerTime();
         loadDone = true;   // no RunQuery here: a held query reaches the movie once, as LoadTab's searchItemLinkData (OnLoadComplete :614-685)
@@ -289,8 +290,8 @@ public sealed partial class MeratMarketDialogController : UiController
     public override void OnStatus(StatusEvent e)
     {
         if (Host?.Entity == null) return;
-        if (e == StatusEvent.Merat) Host.Invoke(Host.Entity, "updateBlueMerat", Money(BlueBalance()));
-        else if (e == StatusEvent.RedMerat) Host.Invoke(Host.Entity, "updateRedMerat", Money(RedBalance()));
+        if (e == StatusEvent.Merat) Show(Host.Entity, "updateBlueMerat", Money(BlueBalance()));
+        else if (e == StatusEvent.RedMerat) Show(Host.Entity, "updateRedMerat", Money(RedBalance()));
     }
 
     /// <summary>vfunc_65 (@0x1412ec7d0, uimeratmarketdialog.cpp:1157-1178): the sale settings (0x6b), the bookmarks (0x16) and the
@@ -415,6 +416,7 @@ public sealed partial class MeratMarketDialogController : UiController
     /// or the last picked tab here.</summary>
     int DefaultTab()
     {
+        if (againTab >= 0) { int again = againTab; againTab = -1; return ResolveTab(again); }
         int asked = OpenTab < 0 || OpenTab >= TabCount ? Tab : OpenTab;
         if (queryActive) return ResolveTab(asked);   // a held query opens on its tab, the limited one too (:5605-5608)
         int eventTab = TabFromName(EventTab());
@@ -437,7 +439,7 @@ public sealed partial class MeratMarketDialogController : UiController
     public bool Key(bool enter)
     {
         if (IsClosed || Host?.Entity == null) return false;
-        Host.Invoke(Host.Entity, "onProcessKey", enter ? "onEnterKey" : "onTabKey");
+        Show(Host.Entity, "onProcessKey", enter ? "onEnterKey" : "onTabKey");
         return true;
     }
 
@@ -523,15 +525,15 @@ public sealed partial class MeratMarketDialogController : UiController
                 LimitedShown = true;
                 var tab = new List<object>();
                 AddEventTab(tab);
-                if (Feature(0x108)) Host.Invoke(Host.Entity, "appendLimitedTab", ToArray(tab), 3);
-                else Host.Invoke(Host.Entity, "appendTab", ToArray(tab));
+                if (Feature(0x108)) Show(Host.Entity, "appendLimitedTab", ToArray(tab), 3);
+                else Show(Host.Entity, "appendTab", ToArray(tab));
             }
-            if (!queryOpened && DefaultTab() == 7) Host.Invoke(Host.Entity, "changeTab", 7);
+            if (!queryOpened && DefaultTab() == 7) Show(Host.Entity, "changeTab", 7);
         }
         else if (!LimitedShown)
         {
             LimitedShown = true;
-            Host.Invoke(Host.Entity, "setVisibleLimitedTab", true);
+            Show(Host.Entity, "setVisibleLimitedTab", true);
         }
         BuildLimitedRows();
     }
@@ -548,16 +550,18 @@ public sealed partial class MeratMarketDialogController : UiController
     public void SetCollectState(int state, long count)
     {
         if (Host?.Entity == null || Tab != 4 || Page(4) is not { } page) return;
-        Host.Invoke(page, "changeCollectState", state, count > 0 ? Money(count) : "");
+        Show(page, "changeCollectState", state, count > 0 ? Money(count) : "");
     }
 
     /// <summary>RefreshMyShop (@0x1412eef70, uimeratmarketdialog.cpp:1571): my shop's counter, the held products of 100.</summary>
     public void RefreshMyShop()
     {
         if (Host?.Entity == null || Tab != 4 || Page(4) is not { } page) return;
+        string text = Ms2.Quest.ClientFormat.Format(Model.Tables.Common("s_common_cur_max") ?? "", Held.Count, 100);
+        if (Native != null) { Show(page, "counter", text); return; }
         var counter = Host.Get(page, "m_itemCounter");
         if (counter == null || counter is Undefined) return;
-        Host.Set(counter, "text", Ms2.Quest.ClientFormat.Format(Model.Tables.Common("s_common_cur_max") ?? "", Held.Count, 100));
+        Host.Set(counter, "text", text);
     }
 
     // ---- banners and the banner rows ------------------------------------------------------------------------------------
@@ -620,7 +624,7 @@ public sealed partial class MeratMarketDialogController : UiController
         if (b.Type == 0xcc)
         {
             if (!loaded[0]) return;
-            if (Page(0) is { } home) Host.Invoke(home, "setBanner", key, b.ImgPath);
+            if (Page(0) is { } home) Show(home, "setBanner", key, b.ImgPath);
             return;
         }
         int tab = b.Type == 0xcf ? 7 : b.Type == 0xd2 ? 0 : 9;
@@ -631,7 +635,7 @@ public sealed partial class MeratMarketDialogController : UiController
         var env = RowEnv();
         var row = tab == 0 ? MeratMarketRows.Home(product, b, env) : MeratMarketRows.Limited(product, b, env);
         if (row == null) return;
-        Host.Invoke(page, "updateBg", Host.ToAs(row), b.Product);
+        Show(page, "updateBg", Row(row), b.Product);
     }
 
     /// <summary>OnGameEventChanged (@0x14130b970, uimeratmarketdialog.cpp:5829): a StarShop event added (0) or removed (1) marks the
@@ -680,7 +684,7 @@ public sealed partial class MeratMarketDialogController : UiController
             }
             var row = type == 2 ? MeratMarketRows.Home(p, banner, env) : MeratMarketRows.Limited(p, banner, env);
             if (row == null) continue;
-            rows.Add(Host.ToAs(row));
+            rows.Add(Row(row));
             added++;
         }
         return added;
@@ -703,21 +707,28 @@ public sealed partial class MeratMarketDialogController : UiController
             int count = FillPageRows(0, to, rows, Held.Premium);
             int endPage = total / 18;
             var info = Host.Obj(("isPrevList", false), ("curPage", 1), ("isSearchItemLink", false), ("isEndPage", false), ("endPage", endPage));
-            Host.Invoke(page, "buildItemList", ToArray(rows), count, true, info);
+            Show(page, "buildItemList", ToArray(rows), count, true, info);
             return;
         }
         if (kind == 0 && Feature(0x108))
         {
             var rows = new List<object>();
             if (Held.Premium.Count > 0) FillBannerProducts(2, rows, Held.Premium);
-            Host.Invoke(page, "buildHomeItemList", Host.Obj(("arr", ToArray(rows))));
+            ShowHomeRows(page, rows, null);
             return;
         }
         var rowsA = new List<object>();
         if (Held.Premium.Count > 0) FillPageRows(0, Held.Premium.Count - 1, rowsA, Held.Premium);
         var rowsB = new List<object>();
         if (Held.Second.Count > 0) FillPageRows(0, Held.Second.Count - 1, rowsB, Held.Second);
-        Host.Invoke(page, "buildHomeItemList", Host.Obj(("arr", ToArray(rowsA)), ("arr1", ToArray(rowsB))));
+        ShowHomeRows(page, rowsA, rowsB);
+    }
+
+    void ShowHomeRows(object page, List<object> rows, List<object> second)
+    {
+        // the rows' functions stay as they are for the window drawn by the engine
+        if (Native != null) { Show(page, "buildHomeItemList", new Dictionary<string, object> { ["arr"] = rows, ["arr1"] = second }); return; }
+        Show(page, "buildHomeItemList", second == null ? Host.Obj(("arr", ToArray(rows))) : Host.Obj(("arr", ToArray(rows)), ("arr1", ToArray(second))));
     }
 
     /// <summary>FUN_14130db60 (@0x14130db60, uimeratmarketdialog.cpp:6171): on the limited tab, buildItemList of the limited rows
@@ -727,7 +738,7 @@ public sealed partial class MeratMarketDialogController : UiController
         if (Host?.Entity == null || Tab != 7 || Page(7) is not { } page) return;
         var rows = new List<object>();
         int count = FillBannerProducts(1, rows, Held.AdProducts);
-        Host.Invoke(page, "buildItemList", ToArray(rows), count, true);
+        Show(page, "buildItemList", ToArray(rows), count, true);
     }
 
     // ---- my shop answers ------------------------------------------------------------------------------------------------
@@ -810,7 +821,7 @@ public sealed partial class MeratMarketDialogController : UiController
             }
             if (target == null) continue;
             string oid = MeratMarketRows.Key(new MeratKey(0, cb.UgcId));
-            Host.Invoke(target, "updateProductIcon", Host.Obj(("productOID", oid), ("iconPath", moviePath ?? "")));
+            Show(target, "updateProductIcon", Host.Obj(("productOID", oid), ("iconPath", moviePath ?? "")));
         }
     }
 
@@ -833,7 +844,7 @@ public sealed partial class MeratMarketDialogController : UiController
     {
         if (Host?.Entity == null || p?.Ugc is not { } u) return;
         if (Page(4) is { } page)
-            Host.Invoke(page, "changeState", Host.Obj(("saleState", (int)u.State), ("period", MeratMarketRows.Period(u.SaleEnd, Model.Tables))),
+            Show(page, "changeState", Host.Obj(("saleState", (int)u.State), ("period", MeratMarketRows.Period(u.SaleEnd, Model.Tables))),
                 MeratMarketRows.Key(p.Key), -1);
         if (Tab == 4 && u.State == 3 && u.SellKind == 1) ShowProductItemMessage(p, 0xa32);
     }
@@ -843,7 +854,7 @@ public sealed partial class MeratMarketDialogController : UiController
     public void OnRegisterItem(MeratProduct p)
     {
         if (Host?.Entity == null || p == null) return;
-        if (Tab == 4 && Page(4) is { } page && ProductRow(p) is { } row) Host.Invoke(page, "registerItemComplete", Host.ToAs(row));
+        if (Tab == 4 && Page(4) is { } page && ProductRow(p) is { } row) Show(page, "registerItemComplete", Row(row));
         ShowProductItemMessage(p, 0xa33, DesignUploadSound);   // :6281
         RefreshMyShop();
     }
@@ -855,7 +866,7 @@ public sealed partial class MeratMarketDialogController : UiController
     {
         if (Host?.Entity == null || p == null) return;
         if (Page(4) is { } page)
-            Host.Invoke(page, "removeItemComplete", (p.Ugc?.Uid ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture), -1);
+            Show(page, "removeItemComplete", (p.Ugc?.Uid ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture), -1);
         ShowProductItemMessage(p, 0xa34);
         RefreshMyShop();
     }
@@ -865,7 +876,7 @@ public sealed partial class MeratMarketDialogController : UiController
     public void OnUpdateItem(MeratProduct p)
     {
         if (Host?.Entity == null || p == null) return;
-        if (Page(4) is { } page && ProductRow(p) is { } row) Host.Invoke(page, "updateItemData", Host.ToAs(row));
+        if (Page(4) is { } page && ProductRow(p) is { } row) Show(page, "updateItemData", Row(row));
         if (CreateProductItem(p) is not { } item) return;
         CloseRegisterDialog();
         ShowItemMessageBox(item, Common(0xa35), DesignUploadSound);   // :6330
@@ -900,6 +911,7 @@ public sealed partial class MeratMarketDialogController : UiController
     /// movie's createPage adds it with addChild, so it is a child, not a member).</summary>
     internal object Page(int tab)
     {
+        if (Native != null) return Host?.Entity == null ? null : Native.PageOf(tab);
         if (layerPage == null || Host?.Entity == null) return null;
         var page = Host.Invoke(layerPage, "getChildByName", TabName(tab) + "Page");
         return page == null || page is Undefined ? null : page;
@@ -916,6 +928,7 @@ public sealed partial class MeratMarketDialogController : UiController
 
     object ToArray(IEnumerable<object> values)
     {
+        if (Native != null) return values;
         var arr = Host.RT.Construct(Host.RT.GetClass("Array"), Array.Empty<object>());
         foreach (var v in values) Host.Invoke(arr, "push", v);
         return arr;
@@ -923,6 +936,7 @@ public sealed partial class MeratMarketDialogController : UiController
 
     object DataProvider(IEnumerable<object> values)
     {
+        if (Native != null) return values;
         var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
         foreach (var v in values) Host.Invoke(dp, "push", v);
         return dp;
@@ -995,7 +1009,7 @@ public sealed partial class MeratMarketDialogController : UiController
         if (fresh) LoadTab(tab);
         if (prev == 7 && !HasEventTab())
         {
-            Host.Invoke(Host.Entity, "setVisibleLimitedTab", false);
+            Show(Host.Entity, "setVisibleLimitedTab", false);
             LimitedShown = false;
         }
         if (tab == 0) SelectCategory(ShopKindOf(tab), 10);
@@ -1030,7 +1044,7 @@ public sealed partial class MeratMarketDialogController : UiController
         {
             bool close = TermsGuide().Answer(button);
             if (button == 0) UgcTermsAgreed = true;
-            else if (button == 1 && !IsClosed && Host?.Entity is { } root) Host.Invoke(root, "changeTab", b.ArgInt(0, 0));
+            else if (button == 1 && !IsClosed && Host?.Entity is { } root) Show(root, "changeTab", b.ArgInt(0, 0));
             return close;
         });
         box.Title = "$s_msgbox_ugc_shop_terms_title";
@@ -1084,7 +1098,7 @@ public sealed partial class MeratMarketDialogController : UiController
                 break;
         }
         if (Page(tab) is { } page)
-            Host.Invoke(Host.Entity, "initDataTo", page, Host.Obj(data.ToArray()), shop == 2 ? "" : shop == 0 ? "premium" : "ugc");
+            Show(Host.Entity, "initDataTo", page, Host.Obj(data.ToArray()), shop == 2 ? "" : shop == 0 ? "premium" : "ugc");
         if (tab == 7) BuildLimitedRows();
     }
 
@@ -1158,7 +1172,7 @@ public sealed partial class MeratMarketDialogController : UiController
     void SearchAll(object obj, bool all)
     {
         if (Host?.Entity == null) return;
-        var data = Host.Invoke(Host.Entity, "getSearchAllData");
+        var data = Show(Host.Entity, "getSearchAllData");
         string word = "";
         int tabIndex = SearchTabIndex;
         if (data != null && data is not Undefined)
@@ -1169,8 +1183,8 @@ public sealed partial class MeratMarketDialogController : UiController
             {
                 if (Page(Tab) is { } page)
                 {
-                    Host.Invoke(page, "buildItemList", DataProvider(Array.Empty<object>()), 0, true);
-                    Host.Invoke(page, "updateNoticeText", Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0xa13), message));
+                    Show(page, "buildItemList", DataProvider(Array.Empty<object>()), 0, true);
+                    Show(page, "updateNoticeText", Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0xa13), message));
                 }
                 return;
             }
@@ -1230,14 +1244,15 @@ public sealed partial class MeratMarketDialogController : UiController
         if (bannersDirty && Host?.Entity != null)
         {
             bannersDirty = false;
-            Host.Invoke(Host.Entity, "buildBanners", ToArray(WriteBanners()));
+            Show(Host.Entity, "buildBanners", ToArray(WriteBanners()));
         }
         if (starShopDirty && Host?.Entity != null)   // vfunc_15 (uimeratmarketdialog.cpp:959): updateStarShop
         {
             starShopDirty = false;
-            Host.Invoke(Host.Entity, "updateStarShop", Pc.StarPointEvent);
+            Show(Host.Entity, "updateStarShop", Pc.StarPointEvent);
         }
         TickCoinShop();
+        TickNative();
         if (MusicPlaying && Host?.Entity != null) TickMusic();   // :964-970
         if (!SendPending || Host?.Entity == null) return;
         SendPending = false;
@@ -1257,6 +1272,7 @@ public sealed partial class MeratMarketDialogController : UiController
     // ---- callbacks (vfunc_28, @0x1412ea0e0) -------------------------------------------------------------------------------
     public override bool OnCallback(string name, object[] args)
     {
+        if (!OnNative(name, args)) return true;
         if (HandleAvatarCallback(name, args)) return true;
         switch (name.ToLowerInvariant())
         {
@@ -1329,7 +1345,7 @@ public sealed partial class MeratMarketDialogController : UiController
             case "onclickstarshop": StarShop(); return true;
             case "onclicksearchall":
                 SearchAll(args.Length > 0 ? args[0] : null);
-                Host?.Invoke(Host.Entity, "changeTabToSearch", Host.Obj());   // OnClickSearchAll (uimeratmarketdialog.cpp:4052), every press
+                Show(Host.Entity, "changeTabToSearch", Host.Obj());   // OnClickSearchAll (uimeratmarketdialog.cpp:4052), every press
                 return true;
         }
         // onClickBookMark: at 16 bookmarks the notice BlockFormat(0xa1e, 16) instead (uimeratmarketdialog.cpp:836-846)

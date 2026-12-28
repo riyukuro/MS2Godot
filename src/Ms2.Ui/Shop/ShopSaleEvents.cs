@@ -83,10 +83,13 @@ public sealed class ShopSaleEvents
     public long SalePrice(MeratPremiumProduct p) =>
         SalePrice(p.Type, p.SalePrice, p.RandomRate, p.Currency, p.Type == 2 && p.Parent != null ? p.Parent.CouponFlags : p.CouponFlags, p.CategoryId);
 
+    /// <summary>A global connection: its client knows neither of the types 6 to 8, they cost what any other offer does.</summary>
+    public Func<bool> Global = static () => false;
+
     long SalePrice(int type, long salePrice, int randomRate, int productCurrency, int flags, int categoryId)
     {
-        if (type == 3 || type == 6 || type == 7) return salePrice;
-        if (type == 8)
+        if (type == 3 || type is 6 or 7 && !Global()) return salePrice;
+        if (type == 8 && !Global())
         {
             if (salePrice == 0 || randomRate == 0) return 0;
             return salePrice * (100 - Math.Min((uint)randomRate, 100u)) / 100;

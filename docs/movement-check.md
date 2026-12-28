@@ -50,6 +50,9 @@ frame of the original's and one of ours; at another rate than 60 a frame of the 
   Up and then down loses it twice, and a jump from there starts so much higher.
 - 9 to 18, wall climb (`climb_diag`, `climb_jump_off*`, `climb_block_below`): we take the wall in the frame after the hit, so all that follows
   is a frame behind (5 units), and the controller steps onto the wall's edge earlier or later with the length of the frame's push.
+  At 60 frames a second the takes, the hang and the landing end in the original's own frame: 1 or 2 units there.
+- 8, but 5 at 60 frames a second, `climb_edge_keys`: it ends in a run of one or two frames after the climb over the top (12 units a frame at
+  30), so a climb over that ends a frame earlier or later decides where the run stops.
 - 7 to 34, dash (`dash_*`), but 1 at 60 frames a second (12 for `dash_keys`): up to 33 units a frame, so one frame decides where it ends.
   The original itself is that far apart between its own frame rates: 45 to 49 units for `dash_up_40`, 83 for `dash_air_200`. The dash down a
   slope is not run at 30: there the original flies off the slope too.

@@ -16,7 +16,7 @@ public class OwnWordsChoiceTests
     public void TheChoicesOfTheAccessibilityPageHaveTheirRows()
     {
         // the quick setup's lists too
-        Assert.That(QuickSetupPlan.ModeLabels.Concat(QuickSetupPlan.InputLabels).Where(l => !OwnWords.Has(l)), Is.Empty);
+        Assert.That(QuickSetupPlan.ModeLabels(true).Concat(new[] { 0, 1, 2 }.Select(QuickSetupPlan.ModeTip)).Concat(QuickSetupPlan.InputLabels).Where(l => !OwnWords.Has(l)), Is.Empty);
         var labels = TextSizePolicy.Choices.Concat(TtsSpeaker.RateChoices).Select(c => c.Label).Where(l => l.Contains(' ')).ToList();
         Assert.That(labels, Has.Count.GreaterThanOrEqualTo(2));
         Assert.That(labels.Where(l => !OwnWords.Has(l)), Is.Empty, "each needs a text in translations/en.resx");

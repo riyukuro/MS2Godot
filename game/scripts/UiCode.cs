@@ -120,6 +120,7 @@ public static class UiCode
     /// says nothing about now, and Satori reports no fragmentation.)</summary>
     public static void CompactUnderCover(string field)
     {
+        Ms2.Formats.Text.TableXml.LetGoSpares();
         if (!CompactsUnderCover) return;
         var now = MemoryNow();
         if (!Ms2.Ui.LoadMemory.Collects(now, compacted) && System.Environment.GetEnvironmentVariable("MS2_GC_COMPACT_ON_LOAD") != "always")

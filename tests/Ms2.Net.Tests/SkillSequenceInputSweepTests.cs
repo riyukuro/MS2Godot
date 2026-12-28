@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Numerics;
 using System.Text;
 using Ms2.Formats.Model;
@@ -51,7 +52,7 @@ public class SkillSequenceInputSweepTests
     // clock steps 16 or 17 ms, which would put a cooldown 1 ms over on one side only
     const double FrameMs = 16.0;
     const float Dt = 0.016f;
-    const double KeysFromStart = Ms2.Net.Replay.SkillMotion.KeysFromStart;
+    const double KeysFromStart = KeyWalk.FromStart;
     const int MaxFrames = 60 * 30;
 
     [Test] [GameData("kms")] public void KmsSkillInputPlaysInTheClientsOrder() => Sweep("MS2_DATA");
@@ -681,7 +682,7 @@ public class SkillSequenceInputSweepTests
         CastRecord ownCast, ownNext, ownQueued, framePress;
         readonly SkillLoop ownLoop = new();
         SkillFollow.Window ownWindow;
-        readonly SkillFollow.ComboKeys ownComboKeys = new();
+        readonly ComboKeyWalk ownComboKeys = new();
         readonly HeldKeyPoll heldKeys = new();
         readonly List<int> bound = new();
         int ownChainType, ownAttack;
@@ -992,7 +993,7 @@ public class SkillSequenceInputSweepTests
             bool charging = ownCast.Level.Combo.ChargingSkill;
             while (true)
             {
-                double tk = SkillLoop.NextTextKey(prev, upTo, ownLoopStartKey, ownChargingComboKey, ownPointTime, ownChargingAttackKey, ownLoopEndKey);
+                double tk = KeyWalk.Next(prev, upTo, ownLoopStartKey, ownChargingComboKey, ownPointTime, ownChargingAttackKey, ownLoopEndKey);
                 double tc = ownComboKeys.Next(prev, upTo);
                 double t = tk < 0 ? tc : tc < 0 ? tk : Math.Min(tk, tc);
                 if (t < 0) return true;
@@ -1304,7 +1305,7 @@ public class SkillSequenceInputSweepTests
             foreach (var (kt, key) in kf.TextKeys)
                 if (from < kt && kt <= to && sm.Cur == RemotePcStates.StateSkill) sm.CastTextKey(key, (float)kt);
             pc.LastPos = pc.Seeked ? KeysFromStart : pc.Pos;
-            // RemotePc.OnAnimationFinished: once per play of the sequence
+            // RemotePc.SequenceEnd: once per play of the sequence
             if (finished && !pc.Seeked && !wasFinished && sm.Cur == RemotePcStates.StateSkill)
             {
                 wasFinished = true;

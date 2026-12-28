@@ -55,6 +55,7 @@ public partial class RemoteHitCheck : Node3D
         frame++;
         if (frame < 3) return;
         if (frame == 3) { pc.Spawn(); return; }
+        pc.TakeKeys();
         pc.Tick(Dt);
         if (frame > 60) maxRise = Mathf.Max(maxRise, pc.Body.Position.Y - start.Y);
         switch (frame)

@@ -7,8 +7,8 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Headless check (res://tests/clear_fill.tscn) of a shape's fills of alpha 0 (the movies' button and slot hit areas):
-/// <see cref="ShapeNode"/> leaves them out under the normal, add and subtract blends, where they change no pixel, and draws
-/// them under multiply, where Godot multiplies the target by the fill's colour whatever its alpha. A blend set on a parent
+/// <see cref="ShapeNode"/> leaves them out under the normal, add, subtract and the movies' multiply blends, where they change no
+/// pixel, and draws them under the engine's own multiply, which multiplies the target by the fill's colour whatever its alpha. A blend set on a parent
 /// clip after the shape was drawn (<see cref="MovieClipNode.ApplyBlend"/>) or on the shape itself (As3View's content
 /// material) draws it again with the other choice. Quits with 0 when all hold, else 1.
 /// </summary>
@@ -55,8 +55,8 @@ public partial class ClearFillCheck : Node
                 own.BlendChanged();
                 break;
             case 3:
-                Is(1, shape, "parent multiply");
-                Is(1, own, "own multiply");
+                Is(0, shape, "parent multiply");
+                Is(1, own, "own engine multiply");
                 MovieClipNode.ApplyBlend(holder, 8);
                 own.Material = null;
                 own.BlendChanged();
@@ -67,7 +67,7 @@ public partial class ClearFillCheck : Node
                 MovieClipNode.ApplyBlend(holder, 3);
                 break;
             case 7:
-                Is(1, shape, "parent multiply again");
+                Is(0, shape, "parent multiply again");
                 MovieClipNode.ApplyBlend(holder, 9);
                 break;
             case 9:

@@ -123,7 +123,7 @@ public sealed partial class MeratMarketDialogController
     /// <summary>OnLoadComplete (:634-641): with feature 0xec the preview's model house button calls OnModelHouse.</summary>
     void HookModelHouseButton()
     {
-        if (!Feature(0xec) || Host.Child("m_charView") is not { } view || Rt.IsNullish(view)) return;
+        if (Native != null || !Feature(0xec) || Host.Child("m_charView") is not { } view || Rt.IsNullish(view)) return;
         var button = Host.Get(view, "m_modelHouse");
         if (Rt.IsNullish(button)) return;
         Host.Invoke(button, "addEventListener", "buttonClick",

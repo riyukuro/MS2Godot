@@ -90,6 +90,27 @@ public class ChatWindowHostTests
         Assert.That(drawn.Window.EmoticonOffered, Is.EqualTo(shown));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    [GameData]
+    public void AGuideFindsTheEmoticonButtons(bool offered)
+    {
+        model.FeatureEnabledByName = name => name == "ChatEmoticon" && offered;
+        string[] names = { "m_chatEmoticonOpen", "m_emotion", "m_noSuchButton" };
+        var movie = Open(false);
+        var there = names.Select(n => GuidePlaces.Of(movie, n)).ToArray();
+        Shut(movie);
+        var ours = Open(true);
+        Assert.That(there.Select(p => p != null), Is.EqualTo(new[] { offered, true, false }));
+        for (int i = 0; i < names.Length; i++)
+        {
+            var at = GuidePlaces.Of(ours, names[i]);
+            Assert.That(at.HasValue, Is.EqualTo(there[i].HasValue), names[i]);
+            if (at is not { } p) continue;
+            Assert.That(new[] { p.X, p.Y }, Is.EqualTo(new[] { there[i].Value.X, there[i].Value.Y }).Within(3), names[i]);
+        }
+    }
+
     /// <summary>What looks for the typed line from outside (the on-screen keyboard, the screen reader) finds it where it is drawn.</summary>
     [Test]
     [GameData]

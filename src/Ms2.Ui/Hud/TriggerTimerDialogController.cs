@@ -49,6 +49,19 @@ public sealed class TriggerTimerDialogController : UiController
     public int Align => align;
     public int OffsetY => offsetY;
 
+    /// <summary>The clock as the engine draws it; null while the movie shows it.</summary>
+    public NativeTimer Clock { get; private set; }
+    /// <summary>The size the movie's window tells when it is aligned (measured on the running movie, both versions).</summary>
+    public const int Wide = 269, High = 131;
+
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        Clock = PartHost == null ? null : new NativeTimer(Host, PartHost.Entity, firstStands: true);
+    }
+
+    protected override bool AlignEntity(double stageW, double stageH) => PartHost == null && base.AlignEntity(stageW, stageH);
+
     /// <summary>OnLoadInit (@0x141b333f0), ahead of the load complete: UIObject's, then the effect counts as not started. The new
     /// movie shows no time yet, so the next frame sets it.</summary>
     public override void OnLoadCompleteBeforeBase()
@@ -82,7 +95,8 @@ public sealed class TriggerTimerDialogController : UiController
     {
         base.Layout(stageW, stageH);
         if (Host.Entity == null) return;
-        Host.Align(Host.Entity, align, 0, offsetY + 0x82);
+        if (PartHost != null) Host.Align(Host.Entity, align, 0, offsetY + 0x82, Wide, High);
+        else Host.Align(Host.Entity, align, 0, offsetY + 0x82);
     }
 
     /// <summary>
@@ -105,7 +119,8 @@ public sealed class TriggerTimerDialogController : UiController
             shownMin = min;
             shownSec = sec;
             ShownTime = $"{min:00}{sec:00}";
-            Host.Invoke(Host.Entity, "setTime", ShownTime);
+            if (Clock != null) Clock.Set(ShownTime);
+            else Host.Invoke(Host.Entity, "setTime", ShownTime);
         }
         if (!effectRunning && min == 0 && sec <= 10)
         {

@@ -65,8 +65,8 @@ public partial class HudScene
         return skillPreviewView?.Image;
     }
 
-    ProgressLook previewLook;
-    ProgressLook PreviewLook() => previewLook ??= new(Native.SkillPreviewCanvas.Movie, Native.SkillPreviewCanvas.Ask)
+    ProgressLook skillPreviewLook;
+    ProgressLook SkillPreviewLook() => skillPreviewLook ??= new(Native.SkillPreviewCanvas.Movie, Native.SkillPreviewCanvas.Ask)
     {
         Shown = () => SkillPreviewOpen ? skillPreviewMovie : null,
         IsNative = () => skillPreview?.Native != null,
@@ -85,7 +85,7 @@ public partial class HudScene
             by = Math.Max(1, by);
             return PreviewFigure(new((int)Math.Round(SkillPreviewView.FigureWide * by), (int)Math.Round(SkillPreviewView.FigureHigh * by)));
         }
-        m = NewViewOf(PreviewLook(), c, view, v => c.Native = v, () => c.Native, PhoneSkillPreviewWindow.LayoutWidth,
+        m = NewViewOf(SkillPreviewLook(), c, view, v => c.Native = v, () => c.Native, PhoneSkillPreviewWindow.LayoutWidth,
             released =>
             {
                 var h = new SkillPreviewWindowHost(c, view, released);

@@ -359,8 +359,8 @@ public sealed partial class PhoneSkillWindow : PhoneWindow
             sheet.Lines.Add(new PhoneLine(PhoneLineKind.Head, Plain(then, "level"), PhoneKit.Gold));
             Effect(sheet, next, learnt ? now : null);
         }
-        Rows(sheet, next ?? now, "requireDescription", true);
-        Rows(sheet, now, "extraDescription", false);
+        Demands(sheet, next ?? now, "requireDescription", true);
+        Demands(sheet, now, "extraDescription", false);
         Element(sheet, now);
     }
 

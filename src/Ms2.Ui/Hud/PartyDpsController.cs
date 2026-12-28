@@ -50,6 +50,9 @@ public class PartyDpsController : UiController
 
     /// <summary>m_nMode: the meter shown, 0..6 (the record manager's value text types).</summary>
     public int Mode { get; private set; }
+    /// <summary>The meter the engine draws in place of the movie (<see cref="UiController.PartHost"/>), null with the movie.</summary>
+    public NativeDamageMeter Native { get; private set; }
+
     /// <summary>The last ranking, for checks.</summary>
     public IReadOnlyList<PartyMember> Ranking => ranking;
 
@@ -83,7 +86,42 @@ public class PartyDpsController : UiController
     string ModeName(int mode) => BattleRecordManager.ModeKey(mode) is { Length: > 0 } key ? CommonByKey(key) : "";
 
     /// <summary>ParseDoubleW of GetRecordValueText: the meter value, 0 without a record.</summary>
-    double MeterValue(long characterId, int mode) => NumberText.ParseDoubleW(records.RecordValueText(GroupId, characterId, mode));
+    double MeterValue(long characterId, int mode) => ValueOf(records, GroupId, characterId, mode);
+
+    /// <summary>The value as its text reads: a rate has six places there.</summary>
+    static double ValueOf(BattleRecordManager records, int group, long characterId, int mode)
+    {
+        if (!records.TryValue(group, characterId, mode, out long whole, out float rate)) return 0;
+        if (!BattleRecordManager.IsRate(mode)) return whole;
+        Span<char> text = stackalloc char[64];
+        ((double)rate).TryFormat(text, out int n, "F6", CultureInfo.InvariantCulture);
+        return double.Parse(text[..n], CultureInfo.InvariantCulture);
+    }
+
+    /// <summary><see cref="MeterText"/> written into <paramref name="to"/>, without a string; the length of the text.</summary>
+    public static int WriteMeterText(Span<char> to, BattleRecordManager records, int group, long characterId, int mode)
+    {
+        if (mode is < 0 or > 8 || !records.TryValue(group, characterId, mode, out long whole, out _)) return 0;
+        int n;
+        if (BattleRecordManager.IsRate(mode))
+        {
+            // "%.2f": the hundredths of a float are exact in a double, and a half goes to the even one, where the format "0.00" rounds up
+            var (percent, part) = Math.DivRem((long)Math.Round((double)(float)ValueOf(records, group, characterId, mode) * 100, MidpointRounding.ToEven), 100);
+            percent.TryFormat(to, out n, provider: CultureInfo.InvariantCulture);
+            to[n++] = '.';
+            to[n++] = (char)('0' + part / 10);
+            to[n++] = (char)('0' + part % 10);
+            to[n++] = '%';
+            return n;
+        }
+        whole.TryFormat(to, out n, provider: CultureInfo.InvariantCulture);
+        for (int at = n - 3; at > 0; at -= 3, n++)
+        {
+            to[at..n].CopyTo(to[(at + 1)..]);
+            to[at] = ',';
+        }
+        return n;
+    }
 
     /// <summary>
     /// FUN_140a04830 (battlerecordmanager.cpp:296): the meter text, empty without a record. The rates (4, 5) are
@@ -130,6 +168,7 @@ public class PartyDpsController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = PartHost == null ? null : new NativeDamageMeter(Host, single: false);
         lastTick = null;
         Closing = false;
         savedOpen = true;
@@ -166,8 +205,8 @@ public class PartyDpsController : UiController
         return true;
     }
 
-    /// <summary>vfunc_67, UIDialog's close, the way ToggleDialog (uiservice.cpp:1628, FUN_1419246f0) and Escape
-    /// (uidialog.cpp:840, vfunc_13 to vfunc_69) close the meter: the party group keeps running, with its tallies and timer.
+    /// <summary>vfunc_67, UIDialog's close, the way ToggleDialog (uiservice.cpp:1628, FUN_1419246f0) closes
+    /// the meter (Escape passes it: flag 0 of its ctor, vfunc_56): the party group keeps running, with its tallies and timer.
     /// Only the movie's own close button sends OnCloseDialog, which stops the group.</summary>
     public override void EscapeClose() => CloseKeepingTheGroup();
 
@@ -221,7 +260,9 @@ public class PartyDpsController : UiController
     void OnTextToggle()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke("setTitle", (object)CommonKeyF(KeyPrefix + "_titlebar", ModeName(Mode)));
+        string title = CommonKeyF(KeyPrefix + "_titlebar", ModeName(Mode));
+        if (Native != null) { Native.SetTitle(title); return; }
+        Host.Invoke("setTitle", (object)title);
         Host.Invoke("setAscendingMeterValue", Mode == 6);
     }
 
@@ -250,6 +291,27 @@ public class PartyDpsController : UiController
 
     public override void OnStreamerModeChanged() => RebuildRanking();
 
+    /// <summary>The first <see cref="ShownRows"/> of the ranking and the player's own row, as FillMeterRow fills them. A bar is as long
+    /// as the value's share of the largest one, which stands first, or last when the smallest is the best.</summary>
+    void ShowRanking(NativeDamageMeter meter)
+    {
+        Span<char> text = stackalloc char[64];
+        meter.SetCount(ranking.Count);
+        double most = values[Mode == 6 ? ^1 : 0];
+        long self = SelfCharacterId();
+        for (int i = 0; i < ranking.Count; i++)
+        {
+            var m = ranking[i];
+            bool own = self != 0 && m.CharacterId == self;
+            if (i >= ShownRows && !own) continue;
+            var value = text[..WriteMeterText(text, records, GroupId, m.CharacterId, Mode)];
+            double share = most > 0 ? values[i] / most : 1;
+            string name = ShownName(m.User.Name, own);
+            if (i < ShownRows) meter.Set(i, m.CharacterId, m.User.Level, m.User.Job, name, share, value);
+            if (own) meter.SetOwn(m.CharacterId, i + 1, m.User.Level, m.User.Job, name, share, value);
+        }
+    }
+
     /// <summary>
     /// RebuildRanking (@0x141a7b540, client/ms2/uipartydialog.cpp:1287): setTime of the elapsed time; with members, the
     /// ranking rebuilt (deduplicated by CharacterId) and sorted, excess m_members rows trimmed via RemoveMember (e.g. after
@@ -259,14 +321,16 @@ public class PartyDpsController : UiController
     public void RebuildRanking()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke("setTime", (object)records.ElapsedTimeText(GroupId));
+        if (Native != null) Native.SetTime(records.ElapsedMs(GroupId));
+        else Host.Invoke("setTime", (object)records.ElapsedTimeText(GroupId));
         if (party.Members.Count == 0) return;
         ranking.Clear();
         seenRankingIds.Clear();
-        foreach (var m in party.Members)
-            if (m != null && seenRankingIds.Add(m.CharacterId)) ranking.Add(m);
+        for (int i = 0; i < party.Members.Count; i++)
+            if (party.Members[i] is { } m && seenRankingIds.Add(m.CharacterId)) ranking.Add(m);
         if (ranking.Count == 0) return;
         Sort();
+        if (Native != null) { ShowRanking(Native); return; }
         int want = Math.Max(0, Math.Min(ranking.Count, ShownRows) - 1);
         if (Host.Child("m_members") is { } container)
         {
@@ -288,6 +352,7 @@ public class PartyDpsController : UiController
     public void RemoveMemberIfUnderLimit()
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { RebuildRanking(); return; }
         if (party.Members.Count < ShownRows) Host.Invoke("RemoveMember");
     }
 

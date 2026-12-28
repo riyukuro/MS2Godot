@@ -12,6 +12,7 @@ public sealed partial class StoreCanvas : NativeWindowCanvas
     public const string BankMovie = "uistoredialog", CubeMovie = "uiobjectstoredialog";
     const string BankDialog = "store_dialog", CubeDialog = "objstore_dialog", Field = "store_textinput_autocomplete", CountLabel = "store_label_count";
     const string Expand = "UIStoreDialog_fla.effInfoTopMC02_14", Close = "export_btn_exit", Go = "export_btn_search", Grip = "objstore_btn_resize";
+    static readonly Color MarkedName = Color.Color8(255, 191, 19);   // the name the arrow keys marked
     const string Row = "export_renderer_dropdown", List = "export_scrollinglist_black";
     const string Panel = "export_dialog_bg", Frame = "export_bg_02", Ground = "export_bg_lightgray";
 
@@ -338,6 +339,6 @@ public sealed partial class StoreCanvas : NativeWindowCanvas
         var t = pics.Get(Row, p.Frame).Texts;
         int i = win.List.First + p.Index;
         if (t.Count > 0 && i < win.Candidates.Count)
-            DrawText(p.Layer, t[0] with { Rect = new Rect2(5, 3, (float)StoreWindow.CandidateWidth - 30, t[0].Rect.Size.Y) }, win.Candidates[i], at);
+            DrawText(p.Layer, t[0] with { Rect = new Rect2(5, 3, (float)StoreWindow.CandidateWidth - 30, t[0].Rect.Size.Y) }, win.Candidates[i], at, i == win.MarkedCandidate ? MarkedName : null);
     }
 }

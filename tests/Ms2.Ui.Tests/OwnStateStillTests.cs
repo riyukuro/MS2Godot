@@ -22,8 +22,7 @@ public class OwnStateStillTests
         var u = new FieldAddUser { ObjectId = Self, User = new UserBlock { Name = "a" } };
         u.Stats[0].Health = 500; u.Stats[2].Health = 500;
         me.Apply(u);
-        var exit = new OwnStateExit { Stun = { Rand = () => 1 }, SequenceLength = n => n.Length > 0 ? 0.5 : null,
-            SequenceCycle = n => n.Length > 0 ? new EmotionPlay(true, 0.5, false, 0.5) : default };
+        var exit = new OwnStateExit { Stun = { Rand = () => 1 } }.On(n => n != OwnStateExit.TalkUpAction ? (0.5, false) : null);
         if (talkUp != null) exit.TalkUp = talkUp;
         me.StateEntered += st => { if (exit.Enter(st, Self)) me.LeaveServerState(st); };
         return (me, exit);
@@ -59,32 +58,32 @@ public class OwnStateStillTests
         // balloon active (m_4c), else LISTEN_IDLE, without bForce (the one playing is kept)
         bool balloon = false;
         var (me, exit) = Pc(() => true);
-        exit.ActionLength = n => n == OwnStateExit.TalkUpAction ? 1.0 : null;
+        exit.On(n => n == OwnStateExit.TalkUpAction ? (1.0, false) : null);
         exit.OwnBalloonActive = () => balloon;
         me.ApplyUserState(Self, 0x16);
-        Assert.That(exit.Advance(0.99, me.State), Is.False);
+        Assert.That(exit.Frame(0.99, me.State), Is.False);
         Assert.That((exit.TalkPhase, exit.Played, exit.Plays), Is.EqualTo((OwnStateExit.TalkPhaseUp, OwnStateExit.TalkUpAction, 1)));
-        Assert.That(exit.Advance(0.02, me.State), Is.False);
+        Assert.That(exit.Frame(0.02, me.State), Is.False);
         Assert.That((exit.TalkPhase, exit.Played, exit.PlayedLoops, exit.Plays),
             Is.EqualTo((OwnStateExit.TalkPhaseIdle, OwnStateExit.ListenIdleAction, true, 2)));
-        exit.Advance(5, me.State);
+        exit.Frame(5, me.State);
         Assert.That(exit.Plays, Is.EqualTo(2));
         balloon = true;
-        exit.Advance(0.016, me.State);
+        exit.Frame(0.016, me.State);
         Assert.That((exit.Played, exit.Plays), Is.EqualTo((OwnStateExit.TalkIdleAction, 3)));
         balloon = false;
-        exit.Advance(0.016, me.State);
+        exit.Frame(0.016, me.State);
         Assert.That((exit.Played, exit.Plays, me.State), Is.EqualTo((OwnStateExit.ListenIdleAction, 4, 0x16)));
         Assert.That(OwnStateExit.TalkIdleOf(true), Is.EqualTo("TALK_IDLE"));
         Assert.That(OwnStateExit.TalkIdleOf(false), Is.EqualTo("LISTEN_IDLE"));
         // a body with no TALK_UP sequence never ends it; IDLE stays IDLE
         var (me2, exit2) = Pc(() => true);
         me2.ApplyUserState(Self, 0x16);
-        exit2.Advance(30, me2.State);
+        exit2.Frame(30, me2.State);
         Assert.That((exit2.TalkPhase, exit2.Played), Is.EqualTo((OwnStateExit.TalkPhaseUp, OwnStateExit.TalkUpAction)));
         var (me3, exit3) = Pc(() => false);
         me3.ApplyUserState(Self, 0x16);
-        exit3.Advance(30, me3.State);
+        exit3.Frame(30, me3.State);
         Assert.That((exit3.TalkPhase, exit3.Played, exit3.Plays), Is.EqualTo((OwnStateExit.TalkPhaseNone, OwnStateExit.TalkAction, 1)));
     }
 
@@ -96,17 +95,17 @@ public class OwnStateStillTests
             foreach (var (result, phase) in new[] { (1, 0x4a), (2, 0x4b), (3, 0x4b), (0, 0x48), (7, 0x48) })
             {
                 var (me, exit) = Pc(() => up);
-                exit.ActionLength = n => n == OwnStateExit.TalkUpAction ? 1.0 : null;
+                exit.On(n => n == OwnStateExit.TalkUpAction ? (1.0, false) : null);
                 me.ApplyUserState(Self, 0x16);
                 exit.SelectTalkBranch(result);
                 Assert.That(exit.TalkPhase, Is.EqualTo(phase), $"{up} {result}");
-                exit.Advance(2, me.State);
+                exit.Frame(2, me.State);
                 Assert.That((exit.TalkPhase, exit.Played, exit.Plays, me.State), Is.EqualTo((phase, OwnStateExit.ListenIdleAction, 2, 0x16)), $"{up} {result}");
-                exit.Advance(2, me.State);
+                exit.Frame(2, me.State);
                 Assert.That(exit.Plays, Is.EqualTo(2), "the one playing is kept");
                 Assert.That(OwnIdleRecord.Of(null, null, null, null, null, null, exit.State, exit.TalkPhase, 0).Sub, Is.EqualTo(phase), "the record's sub");
                 me.ApplyUserState(Self, 1);
-                exit.Advance(0.016, me.State);
+                exit.Frame(0.016, me.State);
                 Assert.That(exit.TalkPhase, Is.Zero, "left");
             }
         var (_, idle) = Pc();
@@ -123,14 +122,14 @@ public class OwnStateStillTests
         Assert.That(exit.Hit(), Is.False);
         Assert.That((exit.TakeTalkEnds(), exit.TakeTalkEnds(), me.State), Is.EqualTo((true, false, 0x16)));
         me.ApplyUserState(Self, 1);
-        exit.Advance(0.016, me.State);
+        exit.Frame(0.016, me.State);
         Assert.That((exit.TakeTalkEnds(), exit.State, exit.TalkPhase, exit.HoldsBody), Is.EqualTo((true, 0, 0, false)));
         // another state's leave ends no talk
         var (me2, exit2) = Pc();
         me2.ApplyUserState(Self, 0x28);
         Assert.That(exit2.Hit(), Is.False);
         me2.ApplyUserState(Self, 1);
-        exit2.Advance(0.016, me2.State);
+        exit2.Frame(0.016, me2.State);
         Assert.That(exit2.TakeTalkEnds(), Is.False);
     }
 
@@ -252,7 +251,7 @@ public class OwnStateStillTests
             // the stun's own exit into StateIdle rests the face (LiveSession.TickOwnStateExit); a later idle entry rests too
             int st = exit.State;
             int frames = 0;
-            while (!(exit.Advance(0.01, me.State) && me.LeaveServerState(st)) && ++frames < 1000) { }
+            while (!(exit.Frame(0.01, me.State) && me.LeaveServerState(st)) && ++frames < 1000) { }
             Assert.That(frames, Is.LessThan(1000), "the stun's sequence end leaves it");
             Assert.That(exit.Runs(me.State), Is.False);
             fe.ToRest(true, t);

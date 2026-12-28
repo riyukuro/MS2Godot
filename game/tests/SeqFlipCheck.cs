@@ -191,7 +191,8 @@ public partial class SeqFlipCheck : Node
         var actor = fn.PlaceSpawned(holder, new FieldEntity { Raw = new XEntity { Name = "Candle" } }, "fa_functobj_candle_a01");
         if (actor == null) { fails.Add("candle: PlaceSpawned returned null"); holder.Free(); return; }
         if (!actor.PlayAnimation("Idle_A", true)) { fails.Add("candle: PlayAnimation(Idle_A) returned false"); holder.Free(); return; }
-        if (actor.SequenceLength <= 0.7) fails.Add($"candle Idle_A duration {actor.SequenceLength:0.###} s, want > 0.7 s (loaded Seq[0] *_Off?)");
+        double length = actor.SequenceKeys.Texts.Duration;
+        if (length <= 0.7) fails.Add($"candle Idle_A duration {length:0.###} s, want > 0.7 s (loaded Seq[0] *_Off?)");
         var md = ModelData.Load(NifFile.Load(spec, packs.Read(MapArchive, $"{Candle}/fa_functobj_candle_a01.nif")));
         var plane = md.Meshes.First(m => m.Name == "Plane");
         var model = actor.Root.GetNode("Body/Model");
@@ -209,7 +210,7 @@ public partial class SeqFlipCheck : Node
             if (b == k && g == k && tb == k) right++;
             else fails.Add($"candle Idle_A at {t:0.###} s: base {b}, glow {g}, twin base {tb}, want {k}");
         }
-        GD.Print($"seq flip check: candle Idle_A ({actor.SequenceLength:0.###} s): {right} of {steps} steps drawn on Plane and its glow twin");
+        GD.Print($"seq flip check: candle Idle_A ({length:0.###} s): {right} of {steps} steps drawn on Plane and its glow twin");
         holder.Free();
     }
 }

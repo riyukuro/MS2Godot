@@ -134,7 +134,7 @@ public partial class SkillBookTreeTests
         w.MouseDown(x, y);
         Assert.That((w.Down, w.TooltipWaits), Is.EqualTo((new SkillWindowHit(SkillPart.Lapenshard), true)));
         w.MouseMove(470, 12);
-        Assert.That((w.Down, w.TooltipWaits), Is.EqualTo((default(SkillWindowHit), true)), "away");
+        Assert.That((w.Down, w.TooltipWaits), Is.EqualTo((default(SkillWindowHit), false)), "away");
         w.MouseMove(x, y);
         Assert.That((w.Down, w.TooltipWaits), Is.EqualTo((default(SkillWindowHit), false)), "back");
         Assert.That(w.Pressed, Is.EqualTo(w.Hover), "letting go is still its click");

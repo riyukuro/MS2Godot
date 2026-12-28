@@ -138,7 +138,6 @@ public sealed class EmoteWindow : PlacedWindow
     // ---- the search
 
     protected override int FieldPart => View.HasTools ? (int)EmoteSpot.Search : -1;
-    protected override double FieldX => At.SearchX + TextX;
     protected override void Typed() => Relay(PlacedMarks.Search | PlacedMarks.States);
 
     // ---- the pad

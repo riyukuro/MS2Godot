@@ -29,25 +29,35 @@ public sealed class SweepSteps
         layers = new DrawLayer[clip.Parts.Count];
         maps = new ShaderMaterial[layers.Length];
         tracks = new LayerTrack[layers.Length];
+        var into = under;
         for (int i = 0; i < layers.Length; i++)
         {
             var part = clip.Parts[i];
+            bool same = i > 0 && SameStencil(part.Stencil, clip.Parts[i - 1].Stencil);
+            if (!same && (i > 0 || part.Stencil != null))
+            {
+                into = part.Stencil == null ? under : canvas.NewLayer(under);
+                if (part.Stencil != null) NativeSweep.FillStencil(into, part.Stencil);
+            }
             bool adds = add || part.Add;
             if (moves && part.Mask != null) (cuts ??= new List<NativeSweep.Piece>[layers.Length][])[i] = new List<NativeSweep.Piece>[part.Frames.Length];
             if (moves && part.Adds == null && part.Mask == null && part.Stencil == null && part.Pictures is { Length: 1 })
             {
-                layers[i] = canvas.NewLayer(under, adds);
+                layers[i] = canvas.NewLayer(into, adds);
                 NativeSweep.DrawPart(layers[i], Whole, 0, part.Pictures[0]);
                 tracks[i] = new LayerTrack(layers[i], part);
+                tracks[i].Show(shown);      // away until the clip runs
                 continue;
             }
-            if (i > 0 && tracks[i - 1] == null && part.Adds == null && maps[i - 1] == null && (add || part.Add == clip.Parts[i - 1].Add)) { layers[i] = layers[i - 1]; continue; }
-            layers[i] = canvas.NewLayer(under, adds);
+            if (same && tracks[i - 1] == null && part.Adds == null && maps[i - 1] == null && (add || part.Add == clip.Parts[i - 1].Add)) { layers[i] = layers[i - 1]; continue; }
+            layers[i] = canvas.NewLayer(into, adds);
             if (part.Adds == null) continue;
             maps[i] = new ShaderMaterial { Shader = ColorMap.ShaderOf(adds ? 1 : 0) };
             RenderingServer.CanvasItemSetMaterial(layers[i].Id, maps[i].GetRid());
         }
     }
+
+    static bool SameStencil(Vector2[] a, Vector2[] b) => a == b || a != null && b != null && a.AsSpan().SequenceEqual(b);
 
     /// <summary>Shows one frame, and nothing for a frame the clip does not have.</summary>
     public void Show(int frame)

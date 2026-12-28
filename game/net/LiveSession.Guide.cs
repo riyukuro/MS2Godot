@@ -337,7 +337,8 @@ public partial class LiveSession
         /// <summary>Next (unit_1413a7bc0.cpp:83): CInputKeyHandler::IsActionKeyDown(action, false, 0), a key the key table binds
         /// to the action is down (CKeyTable::IsActionKeyDown, keytable.cpp:1037).</summary>
         public override bool IsActionKeyDown(int action) =>
-            s.GuideKeysOf?.Invoke() is { } k && s.GuideKeyDownOf is { } down && k.IsActionKeyDown(action, down);
+            action == GuideNames.ActionTotal && s.GuidePane is Ms2.Ui.Hud.GuideEventController { Skipping: true }    // a phone's button for that key
+            || s.GuideKeysOf?.Invoke() is { } k && s.GuideKeyDownOf is { } down && k.IsActionKeyDown(action, down);
         /// <summary>ActionInput (unit_1413a6580.cpp:159, :168): CKeyTable::FindKeyByActionAndPriority.</summary>
         public override int FindKeyByActionAndPriority(int action, int priority) => s.GuideKeysOf?.Invoke()?.FindKeyByActionAndPriority(action, priority) ?? 0;
         /// <summary>ActionInput (unit_1413a6580.cpp:165): CKeyTable::GetPairKey.</summary>

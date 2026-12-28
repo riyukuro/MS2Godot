@@ -27,7 +27,7 @@ public sealed class LoginWindowHost : PlacedWindowHost
         var id = Line(e, "m_inputID", LoginView.IdLength, LoginWindow.IdY, LoginWindow.IdWide);
         var password = Line(e, "m_inputPW", LoginView.PasswordLength, LoginWindow.PasswordY, LoginWindow.PasswordWide);
         // masked, which the original never does (LoginDialogController.OnLoadComplete); no input method and no copy either
-        password.Field.displayAsPassword = true;
+        password.Secret = true;
         Window.Take(id, password);
         (stageW, stageH) = (Player.StageW, Player.StageH);
         Pose();

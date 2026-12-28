@@ -68,7 +68,7 @@ public sealed class MarketBillParam
 /// InitData hands the rows and texts to the movie ("initData"); onClickBuy, onClickGiftOk, onUpdateTotalPrice and onChangeMode
 /// are the movie's callbacks. Money is only summed here: the buy callback queues the packets.
 /// </summary>
-public sealed class MarketBillDialogController : ModalDialogController
+public sealed partial class MarketBillDialogController : ModalDialogController
 {
     public override string Movie => "uimarketbilldialog";
     protected override bool TweenEnabled => true;   // UIMarketBillDialog ctor: SetTweenEnabled(1) (uimarketbilldialog.cpp:283)
@@ -153,7 +153,7 @@ public sealed class MarketBillDialogController : ModalDialogController
         base.OnLoadComplete();
         if (Param == null) { Close(); return; }
         Mode = Param.Type;
-        InitData();
+        if (Native != null) InitNative(); else InitData();
     }
 
     void Add(Dictionary<int, long> map, int type, long amount)
@@ -185,20 +185,9 @@ public sealed class MarketBillDialogController : ModalDialogController
         }
         else
         {
-            uint count = 0;
-            foreach (var r in Param.Rows)
-            {
-                rows.Add(RowObject(r));
-                AddPrice(r.PayType, r.Price);
-                AddRandomPayback(r.PayType, r.RandomPayback);
-                AddPayback(r.PaybackType, r.Payback);
-                if (r.PayType == 3 && Model?.Tables.Items.Get(r.ItemId) is { IsScoreItem: true }) Blueprint = true;
-                if (!r.Hidden) count++;
-            }
-            o.Add(("totalText", ClientFormat.Format(TextId?.Invoke(0xa40) ?? Model.Tables.Common(0xa40) ?? "", count)));
-            string notice = "", noticeGift = "";
-            if (Param.DialogId == 0x4ec1) { notice = noticeGift = Param.HasUgc ? "$s_marketbill_notice_meratmarket" : "$s_marketbill_notice_meratmarket_only_premium"; }
-            else if (Param.DialogId == 0x4ebc) { notice = "$s_marketbill_notice_cashshop"; noticeGift = "$s_marketbill_notice_cashshop_gift"; }
+            foreach (var r in Param.Rows) rows.Add(RowObject(r));
+            o.Add(("totalText", SumRows()));
+            var (notice, noticeGift) = Notices();
             o.Add(("noticeKey", notice)); o.Add(("noticeGiftKey", noticeGift));
             o.Add(("gift", Param.Gift));
             ApplyPayback?.Invoke(Param);
@@ -215,6 +204,32 @@ public sealed class MarketBillDialogController : ModalDialogController
         building = false;
         FillTexts();
     }
+
+    /// <summary>Sums the rows; the text that counts them.</summary>
+    string SumRows()
+    {
+        // a bill that changes its form while it is open is summed anew
+        if (!Param.Fixed) { Total = 0; Prices.Clear(); Paybacks.Clear(); RandomPaybacks.Clear(); }
+        giftMode = false;
+        uint count = 0;
+        foreach (var r in Param.Rows)
+        {
+            AddPrice(r.PayType, r.Price);
+            AddRandomPayback(r.PayType, r.RandomPayback);
+            AddPayback(r.PaybackType, r.Payback);
+            if (r.PayType == 3 && Model?.Tables.Items.Get(r.ItemId) is { IsScoreItem: true }) Blueprint = true;
+            if (!r.Hidden) count++;
+        }
+        return ClientFormat.Format(TextId?.Invoke(0xa40) ?? Model.Tables.Common(0xa40) ?? "", count);
+    }
+
+    (string Buy, string Gift) Notices() => Param.DialogId switch
+    {
+        0x4ec1 when Param.HasUgc => ("$s_marketbill_notice_meratmarket", "$s_marketbill_notice_meratmarket"),
+        0x4ec1 => ("$s_marketbill_notice_meratmarket_only_premium", "$s_marketbill_notice_meratmarket_only_premium"),
+        0x4ebc => ("$s_marketbill_notice_cashshop", "$s_marketbill_notice_cashshop_gift"),
+        _ => ("", ""),
+    };
 
     /// <summary>ASBillData::GetValue / ASMeratMarketBuyBillData::FUN_1409ac6f0: the row's members.</summary>
     object RowObject(MarketBillRow r)
@@ -263,10 +278,7 @@ public sealed class MarketBillDialogController : ModalDialogController
         int index = r.Options.FindIndex(x => x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == Rt.ToString(sn));
         if (index < 0) return;
         var option = r.Options[index];
-        r.Option = option.Id;
-        r.Price = option.SalePrice;
-        r.SelectedOption = option.Label;
-        if (r.PaybackType == 0xf) r.Payback = option.Point;
+        Take(r, option);
         Host.Set(shown, "selectedOptionIndex", index);
         Host.Set(shown, "selectedOption", option.Label);
         Host.Set(shown, "strSalePrice", PriceText(r.PayType, r.Price));
@@ -275,62 +287,29 @@ public sealed class MarketBillDialogController : ModalDialogController
         Host.Set(shown, "starPoint", r.Payback);
     }
 
+    static void Take(MarketBillRow r, MarketBillOption option)
+    {
+        r.Option = option.Id;
+        r.Price = option.SalePrice;
+        r.SelectedOption = option.Label;
+        r.StarPointText = option.StarPointText;
+        if (r.PaybackType == 0xf) r.Payback = option.Point;
+    }
+
     /// <summary>FUN_140ea7900 + FillFeeTexts (@0x140ea7e70) + FillPaybackTexts (@0x140ea8ab0, uimarketbilldialog.cpp:450-655):
     /// fills "m_totalFee" / "m_totalFeeText" and "m_totalPayback" / "m_totalPaybackText", aligns m_totalFeeText.x to m_totalFee.x,
     /// and grows the dialog height by the height gained so Constraints.BOTTOM shifts buttons and notice below the total lines.</summary>
     void FillTexts()
     {
         if (Mode == 4 || Mode == 0) { Dirty = false; return; }
+        if (Native != null) { ShowNativeSums(); Dirty = false; return; }
         double grow = 0;
         var fee = Host.Child("m_totalFee");
         var feeText = Host.Child("m_totalFeeText");
         if (fee != null && feeText != null)
         {
             int oldHeight = HeightCeil(fee);
-            var names = new System.Text.StringBuilder(); var amounts = new System.Text.StringBuilder(); var totals = new System.Text.StringBuilder();
-            int lines = 0;
-            void Line(int type, long value)
-            {
-                if (type == 3)
-                {
-                    // uimarketbilldialog.cpp:508-520 / :540-549: the pool rows follow without a separator; a blueprint bill splits
-                    // (FUN_1406a6140() = 7, value) over the wallet (FUN_140eabdc0), else the pool of the amount (FUN_140eabc00).
-                    var (pn, pa) = PoolTexts(Blueprint ? CubeBillDialogController.MaskedRows(Pool(), new[] { (BlueprintMask, value) })
-                                                       : CubeBillDialogController.PoolRows(Pool(), value));
-                    names.Append(pn); amounts.Append(pa);
-                }
-                else
-                {
-                    if (names.Length > 0) names.Append('\n');
-                    names.Append(CurrencyName(type));
-                    if (amounts.Length > 0) amounts.Append('\n');
-                    amounts.Append(PriceText(type, value));
-                }
-                if (totals.Length > 0) totals.Append('\n');
-                totals.Append(PriceText(type, value));
-                lines++;
-            }
-            foreach (var (type, value) in AtlOrder(Prices)) Line(type, value);
-            if (totals.Length == 0)
-            {
-                int cur = Param?.Currency ?? 1;
-                names.Append(CurrencyName(cur)); amounts.Append(PriceText(cur, 0)); totals.Append(PriceText(cur, 0));
-                lines++;
-            }
-            string nameText = ClientFormat.Format(TextId?.Invoke(0x998) ?? "", names.ToString());
-            string amountText = ClientFormat.Format(TextId?.Invoke(0x999) ?? "", amounts.ToString(), totals.ToString());
-            if (lines > 1) nameText += new string('\n', lines - 1);
-            var giveNames = new List<string>(); var giveAmounts = new List<string>();
-            foreach (var (type, value) in AtlOrder(Paybacks))
-            {
-                if (value <= 0) continue;
-                giveNames.Add(CurrencyName(type)); giveAmounts.Add(PriceText(type, value));
-            }
-            if (giveAmounts.Count > 0)
-            {
-                nameText += "\n" + ClientFormat.Format(T("s_bill_givename_total"), string.Join("\n", giveNames));
-                amountText += "\n" + ClientFormat.Format(T("s_bill_givepoint_total"), string.Join("\n", giveAmounts));
-            }
+            var (nameText, amountText) = FeeTexts();
             Host.Set(feeText, "htmlText", nameText);
             Host.Set(fee, "htmlText", amountText);
             // uimarketbilldialog.cpp:607: spFeeText->SetXFloat(spFee->GetX())
@@ -341,19 +320,15 @@ public sealed class MarketBillDialogController : ModalDialogController
         var paybackText = Host.Child("m_totalPaybackText");
         if (payback != null && paybackText != null)
         {
-            bool any = RandomPaybacks.Values.Any(v => v != 0);
+            var (backNames, backs) = BackTexts();
+            bool any = backs != null;
             Host.Set(payback, "visible", any);
             Host.Set(paybackText, "visible", any);
             if (any)
             {
                 int oldPaybackHeight = HeightCeil(payback);
-                var pn = new List<string>(); var pa = new List<string>();
-                foreach (var (type, value) in AtlOrder(RandomPaybacks))
-                {
-                    pn.Add(ClientFormat.Format(T("s_meratmarket_random_payback"), CurrencyName(type))); pa.Add(PriceText(type, value));
-                }
-                Host.Set(paybackText, "htmlText", string.Join("\n", pn));
-                Host.Set(payback, "htmlText", string.Join("\n", pa));
+                Host.Set(paybackText, "htmlText", backNames);
+                Host.Set(payback, "htmlText", backs);
                 grow = Math.Max(grow, HeightCeil(payback) - oldPaybackHeight);
             }
         }
@@ -365,6 +340,68 @@ public sealed class MarketBillDialogController : ModalDialogController
             Host.Invoke(Host.Entity, "validateNow");
         }
         Dirty = false;
+    }
+
+    /// <summary>FillFeeTexts (@0x140ea7e70): the names of what is paid with, and the amounts with the total under them.</summary>
+    (string Names, string Amounts) FeeTexts()
+    {
+        var names = new System.Text.StringBuilder(); var amounts = new System.Text.StringBuilder(); var totals = new System.Text.StringBuilder();
+        int lines = 0;
+        void Line(int type, long value)
+        {
+            if (type == 3)
+            {
+                // uimarketbilldialog.cpp:508-520 / :540-549: the pool rows follow without a separator; a blueprint bill splits
+                // (FUN_1406a6140() = 7, value) over the wallet (FUN_140eabdc0), else the pool of the amount (FUN_140eabc00).
+                var (pn, pa) = PoolTexts(Blueprint ? CubeBillDialogController.MaskedRows(Pool(), new[] { (BlueprintMask, value) })
+                                                   : CubeBillDialogController.PoolRows(Pool(), value));
+                names.Append(pn); amounts.Append(pa);
+            }
+            else
+            {
+                if (names.Length > 0) names.Append('\n');
+                names.Append(CurrencyName(type));
+                if (amounts.Length > 0) amounts.Append('\n');
+                amounts.Append(PriceText(type, value));
+            }
+            if (totals.Length > 0) totals.Append('\n');
+            totals.Append(PriceText(type, value));
+            lines++;
+        }
+        foreach (var (type, value) in AtlOrder(Prices)) Line(type, value);
+        if (totals.Length == 0)
+        {
+            int cur = Param?.Currency ?? 1;
+            names.Append(CurrencyName(cur)); amounts.Append(PriceText(cur, 0)); totals.Append(PriceText(cur, 0));
+            lines++;
+        }
+        string nameText = ClientFormat.Format(TextId?.Invoke(0x998) ?? "", names.ToString());
+        string amountText = ClientFormat.Format(TextId?.Invoke(0x999) ?? "", amounts.ToString(), totals.ToString());
+        if (lines > 1) nameText += new string('\n', lines - 1);
+        var giveNames = new List<string>(); var giveAmounts = new List<string>();
+        foreach (var (type, value) in AtlOrder(Paybacks))
+        {
+            if (value <= 0) continue;
+            giveNames.Add(CurrencyName(type)); giveAmounts.Add(PriceText(type, value));
+        }
+        if (giveAmounts.Count > 0)
+        {
+            nameText += "\n" + ClientFormat.Format(T("s_bill_givename_total"), string.Join("\n", giveNames));
+            amountText += "\n" + ClientFormat.Format(T("s_bill_givepoint_total"), string.Join("\n", giveAmounts));
+        }
+        return (nameText, amountText);
+    }
+
+    /// <summary>FillPaybackTexts (@0x140ea8ab0): what a lucky draw gives back; null amounts without one.</summary>
+    (string Names, string Amounts) BackTexts()
+    {
+        if (!RandomPaybacks.Values.Any(v => v != 0)) return (null, null);
+        var pn = new List<string>(); var pa = new List<string>();
+        foreach (var (type, value) in AtlOrder(RandomPaybacks))
+        {
+            pn.Add(ClientFormat.Format(T("s_meratmarket_random_payback"), CurrencyName(type))); pa.Add(PriceText(type, value));
+        }
+        return (string.Join("\n", pn), string.Join("\n", pa));
     }
 
     /// <summary>The walk order of a CAtlMap&lt;int, ...&gt; (the client's price and payback maps): 17 bins from bin 0 (key % 17), the newest
@@ -499,6 +536,7 @@ public sealed class MarketBillDialogController : ModalDialogController
     public bool TabKey()
     {
         if (IsClosed || CloseAsked || Host?.Entity is not { } e) return false;
+        if (Native != null) { Native.Next(); return true; }
         Host.Invoke(e, "onTabKey");
         return true;
     }
@@ -588,13 +626,18 @@ public sealed class MarketBillDialogController : ModalDialogController
         if (Param == null || index < 0 || index >= Param.Rows.Count) return;
         var r = Param.Rows[index];
         if (r.Options.Count > 0 && index < shownRows.Count) TakeChoice(r, shownRows[index]);
+        Moved(r);
+        if (!building) FillTexts();
+    }
+
+    void Moved(MarketBillRow r)
+    {
         if (!giftMode || r.EnableGift)                                             // RebuildSums: the gift page sums the checked rows only
         {
             AddPrice(r.PayType, r.Price - r.PrevPrice);
             AddPayback(r.PaybackType, r.Payback - r.PrevPayback);
         }
         Dirty = true;
-        if (!building) FillTexts();
     }
 
     /// <summary>OnChangeMode (@0x140eaa860, uimarketbilldialog.cpp:956): SetMode(2) when on, else SetMode(1), then RebuildSums
@@ -610,7 +653,10 @@ public sealed class MarketBillDialogController : ModalDialogController
         foreach (var r in Param.Rows)
         {
             if (on && !r.EnableGift) continue;
-            AddPrice(r.PayType, r.Price); AddPayback(r.PaybackType, r.Payback); AddRandomPayback(r.PaybackType, r.RandomPayback);
+            AddPrice(r.PayType, r.Price); AddPayback(r.PaybackType, r.Payback);
+            // DEVIATION: the client adds it under the payback's type here (:993), "none" for most rows, so the line that InitData filled
+            // names another currency after a look at the gift's page
+            AddRandomPayback(r.PayType, r.RandomPayback);
         }
         Dirty = true;
         FillTexts();

@@ -250,6 +250,24 @@ public partial class TouchHudDriver
 
     // ---- what is checked in every state ----
 
+    /// <summary>The bar at the top on a phone: letters of a phone's size, in the safe area, off everything that stands beside it.</summary>
+    void CheckTopBar()
+    {
+        if (Get("upperHud") is not MovieDialog { Host: { Entity: AsDisplayObject at } host } m || host.Controller is not UpperHudController { Native: { } bar }) { Check(false, "the bar at the top is the movie's"); return; }
+        var to = m.View.GetGlobalTransformWithCanvas();
+        Rect2 On(RectD r) => to * new Rect2((float)(at.x + r.X), (float)(at.y + r.Y), (float)r.W, (float)r.H);
+        Rect2 row = On(new RectD(0, 0, bar.Room.W, bar.RowsH));
+        float mm = 16 * to.Y.Length() / layout.PxPerMm;
+        Say($"top bar {row}, letters {mm:0.00} mm");
+        Check(bar.Finger && mm >= 1.65f, $"the top bar's letters are {mm:0.00} mm high");
+        var insets = (Vector4)Get("touchInsets");
+        Check(row.Position.X >= insets.X - 1f && row.End.X <= layout.Width - insets.Z + 1f && row.Position.Y >= insets.Y - 1f, $"the top bar {row} leaves the safe area");
+        foreach (var p in Parts)
+            if (p is not TouchHudPart.MenuIcons && ViewShown(PartMovie(p)) && PartMovie(p).Host.Entity is AsDisplayObject { EffectivelyVisible: true })
+                Check(!PlaceBox(p).Grow(-1f).Intersects(row), $"the top bar {row} lies on {p} {PlaceBox(p)}");
+        Check(!MenuBox.Grow(-1f).Intersects(row), $"the top bar {row} lies on the menu icon {MenuBox}");
+    }
+
     /// <summary>The own pieces and the parts' boxes against each other and the round buttons; the touch areas' sizes and places.</summary>
     void CheckCompact(string when)
     {
@@ -497,15 +515,14 @@ public partial class TouchHudDriver
     IEnumerator<int> CompactGuests()
     {
         Settings.TouchMode = TouchOptions.Mode.On;
+        var windows = Settings.TouchWindows;
+        Settings.TouchWindows = TouchOptions.Mode.On;       // as a phone has it: the timers take a phone's places with it
         Settings.SaveTouchHelpRead();
         Buffs(9, 3);
         yield return Settle();
         var model = (UiModel)Get("hudModel");
         var root = (Control)Get("uiRoot");
-        var timer = new TimerDialogController();
-        timer.SetTime(0, 90_000, 0);
-        var gauge = new TimerGaugeDialogController();
-        gauge.SetTime(0, 90_000, 0);
+        OpenTimers();
         var score = new DarkStreamScoreDialogController();
         var kills = new SurvivalKillLogDialogController(null) { MyName = () => "Player" };
         var dance = new MicroGameCoupleDanceController();
@@ -513,8 +530,11 @@ public partial class TouchHudDriver
         var guests = new List<(string Name, MovieDialog Movie, Action Go)>
         {
             ("Stance", Get("stanceBar") as MovieDialog, () => hud.StanceBar?.StartStance(60_000, 60_000)),
+            ("TimerDialog", Get("timerDialogMovie") as MovieDialog, null),
+            ("TimerGaugeDialog", Get("timerGaugeMovie") as MovieDialog, null),
+            ("TriggerTimerDialog", Get("triggerTimerMovie") as MovieDialog, null),
         };
-        foreach (var (c, go) in new (UiController, Action)[] { (timer, null), (gauge, null), (score, () => { score.SetAlign(6); score.SetCur(1200); }),
+        foreach (var (c, go) in new (UiController, Action)[] { (score, () => { score.SetAlign(6); score.SetCur(1200); }),
                      (kills, () => { kills.OnGameStart(); for (int i = 0; i < 5; i++) kills.AddKill("Attacker", "Defender"); }),
                      (dance, () => dance.Show(1, 20)), (duel, () => duel.StartDuelBar(77001, 60_000, 3)) })
         {
@@ -549,10 +569,42 @@ public partial class TouchHudDriver
                 Check(on == "" || (name, on) is ("DarkStreamScoreDialog", "Minimap") or ("MicroGameCoupleDance", "Chat"), $"guest {name} {(left ? "left" : "right")} lies on {on}");
                 Say($"guest {name} {(left ? "left" : "right")} {r.Position.X:0} {r.Position.Y:0} {r.Size.X:0} {r.Size.Y:0}: {(on == "" ? "clear" : on)}");
             }
+            if (!survival)
+            {
+                var timers = guests.Where(g => g.Name is "TimerDialog" or "TimerGaugeDialog" or "TriggerTimerDialog").Select(g => (g.Name, Box: g.Movie == null ? default : OnScreen(g.Movie, g.Movie.Host.Entity as AsDisplayObject))).ToArray();
+                Check(Array.TrueForAll(timers, static t => t.Box.Size.X > 0f), "a timer is not shown");
+                Check(PhoneWindows.Form == WindowForm.Phone, $"the windows' form is {PhoneWindows.Form}");
+                if (guests.Find(g => g.Name == duel.TypeName).Movie is { } bars)
+                {
+                    var box = OnScreen(bars, bars.Host.Entity as AsDisplayObject);
+                    foreach (var (name, at) in timers) Check(!at.Intersects(box), $"the timer {name} lies on the duel's bars");
+                }
+                for (int i = 0; i < timers.Length; i++)
+                    for (int j = 0; j < i; j++)
+                        Check(!timers[i].Box.Intersects(timers[j].Box), $"the timers {timers[i].Name} and {timers[j].Name} lie on each other");
+            }
             Shot("guests-" + (left ? "left" : "right") + (survival ? "-survival" : ""));
             yield return 1;
             }
         }
+        Settings.TouchWindows = windows;
+    }
+
+    /// <summary>The room's clock and bar and a trigger's clock, opened as the game opens them.</summary>
+    void OpenTimers()
+    {
+        Call("RoomTimerPane");
+        ((TimerDialogController)Get("timerDialog")).ServerTick = static () => 1000;
+        ((TimerGaugeDialogController)Get("timerGauge")).ServerTick = static () => 1000;
+        ((RoomTimerManager)Get("roomTimer")).Dispatch(new RoomTimerMessage(RoomTimerMessage.Start) { Type = RoomTimerMessage.TimerDialog, Duration = 90_000 });
+        // a room has the clock or the bar; here both stand, which leaves the least room
+        var bar = (TimerGaugeDialogController)Get("timerGauge");
+        ((IRoomTimerWindow)bar).SetTime(0, 90_000, 0);
+        ((IRoomTimerWindow)bar).Open();
+        var field = new WorldTimer();
+        field.Set(0, 90_000, 0);
+        Call("OpenTriggerTimer", field);
+        ((TriggerTimerDialogController)Get("triggerTimer")).ServerTick = static () => 1000;
     }
 
     IEnumerator<int> Compact()
@@ -603,6 +655,23 @@ public partial class TouchHudDriver
         CheckCompact("menu");
         Shot("compact-menu");
         yield return 1;
+        // with the large windows, as on every phone, the bar at the top is one for fingers
+        var windows = Settings.TouchWindows;
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        Settings.TouchWindows = TouchOptions.Mode.On;       // this computer has no touch screen
+        yield return Settle(1200);      // the screen is read twice a second
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        yield return Settle();
+        Check(Open == "Menu", "with the large windows a tap on the icon opens no menu");
+        CheckCompact("menu-phone");
+        CheckTopBar();
+        Shot("compact-menu-phone");
+        yield return 1;
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        Settings.TouchWindows = windows;
+        yield return Settle(1200);
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        yield return Settle();
         foreach (int w in CompactMenuButtons()) yield return w;
         foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
         Check(Open == "None", "a second tap on the icon does not close the menu");

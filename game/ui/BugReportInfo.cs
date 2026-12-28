@@ -59,17 +59,24 @@ public static class BugReportInfo
         };
     }
 
-    static string WindowModeName()
+    /// <summary>The mode the window is really in, and beside it a chosen exclusive full screen that it has not.</summary>
+    internal static string WindowModeName() => WindowModeName(DisplayServer.WindowGetMode(), DisplayServer.WindowGetFlag(DisplayServer.WindowFlags.Borderless),
+        ExclusiveScreen.Active, ScreenMode.Current is { } r && ExclusiveScreen.Wanted(r));
+
+    /// <summary>The engine calls every window over the whole monitor on Windows an exclusive one (WM_WINDOWPOSCHANGED,
+    /// display_server_windows.cpp), also the borderless one: only <see cref="ExclusiveScreen.Active"/> knows of the real one.</summary>
+    internal static string WindowModeName(DisplayServer.WindowMode mode, bool borderless, bool active, bool chosen)
     {
-        var mode = DisplayServer.WindowGetMode();
-        return mode switch
+        if (active) return "exclusive full screen";
+        string window = mode switch
         {
-            DisplayServer.WindowMode.ExclusiveFullscreen => "exclusive fullscreen",
+            DisplayServer.WindowMode.ExclusiveFullscreen => borderless ? "borderless full screen" : "window over the whole screen",
             DisplayServer.WindowMode.Fullscreen => "fullscreen",
-            DisplayServer.WindowMode.Maximized => DisplayServer.WindowGetFlag(DisplayServer.WindowFlags.Borderless) ? "borderless maximized" : "maximized",
+            DisplayServer.WindowMode.Maximized => borderless ? "borderless maximized" : "maximized",
             DisplayServer.WindowMode.Minimized => "minimized",
-            _ => DisplayServer.WindowGetFlag(DisplayServer.WindowFlags.Borderless) ? "borderless window" : "window",
+            _ => borderless ? "borderless window" : "window",
         };
+        return chosen ? window + ", exclusive chosen but not active" : window;
     }
 
     /// <summary>The folder the game log goes to: the project's file logging path's (user://logs).</summary>

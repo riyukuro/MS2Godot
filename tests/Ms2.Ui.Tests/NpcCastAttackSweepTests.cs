@@ -68,7 +68,7 @@ public class NpcCastAttackSweepTests
                     float speed = AttackSpeedRate.NpcMotion(100, m.SequenceSpeed, m.MoveType);
                     if (Math.Abs(speed - 1f) > 1e-6) notSpeed1++;
                     var shots = new Shots();
-                    var loop = new NpcCastLoop();
+                    var loop = new CastClock();
                     // the keys up to the kf's length, as NpcLayer.BeginCast hands them (a CLAMP sequence throws none past it)
                     loop.Begin(m.LoopCount, chargingSkill, 0, 0f, speed, ls, le, keys, kf.Duration, null, m.AttackPoints, shots, 1);
                     // a "loopend" past the kf's length is never thrown: its repeats hold the end until the next state
@@ -139,7 +139,7 @@ public class NpcCastAttackSweepTests
 
     // the walk from 0 at 60 frames a second until the sequence passes its end with no repeat left (or, without a loop
     // to take them, with its repeats held): the rounds, -1 if never
-    static int Run(NpcCastLoop loop, Shots shots, float speed, double endKey, bool open)
+    static int Run(CastClock loop, Shots shots, float speed, double endKey, bool open)
     {
         int rounds = 0;
         double seqStart = 0;

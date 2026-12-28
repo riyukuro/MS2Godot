@@ -38,6 +38,8 @@ public sealed partial class NpcTalk
     static Dictionary<int, List<int>> fieldQuests;     // QuestDataTable m_240
 
     public PopupNpcTalkController Popup => popup;
+    /// <summary>The open small talk's dialog, null for none.</summary>
+    internal MovieDialog PopupDialogShown => PopupOpen && popupMovie is { Released: false } ? popupMovie : null;
     public bool PopupOpen => popup != null && popup.Loaded && !popup.IsClosed;
 
     int CurrentField => live?.FieldId ?? FieldId;
@@ -136,8 +138,7 @@ public sealed partial class NpcTalk
         ui ??= new UiAssets(packs);
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the npc talk popup runs interpreted");
         if (popupLayer == null) AddChild(popupLayer = new CanvasLayer { Layer = Ms2Godot.Ui.UiCanvasOrder.Hud, Name = "PopupNpcTalk" });
-        popupMovie = new MovieDialog(ui, popup, PopupModel(), ScreenMode.PixelSize(GetWindow()));
-        popupLayer.AddChild(popupMovie);
+        popupLayer.AddChild(popupMovie = NewPopupDialog());
         GD.Print($"npc talk popup: quest {popup.Quest}");
     }
 
@@ -177,4 +178,19 @@ public sealed partial class NpcTalk
     {
         if (PopupOpen) popup.Key(key);
     }
+
+    /// <summary>A press of the talk key (0x493e2). vfunc_13 of the open popup reads it by itself (uipopupnpctalkdialog.cpp:202), whatever
+    /// the field's current action is, and does not take it: with no npc in reach it goes on to the next line all the same. A popup
+    /// that is not drawn gets no key, and neither does one under a cut scene or the page of a chapter.</summary>
+    public void PopupTalkKey()
+    {
+        if (!PopupOpen || !MovieDialog.IsViewShown(popupMovie) || MovieLayerHost.Layers.InCutScene) return;
+        if (GetTree()?.CurrentScene is Ms2Godot.Ui.HudScene { ChapterBookUp: true }) return;
+        PopupKey(PopupNpcTalkController.PopupKey.Talk);
+    }
+
+#if MS2_TESTHOOKS
+    /// <summary>The line the open popup shows, -1 without one (live steps).</summary>
+    public int PopupLineScripted => PopupOpen ? popup.LineIndex : -1;
+#endif
 }

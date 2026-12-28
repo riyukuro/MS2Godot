@@ -79,7 +79,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         if (!NextTooltip(from == to, name != null ? ItemIn(name) : 0)) return;
         var box = Window.BoxOf(to);
         if (name != null && controller.TipOf(name) is { } tip) Tooltip(Host.ToAs(tip), box.X, box.Y, box.Width, box.Height);
-        else if (Window.TextIn(to) is { Length: > 0 } text && Window.TextBox(to) is var over) TextTooltip(text, over.X, over.Y, over.Width, over.Height, 1);
+        else if (Window.TextIn(to) is { Length: > 0 } text && Window.BoxOf(to) is var over) TextTooltip(text, over.X, over.Y, over.Width, over.Height, 1);
     }
 
     public override void Release()

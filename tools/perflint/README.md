@@ -48,7 +48,7 @@ rules apply tree-wide.
   static field (a computed name cannot be hoisted and is not flagged)
 - `GetChildren(...)`: use `node.Kids()` (game/scripts/NodeKids.cs) or GetChildCount()/GetChild(i)
 - LINQ: `.Select(` ... `.Count(` with parentheses (a `Count` property is not LINQ); `Mathf.Min/Max`, and `ToArray/Count` on a variable
-  declared as a List/Stack/Queue/Dictionary/HashSet in the file, are not LINQ
+  declared as a List/Stack/Queue/Dictionary/HashSet in the file, are not LINQ, nor is an empty `.Take()` or `.Skip()`
 - an `IntersectRay`/`GetRestInfo` (Dictionary) or `IntersectShape`/`IntersectPoint`/`CollideShape` (Array<T>) result not disposed:
   `using var hit = ...`, `hit.Dispose()` or `hit?.Dispose()` for that variable in the method. An `Array<T>` only wraps a
   non-generic Array, and that one is what the tracker holds, so dispose it through the cast:

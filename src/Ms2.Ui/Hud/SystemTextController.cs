@@ -35,6 +35,11 @@ public sealed class SystemTextController : UiController
 
     /// <summary>Enhanced delivery timing constants (ms) when <see cref="ClassicBanners"/> is false.</summary>
     public const uint WarningHoldMs = 1400, WarningBacklogHoldMs = 900, WarningFadeHoldMs = 800;
+    /// <summary>How long the last red line stands before it fades on a phone, whose screen is small and half under a hand: it is gone when an
+    /// information line would be.</summary>
+    public const uint PhoneWarningHoldMs = 2200;
+    /// <summary>How long a red line stands that none waits behind (ms).</summary>
+    public uint WarningHold = WarningHoldMs;
     /// <summary>
     /// Hold and fade durations (ms) for quest banners in enhanced mode. Queued quest updates roll immediately on
     /// <c>m_rollingComplete</c> (~333 ms / 20 frames, matching retail <c>onRollingQuest</c>) while <c>step2</c> keeps
@@ -304,7 +309,7 @@ public sealed class SystemTextController : UiController
             activeWarningCount = 1;
             warningStep2Active = step2.Length > 0;
             warnTimerActive = true;
-            warnDeadlineMs = unchecked(now + WarningHoldMs);
+            warnDeadlineMs = unchecked(now + WarningHold);
         }
         else if (step2.Length > 0 || Plays(Warning))
         {
@@ -433,7 +438,7 @@ public sealed class SystemTextController : UiController
             Say(Warning, next);
             lines.StopClock();
             if (hadStep1) lines.RollWarnings();
-            warnDeadlineMs = unchecked(now + (warningQueue.Count > 0 ? WarningBacklogHoldMs : WarningHoldMs));
+            warnDeadlineMs = unchecked(now + (warningQueue.Count > 0 ? WarningBacklogHoldMs : WarningHold));
             if (next.Length > 0) MessageShown?.Invoke(next);
             return;
         }
@@ -516,7 +521,7 @@ public sealed class SystemTextController : UiController
             warningStep2Active = false;
             warnTimerActive = true;
             if (warningQueue.Count == 0)
-                warnDeadlineMs = unchecked(now + WarningHoldMs);
+                warnDeadlineMs = unchecked(now + WarningHold);
             return;
         }
         if (activeWarningRaw == null)
@@ -527,7 +532,7 @@ public sealed class SystemTextController : UiController
             Say(Warning, filtered);
             lines.StopClock();
             warnTimerActive = true;
-            warnDeadlineMs = unchecked(now + WarningHoldMs);
+            warnDeadlineMs = unchecked(now + WarningHold);
             MessageShown?.Invoke(filtered);
             return;
         }

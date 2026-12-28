@@ -23,7 +23,7 @@ namespace Ms2.Ui.Hud;
 /// The win pose of vfunc_25 (@0x140e21dc0, UIAvatarPC::FUN_1418bc790(14, 85): the waiting-select state, uiavatarbase.cpp:1354) is played by the
 /// host through <see cref="PlayWinPose"/>.
 /// </summary>
-public sealed class DungeonRewardDialogController : UiController
+public sealed partial class DungeonRewardDialogController : UiController
 {
     public const int UiId = 0x4ef9;
     /// <summary>s_winSound (DAT_143ac5988, uidungeonrewarddialog.cpp:47): the system sound a won result plays.</summary>
@@ -43,6 +43,9 @@ public sealed class DungeonRewardDialogController : UiController
     public override string Movie => "uidungeonrewarddialog";
     public override int LoadLayer => CommonDepth.CinematicDialog;   // m_2c = 0x1b (uidungeonrewarddialog.cpp:294)
     protected override string EntityMethod => "alignment";
+    /// <summary>With a UI scale above 100 % the close button would lie below the screen and the columns beside it: the window is drawn smaller
+    /// there (deviation, see <see cref="UiController.StageScale"/>).</summary>
+    public override (float W, float H) MinStage => ((float)DungeonResultLayout.LeastWidth, (float)DungeonResultLayout.LeastHeight);
     /// <summary>The session's server speaks the global client's protocol.</summary>
     public bool IsGms2;
     /// <summary>The global client's window has flag 1 (its constructor @0x14077db40), so Escape leaves it open; the Korean one has none.</summary>
@@ -111,9 +114,11 @@ public sealed class DungeonRewardDialogController : UiController
     object rankInfo;                      // m_1a0: the rank clip's m_rankInfo
     readonly List<object> labels = new(); // m_labels: the mission label clips, kept until the window unloads (vfunc_26)
     long timer1 = -1, timer2 = -1;       // m_timer1 and m_timer2 (a stop time, -1 = not running)
+    bool bonusStarted;                   // timer1 was started: the window drawn anew in its other form goes on where it was
     /// <summary>m_restore: OnLoadComplete hid the massive event pane, the close shows it again.</summary>
     public bool RestoreMassiveEvent { get; private set; }
     readonly List<string> bagSlots = new();
+    bool asked;                          // the room was asked to let the player out: no button asks again
 
     /// <summary>ResetState (@0x140e25610): the packet's state back to its start values.</summary>
     public void ResetState()
@@ -122,8 +127,8 @@ public sealed class DungeonRewardDialogController : UiController
         Main = new(); Bonus = new(); Tip = ""; last = null;
         DropAvatar();
         rewardInfo = rankInfo = titleClip = closeButton = leaveButton = null; labels.Clear();
-        timer1 = timer2 = -1;
-        RestoreMassiveEvent = false;
+        timer1 = timer2 = -1; bonusStarted = false;
+        RestoreMassiveEvent = false; asked = false;
     }
 
     /// <summary>
@@ -206,24 +211,9 @@ public sealed class DungeonRewardDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        var reward = Host.Child("m_rewardAni");
-        rewardInfo = reward == null ? null : Host.Child("m_rewardInfo", reward);
-        var rankClip = Host.Child("m_rankAni");
-        rankInfo = rankClip == null ? null : Host.Child("m_rankInfo", rankClip);
-        var buttons = Host.Child("m_buttonArea");
-        if (buttons != null)
-        {
-            closeButton = Host.Child("m_closeButton", buttons);
-            leaveButton = Host.Child("m_partyLeaveButton", buttons);
-            if (closeButton == null || leaveButton == null) { Host.RT.NoteMissing("dungeon reward: m_closeButton or m_partyLeaveButton"); return; }
-            Bind(closeButton, OnCloseButton);
-            if (Room != null && Room.IsLeaveAfterCloseReward) Host.Set(closeButton, "label", "$s_dungeonReward_leave");   // FUN_1422cdfb0
-            Bind(leaveButton, OnPartyLeaveButton);
-            Host.SetVisible(leaveButton, false);
-        }
-        titleClip = Host.Child("m_title");
-        timer1 = timer2 = -1;
-        CreateAvatar();
+        labels.Clear();                              // the clips of a movie before this one
+        if (Native == null && !FindClips()) return;
+        if (Avatar == null) CreateAvatar();          // else the copy the host's view shows already
         SetCharacterInfo();
         ShowRewards();
         switch (Type)
@@ -233,12 +223,37 @@ public sealed class DungeonRewardDialogController : UiController
             case 3: case 4: SetFrame(rewardInfo, "_minigame"); break;          // ShowMinigame @0x140e25050, FUN_140e250e0 @0x140e250e0
         }
         var stage = GetStage();
-        if (stage != null && stage.MaxScore > 0) { ShowMissionRank(stage); PlaceClips(true); }
-        else PlaceClips(false);
+        bool ranked = stage != null && stage.MaxScore > 0;
+        if (ranked) ShowMissionRank(stage);
+        if (Native == null) PlaceClips(ranked);
         // :334-335: the massive event pane showing its stage (m_bStage) is hidden while the window is open
         var pane = MassiveEvent();
         if (pane != null && pane.StageShown) { pane.SetShown(false); RestoreMassiveEvent = true; }
-        LoadRenderTarget();      // vfunc_17 (@0x140e220f0): the window shown loads the render target
+        if (Native == null) LoadRenderTarget();      // vfunc_17 (@0x140e220f0): the window shown loads the render target
+        else ShowWindow();
+        if (bonusStarted && timer1 < 0 && timer2 < 0) ShowTotals(false);
+    }
+
+    /// <summary>The movie's clips; false when it has no close or party leave button.</summary>
+    bool FindClips()
+    {
+        var reward = Host.Child("m_rewardAni");
+        rewardInfo = reward == null ? null : Host.Child("m_rewardInfo", reward);
+        var rankClip = Host.Child("m_rankAni");
+        rankInfo = rankClip == null ? null : Host.Child("m_rankInfo", rankClip);
+        var buttons = Host.Child("m_buttonArea");
+        if (buttons != null)
+        {
+            closeButton = Host.Child("m_closeButton", buttons);
+            leaveButton = Host.Child("m_partyLeaveButton", buttons);
+            if (closeButton == null || leaveButton == null) { Host.RT.NoteMissing("dungeon reward: m_closeButton or m_partyLeaveButton"); return false; }
+            Bind(closeButton, OnCloseButton);
+            if (Room != null && Room.IsLeaveAfterCloseReward) Host.Set(closeButton, "label", "$s_dungeonReward_leave");   // FUN_1422cdfb0
+            Bind(leaveButton, OnPartyLeaveButton);
+            Host.SetVisible(leaveButton, false);
+        }
+        titleClip = Host.Child("m_title");
+        return true;
     }
 
     /// <summary>CreateAvatar (@0x140e25420, :523): nothing without the local player; else the avatar, not loaded yet. The client's
@@ -286,7 +301,8 @@ public sealed class DungeonRewardDialogController : UiController
     /// <summary>ResetState's m_avatar = 0 and UnloadRenderTarget (:541).</summary>
     void DropAvatar()
     {
-        if (Avatar != null) UnloadRenderTarget();
+        if (Avatar != null && Native == null) UnloadRenderTarget();
+        if (Native != null) Native.Avatar = false;
         Avatar = null;
         AvatarLoaded = false;
     }
@@ -330,16 +346,14 @@ public sealed class DungeonRewardDialogController : UiController
     /// </summary>
     void ShowMissionRank(RoomStageDungeonCli stage)
     {
+        if (Native != null) { Native.Rank = RankOf(stage); return; }
         if (rankInfo == null) return;
         int cur = stage.Score, max = stage.MaxScore, rank = stage.Rank;
         string rankName = RankName(rank);
         var gauge = Host.Child("m_rankGauge", rankInfo);
         if (gauge != null)
         {
-            float ratio = (float)cur / max;
-            if (ratio < 0f) ratio = 0f;
-            if (ratio > 1f) ratio = 1f;
-            int width = (int)(GaugeWidth * ratio);
+            int width = GaugeOf(cur, max);
             var mask = Host.Child("m_mask", gauge);
             if (mask != null) Host.Set(mask, "width", width);
             var eff = Host.Child("m_eff", gauge);
@@ -404,6 +418,7 @@ public sealed class DungeonRewardDialogController : UiController
     void SetCharacterInfo()
     {
         if (!HasLocalPlayer()) return;
+        if (Native != null) { ShowCharacter(); return; }
         var avatar = Host.Child("m_rewardAvatar");
         if (avatar == null) return;
         var info = Host.Child("m_characterInfo", avatar);
@@ -421,9 +436,10 @@ public sealed class DungeonRewardDialogController : UiController
     /// </summary>
     void ShowRewards()
     {
-        if (rewardInfo == null) return;
+        if (Native == null && rewardInfo == null) return;
         SetTotals(Main.GetMeso(), Main.GetExp());
         bool normal = Type == 1;
+        if (Native != null) Native.Bonus = normal;
         if (Host.FindNamed("m_bonusText", Node(rewardInfo)) is { } bonus) Host.SetVisible(bonus, normal);
         if (Host.FindNamed("m_bonusDetail", Node(rewardInfo)) is { } detail) Host.SetVisible(detail, normal);
         ShowEffects(false);
@@ -433,14 +449,16 @@ public sealed class DungeonRewardDialogController : UiController
     /// <summary>The meso text FUN_1409404f0 (the grouped number) and the exp text in s_format_exp.</summary>
     void SetTotals(long meso, long exp)
     {
-        if (Host.FindNamed("m_mesoText", Node(rewardInfo)) is { } m) SetText(m, NumberText.Group(meso.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        if (Host.FindNamed("m_expText", Node(rewardInfo)) is { } e)
-            SetText(e, ClientFormat.Format(Tables.Common("s_format_exp") ?? "", NumberText.Group(exp.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        string mesoText = Grouped(meso), expText = ClientFormat.Format(Tables.Common("s_format_exp") ?? "", Grouped(exp));
+        if (Native != null) { Native.Texts = Native.Texts with { Meso = mesoText, Exp = expText }; return; }
+        if (Host.FindNamed("m_mesoText", Node(rewardInfo)) is { } m) SetText(m, mesoText);
+        if (Host.FindNamed("m_expText", Node(rewardInfo)) is { } e) SetText(e, expText);
     }
 
     /// <summary>FUN_140e23e10 (@0x140e23e10): the meso and exp effects play (frame 1) when asked for both and the bonus has the value, else hidden.</summary>
     void ShowEffects(bool both)
     {
+        if (Native != null) { Native.ShowSparks(both && Bonus.GetMeso() > 0, both && Bonus.GetExp() > 0); return; }
         ShowEffect("m_mesoEffect", both && Bonus.GetMeso() > 0);
         ShowEffect("m_expEffect", both && Bonus.GetExp() > 0);
     }
@@ -468,6 +486,7 @@ public sealed class DungeonRewardDialogController : UiController
             bagSlots.Add(name);
             i++;
         }
+        if (Native != null) { ShowItems(); return; }
         Host.Invoke(Host.Entity, "initRewardItemData", Host.Obj(("bagId", BagId)));
     }
 
@@ -487,14 +506,20 @@ public sealed class DungeonRewardDialogController : UiController
     /// </summary>
     void ShowResult()
     {
-        if (rewardInfo == null) return;
+        if (Native == null && rewardInfo == null) return;
         SetFrame(rewardInfo, "_dungeon");
-        var time = Host.Child("m_timeMovie", rewardInfo);
-        if (time != null)
-            SetText(Host.Child("textField", time), ClientFormat.Format(Tables.Common(0x97e) ?? "", Seconds / 60, Seconds % 60));
+        string timeText = ClientFormat.Format(Tables.Common(0x97e) ?? "", Seconds / 60, Seconds % 60);
+        if (Native != null) Native.Texts = Native.Texts with { Time = timeText };
+        var time = rewardInfo == null ? null : Host.Child("m_timeMovie", rewardInfo);
+        if (time != null) SetText(Host.Child("textField", time), timeText);
         UpdateGuild(false);
-        if (Bonus.HasRewards) timer1 = NowMs() + BonusDelayMs;
+        if (Bonus.HasRewards && !bonusStarted) (timer1, bonusStarted) = (NowMs() + BonusDelayMs, true);
         string C(string key) => Tables.Common(key) ?? "";
+        if (Native != null)
+        {
+            (Native.Title, Native.CanLeaveParty) = (C(Win ? "s_dungeon_reward_title_success" : "s_dungeon_reward_title_fail"), Party);
+            return;
+        }
         if (titleClip != null && Host.Child("m_name", titleClip) is { } name)
             Host.Set(name, "htmlText", C(Win ? "s_dungeon_reward_title_success" : "s_dungeon_reward_title_fail"));
         SetClearTimeName(time, C(Win ? "s_dungeon_reward_clear_time" : "s_dungeon_reward_fail_time"));
@@ -517,23 +542,24 @@ public sealed class DungeonRewardDialogController : UiController
     /// The numbers are FUN_1409eb450's text: the %ld text with its digits grouped (FUN_14083cb20, astooltip.cpp:5800).</summary>
     void UpdateGuild(bool withBonus)
     {
-        var guild = Host.Child("m_rewardGuild", rewardInfo);
-        if (guild == null) return;
-        if (Room != null && Room.GroupType == GuildRaidGroup)
-        {
-            Host.SetVisible(guild, true);
-            long fund = Main.GetReward(GuildFundKey) + (withBonus ? Bonus.GetReward(GuildFundKey) : 0);
-            long exp = Main.GetReward(GuildExpKey) + (withBonus ? Bonus.GetReward(GuildExpKey) : 0);
-            SetText(Host.Child("m_guildFund", guild), NumberText.Group(((int)fund).ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            SetText(Host.Child("m_guildExp", guild), NumberText.Group(((int)exp).ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        }
-        else Host.SetVisible(guild, false);
+        var guild = rewardInfo == null ? null : Host.Child("m_rewardGuild", rewardInfo);
+        if (guild == null && Native == null) return;
+        bool raid = Room != null && Room.GroupType == GuildRaidGroup;
+        if (guild != null) Host.SetVisible(guild, raid);
+        if (!raid) return;
+        string fund = Of(GuildFundKey), exp = Of(GuildExpKey);
+        if (Native != null) { Native.Texts = Native.Texts with { GuildFund = fund, GuildExp = exp }; return; }
+        SetText(Host.Child("m_guildFund", guild), fund);
+        SetText(Host.Child("m_guildExp", guild), exp);
+
+        string Of(byte key) => Grouped((int)(Main.GetReward(key) + (withBonus ? Bonus.GetReward(key) : 0)));
     }
 
     /// <summary>UpdateMinigameStage (@0x140e24e80): a round packet's reward clip: stage 1 the "_minigame" frame (FUN_140e24fc0), another stage "_minigame_stage" with setRound(round, stage) (SetMinigameRound @0x140e24ed0).</summary>
     void UpdateMinigameStage()
     {
         if (Type != 2) return;
+        if (Native != null) { (Native.Page, Native.Round, Native.Stages) = (Stage == 1 ? ResultPage.Minigame : ResultPage.Round, Round, Stage); return; }
         if (Stage == 1) { SetFrame(rewardInfo, "_minigame"); return; }
         if (rewardInfo == null) return;
         SetFrame(rewardInfo, "_minigame_stage");
@@ -558,18 +584,19 @@ public sealed class DungeonRewardDialogController : UiController
         else if (timer2 >= 0 && now >= timer2)
         {
             timer2 = -1;
-            ShowTotals();
+            ShowTotals(true);
         }
     }
 
     /// <summary>FUN_140e23690 (@0x140e23690, :643): the meso and exp with the bonus added, the guild block, both effects, and the bag with the main and the bonus items.</summary>
-    void ShowTotals()
+    void ShowTotals(bool effects)
     {
-        if (rewardInfo == null) return;
+        if (Native == null && rewardInfo == null) return;
         SetTotals(Main.GetMeso() + Bonus.GetMeso(), Main.GetExp() + Bonus.GetExp());
         UpdateGuild(true);
-        ShowEffects(true);
+        ShowEffects(effects);
         FillBag(Main.Items, Bonus.Items);
+        Native?.Changed();
     }
 
     /// <summary>OnCloseButton (@0x140e22740): with the movie loaded, RequestClose.</summary>
@@ -579,18 +606,28 @@ public sealed class DungeonRewardDialogController : UiController
         RequestClose();
     }
 
-    /// <summary>RequestClose (@0x140e25790): a room that leaves after the reward sends DungeonReward 6, another plays the movie's close.</summary>
+    /// <summary>RequestClose (@0x140e25790): a room that leaves after the reward sends DungeonReward 6, another plays the movie's close.
+    /// The client sends it again at every press; here it goes out once, and a press after it closes the window, which would otherwise
+    /// stand there for as long as the server does not answer.</summary>
     public void RequestClose()
     {
-        if (Room != null && Room.IsLeaveAfterCloseReward) Send(new DungeonRewardCloseRequest());
+        if (!asked && Room != null && Room.IsLeaveAfterCloseReward) { Ask(); return; }
+        if (Native != null) Native.Close();
         else Host.Invoke(Host.Entity, "gotoAndPlay", "close");
     }
 
-    /// <summary>OnPartyLeaveButton (@0x140e22780): with the movie loaded and a party result, Party mode 3 then DungeonReward 6.</summary>
+    /// <summary>OnPartyLeaveButton (@0x140e22780): with the movie loaded and a party result, Party mode 3 then DungeonReward 6, once.</summary>
     public void OnPartyLeaveButton()
     {
-        if (Host?.Entity == null || !Party) return;
+        if (Host?.Entity == null || !Party || asked) return;
         Send(new PartyLeaveRequest());
+        Ask();
+    }
+
+    void Ask()
+    {
+        asked = true;
+        if (Native != null) { Native.Asked = true; Native.Changed(); }
         Send(new DungeonRewardCloseRequest());
     }
 
@@ -625,6 +662,7 @@ public sealed class DungeonRewardDialogController : UiController
     /// <summary>The meso text the window shows now (m_mesoText), "" while not there; for a check of a run.</summary>
     public string MesoShown()
     {
+        if (Native != null) return Native.Texts.Meso ?? "";
         if (Host?.FindNamed("m_mesoText", Node(rewardInfo)) is not { } m) return "";
         var field = Host.Has(m, "htmlText") ? m : Host.Child("textField", m);
         return field == null ? "" : Ms2.Avm2.Rt.ToString(Host.Get(field, "text"));
@@ -641,6 +679,8 @@ public sealed class DungeonRewardDialogController : UiController
     {
         if (clip != null) Host.Invoke(clip, "gotoAndStop", label);              // vfunc_15
     }
+
+    static string Grouped(long value) => NumberText.Group(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     static AsDisplayObject Node(object o) => o as AsDisplayObject;
 }

@@ -25,6 +25,28 @@ public abstract partial class PhoneWindow : IDrawnWindow
     readonly List<PhoneArea> areas = new();
     /// <summary>The areas as they lie over each other, the popup and the note last.</summary>
     public IReadOnlyList<PhoneArea> Areas => areas;
+
+    /// <summary>Where a part of an area's list is on the screen, null while it is scrolled away.</summary>
+    public static PhoneRect? Seen(PhoneArea area, PhonePart part)
+    {
+        var v = area.List.View;
+        var at = new PhoneRect(v.X + part.Box.X, v.Y + part.Box.Y - (int)area.List.Scroll.Offset, part.Box.W, part.Box.H);
+        return at.Y + at.H / 2 >= v.Y && at.Y + at.H / 2 < v.Bottom ? at : null;
+    }
+
+    /// <summary>Where a part is on the screen, null for one that is not there, is scrolled away or lies behind a popup.</summary>
+    public PhoneRect? Seen(string name)
+    {
+        for (int i = areas.Count - 1; i >= 0; i--)
+        {
+            var a = areas[i];
+            if (a.Hidden) continue;
+            for (int k = 0; k < a.Parts.Count; k++) if (a.Parts[k].Name == name) return a.Parts[k].Box;
+            if (a.List?.Find(name) is { } p) return Seen(a, p);
+            if (a.Popup) return null;
+        }
+        return null;
+    }
     public PhoneArea Frame { get; } = new("frame") { Look = PhoneLook.None };
     public PhoneArea Bar { get; } = new("title bar") { Look = PhoneLook.None };
     public PhoneArea Popup { get; } = new("popup", list: true) { Hidden = true, Popup = true };
@@ -196,6 +218,8 @@ public abstract partial class PhoneWindow : IDrawnWindow
     public string Title { get; private set; } = "";
     public string TitleIcon { get; private set; }
     protected void SetTitle(string title, string icon) { (Title, TitleIcon) = (title, icon); Mark(Bar); }
+    /// <summary>The title's picture is an arrow that leads back: it does this, and there is no cross.</summary>
+    protected Action TitleBack;
 
     readonly List<PhoneMoney> money = new();
     /// <summary>Where the money field and the search field stand: the left and right edge of the area below; no width = none.</summary>
@@ -242,11 +266,19 @@ public abstract partial class PhoneWindow : IDrawnWindow
         if (shape > 0)
         {
             int w = (int)Math.Round(icon * shape);
+            int room = Math.Max(h, w + M.Gap);
+            if (TitleBack != null) x = Inside.X + (room - w) / 2;
             var box = new PhoneRect(x, middle - icon / 2, w, icon);
             var p = new PhonePart { Name = "title picture", Kind = PhoneKind.Picture, Box = box };
             p.Icons.Add(new PhoneIcon(TitleIcon, box));
             Bar.Parts.Add(p);
-            x += w + M.Gap;
+            if (TitleBack != null)
+            {
+                var back = new PhoneRect(Inside.X, y, room, h);
+                Bar.Parts.Add(new PhonePart { Name = "back", Kind = PhoneKind.Button, Look = PhoneLook.None, Box = back, Tap = TitleBack });
+                x = back.Right + M.Gap;
+            }
+            else x += w + M.Gap;
         }
         else x = Math.Max(x, TitleBar.X + 2 * M.Gap);
         int end = !OwnEdges.Empty ? OwnEdges.X : !MoneyEdges.Empty ? MoneyEdges.X : !SearchEdges.Empty ? SearchEdges.X : CloseEdges.Empty ? Inside.Right - h : CloseEdges.X;
@@ -254,6 +286,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
         if (!MoneyEdges.Empty) BuildMoney(new PhoneRect(MoneyEdges.X, y, MoneyEdges.W, h), middle);
         if (!SearchEdges.Empty) BuildSearch(middle);
         if (!OwnEdges.Empty) BuildOwn(new PhoneRect(OwnEdges.X, y, OwnEdges.W, h));
+        if (TitleBack != null) return;
         var close = CloseEdges.Empty ? new PhoneRect(Inside.Right - h, y, h, h) : new PhoneRect(CloseEdges.X, y, CloseEdges.W, h);
         Bar.Parts.Add(Kit.Button("close", close, null, AskClose, icon: "close", iconHeight: M.S(56), row: "title bar"));
     }
@@ -544,6 +577,9 @@ public abstract partial class PhoneWindow : IDrawnWindow
             return false;
         }
     }
+
+    /// <summary>What runs now is only for the eye: a hidden window need not go on with it.</summary>
+    public virtual bool Idles => false;
 
     /// <summary>Asks the canvas for frames.</summary>
     public void Wake() => Changed?.Invoke();

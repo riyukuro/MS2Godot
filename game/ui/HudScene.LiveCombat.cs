@@ -242,6 +242,8 @@ public partial class HudScene
             case "levelpackage": OpenLevelUpPackage(); return LevelUpPackageOpen;
             case "wedding": OpenWedding(); return WeddingOpen;
             case "levelupguide": OpenLevelUpGuide(); return LevelUpGuideOpenScripted;
+            case "fishingbook": OpenFishingBook(); return FishingBookOpen;
+            case "learningquest": OpenLearningQuest(); return learningQuest is { IsClosed: false };
             case "dictionary": OpenGameDictionary(); return gameDictionaryMovie != null && gameDictionary?.IsClosed == false;
             case "keyboardguide": OpenKeyboardGuide(); return KeyboardGuideOpen;
             case "constructhelp": SetConstructHelp(true); return ConstructHelpOpen;

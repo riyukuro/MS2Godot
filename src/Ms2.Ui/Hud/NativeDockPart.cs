@@ -12,7 +12,7 @@ public abstract class NativeDockPart : NativeHudPart
 {
     readonly AsObject clip;
     AsPlainFunction move, up;
-    double grabbedX, grabbedY, clipY;
+    double grabbedX, grabbedY, clipX, clipY;
     /// <summary>A finger that rests this long on something means more than a tap.</summary>
     const double LongMs = 500;
     /// <summary>One slow frame counts for no more than this: its length says nothing about the finger, whose lift waits behind it.</summary>
@@ -34,8 +34,8 @@ public abstract class NativeDockPart : NativeHudPart
     }
 
     /// <summary>The room that stays on the screen while the part is moved, and the clip's x at the part's side.</summary>
-    protected abstract double KeptHeight { get; }
-    protected abstract double SideX { get; }
+    protected virtual double KeptHeight => 0;
+    protected virtual double SideX => 0;
 
     /// <summary>A press on <paramref name="hit"/> may move the part; a button's does not.</summary>
     protected abstract bool Drags(object hit);
@@ -51,6 +51,9 @@ public abstract class NativeDockPart : NativeHudPart
     /// <summary>The finger was let go this far from where it went down, in the part's own scale; true when that means something:
     /// it is no tap then.</summary>
     protected virtual bool Swiped(double dx, double dy) => false;
+
+    /// <summary>The button went down on <paramref name="hit"/>: the moment a movie's button sounds.</summary>
+    protected virtual void WentDown(object hit) { }
 
     /// <summary>What was held is let go.</summary>
     protected virtual void LetGo() { }
@@ -89,6 +92,7 @@ public abstract class NativeDockPart : NativeHudPart
         (Held, wasMoved, rested, swiped, heldMs) = (hit, false, false, false, 0);
         (grabbedX, grabbedY) = (Host.Player.MouseX, Host.Player.MouseY);
         LooksChanged(hit);
+        WentDown(hit);
         bool drags = Drags(hit), first = drags && DragFirst(hit);
         if (!first) Tell("OnTopMostLayer");
         var stage = Host.Player.Stage;
@@ -97,7 +101,7 @@ public abstract class NativeDockPart : NativeHudPart
         stage.addEventListener("mouseUp", up);
         if (!drags) return;
         pressed = true;
-        clipY = Rt.ToNumber(Host.Get(clip, "y"));
+        (clipX, clipY) = (Rt.ToNumber(Host.Get(clip, "x")), Rt.ToNumber(Host.Get(clip, "y")));
         stage.addEventListener("mouseMove", move);
         Tell("OnStartDrag");
         if (first) Tell("OnTopMostLayer");
@@ -111,10 +115,14 @@ public abstract class NativeDockPart : NativeHudPart
         if (!pressed || Host.Player.HostLoader is { } shift && (shift.Matrix.Tx != 0.0 || shift.Matrix.Ty != 0.0)) return;
         if (!moved && Host.Player.MouseY == grabbedY && Host.Player.MouseX == grabbedX) return;
         moved = true;
-        double last = Math.Max(0, Host.Player.Stage.stageHeight - KeptHeight);
-        Host.Set(clip, "x", SideX);
-        Host.Set(clip, "y", Math.Clamp(clipY + Host.Player.MouseY - grabbedY, 0, last));
+        var (x, y) = DragTo(clipX + Host.Player.MouseX - grabbedX, clipY + Host.Player.MouseY - grabbedY);
+        Host.Set(clip, "x", x);
+        Host.Set(clip, "y", y);
     }
+
+    /// <summary>Where the clip goes when the mouse takes it to this place: along its side, unless the part goes anywhere.</summary>
+    protected virtual (double X, double Y) DragTo(double x, double y) =>
+        (SideX, Math.Clamp(y, 0, Math.Max(0, Host.Player.Stage.stageHeight - KeptHeight)));
 
     void LetUp()
     {

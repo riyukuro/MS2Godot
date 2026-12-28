@@ -6,6 +6,8 @@ public interface ITextLine
 {
     string Text { get; }
     bool Focused { get; }
+    /// <summary>Its signs are stars and cannot be copied.</summary>
+    bool Secret { get; set; }
     /// <summary>Replaces the text from outside of the keys, the caret at its end.</summary>
     void SetText(string text);
     /// <summary>All of its text is chosen, so that what is typed next takes its place.</summary>

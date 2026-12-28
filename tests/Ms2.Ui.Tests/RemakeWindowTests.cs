@@ -282,13 +282,12 @@ public class RemakeWindowTests
     }
 
     [Test]
-    public void TheTextOfABoxStandsOverItsLeftPart()
+    public void TheTextOfABoxStandsOverTheMoviesPlace()
     {
         var r = new Rig();
         r.Answer(Rig.Info());
         var tip = r.W.TextTooltip(new(RemakePart.Option, 0)).Value;
-        Assert.That((tip.X, tip.Width), Is.EqualTo(((double)RemakeWindow.BoxX, 258.0)));
-        Assert.That(tip.Width, Is.LessThan(RemakeWindow.BoxWidth));
+        Assert.That((tip.X, tip.Width), Is.EqualTo(((double)RemakeWindow.BoxX, 390.0)));
     }
 
     [Test]

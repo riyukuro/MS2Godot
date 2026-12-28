@@ -159,8 +159,18 @@ public partial class FieldRewardsDriver : Node
     MovieDialog Movie => (MovieDialog)Get(hud, "fieldRewardsMovie");
     static int TooltipsUp => TooltipLayer.Instance?.Controller?.Open.Count ?? 0;
     bool Shown => Movie != null && Window is { IsClosed: false };
-    string Text(string name) => Rt.ToString(Window.Host.Get(Window.Host.Child(name), "text"));
-    string Amount(int i) => Rt.ToString(Window.Host.Get(Window.Host.Child("m_amount" + i, Window.Host.Child("m_rewardPreview")), "text"));
+    FieldRewardsModel Native => Window.Native;
+    string Text(string name)
+    {
+        if (Native is not { } m) return Rt.ToString(Window.Host.Get(Window.Host.Child(name), "text"));
+        Func<string, string> key = Movie.Player.Translate;
+        return name switch
+        {
+            "m_fieldName" => m.Name, "m_fieldLevel" => m.LevelText(key), "m_timer" => m.TimeText(key), "m_footer" => m.DropsText(key),
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
+        };
+    }
+    string Amount(int i) => Native is { } m ? m.AmountOf(i) : Rt.ToString(Window.Host.Get(Window.Host.Child("m_amount" + i, Window.Host.Child("m_rewardPreview")), "text"));
 
     void Pointer(Vector2 at)
     {
@@ -234,6 +244,24 @@ public partial class FieldRewardsDriver : Node
         Finish();
     }
 
+    void PickField(int map)
+    {
+        if (Native is { } m) m.Pick(m.Rows.FindIndex(r => r.MapId == map));
+        else Window.Host.Invoke(Window.Host.Entity, "selectField", map);
+    }
+
+    /// <summary>The middles of the window's items, for the pointer.</summary>
+    IEnumerable<Vector2> ItemSpots()
+    {
+        var on = Movie.View.GetGlobalTransformWithCanvas();
+        var e = (AsDisplayObject)Window.Host.Entity;
+        for (int i = 0; i < Native.Slots.Count; i++)
+        {
+            var b = FieldRewardsWindow.SlotBox(i);
+            yield return on * new Vector2((float)(e.x + b.X + b.W / 2.0), (float)(e.y + b.Y + b.H / 2.0));
+        }
+    }
+
     async Task TheWindow(int[] maps, int[] ids, (int Map, int Drops, (int Id, int Amount)[] Items)[] fields, Func<int, int> level)
     {
         await Shot("1-snapshot");
@@ -250,7 +278,8 @@ public partial class FieldRewardsDriver : Node
             if (o is AsInteractiveObject && b.W >= 6 && b.H >= 6 && b.W < 100 && b.H < 100 && Movie.View.HitsShapesAt(at)) spots.Add((at, b.W * b.H));
             if (o is AsContainer c) foreach (var child in c.Children) Walk(child);
         }
-        Walk((AsDisplayObject)Window.Host.Child("m_rewardPreview"));
+        if (Native != null) spots.AddRange(ItemSpots().Select(static at => (at, 1.0)));
+        else Walk((AsDisplayObject)Window.Host.Child("m_rewardPreview"));
         Is(spots.Count > 0, "the bag takes the pointer");
         foreach (var (at, _) in spots.OrderBy(q => q.At.Y).ThenBy(q => q.At.X).ThenBy(q => q.Area).Take(12))
         {
@@ -271,7 +300,7 @@ public partial class FieldRewardsDriver : Node
         await Frames(10);
         Is(TooltipsUp == 0, "it goes with the pointer");
 
-        Window.Host.Invoke(Window.Host.Entity, "selectField", maps[^1]);
+        PickField(maps[^1]);
         await Frames(3);
         Is(Window.SelectedMap == maps[^1], "another field is picked");
         Receive(Snapshot(1, 4000, 3, fields.Select(f => (f.Map, 50, f.Items)).ToArray()));

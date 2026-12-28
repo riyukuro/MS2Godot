@@ -113,7 +113,7 @@ public sealed class PhoneLoginWindow : PhoneWindow
         if (a.Hidden) return;
         // the words stand on it, not on the picture behind
         a.Parts.Add(new PhonePart { Name = "ground", Kind = PhoneKind.Panel, Look = PhoneLook.Card, Box = card.Box });
-        Field("id", IdKey, 0, View.Id, IdBox, false);
+        Field("id", IdKey, 0, View.Id, IdBox, View.NameHidden);
         Field("password", PasswordKey, 1, View.Password, PasswordBox, true);
         var row = Row(2);
         int half = (row.W - M.Gap) / 2;
@@ -126,7 +126,7 @@ public sealed class PhoneLoginWindow : PhoneWindow
             a.Parts.Add(Kit.Text(name + " label", T(key), M.S(42), PhoneKit.Gold, row.X + M.Gap, row.Y + row.H / 2, width: Names - 2 * M.Gap));
             bool writes = line is { Focused: true };
             var field = new PhonePart { Name = name, Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = Line(i), Chosen = writes, Press = () => { if (View.Usable) line?.Focus(true); } };
-            // a text being written is drawn by its field; of a password there are only its stars here too
+            // a text being written is drawn by its field; of a password, or a name that is hidden, there are only its stars here too
             if (!writes && line?.Text is { Length: > 0 } text)
             {
                 field.Label = Kit.Cut(secret ? new string('*', text.Length) : text, LineSize, t.W);

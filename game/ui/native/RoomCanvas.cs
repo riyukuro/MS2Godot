@@ -24,6 +24,10 @@ public sealed partial class RoomCanvas : PlacedCanvas
     static readonly StringName NodeName = "RoomCanvas";
     /// <summary>The place the sign after the coins' count takes, with the gap to the button.</summary>
     const double CoinSign = 28;
+    /// <summary>The search sign is drawn smaller than it is in its movie.</summary>
+    const float BusySize = 0.6f;
+    /// <summary>What stands still of the search sign: the arrow with its light and the text over it are clips that move, drawn as such.</summary>
+    static NativePicture BusyGround(NativePictures p) => p.Part(Busy, "ground", static (_, _) => true, 0, Scaled(BusySize, BusySize), to: 2);
     static readonly Vector2 InfoAt = new(286, 92), SummaryAt = new(290, 50), GaugeAt = new(483, 59), GaugeBar = new(298.7f, 16), CoinsAt = new(297, 758),
         SignAt = new(286, 839), SignTextAt = SignAt + new Vector2(0, 22);
     static readonly string[] TabLabels =
@@ -88,7 +92,7 @@ public sealed partial class RoomCanvas : PlacedCanvas
         p.Tracks(SignText);
         Own(p, Sign);
         Only(p, Sign, "textArea");
-        p.Get(Busy, 0, Scaled(0.6, 0.6));
+        BusyGround(p);
         p.Sweep(BusyArrow);
         p.Sweep(BusyPulse);
         p.Stretch(ListGround, (float)RoomWindow.ComboBox.W + 2, (float)RoomWindow.ComboBox.H + 2);
@@ -381,8 +385,8 @@ public sealed partial class RoomCanvas : PlacedCanvas
         }
         // left of the centred text (dungeonroominfopanel.cpp: the sign's own layout)
         var icon = SignAt + At((int) (500 / 2 - (int) (Math.Min(WidthOf(t, text, 500), 500) / 2)) - 0x30, 8);
-        const float Size = 0.6f, Arrow = Size * 0.9f;
-        DrawPicture(busy, pics.Get(Busy, 0, Scaled(Size, Size)), icon);
+        const float Size = BusySize, Arrow = Size * 0.9f;
+        DrawPicture(busy, BusyGround(pics), icon);
         Put(busyArrow, new Transform2D(new Vector2(Arrow, 0), new Vector2(0, Arrow), icon + new Vector2(5.75f, 3.45f) * Size));
         pics.Sweep(BusyArrow).Draw(busyArrow);
         Put(busyPulse, new Transform2D(new Vector2(Size, 0), new Vector2(0, Size), icon + new Vector2(20, 24) * Size));

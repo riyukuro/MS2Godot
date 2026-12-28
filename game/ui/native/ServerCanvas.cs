@@ -24,7 +24,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     readonly NativeWindowArt boxArt;
     readonly Part[] rows = new Part[ServerWindow.MostRows], buttons = new Part[Buttons.Length], fields = new Part[2], answers = new Part[3];
     DrawLayer back, light, sweep, front, note, track, ring, shade, ask, askRing;
-    Part up, down, thumb, files, filesSet;
+    Part up, down, thumb, files, filesSet, webForget;
     bool boxClosed;
 
     public ServerCanvas(ServerWindow win, UiAssets assets, NativeWindowArt art, NativeWindowArt boxArt, Action<string> missing)
@@ -117,6 +117,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         for (int i = 0; i < fields.Length; i++) fields[i] = NewPart(Input, (int)ServerSpot.Name + i, p => DrawPicture(p.Layer, InputOf(p.Frame), At(win.BoxOf((ServerSpot)p.Index).X, win.BoxOf((ServerSpot)p.Index).Y)));
         files = NewPart(Input, (int)ServerSpot.Files, DrawFiles);
         filesSet = NewPart(Small, (int)ServerSpot.FilesSet, DrawButton);
+        webForget = NewPart(Small, (int)ServerSpot.WebForget, DrawButton);
         for (int i = 0; i < answers.Length; i++) answers[i] = NewPart(Small, (int)ServerSpot.Also + i, DrawButton);
         askRing = NewLayer();
     }
@@ -284,7 +285,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         var t = First(whole);
         string label = part switch
         {
-            ServerSpot.FilesSet => win.List.FilesButton, ServerSpot.Also => win.List.AlsoText, ServerSpot.Yes => win.List.YesText, ServerSpot.No => win.List.NoText,
+            ServerSpot.FilesSet => win.List.FilesButton, ServerSpot.WebForget => win.List.Text(LaunchText.WebForget), ServerSpot.Also => win.List.AlsoText, ServerSpot.Yes => win.List.YesText, ServerSpot.No => win.List.NoText,
             _ => win.List.Text(part switch
             {
                 ServerSpot.Add => LaunchText.Add, ServerSpot.Edit => LaunchText.Edit, ServerSpot.Remove => LaunchText.Remove, ServerSpot.Refresh => LaunchText.Refresh,
@@ -311,7 +312,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         Outline(l, r.Grow(-0.5f), 2, Ring);
     }
 
-    static void Outline(DrawLayer l, Rect2 r, float w, Color c)
+    internal static void Outline(DrawLayer l, Rect2 r, float w, Color c)
     {
         RenderingServer.CanvasItemAddRect(l.Id, new Rect2(r.Position, new Vector2(r.Size.X, w)), c, false);
         RenderingServer.CanvasItemAddRect(l.Id, new Rect2(r.Position.X, r.End.Y - w, r.Size.X, w), c, false);
@@ -329,7 +330,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         {
             foreach (var p in fields) Hide(p);
             foreach (var p in answers) Hide(p);
-            Hide(files); Hide(filesSet);
+            Hide(files); Hide(filesSet); Hide(webForget);
             return;
         }
         RenderingServer.CanvasItemAddRect(shade.Id, R(win.Screen), Shade, false);
@@ -351,13 +352,24 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
             Put(ask, Plain, list.Text(LaunchText.Files), box.X + 24, own.Y, own.X - box.X - 36, own.H);
             Show(files, win.Hover.Part == ServerSpot.Files ? "over" : "default");
             Show(filesSet, StateOf(ServerSpot.FilesSet));
+            double last = own.Bottom;
+            if (list.HasWeb)
+            {
+                var forget = win.BoxOf(ServerSpot.WebForget);
+                double line = own.Y + ServerWindow.FieldStep;
+                Put(ask, Plain, list.Text(LaunchText.Web), box.X + 24, line, own.X - box.X - 36, own.H);
+                Put(ask, Plain, list.WebText, own.X + 10, line, forget.X - own.X - 20, own.H);
+                Show(webForget, StateOf(ServerSpot.WebForget));
+                last += ServerWindow.FieldStep;
+            }
+            else Hide(webForget);
             string said = list.Error.Length > 0 ? list.Error : list.Hint;
-            if (said.Length > 0) Paragraph(ask, Over(OfBox("m_errorMsg"), box.X + 24, own.Bottom + 6, box.W - 48, ServerWindow.ErrorHeight), said, list.Error.Length > 0 ? Hex(0xff5f5f) : Hex(0xc8ccd2));
+            if (said.Length > 0) Paragraph(ask, Over(OfBox("m_errorMsg"), box.X + 24, last + 6, box.W - 48, ServerWindow.ErrorHeight), said, list.Error.Length > 0 ? Hex(0xff5f5f) : Hex(0xc8ccd2));
         }
         else
         {
             foreach (var p in fields) Hide(p);
-            Hide(files); Hide(filesSet);
+            Hide(files); Hide(filesSet); Hide(webForget);
             Paragraph(ask, Over(OfBox("m_msg"), box.X + 24, box.Y + top + 6, box.W - 48, box.H - top - ServerWindow.AskFoot - 12), list.QuestionText, Colors.White);
         }
         foreach (var p in answers) if ((ServerSpot)p.Index != ServerSpot.Also || win.HasAlso) Show(p, StateOf((ServerSpot)p.Index)); else Hide(p);

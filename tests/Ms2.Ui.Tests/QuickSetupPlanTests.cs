@@ -25,13 +25,36 @@ public class QuickSetupPlanTests
     [Test]
     public void ScreenModeListMapsToTheStoredModes()
     {
-        Assert.That(QuickSetupPlan.ModeLabels, Has.Length.EqualTo(3));
+        Assert.That(QuickSetupPlan.ModeLabels(true), Is.EqualTo(new[] { ScreenModes.WindowLabel, ScreenModes.BorderlessLabel, ScreenModes.ExclusiveLabel }));
         // GameOption.Graphic.ScreenMode: 0 full screen, 1 window, 2 full window
-        Assert.That(new[] { 0, 1, 2 }.Select(QuickSetupPlan.ScreenModeOf), Is.EqualTo(new[] { 1, 2, 0 }));
+        foreach (int before in new[] { 0, 1, 2 })
+            Assert.That(new[] { 0, 1, 2 }.Select(i => QuickSetupPlan.ScreenModeOf(i, before, true)), Is.EqualTo(new[] { 1, 2, 0 }), $"from {before}");
         foreach (int mode in new[] { 0, 1, 2 })
-            Assert.That(QuickSetupPlan.ScreenModeOf(QuickSetupPlan.IndexOfScreenMode(mode)), Is.EqualTo(mode));
-        Assert.That(QuickSetupPlan.ScreenModeOf(-1), Is.EqualTo(1));
-        Assert.That(QuickSetupPlan.IndexOfScreenMode(7), Is.EqualTo(0));
+            Assert.That(QuickSetupPlan.ScreenModeOf(QuickSetupPlan.IndexOfScreenMode(mode, true), mode, true), Is.EqualTo(mode));
+        Assert.That(QuickSetupPlan.ScreenModeOf(-1, 2, true), Is.EqualTo(1));
+        Assert.That(QuickSetupPlan.IndexOfScreenMode(7, true), Is.EqualTo(0));
+    }
+
+    /// <summary>Where the game cannot have the monitor to itself there are two choices. A stored full screen (0) shows as the borderless
+    /// one and stays stored until another one is chosen: Next on an untouched page switches nothing.</summary>
+    [Test]
+    public void WithoutTheExclusiveScreenAStoredFullScreenIsKept()
+    {
+        Assert.That(QuickSetupPlan.ModeLabels(false), Is.EqualTo(new[] { ScreenModes.WindowLabel, ScreenModes.BorderlessLabel }));
+        Assert.That(new[] { 0, 1, 2 }.Select(m => QuickSetupPlan.IndexOfScreenMode(m, false)), Is.EqualTo(new[] { 1, 0, 1 }));
+        foreach (int mode in new[] { 0, 1, 2 })
+            Assert.That(QuickSetupPlan.ScreenModeOf(QuickSetupPlan.IndexOfScreenMode(mode, false), mode, false), Is.EqualTo(mode), "untouched");
+        Assert.That(QuickSetupPlan.ScreenModeOf(0, 0, false), Is.EqualTo(1));
+        Assert.That(QuickSetupPlan.ScreenModeOf(1, 1, false), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void EveryScreenModeHasItsLineInEveryLanguage()
+    {
+        Assert.That(new[] { 0, 1, 2 }.Select(QuickSetupPlan.ModeTip), Is.Unique);
+        foreach (string text in new[] { 0, 1, 2 }.Select(QuickSetupPlan.ModeTip).Concat(QuickSetupPlan.ModeLabels(true)))
+            foreach (string folder in new[] { "en", "kr", "jp", "cn", "fr", "de", "pt", "es" })
+                Assert.That(Ms2.Formats.World.OwnTexts.Of(folder).GetValueOrDefault(Ms2.Formats.World.OwnWords.Key(text) ?? ""), Is.Not.Null.And.Not.Empty, $"{folder}: {text}");
     }
 
     [Test]

@@ -88,6 +88,18 @@ public class GuideEventTests
         Assert.That(GuideStrings.Shared(packs, "en"), Is.SameAs(GuideStrings.Shared(packs, "en")));
     }
 
+    /// <summary>The global files hold three languages: a player with another one reads the guides in English, as all the game's words.</summary>
+    [Test]
+    [GameData]
+    public void ALanguageTheDataLacksHasTheEnglishGuides()
+    {
+        Model();
+        GuideStrings english = GuideStrings.Load(packs, "en"), other = GuideStrings.Load(packs, "xx");
+        Assert.That(other.Ids, Is.EqualTo(english.Ids).And.Not.Empty);
+        Assert.That(other.Ids.Where(id => other.Text(id) != english.Text(id)), Is.Empty);
+        Assert.That(other.Voice(1030), Is.EqualTo(english.Voice(1030)).And.Not.Empty);
+    }
+
     /// <summary>
     /// GitHub issue #162. vfunc_3 (@0x1419599a0, uiguideeventarrow.cpp:104) unloads the movie at the field leave
     /// (FUN_1422dc080), so a summary or tutorial still up goes with it. Their isShowing (GuideTutorial.isShowing, the

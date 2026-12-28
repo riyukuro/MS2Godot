@@ -90,7 +90,7 @@ public class ItemSlotUnregisterSweepTests
         S("ItemBreakDialogController:384", typeof(ItemBreakDialogController), "ReleasePreviewBindings", "previewBinds"),
         S("ManufactureDialogController:554-557", typeof(ManufactureDialogController), "Close", "rowKeys", "ingredientKeys", "productKey", "progressKey"),
         S("ItemMultiOpenBoxController:104", typeof(ItemMultiOpenBoxController), "Close", "TypeName"),
-        S("DungeonRewardDialogController:465", typeof(DungeonRewardDialogController), "ReleaseBag", "bagSlots"),
+        S("DungeonRewardDialogController:490", typeof(DungeonRewardDialogController), "ReleaseBag", "bagSlots"),
         S("ItemExtractionScrollDialogController:242", typeof(ItemExtractionScrollDialogController), "ClearBag", "slots"),
         S("ItemGachaBoxDialogController:413", typeof(ItemGachaBoxDialogController), "ReleaseSlotBinds", "slotBinds"),
         new Site("ItemGachaBoxDialogController:421", typeof(ItemGachaBoxDialogController), "ReleaseBagBinds") { Seed = SeedGachaBags },

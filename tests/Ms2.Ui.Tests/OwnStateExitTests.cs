@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Ms2.Net.Packets;
-using Ms2.Net.Replay;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -24,11 +23,9 @@ public class OwnStateExitTests
         var exit = new OwnStateExit
         {
             Stun = { Rand = () => 1 },   // rand() % 2 != 0: the "A" set
-            SequenceLength = n => n == "Stnd_Up_A" ? StandUpA : n == OwnStateExit.TransformSequence ? Mantle : null,
-            SequenceCycle = n => n == "Stnd_Up_A" ? new EmotionPlay(true, StandUpA, false, StandUpA) : default,   // a clamp, "end" at its end
             SummonRideeDurationMs = SummonMs,
             RecallCastingTimeMs = RecallMs,
-        };
+        }.On(n => n == "Stnd_Up_A" ? (StandUpA, false) : n == OwnStateExit.TransformSequence ? (Mantle, false) : null);
         me.StateEntered += st => { if (exit.Enter(st, Self)) me.LeaveServerState(st); };   // LiveSession.EnterOwnStateExit
         return (me, exit);
     }
@@ -39,7 +36,7 @@ public class OwnStateExitTests
         for (double t = 0; t < seconds - 1e-9; t += 0.01)
         {
             int st = exit.State;
-            if (exit.Advance(System.Math.Min(0.01, seconds - t), me.State)) me.LeaveServerState(st);
+            if (exit.Frame(System.Math.Min(0.01, seconds - t), me.State)) me.LeaveServerState(st);
         }
     }
 
@@ -160,7 +157,7 @@ public class OwnStateExitTests
         var (me, exit) = Pc();
         exit.Stun.Rand = () => 0;   // the "B" set, which this body lacks
         me.ApplyUserState(Self, 0x12);
-        Assert.That((exit.Sequence, exit.Left), Is.EqualTo(("Stnd_Up_B", -1.0)));
+        Assert.That(exit.Sequence, Is.EqualTo("Stnd_Up_B"));
         Run(me, exit, 30);
         Assert.That(me.State, Is.EqualTo(0x12));
     }
@@ -197,7 +194,7 @@ public class OwnStateExitTests
                 now += 10;
                 Controller.Process();
                 int st = exit.State;
-                if (exit.Advance(0.01, me.State)) me.LeaveServerState(st);
+                if (exit.Frame(0.01, me.State)) me.LeaveServerState(st);
                 Sync();
             }
         }

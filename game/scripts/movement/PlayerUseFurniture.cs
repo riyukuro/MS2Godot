@@ -96,7 +96,7 @@ public partial class Player
         {
             double len = Anim.CurrentAnimationLength;
             bool loop = len > 0 && Anim.GetAnimation(CurrentAnim) is { } a && a.LoopMode != Animation.LoopModeEnum.None;
-            Anim.Seek(UseFurnitureState.SequenceTimeAt(seconds, len, loop), true);
+            Anim.SeekNow(UseFurnitureState.SequenceTimeAt(seconds, len, loop));
         }
         // the activation after the sync: the client's actor manager raises it after the state's frame, the sync is the next
         if (Furniture.ActivationPending) Furniture.TickActivation(gameTime, Anims?.SequenceName(CurrentAnim), blendHold >= 0);

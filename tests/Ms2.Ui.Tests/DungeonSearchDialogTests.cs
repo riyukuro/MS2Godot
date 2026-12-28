@@ -373,6 +373,7 @@ public class DungeonSearchDialogTests
         for (int i = 0; i < 12; i++)
         {
             e.Sent.Clear(); e.Groups.Clear(); e.PartySearchToggles = 0;
+            e.C.OnRoomRefused();     // the server answered the button before: one entry is asked for at a time
             Click(e, e.Host.Child("m_subButton" + i, panel));
             int group = DungeonSearchController.GroupOfSubButton(i), lobby = DungeonSearchController.LobbyOfSubButton(i);
             if (group >= 0) { Assert.That(e.Groups, Is.EqualTo(new[] { group }), "button " + i); Assert.That(e.Sent, Is.Empty); }

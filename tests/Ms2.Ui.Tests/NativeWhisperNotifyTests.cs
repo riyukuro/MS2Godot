@@ -279,8 +279,11 @@ public class NativeWhisperNotifyTests
         Assert.That(part.Rows[^1].Y, Is.Zero, "the newest is at the top");
         Assert.That(part.Rows.Count == 1 || part.Rows[0].Y + part.Rows[0].Height <= 120, Is.True);
         foreach (var row in part.Rows) Assert.That((row.X + row.Width, row.Width <= 260), Is.EqualTo((0d, true)));
+        double wide = part.Rows.Max(row => row.Width), high = part.Rows[0].Y + part.Rows[0].Height;
+        Assert.That(part.Taken, Is.EqualTo(new RectD(-wide, 0, wide, high)), "what others keep off");
         part.PhoneRoom = (260, 120, true);
         foreach (var row in part.Rows) Assert.That(row.X, Is.Zero, "at the left edge");
+        Assert.That(part.Taken, Is.EqualTo(new RectD(0, 0, wide, high)));
         part.PhoneRoom = null;
         Assert.That(part.Rows[0].Y, Is.Zero, "the oldest is on the lowest place again");
     }

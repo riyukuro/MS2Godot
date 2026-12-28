@@ -193,6 +193,17 @@ public class PhoneChatHostTests
     }
 
     [Test]
+    public void AGuideFindsTheStickerButtonOfTheOpenChat()
+    {
+        Assert.That(GuidePlaces.Of(host, "m_chatEmoticonOpen"), Is.Null, "the closed line has none");
+        chat.OpenOn(Page(1));
+        Pass();
+        var r = chat.EmoticonRect;
+        Assert.That(GuidePlaces.Of(host, "m_chatEmoticonOpen"), Is.EqualTo((r.X + Math.Ceiling(r.W) / 2, r.Y)));
+        Assert.That(GuidePlaces.Of(host, "m_emotion")?.Y, Is.EqualTo(chat.EmotionRect.Y));
+    }
+
+    [Test]
     public void AChatThatIsLeftTakesItsTabAlong()
     {
         chat.OpenOn(Page(1));

@@ -135,7 +135,6 @@ public sealed partial class TalkCanvas : NativeWindowCanvas
         return bodyField = t with { Style = t.Style.OfSize(size) };
     }
 
-
     // ---- layers, from the back to the front
 
     protected override void Make()

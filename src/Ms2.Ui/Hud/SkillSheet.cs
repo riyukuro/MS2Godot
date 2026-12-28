@@ -11,8 +11,8 @@ static class SkillSheet
     {
         (sheet.Name, sheet.Under) = (name, Plain(Of(tip, "statDescription"), "level"));
         Effect(sheet, tip, null);
-        Rows(sheet, tip, "requireDescription", true);
-        Rows(sheet, tip, "extraDescription", false);
+        Demands(sheet, tip, "requireDescription", true);
+        Demands(sheet, tip, "extraDescription", false);
         Element(sheet, tip);
     }
 
@@ -41,7 +41,7 @@ static class SkillSheet
 
     static readonly string[] Costs = { "statSP", "statEP", "cooltime" };
 
-    public static void Rows(PhoneSheet sheet, IReadOnlyDictionary<string, object> tip, string name, bool parted)
+    public static void Demands(PhoneSheet sheet, IReadOnlyDictionary<string, object> tip, string name, bool parted)
     {
         if (!tip.TryGetValue(name, out var rows) || rows is not IEnumerable<object> list) return;
         bool first = true;

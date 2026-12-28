@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Net.Wire;
 using Ms2.Net.Packets;
 
@@ -38,11 +39,37 @@ public sealed class LoginNoticeController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native == null) BindButtons();
+        Send(new NoticeDialogShown());
+    }
+
+    void BindButtons()
+    {
         BindCloseButton("m_closeButton");
         var create = Host.Child("m_createButton");
         if (create == null) Host.RT.NoteMissing("login notice: m_createButton");
         else Listen(create, OnClickCreateButton);
-        Send(new NoticeDialogShown());
+    }
+
+    // ---- the engine's window or the phone's page in place of the movie
+
+    public LoginNoticeView Native { get; set; }
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override bool CoversStage => Native is { CoversStage: true };
+    protected override bool AlignEntity(double stageW, double stageH) => Native is { } n ? n.Align(Host, stageW, stageH) : base.AlignEntity(stageW, stageH);
+
+    /// <summary>Escape is the one press too.</summary>
+    public override void EscapeClose()
+    {
+        if (Native is not { } n) base.EscapeClose();
+        else if (!n.StepBack()) n.Leave();
+    }
+
+    public override bool OnCallback(string name, object[] args)
+    {
+        if (name != LoginNoticeView.CreateCall) return base.OnCallback(name, args);
+        OnClickCreateButton();
+        return true;
     }
 
     /// <summary>OnClickCreateButton (@0x140ea6540).</summary>

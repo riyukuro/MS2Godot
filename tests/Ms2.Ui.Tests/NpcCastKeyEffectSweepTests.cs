@@ -68,7 +68,7 @@ public class NpcCastKeyEffectSweepTests
 
                     float speed = AttackSpeedRate.NpcMotion(100, m.SequenceSpeed, m.MoveType);
                     var rec = new Rec();
-                    var loop = new NpcCastLoop();
+                    var loop = new CastClock();
                     loop.Begin(m.LoopCount, chargingSkill, 0, 0f, speed, ls, le, keys, endKey, m.TagEffects, m.AttackPoints, rec, 1);
                     bool open = ls < 0 || le < 0 || le <= ls;
                     int rounds = Run(loop, speed, endKey, open);
@@ -132,7 +132,7 @@ public class NpcCastKeyEffectSweepTests
 
     // the walk from 0 at 60 frames a second until the sequence passes its end with no repeat left (or, without a loop
     // to take them, with its repeats held: the client holds the end until another state's entry): the rounds, -1 if never
-    static int Run(NpcCastLoop loop, float speed, double endKey, bool open)
+    static int Run(CastClock loop, float speed, double endKey, bool open)
     {
         int rounds = 0;
         double seqStart = 0;

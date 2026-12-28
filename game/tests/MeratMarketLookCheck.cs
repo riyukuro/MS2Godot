@@ -65,7 +65,7 @@ public partial class MeratMarketLookDriver : Node
             await Wait(2);
             var c = hud.OpenMeratMarket();
             await Wait(3);
-            var tables = c.Host.Model.Tables;
+            var tables = c.Model.Tables;
             int First(Func<ItemData, bool> pick) => tables.ItemNameIds().Order().FirstOrDefault(i => tables.Items.Get(i) is { } d && pick(d));
             int box = First(d => d.OpenGachaBoxParam0 != 0 && tables.GachaBoxes.Coin(d.OpenGachaBoxParam0) is { ItemId: > 0 });
             int hat = First(d => d.Id >= 11300000 && d.IsEquipItem && !d.HasSkinType && d.GenderLimit == 2 && d.DoNotPreview == 0), ride = First(d => d.IsRideItem && d.DoNotPreview == 0);
@@ -110,7 +110,7 @@ public partial class MeratMarketLookDriver : Node
             }
             Answer();
             await Wait(2);
-            c.Host.Invoke(c.Host.Entity, "changeTab", 7);
+            if (c.Native is { } view) view.PickTab(7); else c.Host.Invoke(c.Host.Entity, "changeTab", 7);
             await Wait(2);   // the tab makes its page and asks again
             Answer();
             if (c.Tab != 7) throw new InvalidOperationException("the limited tab did not open");

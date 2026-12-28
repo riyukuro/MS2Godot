@@ -151,15 +151,13 @@ public abstract class PlacedWindow : IDrawnWindow
     PlaceHit hover, pressed;
     long pressedThing, hoverThing;
     double mouseX, mouseY;
-    /// <summary>Where the mouse is, for a part that is dragged along its own way.</summary>
-    protected double MouseX => mouseX;
     bool barTaken;
     PlaceHit rightOn;
     long rightThing;
 
     public PlaceHit Hover => hover;
     public PlaceHit Pressed => pressed;
-    public bool Pressing => pressed.Any || rightHolds;
+    public bool Pressing => pressed.Any || rightHolds || figureButton >= 0;
     public virtual bool Counting => Runs || Repeating;
     bool Repeating { get { foreach (var l in lists) if (l.Bar.Repeating) return true; return false; } }
 
@@ -199,6 +197,8 @@ public abstract class PlacedWindow : IDrawnWindow
 
     // the pad's place looks as under the mouse, whatever is under the resting one
     PlaceHit lit;
+    /// <summary>The pad's focus stands on a place, and the mouse did not move since.</summary>
+    protected bool ByPad => lit.Any;
     public void Light(PlaceHit hit) { lit = hit; SetHover(hit); }
 
     void SetPressed(PlaceHit to)
@@ -208,7 +208,7 @@ public abstract class PlacedWindow : IDrawnWindow
         Mark(PlacedMarks.States);
     }
 
-    public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
+    public virtual string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
 
     public void MouseMove(double x, double y)
     {
@@ -216,11 +216,15 @@ public abstract class PlacedWindow : IDrawnWindow
         (mouseX, mouseY, lit) = (x, y, default);
         if (rightHolds) { RightMoves(x - rightX, y - rightY); return; }
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
+        if (figureButton >= 0) { FigureDragged(figureButton, x - figureX, y - figureY); return; }
         if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { SetPressed(default); return; }
         if (held is { Dragging: true } f) { f.Drag(x - FieldStart(pressed.Part)); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
     }
+
+    /// <summary>The mouse went down on a part that takes presses: a slider goes there at once.</summary>
+    protected virtual void Taken(PlaceHit part, double x, double y) { }
 
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
@@ -230,6 +234,34 @@ public abstract class PlacedWindow : IDrawnWindow
     double pressX, pressY;
     /// <summary>The mouse goes down on a part, or beside the window (no part), before anything else is done.</summary>
     protected virtual void PressBegins(PlaceHit on) { }
+    /// <summary>Where the mouse is.</summary>
+    protected (double X, double Y) Mouse => (mouseX, mouseY);
+
+    // ---- a figure in the window: either button turns or moves it while it is held, the wheel brings it nearer
+
+    int figureButton = -1;
+    double figureX, figureY;
+    /// <summary>The part the figure stands in, -1 for none.</summary>
+    protected virtual int FigurePart => -1;
+    protected virtual void FigureHeld(int button) { }
+    protected virtual void FigureDragged(int button, double fromX, double fromY) { }
+    protected virtual void FigureFreed() { }
+    protected virtual void FigureWheeled(int steps) { }
+
+    void TakeFigure(int button)
+    {
+        DropFigure();
+        (figureButton, figureX, figureY) = (button, mouseX, mouseY);
+        FigureHeld(button);
+        CursorDelegate.Turns(true);
+    }
+    void DropFigure()
+    {
+        if (figureButton < 0) return;
+        figureButton = -1;
+        FigureFreed();
+        CursorDelegate.Turns(false);
+    }
 
     public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; LeaveRight(); }
 
@@ -237,6 +269,7 @@ public abstract class PlacedWindow : IDrawnWindow
     {
         if (OnBar(pressed)) Lists[pressed.Index].Bar.Release();
         SetPressed(default);
+        DropFigure();
         held?.Release();
         held = null;
         if (!barTaken) return;
@@ -264,6 +297,8 @@ public abstract class PlacedWindow : IDrawnWindow
             case WindowPart.Down: Hold(ScrollPart.Down); break;
             case WindowPart.Thumb: Hold(ScrollPart.Thumb); break;
             case WindowPart.Track: Hold(ScrollPart.Track); break;
+            case var part when part == FigurePart: TakeFigure(0); break;
+            default: if (under == null && hover.Part > WindowPart.Track && Enabled(hover)) Taken(hover, x, y); break;
         }
         if ((held = under) is { } f) f.Press(x - FieldStart(hover.Part), ShiftDown(), Now());
         void Hold(ScrollPart part)
@@ -294,6 +329,7 @@ public abstract class PlacedWindow : IDrawnWindow
     public void RightDown(double x, double y)
     {
         MouseMove(x, y);
+        if (hover.Any && hover.Part == FigurePart && figureButton < 0) { TakeFigure(1); return; }
         rightOn = HasRightClick(hover) ? hover : default;
         rightThing = ThingOf(rightOn);
         if (hover.Any && RightHolds(hover)) (rightHolds, rightX, rightY) = (true, x, y);
@@ -318,6 +354,7 @@ public abstract class PlacedWindow : IDrawnWindow
     // one pressed beside the window is told as let go at (-1, -1)
     public void RightUp(double x, double y)
     {
+        if (figureButton == 1) { DropFigure(); MouseMove(x, y); return; }
         var from = rightOn;
         rightOn = default;
         if (rightHolds) { LeaveRight(); MouseMove(x, y); }
@@ -343,6 +380,7 @@ public abstract class PlacedWindow : IDrawnWindow
     public bool Wheel(double x, double y, int steps)
     {
         if (WheelOn(HitTest(x, y), steps)) return true;
+        if (FigurePart >= 0 && HitTest(x, y).Part == FigurePart) { FigureWheeled(Math.Sign(steps)); return true; }
         if (ListAt(x, y) is not (>= 0 and var i) || Lists[i].Bar.Last == 0) return false;
         if (!Places.HasOver(i)) CloseOver();
         Lists[i].Bar.Wheel(steps);
@@ -359,12 +397,11 @@ public abstract class PlacedWindow : IDrawnWindow
     protected virtual int FieldPart => -1;
     /// <summary>Where the field is now, null on a page without it.</summary>
     public Place? FieldPlace => FieldPart < 0 ? null : PlaceOf(new(FieldPart));
-    /// <summary>Where the text begins in the window.</summary>
-    protected virtual double FieldX => 0;
     public NativeTextField Field { get; private set; }
     /// <summary>The field of a part, null where nothing is written.</summary>
     protected virtual NativeTextField FieldOf(int part) => part == FieldPart ? Field : null;
-    protected virtual double FieldStart(int part) => FieldX;
+    /// <summary>Where the text of a part begins in the window: a movie's field has 2 units free before it.</summary>
+    protected virtual double FieldStart(int part) => FieldOf(part).Field.x + 2;
     /// <summary>The field the keys go to, null while they are the game's.</summary>
     protected virtual NativeTextField Typing => Field is { Focused: true } f ? f : null;
     NativeTextField held;       // the one the mouse was pressed in

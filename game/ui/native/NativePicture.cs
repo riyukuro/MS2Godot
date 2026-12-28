@@ -267,6 +267,13 @@ public sealed class NativePicture
         return i;
     }
 
+    /// <summary>One piece alone, for a canvas that draws another one of them itself.</summary>
+    internal void DrawPiece(Rid ci, int i)
+    {
+        if (OnSheet) ToSheet();
+        Issue(ci, Quads[i], Vector2.Zero, Colors.White);
+    }
+
     static void Issue(Rid ci, in PictureQuad q, Vector2 at, Color modulate)
     {
         var color = q.Mul * modulate;
@@ -364,7 +371,7 @@ public sealed partial class NativePictures
     readonly string movie;
     /// <summary>The data is the global client's.</summary>
     public bool Global => Ms2.Ui.LobbyFeatures.RegionOf(art.Assets.Packs) == 2;
-    readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new();
+    readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new(), whole = new();
     readonly List<PictureQuad> pieces = new();      // the ones of the picture being flattened
 
     public NativePictures(NativeArt art, string movie) { this.art = art; this.movie = movie; }
@@ -396,9 +403,10 @@ public sealed partial class NativePictures
         var key = (symbol, frame, place, nested, part, within, outer);
         if (!cache.TryGetValue(key, out var p))
         {
+            if (preparing && whole.TryGetValue(key, out p)) return p;
             p = Flatten(symbol, frame, place, nested, keep, within, from, to, null, outer);
             if (!preparing) Late.Add(symbol);
-            else if (p.NeedsTexture) return p;      // the main thread flattens it when it is first drawn
+            else if (p.NeedsTexture) return whole[key] = p;      // the main thread flattens it when it is first drawn
             cache[key] = p;
         }
         Textured(p);
@@ -507,6 +515,15 @@ public sealed partial class NativePictures
         pieces.Clear();
         if (w.Nested != Walker.Plays || !w.Loop(scope, id, place, own ?? place, Colors.White, false, grid, null, 0))
             w.Symbol(scope, id, frame, place, own ?? place, Colors.White, false, grid, null, 0);
+        w.To.Quads.AddRange(pieces);
+    }
+
+    /// <summary>A picture that is one image of the packs.</summary>
+    void Walk(Walker w, string file, Rect2 region)
+    {
+        Flattened++;
+        pieces.Clear();
+        w.Image(file, region);
         w.To.Quads.AddRange(pieces);
     }
 
@@ -658,6 +675,7 @@ public sealed partial class NativePictures
 
     /// <summary>The movie the pictures are from.</summary>
     public string Movie => movie;
+
     /// <summary>A sprite with a scale-9 grid, whose corners keep their size.</summary>
     public bool HasGrid(string symbol) => Read(symbol)?.Scale9 is { } g && NativeArt.Box(g).HasArea();
     /// <summary>A text field.</summary>
@@ -687,6 +705,15 @@ public sealed partial class NativePictures
     {
         foreach (var k in Read(symbol)?.Children ?? []) if (k.Clip >= 0) return true;
         return false;
+    }
+
+    /// <summary>A clip that shows a picture of its own in each of many frames.</summary>
+    public bool IsBook(string symbol)
+    {
+        if (Read(symbol) is not { Children.Length: > 24 } sym) return false;
+        foreach (var k in sym.Children)
+            if (!string.IsNullOrEmpty(k.Name) || k.Clip >= 0 || k.Moves.Length > 0 || k.First != k.Last && k.Last - k.First > 8) return false;
+        return true;
     }
 
     /// <summary>The frame rate of the window's own movie: everything on its stage runs at it.</summary>
@@ -1203,6 +1230,8 @@ public sealed partial class NativePictures
             if (clip is { } c && !c.Encloses(box)) { To.Left.Add("polygon cut by a mask"); return; }
             Owner.pieces.Add(new PictureQuad { Dst = box, Mul = color, Add = add, Grey = grey, Shape = PictureShape.Of(at, null, plus) });
         }
+
+        public void Image(string file, Rect2 region) => Bitmap(null, file, region, Transform2D.Identity, Transform2D.Identity, Colors.White, false, null, null);
 
         void Bitmap(Texture2D tex, string file, Rect2 region, Transform2D fm, Transform2D xf, Color mul, bool add, Grid grid, Rect2? clip)
         {

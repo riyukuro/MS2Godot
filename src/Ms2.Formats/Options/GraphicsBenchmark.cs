@@ -39,9 +39,13 @@ public static class GraphicsBenchmark
         "quadro rtx", "titan rtx", "titan v", "radeon pro w6", "radeon pro w7",
     };
 
+    /// <summary>The names among <see cref="ModernDiscreteTokens"/> that are as old as the table's last cards, or a little faster:
+    /// GTX 10 and Vega. The Radeon RX with three digits are found by <see cref="IsRadeonRx400Or500"/>.</summary>
+    static readonly string[] OlderDiscreteTokens = { "gtx 1070 ti", "gtx 1080 ti", "titan xp", "rx vega" };
+
     static readonly string[] VariantSuffixes =
     {
-        " laptop gpu", " /pcie/sse2",
+        " laptop gpu", " /pcie/sse2", " graphics", " series",
         " 24gb", " 20gb", " 16gb", " 12gb", " 11gb", " 10gb", " 8gb", " 6gb", " 4gb", " 3gb", " 2gb",
     };
 
@@ -54,8 +58,8 @@ public static class GraphicsBenchmark
     /// <paramref name="bandwidth"/> against <c>benchmarkOption.xml</c> &lt;option level bandWidth/&gt; in ascending level order.</item>
     /// <item>Otherwise: lowercases, removes trademark markers (<c>(r)</c>, <c>(tm)</c>) and repeated spaces, strips leading
     /// "nvidia " / "amd ", and looks up &lt;vga name value/&gt; in <c>benchmark.xml</c> (exact match first, then stripped of
-    /// trailing VRAM/variant suffixes such as " 6gb"); if found with non-zero value, matches &lt;option level value/&gt; in
-    /// <c>benchmarkOption.xml</c>.</item>
+    /// trailing VRAM/variant suffixes such as " 6gb" and of the driver's " graphics", " series" or "(RADV ...)"); if found with
+    /// non-zero value, matches &lt;option level value/&gt; in <c>benchmarkOption.xml</c>.</item>
     /// <item>When unlisted: only named post-2016 high-tier discrete families receive the table's top tier so modern hardware
     /// is never downgraded; all other unlisted cards (old low-end discrete and unknown integrated GPUs) keep the client's
     /// tier 1 fallback (:2033).</item>
@@ -116,6 +120,36 @@ public static class GraphicsBenchmark
         return result;
     }
 
+    /// <summary>
+    /// Ours, not the client's: whether a first start turns the HDR option (the bloom) on. The bloom is the dearest pass a player can
+    /// switch, and older cards pay the most for it. So it starts on only with a card that <see cref="Evaluate"/> knows by name as newer
+    /// than the client's table: every card in <c>benchmark.xml</c> is of the GeForce GTX 10 and Radeon RX 400 series or older. It starts off
+    /// with those, with the rest of GTX 10 and RX 500 and their later names (RX 640), with Vega, with graphics inside the processor, and
+    /// with a card whose level is a guess. A <paramref name="phone"/> goes by its own preset alone (<see cref="PhonePreset.Quality"/>).
+    /// </summary>
+    public static bool StartsWithHdrBloom(string adapterName, XDocument benchmarkXml, GpuDeviceKind deviceKind = GpuDeviceKind.Unknown,
+        bool phone = false)
+    {
+        if (phone) return true;
+        if (deviceKind is GpuDeviceKind.Cpu or GpuDeviceKind.Integrated) return false;
+        string cleaned = CleanAdapterName(adapterName ?? "");
+        if (IsSoftwareAdapter(cleaned) || !IsModernDiscreteGpu(cleaned) || IsRadeonRx400Or500(cleaned)) return false;
+        foreach (var tok in OlderDiscreteTokens)
+            if (cleaned.Contains(tok, StringComparison.Ordinal)) return false;
+        string name = StripVendorPrefix(cleaned);
+        return FindVgaValue(benchmarkXml, name) == 0 && FindVgaValue(benchmarkXml, StripVariantSuffixes(name)) == 0;
+    }
+
+    /// <summary>"rx " and three digits: the Polaris cards (RX 480, RX 580) and the ones sold again as RX 640. The newer series have four.</summary>
+    static bool IsRadeonRx400Or500(string lowered)
+    {
+        int at = lowered.IndexOf("rx ", StringComparison.Ordinal);
+        if (at < 0) return false;
+        int digits = 0;
+        for (int i = at + 3; i < lowered.Length && char.IsAsciiDigit(lowered[i]); i++) digits++;
+        return digits == 3;
+    }
+
     static string CleanAdapterName(string adapterName)
     {
         string s = adapterName.ToLowerInvariant().Replace("(r)", "").Replace("(tm)", "");
@@ -148,6 +182,9 @@ public static class GraphicsBenchmark
     static string StripVariantSuffixes(string lowered)
     {
         string s = lowered.Trim();
+        // Mesa ends the name with its own: "AMD Radeon RX 480 Graphics (RADV POLARIS10)"
+        int mesa = s.IndexOf(" (radv ", StringComparison.Ordinal);
+        if (mesa > 0) s = s[..mesa];
         bool changed = true;
         while (changed)
         {
@@ -208,13 +245,14 @@ public static class GraphicsBenchmark
     /// <summary>
     /// SetQuality(state, quality, bFollow = 1) (@0x14125e1f0, gameoptionstruct.cpp:2059-2076):
     /// sets Quality, ShadowLevel = quality, EffectStep = clamp(quality, 1, 3), and DisplayHdr = table.IsHdrSupported(quality).
+    /// Ours: without <paramref name="hdrBloom"/> (<see cref="StartsWithHdrBloom"/>) DisplayHdr is off at every quality.
     /// </summary>
-    public static void ApplyQuality(GameOption.Graphic g, int quality, GraphicOptionTable table = null)
+    public static void ApplyQuality(GameOption.Graphic g, int quality, GraphicOptionTable table = null, bool hdrBloom = true)
     {
         if (g == null) return;
         g.Quality = quality;
         g.ShadowLevel = quality;
         g.EffectStep = Math.Clamp(quality, 1, 3);
-        if (table != null) g.DisplayHdr = table.IsHdrSupported(quality);
+        if (table != null) g.DisplayHdr = hdrBloom && table.IsHdrSupported(quality);
     }
 }
