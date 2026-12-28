@@ -160,4 +160,37 @@ public partial class QuestWindowMovieTests
         TestContext.Out.WriteLine(string.Join("\n", lines[0]) + "\n--\n" + string.Join("\n", lines[1]));
         Assert.That(string.Join("\n", lines[1]), Is.EqualTo(string.Join("\n", lines[0])));
     }
+
+    /// <summary>A chapter, tab or list tab that was clicked stays lit with the mouse away; what else is pressed puts the light out or not
+    /// as in the movie.</summary>
+    [Test, GameData]
+    public void WhatWasClickedStaysLitUntilTheMoviesPress()
+    {
+        var plan = Journal.Open(true, false).Native.Window;
+        (string What, Func<QuestWindow, QuestHit> Hit)[] kept = { ("chapter", _ => new(QuestSpot.Row, 0)), ("tab", _ => new(QuestSpot.Tab, 2)), ("list tab", _ => new(QuestSpot.SubTab, 1)) };
+        (string What, double X, double Y)[] pressed =
+        {
+            ("title bar", 500, 22), ("paper", 800, 200), ("below the list", 300, 630), ("no button", 700, 588), ("beside the tabs", 560, 80), ("filter", 549, 113),
+            ("list thumb", 549, 200), ("settings", 1018, 74), ("list tab 2", 75, SubY(2)), ("tab 1", TabX(1), 80), ("chapter's box", 400, QuestWindow.ListY + 2.5 * QuestWindow.RowHeight), ("row", 400, QuestWindow.ListY + 1.5 * QuestWindow.RowHeight), ("detail track", 995, 400),
+        };
+        var lines = new List<string>[] { [], [] };
+        foreach (bool native in new[] { false, true })
+            foreach (var (what, hit) in kept)
+                foreach (var (on, x, y) in pressed)
+                {
+                    var j = Journal.Open(native, false);
+                    var w = native ? j.Native.Window : plan;
+                    var b = LookBox(plan, hit(plan));
+                    string Look() => native ? w.LookOf(hit(w)) : PartLooks.OfMovie(j.H, b);
+                    j.Click(Math.Floor(b.X + b.Width / 2), Math.Floor(b.Y + b.Height / 2));
+                    j.Move(x, y); j.Pass(20);
+                    string away = Look();
+                    j.P.MouseButton(true); j.Pass(20);
+                    string held = Look();
+                    j.P.MouseButton(false); j.Pass(20);
+                    lines[native ? 1 : 0].Add($"{what}, {on}: away {away}, held {held}, let go {Look()}");
+                }
+        Assert.That(string.Join("\n", lines[1]), Is.EqualTo(string.Join("\n", lines[0])), string.Join("\n", lines[1].Zip(lines[0]).Where(l => l.First != l.Second).Select(l => $"  movie  {l.Second}\n  native {l.First}")));
+        Assert.That(lines[0], Has.Some.Contains("held up").Or.Some.Contains("held selected_up"));
+    }
 }
