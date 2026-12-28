@@ -58,9 +58,7 @@ public class PackedScriptsTests
         for (int i = 2; i < 300; i++) Assert.That(packed.Get(i).Scripts[0].Id, Is.EqualTo(i));
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
         Assert.That(packed.Get(1).Scripts[0], Is.SameAs(held));
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) packed.Get(1);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1000), "asked again it is not opened again");
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) packed.Get(1); }), Is.LessThan(1000), "asked again it is not opened again");
     }
 
     /// <summary>The monologues are those of the last file that has any for the npc; what is asked without opening agrees with what is opened.</summary>

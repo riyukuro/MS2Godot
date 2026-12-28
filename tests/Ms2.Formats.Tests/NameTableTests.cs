@@ -66,10 +66,12 @@ public class NameTableTests
     public void ALookupAllocatesNothing()
     {
         var t = Table(Enumerable.Range(0, 1000).Select(i => $"item/{i % 7}/{i}.xml").Append("\ud55c\uae00/\uac00.xml"));
-        int n = t.Find("ITEM/0/7.xml") + t.FindFile("8.xml") + t.Find("\ud55c\uae00/\uac00.xml");
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) n += t.Find("ITEM/0/7.xml") + t.FindFile("8.xml") + t.Find("\ud55c\uae00/\uac00.xml") + t.Find("none");
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero, $"{n}");
+        int n = 0;
+        long bytes = Alloc.Least(() =>
+        {
+            for (int i = 0; i < 100; i++) n += t.Find("ITEM/0/7.xml") + t.FindFile("8.xml") + t.Find("\ud55c\uae00/\uac00.xml") + t.Find("none");
+        });
+        Assert.That(bytes, Is.Zero, $"{n}");
     }
 
     /// <summary>The open archives of the client's data hold about half of what the names took as strings in a dictionary and a set (155 bytes

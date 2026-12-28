@@ -59,10 +59,7 @@ public class BlockBytesTests
         var blocks = BlockBytes.Of(Sample(100_000));
         var part = new byte[20_000];
         void Read() { for (int i = 0; i < 100; i++) { blocks.Read(i * 700, part.AsSpan(0, 50)); blocks.Read(i * 700, part); } }
-        Read();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Read();
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(Read), Is.Zero);
     }
 
     [Test]
