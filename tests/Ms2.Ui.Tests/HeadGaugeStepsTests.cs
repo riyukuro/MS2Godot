@@ -115,4 +115,37 @@ public class HeadGaugeStepsTests
         Judge(wrong);
         Assert.That(own.Running, Is.False);
     }
+
+    [Test, GameData]
+    public void TheTamingGaugeShowsWhatTheMoviesShows()
+    {
+        var c = new TamingBarController();
+        var host = Load(c);
+        var e = c.GetEntity(new TamingBarController.Actor { ObjectId = 7, GradeFx = 1 });
+        object bar = host.Get(e.Clip, "m_bar");
+        var own = new TamingSteps();
+        var wrong = new StringBuilder();
+        string Theirs() => $"{Frame(host, bar)} {Rt.ToNumber(host.Get(bar, "width")):0.#}";
+        string Ours() => $"{own.Frame} {own.Bar:0.#}";
+        void Then(string what)
+        {
+            for (int i = 0; i < 8; i++, host.Player.Tick())
+                if (Theirs() != Ours()) { wrong.AppendLine($"{what}, {i} frames later: the movie {Theirs()}, ours {Ours()}"); return; }
+        }
+        Then("made");
+        foreach (var (cur, max, rank) in new[] { (0L, 10000L, 1), (2500, 10000, 2), (10000, 10000, 3), (1, 10000, 4), (3333, 10000, 1), (9999, 10000, 4), (12000, 10000, 2), (5, 0, 3), (70, 100, 0), (70, 100, 5) })
+        {
+            host.Invoke(e.Clip, "open", (double)cur, (double)max, rank);
+            own.Open(cur, max, rank);
+            Then($"open {cur} of {max}, grade {rank}");
+            Assert.That(Rt.ToNumber(host.Get(e.Clip, "m_barWidth")), Is.EqualTo(TamingSteps.Whole).Within(0.01), "the full width");
+        }
+        foreach (int width in new[] { 40, 0, 1, 81, 7 })
+        {
+            host.Set(bar, "width", (double)width);
+            own.SetWidth(width);
+            Then($"width {width}");
+        }
+        Judge(wrong);
+    }
 }

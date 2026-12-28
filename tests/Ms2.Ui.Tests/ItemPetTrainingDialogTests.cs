@@ -209,8 +209,11 @@ public class ItemPetTrainingDialogTests
         Assert.That(r.C.OnCallback("onClickConfirm", Array.Empty<object>()), Is.True);
         Assert.That(r.Used, Is.EqualTo(new[] { (BoxUid, "7") }), "the box used with the pet's uid");
         Assert.That(r.Boxes, Is.Empty);
+        r.C.OnClickConfirm();
+        r.C.SendTrainingRequest();
+        Assert.That(r.Used, Has.Count.EqualTo(1), "one card, one request");
 
-        r.Used.Clear();
+        r = new Rig();
         r.MakePet(OtherUid, r.Battle[0], rule: 8);
         r.C.DropPet(OtherUid);
         r.C.OnClickConfirm();
@@ -238,6 +241,9 @@ public class ItemPetTrainingDialogTests
         var r = new Rig();
         r.MakePet(PetUid, r.Battle[0]);
         r.C.DropPet(PetUid);
+        r.C.OnTrainingComplete();
+        Assert.That(r.C.Done, Is.False, "nothing was asked for");
+        r.C.OnClickConfirm();
         r.C.OnTrainingComplete();
         Assert.That(r.C.Done, Is.True);
         Assert.That(r.Host.RT.Errors, Is.Empty, "complete");

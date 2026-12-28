@@ -71,6 +71,12 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     /// <summary>The movie's clip with the slots and most of the texts, at the root's corner, and the frame each page stands at in it.</summary>
     public string Inner { get; init; }
     public IReadOnlyList<int> InnerPages { get; init; } = [];
+    /// <summary>Where that clip stands on the root.</summary>
+    public (double X, double Y) InnerAt { get; init; }
+    /// <summary>The clip of <see cref="Inner"/> with the gauge that shows how full the item would be (<see cref="ScrollGauge"/>).</summary>
+    public string Gauge { get; init; }
+    /// <summary>The clips of light that run over the window, the page they run on, and which of them plays once when that page comes.</summary>
+    public IReadOnlyList<(string Clip, int Page, bool Once)> Shines { get; init; } = [];
     /// <summary>The clip the slots are in.</summary>
     public string SlotRoot => Inner ?? Root;
     /// <summary>The materials stand in a row in the middle, after the window's own slots: their upper edge, 0 without materials.</summary>
@@ -113,7 +119,10 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     /// <summary>The page on which some of the parts stand further down than the movie has them, and by how much.</summary>
     public int MovedPage { get; init; } = -1;
     public IReadOnlyDictionary<string, double> Moved { get; init; } = new Dictionary<string, double>();
-    public double MovedBy(int page, string name) => page == MovedPage && name != null ? Moved.GetValueOrDefault(name) : 0;
+    /// <summary>The last of the pages they are moved on, when there are more.</summary>
+    public int MovedTo { get; init; } = -1;
+    public double MovedBy(int page, string name) =>
+        MovedPage >= 0 && page >= MovedPage && page <= Math.Max(MovedPage, MovedTo) && name != null ? Moved.GetValueOrDefault(name) : 0;
 
     /// <summary>The box with the values, its clip, the symbol of a set and of a lock; the second set stands <see cref="SetStep"/> under the first.</summary>
     public ScrollRect Values { get; init; }
@@ -211,5 +220,18 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     };
     public const int PetPage = 4;
 
-    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract, Enchant, Exchange, Alone, Upgrade, Remake];
+    /// <summary>The training of a pet: the pet, how far it would come, and that it has come that far.</summary>
+    public static readonly ScrollPlan PetTraining = new(ScrollKind.PetTraining, "uiitempettrainingdialog", "UIItemPetTrainingDialog", 424, 559, 559, Exit(387), "m_confirm", new(118, 508, 186, 54),
+        [new("m_petSlot", Slot(181.5, 242)) { Child = "m_slot" }], [0, 0, 0, 0], NoRooms)
+    {
+        Inner = "UIItemPetTrainingDialog_fla.PetTraning_3", InnerAt = (39.5, 188), InnerPages = [0, 34, 54, 74],
+        MovedPage = 1, MovedTo = TrainedPage, Moved = new Dictionary<string, double> { ["m_petSlot"] = -43 },
+        Gauge = "m_gaugeBar", Shines = [("m_trainingEffect", TrainedPage, true), ("m_completeEffect", TrainedPage, false)],
+        OwnClips = ["m_body"], EmptyField = ChooseText, TaskFields = ["m_trainingItemName", "m_trainingExpDesc", TrainedText],
+    };
+    /// <summary>The pages of that window: no pet, a pet, its training asked for, trained. The two texts have no name in the movie.</summary>
+    public const int ChosenPage = 1, TrainingPage = 2, TrainedPage = 3;
+    public const string ChooseText = "choose", TrainedText = "trained";
+
+    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract, Enchant, Exchange, Alone, Upgrade, Remake, PetTraining];
 }

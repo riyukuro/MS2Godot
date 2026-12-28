@@ -94,6 +94,8 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, LevelUpPackageCanvas.Movie, LevelUpPackageCanvas.Ask, typeof(LevelUpPackageCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GameDictionaryCanvas.Movie, GameDictionaryCanvas.Ask, typeof(GameDictionaryCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, FishingBookCanvas.Movie, FishingBookCanvas.Ask, typeof(FishingBookCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, PetSystemCanvas.Movie, PetSystemCanvas.Ask, typeof(PetSystemCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, ItemLockCanvas.Movie, ItemLockCanvas.Ask, typeof(ItemLockCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -196,11 +198,15 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, EffectBalloonArt.Movie, EffectBalloonArt.Ask, typeof(EffectBalloonArt));
         Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));
         Walk(set, assets, EpSignArt.Movie, EpSignArt.Ask, typeof(EpSignArt));
+        Walk(set, assets, TamingSignArt.Movie, TamingSignArt.Ask, typeof(TamingSignArt));
     }
 
     /// <summary>The two white boxes over a row of the quest tracker: the movie keeps them hidden through everything that happens to a row
     /// (tracker_party_look, its case "covers"), and the native tracker does not ask for them.</summary>
     static bool NeverShown(string movie, string what) => movie == QuestGuideCanvas.Movie && what is "colour offset on m_bgBlur" or "colour offset on m_chapterBlur";
+
+    /// <summary>The box the pages of the pet window slide in behind when it opens; the window is drawn at rest, from the first frame.</summary>
+    static bool SlidesIn(string movie, string symbol) => movie == PetSystemCanvas.Movie && symbol == "uipetsystemdialog_dialog/m_tabContents";
 
     /// <summary>The white flash of a lapenshard's success and of a drawn coupon: <see cref="SweepSteps"/> and <see cref="LayerTrack"/> draw what it adds to its colours.</summary>
     static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13" || movie == RandomCouponCanvas.Movie && what == "colour offset on m_bg";
@@ -306,7 +312,7 @@ public partial class NativePictureCensusCheck : Node
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
                     frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
-                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !Lit(movie, what) && !TooFaint(movie, what) && !OnlyKorean(movie, what) && !BetweenRests(p, movie, symbol, f, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
+                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !Lit(movie, what) && !TooFaint(movie, what) && !OnlyKorean(movie, what) && !BetweenRests(p, movie, symbol, f, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || SlidesIn(movie, symbol) || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
                 }
                 if (found.Scope.Symbol(found.Id)?["timeline"]?["children"] is JsonArray children)

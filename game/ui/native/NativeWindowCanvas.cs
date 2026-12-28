@@ -398,12 +398,14 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
 
     /// <summary><see cref="DrawText"/> for a field that breaks long lines: the words that find no room go to the next line, and only
-    /// the lines the field has the height for show.</summary>
-    protected void DrawWrapped(DrawLayer l, PictureText t, string s, Vector2 at)
+    /// the lines the field has the height for show. <paramref name="whole"/>: a text the text size option made too high for its field
+    /// is drawn smaller instead of losing lines.</summary>
+    protected void DrawWrapped(DrawLayer l, PictureText t, string s, Vector2 at, bool whole = false)
     {
         var style = StyleOf(t);
         if (!style.Wrap || t.Scale != Vector2.One || string.IsNullOrEmpty(s) || text.WholeWidth(style, s) <= t.Rect.Size.X - 4) { DrawText(l, t, s, at); return; }
         var block = text.Rich(style, Plain(s), t.Rect.Size.X, static _ => default);
+        if (whole && LargeText && block.Height > t.Rect.Size.Y - 4) { DrawRich(l, t, Plain(s), at, shrinks: true); return; }
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var room = TextPainter.TextRect(field, t.Scale);
         room.Size = new Vector2(room.Size.X, Math.Max(1, MathF.Floor(room.Size.Y / block.LineHeight)) * block.LineHeight);

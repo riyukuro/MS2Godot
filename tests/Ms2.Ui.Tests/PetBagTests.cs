@@ -214,6 +214,10 @@ public class PetBagTests
         r.Bag.Apply(new PetInventoryMessage.Remove(BagUid), null, null);
         Assert.That(r.C.PetSlotUid(Slot(0)), Is.EqualTo(0L));
 
+        r.Bag.ResetSlots(14);
+        Assert.That((r.C.BagSlots, r.C.BagUsed), Is.EqualTo((14, 0)), "the bag made anew while the page shows it");
+        Assert.That(r.C.GetBagSlotBindings(PetSystemDialogController.PetBagName).Count(), Is.EqualTo(14));
+
         r.C.Close();
         Assert.That(r.C.HasPetBagSlots, Is.False, "FUN_140dbc420 on the close");
         r.Bag.Apply(new PetInventoryMessage.Add(new EquipItem { Id = r.StackId, Uid = 40, InventorySlot = 0, Amount = 1 }), null, null);

@@ -27,7 +27,7 @@ public abstract class WindowView
 
     public UiModel Model;
     /// <summary>What a slot shows of its item (<see cref="BagSlotLook.Read"/>); false for an empty one.</summary>
-    public bool Members(ItemInfoSlot slot, List<(string Name, object Value)> into)
+    public virtual bool Members(ItemInfoSlot slot, List<(string Name, object Value)> into)
     {
         into.Clear();
         return slot != null && Model != null && slot.Members(into, Model, Model.ItemSlotSources);

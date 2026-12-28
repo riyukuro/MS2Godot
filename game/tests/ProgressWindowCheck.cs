@@ -109,6 +109,9 @@ public partial class ProgressDriver : Node
         "package" => new PackageCase(),
         "dictionary" => new DictionaryCase(),
         "fishing" => new FishingCase(),
+        "pets" => new PetCase(),
+        "otherpet" => new OtherPetCase(),
+        "lock" => new LockCase(),
         "market" => new MarketCase(),
         "bill" => new BillCase(),
         "cash" => new CashCase(),
@@ -188,10 +191,10 @@ public partial class ProgressDriver : Node
         await Move(At(p.X + p.Width / 2, (top + bottom) / 2));
         return true;
     }
-    public async Task Click(Enum part, int index = 0, int times = 1, bool shift = false)
+    public async Task Click(Enum part, int index = 0, int times = 1, bool shift = false, MouseButton button = MouseButton.Left)
     {
         if (!await Over(Convert.ToInt32(part), index)) return;
-        for (int i = 0; i < times; i++) { Button(true, shift: shift); await Frames(2); Button(false, shift: shift); await Frames(2); }
+        for (int i = 0; i < times; i++) { Button(true, button, shift); await Frames(2); Button(false, button, shift); await Frames(2); }
     }
 
     /// <summary>Holds a part and moves it by so many pixels.</summary>
@@ -258,7 +261,7 @@ public partial class ProgressDriver : Node
         if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
         if (walk != null)
         {
-            walk[name] = [image, .. Original ? [] : await Later(4)];
+            walk[name] = [image, .. judged ? await Later(4) : []];
             (early[name], ownParts[name]) = (it.EarlyBreaks.ToList(), it.OwnParts.ToList());
         }
         if (Page is not { } page || !measure) return;
@@ -431,6 +434,7 @@ public partial class ProgressDriver : Node
 
     /// <summary>The pictures of a walk by their names, each with some more of the same state (none for the movie).</summary>
     Dictionary<string, List<Image>> walk;
+    bool judged;      // this walk's pictures are compared, not only walked for what the window remembers
     /// <summary>Where the window has <see cref="ProgressCase.EarlyBreaks"/> at each step of its walk.</summary>
     readonly Dictionary<string, List<Rect2>> early = new();
     /// <summary>The <see cref="ProgressCase.OwnParts"/> of each step.</summary>
@@ -448,6 +452,7 @@ public partial class ProgressDriver : Node
             bool original = round < 3;
             Settings.OriginalInventory = original;
             shot = 0;
+            judged = round >= 2;
             walk = new();
             walks.Add(walk);
             await OpenIt();
@@ -463,7 +468,7 @@ public partial class ProgressDriver : Node
         walks.RemoveRange(0, 2);
         Check(walks[0].Count > 1 && walks[0].Keys.SequenceEqual(walks[1].Keys), "both walks have the same steps");
         foreach (var (name, images) in walks[0])
-            if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], own.Skip(1), name, early[name], ownParts[name]);
+            if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], images.Skip(1), own.Skip(1), name, early[name], ownParts[name]);
         foreach (var image in walks.SelectMany(w => w.Values).SelectMany(i => i)) image.Dispose();
     }
 
@@ -647,12 +652,12 @@ public partial class ProgressDriver : Node
 
     /// <summary>
     /// The window and the movie show the same: their pictures are compared in squares of 32 pixels. Squares that change by themselves (the
-    /// lights over signs and rewards) are left out: some more pictures of the window tell them. One square far off is a part at another
+    /// lights over signs and rewards) are left out: some more pictures of the window and of the movie tell them. One square far off is a part at another
     /// place or missing, many that are a little off are a text that stands beside its place. The texts in <paramref name="aside"/> have
     /// their words on other lines than the movie's: they are judged as a whole, as the same letters are as bright on any line. Larger
     /// letters stand better in the window than in the movie, so only the usual size is judged.
     /// </summary>
-    void Alike(Image movie, Image own, IEnumerable<Image> others, string step, IEnumerable<Rect2> aside, IEnumerable<Rect2> extra)
+    void Alike(Image movie, Image own, IEnumerable<Image> movies, IEnumerable<Image> owns, string step, IEnumerable<Rect2> aside, IEnumerable<Rect2> extra)
     {
         const int Side = 32;
         const double Near = 8, Whole = 1.5;
@@ -660,7 +665,9 @@ public partial class ProgressDriver : Node
         movie.Convert(Image.Format.Rgba8);
         own.Convert(Image.Format.Rgba8);
         byte[] a = movie.GetData(), b = own.GetData();
-        var later = others.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
+        var later = Bytes(owns);
+        var played = Bytes(movies);
+        static List<byte[]> Bytes(IEnumerable<Image> images) => images.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
         int wide = own.GetWidth(), near = 0, moving = 0;
         Vector2 from = At(0, 0).Max(Vector2.Zero), to = At(Window.Width, Window.Height).Min(own.GetSize());     // a window may be larger than the screen
         Rect2 OnScreen(Rect2 r) => new(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y));
@@ -672,7 +679,7 @@ public partial class ProgressDriver : Node
             for (int x = (int)from.X + 1; x + Side < to.X; x += Side)
             {
                 if (light.Intersects(new Rect2(x, y, Side, Side)) || left.Exists(r => r.Intersects(new Rect2(x, y, Side, Side)))) continue;
-                if (later.Exists(l => Off(l, b, x, y) > 0.5)) { moving++; continue; }
+                if (later.Exists(l => Off(l, b, x, y) > 0.5) || played.Exists(l => Off(l, a, x, y) > 0.5)) { moving++; continue; }
                 double off = Off(a, b, x, y);
                 if (off > Near) near++;
                 worst.Add((off, x - (int)from.X, y - (int)from.Y));
@@ -743,7 +750,7 @@ public partial class ProgressDriver : Node
         if (Window != null)
         {
             var later = await Later(8);
-            Alike(movie, last, later, "the open window", it.EarlyBreaks, it.OwnParts);
+            Alike(movie, last, [], later, "the open window", it.EarlyBreaks, it.OwnParts);
             foreach (var image in later) image.Dispose();
         }
         movie.Dispose();

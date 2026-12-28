@@ -97,3 +97,22 @@ public sealed class ShieldSteps
         else if (Frame == Gone) runs = Visible = false;
     }
 }
+
+/// <summary>What a taming gauge shows when no movie runs it: nothing in it moves by itself, so it changes only with its calls.</summary>
+public sealed class TamingSteps
+{
+    /// <summary>The width of the full bar, and the frames of the movie's bar from one grade to the next.</summary>
+    public const int Whole = 81, Grade = 5, Grades = 4;
+
+    public double Bar { get; private set; } = Whole;
+    /// <summary>The frame of the bar's symbol, counted from 0.</summary>
+    public int Frame { get; private set; }
+
+    public void Open(long cur, long max, int rank)
+    {
+        Bar = max == 0 ? 0 : (double)Whole * cur / max;
+        if (rank is >= 1 and <= Grades) Frame = (rank - 1) * Grade;
+    }
+
+    public void SetWidth(int width) => Bar = width;
+}

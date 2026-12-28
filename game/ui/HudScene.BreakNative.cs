@@ -57,7 +57,7 @@ public partial class HudScene
 
     PhoneBreakWindow PhoneBreak => ItemBreakOpen && itemBreakMovie?.View?.Native is Native.PhoneBreakCanvas c ? c.Window : null;
     /// <summary>The page with the bag inside that is open, and its view.</summary>
-    PhoneWorkWindow PhoneWork => PhoneBreak;
+    PhoneWorkWindow PhoneWork => (PhoneWorkWindow)PhoneBreak ?? PhoneLock;
 
     bool SayInPhoneWork(string text) => PhoneBreak is { } open && SayInPhone(itemBreakMovie, open, text);
 

@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// to a level as a column of cards.</summary>
 public abstract class PhoneProgressWindow : PhoneWindow
 {
-    protected const uint Soft = 0xccd2da, Good = 0x9be04a, Filled = 0xc98a1b;
+    protected const uint Soft = 0xccd2da, Good = 0x9be04a;
     const double CloseWidth = 248;
     protected const string SheetPopup = "details", OkLabel = "$s_achieve_reward_filter_ok", WaitLabel = "$s_ms2godot_shop_wait";
 
@@ -18,6 +18,10 @@ public abstract class PhoneProgressWindow : PhoneWindow
     public Func<string, string> Translate = static k => k;
 
     protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
+
+    /// <summary>Where a figure that the engine renders stands under the parts of an area, null for none, and its picture's address by its size.</summary>
+    public virtual (PhoneArea Area, PhoneRect Box)? Figure => null;
+    public Func<int, int, string> FigureOf = static (_, _) => null;
 
     /// <summary>The page covers the screen and Back closes its innermost box.</summary>
     protected void Take(WindowView view)
@@ -39,16 +43,6 @@ public abstract class PhoneProgressWindow : PhoneWindow
     protected static string Id(int n) => n.ToString(CultureInfo.InvariantCulture);
 
     protected static PhonePart Card(string name, PhoneRect box, Action tap, PhoneLook look = PhoneLook.Card) => new() { Name = name, Kind = PhoneKind.Field, Look = look, Box = box, Tap = tap, Clicks = tap != null };
-
-    /// <summary>A line that is full as far as the player is, with a text over it.</summary>
-    protected void Gauge(List<PhonePart> into, string name, PhoneRect bar, double part, string text)
-    {
-        var gauge = new PhonePart { Name = "gauge " + name, Kind = PhoneKind.Picture, Look = PhoneLook.Field, Box = bar };
-        var inside = bar.Less(M.S(6));
-        if ((int)Math.Round(part * inside.W) is > 0 and var full) gauge.Icons.Add(new PhoneIcon(PhoneIcon.Fill, inside with { W = full }, Filled));
-        into.Add(gauge);
-        if (text.Length > 0) into.Add(Kit.Text("far " + name, text, M.S(34), PhoneKit.White, bar.X + bar.W / 2, bar.Y + bar.H / 2, PhoneAlign.Middle, inside.W));
-    }
 
     /// <summary>The lines of the sheet, and below them the places and the persons <paramref name="html"/> names, as buttons.</summary>
     protected void SheetWithLinks(PhoneArea a, PhoneRect room, string html, Action<string> follow)

@@ -18,7 +18,6 @@ public partial class HudScene
         CloseGachaBoxMovie();
         CloseLulluBoxMovie();
         ClosePetBoxMovie();
-        ClosePetTrainingMovie();
         ClosePetSystemMovie();
         CloseOtherPetMovie();
         CloseTreasureMapMovie();
