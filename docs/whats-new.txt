@@ -57,6 +57,18 @@ en: Windows: a clicked button plays its whole press, as in the original.
 ko: \uCC3D: \uD074\uB9AD\uD55C \uBC84\uD2BC\uC774 \uC6D0\uC791\uCC98\uB7FC \uB20C\uB9AC\uB294 \uB3D9\uC791\uC744 \uB05D\uAE4C\uC9C0 \uBCF4\uC5EC \uC90D\uB2C8\uB2E4.
 en: Friends: a click into the note you are typing sets the cursor there. Before, it ended the typing.
 ko: \uCE5C\uAD6C \uCC3D: \uC785\uB825 \uC911\uC778 \uBA54\uBAA8\uB97C \uD074\uB9AD\uD558\uBA74 \uADF8 \uC704\uCE58\uB85C \uCEE4\uC11C\uAC00 \uC774\uB3D9\uD569\uB2C8\uB2E4. \uC804\uC5D0\uB294 \uC785\uB825\uC774 \uB05D\uB0AC\uC2B5\uB2C8\uB2E4.
+en: Character window: a click on your picture opens the window for a new profile picture again.
+ko: \uCE90\uB9AD\uD130 \uCC3D: \uB0B4 \uC0AC\uC9C4\uC744 \uB204\uB974\uBA74 \uD504\uB85C\uD544 \uC0AC\uC9C4\uC744 \uBC14\uAFB8\uB294 \uCC3D\uC774 \uB2E4\uC2DC \uC5F4\uB9BD\uB2C8\uB2E4.
+en: Options: the search names the tab of a page when two tabs have a page of that name, and its field shows that you can type in it.
+ko: \uC635\uC158: \uC774\uB984\uC774 \uAC19\uC740 \uD398\uC774\uC9C0\uAC00 \uC788\uC73C\uBA74 \uAC80\uC0C9 \uACB0\uACFC\uC5D0 \uD0ED \uC774\uB984\uB3C4 \uD45C\uC2DC\uB418\uACE0, \uAC80\uC0C9\uCC3D\uC5D0\uB294 \uC785\uB825\uD560 \uC218 \uC788\uB2E4\uB294 \uD45C\uC2DC\uAC00 \uB098\uD0C0\uB0A9\uB2C8\uB2E4.
+en: Conversations: the reward items light up under the mouse, and so does the choice it rests on when the next page comes.
+ko: \uB300\uD654: \uBCF4\uC0C1 \uC544\uC774\uD15C\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uBA74 \uBC1D\uC544\uC9C0\uACE0, \uB2E4\uC74C \uD398\uC774\uC9C0\uAC00 \uB098\uC640\uB3C4 \uB9C8\uC6B0\uC2A4\uAC00 \uB193\uC778 \uC120\uD0DD\uC9C0\uAC00 \uBC1D\uC544\uC9D1\uB2C8\uB2E4.
+en: Quest, options, character and enchant windows: what you hold or have just clicked lights up as in the original.
+ko: \uD018\uC2A4\uD2B8, \uC635\uC158, \uCE90\uB9AD\uD130, \uAC15\uD654 \uCC3D: \uB204\uB974\uACE0 \uC788\uAC70\uB098 \uBC29\uAE08 \uB204\uB978 \uACF3\uC774 \uC6D0\uC791\uCC98\uB7FC \uBC1D\uC544\uC9D1\uB2C8\uB2E4.
+en: Shop: the tab of new items keeps their order, explains them under the mouse, and a right click tries one on.
+ko: \uC0C1\uC810: \uC2E0\uC0C1\uD488 \uD0ED\uC774 \uC6D0\uB798 \uC21C\uC11C\uB300\uB85C \uBCF4\uC774\uACE0, \uC544\uC774\uD15C\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uBA74 \uC124\uBA85\uC774 \uB098\uC624\uBA70, \uC624\uB978\uCABD \uD074\uB9AD\uC73C\uB85C \uC785\uC5B4 \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+en: Shop: the window takes clicks again once the list of new items is there.
+ko: \uC0C1\uC810: \uC2E0\uC0C1\uD488 \uBAA9\uB85D\uC744 \uBC1B\uC740 \uB4A4\uC5D0\uB3C4 \uCC3D\uC774 \uD074\uB9AD\uC5D0 \uBC18\uC751\uD558\uC9C0 \uC54A\uB358 \uBB38\uC81C\uB97C \uACE0\uCCE4\uC2B5\uB2C8\uB2E4.
 
 [2026-12-27.5]
 en: Holding a character in a window (character, item preview, shop, market, rewards) shows the turning cursor again (#264).
