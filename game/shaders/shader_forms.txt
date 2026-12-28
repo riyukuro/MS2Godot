@@ -639,6 +639,8 @@ field		SHIMMER MAP_MODES CULL_NONE	800001013	6
 field		SHIMMER MAP_MODES CULL_NONE LAMP_SHADOW	800001013	6
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV MAP_MODES SEQ_UV	800001017,80000101f,800001037	5
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV MAP_MODES SEQ_UV INSTANCE_PARAMS	800001017,80000101f,800001037	5
+effect	effect mesh [cull_disabled, depth_draw_never] mix morph0 set has_detail=true,detail_opacity=true,base_clamp=3,base_filter=2,detail_filter=2,light_form=2		800001017	5
+effect	shared effect mesh pose [cull_disabled, depth_draw_never] mix set base_clamp=3,base_filter=2,light_form=2		800001017	5
 character	blend_add, cull_disabled, depth_draw_never	BLEND SEQ_UV	800001017	4
 character	blend_add, cull_disabled, depth_draw_never	BLEND SEQ_UV INSTANCE_PARAMS	800001017	4
 character	blend_mix, cull_back, depth_draw_always	BLEND MAP_UV ENV_MAP INSTANCE_PARAMS	80000101f	4
@@ -662,6 +664,7 @@ effect	effect mesh shimmer [cull_front] morph3		80036d1d7	4
 effect	effect mesh surface [cull_disabled, depth_draw_never] mix morph3		80036d1d7	4
 effect	effect mesh surface character [cull_back, depth_draw_never] mix morph1		80000d057	4
 effect	effect mesh surface character [cull_front, depth_draw_never] mix morph1		80000d057	4
+effect	shared effect mask pose [cull_back, depth_draw_never] mix set has_detail=true,detail_uv2=true,detail_clamp=3,base_clamp=3,glow_clamp=3,base_filter=0,glow_filter=0,detail_filter=2,copy_face=true		800001037	4
 field		BLEND ADD CHARACTER MAP_MODES OWN_LIGHTS	800001007,800001017	4
 field		SHIMMER CULL_NONE	800001013	4
 field		SHIMMER CULL_NONE LAMP_SHADOW	800001013	4
@@ -673,6 +676,7 @@ character	blend_premul_alpha, cull_back, depth_draw_never	BLEND ONE MAP_UV MAP_M
 character	blend_premul_alpha, cull_disabled, depth_draw_never	BLEND ONE	800001017	3
 character	cull_back	SEQ_UV	800001017	3
 character	cull_back	SEQ_UV INSTANCE_PARAMS	800001017	3
+effect	effect quad [cull_back] add set base_filter=2,vc_dif=true,vc_amb=true,vc_opacity=true,height_fog=false,no_fog=true		800001017	3
 effect	effect quad [cull_back] mix Soft		800001017	3
 effect	effect quad [cull_front] mix Soft		800001017	3
 field		BLEND ADD CHARACTER	800001007,800001017	3
@@ -722,6 +726,7 @@ effect	effect mesh surface character [cull_back, depth_draw_always] mix morph2		
 effect	effect mesh surface character [cull_front, depth_draw_always] mix morph2		80006d0d7	2
 effect	effect quad [cull_back] mix Pixel		800001017	2
 effect	effect quad [cull_front] mix Pixel		800001017	2
+effect	shared effect mesh pose [cull_back, depth_draw_never] mix set has_glow=true,has_detail=true,detail_opacity=true,detail_uv2=true,detail_clamp=3,has_decal=true,decal_uv2=true,decal_filter=2,base_clamp=3,glow_clamp=3,base_filter=0,glow_filter=0,detail_filter=2,light_form=0,copy_face=true		800001037	2
 field		BLEND CHARACTER DYE MAP_MODES	800001017	2
 field		BLEND CHARACTER DYE MAP_MODES CASTER	800001017	2
 field		BLEND CHARACTER DYE MAP_MODES LAMP_SHADOW	800001017	2
@@ -741,6 +746,11 @@ character	blend_mix, cull_back, depth_draw_never	BLEND MAP_UV ENV_MAP SEQ_UV	800
 character	blend_mix, cull_back, depth_draw_never	BLEND MAP_UV ENV_MAP SEQ_UV INSTANCE_PARAMS	80000101f	1
 character	cull_back	MAP_UV MAP_MODES SEQ_UV	800001017	1
 character	cull_back	MAP_UV MAP_MODES SEQ_UV INSTANCE_PARAMS	800001017	1
+effect	effect mesh [cull_disabled, depth_draw_never] add morph0 set has_glow=true,has_detail=true,detail_opacity=true,base_clamp=3,glow_clamp=3,base_filter=2,glow_filter=2,detail_filter=2,height_fog=false,no_fog=true,light_form=0		800001017	1
+effect	effect mesh [cull_disabled, depth_draw_never] add morph0 set has_glow=true,has_detail=true,detail_opacity=true,detail_clamp=3,base_clamp=3,glow_clamp=3,base_filter=2,glow_filter=2,detail_filter=2,height_fog=false,no_fog=true,light_form=0		800001017	1
+effect	shared effect mesh pose [cull_back, depth_draw_never] mix set has_detail=true,detail_opacity=true,detail_uv2=true,detail_clamp=3,base_clamp=3,base_filter=0,detail_filter=2,light_form=0,copy_face=true		800001037	1
+effect	shared effect mesh pose [cull_back, depth_draw_never] mix set has_glow=true,has_detail=true,detail_opacity=true,detail_uv2=true,detail_clamp=3,base_clamp=3,glow_clamp=3,base_filter=0,glow_filter=0,detail_filter=2,alpha_boost=true,light_form=0,copy_face=true		800001037	1
+effect	shared effect mesh pose [cull_back, depth_draw_never] mix set has_glow=true,has_detail=true,detail_opacity=true,detail_uv2=true,detail_clamp=3,has_decal=true,decal_uv2=true,decal_filter=2,base_clamp=3,glow_clamp=3,base_filter=0,glow_filter=0,detail_filter=2,alpha_boost=true,light_form=2,copy_face=true		800001037	1
 field		BLEND ADD CHARACTER MAP_MODES	800001017	1
 field		BLEND ADD CHARACTER MAP_MODES CASTER	800001017	1
 field		BLEND ADD CHARACTER MAP_MODES LAMP_SHADOW	800001017	1

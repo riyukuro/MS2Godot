@@ -99,10 +99,10 @@ public class FieldLightShaderMirrorTests
 
     /// <summary>The character materials' two light loops are written out the same way: every light read with its own six rows,
     /// in order, each behind the count. ms2_char_lights serves npcs (which take every light, mask 0) and placed models, so it
-    /// takes the mask of the lights the client does not affect with the mesh; ms2_std_lights is character_lit's alone and
+    /// takes the mask of the lights the client does not affect with the mesh; ms2_std_lights serves npcs and drops and
     /// has none.</summary>
     [TestCase("ms2_char_light.gdshaderinc", "ms2_char_lights", "if ((off & {1}) == 0) {{ ms2_char_light(p, n, v, ht, rim, {0}, diffuse, spec_light); }}")]
-    [TestCase("character_lit.gdshader", "ms2_std_lights", "ms2_std_light(p, n, v, nis, {0}, diffuse, ambient, spec_light);")]
+    [TestCase("ms2_std_light.gdshaderinc", "ms2_std_lights", "ms2_std_light(p, n, v, nis, {0}, diffuse, ambient, spec_light);")]
     public void CharacterLoopsReadEveryLight(string file, string loop, string call)
     {
         string src = Flat(GameFile("shaders", file));

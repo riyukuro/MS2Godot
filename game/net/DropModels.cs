@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Model;
@@ -18,7 +17,7 @@ namespace Ms2Godot.Net;
 internal sealed class DropModels
 {
     static readonly string[] Archives = { "Resource/Model/Item", "Resource/Model/Effect", "Resource/Model/Map" };
-    static readonly ConditionalWeakTable<PackSet, ConcurrentDictionary<string, ModelData>> read = new();
+    static readonly PackCache<ConcurrentDictionary<string, ModelData>> read = new();
 
     readonly PackSet packs;
     readonly ModelBuilder builder;

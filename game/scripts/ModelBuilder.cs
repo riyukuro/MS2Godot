@@ -2556,7 +2556,23 @@ public sealed partial class ModelBuilder
         var draws = ReadyShaders(md, plain, baked, late: false);
         if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
         ReadyDraws(draws);
-        return System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, late: true)));
+        return ReadyLater(md, plain, baked);
+    }
+
+    static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) =>
+        System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, late: true)));
+
+    /// <summary><see cref="ReadyShaders(ModelData, bool, bool)"/> with the compiles on a worker of their own: the shaders are
+    /// translated on return, and the task ends when the driver has what the body draws first.</summary>
+    internal static System.Threading.Tasks.Task ReadyShadersBeside(ModelData md, bool plain, bool baked)
+    {
+        var draws = ReadyShaders(md, plain, baked, late: false);
+        if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
+        return System.Threading.Tasks.Task.Run(() =>
+        {
+            ReadyDraws(draws);
+            ReadyLater(md, plain, baked);
+        });
     }
 
     /// <summary><see cref="ShaderStore.Draws"/> as engine work of a worker.</summary>

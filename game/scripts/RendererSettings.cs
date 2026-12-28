@@ -34,7 +34,7 @@ public static class RendererSettings
     {
         if (world == null) return;
         world.Msaa3D = Msaa(fbMode);
-        // what the engine makes a mesh's pipelines for ahead of its first draw (read at its start, by a later engine at any time)
+        // what the engine makes a mesh's pipelines for ahead of its first draw (it reads the setting every frame)
         if ((int)ProjectSettings.GetSetting(MsaaSetting, 0) != (int)world.Msaa3D) ProjectSettings.SetSetting(MsaaSetting, (int)world.Msaa3D);
     }
 

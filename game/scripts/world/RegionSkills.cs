@@ -293,6 +293,37 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
 
     public bool Has(string effect) => table.Get(effect) != null;
 
+    internal ModelBuilder Builder => builder;
+    /// <summary>The service for effects that lie at many places at once (the items' rarity glows): <see cref="Net.SharedEffects"/>
+    /// over this one.</summary>
+    internal Net.SharedEffects Shared
+    {
+        get
+        {
+            if (shared == null) AddChild(shared = new Net.SharedEffects(this));
+            return shared;
+        }
+    }
+    Net.SharedEffects shared;
+    readonly Dictionary<string, (Ms2.Formats.World.EffectPart, EffectScene, Xform)?> loops = new();
+
+    /// <summary>The one part of an effect that is a looped nif by itself and that a leader can draw, with its scene and its
+    /// place in the effect; null for any other effect.</summary>
+    internal (Ms2.Formats.World.EffectPart Part, EffectScene Scene, Xform Local)? OneLoop(string effect)
+    {
+        if (loops.TryGetValue(effect, out var known)) return known;
+        (Ms2.Formats.World.EffectPart, EffectScene, Xform)? found = null;
+        if (table.Get(effect) is { Count: 1 } all && all[0] is { Type: "nif", Loop: true, StartDelay: 0, UseShadow: false, BipedLoop: false, LodSkipLevel: 0, RandomParent: < 0 } part
+            && !string.IsNullOrEmpty(part.FilePath) && string.IsNullOrEmpty(part.EffectObjectKfm) && part.ReferCount(0) == 0
+            && Ms2.Formats.World.BirdMovement.For(part) == null && !part.SkippedFor(Net.EffectOwners.Of(0, null)) && Scene(part.FilePath) is { } scene
+            && Net.EffectInstance.Shareable(scene))
+            found = (part, scene, Local(part));
+        return loops[effect] = found;
+    }
+
+    static Xform Local(Ms2.Formats.World.EffectPart part) => new(new Vec3(part.Translate[0], part.Translate[1], part.Translate[2]),
+        DummyWorld.EulerXyz(part.Rotation[0], part.Rotation[1], part.Rotation[2]), part.Scale <= 0 ? 1 : part.Scale);
+
     public int Spawn(string effect, Xform at, bool always, int randomIndex)
     {
         int h = nextHandle;
@@ -883,8 +914,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
             if (!effectObject && sc == null) continue;
             // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
             if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
-            var local = new Xform(new Vec3(part.Translate[0], part.Translate[1], part.Translate[2]),
-                DummyWorld.EulerXyz(part.Rotation[0], part.Rotation[1], part.Rotation[2]), part.Scale <= 0 ? 1 : part.Scale);
+            var local = Local(part);
             float duration = part.Loop ? 1e7f : part.Duration;
             // types 1-4 on an actor: its named bone, worn mesh's parent or weapon's Point01 node (EffectAttach); none: the
             // client makes no part
@@ -921,8 +951,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
             }
             if (part.ReferCount(casterKind) == -1) continue;   // counted by the pre-pass above
             if (pool == null) AddChild(pool = new EffectPool(), false, InternalMode.Back);
-            seed++;
-            var fx = pool.For(part, casterKind, sc, builder, duration, isDanger, opacityGroup);
+            var fx = pool.For(part, casterKind, sc, builder, duration, isDanger, opacityGroup, seed++);
             fx.Delay = part.StartDelay;
             fx.NotForceStop = part.NotForceStop;
             fx.OffFadeOut = part.OffFadeOut;

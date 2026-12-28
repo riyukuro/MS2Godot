@@ -33,7 +33,7 @@ public sealed partial class PipelineWarmup : Node
     const double UndrawnCapMs = 60000;
     const double LabelEveryMs = 500;
     internal const string LabelText = "Preparing the graphics for this device (once)...", OpeningText = "Opening the game's windows",
-        FieldText = "Loading the field", FramesText = "Compiling the field's graphics: {0} frames so far";
+        FieldText = "Loading the field", FormsText = "Compiling the graphics: {0} of {1}", FramesText = "Compiling the field's graphics: {0} frames so far";
     // the texts of the client's files, for the cover's lines
     System.Collections.Generic.Dictionary<string, string> words;
     /// <summary>The settle wait's caps: path tracing's first frames compile for over 5 s on a 3060 (the loading screen's
@@ -165,7 +165,7 @@ public sealed partial class PipelineWarmup : Node
     public override void _ExitTree()
     {
         if (Field.SetupCover == FieldProgress) Field.SetupCover = null;
-        forms?.Stop();
+        if (!finished) forms?.Stop();
     }
 
     public override void _Input(InputEvent e) => GetViewport().SetInputAsHandled();
@@ -251,7 +251,7 @@ public sealed partial class PipelineWarmup : Node
         // then every form the data can ask for, whatever this field drew: none is left to compile in play. Not on a phone yet:
         // what the whole list costs there in time and memory is not measured
         if (forms == null && !OS.HasFeature("mobile")) { forms = new ShaderFormWarm(); forms.Start(); labelAt = 0; }
-        if (forms is { Finished: false })
+        if (forms is { Finished: false } && System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds < forms.SetupMs)
         {
             ShowForms();
             return;
@@ -285,7 +285,8 @@ public sealed partial class PipelineWarmup : Node
         backdrop.SetProgress((double)forms.Done / System.Math.Max(1, forms.Total));
         if (labelAt != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(labelAt).TotalMilliseconds < LabelEveryMs) return;
         labelAt = System.Diagnostics.Stopwatch.GetTimestamp();
-        backdrop.SetPhase($"{Shown(LabelText)} {System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalSeconds:0} s");
+        backdrop.SetPhase($"{Shown(LabelText)} {System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalSeconds:0} s\n" +
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, Shown(FormsText), forms.Done, forms.Total));
     }
 
     /// <summary>The flush pipelines' shader, used on the render thread only.</summary>
@@ -320,6 +321,14 @@ public sealed partial class PipelineWarmup : Node
         }
     }
 
+    /// <summary>Setup is done for this device and these settings.</summary>
+    void Stamp()
+    {
+        string old = FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null;
+        using var f = FileAccess.Open(StampPath, FileAccess.ModeFlags.Write);
+        f?.StoreString(PipelineWarmupStamp.Next(old, key));
+    }
+
     void Finish(string note, bool stamp = true)
     {
         finished = true;
@@ -330,15 +339,13 @@ public sealed partial class PipelineWarmup : Node
         ModelBuilder.StepLampShadowForm(int.MaxValue);
         GD.Print($"pipeline warm-up: field load {loadMs:0} ms, then {wait.Compiling} of {wait.Frames} frames compiling, " +
                  $"{System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds:0} ms in all" +
-                 (forms != null ? $", {forms.Done} of {forms.Total} shader forms in {forms.Milliseconds:0} ms" : "") +
+                 (forms != null ? $", {forms.Done} of {forms.Total} shader forms" + (forms.Finished ? $" in {forms.Milliseconds:0} ms" : ", the rest beside the login") : "") +
                  (firstCompiling >= 0 ? $" (the lamp-shadow form's pass after {firstCompiling} in the field's own form)" : "") +
                  (restarts > 0 ? $", the wait started over {restarts} times (window not drawing)" : "") + (note == null ? "" : "; " + note));
-        if (stamp)
-        {
-            string old = FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null;
-            using var f = FileAccess.Open(StampPath, FileAccess.ModeFlags.Write);
-            f?.StoreString(PipelineWarmupStamp.Next(old, key));
-        }
+        if (forms is { Finished: false } && stamp) ShaderFormRest.Start(GetTree().Root, forms, Stamp);
+        else if (stamp) Stamp();
+        else forms?.Stop();
+        NativeHeap.TrimLater();
         // after the last flush pipeline (calls on the render thread run in order)
         var state = flush;
         var chunk = saveChunk;

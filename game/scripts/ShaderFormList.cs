@@ -24,7 +24,7 @@ internal static class ShaderFormList
     internal sealed record Form(string Family, string Modes, string Defines, ulong[] Formats, int Uses)
     {
         /// <summary>The layer of the one pass that draws it (<see cref="ShaderStore.OnLayer"/>), 0 for the world's forms.</summary>
-        public uint Layer => Family == "glow" || Modes.StartsWith("effect mask", StringComparison.Ordinal) ? GlowPass.Bit
+        public uint Layer => Family == "glow" || Modes.StartsWith("effect mask", StringComparison.Ordinal) || Modes.StartsWith("shared effect mask", StringComparison.Ordinal) ? GlowPass.Bit
             : Defines.Contains("SHIMMER", StringComparison.Ordinal) || Modes.Contains(" shimmer", StringComparison.Ordinal) ? Field.ShimmerLayer : 0;
 
         public string Key => $"{Family}\t{Modes}\t{Defines.Replace("#define ", "").Replace('\n', ' ').Trim()}";
@@ -61,8 +61,17 @@ internal static class ShaderFormList
         "character" => ModelBuilder.CharacterShaderOf(f.Modes, f.Defines).Code,
         "glow" => ModelBuilder.GlowFormOf(f.Defines).Code,
         "field" => ModelBuilder.FieldFormCode(f.Defines),
-        _ => (effectCodes ??= EffectCodes()).GetValueOrDefault(f.Modes),
+        _ => EffectCode(f.Modes),
     };
+
+    // a leader's form with its switches fixed is made from the form it names (EffectInstance.FixSwitches)
+    static string EffectCode(string name)
+    {
+        effectCodes ??= EffectCodes();
+        int at = name.IndexOf(Net.EffectInstance.FixedMark, StringComparison.Ordinal);
+        if (at < 0) return effectCodes.GetValueOrDefault(name);
+        return effectCodes.TryGetValue(name[..at], out var from) ? Net.EffectInstance.FixedCode(from, name[(at + Net.EffectInstance.FixedMark.Length)..]) : null;
+    }
 
     static Dictionary<string, string> EffectCodes()
     {

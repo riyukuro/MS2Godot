@@ -114,6 +114,7 @@ public partial class ShaderCompileCheck : Node
     static readonly Dictionary<string, string[]> NotForms = new()
     {
         ["character_lit.gdshader"] = new[] { "MS2_FOG_SHARE_PACKED", "BLEND", "ONE" },
+        ["drop_item.gdshader"] = new[] { "MS2_FOG_SHARE_PACKED" },
         ["field_lit.gdshader"] = new[] { "OWN_LIGHTS", "CHARACTER", "DYE" },
     };
 

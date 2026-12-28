@@ -41,10 +41,10 @@ internal sealed partial class EffectPool : Node
     }
 
     /// <summary>The effect of a play: past its count of copies the oldest one in play (<see cref="EffectInstance.For"/>), else a
-    /// finished one as new, else a new one; it comes back here when it ends.</summary>
-    internal EffectInstance For(EffectPart part, int casterKind, EffectScene scene, ModelBuilder mb, float duration, bool danger, EffectOpacityGroup opacityGroup)
+    /// finished one as new, else a new one (from <paramref name="seed"/>, or any); it comes back here when it ends.</summary>
+    internal EffectInstance For(EffectPart part, int casterKind, EffectScene scene, ModelBuilder mb, float duration, bool danger, EffectOpacityGroup opacityGroup, int? seed = null)
     {
-        var fx = EffectInstance.For(part, casterKind, scene, mb, duration, NewSeed(), danger, opacityGroup, Paused ? null : this);
+        var fx = EffectInstance.For(part, casterKind, scene, mb, duration, seed ?? NewSeed(), danger, opacityGroup, Paused ? null : this);
         if (!Paused) fx.Release = release;
         return fx;
     }
