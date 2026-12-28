@@ -58,6 +58,7 @@ public sealed partial class PipelineWarmup : Node
     PipelineWait wait = new(SettleCapFrames, SettleCapMs);
     bool loaded, settled, finished, masterMuted, inputDisabled, lampPass;
     int restarts, coverFrames, firstCompiling = -1;
+    ShaderFormWarm forms;
     int flushed;
     long flushAt;
     readonly uint flushSeed = (uint)System.Environment.TickCount64;
@@ -164,6 +165,7 @@ public sealed partial class PipelineWarmup : Node
     public override void _ExitTree()
     {
         if (Field.SetupCover == FieldProgress) Field.SetupCover = null;
+        forms?.Stop();
     }
 
     public override void _Input(InputEvent e) => GetViewport().SetInputAsHandled();
@@ -246,6 +248,13 @@ public sealed partial class PipelineWarmup : Node
             }
             settled = true;
         }
+        // then every form the data can ask for, whatever this field drew: none is left to compile in play
+        if (forms == null) { forms = new ShaderFormWarm(); forms.Start(); labelAt = 0; }
+        if (!forms.Finished)
+        {
+            ShowForms();
+            return;
+        }
         if (flushed < FlushPipelines)
         {
             if (flushed > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(flushAt).TotalMilliseconds < FlushGapMs) return;
@@ -267,6 +276,15 @@ public sealed partial class PipelineWarmup : Node
         labelAt = System.Diagnostics.Stopwatch.GetTimestamp();
         double s = System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalSeconds;
         backdrop.SetPhase($"{Shown(LabelText)} {s:0} s\n" + (field ? string.Format(System.Globalization.CultureInfo.InvariantCulture, Shown(FramesText), wait.Compiling) : Shown(built >= 0 ? FieldText : OpeningText)));
+    }
+
+    /// <summary>The cover's text and bar while the forms compile.</summary>
+    void ShowForms()
+    {
+        backdrop.SetProgress((double)forms.Done / System.Math.Max(1, forms.Total));
+        if (labelAt != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(labelAt).TotalMilliseconds < LabelEveryMs) return;
+        labelAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        backdrop.SetPhase($"{Shown(LabelText)} {System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalSeconds:0} s");
     }
 
     /// <summary>The flush pipelines' shader, used on the render thread only.</summary>
@@ -311,6 +329,7 @@ public sealed partial class PipelineWarmup : Node
         ModelBuilder.StepLampShadowForm(int.MaxValue);
         GD.Print($"pipeline warm-up: field load {loadMs:0} ms, then {wait.Compiling} of {wait.Frames} frames compiling, " +
                  $"{System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds:0} ms in all" +
+                 (forms != null ? $", {forms.Done} of {forms.Total} shader forms in {forms.Milliseconds:0} ms" : "") +
                  (firstCompiling >= 0 ? $" (the lamp-shadow form's pass after {firstCompiling} in the field's own form)" : "") +
                  (restarts > 0 ? $", the wait started over {restarts} times (window not drawing)" : "") + (note == null ? "" : "; " + note));
         if (stamp)

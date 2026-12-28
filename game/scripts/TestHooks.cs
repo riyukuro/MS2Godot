@@ -192,6 +192,8 @@ public static class Hook
     public const string PERF_QUIT = "MS2_PERF_QUIT";
     public const string PERF_REPEAT = "MS2_PERF_REPEAT";
     public const string PERF_SYNCCHECK = "MS2_PERF_SYNCCHECK";
+    /// <summary>The setup's shader forms on so many workers, the first so many of them, each with its time: "1,40".</summary>
+    public const string SHADER_FORMS = "MS2_SHADER_FORMS";
     public const string PIPELINE_WARMUP = "MS2_PIPELINE_WARMUP";
     public const string PROBE_REGIONSKILL = "MS2_PROBE_REGIONSKILL";
     public const string PROFILE_SHOT = "MS2_PROFILE_SHOT";
@@ -359,6 +361,7 @@ public static class Hook
     public const string PERF_QUIT = null;
     public const string PERF_REPEAT = null;
     public const string PERF_SYNCCHECK = null;
+    public const string SHADER_FORMS = null;
     public const string PIPELINE_WARMUP = null;
     public const string PROBE_REGIONSKILL = null;
     public const string PROFILE_SHOT = null;

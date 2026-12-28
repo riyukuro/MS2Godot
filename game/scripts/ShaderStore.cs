@@ -81,7 +81,8 @@ internal sealed class ShaderStore
             foreach (var sign in others) sign.Wait();
     }
 
-    static void Compile(List<(Shader Shader, ulong Format)> pairs)
+    /// <summary><see cref="Draws"/> for pairs nobody else asks for, kept nowhere.</summary>
+    internal static void Compile(List<(Shader Shader, ulong Format)> pairs)
     {
         var surfaces = new Godot.Collections.Array<Godot.Collections.Dictionary>();   // perf-ok: on a worker, once per batch of new shaders, disposed below
         var materials = new ShaderMaterial[pairs.Count];
@@ -100,14 +101,18 @@ internal sealed class ShaderStore
 
     const int Corners = 3;
 
+    // a vertex's bytes in a custom array of each Mesh.ArrayCustomFormat
+    static readonly int[] CustomBytes = { 4, 4, 4, 8, 4, 8, 12, 16 };
+
     // one triangle without extent in the given format
     static Godot.Collections.Dictionary StandIn(ulong format, Rid material)
     {
         bool Has(Mesh.ArrayFormat f) => (format & (ulong)f) != 0;
         int vertex = 12 + (Has(Mesh.ArrayFormat.FormatNormal) ? 4 : 0) + (Has(Mesh.ArrayFormat.FormatTangent) ? 4 : 0);
         int attribute = (Has(Mesh.ArrayFormat.FormatColor) ? 4 : 0) + (Has(Mesh.ArrayFormat.FormatTexUV) ? 8 : 0) + (Has(Mesh.ArrayFormat.FormatTexUV2) ? 8 : 0);
-        for (int c = 0; c < 4; c++)   // the custom arrays of a character or effect mesh are offsets: three floats
-            if (Has((Mesh.ArrayFormat)((ulong)Mesh.ArrayFormat.FormatCustom0 << c))) attribute += 12;
+        for (int c = 0; c < 4; c++)
+            if (Has((Mesh.ArrayFormat)((ulong)Mesh.ArrayFormat.FormatCustom0 << c)))
+                attribute += CustomBytes[(int)(format >> ((int)Mesh.ArrayFormat.FormatCustom0Shift + c * (int)Mesh.ArrayFormat.FormatCustomBits)) & (int)Mesh.ArrayFormat.FormatCustomMask];
         var d = new Godot.Collections.Dictionary
         {
             ["primitive"] = (int)Mesh.PrimitiveType.Triangles, ["format"] = format, ["vertex_count"] = Corners, ["vertex_data"] = new byte[vertex * Corners],
