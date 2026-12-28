@@ -111,6 +111,9 @@ public class OwnTranslationTests
                 named.Add(m.Groups[1].Value);
         var keys = GameStrings.OwnFlashText.Where(r => r.Key.StartsWith(SetupTexts.Prefix, StringComparison.Ordinal)).ToList();
         Assert.That(named, Is.EquivalentTo(keys.Select(r => r.Value)));
+        // the first thing a player reads: no language may fall back to English here
+        foreach (string folder in OwnTexts.Languages.Select(static l => l.Folder).Where(static f => f != "en"))
+            foreach (var (key, _) in keys) Assert.That(OwnTexts.Of(folder), Does.ContainKey(key), folder);
     }
 
     [Test]
