@@ -160,7 +160,6 @@ public class BagWindowTests
         Assert.That(Shown(b), Is.EqualTo(full), "the grid of the others stays");
 
         b.W.PlaceButtons(23);
-        b.I.HideButton("m_unlimitedEnchant");   // a feature of its own; the other two are never there, even with their feature on
         b.I.LayoutButtons();
         Assert.That(Shown(b), Is.EqualTo(new[]
         {
