@@ -231,6 +231,9 @@ public partial class EffectPoolCheck : Node3D
             foreach (var p in table.Get(cast) ?? throw new InvalidOperationException(cast)) { counts[p] = (p.MyReferCount, p.OtherReferCount); p.MyReferCount = p.OtherReferCount = 0; }
 
         int steps = 0;
+        string swoosh = packs.List("Xml").Where(e => e.StartsWith("effect/ch/skill/ranger/", StringComparison.Ordinal)).Select(e => e["effect/".Length..])
+            .First(x => table.Get(x)?.Any(p => p.Type == "swoosh" && p.StartDelay == 0) == true);
+        var strip = table.Get(swoosh).First(p => p.Type == "swoosh" && p.StartDelay == 0);
         foreach (var cast in Casts)
         {
             RegionSkills a = Skills("A"), b = Skills("B"), c = Skills("C");
@@ -280,6 +283,27 @@ public partial class EffectPoolCheck : Node3D
             Want(All(a, on).Count == first.Count && a.Pool.Built == first.Count, $"{cast}: {a.Pool.Built} built for four plays of {first.Count} parts");
             a.EndEffectsOn(on);
             Want(All(a, on).Count == 0, $"{cast}: the layer's end left {All(a, on).Count} parts");
+
+            // a trail along an effect part's nodes ends with that part, it does not go over to the part's next play
+            {
+                int h = a.SpawnOn(cast, on, Other);
+                var part = All(a, on)[0];
+                string node = part.PoolScene.Nodes.Select(n => n.Name).First(n => !string.IsNullOrEmpty(n) && part.NodeNamed(n) >= 0);
+                var (n1, n2) = (strip.Strip.Node1, strip.Strip.Node2);
+                strip.Strip.Node1 = strip.Strip.Node2 = node;
+                var trail = SwooshEffect.Make(table.Get(swoosh), strip, on, Own, builder, p => CombatLayer.SharedScene(packs, builder, p, NifCache.CacheClass.DependTime, null, "check"), new Node3D[] { on, a });
+                on.AddChild(trail);
+                trail._Process(strip.StartDelay + 1e-3);
+                Want(trail.Tracking && trail.OnEffect && !trail.IsQueuedForDeletion(), $"{cast}: no trail along the part's node {node}");
+                (strip.Strip.Node1, strip.Strip.Node2) = (n1, n2);
+                foreach (var fx in All(a, on)) fx.Stop();
+                a.SpawnOn(cast, on, Other);
+                Want(!part.Finished && part.IsInsideTree(), $"{cast}: the part is not played again");
+                for (int i = 0; i < 200 && !trail.IsQueuedForDeletion(); i++) { OS.DelayMsec(1); trail._Process(1e-5); }   // it samples by the engine's clock
+                Want(trail.IsQueuedForDeletion(), $"{cast}: a trail follows the next play of its part");
+                trail.Free();
+                a.FadeOut(h, 0); a.EndEffectsOn(on);
+            }
 
             // casts on end: no object left
             void Cast(int n) { for (int i = 0; i < n; i++) { int h = a.SpawnOn(cast, on, Own); Steps(a, on, 0.05); a.FadeOut(h, 0); for (int k = 0; k < 400 && All(a, on).Count > 0; k++) Steps(a, on, 0.1); } }

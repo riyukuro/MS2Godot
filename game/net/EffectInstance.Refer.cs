@@ -79,8 +79,13 @@ public sealed partial class EffectInstance
         if (Release != null && IsInsideTree()) Release(this); else QueueFree();
     }
 
+    /// <summary>Counts its plays: one ended or taken over is another effect from then on. What holds this node past a play (a
+    /// trail's, SwooshEffect) keeps the number beside it, as a freed node would have told it before.</summary>
+    internal int PlayNo { get; private set; }
+
     void LeaveKept()
     {
+        PlayNo++;
         KeptIn?.Remove(this);
         OnNodeIn?.Remove(this);
         KeptIn = null; OnNodeIn = null;
