@@ -652,6 +652,9 @@
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>正在编译地图画面：已完成{0}帧</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>正在编译画面：{0} / {1}</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>正在准备新语言，完成后立即生效。</value>
   </data>

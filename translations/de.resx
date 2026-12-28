@@ -654,6 +654,9 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>Die Grafik des Gebiets wird kompiliert: bisher {0} Bilder</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>Die Grafik wird kompiliert: {0} von {1}</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>Die neue Sprache wird vorbereitet. Sie gilt, sobald sie fertig ist.</value>
   </data>
