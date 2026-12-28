@@ -150,7 +150,7 @@ public partial class PreviewWindowLightCheck : Node3D
         var port = view.FindChildren("*", "SubViewport", true, false).OfType<SubViewport>().First();
         var cam = port.GetCamera3D();
         Hold(view);
-        view.ProcessMode = ProcessModeEnum.Disabled;
+        Rest(view);
         var shader = new Shader { Code = EffectInstance.ShaderForms().First(f => f.Name.StartsWith("effect mesh [") && f.Name.Contains("cull_disabled") && f.Name.EndsWith("mix morph0")).Code };
         var normals = new[] { Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Back, Vector3.Forward, Vector3.Zero };
         var root = new Node3D { TopLevel = true };
@@ -216,7 +216,7 @@ public partial class PreviewWindowLightCheck : Node3D
         // the same picture under two field lights far apart, with the clocks and the view's own work standing still
         Engine.TimeScale = 0;
         Hold(view);
-        view.ProcessMode = ProcessModeEnum.Disabled;
+        Rest(view);
         await Frames(3);
         var day = Shot(port, name, "day");
         FieldLight(false);
@@ -241,6 +241,13 @@ public partial class PreviewWindowLightCheck : Node3D
             for (int i = 0; i < shared.GetSurfaceCount(); i++) own.Add(shared.SurfaceGetMaterial(i));
         foreach (var first in own)
             for (var m = first as ShaderMaterial; m != null; m = m.NextPass as ShaderMaterial) yield return m;
+    }
+
+    /// <summary>The view's own work stands still, and its pictures are drawn all the same: the portrait asks for each of its own.</summary>
+    static void Rest(Node view)
+    {
+        view.ProcessMode = ProcessModeEnum.Disabled;
+        foreach (var port in view.FindChildren("*", "SubViewport", true, false).OfType<SubViewport>()) port.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
     }
 
     static void FieldLight(bool day)

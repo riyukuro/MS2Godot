@@ -357,6 +357,17 @@ public sealed class PhoneKit
         return y;
     }
 
+    /// <summary>What is said in the middle of an empty place, in as many lines as it needs.</summary>
+    public void Said(List<PhonePart> into, string name, string say, int size, uint color, PhoneRect room, double width)
+    {
+        var lines = new List<string>();
+        foreach (var given in say.Split('\n'))
+            foreach (var l in Wrap(new[] { new PhoneRun(given, color) }, size, width)) lines.Add(l[0].Text);
+        int pitch = LinePitch(size), first = room.Y + room.H / 2 - (lines.Count - 1) * pitch / 2;
+        for (int i = 0; i < lines.Count; i++)
+            into.Add(Text(i == 0 ? name : name + " " + i, lines[i], size, color, room.X + room.W / 2, first + i * pitch, PhoneAlign.Middle, width));
+    }
+
     /// <summary>How far to move a text whose field takes its place while it is written, so that its letters stay where they are: a page
     /// sets the first letter's ink at its place, a field the letter's own room.</summary>
     public int Written(string text, int size) => string.IsNullOrEmpty(text) ? 0 : (int)Math.Round(Font.Ink(text, size).Left);
@@ -499,6 +510,23 @@ public sealed class PhoneKit
 
     /// <summary>The room of a line's letters and pictures.</summary>
     public double Wide(IEnumerable<PhoneRun> runs, int size) => runs.Sum(r => r.Icon != null ? SignWidth(r.Icon, size) + SignGap(size) : Advance(r.Text, size));
+
+    /// <summary>How wide <see cref="Line"/> draws these runs, from the first letter's edge to the last one's: each colour begins where the
+    /// one before it ends, so that no letters of two colours move together as those of one text do.</summary>
+    public double LineWidth(IEnumerable<PhoneRun> runs, int size)
+    {
+        double at = 0, end = 0;
+        double? first = null;
+        foreach (var r in runs)
+        {
+            if (r.Icon != null) { first ??= 0; end = at + SignWidth(r.Icon, size) - first.Value; at += SignWidth(r.Icon, size) + SignGap(size); continue; }
+            if (r.Text.Length == 0) continue;
+            var (left, right) = Font.Ink(r.Text, size);
+            end = at + right - (first ??= left);
+            at += Advance(r.Text, size);
+        }
+        return end;
+    }
 
     /// <summary>Strikes a line through that begins at <paramref name="from"/> and whose room ends at <paramref name="to"/>.</summary>
     public void Strike(PhonePart line, int from, int to, int middle, uint color) =>

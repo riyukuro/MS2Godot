@@ -52,6 +52,9 @@ static class PhoneUi
         (PhoneLevelUpPackageWindow.LayoutWidth, PhoneLevelUpPackageWindow.Pictures),
         (PhoneLevelUpGuideWindow.LayoutWidth, PhoneLevelUpGuideWindow.Pictures),
         (PhoneLearningQuestWindow.LayoutWidth, PhoneLearningQuestWindow.Pictures), (PhoneGameDictionaryWindow.LayoutWidth, PhoneGameDictionaryWindow.Pictures), (PhoneFishingBookWindow.LayoutWidth, PhoneFishingBookWindow.Pictures),
+        (PhoneNametagSymbolWindow.LayoutWidth, PhoneNametagSymbolWindow.Pictures), (PhoneSkillPreviewWindow.LayoutWidth, Array.Empty<string>()),
+        (PhoneEmoteWindow.LayoutWidth, PhoneEmoteWindow.Pictures), (PhoneChatTabWindow.LayoutWidth, Array.Empty<string>()), (PhoneSuperChatWindow.LayoutWidth, Array.Empty<string>()), (PhoneLootOptionWindow.LayoutWidth, Array.Empty<string>()),
+        (PhonePetUseWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillPresetWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillSetWindow.LayoutWidth, Array.Empty<string>()),
     };
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();
@@ -132,7 +135,7 @@ static class PhoneUi
             (source, screen) = (assets, m.Screen);
         }
         if (!ready.ContainsKey(m.K) && !started.ContainsKey(m.K))
-            started[m.K] = PhoneArt.Start(assets, m, Windows.SelectMany(w => w.Pictures).Distinct());
+            started[m.K] = PhoneArt.Start(assets, m, Windows.SelectMany(w => w.Pictures).Concat(LobbyArt.Has(assets) ? PhoneJobChoiceWindow.Portraits : []).Distinct());
     }
 
     /// <summary>Starts making what a window that opens soon is made of, on a worker.</summary>

@@ -148,18 +148,42 @@ public static class UiCode
             GD.Print($"gc: not compacted under the loading screen of {field}: heap {now.Heap >> 20} MB (least {compacted.Value.Heap >> 20}, may grow by {Ms2.Ui.LoadMemory.Room(now) >> 20}), rss {now.Resident >> 20} MB (least {compacted.Value.Resident >> 20}), free RAM {now.Available >> 20} MB");
             // Here and not once the load has ended: its short stops then fall into the first frames of play (every second load, up to 77 ms)
             System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: false);
+            LargeArrayHoles.GiveBack();     // Mono has collected by now: it knows no collection in the background that is asked for
+            heldAfterCover = System.GC.GetTotalMemory(false);
             return;
         }
         long heldBefore = System.GC.GetTotalMemory(false);
         long rssBefore = System.Environment.WorkingSet;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         System.GC.Collect(2, System.GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        long holes = LargeArrayHoles.GiveBack();
         double ms = sw.Elapsed.TotalMilliseconds;
+        heldAfterCover = System.GC.GetTotalMemory(false);
         var after = System.GC.GetGCMemoryInfo();
         compacted = Ms2.Ui.LoadMemory.Least(MemoryNow(), compacted);
         GD.Print($"gc: compacted under the loading screen of {field} in {ms:0.0} ms: managed {heldBefore >> 20} -> {System.GC.GetTotalMemory(false) >> 20} MB, "
             + $"heap {after.HeapSizeBytes >> 20} MB, committed {after.TotalCommittedBytes >> 20} MB, "
-            + $"rss {rssBefore >> 20} -> {System.Environment.WorkingSet >> 20} MB, compacted {after.Compacted}");
+            + $"rss {rssBefore >> 20} -> {System.Environment.WorkingSet >> 20} MB, compacted {after.Compacted}"
+            + (holes > 0 ? $", holes given back {holes >> 20} MB" : ""));
+    }
+
+    /// <summary>What the load may leave behind its own collection before <see cref="CollectBeforePlay"/> collects once more.</summary>
+    const long LeftByTheLoad = 32L << 20;
+    static long heldAfterCover;
+
+    /// <summary>Phones, in the last frame the loading screen covers: what the npcs' models and the effects left since
+    /// <see cref="CompactUnderCover"/> goes now. Mono would keep it until its next collection, which comes in play.</summary>
+    public static void CollectBeforePlay()
+    {
+        if (!System.OperatingSystem.IsAndroid()) return;
+        long before = System.GC.GetTotalMemory(false);
+        if (before - heldAfterCover < LeftByTheLoad) return;
+        long rss = System.Environment.WorkingSet;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true);
+        long holes = LargeArrayHoles.GiveBack();
+        GD.Print($"gc: collected before the field shows in {sw.Elapsed.TotalMilliseconds:0.0} ms: managed {before >> 20} -> {System.GC.GetTotalMemory(false) >> 20} MB, "
+            + $"rss {rss >> 20} -> {System.Environment.WorkingSet >> 20} MB, holes given back {holes >> 20} MB");
     }
 
     /// <summary>Builds the assembly (a worker thread), then removes the per-install files no client on file is for.</summary>

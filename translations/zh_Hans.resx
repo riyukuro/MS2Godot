@@ -757,11 +757,41 @@
   <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
     <value>脱下</value>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>取出</value>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>背包里没有可用的物品</value>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>改名</value>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>移除套组</value>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>新建套组</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>触控按钮</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>第{0}页，按钮{1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>按住圆形按钮，依次使用该套组的技能。</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>仅限已装备的道具</value>
   </data>
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>快捷栏</value>
+  </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>详情</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>收藏</value>
   </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>预览</value>
@@ -2630,6 +2660,21 @@
   </data>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>默认：关闭。在较慢的显卡上提高帧率。</value>
+  </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>贴图精细度</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>“降低”会把地图、角色和物品贴图的宽和高减半。脸部、界面和玩家自制的图片保持清晰。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>默认：完整。节省显存。在下一张地图生效。</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>完整</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>降低</value>
   </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>各向异性过滤</value>

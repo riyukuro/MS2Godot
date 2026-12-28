@@ -51,6 +51,9 @@ static class LobbyArt
         return source = new UiAssets(packs);
     }
 
+    /// <summary>Whether these are the pictures of the scenes between the login and the field.</summary>
+    public static bool Has(UiAssets assets) => assets != null && assets == source;
+
     static LobbyForm Chosen(Window window) => OptionArt.MovieChosen ? LobbyForm.Movie : !phoneBroken && PhoneUi.Chosen(window) ? LobbyForm.Phone : LobbyForm.Window;
 
     /// <summary>Lays the pictures of the list and the creation out on workers, while the login screen or the list is up.</summary>

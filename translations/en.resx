@@ -1046,6 +1046,38 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Take off</value>
     <comment>Bag on a phone: button or menu row of a chosen item.</comment>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>Take out</value>
+    <comment>Pet window for what the pet uses by itself: button that takes the item out of its place.</comment>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>Nothing to use in the bags</value>
+    <comment>Pet window for what the pet uses by itself, on a phone: shown when neither the pet nor the player carries an item that can go in.</comment>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Window of the named skill sets: gives the set another name. Short, it stands on a narrow button.</comment>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>Remove set</value>
+    <comment>Window of the named skill sets: takes the set away. Short, it stands on a narrow button.</comment>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>New set</value>
+    <comment>Window of the named skill sets, on a phone: button that makes one more set.</comment>
+  </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>Touch button</value>
+    <comment>Window of the named skill sets, on a phone: button that chooses the round on-screen button which holds the set.</comment>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Page {0}, button {1}</value>
+    <comment>Window of the named skill sets, on a phone: the round on-screen button that holds the set. {0} is the page of buttons, {1} the button's number on it. Short, it stands on a narrow button.</comment>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>Hold the round button to use the skills of this set in turn.</value>
+    <comment>Window of the named skill sets, on a phone: over the round on-screen buttons, of which one is chosen for the set.</comment>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Only on the equipped one</value>
     <comment>Bag on a phone: heading in the comparison with the worn item.</comment>
@@ -1053,6 +1085,14 @@ Push a piece of equipment past its enchant cap.</value>
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve" weblate-flags="max-length:22">
     <value>Quick slot</value>
     <comment>Bag on a phone: button or menu row of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Details</value>
+    <comment>Emotes on a phone: button; while it is on, a tap on an emote tells about it instead of doing it.</comment>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Favorites</value>
+    <comment>Emotes and emoticons on a phone: button that shows only the player's favorites; in the window about one emote, the button that makes it a favorite.</comment>
   </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve" weblate-flags="max-length:22">
     <value>Preview</value>
@@ -3549,6 +3589,26 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>Default: Off. Raises the frame rate on slow GPUs.</value>
     <comment>Options, page Performance: last line of the hover text of "3D world resolution (FSR 1)".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>Texture detail</value>
+    <comment>Options, page Performance: name of an option with a list of choices. What it does: Reduced draws the pictures on maps, characters and items at half their width and height.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>Reduced halves the width and height of the pictures on maps, characters and items. Faces, the interface and pictures made by players stay sharp.</value>
+    <comment>Options, page Performance: hover text of "Texture detail". Reduced is the name of the choice.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>Default: Full. Saves graphics memory. Takes effect on the next map.</value>
+    <comment>Options, page Performance: last line of the hover text of "Texture detail".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>Full</value>
+    <comment>Options, page Performance: a choice of "Texture detail": the pictures at their full size.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>Reduced</value>
+    <comment>Options, page Performance: a choice of "Texture detail": the pictures at half their width and height.</comment>
   </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>Anisotropic filtering</value>

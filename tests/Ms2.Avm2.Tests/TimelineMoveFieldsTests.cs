@@ -216,7 +216,7 @@ public class TimelineMoveFieldsTests
         Assert.That((J.Iv(morph[0]!["frame"]), J.Iv(morph[0]!["ratio"])), Is.EqualTo((3, 65535)));
         // and the stored layout keeps them
         var back = LayoutCodec.Read(LayoutCodec.Write(LayoutJson.Build(m, "t")));
-        Assert.That(J.Iv(back["root"]!["children"]![0]!["moves"]![1]!["blend"]), Is.EqualTo(8));
+        Assert.That(J.Iv(LayoutPart.Of(back["root"])!["children"]![0]!["moves"]![1]!["blend"]), Is.EqualTo(8));
     }
 }
 

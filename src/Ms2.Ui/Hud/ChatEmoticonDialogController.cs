@@ -16,7 +16,7 @@ namespace Ms2.Ui.Hud;
 /// (OnClickShopButton @0x140bd2990, uichatemoticondialog.cpp:143); onFocusIn / onFocusOut / onShiftRClick are not
 /// handled by the client's vfunc_28 either.
 /// </summary>
-public sealed class ChatEmoticonDialogController : UiController
+public sealed partial class ChatEmoticonDialogController : UiController
 {
     public override string Movie => "uichatemoticondialog";
     protected override bool TweenEnabled => true;   // UIChatEmoticonDialog ctor: SetTweenEnabled(1) (uichatemoticondialog.cpp:161)
@@ -80,7 +80,7 @@ public sealed class ChatEmoticonDialogController : UiController
         nextExpire = 0;
         Attach();
         Unloaded -= ClearNewGroups; Unloaded += ClearNewGroups;
-        Send(state.ListRequest());
+        if (!TakeKept()) Send(state.ListRequest());
         BuildModel();
         BuildTab();
         BuildItem();
@@ -181,7 +181,7 @@ public sealed class ChatEmoticonDialogController : UiController
             data.Add(Tab(cat, c.IconPath, newTabs.Contains(cat)));
         }
         TabData = data;
-        Host?.Invoke("buildTab", data);
+        if (Native != null) Native.SetTabs(TabsOf(data)); else Host?.Invoke("buildTab", data);
     }
 
     static Dictionary<string, object> Tab(int id, string icon, bool isNew) =>
@@ -194,7 +194,7 @@ public sealed class ChatEmoticonDialogController : UiController
     /// </summary>
     void BuildItem()
     {
-        Host?.Invoke("selectTab", selTab);
+        if (Native == null) Host?.Invoke("selectTab", selTab);
         var items = new List<object>();
         nextExpire = long.MaxValue;
         foreach (var (isNew, id) in TabEmoticons(selTab))
@@ -206,7 +206,7 @@ public sealed class ChatEmoticonDialogController : UiController
             if (enable && state.FindGroup(e.GroupId) is { } g && g.Expire < nextExpire) nextExpire = g.Expire;
         }
         ItemData = items;
-        Host?.Invoke("buildItem", items);
+        if (Native != null) Native.SetEmoticons(selTab, EmoticonsOf(items)); else Host?.Invoke("buildItem", items);
     }
 
     /// <summary>vfunc_28 (@0x140bd1540): onSelectTab, onSelectEmoticon, onClickShopButton.</summary>
@@ -240,7 +240,7 @@ public sealed class ChatEmoticonDialogController : UiController
         if (tab == ShopTab)
         {
             OnClickShopButton();
-            Host?.Invoke("selectTab", selTab);
+            if (Native == null) Host?.Invoke("selectTab", selTab);
             return;
         }
         if (tab == selTab) return;

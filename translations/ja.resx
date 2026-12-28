@@ -758,11 +758,41 @@
   <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
     <value>外す</value>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>取り出す</value>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>バッグに使えるものがありません</value>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>名前を変更</value>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>セットを消す</value>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>セットを追加</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>タッチボタン</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>{0}ページ、ボタン{1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>丸いボタンを押し続けると、このセットのスキルを順番に使います。</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>装備中のものだけ</value>
   </data>
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>クイックスロット</value>
+  </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>詳細</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>お気に入り</value>
   </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>プレビュー</value>
@@ -2631,6 +2661,21 @@
   </data>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>初期値：オフ。遅いGPUでフレームレートが上がります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>テクスチャの細かさ</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>「軽量」は、マップ・キャラクター・アイテムの画像の縦と横を半分にします。顔、画面表示、プレイヤーが作った画像は鮮明なままです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>初期値：標準。グラフィックメモリを節約します。次のマップから反映されます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>標準</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>軽量</value>
   </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>異方性フィルタリング</value>

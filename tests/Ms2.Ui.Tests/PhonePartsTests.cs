@@ -976,6 +976,27 @@ public class PhonePartsTests
         Assert.That(cut.SelectMany(l => l).Count(r => r.Icon == "coin"), Is.EqualTo(1), "it is neither lost nor doubled");
     }
 
+    /// <summary>A "/" moves close to the digit before it, when both are one text.</summary>
+    sealed class CloseSlash : IPhoneInk
+    {
+        public double Cap(int size) => size * 0.7;
+        public double Drop(int size) => 0;
+        public (double Left, double Right) Ink(string text, int size) => (size * 0.05, text.Length * size * 0.6 - size * 0.05 - (text.IndexOf('/') > 0 && char.IsDigit(text[text.IndexOf('/') - 1]) ? size * 0.1 : 0));
+        public double Shape(string icon) => 1;
+    }
+
+    /// <summary>A count of two colours is as wide as it is drawn: its "/" does not move to the digit of the other colour.</summary>
+    [Test]
+    public void ALineOfTwoColoursIsMeasuredAsItIsDrawn([Values(16, 25, 40)] int size, [Values(false, true)] bool picture)
+    {
+        var kit = new PhoneKit(new PhoneMetrics(Phone, Width), new CloseSlash());
+        PhoneRun[] runs = picture ? [new("", 0, "coin"), new("5000", 1), new("", 1), new("/1240", 2)] : [new("5000", 1), new("", 1), new("/1240", 2)];
+        var last = kit.Line("count", runs, size, 0, 0, 60).Texts[^1];
+        double drawn = last.X + kit.Width(last.Text, size);
+        Assert.That(kit.LineWidth(runs, size), Is.EqualTo(drawn).Within(0.51));
+        if (!picture) Assert.That(kit.LineWidth(runs, size), Is.GreaterThan(kit.Width("5000/1240", size) + size * 0.09));
+    }
+
     /// <summary>Letters that end where the next one begins.</summary>
     sealed class NoRoomBetween : IPhoneInk
     {

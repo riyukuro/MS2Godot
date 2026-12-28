@@ -17,6 +17,7 @@ public class NativeArtSiteTests
         ["BuffStripCanvas.Ask"] = "the buffs a character enters the field with",
         ["TargetBarCanvas.Ask"] = "a monster beside the place the character enters at is its target at once",
         ["KillCountCanvas.Ask"] = "its dialog is made with the HUD, and the first kill shows it at once",
+        ["StanceBarCanvas.Ask"] = "its dialog is made with the HUD, and the first stance shows it at once",
         ["CastBarCanvas.Ask"] = "its dialog is made with the HUD, and the first cast shows it at once",
         ["ActionTooltipCanvas.Ask"] = "its dialog is made with the HUD, and an npc beside the place the character enters at shows it at once",
         ["UpperHudCanvas.Ask"] = "always shown: clock, money and buttons",
@@ -47,9 +48,12 @@ public class NativeArtSiteTests
         ["DamageSignArt.Ask"] = "always shown: the animations of the damage numbers",
         ["DamageWordArt.Ask"] = "always shown: the words and digits of the damage numbers",
         ["DamageFontArt.Ask"] = "in play: a gem's damage font, when somebody comes who wears it",
+        ["EmoticonSignArt.Ask"] = "always shown: how the emoticons over the heads rise and sink; each emoticon comes with the first one that has it",
+        ["EmoticonCardArt.Ask"] = "the card of a finger game over the heads: the game is over before another one is shown",
         ["EffectBalloonArt.Ask"] = "always shown: the icons of effects over the heads",
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
+        ["TamingSignArt.Ask"] = "in play: the gauge over a pet of the field, when the player begins to tame it",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
         ["RandomCouponCanvas.Ask"] = "in play: the film of a random coupon, when the market opens that can show it",
     };
@@ -60,10 +64,11 @@ public class NativeArtSiteTests
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
         "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "LapenshardFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
-        "MergeCanvas.Ask", "ScrollCanvas.Ask", "NoticeFilm.Ask",
+        "MergeCanvas.Ask", "ScrollCanvas.Ask", "NoticeFilm.Ask", "SliderBubble.Ask",
         "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
-        "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask" };
+        "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask",
+        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask" };
 
     [Test]
     public void EveryPartOfTheHudIsListed()

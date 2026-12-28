@@ -8,8 +8,9 @@ using Ms2Godot.Ui;
 namespace Ms2Godot.World;
 
 /// <summary>
-/// The overhead emoticons of the field's npcs (UIEmoticon): the uiemoticon movie runs once, as the client's HUD entity
-/// does, and <see cref="EmoticonController"/> keeps one emoticon_entity_body clip per npc in it.
+/// The overhead emoticons of the field's npcs (UIEmoticon): <see cref="EmoticonController"/> keeps one emoticon per npc. The
+/// engine draws them (<see cref="EmoticonSigns"/>); the original way the uiemoticon movie runs once, as the client's HUD entity
+/// does, with one emoticon_entity_body clip per npc in it.
 /// - Spawn: CNpc's spawn makes the entity (UIEmoticon::SpawnNpc, the friendly npcs only); the actor leaving the field
 ///   releases it (UIHudEntityManager::Release), and its clip waits in the pool for the next one.
 /// - The actor: its add (GameObject::vfunc_12) comes before the spawn, so the spawn's vfunc_83 passes its ProgressiveLoading
@@ -142,10 +143,11 @@ public sealed partial class NpcEmoticons : CanvasLayer
     readonly Dictionary<int, ChatBalloonController.Actor> spawnBalloons = new();
     ChatSpeakerBalloon speakers;
     EmoticonController controller;
-    MovieDialog movie;
+    MovieDialog movie;           // the original way only
     ChatBalloonController balloons;
     MovieDialog balloonMovie;           // the original way only
     BalloonSigns balloonSigns;
+    EmoticonSigns emoticonSigns;
     PopupProfileImageController profiles;
     MovieDialog profileMovie;           // the original way only
     ProfileSigns profileSigns;
@@ -245,13 +247,9 @@ public sealed partial class NpcEmoticons : CanvasLayer
             SceneHidesEmoticons = () => MovieLayerHost.Layers.InTalk || MovieLayerHost.Layers.InCutScene,
         };
         if (HudScene.GateTickMs != null) controller.TickMs = HudScene.GateTickMs;
-        try
-        {
-            movie = new MovieDialog(assets, controller, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720));
-            AddChild(movie);
-        }
-        catch (Exception e) { GD.PushWarning("emoticon movie: " + e.Message); controller = null; movie = null; }
-        if (controller == null) return;
+        emoticonSigns = new EmoticonSigns(this, assets, DrawEmoticons);
+        emoticonSigns.Start();
+        if (!emoticonSigns.Drawn && movie == null) { controller = null; return; }
         balloons = new ChatBalloonController
         {
             Duration = constants.Int("ChatBalloonDuration", 5000),
@@ -728,6 +726,13 @@ public sealed partial class NpcEmoticons : CanvasLayer
         if (!profileSigns.Drawn && profileMovie == null) profiles = null;
     }
 
+    void DrawEmoticons(bool native)
+    {
+        movie = MovieOf(native, movie, controller, emoticonSigns, "emoticon movie: ");
+        controller.Make = native ? emoticonSigns.New : null;
+        controller.Redraw();
+    }
+
     void DrawBalloons(bool native)
     {
         balloonMovie = MovieOf(native, balloonMovie, balloons, balloonSigns, "chat balloon movie: ");
@@ -925,7 +930,9 @@ public sealed partial class NpcEmoticons : CanvasLayer
         movie?.Relayout(size);
         balloonMovie?.Relayout(size);
         profileMovie?.Relayout(size);
+        emoticonSigns?.Rescale(u);
         balloonSigns?.Rescale(u);
+        if (controller != null) controller.Stage = (size.X / u, size.Y / u);
         profileSigns?.Rescale(u);
     }
 
@@ -980,6 +987,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         // PC::vfunc (pc.cpp:4476): each PC's couple effect system's Update (only the own linked one acts)
         foreach (var x in pcOrder) x.Couple?.Update();
         layer = MovieLayerHost.Layers.IsVisible(CommonDepth.Emoticon);
+        emoticonSigns.Advance(delta);
         controller.Process(project ??= Project);
         balloonLayer = MovieLayerHost.Layers.IsVisible(CommonDepth.ChatBalloon);
         balloonSigns?.Advance(delta);

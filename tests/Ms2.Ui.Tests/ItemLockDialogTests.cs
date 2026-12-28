@@ -36,6 +36,8 @@ public class ItemLockDialogTests
         public ItemLockBook Book = new();
         public List<IOutPacket> Sent = new();
         public List<MessageBoxData> Boxes = new();
+        /// <summary>The boxes went without an answer, as at a map change.</summary>
+        public bool BoxesGone;
         public List<string> Notices = new();
         public List<(int, int)> BookNotices = new();
         public Dictionary<long, EquipItem> Inv = new();
@@ -50,7 +52,7 @@ public class ItemLockDialogTests
             Book.Find = u => Inv.TryGetValue(u, out var i) ? i : null;
             Book.CanBeLocked = i => i.Id < 1000;
             Book.Notice += (a, b) => BookNotices.Add((a, b));
-            C = new ItemLockDialogController { Book = Book, ShowData = Boxes.Add };
+            C = new ItemLockDialogController { Book = Book, ShowData = Boxes.Add, QuestionStands = _ => !BoxesGone };
             C.FindItem = uid => Inv.TryGetValue(uid, out var e) ? Wrap(e) : null;
             C.NoticeText += Notices.Add;
             before?.Invoke(this);
@@ -178,7 +180,11 @@ public class ItemLockDialogTests
         Assert.That(box.Extra, Is.EqualTo(ItemLockDialogController.ConfirmTag));
         Assert.That(box.Callback(1, null), Is.True);
         Assert.That(r.Sent, Is.Empty, "no");
-        Assert.That(box.Callback(0, null), Is.True);
+        box.Callback(0, null);
+        Assert.That(r.Sent, Is.Empty, "a box is answered once");
+        r.C.OnCallback("OnItemLock", Array.Empty<object>());
+        Assert.That(r.Boxes, Has.Count.EqualTo(2), "it can be asked again");
+        Assert.That(r.Boxes[1].Callback(0, null), Is.True);
         Assert.That(Bytes(r.Sent.Single()), Is.EqualTo(new byte[] { 3, 0 }));
     }
 

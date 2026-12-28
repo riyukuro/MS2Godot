@@ -1,3 +1,4 @@
+using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2.Ui.Phone;
 
@@ -9,6 +10,8 @@ public sealed partial class PhoneMeratMarketWindow
     const double PictureMost = 1150;
 
     readonly PhoneArea figure, offer;
+    /// <summary>What the character wears, and the character.</summary>
+    public PhoneArea Worn => figure;
     MarketRow chosen;
     bool open;
     /// <summary>The offer whose page is open, null for none; the figure can be open by itself.</summary>
@@ -41,7 +44,8 @@ public sealed partial class PhoneMeratMarketWindow
 
     void CloseOffer()
     {
-        (chosen, open, turning) = (null, false, false);
+        (chosen, open) = (null, false);
+        View.Grip.Drop();
         Figure = default;
         Place();
     }
@@ -154,22 +158,17 @@ public sealed partial class PhoneMeratMarketWindow
 
     // a finger turns the figure as the mouse's right button does
 
-    bool turning;
-    double turnedFrom;
-
     void Turn(double at)
     {
         double x = at * Figure.W;
-        if (!turning) { (turning, turnedFrom) = (true, x); View.FigureDown(0); return; }
-        View.FigureMove(0, x - turnedFrom, 0);
+        if (View.Grip.Held) View.Grip.Move(x, 0); else View.Grip.Take(FigureGrip.Turning, x, 0);
     }
 
+    public override bool Counting => View.Grip.Held || base.Counting;
     public override void Advance(double dt)
     {
         base.Advance(dt);
-        if (!turning || Pressing) return;
-        turning = false;
-        View.FigureUp();
+        if (!Pressing) View.Grip.Drop();
     }
 
     // ---- what the offer is

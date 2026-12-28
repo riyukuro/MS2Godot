@@ -5767,6 +5767,7 @@ public partial class HudScene : Node, IUiStageHost
             StreamerMode = static () => Settings.StreamerMode,
             CursorOverUi = () => As3View.AnyMouseOverUi(GetViewport()),   // FUN_1422aeed0(2): a quick slot dropped on the world is emptied
             SlotWorld = RefreshSlotWorld,
+            SlotFilled = touchSets.Uncover,
             OnSurvivalField = OnGlobalSurvivalField,
             QuestRewarded = static id => Ms2Godot.Net.LiveSession.Instance?.Quests.Get(id)?.State == 2,
             InField = static () => Ms2Godot.Net.LiveSession.Instance is not { SelfObjectId: < 0 },
@@ -7318,6 +7319,7 @@ public partial class HudScene : Node, IUiStageHost
         MessageBoxLayer.Instance?.PrepareArt();
         if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
         if (!tooltipArtAsked) { tooltipArtAsked = true; TooltipLayer.Instance?.PrepareItems(); }
+        ReadEmotesAhead();
     }
 
     bool bagArtBroken;      // the player's UI packs lack a part of the native bag
@@ -8580,6 +8582,7 @@ public partial class HudScene : Node, IUiStageHost
         TickSnowman();                                           // UISnowmanEventDialog::vfunc_72
         TickBingo();                                             // UIBingoEventDialog::vfunc_72
         TickRps();                                               // UIRpsEventDialog::RefreshBannerButton
+        petSystem?.Update();
         highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
         TickGamePadMenu();                                       // UIGamePadMenuDialog::vfunc_72
         popupMenu?.Update();       // UIPopUpMenu::vfunc_15
@@ -8655,6 +8658,7 @@ public partial class HudScene : Node, IUiStageHost
         TickNativeChapterBook();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
+        StanceBar?.Process();                // ours: the gauge drawn by the engine runs down
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry
         worldMapSide?.Process();             // UIWorldMapDialog::vfunc_72: FlushQueuedTiles
         if (AchieveOpen) achieve.Process();  // UIAchieveDialog::vfunc_15: the trophies a packet named

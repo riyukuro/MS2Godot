@@ -766,8 +766,12 @@ public partial class FieldContents : Node3D
     Texture2D Capture() => Capture(GetViewport());
 
     /// <summary><paramref name="vp"/>'s last drawn frame, or null when no window can draw or the read gives no image.</summary>
-    static Texture2D Capture(Viewport vp) =>
-        DisplayServer.WindowCanDraw() && vp.GetTexture().GetImage() is { } image ? ImageTexture.CreateFromImage(image) : null;
+    static Texture2D Capture(Viewport vp)
+    {
+        if (!DisplayServer.WindowCanDraw()) return null;
+        using var image = vp.GetTexture().GetImage();      // up to 14 MB the collector does not see
+        return image != null ? ImageTexture.CreateFromImage(image) : null;
+    }
 
     /// <summary>UILoadingProgress::GetMaskImagePath (@0x1419e0650, uiloadingprogress.cpp:281-289): the bgMask of the field being left
     /// (GetMapId, the last field a loading screen stopped for), "" for none (0: the entry from the character select).</summary>
@@ -1080,6 +1084,7 @@ public partial class FieldContents : Node3D
                          (pipelines.Capped ? $"; cap of {PipelineWait.CapFrames} frames / {PipelineWait.CapMs:0} ms reached with compiles still coming" : ""));
             if (shotDir != null) Shot("loading_100.png");
             (GetTree()?.CurrentScene as HudScene)?.ShowFieldNameOnEntry();   // CUIService::FUN_141adba40: field-name banner as HideLoadingProgress starts
+            UiCode.CollectBeforePlay();
             loading.Stop(true);       // UILoadingProgress::StopProgress: the 500 ms fade
         }
         if (shotWait > 0 && --shotWait == 0) { shotWait = -1; NextStep(true); }

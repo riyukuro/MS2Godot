@@ -98,25 +98,27 @@ public static class DeviceTextures
         }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var key = TextureStore.KeyOf(file);
-        if (store.Value.Read(key) is { } kept && kept.Width == w && kept.Height == h && kept.Mipmaps == image.HasMipmaps() && kept.Layout == layout)
-        {
-            Set(image, kept);
-            Interlocked.Increment(ref FromStore);
-            Interlocked.Add(ref ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
-            return;
-        }
+        if (store.Value.Rent(key) is { } kept)
+            using (kept)
+                if (kept.Width == w && kept.Height == h && kept.Mipmaps == image.HasMipmaps() && kept.Layout == layout)
+                {
+                    Set(image, w, h, kept.Mipmaps, layout, kept.Bytes);
+                    Interlocked.Increment(ref FromStore);
+                    Interlocked.Add(ref ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+                    return;
+                }
         var bytes = Etc2FromBc.Convert(image.GetData(), from);
         Interlocked.Increment(ref Converted);
         var made = new TextureStore.Texture(w, h, image.HasMipmaps(), layout, bytes);
-        Set(image, made);
+        Set(image, w, h, made.Mipmaps, layout, bytes);
         Interlocked.Add(ref ConvertTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
         Keep(key, made);
     }
 
-    static void Set(Image image, in TextureStore.Texture t)
+    static void Set(Image image, int w, int h, bool mipmaps, TextureStore.Layout layout, ReadOnlySpan<byte> bytes)
     {
-        using var v = PackedBytes.Of(t.Bytes);
-        image.Call(Image.MethodName.SetData, t.Width, t.Height, t.Mipmaps, (int)FormatOf(t.Layout), v);
+        using var v = PackedBytes.Of(bytes);
+        image.Call(Image.MethodName.SetData, w, h, mipmaps, (int)FormatOf(layout), v);
     }
 
     static Image.Format FormatOf(TextureStore.Layout l) => l == TextureStore.Layout.Etc2Rgb8 ? Image.Format.Etc2Rgb8 : Image.Format.Etc2Rgba8;

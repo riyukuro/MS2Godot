@@ -123,7 +123,7 @@ public partial class HudScene
         (itemRevertStage, itemRevert), (itemRepackingScrollStage, itemRepackingScroll), (itemSocketScrollStage, itemSocketScroll),
         (itemExtractionScrollStage, itemExtractionScroll), (petExtractionStage, petExtraction),
         (enchantScrollStage, enchantScroll), (itemExchangeScrollStage, itemExchangeScroll),
-        (itemRemakeScrollStage, itemRemakeScroll),
+        (itemRemakeScrollStage, itemRemakeScroll), (petTrainingStage, petTraining),
     ];
 
     /// <summary>Their views alone, made once: the watch over the phone's screen asks for the open one twice a second.</summary>

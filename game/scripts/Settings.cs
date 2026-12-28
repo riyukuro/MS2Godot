@@ -435,6 +435,24 @@ public static class Settings
     static Viewport.AnisotropicFiltering? anisotropic;
 
     /// <summary>
+    /// The size of the maps', items' and characters' pictures (<see cref="Ms2.Formats.Options.TextureDetailOptions"/>): [render]
+    /// texture_detail = full or reduced in res://local.cfg or user://settings.cfg, or MS2_TEXTURE_DETAIL, in any case; full
+    /// otherwise (an unknown value prints one settings line). A change is taken over by the next map
+    /// (<see cref="Ms2Godot.TextureDetail.FieldBegins"/>).
+    /// </summary>
+    public static int TextureDetail
+    {
+        get => textureDetail ??= ParseTextureDetail(Text("MS2_TEXTURE_DETAIL", "render", Ms2.Formats.Options.TextureDetailOptions.Key));
+        set => textureDetail = value;
+    }
+    static int ParseTextureDetail(string v)
+    {
+        int value = Ms2.Formats.Options.TextureDetailOptions.Parse(v, out bool known);
+        return known ? value : Unknown(Ms2.Formats.Options.TextureDetailOptions.Key, v, "full or reduced", "full", value);
+    }
+    static int? textureDetail;
+
+    /// <summary>
     /// A screen-space antialiasing pass over the world's 3D image, beside the options' multisampling: [render] screen_aa =
     /// smaa (sharp edges, the textures keep their detail), fxaa (softer, blurs texture detail too) or off, in
     /// res://local.cfg or user://settings.cfg, or MS2_SCREEN_AA, in any case; off otherwise (an unknown value prints one
@@ -469,6 +487,15 @@ public static class Settings
         "smaa" => Viewport.ScreenSpaceAAEnum.Smaa,
         "fxaa" => Viewport.ScreenSpaceAAEnum.Fxaa,
         _ => Unknown("screen_aa", v, "smaa, fxaa or off", Viewport.ScreenSpaceAAEnum.Disabled),
+    };
+
+    /// <summary>[render] cache_group = on | off (or MS2_CACHE_GROUP), on by default: on Linux, on a processor with two cache
+    /// groups, the main and the render thread stay on one of them (<see cref="CacheGroup"/>). Read once, at the first field.</summary>
+    public static bool CacheGroupOn => Text("MS2_CACHE_GROUP", "render", "cache_group")?.ToLowerInvariant() switch
+    {
+        null or "" or "on" or "1" => true,
+        "off" or "0" => false,
+        var v => Unknown("cache_group", v, "on or off", true),
     };
 
     /// <summary>
@@ -598,7 +625,16 @@ public static class Settings
     {
         if (!Phone) return null;
         var screen = DisplayServer.ScreenGetSize();
-        return Ms2.Formats.Options.PhonePreset.TextOf(key, System.Math.Min(screen.X, screen.Y));
+        return Ms2.Formats.Options.PhonePreset.TextOf(key, System.Math.Min(screen.X, screen.Y), phoneDevice.Value);
+    }
+
+    /// <summary>The device's own memory and graphics chip: fixed for the process, not a setting.</summary>
+    static readonly System.Lazy<Ms2.Formats.Options.PhoneDevice> phoneDevice = new(ThisPhone);
+
+    static Ms2.Formats.Options.PhoneDevice ThisPhone()
+    {
+        using var memory = OS.GetMemoryInfo();
+        return new(memory.TryGetValue("physical", out var v) ? v.AsInt64() : 0, RenderingServer.GetVideoAdapterName());
     }
 
     /// <summary>
@@ -2023,6 +2059,7 @@ public static class Settings
         "fsr_sharpness" => "MS2_FSR_SHARPNESS",
         "anisotropic" => "MS2_ANISOTROPIC",
         "screen_aa" => "MS2_SCREEN_AA",
+        "texture_detail" => "MS2_TEXTURE_DETAIL",
         "pt_ray_reconstruction" => "MS2_PT_RAY_RECONSTRUCTION",
         "pt_rr_upscale" => "MS2_PT_RR_UPSCALE",
         "pt_effect_glow" => "MS2_PT_EFFECT_GLOW",
@@ -2237,6 +2274,7 @@ public static class Settings
         fsr = null;
         fsrSharpness = null;
         anisotropic = null;
+        textureDetail = null;
         screenAa = null;
         handheldPreset = null;
         idleFrameCap = null;
@@ -3122,6 +3160,21 @@ public static class Settings
     static readonly string[] TouchChainKeys = { "touch_chain1", "touch_chain2", "touch_chain3", "touch_chain4" };
     static readonly int?[] touchChain = new int?[Ms2.Formats.Options.TouchOptions.ChainSteps];
 
+    /// <summary>The quick slot whose round button holds the skill set of key action 0 .. 2 ([touch] set_place1 .. 3): 0 none. Chosen in the
+    /// skill set window and written at once.</summary>
+    public static int TouchSetPlace(int i) => touchSetPlace[i] ??= TouchNumber(TouchSetKeys[i], 0, 0, Ms2.Formats.Options.TouchOptions.Slots);
+    public static void SaveTouchSetPlace(int i, int slot)
+    {
+        touchSetPlace[i] = slot;
+        TouchRevision++;
+        var file = SettingsFile.Open();
+        file.Config.SetValue("touch", TouchSetKeys[i], slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var err = file.Save();
+        if (err != Error.Ok) GD.PushWarning($"options: {UserConfig} touch place not saved ({err})");
+    }
+    static readonly string[] TouchSetKeys = { "set_place1", "set_place2", "set_place3" };
+    static readonly int?[] touchSetPlace = new int?[Ms2.Ui.Touch.TouchSets.Count];
+
     static int TouchNumber(string key, int otherwise, int min, int max) =>
         Ms2.Formats.Options.TouchOptions.ParseNumber(CfgText("touch", key), otherwise, min, max);
 
@@ -3144,6 +3197,7 @@ public static class Settings
         touchCompactChat = null;
         System.Array.Clear(touchItem);
         System.Array.Clear(touchChain);
+        System.Array.Clear(touchSetPlace);
         TouchRevision++;
     }
 

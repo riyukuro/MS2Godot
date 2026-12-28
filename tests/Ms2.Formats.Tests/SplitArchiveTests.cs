@@ -388,6 +388,6 @@ public class SplitArchiveTests
     }
 
     [Test]
-    public void AnEntrysHeaderTakesFortyBytes() =>
-        Assert.That(System.Runtime.CompilerServices.Unsafe.SizeOf<PackIndex.Head>(), Is.EqualTo(40), "the part's place takes no room of its own");
+    public void AnEntrysHeaderTakesThirtyTwoBytes() =>
+        Assert.That(System.Runtime.CompilerServices.Unsafe.SizeOf<PackIndex.Head>(), Is.EqualTo(32), "the part's place takes no room of its own, a size four bytes");
 }

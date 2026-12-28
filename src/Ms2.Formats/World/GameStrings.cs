@@ -297,10 +297,12 @@ public sealed class GameStrings
     /// The table's "name" rows as <see cref="Table"/> reads them, read once per data set and language order and then shared by
     /// every reader (<see cref="SharedNames"/>, and every table <see cref="ReservedWords.Lookup"/> reads). Nothing may change the rows.
     /// </summary>
-    public IReadOnlyDictionary<string, string> Shared(string name)
+    public IReadOnlyDictionary<string, string> Shared(string name) => Shared(name, "name");
+
+    IReadOnlyDictionary<string, string> Shared(string name, string valueAttr)
     {
         var set = sets.GetValue(packs, _ => new SetTables());
-        string key = SharedKey(name);
+        string key = SharedKey(name) + (valueAttr == "name" ? "" : "|" + valueAttr);
         object gate;
         lock (set)
         {
@@ -311,7 +313,7 @@ public sealed class GameStrings
         {
             lock (set)
                 if (set.Rows.TryGetValue(key, out var had)) return had;   // read by the reader this one waited for
-            var rows = Table(name, "name");
+            var rows = Table(name, valueAttr);
             if (string.Equals(name, "mapname", StringComparison.OrdinalIgnoreCase)) rows = DesignLabField.WithMapName(rows, Languages[0]);   // our own name of the Design Lab
             lock (set)
             {
@@ -502,9 +504,10 @@ public sealed class GameStrings
         return Common(common, keys, KoreanGivesWay, OwnTexts.CommonOf(Languages[0]));
     }
 
-    /// <summary>The tables <see cref="Common()"/> reads: stringcommon.xml (value) and keyname.xml (name).</summary>
-    public (Dictionary<string, string> Common, Dictionary<string, string> Keys) CommonTables() =>
-        (Table("stringcommon", "value"), Table("keyname", "name"));
+    /// <summary>The tables <see cref="Common()"/> reads: stringcommon.xml (value) and keyname.xml (name). Read once per data set and
+    /// language order (<see cref="Shared(string)"/>): the field screen, the options, the item tables and the login each ask.</summary>
+    public (IReadOnlyDictionary<string, string> Common, IReadOnlyDictionary<string, string> Keys) CommonTables() =>
+        (Shared("stringcommon", "value"), Shared("keyname"));
 
     /// <summary>
     /// Our own English for common strings the client asks for that a data set's tables lack or hold in Korean only: the auto
@@ -530,6 +533,9 @@ public sealed class GameStrings
     /// <paramref name="koreanGivesWay"/> (<see cref="KoreanGivesWay"/>) for a Korean one; <paramref name="ours"/> are the same strings in
     /// the player's language, before the English.</summary>
     public static Func<string, string> Common(Dictionary<string, string> common, Dictionary<string, string> keys, bool koreanGivesWay = false,
+        IReadOnlyDictionary<string, string> ours = null) => Common((IReadOnlyDictionary<string, string>)common, keys, koreanGivesWay, ours);
+
+    public static Func<string, string> Common(IReadOnlyDictionary<string, string> common, IReadOnlyDictionary<string, string> keys, bool koreanGivesWay = false,
         IReadOnlyDictionary<string, string> ours = null) => id =>
     {
         bool has = common.TryGetValue(id, out var s) && s != null;

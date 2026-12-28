@@ -65,16 +65,17 @@ public partial class HudScene
             Player.SetOwnStateFlags(Ms2.Ui.Hud.SkillCompactControlController.HotKeyStateFlag, on);
             compact.HotKeyCapture(on, (uint)Time.GetTicksMsec());
         };
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
             if (live != null) live.SkillMacro -= onMacro;
-            m.Host.Unload();
-            m.QueueFree();
-            if (skillCompactMovie == m) skillCompactMovie = null;
+            if (skillCompact != c || skillCompactMovie is not { } open) return;
+            open.Host.Unload();
+            open.QueueFree();
+            skillCompactMovie = null;
         };
-        skillCompact = c; skillCompactMovie = m;
-        uiRoot.AddChild(m);
+        skillCompact = c;
+        skillCompactMovie = NewSkillSetView();
+        uiRoot.AddChild(skillCompactMovie);
     }
 
     /// <summary>The client key id of a physical key (the first one <see cref="GodotKeyOfId"/> maps to it: the left one of a pair), 0 for none.</summary>

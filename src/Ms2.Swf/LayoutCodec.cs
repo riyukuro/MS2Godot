@@ -25,12 +25,14 @@ public sealed class LayoutSymbols : IEnumerable<KeyValuePair<string, JsonObject>
     readonly JsonObject obj;
     // a stored one: its entries' keys and byte ranges in the reader's body, and the symbols decoded so far
     readonly LayoutCodec.Reader reader;
-    readonly string[] keys;
+    readonly int[] keys;
     readonly int[] starts;
-    readonly Dictionary<string, int> index;
-    readonly JsonObject[] decoded;
+    // the entries in the order of their ids; null when they stand in it (every built movie's do)
+    readonly int[] order;
+    // null until one is asked for (a window of native pictures asks for none)
+    JsonObject[] decoded;
     // the symbols read as plain values so far (Read), null for an id the set does not have
-    readonly ConcurrentDictionary<int, LayoutSymbol> read = new();
+    ConcurrentDictionary<int, LayoutSymbol> read;
     // a built layout's symbols as bytes, once one was read so
     LayoutSymbols stored;
     // where the last symbol's bytes end (each symbol's bytes run to the next one's start); and whether a symbol decoded
@@ -41,12 +43,31 @@ public sealed class LayoutSymbols : IEnumerable<KeyValuePair<string, JsonObject>
 
     LayoutSymbols(JsonObject o) => obj = o;
 
-    internal LayoutSymbols(LayoutCodec.Reader r, string[] keys, int[] starts, int end, Name[] named, bool counts = true)
+    internal LayoutSymbols(LayoutCodec.Reader r, int[] keys, int[] starts, int end, Name[] named)
     {
-        reader = r; this.keys = keys; this.starts = starts; this.end = end; this.named = named; this.counts = counts;
-        index = new Dictionary<string, int>(keys.Length, StringComparer.Ordinal);
-        for (int i = 0; i < keys.Length; i++) index.TryAdd(keys[i], i);
-        decoded = new JsonObject[keys.Length];
+        reader = r; this.keys = keys; this.starts = starts; this.end = end; this.named = named; counts = true;
+        for (int i = 1; i < keys.Length; i++)
+            if (keys[i] <= keys[i - 1])
+            {
+                order = Enumerable.Range(0, keys.Length).OrderBy(k => keys[k]).ToArray();
+                for (int k = 1; k < order.Length; k++) if (keys[order[k]] == keys[order[k - 1]]) throw new InvalidDataException("layout: a symbol twice");
+                break;
+            }
+    }
+
+    // a copy: the same places in the same bytes
+    LayoutSymbols(LayoutSymbols of) { reader = of.reader; keys = of.keys; starts = of.starts; order = of.order; end = of.end; named = of.named; }
+
+    int IndexOf(int id)
+    {
+        int lo = 0, hi = keys.Length - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1, at = order == null ? mid : order[mid];
+            if (keys[at] == id) return at;
+            if (keys[at] < id) lo = mid + 1; else hi = mid - 1;
+        }
+        return -1;
     }
 
     static readonly ConditionalWeakTable<JsonObject, LayoutSymbols> wrappers = new();
@@ -66,22 +87,25 @@ public sealed class LayoutSymbols : IEnumerable<KeyValuePair<string, JsonObject>
 
     public int Count => obj?.Count ?? keys.Length;
 
-    public JsonObject Get(int id) => Get(id.ToString());
+    public JsonObject Get(int id) => obj != null ? Get(id.ToString()) : IndexOf(id) is >= 0 and var i ? At(i) : null;
 
     public JsonObject Get(string key)
     {
         if (obj != null) return obj.TryGetPropertyValue(key, out var n) ? n as JsonObject : null;
-        return index.TryGetValue(key, out var i) ? At(i) : null;
+        return LayoutCodec.SymbolId(key, out int id) ? Get(id) : null;
     }
+
+    int EndOf(int i) => i + 1 < starts.Length ? starts[i + 1] : end;
 
     JsonObject At(int i)
     {
+        var decoded = Volatile.Read(ref this.decoded) ?? Interlocked.CompareExchange(ref this.decoded, new JsonObject[keys.Length], null) ?? this.decoded;
         var d = Volatile.Read(ref decoded[i]);
         if (d != null) return d;
-        var fresh = reader.Symbol(starts[i]);
+        var fresh = reader.Symbol(starts[i], EndOf(i));
         var won = Interlocked.CompareExchange(ref decoded[i], fresh, null);
         if (won != null) return won;
-        if (counts) Interlocked.Add(ref reader.DecodedBytes, (i + 1 < starts.Length ? starts[i + 1] : end) - starts[i]);
+        if (counts) Interlocked.Add(ref reader.DecodedBytes, EndOf(i) - starts[i]);
         return fresh;
     }
 
@@ -91,10 +115,24 @@ public sealed class LayoutSymbols : IEnumerable<KeyValuePair<string, JsonObject>
     /// </summary>
     public LayoutSymbol Read(int id)
     {
-        if (obj == null) return read.GetOrAdd(id, static (id, s) => s.index.TryGetValue(id.ToString(), out var i) ? s.reader.Plain(s.starts[i]) : null, this);
+        if (obj == null)
+        {
+            var read = Volatile.Read(ref this.read) ?? Interlocked.CompareExchange(ref this.read, new(), null) ?? this.read;
+            return read.GetOrAdd(id, static (id, s) => s.IndexOf(id) is >= 0 and var i ? s.reader.Plain(s.starts[i], s.EndOf(i)) : null, this);
+        }
         if (Volatile.Read(ref stored) == null) Interlocked.CompareExchange(ref stored, LayoutCodec.Stored(this), null);
         return stored.Read(id);
     }
+
+    /// <summary>Lets go of the plain values read so far: who has one keeps it, the next <see cref="Read"/> decodes anew.</summary>
+    public void LetGoRead()
+    {
+        Volatile.Write(ref read, null);
+        Volatile.Read(ref stored)?.LetGoRead();
+    }
+
+    /// <summary>How many symbols are held as plain values (checks).</summary>
+    public int ReadCount => Volatile.Read(ref read)?.Count ?? Volatile.Read(ref stored)?.ReadCount ?? 0;
 
     /// <summary>The id of the first symbol (in id order) whose class is <paramref name="className"/>, -1 for none. Decodes nothing.</summary>
     public int IdOf(string className)
@@ -129,7 +167,7 @@ public sealed class LayoutSymbols : IEnumerable<KeyValuePair<string, JsonObject>
 
     /// <summary>A copy that shares nothing a caller can change: a built object is deep-cloned; a stored set decodes its
     /// symbols again (a fresh decode is the copy).</summary>
-    public LayoutSymbols Clone() => obj != null ? new LayoutSymbols((JsonObject)obj.DeepClone()) : new LayoutSymbols(reader, keys, starts, end, named, counts: false);
+    public LayoutSymbols Clone() => obj != null ? new LayoutSymbols((JsonObject)obj.DeepClone()) : new LayoutSymbols(this);
 
     public IEnumerator<KeyValuePair<string, JsonObject>> GetEnumerator()
     {
@@ -138,7 +176,7 @@ public sealed class LayoutSymbols : IEnumerable<KeyValuePair<string, JsonObject>
             foreach (var (k, v) in obj) yield return KeyValuePair.Create(k, v as JsonObject);
             yield break;
         }
-        for (int i = 0; i < keys.Length; i++) yield return KeyValuePair.Create(keys[i], At(i));
+        for (int i = 0; i < keys.Length; i++) yield return KeyValuePair.Create(keys[i].ToString(System.Globalization.CultureInfo.InvariantCulture), At(i));
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -166,7 +204,7 @@ public sealed class LayoutSymbols : IEnumerable<KeyValuePair<string, JsonObject>
 /// A layout (<see cref="LayoutJson.Build"/>) as bytes and back. The read gives the same tree as the build: the same
 /// properties in the same order, each value of the same CLR type (an int stays an int, a float a float), except that the
 /// layout's symbol objects (its "symbols" and each library entry's) come back as a <see cref="LayoutSymbols"/> that
-/// decodes a symbol when it is asked for. Strings are stored once each and decoded on first use. The library can be left
+/// decodes a symbol when it is asked for, and the parts few ask for as a <see cref="LayoutPart"/>. Strings are stored once each and decoded on first use. The library can be left
 /// out on read (a movie used as an import is laid out without its own library). A body that does not decode throws
 /// InvalidDataException.
 /// </summary>
@@ -316,6 +354,7 @@ public static partial class LayoutCodec
                 case string s: Byte(Tag.String); VarU((uint)S(s)); return;
                 case uint u: Byte(Tag.UInt32); VarU(u); return;
                 case LayoutSymbols set: SymbolSet(set); return;
+                case LayoutPart: Node(LayoutPart.Of(v)); return;
             }
             // anything else would come back as another type: refuse it rather than store it changed
             throw new InvalidDataException("layout: value of type " + x.GetType() + " is not stored");
@@ -350,12 +389,29 @@ public static partial class LayoutCodec
     // ---- read ----
 
     /// <summary>The layout stored in <paramref name="bytes"/>; without its "library" when <paramref name="withLibrary"/> is false.</summary>
-    public static JsonObject Read(byte[] bytes, bool withLibrary = true)
+    public static JsonObject Read(byte[] bytes, bool withLibrary = true) => Top(new Reader(bytes, bytes.Length), withLibrary);
+
+    /// <summary>Puts a layout's bytes from <paramref name="at"/> on into <paramref name="to"/>, on any thread.</summary>
+    public delegate void Bytes(int at, Span<byte> to);
+
+    /// <summary>
+    /// <see cref="Read(byte[], bool)"/> for a caller that keeps the bytes in a smaller form: the first <paramref name="length"/>
+    /// bytes of <paramref name="bytes"/> are used in this call alone, and a symbol asked for later is read through
+    /// <paramref name="later"/>, which holds <paramref name="held"/> bytes.
+    /// </summary>
+    public static JsonObject Read(byte[] bytes, int length, Bytes later, int held, bool withLibrary = true)
     {
-        var r = new Reader(bytes);
+        var r = new Reader(bytes, length);
+        var top = Top(r, withLibrary);
+        r.KeepIn(later, held);
+        return top;
+    }
+
+    static JsonObject Top(Reader r, bool withLibrary)
+    {
         int p = r.BodyStart;
         var top = r.TopObject(ref p, withLibrary);
-        if (p != bytes.Length) throw new InvalidDataException("layout: trailing bytes");
+        if (p != r.Length) throw new InvalidDataException("layout: trailing bytes");
         r.DecodedBytes = p - r.BodyStart - r.Skipped;
         return top;
     }
@@ -365,14 +421,14 @@ public static partial class LayoutCodec
         LayoutSymbols.Of(Read(Write(new JsonObject { ["symbols"] = JsonValue.Create(built) }))["symbols"]);
 
     /// <summary>
-    /// About the bytes a read layout (<see cref="Read"/>) holds: its file (the reader keeps it, the symbols not yet asked
+    /// About the bytes a read layout (<see cref="Read(byte[], bool)"/>) holds: its file (the reader keeps it, the symbols not yet asked
     /// for decode from it) and the nodes decoded from it so far, ~16 bytes of nodes per byte of file decoded (the 493 KMS
     /// movies' layouts read and every symbol decoded: 8.9-23.7, median 16.2). Null for a built layout (not read from a file).
     /// </summary>
     public static long? Held(JsonObject layout)
     {
         if (StoredReader(layout) is not { } r) return null;
-        return r.Length + NodeBytesPerByte * Interlocked.Read(ref r.DecodedBytes);
+        return r.Held + NodeBytesPerByte * Interlocked.Read(ref r.DecodedBytes);
     }
 
     /// <summary>Bytes of nodes per byte of layout file decoded (see <see cref="Held"/>).</summary>
@@ -389,46 +445,90 @@ public static partial class LayoutCodec
 
     internal sealed partial class Reader
     {
-        readonly byte[] b;
+        // the bytes read from and how many of them there are: a whole layout's, or one symbol's own (a reader of KeepIn's
+        // symbols); null once the layout's bytes are kept elsewhere
+        byte[] b;
+        readonly int length;
+        // the strings' bytes, at the start of a layout's
+        byte[] text;
+        Bytes later;
         readonly int[] strStart, strLen;
         readonly string[] strs;
         public readonly int BodyStart;
-        public int Length => b.Length;
+        public int Length => length;
+        /// <summary>The bytes held to read the symbols from.</summary>
+        public int Held { get; private set; }
         // bytes of the body decoded into nodes so far: what the read decoded at once, then each symbol as it is first asked
         // for; and the bytes the read went past without decoding them (the symbols' own bytes, a library left out)
         public long DecodedBytes;
         public long Skipped;
 
-        public Reader(byte[] bytes)
+        public Reader(byte[] bytes, int count)
         {
-            b = bytes;
-            if (b.Length < 5 || BinaryPrimitives.ReadUInt32LittleEndian(b) != Magic) throw new InvalidDataException("layout: not a layout file");
+            b = text = bytes;
+            length = Held = count;
+            if (length < 5 || BinaryPrimitives.ReadUInt32LittleEndian(b) != Magic) throw new InvalidDataException("layout: not a layout file");
             int p = 4;
             int n = (int)VarU(ref p);
-            if (n < 0 || n > b.Length) throw new InvalidDataException("layout: bad string count");
+            if (n < 0 || n > length) throw new InvalidDataException("layout: bad string count");
             strStart = new int[n]; strLen = new int[n]; strs = new string[n];
             for (int i = 0; i < n; i++)
             {
                 int len = (int)VarU(ref p);
-                if (len < 0 || p + len > b.Length) throw new InvalidDataException("layout: bad string");
+                if (len < 0 || p + len > length) throw new InvalidDataException("layout: bad string");
                 strStart[i] = p; strLen[i] = len;
                 p += len;
             }
             BodyStart = p;
         }
 
+        // one symbol of a layout whose bytes are kept elsewhere: its bytes, with the layout's strings
+        Reader(Reader of, byte[] symbol, int count)
+        {
+            b = symbol; length = count;
+            text = of.text; strStart = of.strStart; strLen = of.strLen; strs = of.strs;
+        }
+
+        /// <summary>Lets go of the layout's bytes: symbols are read through <paramref name="from"/> from here on.</summary>
+        public void KeepIn(Bytes from, int held)
+        {
+            text = text.AsSpan(0, BodyStart).ToArray();
+            Held = held + text.Length;
+            later = from;
+            b = null;
+        }
+
+        delegate T Made<T>(Reader r, ref int p);
+
+        T Part<T>(int start, int end, Made<T> make)
+        {
+            int p = start;
+            if (later == null) return make(this, ref p);
+            var part = System.Buffers.ArrayPool<byte>.Shared.Rent(end - start);
+            try
+            {
+                later(start, part.AsSpan(0, end - start));
+                p = 0;
+                return make(new Reader(this, part, end - start), ref p);
+            }
+            finally { System.Buffers.ArrayPool<byte>.Shared.Return(part); }
+        }
+
         string Str(uint i)
         {
             if (i >= strs.Length) throw new InvalidDataException("layout: bad string index");
-            return strs[i] ??= Encoding.UTF8.GetString(b, strStart[i], strLen[i]);
+            return strs[i] ??= Encoding.UTF8.GetString(text, strStart[i], strLen[i]);
         }
+
+        // a string's bytes, for one that is not kept
+        ReadOnlySpan<byte> Text(uint i) => i < strs.Length ? text.AsSpan(strStart[i], strLen[i]) : throw new InvalidDataException("layout: bad string index");
 
         uint VarU(ref int p)
         {
             uint u = 0;
             for (int shift = 0; shift < 35; shift += 7)
             {
-                if (p >= b.Length) throw new InvalidDataException("layout: short body");
+                if (p >= length) throw new InvalidDataException("layout: short body");
                 byte x = b[p++];
                 u |= (uint)(x & 0x7F) << shift;
                 if (x < 0x80) return u;
@@ -441,7 +541,7 @@ public static partial class LayoutCodec
             ulong u = 0;
             for (int shift = 0; shift < 70; shift += 7)
             {
-                if (p >= b.Length) throw new InvalidDataException("layout: short body");
+                if (p >= length) throw new InvalidDataException("layout: short body");
                 byte x = b[p++];
                 u |= (ulong)(x & 0x7F) << shift;
                 if (x < 0x80) return u;
@@ -451,14 +551,14 @@ public static partial class LayoutCodec
 
         Tag TagAt(ref int p)
         {
-            if (p >= b.Length) throw new InvalidDataException("layout: short body");
+            if (p >= length) throw new InvalidDataException("layout: short body");
             return (Tag)b[p++];
         }
 
         int Count(ref int p)
         {
             var n = VarU(ref p);
-            if (n > b.Length) throw new InvalidDataException("layout: bad count");
+            if (n > length) throw new InvalidDataException("layout: bad count");
             return (int)n;
         }
 
@@ -470,20 +570,38 @@ public static partial class LayoutCodec
             for (int i = 0; i < n; i++)
             {
                 var k = Str(VarU(ref p));
-                if (p < b.Length && b[p] == (byte)Tag.Skippable && k == "library")
+                if (p < length && b[p] == (byte)Tag.Skippable && k == "library")
                 {
                     p++;
                     int len = Count(ref p);
                     int end = p + len;
-                    if (end > b.Length) throw new InvalidDataException("layout: short library");
-                    if (withLibrary) { Put(o, k, Node(ref p)); if (p != end) throw new InvalidDataException("layout: bad library length"); }
+                    if (end > length) throw new InvalidDataException("layout: short library");
+                    if (withLibrary) { Put(o, k, LibraryNode(ref p)); if (p != end) throw new InvalidDataException("layout: bad library length"); }
                     else Skipped += len;
                     p = end;
                     continue;
                 }
-                Put(o, k, Node(ref p));
+                Put(o, k, LayoutPart.Is(k) ? PartNode(ref p) : Node(ref p));
             }
             return o;
+        }
+
+        // the library: its entries' images are left as bytes too
+        JsonNode LibraryNode(ref int p)
+        {
+            if (p >= length || b[p] != (byte)Tag.Object) return Node(ref p);
+            var lib = new JsonObject();
+            p++;
+            for (int n = Count(ref p); n > 0; n--)
+            {
+                var name = Str(VarU(ref p));
+                if (p >= length || b[p] != (byte)Tag.Object) { Put(lib, name, Node(ref p)); continue; }
+                var entry = new JsonObject();
+                p++;
+                for (int m = Count(ref p); m > 0; m--) { var k = Str(VarU(ref p)); Put(entry, k, LayoutPart.Is(k) ? PartNode(ref p) : Node(ref p)); }
+                Put(lib, name, entry);
+            }
+            return lib;
         }
 
         // no property twice: the writer never makes that
@@ -493,12 +611,9 @@ public static partial class LayoutCodec
             catch (ArgumentException) { throw new InvalidDataException("layout: a property twice"); }
         }
 
-        /// <summary>The symbol whose bytes start at <paramref name="start"/>.</summary>
-        public JsonObject Symbol(int start)
-        {
-            int p = start;
-            return Node(ref p) as JsonObject ?? throw new InvalidDataException("layout: a symbol is not an object");
-        }
+        /// <summary>The symbol whose bytes run from <paramref name="start"/> to <paramref name="end"/>.</summary>
+        public JsonObject Symbol(int start, int end) => Part(start, end, static (Reader r, ref int p) =>
+            r.Node(ref p) as JsonObject ?? throw new InvalidDataException("layout: a symbol is not an object"));
 
         JsonNode Node(ref int p)
         {
@@ -522,11 +637,11 @@ public static partial class LayoutCodec
                 case Tag.Int32: { var z = VarU(ref p); return JsonValue.Create((int)(z >> 1) ^ -(int)(z & 1)); }
                 case Tag.Int64: { var z = VarU64(ref p); return JsonValue.Create((long)(z >> 1) ^ -(long)(z & 1)); }
                 case Tag.Double:
-                    if (p + 8 > b.Length) throw new InvalidDataException("layout: short body");
+                    if (p + 8 > length) throw new InvalidDataException("layout: short body");
                     p += 8;
                     return JsonValue.Create(BinaryPrimitives.ReadDoubleLittleEndian(b.AsSpan(p - 8)));
                 case Tag.Single:
-                    if (p + 4 > b.Length) throw new InvalidDataException("layout: short body");
+                    if (p + 4 > length) throw new InvalidDataException("layout: short body");
                     p += 4;
                     return JsonValue.Create(BinaryPrimitives.ReadSingleLittleEndian(b.AsSpan(p - 4)));
                 case Tag.True: return JsonValue.Create(true);
@@ -540,16 +655,21 @@ public static partial class LayoutCodec
 
         LayoutSymbols Symbols(ref int p)
         {
+            if (BodyStart == 0) throw new InvalidDataException("layout: symbols in a symbol");
             int n = Count(ref p);
-            var keys = new string[n];
+            var keys = new int[n];
             var starts = new int[n];
             var lens = new int[n];
-            for (int i = 0; i < n; i++) { keys[i] = Str(VarU(ref p)); lens[i] = Count(ref p); }
+            for (int i = 0; i < n; i++)
+            {
+                if (!SymbolId(Text(VarU(ref p)), out keys[i])) throw new InvalidDataException("layout: a symbol's id is no number");
+                lens[i] = Count(ref p);
+            }
             for (int i = 0; i < n; i++)
             {
                 starts[i] = p;
                 p += lens[i];
-                if (p > b.Length) throw new InvalidDataException("layout: short symbols");
+                if (p > length) throw new InvalidDataException("layout: short symbols");
                 Skipped += lens[i];
             }
             int end = p;
@@ -560,8 +680,7 @@ public static partial class LayoutCodec
                 int e = (int)VarU(ref p);
                 if (e >= n) throw new InvalidDataException("layout: bad symbol index");
                 uint c = VarU(ref p), x = VarU(ref p);
-                if (!int.TryParse(keys[e], out int id)) throw new InvalidDataException("layout: a symbol's id is no number");
-                named[i] = new LayoutSymbols.Name(id, c == 0 ? null : Str(c - 1), x == 0 ? null : Str(x - 1));
+                named[i] = new LayoutSymbols.Name(keys[e], c == 0 ? null : Str(c - 1), x == 0 ? null : Str(x - 1));
             }
             return new LayoutSymbols(this, keys, starts, end, named);
         }
@@ -591,6 +710,7 @@ public static partial class LayoutCodec
                 return new JsonArray(items);
             }
             case JsonValue v when v.TryGetValue<LayoutSymbols>(out var s): return JsonValue.Create(s.Clone());
+            case JsonValue v when v.TryGetValue<LayoutPart>(out var part): return JsonValue.Create(part);   // it never changes
             default: return n.DeepClone();
         }
     }
@@ -599,6 +719,7 @@ public static partial class LayoutCodec
     /// value, properties in order), or null when they are the same.</summary>
     public static string Diff(JsonNode a, JsonNode b, string path = "")
     {
+        (a, b) = (LayoutPart.Of(a), LayoutPart.Of(b));
         var sa = Set(a); var sb = Set(b);
         if (sa != null || sb != null)
         {
@@ -658,6 +779,12 @@ public static partial class LayoutCodec
         }
         return $"{path}: {Kind(a)}";
     }
+
+    /// <summary>The id a symbol's key names; false for a key no id is written as.</summary>
+    internal static bool SymbolId(ReadOnlySpan<byte> key, out int id) =>
+        System.Buffers.Text.Utf8Parser.TryParse(key, out id, out int used) && used == key.Length && id >= 0 && (key[0] != '0' || key.Length == 1) && key[0] != '+' && key[0] != '-';
+
+    internal static bool SymbolId(string key, out int id) => SymbolId(Encoding.UTF8.GetBytes(key ?? ""), out id);
 
     static LayoutSymbols Set(JsonNode n) => n is JsonValue v && v.TryGetValue<LayoutSymbols>(out var s) ? s : null;
 

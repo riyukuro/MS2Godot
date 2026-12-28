@@ -14,7 +14,7 @@ namespace Ms2Godot;
 /// <summary>
 /// The movies' layouts (<see cref="LayoutJson.Build"/>), kept per install in the folder of the client's Gfx.m2d
 /// (user://uigen/KEY/, next to the UI code built from the same archive): one file per movie in <see cref="LayoutCodec"/>'s
-/// form, keyed by the hashes of Gfx.m2d and Gfx.m2h and the layout format version (<see cref="LayoutCodec.Version"/>). A session reads a movie's file
+/// form, keyed by the hashes of Gfx.m2d and Gfx.m2h and the layout format version (<see cref="LayoutCodec.Version"/>), in packed blocks (<see cref="BlockBytes"/>), which a session holds as they are. A session reads a movie's file
 /// once, its symbols decoded as they are first asked for; a movie used as a library reads the same file without its
 /// imports. A missing, stale or damaged file builds the layout from the movie as before, and writes the file.
 /// MS2_UICACHE=off builds every layout as without the cache; =check builds it too and logs the first difference.
@@ -35,7 +35,27 @@ public static class LayoutCache
     /// leaves the layouts as they were (any change to another library, to the game's own code) builds none of them again at
     /// setup (27 to 47 s of every player's first launch after each such update, Debug build); one that changes them bumps
     /// <see cref="LayoutCodec.Version"/>, and TableFormTests (Ms2.Formats.Tests) holds that.</summary>
-    internal static string Build => "form" + LayoutCodec.Version;
+    internal static string Build => "form" + LayoutCodec.Version + "-blocks";
+
+    /// <summary>The build part of the files of the same layouts from before they were packed (<see cref="BlockBytes"/>).</summary>
+    static string Unpacked => "form" + LayoutCodec.Version;
+
+    // the file of before is packed again (a few hundred milliseconds for all of them; building them takes half a minute)
+    static byte[] Before(Set s, string key) => s.Store.Read(Piece(key), CacheStore.Key(Piece(key), s.Config + "," + key, Unpacked));
+
+    // the whole layouts, unpacked while they are read; the arrays go with a full collection
+    static readonly SparePool<byte> whole = new(1 << 22, 2);
+
+    static JsonObject Read(BlockBytes packed, bool withLibrary)
+    {
+        var bytes = whole.Rent(packed.Length);
+        try
+        {
+            packed.Read(0, bytes.AsSpan(0, packed.Length));
+            return LayoutCodec.Read(bytes, packed.Length, packed.Read, packed.Held, withLibrary);
+        }
+        finally { whole.Return(bytes); }
+    }
 
     // the name as asked, case kept: a movie asked as an import's name and as its archive entry's ("CommonResource",
     // "commonResource") builds a layout of each name (its "movie" is the name), and each keeps its own file
@@ -78,13 +98,13 @@ public static class LayoutCache
         return s.Layouts.GetOrAdd((key, withLibrary), _ => new Lazy<JsonObject>(() =>
         {
             if (s.Store == null || CacheStore.Mode == "off") return withLibrary ? full() : plain();
-            var bytes = s.Store.Get(Piece(key), s.Config + "," + key, Build, () => LayoutCodec.Write(full()), b => b, b => b,
-                (a, b) => a.AsSpan().SequenceEqual(b) ? null : LayoutCodec.Diff(LayoutCodec.Read(a), LayoutCodec.Read(b)) ?? "bytes differ",
+            var bytes = s.Store.Get(Piece(key), s.Config + "," + key, Build, () => BlockBytes.Of(Before(s, key) ?? LayoutCodec.Write(full())), b => b.Packed, b => new BlockBytes(b),
+                (a, b) => a.Packed.AsSpan().SequenceEqual(b.Packed) ? null : LayoutCodec.Diff(Read(a, true), Read(b, true)) ?? "bytes differ",
                 out var outcome, onlyConfig: true);
             if (outcome != null && (PerfLog.On || outcome.Diff != null)) EngineCalls.Print("layout cache: " + outcome);
             // a whole file the codec can't read (its checksum matched: a codec fault) builds the layout from the movie, as
             // without the cache; the file is removed, so the setup step (or the next load) writes it again
-            try { return LayoutCodec.Read(bytes, withLibrary); }
+            try { return Read(bytes, withLibrary); }
             catch (Exception e)
             {
                 s.Store.Remove(Piece(key), CacheStore.Key(Piece(key), s.Config + "," + key, Build));
@@ -127,7 +147,7 @@ public static class LayoutCache
         void Add(string k) { if (seen.Add(k)) names.Add(k); }
         foreach (var n in packs.List("Resource/Gfx").Where(n => n.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase)))
             Add(System.IO.Path.GetFileNameWithoutExtension(n));
-        var namesKey = CacheStore.Key(NamesPiece, s.Config, Build);
+        var namesKey = CacheStore.Key(NamesPiece, s.Config, Unpacked);   // the names are those of the layouts, packed or not
         var listed = s.Store.Read(NamesPiece, namesKey);
         if (listed != null)
             foreach (var k in System.Text.Encoding.UTF8.GetString(listed).Split('\n', StringSplitOptions.RemoveEmptyEntries)) Add(k);
@@ -143,7 +163,9 @@ public static class LayoutCache
         for (int i = 0; i < missing.Count; i++)
         {
             var k = missing[i];
-            if (Movie(k) is { } m && s.Store.Ensure(Piece(k), s.Config + "," + k, Build, () => LayoutCodec.Write(LayoutJson.Build(m, k, Movie)), b => b, onlyConfig: true))
+            var bytes = Before(s, k);
+            if (bytes == null && Movie(k) is { } m) bytes = LayoutCodec.Write(LayoutJson.Build(m, k, Movie));
+            if (bytes != null && s.Store.Ensure(Piece(k), s.Config + "," + k, Build, () => bytes, b => BlockBytes.Pack(b), onlyConfig: true))
                 built++;
             progress?.Invoke((i + 1.0) / missing.Count);
         }

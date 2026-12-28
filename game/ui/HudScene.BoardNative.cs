@@ -16,6 +16,8 @@ public partial class HudScene
         public Native.NativeWindowArt Art;
         public Task<Native.NativeWindowArt> Started;
         public bool Broken, PhoneBroken;
+        /// <summary>The window whose pictures this one draws with, null for its own: they are made and kept once.</summary>
+        public DrawnLook PicturesOf;
     }
     sealed class BoardLook(BoardKind kind) : DrawnLook(Native.BoardCanvas.MovieOf(kind),
         kind == BoardKind.LimitBreak ? Native.BoardCanvas.AskLimitBreak : Native.BoardCanvas.AskTransfer)
@@ -42,12 +44,14 @@ public partial class HudScene
         PrepareProgressArts(Prepare);
         void Prepare(DrawnLook look)
         {
+            if (look.PicturesOf != null) return;
             if (!look.Broken && look.Art == null && look.Started == null) look.Started = Native.NativeWindowArt.Start(assets, look.Movie, look.Ask);
         }
     }
 
     Native.NativeWindowArt BoardArt(DrawnLook look)
     {
+        look = look.PicturesOf ?? look;
         if (Settings.OriginalInventory || look.Broken) return null;
         try { look.Art ??= Native.NativeWindowArt.Finish(look.Started, assets, look.Movie, look.Ask); }
         catch (Exception e) { RefuseBoardArt(look, e.Message); }
@@ -58,6 +62,7 @@ public partial class HudScene
 
     static void RefuseBoardArt(DrawnLook look, string what)
     {
+        look = look.PicturesOf ?? look;
         GD.PushWarning($"{look.Movie}: the original window opens, the UI packs lack a part of the new one ({what})");
         look.Art?.EndReads();
         look.Art = null;

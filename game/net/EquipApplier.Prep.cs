@@ -556,7 +556,7 @@ public sealed partial class EquipApplier
                 ModelBuilder.TextureNames(m.Data, names);
                 var textures = new List<(string, string, string)>(names.Count);
                 foreach (var n in names)
-                    if (mb.FindQuiet(n) is { Entry: not null } at && ModelBuilder.TextureKey(at.Archive, at.Entry) is var key && keys.Add(key))
+                    if (mb.FindQuiet(n) is { Entry: not null } at && mb.TextureKey(at.Archive, at.Entry) is var key && keys.Add(key))
                         textures.Add((key, at.Archive, at.Entry));
                 m.Textures = textures;
                 if (m.Body != null) m.BodyClips = Movement.ActionAnims.ReadAhead(packs, mb, m.Data, m.Body, m.BodyActs);

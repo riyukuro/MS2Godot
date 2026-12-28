@@ -20,6 +20,9 @@ public static class TouchDisplay
     /// <summary>The on-screen controls are possible here: a phone or tablet with a touch screen.</summary>
     public static bool Device => TestDevice || TestRun.Device || (OS.HasFeature("mobile") && DisplayServer.IsTouchscreenAvailable());
 
+    /// <summary>A desktop stands in for one. Any thread.</summary>
+    internal static bool StandsIn => TestDevice || TestRun.Device;
+
     /// <summary>Apart from the others, for it is asked before a check has set those.</summary>
     static class TestRun
     {

@@ -34,10 +34,27 @@ sealed partial class PhonePageCanvas : PhoneCanvas
         if (plays is { } f && Above(f.Area) is { } over) film.Show(over, new Rect2(f.Box.X, f.Box.Y, f.Box.W, f.Box.H), f.Movie); else film.Show(null, default, "");
     }
 
+    string figure;
+    PhoneRect figureOf;
+    protected override void DrawPicture(PhoneArea area, DrawLayer layer)
+    {
+        if (Page is not PhoneProgressWindow { Figure: { } f } page || area != f.Area) return;
+        if (figure == null || (figureOf.W, figureOf.H) != (f.Box.W, f.Box.H)) (figure, figureOf) = (page.FigureOf(f.Box.W, f.Box.H), f.Box);
+        if (figure == null || image(figure) is not { } picture) return;
+        layer.Pages.Add(picture);
+        RenderingServer.CanvasItemAddTextureRect(layer.Id, new Rect2(f.Box.X, f.Box.Y, f.Box.W, f.Box.H), picture.GetRid());
+    }
+
     readonly BagSlotLook look = new();
     readonly List<(string Name, object Value)> members = new();
     protected override BagSlotLook LookOf(PhoneArea area, PhonePart part)
     {
+        if (Page is PhoneWorkWindow work && part.Slot >= 0)
+        {
+            members.Clear();
+            look.Read(work.Members(area, part, members) ? members : null);
+            return look;
+        }
         if (Page is PhonePlainWindow plain)
         {
             if (part.Binding == null) return null;
@@ -48,5 +65,12 @@ sealed partial class PhonePageCanvas : PhoneCanvas
         if ((part.Shows as ItemInfoSlot ?? (part.Shows as PathReward)?.Reward) is not { } item || (Page as PhoneProgressWindow)?.Shown is not { } view) return null;
         look.Read(view.Members(item, members) ? members : null);
         return look;
+    }
+
+    protected override void DrawOver(PhoneArea area, PhonePart part, BagSlotLook look, DrawLayer layer)
+    {
+        if (part.Shows is not ItemInfoSlot || look.Total <= 0 || look.Remain <= 0) return;
+        DrawClock(layer, Vector2.Zero, look, look.Remain, look.Total);
+        (Page as PhoneProgressWindow)?.Cools(area);
     }
 }

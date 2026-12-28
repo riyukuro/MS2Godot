@@ -55,6 +55,22 @@ public partial class WindowBehaviourDriver : Node
     {
         ["bag"] = () => new BagBehaviour(),
         ["world_map"] = () => new WorldMapBehaviour(),
+        ["emotes"] = () => new EmotesBehaviour(),
+        ["couple"] = () => new CoupleBehaviour(),
+        ["emoticon"] = () => new EmoticonBehaviour(),
+        ["symbol"] = () => new SymbolBehaviour(),
+        ["superchat"] = () => new SuperChatBehaviour(),
+        ["chattab"] = () => new ChatTabBehaviour(),
+        ["loot"] = () => new LootBehaviour(),
+        ["preset"] = () => new PresetBehaviour(),
+        ["petuse"] = () => new PetUseBehaviour(),
+        ["skillset"] = () => new SkillSetBehaviour(),
+        ["preview"] = () => new PreviewBehaviour(),
+        ["pets"] = () => new PetBehaviour(),
+        ["other_pet"] = () => new OtherPetBehaviour(),
+        ["item_lock"] = () => new LockBehaviour(),
+        ["pet_training"] = () => new PetTrainingBehaviour(),
+        ["pet_extraction"] = () => new PetExtractionBehaviour(),
     };
 
     /// <summary>What was seen after one step.</summary>
@@ -539,6 +555,9 @@ public partial class WindowBehaviourDriver : Node
         return b != null && Tip(a) is var (words, place) && Tip(b) is var (others, there) && place != null && there != null && words == others && Near(place, there);
     }
 
+    /// <summary>What a tooltip has when nothing is said: one form says it, the other leaves it out.</summary>
+    static readonly Regex Usual = new(@"\b(onDelay=300|offDelay=60000|offset[XY]=0), ");
+
     static (string Words, string Place) Tip(string tip)
     {
         const string beside = " beside ";
@@ -551,6 +570,7 @@ public partial class WindowBehaviourDriver : Node
             words = words.Replace(shift.Value, "offsetX=0");
             p[2] += 2 * by;
         }
+        words = Usual.Replace(words, "");      // after the shift: what is left of one is the usual 0
         if (words.Contains("tooltipAlign=1}")) p[3] = 0;
         return (words, string.Join(",", p));
     }

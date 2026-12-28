@@ -318,3 +318,65 @@ public sealed class EpSign : GaugeSign, IEpSign
 
     public int Width => on.Art.Width;
 }
+
+/// <summary>The taming gauges' layer.</summary>
+public sealed class TamingSigns : GaugeSigns
+{
+    readonly TamingSignArt art;
+
+    public TamingSigns(CanvasLayer layer, UiAssets assets, Action<bool> give) : base(layer, give)
+    {
+        art = TamingSignArt.Of(assets);
+        Begin();
+    }
+
+    internal TamingSignArt Art => art;
+    internal override string Gap => art.Gap;
+    protected override double Fps => 60;       // nothing in it moves
+    protected override bool Usable => art.Usable;
+    protected override void OpenArt() => art.Opened();
+    protected override void CloseArt() => art.Closed();
+
+    public TamingSign New() => Take(new TamingSign(this));
+}
+
+/// <summary>A taming gauge: entity_TamingBar of the uitamingbar movie.</summary>
+public sealed class TamingSign : GaugeSign, ITamingSign
+{
+    readonly TamingSigns on;
+    readonly TamingSteps steps = new();
+    readonly DrawLayer bar;
+    float width = -1;
+    int frame;
+
+    internal TamingSign(TamingSigns on) : base(on)
+    {
+        this.on = on;
+        if (!Gone) bar = on.Art.Build(Tree);
+    }
+
+    protected override bool Seen => true;
+    protected override bool Running => false;
+    protected override void Step() { }
+
+    protected override void ShowFrame()
+    {
+        if (width == (float)steps.Bar && frame == steps.Frame) return;
+        (width, frame) = ((float)steps.Bar, steps.Frame);
+        on.Art.Fill(bar, width, frame);
+    }
+
+    public float Open(long cur, long max, int rank)
+    {
+        steps.Open(cur, max, rank);
+        Refresh();
+        return TamingSteps.Whole;
+    }
+
+    public void SetWidth(int width)
+    {
+        if (steps.Bar == width) return;
+        steps.SetWidth(width);
+        Refresh();
+    }
+}

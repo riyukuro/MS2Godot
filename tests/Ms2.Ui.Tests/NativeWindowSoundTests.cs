@@ -87,6 +87,16 @@ public class NativeWindowSoundTests
         [nameof(JobChoiceWindow)] = new[] { "None", "Body", "Bar", "Close", "Up", "Down", "Thumb", "Track" },
         [nameof(CreateWindow)] = new[] { "None", "Body", "Bar", "Close", "Up", "Down", "Thumb", "Track" },
         [nameof(MergeWindow)] = new[] { "None", "Body", "Item", "Crystal", "Picked", "Need", "Info", "BarTrack" },
+        [nameof(EmoteWindow)] = new[] { "None", "Body", "Bar", "Track", "Search" },
+        [nameof(EmoticonWindow)] = new[] { "None", "Body", "Bar", "Track" },
+        [nameof(NametagSymbolWindow)] = new[] { "None", "Body", "Bar", "Track", "Info" },
+        [nameof(SuperChatWindow)] = new[] { "None", "Body", "Bar", "Track" },
+        [nameof(ChatTabWindow)] = new[] { "None", "Body", "Bar", "Track", "Name" },
+        [nameof(LootOptionWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(SkillPresetWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(PetUseWindow)] = new[] { "None", "Body", "Bar", "Slot" },
+        [nameof(SkillPreviewWindow)] = new[] { "None", "Body", "Bar", "Figure" },
+        [nameof(SkillSetWindow)] = new[] { "None", "Body", "Bar", "Track", "Key" },
         [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
         [nameof(SelectBoxWindow)] = RewardBox,
         [nameof(MultiOpenWindow)] = RewardBox,
@@ -97,6 +107,8 @@ public class NativeWindowSoundTests
         [nameof(BannerWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(MailNoteWindow)] = new[] { "None", "Body", "Bar", "Ground", "Item" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Locate", "Attack", "MissionPanel", "RewardSlot" },
+        [nameof(PetSystemWindow)] = new[] { "None", "Body", "Bar", "Track", "Pet", "TalentIcon", "Slot", "Cell", "Card", "Food", "Put", "Target", "Result" },
+        [nameof(ItemLockWindow)] = new[] { "None", "Body", "Bar", "Slot" },
     };
 
     /// <summary>The windows for fingers are apart: there a press may begin a swipe, so the tap clicks (<see cref="Phone.PhoneWindow.Click"/>).

@@ -100,6 +100,8 @@ public sealed class TamingBarController : UiController
         internal TamingBarController Owner;
         public Actor Actor;          // m_1c
         public object Clip;          // m_38
+        /// <summary>What is drawn for it while no movie shows the bars.</summary>
+        public ITamingSign Sign;
         /// <summary>m_a0 / m_a8: the current point and the maximum (TamingPetMaxPoint).</summary>
         public long Cur, Max;
         /// <summary>m_b0 (FUN_140e97e00: the pet's GetGradeFx): the rank frame open() shows.</summary>
@@ -157,6 +159,8 @@ public sealed class TamingBarController : UiController
 
     /// <summary>The entities by pet id, for the shots and tests.</summary>
     public IReadOnlyDictionary<int, Entity> Entities => entities;
+    /// <summary>Makes the drawing of a bar; null while the movie's clips show the bars.</summary>
+    public Func<ITamingSign> Make;
     /// <summary>The clips made by createEntity so far.</summary>
     public int ClipsMade { get; private set; }
 
@@ -164,13 +168,17 @@ public sealed class TamingBarController : UiController
     public override void OnLoadComplete() { }
 
     /// <summary>The root stays where the movie put it, shown.</summary>
-    public override void Layout(double stageW, double stageH) => Host.SetVisible(Host.Entity, true);
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity != null) Host.SetVisible(Host.Entity, true);
+    }
 
     /// <summary>vfunc_7 (@0x140e97b10): the clip hidden (m_38->vfunc_3(0)); the movie's close() is not called.</summary>
     void Close(Entity e)
     {
-        if (e.Clip == null) return;
-        Host.SetVisible(e.Clip, false);
+        if (e.Sign != null) e.Sign.SetVisible(false);
+        else if (e.Clip != null) Host.SetVisible(e.Clip, false);
+        else return;
         e.Hides++;
     }
 
@@ -178,6 +186,7 @@ public sealed class TamingBarController : UiController
     void SetClipVisible(Entity e, bool visible)
     {
         e.ClipVisible = visible;
+        e.Sign?.SetVisible(visible);
         if (e.Clip != null) Host.SetVisible(e.Clip, visible);
     }
 
@@ -206,6 +215,12 @@ public sealed class TamingBarController : UiController
         SetClipVisible(e, true);
         e.Reopen = false;
         if (e.Actor != null) e.Grade = e.Actor.GradeFx;
+        if (e.Sign != null)
+        {
+            e.Opens++;
+            e.BarWidth = e.Sign.Open(e.Cur, e.Max, e.Grade);
+            return;
+        }
         if (e.Clip == null) return;
         e.Opens++;
         Host.Invoke(e.Clip, "open", (double)e.Cur, (double)e.Max, e.Grade);
@@ -221,7 +236,7 @@ public sealed class TamingBarController : UiController
     /// </summary>
     public Entity GetEntity(Actor a)
     {
-        if (Host?.Entity == null || a == null) return null;       // IsActorGone
+        if (a == null || Make == null && Host?.Entity == null) return null;       // IsActorGone
         Release(a.ObjectId);
         Entity e;
         if (pool.First is { } node)
@@ -232,25 +247,55 @@ public sealed class TamingBarController : UiController
             if (a.ObjectId != old)
             {
                 bool upper = IsUpperTarget(a.ObjectId);
-                if ((IsUpperTarget(old) || upper) && e.Clip != null) Host.Invoke(Host.Entity, "updateEntity", e.Clip, upper);
+                if (IsUpperTarget(old) || upper)
+                {
+                    if (e.Sign != null) e.Sign.SetUpper(upper);
+                    else if (e.Clip != null) Host.Invoke(Host.Entity, "updateEntity", e.Clip, upper);
+                }
             }
             e.Actor = a;               // FUN_140f48ce0
             entities[a.ObjectId] = e;
         }
         else
         {
+            e = new Entity { Owner = this, Actor = a, Max = MaxPoint, Grade = a.GradeFx };
+            if (!Raise(e)) return null;
+            entities[a.ObjectId] = e;
+        }
+        return e;
+    }
+
+    /// <summary>The entity's clip, or what is drawn for it, hidden (the Entity ctor's FUN_140f48dc0(0)).</summary>
+    bool Raise(Entity e)
+    {
+        if (Make != null) e.Sign = Make();
+        else
+        {
+            if (Host?.Entity == null) return false;
             // the flag IsUpperTargetId gives is overwritten with false before the call
-            var clip = Host.Invoke(Host.Entity, "createEntity", (double)a.ObjectId, EntityClass, false);
-            if (Ms2.Avm2.Rt.IsNullish(clip)) return null;
+            var clip = Host.Invoke(Host.Entity, "createEntity", (double)e.Actor.ObjectId, EntityClass, false);
+            if (Ms2.Avm2.Rt.IsNullish(clip)) return false;
             ClipsMade++;
             // the client's next render event runs the new clip's configUI (m_barWidth = m_bar.width) before the first vfunc_5
             // can open it; our player runs it on its next tick, so the clip is validated here (as the shield bar's)
             if (!Ms2.Avm2.Rt.ToBoolean(Host.Get(clip, "initialized"))) Host.Invoke(clip, "validateNow");
-            e = new Entity { Owner = this, Actor = a, Clip = clip, Max = MaxPoint, Grade = a.GradeFx };
-            entities[a.ObjectId] = e;
-            SetClipVisible(e, false);                // the Entity ctor's FUN_140f48dc0(0)
+            e.Clip = clip;
         }
-        return e;
+        SetClipVisible(e, false);
+        return true;
+    }
+
+    /// <summary>The bars drawn anew in the way <see cref="Make"/> names now: one that shows opens again on the next frame.</summary>
+    public void Redraw()
+    {
+        pool.Clear();
+        foreach (var e in entities.Values)
+        {
+            (e.Clip, e.BarClip, e.Sign) = (null, null, null);
+            e.Placed = false;
+            Raise(e);
+            if (e.Active) e.Reopen = true;
+        }
     }
 
     /// <summary>
@@ -438,7 +483,6 @@ public sealed class TamingBarController : UiController
     /// </summary>
     public void Process(Func<Actor, (float X, float Y, float Shift)?> project)
     {
-        if (Host?.Entity == null) return;
         foreach (var e in entities.Values)
         {
             if (e.Actor == null || !e.Active) continue;
@@ -462,11 +506,13 @@ public sealed class TamingBarController : UiController
     void Place(Entity e, (float X, float Y, float Shift) pt)
     {
         var bar = BarClipOf(e);
-        if (bar == null) return;
+        if (bar == null && e.Sign == null) return;
         if (e.Changed)
         {
             float rate = e.BarWidth / (float)e.Max;
-            Host.Set(bar, "width", (double)(int)(rate * (float)e.Cur));
+            int width = (int)(rate * (float)e.Cur);
+            if (e.Sign != null) e.Sign.SetWidth(width);
+            else Host.Set(bar, "width", (double)width);
             e.Changed = false;
         }
         float y = pt.Y + (e.Actor.Offset + 5f);
@@ -474,6 +520,7 @@ public sealed class TamingBarController : UiController
         float x = pt.X;
         if (e.Placed && x == e.X && y == e.Y) return;
         e.X = x; e.Y = y; e.Placed = true;
+        if (e.Sign != null) { e.Sign.Place(x, y); return; }
         Host.Set(e.Clip, "x", (double)x);
         Host.Set(e.Clip, "y", (double)y);
     }

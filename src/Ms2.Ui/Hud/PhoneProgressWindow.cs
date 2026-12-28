@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// to a level as a column of cards.</summary>
 public abstract class PhoneProgressWindow : PhoneWindow
 {
-    protected const uint Soft = 0xccd2da, Good = 0x9be04a, Filled = 0xc98a1b;
+    protected const uint Soft = 0xccd2da, Good = 0x9be04a;
     const double CloseWidth = 248;
     protected const string SheetPopup = "details", OkLabel = "$s_achieve_reward_filter_ok", WaitLabel = "$s_ms2godot_shop_wait";
 
@@ -18,11 +18,17 @@ public abstract class PhoneProgressWindow : PhoneWindow
     public Func<string, string> Translate = static k => k;
 
     protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
+    /// <summary>A panel at one side of the screen, which leaves the rest to the game (<see cref="PhoneWindow"/>).</summary>
+    protected PhoneProgressWindow(PhoneKit kit, (int X, int Width) across) : base(kit, dims: false, across: across) { }
 
-    /// <summary>The page covers the screen and Back closes its innermost box.</summary>
+    /// <summary>Where a figure that the engine renders stands under the parts of an area, null for none, and its picture's address by its size.</summary>
+    public virtual (PhoneArea Area, PhoneRect Box)? Figure => null;
+    public Func<int, int, string> FigureOf = static (_, _) => null;
+
+    /// <summary>The page lies on the screen's own place and Back closes its innermost box.</summary>
     protected void Take(WindowView view)
     {
-        int close = M.S(CloseWidth);
+        int close = Dims ? M.S(CloseWidth) : M.Button;
         CloseEdges = new PhoneRect(Inside.Right - close, 0, close, M.Button);
         view.CentredSize = (M.Screen.Width, M.Screen.Height);
         view.CoversStage = true;
@@ -40,14 +46,14 @@ public abstract class PhoneProgressWindow : PhoneWindow
 
     protected static PhonePart Card(string name, PhoneRect box, Action tap, PhoneLook look = PhoneLook.Card) => new() { Name = name, Kind = PhoneKind.Field, Look = look, Box = box, Tap = tap, Clicks = tap != null };
 
-    /// <summary>A line that is full as far as the player is, with a text over it.</summary>
-    protected void Gauge(List<PhonePart> into, string name, PhoneRect bar, double part, string text)
+    static string Plain(string s) => s.Contains('<') ? ChatFileLogger.StripHtml(s) : s;
+
+    /// <summary>A switch, or one of a choice with the dots for <paramref name="yes"/> and <paramref name="no"/>.</summary>
+    protected PhonePart Tick(string name, PhoneRect box, string key, bool on, Action tap, string yes = PhoneOptionWindow.BoxOn, string no = PhoneOptionWindow.BoxOff, PhoneLook look = PhoneLook.Cell, string why = null)
     {
-        var gauge = new PhonePart { Name = "gauge " + name, Kind = PhoneKind.Picture, Look = PhoneLook.Field, Box = bar };
-        var inside = bar.Less(M.S(6));
-        if ((int)Math.Round(part * inside.W) is > 0 and var full) gauge.Icons.Add(new PhoneIcon(PhoneIcon.Fill, inside with { W = full }, Filled));
-        into.Add(gauge);
-        if (text.Length > 0) into.Add(Kit.Text("far " + name, text, M.S(34), PhoneKit.White, bar.X + bar.W / 2, bar.Y + bar.H / 2, PhoneAlign.Middle, inside.W));
+        var p = Kit.Button(name, box, Plain(T(key)), tap, look, why: why, size: M.S(40), icon: on ? yes : no, iconHeight: M.S(56));
+        p.Key = on ? "on" : "off";
+        return p;
     }
 
     /// <summary>The lines of the sheet, and below them the places and the persons <paramref name="html"/> names, as buttons.</summary>
@@ -71,6 +77,24 @@ public abstract class PhoneProgressWindow : PhoneWindow
         l.Content = y + lines * step - g;
         l.Row = step;
         Barred(a);
+    }
+
+    // ---- the cooldown of an item
+
+    const double ClockEvery = 0.25;
+    PhoneArea cools;
+    double clockIn;
+    /// <summary>An item in the area shows how long it still cools down.</summary>
+    public void Cools(PhoneArea area) => cools = area;
+    public override void Advance(double dt)
+    {
+        base.Advance(dt);
+        if (cools == null) { clockIn = ClockEvery; return; }
+        if ((clockIn -= dt) > 0) return;
+        clockIn = ClockEvery;
+        var area = cools;
+        cools = null;       // the picture says it again while it lasts
+        Mark(area);
     }
 
     // ---- the panel of an item
@@ -190,4 +214,7 @@ public abstract class PhoneProgressWindow : PhoneWindow
         int shown = Math.Max(1, (a.List.View.H + a.List.Row / 2) / a.List.Row), first = Math.Clamp(path.Next + before - shown / 2, 0, Math.Max(0, path.Count + before - shown));
         a.List.Scroll.Jump(first * a.List.Row);
     }
+
+    /// <summary>A button that is pressed several times in a row, as fast as the finger likes.</summary>
+    protected static PhonePart Quick(PhonePart p) { p.Again = true; return p; }
 }

@@ -575,19 +575,26 @@ public partial class HudScene
         touchUnits[(int)TouchHudPart.MenuRow] = unit;
         KeepTouchGround(TouchChild(entity, "m_deco"), touchLayout.IsCompact ? 0 : low);
         if (low == 0) return;
+        touchEmotesCell = -1;
         if (touchLayout.IsCompact)
         {
             MoveTouchOuterIcon(m, inside, above);
             if (touchOpen is TouchOpen.Buffs or TouchOpen.Map) (low, above) = (1, 0);       // the menu's own icon alone
+            else if (touchOpen == TouchOpen.Menu) touchEmotesCell = low++;
         }
         float cell = TouchMenu.Cell(unit, touchLayout.PxPerMm), scale = TouchMenu.Scale(unit, touchLayout.PxPerMm) * unit, right = touchLayout.Width - touchLayout.HudSide - TouchMenu.Edge * unit;
         float h = TouchMenu.RowHeight * scale;
-        touchPlaces.Set(TouchHudPart.MenuRow, right - low * cell, end - h, low * cell, h);
+        // the words of the emotes' entry can be wider than its cell: what stands beside the row keeps clear of them
+        float wide = (low + (touchEmotesCell > 0 ? EmotesWords : 0f)) * cell;
+        touchPlaces.Set(TouchHudPart.MenuRow, right - wide, end - h, wide, h);
         if (above == 0) return;
         (float w, h) = (Math.Min(above, TouchMenu.Columns) * cell, TouchMenu.Rows(above) * TouchMenu.RowStep * scale);
         touchPlaces.Set(TouchHudPart.MenuIcons, right - w, end - h, w, h);
         if (touchLayout.IsCompact) touchPlaces.SetOuterIcon(cell, above);
     }
+
+    /// <summary>How far the words under the emotes' entry may reach beyond it, in cells.</summary>
+    const float EmotesWords = .4f;
 
     AsContainer touchGround;        // the shadows under the menu's bottom row: one picture of six, below the icons
     double touchGroundX, touchGroundY;

@@ -759,11 +759,41 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
     <value>Retirer</value>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>Retirer</value>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>Rien à utiliser dans les sacs</value>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>Renommer</value>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>Retirer le set</value>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>Nouveau set</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>Bouton tactile</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>Page {0}, bouton {1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>Maintiens le bouton rond pour utiliser tour à tour les compétences de ce set.</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Seulement sur l'objet équipé</value>
   </data>
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>Raccourci</value>
+  </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>Détails</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>Favoris</value>
   </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>Aperçu</value>
@@ -2632,6 +2662,21 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>Par défaut : désactivé. Augmente les FPS sur les cartes graphiques lentes.</value>
+  </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>Détail des textures</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>Réduit divise par deux la largeur et la hauteur des images des cartes, personnages et objets. Les visages, l'interface et les images des joueurs restent nets.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>Par défaut : Complet. Économise la mémoire graphique. Prend effet sur la prochaine carte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>Complet</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>Réduit</value>
   </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>Filtrage anisotrope</value>

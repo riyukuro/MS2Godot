@@ -83,6 +83,9 @@ public class AssetIndexTests
         TestContext.Progress.WriteLine($"asset-web {data}: {llidToUuid.Count} llids, {resolved} resolve, {none} resolve to nothing, {wrong} differ");
         Assert.That(wrong, Is.Zero);
         Assert.That(resolved, Is.GreaterThan(0));
+        var (held, paths) = ix.Size;
+        TestContext.Out.WriteLine($"asset-web: {paths / 1e6:0.0} MB of paths held in {held / 1e6:0.0} MB");
+        Assert.That(held, Is.LessThan(paths * 0.6), "each folder once, the names packed");
     }
 
     static readonly Regex Line = new("^<urn:uuid:([0-9a-fA-F-]+)>\\s+<[^>]*/(?:llid|relpath)>\\s+\"([^\"]*)\"", RegexOptions.Compiled);

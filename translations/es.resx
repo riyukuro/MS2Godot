@@ -759,11 +759,41 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
     <value>Quitar</value>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>Quitar</value>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>Nada que usar en las bolsas</value>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>Renombrar</value>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>Quitar set</value>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>Nuevo set</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>Botón táctil</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>Página {0}, botón {1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>Mantén pulsado el botón redondo para usar por turno las habilidades de este set.</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Solo en el equipado</value>
   </data>
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>Ranura rápida</value>
+  </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>Detalles</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>Favoritos</value>
   </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>Vista previa</value>
@@ -2632,6 +2662,21 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>Predeterminado: desactivado. Sube los FPS en tarjetas gráficas lentas.</value>
+  </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>Detalle de texturas</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>Reducido deja a la mitad el ancho y el alto de las imágenes de mapas, personajes y objetos. Las caras, la interfaz y las imágenes de jugadores siguen nítidas.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>Predeterminado: Completo. Ahorra memoria gráfica. Se aplica en el próximo mapa.</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>Completo</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>Reducido</value>
   </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>Filtrado anisotrópico</value>

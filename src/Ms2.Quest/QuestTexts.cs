@@ -1,3 +1,4 @@
+using Ms2.Formats.Cache;
 using Ms2.Formats.Text;
 using System.Globalization;
 
@@ -10,9 +11,14 @@ namespace Ms2.Quest;
 public sealed class ConditionParam
 {
     public string Text = "";
-    public readonly List<(long Start, long End)> Ranges = new();
-    public readonly List<long> Ids = new();
+    // most have neither, so these two are one for all; nobody but Parse adds to a list
+    static readonly List<(long, long)> NoRanges = new();
+    static readonly List<long> NoIds = new();
+    public List<(long Start, long End)> Ranges { get; private set; } = NoRanges;
+    public List<long> Ids { get; private set; } = NoIds;
     public long Min, Max;
+    /// <summary>The param of a condition that has none (a code or a target that is absent, empty or "0").</summary>
+    public static readonly ConditionParam None = new();
     /// <summary>m_flags: bit 0 ranges, 1 ids, 2 min:max, 3 dictionary.</summary>
     public int Flags;
 
@@ -30,7 +36,7 @@ public sealed class ConditionParam
             {
                 var pair = FieldMissions.Tokens(item, "-");
                 if (pair.Length != 2) continue;
-                p.Ranges.Add((FieldMissions.Int(pair[0]), FieldMissions.Int(pair[1])));
+                (p.Ranges == NoRanges ? p.Ranges = new(1) : p.Ranges).Add((FieldMissions.Int(pair[0]), FieldMissions.Int(pair[1])));
                 p.Flags |= 1;
             }
             else if (item.Contains(':'))
@@ -43,7 +49,7 @@ public sealed class ConditionParam
             }
             else
             {
-                foreach (var t in FieldMissions.Tokens(item, ",")) p.Ids.Add(FieldMissions.Long(t));
+                foreach (var t in FieldMissions.Tokens(item, ",")) (p.Ids == NoIds ? p.Ids = new(1) : p.Ids).Add(FieldMissions.Long(t));
                 if (p.Ids.Count > 0) p.Flags |= 2;
             }
         }
@@ -74,7 +80,7 @@ public sealed class QuestCondition
     /// <summary>m_nGoal: the constructor sets 1 (CConditionCommonData::CConditionCommonData, conditionutil.cpp:287), also
     /// for a trophy grade without a condition element (CAchieveGradeData::CAchieveGradeData, achievedata.cpp:701).</summary>
     public long Goal = 1;
-    public ConditionParam Code = new(), Target = new();
+    public ConditionParam Code = ConditionParam.None, Target = ConditionParam.None;
 
     /// <summary>
     /// CConditionCommonData::Load (@0x14029ea20, conditionutil.cpp:322-330): a condition whose type name is unknown
@@ -115,6 +121,25 @@ public sealed class QuestDescription
         Counts = FieldMissions.Tokens(q["count"], "|").Select(FieldMissions.Int).ToArray(),
     };
 
+    internal static void Write(BinaryWriter w, QuestDescription d)
+    {
+        w.Text(d.Name); w.Text(d.Summary == d.Name ? null : d.Summary); w.Text(d.Desc); w.Text(d.Complete); w.Text(d.DescFameUI);
+        w.Write7BitEncodedInt(d.Manual.Length);
+        foreach (var line in d.Manual) w.Text(line);
+        w.Numbers(d.Counts);
+    }
+
+    internal static QuestDescription Read(BinaryReader r, int id)
+    {
+        var d = new QuestDescription { Name = r.Text() };
+        d.Summary = r.Text() ?? d.Name;
+        (d.Desc, d.Complete, d.DescFameUI) = (r.Text(), r.Text(), r.Text());
+        if (r.Read7BitEncodedInt() is > 0 and var lines) d.Manual = new string[lines];
+        for (int i = 0; i < d.Manual.Length; i++) d.Manual[i] = r.Text();
+        d.Counts = r.Numbers();
+        return d;
+    }
+
     /// <summary>The text fields an untranslated marker (GameStrings.IsUntranslated) can stand in for.</summary>
     static bool Marked(string text) => Ms2.Formats.World.GameStrings.IsUntranslated(text);
 
@@ -153,20 +178,20 @@ public sealed class QuestDescription
 public sealed partial class QuestTable
 {
     /// <summary>The description row of a quest (FUN_1416e5f60), null when it has none.</summary>
-    public QuestDescription Description(int id) => descriptions.TryGetValue((uint)id, out var d) ? d : null;
+    public QuestDescription Description(int id) => descriptions.Get(id);
 
     /// <summary>
     /// GetQuestDesc (questuidata.cpp:278): the quest's description, "" without a row. The text had its reserved words
     /// expanded with ReplaceBoldWords when the table was loaded (FUN_1416e43d0, questuidata.cpp:167); the "\\n" to line
     /// break replace is already in <see cref="QuestDescription.Read"/>.
     /// </summary>
-    public string QuestDesc(int id) => descriptions.TryGetValue((uint)id, out var d) ? Words.ReplaceBoldWords(d.Desc) : "";
+    public string QuestDesc(int id) => descriptions.Get(id) is { } d ? Words.ReplaceBoldWords(d.Desc) : "";
 
     /// <summary>
     /// GetQuestDescFameUI (@0x1416e5500, questuidata.cpp:287): the fame window's description, "" without a row. The text had its
     /// object words replaced when the table was loaded (FUN_1416e43d0, questuidata.cpp:169).
     /// </summary>
-    public string QuestDescFameUI(int id) => descriptions.TryGetValue((uint)id, out var d) ? Words.ReplaceObjectWords(d.DescFameUI) : "";
+    public string QuestDescFameUI(int id) => descriptions.Get(id) is { } d ? Words.ReplaceObjectWords(d.DescFameUI) : "";
 
     /// <summary>
     /// GetQuestConditionText / CQuestUIData::GetConditionText: the condition's manual text (object words replaced,

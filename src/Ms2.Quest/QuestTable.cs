@@ -1,3 +1,4 @@
+using Ms2.Formats.Cache;
 using Ms2.Formats.Text;
 using System.Text;
 using Ms2.Formats.Pack;
@@ -254,7 +255,13 @@ public sealed partial class QuestTable
     readonly Dictionary<int, (int Count, int Kind)> groupPicks = new(); // m_3d8: QuestGroupTable.xml
     List<int> chapterOrder = new();                                     // m_chapter's CAtlMap order
     readonly Dictionary<int, Chapter> chapters = new();                 // s_chapters
-    readonly Dictionary<uint, QuestDescription> descriptions = new();   // s_quests: the CQuestUIData rows
+    PackedRecords<QuestDescription> descriptions;                       // s_quests: the CQuestUIData rows
+    string[] names;                                                     // theirs, open: a list of quests asks for hundreds at once
+    void Hold(Dictionary<uint, QuestDescription> rows)
+    {
+        descriptions = new(rows.Select(d => ((int)d.Key, d.Value)), QuestDescription.Write, QuestDescription.Read);
+        names = descriptions.Ids.Select(id => rows[(uint)id].Name).ToArray();
+    }
     public ReservedWords Words = new();
     /// <summary>stringcommon text of a key (GetStringCommonByKey), empty when it has none.</summary>
     public Func<string, string> Common = _ => "";
@@ -270,6 +277,7 @@ public sealed partial class QuestTable
         this.locale = locale;
         this.featureOn = featureOn ?? (_ => true);
         Words.QuestName = id => QuestName(id);
+        Hold(new());
     }
 
     // a quest's completion exp and money as the files give them, once rates were applied
@@ -332,16 +340,23 @@ public sealed partial class QuestTable
         t.Words.LoadBold(packs, t.Available, FieldMeta.EntryOf(packs) != null ? QuestMapGraph.SharedMeta(packs).ParentFields : null);   // the shared table, not a second read
 
         var common = t.commonStrings = new Dictionary<string, string>();
+        var shared = new Ms2.Formats.World.GameStrings(packs, languages).CommonTables().Common;      // the same texts the windows hold
         foreach (var lang in languages)
         {
             string entry = $"string/{lang}/stringcommon.xml";
             if (!packs.Exists("Xml", entry)) continue;
             foreach (var k in XmlRows.Elements(packs, "Xml", entry, "key"))
-                common.TryAdd(k["id"] ?? "", (k["value"] ?? "").Replace("\\n", "\n"));
+            {
+                string id = k["id"] ?? "";
+                if (common.ContainsKey(id)) continue;
+                string text = (k["value"] ?? "").Replace("\\n", "\n");
+                common[id] = shared.TryGetValue(id, out var held) && held == text ? held : text;
+            }
         }
         t.Common = t.CommonString;
 
         // the texts of the client's language: the first language that has a file kind fills the ids it holds
+        var descriptions = new Dictionary<uint, QuestDescription>();
         foreach (var lang in languages)
         {
             string folder = $"string/{lang}/";
@@ -364,9 +379,10 @@ public sealed partial class QuestTable
             }
             foreach (var (id, c) in chapterRows) t.chapters.TryAdd(id, c);
             foreach (var (id, n) in nameRows)
-                if (!t.descriptions.TryAdd(id, n)) t.descriptions[id].FillMarkers(n, koreanGivesWay);   // a marker field takes the next language's text
+                if (!descriptions.TryAdd(id, n)) descriptions[id].FillMarkers(n, koreanGivesWay);   // a marker field takes the next language's text
         }
-        foreach (var d in t.descriptions.Values) d.ClearMarkers();
+        foreach (var d in descriptions.Values) d.ClearMarkers();
+        t.Hold(descriptions);
         return t;
     }
 
@@ -1025,8 +1041,10 @@ public sealed partial class QuestTable
 
     public void AddDescriptions(TableXml doc)
     {
-        AddDescriptions(doc, descriptions);
-        foreach (var d in descriptions.Values) d.ClearMarkers();
+        var rows = descriptions.Ids.ToDictionary(id => (uint)id, descriptions.Get);
+        AddDescriptions(doc, rows);
+        foreach (var d in rows.Values) d.ClearMarkers();
+        Hold(rows);
     }
 
     // ---- QuestDataTable / CQuestUIData lookups -------------------------------------------------------------------
@@ -1058,10 +1076,11 @@ public sealed partial class QuestTable
     /// </summary>
     public string QuestName(int id)
     {
-        if (!descriptions.TryGetValue((uint)id, out var row)) return "";
+        int at = descriptions.IndexOf(id);
+        if (at < 0) return "";
         var d = Quest(id);
         if (d == null) return "";
-        string name = Words.ReplaceObjectWords(row.Name);
+        string name = Words.ReplaceObjectWords(names[at]);
         name = d.Repeat switch
         {
             1 => Common("s_quest_repeat_infinite") + " " + name,

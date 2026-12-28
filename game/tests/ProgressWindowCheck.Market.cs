@@ -47,11 +47,22 @@ sealed class MarketCase : ProgressCase
         return new MeratProduct { Kind = 1, Key = new MeratKey(0, id), Ugc = u };
     }
 
+    /// <summary>The session is the check's own: with it, and with no server behind it, other windows would wait for the character's data.</summary>
+    bool made;
+
+    public override void PutBack()
+    {
+        if (!made) return;
+        typeof(LiveSession).GetProperty("Instance")!.SetValue(null, null);
+        session.Free();
+        (session, made) = (null, false);
+    }
+
     public override void Prepare()
     {
         if (LiveSession.Instance == null)
         {
-            session = new LiveSession { Name = "LiveSession" };
+            (session, made) = (new LiveSession { Name = "LiveSession" }, true);
             typeof(LiveSession).GetProperty("Instance")!.SetValue(null, session);
         }
         session ??= LiveSession.Instance;
@@ -358,6 +369,11 @@ sealed class MarketCase : ProgressCase
         await D.Seconds(1);
         D.Check(w.View.Figure.Worn.Count == 1, $"the figure wears what was pressed, not {w.View.Figure.Worn.Count} things");
         await D.Look("worn");
+        var front = C.Avatar.Angle;
+        await D.Over((int)MeratSpot.Turn);
+        await D.RightDrag(120, 0);
+        D.Check(C.Avatar.Angle != front, "the figure turns with the right button");
+        await D.Look("turned");
         await D.Click(MeratSpot.WornOff);
         await D.Frames(3);
         D.Check(w.View.Figure.Worn.Count == 0, "the cross takes it off");
@@ -399,6 +415,10 @@ sealed class MarketCase : ProgressCase
         D.Nothing("a tap on a row");
         await D.Seconds(1.5);
         await D.Look("detail");
+        var front = C.Avatar.Angle;
+        await D.Swipe(page.Worn, "figure", 200);
+        D.Check(C.Avatar.Angle != front, "a finger over the figure turns it");
+        await D.Look("detail-turned");
         page.Choose(v.Page.At(1));
         await D.Seconds(0.5);
         await D.Look("detail-sale");

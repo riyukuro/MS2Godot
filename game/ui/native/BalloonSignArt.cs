@@ -32,7 +32,13 @@ public sealed class BalloonSignArt : HeadSignArt
     readonly Dictionary<string, Skin> skins = new();
     NativeSweep whole;
 
-    BalloonSignArt(UiAssets assets) : base(assets, Movie, "chat balloons", Ask, NativeWindowArt.StartPart(assets, Movie, BalloonSignArt.Ask)) { }
+    /// <summary>A picture in the text: an emoticon that was said in the chat.</summary>
+    readonly Func<HtmlImage, TextNode.ImageBox> box;
+
+    BalloonSignArt(UiAssets assets) : base(assets, Movie, "chat balloons", Ask, NativeWindowArt.StartPart(assets, Movie, BalloonSignArt.Ask))
+    {
+        box = im => TextNode.BoxOf(Assets, Movie, Movie, im);
+    }
 
     /// <summary>The art of these UI packs, begun on a worker with the first call.</summary>
     public static BalloonSignArt Of(UiAssets assets) => all.GetValue(assets, static a => new BalloonSignArt(a));
@@ -95,7 +101,7 @@ public sealed class BalloonSignArt : HeadSignArt
         var pics = Art.Pictures;
         Art.Text.Follow(host);
         Art.Text.Zoom = zoom;
-        var block = text.Length == 0 ? null : Art.Text.Rich(s.Text.Style, text, s.Text.Rect.Size.X, static _ => default);
+        var block = text.Length == 0 ? null : Art.Text.Rich(s.Text.Style, text, s.Text.Rect.Size.X, box);
         // the field takes its text's height, and the background grows by what the field does
         float height = (block?.Height ?? 0) + TextRoom, back = s.BackHeight + Math.Max(0, height - s.Text.Rect.Size.Y);
         ink.Put(pics.Playing(s.Symbol + "/" + Back, s.Back * new Transform2D(0, new Vector2(1, back / s.BackHeight), 0, Vector2.Zero)));

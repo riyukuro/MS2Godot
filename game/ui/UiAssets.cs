@@ -493,6 +493,35 @@ public sealed class UiAssets
     }
 
     /// <summary>
+    /// The symbols are read while a window's pictures are made; of 9 MB of them a window that opens later asks for a few again. So
+    /// they go once no picture was made for a while: a window made meanwhile finds what the others have read.
+    /// </summary>
+    internal void SymbolsRead()
+    {
+        symbolsOf = Packs;
+        symbolsRead.Change(SymbolsKeptMs, System.Threading.Timeout.Infinite);
+    }
+    internal static int SymbolsKeptMs = 5000;
+    static volatile PackSet symbolsOf;
+    static readonly System.Threading.Timer symbolsRead = new(static _ => { foreach (var s in ReadSymbols(symbolsOf)) s.LetGoRead(); });
+
+    /// <summary>The symbols of every layout that <see cref="ReadLayout"/> gave and somebody still holds.</summary>
+    internal static List<LayoutSymbols> ReadSymbols(PackSet packs)
+    {
+        var all = new List<LayoutSymbols>();
+        if (packs != null && readLayouts.TryGetValue(packs, out var held))
+            lock (held)
+                foreach (var w in held.Values)
+                {
+                    if (!w.TryGetTarget(out var layout)) continue;
+                    if (LayoutSymbols.Of(layout["symbols"]) is { } own) all.Add(own);
+                    if (layout["library"] is not JsonObject lib) continue;
+                    foreach (var (_, v) in lib) if (LayoutSymbols.Of(v["symbols"]) is { } s) all.Add(s);
+                }
+        return all;
+    }
+
+    /// <summary>
     /// The image an exported name stands for, looked up as MovieImpl::FindExportedResource does for an IMG tag's url
     /// (TextField::ProcessImageTags, sfr_gfx_03e.cpp:1441; sfr_gfx_01i.cpp:2534): in the field's own movie
     /// <paramref name="movie"/> and its imports (MovieDefImpl::GetExportedResource, sfr_gfx_04.cpp:1292: its own exports
@@ -695,10 +724,11 @@ public sealed class UiAssets
         lock (shared) return Known(shared, file, out tex);
     }
 
-    /// <summary>Whether an atlas is being read ahead, for whomever.</summary>
+    /// <summary>Whether an atlas is still being read ahead, for whomever. One that was read is there for the taking: whoever wanted it
+    /// may never take it.</summary>
     internal bool AtlasOnItsWay(string file)
     {
-        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.ContainsKey(file);
+        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.TryGetValue(file, out var r) && r.State < 2;
     }
 
     // an imported project texture by path (null = no such file): the file system is asked once per glyph, not per text layout
@@ -785,7 +815,7 @@ public sealed class UiAssets
                 int held = 0;
                 long bytes = 0;
                 foreach (var r in Files)
-                    if (r.State == 2) { held++; bytes += r.Pixels?.Bytes.Count ?? 0; }
+                    if (r.State == 2) { held++; bytes += r.Pixels?.Held ?? 0; }
                 return (Read, Taken, held, bytes);
             }
         }
@@ -798,6 +828,114 @@ public sealed class UiAssets
         /// <summary>0 queued, 1 being read, 2 read (waiting in <see cref="Pixels"/>), 3 taken or let go.</summary>
         public int State;
         public AtlasCache.Pixels Pixels;
+        /// <summary>When it was read (<see cref="Environment.TickCount64"/>).</summary>
+        public long Since;
+        /// <summary>A worker reads the pixels to pack them (<see cref="PackWaiting"/>).</summary>
+        public bool Packing;
+    }
+
+    /// <summary>
+    /// A phone packs the pixels that wait: a part made before it is shown (the message box, the balloon of a sign) holds its atlases as
+    /// long as nobody opens it, 24 MB of them in a field. A take unpacks its own (a few ms once, on a phone) and lets workers unpack what
+    /// else the same dialog has waiting. On a computer they stay as they are.
+    /// </summary>
+    internal static bool PacksWaiting { get => packsWaiting ?? (mobile || TouchDisplay.StandsIn); set => packsWaiting = value; }
+    static bool? packsWaiting;
+    static readonly bool mobile = OS.HasFeature("mobile");
+    /// <summary>How long pixels wait before they are packed; smaller ones than <see cref="PackLeast"/> are not.</summary>
+    internal static int PackAfterMs = 4000;
+    internal const int PackLeast = 512 << 10;
+    // drawn for the first time in the middle of a fight: these stay ready
+    static readonly HashSet<string> ready = new(StringComparer.OrdinalIgnoreCase)
+        { Native.TargetBarCanvas.Movie, Native.KillCountCanvas.Movie, Native.CastBarCanvas.Movie, Native.ActionTooltipCanvas.Movie };
+    static bool packer;     // under readGate: PackWaiting runs
+
+    // looks once a second while something waits that is not packed yet
+    static async System.Threading.Tasks.Task PackWaiting()
+    {
+        while (true)
+        {
+            await System.Threading.Tasks.Task.Delay(Math.Min(1000, PackAfterMs));
+            bool more = false;
+            while (true)
+            {
+                AtlasRead r = null;
+                AtlasCache.Pixels px = null;
+                ArraySegment<byte> bytes;
+                lock (readGate)
+                {
+                    more = false;
+                    foreach (var packs in packable)
+                        if (pendingReads.TryGetValue(packs, out var pending))
+                            foreach (var p in pending.Values)
+                            {
+                                if (p.State != 2 || !Waits(p)) continue;
+                                more = true;
+                                if (System.Environment.TickCount64 - p.Since < PackAfterMs) continue;
+                                r = p;
+                                break;
+                            }
+                    if (r == null)
+                    {
+                        if (!more) { packer = false; packable.Clear(); return; }
+                        break;
+                    }
+                    (px, r.Packing) = (r.Pixels, true);
+                    bytes = px.Bytes;
+                }
+                var packed = Ms2.Formats.Cache.BlockBytes.Of(bytes, fast: true);
+                lock (readGate)
+                {
+                    r.Packing = false;
+                    // taken or let go meanwhile: the taker has the pixels, and kept their buffers from being used again
+                    if (r.State == 2 && r.Pixels == px) px.Hold(packed);
+                }
+            }
+        }
+    }
+
+    // under readGate
+    static readonly HashSet<PackSet> packable = new();
+
+    static bool Waits(AtlasRead r) => r.Pixels is { Packed: null } px && px.Bytes.Count >= PackLeast && !ready.Contains(r.Owner.Name);
+
+    // under readGate: pixels that begin to wait are packed once they have waited a while
+    static void PackLater(AtlasRead r)
+    {
+        if (!PacksWaiting || !Waits(r)) return;
+        packable.Add(r.Owner.Packs);
+        if (!packer) { packer = true; System.Threading.Tasks.Task.Run(PackWaiting); }
+    }
+
+    // under readGate: the dialog's other packed atlases are most likely drawn in the same frame
+    static void UnpackRest(AtlasReads reads)
+    {
+        foreach (var r in reads.Files)
+        {
+            if (r.State != 2 || r.Pixels is not { Packed: not null } px) continue;
+            r.State = 1;
+            reads.Waiting--;
+            reads.Reading++;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try { px.Unpack(); } catch (Exception) { px = null; }     // the main thread reads it again
+                lock (readGate)
+                {
+                    reads.Reading--;
+                    if (reads.Dropped) { px?.Release(); r.State = 3; AtlasReadsLetGo++; Forget(reads.Packs, r); }
+                    else { (r.Pixels, r.State, r.Since) = (px, 2, System.Environment.TickCount64); reads.Waiting++; PackLater(r); }
+                    System.Threading.Monitor.PulseAll(readGate);
+                }
+            });
+        }
+    }
+
+    // under readGate: pixels a worker is packing are not written over by the next read
+    static void LetGoPixels(AtlasRead r)
+    {
+        if (r.Packing && r.Pixels != null) r.Pixels.Owned = true;
+        r.Pixels?.Release();
+        r.Pixels = null;
     }
 
     /// <summary>The atlases <see cref="Atlas"/> read on the main thread (none read ahead), and the ones of them no dialog had
@@ -914,7 +1052,9 @@ public sealed class UiAssets
                 {
                     r.Pixels = px;
                     r.State = 2;
+                    r.Since = System.Environment.TickCount64;
                     reads.Waiting++;
+                    PackLater(r);
                 }
                 System.Threading.Monitor.PulseAll(readGate);
             }
@@ -955,14 +1095,18 @@ public sealed class UiAssets
             {
                 px = r.Pixels;
                 r.Pixels = null;
+                if (r.Packing && px != null) px.Owned = true;
                 r.Owner.Waiting--;
                 r.Owner.Taken++;
+                if (px is { Packed: not null }) UnpackRest(r.Owner);
             }
             r.State = 3;
             Forget(Packs, r);
             StartReads(r.Owner);
             owner = r.Owner;
         }
+        if (px is { Packed: not null })
+            try { px.Unpack(); } catch (System.IO.InvalidDataException) { px = null; }      // read again by the caller
         owner.OnTaken?.Invoke();
         return px;
     }
@@ -978,8 +1122,8 @@ public sealed class UiAssets
             foreach (var r in pending.Values)
             {
                 if (r.State != 2) continue;
-                r.Pixels?.Release();
-                (r.Pixels, r.State) = (null, 0);
+                LetGoPixels(r);
+                r.State = 0;
                 r.Owner.Waiting--;
                 r.Owner.Next = Math.Min(r.Owner.Next, r.Owner.Files.IndexOf(r));
             }
@@ -997,7 +1141,7 @@ public sealed class UiAssets
     /// <summary>The bytes read ahead that wait for a frame now (the checks).</summary>
     internal long ReadAheadBytes
     {
-        get { lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) ? pending.Values.Sum(r => r.State == 2 ? (long)(r.Pixels?.Bytes.Count ?? 0) : 0) : 0; }
+        get { lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) ? pending.Values.Sum(r => r.State == 2 ? (long)(r.Pixels?.Held ?? 0) : 0) : 0; }
     }
 
     /// <summary>Lets go of what is kept for a window opened again: the recent images and the kept atlases. What something draws stays,
@@ -1027,7 +1171,7 @@ public sealed class UiAssets
             foreach (var r in reads.Files)
             {
                 if (r.State == 1) continue;
-                if (r.State == 2) { r.Pixels?.Release(); r.Pixels = null; left++; }
+                if (r.State == 2) { LetGoPixels(r); left++; }
                 if (r.State != 3) { r.State = 3; Forget(reads.Packs, r); }
             }
             reads.Waiting = 0;

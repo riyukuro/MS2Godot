@@ -87,25 +87,34 @@ public static class DdsPixels
     /// </summary>
     public static byte[] ToRgba(byte[] d, out int w, out int h)
     {
+        byte[] rgba = null;
+        return ToRgba(d, ref rgba, out w, out h) ? rgba : null;
+    }
+
+    /// <summary><see cref="ToRgba(byte[], out int, out int)"/> of a file's bytes in a read buffer, into the caller's array: its first
+    /// w * h * 4 bytes, and a new one of that size when it is shorter or null. False where that gives null.</summary>
+    public static bool ToRgba(ReadOnlySpan<byte> d, ref byte[] rgba, out int w, out int h)
+    {
         w = h = 0;
-        if (!IsDds(d) || IsBlockCompressed(d)) return null;
-        h = BitConverter.ToInt32(d, 12); w = BitConverter.ToInt32(d, 16);
-        uint pfFlags = BitConverter.ToUInt32(d, 80);
-        int bits = BitConverter.ToInt32(d, 88);
-        uint rm = BitConverter.ToUInt32(d, 92), gm = BitConverter.ToUInt32(d, 96), bm = BitConverter.ToUInt32(d, 100), am = BitConverter.ToUInt32(d, 104);
-        if (bits != 32 && bits != 24 && bits != 16 && bits != 8) { w = h = 0; return null; }
+        if (!IsDds(d) || IsBlockCompressed(d)) return false;
+        h = (int)U32(d, 12); w = (int)U32(d, 16);
+        uint pfFlags = U32(d, 80);
+        int bits = (int)U32(d, 88);
+        uint rm = U32(d, 92), gm = U32(d, 96), bm = U32(d, 100), am = U32(d, 104);
+        if (bits != 32 && bits != 24 && bits != 16 && bits != 8) { w = h = 0; return false; }
         int bpp = bits / 8;
         if (w < 0 || h < 0 || 128 + (long)w * h * bpp > d.Length) throw new InvalidDataException($"a {w}x{h} DDS file of {bits} bits per pixel is {d.Length} bytes");
         int stride = w * bpp;
-        var rgba = new byte[w * h * 4];
+        int size = checked(w * h * 4);
+        if (rgba == null || rgba.Length < size) rgba = new byte[size];
         var r = new Channel(rm); var g = new Channel(gm); var b = new Channel(bm); var a = new Channel(am);
         bool alphaOnly = bits == 8 && (pfFlags & 2) != 0 && rm == 0;
         bool lum = (pfFlags & 0x20000) != 0, hasAlpha = (pfFlags & 1) != 0;
         if (!alphaOnly && !lum && bits == 32 && rm == 0x00ff0000 && gm == 0x0000ff00 && bm == 0x000000ff && (am == 0xff000000 || !hasAlpha))
         {
             // A8R8G8B8 / X8R8G8B8, the usual atlas: every channel is a whole byte, so this is a byte swizzle
-            SwizzleBgra(d.AsSpan(128, rgba.Length), rgba, hasAlpha);
-            return rgba;
+            SwizzleBgra(d.Slice(128, size), rgba, hasAlpha);
+            return true;
         }
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
@@ -119,7 +128,7 @@ public static class DdsPixels
                 rgba[q] = r.Get(px); rgba[q + 1] = g.Get(px); rgba[q + 2] = b.Get(px);
                 rgba[q + 3] = hasAlpha ? a.Get(px) : (byte)255;
             }
-        return rgba;
+        return true;
     }
 
     /// <summary>

@@ -160,6 +160,10 @@ the first time it is used: same size in memory as the original. The result is ke
 (`textures/`, up to 1 GiB, the longest unused go first; one town takes about 40 MB), so later loads only read it. User
 interface pictures are not affected: they are uncompressed on every system.
 
+With the option Texture detail at Reduced the pictures of maps, characters and items lose their largest level before they are
+converted and loaded: half the width and height, a quarter of the memory. Pictures under 256 lines, faces, effects, the interface,
+character select and creation, and the pictures players made stay as they are. A change shows from the next map on.
+
 To see this path on a desktop, set `MS2_NO_BC=1` in a build with the test hooks. Desktop GPUs seldom read ETC2, so the
 engine expands it there: the picture is the phone's, the memory is not.
 
@@ -172,6 +176,8 @@ Reset in the options goes back to these values.
 |---|---|
 | Graphic quality | the second lowest at most: simple shadows, the fewest effect particles |
 | Resolution scale | FSR quality up to 1200 lines, FSR performance above, so the 3D scene is drawn at 700 to 800 lines |
+| Resolution scale, slow graphics chip | up to 1200 lines one step lower: the 3D scene at about 480 to 640 lines; above, performance as usual. Never ultra performance by itself (Adreno up to 619, Mali-T, Mali-G31 to G57, G71 and G72; `PhoneDevice.cs`) |
+| Texture detail | Reduced with 4 GB of memory or less, else Full |
 | Frame rate limit | 60 |
 | Shadows of the night lamps | off |
 | Ray tracing | never available |
@@ -239,10 +245,31 @@ again, then the home screen for a minute):
 - Engine patch 0113 maps the .NET assemblies from the APK. They are stored uncompressed in it for that: 68 MiB less memory, 66 MB more APK
   for each processor.
 
+A third round, measured the same way (2026-12-28; one run each):
+
+| Where | Before | Now |
+|---|---|---|
+| The first town | 2049 | 1587 |
+| The four maps after it | 1955 to 2063 | 1451 to 1555 |
+| Back in the first town | 2067 | 1590 |
+| The home screen after that | 1944 | 1502 |
+
+- Tables, texts, layouts, item and model files, quest and talk scripts are held packed and opened a part at a time when they are asked for
+  (`BlockBytes`, `PackedRows` and `LazyRows` in `src/Ms2.Formats`). Opening one takes up to
+  ten microseconds; what is asked for again and again, such as an item's data or its tooltip text, stays open.
+- What was held twice is held once: archive names, the Flash classes' members, equal texts, mesh arrays the engine has too.
+- What a load threw away again is not made: large arrays for textures, skinning and icons come from shared ones, so fewer holes stay
+  between those that live.
+- Phones collect a second time in the last frame the loading screen covers (about 0.1 s), and engine patch 0114 gives the holes back then.
+- Engine patches 0115 and 0116 let a shader's compiled bytes go once loaded and keep its source once: about 70 MiB.
+
+The emulator's own graphics layer holds about 270 MiB of what is left; a phone's driver will take another amount.
+
 While the game is not in front it gives memory back (`game/scripts/BackgroundMemory.cs`), 3 seconds after the pause: windows' pictures and
 atlases that are not open, models and textures nothing shows, the garbage of the managed heap, the C library's free pages. What the
 field and the HUD show stays, so nothing loads on the return and the connection is not touched. It takes about 0.7 seconds in all, in four parts,
 while nothing is drawn; a return ends it after the part that runs.
 Android's own call that memory is short (`onTrimMemory`) lets the same caches go while the game is in front, at most once a minute.
-The log says `memory: given back ...` with the numbers. Mono's collector does not compact its heap, so most of the memory of a
-managed heap that shrank stays with the app.
+The log says `memory: given back ...` with the numbers. Mono's collector does not compact its heap. Engine patch 0114 gives the free pages
+between its large arrays back to the system after a collection (`game/scripts/LargeArrayHoles.cs`); the room of small objects that went stays
+with the app.

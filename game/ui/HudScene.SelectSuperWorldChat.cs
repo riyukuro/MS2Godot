@@ -64,7 +64,7 @@ public partial class HudScene
         };
         c.Unloaded += () => { selectSuperChatMovie?.Host.Unload(); selectSuperChatMovie?.QueueFree(); selectSuperChatMovie = null; };
         selectSuperChat = c;
-        selectSuperChatMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        selectSuperChatMovie = NewSuperChatView();
         GD.Print($"select super world chat: load={selectSuperChatMovie.Loaded} rows={c.Rows.Count} items={c.SlotItems.Count}");
         uiRoot.AddChild(selectSuperChatMovie);
     }

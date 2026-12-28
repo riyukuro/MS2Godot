@@ -89,6 +89,9 @@ public sealed class PetEvolutionPage : PetSystemTab
     public override void Notify(int ev)
     {
         if (root == null) return;
+        c.DropAsk();
+        evolved = false;
+        if (ev is 1 or 2 or Evolved or CardPicked) raised = "";
         if (ev is 1 or 2 or Evolved or PointUp)
         {
             RebuildPetCards();
@@ -112,6 +115,9 @@ public sealed class PetEvolutionPage : PetSystemTab
     /// vfunc_1; ours drops the root here so an answer after the tab change writes nothing into the old tab's clip.</summary>
     public override void Leave()
     {
+        c.DropAsk();
+        evolved = false;
+        raised = "";
         uidPet = 0;
         cards.Clear();
         pool.Clear();
@@ -123,6 +129,7 @@ public sealed class PetEvolutionPage : PetSystemTab
     /// <summary>vfunc_1 (@0x140aca700): each part's bags dropped (vfunc_1 -> vfunc_2), m_ui = 0.</summary>
     public override void Destroy()
     {
+        c.DropAsk();
         DropBags();
         root = null;
     }
@@ -167,6 +174,25 @@ public sealed class PetEvolutionPage : PetSystemTab
             return true;
         }
         return false;
+    }
+
+    /// <summary>An item left the bag: the engine's window offers it no more, and a question about it is not so any more. The movie
+    /// shows it until the lists are built again, as the original does.</summary>
+    public override void OnItemRemoved(Item item)
+    {
+        if (c.Native == null) return;
+        long id = item.Uid;
+        cards.Remove(id);
+        pool.RemoveAll(e => e.Uid == id);
+        bool used = selected.RemoveAll(e => e.Uid == id) > 0;
+        if (id == uidPet)
+        {
+            uidPet = 0;
+            pool.Clear();
+            selected.Clear();
+            used = true;
+        }
+        if (used) c.DropAsk();
     }
 
     // ---- the lists --------------------------------------------------------------------------------------------------------
@@ -299,7 +325,10 @@ public sealed class PetEvolutionPage : PetSystemTab
     /// else with a selection, without the bind ok a pet that binds on use asks first (box 0x11 "evolutionBindPet", answered by
     /// <see cref="MessageBoxController.EvolutionBindPet"/>), then RequestPet 0x12 with the selected uids and the state is the
     /// selection's points (the success text).</summary>
-    public void OnPetEnchant(bool bindOk)
+    public void OnPetEnchant(bool bindOk) => OnPetEnchant(bindOk, false);
+
+    /// <param name="sure">What is used up was looked at: the window of the engine shows it before it goes.</param>
+    void OnPetEnchant(bool bindOk, bool sure)
     {
         if (PetItem is not { } pet) return;
         if (!HasPlayer) return;
@@ -311,7 +340,7 @@ public sealed class PetEvolutionPage : PetSystemTab
         state = 0;
         if (Point(pet) >= Need(pet))
         {
-            c.Send(new PetEvolveRequest(uidPet));
+            if (c.BeginAsk()) c.Send(new PetEvolveRequest(uidPet));
             return;
         }
         if (selected.Count == 0) return;
@@ -320,6 +349,12 @@ public sealed class PetEvolutionPage : PetSystemTab
             c.ShowBox(InventoryEquip.BindBox(Model, pet, BindPetKey, BindPetTag));
             return;
         }
+        if (c.Native != null && !sure)
+        {
+            c.AskUse(selected, uidPet, () => OnPetEnchant(true, true));
+            return;
+        }
+        if (!c.BeginAsk()) return;
         var uids = new List<long>(selected.Count);
         foreach (var (id, _) in selected) uids.Add(id);
         c.Send(new PetEvolutionPointRequest(uidPet, uids));
@@ -416,6 +451,11 @@ public sealed class PetEvolutionPage : PetSystemTab
     /// FUN_140b77500 on the selection's bag first is the card release, which leaves a consume bag.)</summary>
     void EnchantTarget()
     {
+        if (c.Native != null)
+        {
+            if (HasPlayer && PetItem != null) c.SystemSound(ClickSound);
+            return;
+        }
         if (!HasPlayer || Part("m_petEnchant") is not { } part || PetItem is not { } pet) return;
         uint need = Need(pet);
         c.CreateBag(TargetBag, false, new List<(long, int)> { (uidPet, 1) });
@@ -474,17 +514,23 @@ public sealed class PetEvolutionPage : PetSystemTab
         ItemOptionReader.CopyGroup(src.Options, r.Options, ItemOptionReader.Random);   // CopyGroup2From
         preview.Record = r;
         preview.MadeFromId = true;
-        if (Host.Child("m_evolutionSlot", part) is not { } evo || Host.Child("m_slot", evo) is not { } slot) return null;
+        object slot = null;
+        if (c.Native == null && (Host.Child("m_evolutionSlot", part) is not { } evo || (slot = Host.Child("m_slot", evo)) == null)) return null;
         if (Model == null) return null;
         Model.UnregisterItemSlot(ResultSlot);
         Model.ItemSlots[ResultSlot] = new ItemInfoSlot(ResultSlot, preview, 0, 0, ResultFlags);
-        Host.Invoke(slot, "setData", ResultSlot);
+        if (slot != null) Host.Invoke(slot, "setData", ResultSlot);
         return preview;
     }
 
     /// <summary>FUN_140ac9140: selectPetIngredient{meso Σ CalcPetEvolutionCost(rarity) of the selected pet items}; the click sound.</summary>
     void EnchantCost()
     {
+        if (c.Native != null)
+        {
+            if (PetItem != null) c.SystemSound(ClickSound);
+            return;
+        }
         if (Part("m_petEnchant") is not { } part || PetItem == null) return;
         Host.Invoke(part, "selectPetIngredient", Host.Obj(("meso", Meso(TotalCost()))));
         c.SystemSound(ClickSound);
@@ -503,6 +549,15 @@ public sealed class PetEvolutionPage : PetSystemTab
     /// again when it is this pet.</summary>
     void OnEvolutionSuccess()
     {
+        if (c.Native is { } view)
+        {
+            if (!HasPlayer || PetItem == null) return;
+            evolved = true;
+            view.Play("");
+            c.SystemSound(SuccessSound);
+            c.PetEvolved(uidPet);
+            return;
+        }
         if (!HasPlayer || Part("m_petEnchant") is not { } part || PetItem is not { } pet) return;
         var obj = new List<(string, object)>
         {
@@ -520,10 +575,68 @@ public sealed class PetEvolutionPage : PetSystemTab
     /// reached, else resultMsg s_pet_evolution_pointup_success(state)}; the point sound.</summary>
     void OnEvolutionPointUp()
     {
+        if (c.Native is { } view)
+        {
+            if (!HasPlayer || PetItem is not { } mine) return;
+            raised = Need(mine) <= Point(mine) ? "" : ClientFormat.Format(c.T("s_pet_evolution_pointup_success"), (uint)state);
+            view.Play("");
+            c.SystemSound(PointUpSound);
+            return;
+        }
         if (!HasPlayer || Part("m_petEnchant") is not { } part || PetItem is not { } pet) return;
         Host.Invoke(part, "resultEvolutionPoint", Need(pet) <= Point(pet)
             ? Host.Obj(("evolutionMsg", c.T("s_pet_evolution_enable_evolution")))
             : Host.Obj(("resultMsg", ClientFormat.Format(c.T("s_pet_evolution_pointup_success"), (uint)state))));
         c.SystemSound(PointUpSound);
+    }
+
+    // ---- the page drawn by the engine
+
+    /// <summary>The picked pet has just evolved: it shows alone with what came of it, until something changes.</summary>
+    bool evolved;
+    /// <summary>The points the pet has just got: it says so in place of what to do, until another pet is picked.</summary>
+    string raised = "";
+
+    public override void FillNative(PetSystemView v)
+    {
+        c.ReleaseBag(CardBag, false);
+        c.ReleaseBag(IngredientBag, true);
+        c.ReleaseBag(EnchantBag, true);
+        c.ReleaseBag(TargetBag, false);
+        c.CreateBag(CardBag, false, cards.Select(u => (u, 1)).ToList());
+        c.CreateBag(IngredientBag, true, pool.ToList());
+        c.CreateBag(EnchantBag, true, selected.ToList());
+        var look = new PetWorkLook
+        {
+            Cards = c.NativeCards(CardBag), Food = c.NativeCards(IngredientBag), Put = c.NativeCards(EnchantBag),
+            Mark = cards.IndexOf(uidPet), Cost = Meso(TotalCost()),
+        };
+        if (HasPlayer && PetItem is { } pet)
+        {
+            c.CreateBag(TargetBag, false, new List<(long, int)> { (uidPet, 1) });
+            uint need = Need(pet);
+            long point = Point(pet) + SelectedPointTotal();
+            look = look with
+            {
+                Target = c.NativeCards(TargetBag)[0], BarText = need == 0 ? "" : BarText((uint)point, need), Full = need == 0,
+                Part = need == 0 ? 1 : Math.Min(1, (double)point / need), Done = evolved || need == 0,
+            };
+            if (evolved)
+                look = look with { Message = ClientFormat.Format(c.T("s_pet_evolution_success"), (uint)state) + (need == 0 ? "\n" + c.T("s_pet_evolution_max") : "") };
+            else if (need == 0) look = look with { Message = c.T("s_pet_evolution_max") };
+            else
+            {
+                bool ready = Point(pet) >= need;
+                var preview = Preview(null, pet);
+                look = look with
+                {
+                    Name = ItemName(pet), Note = raised.Length > 0 ? raised : c.T("s_pet_evolution_notice"), Message = ready ? c.T("s_pet_evolution_enable_evolution") : "",
+                    ResultName = preview == null ? "" : ItemName(preview),
+                    Result = preview == null ? null : new PetCell(ResultSlot, Model.ItemSlots.GetValueOrDefault(ResultSlot)),
+                    CanSubmit = (ready || Level(pet) == MaxLevel && selected.Count > 0) && !c.Asked,
+                };
+            }
+        }
+        v.SetWork(look);
     }
 }
