@@ -125,6 +125,8 @@ public sealed class CharacterBehaviour : BehaviourWindow
             case "points gone": me.StatPoints.Apply(new AttributePointMessage.Stats(5, points.Points)); break;
             default: base.Server(what); break;
         }
+        // the game shows new numbers 100 ms later by the PC's clock, which the frames of the check do not follow
+        OS.DelayMsec(110);
     }
 
     public override string[] Script => new[]

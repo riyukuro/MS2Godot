@@ -18,6 +18,7 @@ namespace Ms2Godot.Tests.Behaviour;
 /// for (calls, packets, sounds, tooltips), the picture, the state and the time until it stood still are compared. The movie is the
 /// reference and is only run, never read.
 /// <para>Args after `--`: --window NAME; --size WxH; --scale N (the interface size of the options, 80-150 %); --text N; --walks N, --length N, --seed N (random walks after the written steps);
+/// --apart N (how far a square's colour may lie off, 32 when not given: a short text a few pixels off its place shows from about 16 on);
 /// --steps "a; b; c" (only these); --form movie|native (only looks at one form twice, for the noise of the check itself);
 /// --out DIR (report.txt and a picture pair for each difference). Quits with 0 when only wanted differences are left.</para>
 /// </summary>
@@ -38,7 +39,7 @@ public partial class WindowBehaviourCheck : Node
 public partial class WindowBehaviourDriver : Node
 {
     /// <summary>How far the mean colour of a square may lie apart (0-255): the letters of the two forms are not drawn the same way.</summary>
-    const float Apart = 32;
+    static readonly float Apart = float.Parse(WindowBehaviourCheck.Arg("--apart", "32"), System.Globalization.CultureInfo.InvariantCulture);
     /// <summary>A square that changed in one form by more than <see cref="Changed"/> and in the other by less than <see cref="Still"/>.</summary>
     const float Changed = 9, Still = 2;
     /// <summary>The same for what is no part: the rims of lit parts reach a line of it, and the edge falls on another pixel in each form.</summary>
