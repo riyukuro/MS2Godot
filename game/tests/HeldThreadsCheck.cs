@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Options;
-using Ms2.Ui;
 using Ms2.Ui.Launch;
 
 namespace Ms2Godot.Tests;
@@ -83,7 +82,7 @@ public partial class HeldThreadsCheck : Node
         string bare = await Opened(() => OS.Execute(bin + "/xdg-open", Array.Empty<string>()));
         Tell("a program opened past the helper: " + bare);
         Check(!CacheGroups.Cpus(bare).SequenceEqual(all), "the check sees the fault it is for");
-        string free = await Opened(() => RuntimeStderr.ForChild(() => OS.ShellOpen("about:blank")));
+        string free = await Opened(() => CrashReport.OpenFolder(UserPath("")));   // the crash box's Log Folder button
         Tell("a program the game opens: " + free);
         Check(CacheGroups.Cpus(free).SequenceEqual(all), "an opened program has all processors");
         Tell($"after it: main thread on {Taskset(main)}");
