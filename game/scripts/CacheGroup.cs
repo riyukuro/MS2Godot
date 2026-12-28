@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
+using System.Linq;
 using Godot;
 using Ms2.Formats.Options;
 
@@ -20,18 +20,13 @@ namespace Ms2Godot;
 /// </summary>
 internal static class CacheGroup
 {
-    const int EverySeconds = 5, Once = System.Threading.Timeout.Infinite, MaskBytes = 128;   // 1024 processors, the C library's cpu_set_t
-
-    [DllImport("libc", EntryPoint = "sched_getaffinity")] static extern int GetAffinity(int thread, nint size, byte[] mask);
-    [DllImport("libc", EntryPoint = "sched_setaffinity")] static extern int SetAffinity(int thread, nint size, byte[] mask);
-    [DllImport("libc", EntryPoint = "gettid")] static extern int ThreadId();
+    const int EverySeconds = 5, Once = System.Threading.Timeout.Infinite;
 
     static readonly Dictionary<int, (long, long)> counters = new();
     static IReadOnlyList<CacheGroups.Group> groups;
-    static byte[] all;
-    static byte[][] masks;
+    static HeldThreads held;
     static double[] busy;
-    static int main, render, current = -1;
+    static int main, render, told = -1;
     static double ownBefore;
     static long ownAt;
     static bool started;
@@ -43,24 +38,23 @@ internal static class CacheGroup
         if (started) return;
         started = true;
         if (!OperatingSystem.IsLinux() || OperatingSystem.IsAndroid() || !Settings.CacheGroupOn) return;
+        int[] all;
         try
         {
             groups = CacheGroups.Usable(Caches());
             if (groups.Count == 0) return;
-            all = new byte[MaskBytes];
-            main = ThreadId();
-            if (GetAffinity(main, MaskBytes, all) < 0) return;
-            var online = Mask(CacheGroups.Cpus(File.ReadAllText("/sys/devices/system/cpu/online")));
-            if (!online.AsSpan().SequenceEqual(all)) return;   // held to some processors by the player or a container
-            masks = new byte[groups.Count][];
-            for (int i = 0; i < masks.Length; i++) masks[i] = Mask(groups[i].Cpus);
+            main = HeldThreads.Here;
+            all = CacheGroups.Cpus(File.ReadAllText("/sys/devices/system/cpu/online"));
+            if (HeldThreads.Of(main) is not { } mine || !mine.AsSpan().SequenceEqual(all)) return;   // held to some processors by the player or a container
             busy = new double[groups.Count];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException) { return; }
-        RenderingServer.CallOnRenderThread(Callable.From(static () =>
+        RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
-            render = ThreadId();
-            if (render != main) timer = new System.Threading.Timer(static _ => Look(), null, 1000, Once);
+            render = HeldThreads.Here;
+            if (render == main) return;
+            held = new HeldThreads([main, render], all, groups.Select(static g => g.Cpus));
+            timer = new System.Threading.Timer(static _ => Look(), null, 1000, Once);
         }));
     }
 
@@ -71,13 +65,6 @@ internal static class CacheGroup
             string cache = $"/sys/devices/system/cpu/cpu{cpu}/cache/index3/";
             if (File.Exists(cache + "shared_cpu_list")) yield return (File.ReadAllText(cache + "shared_cpu_list"), File.ReadAllText(cache + "size"));
         }
-    }
-
-    static byte[] Mask(int[] cpus)
-    {
-        var m = new byte[MaskBytes];
-        foreach (int c in cpus) m[c >> 3] |= (byte)(1 << (c & 7));
-        return m;
     }
 
     /// <summary>A worker, one at a time: the next look is set at the end of this one.</summary>
@@ -93,37 +80,26 @@ internal static class CacheGroup
             ownAt = now;
             if (ready)
             {
-                int next = CacheGroups.Choose(groups, busy, current, own);
-                if (next != current)
-                {
-                    var mask = next < 0 ? all : masks[next];
-                    if (SetAffinity(main, MaskBytes, mask) != 0 | SetAffinity(render, MaskBytes, mask) != 0) { Free(); return; }   // not allowed here
-                    EngineCalls.Print(next < 0 ? "cache groups: the main and render thread go free" : $"cache groups: the main and render thread stay on group {next} of {groups.Count} ({groups[next].CacheKb / 1024} MB)");
-                }
-                current = next;
-                if (current >= 0) FreeOthers();
+                int next = CacheGroups.Choose(groups, busy, held.Group, own);
+                bool may = next == held.Group || held.Take(next);
+                int on = held.Group;   // free after a program was started since the last look, and while one is
+                if (on != told) EngineCalls.Print(on < 0 ? "cache groups: the main and render thread go free" : $"cache groups: the main and render thread stay on group {on} of {groups.Count} ({groups[on].CacheKb / 1024} MB)");
+                told = on;
+                held.FreeOthers();
+                if (!may) return;      // not allowed here: no more looks
             }
             timer.Change(ready ? EverySeconds * 1000 : 1000, Once);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or IndexOutOfRangeException) { Free(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or IndexOutOfRangeException) { LetGo(); }   // no more looks
     }
 
-    static void Free()
+    static void LetGo()
     {
-        SetAffinity(main, MaskBytes, all);
-        SetAffinity(render, MaskBytes, all);
-    }
-
-    /// <summary>A thread takes the processors of the one that starts it: those the main or the render thread started since go free.</summary>
-    static void FreeOthers()
-    {
-        var mask = new byte[MaskBytes];
-        foreach (var dir in Directory.EnumerateDirectories("/proc/self/task"))
-        {
-            if (!int.TryParse(Path.GetFileName(dir.AsSpan()), out int id) || id == main || id == render) continue;
-            Array.Clear(mask);
-            if (GetAffinity(id, MaskBytes, mask) > 0 && mask.AsSpan().SequenceEqual(masks[current])) SetAffinity(id, MaskBytes, all);
-        }
+        held.Take(-1);
+        if (told >= 0) EngineCalls.Print("cache groups: the main and render thread go free, the system's numbers do not read");
+        told = -1;
+        try { held.FreeOthers(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>The seconds a thread worked so far.</summary>
