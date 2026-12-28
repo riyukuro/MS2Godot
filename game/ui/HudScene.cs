@@ -8489,6 +8489,7 @@ public partial class HudScene : Node, IUiStageHost
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
         ugcCamera?.Tick();                   // UIUGCCameraDialog::vfunc_72: the snapshot two frames after the shutter
+        StepHouseSigns(delta);
         houseMark?.Tick();                   // UIHouseMark::vfunc_15 (@0x14198c900): each mark's place, icon and popup
         TickBirdHead();                      // CConstructionGuideObject::vfunc_53: the guide's item names and UIBirdHead::vfunc_15
         TickHouseDemolish(delta * 1000.0);   // CubeMapInformationService::OnTick's FUN_1410ca170, UIHouseDemolishDialog::vfunc_15

@@ -83,6 +83,42 @@ public interface IMarkSign
     void Free();
 }
 
+/// <summary>What the button of a sale sign looks like.</summary>
+public enum HouseSignButton { Up, Over, Down }
+
+/// <summary>A sale sign over a plot as <see cref="HouseMarkController"/> works it. What each member does to the picture is what the movie's
+/// clip shows after the same call.</summary>
+public interface IHouseSign
+{
+    void SetVisible(bool visible);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    /// <summary>setIconType: a label of the movie; one it does not have leaves the picture as it was.</summary>
+    void SetIcon(string name);
+    /// <summary>setWaitingProgress: the share of the waiting time that is left, 1 to 100; 0 turns round and round.</summary>
+    void SetWaiting(int share);
+    /// <summary>setApart: 0 a plot, 1 an apartment, 2 one sold for merets.</summary>
+    void SetApart(int kind);
+    void SetAddress(in HouseMarkController.AddressArgs address);
+    /// <summary>The box over the sign: it comes from its first frame, or goes.</summary>
+    void ShowPopup(bool show);
+    void SetButton(HouseSignButton look);
+    void Free();
+}
+
+/// <summary>The names over the building guide as <see cref="BirdHeadController"/> works them.</summary>
+public interface IGuideSign
+{
+    void SetVisible(bool visible);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    /// <summary>setData and setFontColor: the line, and the small one over it. Both are plain, and break where the text does.</summary>
+    void Show(string main, string top, int color);
+    /// <summary>setAdditional and showAdditional: the line below.</summary>
+    void ShowBelow(string text, bool shown);
+    void Free();
+}
+
 /// <summary>
 /// What a balloon or a profile picture shows from frame to frame when no movie runs it: it comes, stands, goes, and is not seen after
 /// that. Frames count from 0 and are those of the movie's symbol, which the picture is drawn from.
@@ -96,6 +132,8 @@ public sealed class PopupSteps(int open, int stand, int close, int last, bool cl
     public static PopupSteps Balloon() => new(1, 14, 15, 25);
     public static PopupSteps Profile() => new(10, 21, 22, 31, closesAgain: true);
     public static PopupSteps Booty() => new(0, 17, 28, 43, closesAnyTime: true);
+    /// <summary>The line from a sale sign up to its box, which comes and goes as <see cref="Booty"/>.</summary>
+    public static PopupSteps SaleLine() => new(0, 26, 27, 44, closesAnyTime: true);
     /// <summary>There at once.</summary>
     public static PopupSteps Effect() => new(0, 1, 1, 2);
 

@@ -53,7 +53,8 @@ public partial class HudScene
         birdHeadGuide = guide;
         var c = birdHead = new BirdHeadController { Project = ProjectActionTarget };
         c.SetAt(new Vec3(guide.Position.X, guide.Position.Y, guide.Position.Z));
-        uiRoot.AddChild(birdHeadMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow())));
+        uiRoot.AddChild(birdHeadMovie = NewBirdHeadDialog(c));
+        birdSigns?.Start();
     }
 
     /// <summary>The guide's dtor: Hide, then the swf entity removed (FUN_1418ce830).</summary>
@@ -62,6 +63,8 @@ public partial class HudScene
         birdHeadGuide = null;
         birdHead?.Hide();
         birdHead = null;
+        birdSigns?.Stop();
+        birdSigns = null;
         if (birdHeadMovie is not { } m) return;
         birdHeadMovie = null;
         m.Host.Unload();

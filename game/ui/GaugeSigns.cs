@@ -24,6 +24,7 @@ public abstract class GaugeSigns : HeadSigns
     public bool Drawn => started && Native;
     public bool Started => started;
     public int Signs => signs.Count;
+    protected IReadOnlyList<GaugeSign> All => signs;
     /// <summary>What the pictures could not express, null when nothing.</summary>
     internal abstract string Gap { get; }
     protected abstract double Fps { get; }

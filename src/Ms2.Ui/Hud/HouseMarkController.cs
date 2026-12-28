@@ -1,3 +1,4 @@
+using Ms2.Avm2.Flash;
 using Ms2.Formats.Model;
 
 namespace Ms2.Ui.Hud;
@@ -18,7 +19,7 @@ namespace Ms2.Ui.Hud;
 /// the m_btn button's click, roll over and roll out (AttachMovieClip @0x14198ae60) and answers nothing else.
 /// </para>
 /// </summary>
-public sealed class HouseMarkController : UiController
+public sealed partial class HouseMarkController : UiController
 {
     public override string Movie => "uihousemark";
     protected override string EntityMethod => "createEntity";
@@ -87,6 +88,11 @@ public sealed class HouseMarkController : UiController
         public bool NoSalable;            // m_b28 (the info's m_b30: the post's hideEmoticon is 0); read by SetApart (GMS2)
         public object Clip;               // m_clip
         public object Button;             // m_btn
+        internal UiHost On;               // whose clip or spot it is
+        internal AsSprite Spot;           // without the movie: what the mouse finds, and the drawing
+        internal IHouseSign Sign;
+        internal HouseSignButton Look;
+        internal int? Apart;              // the last setApart
         public bool Popup;                // m_bPopup
         public long PopupTick;            // m_nPopupTick
         public bool Reset;                // m_bReset
@@ -132,7 +138,11 @@ public sealed class HouseMarkController : UiController
     /// <summary>vfunc_3 (@0x14198c8b0) and FUN_14198cf50: every mark dropped.</summary>
     public void Clear()
     {
-        foreach (var m in marks.Values) if (m.Clip != null) Host?.SetVisible(m.Clip, false);
+        foreach (var m in marks.Values)
+        {
+            if (m.Clip != null) Host?.SetVisible(m.Clip, false);
+            Drop(m);
+        }
         marks.Clear();
         pending.Clear();
         held = null;            // FUN_1410b76d0 at the next field: f158 0, f160 false
@@ -144,10 +154,16 @@ public sealed class HouseMarkController : UiController
     /// </summary>
     void Create(Mark m)
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || !marks.TryAdd(m.Group, m)) return;
+        Stand(m);
+    }
+
+    void Stand(Mark m)
+    {
+        m.On = Host;
+        if (PartHost != null) { Draw(m); return; }
         var clip = Host.Invoke(Host.Entity, "createEntity");
         if (!Ms2.Avm2.Rt.IsNullish(clip)) Attach(m, clip);
-        marks.TryAdd(m.Group, m);
     }
 
     /// <summary>
@@ -238,7 +254,7 @@ public sealed class HouseMarkController : UiController
     /// </summary>
     void Update(Mark m)
     {
-        if (m.Clip == null) return;
+        if (!Stands(m)) return;
         if (m.Reset) { ShowAfterReset(m); return; }
         long now = TickMs();
         if (now < m.NextCheck)
@@ -275,10 +291,21 @@ public sealed class HouseMarkController : UiController
             SetVisible(m, true);
             if (m.X == p.X && m.Y == p.Y) return;
             m.X = p.X; m.Y = p.Y;
-            Host.Set(m.Clip, "x", (double)p.X);
-            Host.Set(m.Clip, "y", (double)p.Y);
+            Move(m);
         }
         else SetVisible(m, false);
+    }
+
+    void Move(Mark m)
+    {
+        if (m.Spot != null)
+        {
+            (m.Spot.x, m.Spot.y) = (m.X, m.Y);
+            m.Sign?.Place(m.X, m.Y);
+            return;
+        }
+        Host.Set(m.Clip, "x", (double)m.X);
+        Host.Set(m.Clip, "y", (double)m.Y);
     }
 
     /// <summary>
@@ -373,9 +400,15 @@ public sealed class HouseMarkController : UiController
     /// local player or the group row.</summary>
     void UpdateAddress(Mark m)
     {
-        if (m.Clip == null || PcPosition() == null || Address(m.Group) is not { } a) return;
+        if (!Stands(m) || PcPosition() == null || Address(m.Group) is not { } a) return;
         m.LastAddress = a;
-        Host.Invoke(m.Clip, "setAddress", (double)a.State, a.Map ?? "", "", ShownName(a.Owner), a.Price ?? "", a.Item ?? "", a.Address ?? "");
+        SendAddress(m, a);
+    }
+
+    void SendAddress(Mark m, AddressArgs a)
+    {
+        if (m.Spot != null) m.Sign?.SetAddress(a with { Owner = ShownName(a.Owner) });
+        else Host.Invoke(m.Clip, "setAddress", (double)a.State, a.Map ?? "", "", ShownName(a.Owner), a.Price ?? "", a.Item ?? "", a.Address ?? "");
     }
 
     /// <summary>The system sound an opened popup plays (<see cref="ShowPopup"/>).</summary>
@@ -384,14 +417,20 @@ public sealed class HouseMarkController : UiController
     /// <summary>FUN_14198c140 (@0x14198c140): an opened popup keeps its time and plays System_HouseIcon; showPopup(b).</summary>
     void ShowPopup(Mark m, bool popup)
     {
-        if (m.Clip == null) return;
+        if (!Stands(m)) return;
         if (popup)
         {
             m.PopupTick = TickMs();
             PlaySound(PopupSound);
         }
         m.Popup = popup;
-        Host.Invoke(m.Clip, "showPopup", popup);
+        SendPopup(m);
+    }
+
+    void SendPopup(Mark m)
+    {
+        if (m.Spot != null) m.Sign?.ShowPopup(m.Popup);
+        else Host.Invoke(m.Clip, "showPopup", m.Popup);
     }
 
     /// <summary>SetIconType (@0x14198c210): the state's name (an unknown state sends "").</summary>
@@ -402,25 +441,34 @@ public sealed class HouseMarkController : UiController
 
     void SetIconType(Mark m, int type)
     {
-        if (m.Clip == null) return;
+        if (!Stands(m)) return;
         m.LastIcon = IconTypeName(type);
-        Host.Invoke(m.Clip, "setIconType", m.LastIcon);
+        SendIcon(m);
+    }
+
+    void SendIcon(Mark m)
+    {
+        if (m.Spot != null) m.Sign?.SetIcon(m.LastIcon);
+        else Host.Invoke(m.Clip, "setIconType", m.LastIcon);
     }
 
     /// <summary>SetWaitingProgress (@0x14198c370).</summary>
     void SetWaitingProgress(Mark m, int n)
     {
-        if (m.Clip == null) return;
+        if (!Stands(m)) return;
         m.WaitingProgress = n;
-        Host.Invoke(m.Clip, "setWaitingProgress", (double)n);
+        if (m.Spot != null) m.Sign?.SetWaiting(n);
+        else Host.Invoke(m.Clip, "setWaitingProgress", (double)n);
     }
 
     /// <summary>SetVisible (@0x14198c0d0).</summary>
     void SetVisible(Mark m, bool visible)
     {
-        if (m.Clip == null) return;
+        if (!Stands(m)) return;
         m.Visible = visible;
-        Host.SetVisible(m.Clip, visible);
+        if (m.Spot == null) { Host.SetVisible(m.Clip, visible); return; }
+        if (m.Spot.visible != visible) m.Spot.visible = visible;
+        m.Sign?.SetVisible(visible);
     }
 
     /// <summary>ShowAfterReset (@0x14198c610).</summary>
@@ -439,8 +487,16 @@ public sealed class HouseMarkController : UiController
     /// </summary>
     void SetApart(Mark m, bool apart)
     {
-        if (m.Clip == null || SoldForMerets?.Invoke(m.Group) is not { } merets) return;
-        Host.Invoke(m.Clip, "setApart", !(m.NoSalable && apart) ? 0 : merets ? 2 : 1);
+        if (!Stands(m) || SoldForMerets?.Invoke(m.Group) is not { } merets) return;
+        m.Apart = !(m.NoSalable && apart) ? 0 : merets ? 2 : 1;
+        SendApart(m);
+    }
+
+    void SendApart(Mark m)
+    {
+        if (m.Apart is not { } kind) return;
+        if (m.Spot != null) m.Sign?.SetApart(kind);
+        else Host.Invoke(m.Clip, "setApart", kind);
     }
 
     /// <summary>

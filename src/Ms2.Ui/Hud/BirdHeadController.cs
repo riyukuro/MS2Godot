@@ -47,6 +47,20 @@ public sealed class BirdHeadController : UiController
     /// <summary>m_80: ToggleAdditionalText's state.</summary>
     bool additionalShown;
     bool? entityVisible;
+    IGuideSign sign;
+
+    /// <summary>The names are drawn by this from now on, without the movie; null: by the movie.</summary>
+    public void Draw(IGuideSign by)
+    {
+        sign?.Free();
+        sign = by;
+        entityVisible = null;
+        placedX = placedY = float.NaN;
+        if (by == null) return;
+        by.Show(Main, Top, FontColor);
+        by.ShowBelow(Additional, additionalShown);
+    }
+
     float placedX = float.NaN, placedY = float.NaN;
 
     /// <summary>Show (@0x1418ce800).</summary>
@@ -78,6 +92,7 @@ public sealed class BirdHeadController : UiController
     {
         if (Host?.Entity == null) return;
         additionalShown = !additionalShown;
+        if (sign != null) { sign.ShowBelow(Additional, additionalShown); return; }
         Host.Invoke(Host.Entity, "showAdditional", additionalShown);
     }
 
@@ -85,6 +100,13 @@ public sealed class BirdHeadController : UiController
     void Apply()
     {
         SetEntityVisibleOnce(true);
+        if (sign != null)
+        {
+            sign.Show(Main, Top, FontColor);
+            sign.ShowBelow(Additional, additionalShown);
+            Dirty = false;
+            return;
+        }
         Host.Set(Host.Entity, "alpha", 1.0);       // SetAlpha(100): the display info's percent
         Host.Invoke(Host.Entity, "setData", Main, Top);
         Host.Invoke(Host.Entity, "setAdditional", Additional, false);
@@ -105,6 +127,7 @@ public sealed class BirdHeadController : UiController
         float x = p.X, y = p.Y + OffsetY;
         if (x == placedX && y == placedY) return;
         placedX = x; placedY = y;
+        if (sign != null) { sign.Place(x, y); return; }
         Host.Set(Host.Entity, "x", (double)x);
         Host.Set(Host.Entity, "y", (double)y);
     }
@@ -114,6 +137,7 @@ public sealed class BirdHeadController : UiController
     {
         if (entityVisible == visible) return;
         entityVisible = visible;
+        if (sign != null) { sign.SetVisible(visible); return; }
         Host.SetVisible(Host.Entity, visible);
     }
 
