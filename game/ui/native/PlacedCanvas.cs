@@ -63,8 +63,10 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public bool Under { get; init; }
         /// <summary>The pieces from that depth on lie over the light of those below. 0: the light is over all.</summary>
         public int Over { get; init; }
+        /// <summary>The picture on a corner button of the lobby (<see cref="CornerIcon"/>).</summary>
+        public string Icon { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Icon == o.Icon;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -701,7 +703,14 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, face.Lower - free / 2), t.Rect.Size) };
         }
         DrawTextWithin(part.Layer, t, s, at, wide, face.Color, middle: middle);
+        if (face.Icon != null) CornerIcon(part.Layer, face.Icon, part.State, at, by);
     }
+
+    static readonly Vector2 cornerIconAt = new(24, 12);
+    static readonly Color cornerIconTone = new(1, 1, 1, 0.75f);
+    /// <summary>The picture in the empty field of export_icon_btn_lobby: faint at rest, whole under the mouse, a pixel lower while it is held.</summary>
+    void CornerIcon(DrawLayer l, string icon, string state, Vector2 at, double by) =>
+        (by == 1 ? pics.Get(icon) : pics.Get(icon, 0, Scaled(by, by))).Draw(l.Id, at + (cornerIconAt + new Vector2(0, state == "down" ? 1 : 0)) * (float)by, state == "up" ? cornerIconTone : Colors.White);
 
     // ---- the text field
 
