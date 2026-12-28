@@ -506,21 +506,60 @@ void main() {
     /// <summary>Compiles one mode's pass; false (and the error logged) when the shader does not compile.</summary>
     bool Compile(int m, string dof)
     {
+        codes ??= Codes(driver);
+        return Compile(rd, codes, m, dof, out shaders[m], out pipes[m]);
+    }
+
+    static bool Compile(RenderingDevice rd, Ms2.Formats.Cache.ShaderCodeCache codes, int m, string dof, out Rid shader, out Rid pipe)
+    {
+        shader = pipe = default;
         var text = "#version 450\n" + $"#define MODE {ModeDefines[m]}\n" + dof + CurveDefine + Code;
-        codes ??= new Ms2.Formats.Cache.ShaderCodeCache(System.IO.Path.Combine(OS.GetUserDataDir(), "compute_shaders"), Engine.GetVersionInfo()["hash"].AsString(), driver);
-        var code = codes.Get($"bloom-{m}", text, Translate);
+        var code = codes.Get($"bloom-{m}", text, t => Translate(rd, t));
         if (code == null) return false;
         using var spirv = new RDShaderSpirV { BytecodeCompute = code };
-        shaders[m] = rd.ShaderCreateFromSpirV(spirv);
-        pipes[m] = rd.ComputePipelineCreate(shaders[m]);
+        shader = rd.ShaderCreateFromSpirV(spirv);
+        pipe = rd.ComputePipelineCreate(shader);
         return true;
+    }
+
+    static Ms2.Formats.Cache.ShaderCodeCache Codes(string driver) =>
+        new(System.IO.Path.Combine(OS.GetUserDataDir(), "compute_shaders"), Engine.GetVersionInfo()["hash"].AsString(), driver);
+
+    /// <summary>Has a worker translate and compile the passes once, so that the render thread finds them in this install's files and
+    /// in the driver's cache: it took 0.4 s over the first seven, and the window waited for it. The device's ids it makes are let go
+    /// again. The task ends when the passes every effect makes at its start are done; the steps of a field follow. Main thread.</summary>
+    internal static System.Threading.Tasks.Task ReadyAhead()
+    {
+        if (NoPasses || RenderingServer.GetRenderingDevice() is not { } rd) return System.Threading.Tasks.Task.CompletedTask;
+        var own = Codes(RenderingServer.GetCurrentRenderingDriverName());      // a cache is one thread's
+        var first = System.Threading.Tasks.Task.Run(() => MakeOnce(rd, own, System.Linq.Enumerable.Range(0, FirstStepMode)));
+        first.ContinueWith(_ => MakeOnce(rd, own, System.Linq.Enumerable.SelectMany(FieldSteps, static s => StepModes[(int)s])), System.Threading.Tasks.TaskScheduler.Default);
+        return first;
+    }
+
+    // what MakeSteps makes with the depth of field off
+    static readonly Step[] FieldSteps = { Step.OutlineDisplay, Step.BloomDisplay, Step.Shimmer, Step.ShimmerFloat, Step.ShimmerDisplay };
+
+    static void MakeOnce(RenderingDevice rd, Ms2.Formats.Cache.ShaderCodeCache codes, System.Collections.Generic.IEnumerable<int> modes)
+    {
+        var dof = DofDefines();
+        foreach (int m in modes)
+        {
+            if (!EngineCalls.Enter()) return;
+            try
+            {
+                if (Compile(rd, codes, m, dof, out var shader, out _))
+                    RenderingServer.CallOnRenderThread(Callable.From(() => rd.FreeRid(shader)));   // frees the pipeline too
+            }
+            finally { EngineCalls.Leave(); }
+        }
     }
 
     /// <summary>The passes' compiled code, kept per install; render thread only.</summary>
     static Ms2.Formats.Cache.ShaderCodeCache codes;
 
     /// <summary>The engine's translation of a pass; null (and the error logged) when it does not compile.</summary>
-    byte[] Translate(string text)
+    static byte[] Translate(RenderingDevice rd, string text)
     {
         using var source = new RDShaderSource { Language = RenderingDevice.ShaderLanguage.Glsl, SourceCompute = text };
         using var made = rd.ShaderCompileSpirVFromSource(source);

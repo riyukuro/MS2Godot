@@ -5936,6 +5936,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     IEnumerable<System.Threading.Tasks.Task> GameMenu(Control ui)
     {
+        var passes = Building ? Ms2Bloom.ReadyAhead() : null;
         WatchAchieves();
         WatchAdPush();
         WatchMails();
@@ -5973,8 +5974,13 @@ public partial class HudScene : Node, IUiStageHost
         {
             var (dresser, gear) = PortraitView.ReadAhead(assets.Packs, Settings.NifXml);
             while (gear != null && !dresser.Advance(gear, false)) yield return System.Threading.Tasks.Task.Delay(1);
-            if (gear != null) dresser.Take(gear);
+            if (gear != null)
+            {
+                yield return PortraitView.ReadyShaders(gear);
+                dresser.Take(gear);
+            }
             yield return null;
+            yield return passes;         // its camera makes them
             portrait = PortraitView.Create(assets.Packs, Settings.NifXml);
             if (gear != null) dresser.Release(gear);
         }

@@ -102,6 +102,15 @@ public sealed partial class PortraitView : Node
         catch (Exception e) { GD.PushWarning("portrait: " + e.Message); return default; }
     }
 
+    /// <summary>Has a worker make the shaders the portrait draws <paramref name="gear"/>'s models with (<see cref="OwnLights"/>): before
+    /// the prep is taken, which lets its models go.</summary>
+    internal static System.Threading.Tasks.Task ReadyShaders(Ms2Godot.Net.EquipApplier.GearPrep gear)
+    {
+        var models = new System.Collections.Generic.List<ModelData>();
+        foreach (var m in gear.Models) if (m.Data != null) models.Add(m.Data);
+        return ModelBuilder.ReadyCopyShaders(models);
+    }
+
     /// <summary>Draws nothing until its first <see cref="_Process"/>.</summary>
     internal void HoldDraw() => view.RenderTargetUpdateMode = image.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
 
