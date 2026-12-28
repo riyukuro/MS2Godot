@@ -22,6 +22,12 @@ focus and asks again when the game has it back, or when the window moves to anot
 monitor away, the game goes on borderless; one request is made for each of these occasions, not one for each frame. A bug report
 names the mode that is really active: "exclusive full screen", or "exclusive chosen but not active".
 
+A driver can also hang, or leave the screen black. The game therefore writes a small file (`exclusive-screen-<number>.marker`, beside
+its settings) before the monitor changes hands, and takes it away when it has drawn on for a while: 20 seconds after a start or a
+choice, 5 after the focus came back, 1 after it went. A normal end takes it away too, however early. When a start finds such a file,
+the last run did not get through: the stored mode becomes borderless and one line says so. The choice stays in the options and can
+be tried again. After a choice in the options there is also the question whether to keep the display, which goes back by itself.
+
 What it may bring:
 
 - Nothing of the desktop is drawn over or under the game, so the picture can go to the monitor without the desktop's compositor.
@@ -51,11 +57,13 @@ window there is what borderless already is
 5. Type in the chat with an input method (Korean, Japanese, Chinese), if you use one: its list of words has to show. Then choose
    "Borderless full screen" again.
 
-If anything hangs, close the game and set `fullScreen` to 2 in its options file (`GameOption.xml`).
+If the game hangs or the screen stays black, end it with the Task Manager and start it again: it starts borderless and says so.
 
 ## For the code
 
 `ScreenMode` applies a mode, `ExclusiveScreen` asks the engine. The engine's part is three methods of `DisplayServer`:
 `window_is_exclusive_output_supported`, `window_is_exclusive_output_active` and `window_request_exclusive_output`. The game asks
-for them by name, so it also runs on an engine without them; the choice is not shown then. The scene
+for them by name, so it also runs on an engine without them; the choice is not shown then. `ExclusiveScreenMark` is the file that
+tells of a start that did not get through. The driver may send the window messages while the monitor changes hands and wait for the
+answer, so the engine does that only while the window's thread waits and answers them. The scene
 `res://tests/screen_mode_choice.tscn` checks the choice with a stand-in for the engine.

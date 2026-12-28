@@ -112,11 +112,13 @@ public static class ScreenMode
             return;
         }
         var g = GameOptions.Current.GraphicOption;
+        bool gaveUp = ExclusiveScreen.GiveUp(g.ScreenMode);
+        if (gaveUp) g.ScreenMode = 2;
         var desk = Desktop();
         var (benchQuality, qualityTable, hdrBloom) = GameOptions.FromDefault ? FirstStartQuality() : default;
         bool followed = Settings.Phone && !GameOptions.FromDefault && Modes.FollowScreen(g, desk.Width, desk.Height);
         var req = Modes.Startup(g, GameOptions.FromDefault, desk.Width, desk.Height, out bool save, benchQuality, qualityTable, hdrBloom);
-        save |= followed;
+        save |= followed | gaveUp;
         bool embedded = Engine.IsEmbeddedInEditor();
         var winSize = PixelSize(Root);
         int targetW = embedded ? winSize.X : req.Width;
@@ -127,6 +129,7 @@ public static class ScreenMode
         Ui.UiScale.SetHudMaxAspect(Settings.HudMaxAspect);
         GD.Print($"display: {Modes.Modes.Count} modes ({Modes.Modes.Count(ScreenModes.Usable)} usable), desktop {desk.Width}x{desk.Height}, start {(req.Borderless ? (req.Maximize ? "full window" : "full screen") : "window")} {req.Width}x{req.Height}");
         Apply(req);
+        ExclusiveScreen.Chosen();   // a player who sees nothing waits a while before ending the game
         if (save) GameOptions.Save(quiet: true);
         else StartupDisplay.Write(g);   // a file saved by an older build has no startup window yet
     }
@@ -169,6 +172,7 @@ public static class ScreenMode
         var desk = Desktop();
         bool fresh = GameOptions.FromDefault;
         bool saved = GameOptionReapply.Apply(host, before, mouseControlBefore, fresh, desk.Width, desk.Height, fresh ? FirstStartQuality().Table : null);
+        ExclusiveScreen.Chosen();
         if (!saved) StartupDisplay.Write(GameOptions.Current.GraphicOption);   // a save writes it
     }
 
@@ -233,6 +237,7 @@ public static class ScreenMode
         var req = Modes.Switch(GameOptions.Current.GraphicOption, screenMode, row, out bool save);
         if (req == null) return false;
         Apply(req.Value);
+        ExclusiveScreen.Chosen();
         if (save) GameOptions.Save();
         return true;
     }

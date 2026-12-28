@@ -136,8 +136,57 @@ public partial class ScreenModeChoiceDriver : WindowDriver
         await Frames(10);
         Is(0, "the quick setup's change put back");
         q.QueueFree();
+        await NotThrough();
         ScreenMode.PutBack(first, 0, 1280, 720);
         await Looks();
+    }
+
+    static string[] Marks => System.IO.Directory.GetFiles(ProjectSettings.GlobalizePath("user://"), ExclusiveScreenMark.Prefix + "*");
+
+    /// <summary>A start or a change with the exclusive full screen that did not get through: the mark that says so, and the start after it.</summary>
+    async Task NotThrough()
+    {
+        Check(Marks.Length == 1, "the change is marked: " + Marks.Length);
+        ExclusiveScreen.End();
+        Check(Marks.Length == 0, "a normal end leaves no mark");
+        has = false;
+        ScreenMode.ApplyAtStartup();
+        Is(0, "the start after a normal end");
+        Check(Marks.Length == 1 && ExclusiveScreen.TellIfGivenUp() == null, "that start is marked, and says nothing");
+        double from = Time.GetTicksMsec();
+        Check(await Until(() => Marks.Length == 0, 30), "the mark goes when the game has drawn on");
+        Check(Time.GetTicksMsec() - from > 15000, $"it goes after {Time.GetTicksMsec() - from} ms");
+        ExclusiveScreen.Changes(taken: false);
+        Check(Marks.Length == 1, "the focus goes: marked again");
+        ExclusiveScreen.End();
+
+        // the mark of a run that is gone
+        string left = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), ExclusiveScreenMark.Prefix + "999999999" + ExclusiveScreenMark.Extension);
+        System.IO.File.WriteAllText(left, "5 5");
+        asked.Clear();
+        has = false;
+        ScreenMode.ApplyAtStartup();
+        Is(2, "the start after one that did not get through");
+        Check(asked.All(on => !on) && Marks.Length == 0, "it does not ask for the monitor");
+        var box = ExclusiveScreen.TellIfGivenUp();
+        Check(box != null && await Until(() => MessageBoxLayer.Instance?.Shown == true), "it says so");
+        await Seconds(0.4);
+        await Shot("given-up");
+        MessageBoxLayer.Instance.Click(0);
+        Check(await Until(() => MessageBoxLayer.Instance?.Shown != true) && ExclusiveScreen.TellIfGivenUp() == null, "once");
+
+        // a mark beside another mode, and a game that cannot have the exclusive one
+        System.IO.File.WriteAllText(left, "5 5");
+        ScreenMode.ApplyAtStartup();
+        Check(Stored == 2 && Marks.Length == 0 && ExclusiveScreen.TellIfGivenUp() == null, "beside another mode a mark goes without a word");
+        ExclusiveScreen.Stand = null;
+        GameOptions.Current.GraphicOption.ScreenMode = 0;
+        System.IO.File.WriteAllText(left, "5 5");
+        ScreenMode.ApplyAtStartup();
+        Check(Stored == 0 && ExclusiveScreen.TellIfGivenUp() == null, "another system keeps the stored mode and says nothing");
+        System.IO.File.Delete(left);
+        Check(Marks.Length == 0, "and marks nothing");
+        Stand();
     }
 
     /// <summary>The three choices in both places, every word with the room it needs.</summary>

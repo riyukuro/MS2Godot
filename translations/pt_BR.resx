@@ -3887,6 +3887,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
     <value>O jogo tem a tela só para ele enquanto você joga. Se não for possível, continua sem bordas.</value>
   </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>A tela cheia exclusiva não iniciou direito da última vez. Agora o jogo está sem bordas.</value>
+  </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Teclado e mouse</value>
   </data>

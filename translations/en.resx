@@ -5222,6 +5222,10 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>The game has the screen to itself while you play. If that is not possible, it stays borderless.</value>
     <comment>Options (Graphics page, hover text) and first setup: what the screen mode "Exclusive full screen" does. One line. No promise of more speed.</comment>
   </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>The exclusive full screen did not start properly last time. The game is borderless now.</value>
+    <comment>Message at the start, one line: the game hung or was ended while it changed to "Exclusive full screen", so it uses "Borderless full screen" from now on.</comment>
+  </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Keyboard and mouse</value>
     <comment>First setup (a few questions at the very first start): choice of Play with.</comment>

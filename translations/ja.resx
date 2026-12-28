@@ -3886,6 +3886,9 @@
   <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
     <value>プレイ中はゲームが画面を独占します。できない場合はボーダーレスのままです。</value>
   </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>前回、排他的全画面を正しく開始できませんでした。今はボーダーレスで表示しています。</value>
+  </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>キーボードとマウス</value>
   </data>

@@ -3885,6 +3885,9 @@
   <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
     <value>플레이하는 동안 게임이 화면을 독점합니다. 불가능하면 테두리 없는 화면을 유지합니다.</value>
   </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>지난번에 독점 전체 화면이 제대로 시작되지 않았습니다. 지금은 테두리 없는 화면입니다.</value>
+  </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>키보드와 마우스</value>
   </data>

@@ -1278,6 +1278,7 @@ $s_ms2godot_say_exclusive_full_screen	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_window_tip	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_borderless_tip	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_exclusive_tip	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_exclusive_given_up	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_keyboard_and_mouse	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_game_pad	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_export_settings_2	de es fr ja ko pt_BR zh_Hans
