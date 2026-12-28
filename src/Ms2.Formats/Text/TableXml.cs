@@ -94,11 +94,14 @@ public sealed partial class TableXml : IDisposable
     /// a reader that keeps the bytes and these places lists a row when it is asked for (<see cref="Read(byte[])"/> of the part)
     /// and does not hold the whole file's list. Default when the file was not plain or text lies between the rows.
     /// </summary>
-    public (int Start, int Length) RowText(Node row)
+    public (int Start, int Length) RowText(Node row) => lent || kept ? default : PlaceOf(row);
+
+    /// <summary><see cref="RowText"/> in <see cref="PackText"/>'s bytes.</summary>
+    internal (int Start, int Length) PlaceOf(Node row)
     {
-        if (!Plain || lent || kept || !row.Exists) return default;
+        if (!Plain || !row.Exists) return default;
         int start = items[row.Index].Name - 1, next = items[row.Index].Next;
-        int end = next == 0 ? text.AsSpan().LastIndexOf("</"u8) : items[next].NameLength < 0 ? -1 : items[next].Name - 1;
+        int end = next == 0 ? text.AsSpan(0, length).LastIndexOf("</"u8) : items[next].NameLength < 0 ? -1 : items[next].Name - 1;
         return end > start ? (start, end - start) : default;
     }
 
@@ -117,6 +120,17 @@ public sealed partial class TableXml : IDisposable
     {
         var data = packs.ReadRented(archive, entry, out int length, out bool lent);
         return Read(data, length, lent);
+    }
+
+    /// <summary>The text that was read, packed.</summary>
+    internal Cache.BlockBytes PackText() => Cache.BlockBytes.Of(text.AsSpan(0, length), fast: true);
+
+    /// <summary>Reads the first <paramref name="length"/> bytes of an array of the shared pool, which goes back there with the reader.</summary>
+    internal static TableXml ReadPooled(byte[] data, int length)
+    {
+        var x = Read(data, length, false);
+        if (x.text == data) x.rented = true; else ArrayPool<byte>.Shared.Return(data);
+        return x;
     }
 
     /// <summary>Reads <paramref name="data"/>, which must stay as it is until the reader is disposed. Throws what PackXml.Parse throws.</summary>
