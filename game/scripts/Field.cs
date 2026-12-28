@@ -417,6 +417,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         finally { fb.EndPrep(); }
         AddFieldDraws(fb, map, contents, builder, fieldName);
         var regionSkills = AddFieldEffects(fb, map, fd, contents, builder, taxis, taxiField, dayNightHere, out var particlesByEntity);
+        foreach (var _ in ScriptsAhead.Steps()) await Budget();   // before the preload makes the first effects
         while (EffectPreloader.Step()) await Budget();
         long tBuild = sw.ElapsedMilliseconds;
         GD.Print($"MS2Godot effect preload: {EffectPreloader.Files} effect files, {EffectPreloader.Scenes} scenes, {EffectPreloader.Built} built, {EffectPreloader.Ms:0} ms (longest step {EffectPreloader.MaxStepMs:0} ms); workers parsed {EffectPreloader.ParsedOff} scenes and decoded {EffectPreloader.DecodedOff} textures, the steps {EffectPreloader.ParsedInStep} and {EffectPreloader.DecodedInStep}");
