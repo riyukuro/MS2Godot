@@ -81,8 +81,10 @@ public partial class KillCastLookDriver : Node
         Settings.OriginalInventory = classic;
         hud.GetType().GetMethod("ShowNativeParts", Private).Invoke(hud, null);
         if ((hud.KillCount.PartHost == null) != classic || (hud.CastingBar.PartHost == null) != classic) Fail($"the mode did not change (original {classic})");
-        foreach (var d in new[] { KillDialog, CastDialog })
+        if (StanceDialog != null && (hud.StanceBar.PartHost == null) != classic) Fail($"the stance gauge's mode did not change (original {classic})");
+        foreach (var d in new[] { KillDialog, CastDialog, StanceDialog })
         {
+            if (d == null) continue;
             d.View.AutoPlay = false;
             d.Player.Clock = () => tick;
         }
@@ -108,6 +110,8 @@ public partial class KillCastLookDriver : Node
             hud.CastingBar.Process();
             KillDialog.Player.Advance(Frame, 1);
             CastDialog.Player.Advance(Frame, 1);
+            hud.StanceBar?.Process();
+            StanceDialog?.Player.Advance(Frame, 1);
         }
     }
 
@@ -263,8 +267,8 @@ public partial class KillCastLookDriver : Node
         Say($"{name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; drawn {a.Size.X}x{a.Size.Y}, edges off by {string.Join(" ", off)}; at {placed[0]} and {placed[1]}");
         if (Math.Abs(placed[0].X - placed[1].X) + Math.Abs(placed[0].Y - placed[1].Y) > .02) Fail($"{name}: it stands at {placed[1]}, not {placed[0]}");
         if (apart > allow) Fail($"{name}: {apart} pixels differ");
-        // a bar that only begins to show has no edges yet when a loop's moment decides which of its pixels can be seen
-        if ((shown || a.Size.X > 0 && b.Size.X > 0) && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
+        // pictures without a pixel apart are alike, wherever a glow too faint to tell ends; and a bar that only begins to show has no edges yet when a loop's moment decides which of its pixels can be seen
+        if (apart + lines > 0 && (shown || a.Size.X > 0 && b.Size.X > 0) && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
         if (shown && (a.Size.X == 0 || b.Size.X == 0)) Fail($"{name}: nothing is drawn");
         if (Arg("--out") is not { } dir) return;
         using var diff = Image.CreateFromData(size.X, size.Y, false, Image.Format.Rgb8, d);
@@ -517,6 +521,7 @@ public partial class KillCastLookDriver : Node
     {
         hud.KillCount.TickMs = () => (uint)tick;
         hud.CastingBar.NowMs = () => (long)tick;
+        if (hud.StanceBar != null) hud.StanceBar.NowMs = () => (long)tick;
         if (OS.GetCmdlineUserArgs().Contains("--cost")) { await Cost(); return; }
         var ground = new CanvasLayer { Layer = 9 };
         AddChild(ground);
@@ -526,6 +531,7 @@ public partial class KillCastLookDriver : Node
         (int text, int scale) = (Settings.TextSize, Settings.UiScale);
         void Scale(int percent) { Settings.UiScale = percent; UiScale.SetExtraScale(percent); }
 
+        await Stances();
         await Switch();
         int[] whole = { 1, 3, 6, 10, 16, 24, 40, 75, 1002, 1006, 1012, 1035 };
         await Kills("grade1", 7, whole);

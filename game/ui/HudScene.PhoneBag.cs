@@ -69,7 +69,7 @@ public partial class HudScene
         if (playerInfo is { } keys)
         {
             win.QuickSlots = MainPlayerInfoController.SlotCount;
-            win.QuickIcon = keys.SlotIconName;
+            win.QuickIcon = QuickLook;
             win.QuickFree = i => !keys.IsFixedOrBound(i);
             win.PutQuick = (quick, slot) =>
                 keys.SlotDroppedOn(FormattableString.Invariant($"{MainPlayerInfoController.SlotBag}.{quick}"), InventoryController.SlotName(slot), c);

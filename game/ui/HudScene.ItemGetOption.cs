@@ -35,7 +35,7 @@ public partial class HudScene
             itemGetOptionMovie?.Host.Unload(); itemGetOptionMovie?.QueueFree(); itemGetOptionMovie = null;
         };
         itemGetOption = c;
-        itemGetOptionMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        itemGetOptionMovie = NewLootView();
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"item get option: mode {mode} load={itemGetOptionMovie.Loaded}");
         uiRoot.AddChild(itemGetOptionMovie);
     }

@@ -129,6 +129,12 @@ public abstract class PhoneWorkWindow : PhoneUpgradeWindow, IPhoneBagPage
     public bool? BagMembers(PhoneArea area, PhonePart part, List<(string Name, object Value)> members) =>
         BagSlotOf(area, part) is >= 0 and var slot ? Bag?.Controller?.BuildSlotMembers(slot, area == items, members) == true : null;
 
+    /// <summary>The members of the window's own slots by their names, for a window whose picture is nothing but its parts.</summary>
+    public Func<string, List<(string Name, object Value)>, bool> SlotMembers = static (_, _) => false;
+    /// <summary>The members of the item a part shows; false for an empty slot.</summary>
+    public bool Members(PhoneArea area, PhonePart part, List<(string Name, object Value)> members) =>
+        BagMembers(area, part, members) ?? part.Binding != null && SlotMembers(part.Binding, members);
+
     /// <summary>What the bag says about the item in one of its slots, null for a slot of the window's own.</summary>
     protected override IReadOnlyDictionary<string, object> TipOf(string binding)
     {

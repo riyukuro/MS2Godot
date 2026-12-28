@@ -263,7 +263,7 @@ public partial class LiveSession
                 case "train":
                 {
                     long uid = BagUid(int.Parse(arg));
-                    long exp0 = live.Items.Get(uid)?.PetExp ?? 0;
+                    (long exp0, int level0) = (live.Items.Get(uid)?.PetExp ?? 0, live.Items.Get(uid)?.PetLevel ?? 0);
                     Check($"petui: pet {uid} on the training slot", hud.PetTrainingDropScripted(uid));
                     await frames(30);
                     GD.Print($"live: petui training: {hud.PetTrainingScripted()?.ToString() ?? "closed"} confirm {hud.PetTrainingConfirmScripted()}");
@@ -273,7 +273,7 @@ public partial class LiveSession
                     await until(() => hud.PetTrainingScripted() is not { Done: false }, 60 * 10); await frames(60);
                     long exp1 = live.Items.Get(uid)?.PetExp ?? 0;
                     GD.Print($"live: petui after training: {hud.PetTrainingScripted()?.ToString() ?? "closed"} pet exp {exp0} -> {exp1}");
-                    Check("petui: the training completed", hud.PetTrainingScripted() is null or { Done: true });
+                    Check("petui: the training completed", exp1 != exp0 || (live.Items.Get(uid)?.PetLevel ?? 0) != level0);
                     Shot("petui_trained.png");
                     hud.PetTrainingCloseScripted();
                     break;
@@ -8134,7 +8134,7 @@ public partial class LiveSession
                         await until(() => !live.LockBook.Contains(lockUid), 60 * 10); await frames(60);
                         var r = hud.LockRulesScripted(lockUid);
                         GD.Print($"live: combat lock state: {state0} -> {r.State}, unlock time {at0} -> {r.UnlockAt}, server time {r.Now}");
-                        Check("the item left the lock bag after the answer", !live.LockBook.Contains(lockUid));
+                        Check("the item left the lock bag after the answer and its lock changed", !live.LockBook.Contains(lockUid) && (r.State != state0 || r.UnlockAt != at0));
                         Shot("lock_confirm.png");
                         break;
                     }
@@ -8142,7 +8142,7 @@ public partial class LiveSession
                     {
                         var r = hud.LockRulesScripted(lockUid);
                         GD.Print($"live: combat lock rules: not locked={r.NotLocked} state={r.State} unlock time={r.UnlockAt} server time={r.Now}");
-                        Check("the item is locked (a trade, a shop sale and a dismantle are refused by the lock rule)", !r.NotLocked);
+                        Check("the item is locked (a trade, a shop sale and a dismantle are refused by the lock rule)", live.Items.Get(lockUid) != null && !r.NotLocked);
                         break;
                     }
                     case "lockfree":

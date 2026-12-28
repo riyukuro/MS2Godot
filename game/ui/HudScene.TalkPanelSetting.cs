@@ -35,7 +35,7 @@ public partial class HudScene
         };
         c.Unloaded += () => { talkPanelSettingMovie?.Host.Unload(); talkPanelSettingMovie?.QueueFree(); talkPanelSettingMovie = null; };
         talkPanelSetting = c;
-        talkPanelSettingMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        talkPanelSettingMovie = NewChatTabView();
         GD.Print($"talk panel setting: load={talkPanelSettingMovie.Loaded} mode={ChatLog.NewTabMode} tab={ChatLog.NewTabWindow?.CurrentTab?.Name?.Length ?? -1}");
         uiRoot.AddChild(talkPanelSettingMovie);
     }

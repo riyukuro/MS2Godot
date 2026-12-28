@@ -471,6 +471,15 @@ public static class Settings
         _ => Unknown("screen_aa", v, "smaa, fxaa or off", Viewport.ScreenSpaceAAEnum.Disabled),
     };
 
+    /// <summary>[render] cache_group = on | off (or MS2_CACHE_GROUP), on by default: on Linux, on a processor with two cache
+    /// groups, the main and the render thread stay on one of them (<see cref="CacheGroup"/>). Read once, at the first field.</summary>
+    public static bool CacheGroupOn => Text("MS2_CACHE_GROUP", "render", "cache_group")?.ToLowerInvariant() switch
+    {
+        null or "" or "on" or "1" => true,
+        "off" or "0" => false,
+        var v => Unknown("cache_group", v, "on or off", true),
+    };
+
     /// <summary>
     /// FSR 1 resolution scaling (<see cref="Ms2.Formats.Options.FsrScaling"/>): the 3D world is drawn at this fraction of the
     /// window size and upscaled by the engine's FSR 1; the HUD, names and damage numbers stay at window size. [render] fsr =
@@ -3122,6 +3131,21 @@ public static class Settings
     static readonly string[] TouchChainKeys = { "touch_chain1", "touch_chain2", "touch_chain3", "touch_chain4" };
     static readonly int?[] touchChain = new int?[Ms2.Formats.Options.TouchOptions.ChainSteps];
 
+    /// <summary>The quick slot whose round button holds the skill set of key action 0 .. 2 ([touch] set_place1 .. 3): 0 none. Chosen in the
+    /// skill set window and written at once.</summary>
+    public static int TouchSetPlace(int i) => touchSetPlace[i] ??= TouchNumber(TouchSetKeys[i], 0, 0, Ms2.Formats.Options.TouchOptions.Slots);
+    public static void SaveTouchSetPlace(int i, int slot)
+    {
+        touchSetPlace[i] = slot;
+        TouchRevision++;
+        var file = SettingsFile.Open();
+        file.Config.SetValue("touch", TouchSetKeys[i], slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var err = file.Save();
+        if (err != Error.Ok) GD.PushWarning($"options: {UserConfig} touch place not saved ({err})");
+    }
+    static readonly string[] TouchSetKeys = { "set_place1", "set_place2", "set_place3" };
+    static readonly int?[] touchSetPlace = new int?[Ms2.Ui.Touch.TouchSets.Count];
+
     static int TouchNumber(string key, int otherwise, int min, int max) =>
         Ms2.Formats.Options.TouchOptions.ParseNumber(CfgText("touch", key), otherwise, min, max);
 
@@ -3144,6 +3168,7 @@ public static class Settings
         touchCompactChat = null;
         System.Array.Clear(touchItem);
         System.Array.Clear(touchChain);
+        System.Array.Clear(touchSetPlace);
         TouchRevision++;
     }
 

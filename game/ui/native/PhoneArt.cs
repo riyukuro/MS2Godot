@@ -239,10 +239,11 @@ public sealed class PhoneArt
         frames[PhoneLook.CardHead] = new Stretched { Line = m.S(3), LineColor = Rgb(0x4a525e), Ground = Rgb(0x343a43) };
         frames[PhoneLook.CardOn] = new Stretched { Line = m.S(3), LineColor = Rgb(PhoneKit.Gold), Ground = Rgb(0x4a3d12) };
         icons[PhoneIcon.Fill] = new(new Pixels(1, 1, new byte[] { 255, 255, 255, 255 }));
+        // the game's data may name fewer of a group than the movie has, so a member without a picture is no fault
         var had = Volatile.Read(ref finished);
-        foreach (var n in Names.Keys.Concat(names).SelectMany(Whole).OrderBy(MovieOf, StringComparer.Ordinal))
+        foreach (var (n, grouped) in Names.Keys.Concat(names).SelectMany(a => Whole(a).Select(n => (n, a.Contains('*')))).OrderBy(o => MovieOf(o.n), StringComparer.Ordinal))
             if (had?.Packs == assets.Packs && had.Icons.TryGetValue(n, out var there)) icons[n] = there;
-            else Master(n);
+            else if (Master(n) == null && grouped) Missing.Remove(n);
         ClosePages();
         Volatile.Write(ref finished, new(assets.Packs, icons.Where(i => i.Value != null).ToDictionary()));
         movies.Clear();
@@ -257,13 +258,15 @@ public sealed class PhoneArt
 
     readonly List<string> groups = new();
 
-    /// <summary>"movie#name*": every sprite of the movie that begins so, for a picture whose name the game's data gives.</summary>
+    /// <summary>"movie#name*": every sprite of the movie that begins so, for a picture whose name the game's data gives; "movie#name*@state": all of
+    /// them in that state.</summary>
     IEnumerable<string> Whole(string name)
     {
-        if (!name.EndsWith('*')) return new[] { name };
-        string all = name[..^1], movie = all[..(all.IndexOf('#') + 1)];
+        int star = name.IndexOf('*');
+        if (star < 0) return new[] { name };
+        string all = name[..star], when = name[(star + 1)..], movie = all[..(all.IndexOf('#') + 1)];
         groups.Add(all);
-        return layouts.ClassesOf(movie[..^1], all[movie.Length..]).Distinct().Select(c => movie + c).ToList();
+        return layouts.ClassesOf(movie[..^1], all[movie.Length..]).Distinct().Select(c => movie + c + when).ToList();
     }
 
     public PhoneMetrics Metrics => m;

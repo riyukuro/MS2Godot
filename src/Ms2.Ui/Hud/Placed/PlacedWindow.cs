@@ -158,6 +158,13 @@ public abstract class PlacedWindow : IDrawnWindow
     public PlaceHit Hover => hover;
     public PlaceHit Pressed => pressed;
     public bool Pressing => pressed.Any || figureButton >= 0;
+    bool strayed;       // the mouse was on another part since the button went down
+    /// <summary>A part whose tooltip stays when it is pressed.</summary>
+    protected virtual bool KeepsItsTooltip(int part) => false;
+    public bool KeepsTooltip => KeepsItsTooltip(hover.Part);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed && !KeepsItsTooltip(hover.Part);
+    /// <summary>The part is one that is written in.</summary>
+    public bool Writes(PlaceHit part) => part.Any && FieldOf(part.Part) != null;
     public virtual bool Counting => Runs || Repeating;
     bool Repeating { get { foreach (var l in lists) if (l.Bar.Repeating) return true; return false; } }
 
@@ -190,6 +197,7 @@ public abstract class PlacedWindow : IDrawnWindow
         if (to == hover) return;
         var from = hover;
         hover = to;
+        strayed |= pressed.Any && to != pressed;
         hoverThing = ThingOf(to);
         Mark(PlacedMarks.States | HoverMarks(from, to));
         Hovered?.Invoke(from, to);
@@ -205,6 +213,7 @@ public abstract class PlacedWindow : IDrawnWindow
     {
         if (to == pressed) return;
         pressed = to;
+        strayed = false;
         Mark(PlacedMarks.States);
     }
 
@@ -216,6 +225,7 @@ public abstract class PlacedWindow : IDrawnWindow
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
         if (figureButton >= 0) { FigureDragged(figureButton, x - figureX, y - figureY); return; }
+        if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { SetPressed(default); return; }
         if (held is { Dragging: true } f) { f.Drag(x - FieldStart(pressed.Part)); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
@@ -226,6 +236,12 @@ public abstract class PlacedWindow : IDrawnWindow
 
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
+    /// <summary>A part was pulled away from where it was pressed: whether the window took it up as a dragged slot, which ends the press.</summary>
+    protected virtual bool PulledAway(PlaceHit part) => false;
+    const double DragStart = 4;
+    double pressX, pressY;
+    /// <summary>The mouse goes down on a part, or beside the window (no part), before anything else is done.</summary>
+    protected virtual void PressBegins(PlaceHit on) { }
     /// <summary>Where the mouse is.</summary>
     protected (double X, double Y) Mouse => (mouseX, mouseY);
 
@@ -269,11 +285,13 @@ public abstract class PlacedWindow : IDrawnWindow
         WindowDrop?.Invoke();
     }
 
-    public void PressedOutside() { CloseOver(); EndTyping(); }
+    public void PressedOutside() { PressBegins(default); CloseOver(); EndTyping(); }
 
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);
+        (pressX, pressY) = (x, y);
+        PressBegins(hover);
         var under = FieldOf(hover.Part);
         if (under == null || Typing != under) EndTyping();
         // a press beside an open box closes it and does nothing else; the window can still be moved with it

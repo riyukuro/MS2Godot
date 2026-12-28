@@ -22,6 +22,8 @@ public sealed class PhoneTextLine(Player player, AsTextField field) : ITextLine
 
     public void SelectAll() => field.setSelection(0, field.Text.Length);
 
+    public void TakeBack(Func<string, bool> fits) => NativeTextField.TakeBack(field, fits);
+
     public void Focus(bool on)
     {
         if (on == Focused) return;

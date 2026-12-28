@@ -30,3 +30,18 @@ public interface IEpSign
     /// <summary>Stage units.</summary>
     void Place(float x, float y);
 }
+
+/// <summary>The taming gauge over a field pet as <see cref="TamingBarController"/> works it, drawn without the movie.</summary>
+public interface ITamingSign
+{
+    void SetVisible(bool visible);
+    /// <summary>Moves it over the other pets' gauges (the local player's), or back among them.</summary>
+    void SetUpper(bool upper);
+    /// <summary>open(cur, max, rank): the bar at that share, in the pet's grade. Gives the full bar's width.</summary>
+    float Open(long cur, long max, int rank);
+    /// <summary>The bar at <paramref name="width"/>.</summary>
+    void SetWidth(int width);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}

@@ -65,7 +65,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     {
         foreach (var part in p.Tracks(clip).Parts.OrderBy(static c => c.Depth))
             if (frame < part.Frames.Length && part.Frames[frame].Mul.A > 0 && part.Name is not (ScrollPlan.CloseName or ScrollPlan.BarName) && part.Name != plan.Submit
-                && (part.Name == null || part.Name != plan.Arrow && !plan.Boxes.Contains(part.Name) && !plan.Rows.Contains(part.Name) && !plan.Places(part.Name))) yield return new(clip, frame, part);
+                && (part.Name == null || part.Name != plan.Arrow && !plan.Boxes.Contains(part.Name) && !plan.Rows.Contains(part.Name) && !plan.Places(part.Name) && !OwnLayer(plan, part.Name))) yield return new(clip, frame, part);
     }
 
     static readonly Func<string, string, bool> Any = static (_, _) => true;
@@ -137,6 +137,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         Rests(p, Exit);
         foreach (string s in BagSlotLook.Symbols) p.Get(s, 0);
         p.Get(Clock, 1);
+        AskGauge(p, plan);
     }
 
     static NativePicture CountPicture(NativePictures p, ScrollPlan plan, string state) =>
@@ -158,6 +159,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         names = NewLayer();                                  // a count stands on its item
         if (plan.Counts) MakeCount();
         if (plan.ShowsValues) MakeValues();
+        if (plan.Gauge != null) MakeGauge();
         MakeGlow();
         button = NewPart(plan.Root + "/" + plan.Submit, 0, DrawButton);
         Put(button.Layer, At(plan.Button.X, plan.Button.Y));
@@ -181,7 +183,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
 
     /// <summary>Where the clip of a slot stands on the first page: it keeps its place on the others.</summary>
     Vector2 HolderAt(int slot) =>
-        pics.PlaceAt(plan.SlotRoot, plan.Slots[slot].Clip, plan.Inner != null ? plan.InnerPages[0] : plan.Pages[0]) is { } p ? p.At.Origin : Vector2.Zero;
+        pics.PlaceAt(plan.SlotRoot, plan.Slots[slot].Clip, plan.Inner != null ? plan.InnerPages[0] : plan.Pages[0]) is { } p ? p.At.Origin + InnerOf(plan) : Vector2.Zero;
 
     void Lights(DrawLayer root, string symbol, string slot)
     {
@@ -190,7 +192,10 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         {
             if (part.Name is HolderName or HolderLevel || part.Name != null && part.Name == slot) continue;
             var own = NewLayer(root);
-            if (part.Pictures != null) DrawPicture(own, part.Pictures[0], part.Frames[0].Xf.Origin);
+            // the light that runs round the slot has no name in some movies: it moves, under its mask
+            var moving = part.Name == null && Moving(part) ? clip.Parts.Find(p => p.Depth == part.Depth && p.First == part.First) : null;
+            if (moving != null) clip.Draw(part.Add ? NewLayer(own, true) : own, only: moving);
+            else if (part.Pictures != null) DrawPicture(own, part.Pictures[0], part.Frames[0].Xf.Origin);
             else if (Runs(pics, symbol, part))
             {
                 Put(own, part.Frames[0].Xf.Origin);
@@ -198,6 +203,12 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             }
             else clip.Draw(part.Add ? NewLayer(own, true) : own, child: part.Name);
         }
+    }
+
+    static bool Moving(NativeSweep.Part part)
+    {
+        foreach (var f in part.Frames) if (f != part.Frames[0]) return true;
+        return false;
     }
 
     /// <summary>A child with lights of its own, which stands still itself.</summary>
@@ -224,6 +235,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     void DrawPage()
     {
         if (pageShown == win.Board.Page && taller == win.Taller) return;
+        bool came = pageShown >= 0 && pageShown != win.Board.Page;
         (pageShown, taller) = (win.Board.Page, win.Taller);
         Put(button.Layer, At(win.BoxOf(new(ItemScrollPart.Submit)).X, win.BoxOf(new(ItemScrollPart.Submit)).Y));
         page.Clear();
@@ -245,8 +257,9 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             var pic = Placed(pics, part);
             // the grounds go down with the texts on them
             if (taller > 0 && part.Name is { } name && plan.Grounds.Contains(name)) DrawPicture(page, Taller(pics, plan, name, (float)taller), pics.PlaceOf(plan.Root, name) ?? Vector2.Zero);
-            else DrawPicture(page, pic, At(0, plan.MovedBy(pageShown, part.Name)));
+            else DrawPicture(page, pic, At(0, plan.MovedBy(pageShown, part.Name)) + InOf(part));
         }
+        ShowShines(came);
     }
 
     void DrawTexts()
@@ -286,12 +299,14 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
                     place = field with { Rect = new Rect2((float)left, field.Rect.Position.Y, (float)wide, field.Rect.Size.Y) };
                 }
                 double down = part.Name != null && part.Name == plan.Sinks ? win.Taller : plan.MovedBy(win.Board.Page, part.Name);
+                var off = At(0, down) + InOf(part);
                 if (PulseOf(pics, part) is { } pulse) DrawPulsing(coming, place, text, pulse);
-                else DrawRich(texts, place, text, At(0, down), shrinks: true, freely: part.Name != null && (part.Name == plan.Grows || plan.Flow.Contains(part.Name)));
+                else DrawRich(texts, place, text, off, shrinks: true, freely: part.Name != null && (part.Name == plan.Grows || plan.Flow.Contains(part.Name)));
             }
         }
         if (plan.Flow.Count > 0) win.Grow(under);
         DrawBoxes();
+        if (plan.Gauge != null) DrawGauge();
         for (int i = 0; i < Math.Min(plan.Rows.Count, win.Board.Changes.Count); i++) DrawRow(plan.Root + "/" + plan.Rows[i], pics.PlaceOf(plan.Root, plan.Rows[i]) ?? Vector2.Zero, win.Board.Changes[i]);
         for (int i = 0; i < Math.Min(slots.Length, win.Board.Slots.Count); i++)
         {
@@ -521,8 +536,12 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     }
 
     // the caret blinks while somebody types
-    protected override bool Moves => win.CountText is { Focused: true };
-    protected override void Move(double delta) => field?.Frame(delta);
+    protected override bool Moves => win.CountText is { Focused: true } || flash >= 0;
+    protected override void Move(double delta)
+    {
+        field?.Frame(delta);
+        if (flash >= 0) Flash(delta);
+    }
 
     // ---- the button
 

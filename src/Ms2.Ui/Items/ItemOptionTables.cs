@@ -325,11 +325,22 @@ public sealed partial class ItemOptionTables
     /// </summary>
     Dictionary<int, Random> Gms2Randoms(Dictionary<int, Random> into)
     {
+        // most rows say the same as another one: what is equal is kept once
+        var kinds = new HashSet<RandomValue>();
+        var rows = new HashSet<List<RandomValue>>(new SameValues());
         foreach (var e in Gms2Rows("itemoption/option/random/"))
         {
             int code = Int(e, "code");
             if (code == 0) continue;
             var values = Gms2RandomValues(e);
+            if (rows.TryGetValue(values, out var row)) values = row;
+            else
+            {
+                for (int i = 0; i < values.Count; i++)
+                    if (!kinds.Add(values[i]) && kinds.TryGetValue(values[i], out var kind)) values[i] = kind;
+                values.TrimExcess();
+                rows.Add(values);
+            }
             if (!into.TryGetValue(code, out var r))
                 into[code] = r = new Random(0, false, values, new()) { Grades = new() };
             var pick = (e["optionNumPick"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -339,6 +350,17 @@ public sealed partial class ItemOptionTables
             r.Grades.TryAdd(Int(e, "grade"), (factor, values));
         }
         return into;
+    }
+
+    sealed class SameValues : IEqualityComparer<List<RandomValue>>
+    {
+        public bool Equals(List<RandomValue> a, List<RandomValue> b) => a.SequenceEqual(b);
+        public int GetHashCode(List<RandomValue> values)
+        {
+            var hash = new HashCode();
+            foreach (var v in values) hash.Add(v);
+            return hash.ToHashCode();
+        }
     }
 
     /// <summary>The &lt;option&gt; rows of the GMS2 per-kind option files under <paramref name="folder"/>, the files in name order, without
@@ -915,8 +937,9 @@ public sealed partial class ItemOptionTables
 
     /// <summary>
     /// Reads now the option tables the first equipment tooltip reads: the stat and special ability names and the enchant
-    /// limits (the field's prefetch, GameTables.ReadItemTooltip). The constant and random options are not read here: a
-    /// made item's tooltip (ItemTooltip.MadeRecord) and a socket's gem line read them. The GMS2 single grades are read with the worn items' data (GameTables.PrefetchItems),
+    /// limits (the field's prefetch, GameTables.ReadItemTooltip). The constant options are not read here: a socket's gem line
+    /// reads them. The random options are read on the GMS2 data only: each rolled option there is compared with its range, so the first
+    /// gear tooltip or pet window would read them (0.35 s and 70 MB on its frame). The GMS2 single grades are read with the worn items' data (GameTables.PrefetchItems),
     /// whose per-item files ask for them.
     /// </summary>
     public void Prefetch()
@@ -925,6 +948,7 @@ public sealed partial class ItemOptionTables
         Specials();
         Limits();
         if (!Gms2Exclusive) return;
+        Randoms();
         // a made item's static group reads these on the GMS2 data
         _ = picks.Value;
         StaticPicksOf();

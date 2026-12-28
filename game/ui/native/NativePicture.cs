@@ -327,16 +327,45 @@ public sealed class NativePicture
         }
     }
 
-    static void Play(Rid ci, PictureLoop loop, Vector2 at, double fps, double start, bool add, int still)
+    /// <summary>As <see cref="Play(Rid, Vector2, double, double, bool, int)"/>, with what adds its colours in its place between the rest:
+    /// <paramref name="item"/> gives the item to draw in from now on, for the pieces that add their colours or for the others.</summary>
+    public void PlayInOrder(Func<bool, Rid> item, Vector2 at, double fps, double start, int still = -1)
+    {
+        if (OnSheet) ToSheet();
+        int next = 0;
+        for (int i = 0; i <= Quads.Count; i++)
+        {
+            for (; Loops != null && next < Loops.Count && Loops[next].At == i; next++)
+                for (int step = 0, steps = Steps(Loops[next]); step < steps; step++) Play(item(step % 2 == 1), Loops[next], at, fps, start, step % 2 == 1, still, step);
+            if (i < Quads.Count) Issue(item(Quads[i].Add), Quads[i], at, Colors.White);
+        }
+    }
+
+    /// <summary>How many times the pieces of a frame of the clip change between adding their colours and not, the first that do not.</summary>
+    static int Steps(PictureLoop loop)
+    {
+        int most = 0;
+        foreach (var run in loop.Runs)
+        {
+            int step = 0;
+            foreach (var q in run.Quads) if (q.Add != (step % 2 == 1)) step++;
+            most = Math.Max(most, step);
+        }
+        return most + 1;
+    }
+
+    static void Play(Rid ci, PictureLoop loop, Vector2 at, double fps, double start, bool add, int still, int only = -1)
     {
         bool sliced = false;
         foreach (var (from, to, quads) in loop.Runs)
         {
             if (still >= 0 && (still % loop.Frames < from || still % loop.Frames >= to)) continue;
             bool begun = still >= 0;
+            int step = 0;
             foreach (var q in quads)
             {
-                if (q.Add != add) continue;
+                if (q.Add != (step % 2 == 1)) step++;
+                if (q.Add != add || only >= 0 && step != only) continue;
                 if (!begun) RenderingServer.CanvasItemAddAnimationSlice(ci, loop.Frames / fps, from / fps, to / fps, start);
                 sliced |= !begun;
                 begun = true;
@@ -353,6 +382,9 @@ public sealed class NativePicture
 /// time: a window's pictures can be flattened on a worker (<see cref="Prepare"/>) before the main thread has any use for them.</summary>
 public sealed partial class NativePictures
 {
+    /// <summary>The shapes that mask playing clips, as pieces (<see cref="MaskShape"/>).</summary>
+    readonly Dictionary<LayoutSymbol, Vector2[][]> maskPieces = new();
+
     readonly NativeArt art;
     readonly string movie;
     /// <summary>The data is the global client's.</summary>
@@ -956,7 +988,11 @@ public sealed partial class NativePictures
         public const int Plays = -1;
 
         // apart from the walk, whose every child would make the lambda's object
-        static Vector2[][] Outlines(LayoutSymbol shape, Transform2D at) => Array.ConvertAll(shape.Paths, path => Array.ConvertAll(Points(path), v => at * v));
+        Vector2[][] Outlines(LayoutSymbol shape, Transform2D at)
+        {
+            if (!Owner.maskPieces.TryGetValue(shape, out var pieces)) Owner.maskPieces[shape] = pieces = MaskShape.Pieces(Array.ConvertAll(shape.Paths, static path => Points(path)));
+            return Array.ConvertAll(pieces, piece => Array.ConvertAll(piece, v => at * v));
+        }
 
         /// <summary>Takes a clip that plays as a loop of the picture; false when it is none. The clips inside a loop step with it.</summary>
         public bool Loop(UiScope scope, int id, Transform2D xf, Transform2D own, Color mul, bool add, Grid grid, Rect2? clip, int depth)

@@ -293,6 +293,11 @@ public partial class TouchHudDriver
                 if (i.GetType().GetField("Cell")!.GetValue(i) is Rect2 { Size.X: > 0f } cell && ((AsDisplayObject)i.GetType().GetField("Object")!.GetValue(i))!.EffectivelyVisible)
                     Add($"Icon{++n}", cell, true, true);
             Check(n >= 6, $"{when}: only {n} icons in the menu");
+            var corner = (TouchCorner)Get("touchCorner");
+            var words = corner.GetNode<Node2D>("Emotes") is { Visible: true } entry ? (entry.GetGlobalTransformWithCanvas() * corner.EmoteWords()).Abs() : default;
+            Check(words.Size.X > 0f, $"{when}: the menu has no entry for the emotes");
+            var portrait = PlaceBox(TouchHudPart.Portrait);
+            Check(!words.Intersects(portrait), $"{when}: the words of the emotes' entry {words} lie on the portrait {portrait}");
         }
         foreach (var (name, r, touch, corner) in boxes)
         {

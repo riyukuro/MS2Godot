@@ -141,6 +141,8 @@ public sealed class EmoticonController : UiController
     {
         public Actor Actor;          // m_1c, the actor
         public object Clip;          // m_38
+        /// <summary>What stands for the clip while the emoticons are drawn without the movie (<see cref="Make"/>).</summary>
+        public IEmoticonSign Sign;
         /// <summary>m_b0: 0 npc, 1 quest, 2 status, 3 microgame, 4 none.</summary>
         public int Kind = 4;
         /// <summary>m_b8: the movie name set from the npc's iconName.</summary>
@@ -159,6 +161,11 @@ public sealed class EmoticonController : UiController
     }
 
     const long TimerMs = 99999999;   // m_64
+
+    /// <summary>Makes an emoticon drawn without the movie; null while the movie draws them. <see cref="Redraw"/> after a change.</summary>
+    public Func<IEmoticonSign> Make;
+    /// <summary>The stage's size while no movie gives it, in stage units.</summary>
+    public (double W, double H) Stage = (1280, 720);
 
     readonly Dictionary<int, Entity> entities = new();    // m_a8
     readonly LinkedList<Entity> pool = new();             // m_78
@@ -219,7 +226,12 @@ public sealed class EmoticonController : UiController
     void Stop(Entity e) { e.Reopen = false; e.Active = false; e.Held = false; e.TimerEnd = long.MinValue; Hide(e); }
 
     /// <summary>vfunc_7: the clip hidden.</summary>
-    void Hide(Entity e) { e.ClipVisible = false; if (e.Clip != null) Host.SetVisible(e.Clip, false); }
+    void Hide(Entity e)
+    {
+        e.ClipVisible = false;
+        e.Sign?.SetVisible(false);
+        if (e.Clip != null) Host.SetVisible(e.Clip, false);
+    }
 
     /// <summary>FUN_140f48e80: m_58 set; clearing it asks for a new open (FUN_140f48d80).</summary>
     static void SetHidden(Entity e, bool hidden)
@@ -237,7 +249,12 @@ public sealed class EmoticonController : UiController
     {
         e.ClipVisible = true;
         e.Reopen = false;
-        if (e.Clip != null)
+        if (e.Sign != null)
+        {
+            e.Sign.SetVisible(true);
+            e.Sign.Open(e.Opened = MovieName(e));
+        }
+        else if (e.Clip != null)
         {
             Host.SetVisible(e.Clip, true);
             e.Opened = MovieName(e);
@@ -267,7 +284,7 @@ public sealed class EmoticonController : UiController
     /// </summary>
     public Entity GetOrCreate(Actor a)
     {
-        if (Host?.Entity == null || a == null) return null;
+        if (Make == null && Host?.Entity == null || a == null) return null;
         Release(a.ObjectId);
         if (pool.First is { } node)
         {
@@ -277,14 +294,40 @@ public sealed class EmoticonController : UiController
             entities[a.ObjectId] = reused;
             return reused;
         }
-        var clip = Host.Invoke(Host.Entity, "createEntity", (double)a.ObjectId, EntityClass, false);
-        if (Ms2.Avm2.Rt.IsNullish(clip)) return null;
-        ClipsMade++;
-        var e = new Entity { Actor = a, Clip = clip };
+        var e = new Entity { Actor = a };
+        if (!Raise(e)) return null;
         entities[a.ObjectId] = e;
-        Hide(e);                                 // the Entity ctor's FUN_140f48dc0(0)
         Refresh(e);                              // the UIEmoticon::Entity ctor
         return e;
+    }
+
+    /// <summary>The entity's sign or clip, over all others and not shown yet; false when the movie has none.</summary>
+    bool Raise(Entity e)
+    {
+        if (Make != null) e.Sign = Make();
+        else
+        {
+            var clip = Host.Invoke(Host.Entity, "createEntity", (double)e.Actor.ObjectId, EntityClass, false);
+            if (Ms2.Avm2.Rt.IsNullish(clip)) return false;
+            e.Clip = clip;
+        }
+        ClipsMade++;
+        Hide(e);                                 // the Entity ctor's FUN_140f48dc0(0)
+        return true;
+    }
+
+    /// <summary>The emoticons drawn anew in the way <see cref="Make"/> names now: one that shows opens again on the next frame.</summary>
+    public void Redraw()
+    {
+        foreach (var e in pool) e.Sign?.Free();
+        pool.Clear();
+        foreach (var e in entities.Values)
+        {
+            e.Sign?.Free();
+            (e.Sign, e.Clip, e.Placed, e.ClipVisible) = (null, null, false, false);
+            if (Make == null && Host?.Entity == null || !Raise(e)) continue;
+            if (e.Active && !e.Hidden) e.Reopen = true;
+        }
     }
 
     /// <summary>
@@ -536,7 +579,7 @@ public sealed class EmoticonController : UiController
     /// </summary>
     public void Process(Func<Actor, (float X, float Y, float Shift)?> project)
     {
-        if (Host?.Entity == null) return;
+        if (Make == null && Host?.Entity == null) return;
         foreach (var e in entities.Values)
         {
             if (e.Actor == null || !e.Active) continue;
@@ -564,10 +607,12 @@ public sealed class EmoticonController : UiController
         if (e.Kind == 3) y += -90f;
         else if (e.Kind == 2) y += 30f;
         y += pt.Shift;
-        if (e.Clip == null) return;
-        if (e.Clip is AsDisplayObject clip) clip.OffStage = Outside(x, y);
+        if (e.Clip == null && e.Sign == null) return;
+        if (e.Sign != null) e.Sign.SetAway(Outside(x, y));
+        else if (e.Clip is AsDisplayObject clip) clip.OffStage = Outside(x, y);
         if (e.Placed && x == e.X && y == e.Y) return;
         e.X = x; e.Y = y; e.Placed = true;
+        if (e.Sign != null) { e.Sign.Place(x, y); return; }
         Host.Set(e.Clip, "x", (double)x);
         Host.Set(e.Clip, "y", (double)y);
     }
@@ -584,7 +629,7 @@ public sealed class EmoticonController : UiController
     /// </summary>
     bool Outside(float x, float y)
     {
-        var p = Host.Player;
-        return x < -ReachSide || x > p.StageW + ReachSide || y < -ReachDown || y > p.StageH + ReachUp;
+        var (w, h) = Make != null ? Stage : (Host.Player.StageW, Host.Player.StageH);
+        return x < -ReachSide || x > w + ReachSide || y < -ReachDown || y > h + ReachUp;
     }
 }

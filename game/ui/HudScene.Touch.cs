@@ -440,6 +440,7 @@ public partial class HudScene
         bool any = false;
         for (int i = 0; i < touchChain.Length; i++) any |= (touchChain[i] = Settings.TouchChain(i) - 1) >= 0;
         touchChainPlace = any ? Settings.TouchChainPlace - 1 : -1;
+        ReadTouchSets();
         touchReader.PageReturns = Settings.TouchPageReturn;
         touchSize = Vector2.Zero;       // resolves the layout again
         touchSlotWait = 0;
@@ -608,7 +609,6 @@ public partial class HudScene
         SetTouchOpen(TouchOpen.None);
         touchLayout.Resolve(size.X, size.Y, dpi, Settings.TouchSize, Settings.TouchLeftHanded, insets.X, insets.Y, insets.Z, insets.W, floor, compact);
         touchSettle = TouchSettleSeconds;       // the map and the bars take their new size a moment later
-        touchReader.ChainPlace = Math.Min(touchChainPlace, touchLayout.PagePlaces - 1);
         touchSlotWait = 0;
         for (var b = TouchButton.Slot1; b <= TouchButton.Slot8; b++) touchLayout.Show(b, true);
         touchLayout.Show(TouchButton.NextTarget, true);
@@ -621,7 +621,8 @@ public partial class HudScene
     {
         int reasons = playerInfo.SlotReasonsVersion;
         touchSlotWait -= delta;
-        if (touchSlotWait > 0 && reasons == touchReasons)
+        FollowTouchSets();
+        if (touchSlotWait > 0 && reasons == touchReasons && touchSetsShown == touchSets.Version)
         {
             foreach (var t in touchSlots) if (t.Cool > 0f) t.Cool = Mathf.Max(0f, t.Cool - (float)delta);
             return;
@@ -629,7 +630,7 @@ public partial class HudScene
         touchSlotWait = TouchSlotSeconds;
         touchReasons = reasons;
         var w = RefreshSlotWorld();
-        bool changed = false;
+        bool changed = ShowTouchSets(w);
         for (int i = 0; i < TouchLayout.Slots; i++)
         {
             var t = touchSlots[i];
@@ -648,8 +649,8 @@ public partial class HudScene
                 t.Icon = empty ? null : touchView.IconOf(playerInfo.SlotIconName(i), item, out t.IconOff);
                 changed |= had != t.Icon;
                 t.Skill = id == 0 ? default : TouchSkills.Of(w.Tables.GetSkillData(id), level, hudModel.Tables.MagicPaths);
-                touchReader.Uses[i] = empty ? TouchUse.Empty : item ? TouchUse.Press : t.Skill.Use;
             }
+            touchReader.Uses[i] = t.Set != 0 ? TouchUse.Set : empty ? TouchUse.Empty : item ? TouchUse.Press : t.Skill.Use;
             int count = -1;
             float cool = 0f, total = 0f;
             if (item)
@@ -807,10 +808,15 @@ public partial class HudScene
             case TouchAct.FieldTap when touchOpen != TouchOpen.None: SetTouchOpen(TouchOpen.None); break;
             case TouchAct.FieldTap: TouchFieldTap(vp, new Vector2(e.X, e.Y)); break;
             case TouchAct.FieldHold: TouchFieldHold(new Vector2(e.X, e.Y)); break;
+            case TouchAct.SlotUse or TouchAct.SlotDown when touchSets.ActionOf(e.Slot) is not 0 and var set:
+                touchSlotWait = 0;
+                if (e.Act == TouchAct.SlotUse) touchKeys.Tap(e.Slot, TouchSets.KeyOf(set), Engine.GetPhysicsFrames());
+                else HoldTouchKey(e.Slot, TouchSets.KeyOf(set));
+                break;
             case TouchAct.SlotUse: PressTouchSlot(e.Slot == touchReader.ChainPlace ? TouchChainSlot() : e.Slot, e.Slot, new Vector2(e.X, e.Y), true); break;
             case TouchAct.SlotDown: PressTouchSlot(e.Slot, e.Slot, new Vector2(e.X, e.Y), false); break;
             case TouchAct.SlotUp: LetGoTouchKey(e.Slot); break;
-            case TouchAct.SlotOff: playerInfo?.RemoveSlot(e.Slot); break;
+            case TouchAct.SlotOff: EmptyTouchSlot(e.Slot); break;
             case TouchAct.ButtonDown:
                 if (e.Button == TouchButton.Dash)
                 {

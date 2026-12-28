@@ -22,7 +22,7 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public sealed partial class HeadGaugeLookCheck : Node
 {
-    const int Shields = 72, Hexagons = 12;
+    const int Shields = 72, Hexagons = 12, Tamings = 88;
     const int Over = 28;   // the local player's: above the later ones
     readonly List<string> fails = new();
     PackSet packs;
@@ -68,6 +68,7 @@ public sealed partial class HeadGaugeLookCheck : Node
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
             await Both(s + "-shields", window, ShieldPage);
             await Both(s + "-hexagon", window, HexagonPage);
+            await Both(s + "-taming", window, TamingPage);
         }
     }
 
@@ -143,6 +144,48 @@ public sealed partial class HeadGaugeLookCheck : Node
             signs?.Advance(1 / 60.0 + 1e-9);
         }
         if (signs?.Gap is { } gap) fails.Add("shields: " + gap);
+        yield return 2;
+    }
+
+    IEnumerable<int> TamingPage(CanvasLayer layer, Vector2 window, bool engine)
+    {
+        float u = UiScale.For(window);
+        var stage = window / u;
+        var c = new TamingBarController { SelfObjectId = () => 1000, IsUpperTarget = id => id == Over };
+        MovieDialog movie = null;
+        TamingSigns signs = null;
+        if (engine)
+        {
+            signs = new TamingSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
+            signs.Rescale(u * 0.7f);
+            signs.Start();
+            if (!signs.Drawn) fails.Add("the engine's way is not taken");
+        }
+        else
+        {
+            movie = new MovieDialog(assets, c, new UiModel(tables), window) { FrameSpeed = 0 };
+            layer.AddChild(movie);
+            while (c.Host?.Entity == null) yield return 1;
+        }
+        int columns = (int)(stage.X / 100), tick = 0;
+        // some are out of sight for a while and open again
+        (float, float, float)? At(TamingBarController.Actor a) =>
+            a.ObjectId % 6 == 2 && tick is > 10 and < 20 ? null
+            : (60 + (a.ObjectId - 1) % columns * 100.35f, 40 + (a.ObjectId - 1) / columns * 31.15f + (a.ObjectId == Over ? 12 : 0), 0);
+        var pets = Enumerable.Range(1, Tamings).Select(i => new TamingBarController.Actor { ObjectId = i, GradeFx = 1 + i % 4, Point = i * 113 }).ToArray();
+        for (; tick < 40; tick++)
+        {
+            if (tick == 15) signs?.Rescale(u);
+            for (int i = 0; i < Tamings; i++)
+            {
+                if (tick == i % 10) c.SetKind(pets[i], 1000);
+                if (tick == 25 && i % 3 == 0) c.SetTamingPoint(pets[i], i % 2 == 0 ? 10000 - i * 7 : i % 9 == 0 ? 0 : i * 60);
+            }
+            c.Process(At);
+            movie?.Step(1);
+            signs?.Advance(1 / 60.0 + 1e-9);
+        }
+        if (signs?.Gap is { } gap) fails.Add("taming gauges: " + gap);
         yield return 2;
     }
 

@@ -13,11 +13,11 @@ public partial class ItemScrollWindowTests
     static readonly string[] SlotNames =
     {
         ItemRepackingScrollDialogController.Slot, ItemSocketScrollDialogController.Slot, ItemExtractionScrollDialogController.Bag + ".0", "PetExtractionScrollDialog.0",
-        EnchantScrollDialogController.Slot, ItemRemakeScrollDialogController.Slot, "ItemExchangeScrollDialog_drag_0",
+        EnchantScrollDialogController.Slot, ItemRemakeScrollDialogController.Slot, "ItemExchangeScrollDialog_drag_0", "ItemPetTrainingDialog.slot",
     };
 
     /// <summary>The kinds with a question between the press and the packet.</summary>
-    static readonly ScrollKind[] Questions = { ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Socket, ScrollKind.Enchant };
+    static readonly ScrollKind[] Questions = { ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Socket, ScrollKind.Enchant, ScrollKind.PetTraining };
 
     /// <summary>All a player can do with a window, past the drawn one.</summary>
     static IEnumerable<(string Name, Action Do)> Everything(Rig r)
@@ -39,6 +39,7 @@ public partial class ItemScrollWindowTests
             case ItemSocketScrollDialogController w: yield return ("dropped", () => w.Drop(2)); break;
             case ItemExtractionScrollDialogController w: yield return ("dropped", () => w.Drop(2)); break;
             case PetExtractionScrollDialogController w: yield return ("dropped", () => w.DropPet(2)); break;
+            case ItemPetTrainingDialogController w: yield return ("dropped", () => w.DropPet(2)); yield return ("asked past the button", w.SendTrainingRequest); break;
             case EnchantScrollDialogController w: yield return ("dropped", () => w.Drop(2)); break;
             case ItemRemakeScrollDialogController w:
                 yield return ("dropped", () => w.DropTarget(2));
@@ -72,6 +73,7 @@ public partial class ItemScrollWindowTests
             case ItemRepackingScrollDialogController w: w.Closed += then; break;
             case ItemSocketScrollDialogController w: w.Closed += then; break;
             case PetExtractionScrollDialogController w: w.Closed += then; break;
+            case ItemPetTrainingDialogController w: w.Closed += then; break;
         }
     }
 
@@ -175,6 +177,7 @@ public partial class ItemScrollWindowTests
     {
         if (r is Sockets s) s.W.Count = 4;
         if (r is Enchanting) (r.Inv[1].Record.Enchant.Charge, r.Inv[1].Record.Enchant.Version) = (5, ItemEnchantBook.ChargeVersion - 1);
+        if (r is Training) r.Inv[1].Record.Transfer.Rule = 8;                      // its movie asks only about a pet that will be bound
         r.C.Pick(1);
         if (r is not Enchanting) PressIt(r);
         Assert.That((r.Shown.Count, r.C.Asking, r.Sent.Count), Is.EqualTo((1, true, 0)));
@@ -217,7 +220,7 @@ public partial class ItemScrollWindowTests
     /// <summary>An item that can no longer be used does not come over into the other look.</summary>
     [GameData]
     [Test]
-    public void AnotherLookLooksAtTheItemAnew([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract)] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook from, [Values] BoardLook to)
+    public void AnotherLookLooksAtTheItemAnew([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.PetTraining)] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook from, [Values] BoardLook to)
     {
         if (from == to) return;
         var r = New(kind).Start(from);
@@ -334,7 +337,7 @@ public partial class ItemScrollWindowTests
     /// <summary>The item goes back into the bag the way it came.</summary>
     [GameData]
     [Test]
-    public void AnItemDraggedOntoTheBagLeavesTheWindow([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Enchant, ScrollKind.Upgrade, ScrollKind.Remake)] ScrollKind kind, [Values] BoardLook look)
+    public void AnItemDraggedOntoTheBagLeavesTheWindow([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Enchant, ScrollKind.Upgrade, ScrollKind.Remake, ScrollKind.PetTraining)] ScrollKind kind, [Values] BoardLook look)
     {
         var r = New(kind).Start(look);
         r.C.Pick(1);
