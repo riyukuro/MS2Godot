@@ -269,7 +269,10 @@ a desktop processor's time over all threads and 0.6 GB more memory at its end, t
 
 The step shows how many of the list are made. It ends after 45 s even if the list is not done: the forms are in the order of how many of the
 data's models use them, and the rest is made by two workers while the login and the character list stand. They stand still while a field is
-there. On 8 threads the first setup ends after 46 s with 435 of the 727 made. The stamp that ends setup for good is written with the last form, so a game that is quit before that goes on where it was:
+there. On 8 threads the first setup ends after 46 s with 435 of the 727 made, on 4 cores (AMD graphics) with 162,
+and the rest is there 82 s later. The stamp that ends setup for good is written with the last form, so a game that is quit before that goes on where it was.
+A minimised window makes the same files as a shown one (332 of 332 for 300 forms): the engine draws its views while something waits for upload
+and leaves out the picture on the screen alone.
 
 | start (RTX 3060, 16 workers) | setup | list | compiled files written |
 |---|---:|---|---:|
@@ -278,10 +281,11 @@ there. On 8 threads the first setup ends after 46 s with 435 of the 727 made. Th
 | the third | none | | 0 |
 | after an update that changed one shader text (11 forms) | 12 s | 727 of 727 in 5.1 s | 14 |
 
-**Memory** (resident, Linux, one run each, at the login after setup): 4.4 GB with the list, 3.8 GB with an empty one, for setup loads a field too.
-0.7 GB of it (0.35 GB with the empty list) is memory that was freed and that glibc keeps in the heaps of the threads. The game gives it back once, 3 s after setup
-(`NativeHeap`, under 0.1 s): 4.37 -> 3.73 GB. Fewer workers do not lower the peak (4 workers 4.47 GB, 16 workers 4.40 GB). Not measured on Windows,
-whose heap is another.
+**Memory** (resident, Linux, one run each, at the login after setup): 4.0 GB at the most and 3.33 GB from 3 s after setup on, when the game gives
+back once what was freed and glibc keeps in the heaps of the threads (`NativeHeap`, under 0.1 s, not when a field is there or loads by then).
+It was 4.4 and 3.73 GB while the list held every form's text and shader; now a worker makes the text of the form it is at. With an empty
+list it was 3.8 GB before the memory was given back, for setup loads a field too. Fewer workers do not lower the peak (4 workers 4.47 GB, 16 workers 4.40 GB, before
+that change). Not measured on Windows, whose heap is another.
 
 **Behind the loading screen** a worker readies what no model of the load names (`PlayShaders`: quads, strips, ground markers, bars, blob
 shadows) and all item models (`DropModels`). A shader that only the glow or the shimmer pass draws carries its layer
@@ -303,6 +307,9 @@ display with its caches kept, builds in turns, four pairs:
 | Tria, first visit of the run | 2.24 (2.09-2.32) | 2.24 (1.92-2.58) |
 | Ellinia, first visit | 1.20 (1.16-1.24) | 1.31 (1.18-1.43) |
 | Ellinia, second visit | 1.24 (1.20-1.28) | 1.28 (1.23-1.33) |
+
+Four more pairs after the list's memory was cut: Tria 2.37 (2.26-2.56) before and 2.31 (2.18-2.56) after, Ellinia 1.23 (1.17-1.29) and 1.27 (1.24-1.70),
+its second visit 1.28 (1.23-1.34) and 1.35 (1.30-1.41).
 
 About 25 ms of a load is new work of the main thread: the first copies of the item effects. The spread of the rest is in the
 map's build, which did not change. A spawn behind the loading screen waits for its model only, not for the compiles

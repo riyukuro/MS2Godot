@@ -118,8 +118,9 @@ internal sealed class ShaderStore
 
     /// <summary>Has the pipelines of shaders on their own layer (<see cref="OnLayer"/>) made: an instance of a stand-in mesh is
     /// there on that layer for the renderer's next frames, seen by no camera, and the engine's threads compile what it needs.
-    /// The task ends when the renderer has taken it (the compiles are under way then) and the instances are gone again.</summary>
-    internal static Task SeenOnLayer(List<(Shader Shader, ulong Format)> pairs)
+    /// The task ends when the renderer has taken it (the compiles are under way then) and the instances are gone again; its
+    /// result is false when no frame was drawn in all that time (a minimised window) or the game quits: nothing was compiled.</summary>
+    internal static Task<bool> SeenOnLayer(List<(Shader Shader, ulong Format)> pairs)
     {
         var rids = new List<Rid>(pairs.Count * 2);
         var materials = new ShaderMaterial[pairs.Count];
@@ -142,19 +143,20 @@ internal sealed class ShaderStore
         return Task.Run(() => LetGoOnceSeen(rids, materials, from));
     }
 
-    static async Task LetGoOnceSeen(List<Rid> rids, ShaderMaterial[] materials, int from)
+    static async Task<bool> LetGoOnceSeen(List<Rid> rids, ShaderMaterial[] materials, int from)
     {
         // a window that is not drawn (minimised) takes none
         for (int ms = 0; ; ms += 4)
         {
-            if (!EngineCalls.Enter()) return;
+            if (!EngineCalls.Enter()) return false;
             try
             {
-                if (ms >= SeenCapMs || Engine.GetFramesDrawn() - from > SeenFrames)
+                bool seen = Engine.GetFramesDrawn() - from > SeenFrames;
+                if (seen || ms >= SeenCapMs)
                 {
                     foreach (var rid in rids) RenderingServer.FreeRid(rid);
                     foreach (var m in materials) m.Dispose();
-                    return;
+                    return seen;
                 }
             }
             finally { EngineCalls.Leave(); }

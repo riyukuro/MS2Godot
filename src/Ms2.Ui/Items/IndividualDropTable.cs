@@ -64,7 +64,7 @@ public sealed class IndividualDropTable
     const string KmsFile = "table/individualitemdrop_final.xml";
 
     // built whole, then published by one write: a thread that finds it set reads all of it (GameTables.Shared). One that comes while
-    // another reads waits for the rest of that read (GameTables.PrefetchItemTooltip)
+    // another reads waits for the rest of that read (GameTables.ReadItemTooltip)
     Places All()
     {
         if (places is { } there) return there;

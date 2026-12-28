@@ -8,8 +8,8 @@ using Ms2.Formats.Model;
 namespace Ms2Godot.Net;
 
 /// <summary>
-/// A leader: an effect that runs once and is drawn at many places (<see cref="SharedEffects"/>), as the client's instancing
-/// draws the nodes of one source at each copy (EntityInstancing::FUN_1411c58d0, entityinstancing.cpp:226-262). It steps its keys,
+/// A leader: an effect that runs once and is drawn at many places (<see cref="SharedEffects"/>). The client runs one effect an
+/// item (CNifEffect @0x14154acf0, nifeffectparam.cpp:865-885: every controller starts at the insert). It steps its keys,
 /// uv, alpha and particles as any effect does and draws nothing itself; each of its draws (<see cref="SharedDraw"/>) is a mesh or
 /// a particle buffer with its material, which a place draws with an instance of its own, so every place keeps its own draws and
 /// sort keys. What moves inside the effect is in the material: a keyed mesh's pose, a skin's bones and the turn of a billboard

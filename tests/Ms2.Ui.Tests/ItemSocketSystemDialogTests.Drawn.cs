@@ -803,4 +803,15 @@ public partial class ItemSocketSystemDialogTests
         r.C.Pick(41);
         Assert.That((r.C.Tab, r.Sent.Count), Is.EqualTo((Equips, 0)), "an item shows its own gemstones");
     }
+
+    /// <summary>With the button held the movie still explains every part the mouse comes to; only the pressed part loses its tooltip.</summary>
+    [GameData]
+    [Test]
+    public void TheTooltipsWithAHeldButtonAreTheMovies([Values(Upgrade, Equips, Unlock, Moves, Swap)] int tab)
+    {
+        // the global client has no swap page: its movie shows no slots there, however the features are set
+        if (tab == Swap && LobbyFeatures.LocaleOf(packs) == "NA") tab = Equips;
+        var (movie, native) = (Drawn(tab, BoardLook.Movie), Drawn(tab, BoardLook.Desktop));
+        HeldTooltips.AreTheMovies(movie.Host, native.Host, native.Hand.Pc, 702, 673);
+    }
 }

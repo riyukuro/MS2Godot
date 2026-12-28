@@ -68,9 +68,9 @@ public sealed partial class BoardWindow : BoardWindowState, IDrawnWindow
     }
 
     public BoardHit Hover => hover;
-    public bool Down(BoardHit h) => pressed == h && hover == h;
+    public bool Down(BoardHit h) => !strayed && pressed == h && hover == h;
     public bool Pressing => pressed.Part != BoardPart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Runs || ItemScroll.Repeating;
 
     // ---- drawing again
@@ -276,13 +276,12 @@ public sealed partial class BoardWindow : BoardWindowState, IDrawnWindow
 
     public void MouseUp(double x, double y, bool shift = false)
     {
-        var (from, held, item) = (pressed, hover, pressedItem);
+        var (from, item) = (pressed, pressedItem);
         ItemScroll.Release();
         MouseMove(x, y);
         bool dropped = from.Part != BoardPart.None && pressed != from;
         SetPressed(BoardHit.None);
         pressedItem = 0;
-        if (from.Part != BoardPart.None && hover == held && hover != from && hover.Part != BoardPart.None) Hovered?.Invoke(hover, hover);
         if (dropped || from.Part == BoardPart.None || hover != from) return;
         // another item came into the slot between press and release
         if (from.Part == BoardPart.Item && (item == 0 || ItemAt(BindingOf(from)) != item)) return;

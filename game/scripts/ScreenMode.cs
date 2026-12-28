@@ -19,7 +19,7 @@ namespace Ms2Godot;
 /// windows, a crash can leave the monitor at the game's resolution, and Wayland does not allow it). Full screen and full
 /// window are a window over the whole screen whose content is rendered at w x h and scaled to it with its aspect kept
 /// (<see cref="Emulated"/>), which looks like the client's mode switch without touching the desktop: on Windows the client's
-/// frameless popup, on Linux the window manager's full-screen state (no panel, no gap) (<see cref="ScreenModes.Plan"/>).
+/// frameless popup, for the full screen (0) with the monitor to itself where the engine can (<see cref="ExclusiveScreen"/>), on Linux the window manager's full-screen state (no panel, no gap) (<see cref="ScreenModes.Plan"/>).
 /// </summary>
 public static class ScreenMode
 {
@@ -112,11 +112,13 @@ public static class ScreenMode
             return;
         }
         var g = GameOptions.Current.GraphicOption;
+        bool gaveUp = ExclusiveScreen.GiveUp(g.ScreenMode);
+        if (gaveUp) g.ScreenMode = 2;
         var desk = Desktop();
         var (benchQuality, qualityTable, hdrBloom) = GameOptions.FromDefault ? FirstStartQuality() : default;
         bool followed = Settings.Phone && !GameOptions.FromDefault && Modes.FollowScreen(g, desk.Width, desk.Height);
         var req = Modes.Startup(g, GameOptions.FromDefault, desk.Width, desk.Height, out bool save, benchQuality, qualityTable, hdrBloom);
-        save |= followed;
+        save |= followed | gaveUp;
         bool embedded = Engine.IsEmbeddedInEditor();
         var winSize = PixelSize(Root);
         int targetW = embedded ? winSize.X : req.Width;
@@ -127,6 +129,7 @@ public static class ScreenMode
         Ui.UiScale.SetHudMaxAspect(Settings.HudMaxAspect);
         GD.Print($"display: {Modes.Modes.Count} modes ({Modes.Modes.Count(ScreenModes.Usable)} usable), desktop {desk.Width}x{desk.Height}, start {(req.Borderless ? (req.Maximize ? "full window" : "full screen") : "window")} {req.Width}x{req.Height}");
         Apply(req);
+        ExclusiveScreen.Chosen();   // a player who sees nothing waits a while before ending the game
         if (save) GameOptions.Save(quiet: true);
         else StartupDisplay.Write(g);   // a file saved by an older build has no startup window yet
     }
@@ -169,6 +172,7 @@ public static class ScreenMode
         var desk = Desktop();
         bool fresh = GameOptions.FromDefault;
         bool saved = GameOptionReapply.Apply(host, before, mouseControlBefore, fresh, desk.Width, desk.Height, fresh ? FirstStartQuality().Table : null);
+        ExclusiveScreen.Chosen();
         if (!saved) StartupDisplay.Write(GameOptions.Current.GraphicOption);   // a save writes it
     }
 
@@ -233,6 +237,7 @@ public static class ScreenMode
         var req = Modes.Switch(GameOptions.Current.GraphicOption, screenMode, row, out bool save);
         if (req == null) return false;
         Apply(req.Value);
+        ExclusiveScreen.Chosen();
         if (save) GameOptions.Save();
         return true;
     }
@@ -288,7 +293,8 @@ public static class ScreenMode
         var w = Root;
         Current = r;
         keepRequest++;
-        bool restyled = false;
+        bool restyled = false, exclusive = ExclusiveScreen.Wanted(r);
+        if (!exclusive) ExclusiveScreen.Ask(false);   // before the window gets smaller than its monitor
         if (Engine.IsEmbeddedInEditor())
         {
             // Not the client's: the editor's Game tab runs the project inside the editor's window, where the engine does not
@@ -343,6 +349,7 @@ public static class ScreenMode
         }
         foreach (var s in pixelScopes.Keys) SetPixels(s);
         FollowFocus(restyled);
+        if (exclusive) ExclusiveScreen.Ask(true);
         GD.Print($"display: window {w.Mode} borderless={w.Borderless} at {w.Position} size {w.Size}{(Emulated is { } e ? $", content {e.X}x{e.Y}" : "")}");
     }
 

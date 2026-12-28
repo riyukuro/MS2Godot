@@ -51,6 +51,22 @@ public partial class InventoryTests
             Tab("tab 5 again", 5);
             Tab("tab 3 with the right button", 3, Player.RightButton);
             Tab("tab 2", 2);
+            void Return(string name, int t, int other)
+            {
+                const double x = BagWindow.TabX + 40;
+                static double Y(int tab) => BagWindow.TabY + tab * BagWindow.TabStep + 14;
+                To(5, 5); Take();
+                To(x, Y(t)); Take();
+                p.MouseButton(true);
+                var at = new List<string> { Take() };
+                foreach (int to in new[] { other, t, other, t }) { To(x, Y(to)); at.Add(Take()); }
+                To(5, 5); at.Add(Take());
+                To(x, Y(t)); at.Add(Take());
+                p.MouseButton(false);
+                lines.Add($"{name}, held, out and back: {string.Join(" / ", at)} up [{Take()}]");
+            }
+            Return("the chosen tab", 2, 4);
+            Return("a tab", 3, 1);
             Click("arrow up at the top", barX, BagWindow.ScrollY + 10);
             Click("arrow down", barX, BagWindow.ScrollY + BagWindow.ScrollHeight - 10);
             Click("arrow up to the top", barX, BagWindow.ScrollY + 10);
@@ -95,6 +111,7 @@ public partial class InventoryTests
         foreach (var l in movie) TestContext.Out.WriteLine(l);
         Assert.That(same, Is.EqualTo(letter));
         Assert.That(own, Is.EqualTo(movie));
+        Assert.That(movie, Has.Some.EqualTo($"the chosen tab, held, out and back: {UiSound.ButtonClick} /  / {UiSound.ButtonClick} /  / {UiSound.ButtonClick} /  / {UiSound.ButtonClick} up []"));
         foreach (var name in new[] { "tab 0", "tab 4", "arrow down", "thumb", "list row", "search button" })
             Assert.That(own, Does.Contain($"{name}: over [] down [{UiSound.ButtonClick}] up []"), name);
         foreach (var name in new[] { "arrow up at the top", "arrow down at the end", "track", "empty slot", "tab 3 with the right button" })

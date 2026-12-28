@@ -1999,6 +1999,7 @@ public sealed partial class FieldBuilder
         }
         World = world;
         building = null;
+        doubledCubes.Clear();       // read by the build only; what this builder made for the field keeps it alive
     }
 
     /// <summary>The reactable twins the build made: in the groups (<see cref="InteractReactableDraws"/>) or for world/FieldProps
@@ -2080,8 +2081,11 @@ public sealed partial class FieldBuilder
     public readonly List<MultiMeshInstance3D> ShadowNodes = new();
     /// <summary>Static caster group deferred when a field loads with <see cref="CastsShadows"/> off; built once on
     /// demand if the player enables map-object shadows live without a field change.</summary>
-    public readonly record struct DeferredShadowGroup(Node Parent, string Name, Mesh Mesh, List<FieldEntity> Entities,
-        Transform3D Local, bool LampPart, bool OwnShadowFree);
+    public readonly record struct DeferredShadowGroup(Node Parent, string Name, Mesh Mesh, DeferredCaster[] Casters,
+        bool LampPart, bool OwnShadowFree);
+    /// <summary>What a deferred caster is drawn with. Not its entity: the groups stay as long as the field, and the entities of a town
+    /// held for them were 21 MB of managed memory.</summary>
+    public readonly record struct DeferredCaster((int, int, int) Cell, Transform3D At, Color Color);
     public readonly List<DeferredShadowGroup> DeferredShadowGroups = new();
     /// <summary>The opaque static meshes' drawn groups (<see cref="AddDrawCells"/>).</summary>
     public int DrawCells;
@@ -2245,16 +2249,17 @@ public sealed partial class FieldBuilder
     /// hidden shadow cells now so their runtime draw lists stay wired; purely static entities defer until shadows turn on.</summary>
     void DeferShadowCells(Node parent, string name, Mesh mesh, List<FieldEntity> ents, Transform3D local, bool lampPart, bool ownShadowFree)
     {
-        List<FieldEntity> runtimeEnts = null, staticEnts = null;
+        List<FieldEntity> runtimeEnts = null;
+        List<DeferredCaster> casters = null;
         for (int i = 0; i < ents.Count; i++)
         {
             var e = ents[i];
             if (!e.CastsShadow) continue;
             if (RuntimeDrawn(e)) (runtimeEnts ??= new()).Add(e);
-            else (staticEnts ??= new()).Add(e);
+            else (casters ??= new()).Add(new(CellKey(e), ModelBuilder.ToGodot(e.Transform) * local, InstanceColor(e)));
         }
         if (runtimeEnts != null) AddShadowCells(parent, name, mesh, runtimeEnts, local, lampPart, ownShadowFree, visible: false);
-        if (staticEnts != null) DeferredShadowGroups.Add(new DeferredShadowGroup(parent, name, mesh, staticEnts, local, lampPart, ownShadowFree));
+        if (casters != null) DeferredShadowGroups.Add(new DeferredShadowGroup(parent, name, mesh, casters.ToArray(), lampPart, ownShadowFree));
     }
 
     /// <summary>Builds all deferred static shadow cells once when map-object shadows are turned on live after loading
@@ -2268,15 +2273,14 @@ public sealed partial class FieldBuilder
             var d = groups[g];
             if (d.Parent == null || !GodotObject.IsInstanceValid(d.Parent)) continue;
             var caster = ModelBuilder.FieldCaster(d.Mesh);
-            foreach (var cell in d.Entities.GroupBy(CellKey))
+            foreach (var cell in d.Casters.GroupBy(c => c.Cell))
             {
                 var list = cell.ToList();
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = d.Mesh, InstanceCount = list.Count };
                 for (int i = 0; i < list.Count; i++)
                 {
-                    var xf = ModelBuilder.ToGodot(list[i].Transform) * d.Local;
-                    InstanceRows.SetTransform(mm, i, xf);
-                    InstanceRows.SetColor(mm, i, InstanceColor(list[i]));
+                    InstanceRows.SetTransform(mm, i, list[i].At);
+                    InstanceRows.SetColor(mm, i, list[i].Color);
                 }
                 var sn = new MultiMeshInstance3D { Name = d.Name + "_shadow", Multimesh = mm, Layers = d.OwnShadowFree ? 1u : LampShadows.StaticLayers, MaterialOverride = caster, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly };
                 if (d.LampPart) sn.Set(ShadowRenderers, ShadowRasterizer);

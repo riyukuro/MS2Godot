@@ -230,7 +230,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (Table == null) return;
         if (Native != null)
         {
-            Native.SetIslands(Model.IsFeatureEnabled(3), islandIndex[0]);
+            Native.SetIslands(Model.IsFeatureEnabled(3), islandIndex[0], w => Table.WorldTiles(w).Count > 0);
             Native.SetFilters(DisplayProperQuest, DisplayProperDungeon);
             Native.ZoomGlide = zoomGlide;
             ReadQuestDisplayOptions();

@@ -156,12 +156,19 @@ public static class NifCache
         Sweep(now);
     }
 
+    /// <summary>The game goes to the background: the entries nothing holds go now, not when their time is over (it would be by the
+    /// time the player is back). Those of the classes that never expire stay.</summary>
+    public static void LetGoUnused() => Sweep(Clock(), 0);
+
     /// <summary>One sweep pass at <paramref name="now"/> (Sweep's body, without its timer).</summary>
-    public static void Sweep(double now)
+    public static void Sweep(double now) => Sweep(now, LifetimeSec);
+
+    // lifetime: how long an entry nothing holds stays after its last use
+    static void Sweep(double now, double lifetime)
     {
         foreach (var (k, e) in models)
         {
-            bool expired = Expired(e, now);
+            bool expired = Expired(e, now, lifetime);
             if (e.Data == null || (e.Leases <= 0 && expired)) dropped.Add(k);
         }
         foreach (var k in dropped) models.Remove(k);
@@ -171,7 +178,7 @@ public static class NifCache
             if (e.Data is not Texture2D t || !GodotObject.IsInstanceValid(t)) { dropped.Add(k); continue; }
             bool held = t.GetReferenceCount() > 1;
             if (held) e.LastUse = now;
-            if (!held && Expired(e, now)) dropped.Add(k);
+            if (!held && Expired(e, now, lifetime)) dropped.Add(k);
         }
         foreach (var k in dropped) textures.Remove(k);
         dropped.Clear();
@@ -200,11 +207,11 @@ public static class NifCache
         fieldLoads++;
     }
 
-    static bool Expired(Entry e, double now) => e.Class switch
+    static bool Expired(Entry e, double now, double lifetime) => e.Class switch
     {
         CacheClass.NotCache => true,
         CacheClass.ForceKeep or CacheClass.MySkill => false,
-        _ => e.LastUse + LifetimeSec < now,
+        _ => e.LastUse + lifetime < now || lifetime <= 0,
     };
 
     /// <summary>The counts of kept models and textures, for checks.</summary>

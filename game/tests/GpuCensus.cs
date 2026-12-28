@@ -7,6 +7,7 @@
 //   MS2_CENSUS_FX=n               n skill effects near the PC on a loop
 //   MS2_CENSUS_DROPS=n[:grade[:item]]  n dropped items that lie round a point in front of the PC (grade 0: every grade in turn; item
 //                                 20000001 without one); MS2_CENSUS_DROPS_HIDE=mesh,icon,effect,shadow,twin or the start of a node's name leaves those of theirs out
+//   MS2_CENSUS_DROPS_MESHES=1     each of them drawn as its model's own meshes, MS2_CENSUS_DROPS_OWN=1 with an effect of its own: the picture to hold the shared draws against
 //   MS2_CENSUS_DROP_PHASES=n:grade,...  the frames with n items falling, lying and taken away, each phase by itself (GpuCensus.DropPhases.cs)
 //   MS2_CENSUS_PASS_TIMES=n       at the end n frames drawn without a present: their time, and with the engine's --gpu-profile
 //                                 every render pass's on the GPU and the render thread (census-draws, census-pass)

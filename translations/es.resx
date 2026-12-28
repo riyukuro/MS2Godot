@@ -654,6 +654,9 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>Compilando los gráficos del mapa: {0} fotogramas hasta ahora</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>Compilando los gráficos: {0} de {1}</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>Preparando el nuevo idioma. Se usará en cuanto esté listo.</value>
   </data>
@@ -3872,11 +3875,23 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>Ventana</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>Ventana completa</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>Pantalla completa sin bordes</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>Pantalla completa</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>Pantalla completa exclusiva</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>El juego se muestra en una ventana con marco.</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>El juego llena la pantalla como una ventana sin marco. Es fácil cambiar a otro programa.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>El juego tiene la pantalla solo para él mientras juegas. Si no es posible, sigue sin bordes.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>La pantalla completa exclusiva no se inició bien la última vez. Ahora el juego va sin bordes.</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Teclado y ratón</value>

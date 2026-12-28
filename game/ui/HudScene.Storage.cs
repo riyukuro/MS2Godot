@@ -92,6 +92,15 @@ public partial class HudScene
         e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter } && !UiFocus.IsTyping && StoreOpen
         && ViewShown(storeMovie) && !AnyChatInputActive() && store.EnterKey();
 
+    /// <summary>The up and down keys in the list of names under the search field of the bag or the bank, also held down; the movies'
+    /// lists read them from the key event itself.</summary>
+    bool ItemSearchArrowKey(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Keycode: Key.Up or Key.Down } k || UiFocus.IsTyping || AnyChatInputActive()) return false;
+        int by = k.Keycode == Key.Up ? -1 : 1;
+        return StoreOpen && ViewShown(storeMovie) && store.StepCandidate(by) || inventory != null && ViewShown(inventoryMovie) && inventory.StepCandidate(by);
+    }
+
     /// <summary>UIStoreDialog::vfunc_15 once per frame.</summary>
     void StoreTick()
     {

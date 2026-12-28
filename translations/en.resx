@@ -906,6 +906,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Compiling the field's graphics: {0} frames so far</value>
     <comment>Cover over the first map after an install, second line after that. {0} is the number of pictures drawn so far.</comment>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve" weblate-flags="c-sharp-format, max-length:96">
+    <value>Compiling the graphics: {0} of {1}</value>
+    <comment>Cover over the first map after an install, second line at the end. {0} is the number of shader programs made so far, {1} the number of all of them.</comment>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>Preparing the new language. It is used as soon as it is ready.</value>
     <comment>Line at the top of the window while the texts of a language chosen at login or character select are prepared.</comment>
@@ -5202,13 +5206,29 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Window</value>
     <comment>First setup (a few questions at the very first start): choice of the screen mode.</comment>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>Full window (borderless)</value>
-    <comment>First setup (a few questions at the very first start): choice of the screen mode: a window without a frame over the whole screen.</comment>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>Borderless full screen</value>
+    <comment>Options (Graphics page) and first setup: choice of the screen mode: a window without a frame over the whole screen.</comment>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>Full screen</value>
-    <comment>First setup (a few questions at the very first start): choice of the screen mode.</comment>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>Exclusive full screen</value>
+    <comment>Options (Graphics page) and first setup: choice of the screen mode: the game has the monitor to itself. Shown on Windows only.</comment>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>The game runs in a window with a frame.</value>
+    <comment>Options (Graphics page, hover text) and first setup: what the screen mode "Window" does. One line.</comment>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>The game fills the screen as a window without a frame. Switching to another program is easy.</value>
+    <comment>Options (Graphics page, hover text) and first setup: what the screen mode "Borderless full screen" does. One line.</comment>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>The game has the screen to itself while you play. If that is not possible, it stays borderless.</value>
+    <comment>Options (Graphics page, hover text) and first setup: what the screen mode "Exclusive full screen" does. One line. No promise of more speed.</comment>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_given_up" xml:space="preserve">
+    <value>The exclusive full screen did not start properly last time. The game is borderless now.</value>
+    <comment>Message at the start, one line: the game hung or was ended while it changed to "Exclusive full screen", so it uses "Borderless full screen" from now on.</comment>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Keyboard and mouse</value>

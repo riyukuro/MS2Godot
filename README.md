@@ -113,7 +113,8 @@ plays the client's keyframe files itself: on stock Godot 4.8 the game starts, bu
 ([docs/native-poses.md](docs/native-poses.md)). It also fixes the engine bugs in the separate render thread and runs the
 game on it: the main thread is then busy for about 1 to 2.5 ms a frame instead of the whole frame
 ([docs/render-thread.md](docs/render-thread.md)). And it adds the NVIDIA path tracer and headphone spatial audio
-([docs/headphone-spatial-audio.md](docs/headphone-spatial-audio.md)). On stock Godot these options are locked.
+([docs/headphone-spatial-audio.md](docs/headphone-spatial-audio.md)). On stock Godot these options are locked. The screen
+modes: [docs/screen-modes.md](docs/screen-modes.md).
 
 On the first run the game shows a setup screen. A release build finds the client's `Data` folder by itself when it lies beside
 the executable; otherwise choose it (release builds bundle `nif.xml`, and
