@@ -25,12 +25,15 @@ public static class BackgroundMemory
     static int pauses;
     static double inFrontAt = double.NegativeInfinity;
 
+    /// <summary>Runs a call on the engine's main thread after a time, with no frame needed; a check puts its own queue here.</summary>
+    internal static Action<TimeSpan, Action> Later = AndroidFiles.OnMainThreadLater;
+
     /// <summary>The app was paused. Main thread.</summary>
     public static void Paused()
     {
         (away, gave) = (true, false);
         int mine = ++pauses;
-        AndroidFiles.OnMainThreadLater(Delay, () => { if (away && mine == pauses) GiveBack("in the background"); });
+        Later(Delay, () => { if (away && mine == pauses && !gave) Begin("in the background"); });
     }
 
     /// <summary>The app is in front again. Main thread.</summary>
@@ -45,7 +48,7 @@ public static class BackgroundMemory
     /// older), from BACKGROUND (40) on that it is among the apps to be ended. UI_HIDDEN (20) says nothing about memory. Main thread.</summary>
     public static void Asked(int level)
     {
-        if (away) { if (level >= 40 && !gave) GiveBack($"in the background, Android asks (level {level})"); return; }
+        if (away) { if (level >= 40 && !gave) Begin($"in the background, Android asks (level {level})"); return; }
         double now = Time.GetTicksMsec() / 1000.0;
         if (level is < 10 or >= 20 || now - inFrontAt < AgainInFrontSec) return;
         inFrontAt = now;
@@ -60,21 +63,39 @@ public static class BackgroundMemory
         if (World.FieldContents.UiOrNull is { } ui) ui.LetGoRecent();
     }
 
-    /// <summary>Lets everything go that comes again without a load, and prints what that gave. Main thread.</summary>
-    public static void GiveBack(string why)
+    // What is given back, one part to a call: the player's return waits for the part that runs and not for all of them. A collection cannot be
+    // stopped, so each is a part of its own.
+    static readonly Action[] parts =
+    [
+        () => { LetGoCaches(); World.FieldContents.UiOrNull?.LetGoReadAhead(); },     // read again once in front (Resumed)
+        Collect,
+        () => { GC.WaitForPendingFinalizers(); Collect(); },      // the engine's side of what was dropped: textures, meshes, sounds
+        Purge,
+    ];
+
+    static void Collect() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+    /// <summary>Lets everything go that comes again without a load, part by part, and prints what that gave. A return ends it.</summary>
+    static void Begin(string why)
     {
         gave = true;
-        var from = System.Diagnostics.Stopwatch.GetTimestamp();
+        int mine = pauses;
+        double all = 0, longest = 0;
         long managed = GC.GetTotalMemory(false), resident = System.Environment.WorkingSet;
-        LetGoCaches();
-        World.FieldContents.UiOrNull?.LetGoReadAhead();    // read again once in front (Resumed)
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        GC.WaitForPendingFinalizers();      // the engine's side of what was dropped: textures, meshes, sounds
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        double collected = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
-        Purge();
-        GD.Print($"memory: given back {why} in {System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds:0} ms ({collected:0} to collect): "
-            + $"managed {managed >> 20} -> {GC.GetTotalMemory(false) >> 20} MB, rss {resident >> 20} -> {System.Environment.WorkingSet >> 20} MB");
+        Part(0);
+
+        void Part(int i)
+        {
+            if (!away || mine != pauses) { GD.Print($"memory: the player is back after {i} of {parts.Length} parts of giving back"); return; }
+            var from = System.Diagnostics.Stopwatch.GetTimestamp();
+            parts[i]();
+            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+            all += ms;
+            longest = Math.Max(longest, ms);
+            if (i + 1 < parts.Length) { Later(TimeSpan.Zero, () => Part(i + 1)); return; }
+            GD.Print($"memory: given back {why} in {all:0} ms, the longest part {longest:0} ms: "
+                + $"managed {managed >> 20} -> {GC.GetTotalMemory(false) >> 20} MB, rss {resident >> 20} -> {System.Environment.WorkingSet >> 20} MB");
+        }
     }
 
     // bionic's mallopt: the C library keeps freed pages for the next allocation until it is told not to

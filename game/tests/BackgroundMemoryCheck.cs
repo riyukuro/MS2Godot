@@ -14,6 +14,7 @@ namespace Ms2Godot.Tests;
 /// <item>gone: a model and a texture nothing uses, the recent images, the kept atlases, the pixels of atlases read ahead;</item>
 /// <item>kept: the image and the atlas something draws (the same textures as before, the same pixels), a model a field uses, the classes
 /// that never expire;</item>
+/// <item>it runs part by part: a return between two parts ends it, and a look away shorter than the delay begins none;</item>
 /// <item>in front again the atlases are read ahead once more, and a frame takes them without a read of its own;</item>
 /// <item>Android's low-memory calls: UI_HIDDEN and a second call within a minute do nothing; one in front lets the caches go and leaves
 /// the pixels read ahead alone.</item>
@@ -76,11 +77,31 @@ public partial class BackgroundMemoryCheck : Node
             BackgroundMemory.Asked(15);
             Is(ui.RecentImageBytesHeld > 0, "a second call within a minute let the images go");
 
-            // the pause: on the desktop nothing comes after the delay
+            // away for less than the delay: nothing goes, also not when the first pause's time comes in a second one
+            var later = new Queue<Action>();
+            BackgroundMemory.Later = (_, act) => later.Enqueue(act);
+            BackgroundMemory.Paused();
+            BackgroundMemory.Resumed();
+            BackgroundMemory.Paused();
+            later.Dequeue()();
+            Is(ui.ReadAheadBytes == ahead && later.Count == 1, "the first pause's time gave memory back in the second one");
+            // back after the first part: the others do not run, and the atlases are read again
+            later.Dequeue()();
+            Is(ui.ReadAheadBytes == 0 && later.Count == 1, $"the first part: {ui.ReadAheadBytes} bytes read ahead stay, {later.Count} parts wait");
+            BackgroundMemory.Resumed();
+            int full = GC.CollectionCount(2);
+            later.Dequeue()();
+            Is(later.Count == 0 && GC.CollectionCount(2) == full, "a part ran though the player was back");
+            UiAssets.WaitRead(reads);
+            Is(ui.ReadAheadBytes == ahead, $"back after the first part {ui.ReadAheadBytes} bytes are read ahead, {ahead} before");
+            ui.ImageFile(Unshown);
+
+            // the pause, with Android's word before the delay is over
             BackgroundMemory.Paused();
             BackgroundMemory.Asked(20);
             Is(ui.ReadAheadBytes == ahead, "UI_HIDDEN in the background gave memory back");
             BackgroundMemory.Asked(40);
+            while (later.TryDequeue(out var next)) next();      // the delay's own call too: it does not begin again
             Is(ui.ReadAheadBytes == 0 && reads.Snapshot().Held == 0, $"{ui.ReadAheadBytes} bytes read ahead stay in the background");
             Is(ui.RecentImageBytesHeld == 0 && ui.KeptAtlases.Count == 0, "images or atlases stay in the background");
             Is(NifCache.Count == (2, 0), $"{NifCache.Count} in the model cache, want the field's and the own skill's");
@@ -100,6 +121,7 @@ public partial class BackgroundMemoryCheck : Node
         catch (Exception e) { fails.Add(e.ToString()); }
         finally
         {
+            BackgroundMemory.Later = AndroidFiles.OnMainThreadLater;
             (UiAssets.AtlasKeepBudget, UiAssets.AtlasKeepLargest) = (budget, largest);
             NifCache.Clear();
             foreach (var f in fails) GD.PrintErr("background memory: " + f);
