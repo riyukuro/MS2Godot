@@ -30,7 +30,9 @@ public sealed partial class GpuCensus
         readonly int[] grades;
         readonly float[] frames = new float[400000];
         int n, step = -1, lots;
-        long last, since;
+        long last, since, bytes;
+        int gcs;
+        TimeSpan paused;
 
         internal DropPhases(GpuCensus census, DropLayer drops, Vector3 at, string ask)
         {
@@ -56,6 +58,7 @@ public sealed partial class GpuCensus
             {
                 if (step >= 0) Report();
                 n = 0; since = now; step++; lots = 0;
+                bytes = GC.GetTotalAllocatedBytes(); gcs = GC.CollectionCount(0); paused = GC.GetTotalPauseDuration();
                 if (step > 3 * grades.Length)
                 {
                     RenderingServer.RenderLoopEnabled = true;
@@ -88,7 +91,7 @@ public sealed partial class GpuCensus
             var long3 = Longest(f);   // before the sort: when they came
             f.Sort();
             GD.Print(string.Create(CultureInfo.InvariantCulture,
-                $"drop-phase {census.name} {phase} frames {n} avg {sum / n:F3} median {f[n / 2]:F3} worst1 {Worst(f, 100):F3} worst01 {Worst(f, 1000):F3} worst {f[^1]:F3} items {drops.Count} longest {long3}"));
+                $"drop-phase {census.name} {phase} frames {n} avg {sum / n:F3} median {f[n / 2]:F3} worst1 {Worst(f, 100):F3} worst01 {Worst(f, 1000):F3} worst {f[^1]:F3} items {drops.Count} longest {long3} alloc {(GC.GetTotalAllocatedBytes() - bytes) / 1024.0 / n:F2} kb a frame, {GC.CollectionCount(0) - gcs} collections, {(GC.GetTotalPauseDuration() - paused).TotalMilliseconds:F1} ms"));
         }
 
         /// <summary>The three longest frames, each with the seconds since the phase began.</summary>
