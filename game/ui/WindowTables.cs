@@ -125,9 +125,12 @@ static class WindowTables
 
     static Task Read(Action tables) => Task.Factory.StartNew(tables, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+    /// <summary>How many reads ahead failed, for the check of the first open.</summary>
+    internal static int Failed;
+
     static void Try(string what, Action a)
     {
         try { a(); }
-        catch (Exception e) { EngineCalls.Warn($"window tables {what}: {e.Message}"); }
+        catch (Exception e) { Interlocked.Increment(ref Failed); EngineCalls.Warn($"window tables {what}: {e.Message}"); }
     }
 }

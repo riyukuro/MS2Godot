@@ -78,8 +78,8 @@ public partial class FirstOpenDriver : Node
         }
         var assets = typeof(HudScene).GetField("assets", Private)!.GetValue(hud) as UiAssets;
         var reads = WindowTables.Prefetch(assets!.Packs, GameOptions.StringLanguage);     // the load's own task
-        bool read = reads.IsCompletedSuccessfully;
-        GD.Print($"first open: field ready after {Godot.Time.GetTicksMsec() - start} ms, the windows' tables are {(read ? "read" : "NOT read")}");
+        bool read = reads.IsCompletedSuccessfully && WindowTables.Failed == 0;
+        GD.Print($"first open: field ready after {Godot.Time.GetTicksMsec() - start} ms, the windows' tables are {(read ? "read" : $"NOT read, {WindowTables.Failed} failed")}");
 
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--load-only") >= 0) return read;
         var toggle = typeof(HudScene).GetMethod("GameMenuToggle", Private)!;
