@@ -43,16 +43,16 @@ public sealed class PhoneSkillPreviewWindow : PhoneProgressWindow
         figure.Parts.Add(Quick(Kit.Button("farther", new PhoneRect(right, middle + g, size, size), "-", () => View.Zoom(-1), size: M.S(72))));
     }
 
-    double from = double.NaN;
     void Turn(double at)
     {
-        if (double.IsNaN(from)) { from = at; View.Hold(1); return; }
         // as far as the mouse goes over the original's picture for the same share of it
-        View.Turn((at - from) * SkillPreviewView.FigureWide, 0);
+        double x = at * SkillPreviewView.FigureWide;
+        if (View.Grip.Held) View.Grip.Move(x, 0); else View.Grip.Take(FigureGrip.Turning, x, 0);
     }
+    public override bool Counting => View.Grip.Held || base.Counting;
     public override void Advance(double dt)
     {
+        if (!Pressing) View.Grip.Drop();
         base.Advance(dt);
-        if (!Pressing) from = double.NaN;
     }
 }

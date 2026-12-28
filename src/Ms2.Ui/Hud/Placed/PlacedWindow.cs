@@ -157,7 +157,7 @@ public abstract class PlacedWindow : IDrawnWindow
 
     public PlaceHit Hover => hover;
     public PlaceHit Pressed => pressed;
-    public bool Pressing => pressed.Any || rightHolds || figureButton >= 0;
+    public bool Pressing => pressed.Any || figureButton >= 0;
     public virtual bool Counting => Runs || Repeating;
     bool Repeating { get { foreach (var l in lists) if (l.Bar.Repeating) return true; return false; } }
 
@@ -214,7 +214,6 @@ public abstract class PlacedWindow : IDrawnWindow
     {
         var (byX, byY) = (x - mouseX, y - mouseY);
         (mouseX, mouseY, lit) = (x, y, default);
-        if (rightHolds) { RightMoves(x - rightX, y - rightY); return; }
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
         if (figureButton >= 0) { FigureDragged(figureButton, x - figureX, y - figureY); return; }
         if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { SetPressed(default); return; }
@@ -263,7 +262,7 @@ public abstract class PlacedWindow : IDrawnWindow
         CursorDelegate.Turns(false);
     }
 
-    public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; LeaveRight(); }
+    public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; }
 
     void LetGo()
     {
@@ -332,23 +331,6 @@ public abstract class PlacedWindow : IDrawnWindow
         if (hover.Any && hover.Part == FigurePart && figureButton < 0) { TakeFigure(1); return; }
         rightOn = HasRightClick(hover) ? hover : default;
         rightThing = ThingOf(rightOn);
-        if (hover.Any && RightHolds(hover)) (rightHolds, rightX, rightY) = (true, x, y);
-    }
-
-    // ---- a part that the right button holds and moves
-
-    bool rightHolds;
-    double rightX, rightY;
-    /// <summary>The right button went down on a part; true when the way of the mouse is the part's until it is let go.</summary>
-    protected virtual bool RightHolds(PlaceHit on) => false;
-    /// <summary>How far the mouse is from where the button went down.</summary>
-    protected virtual void RightMoves(double byX, double byY) { }
-    protected virtual void RightLeaves() { }
-    void LeaveRight()
-    {
-        if (!rightHolds) return;
-        rightHolds = false;
-        RightLeaves();
     }
 
     // one pressed beside the window is told as let go at (-1, -1)
@@ -357,7 +339,6 @@ public abstract class PlacedWindow : IDrawnWindow
         if (figureButton == 1) { DropFigure(); MouseMove(x, y); return; }
         var from = rightOn;
         rightOn = default;
-        if (rightHolds) { LeaveRight(); MouseMove(x, y); }
         if (!from.Any) return;
         MouseMove(x, y);
         if (hover == from && ThingOf(from) == rightThing) RightClick(from, x, y);
@@ -379,7 +360,6 @@ public abstract class PlacedWindow : IDrawnWindow
 
     public bool Wheel(double x, double y, int steps)
     {
-        if (WheelOn(HitTest(x, y), steps)) return true;
         if (FigurePart >= 0 && HitTest(x, y).Part == FigurePart) { FigureWheeled(Math.Sign(steps)); return true; }
         if (ListAt(x, y) is not (>= 0 and var i) || Lists[i].Bar.Last == 0) return false;
         if (!Places.HasOver(i)) CloseOver();
@@ -387,9 +367,6 @@ public abstract class PlacedWindow : IDrawnWindow
         Settle();
         return true;
     }
-
-    /// <summary>The wheel over a part that is no list; whether it did something there.</summary>
-    protected virtual bool WheelOn(PlaceHit on, int steps) => false;
 
     // ---- the text field; a window with more than one says which part has which
 

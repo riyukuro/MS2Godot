@@ -14,8 +14,12 @@ public sealed class SkillPreviewView : WindowView
     public void ShowFigure(bool on) { FigureShown = on; Moved(); }
 
     public void Hold(int button) => Tell("onAvatarMouseDown", button);
-    /// <summary>The figure is turned: how far the mouse or the finger is from where it was put down.</summary>
-    public void Turn(double byX, double byY) => Tell("onAvatarMouseMove", byX, byY, 1);
+    /// <summary>How far the mouse is from where it was put down; only the right button turns the figure.</summary>
+    public void Turn(int button, double byX, double byY) => Tell("onAvatarMouseMove", byX, byY, button);
+    public void Free() => Tell("onAvatarMouseUp");
+    /// <summary>The same reports for a finger.</summary>
+    public FigureGrip Grip => grip ??= new((name, args) => Tell(name, args));
+    FigureGrip grip;
     public void Zoom(int steps) => Tell("onAvatarMouseWheel", steps);
     /// <summary>The window comes over the others.</summary>
     public void ToFront() => Tell("OnTopMostLayer");

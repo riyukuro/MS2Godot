@@ -35,22 +35,11 @@ public sealed class SkillPreviewWindow : PlacedWindow
     }
 
     protected override void Click(PlaceHit hit, bool shift) { }
-    protected override void PressBegins(PlaceHit on) { if ((SkillPreviewSpot)on.Part == SkillPreviewSpot.Figure) View.Hold(0); }
-
-    protected override bool RightHolds(PlaceHit on)
-    {
-        if ((SkillPreviewSpot)on.Part != SkillPreviewSpot.Figure || !View.FigureShown) return false;
-        View.Hold(1);
-        return true;
-    }
-    protected override void RightMoves(double byX, double byY) => View.Turn(byX, byY);
-
-    protected override bool WheelOn(PlaceHit on, int steps)
-    {
-        if ((SkillPreviewSpot)on.Part != SkillPreviewSpot.Figure || !View.FigureShown) return false;
-        View.Zoom(steps);
-        return true;
-    }
+    protected override int FigurePart => View.FigureShown ? (int)SkillPreviewSpot.Figure : -1;
+    protected override void FigureHeld(int button) => View.Hold(button);
+    protected override void FigureDragged(int button, double fromX, double fromY) => View.Turn(button, fromX, fromY);
+    protected override void FigureFreed() => View.Free();
+    protected override void FigureWheeled(int steps) => View.Zoom(steps);
 
     public override (int Part, int Index) PadFirst => ((int)SkillPreviewSpot.Close, 0);
 }
