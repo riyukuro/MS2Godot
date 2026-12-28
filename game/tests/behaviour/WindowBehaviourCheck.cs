@@ -312,6 +312,7 @@ public partial class WindowBehaviourDriver : Node
         {
             foreach (var b in new[] { MouseButton.Left, MouseButton.Right }) if (Input.IsMouseButtonPressed(b)) Button(b, false);
             window.CloseAtOnce();
+            for (int i = 0; i < 9 && Ms2.Ui.Hud.MessageBoxQueue.Current() != null; i++) { Ms2.Ui.Hud.MessageBoxQueue.Clear(-1); await Frames(30); }        // a question left open would take the next play's keys
             UiSound.Requested = null;
             await Frames(4);
         }
@@ -481,8 +482,9 @@ public partial class WindowBehaviourDriver : Node
             if (a.SequenceEqual(b)) continue;
             var more = new List<string>(b);
             var less = a.Where(x => !more.Remove(x)).ToList();
-            foreach (var x in less) yield return D(kind, x.Split('(')[0], $"only the movie asks {kind} {x}") with { Call = x };
-            foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}") with { Call = x };
+            string Times(string x) => a.Contains(x) && b.Contains(x) ? $" ({a.Count(y => y == x)} times, the native window {b.Count(y => y == x)})" : "";
+            foreach (var x in less) yield return D(kind, x.Split('(')[0], $"only the movie asks {kind} {x}{Times(x)}") with { Call = x };
+            foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}{Times(x)}") with { Call = x };
             if (less.Count + more.Count == 0) yield return D(kind, "order", $"{kind}s in another order: {string.Join(" ", a)}, native {string.Join(" ", b)}");
         }
         foreach (var x in movie.Tooltips.Where(x => !native.Tooltips.Any(y => SameTip(x, y)))) yield return D("tooltip", "movie", "only the movie shows the tooltip " + x);
@@ -559,7 +561,7 @@ public partial class WindowBehaviourDriver : Node
         const string beside = " beside ";
         int i = tip.LastIndexOf(beside, StringComparison.Ordinal);
         if (i < 0 || !Regex.IsMatch(tip[(i + beside.Length)..], @"^-?\d+(,-?\d+){3}$")) return (tip, null);
-        string words = tip[..i].Replace("text=\"null\"", "text=none");
+        string words = tip[..i].Replace("text=\"null\"", "text=none").Replace("offsetX=0, offsetY=0, ", "");
         var p = tip[(i + beside.Length)..].Split(',').Select(int.Parse).ToArray();
         if (Regex.Match(words, @"\boffsetX=(-?\d+)") is { Success: true } shift && int.Parse(shift.Groups[1].Value) is not 0 and var by)
         {
@@ -590,14 +592,14 @@ public partial class WindowBehaviourDriver : Node
     }
 
     /// <summary>tests/behaviour/wanted.tsv: window, kind, subject, step (patterns) and the reason. "bag@KR" is the bag with
-    /// data of that locale only, "bag@text150" the bag with the text at 150 percent.</summary>
+    /// data of that locale only, "bag@text150" the bag with the text at 150 percent, "bag@1280x720" the bag at that --size.</summary>
     void ReadWanted(string name)
     {
-        string text = name + "@text" + WindowBehaviourCheck.Arg("--text", "100"), here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
+        string text = name + "@text" + WindowBehaviourCheck.Arg("--text", "100"), size = name + "@" + WindowBehaviourCheck.Arg("--size", "1920x1080"), here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
         // an exported game has no such file in it: --wanted FILE
         foreach (var line in Godot.FileAccess.GetFileAsString(WindowBehaviourCheck.Arg("--wanted", "res://tests/behaviour/wanted.tsv")).Split('\n'))
         {
-            if (line.StartsWith('#') || line.Split('\t') is not [var of, var kind, var subject, var step, var reason] || of != name && of != "*" && of != here && of != text) continue;
+            if (line.StartsWith('#') || line.Split('\t') is not [var of, var kind, var subject, var step, var reason] || of != name && of != "*" && of != here && of != text && of != size) continue;
             static Regex Whole(string p) => new("^(?:" + p + ")$", RegexOptions.Singleline);
             wanted.Add(new Wanted(Whole(kind), Whole(subject), Whole(step), reason.Trim()));
         }
