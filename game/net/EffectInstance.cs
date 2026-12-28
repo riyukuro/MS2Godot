@@ -1325,8 +1325,23 @@ LAMPSCHAR
             return meshShaders.Of(skey, (sstate, morphTargets, surface, each), static f => ShaderStore.OnLayer(new Shader { Code = WithEach(MeshShimmerFormCode(f.sstate, f.morphTargets, f.surface), f.each) }, Field.ShimmerLayer));
         }
         bool one = Unweighted(m.AlphaFlags);
-        string state = RenderModes(m, mirrored), key = state + (one ? " one" : add ? " add" : " mix") + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "");
+        return MeshShader(RenderModes(m, mirrored), add, one, morphTargets, surface, each);
+    }
+
+    static Shader MeshShader(string state, bool add, bool one, int morphTargets, SurfaceForm surface, bool each)
+    {
+        string key = state + (one ? " one" : add ? " add" : " mix") + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "");
         return meshShaders.Of(key, (state, add, one, morphTargets, surface, each), static f => new Shader { Code = WithEach(MeshFormCode(f.state, f.add, f.one, f.morphTargets, f.surface), f.each) });
+    }
+
+    /// <summary>The plain mesh forms of a one-sided mesh under a mirrored world, each blend with and without z write: an effect
+    /// on a mirrored node (a hit on a body that faces the other way) takes them, and its load only readied the straight ones
+    /// (<see cref="ReadyShaders"/>). The first such hit of a session translated its form on the main thread, 5 to 9 ms. Any
+    /// thread (<see cref="PlayShaders"/>).</summary>
+    internal static IEnumerable<Shader> MirroredMeshShaders()
+    {
+        foreach (bool zWrite in new[] { false, true })
+            foreach (var (_, add, one) in Blends) yield return MeshShader(RenderState(CullMode(FaceCull.Front), zWrite, true), add, one, 0, SurfaceForm.None, false);
     }
 
     // The form for the clones of an animated master mesh (EachOwn): the values the controllers move are the instance's, not the
