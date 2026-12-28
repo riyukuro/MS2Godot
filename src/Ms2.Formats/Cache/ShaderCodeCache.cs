@@ -2,15 +2,16 @@ namespace Ms2.Formats.Cache;
 
 /// <summary>
 /// The compiled form (SPIR-V) of the compute shaders the game keeps as text, one file per shader and install: the translation
-/// takes 5 to 8 ms a shader on the thread that draws, and was done again at every start. The key holds the whole text and the
-/// engine's build, so a changed text or another engine reads as a missing file; the file of the text before is removed.
+/// takes 5 to 8 ms a shader on the thread that draws, and was done again at every start. The key holds the whole text, the
+/// engine's build and its driver (the engine translates for Vulkan and for Direct3D 12 to different versions of the code), so
+/// a changed text, another engine or the other driver reads as a missing file; the file of the text before is removed.
 /// </summary>
 public sealed class ShaderCodeCache
 {
     readonly CacheStore store;
     readonly string engine;
 
-    public ShaderCodeCache(string dir, string engine) => (store, this.engine) = (new CacheStore(dir), engine.Replace('|', ' '));
+    public ShaderCodeCache(string dir, string engine, string driver) => (store, this.engine) = (new CacheStore(dir), (engine + " " + driver).Replace('|', ' '));
 
     /// <summary>The shaders translated because no file was there.</summary>
     public int Compiled { get; private set; }
