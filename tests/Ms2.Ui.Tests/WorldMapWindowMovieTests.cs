@@ -1042,6 +1042,9 @@ public partial class WorldMapTests
             var (told, tells) = (Tips(movie), Tips(window));
             Assert.That(told, Does.Contain("tooltip "), "the movie explains filter " + i);
             Assert.That(tells, Is.EqualTo(told), "filter " + i);
+            // drawn, it stands over the box and the words that show, as wide as they are
+            window.W.PlaceFilter(i, 123.4);
+            Assert.That(Tips(window), Does.Match($" at {Math.Round(window.Entity.x + WorldMapWindow.CheckX * window.Entity.scaleX)},\\d+,123,"), "filter " + i + ", drawn");
         }
     }
 
