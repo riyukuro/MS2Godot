@@ -206,6 +206,28 @@ public class PickWindowTests
 
     // ---- all of them
 
+    /// <summary>The other form takes the place of the open window: what was chosen and not yet confirmed stays chosen.</summary>
+    [Test, GameData]
+    public void AChoiceStaysWhenTheOtherFormTakesThePlace([Values] bool phone)
+    {
+        var s = new Symbols(phone);
+        int row = s.View.Symbols.ToList().FindLastIndex(x => !x.Locked);
+        s.Press(row);
+        s.Hand.Switch(!phone, s.C.ShowAgain);
+        Assert.That((row > 0, s.View.Chosen), Is.EqualTo((true, row)));
+        s.Hand.Close();
+        var w = new WorldChat(phone, 8, 1);
+        w.Press(2);
+        w.Hand.Switch(!phone, w.C.ShowAgain);
+        Assert.That(w.View.Chosen, Is.EqualTo(2));
+        w.Hand.Switch(phone, w.C.ShowAgain);
+        w.Press(2);
+        w.Hand.Switch(!phone, w.C.ShowAgain);
+        Assert.That(w.View.Chosen, Is.EqualTo(-1), "none stays none");
+        Assert.That((s.Sent.Count, w.Sent.Count), Is.EqualTo((0, 0)));
+        w.Hand.Close();
+    }
+
     [Test, GameData]
     public void EachStandsWhereItsMovieDoes()
     {

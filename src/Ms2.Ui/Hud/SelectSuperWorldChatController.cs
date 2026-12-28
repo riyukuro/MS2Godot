@@ -96,7 +96,8 @@ public sealed partial class SelectSuperWorldChatController : UiController
         binder.Clear();
         var items = ChatItems(CategoryItems());
         int rows = Math.Max(items.Count, MinRows);
-        int selectedId = SelectedItemId();
+        int selectedId = kept ?? SelectedItemId();
+        kept = null;
         if (Native != null) { FillNative(items, selectedId); return; }
         var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
         for (int i = 0; i < rows; i++)

@@ -141,6 +141,27 @@ public partial class HudTests
         Assert.That(r.Rig.Log.NewTabMode, Is.Zero);
     }
 
+    /// <summary>The other form takes the place of the open window: what was changed and not applied stays in it, and only in it.</summary>
+    [Test, GameData]
+    public void WhatWasNotAppliedStaysWhenTheOtherFormTakesThePlace([Values] bool phone, [Values] bool entire)
+    {
+        var r = new TabHand(phone);
+        var (tab, log) = (r.Rig.Window.CurrentTab, r.Rig.Log);
+        var (name, before) = (tab.Name, (log.Global, log.GlobalScreen.FontSize, log.GlobalScreen.BackgroundAlpha, log.GlobalScreen.ShowDamage));
+        if (r.View.Entire != entire) r.Press(ChatTabSpot.Entire, "entire");
+        r.Press(ChatTabSpot.HideDamage, "hide");
+        r.Press(ChatSwitch.World);
+        r.View.SetAlpha(25);
+        r.View.SetFont(ChatTabView.MostFont);
+        r.Name = "T2";
+        r.Hand.Switch(!phone, r.Rig.Dialog.ShowAgain);
+        Assert.That((r.View.Name, r.View.Entire, r.View.ShowsDamage, r.View.On(ChatSwitch.World), r.View.On(ChatSwitch.Guild), r.View.Alpha, r.View.FontSize, r.View.CanApply),
+            Is.EqualTo(("T2", entire, false, false, true, 25, ChatTabView.MostFont, true)));
+        Assert.That((tab.Name, tab.Panel["Subject", "world"]), Is.EqualTo((name, 1)), "nothing was applied");
+        Assert.That((log.Global, log.GlobalScreen.FontSize, log.GlobalScreen.BackgroundAlpha, log.GlobalScreen.ShowDamage), Is.EqualTo(before), "nor to the other tabs");
+        r.Hand.Close();
+    }
+
     [Test, GameData]
     public void TheSlidersFollowTheMouse()
     {

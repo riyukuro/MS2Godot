@@ -77,7 +77,7 @@ public sealed partial class TalkPanelSettingController : UiController
         if (Native != null)
         {
             applied = appliedBefore;
-            if (Window?.CurrentTab is { } shown) ShowNative(shown);
+            if (Window?.CurrentTab is { } shown) ShowNative(shown, TakeKept());
             Browser?.SetWindowsActive(false);
             return;
         }
@@ -85,15 +85,17 @@ public sealed partial class TalkPanelSettingController : UiController
         if (root == null) { Host.RT.NoteMissing("talk panel setting dialog: m_settingMenu"); return; }
         applied = appliedBefore;
         var tab = Window?.CurrentTab;
+        var was = TakeKept();
         if (tab != null)
         {
             if (Host.Child("m_tab", root) is AsObject input)
             {
-                Host.Set(input, "text", tab.Name);
-                FocusAndSetSelection(input, 0, tab.Name.Length);
+                string name = was?.Name ?? tab.Name;
+                Host.Set(input, "text", name);
+                FocusAndSetSelection(input, 0, name.Length);
                 Validate(input);
             }
-            ShowPanel(tab.Panel);
+            ShowPanel(was?.Panel ?? tab.Panel, was);
         }
         Browser?.SetWindowsActive(false);
     }
@@ -266,12 +268,14 @@ public sealed partial class TalkPanelSettingController : UiController
 
     /// <summary>FUN_141b24ee0 (@0x141b24ee0, :388): the tab's choices on the panel; the club and dungeon help boxes are hidden
     /// without their features. Apply starts disabled and the movie aligns its boxes (alignCheckBox).</summary>
-    public void ShowPanel(PanelSetting panel)
+    public void ShowPanel(PanelSetting panel) => ShowPanel(panel, null);
+
+    void ShowPanel(PanelSetting panel, Pending was)
     {
-        if (Native != null) { ShowNative(panel); return; }
+        if (Native != null) { ShowNative(panel, was); return; }
         if (root == null) return;
-        var screen = Browser != null ? Browser.ScreenOf(panel) : panel.Screen;
-        Host.Set(Host.Child("m_entire", root), "selected", Browser?.Global ?? false);
+        var screen = was == null && Browser != null ? Browser.ScreenOf(panel) : panel.Screen;
+        Host.Set(Host.Child("m_entire", root), "selected", was?.Entire ?? Browser?.Global ?? false);
         Host.Set(Host.Child("m_sliderTransparent", root), "value", screen.BackgroundAlpha);
         if (Host.Child("m_sliderFontsize", root) is AsObject fontSlider)
         {
@@ -287,7 +291,7 @@ public sealed partial class TalkPanelSettingController : UiController
             if (!FeatureOn(feature)) { Host.SetVisible(box, false); continue; }
             Host.Set(box, "selected", panel[element, key] != 0);
         }
-        Host.Set(Host.Child("m_apply"), "enabled", false);
+        Host.Set(Host.Child("m_apply"), "enabled", was is { Changed: true });
         Host.Invoke(root, "alignCheckBox");
     }
 }

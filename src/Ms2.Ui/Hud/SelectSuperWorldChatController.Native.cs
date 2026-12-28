@@ -10,6 +10,10 @@ public partial class SelectSuperWorldChatController
     /// <summary>The window drawn by the engine; null while the movie shows them.</summary>
     public SuperChatView Native { get; set; }
 
+    int? kept;
+    /// <summary>Another window takes the place of the open one: the item chosen in it stays chosen, and none stays none.</summary>
+    public void ShowAgain() => kept = Selected() is { Count: > 0 } picked && SlotItems.TryGetValue(picked[0], out int id) ? id : 0;
+
     public override bool CoversStage => Native is { CoversStage: true };
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);

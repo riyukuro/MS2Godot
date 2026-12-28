@@ -41,7 +41,8 @@ public sealed partial class NametagSymbolSettingController : UiController
         if (Native == null && Rt.IsNullish(dp)) return;
         var table = Model.Tables.NametagSymbols;
         var player = Player();
-        ushort current = Current();
+        ushort current = kept ?? Current();
+        kept = null;
         int selected = 0;
         rows.Clear();
         var symbols = Native == null ? null : new List<NameSymbol>();
