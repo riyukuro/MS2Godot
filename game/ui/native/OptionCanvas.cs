@@ -448,12 +448,14 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         DrawWhole(p.Layer, Wide(t, x - 2, c.Width - x), win.Form.Read(c.Label), at);
     }
 
+    // the track where the slider has it: its class alone finds a symbol without the grid that keeps the ends whole
+    const string PlacedTrack = Gauge + "/" + SliderTrack;
     void DrawSlider(Part p, OptionControl c, Vector2 at)
     {
         var l = p.Layer;
         double share = OptionWindow.Share(c), range = OptionWindow.RangeOf(c);
         // a track of a slider that rests is grey: its own picture has that state
-        if (!c.Takes && pics.ClassOf(Gauge, SliderTrack) is { } track) DrawPicture(l, pics.Get(track, pics.State(track, "disabled").End, Scaled(c.Track / 10, 1)), at + At(1.8, 5.7));
+        if (!c.Takes) DrawPicture(l, pics.Get(PlacedTrack, pics.State(PlacedTrack, "disabled").End, Scaled(c.Track / 10, 1)), at + At(1.8, 5.7));
         else DrawPicture(l, pics.Fitted(Gauge, SliderTrack, 0, TrackSize(c.Track)), at + At(1.8, 5.7));
         DrawPicture(l, pics.Fitted(Gauge, "m_statusBar", 0, At(6.8 + range * share, 6)), at + At(3, 7));
         foreach (double mark in OptionWindow.MarksOf(c)) DrawPicture(l, pics.Get(Gap), at + At(mark, 14.3));

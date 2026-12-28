@@ -282,4 +282,33 @@ public partial class OptionWindowTests
         Assert.That(marked, Is.GreaterThan(4));
         Assert.That(plain, Is.GreaterThan(8));
     }
+
+    /// <summary>A typed number stands where the movie's box has it: in the middle.</summary>
+    [Test, GameData]
+    public void ATypedNumberStandsInItsBoxAsInTheMovie()
+    {
+        var b = Open(1920, 1080);
+        var seen = new List<string>();
+        foreach (int page in b.P.Tabs.Keys.OrderBy(k => k))
+        {
+            b.Show(page);
+            for (int k = 0; k < 5; k++) { b.P.H.Player.Tick(); b.H.Player.Tick(); b.N.Advance(1 / 60d); }
+            var movie = new Dictionary<string, string>();
+            void Walk(AsDisplayObject d, string box)
+            {
+                if (!d.IsVisible) return;
+                if (d.Class?.Name.ToString() == "gameoption_input") box = d.name;
+                if (box != null && d is AsTextField t) movie[box] = ((AsTextFormat)t.getTextFormat()).align?.ToString();
+                else if (d is AsContainer c) foreach (var k in c.Children) Walk(k, box);
+            }
+            Walk((AsDisplayObject)b.P.H.Entity, null);
+            for (int i = 0; i < b.W.InputRows.Count; i++)
+            {
+                if (!b.W.InputRows[i].Shown || !movie.TryGetValue(b.W.InputRows[i].Name, out string theirs)) continue;
+                seen.Add($"{b.W.InputRows[i].Name} {theirs} {b.W.InputField(i).Align}");
+            }
+        }
+        Assert.That(seen, Is.Not.Empty);
+        foreach (string s in seen) Assert.That(s, Does.EndWith(" center 0.5"));
+    }
 }

@@ -33,7 +33,7 @@ public sealed partial class OptionWindowHost : NativeWindowHost
     protected override void Built(AsMovieClip e)
     {
         Window.TakeFields(new NativeTextField(Player, e, "m_optionSearch", 0), new NativeTextField(Player, e, "m_keyFilter", 0),
-            i => new NativeTextField(Player, e, "m_numberInput" + i, 4, "0-9"));
+            i => new NativeTextField(Player, e, "m_numberInput" + i, 4, "0-9") { Align = 0.5 });
         UiScrollPolicy.PagesWhere(e, () => Window.OverPage);
         foreach (bool down in new[] { true, false })
             Player.Call(Player.Stage, "addEventListener", new object[]
