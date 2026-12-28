@@ -156,4 +156,22 @@ public partial class ShopTests
         Assert.That(movie, Does.Contain("selected_").And.Not.Contain("none"));
         Assert.That(Of(true), Is.EqualTo(movie));
     }
+
+    /// <summary>What is typed into the search field has the movie's shadow behind its letters.</summary>
+    [Test, GameData]
+    public void TheTypedSearchHasTheMoviesShadow()
+    {
+        Packs();
+        static string Shadow(AsDisplayObject field) => string.Join("; ", ((AsArray)field.filters)?.Items.Select(f => f switch
+        {
+            AsDropShadowFilter d => $"shadow {d.color:x} {d.alpha:0.##} {d.distance:0.##} {d.angle:0} {d.blurX:0.##} {d.blurY:0.##} {d.strength:0.##} {d.quality}",
+            AsGlowFilter g => $"glow {g.color:x} {g.alpha:0.##} {g.blurX:0.##} {g.blurY:0.##} {g.strength:0.##} {g.quality}",
+            _ => f?.ToString(),
+        }) ?? []);
+        static AsTextField Typed(AsDisplayObject d) => d is AsTextField { type: "input" } t ? t : (d as AsContainer)?.Children.Select(Typed).FirstOrDefault(t => t != null);
+        var (h, c) = Load(NewModel(), shopType: 0, products: Products());
+        string movie = Shadow(Typed((AsDisplayObject)h.Child("m_inputSearch", c.ShopView)));
+        Assert.That(movie, Is.Not.Empty);
+        Assert.That(Shadow(LoadNativeHost(0, Products()).Item3.Search), Is.EqualTo(movie));
+    }
 }

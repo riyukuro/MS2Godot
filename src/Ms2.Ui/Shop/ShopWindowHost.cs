@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
@@ -113,6 +114,11 @@ public sealed partial class ShopWindowHost : NativeWindowHost
         format.color = 0xffffff;
         format.align = "left";
         f.defaultTextFormat = format;
+        var shadow = Make<AsDropShadowFilter>("flash.filters.DropShadowFilter");    // the movie's field has it from its layout
+        (shadow.distance, shadow.angle, shadow.blurX, shadow.blurY, shadow.strength) = (1, 90, 1, 1, 6);
+        f.filters = new AsArray(Player.RT, new object[] { shadow });
+        // drawn as a field of a layout, whose text node knows shadows; a field without one is drawn plain
+        (f.Symbol, f.Scope) = (new JsonObject { ["text"] = new JsonObject { ["size"] = 15.0 } }, e.Scope ?? Player.Main);
         e.addChild(f);
         Listen(f, "change", _ => Window.SearchChanged(f.text));
         Listen(f, "focusIn", _ => Window.SearchFocusChanged(true));
