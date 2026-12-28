@@ -38,7 +38,8 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         public int Type;             // the item's property type (CItemData::GetType), for the auto loot options and the pet's loot flags (a meso id is type 4: the pet's meso flag)
         public DropShadow Shadow;    // its CObjectShadow (kind 4) while the level shows the simple one
         public (Vector3 Point, Vector3 Normal)? Ground;   // what the throw landed on (engine space); null without any
-        public Node3D Visual;        // the model
+        public Node3D Visual;        // the model, or the one mesh that stands for it
+        public DropItemDraw.Item Item;   // that mesh; null for a model drawn with its own meshes
         public DropConstants Set;    // m_f218..m_f230: the item constants, or the SP and EP orbs' (LoadSpepBallConstants)
     }
 
@@ -57,14 +58,19 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     readonly Dictionary<ModelMesh, Material> glowMaterials = new();
     readonly Dictionary<(ShaderMaterial Own, Texture2D Icon), ShaderMaterial> iconMaterials = new();
     readonly Dictionary<ShaderMaterial, ShaderMaterial> fadeCopies = new();
+    // the grade models (a glass box with an icon) as one draw each, whose neighbours the engine draws together
+    readonly DropItemDraw items = new();
+    readonly Func<string, Image> readIcon;
     /// <summary>The materials made for drops (the icons' and the fades'), for the checks.</summary>
-    internal int MaterialsMade => iconMaterials.Count + fadeCopies.Count;
+    internal int MaterialsMade => iconMaterials.Count + fadeCopies.Count + items.MaterialCount;
     readonly Dictionary<string, Texture2D> icons = new();
     readonly DropRay ray;
     RayQuery query;
     RayQuery.Hit? landing;             // the last hit of the throw's rays: the ground it lands on
     int shadowLevel = FieldShadows.Level;
     DropShadows shadows;               // made with the first shadow
+    internal static bool MeshByMesh;   // every item as its model's own meshes, for the check that the pixels are the same
+    double clock;                      // the layer's time, which the items that lie count from
     /// <summary>The drops that have a simple shadow now.</summary>
     internal int ShadowCount => shadows?.Count ?? 0;
     readonly List<Drop> gone = new();
@@ -162,11 +168,18 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         table = models.Table;
         constants = DropConstants.From(Ms2.Ui.FeatureElements.Constants(packs));
         ray = Cast;
+        readIcon = ReadIcon;
         if (FieldShadows.SimpleShadow(GraphicOptionTable.DropItem)) BlobShadow.Load(packs);
         field.AddChild(this);
         // every model once, behind the loading screen: its meshes, materials and textures are there before its first drop
         foreach (var asset in table.Assets())
-            if (models.Of(asset) is { } md) builder.Build(md, "DropItemNIF", meshes.For(builder), glowMaterials).Free();
+            if (models.Of(asset) is { } md)
+            {
+                var built = builder.Build(md, "DropItemNIF", meshes.For(builder), glowMaterials);
+                items.Of(md, built);
+                built.Free();
+            }
+        items.Prepare(IconSize);
         models.Built();
         PlayShaders.Finish();
     }
@@ -213,11 +226,13 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         if (look == null) { Skipped++; return; }
         var md = models.Of(look.Asset);
         if (md == null) { NoModel++; return; }
-        var visual = builder.Build(md, "DropItemNIF", meshes.For(builder), glowMaterials);
+        string icon = d.IsMeso ? null : iconPath(d);
+        var item = pet || MeshByMesh || string.IsNullOrEmpty(icon) || IconEntry(icon) is not { } entry || items.Of(md) is not { } shape ? null : items.Add(shape, entry, readIcon);
+        var visual = item?.Node ?? builder.Build(md, "DropItemNIF", meshes.For(builder), glowMaterials);
         float scale = look.Style.Scale;
         visual.Scale = new Vector3(scale, scale, scale);
         if (pet) PlayControllers(visual, md);
-        if (!d.IsMeso) ApplyIcon(visual, iconPath(d));
+        if (!d.IsMeso && item == null) ApplyIcon(visual, icon);
         var root = new Node3D { Name = $"Drop{d.ObjectId}" };
         root.AddChild(visual);
         AddChild(root);
@@ -226,9 +241,9 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         uint fade = DropPickup.FadeUntil(Clock(), d.DropKind, pet, d.PetTrap, constants.PetTrapVisibleDelayMs);
         var drop = new Drop { Root = root, Motion = motion, Packet = d, FadeUntil = fade, Held = fade != 0 && !pet, Hidden = fade != 0,
             Style = look.Style, Effects = new DropEffects(Effects(), PlaySound), Meso = d.Amount,
-            Type = ItemType(d.ItemId), Visual = visual, Set = k, Owner = OwnerNpc(d.SourceObjectId) };
+            Type = ItemType(d.ItemId), Visual = visual, Item = item, Set = k, Owner = OwnerNpc(d.SourceObjectId) };
         root.Visible = !drop.Hidden;
-        FieldShadows.DropCasters(visual);
+        Casters(drop);
         if (drop.Held) root.Position = G(DropMotion.Created70(d.Position));
         else
         {
@@ -284,7 +299,13 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     {
         shadowLevel = FieldShadows.Level;
         if (FieldShadows.SimpleShadow(GraphicOptionTable.DropItem)) BlobShadow.Load(packs);
-        foreach (var d in drops.Values) { ShowShadow(d); FieldShadows.DropCasters(d.Visual); }
+        foreach (var d in drops.Values) { ShowShadow(d); Casters(d); }
+    }
+
+    static void Casters(Drop d)
+    {
+        if (FieldShadows.RealShadow(GraphicOptionTable.DropItem)) d.Item?.Caster();
+        FieldShadows.DropCasters(d.Visual);
     }
 
     void PlaySound(string group, string name, int kind, System.Numerics.Vector3 at) => Sound?.Invoke(group + "/" + name, kind, at);
@@ -297,6 +318,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     {
         if (!drops.TryGetValue(objectId, out var d) || DropPickup.KeepsOnRemove(d.PickerId, d.Motion.State)) return;
         drops.Remove(objectId);
+        if (d.Item is { Lies: true }) Carry(d);   // it fades where it is
         d.Meshes = new List<GeometryInstance3D>();
         CollectMeshes(d.Root, d.Meshes);
         NodeFade.Collect(d.Root, d.FadeMeshes);
@@ -347,7 +369,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
 
     public (Vector3 At, int State, bool Glow, bool BeEffect)? Shown(int objectId) =>
         drops.TryGetValue(objectId, out var d) && IsInstanceValid(d.Root)
-            ? (d.Root.GlobalPosition, d.Motion.State, d.Effects.EffectA != 0, d.Effects.EffectB != 0) : null;
+            ? (d.Item is { Lies: true } ? GlobalTransform * G(d.Motion.Position) : d.Root.GlobalPosition, d.Motion.State, d.Effects.EffectA != 0, d.Effects.EffectB != 0) : null;
 
     /// <summary>
     /// OnFieldPickupItem (scenestategame.cpp:2420) as far as it moves the drop: a pickup sends a resting drop to its picker
@@ -396,6 +418,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     {
         drop.Effects.Stop();   // the dtor
         drop.Shadow?.Free();
+        drop.Item?.Free();
         drop.Root.QueueFree();
     }
 
@@ -464,27 +487,45 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     {
         // a design's icon is the downloaded file (CNifLoadingService::GetTexture opens any path), cached by its service
         if (Ms2.Ui.UgcProductIcons.FileOfPath(path, out int kind) is { } file) return ProfileImageService.ProductIconTexture(kind, file);
+        string entry = IconEntry(path);
+        if (icons.TryGetValue(entry, out var t)) return t;
+        using var img = ReadIcon(entry);
+        return icons[entry] = img == null ? null : ImageTexture.CreateFromImage(img);
+    }
+
+    // the size of the data's item icons
+    static readonly Vector2I IconSize = new(60, 60);
+
+    /// <summary>The archive entry of an icon path; null for a design's, which is a file of its service.</summary>
+    static string IconEntry(string path)
+    {
+        if (Ms2.Ui.UgcProductIcons.FileOfPath(path, out _) != null) return null;
         string entry = path.ToLowerInvariant();
         int at = entry.IndexOf("resource/image/", StringComparison.Ordinal);
-        if (at >= 0) entry = entry[(at + "resource/image/".Length)..];
-        if (icons.TryGetValue(entry, out var t)) return t;
-        t = null;
+        return at >= 0 ? entry[(at + "resource/image/".Length)..] : entry;
+    }
+
+    Image ReadIcon(string entry)
+    {
         try
         {
             if (packs.Exists(IconArchive, entry))
             {
                 var img = new Image();
-                if (img.LoadPngFromBuffer(packs.Read(IconArchive, entry)) == Error.Ok) t = ImageTexture.CreateFromImage(img);
+                if (img.LoadPngFromBuffer(packs.Read(IconArchive, entry)) == Error.Ok) return img;
+                img.Dispose();
             }
         }
         catch (Exception e) { GD.PushWarning($"drop icon {entry}: {e.Message}"); }
-        return icons[entry] = t;
+        return null;
     }
 
     public override void _Process(double delta)
     {
         float dt = (float)delta;
         if (shadowLevel != FieldShadows.Level) ApplyShadowLevel();
+        clock = drops.Count == 0 ? 0 : clock + dt;   // from 0 with the first item: a float holds it to the end
+        bool lying = false;
         foreach (var d in drops.Values)
         {
             if (d.Hidden || d.Held)
@@ -504,11 +545,25 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
             if (was == DropMotion.FlyOut && d.Motion.State == DropMotion.Rest)
                 d.Effects.Rested(table.GradeEffect(d.Packet.Rarity), d.Style, d.Motion.Position);
             if (d.Motion.Done) { gone.Add(d); continue; }
-            var at = G(d.Motion.Position);
-            d.Root.Position = at;
-            d.Shadow?.Follow(at, !d.Hidden);
-            var s = d.Motion.Spin;
-            d.Root.Rotation = new Vector3(Mathf.DegToRad(s.X), Mathf.DegToRad(s.Z), Mathf.DegToRad(-s.Y));
+            if (d.Item != null && !d.Hidden && d.Motion.RestTime is { } lain && items.Lies(d.Style))
+            {
+                // it lies: the shader has its bob and its turn from the place it landed at
+                lying = true;
+                if (d.Item.Lies) continue;
+                float since = (float)(clock - lain);
+                var ground = G(d.Motion.Target);
+                d.Root.Position = ground;
+                d.Root.Rotation = Vector3.Zero;
+                d.Item.Lie(since);
+                d.Shadow?.Lie(ground, d.Style.BounceHeight, since / items.Period % 1f);
+                continue;
+            }
+            Carry(d);
+        }
+        if (lying)
+        {
+            items.Tick((float)clock, FieldShadows.RealShadow(GraphicOptionTable.DropItem));
+            shadows?.Phase((float)(clock / items.Period % 1));
         }
         bool down = GetKeyDown();
         if (drops.Count > 0) PickupFrame(down, down && !keyWasDown);
@@ -519,6 +574,17 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         if (gone.Count == 0) return;
         foreach (var d in gone) Remove(d.Packet.ObjectId);
         gone.Clear();
+    }
+
+    /// <summary>The node where the drop is now, for one the shader does not move.</summary>
+    static void Carry(Drop d)
+    {
+        if (d.Item is { Lies: true }) d.Item.Lie(-1);
+        var at = G(d.Motion.Position);
+        d.Root.Position = at;
+        d.Shadow?.Follow(at, !d.Hidden);
+        var s = d.Motion.Spin;
+        d.Root.Rotation = new Vector3(Mathf.DegToRad(s.X), Mathf.DegToRad(s.Z), Mathf.DegToRad(-s.Y));
     }
 
     // the drops that have faded out, hidden and still to be freed: a field cleared of its items at once ends all their fades in
@@ -540,10 +606,12 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
                 fading.RemoveAt(i);
                 d.Effects.Stop();   // the dtor
                 d.Shadow?.Free();
+                d.Item?.Free();
                 d.Root.Visible = false;
                 faded.Enqueue(d.Root);
                 continue;
             }
+            d.Item?.Alpha(alpha);
             SetFade(d.FadeMeshes, d.Meshes, alpha, fadeCopies);
         }
     }

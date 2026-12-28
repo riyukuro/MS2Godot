@@ -196,6 +196,10 @@ public sealed class DropMotion
     DropArc arc;
     public DropArc Arc => arc;
     float elapsed, spawn, grow, pickVel;
+    bool hopped;
+    /// <summary>The seconds it has lain since its throw, which its bob and its spin both follow; null while it does not lie, and
+    /// after a refused pickup's hop, when the two run apart.</summary>
+    public float? RestTime => State == Rest && !hopped && !pet ? spawn : null;
     Vector3 posGround, posGrow;
     /// <summary>Where the drop was placed (CDropItem m_posOrigin): the range test's centre.</summary>
     public Vector3 Origin { get; private set; }
@@ -305,7 +309,7 @@ public sealed class DropMotion
 
     void Enter(int state)
     {
-        elapsed = 0f; spawn = 0f; State = state;
+        elapsed = 0f; spawn = 0f; State = state; hopped = false;
     }
 
     /// <summary>OnPickedUp's SetState(2): the drop flies to the picker standing at <paramref name="picker"/>. Only a resting drop takes it.</summary>
@@ -366,7 +370,7 @@ public sealed class DropMotion
         elapsed += dt;
         if (style.BouncePeriod > 0f)
         {
-            if (elapsed > style.BouncePeriod) elapsed = 0f;
+            if (elapsed > style.BouncePeriod) elapsed %= style.BouncePeriod;   // the client starts at 0 again and loses the frame's share
             float s = -1f * MathF.Sin(elapsed * MathF.PI * 2f / style.BouncePeriod) * 0.5f;
             Position = new Vector3(arc.Target.X, arc.Target.Y, arc.Target.Z + style.BounceHeight * s);
         }
@@ -402,7 +406,7 @@ public sealed class DropMotion
     {
         grow += dt;
         float ratio = k.FailTime > 0f ? grow / k.FailTime : 1f;
-        if (ratio >= 1f) { grow = 0f; State = Rest; elapsed = 0f; return; }
+        if (ratio >= 1f) { grow = 0f; State = Rest; elapsed = 0f; hopped = true; return; }
         Position = new Vector3(posGrow.X, posGrow.Y, posGrow.Z + MathF.Sin(MathF.PI * ratio) * k.FailHeight);
     }
 

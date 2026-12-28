@@ -15,6 +15,7 @@ sealed class DropShadows
 
     readonly MultiMeshInstance3D node;
     readonly MultiMesh mesh;
+    readonly ShaderMaterial material;
     readonly List<DropShadow> slots = new();   // by instance; null for a free one
     readonly Stack<int> free = new();
     Aabb box;
@@ -27,9 +28,11 @@ sealed class DropShadows
     public DropShadows(Node3D layer)
     {
         mesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = BlobShadow.Square() };
+        material = BlobShadow.NewInstancedMaterial();
+        material.SetShaderParameter(Fade, new Vector2(BlobShadow.FadeHeight, BlobShadow.FadeScale));
         node = new MultiMeshInstance3D
         {
-            Name = "DropShadows", Multimesh = mesh, Visible = false, MaterialOverride = BlobShadow.NewInstancedMaterial(),
+            Name = "DropShadows", Multimesh = mesh, Visible = false, MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         layer.AddChild(node);
@@ -73,7 +76,12 @@ sealed class DropShadows
 
     internal void Hide(int slot) => mesh.SetInstanceTransform(slot, DropShadow.Nothing);
 
-    internal void Shade(int slot, float strength) => mesh.SetInstanceCustomData(slot, new Color(strength, 0, 0, 0));
+    internal void Shade(int slot, Color shade) => mesh.SetInstanceCustomData(slot, shade);
+
+    static readonly StringName RestPhase = "rest_phase", Fade = "fade";
+
+    /// <summary>The share of the bob's period now, for the shadows that <see cref="DropShadow.Lie"/>.</summary>
+    public void Phase(float share) => material.SetShaderParameter(RestPhase, share);
 
     /// <summary>What is drawn, for the tests: reading an instance back waits on the render thread.</summary>
     internal MultiMesh Mesh => mesh;
@@ -100,6 +108,7 @@ sealed class DropShadow
     Transform3D laid = Nothing;
     Vector3 at = new(float.NaN, 0, 0);
     float strength;
+    Color lies;   // the shade of a drop that lies; alpha 0 while Follow lays the square
     bool shown;
 
     internal DropShadow(DropShadows all, int slot, Vector3 point, Vector3 normal, float size, float lift)
@@ -113,17 +122,33 @@ sealed class DropShadow
     {
         bool show = visible && !shown;
         if (visible != shown) { shown = visible; if (!visible) all.Hide(Slot); }
+        if (lies.A > 0) { lies = default; at = new(float.NaN, 0, 0); strength = float.NaN; }
         if (!visible) return;
         if (drop.DistanceSquaredTo(at) < 1f) { if (show) all.Place(Slot, laid); return; }
         at = drop;
-        float height = normal.Y > 0.01f ? drop.Y - (point.Y - (normal.X * (drop.X - point.X) + normal.Z * (drop.Z - point.Z)) / normal.Y) : drop.Y - point.Y;
+        float height = Height(drop);
         float fade = BlobShadow.FadeAt(height);
         laid = BlobShadow.Laid(new Vector3(drop.X, drop.Y - height, drop.Z), normal, size * fade, lift);
         all.Place(Slot, laid);
         float now = BlobShadow.Strength * fade;
         if (Math.Abs(now - strength) < 1f / 255f) return;
         strength = now;
-        all.Shade(Slot, now);
+        all.Shade(Slot, new Color(now, 0, 0, 0));
+    }
+
+    float Height(Vector3 drop) => normal.Y > 0.01f ? drop.Y - (point.Y - (normal.X * (drop.X - point.X) + normal.Z * (drop.Z - point.Z)) / normal.Y) : drop.Y - point.Y;
+
+    /// <summary>Under a drop that lies at <paramref name="drop"/> and bobs by <paramref name="bob"/> from the share <paramref name="phase"/>
+    /// of the period on (drop_shadow.gdshader): laid once, not written again before the next <see cref="Follow"/>.</summary>
+    public void Lie(Vector3 drop, float bob, float phase)
+    {
+        shown = true;
+        float height = Height(drop);
+        laid = BlobShadow.Laid(new Vector3(drop.X, drop.Y - height, drop.Z), normal, size, lift);
+        strength = BlobShadow.Strength;
+        lies = new Color(strength, height, phase, bob);
+        all.Place(Slot, laid);
+        all.Shade(Slot, lies);
     }
 
     /// <summary>The whole instance again (a new or an emptied one).</summary>
@@ -131,7 +156,7 @@ sealed class DropShadow
     {
         if (shown) all.Place(Slot, laid);
         else all.Hide(Slot);
-        all.Shade(Slot, strength);
+        all.Shade(Slot, lies.A > 0 ? lies : new Color(strength, 0, 0, 0));
     }
 
     public void Free() => all.Remove(this);
