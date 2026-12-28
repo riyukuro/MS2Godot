@@ -60,16 +60,18 @@ static partial class AndroidFiles
     public static void OnMainThreadLater(TimeSpan delay, Action act)
     {
         if (!OperatingSystem.IsAndroid()) return;
-        _ = System.Threading.Tasks.Task.Delay(delay).ContinueWith(_ => Java.Tell(() =>
-        {
-            using var runtime = Engine.GetSingleton("AndroidRuntime");
-            using var activity = runtime.Call("getActivity").AsGodotObject();
-            using var godot = activity?.Call("getGodot").AsGodotObject();
-            using var run = runtime.Call("createRunnableFromGodotCallable", Callable.From(act)).AsGodotObject();
-            godot?.Call("runOnRenderThread", run);
-            if (Thrown() is { } why) EngineCalls.Warn("Android: " + why);
-        }));
+        _ = System.Threading.Tasks.Task.Delay(delay).ContinueWith(_ => TellMainThread(act));
     }
+
+    static void TellMainThread(Action act) => Java.Tell(() =>
+    {
+        using var runtime = Engine.GetSingleton("AndroidRuntime");
+        using var activity = runtime.Call("getActivity").AsGodotObject();
+        using var godot = activity?.Call("getGodot").AsGodotObject();
+        using var run = runtime.Call("createRunnableFromGodotCallable", Callable.From(act)).AsGodotObject();
+        godot?.Call("runOnRenderThread", run);
+        if (Thrown() is { } why) EngineCalls.Warn("Android: " + why);
+    });
 
     static LowMemory lowMemory;
 

@@ -46,21 +46,6 @@ public class TableXmlTests
         Assert.That(again.ItemCount, Is.EqualTo(5001));
     }
 
-    /// <summary>The lists of a large table do not stay after the spares are let go (each worker thread kept its own).</summary>
-    [Test]
-    public void TheSparesAreLetGo()
-    {
-        var data = Encoding.UTF8.GetBytes("<ms2>" + string.Concat(Enumerable.Range(0, 300_000).Select(i => "<r a=\"1\"/>")) + "</ms2>");
-        static long Held() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }
-        TableXml.LetGoSpares();
-        long before = Held();
-        var threads = Enumerable.Range(0, 4).Select(_ => new Thread(() => { using var t = TableXml.Read(data); })).ToList();
-        foreach (var t in threads) t.Start();
-        foreach (var t in threads) t.Join();
-        TableXml.LetGoSpares();
-        Assert.That(Held() - before, Is.LessThan(4 << 20));
-    }
-
     /// <summary>A kept tree reads as before, also after a Dispose, and holds arrays of its own size: a small file's tree takes a
     /// few hundred bytes where the rented arrays take 22 KB.</summary>
     [TestCase("<ms2><row id=\"1\" v=\"&amp;x\">text</row><row id=\"2\"/></ms2>")]
@@ -381,5 +366,24 @@ public class TableXmlTests
             foreach (var d in data) PackXml.Parse(d);
             TestContext.Out.WriteLine($"{data.Length} files, {data.Sum(d => (long)d.Length) >> 20} MB, {elements} elements, {attributes} attributes: {ms:F0} ms, as a tree {sw.Elapsed.TotalMilliseconds:F0} ms");
         }
+    }
+}
+
+[NonParallelizable]     // the whole process's heap is measured
+public class TableXmlSparesTests
+{
+    /// <summary>The lists of a large table do not stay after the spares are let go (each worker thread kept its own).</summary>
+    [Test]
+    public void TheSparesAreLetGo()
+    {
+        var data = Encoding.UTF8.GetBytes("<ms2>" + string.Concat(Enumerable.Range(0, 300_000).Select(i => "<r a=\"1\"/>")) + "</ms2>");
+        static long Held() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }
+        TableXml.LetGoSpares();
+        long before = Held();
+        var threads = Enumerable.Range(0, 4).Select(_ => new Thread(() => { using var t = TableXml.Read(data); })).ToList();
+        foreach (var t in threads) t.Start();
+        foreach (var t in threads) t.Join();
+        TableXml.LetGoSpares();
+        Assert.That(Held() - before, Is.LessThan(4 << 20));
     }
 }
