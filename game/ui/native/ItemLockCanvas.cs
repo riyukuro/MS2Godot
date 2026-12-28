@@ -51,6 +51,7 @@ public sealed partial class ItemLockCanvas : PlacedCanvas
         LockSpot.Close => new(Exit),
         LockSpot.Tab => new(TabButton, ItemLockView.TabLabel(p.Index)) { Wide = TabWide, Part = words, Selected = p.Index == view.Tab },
         LockSpot.Submit => new(Submit, view.Button),
+        LockSpot.Slot => SlotFace(p),
         _ => null,
     };
 

@@ -65,7 +65,8 @@ public sealed partial class PetSystemWindow
         for (int i = 0; i < info.Talents.Count; i++)
         {
             into.In(i);
-            Put(into, PetSpot.TalentIcon, i, TalentX + 12 * TalentStretch, Talents.YOf(i) + 9, SlotSize * TalentStretch, SlotSize, i + 1);
+            // beside its button, so that a pad finds both
+            Put(into, PetSpot.TalentIcon, i, TalentX, Talents.YOf(i), info.Talents[i].Press != null ? TalentButtonX : TalentWidth, TalentHigh, i + 1);
             if (info.Talents[i].Press != null) Put(into, PetSpot.Talent, i, TalentX + TalentButtonX, Talents.YOf(i) + TalentButtonY, TalentButtonWidth, TalentButtonHeight, i + 1);
         }
         if (!info.HasBag) return;
@@ -117,9 +118,8 @@ public sealed partial class PetSystemWindow
     /// <summary>What the mouse is told over a part that is no item slot, null for nothing.</summary>
     public string TextOver(PlaceHit hit) => (PetSpot)hit.Part switch
     {
-        PetSpot.Rename => "$s_petsetting_tooltip_change_name",
-        PetSpot.Talent when (uint)hit.Index < (uint)View.Info.Talents.Count => View.Info.Talents[hit.Index].PressTip,
-        PetSpot.TalentIcon when (uint)hit.Index < (uint)View.Info.Talents.Count => View.Info.Talents[hit.Index].About,
+        // the whole line and its button tell the same, for another player's pet what the talent is
+        PetSpot.Talent or PetSpot.TalentIcon when (uint)hit.Index < (uint)View.Info.Talents.Count => View.Info.Talents[hit.Index] is var t && t.PressTip is { Length: > 0 } tip ? tip : t.About,
         _ => null,
     };
 }

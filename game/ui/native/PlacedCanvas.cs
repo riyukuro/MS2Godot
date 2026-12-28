@@ -61,15 +61,17 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public Vector2 Off { get; init; }
         /// <summary>It is the ground of a row: the row's icons lie over it, and all its other buttons.</summary>
         public bool Under { get; init; }
+        /// <summary>The pieces from that depth on lie over the light of those below. 0: the light is over all.</summary>
+        public int Over { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
     protected sealed class Button
     {
         public Part Part;
-        public DrawLayer Add;
+        public DrawLayer Add, Top;
         public PlaceHit Hit;
         public Face Face;
         public Vector2 At, Size;
@@ -605,7 +607,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         End(onWindow); End(onBox);
         foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) { End(r.Buttons); End(r.Grounds); }
         static void Begin(Group g) { if (g == null) return; g.Used = 0; foreach (var b in g.Buttons) b.Used = false; }
-        static void End(Group g) { if (g != null) foreach (var b in g.Buttons) if (!b.Used && b.Hit.Any) { Hide(b.Part); b.Add?.Clear(); b.Hit = default; } }
+        static void End(Group g) { if (g != null) foreach (var b in g.Buttons) if (!b.Used && b.Hit.Any) { Hide(b.Part); b.Add?.Clear(); b.Top?.Clear(); b.Hit = default; } }
     }
 
     Button Take(Group g, PlaceHit hit)
@@ -640,6 +642,9 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         Below(p, symbol, off, CheckMark); Above(p, symbol, off, CheckMark);
     }
 
+    /// <summary>Asks for a button whose upper pieces lie over its light.</summary>
+    protected static void AskOver(NativePictures p, string symbol, int depth) => Rests(p, symbol, end => { Below(p, symbol, end, depth); Above(p, symbol, end, depth); });
+
     void DrawButton(Button b)
     {
         var (part, face) = (b.Part, b.Face);
@@ -647,7 +652,15 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         double by = face.Wide > 0 ? b.Size.X / face.Wide : 1, byHeight = face.High > 0 ? b.Size.Y / face.High : 1;
         bool own = by == 1 && byHeight == 1;
         var pic = face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, own ? Transform2D.Identity : Scaled(by, byHeight), from: face.From, to: face.To) : own ? pics.Get(part.Symbol, part.Frame) : pics.Get(part.Symbol, part.Frame, Scaled(by, byHeight));
-        b.Add.Clear();
+        b.Add.Clear(); b.Top?.Clear();
+        if (face.Over > 0)
+        {
+            var below = Below(pics, part.Symbol, part.Frame, face.Over);
+            DrawPicture(part.Layer, below, at);
+            if (below.HasAdd) DrawPicture(b.Add, below, at, true);
+            DrawPicture(b.Top ??= NewLayer(inside: b.Add), Above(pics, part.Symbol, part.Frame, face.Over), at);
+            return;
+        }
         if (face.Fades > 0 && part.State == "disabled")
         {
             DrawPicture(part.Layer, Below(pics, part.Symbol, part.Frame, face.Fades), at);

@@ -25,7 +25,7 @@ public sealed partial class PetSystemCanvas
         Text(p, RemakeBoard, "m_saleDesc", RemakePicked);
         Text(p, RemakeStat, "m_stat"); Text(p, RemakeStat, "m_title");
         Text(p, PriceSlot, "m_count"); Text(p, RemakeChoice, "textField");
-        Rests(p, RemakeChoice);
+        AskOver(p, RemakeChoice, ChoiceRing);
         Rests(p, LockButton);
     }
 
@@ -95,11 +95,14 @@ public sealed partial class PetSystemCanvas
         MarkCell(v, cards ? r.Mark : r.FoodMark, row);
     }
 
+    /// <summary>The ring and the dot of a choice, over the light of the whole button.</summary>
+    const int ChoiceRing = 6;
+
     Face? RemakeFace(in Place p) => (PetSpot)p.Part switch
     {
         PetSpot.Submit => new(Submit, view.Remake.Button),
         PetSpot.Lock => new(LockButton) { Selected = view.Locks.Contains(p.Index) },
-        PetSpot.Choice => new(RemakeChoice) { Selected = view.Choice == p.Index },
+        PetSpot.Choice => new(RemakeChoice) { Selected = view.Choice == p.Index, Over = ChoiceRing },
         _ => null,
     };
 }

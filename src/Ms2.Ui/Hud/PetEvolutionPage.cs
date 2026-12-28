@@ -91,6 +91,7 @@ public sealed class PetEvolutionPage : PetSystemTab
         if (root == null) return;
         c.DropAsk();
         evolved = false;
+        if (ev is 1 or 2 or Evolved or CardPicked) raised = "";
         if (ev is 1 or 2 or Evolved or PointUp)
         {
             RebuildPetCards();
@@ -116,6 +117,7 @@ public sealed class PetEvolutionPage : PetSystemTab
     {
         c.DropAsk();
         evolved = false;
+        raised = "";
         uidPet = 0;
         cards.Clear();
         pool.Clear();
@@ -524,6 +526,11 @@ public sealed class PetEvolutionPage : PetSystemTab
     /// <summary>FUN_140ac9140: selectPetIngredient{meso Σ CalcPetEvolutionCost(rarity) of the selected pet items}; the click sound.</summary>
     void EnchantCost()
     {
+        if (c.Native != null)
+        {
+            if (PetItem != null) c.SystemSound(ClickSound);
+            return;
+        }
         if (Part("m_petEnchant") is not { } part || PetItem == null) return;
         Host.Invoke(part, "selectPetIngredient", Host.Obj(("meso", Meso(TotalCost()))));
         c.SystemSound(ClickSound);
@@ -570,8 +577,9 @@ public sealed class PetEvolutionPage : PetSystemTab
     {
         if (c.Native is { } view)
         {
-            if (!HasPlayer || PetItem is not { } raised) return;
-            view.Play(Need(raised) <= Point(raised) ? "" : ClientFormat.Format(c.T("s_pet_evolution_pointup_success"), (uint)state));
+            if (!HasPlayer || PetItem is not { } mine) return;
+            raised = Need(mine) <= Point(mine) ? "" : ClientFormat.Format(c.T("s_pet_evolution_pointup_success"), (uint)state);
+            view.Play("");
             c.SystemSound(PointUpSound);
             return;
         }
@@ -586,6 +594,8 @@ public sealed class PetEvolutionPage : PetSystemTab
 
     /// <summary>The picked pet has just evolved: it shows alone with what came of it, until something changes.</summary>
     bool evolved;
+    /// <summary>The points the pet has just got: it says so in place of what to do, until another pet is picked.</summary>
+    string raised = "";
 
     public override void FillNative(PetSystemView v)
     {
@@ -620,7 +630,7 @@ public sealed class PetEvolutionPage : PetSystemTab
                 var preview = Preview(null, pet);
                 look = look with
                 {
-                    Name = ItemName(pet), Note = c.T("s_pet_evolution_notice"), Message = ready ? c.T("s_pet_evolution_enable_evolution") : "",
+                    Name = ItemName(pet), Note = raised.Length > 0 ? raised : c.T("s_pet_evolution_notice"), Message = ready ? c.T("s_pet_evolution_enable_evolution") : "",
                     ResultName = preview == null ? "" : ItemName(preview),
                     Result = preview == null ? null : new PetCell(ResultSlot, Model.ItemSlots.GetValueOrDefault(ResultSlot)),
                     CanSubmit = (ready || Level(pet) == MaxLevel && selected.Count > 0) && !c.Asked,

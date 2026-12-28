@@ -95,7 +95,7 @@ public sealed partial class PetSystemWindow
             Put(into, PetSpot.Target, 0, x, y, SlotSize, SlotSize, Uid(w.Target));
             if (w.Result != null && !w.Done) Put(into, PetSpot.Result, 0, AfterX, TurnY, SlotSize, SlotSize, Uid(w.Result));
         }
-        if (!w.Done)
+        if (w.Target != null && !w.Done)    // drawn only then
         {
             var (x, y) = PutAt(Page);
             for (int i = 0; i < w.Put.Count; i++)

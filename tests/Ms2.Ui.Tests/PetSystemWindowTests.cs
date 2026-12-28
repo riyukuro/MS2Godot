@@ -388,6 +388,22 @@ public class PetSystemWindowTests
         Assert.That((Rig.Filled(r.View.Work.Put), Rig.Offers(r.View.Work.Food, ExpUid)), Is.EqualTo((2, false)));
     }
 
+    /// <summary>A second press on the picked pet does nothing, as in the original: what was put in stays. Each of the others is heard.</summary>
+    [GameData]
+    [Test]
+    public void ThePickedPetKeepsWhatWasPutIn([ValueSource(nameof(Looks))] BoardLook look, [Values] bool evolution)
+    {
+        var r = new Rig(look, evolution ? PetEvolutionPage.Frame : PetComposePage.Frame);
+        r.Card(PetUid);
+        Assert.That(r.Sounds, Is.EqualTo(new[] { PetComposePage.ClickSound }));
+        r.Food(ThirdUid);
+        Assert.That(r.Sounds, Is.EqualTo(new[] { PetComposePage.ClickSound, PetComposePage.ClickSound }), "what is put in is heard");
+        r.Card(PetUid);
+        Assert.That((Rig.Filled(r.View.Work.Put), r.Sounds.Count), Is.EqualTo((1, 2)));
+        r.Card(OtherUid);
+        Assert.That((Rig.Filled(r.View.Work.Put), r.View.Work.Target.Slot.Item.Uid, r.Sounds.Count), Is.EqualTo((0, OtherUid, 3)));
+    }
+
     // ---- the evolution
 
     [GameData]
@@ -406,6 +422,43 @@ public class PetSystemWindowTests
         Assert.That((r.Sent.Count, r.Lit), Is.EqualTo((1, false)), "it waits");
         r.C.NotifyPage(PetEvolutionPage.PointUp);
         Assert.That(Rig.Filled(r.View.Work.Put), Is.Zero);
+    }
+
+    /// <summary>OnEvolutionPointUp writes over what there is to do, and only picking a pet writes that again (EnchantTarget).</summary>
+    [GameData]
+    [Test]
+    public void WhatAPetGotStaysUntilAnotherIsPicked([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetEvolutionPage.Frame);
+        r.Card(PetUid);
+        string todo = r.View.Work.Note;
+        Assert.That(todo, Is.Not.Empty);
+        r.Food(OtherUid);
+        r.Submit(2);
+        r.Answer(0); r.Answer(0);
+        r.C.NotifyPage(PetEvolutionPage.PointUp);
+        string got = r.View.Work.Note;
+        Assert.That(got, Is.Not.Empty.And.Not.EqualTo(todo));
+        r.Run(PetSystemWindow.SayingFor + 1);
+        Assert.That(r.View.Work.Note, Is.EqualTo(got));
+        r.Food(ThirdUid);
+        Assert.That((Rig.Filled(r.View.Work.Put), r.View.Work.Note), Is.EqualTo((1, got)));
+        r.Card(OtherUid);
+        Assert.That(r.View.Work.Note, Is.EqualTo(todo));
+    }
+
+    /// <summary>The slots for what is put in are drawn with a picked pet only: before that nothing there may light up or take a press.</summary>
+    [GameData]
+    [Test]
+    public void ThePutSlotsArePlacesOnlyWithAPet([Values(PetComposePage.Frame, PetEvolutionPage.Frame)] string frame)
+    {
+        var r = new Rig(BoardLook.Desktop, frame);
+        var w = (PetSystemWindow)r.Hand.Pc;
+        var (x, y) = PetSystemWindow.PutAt(frame);
+        PlaceHit Under() => w.HitTest(x + PetSystemWindow.SlotSize / 2, y + PetSystemWindow.SlotSize / 2);
+        Assert.That(Under().Part, Is.Not.EqualTo((int)PetSpot.Put));
+        r.Card(PetUid);
+        Assert.That(Under(), Is.EqualTo(new PlaceHit((int)PetSpot.Put, 0)));
     }
 
     [GameData]
@@ -873,6 +926,25 @@ public class PetSystemWindowTests
         r.View.AlbumTip = tip;
         r.View.PickPet(known);
         Assert.That(r.View.AlbumPet, Is.EqualTo(pet));
+    }
+
+    /// <summary>PetSkillRenderer's one tooltip is the button's text, also for a talent without a button.</summary>
+    [GameData]
+    [Test]
+    public void ATalentTellsTheSameOnItsWholeLine()
+    {
+        var r = new Rig(BoardLook.Desktop, before: Talented);
+        var w = (PetSystemWindow)r.Hand.Pc;
+        var talents = r.View.Info.Talents;
+        Assert.That(talents, Is.Not.Empty);
+        for (int i = 0; i < talents.Count; i++)
+        {
+            double y = w.Talents.YOf(i);
+            var line = w.HitTest(PetSystemWindow.TalentX + 4, y + PetSystemWindow.TalentHigh - 4);
+            Assert.That((line, w.TextOver(line)), Is.EqualTo((new PlaceHit((int)PetSpot.TalentIcon, i), talents[i].PressTip)));
+            if (talents[i].Press != null) Assert.That(w.TextOver(new((int)PetSpot.Talent, i)), Is.EqualTo(talents[i].PressTip));
+        }
+        Assert.That(w.TextOver(new((int)PetSpot.Rename, 0)), Is.Null);
     }
 
     [GameData]

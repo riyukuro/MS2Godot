@@ -43,7 +43,8 @@ public sealed partial class PetSystemView
 
     static bool Holds(IReadOnlyList<PetCell> list, int i) => (uint)i < (uint)list.Count && list[i].Slot != null;
 
-    public void PickCard(int i) { if (!Waits && Holds(Work.Cards, i)) Tell("OnSelectPetCard", i); }
+    /// <summary>A press on the pet that is picked already leaves it and what was put in for it.</summary>
+    public void PickCard(int i) { if (!Waits && (i != Work.Mark || Work.Done) && Holds(Work.Cards, i)) Tell("OnSelectPetCard", i); }
     public void PickFood(int i) { if (!Waits && Holds(Work.Food, i)) Tell("OnSelectPetIngredient", i); }
     public void TakeBack(int i) { if (!Waits && Holds(Work.Put, i)) Tell("OnSelectPetEnchant", i); }
     public void Submit() { if (!Waits && Work.CanSubmit) Tell("OnPetEnchant"); }

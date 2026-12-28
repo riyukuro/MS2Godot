@@ -60,6 +60,7 @@ public sealed partial class PetSystemCanvas : PlacedCanvas
         PetSpot.Close => new(Exit),
         PetSpot.Tab => new(TabButton, view.Tabs[p.Index].Label) { Wide = TabWide, Part = words, Selected = p.Index == view.Tab },
         PetSpot.Group => AlbumFace(p),
+        PetSpot.Slot or PetSpot.Cell or PetSpot.Card or PetSpot.Food or PetSpot.Put or PetSpot.Target or PetSpot.Result or PetSpot.Price => SlotFace(p),
         PetSpot.Submit or PetSpot.Lock or PetSpot.Choice => win.Page == PetRemakeOptionPage.Frame ? RemakeFace(p) : CardFace(p),
         _ => InfoFace(p),
     };

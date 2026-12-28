@@ -12,10 +12,15 @@ public sealed partial class PetSystemCanvas
     /// <summary>The frames of a board: no pet picked, one picked, and the evolved pet alone.</summary>
     const int BoardAlone = 0, ComposeChosen = 100, EvolveChosen = 136, EvolveDone = 137;
     static readonly Vector2 board = new(18, 100);
-    static readonly Func<string, string, bool> gauge = static (n, _) => n is not ("m_textField" or "m_eff");
+    static readonly Func<string, string, bool> gauge = static (n, _) => n is not ("m_textField" or "m_eff"), spark = static (n, _) => n == "m_eff";
     static readonly string[] composeTexts = ["m_itemName", "m_bonus", "m_sale", "m_cost"], evolveTexts = ["m_itemName", "m_itemName2", "m_resultMsg", "m_evolutionMsg", "m_cost"];
 
     static NativePicture Filling(NativePictures p, int frame) => p.Part(Level, "bar", gauge, frame, Transform2D.Identity);
+
+    /// <summary>The light where the filled part ends. It glitters in the movie without end; it stands here, so an open window draws nothing.</summary>
+    static NativePicture Spark(NativePictures p) => p.Part(Level, "spark", spark, 0, Transform2D.Identity);
+    /// <summary>How much further the bar is filled with each of its frames.</summary>
+    const float FillStep = 6.255f;
 
     static void AskCards(NativePictures p)
     {
@@ -29,6 +34,7 @@ public sealed partial class PetSystemCanvas
         Text(p, EvolveBoard, "m_slotBg", EvolveChosen);
         Text(p, Level, Written);
         for (int i = 0; i <= Full; i++) Filling(p, i);
+        Spark(p);
         p.Get(Chosen, ChosenStill); Glow(p);
         Rests(p, Submit);
         p.Sweep(Success, added: true);
@@ -126,7 +132,9 @@ public sealed partial class PetSystemCanvas
 
     void DrawLevel(DrawLayer l, PetWorkLook w, Vector2 at)
     {
-        DrawPicture(l, Filling(pics, w.Full ? Full : Math.Clamp((int)Math.Round(w.Part * Full), 0, Full)), at);
+        int filled = w.Full ? Full : Math.Clamp((int)Math.Round(w.Part * Full), 0, Full);
+        DrawPicture(l, Filling(pics, filled), at);
+        if (!w.Full) DrawPicture(l, Spark(pics), at + new Vector2(filled * FillStep, 0));
         DrawText(l, Named(Text(pics, Level, Written), Written), w.Full ? "MAX" : w.BarText, at);
     }
 

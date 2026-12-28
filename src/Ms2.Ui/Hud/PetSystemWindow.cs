@@ -134,8 +134,10 @@ public sealed partial class PetSystemWindow : PlacedWindow
     public override bool HasRightClick(PlaceHit hit) => CellOf(hit)?.Slot != null && UsesSlots;
     protected override void RightClick(PlaceHit hit, double x, double y) { if (HasRightClick(hit)) View.UseSlot(CellOf(hit), 1); }
 
+    /// <summary>The pages with items to pick from.</summary>
+    public bool PicksItems => CardPage || RemakePage;
     /// <summary>The slots of this page are used by the player: another player's pet is only looked at.</summary>
-    bool UsesSlots => View.Own && !CardPage && !RemakePage;
+    bool UsesSlots => View.Own && !PicksItems;
 
     // an item is dragged out of the pet's bag, or the pet out of its slot
 
@@ -226,9 +228,10 @@ public sealed class PetSystemWindowHost : PlacedWindowHost
     protected override bool Fits => true;
     protected override string SlotAt(double x, double y) => Window.CellOf(Window.HitTest(x, y))?.Binding;
     protected override long ItemIn(string binding) => Window.View.ItemIn(binding);
-    /// <summary>The tooltip stands above what it is about.</summary>
-    const int TooltipAbove = 1;
+    /// <summary>The tooltip of a talent stands to the left of its line.</summary>
+    const int TooltipLeft = 3;
     protected override bool HoversInDrag => true;
+    protected override bool TellsNext => Window.PicksItems;
     protected override void Dragged(string binding) => Window.SetDragged(binding);
 
     protected override void PadPress(in PadPart place, PadMenu menu)
@@ -247,6 +250,7 @@ public sealed class PetSystemWindowHost : PlacedWindowHost
         {
             if (Window.View.PetTip(at.Index) is { Count: > 0 } about) Tooltip(Host.ToAs(about), at.X, at.Y, at.Width, at.Height);
         }
-        else if (Window.TextOver(at.Hit) is { Length: > 0 } text) TextTooltip(Localize(text), at.X, at.Y, at.Width, at.Height, TooltipAbove);
+        else if (Window.TextOver(at.Hit) is { Length: > 0 } text)
+            TextTooltip(Localize(text), PetSystemWindow.TalentX, Window.Talents.YOf(at.Index), PetSystemWindow.TalentWidth, PetSystemWindow.TalentHigh, TooltipLeft);
     }
 }
