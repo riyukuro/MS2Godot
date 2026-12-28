@@ -18,7 +18,11 @@ namespace Ms2Godot.Tests;
 /// median and the worst 1 % the main and the render thread's time on a core, ready but without a core (another program or
 /// thread had it), and waiting (for each other, the driver or the card). A slow frame with the same time on a core is a wait.
 /// MS2_SPREAD_OUT=file writes every frame with the card's time of a frame some frames before it (from the engine's time
-/// stamps; with --gpu-profile each pass of it too), to see what the slow ones line up with; the reading costs a little.
+/// stamps; with --gpu-profile each pass of it too) and the garbage collections in it, to see what the slow ones line up with;
+/// the reading costs a little. Everything is kept in arrays made before the first part: half a million rows as text made the
+/// managed heap grow all through the measurement, and with the collector asking for huge pages each fresh part of it could
+/// stop the thread that touched it first for 10 to 400 ms while the kernel compacted memory.
+/// (The names of the passes are still text, so with --gpu-profile some of that comes back.)
 /// Not a check of a limit: quits with 0 once everything was measured.
 /// </summary>
 public partial class FieldSpreadCheck : Node
@@ -28,6 +32,12 @@ public partial class FieldSpreadCheck : Node
     /// <summary>--parts: how many of <see cref="Parts"/> are measured, from the first.</summary>
     int parts = Parts.Length;
     readonly record struct Row(float Wall, float MainCpu, float MainReady, float RenderCpu, float RenderReady);
+    /// <summary>A measured frame: when it ended, the collections since the one before and how long they held the program, and
+    /// the card's newest answer then (an index of <see cref="cards"/>).</summary>
+    struct Line { public Row Row; public byte Part, Gc0, Gc1, Gc2; public int Frame, Card; public long At; public float Pause; }
+    struct Card { public ulong Frame; public double Begin, Ms; public long DrawAt; }
+    /// <summary>More frames a second than these are not kept.</summary>
+    const int MostFps = 5000;
 
     /// <summary>A thread's schedstat: nanoseconds on a core, nanoseconds ready for one.</summary>
     sealed class Sched(int tid)
@@ -53,7 +63,9 @@ public partial class FieldSpreadCheck : Node
         }
     }
 
-    readonly List<Row>[] rows = Parts.Select(_ => new List<Row>(1 << 17)).ToArray();
+    Line[] kept = [];
+    int keptCount, gc0, gc1, gc2;
+    TimeSpan pause;
     readonly List<CanvasLayer> layers = new();
     Field field;
     Sched main, render;
@@ -62,33 +74,45 @@ public partial class FieldSpreadCheck : Node
     long last, partStart, mainCpu, mainReady, renderCpu, renderReady;
 
     readonly string outFile = System.Environment.GetEnvironmentVariable("MS2_SPREAD_OUT");
-    readonly List<string> lines = new();
     /// <summary>The frames that asked for <see cref="ReadGpu"/>, in order.</summary>
-    readonly List<int> asks = new();
-    /// <summary>The card's part of a line, written by the render thread and taken by the main one.</summary>
-    volatile string gpu = "";
-    /// <summary>When the render thread came to a frame of ours (it draws it next): the frame and the time, Stopwatch's.</summary>
-    readonly System.Collections.Concurrent.ConcurrentQueue<(int Frame, long At)> drawn = new();
-    int asked;
+    int[] asks = [];
+    int askCount;
+    /// <summary>The card's answers, in the order of the asks; the render thread writes one, then counts it in
+    /// <see cref="asked"/>. DrawAt is when it came to that frame (it draws it next), Stopwatch's.</summary>
+    Card[] cards = [];
+    /// <summary>With --gpu-profile: each answer's passes as text.</summary>
+    string[] passes;
+    volatile int asked;
     Callable readGpu;
 
     /// <summary>Render thread: the last frame whose time stamps are in: its number, its begin and length on the card, its passes.</summary>
     void ReadGpu()
     {
-        drawn.Enqueue((++asked, Stopwatch.GetTimestamp()));
+        int k = asked;
+        if (k >= cards.Length) return;
+        var c = new Card { DrawAt = Stopwatch.GetTimestamp() };
         var rd = RenderingServer.GetRenderingDevice();
         uint n = rd.GetCapturedTimestampsCount();
-        if (n < 2) { gpu = ""; return; }
-        ulong first = rd.GetCapturedTimestampGpuTime(0), end = rd.GetCapturedTimestampGpuTime(n - 1);
-        var text = new System.Text.StringBuilder(F($"{rd.GetCapturedTimestampsFrame()}\t{first / 1e6:0.0000}\t{(end - first) / 1e6:0.0000}\t"));
-        ulong at = first;
+        if (n >= 2)
+        {
+            ulong first = rd.GetCapturedTimestampGpuTime(0), end = rd.GetCapturedTimestampGpuTime(n - 1);
+            c.Frame = rd.GetCapturedTimestampsFrame(); c.Begin = first / 1e6; c.Ms = (end - first) / 1e6;
+            if (passes != null) passes[k] = Passes(rd, n, first);
+        }
+        cards[k] = c;
+        asked = k + 1;
+    }
+
+    static string Passes(RenderingDevice rd, uint n, ulong at)
+    {
+        var text = new System.Text.StringBuilder();
         for (uint i = 0; i + 1 < n; i++)
         {
             ulong next = rd.GetCapturedTimestampGpuTime(i + 1);
             if (next > at + 5000) text.Append(F($"{rd.GetCapturedTimestampName(i)}={(next - at) / 1e6:0.000};"));
             at = next;
         }
-        gpu = text.ToString();
+        return text.ToString();
     }
 
     static string F(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
@@ -130,6 +154,13 @@ public partial class FieldSpreadCheck : Node
         {
             main = new Sched(System.Environment.ProcessId);
             render = new Sched(ThreadCost.RenderTid);
+            kept = new Line[(int)(rounds * parts * seconds * MostFps)];
+            if (outFile != null)
+            {
+                asks = new int[kept.Length + kept.Length / 8];
+                cards = new Card[asks.Length];
+                if (OS.GetCmdlineArgs().Contains("--gpu-profile")) passes = new string[asks.Length];
+            }
             GC.Collect();
             readGpu = Callable.From(ReadGpu);
             RenderingServer.ViewportSetMeasureRenderTime(GetTree().Root.GetViewportRid(), true);
@@ -138,17 +169,20 @@ public partial class FieldSpreadCheck : Node
         {
             long mc = main.Cpu, mr = main.Ready, rc = render.Cpu, rr = render.Ready;
             main.Read(); render.Read();
-            if (mc != 0)
-                rows[part].Add(new Row((float)((now - last) * 1000.0 / Stopwatch.Frequency), (main.Cpu - mc) / 1e6f, (main.Ready - mr) / 1e6f, (render.Cpu - rc) / 1e6f, (render.Ready - rr) / 1e6f));
+            int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
+            var held = GC.GetTotalPauseDuration();
+            if (mc != 0 && keptCount < kept.Length)
+                kept[keptCount++] = new Line
+                {
+                    Row = new Row((float)((now - last) * 1000.0 / Stopwatch.Frequency), (main.Cpu - mc) / 1e6f, (main.Ready - mr) / 1e6f, (render.Cpu - rc) / 1e6f, (render.Ready - rr) / 1e6f),
+                    Part = (byte)part, Frame = frames, At = now, Card = asked - 1,
+                    Gc0 = (byte)(g0 - gc0), Gc1 = (byte)(g1 - gc1), Gc2 = (byte)(g2 - gc2), Pause = (float)(held - pause).TotalMilliseconds,
+                };
+            gc0 = g0; gc1 = g1; gc2 = g2; pause = held;
         }
-        if (outFile != null)
+        if (outFile != null && askCount < asks.Length)
         {
-            if (part >= 0 && last != 0 && rows[part].Count > 0)
-            {
-                var x = rows[part][^1];
-                lines.Add(F($"{Parts[part]}\t{frames}\t{now * 1000.0 / Stopwatch.Frequency:0.0000}\t{x.Wall:0.0000}\t{x.MainCpu:0.000}\t{x.MainReady:0.000}\t{x.RenderCpu:0.000}\t{x.RenderReady:0.000}\t{gpu}"));
-            }
-            asks.Add(frames);
+            asks[askCount++] = frames;
             RenderingServer.CallOnRenderThread(readGpu);
         }
         last = now;
@@ -180,12 +214,20 @@ public partial class FieldSpreadCheck : Node
 
     void Print()
     {
-        // file.draw: when the render thread began with each frame, to join a list of presents to the frames
-        if (outFile != null) File.WriteAllLines(outFile + ".draw", drawn.Where(d => d.Frame <= asks.Count).Select(d => F($"{asks[d.Frame - 1]}\t{d.At * 1000.0 / Stopwatch.Frequency:0.0000}")).Prepend("frame\tdraw_ms"));
-        if (outFile != null) File.WriteAllLines(outFile, lines.Prepend("part\tframe\tat_ms\twall\tmain\tmain_ready\trender\trender_ready\tgpu_frame\tgpu_begin\tgpu_ms\tpasses"));
+        if (outFile != null)
+        {
+            // file.draw: when the render thread began with each frame, to join a list of presents to the frames
+            File.WriteAllLines(outFile + ".draw", Enumerable.Range(0, asked).Select(k => F($"{asks[k]}\t{cards[k].DrawAt * 1000.0 / Stopwatch.Frequency:0.0000}")).Prepend("frame\tdraw_ms"));
+            File.WriteAllLines(outFile, kept.Take(keptCount).Select(l =>
+            {
+                var x = l.Row;
+                var c = l.Card >= 0 ? cards[l.Card] : default;
+                return F($"{Parts[l.Part]}\t{l.Frame}\t{l.At * 1000.0 / Stopwatch.Frequency:0.0000}\t{x.Wall:0.0000}\t{x.MainCpu:0.000}\t{x.MainReady:0.000}\t{x.RenderCpu:0.000}\t{x.RenderReady:0.000}\t{c.Frame}\t{c.Begin:0.0000}\t{c.Ms:0.0000}\t{(l.Card >= 0 ? passes?[l.Card] : null)}\t{l.Gc0}\t{l.Gc1}\t{l.Gc2}\t{l.Pause:0.000}");
+            }).Prepend("part\tframe\tat_ms\twall\tmain\tmain_ready\trender\trender_ready\tgpu_frame\tgpu_begin\tgpu_ms\tpasses\tgc0\tgc1\tgc2\tgc_pause"));
+        }
         for (int p = 0; p < parts; p++)
         {
-            var r = rows[p];
+            var r = kept.Take(keptCount).Where(l => l.Part == p).Select(static l => l.Row).ToList();
             if (r.Count < 1000) { GD.Print($"field spread: {Parts[p]}: only {r.Count} frames"); continue; }
             r.Sort(static (a, b) => a.Wall.CompareTo(b.Wall));
             int n = r.Count, one = n / 100, tenth = Math.Max(1, n / 1000);
