@@ -59,15 +59,29 @@ public class PhonePresetTests
         Assert.That((store.Texts["fsr"], store.Ints["frame_limit"]), Is.EqualTo((fsr, limit)), "one row's own reset");
     }
 
+    /// <summary>The texture detail is stored by name, so its reset reads the name a phone with little memory starts with.</summary>
+    [TestCase(3, TextureDetailOptions.Reduced)]
+    [TestCase(8, TextureDetailOptions.Full)]
+    public void ResetOfTheTextureDetailFollowsTheMemory(int gigabytes, int value)
+    {
+        var store = new Store { ShortSide = 1080, Device = new PhoneDevice((long)gigabytes << 30, "") };
+        store.Ints[TextureDetailOptions.Key] = 1 - value;
+        var page = new OwnOptionSlice(OwnOptionTab.Performance, store);
+        Assert.That(page.ResetRow("m_textureDetail"), Is.True);
+        page.Save();
+        Assert.That(store.Ints[TextureDetailOptions.Key], Is.EqualTo(value));
+    }
+
     sealed class Store : IExperimentalStore
     {
         public int ShortSide;   // 0: no phone
+        public PhoneDevice Device;
         public readonly Dictionary<string, int> Ints = new() { ["frame_limit"] = 144 };
         public readonly Dictionary<string, string> Texts = new() { ["fsr"] = "ultra" };
         public bool Get(string key) => ExperimentalOptionPage.DefaultOf(key);
         public int GetInt(string key) => Ints.TryGetValue(key, out int v) ? v : ExperimentalOptionPage.DefaultInt(key);
         public string Lock(string key) => null;
-        public string DeviceDefault(string key) => ShortSide == 0 ? null : PhonePreset.TextOf(key, ShortSide);
+        public string DeviceDefault(string key) => ShortSide == 0 ? null : PhonePreset.TextOf(key, ShortSide, Device);
         public string GetChoiceValue(string key) => Texts.GetValueOrDefault(key, "");
         public IReadOnlyList<(string Value, string Label)> ChoicesOf(string key) =>
             key == "fsr" ? new[] { ("off", "Off"), ("quality", "Quality"), ("performance", "Performance"), ("ultra", "Ultra") } : Array.Empty<(string, string)>();

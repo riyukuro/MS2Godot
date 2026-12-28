@@ -89,6 +89,7 @@ public partial class ExperimentalOptionsDriver : Node
         ("pad_dead_zone", 30, PadOptions.DeadZoneDefaultPercent),
         ("pad_rumble_strength", 40, PadOptions.RumbleDefaultPercent),
         ("fsr_sharpness", 7, RenderFilterOptions.DefaultFsrSharpnessSteps),
+        (TextureDetailOptions.Key, TextureDetailOptions.Reduced, TextureDetailOptions.Full),
         ("anisotropic", 16, RenderFilterOptions.DefaultAnisotropic),
         ("screen_aa", RenderFilterOptions.ScreenAaSmaa, RenderFilterOptions.DefaultScreenAa),
         ("view_distance", 0, ViewDistanceOptions.DefaultPercent),
@@ -149,6 +150,7 @@ public partial class ExperimentalOptionsDriver : Node
         if (cfg.Load(Settings.UserConfig) != Error.Ok || !cfg.HasSectionKey(section, key)) return false;
         var v = cfg.GetValue(section, key);
         if (key == "frame_limit") { value = FrameLimiter.ParseForeground(v.AsString(), out _); return true; }
+        if (key == TextureDetailOptions.Key) { value = TextureDetailOptions.Parse(v.AsString(), out bool known); return known; }
         if (key == "anisotropic") { var s = v.AsString().Trim().ToLowerInvariant().TrimEnd('x'); value = s is "off" or "0" ? 0 : int.TryParse(s, out int n) ? RenderFilterOptions.NormalizeAnisotropic(n) : RenderFilterOptions.DefaultAnisotropic; return true; }
         if (key == "screen_aa") { value = v.AsString().Trim().ToLowerInvariant() switch { "smaa" => RenderFilterOptions.ScreenAaSmaa, "fxaa" => RenderFilterOptions.ScreenAaFxaa, _ => RenderFilterOptions.ScreenAaOff }; return true; }
         if (key == "fsr_sharpness") { value = RenderFilterOptions.FsrSharpnessToSteps(FsrScaling.ParseSharpness(v.AsString(), out _)); return true; }
@@ -207,6 +209,7 @@ public partial class ExperimentalOptionsDriver : Node
         "pad_dead_zone" => Settings.PadDeadZone,
         "pad_rumble_strength" => Settings.PadRumbleStrength,
         "fsr_sharpness" => RenderFilterOptions.FsrSharpnessToSteps(Settings.FsrSharpness),
+        TextureDetailOptions.Key => Settings.TextureDetail,
         "anisotropic" => Settings.AnisotropicLevel,
         "screen_aa" => Settings.ScreenAaMode,
         "view_distance" => Settings.ViewDistance,

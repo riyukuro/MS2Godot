@@ -2628,6 +2628,21 @@
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>默认：关闭。在较慢的显卡上提高帧率。</value>
   </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>贴图精细度</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>“降低”会把地图、角色和物品贴图的宽和高减半。脸部、界面和玩家自制的图片保持清晰。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>默认：完整。节省显存。在下一张地图生效。</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>完整</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>降低</value>
+  </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>各向异性过滤</value>
   </data>

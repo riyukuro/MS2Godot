@@ -3546,6 +3546,26 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Default: Off. Raises the frame rate on slow GPUs.</value>
     <comment>Options, page Performance: last line of the hover text of "3D world resolution (FSR 1)".</comment>
   </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>Texture detail</value>
+    <comment>Options, page Performance: name of an option with a list of choices. What it does: Reduced draws the pictures on maps, characters and items at half their width and height.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>Reduced halves the width and height of the pictures on maps, characters and items. Faces, the interface and pictures made by players stay sharp.</value>
+    <comment>Options, page Performance: hover text of "Texture detail". Reduced is the name of the choice.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>Default: Full. Saves graphics memory. Takes effect on the next map.</value>
+    <comment>Options, page Performance: last line of the hover text of "Texture detail".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>Full</value>
+    <comment>Options, page Performance: a choice of "Texture detail": the pictures at their full size.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>Reduced</value>
+    <comment>Options, page Performance: a choice of "Texture detail": the pictures at half their width and height.</comment>
+  </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>Anisotropic filtering</value>
     <comment>Options, page Performance: name of an option with a list of choices. What it does: Keeps ground textures sharp at shallow angles.</comment>

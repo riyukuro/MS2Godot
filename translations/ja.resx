@@ -2629,6 +2629,21 @@
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>初期値：オフ。遅いGPUでフレームレートが上がります。</value>
   </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>テクスチャの細かさ</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>「軽量」は、マップ・キャラクター・アイテムの画像の縦と横を半分にします。顔、画面表示、プレイヤーが作った画像は鮮明なままです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>初期値：標準。グラフィックメモリを節約します。次のマップから反映されます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>標準</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>軽量</value>
+  </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>異方性フィルタリング</value>
   </data>

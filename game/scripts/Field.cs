@@ -279,6 +279,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             return;
         }
 
+        TextureDetail.FieldBegins(lobby: !SpawnsLocalPlayer);
         DeviceTextures.LoadBegins();
         GlowPass.Wanted = TestHooks.Env(Hook.NOGLOW) != "1";   // glow twins are built only for a field with the glow pass
         var sw = System.Diagnostics.Stopwatch.StartNew();

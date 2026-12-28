@@ -553,6 +553,7 @@ public sealed partial class GpuCensus : Node
         if (RemotePoses.Check) GD.Print($"census-bake-check {name} {RemotePoses.CheckLine()} {(bakeFail == null ? "ok" : "FAIL " + bakeFail)}");
         if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
         var size = DisplayServer.WindowGetSize();
+        GD.Print($"census-textures {name} detail {(TextureDetail.Reduced ? "reduced" : "full")} halved {TextureDetail.Halved} saved_mb {TextureDetail.SavedBytes / 1048576.0:F1}");
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
         GD.Print($"census-audio {name} {StreamFeeder.Line(wallS)}");
         VisCensus();

@@ -435,6 +435,24 @@ public static class Settings
     static Viewport.AnisotropicFiltering? anisotropic;
 
     /// <summary>
+    /// The size of the maps', items' and characters' pictures (<see cref="Ms2.Formats.Options.TextureDetailOptions"/>): [render]
+    /// texture_detail = full or reduced in res://local.cfg or user://settings.cfg, or MS2_TEXTURE_DETAIL, in any case; full
+    /// otherwise (an unknown value prints one settings line). A change is taken over by the next map
+    /// (<see cref="Ms2Godot.TextureDetail.FieldBegins"/>).
+    /// </summary>
+    public static int TextureDetail
+    {
+        get => textureDetail ??= ParseTextureDetail(Text("MS2_TEXTURE_DETAIL", "render", Ms2.Formats.Options.TextureDetailOptions.Key));
+        set => textureDetail = value;
+    }
+    static int ParseTextureDetail(string v)
+    {
+        int value = Ms2.Formats.Options.TextureDetailOptions.Parse(v, out bool known);
+        return known ? value : Unknown(Ms2.Formats.Options.TextureDetailOptions.Key, v, "full or reduced", "full", value);
+    }
+    static int? textureDetail;
+
+    /// <summary>
     /// A screen-space antialiasing pass over the world's 3D image, beside the options' multisampling: [render] screen_aa =
     /// smaa (sharp edges, the textures keep their detail), fxaa (softer, blurs texture detail too) or off, in
     /// res://local.cfg or user://settings.cfg, or MS2_SCREEN_AA, in any case; off otherwise (an unknown value prints one
@@ -598,7 +616,16 @@ public static class Settings
     {
         if (!Phone) return null;
         var screen = DisplayServer.ScreenGetSize();
-        return Ms2.Formats.Options.PhonePreset.TextOf(key, System.Math.Min(screen.X, screen.Y));
+        return Ms2.Formats.Options.PhonePreset.TextOf(key, System.Math.Min(screen.X, screen.Y), phoneDevice.Value);
+    }
+
+    /// <summary>The device's own memory and graphics chip: fixed for the process, not a setting.</summary>
+    static readonly System.Lazy<Ms2.Formats.Options.PhoneDevice> phoneDevice = new(ThisPhone);
+
+    static Ms2.Formats.Options.PhoneDevice ThisPhone()
+    {
+        using var memory = OS.GetMemoryInfo();
+        return new(memory.TryGetValue("physical", out var v) ? v.AsInt64() : 0, RenderingServer.GetVideoAdapterName());
     }
 
     /// <summary>
@@ -2023,6 +2050,7 @@ public static class Settings
         "fsr_sharpness" => "MS2_FSR_SHARPNESS",
         "anisotropic" => "MS2_ANISOTROPIC",
         "screen_aa" => "MS2_SCREEN_AA",
+        "texture_detail" => "MS2_TEXTURE_DETAIL",
         "pt_ray_reconstruction" => "MS2_PT_RAY_RECONSTRUCTION",
         "pt_rr_upscale" => "MS2_PT_RR_UPSCALE",
         "pt_effect_glow" => "MS2_PT_EFFECT_GLOW",
@@ -2237,6 +2265,7 @@ public static class Settings
         fsr = null;
         fsrSharpness = null;
         anisotropic = null;
+        textureDetail = null;
         screenAa = null;
         handheldPreset = null;
         idleFrameCap = null;
