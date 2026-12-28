@@ -17,8 +17,12 @@ internal sealed class ShaderFormWarm
     List<(string Name, string Code, ulong[] Formats, uint Layer)> work = new();
     int next = -1, done, running;
     volatile bool stop;
+    int allowed = int.MaxValue;
     readonly int workers = Math.Clamp(System.Environment.ProcessorCount - 1, 2, 16);
     readonly bool times;
+    const int WaitMs = 50;
+    /// <summary>How long setup may run before the rest of the list goes on beside the login (<see cref="ShaderFormRest"/>).</summary>
+    internal readonly double SetupMs = 45000;
 
     /// <summary>The shaders to compile, and how many are.</summary>
     internal int Total => work.Count;
@@ -50,10 +54,11 @@ internal sealed class ShaderFormWarm
         ordered.AddRange(work.FindAll(static w => w.Layer != 0));
         ordered.AddRange(work.FindAll(static w => w.Layer == 0));
         work = ordered;
-        if (TestHooks.Env(Hook.SHADER_FORMS)?.Split(',') is { Length: 2 } asked)
+        if (TestHooks.Env(Hook.SHADER_FORMS)?.Split(',') is { Length: 2 or 3 } asked)
         {
             workers = asked[0].ToInt();
             if (asked[1].ToInt() < work.Count) work.RemoveRange(asked[1].ToInt(), work.Count - asked[1].ToInt());
+            if (asked.Length == 3) SetupMs = asked[2].ToInt();
             times = true;
         }
     }
@@ -64,21 +69,29 @@ internal sealed class ShaderFormWarm
         long since = System.Diagnostics.Stopwatch.GetTimestamp();
         running = workers;
         for (int i = 0; i < workers; i++)
+        {
+            int self = i;
             new Thread(() =>
             {
-                try { Work(); }
+                try { Work(self); }
                 catch (Exception e) { EngineCalls.Warn("shader forms: " + e.Message); }
                 if (Interlocked.Decrement(ref running) == 0) Milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds;
             }) { IsBackground = true, Name = "shader forms" }.Start();
+        }
     }
 
     /// <summary>Each worker ends after the form it is at.</summary>
     internal void Stop() => stop = true;
 
-    void Work()
+    /// <summary>How many of the workers may go on; the others wait after the form they are at.</summary>
+    internal void Allow(int count) => Volatile.Write(ref allowed, count);
+
+    void Work(int self)
     {
-        while (!stop && Interlocked.Increment(ref next) is var i && i < work.Count)
+        while (true)
         {
+            while (!stop && self >= Volatile.Read(ref allowed) && Volatile.Read(ref next) < work.Count - 1) Thread.Sleep(WaitMs);
+            if (stop || Interlocked.Increment(ref next) is var i && i >= work.Count) return;
             if (!EngineCalls.Enter()) return;
             long at = System.Diagnostics.Stopwatch.GetTimestamp();
             try

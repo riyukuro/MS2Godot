@@ -68,15 +68,20 @@ public partial class ShaderFormScan : Node
         foreach (var effect in table.Grades.Select(table.GradeEffect).Where(static e => !string.IsNullOrEmpty(e)).Distinct())
         {
             if (skills.OneLoop(effect) is not var (part, scene, _)) { GD.Print($"shader form scan: {effect} is played by each item"); continue; }
-            var leader = Net.EffectInstance.Leader(scene, skills.Builder, 1, part.UseLighting);
-            foreach (var (s, f) in Net.SharedEffects.Forms(leader))
+            foreach (bool soft in new[] { false, true })   // the depth of field option's
             {
-                if (!seen.TryGetValue(s, out var e)) seen[s] = e = new Seen { First = effect };
-                e.Formats.Add(f);
-                e.Uses++;
-                e.From["shared effect"] = e.From.GetValueOrDefault("shared effect") + 1;
+                Net.EffectInstance.SoftParticles = soft;
+                var leader = Net.EffectInstance.Leader(scene, skills.Builder, 1, part.UseLighting);
+                foreach (var (s, f) in Net.SharedEffects.Forms(leader))
+                {
+                    if (!seen.TryGetValue(s, out var e)) seen[s] = e = new Seen { First = effect };
+                    e.Formats.Add(f);
+                    e.Uses++;
+                    e.From["shared effect"] = e.From.GetValueOrDefault("shared effect") + 1;
+                }
+                leader.Free();
             }
-            leader.Free();
+            Net.EffectInstance.SoftParticles = false;
         }
         skills.Free();
     }

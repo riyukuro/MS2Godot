@@ -250,7 +250,7 @@ ground, a crowd): the load readied the models it knew, and these were not among 
 | first bow skill | 61-64 ms | the strips of swooshes and beams, which no model names |
 
 **The list.** `res://tests/shader_form_scan.tscn` reads every model, effect and item of a data set and writes each shader form it can
-draw in to `game/shaders/shader_forms.txt`: 711 forms (147 field, 258 character, 241 effect, 65 glow; 1,816 with their vertex formats)
+draw in to `game/shaders/shader_forms.txt`: 721 forms (147 field, 258 character, 251 effect, 65 glow; 1,826 with their vertex formats)
 from 29,262 files of the Korean data; the 696 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
 `shader_compile` draws every one of them.
 
@@ -265,6 +265,17 @@ from 29,262 files of the Korean data; the 696 of the Global data are all among t
 The compiled shaders are the same for both cards (0 of 601 files rewritten when moved from one to the other), so they could be shipped. They
 are not: 93 MB (529 files of the scene shader, 391 different ones) would save 12-14 % of a step that runs once; the driver's own compile is the
 rest, and that is each machine's own. Phones keep the start field's pipelines alone: the list's time and memory are not measured there.
+
+The step shows how many of the list are made. It ends after 45 s even if the list is not done: the forms are in the order of how many of the
+data's models use them, and the rest is made by two workers while the login and the character list stand. They stand still while a field is
+there. On 8 threads the first setup ends after 46 s with 435 of the 727 made. The stamp that ends setup for good is written with the last form, so a game that is quit before that goes on where it was:
+
+| start (RTX 3060, 16 workers) | setup | list | compiled files written |
+|---|---:|---|---:|
+| the first, the step cut at 20 s, quit 6 s into the login | 20 s | 164 of 727 | 289 |
+| the second | 20 s, then 54 s beside the login | 400, then 727 of 727 | 322 |
+| the third | none | | 0 |
+| after an update that changed one shader text (11 forms) | 12 s | 727 of 727 in 5.1 s | 14 |
 
 **Behind the loading screen** a worker readies what no model of the load names (`PlayShaders`: quads, strips, ground markers, bars, blob
 shadows) and all item models (`DropModels`). A shader that only the glow or the shimmer pass draws carries its layer
