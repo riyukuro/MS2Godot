@@ -8,28 +8,61 @@ namespace Ms2.Avm2;
 public delegate object CompiledBody(AbcMethod m, object self, object[] args);
 
 /// <summary>
+/// The translated bodies of one ABC block by method index. Most blocks share most of their methods, and an assembly's bodies are one
+/// table: a block keeps a two-byte place in it per method, not the reference (all blocks of the client: 0.9 MB, not 3.4).
+/// </summary>
+public sealed class CompiledBodies
+{
+    readonly CompiledBody[] table;
+    readonly ushort[] places;       // 0: none, else the place + 1; null: the table is the block's own, by method index
+
+    internal CompiledBodies(CompiledBody[] own) => table = own;
+
+    internal CompiledBodies(CompiledBody[] table, ushort[] places) { this.table = table; this.places = places; }
+
+    /// <summary>The body of a method, null when it has none: it is interpreted.</summary>
+    public CompiledBody this[int method]
+    {
+        get
+        {
+            if (places == null) return method < table.Length ? table[method] : null;
+            return method < places.Length && places[method] is > 0 and var p ? table[p - 1] : null;
+        }
+    }
+}
+
+/// <summary>
 /// The translated method bodies loaded into this process, by the SHA-1 of the ABC block they were translated from. A
 /// generated assembly registers its tables (<see cref="Register"/>) through its <c>Ms2UiGen.Init</c>; a block with no
 /// table runs in the interpreter.
 /// </summary>
 public static class GeneratedCode
 {
-    static readonly Dictionary<string, CompiledBody[]> byHash = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, CompiledBodies> byHash = new(StringComparer.OrdinalIgnoreCase);
 
-    public static void Register(string hash, CompiledBody[] bodies) { lock (byHash) byHash[hash] = bodies; }
+    public static void Register(string hash, CompiledBody[] bodies) => Register(hash, new CompiledBodies(bodies));
+
+    static void Register(string hash, CompiledBodies bodies) { lock (byHash) byHash[hash] = bodies; }
 
     /// <summary>A block's bodies as ids into the assembly's shared table (-1: none), one per method index.</summary>
     public static void Register(string hash, CompiledBody[] table, int[] ids)
     {
-        var b = new CompiledBody[ids.Length];
-        for (int i = 0; i < ids.Length; i++) if (ids[i] >= 0) b[i] = table[ids[i]];
-        Register(hash, b);
+        if (table.Length < ushort.MaxValue)
+        {
+            var places = new ushort[ids.Length];
+            for (int i = 0; i < ids.Length; i++) if (ids[i] >= 0) places[i] = (ushort)(ids[i] + 1);
+            Register(hash, new CompiledBodies(table, places));
+            return;
+        }
+        var own = new CompiledBody[ids.Length];
+        for (int i = 0; i < ids.Length; i++) if (ids[i] >= 0) own[i] = table[ids[i]];
+        Register(hash, own);
     }
 
     /// <summary>Drops a block's bodies (new contexts of it run in the interpreter).</summary>
     public static void Remove(string hash) { lock (byHash) byHash.Remove(hash); }
 
-    public static CompiledBody[] Find(string hash)
+    public static CompiledBodies Find(string hash)
     {
         if (hash == null) return null;
         lock (byHash) return byHash.TryGetValue(hash, out var b) ? b : null;
@@ -49,7 +82,7 @@ public static class GeneratedCode
         var asm = ctx.LoadFromAssemblyPath(Path.GetFullPath(path));
         var init = asm.GetType("Ms2UiGen")?.GetMethod("Init", BindingFlags.Public | BindingFlags.Static)
                    ?? throw new BadImageFormatException("no Ms2UiGen.Init in " + Path.GetFileName(path));
-        KeyValuePair<string, CompiledBody[]>[] had;
+        KeyValuePair<string, CompiledBodies>[] had;
         lock (byHash) had = byHash.ToArray();
         int before = had.Length;
         try { init.Invoke(null, null); }

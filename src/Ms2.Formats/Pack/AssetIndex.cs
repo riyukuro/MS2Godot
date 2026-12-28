@@ -9,7 +9,7 @@ namespace Ms2.Formats.Pack;
 /// used by flat models (NifAsset, ...) to an archive and entry, e.g. "/Model/Map/Tria/Cube/x.nif" ->
 /// ("Resource/Model/Map", "tria/cube/x.nif").
 /// The two files (llid.nt, relpath.nt: about 30 MB of text, 83k llids in the KMS data) are read once a session, their lines
-/// taken straight from the bytes; only the paths are kept.
+/// taken straight from the bytes; only the paths are kept, each folder once and the files' names one after the other.
 /// </summary>
 public sealed class AssetIndex
 {
@@ -41,6 +41,9 @@ public sealed class AssetIndex
     /// <summary>How many llids resolve.</summary>
     internal int Count => table.Count;
 
+    /// <summary>The bytes held for the paths, and those of the paths (tests).</summary>
+    internal (long Held, long Paths) Size => table.Size;
+
     /// <summary>An id of the catalog: its 16 bytes in the 36-character GUID form (so case does not matter), else its text
     /// (no id of the KMS or GMS2 data).</summary>
     readonly record struct Id(Guid Guid, string Other)
@@ -52,23 +55,50 @@ public sealed class AssetIndex
             text.Length == 36 && Guid.TryParseExact(text, "D", out var g) ? new(g, null) : new(default, text.ToUpperInvariant());
     }
 
-    /// <summary>The paths of relpath.nt, one after the other, and each uuid's place in them.</summary>
-    sealed record Paths(Dictionary<Id, (int At, int Length)> Rows, byte[] Text);
+    /// <summary>A path: where its file's name begins in the names, and its folder with the name's length.</summary>
+    readonly record struct Row(int At, uint FolderAndLength)
+    {
+        const int LengthBits = 12;
+        public const int LongestName = (1 << LengthBits) - 1, MostFolders = 1 << (32 - LengthBits);
+        public Row(int at, int folder, int length) : this(at, (uint)folder << LengthBits | (uint)length) { }
+        public int Folder => (int)(FolderAndLength >> LengthBits);
+        public int Length => (int)(FolderAndLength & LongestName);
+    }
+
+    /// <summary>The paths of relpath.nt by uuid.</summary>
+    sealed record Paths(Dictionary<Id, Row> Rows, string[] Folders, byte[] Names);
 
     static Paths PathsOf(byte[] relpathNt)
     {
-        var rows = new Dictionary<Id, (int, int)>(relpathNt.Length / 180);
-        var text = new byte[relpathNt.Length / 2];
+        var rows = new Dictionary<Id, Row>(relpathNt.Length / 180);
+        var names = new byte[relpathNt.Length / 8];
+        var folders = new List<string>();
+        // a folder by the hash of its bytes; one whose hash another has already is kept again for each of its files
+        var known = new Dictionary<ulong, (int Folder, byte[] Text)>();
         int used = 0;
         foreach (var line in new Lines(relpathNt))
         {
-            if (!rows.TryAdd(Id.Of(line.Uuid), (used, line.Value.Length))) continue;    // the first path of a uuid stays
-            if (used + line.Value.Length > text.Length) Array.Resize(ref text, Math.Max(text.Length * 2, used + line.Value.Length));
-            line.Value.CopyTo(text.AsSpan(used));
-            used += line.Value.Length;
+            int cut = line.Value.LastIndexOf((byte)'/') + 1;
+            ReadOnlySpan<byte> folder = line.Value[..cut], name = line.Value[cut..];
+            if (name.Length > Row.LongestName) throw new InvalidDataException("asset catalog: a file name of " + name.Length + " bytes");
+            ulong hash = 14695981039346656037;
+            foreach (byte b in folder) hash = (hash ^ b) * 1099511628211;
+            int at;
+            if (known.TryGetValue(hash, out var had) && folder.SequenceEqual(had.Text)) at = had.Folder;
+            else
+            {
+                at = folders.Count;
+                if (at == Row.MostFolders) throw new InvalidDataException("asset catalog: too many folders");
+                folders.Add(Encoding.UTF8.GetString(folder));
+                known.TryAdd(hash, (at, folder.ToArray()));
+            }
+            if (!rows.TryAdd(Id.Of(line.Uuid), new Row(used, at, name.Length))) continue;    // the first path of a uuid stays
+            if (used + name.Length > names.Length) Array.Resize(ref names, Math.Max(names.Length * 2, used + name.Length));
+            name.CopyTo(names.AsSpan(used));
+            used += name.Length;
         }
-        Array.Resize(ref text, used);
-        return new(rows, text);
+        Array.Resize(ref names, used);
+        return new(rows, folders.ToArray(), names);
     }
 
     static Dictionary<Id, Id> UuidsOf(byte[] llidNt)
@@ -81,20 +111,48 @@ public sealed class AssetIndex
     /// <summary>The llids that resolve, each with its path (an llid whose uuid has no path resolves to nothing, so it is left out).</summary>
     sealed class Table
     {
-        readonly Dictionary<Id, (int At, int Length)> rows;
-        readonly byte[] text;
+        readonly Guid[] ids;                    // in order
+        readonly Row[] rows;                    // each one's path
+        readonly Dictionary<string, Row> others = new();    // the ids that are no GUID
+        readonly string[] folders;
+        readonly Cache.BlockBytes names;
 
         public Table(Dictionary<Id, Id> uuids, Paths paths)
         {
-            text = paths.Text;
-            rows = new(Math.Min(uuids.Count, paths.Rows.Count));
+            (folders, names) = (paths.Folders, Cache.BlockBytes.Of(paths.Names));
+            (ids, rows) = (new Guid[uuids.Count], new Row[uuids.Count]);
+            int n = 0;
             foreach (var (llid, uuid) in uuids)
-                if (paths.Rows.TryGetValue(uuid, out var at)) rows.Add(llid, at);
+            {
+                if (!paths.Rows.TryGetValue(uuid, out var at)) continue;
+                if (llid.Other != null) others.Add(llid.Other, at);
+                else (ids[n], rows[n++]) = (llid.Guid, at);
+            }
+            if (n < ids.Length) { Array.Resize(ref ids, n); Array.Resize(ref rows, n); }
+            Array.Sort(ids, rows);
         }
 
-        public int Count => rows.Count;
+        public int Count => rows.Length + others.Count;
 
-        public string Find(string llid) => rows.TryGetValue(Id.Of(llid), out var r) ? Encoding.UTF8.GetString(text, r.At, r.Length) : null;
+        bool TryRow(in Id id, out Row row)
+        {
+            if (id.Other != null) return others.TryGetValue(id.Other, out row);
+            int i = Array.BinarySearch(ids, id.Guid);
+            row = i < 0 ? default : rows[i];
+            return i >= 0;
+        }
+
+        public string Find(string llid)
+        {
+            if (!TryRow(Id.Of(llid), out var r)) return null;
+            Span<byte> bytes = stackalloc byte[r.Length];
+            names.Read(r.At, bytes);
+            Span<char> name = stackalloc char[r.Length];
+            return string.Concat(folders[r.Folder], name[..Encoding.UTF8.GetChars(bytes, name)]);
+        }
+
+        /// <summary>The bytes held for the paths, and those of the paths.</summary>
+        public (long Held, long Paths) Size => (names.Held + folders.Sum(f => 30L + 2 * f.Length), rows.Concat(others.Values).Sum(r => (long)r.Length + folders[r.Folder].Length));
     }
 
     /// <summary>The lines of a file that name an id: "&lt;urn:uuid:ID&gt; &lt;.../llid|relpath&gt; "value" ...": the id, then a predicate ending in

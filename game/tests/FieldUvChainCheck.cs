@@ -53,7 +53,7 @@ public partial class FieldUvChainCheck : Node
                 if (longs.Count == 0) continue;
                 var mats = new List<(string, ShaderMaterial)> { ("field", builder.BuildMesh(m, skin: false, instanceColor: true).SurfaceGetMaterial(0) as ShaderMaterial) };
                 // the glow twin, when the field draws one (FieldBuilder.GlowOf)
-                if (longs.Any(u => u.Slot == "glow") && builder.GlowMaterial(m, m.Uvs1 != null) is ShaderMaterial gm) mats.Add(("glow", gm));
+                if (longs.Any(u => u.Slot == "glow") && builder.GlowMaterial(m, m.HasUvs1) is ShaderMaterial gm) mats.Add(("glow", gm));
                 foreach (var (form, mat) in mats)
                 {
                     if (mat == null) { fails.Add($"{nif} {m.Name}: no {form} material"); continue; }

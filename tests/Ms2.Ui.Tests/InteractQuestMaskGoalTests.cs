@@ -84,4 +84,15 @@ public class InteractQuestMaskGoalTests
         Assert.That(rows, Is.GreaterThan(0));
         Assert.That(fails, Is.Empty);
     }
+
+    [Test]
+    public void RowsWithTheSameMaskTextsShareTheMask()
+    {
+        var rows = new Dictionary<int, InteractObjectRow>();
+        string Row(int id, string quest) => $"<interact id=\"{id}\" type=\"1\"><quest maskQuestID=\"{quest}\" maskQuestState=\"1\"/></interact>";
+        InteractObjectTable.Parse(System.Text.Encoding.UTF8.GetBytes($"<ms2>{Row(1, "7")}{Row(2, "7")}{Row(3, "8")}</ms2>"), rows);
+        Assert.That(rows[2].MaskUse, Is.SameAs(rows[1].MaskUse));
+        Assert.That(new[] { rows[1], rows[3] }.Select(r => r.MaskUse.Ranges.Single().StartQuest), Is.EqualTo(new[] { 7, 8 }));
+        Assert.That(rows[1].MaskNormal.Ranges, Is.Empty);
+    }
 }

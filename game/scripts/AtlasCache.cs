@@ -96,6 +96,22 @@ public static class AtlasCache
         /// <summary>The buffers are the main thread's own set (<see cref="MainSet"/>): they stay with it, not back to the spares.</summary>
         internal bool Owned;
 
+        /// <summary>The bytes in packed blocks, while they wait long for a frame: then <see cref="Bytes"/> is empty.</summary>
+        internal BlockBytes Packed { get; private set; }
+        internal int Held => Packed?.Held ?? Bytes.Count;
+
+        /// <summary>Only <paramref name="packed"/> is held from here on.</summary>
+        internal void Hold(BlockBytes packed) { Release(); Packed = packed; }
+
+        /// <summary>The bytes as they were read, in buffers of their own again.</summary>
+        internal void Unpack()
+        {
+            var b = ImageCache.Buffers.Take();
+            var to = b.Room(Packed.Length);
+            Packed.Read(0, to);
+            (Buffers, Bytes, Packed) = (b, to, null);
+        }
+
         /// <summary>The buffers go back to the spares (an owned set stays with its owner); the bytes are not read after this.</summary>
         public void Release()
         {

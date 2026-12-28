@@ -80,7 +80,7 @@ public sealed class RtCasterSet
     public static bool OpacityNotBaseAlpha(ModelMesh m) => m.VertexColorsAmbDiff || m.AlphaAnim != null || m.ActiveMaterial == "MS2GlassMaterial";
 
     /// <summary>The mesh's triangles are tested against its base map's alpha (field_lit's alpha test) rather than solid.</summary>
-    public static bool Cutout(ModelMesh m) => m.AlphaTests && m.Uvs != null && m.Textures.ContainsKey("base");
+    public static bool Cutout(ModelMesh m) => m.AlphaTests && m.HasUvs && m.Textures.ContainsKey("base");
 
     /// <summary>Adds the casting copies among <paramref name="ents"/> of mesh <paramref name="mesh"/> placed at
     /// <paramref name="local"/> in its model, except those <paramref name="changes"/> holds for (a runtime state hides or

@@ -80,23 +80,45 @@ public sealed class Binding
 /// <summary>Traits by local name; several namespaces may share a local name.</summary>
 /// <remarks>A subclass's table starts as a copy of its base's (every runtime builds the flash classes again, so a dialog
 /// open copies each class's inherited traits). The copy shares the base's binding arrays: no array held by the map is ever
-/// written, <see cref="Set"/> stores a new one, so a change to either table leaves the other's arrays as they were.</remarks>
+/// written, <see cref="Set"/> stores a new one, so a change to either table leaves the other's arrays as they were. The map and
+/// the slots' lists are shared too until one of the two tables changes, which then takes its own (<see cref="Own"/>): a class that adds
+/// nothing, and a flash class of a second runtime, costs no copy. A shared map is never written, so any thread may read it.</remarks>
 public sealed class TraitTable
 {
-    readonly Dictionary<string, Binding[]> map;
+    Dictionary<string, Binding[]> map;
+    bool shared;                 // the map and the lists are another table's as well
+    /// <summary>Whether all bindings are the process's: none holds a runtime, so a table kept for the next ones may stand on it.</summary>
+    internal bool OfProcess;
     public int SlotCount;
-    public readonly List<object> SlotDefaults;
-    public readonly List<string> SlotTypes;
+    public List<object> SlotDefaults { get; private set; }
+    public List<string> SlotTypes { get; private set; }
 
     public TraitTable() { map = new(); SlotDefaults = new(); SlotTypes = new(); }
     public TraitTable(TraitTable baseTable)
     {
         if (baseTable == null) { map = new(); SlotDefaults = new(); SlotTypes = new(); return; }
-        map = new(baseTable.map);
+        shared = true;
+        if (!baseTable.shared) baseTable.shared = true;
+        map = baseTable.map;
         SlotCount = baseTable.SlotCount;
-        SlotDefaults = new(baseTable.SlotDefaults);
-        SlotTypes = new(baseTable.SlotTypes);
+        SlotDefaults = baseTable.SlotDefaults;
+        SlotTypes = baseTable.SlotTypes;
+        OfProcess = baseTable.OfProcess;
     }
+
+    /// <summary>Takes a map and lists of its own before the first change.</summary>
+    void Own()
+    {
+        OfProcess = false;
+        if (!shared) return;
+        map = new(map);
+        SlotDefaults = new(SlotDefaults);
+        SlotTypes = new(SlotTypes);
+        shared = false;
+    }
+
+    /// <summary>Whether this table and <paramref name="t"/> are copies of one table, neither changed since.</summary>
+    internal bool IsCopyOf(TraitTable t) => ReferenceEquals(map, t.map);
 
     public IEnumerable<Binding> All => map.Values.SelectMany(x => x);
 
@@ -171,6 +193,7 @@ public sealed class TraitTable
     public void Set(Binding b)
     {
         Forget();
+        Own();
         if (!map.TryGetValue(b.Local, out var arr)) { map[b.Local] = new[] { b }; return; }
         // a new array, never a write into the stored one: a subclass's table may share it (see the remarks)
         for (int i = 0; i < arr.Length; i++)
@@ -183,6 +206,7 @@ public sealed class TraitTable
     /// <summary>Adds a slot binding with a fresh or given (1-based, 0 = next) slot id.</summary>
     public Binding AddSlot(Ns ns, string local, int slotId, object def, string type, bool isConst)
     {
+        Own();
         int idx = slotId > 0 ? slotId - 1 : SlotCount;
         while (SlotDefaults.Count <= idx) { SlotDefaults.Add(Rt.Undef); SlotTypes.Add(null); }
         SlotDefaults[idx] = def; SlotTypes[idx] = type;

@@ -18,28 +18,21 @@ public partial class LiveSession
 
     TreeWateringState treeWatering;
     int treeWateringStateAtBegin;
-    /// <summary>The loaded field's entities, for FindEntityByName(the context's tree name).</summary>
-    IReadOnlyList<FieldEntity> treeFieldEntities;
+    /// <summary>The loaded field's entities by name, for FindEntityByName(the context's tree name).</summary>
+    FieldAttachEntities treeFieldEntities;
     /// <summary>The facts TreeWateringAction::vfunc_1 read last (its m_n18 / m_n1c), which vfunc_2 and vfunc_6 use.</summary>
     TreeWateringFacts treeFacts;
 
     /// <summary>GetCurStateId() is 0x3e.</summary>
     public bool TreeWateringRuns => treeWatering is { Running: true };
 
-    void AttachTreeWateringField(IReadOnlyList<FieldEntity> entities) => treeFieldEntities = entities;
+    void AttachTreeWateringField(FieldAttachEntities entities) => treeFieldEntities = entities;
 
     /// <summary>FindEntityByName: the first field entity of that name and its Position.</summary>
     bool FindTree(string name, out Vec3 at)
     {
         at = default;
-        if (string.IsNullOrEmpty(name) || treeFieldEntities == null) return false;
-        foreach (var e in treeFieldEntities)
-        {
-            if (!string.Equals(e.Name, name, System.StringComparison.Ordinal)) continue;
-            at = e.Position;
-            return true;
-        }
-        return false;
+        return treeFieldEntities != null && treeFieldEntities.FindByName(name, out at);
     }
 
     /// <summary>TreeWateringAction::vfunc_1 (@0x1409602c0) from the player's point <paramref name="at"/>.</summary>

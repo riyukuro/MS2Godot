@@ -434,7 +434,7 @@ public sealed partial class NpcTalk : Node
 
     /// <summary>TalkAction::vfunc_1's check (actionkeyobject.cpp:1385-1398) on the found npc, on the character's quest records.</summary>
     bool HasTalk(NpcRow r) => QuestMarks(packs).HasTalk(r.Id, r.Kind, Scripts(packs).HasNpcTalks(r.Id), QuestContext, Rules,
-        hasQuestTalk ??= (quest, script) => QuestScripts(packs).Find(quest, script) != null);
+        hasQuestTalk ??= (quest, script) => QuestScripts(packs).Has(quest, script));
     Func<int, int, bool> hasQuestTalk;
 
     /// <summary>UITalkManager's talk interval (<see cref="TalkInterval"/>): one for the run, as the manager is, so a talk ended
@@ -894,7 +894,7 @@ public sealed partial class NpcTalk : Node
     }
 
     /// <summary>FindQuestTalk(quest, step) != null: the quest has that talk script (100 accept, 300 complete).</summary>
-    public static bool HasQuestTalk(PackSet packs, int quest, int step) => QuestScripts(packs).Find(quest, step) != null;
+    public static bool HasQuestTalk(PackSet packs, int quest, int step) => QuestScripts(packs).Has(quest, step);
 
     /// <summary>
     /// UITalkManager::BeginTalkWithoutNpc (@0x141b213f0, uitalkcinematic.cpp:1798) with a quest's accept talk (script 100), as the quest

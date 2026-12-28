@@ -38,6 +38,52 @@ public class MeshGeometryTests
     }
 
     [Test]
+    public void TheCopiesGoWhenAReaderIsDoneAndComeBackWhenAskedFor()
+    {
+        var g = new Fake();
+        var m = new ModelMesh { Skinned = true, Geometry = g };
+        Assert.That(m.IndexCount, Is.EqualTo(3));
+        Assert.That(g.Copies, Is.Zero, "a count copies nothing");
+        var (p, w, j, i) = (m.Positions, m.Weights, m.Joints, m.Indices);
+        m.DropCopies();
+        Assert.That(m.Positions, Is.EqualTo(p).And.Not.SameAs(p));
+        Assert.That((m.Weights, m.Joints, m.Indices), Is.EqualTo((w, j, i)));
+        Assert.That(g.Copies, Is.EqualTo(8));
+
+        var own = new ModelMesh { Positions = p, Indices = i };   // read by the library itself: the only arrays there are
+        own.DropCopies();
+        Assert.That(own.Positions, Is.SameAs(p));
+        Assert.That(own.IndexCount, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void AMeshWithItsVerticesMovedReadsTheRestFromTheReader()
+    {
+        var g = new Fake();
+        var m = new ModelMesh { Name = "a", Skinned = true, Geometry = g, Extent = 5 };
+        var at = new[] { 5f, 0, 0, 6, 0, 0, 5, 1, 0 };
+        var o = m.WithVertices(at, null, null, null);
+        Assert.That(g.Copies, Is.Zero, "moving copies nothing");
+        Assert.That((o.Name, o.VertexCount, o.IndexCount, o.HasNormals, double.IsNaN(o.Extent)), Is.EqualTo(("a", 3, 3, false, true)));
+        for (int k = 0; k < 2; k++, o.DropCopies())
+        {
+            Assert.That(o.Positions, Is.EqualTo(at));
+            Assert.That(o.Normals, Is.Null);
+            Assert.That((o.Weights, o.Joints, o.Indices), Is.EqualTo((g.W, g.J, g.Ix)));
+        }
+        Assert.That(m.Positions, Is.EqualTo(g.Pos), "the mesh itself stays");
+        var used = new byte[8];
+        o.Geometry.Joints(used);
+        Assert.That(used[7] == 1 && used[3] == 1, Is.True);
+
+        // a mesh read by the library itself: the same, with its arrays shared
+        var own = new ModelMesh { Skinned = true, Positions = g.Pos, Weights = g.W, Joints = g.J, Indices = g.Ix, Normals = g.Pos };
+        var moved = own.WithVertices(at, at, null, null);
+        Assert.That((moved.Positions, moved.Normals, moved.Weights), Is.EqualTo((at, at, g.W)));
+        Assert.That(own.Positions, Is.SameAs(g.Pos));
+    }
+
+    [Test]
     public void AMeshGivenAnotherArrayKeepsTheRestAndLetsGoOfTheReaders()
     {
         var g = new Fake();

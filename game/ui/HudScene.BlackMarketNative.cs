@@ -15,7 +15,8 @@ public partial class HudScene
     /// <summary>Lays the pictures out on a worker, so the first open only draws.</summary>
     void PrepareMarketArt()
     {
-        if (marketArt == null && marketArtStarted == null && !marketArtBroken && !Settings.OriginalInventory && assets != null)
+        if (marketArt == null && marketArtStarted == null && !marketArtBroken && !Settings.OriginalInventory && assets != null
+            && (marketPhoneBroken || !PhoneUi.Chosen(GetWindow())))
             marketArtStarted = Native.NativeWindowArt.Start(assets, Native.BlackMarketCanvas.Movie, Native.BlackMarketCanvas.Ask);
     }
 

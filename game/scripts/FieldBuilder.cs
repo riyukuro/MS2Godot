@@ -1261,7 +1261,7 @@ public sealed partial class FieldBuilder
     }
 
     /// <summary>The glow pass material of a model mesh, or null (ModelBuilder.GlowMaterial).</summary>
-    internal Material GlowOf(ModelMesh mesh) => builder.GlowMaterial(mesh, mesh.Uvs1 != null, -1f);
+    internal Material GlowOf(ModelMesh mesh) => builder.GlowMaterial(mesh, mesh.HasUvs1, -1f);
 
     /// <summary>The instance colour the field draws an entity with: its MaterialColor tint (EntityTint.Of), or alpha 0 for the
     /// NIF material's own ambient and diffuse.</summary>
@@ -1358,6 +1358,10 @@ public sealed partial class FieldBuilder
                 }
             }
             if (dayNight && NightGlow.LampModel(archive, entry)) me.LampHead = ReadLamp(packs, me.Meshes);
+            // the arrays stay in the reader's memory: the copies the reads above took are done with
+            foreach (var m in md.Meshes) m.DropCopies();
+            foreach (var m in md.Lines) m.DropCopies();
+            foreach (var (m, _) in me.Meshes) m.DropCopies();
             pa.Asset = me;
         }
         catch (Exception ex)
@@ -1855,7 +1859,7 @@ public sealed partial class FieldBuilder
                     var shim = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                     visuals.AddChild(shim);
                     ShimmerPass.Watch(shim, sm.GetAabb(), origins);   // ShimmerPass draws while one is on screen
-                    if (builder.GlowMaterial(mesh, mesh.Uvs1 != null, frozen ? freezeAt : -1f) is { } sgm)
+                    if (builder.GlowMaterial(mesh, mesh.HasUvs1, frozen ? freezeAt : -1f) is { } sgm)
                     {
                         var sg = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi - 1}_shimmer_glow", Multimesh = sm, Layers = GlowPass.Bit, MaterialOverride = sgm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                         visuals.AddChild(sg);
@@ -1871,7 +1875,7 @@ public sealed partial class FieldBuilder
                 {
                     var shared = BuildFieldMesh(mesh, tracedGroup);
                     if (frozen) { ModelBuilder.Freeze(shared, freezeAt); FrozenGroups++; }
-                    var glow = builder.GlowMaterial(mesh, mesh.Uvs1 != null, frozen ? freezeAt : -1f);
+                    var glow = builder.GlowMaterial(mesh, mesh.HasUvs1, frozen ? freezeAt : -1f);
                     for (int k = 0; k < objects.Count; k++)
                     {
                         var obj = objects[k];
@@ -1957,7 +1961,7 @@ public sealed partial class FieldBuilder
                 visuals.AddChild(node);
                 NoteTriggerDraw(mm, node, mesh);
                 SortBlended(node, mesh, shell, ents, local);
-                if (builder.GlowMaterial(mesh, mesh.Uvs1 != null, frozen ? freezeAt : -1f) is { } gm)
+                if (builder.GlowMaterial(mesh, mesh.HasUvs1, frozen ? freezeAt : -1f) is { } gm)
                 {
                     var gn = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi}_glow", Multimesh = mm, Layers = GlowPass.Bit, MaterialOverride = gm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                     visuals.AddChild(gn);
@@ -2113,10 +2117,10 @@ public sealed partial class FieldBuilder
     {
         var built = BuildFieldMesh(mesh, traced);
         if (freezeAt >= 0f) { ModelBuilder.Freeze(built, freezeAt); FrozenGroups++; }
-        var glow = builder.GlowMaterial(mesh, mesh.Uvs1 != null, freezeAt);
+        var glow = builder.GlowMaterial(mesh, mesh.HasUvs1, freezeAt);
         int c = 0;
         var groups = new List<List<FieldEntity>>();
-        KdSplit(ents, (mesh.Indices?.Length ?? 0) / 3, groups);
+        KdSplit(ents, mesh.IndexCount / 3, groups);
         foreach (var list in groups)
         {
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built, InstanceCount = list.Count };

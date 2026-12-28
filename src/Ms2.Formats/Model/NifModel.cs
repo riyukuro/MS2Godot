@@ -395,7 +395,12 @@ public sealed partial class ModelMesh
     public string EnvMap;                 // sphere-mapped environment map (NiTextureEffect) on the mesh, or null
     public float[] EnvU, EnvV;            // its sphere-map axes in the mesh's own space (see ModelData.Load), unit xyz
 
-    public ModelMesh Clone() => (ModelMesh)MemberwiseClone();
+    public ModelMesh Clone()
+    {
+        var o = (ModelMesh)MemberwiseClone();
+        o.Extent = double.NaN;   // the copy is about to differ
+        return o;
+    }
 }
 
 /// <summary>
@@ -795,7 +800,6 @@ public sealed class ModelData
     /// </summary>
     public ModelMesh Posed(ModelMesh m)
     {
-        var o = m.Clone();
         var mats = new Dictionary<int, Xform>();
         Xform Mat(int j)
         {
@@ -830,11 +834,7 @@ public sealed class ModelData
             }
             return r;
         }
-        o.Positions = Move(m.Positions, true);
-        o.Normals = Move(m.Normals, false);
-        o.Tangents = Move(m.Tangents, false);
-        o.Binormals = Move(m.Binormals, false);
-        return o;
+        return m.WithVertices(Move(m.Positions, true), Move(m.Normals, false), Move(m.Tangents, false), Move(m.Binormals, false));
     }
 
     /// <summary>An NiMesh's stored "Bounding Sphere" (NiBound: Center, Radius), the model bound Gamebryo keeps for it.</summary>

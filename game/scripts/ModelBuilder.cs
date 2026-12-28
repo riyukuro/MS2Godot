@@ -706,6 +706,7 @@ public sealed partial class ModelBuilder
         else if (effectMorph != null) mesh.CustomAabb = MorphAabb(effectMorph.Base ?? m.Positions, effectMorph);
         if (skin && !instanceColor && ownUv2 && !vertexColor && effectMorph == null) Sources.AddOrUpdate(mesh, m);
         if (instanceColor && effectMorph == null) FaceSources.AddOrUpdate(mesh, m);   // field meshes: their model stays in the field's cache
+        if (instanceColor) m.DropCopies();   // the engine's mesh has them now
         return mesh;
     }
 
@@ -953,7 +954,7 @@ public sealed partial class ModelBuilder
     public static ulong FieldCustomFormat(ModelMesh m)
     {
         ulong format = 0;
-        if (m.Colors != null) format |= (ulong)Mesh.ArrayCustomFormat.RgbaFloat << CustomShift[0];
+        if (m.HasColors) format |= (ulong)Mesh.ArrayCustomFormat.RgbaFloat << CustomShift[0];
         if (m.Morph != null)
             for (int t = 0; t < m.Morph.Deltas.Length; t++) format |= (ulong)Mesh.ArrayCustomFormat.RgbFloat << CustomShift[t + 1];
         else if (GlowHighUvs(m) != null) format |= (ulong)Mesh.ArrayCustomFormat.RgFloat << CustomShift[1];

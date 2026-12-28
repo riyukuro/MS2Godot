@@ -30,18 +30,6 @@ public static class UiLayout
         return p + new Vector2(dx, dy);
     }
 
-    /// <summary>
-    /// The root timeline's instance of <paramref name="dialogClass"/> at scale 1: CLIK's UIComponent takes the authored
-    /// size as its size and resets scaleX/scaleY to 1, so the authored stretch never shows.
-    /// </summary>
-    public static void ResetRootScale(UiMovie movie, string dialogClass)
-    {
-        SymbolOfClass(movie, dialogClass, out var id);
-        if (movie.Scope.Layout["root"]?["children"] is not JsonArray children) return;
-        foreach (var c in children.OfType<JsonObject>())
-            if (c["id"] != null && (int)c["id"] == id && c["matrix"] is JsonObject m) { m["a"] = 1.0; m["d"] = 1.0; m["b"] = null; m["c"] = null; }
-    }
-
     /// <summary>The timeline of the symbol exported as <paramref name="className"/> in the movie's own scope.</summary>
     public static JsonObject SymbolOfClass(UiMovie movie, string className, out int id)
     {

@@ -40,6 +40,11 @@ public sealed partial class ModelMesh
     public bool HasUvs => Geometry?.Has(MeshArray.Uv0) ?? uvs != null;
     public bool HasUvs1 => Geometry?.Has(MeshArray.Uv1) ?? uvs1 != null;
     public bool HasColors => Geometry?.Has(MeshArray.Color) ?? colors != null;
+    /// <summary>What the game measured as the furthest point of the mesh from its origin; NaN until then, and again once an array is set.</summary>
+    public double Extent = double.NaN;
+
+    /// <summary>The entries of <see cref="Indices"/>.</summary>
+    public int IndexCount => Geometry?.Count(MeshArray.Index) ?? indices?.Length ?? 0;
     public int VertexCount => Geometry?.Vertices ?? (positions?.Length ?? 0) / 3;
 
     // two threads may ask at once: both copies are equal, the first one stays
@@ -59,9 +64,50 @@ public sealed partial class ModelMesh
         return Interlocked.CompareExchange(ref field, a, null) ?? a;
     }
 
+    /// <summary>Lets go of the arrays copied out of <see cref="Geometry"/>, once a reader is done with them: the next one copies its own.
+    /// A mesh without it keeps its arrays.</summary>
+    public void DropCopies()
+    {
+        if (Geometry == null) return;
+        positions = normals = tangents = binormals = uvs = uvs1 = uvs2 = uvs3 = colors = weights = null;
+        joints = indices = null;
+    }
+
+    /// <summary>This mesh with other vertices: the four arrays are kept (null: none), the rest is read out of this one's
+    /// <see cref="Geometry"/> when asked for.</summary>
+    internal ModelMesh WithVertices(float[] at, float[] normal, float[] tangent, float[] binormal)
+    {
+        var o = Clone();
+        if (Geometry is { } g)
+        {
+            o.DropCopies();
+            o.Geometry = new Moved(g, at, normal, tangent, binormal);
+            return o;
+        }
+        (o.positions, o.normals, o.tangents, o.binormals) = (at, normal, tangent, binormal);
+        return o;
+    }
+
+    /// <summary>A geometry with its vertices moved (<see cref="ModelData.Posed"/>).</summary>
+    sealed class Moved : MeshGeometry
+    {
+        readonly MeshGeometry of;
+        readonly float[][] own;   // position, normal, tangent, binormal: the first four parts
+        public Moved(MeshGeometry of, params float[][] own) { this.of = of; this.own = own; Vertices = of.Vertices; }
+        public override int Count(MeshArray part) => (int)part < own.Length ? own[(int)part]?.Length ?? 0 : of.Count(part);
+        public override void Copy(MeshArray part, Span<float> to)
+        {
+            if ((int)part < own.Length) own[(int)part].CopyTo(to);
+            else of.Copy(part, to);
+        }
+        public override void Copy(MeshArray part, Span<int> to) => of.Copy(part, to);
+        public override void Joints(Span<byte> used) => of.Joints(used);
+    }
+
     /// <summary>Takes every array out of <see cref="Geometry"/> and lets go of it: the mesh is about to differ from it.</summary>
     public void Own()
     {
+        Extent = double.NaN;
         if (Geometry == null) return;
         _ = (Positions, Normals, Tangents, Binormals, Uvs, Uvs1, Uvs2);
         _ = (Uvs3, Colors, Joints, Weights, Indices);
