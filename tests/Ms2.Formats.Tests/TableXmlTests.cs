@@ -387,6 +387,20 @@ public class TableXmlSparesTests
         Assert.That(Held() - before, Is.LessThan(4 << 20));
     }
 
+    /// <summary>A large table read after the spares were let go (a dialog's first open in the field) leaves no lists once a full
+    /// collection ran: nothing lets the spares go again before the next field.</summary>
+    [Test]
+    public void ALargeTablesListsGoWithAFullCollection()
+    {
+        var data = Encoding.UTF8.GetBytes("<ms2>" + string.Concat(Enumerable.Range(0, 300_000).Select(i => "<r a=\"1\"/>")) + "</ms2>");
+        static long Held() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }
+        TableXml.LetGoSpares();
+        long before = Held();
+        var t = new Thread(() => { using var r = TableXml.Read(data); });
+        t.Start(); t.Join();
+        Assert.That(Held() - before, Is.LessThan(4 << 20));
+    }
+
     /// <summary>A table of some hundred KB read after that makes no lists of its own: it is read in play, within a frame.</summary>
     [Test]
     public void ASmallTableFindsItsLists()

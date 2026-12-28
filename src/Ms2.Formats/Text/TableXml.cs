@@ -47,21 +47,21 @@ public sealed partial class TableXml : IDisposable
     const int KeptBytes = 512 << 10;
 
     // The lists' arrays between two readers. A pool of their own: in the shared one each worker thread keeps its last array of every
-    // size, which stood at 100 MB in the field after the start's large tables.
+    // size, which stood at 100 MB in the field after the start's large tables. The arrays above KeptBytes are held weakly: tables read
+    // after the last LetGoSpares (a dialog's, a quest's) left 14 MB of them beside the game for good, now a full collection has them.
     static class Spares<T>
     {
         static ArrayPool<T> pool = New();
-        static ArrayPool<T> New() => ArrayPool<T>.Create(1 << 22, 8);
+        static ArrayPool<T> New() => new Cache.SparePool<T>(1 << 22, 8, KeptBytes + 1);
         public static T[] Rent(int n) => Volatile.Read(ref pool).Rent(n);
         public static void Return(T[] a) => Volatile.Read(ref pool).Return(a);      // one of the pool before is dropped
 
         /// <summary>The next pool begins with one array of each size up to <see cref="KeptBytes"/>: a table of some hundred KB that is read
-        /// in play finds its arrays, where new ones of 85 KB and more cost up to 6 ms of a frame. (They are its own: a pool takes back
-        /// only as many as it gave.)</summary>
+        /// in play finds its arrays, where new ones of 85 KB and more cost up to 6 ms of a frame.</summary>
         public static void LetGo()
         {
             var next = New();
-            for (int n = 256; n * System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= KeptBytes; n *= 2) next.Return(next.Rent(n));
+            for (int n = 256; n * System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= KeptBytes; n *= 2) next.Return(new T[n]);
             Volatile.Write(ref pool, next);
         }
     }
