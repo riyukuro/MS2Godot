@@ -457,6 +457,8 @@ public partial class FieldContents : Node3D
     static ClientConstants constantTable;
     internal static ClientConstants Constants(PackSet packs) => constantTable ??= Ms2.Ui.FeatureElements.Constants(packs);
     static UiAssets uiAssets;
+    /// <summary>The UI's pictures when a field or a scene has asked for them already, else null.</summary>
+    internal static UiAssets UiOrNull => uiAssets;
     internal static UiAssets Ui(PackSet packs) => uiAssets != null && uiAssets.Packs == packs ? uiAssets : uiAssets = UiAssets.Shared(packs);
 
     /// <summary>The server's field entry after a portal move: the player stands at the target portal, facing its way, until

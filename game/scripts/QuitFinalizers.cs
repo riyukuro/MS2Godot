@@ -27,6 +27,7 @@ public partial class QuitFinalizers : Node
         CrashReport.Begin();   // the run's mark for the crash report, first thing in the game's own start
         Ms2.Formats.World.GameStrings.Warning = EngineCalls.Warn;   // a translation file left out (any thread)
         AlphaSortGuard.Attach(this);   // the main window's world
+        AndroidFiles.ListenForLowMemory();
         ProcessMode = ProcessModeEnum.Always;   // a paused tree still writes the workers' lines
     }
 
@@ -40,8 +41,8 @@ public partial class QuitFinalizers : Node
     public override void _Notification(int what)
     {
         if (!OperatingSystem.IsAndroid()) return;
-        if (what == NotificationApplicationPaused) CrashReport.Pause();
-        else if (what == NotificationApplicationResumed) CrashReport.Resume();
+        if (what == NotificationApplicationPaused) { CrashReport.Pause(); BackgroundMemory.Paused(); }
+        else if (what == NotificationApplicationResumed) { CrashReport.Resume(); BackgroundMemory.Resumed(); }
     }
 
     // the engine takes the root's first node's focused element as the window's focus when no Control holds the GUI focus
