@@ -928,6 +928,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>True once the field is built (the client's IsLoadingComplete); false while a field load is under way.</summary>
     public static bool LoadComplete { get; private set; }
+    /// <summary>A field is in the tree or loads: work that can wait for the login or the character list stands still.</summary>
+    internal static bool Underway => Active != null || !LoadComplete;
     /// <summary>Raised once, when the whole field is built and shown.</summary>
     public event Action Loaded;
     public bool IsLoaded { get; private set; }

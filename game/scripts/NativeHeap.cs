@@ -15,13 +15,15 @@ internal static class NativeHeap
     static extern int MallocTrim(nint keep);
 
     /// <summary>Gives the free memory back to the system, on a worker, a little later. Takes under 0.1 s, in which an allocation of
-    /// another thread may wait: for the login, not for play. Nothing where the C library is another.</summary>
+    /// another thread may wait: for the login, not for play, so it is left out when a field is there or loads by then. Nothing
+    /// where the C library is another.</summary>
     internal static void TrimLater()
     {
         if (!OperatingSystem.IsLinux()) return;
         Task.Run(static async () =>
         {
             await Task.Delay(AfterMs);
+            if (Field.Underway) return;
             try { MallocTrim(0); }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
         });
