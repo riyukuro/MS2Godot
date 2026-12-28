@@ -346,7 +346,9 @@ sealed class ChatTabCase : TableCase
     public override string ControllerField => "talkPanelSetting";
     public override Type Page => typeof(PhoneChatTabWindow);
     public override void Prepare() { }
-    public override void Open() => D.Field<List<(MovieDialog Movie, MessengerController Side)>>("messengers")[0].Side.AddAdditiveTab();
+    MessengerController Chat => D.Field<List<(MovieDialog Movie, MessengerController Side)>>("messengers")[0].Side;
+    public override void Open() => Chat.AddAdditiveTab();
+    public override void OpenAgain() => Chat.TabMenu(0);        // the settings of the tab that is there
     public override Task Pictures() => Walk(("name", 200, 75, true), ("sliders", 110, 188, true), ("damage", 100, 326, true), ("thumb", 438, 100, false));
 
     public override async Task Mouse(PlacedWindow window)

@@ -58,6 +58,8 @@ public abstract class ProgressCase
     /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
     public abstract void Prepare();
     public abstract void Open();
+    /// <summary>Opens it once more with what it showed, where an opening makes something new.</summary>
+    public virtual void OpenAgain() => Open();
     /// <summary>What was sent since <see cref="ProgressDriver.Sent"/> was emptied goes there.</summary>
     public virtual void Listen() { }
     /// <summary>Pictures of the states that the movie shows too: no presses, only what the controller's callbacks do.</summary>
@@ -399,6 +401,7 @@ public partial class ProgressDriver : Node
         Controller.CloseAtOnce();
         it.Open();
         await Seconds(1);
+        Sent.Clear();
         Vector2I[] sizes = ProgressWindowCheck.Phone ? [new(2400, 1080), new(2560, 1440), new(3120, 1440)] : [new(1280, 720), new(2560, 1440), new(3840, 2160), new(1280, 900)];
         foreach (var size in sizes)
         {
@@ -408,31 +411,34 @@ public partial class ProgressDriver : Node
             string name = $"{size.X}x{size.Y}";
             await Look(name);
             var resized = last; last = null;
+            Nothing(name);
             Controller.CloseAtOnce();
-            it.Open();
+            it.OpenAgain();
             await Seconds(1.5);
+            Sent.Clear();       // some windows ask the server for their list when they open
             await Look(name + "-anew");
+            GD.Print($"   {name}: the window's corner is at {At(0, 0)}");
             if (Window is { } w)
             {
                 Vector2 from = At(0, 0), to = At(w.Width, w.Height);
-                Check(from.X >= 0 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
+                // the original's own place for the emotes, the couple emotes and the emoticons is a pixel outside
+                Check(from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
             }
             var later = await Later(4);
             Unchanged(resized, last, later, name);
             resized.Dispose();
             foreach (var image in later) image.Dispose();
         }
-        Nothing("another size");
     }
 
-    /// <summary>Both pictures are the same but for what moves by itself. Of a window on the PC only its own squares count, a page is the whole screen.</summary>
+    /// <summary>Both pictures are the same but for what moves by itself. Only the window's own squares count.</summary>
     void Unchanged(Image was, Image now, List<Image> later, string step)
     {
         const int Side = 32;
         // letters whose raster size lies on the edge of two stand a part of a pixel apart after another way to the same size
         // (up to 5 in a square); a picture kept from the old size or a pixel's shift gives 19 and more
         const double Differs = 8;
-        Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(w.Width, w.Height) - At(0, 0))) : new Rect2I(Vector2I.Zero, now.GetSize());
+        Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(w.Width, w.Height) - At(0, 0))) : new Rect2I(Page.Window.X, Page.Window.Y, Page.Window.W, Page.Window.H);
         int other = 0, moving = 0, squares = 0;
         string first = "";
         for (int y = all.Position.Y; y + Side <= all.End.Y; y += Side)
