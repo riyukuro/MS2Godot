@@ -595,6 +595,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         shimmer = ShimmerPass.Attach(this, camera);   // drawn only while the option is on and a shimmer mesh is on screen
         shimmer.Occlude = shimmerMode == 0;
         bloom.Shimmer = shimmer;   // mode 0's occluders read the scene depth, asked for only while the target is drawn (SyncDepth)
+        CacheGroup.Start();
         Active = this;
         Net.CameraShakes.Effects.Clear();   // the camera set up in this field (camera.cpp:803): the last field's shakes are gone
         Net.CameraShakes.SyncOption();
