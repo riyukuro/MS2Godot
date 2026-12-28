@@ -39,6 +39,10 @@ public class InstanceUniformTests
             ("seq_flip_base", "-1.0", "a kf sequence's base-map texture flip track (BuildAnimation): built in the instance form (!BAKED_SKIN) for a mesh with FlipMaps"),
             ("seq_flip_glow", "-1.0", "a kf sequence's glow-map texture flip track (BuildAnimation): built in the instance form (!BAKED_SKIN) for a mesh with FlipMaps"),
         },
+        ["drop_item.gdshader"] = new[]
+        {
+            ("drop_look", "vec4(24.0, 0.0, 1.0, -1.0)", "DropItemDraw.Item: the model and part, the icon, the alpha of a removal, the start of its rest"),
+        },
         ["field_glow.gdshader"] = new[]
         {
             ("seq_alpha", "-1.0", "the glow twin of a mesh with an NiAlphaController (the same track as the mesh)"),

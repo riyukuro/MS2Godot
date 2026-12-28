@@ -46,6 +46,9 @@ public partial class AttachReleaseCheck : Node3D
     const int Other = Ms2.Audio.SoundMusicEffectState.CasterOtherPc;
     static readonly Vector3 Step = new(5, 0, 3);
     readonly List<string> fails = new();
+    /// <summary>It ended: freed, or out of the tree with the finished effects a later play takes (EffectPool).</summary>
+    static bool Gone(Node n) => !GodotObject.IsInstanceValid(n) || n.IsQueuedForDeletion() || !n.IsInsideTree();
+
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
     RegionSkills fx;
@@ -117,7 +120,7 @@ public partial class AttachReleaseCheck : Node3D
         // past its duration the part is gone; the release only lets the handle go
         var (hl, late, _) = Spawn(FlameWave);
         if (late != null) for (int i = 0; i < 20; i++) late._Process(0.1);
-        Check(late == null || !GodotObject.IsInstanceValid(late) || late.IsQueuedForDeletion(), "Flame Wave's part outlived its 1.5 s");
+        Check(late == null || Gone(late), "Flame Wave's part outlived its 1.5 s");
         states.ReleaseEffect(hl);
         Check(!kept.Contains(hl), "the late release left the handle kept");
         GD.Print($"attach release: released part stayed at {released} (actor moved by {Step}), inserted part followed to {followed}, type 0 stayed at {released0}");
@@ -167,7 +170,7 @@ public partial class AttachReleaseCheck : Node3D
         Check(part != null && part.GlobalTransform.IsEqualApprox(t0),
             $"the split part moved when the actor turned, scaled and moved on: {t0} -> {part?.GlobalTransform}");
         if (part != null) for (int i = 0; i < 20; i++) part._Process(0.1);
-        Check(part == null || !GodotObject.IsInstanceValid(part) || part.IsQueuedForDeletion(), "the split Flame Wave part outlived its 1.5 s");
+        Check(part == null || Gone(part), "the split Flame Wave part outlived its 1.5 s");
 
         // the real exit: the cast's motion effect kept by RemotePcStates.Cast, the state left for a walk. The stub player
         // came in with no hp, so it is dead (a hard exit for every state end): alive first
@@ -183,7 +186,7 @@ public partial class AttachReleaseCheck : Node3D
         // a hard exit (StateHit): stopped at once, not split
         var (hh, hard) = CastKept(fw);
         states.ChangeState(Ms2.Net.Replay.RemotePcStates.StateHit);
-        Check(hard != null && (!GodotObject.IsInstanceValid(hard) || hard.IsQueuedForDeletion()) && !kept.Contains(hh),
+        Check(hard != null && Gone(hard) && !kept.Contains(hh),
             $"the cast's Flame Wave part was not stopped by the exit to StateHit (handle {hh})");
 
         // a looping effect released by the state: the whole effect stops
@@ -192,7 +195,7 @@ public partial class AttachReleaseCheck : Node3D
         if (hj != 0 && kept[hj] is List<Node3D> jn) jet.AddRange(jn);
         states.ReleaseEffect(hj);
         bool allStopped = jet.Count >= 2;
-        foreach (var n in jet) if (GodotObject.IsInstanceValid(n) && !n.IsQueuedForDeletion()) allStopped = false;
+        foreach (var n in jet) if (!Gone(n)) allStopped = false;
         Check(allStopped && !kept.Contains(hj), $"Jet Boots' {jet.Count} parts did not all stop at the state's release (handle {hj})");
         GD.Print($"attach release: split transform kept through a turn and scale, walk exit split at {softAfter}, hit exit stopped, Jet Boots' {jet.Count} parts stopped");
     }

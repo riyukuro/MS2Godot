@@ -653,6 +653,9 @@
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>マップのグラフィックをコンパイル中：現在{0}フレーム</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>グラフィックをコンパイル中：{0} / {1}</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>新しい言語を準備しています。準備ができしだい使われます。</value>
   </data>

@@ -30,6 +30,9 @@ public partial class RegionSkillPortBugsCheck : Node3D
     static readonly StringName ParamHoEmi = "ho_emi";
 
     readonly List<string> fails = new();
+    /// <summary>It ended: freed, or out of the tree with the finished effects a later play takes (EffectPool).</summary>
+    static bool Gone(Node n) => !IsInstanceValid(n) || !n.IsInsideTree();
+
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
     public override async void _Ready()
@@ -141,7 +144,7 @@ public partial class RegionSkillPortBugsCheck : Node3D
             ei._Process(fadeSec * 0.6);
             Check(ei.Finished, "B1: EffectInstance did not finish after fade duration");
             await WaitFrames(2);
-            Check(!IsInstanceValid(ei), "B1: finished fading EffectInstance was not freed");
+            Check(Gone(ei), "B1: finished fading EffectInstance was not freed");
         }
 
         // B1 offFadeOut="1" check (ch/skill/priest/eff_priest_holyspiritsplash_cast_01.xml)
@@ -228,7 +231,7 @@ public partial class RegionSkillPortBugsCheck : Node3D
             Check(IsInstanceValid(ei) && !ei.Finished, "B3 attach0: non-looping notForceStop part was killed by stop");
             ei._Process(3.0);    // past duration=2.0s
             await WaitFrames(2);
-            Check(!IsInstanceValid(ei), "B3 attach0: surviving notForceStop part was not freed at end of duration");
+            Check(Gone(ei), "B3 attach0: surviving notForceStop part was not freed at end of duration");
         }
 
         // B3 attachType 1: splits onto world root (fx) keeping world transform
@@ -253,7 +256,7 @@ public partial class RegionSkillPortBugsCheck : Node3D
                 $"B3 attach1: world position drifted from {worldBefore} to {ei.GlobalPosition} after actor moved");
             ei._Process(6.0);    // past duration=5.0s
             await WaitFrames(2);
-            Check(!IsInstanceValid(ei), "B3 attach1: detached notForceStop part was not freed at end of duration");
+            Check(Gone(ei), "B3 attach1: detached notForceStop part was not freed at end of duration");
         }
         actor.QueueFree();
         await WaitFrames(2);
@@ -283,7 +286,7 @@ public partial class RegionSkillPortBugsCheck : Node3D
             fx.FadeOut(hLoop, 0);
             await WaitFrames(2);
             foreach (var ln in loopNodes)
-                Check(!IsInstanceValid(ln), "B3 loop: looping notForceStop part survived stop");
+                Check(Gone(ln), "B3 loop: looping notForceStop part survived stop");
             foreach (var rem in FindEffects(fx)) rem.QueueFree();
             await WaitFrames(2);
         }
@@ -295,7 +298,7 @@ public partial class RegionSkillPortBugsCheck : Node3D
         fx.FadeOut(hNorm, 0);
         await WaitFrames(2);
         foreach (var nn in normList)
-            Check(!IsInstanceValid(nn), "B3 normal: non-notForceStop part survived stop");
+            Check(Gone(nn), "B3 normal: non-notForceStop part survived stop");
 
         // B3 100-cast lingering node leak check
         int baseB3 = fx.GetChildCount();

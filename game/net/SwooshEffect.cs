@@ -65,6 +65,7 @@ public sealed partial class SwooshEffect : MeshInstance3D
         public Skeleton3D Sk; public int Bone;
         public Node3D Node;
         public EffectInstance Fx; public int FxNode;
+        public EffectInstance Holder; public int Play;   // the effect the node, bone or effect node is of, and which play of it (EffectInstance.PlayNo)
         public readonly bool Found => Sk != null || Node != null || Fx != null;
     }
     TrailNode trail1, trail2;
@@ -147,7 +148,27 @@ public sealed partial class SwooshEffect : MeshInstance3D
     // strong key here would keep every swoosh texture ever drawn)
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Texture2D, Dictionary<(int, float, bool, int, Vector3), Material>> byTexture = new();
     static readonly Dictionary<(int, float, bool, int, Vector3), Material> untextured = new();
-    static Shader add, mix, addMulti, mixMulti;
+    static readonly ShaderStore shaders = new();
+
+    // one of the four forms, made once; any thread
+    static Shader ShaderOf(bool additive, bool multiMap) => shaders.Of(additive ? multiMap ? "add multi" : "add" : multiMap ? "mix multi" : "mix",
+        (additive, multiMap), static f => new Shader { Code = CodeFor(f.additive, f.multiMap) });
+
+    /// <summary>The four strip shaders (<see cref="PlayShaders"/>); any thread.</summary>
+    internal static IEnumerable<Shader> Shaders()
+    {
+        yield return ShaderOf(false, false);
+        yield return ShaderOf(true, false);
+        yield return ShaderOf(false, true);
+        yield return ShaderOf(true, true);
+    }
+
+    /// <summary>The vertex formats of the strips' meshes: a swoosh's has no index array, a ribbon's, beam's and lightning's has.</summary>
+    internal static readonly ulong[] Formats =
+    {
+        (ulong)(RenderingServer.ArrayFormat.FlagFormatCurrentVersion) | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatTexUV),
+        (ulong)(RenderingServer.ArrayFormat.FlagFormatCurrentVersion) | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatTexUV | Mesh.ArrayFormat.FormatIndex),
+    };
 
     /// <summary>The strip material of a texture (null: untextured) blended by <paramref name="alphaMode"/>, shared per texture,
     /// mode, alpha, enemy-danger flag and opacity group (at most 1 shared material per group, never per player or slider step);
@@ -165,7 +186,7 @@ public sealed partial class SwooshEffect : MeshInstance3D
         // alphaMode 0: src alpha / one; 1: src alpha / inverse src alpha; 2: one / one (src alpha with an alpha of 1);
         // -1 (a nif mesh with no blending): drawn as 1
         bool isMix = alphaMode == EffectStripParam.AlphaStandard || alphaMode == -1;
-        var sm = new ShaderMaterial { Shader = isMix ? mix ??= ShaderFor(false) : add ??= ShaderFor(true) };
+        var sm = new ShaderMaterial { Shader = ShaderOf(!isMix, false) };
         sm.SetShaderParameter(Tex, tex);
         sm.SetShaderParameter(HasTex, tex != null);
         sm.SetShaderParameter(Opacity, alpha);
@@ -191,7 +212,6 @@ public sealed partial class SwooshEffect : MeshInstance3D
 
     // Textures are taken raw (no source_color): the colour buffer holds gamma values (field_lit.gdshader). The texturing
     // property's filter mode 0 (nearest) and clamp mode 0 (clamp both), :427-429.
-    static Shader ShaderFor(bool additive) => new() { Code = CodeFor(additive) };
 
     /// <summary>Every form of this class's shader, for the compile check.</summary>
     internal static System.Collections.Generic.IEnumerable<(string Name, string Code)> ShaderForms()
@@ -338,7 +358,7 @@ uniform bool detail_alpha = false;
             }
             Texture2D detail = d != null ? mb.Texture(d) : null, glow = g != null ? mb.Texture(g) : null;
             bool isMix = alphaMode == EffectStripParam.AlphaStandard || alphaMode == -1;
-            var sm = new ShaderMaterial { Shader = isMix ? mixMulti ??= new Shader { Code = CodeFor(false, true) } : addMulti ??= new Shader { Code = CodeFor(true, true) } };
+            var sm = new ShaderMaterial { Shader = ShaderOf(!isMix, true) };
             sm.SetShaderParameter(Tex, baseTex);
             sm.SetShaderParameter(HasTex, baseTex != null);
             sm.SetShaderParameter(Opacity, alpha);
@@ -419,14 +439,25 @@ uniform bool detail_alpha = false;
         TrailNode b1 = default, b2 = default;
         if (within == null) Walk(actor, n1, n2, ref b1, ref b2);
         else for (int i = 0; i < within.Count; i++) if (IsInstanceValid(within[i])) Walk(within[i], n1, n2, ref b1, ref b2);
-        trail1 = Pick(b1, n1);
-        trail2 = Pick(b2, n2);
+        trail1 = Held(Pick(b1, n1));
+        trail2 = Held(Pick(b2, n2));
         if (!trail1.Found && FxTrace) GD.Print($"CSwooshEffect can't find TrailNode1 [{n1}]");
         if (!trail2.Found && FxTrace) GD.Print($"CSwooshEffect can't find TrailNode2 [{n2}]");
         tracking = trail1.Found && trail2.Found;
         if (FxTrace) GD.Print($"fx: swoosh {n1}/{n2} on {actor.Name}: {(tracking ? "tracking" : "nodes missing")} at {Time.GetTicksMsec()}");
         if (!tracking) NodesMissing++;
     }
+
+    /// <summary>The trail node with the effect it is under, which may be played again after it ends (EffectPool).</summary>
+    static TrailNode Held(TrailNode t)
+    {
+        for (Node n = t.Sk != null ? t.Sk : t.Node != null ? t.Node : t.Fx; n != null; n = n.GetParent())
+            if (n is EffectInstance e) { t.Holder = e; t.Play = e.PlayNo; break; }
+        return t;
+    }
+
+    /// <summary>A trail node of this swoosh is an effect part's, for the checks.</summary>
+    internal bool OnEffect => trail1.Holder != null || trail2.Holder != null;
 
     /// <summary>A bone first, then a node of that name, then an effect instance's node.</summary>
     TrailNode Pick(TrailNode walked, string name)
@@ -459,11 +490,12 @@ uniform bool detail_alpha = false;
         for (int i = 0; i < count; i++) Walk(n.GetChild(i), name1, name2, ref t1, ref t2);
     }
 
-    /// <summary>The node's world point this frame; false when what holds it was freed. <paramref name="sk"/> and
+    /// <summary>The node's world point this frame; false when what holds it was freed or ended. <paramref name="sk"/> and
     /// <paramref name="skWorld"/> carry the last skeleton read and its world transform, so a second node on it reads neither again.</summary>
     static bool Point(in TrailNode t, ref Skeleton3D sk, ref Transform3D skWorld, out Vector3 at)
     {
         at = default;
+        if (t.Holder != null && (!IsInstanceValid(t.Holder) || t.Holder.PlayNo != t.Play)) return false;   // the effect ended
         if (t.Sk != null)
         {
             if (!IsInstanceValid(t.Sk)) return false;
