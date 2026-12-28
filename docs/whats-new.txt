@@ -51,6 +51,8 @@ en: Phones: the game takes about 400 MB less memory and gives more back while an
 ko: \uD734\uB300\uD3F0: \uBA54\uBAA8\uB9AC\uB97C \uC57D 400MB \uC801\uAC8C \uC4F0\uACE0, \uB2E4\uB978 \uC571\uC744 \uC4F0\uB294 \uB3D9\uC548 \uB354 \uB9CE\uC774 \uB3CC\uB824\uC90D\uB2C8\uB2E4. \uC804\uD654\uB97C \uBC1B\uACE0 \uB3CC\uC544\uC640\uB3C4 \uC774\uB3D9 \uC2A4\uD2F1\uC774 \uB20C\uB9B0 \uCC44\uB85C \uB0A8\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: Many items on the ground run smoothly, and monsters, skills and items seen for the first time no longer make the game stutter. The first start prepares it.
 ko: \uB545\uC5D0 \uC544\uC774\uD15C\uC774 \uB9CE\uC544\uB3C4 \uBD80\uB4DC\uB7FD\uAC8C \uC6C0\uC9C1\uC774\uACE0, \uCC98\uC74C \uBCF4\uB294 \uBAAC\uC2A4\uD130, \uC2A4\uD0AC, \uC544\uC774\uD15C\uC774 \uB098\uD0C0\uB098\uB3C4 \uB04A\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uCCAB \uC2E4\uD589 \uB54C \uBBF8\uB9AC \uC900\uBE44\uD569\uB2C8\uB2E4.
+en: Fights: fewer short hitches while skills, their heat haze and hit sounds play.
+ko: \uC804\uD22C: \uC2A4\uD0AC\uACFC \uC544\uC9C0\uB791\uC774 \uD6A8\uACFC, \uD0C0\uACA9\uC74C\uC774 \uB098\uC62C \uB54C \uC7A0\uAE50\uC529 \uB04A\uAE30\uB358 \uD604\uC0C1\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
 
 [2026-12-27.5]
 en: Holding a character in a window (character, item preview, shop, market, rewards) shows the turning cursor again (#264).
