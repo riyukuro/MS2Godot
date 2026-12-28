@@ -56,13 +56,13 @@ public sealed class BlockBytes
     public static BlockBytes Of(ReadOnlySpan<byte> bytes, bool fast = false) => new(Pack(bytes, fast));
 
     // where a packed form grows; the arrays go with a full collection
-    static readonly SparePool<byte> rooms = new(1 << 24, 2);
+    internal static readonly SparePool<byte> Rooms = new(1 << 24, 2);
 
     /// <summary>The packed form of <paramref name="bytes"/>. <paramref name="fast"/>: about four times as fast to make and a quarter larger.</summary>
     public static byte[] Pack(ReadOnlySpan<byte> bytes, bool fast = false)
     {
         int blocks = (int)(((long)bytes.Length + BlockLength - 1) / BlockLength), start = HeadLength + blocks * 4;
-        var room = rooms.Rent(start + bytes.Length);
+        var room = Rooms.Rent(start + bytes.Length);
         Span<byte> one = new byte[LZ4Codec.MaximumOutputSize(BlockLength)];
         BinaryPrimitives.WriteInt32LittleEndian(room, bytes.Length);
         BinaryPrimitives.WriteInt32LittleEndian(room.AsSpan(4), BlockLength);
@@ -77,7 +77,7 @@ public sealed class BlockBytes
             BinaryPrimitives.WriteInt32LittleEndian(room.AsSpan(HeadLength + i * 4), at);
         }
         var packed = room.AsSpan(0, start + at).ToArray();
-        rooms.Return(room);
+        Rooms.Return(room);
         return packed;
     }
 

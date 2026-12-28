@@ -135,12 +135,12 @@ public partial class PhonePageCheck : Node
         {
             var d = new byte[4 * 31 * 17];
             for (int i = 0; i < d.Length; i++) d[i] = (byte)(i % 4 == 3 ? i / 7 : white ? 255 : i);
-            var back = new PhoneArt.Kept(new(31, 17, d)).Open();
+            var back = new PhoneArt.Kept(new PhoneArt.Pixels(31, 17, d)).Open();
             Check((back.W, back.H) == (31, 17) && back.D.AsSpan().SequenceEqual(d), $"an icon came back otherwise (white {white})");
         }
         var (count, held, open) = art.IconBytes;
         Check(count > 0 && held < open / 4, $"{count} icons are held in {held / 1024} KB of {open / 1024}");
-        GD.Print($"phone page: {count} icons of {open / 1024.0:0} KB held in {held / 1024.0:0} KB");
+        GD.Print($"phone page: {count} icons of {open / 1024.0:0} KB held in {held / 1024.0:0} KB, {art.PagesRead} atlas pages read");
     }
 
     static string Arg(string name, string none) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault() ?? none;
