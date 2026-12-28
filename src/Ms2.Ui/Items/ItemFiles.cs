@@ -83,20 +83,21 @@ public sealed class ItemFiles
     }
 
     /// <summary><see cref="ItemRow"/> as an element, null when the data has none.</summary>
-    public XElement Item(int id) => Held(items, id, ItemRow, static (_, row) => row.ToXElement());
+    public XElement Item(int id) => There(items, id) ?? (ItemRow(id) is { Exists: true } row ? Made(items, id, row, static (_, r) => r.ToXElement()) : null);
 
     /// <summary><see cref="ModelRow"/> as an &lt;ItemModel id&gt; element, null when the data has none.</summary>
-    public XElement Model(int id) => Held(models, id, ModelRow, ModelElement);
+    public XElement Model(int id) => There(models, id) ?? (ModelRow(id) is { Exists: true } row ? Made(models, id, row, ModelElement) : null);
 
     // one element for all who hold it at a time
-    static XElement Held(ConcurrentDictionary<int, WeakReference<XElement>> all, int id, Func<int, TableXml.Node> read, Func<int, TableXml.Node, XElement> make)
+    static XElement There(ConcurrentDictionary<int, WeakReference<XElement>> all, int id) =>
+        all.TryGetValue(id, out var held) && held.TryGetTarget(out var e) ? e : null;
+
+    static XElement Made(ConcurrentDictionary<int, WeakReference<XElement>> all, int id, TableXml.Node row, Func<int, TableXml.Node, XElement> make)
     {
-        if (all.TryGetValue(id, out var held) && held.TryGetTarget(out var e)) return e;
-        if (read(id) is not { Exists: true } row) return null;
-        held ??= all.GetOrAdd(id, static _ => new WeakReference<XElement>(null));
+        var held = all.GetOrAdd(id, static _ => new WeakReference<XElement>(null));
         lock (held)
         {
-            if (!held.TryGetTarget(out e)) held.SetTarget(e = make(id, row));
+            if (!held.TryGetTarget(out var e)) held.SetTarget(e = make(id, row));
             return e;
         }
     }
