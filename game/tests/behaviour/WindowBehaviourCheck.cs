@@ -58,6 +58,11 @@ public partial class WindowBehaviourDriver : Node
         ["pets"] = () => new PetBehaviour(),
         ["other_pet"] = () => new OtherPetBehaviour(),
         ["item_lock"] = () => new LockBehaviour(),
+        ["premium_club"] = () => new VipBehaviour(),
+        ["offer"] = () => new OfferBehaviour(),
+        ["scene_exit"] = () => new SceneExitBehaviour(),
+        ["salons"] = () => new SalonsBehaviour(),
+        ["service_bill"] = () => new ServiceBillBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
     };
@@ -428,7 +433,8 @@ public partial class WindowBehaviourDriver : Node
         if (window.Dialog is { } dialog)
         {
             var entity = (Ms2.Avm2.Flash.AsDisplayObject)dialog.Host.Entity;
-            state.Add(("place", $"{Math.Round(entity.x)},{Math.Round(entity.y)}"));
+            var own = dialog.View.Native != null ? window.Corner : default;
+            state.Add(("place", $"{Math.Round(entity.x + own.X)},{Math.Round(entity.y + own.Y)}"));
             state.Add(("typing", dialog.Host.Player.Focus is Ms2.Avm2.Flash.AsTextField { type: "input" } f ? $"\"{f.text}\"" : "no"));
             state.Add(("cursor", CursorDelegate.Current.ToString()));
             state.Add(("tooltip", string.Join(" and ", shown.Values.OrderBy(t => t, StringComparer.Ordinal))));
@@ -596,6 +602,7 @@ public partial class WindowBehaviourDriver : Node
             stage = d.View.GetGlobalTransformWithCanvas();
             corner = new Vector2((float)e.x, (float)e.y);
             scale = new Vector2((float)e.scaleX, (float)e.scaleY);      // the native map is drawn smaller on a small stage
+            if (d.View.Native == null) corner -= window.Corner * scale;
         }
         return stage * (corner + new Vector2((float)x, (float)y) * scale);
     }

@@ -370,9 +370,8 @@ public partial class HudScene
     void ShowBeautySceneMovie()
     {
         CloseBeautySceneMovie();
-        var c = new SceneGameBeautyShopController { Scene = beautyScene };
-        var m = beautySceneMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        uiRoot.AddChild(m);
+        beautySceneMovie = NewSceneExitView(new SceneGameBeautyShopController { Scene = beautyScene });
+        uiRoot.AddChild(beautySceneMovie);
     }
 
     /// <summary>vfunc_49: ASScene::Leave, then the swf goes (FUN_1422dc080).</summary>

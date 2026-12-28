@@ -82,9 +82,12 @@ public abstract class PlacedWindowHost : NativeWindowHost
     void OnHover(PlaceHit from, PlaceHit to)
     {
         long thing = to.Any && window.PlaceOf(to) is { } p ? p.Thing : 0;
+        if (from != to && SameTooltip(from, to)) return;
         if (NextTooltip(from == to, thing) && window.PlaceOf(to) is { } at) ShowTooltip(at);
     }
 
+    /// <summary>Two parts of one thing (an item's card and the button on it): the tooltip stays while the mouse goes from one to the other.</summary>
+    protected virtual bool SameTooltip(PlaceHit from, PlaceHit to) => false;
     /// <summary>The mouse or the pad's focus came to a part: its tooltip, if it has one.</summary>
     protected virtual void ShowTooltip(in Place at) { }
 

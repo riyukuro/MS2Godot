@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// items from <see cref="VipTable"/> in m_benefitItemList, requests claimed items on load (PremiumClub mode 1), claims
 /// an item on OnClickGetItem (mode 2), and toggles the VIP goods shop (0x4f1d) on onClickBuyGoods.
 /// </summary>
-public sealed class VipDialogController : UiController
+public sealed partial class VipDialogController : UiController
 {
     public const int UiId = 0x4f1b;
     public const int FeatureId = 0x4a;          // Feature "VIP" (74, featuremanager.cpp:278; uigamemenudialog.cpp:1904)
@@ -60,6 +60,7 @@ public sealed class VipDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) Native.Model = Model;
         Subscribe();
         UpdateRemainTime();
         RefreshBenefitList();
@@ -86,11 +87,13 @@ public sealed class VipDialogController : UiController
 
     void OnClaimedListChanged()
     {
+        claims.Clear(id => state.ClaimedIds.Contains(id));
         if (Loaded) RefreshBenefitList();
     }
 
     void OnBenefitClaimed(int benefitId)
     {
+        claims.End(benefitId);
         if (!Loaded) return;
         RefreshBenefitList();
         var benefit = Model?.Tables.Vip.GetBenefitItem(benefitId);
@@ -100,6 +103,7 @@ public sealed class VipDialogController : UiController
     /// <summary>vfunc_72 (@0x140fb7f80, uivipdialog.cpp:118): refreshes when VIP end time or active flag changes.</summary>
     public void Tick()
     {
+        claims.Expire();
         if (!Loaded) return;
         long end = VipEndTime();
         bool vip = end > ServerTime();
@@ -121,7 +125,9 @@ public sealed class VipDialogController : UiController
             if (args.Length > 0)
             {
                 int id = (int)Rt.ToNumber(args[0]);
-                Send(PremiumClubRequest.ClaimItem(id));
+                // the movie asks at each press; the server gives an item once a day either way
+                claims.Expire();
+                if (Native == null || claims.Begin(id)) Send(PremiumClubRequest.ClaimItem(id));
             }
             return true;
         }
@@ -159,22 +165,10 @@ public sealed class VipDialogController : UiController
     public void UpdateRemainTime()
     {
         if (!Loaded) return;
+        string html = RemainingTime();
+        if (Native != null) { Native.SetTime(html); return; }
         if (Host.Child("m_remainTime") is not { } timeField) return;
-        long end = VipEndTime();
-        long now = ServerTime();
-        if (end <= now)
-        {
-            Host.Set(timeField, "text", Model.Tables.Common("s_vip_dialog_end_time") ?? "");
-        }
-        else
-        {
-            long span = end - now;
-            string remain = BuffTooltip.FormatTimeSpan(Model.Tables, span, true, true, false, false);
-            string html = string.IsNullOrEmpty(remain)
-                ? Model.Tables.Common("s_vip_dialog_remain_time_hour") ?? ""
-                : ClientFormat.Format(Model.Tables.Common("s_vip_dialog_remain_time") ?? "", remain);
-            Host.Set(timeField, "htmlText", html);
-        }
+        Host.Set(timeField, VipEndTime() <= ServerTime() ? "text" : "htmlText", html);
         if (Host.Child("m_timerIcon") is { } icon)
         {
             double x = Rt.ToNumber(Host.Get(timeField, "x"));
@@ -186,10 +180,21 @@ public sealed class VipDialogController : UiController
         }
     }
 
+    string RemainingTime()
+    {
+        long span = VipEndTime() - ServerTime();
+        if (span <= 0) return Model.Tables.Common("s_vip_dialog_end_time") ?? "";
+        string remain = BuffTooltip.FormatTimeSpan(Model.Tables, span, true, true, false, false);
+        return string.IsNullOrEmpty(remain)
+            ? Model.Tables.Common("s_vip_dialog_remain_time_hour") ?? ""
+            : ClientFormat.Format(Model.Tables.Common("s_vip_dialog_remain_time") ?? "", remain);
+    }
+
     /// <summary>RefreshBenefitList (@0x140fb9150, uivipdialog.cpp:298).</summary>
     public void RefreshBenefitList()
     {
         if (!Loaded) return;
+        if (Native != null) { FillNativeRows(); return; }
         if (Host.Child("m_benefitItemList") is not { } list) return;
         Host.Invoke(list, "resetRenderer");
         var dp = Host.Get(list, "dataProvider");

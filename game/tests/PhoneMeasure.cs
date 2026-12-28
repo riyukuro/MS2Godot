@@ -742,7 +742,8 @@ public sealed class PhoneMeasure
             if (a.Box.Y != b.Box.Y || a.Box.H != b.Box.H) Fault(b, "area", $"not in line with {a.Name} ({b.Box} and {a.Box})");
             if (b.Box.X - a.Box.Right != m.Gap) Fault(b, "area", $"{b.Box.X - a.Box.Right} from {a.Name}, not {m.Gap}");
         }
-        if (areas.Count == 0) return;
+        // a card that lies over the game stands where the HUD puts it
+        if (areas.Count == 0 || areas is [var card] && card.Box == window.Touched) return;
         var all = window.Inside;
         if (areas[0].Box.X != all.X) Fault(areas[0], "area", $"begins at {areas[0].Box.X}, the window at {all.X}");
         if (areas[^1].Box.Right != all.Right) Fault(areas[^1], "area", $"ends at {areas[^1].Box.Right}, the window at {all.Right}");

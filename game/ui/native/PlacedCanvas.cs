@@ -125,6 +125,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     DrawLayer back, sweep, front, over, entry, boxBack, boxFront, iconRoot;
     /// <summary>What stands on the window's buttons and stays there in all their states (<see cref="DrawGround"/>).</summary>
     protected DrawLayer Over => over;
+    /// <summary>What the slots of <see cref="GroundSlot"/> stand in.</summary>
+    protected DrawLayer SlotLayer => onGround.Root;
     /// <summary>What the window's own buttons lie in.</summary>
     protected DrawLayer ButtonLayer => onWindow.Root;
     /// <summary>What is behind everything: a layer in it lies over its pictures and under all else.</summary>
@@ -461,7 +463,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
     /// <param name="bare">Nothing is under the item.</param>
     /// <param name="ground">What is under the item, null for the ground of the slots.</param>
-    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture ground = null, bool bare = false) => PutSlot(onGround, at, size, Holds(view, item), bare ? null : ground ?? EmptySlot, of: item);
+    /// <param name="hit">The slot's place, for the light under the mouse.</param>
+    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture ground = null, bool bare = false, PlaceHit hit = default) => PutSlot(onGround, at, size, Holds(view, item), bare ? null : ground ?? EmptySlot, hit, of: item);
     /// <summary>An item by its slot's name, in a row or (null) on the window itself. Without a name nothing is on it.</summary>
     /// <param name="hit">The slot's place, for the light under the mouse.</param>
     /// <param name="ground">The empty slot is drawn below it.</param>

@@ -55,3 +55,14 @@ pets	picture	choice \d+	.*	The words of the chosen talents stand over their ligh
 pets	motion	the rest|title.*	server point	The same light goes over the pet in both; how often a square of it changes depends on when it began.
 pets	tooltip|state	movie|tooltip	click food 0	A click puts the tooltip away until the mouse moves, as over the pets. The movie leaves it over the food that only gets a frame.
 pets	picture|change	lock \d+	click lock \d+	The button under the resting mouse stays lit. The movie draws it anew and lights it with the next move.
+premium_club	picture|change	card \d+	.*	The native window writes an item's name whole, and smaller when it has to. The movie cuts it off at the third line.
+premium_club	picture|change|motion	the rest	.*	The hand of the clock goes round in both. Where it stands depends on when the window was opened.
+premium_club	sound	button_click	(click|press) (any )?take \d+	The movie's button and the list under it both ask for the click. It is heard once in either.
+premium_club	picture|change|time	take \d+|card \d+|window	(click|press) (any )?take \d+|out|release|server gives \d+|over take \d+	What was asked for has its button off until the server's answer, so that it is asked for once. The movie's button stays on.
+premium_club	time	window	click buy \d+	The movie's button still plays its pressed frames after a quick click. The native one is lit again at once, as every native button.
+premium_club	tooltip|state	movie|tooltip	(click|press) (any )?take \d+	After the press the movie explains the item under the resting mouse once more. The native window does so with the next move.
+premium_club	picture	track \d+	.*	The native bar counts the lines of the text as they are drawn, so its thumb is a few pixels longer than the movie's.
+premium_club	tooltip|state	movie|tooltip	click card \d+	After the press the movie explains the item under the resting mouse once more. The native window does so with the next move.
+service_bill	picture|change	coupon \d+	click coupon \d+	The box under the resting mouse stays lit. The movie lights it again with the next move.
+service_bill	state	cursor	(over|click) coupon \d+	Without a coupon in the bag the box is off and does not call for a press. The movie shows the hand over it.
+service_bill	picture|change|time	ok \d+|window	server .*	A new price has to be seen before it can be paid: OK is off for a moment.

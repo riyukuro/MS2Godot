@@ -54,7 +54,9 @@ public abstract class ProgressCase
     /// <summary>The HudScene's fields of its dialog and its controller.</summary>
     public abstract string MovieField { get; }
     public abstract string ControllerField { get; }
+    public virtual UiController Controller => D.Field<UiController>(ControllerField);
     public abstract Type Page { get; }
+    public virtual bool IsOpen => Controller is { IsClosed: false };
     /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
     public abstract void Prepare();
     public abstract void Open();
@@ -82,6 +84,14 @@ public abstract class ProgressCase
     public virtual (double Far, int NearMost) Likeness => (20, 12);
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
     public virtual bool AsksWhenMade(object sent) => false;
+    /// <summary>Where the mouse rests beside the window, as parts of the screen, when the lower right corner shows a tooltip over it.</summary>
+    public virtual Vector2 Rest => Vector2.One;
+    /// <summary>Off: a phone has no page for it, only the window's own drawing, larger than the movie's.</summary>
+    public virtual bool Paged => true;
+    /// <summary>Off: it stays until its time is over.</summary>
+    public virtual bool EscapeCloses => true;
+    /// <summary>Where the window's left upper corner lies in the movie, if that is as large as the whole stage.</summary>
+    public virtual Vector2 MovieCorner => Vector2.Zero;
 }
 
 public partial class ProgressDriver : Node
@@ -115,6 +125,13 @@ public partial class ProgressDriver : Node
         "market" => new MarketCase(),
         "bill" => new BillCase(),
         "cash" => new CashCase(),
+        "vip" => new VipCase(),
+        "salons" => new SalonsCase(),
+        "offer" => new OfferCase(),
+        "service" => new ServiceBillCase(),
+        "exit" => new SalonExitCase(),
+        "salon" => new SalonCase(),
+        "wardrobe" => new WardrobeCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -134,7 +151,7 @@ public partial class ProgressDriver : Node
     public object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
 
     public MovieDialog Movie => Field<MovieDialog>(it.MovieField);
-    public UiController Controller => Field<UiController>(it.ControllerField);
+    public UiController Controller => it.Controller;
     public Node Canvas => Movie?.View?.Native as Node;
     public PlacedWindow Window => (Movie?.View?.Native as PlacedCanvas)?.Drawn;
     public PhoneWindow Page => (Movie?.View?.Native as PhonePageCanvas)?.Page;
@@ -159,7 +176,8 @@ public partial class ProgressDriver : Node
     public Vector2 At(double x, double y)
     {
         var e = (AsDisplayObject)Movie.Host.Entity;
-        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x * e.scaleX), (float)(e.y + y * e.scaleY));
+        var corner = Original ? it.MovieCorner : default;
+        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + (corner.X + x) * e.scaleX), (float)(e.y + (corner.Y + y) * e.scaleY));
     }
     /// <summary>The movie at a place of the window, whose parts stand where the own window has them.</summary>
     public async Task On(double x, double y, bool press = false)
@@ -168,7 +186,7 @@ public partial class ProgressDriver : Node
         if (!press) return;
         Button(true); await Frames(2); Button(false); await Frames(2);
     }
-    public Task Aside() => Move(GetViewport().GetVisibleRect().End - Vector2.One);
+    public Task Aside() => Move(GetViewport().GetVisibleRect().End * it.Rest - Vector2.One);
 
     /// <summary>The brightest a part of the window is on the screen, 0 to 1.</summary>
     public async Task<float> Brightest(double x, double y, double right, double bottom)
@@ -337,7 +355,7 @@ public partial class ProgressDriver : Node
         if (ProgressWindowCheck.CostOnly) return;
         await OpenIt();
         await Seconds(1);
-        Check(ProgressWindowCheck.Phone ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
+        Check(ProgressWindowCheck.Phone && it.Paged ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
         if (Page != null) foreach (var name in ((PhonePageCanvas)Movie.View.Native).Set.Art.Missing) Check(false, "no picture for " + name);
         await it.Pictures();
         if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);
@@ -419,7 +437,7 @@ public partial class ProgressDriver : Node
         }
     }
 
-    public bool IsOpen => Controller is { IsClosed: false };
+    public bool IsOpen => it.IsOpen;
     public async Task OpenIt()
     {
         it.Open();
@@ -745,9 +763,14 @@ public partial class ProgressDriver : Node
                 await Seconds(1.2);
                 await Look("anew");
             }
-            if (original) (movie, last) = (last, null);
+            if (original)
+            {
+                (movie, last) = (last, null);
+                if (Controller.Host.Entity is { } e) GD.Print($"   the movie is centred as {Size(e, "width")} x {Size(e, "height")}");
+            }
         }
-        if (Window != null)
+        double Size(Ms2.Avm2.AsObject e, string side) => Math.Round(Ms2.Avm2.Rt.ToNumber(Controller.Host.Get(e, side)), 2);
+        if (Window != null && !ProgressWindowCheck.Phone)
         {
             var later = await Later(8);
             Alike(movie, last, [], later, "the open window", it.EarlyBreaks, it.OwnParts);
@@ -768,7 +791,12 @@ public partial class ProgressDriver : Node
         await Look("reopened");
         await Press(Key.Escape);
         await Seconds(0.6);
-        Check(!IsOpen && Movie == null, "Escape closes it");
+        if (!it.EscapeCloses)
+        {
+            Check(IsOpen, "Escape leaves it");
+            Controller.CloseAtOnce();
+        }
+        else Check(!IsOpen && Movie == null, "Escape closes it");
     }
 }
 

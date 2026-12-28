@@ -17,7 +17,7 @@ public abstract class PhoneProgressWindow : PhoneWindow
     /// <summary>Gives the text of a "$key" in the player's language.</summary>
     public Func<string, string> Translate = static k => k;
 
-    protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
+    protected PhoneProgressWindow(PhoneKit kit, bool dims = true) : base(kit, dims: dims) { }
 
     /// <summary>Where a figure that the engine renders stands under the parts of an area, null for none, and its picture's address by its size.</summary>
     public virtual (PhoneArea Area, PhoneRect Box)? Figure => null;
@@ -79,9 +79,10 @@ public abstract class PhoneProgressWindow : PhoneWindow
         return p;
     }
 
-    protected void ShowItem(ItemInfoSlot item, PhoneArea over)
+    /// <param name="own">What the window itself says of it, null for the item's own tooltip.</param>
+    protected void ShowItem(ItemInfoSlot item, PhoneArea over, IDictionary<string, object> own = null)
     {
-        if (Shown.TipOf(item) is not IReadOnlyDictionary<string, object> tip) return;
+        if ((own ?? Shown.TipOf(item)) is not IReadOnlyDictionary<string, object> tip) return;
         Sheet.Clear();
         ItemSheet.Fill(Sheet, tip, "", "");
         Sheet.Slot = 0;

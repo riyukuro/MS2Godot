@@ -19,6 +19,8 @@ public partial class HudScene
         public Action Again;
         /// <summary>What the dialog reads its player and its tables from; null: the display's own.</summary>
         public Func<UiModel> Model;
+        /// <summary>A phone shows a page of its own for it; false: what is drawn here, only larger.</summary>
+        public bool Paged = true;
         public PhoneWindow Page => Shown()?.View?.Native is Native.PhonePageCanvas c ? c.Page : null;
     }
 
@@ -56,7 +58,7 @@ public partial class HudScene
     }
 
     /// <summary>The window opens as a page for fingers.</summary>
-    bool PagesFor(ProgressLook look) => !look.PhoneBroken && PhoneUi.Chosen(GetWindow());
+    bool PagesFor(ProgressLook look) => look.Paged && !look.PhoneBroken && PhoneUi.Chosen(GetWindow());
 
     /// <summary>A page draws nothing of the desktop's pictures: they are not made for it.</summary>
     void PrepareProgressArts(Action<DrawnLook> prepare) { foreach (var look in ProgressLooks) if (!PagesFor(look)) prepare(look); }
@@ -66,7 +68,7 @@ public partial class HudScene
     {
         get
         {
-            if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(),
+            if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(), VipLook(), OfferLook(), SalonsLook(), ServiceBillLook(), SceneExitLook(),
                 MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), .. FieldRewardsThere ? [FieldRewardsLook()] : Array.Empty<ProgressLook>()]);
             return progressLooks;
         }
@@ -75,7 +77,8 @@ public partial class HudScene
     /// <summary>The screen changed (or, with <paramref name="now"/>, may have): an open page is laid out for it.</summary>
     void RelayoutPhoneProgress(PhoneScreen? now = null)
     {
-        foreach (var look in progressLooks) if (look.Page is { } page && now?.Layout != page.M.Screen.Layout) look.Again();
+        foreach (var look in progressLooks)
+            if (look.Page is { } page ? now?.Layout != page.M.Screen.Layout : !look.Paged && look.Shown() != null) look.Again();
     }
 
     bool PhoneProgressOpen { get { foreach (var look in progressLooks) if (look.Page != null) return true; return false; } }
