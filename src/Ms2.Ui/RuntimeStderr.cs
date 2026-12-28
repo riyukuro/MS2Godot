@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
+using Ms2.Formats.Options;
 
 namespace Ms2.Ui;
 
@@ -67,8 +68,11 @@ public static class RuntimeStderr
     }
 
     /// <summary>Starts a program that can outlive the game: it gets the standard error the game was started with, not the
-    /// run's file. The runtime's own last words still go to the file meanwhile (<see cref="RedirectLinux"/>).</summary>
-    public static void ForChild(Action start)
+    /// run's file, and all processors (<see cref="HeldThreads.WhileFree"/>). The runtime's own last words still go to the file
+    /// meanwhile (<see cref="RedirectLinux"/>).</summary>
+    public static void ForChild(Action start) => HeldThreads.WhileFree(() => WithoutFile(start));
+
+    static void WithoutFile(Action start)
     {
         if (file == null || !OperatingSystem.IsLinux()) { start(); return; }   // a Windows program inherits no handle
         lock (childLock)

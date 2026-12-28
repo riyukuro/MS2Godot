@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using Godot;
+using Ms2.Formats.Options;
 using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Ui;
@@ -134,7 +135,9 @@ public static class WebHost
             info.ArgumentList.Add("--cache-dir=" + cache);
             info.ArgumentList.Add("--log-file=" + log);
             info.Environment["LD_LIBRARY_PATH"] = cefDir;
-            var p = new Process { StartInfo = info };
+            Process p = null;
+            HeldThreads.WhileFree(() => p = Process.Start(info));
+            if (p == null) return null;
             var link = new ProcessLink(p);
             p.OutputDataReceived += (_, e) =>
             {
@@ -142,7 +145,6 @@ public static class WebHost
                 else link.lines.Enqueue(e.Data);
             };
             p.ErrorDataReceived += (_, _) => { };
-            if (!p.Start()) return null;
             p.StandardInput.AutoFlush = true;
             p.StandardInput.NewLine = "\n";
             p.BeginOutputReadLine();

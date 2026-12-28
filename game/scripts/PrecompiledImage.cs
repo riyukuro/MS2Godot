@@ -132,7 +132,7 @@ public static class PrecompiledImage
         System.Diagnostics.Process p = null;
         try
         {
-            p = System.Diagnostics.Process.Start(psi);
+            Ms2.Formats.Options.HeldThreads.WhileFree(() => p = System.Diagnostics.Process.Start(psi));
             var err = p.StandardError.ReadToEndAsync();
             var output = p.StandardOutput.ReadToEndAsync();
             if (!p.WaitForExit((int)Math.Min(int.MaxValue, timeout.TotalMilliseconds)))

@@ -471,6 +471,15 @@ public static class Settings
         _ => Unknown("screen_aa", v, "smaa, fxaa or off", Viewport.ScreenSpaceAAEnum.Disabled),
     };
 
+    /// <summary>[render] cache_group = on | off (or MS2_CACHE_GROUP), on by default: on Linux, on a processor with two cache
+    /// groups, the main and the render thread stay on one of them (<see cref="CacheGroup"/>). Read once, at the first field.</summary>
+    public static bool CacheGroupOn => Text("MS2_CACHE_GROUP", "render", "cache_group")?.ToLowerInvariant() switch
+    {
+        null or "" or "on" or "1" => true,
+        "off" or "0" => false,
+        var v => Unknown("cache_group", v, "on or off", true),
+    };
+
     /// <summary>
     /// FSR 1 resolution scaling (<see cref="Ms2.Formats.Options.FsrScaling"/>): the 3D world is drawn at this fraction of the
     /// window size and upscaled by the engine's FSR 1; the HUD, names and damage numbers stay at window size. [render] fsr =

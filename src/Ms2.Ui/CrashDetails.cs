@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using Ms2.Formats.Options;
 using Ms2.Ui.DebugInfo;
 
 namespace Ms2.Ui;
@@ -521,7 +522,9 @@ public static class CrashDetails
             psi.Environment["LC_ALL"] = "C";   // the words the parsers know
             psi.Environment.Remove("LD_LIBRARY_PATH");   // a launcher's libraries are not for a system tool
             psi.Environment.Remove("LD_PRELOAD");
-            using var p = Process.Start(psi);
+            Process started = null;
+            HeldThreads.WhileFree(() => started = Process.Start(psi));
+            using var p = started;
             if (p == null) return null;
             Task<string> output = p.StandardOutput.ReadToEndAsync(), errors = p.StandardError.ReadToEndAsync();
             if (!Task.WaitAll(new Task[] { output, errors }, ToolTime))
