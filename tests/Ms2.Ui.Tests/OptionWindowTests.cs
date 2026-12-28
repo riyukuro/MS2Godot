@@ -341,7 +341,7 @@ public partial class OptionWindowTests
                 double cy = box.Y + box.Height / 2;
                 // a slider in the middle of a step: the movie's tracks are up to three units longer or shorter than each other
                 double steps = c.Kind == OptionKind.Slider ? Math.Round((c.Max - c.Min) / c.Step) : 1;
-                double half = c.Kind == OptionKind.Slider ? (OptionWindow.SliderLead + OptionWindow.SliderRange * Math.Floor(steps / 2) / steps) / box.Width : 0.5;
+                double half = c.Kind == OptionKind.Slider ? (OptionWindow.SliderLead + OptionWindow.RangeOf(c) * Math.Floor(steps / 2) / steps) / box.Width : 0.5;
                 foreach (double part in c.Kind == OptionKind.Drop ? new[] { 0.5 } : new[] { 0.02, half, 0.97 })
                 {
                     string when = $"{page} {c.Kind} {c.Name} pressed at {part}";

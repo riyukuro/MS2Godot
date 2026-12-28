@@ -124,7 +124,7 @@ public partial class OptionWindowTests
 
     /// <summary>What the parts of the window explain, at which side and for how long, and the mouse cursor over them.</summary>
     [Test, GameData]
-    public void ThePartsExplainThemselvesAsInTheMovie([ValueSource(nameof(LookPages))] int page)
+    public void ThePartsExplainThemselvesAsInTheMovie([Values(0, 1, 2, 3, 15, 16)] int page)
     {
         var b = Open(1920, 1080);
         if (!b.P.Tabs.ContainsKey(page)) Assert.Ignore("no such page");
@@ -136,13 +136,13 @@ public partial class OptionWindowTests
             h.Player.External = (what, args) =>
             {
                 if (what == "Tooltip")
-                    shown[i] = args[0] is "createTooltip" && args.OfType<AsObject>().ToArray() is [var tip, var at] ? $"{Rt.ToNumber(h.Get(at, "width")):0} x {Rt.ToNumber(h.Get(at, "height")):0}{HeldTooltips.Delays(h, tip)}" : "none";
+                    shown[i] = args[0] is "createTooltip" && args.OfType<AsObject>().ToArray() is [var tip, var at] ? $"{Rt.ToNumber(h.Get(at, "x")):0},{Rt.ToNumber(h.Get(at, "y")):0} {Rt.ToNumber(h.Get(at, "width")):0} x {Rt.ToNumber(h.Get(at, "height")):0}{HeldTooltips.Delays(h, tip)}" : "none";
                 return ext(what, args);
             };
         }
         var (ox, oy) = b.Origin;
-        // the native window explains the categories too
-        var places = Parts(b).Where(h => h.Part != OptionSpot.Sheet && (b.W.TipOf(h) is not { Length: > 0 } t || !t.StartsWith(OptionForm.OwnKey))).Select(h => (Name: $"{h.Part} {h.Index}", At: Of(b.W, h))).Select(p => (p.Name, p.At.X, p.At.Y)).ToList();
+        // the native window explains the categories and the screen modes too
+        var places = Parts(b).Where(h => h.Part != OptionSpot.Sheet && !(h.Part == OptionSpot.Row && b.W.Rows[h.Index].Kind == OptionKind.Radio && b.W.TipOf(h) is { Length: > 0 }) && (b.W.TipOf(h) is not { Length: > 0 } t || !t.StartsWith(OptionForm.OwnKey))).Select(h => (Name: $"{h.Part} {h.Index}", At: Of(b.W, h))).Select(p => (p.Name, p.At.X, p.At.Y)).ToList();
         places.Add(("search", OptionWindow.SearchText.X + 20, OptionWindow.SearchText.Y + 8)); places.Add(("title", RestX + 60, RestY)); places.Add(("paper", 300, 640));
         var apart = new List<string>();
         var all = new List<string>();
@@ -162,13 +162,50 @@ public partial class OptionWindowTests
         Assert.That(all, Has.Some.Contains(" x "));
     }
 
-    /// <summary>The marks under a slider's steps: some sliders have one for each step, most have none.</summary>
+    /// <summary>A slider lights up and tells its value in a bubble while the mouse is on its thumb, not beside it.</summary>
     [Test, GameData]
-    public void TheSlidersHaveTheMoviesMarks()
+    public void ASlidersBubbleShowsOverItsThumbAsInTheMovie()
+    {
+        var b = Open(1920, 1080);
+        b.Show(1); b.Ticks(20);
+        var (ox, oy) = b.Origin;
+        static AsDisplayObject Find(AsDisplayObject d, string name)
+        {
+            if (!d.IsVisible) return null;
+            if (d.name == name && d.Class?.Name.ToString() == "export_slider_gauge") return d;
+            if (d is AsContainer c) foreach (var k in c.Children) if (Find(k, name) is { } f) return f;
+            return null;
+        }
+        int shown = 0;
+        var apart = new List<string>();
+        for (int i = 0; i < b.W.Rows.Count; i++)
+        {
+            if (b.W.Rows[i] is not { Kind: OptionKind.Slider, Shown: true } c || Find((AsDisplayObject)b.P.H.Entity, c.Name) is not { } s) continue;
+            var bubble = (AsDisplayObject)b.P.H.Get(s, "m_tooltip");
+            var thumb = (AsMovieClip)b.P.H.Get(s, "thumb");
+            var (box, at) = (b.W.BoxOf(c), OptionWindow.ThumbAt(c));
+            foreach (double x in new[] { -10, 2, at - 3, at + 2, at + 11, at + 20, at + 25, box.Width - 3, box.Width + 20 })
+            {
+                b.Move(ox + box.X + x, oy + box.Y + 11); b.Ticks(20);
+                string movie = $"{thumb.currentLabel}, bubble {bubble.IsVisible}", native = $"{b.W.LookOf(new(OptionSpot.Row, i))}, bubble {b.W.Bubbled == c}";
+                if (bubble.IsVisible) shown++;
+                if (movie != native) apart.Add($"{c.Name} thumb at {at:0.#}, mouse at {x:0.#}: movie {movie}, native {native}");
+            }
+        }
+        Assert.That(apart, Is.Empty, string.Join("\n", apart));
+        Assert.That(shown, Is.GreaterThan(5));
+    }
+
+    /// <summary>The marks under a slider's steps (some sliders have one for each step, most have none), how long its track is and where its
+    /// thumb stands.</summary>
+    [Test, GameData]
+    public void TheSlidersHaveTheMoviesMarksTrackAndThumb()
     {
         var b = Open(1920, 1080);
         var apart = new List<string>();
         int marked = 0, plain = 0;
+        // the movie rounds places to a twentieth
+        static string Line(IEnumerable<double> marks, double track, double thumb) => $"{string.Join(" ", marks.Select(m => m.ToString("0.#")))}, track {track:0.#}, thumb {Math.Round(thumb * 2) / 2:0.#}";
         foreach (int page in b.P.Tabs.Keys.OrderBy(k => k))
         {
             b.Show(page);
@@ -187,7 +224,9 @@ public partial class OptionWindowTests
                         foreach (var k in c.Children) if (k.Class.Name.ToString().Contains("gap", StringComparison.OrdinalIgnoreCase)) marks.Add(k.LocalToGlobal(0, 0).Item1 - from); else In(k);
                     }
                     In(d);
-                    movie[d.name] = string.Join(" ", marks.Order().Select(m => m.ToString("0.#")));
+                    var track = (AsDisplayObject)b.P.H.Get(d, "track");
+                    double thumb = ((AsDisplayObject)b.P.H.Get(d, "thumb")).LocalToGlobal(0, 0).Item1 - from;
+                    movie[d.name] = Line(marks.Order(), track.width, thumb);
                 }
                 else if (d is AsContainer c) foreach (var k in c.Children) Walk(k);
             }
@@ -195,8 +234,8 @@ public partial class OptionWindowTests
             foreach (var c in b.W.Rows.Where(c => c.Kind == OptionKind.Slider && c.Shown))
             {
                 if (!movie.TryGetValue(c.Name, out string theirs)) continue;
-                string own = string.Join(" ", OptionWindow.MarksOf(c).Select(m => m.ToString("0.#")));
-                if (own != "") marked++; else plain++;
+                string own = Line(OptionWindow.MarksOf(c), c.Track, OptionWindow.ThumbAt(c));
+                if (OptionWindow.MarksOf(c).Any()) marked++; else plain++;
                 if (own != theirs) apart.Add($"{page} {c.Name}: movie {theirs}, native {own}");
             }
         }

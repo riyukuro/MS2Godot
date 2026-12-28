@@ -90,11 +90,11 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         Rests(p, OwnButton, f => { p.Get(OwnButton, f, ButtonScale(120, 29)); p.Get(OwnButton, f, ButtonScale(OptionForm.ButtonWidth, 29)); });
         foreach (string s in new[] { Gap, LineSymbol }) p.Get(s);
         if (p.Has(RedCircle)) p.Get(RedCircle);     // global data has no agreement page to put it on
-        p.Fitted(Gauge, SliderTrack, 0, TrackSize);
+        foreach (double wide in new[] { 270, 273, 274.8, 275.3 }) p.Fitted(Gauge, SliderTrack, 0, TrackSize(wide));
         p.Fitted(Bar, "track", 0, BarSize);
     }
 
-    static readonly Vector2 TrackSize = new((float)OptionWindow.SliderTrack, 8.6f);
+    static Vector2 TrackSize(double width) => new((float)width, 8.6f);
     static Transform2D ButtonScale(double width, double height) => Scaled(width / 52, height / 29);
     static readonly Vector2 BarSize = new(24, 474);
     static Transform2D KeyScale(OptionBox b) => Scaled(b.Width / 204.018, b.Height / 32.01);
@@ -452,14 +452,16 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     void DrawSlider(Part p, OptionControl c, Vector2 at)
     {
         var l = p.Layer;
-        double share = OptionWindow.Share(c), range = OptionWindow.SliderRange;
-        DrawPicture(l, pics.Fitted(Gauge, SliderTrack, 0, TrackSize), at + At(1.8, 5.7));
+        double share = OptionWindow.Share(c), range = OptionWindow.RangeOf(c);
+        // a track of a slider that rests is grey: its own picture has that state
+        if (!c.Takes && pics.ClassOf(Gauge, SliderTrack) is { } track) DrawPicture(l, pics.Get(track, pics.State(track, "disabled").End, Scaled(c.Track / 10, 1)), at + At(1.8, 5.7));
+        else DrawPicture(l, pics.Fitted(Gauge, SliderTrack, 0, TrackSize(c.Track)), at + At(1.8, 5.7));
         DrawPicture(l, pics.Fitted(Gauge, "m_statusBar", 0, At(6.8 + range * share, 6)), at + At(3, 7));
         foreach (double mark in OptionWindow.MarksOf(c)) DrawPicture(l, pics.Get(Gap), at + At(mark, 14.3));
         DrawPicture(l, pics.Get(Spread, p.Frame), at + At(OptionWindow.ThumbAt(c), 0));
     }
 
-    // The bubble over a held slider: the clip in it moves and fades in once, so the parts are drawn where that clip has them
+    // The bubble over a slider's thumb: the clip in it moves and fades in once, so the parts are drawn where that clip has them
     // and the layer goes through its frames.
     const double BubbleLeast = 32.25, BubbleRim = 17.7, BubbleUp = 31, BubbleHeight = 26, BubbleTail = 19;
     static readonly Vector2 TailSize = new(13, 10);
@@ -473,7 +475,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     void DrawBubble()
     {
         bubble.Clear();
-        if (win.Held is not { } c || win.Form.Bubble(c) is not { Length: > 0 } text)
+        if (win.Bubbled is not { } c || win.Form.Bubble(c) is not { Length: > 0 } text)
         {
             (bubbleOver, bubbleFrame, bubbleLast) = (null, 0, 0);
             return;

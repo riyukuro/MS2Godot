@@ -94,6 +94,9 @@ public sealed partial class OptionWindowHost : NativeWindowHost
         if (!NextTooltip(from == to, 0)) return;
         var box = Window.Box(to);
         if (to.Part == OptionSpot.Group) box = box with { Height = GroupTipHeight };
+        // a tooltip stands beside the whole row, though a checkbox takes the mouse from over it and a slider from its upper part alone
+        if (to.Part == OptionSpot.Row && Window.Rows[to.Index] is { Kind: OptionKind.Check or OptionKind.Slider } row)
+            box = box with { Y = box.Y + (row.Kind == OptionKind.Check ? OptionWindow.CheckRise : 0), Height = row.Height };
         if (to.Part == OptionSpot.Row && Window.Rows[to.Index] is { PictureTip: true } c)
         {
             if (controller.GetTooltip(new object[] { c.Name }) is { } tip) Tooltip(Host.ToAs(tip), box.X, box.Y, box.Width, box.Height);

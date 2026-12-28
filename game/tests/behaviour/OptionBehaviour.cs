@@ -105,7 +105,7 @@ public sealed class OptionBehaviour : BehaviourWindow
         // a page without one: a place where nothing is
         if (Rows(track ? "slider" : kind).ElementAtOrDefault(i) is not { } c) return new(340, 30);
         var b = w.BoxOf(c);
-        if (track) return new((float)(b.X + OptionWindow.SliderLead + OptionWindow.SliderRange * .9), (float)(b.Y + 10));
+        if (track) return new((float)(b.X + OptionWindow.SliderLead + OptionWindow.RangeOf(c) * .9), (float)(b.Y + 10));
         if (kind == "slider") return new((float)(b.X + OptionWindow.ThumbAt(c) + 11), (float)(b.Y + 10));
         return kind is "check" or "radio" ? new((float)(b.X + 10), (float)(b.Y + b.Height / 2)) : Middle(b);
     }
