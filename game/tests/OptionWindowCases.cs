@@ -245,6 +245,15 @@ sealed class SkillSetCase : TableCase
         await D.Tap(w.Sets, "remove");
         D.Check(w.View.Tabs.Count == 2 && C.CurrentTab == "Farm", "the open set is removed and the one before it opens");
         await D.Look("removed");
+        // the round buttons are off in this check: a place of its own stands for theirs, and one is picked for the open set
+        C.TouchPlaces = new();
+        C.PutOnTouch(0);
+        await D.Tap(w.Sets, "touch");
+        D.Check(w.PopupName != null, "the round buttons are shown to pick one");
+        await D.Look("buttons");
+        await D.Tap(w.Popup, "touch 2");
+        D.Check(w.PopupName == null && w.View.TouchPlace == 2 && C.TouchPlaces.PlaceOf(C.FindTab("Farm").KeyAction) == 2, "a tap puts the open set on a round button");
+        await D.Look("button");
     }
 
     /// <summary>Sitting down in the Korean version, whose key is free in the global one: the world map there.</summary>

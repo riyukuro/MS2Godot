@@ -118,7 +118,7 @@ public sealed class PhoneSkillSetWindow : PhoneProgressWindow
             var (places, pages) = TouchPages;
             int g = M.Gap, title = M.S(70), small = M.S(34), pitch = PhoneKit.LinePitch(small), word = M.S(230), foot = M.Button;
             int cell = Math.Clamp(Math.Min((room.W - 4 * g - word) / places, (room.H - title - foot - 2 * pitch - 6 * g) / pages) - g, M.Tap, M.S(190));
-            int w = Math.Max(word + places * (cell + g) + 2 * g, M.S(1100));
+            int w = Math.Max(word + places * (cell + g) + 3 * g, M.S(1100));
             var help = Kit.Wrap([new(PhoneMarkup.Text(T(SkillSetView.TouchHelpLabel)), Soft)], small, w - 4 * g);
             int h = title + help.Count * pitch + g + pages * (cell + g) + g + foot + 2 * g;
             var inside = PopupPanel(room.X + (room.W - w) / 2, room.Y + (room.H - h) / 2, w, h);
