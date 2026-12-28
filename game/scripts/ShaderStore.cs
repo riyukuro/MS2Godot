@@ -135,18 +135,27 @@ internal sealed class ShaderStore
             foreach (var d in surfaces) d.Dispose();
             ((Godot.Collections.Array)surfaces).Dispose();
         }
-        return Task.Run(async () =>
+        return Task.Run(() => LetGoOnceSeen(rids, materials, from));
+    }
+
+    static async Task LetGoOnceSeen(List<Rid> rids, ShaderMaterial[] materials, int from)
+    {
+        // a window that is not drawn (minimised) takes none
+        for (int ms = 0; ; ms += 4)
         {
-            // a window that is not drawn (minimised) takes none
-            for (int ms = 0; ms < SeenCapMs && !EngineCalls.Closed && Engine.GetFramesDrawn() - from <= SeenFrames; ms += 4) await Task.Delay(4);
             if (!EngineCalls.Enter()) return;
             try
             {
-                foreach (var rid in rids) RenderingServer.FreeRid(rid);
-                foreach (var m in materials) m.Dispose();
+                if (ms >= SeenCapMs || Engine.GetFramesDrawn() - from > SeenFrames)
+                {
+                    foreach (var rid in rids) RenderingServer.FreeRid(rid);
+                    foreach (var m in materials) m.Dispose();
+                    return;
+                }
             }
             finally { EngineCalls.Leave(); }
-        });
+            await Task.Delay(4);
+        }
     }
 
     /// <summary><see cref="Draws"/> for pairs nobody else asks for, kept nowhere.</summary>

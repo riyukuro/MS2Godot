@@ -109,7 +109,7 @@ internal sealed class ShaderFormWarm
             }
             finally { EngineCalls.Leave(); }
             Interlocked.Increment(ref done);
-            if (times) GD.Print($"shader form {i} {System.Diagnostics.Stopwatch.GetElapsedTime(at).TotalMilliseconds:0.0} ms, {work[i].Formats.Length} formats: {work[i].Name.Replace('\t', ' ')}");
+            if (times) EngineCalls.Print($"shader form {i} {System.Diagnostics.Stopwatch.GetElapsedTime(at).TotalMilliseconds:0.0} ms, {work[i].Formats.Length} formats: {work[i].Name.Replace('\t', ' ')}");
         }
     }
 }
