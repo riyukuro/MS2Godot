@@ -17,7 +17,8 @@ namespace Ms2Godot.Tests;
 /// worked (the rest it waited), and the longest frame of the next 20.
 /// <para>It fails when a table of the windows (<see cref="WindowTables"/>) was not read when the loading screen went: the open would
 /// wait for it. The times are only written down, they depend on what else the PC does.</para>
-/// <para>Args after `--`: --field XBLOCK; --window-ui=native|classic; --load-only ends when the field is there.</para>
+/// <para>Args after `--`: --field XBLOCK; --window-ui=native|classic; --load-only ends when the field is there;
+/// --windows N opens the first N only (the world map is the first).</para>
 /// </summary>
 public partial class FirstOpenCheck : Node
 {
@@ -84,6 +85,7 @@ public partial class FirstOpenDriver : Node
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--load-only") >= 0) return read;
         var toggle = typeof(HudScene).GetMethod("GameMenuToggle", Private)!;
         var ids = GameMenuBindings.BoundUiIds.OrderBy(i => i == WorldMapController.UiId ? 0 : 1).ThenBy(i => i).ToArray();
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--windows") is >= 0 and var at) ids = ids[..int.Parse(OS.GetCmdlineUserArgs()[at + 1])];
         foreach (int id in ids)
         {
             var before = Shown(GetTree().Root);
@@ -91,6 +93,8 @@ public partial class FirstOpenDriver : Node
             var made = Shown(GetTree().Root).Except(before).ToList();
             if (made.Count == 0) continue;
             string movie = string.Join(" ", made.Select(m => m.Host?.Controller?.Movie));
+            foreach (var w in Ms2Godot.Ui.Native.NativeWindowArt.Work.Where(w => made.Any(m => string.Equals(m.Host?.Controller?.Movie, w.Movie, StringComparison.OrdinalIgnoreCase))))
+                GD.Print($"first open: art of {w.Movie}: {w.Pictures} pictures, {w.Bytes >> 10} KB, {w.Ms:0.0} ms on its worker");
             await Open(hud, toggle, id);     // the toggle closes it
             for (int i = 0; i < 60; i++) await Frame();
             foreach (var m in made) if (IsInstanceValid(m) && !m.Released) m.Host?.Controller?.Close();
