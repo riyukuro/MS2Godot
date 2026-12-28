@@ -153,6 +153,16 @@ public partial class EffectPoolCheck : Node3D
         for (int i = 0; i < 1000 && Live(field).Count > 0; i++) Step(field, 0.1);
         Want(combat.Pool.Count == EffectPool.Cap && combat.Pool.Dropped == built - EffectPool.Cap, $"{combat.Pool.Count} kept and {combat.Pool.Dropped} dropped of {built}, want {EffectPool.Cap} kept");
 
+        // one that ends in the frame it is freed in is not kept: it is gone in the next
+        {
+            var gone = Host("Gone");
+            var layer = Layer(gone);
+            layer.PlayEffect(Hits[1], Vector3.Zero, 0f, Other);
+            foreach (var fx in Live(gone)) { fx.QueueFree(); fx.Stop(); }
+            Want(layer.Pool.Count == 0, $"{layer.Pool.Count} effects kept that are being freed");
+            gone.Free();
+        }
+
         // counted effects are played again too: an ended copy's place in its ring does not name the later play that got it
         foreach (var (p, c) in counts) (p.MyReferCount, p.OtherReferCount) = c;
         {

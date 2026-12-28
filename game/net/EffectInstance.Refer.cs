@@ -114,6 +114,7 @@ public sealed partial class EffectInstance
         GlowLights = GlowOwnLight = false;
         OffViewRadius = 0; offView = false;
         LoopPeriod = 0;
+        OwnShown = true; OutOfRange = Stopped = false; ProcessMode = ProcessModeEnum.Inherit;   // what a field or a trigger did to it
         Visible = true;
         Transform = Transform3D.Identity;
         FileSpace = Transform3D.Identity;
