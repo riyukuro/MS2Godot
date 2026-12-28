@@ -765,4 +765,14 @@ public partial class ItemScrollWindowTests
         int top = area.Parts.Where(static p => p.Name.StartsWith("material") || p.Name.StartsWith("beside")).Select(static p => p.Box.Bottom).DefaultIfEmpty(area.Box.Y).Max();
         Assert.That(area.List.View.Y - top, Is.InRange(0, 2 * r.Hand.Page.Window.M.Gap));
     }
+
+    /// <summary>With the button held the movie still explains every part the mouse comes to; only the pressed part loses its tooltip.</summary>
+    [GameData]
+    [Test]
+    public void TheTooltipsWithAHeldButtonAreTheMovies([ValueSource(nameof(Kinds))] ScrollKind kind)
+    {
+        Rig movie = New(kind).Start(BoardLook.Movie), native = New(kind).Start(BoardLook.Desktop);
+        foreach (var r in new[] { movie, native }) r.C.Pick(1);
+        HeldTooltips.AreTheMovies(movie.C.Host, native.C.Host, native.Hand.Pc, 700, 760);
+    }
 }

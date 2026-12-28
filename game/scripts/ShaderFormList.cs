@@ -58,8 +58,8 @@ internal static class ShaderFormList
     /// found by it; null for a name the builders no longer have.</summary>
     internal static string Code(Form f) => f.Family switch
     {
-        "character" => ModelBuilder.CharacterShaderOf(f.Modes, f.Defines).Code,
-        "glow" => ModelBuilder.GlowFormOf(f.Defines).Code,
+        "character" => ModelBuilder.CharacterFormCode(f.Modes, f.Defines),
+        "glow" => ModelBuilder.GlowFormCode(f.Defines),
         "field" => ModelBuilder.FieldFormCode(f.Defines),
         _ => EffectCode(f.Modes),
     };
@@ -72,6 +72,9 @@ internal static class ShaderFormList
         if (at < 0) return effectCodes.GetValueOrDefault(name);
         return effectCodes.TryGetValue(name[..at], out var from) ? Net.EffectInstance.FixedCode(from, name[(at + Net.EffectInstance.FixedMark.Length)..]) : null;
     }
+
+    /// <summary>Lets go of the texts of all the effect builders' forms, of which the list names few.</summary>
+    internal static void Forget() => effectCodes = null;
 
     static Dictionary<string, string> EffectCodes()
     {

@@ -1,0 +1,43 @@
+From 3454fdbb129b7e8707c03c8c840ad70424f1aa74 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 23:52:49 -0600
+Subject: [PATCH] Vulkan: no second copy of the pipeline cache
+
+The driver keeps the pipeline cache's data itself. The bytes it was created from
+and those of the last save stayed in memory next to it for the app's life, about
+30 MB for a game with many pipelines. Only the header is kept, for the next save.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/vulkan/rendering_device_driver_vulkan.cpp | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index 1521331..f5907c6 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -5695,6 +5695,9 @@ bool RenderingDeviceDriverVulkan::pipeline_cache_create(const Vector<uint8_t> &p
+ 			WARN_PRINT("vkCreatePipelinecache failed with error " + itos(err) + ".");
+ 			return false;
+ 		}
++
++		// The driver has its own copy now.
++		pipelines_cache.buffer = pipelines_cache.buffer.slice(0, sizeof(PipelineCacheHeader));
+ 	}
+ 
+ 	return true;
+@@ -5741,7 +5744,10 @@ Vector<uint8_t> RenderingDeviceDriverVulkan::pipeline_cache_serialize() {
+ 	header->data_size = pipelines_cache.current_size;
+ 	header->data_hash = hash_murmur3_buffer(pipelines_cache.buffer.ptr() + sizeof(PipelineCacheHeader), pipelines_cache.current_size);
+ 
+-	return pipelines_cache.buffer;
++	// Only the header is kept for the next time: the data is a second copy of the driver's own cache, tens of megabytes.
++	Vector<uint8_t> data = pipelines_cache.buffer;
++	pipelines_cache.buffer = data.slice(0, sizeof(PipelineCacheHeader));
++	return data;
+ }
+ 
+ /*******************/
+-- 
+2.56.1
+

@@ -967,6 +967,51 @@ public sealed class UiAssets
         return px;
     }
 
+    /// <summary>The game goes to the background: the pixels read ahead that wait for a frame are let go, and the atlases are
+    /// queued again (<see cref="ReadAhead"/> goes on with them). A window or a HUD part that is made and not drawn yet holds its own
+    /// for as long as that takes: 25 MB of them on a phone. Main thread.</summary>
+    public void LetGoReadAhead()
+    {
+        lock (readGate)
+        {
+            if (!pendingReads.TryGetValue(Packs, out var pending)) return;
+            foreach (var r in pending.Values)
+            {
+                if (r.State != 2) continue;
+                r.Pixels?.Release();
+                (r.Pixels, r.State) = (null, 0);
+                r.Owner.Waiting--;
+                r.Owner.Next = Math.Min(r.Owner.Next, r.Owner.Files.IndexOf(r));
+            }
+        }
+    }
+
+    /// <summary>The game is in front again: the readers go on with what <see cref="LetGoReadAhead"/> let go. Main thread.</summary>
+    public void ReadAhead()
+    {
+        lock (readGate)
+            if (pendingReads.TryGetValue(Packs, out var pending))
+                foreach (var reads in pending.Values.Select(r => r.Owner).Distinct().ToList()) StartReads(reads);
+    }
+
+    /// <summary>The bytes read ahead that wait for a frame now (the checks).</summary>
+    internal long ReadAheadBytes
+    {
+        get { lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) ? pending.Values.Sum(r => r.State == 2 ? (long)(r.Pixels?.Bytes.Count ?? 0) : 0) : 0; }
+    }
+
+    /// <summary>Lets go of what is kept for a window opened again: the recent images and the kept atlases. What something draws stays,
+    /// and is shared as before. Main thread.</summary>
+    public void LetGoRecent()
+    {
+        foreach (var name in recent)
+            if (images.TryGetValue(name, out var r) && r != null) (r.Recent, r.Held) = (null, null);
+        recent.Clear();
+        recentBytes = 0;
+        var shared = SharedAtlases;
+        lock (shared) { var k = Kept; k.Held.Clear(); k.Bytes = 0; }
+    }
+
     /// <summary>
     /// Lets go of the atlases <paramref name="reads"/> read and no frame took (their buffers go back to the spares) and of
     /// the ones still queued; one being read is let go by its reader when done. Main thread.

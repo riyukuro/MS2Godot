@@ -409,6 +409,23 @@ public partial class TouchControlsDriver : Node
         yield return 2;
         Call("ToggleInventory");
         yield return 20;
+        // a phone's pause between two frames, whose lifts never come: the same fingers held nothing down after it, and land again
+        Finger(0, stick, true);
+        Drag(0, stick + new Vector2(0f, -8f * Mm));
+        Finger(1, At(TouchButton.Attack), true);
+        yield return 3;
+        Check(KeyIdDown(attack) && MoveInput.Read().Move != Vector2.Zero, "the stick and the attack are not held before the pause");
+        hud._Notification((int)NotificationApplicationFocusOut);
+        hud._Notification((int)NotificationApplicationFocusIn);
+        yield return 3;
+        Check((bool)Get("touchUp") && !KeyIdDown(attack) && !reader.StickHeld && MoveInput.Read().Move == Vector2.Zero, "back from a pause the attack or the stick is still held");
+        Finger(1, At(TouchButton.Attack), true);
+        yield return 3;
+        Check(KeyIdDown(attack), "back from a pause a finger on the attack does nothing");
+        Finger(1, At(TouchButton.Attack), false);
+        yield return 2;
+        Check(!KeyIdDown(attack), "back from a pause the attack stays held");
+        Clear();
         // a finger that rests on the chat or a HUD piece while a window opens is no click on the window
         var presses = new MousePresses();
         AddChild(presses);

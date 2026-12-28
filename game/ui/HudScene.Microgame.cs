@@ -261,7 +261,7 @@ public partial class HudScene
     Player dancePlayer;
 
     /// <summary>The own PC with its StateBanner (0x3b) hooks, set the first time a PC is seen; null without one.</summary>
-    Player BannerReady(Net.LiveSession live)
+    internal Player BannerReady(Net.LiveSession live)
     {
         if (CoupleReady(live) == null) return null;
         if (bannerPlayer != player) WireBannerPlayer(player);
@@ -297,7 +297,7 @@ public partial class HudScene
     }
 
     /// <summary>The own PC with its couple dance hooks, set the first time a PC is seen; null without one.</summary>
-    Player DanceReady(Net.LiveSession live)
+    internal Player DanceReady(Net.LiveSession live)
     {
         if (CoupleReady(live) == null) return null;
         if (dancePlayer != player) WireDancePlayer(player);
@@ -358,7 +358,7 @@ public partial class HudScene
     }
 
     /// <summary>The own PC with its rock paper scissors hooks, set the first time a PC is seen; null without one.</summary>
-    Player RpsReady(Net.LiveSession live)
+    internal Player RpsReady(Net.LiveSession live)
     {
         if (CoupleReady(live) == null) return null;    // the player found, its partner lookup set (FindPCById)
         if (rpsPlayer != player) WireRpsPlayer(player);

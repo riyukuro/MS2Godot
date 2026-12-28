@@ -36,6 +36,7 @@ public class GameOptionTests
         /// <summary>The dialog runs on the native window's form instead of the movie.</summary>
         public OptionForm Form;
         public bool FormClosed;
+        public bool ExclusiveScreenOffered { get; set; }
         public IOptionTab Tab => (IOptionTab)Form ?? Movie.Controls;
         public void Invoke(string m, params object[] a) { if (Form != null) Form.Invoke(m, a); else Movie.Invoke(m, a); }
         public string InvokeString(string m) => Form != null ? Form.InvokeString(m) : Movie.InvokeString(m);

@@ -143,7 +143,7 @@ public class ItemTooltipTablesTests
             var gt = new GameTables(packs, "en");
             var asks = new Action[]
             {
-                () => gt.PrefetchItemTooltip().Wait(),
+                gt.ReadItemTooltip,
                 () => gt.PrefetchItems(ids).Wait(),
                 () => Assert.That(ids.Select(id => Row(gt.Items.Get(id))), Is.EqualTo(want)),
                 () => Assert.That(gt.ItemOptions.SingleGrade(code), Is.EqualTo(wantGrade)),
@@ -173,6 +173,27 @@ public class ItemTooltipTablesTests
         }
     }
 
+    /// <summary>A window that asks for a table does not wait until a worker has read another one; two that ask for the same get one read.</summary>
+    [Test]
+    [GameData]
+    public void ATableIsNotHeldUpByTheReadOfAnother()
+    {
+        var gt = new GameTables(new PackSet(DataSets.Dir()), "en");
+        string slow = null, quick = null;
+        int reads = 0;
+        using var started = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        string Slow() { Interlocked.Increment(ref reads); started.Set(); go.Wait(); return "slow"; }
+        var one = Task.Factory.StartNew(() => gt.Once(ref slow, Slow), TaskCreationOptions.LongRunning);
+        started.Wait();
+        var two = Task.Factory.StartNew(() => gt.Once(ref slow, Slow), TaskCreationOptions.LongRunning);
+        var other = Task.Factory.StartNew(() => gt.Once(ref quick, () => "quick"), TaskCreationOptions.LongRunning);
+        bool free = other.Wait(TimeSpan.FromSeconds(20));
+        go.Set();
+        Assert.That(free, Is.True, "read while the slow one was still at it");
+        Assert.That((one.Result, two.Result, other.Result, reads), Is.EqualTo(("slow", "slow", "quick", 1)));
+    }
+
     /// <summary>The prefetch reads once per tables (each field load calls it), and reads only what the first gear hover reads:
     /// not the constant options, which only a socket's gem line reads (on GMS2 data a second parse of itemoption/constant/).</summary>
     [Test]
@@ -181,11 +202,8 @@ public class ItemTooltipTablesTests
     {
         var packs = new PackSet(DataSets.Dir());
         var gt = new GameTables(packs, "en");
-        var first = gt.PrefetchItemTooltip();
-        var second = gt.PrefetchItemTooltip();
-        Assert.That(second, Is.SameAs(Task.CompletedTask), "a later call queues nothing");
-        first.Wait();
-        Assert.That(gt.PrefetchItemTooltip(), Is.SameAs(Task.CompletedTask));
+        gt.ReadItemTooltip();
+        gt.ReadItemTooltip();
         var loads = gt.ItemOptions.Loads;
         Assert.That(loads[(int)ItemOptionTables.Table.Constants], Is.Zero, "constant options");
         Assert.That(loads[(int)ItemOptionTables.Table.SingleGrades], Is.Zero, "GMS2 single grades (the worn items' prefetch reads them)");

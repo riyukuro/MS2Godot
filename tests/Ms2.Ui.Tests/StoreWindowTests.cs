@@ -412,7 +412,7 @@ public class StoreWindowTests
         s.W.MouseDown(x, 550);
         Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((s.W.Hover, true)));
         s.W.MouseMove(200, 20);
-        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((StoreHit.None, true)), "away");
+        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((StoreHit.None, false)), "away");
         s.W.MouseMove(x, 550);
         Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((StoreHit.None, false)), "back");
         Assert.That(s.W.Pressed, Is.EqualTo(s.W.Hover), "letting go is still its click");
@@ -421,9 +421,9 @@ public class StoreWindowTests
         Assert.That(s.W.Down, Is.EqualTo(s.W.Hover), "a new press");
     }
 
-    /// <summary>No tooltip comes while a button is held; the part the button is let go on shows its own.</summary>
+    /// <summary>The part the held mouse comes to is told at once, for its tooltip; letting go there tells nothing anew.</summary>
     [Test]
-    public void ThePartAPressEndsOnIsHoveredAgain()
+    public void ThePartTheHeldMouseComesToIsToldOnce()
     {
         var s = new Store(items: 3);
         var told = new List<string>();
@@ -432,7 +432,7 @@ public class StoreWindowTests
         s.Down((s.W.Buttons[0].X + 14, 550));
         s.W.MouseMove(s.At(1).X, s.At(1).Y);
         s.Up(s.At(1));
-        Assert.That(told, Is.EqualTo(new[] { "None 0 > Button 0 free", "Button 0 > Slot 1 held", "Slot 1 > Slot 1 free" }));
+        Assert.That(told, Is.EqualTo(new[] { "None 0 > Button 0 free", "Button 0 > Slot 1 held" }));
         Assert.That(s.Take(), Is.Empty);
         told.Clear();
         s.Click(s.At(1));

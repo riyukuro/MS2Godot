@@ -343,7 +343,7 @@ public sealed partial class PipelineWarmup : Node
                  (firstCompiling >= 0 ? $" (the lamp-shadow form's pass after {firstCompiling} in the field's own form)" : "") +
                  (restarts > 0 ? $", the wait started over {restarts} times (window not drawing)" : "") + (note == null ? "" : "; " + note));
         if (forms is { Finished: false } && stamp) ShaderFormRest.Start(GetTree().Root, forms, Stamp);
-        else if (stamp) Stamp();
+        else if (stamp && forms is null or { Complete: true }) Stamp();
         else forms?.Stop();
         NativeHeap.TrimLater();
         // after the last flush pipeline (calls on the render thread run in order)

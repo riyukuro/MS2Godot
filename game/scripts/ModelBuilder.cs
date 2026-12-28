@@ -1203,12 +1203,17 @@ public sealed partial class ModelBuilder
         var canon = lines.Length == 0 ? "" : string.Join('\n', lines) + "\n";
         return glowForms[defines] = glowShaders.Of(canon, canon, static defines =>
         {
-            glowCode ??= LoadGlowCode();
-            int nl = glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1;
-            var made = new Shader { Code = defines.Length == 0 ? glowCode : glowCode.Insert(nl, defines) };
+            var made = new Shader { Code = GlowFormCode(defines) };
             glowDefines[made] = defines;
             return ShaderStore.OnLayer(made, GlowPass.Bit);
         });
+    }
+
+    /// <summary>The glow shader's text with a form's defines, in the order <see cref="GlowVariantOf"/> gives them.</summary>
+    internal static string GlowFormCode(string defines)
+    {
+        glowCode ??= LoadGlowCode();
+        return defines.Length == 0 ? glowCode : glowCode.Insert(glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1, defines);
     }
 
     // the maps field_uv transforms, in its map order
@@ -2130,10 +2135,17 @@ public sealed partial class ModelBuilder
         if (modes == "cull_back" && defines.Length == 0) return characterShader;
         return characterShaders.Of(defines + modes, (modes, defines), static form =>
         {
-            var made = new Shader { Code = CharacterCode(characterCode ??= characterShader.Code, form.modes, form.defines) };
+            var made = new Shader { Code = CharacterFormCode(form.modes, form.defines) };
             characterForms[made] = form;
             return made;
         });
+    }
+
+    /// <summary>The character shader's text in a form (<see cref="CharacterShaderOf(string, string)"/>).</summary>
+    internal static string CharacterFormCode(string modes, string defines)
+    {
+        characterCode ??= (characterShader ??= LoadCharacterShader()).Code;
+        return modes == "cull_back" && defines.Length == 0 ? characterCode : CharacterCode(characterCode, modes, defines);
     }
 
     /// <summary>The character shader's <paramref name="source"/> in a form: its render mode line replaced by

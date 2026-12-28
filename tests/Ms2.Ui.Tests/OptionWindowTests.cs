@@ -211,7 +211,7 @@ public partial class OptionWindowTests
             var form = host.Form = new OptionForm(host.Dialog, s => s, s => s.Length * 9, (_, name) => has(name));
             host.Dialog.OnLoadComplete();
             form.Loaded();
-            return form.Groups.SelectMany(g => g.Sheets).Where(s => s.Key == 6).Select(s => { form.ShowTab(s.Index); return form.Current.Rows.Count(c => c.Group == "screenMode"); }).Sum();
+            return form.Groups.SelectMany(g => g.Sheets).Where(s => s.Key == 6).Select(s => { form.ShowTab(s.Index); return form.Current.Rows.Count(c => c.Group == "screenMode" && c.Shown); }).Sum();
         }
         Assert.That(Rows(n => !n.StartsWith("m_screenMode") || n == "m_screenMode"), Is.EqualTo(2));
         Assert.That(Rows(n => !n.StartsWith("m_screenMode")), Is.Zero);

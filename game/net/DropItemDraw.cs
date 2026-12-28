@@ -132,7 +132,7 @@ sealed class DropItemDraw
         float away = (high - low).X / 2 / Mathf.Sqrt(3);
         shape.IconRadius = icon.Bound[3] * iconAt.Basis.X.Length();
         (shape.FarRadius, shape.NearRadius) = (Mathf.Min(panel - away, shape.IconRadius - 1), Mathf.Max(panel + away, shape.IconRadius + 1));
-        foreach (var (_, _, draw, _) in materials) Rows(draw);
+        foreach (var (_, _, draw, shadow) in materials) { Rows(draw); Rows(shadow); }
         return shape;
     }
 
@@ -262,9 +262,11 @@ sealed class DropItemDraw
         /// <summary>SetNodeAlpha's factor on the item (<see cref="NodeFade"/>).</summary>
         public void Alpha(float alpha) { Look.Z = alpha; Write(); }
 
-        /// <summary>The item came to rest at <paramref name="since"/> on <see cref="Tick"/>'s clock where its node stands, unturned; below 0: its
-        /// node carries it again.</summary>
-        public void Lie(float since) { Look.W = since; Write(); }
+        /// <summary>The item came to rest at <paramref name="since"/> on <see cref="Tick"/>'s clock where its node stands, unturned.</summary>
+        public void Lie(float since) { Look.W = Mathf.Max(since, 0f); Write(); }
+
+        /// <summary>Its node carries it again.</summary>
+        public void Rise() { Look.W = -1; Write(); }
 
         internal void Write()
         {
@@ -403,19 +405,22 @@ sealed class DropItemDraw
     /// <summary>Icons of one size as the layers of one texture. A layer without an item keeps its icon until another icon needs it.</summary>
     internal sealed class IconLayers
     {
-        const int Layers = 64;
+        // the data's icons, 60 x 60, take 64 layers, 1 MB; larger ones of a server's own files take fewer, for the array is made in one frame
+        const int Most = 64, Least = 4, Pixels = Most * 64 * 64;
         internal readonly Texture2DArray Texture = new();
-        readonly string[] keys = new string[Layers];
-        readonly int[] items = new int[Layers];
-        readonly long[] left = new long[Layers];
+        readonly string[] keys;
+        readonly int[] items;
+        readonly long[] left;
         readonly Dictionary<string, int> at = new();
         long clock;
 
         internal IconLayers(Vector2I size)
         {
+            int layers = Math.Clamp((int)(Pixels / ((long)size.X * size.Y)), Least, Most);
+            keys = new string[layers]; items = new int[layers]; left = new long[layers];
             using var blank = Image.CreateEmpty(size.X, size.Y, false, Image.Format.Rgba8);
             var all = new Godot.Collections.Array<Image>();   // perf-ok: once, when the layer is made
-            for (int i = 0; i < Layers; i++) all.Add(blank);
+            for (int i = 0; i < layers; i++) all.Add(blank);
             Texture.CreateFromImages(all);
         }
 
@@ -434,7 +439,7 @@ sealed class DropItemDraw
         internal int Put(string key, Image img)
         {
             int layer = -1;
-            for (int i = 0; i < Layers; i++) if (items[i] == 0 && (layer < 0 || left[i] < left[layer])) layer = i;
+            for (int i = 0; i < items.Length; i++) if (items[i] == 0 && (layer < 0 || left[i] < left[layer])) layer = i;
             if (keys[layer] != null) at.Remove(keys[layer]);
             keys[layer] = key; at[key] = layer; items[layer] = 1;
             Texture.UpdateLayer(img, layer);

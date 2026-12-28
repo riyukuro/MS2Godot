@@ -185,6 +185,7 @@ public partial class HudScene
             skillCompact?.ClearHeldPrefix();
             ClearHeldActionKeys();
             ReleaseFishingKey();
+            LetGoOfTouches();               // a paused phone has no frame that would see the lost focus
             itemDragInput.Release();        // the button's release goes to the other window
             Ms2Godot.Movement.PadPoll.StopRumble();
             TriggerEditorDialog?.UnfoldDialog();

@@ -44,8 +44,8 @@ public sealed partial class NpcLayer
         /// <summary>The kfm's Damg_C sequence id (the hit state's get-up), -1 for none, -2 until looked up.</summary>
         public int GetUpId = -2;
         /// <summary>The clips a worker read for the model (<see cref="ClipData"/>, null for a sequence whose kf is not in the
-        /// pack), kept for the model's life: a clip made for one route (the engine's or the skeleton's) still has its read for the other;
-        /// null when the model was read on the main thread.</summary>
+        /// pack), kept for the model's life less their keyframes, which go once a clip was made of them; null when the model was
+        /// read on the main thread.</summary>
         public Dictionary<int, ClipData> Clips;   // the clips the model prep's workers read (null for a kf it lacks)
         /// <summary>For a model read on the main thread (a row no prep had, spawned in play): its clips read by a worker from
         /// the spawn on (<see cref="ReadClips"/>), taken as <see cref="Clips"/> by the first clip made once it is done; until
@@ -488,7 +488,7 @@ public sealed partial class NpcLayer
     public static int MainThreadClipReads;
 
     /// <summary>A sequence's clip as read from its kf, without an engine object (a worker may read it,
-    /// <see cref="ReadClip"/>): the kf, the off-screen reach under it, its end and text keys (the kfm's companion xml's
+    /// <see cref="ReadClip"/>): the kf (null once a clip was made of it, <see cref="MakeClip"/>), the off-screen reach under it, its end and text keys (the kfm's companion xml's
     /// joined), its loop keys, and whether it holds its last frame.</summary>
     sealed class ClipData
     {
@@ -509,16 +509,31 @@ public sealed partial class NpcLayer
         if (m.Clips != null && m.Clips.TryGetValue(seqId, out c)) return MakeClip(m, seqId, c, bones);
         var seq = m.Kfm.ById(seqId);
         if (seq == null) return null;
+        return MakeClip(m, seqId, ReadHere(m, seq, m.Live), bones);
+    }
+
+    /// <summary>The sequence's clip read on the main thread; null, with a warning, when its kf does not load.</summary>
+    ClipData ReadHere(Model m, KfmFile.Sequence seq, AnimBake live)
+    {
         MainThreadClipReads++;
-        try { c = ReadClip(packs, mb.Spec, m.Folder, m.Data, m.Kfm.Root, seq, CompanionKeys(m), m.Live); }
+        try { return ReadClip(packs, mb.Spec, m.Folder, m.Data, m.Kfm.Root, seq, CompanionKeys(m), live); }
         catch (Exception ex) { GD.PushWarning($"kf {ClipEntry(m.Folder, seq)}: {ex.Message}"); return null; }
-        return MakeClip(m, seqId, c, bones);
     }
 
     /// <summary>Clip reads a worker finished for models read on the main thread (<see cref="Model.ClipRead"/>; for checks).</summary>
     public static int SpawnClipReadsDone => Volatile.Read(ref spawnClipReadsDone);
     static int spawnClipReadsDone;
 #if MS2_TESTHOOKS
+    /// <summary>For checks: the clips whose keyframes the built models still hold though a clip was made of them.</summary>
+    internal int KeyframesHeldAfterMade()
+    {
+        int n = 0;
+        foreach (var m in models.Values)
+            if (m?.Clips != null)
+                foreach (var (id, c) in m.Clips) if (c?.Kf != null && (m.Anims.ContainsKey(id) || m.PoseFree.ContainsKey(id))) n++;
+        return n;
+    }
+
     /// <summary>For checks: a spawn's worker clip read (<see cref="Model.ClipRead"/>) waits on this before it reads. Set (the
     /// default) it reads at once; a check resets it to fix the order of a first play and the worker's read, and sets it again.</summary>
     internal static readonly System.Threading.ManualResetEventSlim SpawnClipHold = new(true);
@@ -578,12 +593,17 @@ public sealed partial class NpcLayer
         return c;
     }
 
-    /// <summary>The clip of <paramref name="c"/> (null for none), its keys and reach kept on the model.</summary>
+    /// <summary>The clip of <paramref name="c"/> (null for none), its keys and reach kept on the model. The keyframes go with it:
+    /// a model's bodies all take one route, so nothing makes a second clip of them, unless the setting changes the route while
+    /// the model lives; that one reads its kf again.</summary>
     Godot.Animation MakeClip(Model m, int seqId, ClipData c, bool bones)
     {
         if (c == null) return null;
+        var kf = c.Kf ?? (m.Kfm.ById(seqId) is { } seq ? ReadHere(m, seq, null)?.Kf : null);
+        if (kf == null) return null;
+        c.Kf = null;
         ClipsMade++;
-        var a = ClipCache.Build(c.Kf, m.Data, bones);
+        var a = ClipCache.Build(kf, m.Data, bones);
         if (bones) BoneClipsBuilt++;
         if (Gate() != null) m.Reach[seqId] = c.Reach;
         m.Keys[seqId] = c.Keys;

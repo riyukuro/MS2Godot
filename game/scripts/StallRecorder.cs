@@ -113,7 +113,7 @@ public sealed partial class StallRecorder : Node
         notesMain = mainThread;
         lastMain = mainStats?.Read() ?? default;
         RenderingServer.CallOnRenderThread(Callable.From(() => { if (System.Environment.CurrentManagedThreadId != mainThread) renderStats = ThreadStats.ForCurrentThread(); }));
-        if (System.Environment.GetEnvironmentVariable("MS2_STALL_GPU") == "1")
+        if (TestHooks.Env(Hook.STALL_GPU) == "1")
         {
             RenderingServer.ViewportSetMeasureRenderTime(GetTree().Root.GetViewportRid(), true);
             readCard = Callable.From(ReadCard);

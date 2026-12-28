@@ -186,4 +186,14 @@ public partial class ItemEnchantTransformDialogTests
         h.Run(2);
         h.PartsFit("done");
     }
+
+    /// <summary>With the button held the movie still explains every part the mouse comes to; only the pressed part loses its tooltip.</summary>
+    [GameData]
+    [Test]
+    public void TheTooltipsWithAHeldButtonAreTheMovies()
+    {
+        Rig Of(BoardLook look) { var r = new Rig(); r.Add(1); r.Add(2); r.Load(look); return r; }
+        var (movie, native) = (Of(BoardLook.Movie), Of(BoardLook.Desktop));
+        HeldTooltips.AreTheMovies(movie.Host, native.Host, native.Hand.Pc, 1043, 641);
+    }
 }
