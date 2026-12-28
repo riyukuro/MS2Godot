@@ -13,7 +13,7 @@
 //   2 ambient * dimmer, linear                              3 specular * dimmer, quadratic
 //   4 direction.xyz, cos outer                              5 cos inner, exponent
 // Godot has no array global uniforms, so each row is its own and the loops over the lights are written out per light
-// (ms2_point_lights here, ms2_char_lights in ms2_char_light.gdshaderinc, ms2_std_lights in character_lit), each stopping at ms2_light_count.
+// (ms2_point_lights here, ms2_char_lights in ms2_char_light.gdshaderinc, ms2_std_lights in ms2_std_light.gdshaderinc), each stopping at ms2_light_count.
 global uniform float ms2_light_count;
 global uniform vec4 ms2_l0_0;
 global uniform vec4 ms2_l0_1;

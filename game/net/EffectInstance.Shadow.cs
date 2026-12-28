@@ -124,7 +124,7 @@ void fragment() {
     ALBEDO = vec3(0.0);
 }";
 
-    static readonly Dictionary<string, Shader> casterShaders = new();
+    static readonly ShaderStore casterShaders = new();
     static readonly Dictionary<Shader, ShaderMaterial> plainCasters = new();
 
     /// <summary>The material of a mesh's shadow twin: one for all meshes of a cull side, an own one where the mesh has a morph or the
@@ -146,8 +146,7 @@ void fragment() {
     static Shader CasterShader(string cull, bool test, int morphTargets)
     {
         string key = cull + (test ? " test" : "") + (morphTargets > 0 ? " morph" + morphTargets : "");
-        if (!casterShaders.TryGetValue(key, out var sh)) casterShaders[key] = sh = new Shader { Code = CasterFormCode(cull, test, morphTargets) };
-        return sh;
+        return casterShaders.Of(key, (cull, test, morphTargets), static f => new Shader { Code = CasterFormCode(f.cull, f.test, f.morphTargets) });
     }
 
     static string CasterFormCode(string cull, bool test, int morphTargets) => WithMorph(test ? CasterTestedCode : CasterCode, morphTargets).Replace("CULL", cull);

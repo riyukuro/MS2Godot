@@ -77,7 +77,7 @@ public sealed partial class StallRecorder : Node
         public int Frame, PhysSteps; public long StartNs, EndNs; public string Step;
         public double FrameMs, InputMs, PhysMs, GapMs, ProcMs, PostMs, DrawMs;
         public double CpuMs, RunqMs; public long Slices, MinFlt, MajFlt;
-        public int Gc0, Gc1, Gc2; public double GcPauseMs; public long AllocKb; public long JitN; public double JitMs; public ulong Pipes;
+        public int Gc0, Gc1, Gc2; public double GcPauseMs; public long AllocKb; public long JitN; public double JitMs; public ulong Pipes; public string PipesByKind;
         public bool Covered;                          // the frame drew a loading screen (FieldContents.CoverUp)
         public string Kind; public Counts Counts;     // "minute" or "step" rows: the counts; null for a stall row
     }
@@ -190,7 +190,13 @@ public sealed partial class StallRecorder : Node
                 JitN = System.Runtime.JitInfo.GetCompiledMethodCount(true) - jitN,
                 JitMs = (System.Runtime.JitInfo.GetCompilationTime(true) - jitTime).TotalMilliseconds,
             };
-            for (int k = 0; k < PipeKinds.Length; k++) r.Pipes += RenderingServer.GetRenderingInfo(PipeKinds[k]) - pipes[k];
+            // canvas, then those made ahead with a mesh, those a surface or a draw waited for, and the specialised ones made beside the drawing
+            for (int k = 0; k < PipeKinds.Length; k++)
+            {
+                ulong made = RenderingServer.GetRenderingInfo(PipeKinds[k]) - pipes[k];
+                r.Pipes += made;
+                r.PipesByKind += k == 0 ? made : "/" + made;
+            }
             Enqueue(r);
         }
         if (Ms(now - minute.Start) >= 60_000)
@@ -260,7 +266,7 @@ public sealed partial class StallRecorder : Node
             w = new StreamWriter(path, false) { AutoFlush = false };
             w.WriteLine("kind\tt_s\tframe\tstep\tframe_ms\tinput\tphys\tgap\tproc\tpost\tdraw\tphys_steps\tcpu_ms\trunq_ms\tblocked_ms\tslices\tminflt\tmajflt"
                 + "\tgc0\tgc1\tgc2\tgc_pause_ms\talloc_kb\tjit_n\tjit_ms\tpipelines\tsamples\tstates_by_phase\twchan\tsyscall"
-                + "\tpsi_cpu_ms\tpsi_mem_ms\tpsi_io_ms\tother_cpus_busy\tproc_threads_cpu_ms\tstart_ns\tend_ns\tcovered");
+                + "\tpsi_cpu_ms\tpsi_mem_ms\tpsi_io_ms\tother_cpus_busy\tproc_threads_cpu_ms\tstart_ns\tend_ns\tcovered\tpipelines_canvas_mesh_surface_draw_special");
             w.Flush();
         }
         public void Stop() => stop = true;
@@ -377,10 +383,10 @@ public sealed partial class StallRecorder : Node
             var m = d?.Machine ?? default;
             w.WriteLine(string.Format(ci,
                 "stall\t{0:F1}\t{1}\t{2}\t{3:F1}\t{4:F1}\t{5:F1}\t{6:F1}\t{7:F1}\t{8:F1}\t{9:F1}\t{10}\t{11:F1}\t{12:F1}\t{13:F1}\t{14}\t{15}\t{16}"
-                + "\t{17}\t{18}\t{19}\t{20:F1}\t{21}\t{22}\t{23:F1}\t{24}\t{25}\t{26}\t{27}\t{28}\t{29:F1}\t{30:F1}\t{31:F1}\t{32:F2}\t{33:F0}\t{34}\t{35}\t{36}",
+                + "\t{17}\t{18}\t{19}\t{20:F1}\t{21}\t{22}\t{23:F1}\t{24}\t{25}\t{26}\t{27}\t{28}\t{29:F1}\t{30:F1}\t{31:F1}\t{32:F2}\t{33:F0}\t{34}\t{35}\t{36}\t{37}",
                 t, r.Frame, r.Step, r.FrameMs, r.InputMs, r.PhysMs, r.GapMs, r.ProcMs, r.PostMs, r.DrawMs, r.PhysSteps, r.CpuMs, r.RunqMs, blocked, r.Slices, r.MinFlt, r.MajFlt,
                 r.Gc0, r.Gc1, r.Gc2, r.GcPauseMs, r.AllocKb, r.JitN, r.JitMs, r.Pipes, d?.Samples ?? 0, d?.States ?? "", d?.Wchan ?? "", d?.Syscall ?? "",
-                m.PsiCpuMs, m.PsiMemMs, m.PsiIoMs, m.OtherBusy, m.ProcCpuMs, r.StartNs, r.EndNs, r.Covered ? 1 : 0));
+                m.PsiCpuMs, m.PsiMemMs, m.PsiIoMs, m.OtherBusy, m.ProcCpuMs, r.StartNs, r.EndNs, r.Covered ? 1 : 0, r.PipesByKind));
         }
     }
 

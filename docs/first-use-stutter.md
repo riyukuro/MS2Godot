@@ -237,6 +237,85 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
    draws the start town's effects, not the 312 skill effects).
 
+## No pipeline compiled in play
+
+What still compiled in play after the fixes above, with empty caches on a real display (a boss fight, a skill, a hundred items on the
+ground, a crowd): the load readied the models it knew, and these were not among them.
+
+| moment | frame | cause |
+|---|---:|---|
+| a hundred items fall / fade | 474 / 410 ms | the item models were read and compiled with the first one that fell, their fade's forms with the first that went |
+| a monster with a new glow form appears | 86-99 ms | its glow form was made ahead for the 8 bits of the world's view, not for the glow pass's float target |
+| first shots into a crowd | 82-89 ms | the particle quad of a mirrored placement (the other cull side) |
+| first bow skill | 61-64 ms | the strips of swooshes and beams, which no model names |
+
+**The list.** `res://tests/shader_form_scan.tscn` reads every model, effect and item of a data set and writes each shader form it can
+draw in to `game/shaders/shader_forms.txt`: 721 forms (147 field, 258 character, 251 effect, 65 glow; 1,826 with their vertex formats)
+from 29,262 files of the Korean data; the 696 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
+`shader_compile` draws every one of them.
+
+**Setup** compiles the whole list once, after its field, on workers. The list alone / the whole warm-up, one run each:
+
+| what is cached | RTX 3060, 16 workers | RTX 3060, 8 threads | Radeon integrated (RADV), 8 threads |
+|---|---:|---:|---:|
+| nothing | 36 / 46 s | 54 / 69 s | 86 / 102 s |
+| the engine's compiled shaders (`shader_cache`) | 35 / 45 s | 48 / 60 s | 75 / 93 s |
+| those and the driver's pipelines | 5 / 14 s | | |
+
+The compiled shaders are the same for both cards (0 of 601 files rewritten when moved from one to the other), so they could be shipped. They
+are not: 93 MB (529 files of the scene shader, 391 different ones) would save 12-14 % of a step that runs once; the driver's own compile is the
+rest, and that is each machine's own. Phones keep the start field's pipelines alone: the list takes about 7 minutes of
+a desktop processor's time over all threads and 0.6 GB more memory at its end, too much for a phone of 4 GB.
+
+The step shows how many of the list are made. It ends after 45 s even if the list is not done: the forms are in the order of how many of the
+data's models use them, and the rest is made by two workers while the login and the character list stand. They stand still while a field is
+there. On 8 threads the first setup ends after 46 s with 435 of the 727 made, on 4 cores (AMD graphics) with 162,
+and the rest is there 82 s later. The stamp that ends setup for good is written with the last form, so a game that is quit before that goes on where it was.
+A minimised window makes the same files as a shown one (332 of 332 for 300 forms): the engine draws its views while something waits for upload
+and leaves out the picture on the screen alone.
+
+| start (RTX 3060, 16 workers) | setup | list | compiled files written |
+|---|---:|---|---:|
+| the first, the step cut at 20 s, quit 6 s into the login | 20 s | 164 of 727 | 289 |
+| the second | 20 s, then 54 s beside the login | 400, then 727 of 727 | 322 |
+| the third | none | | 0 |
+| after an update that changed one shader text (11 forms) | 12 s | 727 of 727 in 5.1 s | 14 |
+
+**Memory** (resident, Linux, one run each, at the login after setup): 4.0 GB at the most and 3.33 GB from 3 s after setup on, when the game gives
+back once what was freed and glibc keeps in the heaps of the threads (`NativeHeap`, under 0.1 s, not when a field is there or loads by then).
+It was 4.4 and 3.73 GB while the list held every form's text and shader; now a worker makes the text of the form it is at. With an empty
+list it was 3.8 GB before the memory was given back, for setup loads a field too. Fewer workers do not lower the peak (4 workers 4.47 GB, 16 workers 4.40 GB, before
+that change). Not measured on Windows, whose heap is another.
+
+**Behind the loading screen** a worker readies what no model of the load names (`PlayShaders`: quads, strips, ground markers, bars, blob
+shadows) and all item models (`DropModels`). A shader that only the glow or the shimmer pass draws carries its layer
+(`ShaderStore.OnLayer`), and a stand-in on that layer is shown to the renderer for two frames.
+
+**The checks**, all counted, none timed: `drop_many` (a hundred items fall and fade: 0 pipelines, was 8), `spawn_shaders` (twelve monsters
+appear: 0, was one for each new glow form; then two bosses in the game's own layer: 0 that a draw waits for, 4 made ahead by the worker, 3 specialised
+ones beside the drawing). The stall recorder's last column has the pipelines of a frame by kind, for its sum counts those too.
+
+**In the engine**, for its next release: the 8-bit target of the see-through surfaces had another usage than a buffer in display colours, so a
+view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw.
+`drop_many -- --display 0` shows it (2 pipelines a draw waits for). A changed multisampling needs nothing (`-- --msaa 2`: 0).
+
+**The loading screen is no longer for it.** Seconds from the field move to the closed loading screen, live client on a virtual
+display with its caches kept, builds in turns, four pairs:
+
+| field | before | after |
+|---|---|---|
+| Tria, first visit of the run | 2.24 (2.09-2.32) | 2.24 (1.92-2.58) |
+| Ellinia, first visit | 1.20 (1.16-1.24) | 1.31 (1.18-1.43) |
+| Ellinia, second visit | 1.24 (1.20-1.28) | 1.28 (1.23-1.33) |
+
+Four more pairs after the list's memory was cut: Tria 2.37 (2.26-2.56) before and 2.31 (2.18-2.56) after, Ellinia 1.23 (1.17-1.29) and 1.27 (1.24-1.70),
+its second visit 1.28 (1.23-1.34) and 1.35 (1.30-1.41).
+
+About 25 ms of a load is new work of the main thread: the first copies of the item effects. The spread of the rest is in the
+map's build, which did not change. A spawn behind the loading screen waits for its model only, not for the compiles
+(`NpcLayer.Compiled`): waiting for both held the main thread for 0.9 s in Tria, in one frame, while the settle frames wait for
+the engine's compiles anyway. A body that arrives in play still waits for both.
+
 ## On a real display
 
 Xvnc takes 17-22 ms for a frame the real display draws in 2-6 ms, so every ratio to the median here (the spike count) is

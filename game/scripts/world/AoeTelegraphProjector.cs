@@ -185,6 +185,10 @@ void fragment() {
     ALPHA = clamp(a, 0.0, 1.0);
 }";
 
+    static readonly ShaderStore store = new();
+    /// <summary>The markers' shader, one for all fields; any thread.</summary>
+    internal static Shader Shared => store.Of("marker", 0, static _ => new Shader { Code = ShaderCode });
+
     /// <summary>The shader form for <c>ShaderCompileCheck</c>.</summary>
     public static IEnumerable<(string Name, string Code)> ShaderForms()
     {
@@ -251,7 +255,7 @@ void fragment() {
     {
         if (mmi == null)
         {
-            shader = new Shader { Code = ShaderCode };
+            shader = Shared;
             material = new ShaderMaterial { Shader = shader };
             boxMesh = new BoxMesh { Size = Vector3.One };
             mm = new MultiMesh
@@ -292,7 +296,7 @@ void fragment() {
         mm?.Dispose(); mm = null;
         boxMesh?.Dispose(); boxMesh = null;
         material?.Dispose(); material = null;
-        shader?.Dispose(); shader = null;
+        shader = null;   // shared (Shared)
         capacity = 0;
         dirty = false;
     }

@@ -906,6 +906,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Compiling the field's graphics: {0} frames so far</value>
     <comment>Cover over the first map after an install, second line after that. {0} is the number of pictures drawn so far.</comment>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve" weblate-flags="c-sharp-format, max-length:96">
+    <value>Compiling the graphics: {0} of {1}</value>
+    <comment>Cover over the first map after an install, second line at the end. {0} is the number of shader programs made so far, {1} the number of all of them.</comment>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>Preparing the new language. It is used as soon as it is ready.</value>
     <comment>Line at the top of the window while the texts of a language chosen at login or character select are prepared.</comment>

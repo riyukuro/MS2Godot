@@ -147,7 +147,27 @@ public sealed partial class SwooshEffect : MeshInstance3D
     // strong key here would keep every swoosh texture ever drawn)
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Texture2D, Dictionary<(int, float, bool, int, Vector3), Material>> byTexture = new();
     static readonly Dictionary<(int, float, bool, int, Vector3), Material> untextured = new();
-    static Shader add, mix, addMulti, mixMulti;
+    static readonly ShaderStore shaders = new();
+
+    // one of the four forms, made once; any thread
+    static Shader ShaderOf(bool additive, bool multiMap) => shaders.Of(additive ? multiMap ? "add multi" : "add" : multiMap ? "mix multi" : "mix",
+        (additive, multiMap), static f => new Shader { Code = CodeFor(f.additive, f.multiMap) });
+
+    /// <summary>The four strip shaders (<see cref="PlayShaders"/>); any thread.</summary>
+    internal static IEnumerable<Shader> Shaders()
+    {
+        yield return ShaderOf(false, false);
+        yield return ShaderOf(true, false);
+        yield return ShaderOf(false, true);
+        yield return ShaderOf(true, true);
+    }
+
+    /// <summary>The vertex formats of the strips' meshes: a swoosh's has no index array, a ribbon's, beam's and lightning's has.</summary>
+    internal static readonly ulong[] Formats =
+    {
+        (ulong)(RenderingServer.ArrayFormat.FlagFormatCurrentVersion) | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatTexUV),
+        (ulong)(RenderingServer.ArrayFormat.FlagFormatCurrentVersion) | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatTexUV | Mesh.ArrayFormat.FormatIndex),
+    };
 
     /// <summary>The strip material of a texture (null: untextured) blended by <paramref name="alphaMode"/>, shared per texture,
     /// mode, alpha, enemy-danger flag and opacity group (at most 1 shared material per group, never per player or slider step);
@@ -165,7 +185,7 @@ public sealed partial class SwooshEffect : MeshInstance3D
         // alphaMode 0: src alpha / one; 1: src alpha / inverse src alpha; 2: one / one (src alpha with an alpha of 1);
         // -1 (a nif mesh with no blending): drawn as 1
         bool isMix = alphaMode == EffectStripParam.AlphaStandard || alphaMode == -1;
-        var sm = new ShaderMaterial { Shader = isMix ? mix ??= ShaderFor(false) : add ??= ShaderFor(true) };
+        var sm = new ShaderMaterial { Shader = ShaderOf(!isMix, false) };
         sm.SetShaderParameter(Tex, tex);
         sm.SetShaderParameter(HasTex, tex != null);
         sm.SetShaderParameter(Opacity, alpha);
@@ -191,7 +211,6 @@ public sealed partial class SwooshEffect : MeshInstance3D
 
     // Textures are taken raw (no source_color): the colour buffer holds gamma values (field_lit.gdshader). The texturing
     // property's filter mode 0 (nearest) and clamp mode 0 (clamp both), :427-429.
-    static Shader ShaderFor(bool additive) => new() { Code = CodeFor(additive) };
 
     /// <summary>Every form of this class's shader, for the compile check.</summary>
     internal static System.Collections.Generic.IEnumerable<(string Name, string Code)> ShaderForms()
@@ -338,7 +357,7 @@ uniform bool detail_alpha = false;
             }
             Texture2D detail = d != null ? mb.Texture(d) : null, glow = g != null ? mb.Texture(g) : null;
             bool isMix = alphaMode == EffectStripParam.AlphaStandard || alphaMode == -1;
-            var sm = new ShaderMaterial { Shader = isMix ? mixMulti ??= new Shader { Code = CodeFor(false, true) } : addMulti ??= new Shader { Code = CodeFor(true, true) } };
+            var sm = new ShaderMaterial { Shader = ShaderOf(!isMix, true) };
             sm.SetShaderParameter(Tex, baseTex);
             sm.SetShaderParameter(HasTex, baseTex != null);
             sm.SetShaderParameter(Opacity, alpha);

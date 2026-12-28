@@ -23,6 +23,8 @@ public class MapFormSiteTests
         "scripts/ModelBuilder.cs BuildMaterial EnvTex", "scripts/ModelBuilder.cs BuildMaterial Glass", "scripts/ModelBuilder.cs BuildMaterial HasEnv",
         // a character mesh's material, in the form CharacterForm gave it for the same mesh
         "scripts/ModelBuilder.cs CharacterMaterial EnvTex", "scripts/ModelBuilder.cs CharacterMaterial Glass", "scripts/ModelBuilder.cs CharacterMaterial HasEnv",
+        // a dropped item's one material: drop_item.gdshader has the environment map in every form
+        "net/DropItemDraw.cs MaterialOf EnvTex",
         // the interact outline's mask, in the form BaseMapModes gives it for the same material
         "scripts/world/FieldInteractDraws.cs OutlineMaterialFor UvClamp", "scripts/world/FieldInteractDraws.cs OutlineMaterialFor UvFilter",
     };

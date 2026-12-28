@@ -297,6 +297,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         PrefetchFieldTables();
         var spec = ModelBuilder.SharedSpec(nifxml);
         var builder = new ModelBuilder(spec, packs);
+        if (Net.LiveSession.Active) { Net.PlayShaders.Start(); Drops = new Net.DropModels(packs, builder); }
         AssetIndex assets;
         FlatLibrary flats;
         FieldMap map;
@@ -927,6 +928,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>True once the field is built (the client's IsLoadingComplete); false while a field load is under way.</summary>
     public static bool LoadComplete { get; private set; }
+    /// <summary>A field is in the tree or loads: work that can wait for the login or the character list stands still.</summary>
+    internal static bool Underway => Active != null || !LoadComplete;
     /// <summary>Raised once, when the whole field is built and shown.</summary>
     public event Action Loaded;
     public bool IsLoaded { get; private set; }
@@ -1243,6 +1246,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>Raised after the field is built (live mode adds its remote players and npcs here).</summary>
     public static event Action<Field, ModelBuilder> Built;
     public PackSet Packs => packs;
+    /// <summary>The dropped items' models, read beside the load of a live field; null in any other.</summary>
+    internal Net.DropModels Drops { get; private set; }
     /// <summary>The field's cube map, the player's CubeGrid (null before the player is made).</summary>
     public Movement.CubeGrid Cubes => player?.Cubes;
 

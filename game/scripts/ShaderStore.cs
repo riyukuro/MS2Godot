@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Ms2Godot;
@@ -73,7 +74,14 @@ internal sealed class ShaderStore
         }
         if (mine != null)
         {
-            try { Compile(mine); }
+            try
+            {
+                var layered = mine.FindAll(static p => layers.ContainsKey(p.Shader));
+                // first, as nothing tells when they are there: they have the time the others take
+                Task seen = layered.Count == 0 ? null : SeenOnLayer(layered);
+                if (layered.Count < mine.Count) Compile(layered.Count == 0 ? mine : mine.FindAll(static p => !layers.ContainsKey(p.Shader)));
+                seen?.Wait(SeenWaitMs);
+            }
             finally { foreach (var pair in mine) draws[pair].Set(); }
             Interlocked.Add(ref DrawCount, mine.Count);
         }
@@ -81,7 +89,79 @@ internal sealed class ShaderStore
             foreach (var sign in others) sign.Wait();
     }
 
-    static void Compile(List<(Shader Shader, ulong Format)> pairs)
+    /// <summary>Whether <see cref="Draws"/> had <paramref name="s"/> compiled for <paramref name="format"/> (the checks).</summary>
+    internal static bool Drawable(Shader s, ulong format) => draws.TryGetValue((s, format), out var sign) && sign.IsSet;
+
+    // the visual layer of the shaders one pass alone draws (the glow and the shimmer pass)
+    static readonly ConcurrentDictionary<Shader, uint> layers = new();
+
+    /// <summary>Tells <see cref="Draws"/> that <paramref name="s"/> draws on <paramref name="layer"/> alone, in a view with a
+    /// float target. A mesh's own pipelines are made for what the first layer's views draw into, the world's 8 bits; a pipeline
+    /// for another target is made only once an instance on that view's layer exists, then on the first draw's time.</summary>
+    internal static Shader OnLayer(Shader s, uint layer)
+    {
+        layers[s] = layer;
+        return s;
+    }
+
+    /// <summary>Forgets a shader that is about to be let go.</summary>
+    internal static void OffLayer(Shader s) => layers.TryRemove(s, out _);
+
+    /// <summary>The layer of <see cref="OnLayer"/>, 0 for a shader of the world.</summary>
+    internal static uint LayerOf(Shader s) => layers.GetValueOrDefault(s);
+
+    const int SeenWaitMs = 150, SeenFrames = 2, SeenCapMs = 60000;
+
+    /// <summary>Has the pipelines of shaders on their own layer (<see cref="OnLayer"/>) made: an instance of a stand-in mesh is
+    /// there on that layer for the renderer's next frames, seen by no camera, and the engine's threads compile what it needs.
+    /// The task ends when the renderer has taken it (the compiles are under way then) and the instances are gone again; its
+    /// result is false when no frame was drawn in all that time (a minimised window) or the game quits: nothing was compiled.</summary>
+    internal static Task<bool> SeenOnLayer(List<(Shader Shader, ulong Format)> pairs)
+    {
+        var rids = new List<Rid>(pairs.Count * 2);
+        var materials = new ShaderMaterial[pairs.Count];
+        int from = Engine.GetFramesDrawn();
+        for (int i = 0; i < pairs.Count; i++)
+        {
+            materials[i] = new ShaderMaterial { Shader = pairs[i].Shader };
+            var surfaces = new Godot.Collections.Array<Godot.Collections.Dictionary> { StandIn(pairs[i].Format, default) };   // perf-ok: on a worker, once per new shader, disposed below
+            var mesh = RenderingServer.MeshCreateFromSurfaces(surfaces);
+            var instance = RenderingServer.InstanceCreate();
+            RenderingServer.InstanceSetLayerMask(instance, LayerOf(pairs[i].Shader));
+            RenderingServer.InstanceGeometrySetCastShadowsSetting(instance, RenderingServer.ShadowCastingSetting.Off);
+            RenderingServer.InstanceGeometrySetMaterialOverride(instance, materials[i].GetRid());
+            RenderingServer.InstanceSetBase(instance, mesh);
+            rids.Add(instance);
+            rids.Add(mesh);
+            foreach (var d in surfaces) d.Dispose();
+            ((Godot.Collections.Array)surfaces).Dispose();
+        }
+        return Task.Run(() => LetGoOnceSeen(rids, materials, from));
+    }
+
+    static async Task<bool> LetGoOnceSeen(List<Rid> rids, ShaderMaterial[] materials, int from)
+    {
+        // a window that is not drawn (minimised) takes none
+        for (int ms = 0; ; ms += 4)
+        {
+            if (!EngineCalls.Enter()) return false;
+            try
+            {
+                bool seen = Engine.GetFramesDrawn() - from > SeenFrames;
+                if (seen || ms >= SeenCapMs)
+                {
+                    foreach (var rid in rids) RenderingServer.FreeRid(rid);
+                    foreach (var m in materials) m.Dispose();
+                    return seen;
+                }
+            }
+            finally { EngineCalls.Leave(); }
+            await Task.Delay(4);
+        }
+    }
+
+    /// <summary><see cref="Draws"/> for pairs nobody else asks for, kept nowhere.</summary>
+    internal static void Compile(List<(Shader Shader, ulong Format)> pairs)
     {
         var surfaces = new Godot.Collections.Array<Godot.Collections.Dictionary>();   // perf-ok: on a worker, once per batch of new shaders, disposed below
         var materials = new ShaderMaterial[pairs.Count];
@@ -100,19 +180,24 @@ internal sealed class ShaderStore
 
     const int Corners = 3;
 
+    // a vertex's bytes in a custom array of each Mesh.ArrayCustomFormat
+    static readonly int[] CustomBytes = { 4, 4, 4, 8, 4, 8, 12, 16 };
+
     // one triangle without extent in the given format
     static Godot.Collections.Dictionary StandIn(ulong format, Rid material)
     {
         bool Has(Mesh.ArrayFormat f) => (format & (ulong)f) != 0;
         int vertex = 12 + (Has(Mesh.ArrayFormat.FormatNormal) ? 4 : 0) + (Has(Mesh.ArrayFormat.FormatTangent) ? 4 : 0);
         int attribute = (Has(Mesh.ArrayFormat.FormatColor) ? 4 : 0) + (Has(Mesh.ArrayFormat.FormatTexUV) ? 8 : 0) + (Has(Mesh.ArrayFormat.FormatTexUV2) ? 8 : 0);
-        for (int c = 0; c < 4; c++)   // the custom arrays of a character or effect mesh are offsets: three floats
-            if (Has((Mesh.ArrayFormat)((ulong)Mesh.ArrayFormat.FormatCustom0 << c))) attribute += 12;
+        for (int c = 0; c < 4; c++)
+            if (Has((Mesh.ArrayFormat)((ulong)Mesh.ArrayFormat.FormatCustom0 << c)))
+                attribute += CustomBytes[(int)(format >> ((int)Mesh.ArrayFormat.FormatCustom0Shift + c * (int)Mesh.ArrayFormat.FormatCustomBits)) & (int)Mesh.ArrayFormat.FormatCustomMask];
         var d = new Godot.Collections.Dictionary
         {
             ["primitive"] = (int)Mesh.PrimitiveType.Triangles, ["format"] = format, ["vertex_count"] = Corners, ["vertex_data"] = new byte[vertex * Corners],
-            ["index_count"] = 3, ["index_data"] = new byte[3 * sizeof(ushort)], ["aabb"] = new Aabb(), ["material"] = material,
+            ["index_count"] = 3, ["index_data"] = new byte[3 * sizeof(ushort)], ["aabb"] = new Aabb(),
         };
+        if (material.IsValid) d["material"] = material;
         if (attribute > 0) d["attribute_data"] = new byte[attribute * Corners];
         if (Has(Mesh.ArrayFormat.FormatBones)) d["skin_data"] = new byte[16 * Corners];
         return d;

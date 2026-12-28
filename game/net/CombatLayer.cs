@@ -66,8 +66,12 @@ public sealed class CombatLayer
     {
         this.packs = packs; this.mb = mb; this.effects = effects; this.parent = parent;
         if (!mb.TextureArchives.Contains(EffectArchive)) mb.TextureArchives = mb.TextureArchives.Append(EffectArchive).ToArray();
-        barShader = new Shader { Code = BarCode };
+        barShader = BarShader;
     }
+
+    static readonly ShaderStore bars = new();
+    /// <summary>The bars' shader, one for all layers; any thread.</summary>
+    internal static Shader BarShader => bars.Of("bar", 0, static _ => new Shader { Code = BarCode });
 
     const string BarCode = @"shader_type spatial;
 render_mode unshaded, depth_test_disabled, cull_disabled;

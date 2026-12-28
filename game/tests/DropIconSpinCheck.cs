@@ -136,10 +136,13 @@ public partial class DropIconSpinCheck : Node
         box.Rotation = Vector3.Zero;
         var meshes = new List<GeometryInstance3D>();
         foreach (var n in box.FindChildren("*", "GeometryInstance3D", true, false)) meshes.Add((GeometryInstance3D)n);
-        DropLayer.SetFade(box, meshes, 0.4f);
+        var fade = new List<MeshInstance3D>();
+        NodeFade.Collect(box, fade);
+        var copies = new Dictionary<ShaderMaterial, ShaderMaterial>();
+        DropLayer.SetFade(fade, meshes, 0.4f, copies);
         for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var faded = vp.GetTexture().GetImage();
-        DropLayer.SetFade(box, meshes, 1f);
+        DropLayer.SetFade(fade, meshes, 1f, copies);
         float solidSum = 0, fadedSum = 0;
         for (int y = 0; y < Size; y++)
             for (int x = 0; x < Size; x++)

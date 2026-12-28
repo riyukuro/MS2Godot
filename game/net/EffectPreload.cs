@@ -513,7 +513,7 @@ public sealed partial class EffectPreload : Node
             var sc = parsed[entry] = CombatLayer.ParseScene(packs, mb.Spec, entry, "effect scene");
             if (sc == null) continue;
             TextureNames(sc, names);
-            EffectInstance.ReadyShaders(sc);
+            EffectInstance.ReadyShaders(sc, casts: f.Parts.Exists(static p => p.UseShadow));
         }
         var textures = new List<(string, string, string)>();
         var keys = new HashSet<string>();
