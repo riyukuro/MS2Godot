@@ -33,6 +33,13 @@ public sealed partial class GpuCensus
         long last, since, bytes;
         int gcs;
         TimeSpan paused;
+        // a frame longer than this says where its time went
+        const double LongMs = 12;
+        const int LongLines = 12;
+        long synced, drawn, syncAt;
+        int longs, frameGcs;
+        TimeSpan framePaused;
+        ulong compiled;
 
         internal DropPhases(GpuCensus census, DropLayer drops, Vector3 at, string ask)
         {
@@ -53,11 +60,22 @@ public sealed partial class GpuCensus
             long now = Stopwatch.GetTimestamp();
             if (last == 0) { since = now; RenderingServer.RenderLoopEnabled = false; }
             else if (n < frames.Length) frames[n++] = (float)Stopwatch.GetElapsedTime(last, now).TotalMilliseconds;
+            Long(now);
             last = now;
             if (Since >= Length(step))
             {
                 if (step >= 0) Report();
-                n = 0; since = now; step++; lots = 0;
+                // a field load of the game ends so, behind its loading screen; without it the first collection after the load copies
+                // all the load made and stops the game for 45 ms, in whatever phase it falls
+                else GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                if (step > 0 && (step - 1) % 3 == 1)
+                {
+                    // the pause of the next collection play would have with the items there
+                    var before = GC.GetTotalPauseDuration();
+                    GC.Collect(0, GCCollectionMode.Forced, blocking: true);
+                    GD.Print(string.Create(CultureInfo.InvariantCulture, $"drop-gc {census.name} grade {grades[(step - 1) / 3]}: a young collection stops the game for {(GC.GetTotalPauseDuration() - before).TotalMilliseconds:F1} ms"));
+                }
+                n = 0; since = last = Stopwatch.GetTimestamp(); step++; lots = 0; longs = 0; frameGcs = GC.CollectionCount(0); framePaused = GC.GetTotalPauseDuration();
                 bytes = GC.GetTotalAllocatedBytes(); gcs = GC.CollectionCount(0); paused = GC.GetTotalPauseDuration();
                 if (step > 3 * grades.Length)
                 {
@@ -68,8 +86,29 @@ public sealed partial class GpuCensus
                 if (step > 0 && (step - 1) % 3 == 2) for (int i = 0; i < count; i++) drops.Remove(5000 + step / 3 * 1000 - 1000 + i);
             }
             if (step > 0 && (step - 1) % 3 == 0 && lots < Lots && Since >= lots * LotS) Lot(lots++, grades[(step - 1) / 3]);
+            syncAt = Stopwatch.GetTimestamp();
             RenderingServer.ForceSync();
+            synced = Stopwatch.GetTimestamp();
             RenderingServer.ForceDraw(false, delta);
+            drawn = Stopwatch.GetTimestamp();
+        }
+
+        /// <summary>The parts of a long frame: this node's own step, the wait for the render thread, the draw's hand-over and the rest
+        /// of the game's step, with the collections and the pipelines that came in it.</summary>
+        void Long(long now)
+        {
+            int gc = GC.CollectionCount(0);
+            var pause = GC.GetTotalPauseDuration();
+            if (step >= 0 && drawn != 0 && Stopwatch.GetElapsedTime(last, now).TotalMilliseconds > LongMs && longs++ < LongLines)
+            {
+                ulong all = 0;
+                foreach (var kind in new[] { RenderingServer.RenderingInfo.PipelineCompilationsMesh, RenderingServer.RenderingInfo.PipelineCompilationsSurface, RenderingServer.RenderingInfo.PipelineCompilationsDraw, RenderingServer.RenderingInfo.PipelineCompilationsSpecialization })
+                    all += RenderingServer.GetRenderingInfo(kind);
+                GD.Print(string.Create(CultureInfo.InvariantCulture,
+                    $"drop-long {census.name} step {step} at {Since:F2} s: {Stopwatch.GetElapsedTime(last, now).TotalMilliseconds:F1} ms = own {Stopwatch.GetElapsedTime(last, syncAt).TotalMilliseconds:F1} + sync {Stopwatch.GetElapsedTime(syncAt, synced).TotalMilliseconds:F1} + draw {Stopwatch.GetElapsedTime(synced, drawn).TotalMilliseconds:F1} + game {Stopwatch.GetElapsedTime(drawn, now).TotalMilliseconds:F1}; collections {gc - frameGcs} gen2 {GC.CollectionCount(2)} pause {(pause - framePaused).TotalMilliseconds:F1} ms; pipelines since the last {all - compiled}"));
+                compiled = all;
+            }
+            frameGcs = gc; framePaused = pause;
         }
 
         void Lot(int lot, int grade)

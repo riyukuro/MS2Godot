@@ -282,7 +282,8 @@ shadows) and all item models (`DropModels`). A shader that only the glow or the 
 (`ShaderStore.OnLayer`), and a stand-in on that layer is shown to the renderer for two frames.
 
 **The checks**, all counted, none timed: `drop_many` (a hundred items fall and fade: 0 pipelines, was 8), `spawn_shaders` (twelve monsters
-appear: 0, was one for each new glow form).
+appear: 0, was one for each new glow form; then two bosses in the game's own layer: 0 that a draw waits for, 4 made ahead by the worker, 3 specialised
+ones beside the drawing). The stall recorder's last column has the pipelines of a frame by kind, for its sum counts those too.
 
 **In the engine**, for its next release: the 8-bit target of the see-through surfaces had another usage than a buffer in display colours, so a
 view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw; and the

@@ -13,7 +13,8 @@ namespace Ms2Godot.Tests;
 /// Scene check (res://tests/spawn_shaders.tscn), with a renderer: a monster that appears in play has no pipeline compiled at its first
 /// draw. Monsters with a glow map and without one, each with a set of forms the ones before did not have, are read and readied as a
 /// spawn does (a worker, <see cref="ModelBuilder.ReadyShaders(ModelData, bool, bool)"/>), then built and drawn by a view set as a field's
-/// with its glow pass. Prints the pipelines each one had made, by who asked. Quits with 0 when none was, else 1.
+/// with its glow pass. Prints the pipelines each one had made, by who asked. Then two bosses appear in the game's own layer of the others
+/// (<see cref="RemoteLayer"/>), with the effects and signs they come with. Quits with 0 when no draw had to wait for one, else 1.
 /// </summary>
 public partial class SpawnShadersCheck : Node3D
 {
@@ -93,8 +94,8 @@ public partial class SpawnShadersCheck : Node3D
             {
                 bool all = bad == 0 && models.Count >= Each;
                 GD.Print($"spawn shaders: {models.Count} models, {bad} with a pipeline made at their first draw: {(all ? "OK" : "FAIL")}");
-                GetTree().Quit(all ? 0 : 1);
                 SetProcess(false);
+                _ = Bosses(all);
                 return;
             }
             var md = models[at].Data;
