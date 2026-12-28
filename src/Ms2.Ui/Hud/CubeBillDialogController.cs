@@ -144,7 +144,7 @@ public sealed class CubeBill
 /// STILL-OPEN: the pool rows of pay type 3 (FUN_140930590 over the wallet at g_143ab2a78) read the wallet by kind as <see cref="PlayerState.MeratWallet"/>
 /// (index 0 to 3), taking the client's cash total (FUN_140930250, kinds 0 and 1) as the sum of the first two.
 /// </summary>
-public sealed class CubeBillDialogController : UiController
+public sealed partial class CubeBillDialogController : UiController
 {
     public const int UiId = 0x4f29;
     /// <summary>Feature 0x61 (FUN_14036d710), RedMeratUGCDesign.</summary>
@@ -263,17 +263,21 @@ public sealed class CubeBillDialogController : UiController
     /// <summary>The body of OnLoadComplete after UIDialog's: the texts and the bill object.</summary>
     public void SetData()
     {
-        var cost = bill.Cost;
-        string desc = "";
-        if (cost.Preview)
+        if (Native != null) { FillNative(); return; }
+        if (bill.Cost.Preview)
         {
             Text("m_buy", "$s_common_confirm");                    // the "$" key itself: the text field's translator (:94, :97)
             Text("m_title", "$s_ugc_cube_bill_title_calculate");
-            if (cost.Kind == 3) desc = Fmt("s_home_bill_description_blueprint_preview", (uint) cost.Arg);
         }
-        if (desc.Length == 0) desc = Fmt("s_home_bill_description", (uint) cost.Arg);
-        Text("m_billDescription", desc);
+        Text("m_billDescription", Description());
         Host.Invoke(Host.Entity, "setData", Host.Obj(Members()));
+    }
+
+    string Description()
+    {
+        var cost = bill.Cost;
+        string desc = cost.Preview && cost.Kind == 3 ? Fmt("s_home_bill_description_blueprint_preview", (uint) cost.Arg) : "";
+        return desc.Length > 0 ? desc : Fmt("s_home_bill_description", (uint) cost.Arg);
     }
 
     /// <summary>The members of the setData object in the client's order, one per pay type of the cost: 1 meso; 3 bluemerat, and merats (the

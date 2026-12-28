@@ -114,4 +114,28 @@ public partial class HudScene
             return (h, (art, image, missing) => new ConstructHelpCanvas(h, assets, art, image, missing));
         }, null);
     }
+
+    // ---- the bill of a piece
+
+    ProgressLook cubeBillLook;
+    ProgressLook CubeBillLook() => cubeBillLook ??= new(CubeBillCanvas.Movie, CubeBillCanvas.Ask)
+    {
+        Shown = () => CubeBillOpen ? cubeBillMovie : null,
+        IsNative = () => cubeBillDialog?.Native != null,
+        Again = () => { if (cubeBillDialog is { CanShowAgain: true } c) cubeBillMovie = OtherForm(cubeBillMovie, () => NewCubeBillView(c)); },
+    };
+
+    MovieDialog NewCubeBillView(CubeBillDialogController c)
+    {
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(CubeBillLook(), c, PhoneCubeBillWindow.LayoutWidth,
+            () => { var h = new CubeBillWindowHost(c); return (h, (art, image, missing) => new CubeBillCanvas(h, assets, art, image, missing)); },
+            kit =>
+            {
+                var page = new PhoneCubeBillWindow(kit, new CubeBillView());
+                c.Native = page.View;
+                return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
+            });
+    }
 }

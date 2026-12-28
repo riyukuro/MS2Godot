@@ -45,13 +45,13 @@ public partial class HudScene
             cubeBillMovie = null;
         }
         var c = cubeBillDialog = new CubeBillDialogController(bill);
-        var m = cubeBillMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (cubeBillMovie == m) cubeBillMovie = null;
+            if (formChanges || cubeBillDialog != c) return;
+            cubeBillMovie?.Host.Unload();
+            cubeBillMovie?.QueueFree();
+            cubeBillMovie = null;
         };
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(cubeBillMovie = NewCubeBillView(c));
     }
 }
