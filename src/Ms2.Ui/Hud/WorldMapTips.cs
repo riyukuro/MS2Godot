@@ -38,7 +38,9 @@ public static class WorldMapTips
         if (o == null) return null;
         if (mark == MapMark.Quest) o["types"] = f.QuestKinds;
         o.TryAdd("offDelay", StayMs);
-        (o["offsetX"], o["offsetY"], o["onDelay"], o["tooltipAlign"]) = (0, 0, DelayMs, Above);
+        // the air taxi's sign grows under the mouse, its tooltip makes room for that
+        (o["offsetX"], o["offsetY"]) = mark == MapMark.AirTaxi ? (-10, -15) : (0, 0);
+        (o["onDelay"], o["tooltipAlign"]) = (DelayMs, Above);
         return o;
     }
 }

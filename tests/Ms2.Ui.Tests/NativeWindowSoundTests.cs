@@ -96,7 +96,7 @@ public class NativeWindowSoundTests
         [nameof(SceneTitleWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(BannerWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(MailNoteWindow)] = new[] { "None", "Body", "Bar", "Ground", "Item" },
-        [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },
+        [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Locate", "Attack", "MissionPanel", "RewardSlot" },
     };
 
     /// <summary>The windows for fingers are apart: there a press may begin a swipe, so the tap clicks (<see cref="Phone.PhoneWindow.Click"/>).

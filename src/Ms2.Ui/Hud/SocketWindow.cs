@@ -33,6 +33,8 @@ public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
     public const double Width = 702, Height = 673, BarHeight = 44;
     public const double CloseX = 665, CloseY = 10, CloseWidth = 26, CloseHeight = 27;
     public const double TabX = 10, TabY = 49, TabStep = 120, TabWidth = 119, TabHeight = 31;
+    /// <summary>What a tab's tooltip stands beside: the original's tab reaches down behind the page.</summary>
+    public const double TabTipWidth = 120, TabTipHeight = 41;
     public const double PageX = 14, PageY = 84;
     public const double ButtonX = 122, ButtonY = 597, ButtonWidth = 168, ButtonHeight = 54;
     public const double SlotSize = 60, SlotStep = 63;
@@ -83,9 +85,9 @@ public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
 
     public ListScroll Scroll(int list) => scrolls[list];
     public SocketHit Hover => hover;
-    public bool Down(SocketHit h) => pressed == h && hover == h;
+    public bool Down(SocketHit h) => !strayed && pressed == h && hover == h;
     public bool Pressing => pressed.Part != SocketPart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Runs || scrolls[0].Repeating || scrolls[1].Repeating;
 
     // ---- drawing again
@@ -340,14 +342,13 @@ public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
 
     public void MouseUp(double x, double y, bool shift = false)
     {
-        var (from, held, item) = (pressed, hover, pressedItem);
+        var (from, item) = (pressed, pressedItem);
         DropBar();
         Release();
         MouseMove(x, y);
         bool dropped = from.Part != SocketPart.None && pressed != from;
         SetPressed(SocketHit.None);
         pressedItem = 0;
-        if (from.Part != SocketPart.None && hover == held && hover != from && hover.Part != SocketPart.None) Hovered?.Invoke(hover, hover);
         if (dropped || from.Part == SocketPart.None || hover != from) return;
         // another item came into the slot between press and release
         if (from.Part is SocketPart.Item or SocketPart.Second && (item == 0 || ItemAt(BindingOf(from)) != item)) return;

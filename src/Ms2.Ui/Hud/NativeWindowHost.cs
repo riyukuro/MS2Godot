@@ -11,8 +11,12 @@ public interface INativeWindow
 {
     /// <summary>A mouse button is held on a part of the window.</summary>
     bool Pressing { get; }
-    /// <summary>No tooltip may come now: a button is held, and the mouse did not come back to the part it is held on.</summary>
+    /// <summary>No tooltip may come now: the mouse rests on the part a button is held on. The movies show one again as soon as the
+    /// mouse goes to another part or comes back, with the button still held, and a plain text keeps its own.</summary>
     bool TooltipWaits => Pressing;
+    /// <summary>The part under the mouse is one whose tooltip stays when it is pressed. Every other part's goes before the press does
+    /// anything.</summary>
+    bool KeepsTooltip => false;
     /// <summary>Something in the window runs by itself.</summary>
     bool Counting { get; }
     /// <summary>What runs now is only for the eye: a hidden window need not go on with it.</summary>
@@ -209,7 +213,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         Listen(stage, "mouseWheel", ev => { if (Over(ev)) { var (x, y) = At(); window.Wheel(x, y, Math.Sign(ev.delta)); } });
         Listen(stage, "rightMouseDown", ev =>
         {
-            if (DragBinding == null && Over(ev)) { var (x, y) = At(); window.RightDown(x, y); }
+            if (DragBinding == null && Over(ev)) { dropSeen = false; var (x, y) = At(); window.RightDown(x, y); }
             else window.RightUp(-1, -1);   // an earlier press whose release was never heard is over
         });
         Listen(stage, "rightMouseUp", ev =>
@@ -282,6 +286,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     {
         if (padOn || DragBinding != null && !HoversInDrag) return;
         if (!Over(ev) && !window.Pressing) { window.MouseGone(); return; }
+        if (dropSeen) { dropSeen = false; window.MouseGone(); }   // what lies there now explains itself with the mouse's next move
         var (x, y) = At();
         window.MouseMove(x, y);
     }
@@ -289,11 +294,13 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     void Down(AsMouseEvent ev)
     {
         if (!Over(ev)) { window.PressedOutside(); return; }
-        HideTooltip();
+        dropSeen = false;   // the press is the part's: the mouse's next move does not take it back
+        if (!window.KeepsTooltip) HideTooltip();
         if (RaisedByPress) Send("OnTopMostLayer");
         var (x, y) = At();
         UiSound.Play(window.PressSound(x, y));   // before the press: a step to the end of the list switches the arrow off
         window.MouseDown(x, y);
+        if (!window.Pressing || window.TooltipWaits) HideTooltip();
     }
 
     void Up(AsMouseEvent ev)
@@ -371,8 +378,11 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         // used up) must not drop that one; and a window that is closing gives nothing away
         if (same && motion != Motion.Close) Stage?.EndNativeDrag(Player, s); else Stage?.CancelNativeDrag(Player);
         var (x, y) = At();
-        if (HoversInDrag) window.MouseGone();   // the part under the mouse is lit already: its tooltip comes with the move onto it
+        dropped = true;
+        if (HoversInDrag) window.MouseGone();
         if (Player.MouseTarget(Player.MouseX, Player.MouseY) != null) window.MouseMove(x, y);
+        dropped = false;
+        dropSeen = true;
     }
 
     void ClearDrag()
@@ -393,6 +403,8 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     const int TooltipId = 1, PinnedTooltipId = 2;
     bool tooltipShown;
     long hoverUid;   // the item the mouse came to
+    bool dropped;    // an item was just let go here: the part under it lights without a tooltip, also when it is filled now
+    bool dropSeen;   // the mouse has not moved since then
 
     /// <summary>The mouse came to another part (or the part under it changed): the old tooltip goes. Returns whether a new one may
     /// come: a slot filled again under the mouse shows its tooltip anew, but not for another item that took the place of the one
@@ -401,14 +413,16 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     {
         HideTooltip();
         if (samePart && !padOn && uid != 0 && hoverUid != 0 && uid != hoverUid) return false;
-        hoverUid = uid;
-        return Host != null && DragBinding == null && !window.TooltipWaits;
+        hoverUid = dropped ? -1 : uid;
+        return !dropped && Host != null && DragBinding == null && !window.TooltipWaits;
     }
 
     /// <param name="offDelay">How long it stays in ms; null: as long as the tooltip layer keeps one by itself.</param>
-    protected void TextTooltip(string text, double x, double y, double width, double height, int align, int? offDelay = 60000)
+    /// <param name="onDelay">How long the mouse must rest in ms; null: the tooltip layer's own time.</param>
+    protected void TextTooltip(string text, double x, double y, double width, double height, int align, int? offDelay = 60000, int? onDelay = 300)
     {
-        var tip = Host.Obj(("tooltip", "export_common_tooltip_tooltipText"), ("text", text), ("offsetX", 0), ("offsetY", 0), ("onDelay", 300), ("tooltipAlign", align));
+        var tip = Host.Obj(("tooltip", "export_common_tooltip_tooltipText"), ("text", text), ("offsetX", 0), ("offsetY", 0), ("tooltipAlign", align));
+        if (onDelay is { } wait) tip.SetDynamic("onDelay", wait);
         if (offDelay is { } ms) tip.SetDynamic("offDelay", ms);
         Tooltip(tip, x, y, width, height);
     }
@@ -553,6 +567,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
             ClearDrag();
             Stage?.CancelNativeDrag(Player);   // the windows that light up for a dragged item hear that it is over
         }
+        dropSeen = false;
         window.MouseGone();
         HideTooltip();
     }

@@ -259,9 +259,10 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         var at = At(MarketBillWindow.BoxX, (p.Index == (int)BillSpot.Name ? MarketBillWindow.NameY : MarketBillWindow.MessageY) + win.Lower);
         if (p.State != "focused") { DrawPicture(p.Layer, BoxOf(pics, p.Symbol, p.Frame), at); return; }
         // the renderer plays the light's frames, nothing is drawn again for them
+        double since = p.Layer.PulseSince(p.Symbol, Transform2D.Identity, at);
         for (int f = 0; f < PulseFrames; f++)
         {
-            RenderingServer.CanvasItemAddAnimationSlice(p.Layer.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps);
+            RenderingServer.CanvasItemAddAnimationSlice(p.Layer.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps, since);
             PulseOf(pics, p.Symbol, f).Draw(p.Layer.Id, at, Colors.White);
         }
     }

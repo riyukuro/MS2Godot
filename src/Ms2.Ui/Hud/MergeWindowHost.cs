@@ -23,6 +23,8 @@ public sealed partial class MergeWindowHost : NativeWindowHost
         Window.ItemAt = controller.ItemAt;
         Window.MergedAt = controller.MergedAt;
         Window.Hovered = OnHover;
+        Window.Filled = CheckDragged;
+        Window.SlotDrag = StartSlotDrag;
         Window.SlotLinked = binding => Send("notifySlotShiftClick", binding);
         Window.Fitted = () => { if (Entity != null) Entity.scaleX = Entity.scaleY = Window.Fit; };
         for (int i = 0; i < MergeWindow.Bars; i++) Window.Scroll(i).ScrollSpeed = () => Host?.Model.EffectiveUiScrollSpeed ?? UiScrollOptions.DefaultStep;

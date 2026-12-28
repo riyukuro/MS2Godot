@@ -25,7 +25,7 @@ public sealed partial class InventoryController
 
     MovieSearchField movieSearch;
     /// <summary>m_1e0: the search field of the window, the native one's or the movie's m_inputSearch.</summary>
-    IItemSearchField SearchField => Native != null ? Native : movieSearch;
+    public IItemSearchField SearchField => Native != null ? Native : movieSearch;
 
     /// <summary>OnLoadComplete's m_inputSearch (FUN_140bbe940) and its change handler; the native window calls
     /// <see cref="OnSearchTextChanged"/> itself.</summary>
@@ -185,4 +185,7 @@ public sealed partial class InventoryController
         if (Model != null && Model.TopLayer != null && Model.TopLayer != Host.Id) return false;
         return SearchField is { } field && ItemSearch.Enter(field, Search);
     }
+
+    /// <summary>The up and down keys in the list of names under the search field (<see cref="ItemSearch.Step(UiHost, IItemSearchField, int)"/>).</summary>
+    public bool StepCandidate(int by) => !IsClosed && ItemSearch.Step(Host, SearchField, by);
 }

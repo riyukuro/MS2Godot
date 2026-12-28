@@ -77,9 +77,9 @@ public sealed class LapenshardWindow : LapenshardWindowState, IDrawnWindow
 
     public ListScroll Scroll(int list) => scrolls[list];
     public LapenHit Hover => hover;
-    public bool Down(LapenHit h) => pressed == h && hover == h;
+    public bool Down(LapenHit h) => !strayed && pressed == h && hover == h;
     public bool Pressing => pressed.Part != LapenPart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Runs || scrolls[0].Repeating || scrolls[1].Repeating;
 
     // ---- drawing again
@@ -334,14 +334,13 @@ public sealed class LapenshardWindow : LapenshardWindowState, IDrawnWindow
 
     public void MouseUp(double x, double y, bool shift = false)
     {
-        var (from, held, item) = (pressed, hover, pressedItem);
+        var (from, item) = (pressed, pressedItem);
         DropBar();
         Release();
         MouseMove(x, y);
         bool dropped = from.Part != LapenPart.None && pressed != from;
         SetPressed(LapenHit.None);
         pressedItem = 0;
-        if (from.Part != LapenPart.None && hover == held && hover != from && hover.Part != LapenPart.None) Hovered?.Invoke(hover, hover);
         if (dropped || from.Part == LapenPart.None || hover != from) return;
         // another item came into the slot between press and release
         if (from.Part is LapenPart.Item or LapenPart.Second && (item == 0 || ItemAt(BindingOf(from)) != item)) return;

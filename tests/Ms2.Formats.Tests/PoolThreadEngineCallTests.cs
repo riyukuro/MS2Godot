@@ -104,8 +104,9 @@ public class PoolThreadEngineCallTests
             "callback (GuildDialogController.OnGuildMarksAnswer) parses the body (XDocument) into its own set under marksLock, " +
             "ignoring an answer of an older request (marksGeneration), and makes no engine call; the next Tick on the main thread " +
             "hands the marks to the page (ApplyHistoryGuildMarks)"),
-        new("ui/WindowTables.cs", "WorldMap(packs, language)", null,
-            "Prefetch, the window tables read ahead in the field's loading step: WorldMapTable, FieldMissionTable, the guild " +
+        new("ui/WindowTables.cs", "tables, CancellationToken.None, TaskCreationOptions.LongRunning", null,
+            "Prefetch, the window tables read on three threads of their own in the field's loading step, which waits for them: " +
+            "WorldMapTable, FieldMissionTable, the guild " +
             "tables, SeasonDataTable, BanTextChecker, MailTexts, GameTables (ReadWindowTables) and QuestMapGraph (Ms2.Ui/Ms2.Quest/Ms2.Formats, " +
             "PackSet reads: no engine), published through Lazy entries; the string language (an options read) is taken on the " +
             "main thread first (Field), a failed build is dropped and built again at the window's open, and the warnings go " +

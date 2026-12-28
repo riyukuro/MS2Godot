@@ -63,7 +63,7 @@ public class BagWindowTests
         b.W.MouseDown(20, 70);
         Assert.That((b.W.Down, b.W.TooltipWaits), Is.EqualTo((b.W.Hover, true)));
         b.W.MouseMove(300, 20);
-        Assert.That((b.W.Down, b.W.TooltipWaits), Is.EqualTo((BagHit.None, true)), "away");
+        Assert.That((b.W.Down, b.W.TooltipWaits), Is.EqualTo((BagHit.None, false)), "away");
         b.W.MouseMove(20, 70);
         Assert.That((b.W.Down, b.W.TooltipWaits), Is.EqualTo((BagHit.None, false)), "back");
         Assert.That(b.W.Pressed, Is.EqualTo(b.W.Hover), "letting go is still its click");
@@ -72,9 +72,9 @@ public class BagWindowTests
         Assert.That(b.W.Down, Is.EqualTo(b.W.Hover), "a new press");
     }
 
-    /// <summary>No tooltip comes while a button is held; the part the button is let go on shows its own.</summary>
+    /// <summary>The part the held mouse comes to is told at once, for its tooltip; letting go there tells nothing anew.</summary>
     [Test]
-    public void ThePartAPressEndsOnIsHoveredAgain()
+    public void ThePartTheHeldMouseComesToIsToldOnce()
     {
         var b = new Bag();
         b.Items.Add(1);
@@ -84,7 +84,7 @@ public class BagWindowTests
         b.W.MouseDown(20, 70);
         b.W.MouseMove(b.Mid(1).X, b.Mid(1).Y);
         b.W.MouseUp(b.Mid(1).X, b.Mid(1).Y, false);
-        Assert.That(told, Is.EqualTo(new[] { "None 0 > Tab 0 free", "Tab 0 > Slot 1 held", "Slot 1 > Slot 1 free" }));
+        Assert.That(told, Is.EqualTo(new[] { "None 0 > Tab 0 free", "Tab 0 > Slot 1 held" }));
         Assert.That(b.Take(), Is.Empty);
         told.Clear();
         b.ClickSlot(1);
@@ -146,6 +146,29 @@ public class BagWindowTests
         b.I.LayoutButtons();
         Assert.That(b.W.ButtonPlace(b.W.Buttons[0]).Y, Is.EqualTo(683), "three rows: half a row lower");
         Assert.That(b.W.HitTest(24, 684), Is.EqualTo(new BagHit(BagPart.Button, 0)));
+    }
+
+    /// <summary>One client's movie has six buttons in a grid of its own. Its break button stands in the first column, where the
+    /// others have it in the second; that is all the window has to know it by.</summary>
+    [Test]
+    public void TheClientWithSixButtonsHasThemInItsOwnGrid()
+    {
+        (string, double, double)[] Shown(Bag b) => b.W.Buttons.Where(x => !x.Hidden).Select(x => (x.Name, b.W.ButtonPlace(x).X, b.W.ButtonPlace(x).Y)).OrderBy(x => x.Item2).ThenBy(x => x.Item3).ToArray();
+        var b = new Bag();
+        var full = Shown(b);
+        b.W.PlaceButtons(208);
+        Assert.That(Shown(b), Is.EqualTo(full), "the grid of the others stays");
+
+        b.W.PlaceButtons(23);
+        b.I.LayoutButtons();
+        Assert.That(Shown(b), Is.EqualTo(new[]
+        {
+            ("m_itemBreak", 23.0, 703.0), ("m_itemLock", 23.0, 743.0),
+            ("m_openBank", 208.0, 703.0), ("m_slotExpand", 208.0, 743.0),
+            ("m_range", 395.0, 703.0), ("m_itemOption", 395.0, 743.0),
+        }));
+        b.Click(24, 704);
+        Assert.That(b.Take(), Has.Length.EqualTo(1).And.All.Contains("Break"), "the button is pressed where it stands");
     }
 
     [Test]
@@ -288,6 +311,13 @@ public class BagWindowTests
         b.W.Wheel(300, 300, 9);
         Assert.That(b.W.FirstRow, Is.EqualTo(0), "stops at the top");
         Assert.That(b.W.Wheel(30, 80, -1), Is.False, "not over the tabs");
+        foreach (var (x, y) in new[] { (100.0, 677.0), (300, 640), (300, 95), (300, 604), (158, 300), (570, 300) })
+            Assert.That((b.W.Wheel(x, y, -1), b.W.FirstRow), Is.EqualTo((false, 0)), $"nor over the buttons and the rest beside the list ({x}, {y})");
+        foreach (var (x, y) in new[] { (222.0, 300.0), (300, 161), (162, 101), (563, 600) })     // between two slots, two rows, and the corners
+        {
+            Assert.That((b.W.Wheel(x, y, -1), b.W.FirstRow), Is.EqualTo((true, 1)), $"over the list ({x}, {y})");
+            b.W.Wheel(x, y, 1);
+        }
 
         double top = b.W.ThumbY;
         b.W.MouseDown(BarX, top + 10);
@@ -351,6 +381,31 @@ public class BagWindowTests
         b.I.SetCandidates(new[] { "x" });
         b.W.SearchFocusChanged(false);
         Assert.That(b.W.Candidates, Is.Empty, "the focus goes: the list closes");
+    }
+
+    [Test]
+    public void AnArrowKeyMarksAFoundNameAndEnterTakesIt()
+    {
+        var b = new Bag();
+        IItemSearchField field = b.W;
+        Assert.That(field.StepCandidate(1), Is.False, "no list: the key is not its");
+        b.W.SearchChanged("a");
+        b.W.SearchFocusChanged(true);
+        b.I.SetCandidates(new[] { "x", "y" });
+        field.TakeCandidate();
+        Assert.That((b.W.SearchText, b.W.MarkedCandidate), Is.EqualTo(("a", -1)), "none marked: the typed text stays");
+        Assert.That(b.W.Candidates, Is.Empty, "and the list closes");
+        b.I.SetCandidates(new[] { "x", "y" });
+        b.Drawn();
+        for (int i = 0; i < 3; i++) Assert.That(field.StepCandidate(1), Is.True);
+        Assert.That(b.W.MarkedCandidate, Is.EqualTo(1), "it stays at the last");
+        Assert.That(b.Drawn().Parts, Is.EqualTo(BagDirty.Candidates));
+        b.W.MouseMove(200, 99 + 5);
+        Assert.That((b.W.Hover, b.W.MarkedCandidate), Is.EqualTo((new BagHit(BagPart.Candidate, 0), 1)), "the mouse lights a row beside it");
+        field.TakeCandidate();
+        Assert.That((b.W.SearchText, b.W.Candidates.Count), Is.EqualTo(("y", 0)));
+        b.I.SetCandidates(new[] { "x", "y" });
+        Assert.That(b.W.MarkedCandidate, Is.EqualTo(-1), "a new list has none marked");
     }
 
     [Test]

@@ -1138,4 +1138,21 @@ public partial class ItemRemakeOptionDialogTests
         r.C.Close();
         Assert.That(r.ClosedCount, Is.EqualTo(1));
     }
+
+    /// <summary>With the button held the movie still explains every part the mouse comes to; only the pressed part loses its tooltip.</summary>
+    [GameData]
+    [Test]
+    public void TheTooltipsWithAHeldButtonAreTheMovies([Values] bool chosen)
+    {
+        var (movie, native) = (new Rig(), new Rig(native: true));
+        foreach (var r in new[] { movie, native })
+        {
+            r.AddGood(41); r.AddGood(42);
+            r.C.BagChanged();
+            r.C.OnPacket(new ChangeAttributesPacket(6) { Result = 0 }, null);
+            if (chosen) r.C.OnCallback("onSelectItem", new object[] { "41" });
+            if (chosen) r.C.OnPacket(new ChangeAttributesPacket(4) { Uid = 41, Ingredients = new() }, null);
+        }
+        HeldTooltips.AreTheMovies(movie.Host, native.Host, native.N, 835, 688);
+    }
 }
