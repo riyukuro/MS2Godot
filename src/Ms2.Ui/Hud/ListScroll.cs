@@ -102,7 +102,7 @@ public sealed class ListScroll
         {
             case ScrollPart.Up or ScrollPart.Down:
                 Step();
-                repeatIn = (Fast ? UiScrollOptions.ScrollbarRepeatDelayMs : UiScrollOptions.RetailScrollbarRepeatDelayMs) / 1000;
+                repeatIn = UiScrollOptions.HeldFirst(Fast);
                 break;
             case ScrollPart.Thumb: grab = y - ThumbY; break;
             case ScrollPart.Track: MoveTo(First + (y < ThumbY ? -Unit : Unit)); break;
@@ -133,7 +133,7 @@ public sealed class ListScroll
         while (repeatIn <= 0)
         {
             Step();
-            repeatIn += (Fast ? UiScrollOptions.ScrollbarRepeatIntervalMs : UiScrollOptions.RetailScrollbarRepeatIntervalMs) / 1000;
+            repeatIn += UiScrollOptions.HeldNext(Fast);
         }
     }
 }

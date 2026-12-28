@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -63,5 +64,63 @@ public partial class QuestWindowMovieTests
         All("world", List(2, 0), p => p.StartsWith("Row"));
         All("options", j => j.Click(1018, 74), p => p.StartsWith("SettingBox") || p == "SettingOk");
         Assert.That(apart, Is.Empty, $"{same} the same\n" + string.Join("\n", apart));
+    }
+
+    /// <summary>What a list that a held arrow scrolls does under the mouse: the rows that come under it stay dark until it moves, the
+    /// thumb lights up when the held mouse goes over it.</summary>
+    [Test, GameData]
+    public void WhatComesUnderTheMouseWhileAnArrowIsHeldLooksAsInTheMovie()
+    {
+        int rows = Journal.Open(true, false).Native.Window.List.Rows;
+        (List<string> Looks, List<int> Steps) Seen(bool native, double x, double y, Func<QuestWindow, QuestHit> which)
+        {
+            var j = Journal.Open(native, false);
+            var w = native ? j.Native.Window : new QuestWindow();
+            var seen = new List<string>();
+            var steps = new List<int>();
+            int First() => native ? w.List.First : (int)Rt.ToNumber(j.H.Get(j.H.Child("m_questList"), "scrollPosition"));
+            void See(string step)
+            {
+                int first = First();
+                if (!native) { w.List.SetRows(rows, QuestWindow.ShownRows); w.List.MoveTo(first); }
+                string look = native ? w.LookOf(which(w)) : PartLooks.OfMovie(j.H, LookBox(w, which(w)));
+                if (seen.Count == 0 || seen[^1] != step + " " + look) seen.Add(step + " " + look);
+            }
+            j.Move(549, 595);
+            j.P.MouseButton(true);
+            j.Pass(4);
+            j.Move(x, y);
+            for (int i = 0, last = First(); i < 120; i++)
+            {
+                j.Pass(1);
+                See("held");
+                if (First() != last) { last = First(); steps.Add(i); }
+            }
+            j.P.MouseButton(false);
+            j.Pass(20);                     // what lies under the mouse then the movie lights with its next move, the window at once
+            j.Move(x + 2, y);
+            j.Pass(20);
+            See("moved");
+            j.Move(RestX, RestY);
+            j.Pass(20);
+            See("beside");
+            return (seen, steps);
+        }
+        double thumb = QuestWindow.ListBarY + QuestWindow.ListArrow + QuestWindow.ListTrack / 2;     // half the track, and at the top
+        Assert.Multiple(() =>
+        {
+            foreach (var (what, x, y, which) in new (string, double, double, Func<QuestWindow, QuestHit>)[]
+            {
+                ("thumb comes", 549, thumb + 6, w => new(QuestSpot.ListThumb)),
+                ("thumb met", 549, thumb - 60, w => new(QuestSpot.ListThumb)),
+                ("row", RowX, QuestWindow.ListY + 3.5 * QuestWindow.RowHeight, w => new(QuestSpot.Row, w.List.First + 3)),
+            })
+            {
+                var (movie, own) = (Seen(false, x, y, which), Seen(true, x, y, which));
+                Assert.That(string.Join(", ", own.Looks), Is.EqualTo(string.Join(", ", movie.Looks)), what);
+                Assert.That(movie.Steps, Has.Count.GreaterThan(4), what);
+                Assert.That(own.Steps, Is.EqualTo(movie.Steps).Within(2), what + ": the frames of the list's steps");
+            }
+        });
     }
 }

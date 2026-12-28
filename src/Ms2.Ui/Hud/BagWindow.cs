@@ -295,7 +295,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
 
     // an arrow held down repeats after a wait, as the movies' scroll bars do
     double repeatIn = double.PositiveInfinity;
-    void HoldArrow() => repeatIn = (Fast ? UiScrollOptions.ScrollbarRepeatDelayMs : UiScrollOptions.RetailScrollbarRepeatDelayMs) / 1000;
+    void HoldArrow() => repeatIn = UiScrollOptions.HeldFirst(Fast);
     bool Fast => Speed > UiScrollOptions.DefaultStep;
     int Speed => Math.Max(1, ScrollSpeed?.Invoke() ?? UiScrollOptions.DefaultStep);
     void RepeatArrow(double dt)
@@ -305,7 +305,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         while (repeatIn <= 0)
         {
             StepArrow(pressed.Part);    // also when the mouse has left it, as in the movie
-            repeatIn += (Fast ? UiScrollOptions.ScrollbarRepeatIntervalMs : UiScrollOptions.RetailScrollbarRepeatIntervalMs) / 1000;
+            repeatIn += UiScrollOptions.HeldNext(Fast);
         }
     }
     void StepArrow(BagPart arrow)

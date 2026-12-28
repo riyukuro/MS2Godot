@@ -641,8 +641,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
     {
         repeated = false;
         // only the scroll bar follows the scroll speed option
-        repeatIn = pressed.Part == CharacterSpot.StatPlus ? PlusDelay
-            : (Fast ? UiScrollOptions.ScrollbarRepeatDelayMs : UiScrollOptions.RetailScrollbarRepeatDelayMs) / 1000.0;
+        repeatIn = pressed.Part == CharacterSpot.StatPlus ? PlusDelay : UiScrollOptions.HeldFirst(Fast);
         Wake();
     }
 
@@ -660,7 +659,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
                 else if (points[pressed.Index].CanAdd) { repeated = true; Report?.Invoke("onAddStatPointRepeat", new object[] { pressed.Index + 1 }); }
             }
             if (pressed.Part == CharacterSpot.None) { repeatIn = double.PositiveInfinity; return; }   // the report closed or reset the window
-            repeatIn += plus ? PlusInterval : (Fast ? UiScrollOptions.ScrollbarRepeatIntervalMs : UiScrollOptions.RetailScrollbarRepeatIntervalMs) / 1000.0;
+            repeatIn += plus ? PlusInterval : UiScrollOptions.HeldNext(Fast);
         }
     }
 

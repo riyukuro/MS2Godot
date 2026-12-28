@@ -71,7 +71,7 @@ public class ListScrollTests
         s.Moved = () => moved++;
         s.Press(ScrollPart.Down, 650);
         Assert.That(s.First, Is.EqualTo(1));
-        s.Advance(0.49);
+        s.Advance(0.69);
         Assert.That(s.First, Is.EqualTo(1));
         s.Advance(0.02);
         Assert.That(s.First, Is.EqualTo(2));

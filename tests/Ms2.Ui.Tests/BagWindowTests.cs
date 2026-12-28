@@ -337,7 +337,7 @@ public class BagWindowTests
         b.W.ScrollSpeed = () => UiScrollOptions.DefaultStep;
         b.W.MouseDown(BarX, 595);
         Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((1, true)));
-        b.W.Advance(0.49);
+        b.W.Advance(0.69);
         Assert.That(b.W.FirstRow, Is.EqualTo(1));
         b.W.Advance(0.02);
         Assert.That(b.W.FirstRow, Is.EqualTo(2));
