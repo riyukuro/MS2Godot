@@ -4,10 +4,11 @@ namespace Ms2.Formats.Options;
 
 /// <summary>
 /// Linux: some threads of the game kept on one group of the processors (<see cref="Take"/>), and the one way to start another
-/// program meanwhile. A new process, and a new thread, has the processors of the thread that starts it, for good: a browser
-/// opened by a held thread would stay on that group, and a restarted game would take itself for held by the player. So every
-/// start of a program goes through <see cref="WhileFree"/>, and the game's own restart, which the engine does at its very end,
-/// comes after <see cref="End"/>. Without held threads both do nothing more than the start.
+/// program meanwhile. A new process, and a new thread of the engine or the driver (the runtime frees its own), has the
+/// processors of the thread that starts it, for good: a browser opened by a held thread would stay on that group, and a
+/// restarted game would take itself for held by the player. So every start of a program goes through <see cref="WhileFree"/>,
+/// and the game's own restart, which the engine does at its very end, comes after <see cref="End"/>. Without held threads both
+/// do nothing more than the start.
 /// </summary>
 public sealed class HeldThreads
 {

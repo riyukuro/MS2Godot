@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Ms2.Formats.Options;
 using NUnit.Framework;
@@ -30,6 +31,17 @@ public class HeldThreadsTests
         t.Start();
         t.Join();
         if (fault != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(fault);
+    }
+
+    [DllImport("libc")] static extern int sched_setaffinity(int thread, nint size, ulong[] mask);
+
+    /// <summary>What a thread of the engine or the driver has from the start when a held thread started it; the runtime gives its
+    /// own threads all processors.</summary>
+    static void AsStartedOn(int[] group)
+    {
+        var mask = new ulong[16];
+        foreach (int c in group) mask[c >> 6] |= 1UL << (c & 63);
+        Assert.That(sched_setaffinity(0, 128, mask), Is.Zero);
     }
 
     static int[] Mine => HeldThreads.Of(HeldThreads.Here);
@@ -68,17 +80,17 @@ public class HeldThreadsTests
     [Test]
     public void AThreadStartedMeanwhileGoesFree() => OnHeldThread((held, all, groups) =>
     {
-        void Other(Action<int> then)
+        void Other(int[] group, Action<int> then)
         {
             using ManualResetEventSlim up = new(), end = new();
             int id = 0;
-            var t = new Thread(() => { id = HeldThreads.Here; up.Set(); end.Wait(); });
+            var t = new Thread(() => { AsStartedOn(group); id = HeldThreads.Here; up.Set(); end.Wait(); });
             t.Start();
             up.Wait();
             try { then(id); } finally { end.Set(); t.Join(); }
         }
         held.Take(0);
-        Other(id =>
+        Other(groups[0], id =>
         {
             Assert.That(HeldThreads.Of(id), Is.EqualTo(groups[0]));
             held.Take(1);
@@ -87,10 +99,10 @@ public class HeldThreadsTests
             Assert.That(Mine, Is.EqualTo(groups[1]));
         });
         held.Take(0);
-        Other(id => { held.Take(-1); held.FreeOthers(); Assert.That(HeldThreads.Of(id), Is.EqualTo(all), "and when they are let go"); });
+        Other(groups[0], id => { held.Take(-1); held.FreeOthers(); Assert.That(HeldThreads.Of(id), Is.EqualTo(all), "and when they are let go"); });
         held.Take(0);
         int[] child = null;
-        var worker = new Thread(() => HeldThreads.WhileFree(() => child = Child()));
+        var worker = new Thread(() => { AsStartedOn(groups[0]); HeldThreads.WhileFree(() => child = Child()); });
         worker.Start();
         worker.Join();
         Assert.That(child, Is.EqualTo(all), "a program started by such a thread");
