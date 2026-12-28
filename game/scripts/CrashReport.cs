@@ -165,6 +165,11 @@ public static class CrashReport
     /// a worker: the system's tools take some hundredths of a second, up to seconds on a slow disk.</summary>
     static void AddDetails(string kept, string source, CrashMarker.CrashedRun run)
     {
+        var build = new[]
+        {
+            "This start: " + BuildLine,
+            $"This start: {OS.GetName()} {OS.GetVersionAlias()}, GPU {RenderingServer.GetVideoAdapterName()}, driver ",
+        };
         var input = new CrashDetails.Input
         {
             Source = source,
@@ -173,14 +178,15 @@ public static class CrashReport
             Started = run.StartTicks != 0 ? new DateTime(run.StartTicks, DateTimeKind.Utc) : DateTime.MinValue,
             Program = System.IO.Path.GetFileName(OS.GetExecutablePath()),
             Windows = OperatingSystem.IsWindows(),
-            Build = new[]
-            {
-                "This start: " + BuildLine,
-                $"This start: {OS.GetName()} {OS.GetVersionAlias()}, GPU {RenderingServer.GetVideoAdapterName()}, driver {string.Join(" ", OS.GetVideoAdapterDriverInfo())}",
-            },
+            Build = build,
         };
         written.Reset();
-        Details = Task.Run(() => CrashDetails.AddTo(kept, input, written.Set));
+        GpuDriver.Read();
+        Details = Task.Run(() =>
+        {
+            build[1] += GpuDriver.Text;
+            CrashDetails.AddTo(kept, input, written.Set);
+        });
     }
 
     /// <summary>The clean quit: removes the run's mark (<see cref="QuitFinalizers"/>).</summary>

@@ -76,15 +76,26 @@ public sealed partial class PipelineWarmup : Node
         ProcessMode = ProcessModeEnum.Always;
     }
 
+    static bool Runs
+    {
+        get
+        {
+#if MS2_TESTHOOKS
+            // automated runs keep their timings: the warm-up runs in a test build only when asked
+            if (TestHooks.Env(Hook.PIPELINE_WARMUP) != "1") return false;
+#endif
+            return DisplayServer.GetName() != "headless" && RenderingServer.GetRenderingDevice() != null;
+        }
+    }
+
+    /// <summary>What <see cref="Start"/> asks that takes time, read ahead on a worker: started before the setup's work, waited for with it.</summary>
+    internal static System.Threading.Tasks.Task ReadAhead() => Runs ? GpuDriver.Read() : System.Threading.Tasks.Task.CompletedTask;
+
     /// <summary>Starts the warm-up when it is due and returns true: it changes to <paramref name="next"/> when it ends.
     /// False when it is not due; the caller goes on itself.</summary>
     public static bool Start(SceneTree tree, string next)
     {
-#if MS2_TESTHOOKS
-        // automated runs keep their timings: the warm-up runs in a test build only when asked
-        if (TestHooks.Env(Hook.PIPELINE_WARMUP) != "1") return false;
-#endif
-        if (DisplayServer.GetName() == "headless" || RenderingServer.GetRenderingDevice() == null) return false;
+        if (!Runs) return false;
         GameOptions.Load();
         bool tracing = PathTracer.Active;
         string key = Key(tracing);
@@ -99,7 +110,7 @@ public sealed partial class PipelineWarmup : Node
     /// otherwise; a new engine build always does.</summary>
     static string Key(bool tracing) => string.Join(" | ",
         RenderingServer.GetVideoAdapterName(), RenderingServer.GetVideoAdapterVendor(), RenderingServer.GetVideoAdapterApiVersion(),
-        string.Join(" ", OS.GetVideoAdapterDriverInfo()), Engine.GetVersionInfo()["hash"].AsString(), "shaders " + ShaderHash,
+        GpuDriver.Text, Engine.GetVersionInfo()["hash"].AsString(), "shaders " + ShaderHash,
         "msaa " + GameOptions.Current.GraphicOption.MultisamplingIndex, "pt " + (tracing ? 1 : 0));
 
     /// <summary>The build's shader source hash (the game project's Ms2ShaderSourceHash target); "unknown" without it.</summary>
@@ -158,6 +169,7 @@ public sealed partial class PipelineWarmup : Node
     void FieldProgress(double part)
     {
         movedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (built < 0 && StallRecorder.Enabled) StallRecorder.Step = "warm-up: loading the field";
         built = part;
         backdrop.SetProgress(part);
     }
@@ -188,14 +200,22 @@ public sealed partial class PipelineWarmup : Node
         if (coverFrames < CoverFrames)
         {
             // the scene change loads the field's scene on the spot (ChangeSceneToFile), after the cover is on screen
-            if (++coverFrames == CoverFrames) GetTree().ChangeSceneToFile(PlayScene);
+            if (++coverFrames == CoverFrames)
+            {
+                if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: opening the windows";
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                GetTree().ChangeSceneToFile(PlayScene);
+                if (StallRecorder.Enabled) StallRecorder.Note($"ChangeSceneToFile {clock.Elapsed.TotalMilliseconds:0} ms");
+            }
             return;
         }
         if (!loaded)
         {
+            if (Ui.HudScene.Building) movedAt = System.Diagnostics.Stopwatch.GetTimestamp();     // the windows come first
             if (Field.LoadComplete && GetTree().CurrentScene is Ui.HudScene)
             {
                 loaded = true;
+                if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: the field's graphics";
                 loadMs = System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds;
                 settleSince = System.Diagnostics.Stopwatch.GetTimestamp();
                 Field.SetupCover = null;
@@ -250,7 +270,13 @@ public sealed partial class PipelineWarmup : Node
         }
         // then every form the data can ask for, whatever this field drew: none is left to compile in play. Not on a phone yet:
         // what the whole list costs there in time and memory is not measured
-        if (forms == null && !OS.HasFeature("mobile")) { forms = new ShaderFormWarm(); forms.Start(); labelAt = 0; }
+        if (forms == null && !OS.HasFeature("mobile"))
+        {
+            if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: shader forms";
+            forms = new ShaderFormWarm();
+            forms.Start();
+            labelAt = 0;
+        }
         if (forms is { Finished: false } && System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds < forms.SetupMs)
         {
             ShowForms();
@@ -332,6 +358,7 @@ public sealed partial class PipelineWarmup : Node
     void Finish(string note, bool stamp = true)
     {
         finished = true;
+        if (StallRecorder.Enabled) StallRecorder.Step = "after the warm-up";
         Field.SetupCover = null;
         // the lamp-shadow form back to the lamps' own (LampShadows sets it again from the lamps' strength next frame)
         LampShadows.Warm = false;
