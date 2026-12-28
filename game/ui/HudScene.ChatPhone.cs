@@ -90,7 +90,7 @@ public partial class HudScene
 
     /// <summary>What was opened from the chat and lies beside its window: a tap there does not fold the chat.</summary>
     bool PhoneChatDialogOpen() =>
-        (popupMenu != null && !popupMenu.IsClosed) || MessageBoxLayer.Instance?.Shown == true || ChatEmoticonOpen
+        (popupMenu != null && !popupMenu.IsClosed) || MessageBoxLayer.Instance?.Shown == true || ChatEmoticonOpen || PhonePickOpen
         || groupInvite is { IsClosed: false } && groupInviteMovie != null;
 
     /// <summary>The dialog that draws the phone's whole chat, in the place of the group chat browser's bar.</summary>
@@ -151,6 +151,7 @@ public partial class HudScene
         if (phoneChatOpen != (phoneChat?.IsOpen == true))
         {
             compactPanel.Chat = phoneChatOpen = !phoneChatOpen;
+            if (phoneChatOpen) ClearPhonePanels();
             FoldTouchMovies();      // the quest guide and the side popup stand where the window opens
         }
         if (phoneChat == null || !IsInstanceValid(groupMessenger) || groupMessenger.View is not { } view) return;

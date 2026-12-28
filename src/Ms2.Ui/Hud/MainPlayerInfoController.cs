@@ -1591,6 +1591,9 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     /// <summary>DragSlot::vfunc_10: the slot pushed again.</summary>
     public void RefreshSlot(string name) { if (SlotIndex(name) is >= 0 and var i) PushSlot(i); }
 
+    /// <summary>The player put something into a slot (ours).</summary>
+    public Action<int> SlotFilled = static _ => { };
+
     /// <summary>
     /// SkillSlot::vfunc_18 @0x14175d530 (skillslot.cpp:507). A fixed or key bound slot only pushes both again. Else by the source:
     /// - another quick slot: <see cref="Skills.QuickSlotEdit.Add"/> of the source's entry on this slot; when taken the two
@@ -1602,7 +1605,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     /// Outside a skill set the page changes only by the server's KeyTable mode 0 / 7 (<see cref="OnShortkeyPageNotify"/>); there
     /// (ours) the slots do not take the client's copies but the slots the server is expected to change (<see cref="PredictMove"/>),
     /// which a refused or unanswered edit puts back. Then the source and this slot are pushed again (vfunc_10).
-    /// - a worn red lapenshard slot (<see cref="ILapenshardSlotOwner.QuickSlotSkillOf"/>, skillslot.cpp:612-640): Add of its
+    /// - a worn red lapenshard slot (<see cref="IQuickSkillOwner.QuickSlotSkillOf"/>, skillslot.cpp:612-640): Add of its
     ///   skill alone, taken as a book's.
     /// </summary>
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
@@ -1626,6 +1629,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
                         t.SetEntry(t.CurrentPage, j, to);
                     }
                     else PredictMove(t, page, i, from);                         // ours: the slots the server swaps
+                    SlotFilled(i);
                 }
             }
             else if (sourceOwner is SkillBookTreeController book)
@@ -1633,6 +1637,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
                 int skill = (int)book.BookSkillId(source);
                 if (Skills.QuickSlotEdit.Add(w, Model.IsFeatureEnabled, Send, Notice, skill, 0, 0, page, i))
                 {
+                    SlotFilled(i);
                     var e = new Ms2.Net.Packets.QuickSlotEntry(skill, 0, 0);
                     if (w.SkillSetActive) slotFields[i] = e;
                     else PredictMove(t, page, i, e);                            // ours: the slots the server changes
@@ -1642,6 +1647,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
             {
                 if (Skills.QuickSlotEdit.AddFromInventory(w, Model.IsFeatureEnabled, Send, Notice, NoticeBox, uid, page, i) is { } e)
                 {
+                    SlotFilled(i);
                     if (w.SkillSetActive)                                       // skillslot.cpp:590-604
                     {
                         slotFields[i] = e;
@@ -1650,12 +1656,13 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
                     else PredictMove(t, page, i, e);                            // ours: the slots the server changes
                 }
             }
-            else if (sourceOwner is ILapenshardSlotOwner lapen && lapen.QuickSlotSkillOf(source) is > 0 and var lapenSkill)
+            else if (sourceOwner is IQuickSkillOwner owner && owner.QuickSlotSkillOf(source) is > 0 and var ownSkill)
             {
-                // skillslot.cpp:612-640: the worn red lapenshard's skill alone, as a book's
-                if (Skills.QuickSlotEdit.Add(w, Model.IsFeatureEnabled, Send, Notice, lapenSkill, 0, 0, page, i))
+                // skillslot.cpp:612-640: the worn red lapenshard's skill alone, as a book's; an emote from its window too (ours)
+                if (Skills.QuickSlotEdit.Add(w, Model.IsFeatureEnabled, Send, Notice, ownSkill, 0, 0, page, i))
                 {
-                    var e = new Ms2.Net.Packets.QuickSlotEntry(lapenSkill, 0, 0);
+                    SlotFilled(i);
+                    var e = new Ms2.Net.Packets.QuickSlotEntry(ownSkill, 0, 0);
                     if (w.SkillSetActive) slotFields[i] = e;
                     else PredictMove(t, page, i, e);                            // ours: the slots the server changes
                 }

@@ -187,6 +187,12 @@ public class PhoneChatTests
     {
         chat.SetLatest("<font color='#8cafff'>[Party] <a href='event:userSelect,Ann'>[Ann]</a>: a &lt;b&gt; c</font><br>");
         Assert.That((chat.Latest, chat.LatestColor), Is.EqualTo(("[Party] [Ann]: a <b> c", 0x8CAFFFu)));
+        Assert.That(chat.LatestEmoticon, Is.Empty);
+        const string emoticon = "<img src='img://emoticon:100001' vspace='-3'  />";
+        chat.SetLatest("<font color='#8cafff'>[Ann] " + emoticon + "</font>");
+        Assert.That((chat.Latest, chat.LatestEmoticon), Is.EqualTo(("[Ann]", emoticon)));
+        chat.SetLatest("&lt;img src='img://emoticon:100001' /&gt;");
+        Assert.That(chat.LatestEmoticon, Is.Empty, "a tag someone typed is words");
     }
 
     [Test]
