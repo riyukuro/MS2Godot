@@ -254,11 +254,19 @@ screen already keeps its words until it is drawn anew.
 | Compact chat | `touch_compact_chat` (`auto`, `on`, `off`) | `auto`: on for a phone, off for a tablet |
 | Item button 1 and 2 | `touch_item1`, `touch_item2` (-1 off, 0 next item, or a slot) | 0 |
 | Chain button | `touch_chain_place` (0 off, 1 to 8), `touch_chain1` to `touch_chain4` | off |
+| Skill set on a round button | `set_place1` to `set_place3` (0 off, 1 to 22: a place on one of the pages) | off |
 
 The original keeps one camera direction per map. With "Drag turns the camera" off, that is what you get; switching it off
 turns the camera back.
 
 The chain button holds up to four quick slots. Each press uses the first one that is ready: one press, one use.
+
+A round button can hold one of the character's skill sets (the window for skill sets, "Touch button"). It stands for the set's own key:
+the set is used for as long as the finger is on the button, in the order of the original. It ends when the finger lifts, slides off,
+or anything takes the controls away (another app, a call, a window, death, a mount, another field), and then needs a new touch. A
+turned page does not end it, as with a skill. The button is kept on the device by the set's key and not by its name; a character
+without that set sees the slot's own skill there. A set without a key gets one of the three free ones when it goes on a button. Only
+this key is saved with the sets on the server, as when it is chosen in the window.
 
 ## The bag on a phone
 

@@ -1,4 +1,5 @@
 using Godot;
+using Ms2.Ui;
 using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Ui;
@@ -23,7 +24,7 @@ public partial class HudScene
         var me = live != null ? live.Me : OfflineMe();
         var c = new NametagSymbolSettingController
         {
-            Player = () => live?.SymbolPlayer(),
+            Player = () => live != null ? live.SymbolPlayer() : OfflineSymbolPlayer(me.User),
             Current = () => me.Insignia,
             Send = p => live?.SendInsignia(p),
         };
@@ -32,9 +33,12 @@ public partial class HudScene
             nametagSymbolMovie?.Host.Unload(); nametagSymbolMovie?.QueueFree(); nametagSymbolMovie = null;
         };
         nametagSymbol = c;
-        nametagSymbolMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        nametagSymbolMovie = NewSymbolView();
         uiRoot.AddChild(nametagSymbolMovie);
     }
+
+    static NametagSymbols.Player OfflineSymbolPlayer(Ms2.Net.Packets.UserBlock u) =>
+        u == null ? null : new(u.Level, u.PrestigeLevel, u.GmGrade, Array.Empty<uint>(), 0);
 
     /// <summary>The live run's symbol step: opens the picker, picks the symbol's row with onOk(id); true when the picker was open and
     /// the symbol is one of its rows.</summary>

@@ -133,10 +133,10 @@ public sealed partial class MeratMarketWindow
     // ---- the figure and the sliders
 
     protected override int FigurePart => (int)MeratSpot.Turn;
-    protected override void FigureHeld(int button) => View.FigureDown(button);
-    protected override void FigureDragged(int button, double fromX, double fromY) => View.FigureMove(button, fromX, fromY);
-    protected override void FigureFreed() => View.FigureUp();
-    protected override void FigureWheeled(int steps) => View.FigureWheel(steps);
+    protected override void FigureHeld(int button) => View.Grip.Take(button, 0, 0);
+    protected override void FigureDragged(int button, double fromX, double fromY) => View.Grip.Move(fromX, fromY);
+    protected override void FigureFreed() => View.Grip.Drop();
+    protected override void FigureWheeled(int steps) => View.Grip.Wheel(steps);
 
     protected override void Taken(PlaceHit part, double x, double y) => Slide(part);
     protected override void Dragged(PlaceHit part, double byX, double byY) => Slide(part);

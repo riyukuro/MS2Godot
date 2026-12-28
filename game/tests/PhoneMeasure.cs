@@ -251,7 +251,7 @@ public sealed class PhoneMeasure
         }
         var self = s.Part;
         foreach (var (part, b) in free) if (part != self) Other(b.Position.X, b.Position.Y, b.End.X, b.End.Y, part.Kind == PhoneKind.Text);
-        foreach (var i in s.Part.Icons) if (PhoneArt.Owns(i.Name)) Other(i.Box.X + s.Dx, i.Box.Y + s.Dy, i.Box.Right + s.Dx, i.Box.Bottom + s.Dy);
+        foreach (var i in s.Part.Icons) Other(i.Box.X + s.Dx, i.Box.Y + s.Dy, i.Box.Right + s.Dx, i.Box.Bottom + s.Dy);
         return new PhoneRect(start, from, end - start, to - from);
     }
 
@@ -320,7 +320,9 @@ public sealed class PhoneMeasure
             if (i.Name == PhoneIcon.Fill && i.Box.H < m.Gap / 2 && p.Texts.Any(t => Math.Abs(t.Y - i.Box.Y - i.Box.H / 2.0) <= i.Box.H)) continue;
             Pictures++;
             // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
-            var clear = Between(s, i.Name == PhoneIcon.Fill ? Common(room, at.Less(-3)) : room, at.X, at.Y, at.Right, at.Bottom);
+            // a card's own line is not of the mark in its corner
+            var inside = box.Less(2);
+            var clear = Between(s, i.Name == PhoneIcon.Fill ? Common(room, at.Less(-3)) : p.Look == PhoneLook.Card && inside.Has(at) ? Common(room, inside) : room, at.X, at.Y, at.Right, at.Bottom);
             // a dark edge is not seen on a dark ground: what is seen of the same picture on the same ground
             int start = Math.Max(clear.X, at.X - Room), from = Math.Min(start, at.X - 2);
             Rect2I? Expected(int far) => art.Seen(i.Name, at.W, at.H, PhoneArt.Rgb(i.Color), y => { var g = At(from, at.Y + y); return Color.Color8((byte)g.R, (byte)g.G, (byte)g.B); }, far);
@@ -775,6 +777,21 @@ public sealed class PhoneMeasure
         return found && x == area.Right + m.Gap;
     }
 
+    /// <summary>Whether the part is one of those that follow each other, a gap apart, to the end of a panel at one side of the screen: it is too
+    /// narrow for a field as wide as an area and the title beside it.</summary>
+    bool Follows(PhoneRect area, PhoneRect part)
+    {
+        if (window.Inside is var all && (all.Right != area.Right || all.X == m.SafeLeft && all.Right == m.SafeRight)) return false;
+        int x = area.Right;
+        foreach (var b in window.Bar.Parts.Where(p => p.Kind is PhoneKind.Field or PhoneKind.Button && p.Look != PhoneLook.None).Select(p => p.Box).OrderByDescending(b => b.X))
+        {
+            if (b.Right != x) return false;
+            if (b == part) return true;
+            x = b.X - m.Gap;
+        }
+        return false;
+    }
+
     /// <summary>What stands in the title bar has the edges of the areas below it, and as much bar above it as below.</summary>
     void TitleBar(List<PhoneArea> areas)
     {
@@ -792,7 +809,7 @@ public sealed class PhoneMeasure
                 if (!stacked)
                 {
                 bool begins = below.Any(a => a.Box.X == b.X) || p.Name == "close" && b.W == m.S(248);
-                if ((!begins || !below.Any(a => a.Box.Right == b.Right)) && !below.Any(a => Shares(a, b))) Fault(window.Bar, NameOf(p), $"{b.X} to {b.Right} are not the edges of an area");
+                if ((!begins || !below.Any(a => a.Box.Right == b.Right)) && !below.Any(a => Shares(a, b) || Follows(a.Box, b))) Fault(window.Bar, NameOf(p), $"{b.X} to {b.Right} are not the edges of an area");
                 }
                 if (b.Y - bar.Y != bar.Bottom - b.Bottom) Fault(window.Bar, NameOf(p), $"{b.Y - bar.Y} above and {bar.Bottom - b.Bottom} below");
             }

@@ -126,6 +126,8 @@ public sealed class PhoneChat : IDrawnWindow
     /// <summary>The newest message and its colour (0xRRGGBB), "" before the first.</summary>
     public string Latest { get; private set; } = "";
     public uint LatestColor { get; private set; } = 0xFFFFFF;
+    /// <summary>The tag of the emoticon in it, shown after its words; empty without one.</summary>
+    public string LatestEmoticon { get; private set; } = "";
     /// <summary>Whispers that came while no tab of the chat was in sight.</summary>
     public int Whispers { get; private set; }
     /// <summary>The number at the button: the whispers and the lines of the group chats nobody has seen.</summary>
@@ -267,12 +269,13 @@ public sealed class PhoneChat : IDrawnWindow
     public void SetLatest(string html)
     {
         (Latest, LatestColor) = ChatPlainText.Read(html);
+        LatestEmoticon = ChatPlainText.Emoticon(html);
         Mark(PhoneChatDirty.Closed);
     }
 
     public void SetLatest(string text, uint color)
     {
-        (Latest, LatestColor) = (text, color);
+        (Latest, LatestColor, LatestEmoticon) = (text, color, "");
         Mark(PhoneChatDirty.Closed);
     }
 

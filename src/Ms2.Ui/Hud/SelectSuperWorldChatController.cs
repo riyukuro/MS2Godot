@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// FUN_1416639e0) marked; OK sends the picked item (SuperWorldChat u8 0, i32 item) or, with nothing picked, the clear (u8 1), then
 /// closes; the close button sends the same before its close.
 /// </summary>
-public sealed class SelectSuperWorldChatController : UiController
+public sealed partial class SelectSuperWorldChatController : UiController
 {
     public const int UiId = 0x4f58;
     /// <summary>The binder's icon type (the constructor, @0x140e8bcb0: SetIconType(0x411)).</summary>
@@ -24,7 +24,7 @@ public sealed class SelectSuperWorldChatController : UiController
     public override string Movie => "uiselectsuperworldchatdialog";
     protected override bool TweenEnabled => true;   // UISelectSuperWorldChatDialog ctor: SetTweenEnabled(1) (uisidepopuptalk_2.cpp:50)
     protected override string EntityMethod => "";
-    public override AsObject FindEntity() => FindByClass(EntityClass);
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : FindByClass(EntityClass);
     /// <summary>GetTypeName (@0x140e8be80).</summary>
     public override string TypeName => "SelectSuperWorldChatDialog";
 
@@ -77,14 +77,15 @@ public sealed class SelectSuperWorldChatController : UiController
         base.OnLoadComplete();
         if (!Model.HasLocalPlayer) return;
         // BindCloseButton("m_close") and the close button's own click (FUN_140e8c8e0): one handler, the send first, then the close
-        if (Host.Child("m_close") is { } close)
+        if (Native != null) { }
+        else if (Host.Child("m_close") is { } close)
         {
             closeHandler = _ => { OnCloseButton(); return null; };
             Host.Invoke(close, "addEventListener", "buttonClick", closeHandler, false, 0, false);
         }
         else Host.RT.NoteMissing("select super world chat dialog: m_close");
-        list = Host.Child("m_selectItemList");
-        if (Host.Child("m_okButton") is { } ok)
+        list = Native == null ? Host.Child("m_selectItemList") : null;
+        if (Native == null && Host.Child("m_okButton") is { } ok)
         {
             okHandler = _ => { OnOk(); return null; };
             Host.Invoke(ok, "addEventListener", "buttonClick", okHandler, false, 0, false);
@@ -95,7 +96,9 @@ public sealed class SelectSuperWorldChatController : UiController
         binder.Clear();
         var items = ChatItems(CategoryItems());
         int rows = Math.Max(items.Count, MinRows);
-        int selectedId = SelectedItemId();
+        int selectedId = kept ?? SelectedItemId();
+        kept = null;
+        if (Native != null) { FillNative(items, selectedId); return; }
         var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
         for (int i = 0; i < rows; i++)
         {
@@ -120,6 +123,7 @@ public sealed class SelectSuperWorldChatController : UiController
     List<uint> Selected()
     {
         if (SelectedOverride != null) return SelectedOverride();
+        if (Native != null) return Native.Chosen >= 0 ? [(uint)Native.Chosen] : [];
         var r = new List<uint>();
         if (list == null) return r;
         var arr = new AsArray(Host.RT);

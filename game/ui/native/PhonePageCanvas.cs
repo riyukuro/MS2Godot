@@ -66,4 +66,11 @@ sealed partial class PhonePageCanvas : PhoneCanvas
         look.Read(view.Members(item, members) ? members : null);
         return look;
     }
+
+    protected override void DrawOver(PhoneArea area, PhonePart part, BagSlotLook look, DrawLayer layer)
+    {
+        if (part.Shows is not ItemInfoSlot || look.Total <= 0 || look.Remain <= 0) return;
+        DrawClock(layer, Vector2.Zero, look, look.Remain, look.Total);
+        (Page as PhoneProgressWindow)?.Cools(area);
+    }
 }

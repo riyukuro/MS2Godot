@@ -20,7 +20,7 @@ public partial class HudScene
     {
         if (assets.Movies.Movie("uistancebar") == null) return;
         StanceBar = new StanceBarController { UnloadMovie = UnloadStanceBar };
-        stanceBar = new MovieDialog(assets, StanceBar, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        stanceBar = NewStanceBar();
         ui.AddChild(stanceBar);
         if (Ms2Godot.Net.LiveSession.Instance is { } live) live.StanceBar = StanceBar;   // the field's other buff lists feed it
     }
@@ -34,5 +34,37 @@ public partial class HudScene
         stanceBar = null;
         m.Host.Unload();
         m.QueueFree();          // no RemoveChild: it runs from _ExitTree, while the HUD's children are leaving
+    }
+
+    // ---- the gauge drawn by the engine in place of the movie, by the option "Original windows"
+
+    Native.NativeWindowArt stanceArt;
+    Task<Native.NativeWindowArt> stanceArtStarted;
+    bool stanceArtBroken;
+
+    Native.NativeWindowArt StanceArt() =>
+        PartArt(ref stanceArt, ref stanceArtStarted, ref stanceArtBroken, Native.StanceBarCanvas.Movie, Native.StanceBarCanvas.Ask, "stance gauge");
+
+    /// <summary>The dialog of the gauge: without a movie, or the movie.</summary>
+    MovieDialog NewStanceBar()
+    {
+        var window = ScreenMode.PixelSize(GetWindow());
+        if (StanceArt() == null) return new MovieDialog(assets, StanceBar, NewModel(), window);
+        var dialog = new MovieDialog(assets, StanceBar, NewModel(), window, native: NativeStanceBar.NewHost(StanceBar));
+        var part = StanceBar.Bar;
+        dialog.View.AddNative(part.Root, () => new Native.StanceBarCanvas(part, assets, stanceArt, dialog.View.ResolveImage, what =>
+        {
+            RefusePart(ref stanceArt, ref stanceArtBroken, "stance gauge", what);
+            if (IsInsideTree()) ShowStanceBar();
+        }));
+        return dialog;
+    }
+
+    /// <summary>Gives the gauge to the canvas or back to the movie, by the option; a stance that holds goes on.</summary>
+    void ShowStanceBar()
+    {
+        if (stanceBar == null || !IsInstanceValid(stanceBar)) return;
+        if (StanceArt() != null == (StanceBar.PartHost != null)) return;
+        stanceBar = stanceBar.ReplacedBy(NewStanceBar);
     }
 }

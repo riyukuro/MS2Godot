@@ -48,20 +48,55 @@ public partial class HudScene
             skillPreviewMovie?.QueueFree();
             skillPreviewMovie = null;
         };
-        var m = skillPreviewMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        string avatar = "img://" + m.Host.Id + ":avatar/";
-        if (m.View is { } v) v.ImageLookup = url =>
+        skillPreviewMovie = NewPreviewView();
+        uiRoot.AddChild(skillPreviewMovie);
+    }
+
+    /// <summary>The avatar's picture, made at the first ask at <paramref name="size"/>.</summary>
+    Texture2D PreviewFigure(Vector2I size)
+    {
+        if (skillPreview is not { Avatar: { } avatar } c) return null;
+        if (skillPreviewView == null && (skillPreviewView = AvatarView.Create(assets.Packs, Settings.NifXml, size, avatar,
+                SkillPreviewController.CameraMinDistance, stepsDone: SkillPreviewController.CameraStepsDone)) != null)
+        {
+            AddChild(skillPreviewView);
+            c.AvatarReady();      // the first draw replays the kept action
+        }
+        return skillPreviewView?.Image;
+    }
+
+    ProgressLook skillPreviewLook;
+    ProgressLook SkillPreviewLook() => skillPreviewLook ??= new(Native.SkillPreviewCanvas.Movie, Native.SkillPreviewCanvas.Ask)
+    {
+        Shown = () => SkillPreviewOpen ? skillPreviewMovie : null,
+        IsNative = () => skillPreview?.Native != null,
+        Again = () => skillPreviewMovie = skillPreviewMovie.ReplacedBy(NewPreviewView),
+    };
+
+    MovieDialog NewPreviewView()
+    {
+        var c = skillPreview;
+        var view = new SkillPreviewView();
+        MovieDialog m = null;
+        // as many pixels as the picture takes on the screen
+        Texture2D Figure()
+        {
+            double by = Math.Max(1, m?.View?.GetGlobalTransformWithCanvas().Scale.Y ?? 1);
+            return PreviewFigure(new((int)Math.Round(SkillPreviewView.FigureWide * by), (int)Math.Round(SkillPreviewView.FigureHigh * by)));
+        }
+        m = NewViewOf(SkillPreviewLook(), c, view, v => c.Native = v, () => c.Native, PhoneSkillPreviewWindow.LayoutWidth,
+            released =>
             {
-                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.Avatar == null) return null;
-                if (skillPreviewView == null && AvatarView.SizeOf(url) is { } size
-                    && (skillPreviewView = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.Avatar,
-                        SkillPreviewController.CameraMinDistance, stepsDone: SkillPreviewController.CameraStepsDone)) != null)
-                {
-                    AddChild(skillPreviewView);
-                    c.AvatarReady();      // the first draw replays the kept action
-                }
-                return skillPreviewView?.Image;
-            };
-        uiRoot.AddChild(m);
+                var h = new SkillPreviewWindowHost(c, view, released);
+                return (h, (art, image, missing) => new Native.SkillPreviewCanvas(h, assets, art, image, Figure, missing));
+            },
+            kit => new PhoneSkillPreviewWindow(kit, view)
+            {
+                FigureOf = (w, h) => m is null ? null : FormattableString.Invariant($"img://{m.Host.Id}:avatar/{Math.Max(w, SkillPreviewView.FigureWide)}/{Math.Max(h, SkillPreviewView.FigureHigh)}"),
+            });
+        if (m.View == null) return m;
+        string figure = "img://" + m.Host.Id + ":avatar/";
+        m.View.ImageLookup = url => url.StartsWith(figure, StringComparison.OrdinalIgnoreCase) && AvatarView.SizeOf(url) is { } size ? PreviewFigure(size) : null;
+        return m;
     }
 }

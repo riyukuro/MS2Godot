@@ -1,4 +1,5 @@
 using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using Ms2.Ui.Shop;
 using NUnit.Framework;
@@ -56,6 +57,43 @@ public class MeratMarketPageTests
         for (int i = 0; i < 90; i++) b.Products.Add(offer?.Invoke(i) ?? Offer(1000 + i));
         r.Held.Apply(b);
         r.Market.Run(0.5);
+    }
+
+    /// <summary>The right button turns the figure, and a finger as that one; the left button does nothing on it.</summary>
+    [Test, GameData]
+    public void TheFigureTurnsWithTheRightButtonAndWithAFinger([Values] bool phone)
+    {
+        var r = Shop(phone);
+        if (phone) { r.Market.Tap("offer " + r.View.Page.At(0).Oid); r.Market.Run(1); }
+        var asWas = r.C.Avatar.Angle;
+        if (phone)
+        {
+            var b = r.Market.Part("figure").Box;
+            double x = b.X + b.W / 2.0, y = b.Y + b.H / 2.0;
+            r.Market.Page.MouseDown(x, y);
+            for (int i = 1; i <= 5; i++) { r.Market.Page.MouseMove(x + b.W / 20.0 * i, y); r.Market.Run(0.05); }
+            Assert.That(r.C.Avatar.Angle, Is.Not.EqualTo(asWas), "the finger turns it");
+            r.Market.Page.MouseUp(x + b.W / 4.0, y, false);
+            r.Market.Run(0.1);
+        }
+        else
+        {
+            var w = r.Market.Pc;
+            var p = w.PlaceOf(new((int)MeratSpot.Turn, 0)).Value;
+            double x = p.X + p.Width / 2, y = p.Y + p.Height / 2;
+            w.MouseMove(x, y);
+            w.MouseDown(x, y); w.MouseMove(x + 100, y); w.MouseUp(x + 100, y, false);
+            Assert.That(r.C.Avatar.Angle, Is.EqualTo(asWas), "the left button leaves it");
+            var as100 = new AvatarControl(new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
+            as100.MouseDown(FigureGrip.Turning); as100.MouseMove(100, 0, FigureGrip.Turning);
+            w.MouseMove(x, y);
+            w.RightDown(x, y); w.MouseMove(x + 40, y); w.MouseMove(x + 100, y);
+            Assert.That(r.C.Avatar.Angle, Is.EqualTo(as100.Angle).And.Not.EqualTo(asWas), "the way since the press turns it");
+            w.RightUp(x + 100, y);
+            w.MouseMove(x, y);
+            Assert.That(r.C.Avatar.Angle, Is.EqualTo(as100.Angle), "let go, it stays");
+        }
+        Assert.That(r.View.Grip.Held, Is.False, "nothing holds it any longer");
     }
 
     static bool Cased(MeratBuyWindowTests.Rig r, string name) => r.Market.Page.Areas.SelectMany(r.Market.Parts).Any(p => p.Name == name && p.Tap != null);

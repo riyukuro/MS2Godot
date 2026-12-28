@@ -30,6 +30,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public bool Selected { get; init; }
         /// <summary>The one state it is in whatever the mouse does; null: as the place is.</summary>
         public string State { get; init; }
+        /// <summary>The text has markup.</summary>
+        public bool Html { get; init; }
         /// <summary>The text stands halfway down its room.</summary>
         public bool Middle { get; init; }
         /// <summary>Those of the symbol's children that are drawn; null for all.</summary>
@@ -66,7 +68,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         /// <summary>The picture on a corner button of the lobby (<see cref="CornerIcon"/>).</summary>
         public string Icon { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Icon == o.Icon;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html && Icon == o.Icon;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -157,6 +159,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected virtual void DrawBox(DrawLayer back, DrawLayer front) { }
     /// <summary>The symbol of a list's bar, whose children are the arrows, the thumb and the track; null for one the window draws itself.</summary>
     protected virtual string BarOf(int list) => WoodBar;
+    /// <summary>The icons of a list's rows stand on the rows' buttons, which are the grounds of them.</summary>
+    protected virtual bool IconsOnButtons(int list) => false;
     /// <summary>The bar of a list that has nothing to scroll shows all the same.</summary>
     protected virtual bool BarStays(int list) => true;
     /// <summary>Such a bar has its groove, not only its two arrows.</summary>
@@ -170,7 +174,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected virtual Color HintColor => new(0xaaaaaaff);
     protected virtual string EntrySymbol => Entry;
     protected virtual float LightY => TitleLightY;
-    /// <summary>A light goes over the title bar.</summary>
+    /// <summary>A light goes over the title bar. A window without one asks for its pictures with <see cref="AskPlain"/>.</summary>
     protected virtual bool HasLight => true;
     /// <summary>The layer the lists with their bars, or the window's own buttons, are drawn in, for a window whose parts come in one
     /// after the other; null for the window itself. It is made before <see cref="Make"/> of this class runs.</summary>
@@ -192,6 +196,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected static void AskCommon(NativePictures p, string bar, double width, params double[] heights)
     {
         AskTitleLight(p);
+        AskPlain(p, bar, width, heights);
+    }
+    /// <summary>The same without the light: for a window whose title bar has none.</summary>
+    protected static void AskPlain(NativePictures p, string bar, double width, params double[] heights)
+    {
         p.Get("export_label_title");
         Rests(p, Exit);
         if (bar != null) AskBar(p, bar, width, heights);
@@ -303,8 +312,13 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected virtual void FillMore(PlacedMarks m) { }
     protected virtual void FillOwn(PlacedMarks own) { }
 
-    protected override bool Moves => win.Field is { Focused: true } || base.Moves;
-    protected override void Move(double delta) { base.Move(delta); field?.Frame(delta); }
+    protected override bool Moves => win.Field is { Focused: true } || cooling > 0 || base.Moves;
+    protected override void Move(double delta)
+    {
+        base.Move(delta);
+        field?.Frame(delta);
+        if (cooling > 0) RunClocks(delta);
+    }
 
     // ---- the lists
 
@@ -354,6 +368,17 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         foreach (var r in v.Rows) if (r.Row < 0) RenderingServer.CanvasItemSetVisible(r.Root.Id, false);
     }
 
+    DrawLayer grown;
+    /// <summary>One icon of the rows is larger than the others, the one under the mouse. Row -1: none.</summary>
+    protected void GrowIcon(int list, int row, int icon, Vector2 middle, float by)
+    {
+        var l = row >= 0 && Shown(lists[list], row) is { } r && icon < r.IconsUsed ? r.Icons[icon] : null;
+        if (l == grown) return;
+        if (grown != null) RenderingServer.CanvasItemSetTransform(grown.Id, Transform2D.Identity);
+        if (l != null) RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(new Vector2(by, 0), new Vector2(0, by), middle * (1 - by)));
+        grown = l;
+    }
+
     static RowView Shown(ListView v, int row)
     {
         foreach (var r in v.Rows) if (r.Row == row) return r;
@@ -364,10 +389,13 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     {
         foreach (var free in v.Rows) if (free.Row < 0) return free;
         var root = NewLayer(inside: v.Moved);
-        var r = new RowView { Root = root, Under = NewLayer(inside: root), IconRoot = NewLayer(inside: root) };
+        var r = new RowView { Root = root, Under = NewLayer(inside: root) };
+        bool above = IconsOnButtons(Array.IndexOf(lists, v));
+        if (!above) r.IconRoot = NewLayer(inside: root);
         r.Slots.Root = NewLayer(inside: root);
         if (LitSlots is >= 0 and var lit && v == lists[lit]) MakeGlow(root);
         r.Buttons = new Group { Root = NewLayer(inside: root) };
+        if (above) r.IconRoot = NewLayer(inside: root);
         r.Add = NewLayer(true, root);
         r.Over = NewLayer(inside: root);
         v.Rows.Add(r);
@@ -418,7 +446,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     // ---- item slots
 
-    sealed class SlotView { public string Name; public DrawLayer Ground, Layer; public readonly BagSlotLook Look = new(); public bool Shown, Dragged; public PlaceHit Hit; public Vector2 At; }
+    sealed class SlotView { public string Name; public DrawLayer Ground, Layer, Clock; public readonly BagSlotLook Look = new(); public bool Shown, Dragged; public float Remain; public PlaceHit Hit; public Vector2 At; }
     readonly List<SlotView> slots = new();
     readonly List<(string Name, object Value)> members = new();
     const double SlotSize = 60;
@@ -447,6 +475,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     {
         Only(p, "export_slot", "m_defaultSlotBg");
         foreach (string s in BagSlotLook.Symbols) p.Get(s, 0);
+        p.Get(Clock, 1);
         AskSlotLight(p, SlotSize);
     }
     /// <summary>The light of the slots that are so large.</summary>
@@ -501,6 +530,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         if (ground != null) DrawPicture(s.Ground, ground, Vector2.Zero);
         s.Look.Read(item ? members : null);
         DrawSlot(i);
+        s.Remain = s.Look.Total > 0 ? s.Look.Remain : 0;
+        ShowClock(s);
     }
 
     void RestEmpty(SlotGroup g)
@@ -513,6 +544,33 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             s.Ground.Clear();
             s.Look.Clear();
             DrawSlot(g.Slots[i]);
+            s.Remain = 0;
+            ShowClock(s);
+        }
+    }
+
+    // ---- the cooldowns over the slots
+
+    int cooling;
+    void ShowClock(SlotView s)
+    {
+        s.Clock?.Clear();
+        cooling = 0;
+        foreach (var one in slots) if (one.Remain > 0) cooling++;
+        if (s.Remain <= 0) return;
+        s.Clock ??= NewLayer(inside: s.Ground);
+        DrawClock(s.Clock, Vector2.Zero, s.Look, s.Remain, s.Look.Total);
+    }
+
+    /// <summary>The clocks go on; one is drawn again when it has another picture or text.</summary>
+    void RunClocks(double delta)
+    {
+        foreach (var s in slots)
+        {
+            if (s.Remain <= 0) continue;
+            float before = s.Remain, total = s.Look.Total;
+            s.Remain = Math.Max(0, before - (float)delta);
+            if (s.Remain <= 0 || BagWindow.CooldownStep(s.Remain, total) != BagWindow.CooldownStep(before, total) || BagWindow.TextStep(s.Remain) != BagWindow.TextStep(before)) ShowClock(s);
         }
     }
 
@@ -697,6 +755,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         if (face.TextX != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(face.TextX, 0), t.Rect.Size - new Vector2(face.TextX, 0)) };
         string s = Words(face.Label);
         float wide = t.Rect.Size.X - 4;
+        if (face.Html) { DrawLaid(part.Layer, t, LayOut(t, s), at, shrink: true); return; }
         if (face.Most > 0) wide = Math.Min(wide, (float)face.Most);
         bool middle = face.Middle || TextWidth(t, s) > wide || LargeText;
         if (face.Lower != 0)
@@ -743,4 +802,9 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     /// <summary>The ground of a list of choices; its rows are places.</summary>
     protected void DrawChoices(DrawLayer l, double x, double y, double width, double height) => DrawPicture(l, pics.Get(ListGround, 0, Scaled(width / ListGroundSize, height / ListGroundSize)), At(x, y));
+    /// <summary>A row of such a list: its text keeps the distance from the edge it has in the open list of the movie, which is wider than
+    /// that of the symbol.</summary>
+    protected static Face Choice(in Place p, string label, bool selected = false) =>
+        new(ListRow, label) { Wide = ListRowWide, Selected = selected, Html = label?.Contains('<') == true, Room = Box(ChoiceIn, 3, p.Width - ChoiceIn, 20) };
+    const double ChoiceIn = 4.65;
 }

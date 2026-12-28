@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// there (<see cref="SlotDroppedOn"/>). A row's Shift+click links its item into the chat input (<see cref="SlotShiftClick"/>);
 /// the row's tooltip is the found item's (<see cref="GetSlotTooltip"/>).</para>
 /// </summary>
-public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
+public sealed partial class ItemAutoUseOptionController : UiController, IDragSlotOwner
 {
     public override string Movie => "uiitemautouseoptiondialog";
     protected override bool TweenEnabled => true;   // UIItemAutoUseOptionDialog ctor: SetTweenEnabled(1) (uiitemautouseoptiondialog.cpp:498)
@@ -81,6 +81,8 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     /// <summary>The threshold of a dropdown row (m_thresholds: 90, 80 ... 0).</summary>
     public static int Threshold(int row) => (Thresholds - 1 - row) * 10;
 
+    string ThresholdLabel(int row) => Threshold(row) is not 0 and var cond ? ClientFormat.Format(Model?.Tables.Common(ThresholdId) ?? "", (uint)cond) : Model?.Tables.Common(OffId) ?? "";
+
     /// <summary>The item id the row holds (Slot::m_nItemId).</summary>
     public int ItemIdOf(int row) => itemOf[row];
 
@@ -89,37 +91,38 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     {
         base.OnLoadComplete();
         var saved = Saved();
-        for (int i = 0; i < Rows; i++) itemOf[i] = i < saved.Count ? saved[i].Enabled : 0;
+        for (int i = 0; i < Rows && !again; i++)
+        {
+            itemOf[i] = i < saved.Count ? saved[i].Enabled : 0;
+            chosen[i] = i < saved.Count ? saved[i].Type : Thresholds - 1;
+        }
+        again = false;
+        if (Native != null) { FillNative(); return; }
         string caption = Model?.Tables.Common(CaptionId) ?? "";
         for (int i = 0; i < Rows; i++)
         {
             if (Host.Child("m_textFieldItem" + (i + 1).ToString(CultureInfo.InvariantCulture)) is { } tf) Host.Set(tf, "text", caption);
             combos[i] = Host.Child("m_dropdownItem" + (i + 1).ToString(CultureInfo.InvariantCulture));
-            FillDropdown(combos[i], i, saved);
+            FillDropdown(combos[i], i);
         }
         RebuildSlotBag();
     }
 
     /// <summary>FUN_140f50230: the rows (label and condition), vfunc_24(true) (invalidate then validateNow, as the game option
     /// dropdowns), then the saved row's type selected, else the last row.</summary>
-    void FillDropdown(object combo, int row, IReadOnlyList<PetOption> saved)
+    void FillDropdown(object combo, int row)
     {
         if (combo == null) return;
         var dp = Host.Get(combo, "dataProvider");
         if (!Rt.IsNullish(dp))
         {
             Host.Invoke(dp, "cleanUp");
-            string format = Model?.Tables.Common(ThresholdId) ?? "";
             for (int i = 0; i < Thresholds; i++)
-            {
-                int cond = Threshold(i);
-                string label = cond == 0 ? Model?.Tables.Common(OffId) ?? "" : ClientFormat.Format(format, (uint)cond);
-                Host.Invoke(dp, "push", new Dictionary<string, object> { ["condition"] = (uint)cond, ["label"] = label });
-            }
+                Host.Invoke(dp, "push", new Dictionary<string, object> { ["condition"] = (uint)Threshold(i), ["label"] = ThresholdLabel(i) });
         }
         Host.Invoke(combo, "invalidate");
         Host.Invoke(combo, "validateNow");
-        Host.Set(combo, "selectedIndex", row < saved.Count ? saved[row].Type : Thresholds - 1);
+        Host.Set(combo, "selectedIndex", chosen[row]);
     }
 
     /// <summary>RebuildSlotBag (@0x140f50190): the bag registered with its slots, the movie's createSlotBag, then the slots pushed.</summary>
@@ -127,7 +130,7 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     {
         if (Host?.Entity == null) return;
         Host.Invoke("createSlotBag");
-        for (int i = 0; i < Rows; i++) Host.Push(SlotName(i));
+        for (int i = 0; i < Rows; i++) ShowRow(i);
     }
 
     /// <summary>vfunc_28 (@0x140f4f9c0): OnClickOk; UIDialog's OnCloseDialog is the base's.</summary>
@@ -147,7 +150,7 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     {
         if (args.Length < 1 || !ParseSlot(args[0], out int i)) return false;
         int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
-        if (button == 0) Host.Push(SlotName(i));
+        if (button == 0) ShowRow(i);
         else if (button == 1) RemoveFromSlot(i);
         return true;
     }
@@ -159,7 +162,7 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     {
         if (args.Length < 1 || !ParseSlot(args[0], out int i)) return false;
         if (FindPetItem(itemOf[i]) is { } item) LinkItem?.Invoke(item);
-        Host.Push(SlotName(i));
+        ShowRow(i);
         return true;
     }
 
@@ -169,13 +172,15 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
         if (row < 0 || row >= Rows) return;
         SetDropdownState(2, row);
         itemOf[row] = 0;
-        Host.Push(SlotName(row));
+        ShowRow(row);
     }
 
     /// <summary>A row's dropdown on a threshold row (the movie's own selection); false when the row has no dropdown.</summary>
     public bool SelectRow(int row, int selected)
     {
-        if (row < 0 || row >= Rows || combos[row] == null) return false;
+        if (row < 0 || row >= Rows) return false;
+        if (Native != null) { Native.Pick(row, selected); return true; }
+        if (combos[row] == null) return false;
         Host.Set(combos[row], "selectedIndex", selected);
         return true;
     }
@@ -183,7 +188,14 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     /// <summary>SetDropdownState (@0x140f50090): 0 disabled, 1 enabled, 2 the last row selected and disabled.</summary>
     void SetDropdownState(int state, int row)
     {
-        if (row < 0 || row >= Rows || combos[row] == null) return;
+        if (row < 0 || row >= Rows) return;
+        if (Native != null)
+        {
+            if (state == 2) Native.Pick(row, Thresholds - 1);
+            Native.Enable(row, state == 1);
+            return;
+        }
+        if (combos[row] == null) return;
         if (state == 0) Host.Set(combos[row], "enabled", false);
         else if (state == 1) Host.Set(combos[row], "enabled", true);
         else if (state == 2) { Host.Set(combos[row], "selectedIndex", Thresholds - 1); Host.Set(combos[row], "enabled", false); }
@@ -204,7 +216,9 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     {
         for (int i = 0; i < Rows; i++)
             if (RowSkill(i) is { } id && SlotWorld?.Invoke() is { } w && Skills.SkillSlotState.NotifyCooldownStart(w, id, key, out float remain, out float total))
-                Host.Invoke(slotObjects[i], "onCooldownStart", (double)remain, (double)total);
+            {
+                if (Native != null) ShowRow(i); else Host.Invoke(slotObjects[i], "onCooldownStart", (double)remain, (double)total);
+            }
     }
 
     /// <summary>vfunc_oa0_26 (@0x140f4fa90, :576) through the slot bag to Slot::vfunc_24 (:364): a cooldown ended.</summary>
@@ -212,12 +226,14 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     {
         for (int i = 0; i < Rows; i++)
             if (RowSkill(i) is { } id && SlotWorld?.Invoke() is { } w && Skills.SkillSlotState.NotifyCooldownEnd(w, id, key))
-                Host.Invoke(slotObjects[i], "onCooldownEnd");
+            {
+                if (Native != null) ShowRow(i); else Host.Invoke(slotObjects[i], "onCooldownEnd");
+            }
     }
 
     /// <summary>Slot::FUN_140f4e0e0 (:217): the skill of the row's item, found through the pet manager; null for none.</summary>
     uint? RowSkill(int row) =>
-        !IsClosed && Host?.Entity != null && slotObjects[row] != null && FindPetItem(itemOf[row])?.Data is { SkillId: > 0 } d ? (uint)d.SkillId : null;
+        !IsClosed && Host?.Entity != null && (Native != null || slotObjects[row] != null) && FindPetItem(itemOf[row])?.Data is { SkillId: > 0 } d ? (uint)d.SkillId : null;
 
     // ---- slots -------------------------------------------------------------------------------------------------------
 
@@ -260,7 +276,7 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     // ---- IDragSlotOwner ----------------------------------------------------------------------------------------------
 
     public bool IsDragSlot(string name) => ParseSlot(name, out _);
-    public void RefreshSlot(string name) { if (ParseSlot(name, out _)) Host.Push(name); }
+    public void RefreshSlot(string name) { if (ParseSlot(name, out int row)) ShowRow(row); }
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
 
     /// <summary>Slot::vfunc_18 (@0x140f4e410), a slot dropped on a row (needs the local player): another row exchanges the two rows'
@@ -276,28 +292,33 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
             {
                 (itemOf[from], itemOf[to]) = (itemOf[to], itemOf[from]);
                 SwapSaved(to, from);                                                  // FUN_140f4f030(pFrom->GetIndex())
-                Host.Push(SlotName(from));
-                Host.Push(SlotName(to));
+                ShowRow(from);
+                ShowRow(to);
                 return;
             }
         }
-        else if (DroppedItemId(source, sourceOwner) is int id && FindPetItem(id) is { } item)
-        {
-            if (InRow(id)) Notice(DuplicateItemId);
-            else if (!item.Data.IsConsumable) Notice(NotUsableId);
-            else if (!item.Data.IsLevelAllowed(Model.Player.Level))
-            {
-                ShowData(MessageBoxQueue.Create(0, Model.Tables.Common("s_err_not_enough_level") ?? "", null, ""));
-                return;
-            }
-            else
-            {
-                itemOf[to] = id;
-                ItemSoundById(id);
-                Host.Push(SlotName(to));
-            }
-        }
+        else if (DroppedItemId(source, sourceOwner) is int id && !Put(to, id)) return;
         sourceOwner?.RefreshSlot(source);
+    }
+
+    /// <summary>The checks and the change of an item id that is put on a row; false after the not-enough-level box.</summary>
+    bool Put(int row, int id)
+    {
+        if (FindPetItem(id) is not { } item) return true;
+        if (InRow(id)) Notice(DuplicateItemId);
+        else if (!item.Data.IsConsumable) Notice(NotUsableId);
+        else if (!item.Data.IsLevelAllowed(Model.Player.Level))
+        {
+            ShowData(MessageBoxQueue.Create(0, Model.Tables.Common("s_err_not_enough_level") ?? "", null, ""));
+            return false;
+        }
+        else
+        {
+            itemOf[row] = id;
+            ItemSoundById(id);
+            ShowRow(row);
+        }
+        return true;
     }
 
     /// <summary>PetSlot::GetPetItemId / InvenSlot::GetItemId of the dragged slot; null for another source or an empty slot.</summary>
@@ -342,7 +363,7 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
         if (row < 0) row = Array.FindIndex(itemOf, id => FindPetItem(id) == null);
         if (row < 0) row = 0;
         itemOf[row] = item.Data.Id;
-        Host.Push(SlotName(row));
+        ShowRow(row);
     }
 
     void Notice(int id)
@@ -362,8 +383,8 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
         var options = new List<PetOption>();
         for (int i = 0; i < Rows; i++)
         {
-            if (combos[i] == null) continue;
-            int sel = Rt.ToInt32(Host.Get(combos[i], "selectedIndex"));
+            if (Native == null && combos[i] == null) continue;
+            int sel = SelectedOf(i);
             if (sel > -1 && sel < Thresholds) options.Add(new PetOption(sel, Threshold(sel), itemOf[i]));
             else if (itemOf[i] != 0) blocked = true;
         }
