@@ -16,8 +16,8 @@ public partial class LoginScene
     {
         if (OptionArt.MovieChosen) return;
         titleArt.Start(assets);
-        dialogArt.Start(assets);
         if (PhoneChosen) PhoneUi.Start(assets, GetWindow(), PhoneLoginWindow.LayoutWidth);
+        else dialogArt.Start(assets);       // on a phone only when its form lacks a part (Take makes it)
     }
 
     static int told;

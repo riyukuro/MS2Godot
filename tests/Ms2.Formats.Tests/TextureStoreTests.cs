@@ -38,6 +38,23 @@ public class TextureStoreTests
         Assert.That(store.Read(TextureStore.KeyOf(new byte[] { 1, 2, 4 })), Is.Null, "another file's key");
     }
 
+    // the array of one texture is the next one's after it was given back, and the bytes past a texture's end are not its own
+    [Test]
+    public void ARentedTextureIsTheSame()
+    {
+        var store = new TextureStore(dir, long.MaxValue);
+        var made = new[] { Make(256, 256, true, TextureStore.Layout.Etc2Rgba8, 1), Make(100, 60, false, TextureStore.Layout.Etc2Rgb8, 2), Make(128, 256, true, TextureStore.Layout.Etc2Rgba8, 3) };
+        for (int i = 0; i < made.Length; i++) store.Write(TextureStore.KeyOf(new[] { (byte)i }), made[i]);
+        for (int round = 0; round < 3; round++)
+            for (int i = 0; i < made.Length; i++)
+            {
+                using var r = store.Rent(TextureStore.KeyOf(new[] { (byte)i })).Value;
+                Assert.That((r.Width, r.Height, r.Mipmaps, r.Layout), Is.EqualTo((made[i].Width, made[i].Height, made[i].Mipmaps, made[i].Layout)));
+                Assert.That(r.Bytes.SequenceEqual(made[i].Bytes), Is.True);
+            }
+        Assert.That(store.Rent(TextureStore.KeyOf(new byte[] { 77 })), Is.Null);
+    }
+
     // 256x128 with its chain: 256x128 .. 1x1, 8 bytes a block; the levels below 4 pixels still take a block
     [Test]
     public void TheLengthCountsEveryLevel()

@@ -175,6 +175,29 @@ public static class KeyboardKeys
     /// Godot's one code); null for no key, for a mouse or game pad id and for a key Godot has no code for.</summary>
     public static string PhysicalKeyName(int id) => (uint)id < (uint)Keys.Length ? Keys[id].Physical : null;
 
+    /// <summary>The PC keyboard's scan code of a key id, with 0xe000 for an extended key: what the DIK_ code says (0x80 or more for an
+    /// extended key), with the gaps this table closes. 0 for a key without a physical key here and for Pause, which has a code of its own kind.</summary>
+    public static int ScanCode(int id) => PhysicalKeyName(id) == null ? 0 : id switch
+    {
+        <= 0x53 => id,
+        0x55 or 0x56 => id + 2,                 // F11, F12
+        0x6a or 0x6b => id - 0x4e + 0xe000,     // Num Enter, Right Ctrl
+        0x74 => 0xe035,
+        0x75 => 0xe037,
+        0x76 => 0xe038,
+        >= 0x78 and <= 0x7a => id - 0x31 + 0xe000,      // Home, Up, Page Up
+        0x7b => 0xe04b,
+        0x7c => 0xe04d,
+        >= 0x7d and <= 0x81 => id - 0x2e + 0xe000,      // End, Down, Page Down, Insert, Delete
+        0x82 or 0x83 => id - 0x27 + 0xe000,     // the Windows keys
+        _ => 0,
+    };
+
+    /// <summary>Windows' virtual key of a numpad digit or point while Num Lock is on (VK_NUMPAD0..9, VK_DECIMAL), 0 for any other id: its
+    /// scan code alone means the arrow or the page key.</summary>
+    public static int WindowsNumpadKey(int id) => PhysicalKeyName(id) is not { } name ? 0
+        : name == "KpPeriod" ? 0x6e : name.Length == 3 && name.StartsWith("Kp") ? 0x60 + (name[2] - '0') : 0;
+
     /// <summary>The other side's id of a key with a left and a right id (KEY_LCONTROL 0x1d and KEY_RCONTROL 0x6b, KEY_LSHIFT 0x2a and
     /// KEY_RSHIFT 0x36, KEY_LMENU 0x38 and KEY_RMENU 0x76, KEY_LWIN 0x82 and KEY_RWIN 0x83: the ids that share one physical key),
     /// 0 for any other id.</summary>

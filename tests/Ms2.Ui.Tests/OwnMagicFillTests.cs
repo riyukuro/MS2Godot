@@ -369,6 +369,15 @@ public class OwnMagicFillTests
     }
 
     [Test]
+    public void EqualMovesOfThePathsAreOne()
+    {
+        var paths = new MagicPathTable(XDocument.Parse("<ms2><type id=\"1\"><move vel=\"5\" fireNode=\"a\"/><move vel=\"5\"/></type>"
+            + "<type id=\"2\"><move vel=\"5\" fireNode=\"a\"/><move vel=\"6\"/></type></ms2>"));
+        Assert.That(paths.Get(2, 0), Is.SameAs(paths.Get(1, 0)));
+        Assert.That(new[] { paths.Get(1, 1).Velocity, paths.Get(2, 1).Velocity }, Is.EqualTo(new[] { 5f, 6f }));
+    }
+
+    [Test]
     public void AFillKeepsNoCandidateAfterItsTick()
     {
         // the candidates carry the objects' buff lists, which reach the field's layers: the magics outlive a field change, so

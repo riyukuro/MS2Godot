@@ -1139,7 +1139,7 @@ public sealed class ItemDataTable
         string entry = $"itemdata/{file:000}.xml";                 // LoadItemDataFile: "{0:03d}.xml"
         if (!packs.Exists("Xml", entry)) return LazyRows<ItemData>.None;
         hasItemdata = true;                                         // only ever set: a thread's miss never clears another's find
-        return Rows(ItemFiles.Of(packs).DataFile(file));
+        return Rows(ItemFiles.Of(packs).DataRows(file));
     }
 
     /// <summary>Every item the data holds, in file order (the KMS itemdata/&lt;nnn&gt;.xml rows, else the GMS2 per-item files'
@@ -1163,9 +1163,9 @@ public sealed class ItemDataTable
     }
 
     /// <summary>LoadItemDataFile: the root's &lt;item&gt; rows with an available environment, the first row of an id kept.</summary>
-    internal LazyRows<ItemData> ParseFile(string entry) => Rows(TableXml.Read(packs, "Xml", entry).Keep());
+    internal LazyRows<ItemData> ParseFile(string entry) => Rows(new PackedRows(TableXml.Read(packs, "Xml", entry), "item"));
 
-    LazyRows<ItemData> Rows(TableXml file) => new(file.Root.Elements("item"), e => FeatureElements.SelectEnvironment(packs, e), Row);
+    LazyRows<ItemData> Rows(PackedRows file) => new(file, e => FeatureElements.SelectEnvironment(packs, e), Row);
 
     ItemData Row(int id, TableXml.Node environment)
     {

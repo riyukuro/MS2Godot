@@ -128,6 +128,21 @@ public partial class PhonePageCheck : Node
     PhoneArt art;
     PhoneWindowHost host;
 
+    // an icon is held packed, a white shape by its cover alone: both come back as they were
+    void KeptIcons()
+    {
+        foreach (bool white in new[] { true, false })
+        {
+            var d = new byte[4 * 31 * 17];
+            for (int i = 0; i < d.Length; i++) d[i] = (byte)(i % 4 == 3 ? i / 7 : white ? 255 : i);
+            var back = new PhoneArt.Kept(new PhoneArt.Pixels(31, 17, d)).Open();
+            Check((back.W, back.H) == (31, 17) && back.D.AsSpan().SequenceEqual(d), $"an icon came back otherwise (white {white})");
+        }
+        var (count, held, open) = art.IconBytes;
+        Check(count > 0 && held < open / 4, $"{count} icons are held in {held / 1024} KB of {open / 1024}");
+        GD.Print($"phone page: {count} icons of {open / 1024.0:0} KB held in {held / 1024.0:0} KB, {art.PagesRead} atlas pages read");
+    }
+
     static string Arg(string name, string none) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault() ?? none;
 
     void Check(bool ok, string what)
@@ -183,6 +198,7 @@ public partial class PhonePageCheck : Node
         var metrics = new PhoneMetrics(new PhoneScreen(size[0], size[1], dpi, Left: side, Right: side), 2826, text / 100.0);
         art = PhoneArt.Finish(PhoneArt.Start(assets, metrics, new[] { "component_v1#export_common_mainmanu@10", "component_v1#export_common_mainmanu@0", "component_v1#export_icon_meso", "component_v1#export_icon_merat", "uimyinfodialog#myinfo_button_statpoint_plus:dark" }));
         foreach (var name in art.Missing) Check(false, "no picture for " + name);
+        KeptIcons();
         ink = new PhoneInk(assets, art.Shape);
         page = new Page(new PhoneKit(metrics, ink));
         page.Picture("Page", "component_v1#export_common_mainmanu@10");

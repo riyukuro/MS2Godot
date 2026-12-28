@@ -116,7 +116,7 @@ public class MaidReservedWordsTests
     [Test, GameData]
     public void NoMaidLineOfTheDataShowsAWord()
     {
-        using var packs = TestData.Packs(DataSets.Dir());
+        var packs = TestData.Packs(DataSets.Dir());   // the run's own: never closed here, other fixtures read it meanwhile
         int npcs = 0, lines = 0;
         var used = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var bad = new List<string>();
@@ -159,7 +159,7 @@ public class MaidReservedWordsTests
     [Test, GameData]
     public void NoNpcLineOfTheDataShowsAWord()
     {
-        using var packs = TestData.Packs(DataSets.Dir());
+        var packs = TestData.Packs(DataSets.Dir());   // the run's own: never closed here, other fixtures read it meanwhile
         int lines = 0;
         var bad = new List<string>();
         foreach (string language in new[] { "en", "kr", "de", "pt", "cn" }.Where(l => packs.Exists("Xml", $"string/{l}/scriptnpcnam.xml") || packs.Exists("Xml", $"string/{l}/scriptnpc.xml")))

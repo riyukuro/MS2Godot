@@ -77,7 +77,7 @@ sealed class FilmMaker(NativePictures pictures)
     public PictureFilm Make(string movie)
     {
         var scope = pictures.OwnScope;
-        var root = scope?.Layout["root"]?["children"] as System.Text.Json.Nodes.JsonArray;
+        var root = LayoutPart.Of(scope?.Layout["root"])?["children"] as System.Text.Json.Nodes.JsonArray;
         if (root is not [{ } only] || only["id"] == null || only["matrix"] != null || scope.Read((int)only["id"]) is not { Kind: LayoutSymbol.Kinds.Sprite } title)
         {
             film.Broken = movie + ": not one clip";

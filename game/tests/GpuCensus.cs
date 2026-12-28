@@ -29,6 +29,7 @@
 //                                 itself under a stopwatch, the same work in another place (manual: the summary's anim_ms);
 //                                 stopped at their pose (off: no sampling and no skin updates, the floor)
 //   MS2_CENSUS_POS=x,y,z          the PC's place (field coordinates)
+//   MS2_CENSUS_VIEW=dist,pitch,turn  the camera's distance, its angle from the up axis and its turn round the PC, in degrees
 //   MS2_CENSUS_STEP / _NEAR       the npc grid's spacing and distance
 //   MS2_CENSUS_WARM / _FRAMES     frames before measuring (900) and measured frames (1200)
 //   MS2_CENSUS_SHOT=file.png      a screenshot at the end
@@ -211,6 +212,11 @@ public sealed partial class GpuCensus : Node
         if (Env("MS2_CENSUS_POS").Split(',') is { Length: 3 } gp && player != null)
             player.GlobalPosition = new Vector3(float.Parse(gp[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(gp[2], System.Globalization.CultureInfo.InvariantCulture),
                                                 -float.Parse(gp[1], System.Globalization.CultureInfo.InvariantCulture));
+        if (Env("MS2_CENSUS_VIEW").Split(',') is { Length: 3 } view)
+        {
+            var v = view.Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            field.SetCameraView(v[0], v[1], v[2]);
+        }
         var packs = field.Packs;
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         var builder = new ModelBuilder(spec, packs);
@@ -562,6 +568,7 @@ public sealed partial class GpuCensus : Node
         if (RemotePoses.Check) GD.Print($"census-bake-check {name} {RemotePoses.CheckLine()} {(bakeFail == null ? "ok" : "FAIL " + bakeFail)}");
         if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
         var size = DisplayServer.WindowGetSize();
+        GD.Print($"census-textures {name} detail {(TextureDetail.Reduced ? "reduced" : "full")} halved {TextureDetail.Halved} saved_mb {TextureDetail.SavedBytes / 1048576.0:F1}");
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
         GD.Print($"census-audio {name} {StreamFeeder.Line(wallS)}");
         VisCensus();

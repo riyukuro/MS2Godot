@@ -403,6 +403,11 @@ public class GameOptionDialogTests
         Apply();
         Assert.That(Notices(), Is.EqualTo(new[] { "notice 84e" }), "a restart row wins over a next-map row");
 
+        Show(d, OwnOptionTab.Performance);
+        t.Index["m_textureDetail"] = 1;
+        Apply();
+        Assert.That(Notices(), Is.EqualTo(new[] { nextMap }), "a list the next map reads");
+
         Show(d, OwnOptionTab.Camera);
         t.Selected["m_quickPropFade"] = !t.Selected["m_quickPropFade"];
         Apply();
@@ -434,7 +439,7 @@ public class GameOptionDialogTests
         Assert.That(Notices(), Is.Empty);
     }
 
-    /// <summary>Each check box's apply kind agrees with its tooltip's caveat line: "after a restart" only on the rows that
+    /// <summary>Each check box's and list's apply kind agrees with its tooltip's caveat line: "after a restart" only on the rows that
     /// raise the restart notice, "on the next map" only on the next-map rows, so the notice and the text cannot drift.</summary>
     [Test]
     public void AppliesAgreesWithTheTooltip()
@@ -443,14 +448,15 @@ public class GameOptionDialogTests
         foreach (var (tab, header, items) in ExperimentalOptionPage.PageSections)
             foreach (var it in items)
             {
-                if (it.Bool is not { } o) continue;
+                if (it.Bool is null && it.Int is null) continue;
+                var o = it.Bool is { } box ? (box.Key, box.Applies) : (it.Int.Value.Key, it.Int.Value.Applies);
                 string tip = OptionTooltips.Of(o.Key) ?? "";
                 Assert.That(tip.Contains("after a restart"), Is.EqualTo(o.Applies == ExperimentalOptionPage.OptionApplies.Restart), $"{o.Key} restart");
                 Assert.That(tip.Contains("on the next map"), Is.EqualTo(o.Applies == ExperimentalOptionPage.OptionApplies.NextMap), $"{o.Key} next map");
                 if (o.Applies == ExperimentalOptionPage.OptionApplies.Restart) restart++;
                 if (o.Applies == ExperimentalOptionPage.OptionApplies.NextMap) nextMap++;
             }
-        Assert.That((restart, nextMap), Is.EqualTo((2, 6)));
+        Assert.That((restart, nextMap), Is.EqualTo((2, 7)));
     }
 
     /// <summary>A choice the store does not show (Ray Reconstruction without the denoiser plugin) has no row: the layout
@@ -3435,6 +3441,7 @@ public class GameOptionDialogTests
         // Monitor switch only runs when the imported value actually changed Monitor.
         Assert.That(reloadBody, Does.Contain("prevMonitor"), "ReloadFromDisk captures previous Monitor before clearing cache");
         Assert.That(reloadBody, Does.Contain("prevMonitor != nextMonitor"), "ReloadFromDisk calls ScreenMode.SetMonitor only when Monitor changed");
+        Assert.That(reloadBody, Does.Contain("textureDetail = null;"), "ReloadFromDisk clears cached texture_detail");
         Assert.That(reloadBody, Does.Contain("windowEdgeSnap = null;"), "ReloadFromDisk clears cached window_edge_snap");
         Assert.That(reloadBody, Does.Contain("headphoneSpatialAudio = null;"), "ReloadFromDisk clears cached headphone_spatial_audio");
         Assert.That(reloadBody, Does.Contain("SoundBuses.ApplySpatialAudio();"), "ReloadFromDisk re-applies headphone_spatial_audio live");
@@ -3702,6 +3709,7 @@ public class GameOptionDialogTests
             ["bg_frame_limit"] = OwnOptionTab.Performance,
             ["fsr"] = OwnOptionTab.Performance,
             ["fsr_sharpness"] = OwnOptionTab.Performance,
+            [TextureDetailOptions.Key] = OwnOptionTab.Performance,
             ["anisotropic"] = OwnOptionTab.Performance,
             ["screen_aa"] = OwnOptionTab.Performance,
             ["view_distance"] = OwnOptionTab.Performance,

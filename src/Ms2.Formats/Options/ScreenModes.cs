@@ -114,6 +114,16 @@ public sealed class ScreenModes
     }
 
     /// <summary>
+    /// Ours: builds up to 2026-12-28 could store the option's reset size, a full window of 1024 x 768 with row 0, on a first
+    /// start in place of the screen's, and the next start then had bars at the sides. A size picked in the options dialog stores its
+    /// own row, so that size with row 0 of another size was never chosen: it becomes the screen's. True when the option was
+    /// changed (the caller then saves).
+    /// </summary>
+    public bool RepairUnchosen(GameOption.Graphic g, int screenWidth, int screenHeight)
+        => g is { ScreenMode: 2, Width: 0x400, Height: 0x300, ResolutionIndex: 0 } && Modes.Count > 0
+           && (Modes[0].Width, Modes[0].Height) != (0x400, 0x300) && PickRow(g, screenWidth, screenHeight);
+
+    /// <summary>
     /// MS2RenderService::OnInit (ms2renderservice.cpp:699-743). A fresh or outdated option file (<paramref name="fresh"/>,
     /// IsOptionFileMissingOrOutdated) starts as a full window at the desktop size; otherwise the stored screen mode and size
     /// (the accessors named GetHeight / GetWidth there return the width and the height, ms2renderservice.cpp:140-141).

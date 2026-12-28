@@ -2190,7 +2190,7 @@ void fragment() {
             LightSetup(mat, em);
             if (em.Surface) SurfaceSetup(ms, em);
             if (cycleLit) mat.SetShaderParameter(FxParam.CycleLit, true);
-            if (m.Normals == null) mat.SetShaderParameter(FxParam.LitNormals, false);
+            if (!m.HasNormals) mat.SetShaderParameter(FxParam.LitNormals, false);
             Shade(ms, 0, false, true);
             mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = (float)em.Opacity(0, false));   // the static material alpha (portal meshes are 0.05-0.75)
             ms.ClearAtZero = ClearsAtZero(em);
@@ -2247,7 +2247,7 @@ void fragment() {
             mat.SetShaderParameter(FxParam.SpecPower, m.Glossiness > 0 ? m.Glossiness : 1f);
             ms.Spec = new double[3];
             Specular(ms, 0, false, true);
-            if (em.HairMaterial && m.Tangents != null && Map("shader1") is { } hair) Put(FxParam.HasHair, FxParam.HairTex, hair);
+            if (em.HairMaterial && m.HasTangents && Map("shader1") is { } hair) Put(FxParam.HasHair, FxParam.HairTex, hair);
         }
         bool env = em.EnvLit && mb.Texture(m.EnvMap) is { } e && SetEnv(e);
         bool SetEnv(Texture2D t)
@@ -3449,7 +3449,7 @@ void fragment() {
     static void MapSetup(ShaderMaterial mat, TexMap map, ModelMesh m, StringName uv2, StringName clamp, StringName filter)
     {
         if (map == null) return;
-        mat.SetShaderParameter(uv2, map.UvSet == 1 && m.Uvs1 != null);
+        mat.SetShaderParameter(uv2, map.UvSet == 1 && m.HasUvs1);
         MapModes(mat, map, clamp, filter);
     }
 

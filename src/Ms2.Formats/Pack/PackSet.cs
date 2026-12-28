@@ -30,10 +30,7 @@ public sealed class PackSet : IDisposable
     {
         public M2dReader Reader;                          // the package's reader, opened only for a read that falls back to it
         public string Path;
-        // An entry's header fields are a value in the name table (no object per entry), and the file-name lookup is a set of
-        // the same name strings compared by their file name (no second string per entry): 207k entries in the KMS data.
-        public Dictionary<string, PackIndex.Head> ByName;
-        public HashSet<string> ByBaseName;                // the entry names, keyed by file name ignoring case (first wins)
+        public NameTable Names;                           // the entries' names and header fields
         public SafeFileHandle Handle;                     // the archive file, opened on the first read of its own
         // a split archive (PackIndex.IsSplit) has these in place of the reader, the path and the handle
         public string Index;                              // its .m2h
@@ -189,12 +186,7 @@ public sealed class PackSet : IDisposable
             var index = path != null ? PackIndex.CompanionPath(path, ".m2h") : SplitIndex(archive);
             if (path == null && index == null) throw new FileNotFoundException("archive not found", Path.Combine(DataDir, rel));
             var entries = PackIndex.Load(path ?? Path.ChangeExtension(index, ".m2d"));
-            var a = new Archive
-            {
-                Path = path,
-                ByName = new Dictionary<string, PackIndex.Head>(entries.Length, StringComparer.OrdinalIgnoreCase),
-                ByBaseName = new HashSet<string>(entries.Length, FileNameComparer.Instance),
-            };
+            var a = new Archive { Path = path };
             int[] at = null;
             if (index != null && PackIndex.IsSplit(index))
             {
@@ -202,12 +194,7 @@ public sealed class PackSet : IDisposable
                 a.Parts = PackIndex.PartNames(entries, out at);
                 a.PartHandles = new SafeFileHandle[a.Parts.Length];
             }
-            for (int i = 0; i < entries.Length; i++)
-            {
-                var e = entries[i];
-                a.ByName[e.Name] = new PackIndex.Head(e, at == null ? 0 : at[i]);
-                a.ByBaseName.Add(e.Name);
-            }
+            a.Names = new NameTable(entries, at);
             lock (gate) open[archive] = a;
             return a;
         }
@@ -240,7 +227,7 @@ public sealed class PackSet : IDisposable
             if (SplitIndex(archive) == null) continue;
             var a = Get(archive);
             var ends = new ulong[a.Parts.Length];
-            foreach (var h in a.ByName.Values) ends[h.Part] = Math.Max(ends[h.Part], h.Offset > long.MaxValue ? ulong.MaxValue : h.Offset + h.EncodedFileSize);
+            foreach (var h in a.Names.Heads) ends[h.Part] = Math.Max(ends[h.Part], h.Offset > long.MaxValue ? ulong.MaxValue : h.Offset + h.EncodedFileSize);
             for (int i = 0; i < ends.Length; i++)
                 if (PackIndex.PartPath(a.Index, a.Parts[i]) is not { } file || SizeOf(file) is not { } size || (ulong)size < ends[i])
                     return Path.GetRelativePath(DataDir, MissingPath(a, a.Parts[i])).Replace('\\', '/');
@@ -268,14 +255,15 @@ public sealed class PackSet : IDisposable
             System.Threading.Tasks.Task.Run(() => { try { Get(name); } catch (Exception) { } });
     }
 
-    public IEnumerable<string> List(string archive) => Get(archive).ByName.Keys;
+    public IEnumerable<string> List(string archive) => Get(archive).Names.Names();
 
     /// <summary>The index entry of <paramref name="entry"/>, null when the archive has none.</summary>
     internal PackIndex.Entry EntryOf(string archive, string entry)
     {
         var name = entry.Replace('\\', '/');
         var a = Get(archive);
-        if (!a.ByName.TryGetValue(name, out var h)) return null;
+        if (a.Names.Find(name) is not (>= 0 and var row)) return null;
+        var h = a.Names[row];
         var e = h.ToEntry(name);
         if (a.Parts != null) e.Part = a.Parts[h.Part];
         return e;
@@ -286,18 +274,19 @@ public sealed class PackSet : IDisposable
     {
         var a = Get(archive);
         var name = entry.Replace('\\', '/');
-        lock (gate) a.ByName[name] = a.ByName[name] with { BufferFlag = flag };
+        lock (gate) { ref var h = ref a.Names[a.Names.Find(name)]; h = h with { BufferFlag = flag }; }
     }
 
-    public bool Exists(string archive, string entry) => Get(archive).ByName.ContainsKey(entry.Replace('\\', '/'));
+    public bool Exists(string archive, string entry) => Get(archive).Names.Find(entry.Replace('\\', '/')) >= 0;
 
     /// <summary>The entry, its sizes checked against the archive file. They come from the archive's header file, and in a
     /// damaged or cut-off install can say anything up to 4 GB: no buffer is sized by them before this.</summary>
     PackIndex.Head Find(string archive, string entry, out Archive a)
     {
         a = Get(archive);
-        if (!a.ByName.TryGetValue(entry.Replace('\\', '/'), out var e))
-            throw new FileNotFoundException($"{entry} not in {archive}");
+        int row = a.Names.Find(entry.Replace('\\', '/'));
+        if (row < 0) throw new FileNotFoundException($"{entry} not in {archive}");
+        var e = a.Names[row];
         ulong length = (ulong)RandomAccess.GetLength(HandleOf(a, e));
         if (e.Offset > length || e.EncodedFileSize > length - e.Offset || e.FileSize > (ulong)e.EncodedFileSize * MaxInflate)
             throw new InvalidDataException($"{entry}: its header does not fit {archive} (a damaged or incomplete game data file)");
@@ -755,18 +744,8 @@ public sealed class PackSet : IDisposable
     public string FindByFileName(string archive, string fileName)
     {
         ArgumentNullException.ThrowIfNull(fileName);
-        return Get(archive).ByBaseName.TryGetValue(fileName, out var n) ? n : null;
-    }
-
-    /// <summary>Compares paths by their file name (the part after the last '/' or '\\'), ignoring case: the file-name set
-    /// keeps the entry names themselves and takes a path or a bare file name as the key.</summary>
-    sealed class FileNameComparer : IEqualityComparer<string>
-    {
-        public static readonly FileNameComparer Instance = new();
-        static ReadOnlySpan<char> FileName(string s) => s.AsSpan(s.AsSpan().LastIndexOfAny('/', '\\') + 1);
-        public bool Equals(string x, string y) =>
-            ReferenceEquals(x, y) || x != null && y != null && FileName(x).Equals(FileName(y), StringComparison.OrdinalIgnoreCase);
-        public int GetHashCode(string s) => string.GetHashCode(FileName(s), StringComparison.OrdinalIgnoreCase);
+        var names = Get(archive).Names;
+        return names.FindFile(fileName) is >= 0 and var row ? names.Name(row) : null;
     }
 
     public void Dispose()

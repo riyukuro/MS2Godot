@@ -11,7 +11,7 @@ namespace Ms2.Formats.Cache;
 /// the process, so the buffers of one field load's burst of reads stayed beside the game. Here a full collection (the
 /// compaction under the loading screen, or the GC's own) frees the large spares no read holds; until then they are reused
 /// as before, and the young collections of play never free them (the large object heap is only collected in a full one).
-/// Arrays under the large-object threshold stay held: they cost little and a young collection would free them each time.
+/// Arrays under the large-object threshold (or a user's higher limit) stay held: they cost little and a young collection would free them each time.
 /// Holding a spare takes no allocation (each kept place is a preallocated weak reference).
 /// </summary>
 public sealed class SparePool<T> : ArrayPool<T>
@@ -23,15 +23,18 @@ public sealed class SparePool<T> : ArrayPool<T>
     readonly int maxLength;
     readonly Bucket[] buckets;
 
-    public SparePool(int maxLength, int perSize)
+    /// <param name="weakBytes">Arrays of this many bytes and more are kept weakly: the large object heap's by default. A user whose
+    /// middle sizes must be there in a frame of play gives a higher limit; the arrays below it stay held.</param>
+    public SparePool(int maxLength, int perSize, long weakBytes = LargeBytes)
     {
+        if (weakBytes < LargeBytes) weakBytes = LargeBytes;       // a young collection would free them each time
         if (maxLength < MinLength) maxLength = MinLength;
         this.maxLength = (int)BitOperations.RoundUpToPowerOf2((uint)maxLength);
         buckets = new Bucket[Index(this.maxLength) + 1];
         for (int i = 0; i < buckets.Length; i++)
         {
             int length = MinLength << i;
-            buckets[i] = new Bucket(length, perSize, (long)length * Unsafe.SizeOf<T>() >= LargeBytes);
+            buckets[i] = new Bucket(length, perSize, (long)length * Unsafe.SizeOf<T>() >= weakBytes);
         }
     }
 

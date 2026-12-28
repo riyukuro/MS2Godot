@@ -10,31 +10,40 @@ static class Builtins
 {
     static object A(object[] a, int i) => i < a.Length ? a[i] : Rt.Undef;
 
-    public static void Install(Runtime rt)
-    {
-        // bootstrap Object and Class by hand
-        var obj = new AsClass { Runtime = rt, Name = "Object", LocalName = "Object", Ns = Ns.Public, InstancesDynamic = true, IsNative = true };
-        obj.InstanceTraits = new TraitTable(); obj.Traits = new TraitTable(); obj.Slots = Array.Empty<object>();
-        obj.Prototype = new AsObject { IsPrototypeObject = true };
-        obj.Allocator = c => new AsObject();
-        rt.ObjectClass = obj;
-        obj.Prototype.Class = obj;
-        var cls = new AsClass { Runtime = rt, Name = "Class", LocalName = "Class", Ns = Ns.Public, Super = obj, IsNative = true, InstancesDynamic = true };
-        cls.InstanceTraits = new TraitTable(obj.InstanceTraits); cls.Traits = new TraitTable(); cls.Slots = Array.Empty<object>();
-        cls.Prototype = new AsObject { Class = obj, IsPrototypeObject = true, ProtoParent = obj.Prototype };
-        rt.ClassClass = cls;
-        obj.Class = cls; cls.Class = cls;
-        rt.DefineGlobal("Object", obj); rt.DefineGlobal("Class", cls);
-        obj.CallAsFunction = a => Rt.IsNullish(A(a, 0)) ? new AsObject(obj) : A(a, 0);
+    /// <summary>Object's instance traits, one table for every runtime: the flash classes' tables stand on it (<see cref="Runtime.Bind"/>).</summary>
+    static readonly TraitTable ObjectTraits = MakeObjectTraits();
 
-        var ot = obj.InstanceTraits;
-        Runtime.Method(ot, "hasOwnProperty", (s, a) => Rt.Box(rt.HasProperty(s, Name.Public(Rt.ToString(A(a, 0))), A(a, 0), true)));
+    static TraitTable MakeObjectTraits()
+    {
+        var ot = new TraitTable();
+        Runtime.Method(ot, "hasOwnProperty", (s, a) => Rt.Box(Runtime.Of(s).HasProperty(s, Name.Public(Rt.ToString(A(a, 0))), A(a, 0), true)));
         Runtime.Method(ot, "propertyIsEnumerable", (s, a) => Rt.Box(s is AsObject o && (o.HasDynamic(Rt.ToString(A(a, 0))) || (o.TryHasKey(A(a, 0), out var h) && h))));
         Runtime.Method(ot, "setPropertyIsEnumerable", (s, a) => Rt.Undef);
         Runtime.Method(ot, "isPrototypeOf", (s, a) => Rt.Box(false));
         Runtime.Method(ot, "toString", (s, a) => s is AsObject o ? o.DefaultString() : Rt.ToString(s));
         Runtime.Method(ot, "toLocaleString", (s, a) => s is AsObject o ? o.DefaultString() : Rt.ToString(s));
         Runtime.Method(ot, "valueOf", (s, a) => s);
+        ot.OfProcess = true;
+        return ot;
+    }
+
+    public static void Install(Runtime rt)
+    {
+        // bootstrap Object and Class by hand
+        var obj = new AsClass { Runtime = rt, Name = "Object", LocalName = "Object", Ns = Ns.Public, InstancesDynamic = true, IsNative = true };
+        obj.InstanceTraits = new TraitTable(ObjectTraits); obj.Traits = new TraitTable(); obj.Slots = Array.Empty<object>();
+        obj.Prototype = new AsObject { IsPrototypeObject = true };
+        obj.Allocator = c => new AsObject();
+        rt.ObjectClass = obj;
+        obj.Prototype.Class = obj;
+        var cls = new AsClass { Runtime = rt, Name = "Class", LocalName = "Class", Ns = Ns.Public, Super = obj, IsNative = true, InstancesDynamic = true };
+        cls.InstanceTraits = new TraitTable(); cls.Traits = new TraitTable(); cls.Slots = Array.Empty<object>();
+        cls.Prototype = new AsObject { Class = obj, IsPrototypeObject = true, ProtoParent = obj.Prototype };
+        rt.ClassClass = cls;
+        obj.Class = cls; cls.Class = cls;
+        rt.DefineGlobal("Object", obj); rt.DefineGlobal("Class", cls);
+        obj.CallAsFunction = a => Rt.IsNullish(A(a, 0)) ? new AsObject(obj) : A(a, 0);
+
         // Class instances (class objects) expose prototype
         Runtime.Accessor(cls.InstanceTraits, "prototype", s => (s as AsClass)?.Prototype);
 
