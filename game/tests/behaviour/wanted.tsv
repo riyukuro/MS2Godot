@@ -33,3 +33,25 @@ world_map	time	window	(over|press) mark AirTaxi	The sign under the mouse turns a
 world_map	motion	map|the rest	click ok|server signs	The movie makes the map's fields anew and fades each in over 20 frames. The native map only changes the signs.
 world_map@text150	picture	map|fortress	pull .*|out|wheel .*|click .*	At the larger text size the movie's red sign covers the first letters of a field's name. The native one moves aside.
 world_map@text150	tooltip|state	movie|native|tooltip	over filter \d+	The tooltip stands beside the words, and in the native window they follow the text size the player chose.
+pets	state	cursor	pull title by .*|click title|server .*|out|press close|click tab 1|wheel .*	The mouse over the title bar shows the cursor for moving, as over every native window.
+other_pet	state	cursor	pull title by .*|click title|server .*|out|press close|click tab 1|wheel .*	The mouse over the title bar shows the cursor for moving, as over every native window.
+item_lock	state	cursor	pull title by .*|click title|server .*|out|press close|click tab 1|wheel .*	The mouse over the title bar shows the cursor for moving, as over every native window.
+pets	state	cursor	press card 0|over card 1	The cursor shows that a pet is held, as over the slots of every native window.
+pets	tooltip	movie	over card 1|release	A held pet hides what the mouse passes; the movie explains it all the same. After the release the native window explains it with the next move.
+pets	state	tooltip	over card 1|release	A held pet hides what the mouse passes; the movie explains it all the same. After the release the native window explains it with the next move.
+pets	picture|change	card \d+	server (fused|point|put away|called)|wheel food 0 1|click submit|out	The pet is still picked, for the next one: its frame in the list stays. The movie draws the list anew and forgets the frame.
+pets	tooltip	movie|native	server takes a pet	What has left the bag goes out of the lists at once. The movie shows it until they are made anew.
+pets	state	tooltip	server takes a pet	What has left the bag goes out of the lists at once. The movie shows it until they are made anew.
+pets	picture|motion|change	card \d+|food \d+|submit.*|the rest|put \d+	server takes a pet|out	What has left the bag goes out of the lists at once. The movie shows it until they are made anew.
+pets	state	tooltip	click some kind \d+	The press shows the pet, and its tooltip goes. In the movie it stays.
+pet_extraction	picture|change|motion	submit.*|the rest	.*	Without a pet the button is off. The movie shows it on, but a press does nothing (OnOk).
+pet_extraction	sound	button_click	click submit	Without a pet the button is off. The movie shows it on, but a press does nothing (OnOk).
+pet_extraction	tooltip|state	movie|native|tooltip	right slot|server puts 2	A right click takes the pet out, as in the other windows of this kind. The movie only knows the double click.
+pet_extraction	picture|change	slot.*	right slot	A right click takes the pet out, as in the other windows of this kind. The movie only knows the double click.
+pet_training	tooltip|state	movie|native|tooltip	over slot|right slot|server puts 2|drag slot .*	The tooltip stands beside the slot as it is drawn. The movie's box for it is two pixels further right.
+item_lock	tooltip|state	movie|tooltip	server picks 3	A new item under a resting mouse explains itself with the next move, as in the bag.
+pets	tooltip	movie	server point	The movie draws the lists anew and asks for the same tooltip again.
+pets	picture	choice \d+	.*	The words of the chosen talents stand over their light. In the movie the light goes over their dark edges too.
+pets	motion	the rest|title.*	server point	The same light goes over the pet in both; how often a square of it changes depends on when it began.
+pets	tooltip|state	movie|tooltip	click food 0	A click puts the tooltip away until the mouse moves, as over the pets. The movie leaves it over the food that only gets a frame.
+pets	picture|change	lock \d+	click lock \d+	The button under the resting mouse stays lit. The movie draws it anew and lights it with the next move.

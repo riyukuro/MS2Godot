@@ -16,75 +16,19 @@ namespace Ms2Godot.Tests;
 /// <summary>The own pets' window with a pet that is out and one bag full of pets, sweets and lock stones.</summary>
 class PetCase : TableCase
 {
-    protected const long First = 7001, Carrier = 6001;
+    protected const long First = PetStock.First, Carrier = PetStock.Carrier;
     public override string MovieField => "petSystemMovie";
     public override string ControllerField => "petSystem";
     public override Type Page => typeof(PhonePetWindow);
     protected GameTables Tables => Model.Tables;
     protected PetSystemDialogController C => (PetSystemDialogController)D.Controller;
-    protected readonly Dictionary<long, Item> Bag = new();
-    readonly PetInventory own = new();
-    protected long Out;
-    protected List<ItemData> Kinds;
+    PetStock stock;
+    protected Dictionary<long, Item> Bag => stock.Bag;
+    PetInventory own => stock.Own;
+    long Out { get => stock.Out; set => stock.Out = value; }
 
-    protected Item Add(long uid, ItemData d, int rarity, int level, long exp = 0, int amount = 1)
-    {
-        var item = Item.Create(Tables.Items, d.Id, amount);
-        (item.Uid, item.Rarity) = (uid, rarity);
-        item.Record = new EquipItem { Id = d.Id, Uid = uid, Rarity = rarity, Amount = amount, PetLevel = level, PetExp = exp, Options = new ItemOptions() };
-        return Bag[uid] = item;
-    }
-
-    public override void Prepare()
-    {
-        var items = Tables.Items;
-        Tables.ReadItemTooltip();   // in the game a field load has read them
-        Kinds = [.. Tables.Pets.Ids.Select(Tables.Pets.Find).Where(p => p.Type == 1 && items.Get((int)p.GetItemId()) is { IsPetItem: true } d && d.PetId == p.Id && !string.IsNullOrEmpty(Tables.ItemName(d.Id)))
-            .OrderByDescending(p => p.PassiveSkill != null).ThenByDescending(p => p.SlotNum).Take(20).Select(p => items.Get((int)p.GetItemId()))];
-        long uid = First;
-        for (int i = 0; i < 34; i++) Add(uid++, Kinds[i % 3 == 0 ? 0 : i % Kinds.Count], 1 + i % 4, i % 3 == 0 ? (int)Tables.PetMaxLevel : 1 + i, 40 * i);
-        var carrier = Tables.Pets.Ids.Select(Tables.Pets.Find).Where(p => p.Type == 0 && p.SlotNum >= 16 && items.Get((int)p.GetItemId()) is { IsPetItem: true } d && d.PetId == p.Id && !string.IsNullOrEmpty(Tables.ItemName(d.Id)))
-            .OrderByDescending(p => p.SlotNum).First();
-        Add(Carrier, items.Get((int)carrier.GetItemId()), 4, 1);
-        for (int i = 0; i < 34; i++)
-            for (int k = 0; k < 2 + i % 3; k++) (Bag[First + i].Record.Options.Stat[0][3 + k], Bag[First + i].Record.Options.Stat[2][8 + 3 * k]) = (10 + i + k, 5 + k);
-        Bag[First].Record.PetLevel = 12;
-        Bag[First].Rarity = Bag[First].Record.Rarity = 3;
-        Out = First;
-        int sweets = 0;
-        foreach (int id in items.Ids())
-        {
-            if (items.Get(id) is not { } d || string.IsNullOrEmpty(Tables.ItemName(id))) continue;
-            if (d.IsPetExp && sweets++ < 3 || d.FunctionName == PetRemakeOptionPage.LockFunction && d.FunctionArgInt(0, 0) > 0) Add(uid++, d, Math.Max(1, d.Rank), 0, 0, 30);
-        }
-        own.ResetSlots((int)carrier.SlotNum);
-        int n = 0;
-        foreach (int id in items.Ids())
-        {
-            if (n == own.SlotCount - 3) break;
-            if (items.Get(id) is { IsPetItem: false } d && !string.IsNullOrEmpty(Tables.ItemName(id)) && !string.IsNullOrEmpty(d.IconPath)) own.AddItem(new EquipItem { Id = id, Uid = 9000 + n++, Rarity = 1 + n % 5, Amount = n, InventorySlot = -1 });
-        }
-        Godot.GD.Print($"   pet {Bag[First].Data.Id}, another {carrier.Id}, its bag {own.SlotCount}, sweets and stones {Bag.Count - 34}");
-    }
-
-    protected virtual void Give(PetSystemDialogController c)
-    {
-        c.Gms2 = Tables.Locale == "NA";
-        c.Info = () => Out == 0 ? null : new PetIdentity(Out == First ? "Momo" : "", Bag[Out].Record.PetExp, 0, (short)Bag[Out].Record.PetLevel, 1, 1);
-        c.PetBag = () => own;
-        c.TabItems = tab => Bag.Values.Where(i => i.Data.IsPetItem == (tab == PetSlotBag.PetTab));
-        c.FindItem = uid => Bag.GetValueOrDefault(uid);
-        c.TabSlotCount = _ => 48;
-        c.SummonUid = () => Out;
-        c.CollectCount = id => id % 3;
-        c.Meso = () => 5_000_000_000;
-        c.CountByTag = (_, _) => 500;
-        c.Send = p => { D.Sent.Add(p); return true; };
-        c.Unsummon = uid => D.Sent.Add("away " + uid);
-        c.Summon = uid => D.Sent.Add("out " + uid);
-        c.Notice = t => D.Sent.Add("notice " + t);
-        c.NoticeText = t => D.Sent.Add("notice " + t);
-    }
+    public override void Prepare() => stock = new PetStock(Tables);
+    protected void Give(PetSystemDialogController c) => stock.Give(c, D.Sent.Add);
 
     public override void Open()
     {

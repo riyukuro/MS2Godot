@@ -22,43 +22,18 @@ sealed class LockCase : TableCase
     public override Type Page => typeof(PhoneLockWindow);
     ItemBook Items => D.Field<ItemBook>("offlineBook");
     ItemLockDialogController C => (ItemLockDialogController)D.Controller;
-    readonly ItemLockBook book = new();
+    LockStock stock;
+    long[] listed => stock.Listed;
+    ItemLockBook book => stock.Book;
 
     public override void Prepare()
     {
         D.Call("OfflineInventory");
-        var items = Model.Tables.Items;
-        var ids = Enumerable.Range(11300002, 4000).Concat(Enumerable.Range(15000002, 600))
-            .Where(i => !string.IsNullOrEmpty(Model.Tables.ItemName(i)) && items.Get(i) is { } d && Can(new EquipItem { Id = i, Rarity = 4, Amount = 1 }, d)).Take(Many).ToArray();
-        D.Check(ids.Length == Many, "the data has items to lock");
-        for (int i = 0; i < ids.Length; i++)
-        {
-            var item = new EquipItem { Id = ids[i], Uid = First + i, Rarity = 1 + i % 4, Amount = 1, LockState = i >= Many - 4 ? (byte)1 : (byte)0 };
-            for (int free = 0; free < 200 && Items.Get(item.Uid) == null; free++) { item.InventorySlot = (short)free; Items.Apply(new ItemMessage.Add(item)); }
-        }
-        book.Send = p =>
-        {
-            D.Sent.Add(p);
-            int at;
-            if (p is ItemLockResetRequest) Array.Clear(listed);
-            else if (p is ItemLockSelectRequest s && (at = Array.IndexOf(listed, 0)) >= 0) book.Apply(new ItemLockMessage.Locked(listed[at] = s.Uid, at));
-            else if (p is ItemLockRemoveRequest r && (at = Array.IndexOf(listed, r.Uid)) >= 0) { listed[at] = 0; book.Apply(new ItemLockMessage.Removed(r.Uid)); }
-        };
-        book.Find = Items.Get;
-        book.CanBeLocked = r => Can(r, items.Get(r.Id));
+        stock = new LockStock(Items, Model.Tables, First, Many, D.Sent.Add);
+        D.Check(stock.Count == Many, "the data has items to lock");
     }
-    /// <summary>What the server has listed: it answers a choice at once.</summary>
-    readonly long[] listed = new long[ItemLockBook.Slots];
-    static bool Can(EquipItem r, ItemData d) => ItemLockDialogController.CanBeItemLocked(r, d);
 
-    public override void Open()
-    {
-        D.Call("ShowItemLock", new ItemLockDialogController
-        {
-            Book = book, Now = () => 0, FindItem = uid => Items.Get(uid) is { } e ? InventoryController.ToItem(e, Model.Tables.Items) : null,
-            ShiftHeld = () => false, ActionKeyDown = static _ => false, IsPreviewHudOn = static () => false,
-        });
-    }
+    public override void Open() => D.Call("ShowItemLock", stock.Window());
 
     void Choose(int count, int from = 0) { for (int i = 0; i < count; i++) C.Pick(First + from + i); }
 
