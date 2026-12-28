@@ -17,7 +17,7 @@ public static class CacheGroups
     public const double TakeFree = 0.6, LeaveFree = 0.35;
 
     /// <summary>The processors of a list as the system writes it ("0-7,16-23"); empty for one that does not read.</summary>
-    public static int[] Cpus(string? list)
+    public static int[] Cpus(string list)
     {
         var all = new SortedSet<int>();
         foreach (var part in (list ?? "").Trim().Split(',', StringSplitOptions.RemoveEmptyEntries))

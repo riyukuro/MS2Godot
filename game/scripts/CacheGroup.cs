@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Threading;
 using Godot;
 using Ms2.Formats.Options;
 
@@ -21,7 +20,7 @@ namespace Ms2Godot;
 /// </summary>
 internal static class CacheGroup
 {
-    const int EverySeconds = 5, MaskBytes = 128;   // 1024 processors, the C library's cpu_set_t
+    const int EverySeconds = 5, Once = System.Threading.Timeout.Infinite, MaskBytes = 128;   // 1024 processors, the C library's cpu_set_t
 
     [DllImport("libc", EntryPoint = "sched_getaffinity")] static extern int GetAffinity(int thread, nint size, byte[] mask);
     [DllImport("libc", EntryPoint = "sched_setaffinity")] static extern int SetAffinity(int thread, nint size, byte[] mask);
@@ -36,7 +35,7 @@ internal static class CacheGroup
     static double ownBefore;
     static long ownAt;
     static bool started;
-    static Timer timer;
+    static System.Threading.Timer timer;
 
     /// <summary>Main thread, at each field: starts it once.</summary>
     internal static void Start()
@@ -61,7 +60,7 @@ internal static class CacheGroup
         RenderingServer.CallOnRenderThread(Callable.From(static () =>
         {
             render = ThreadId();
-            if (render != main) timer = new Timer(static _ => Look(), null, 1000, Timeout.Infinite);
+            if (render != main) timer = new System.Threading.Timer(static _ => Look(), null, 1000, Once);
         }));
     }
 
@@ -104,7 +103,7 @@ internal static class CacheGroup
                 current = next;
                 if (current >= 0) FreeOthers();
             }
-            timer.Change(ready ? EverySeconds * 1000 : 1000, Timeout.Infinite);
+            timer.Change(ready ? EverySeconds * 1000 : 1000, Once);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or IndexOutOfRangeException) { Free(); }
     }
