@@ -706,6 +706,7 @@ public sealed class ModelBuilder
         else if (effectMorph != null) mesh.CustomAabb = MorphAabb(effectMorph.Base ?? m.Positions, effectMorph);
         if (skin && !instanceColor && ownUv2 && !vertexColor && effectMorph == null) Sources.AddOrUpdate(mesh, m);
         if (instanceColor && effectMorph == null) FaceSources.AddOrUpdate(mesh, m);   // field meshes: their model stays in the field's cache
+        if (instanceColor) m.DropCopies();   // the engine's mesh has them now
         return mesh;
     }
 
