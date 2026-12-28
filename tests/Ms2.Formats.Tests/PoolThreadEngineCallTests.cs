@@ -307,6 +307,9 @@ public class PoolThreadEngineCallTests
             "for; the device lets any thread translate a shader and make it and its pipeline, the ids are freed on the render thread"),
         new("scripts/Ms2Bloom.cs", "MakeOnce(rd, own, System.Linq.Enumerable.SelectMany", null,
             "the passes of a field's steps, after those every effect makes at its start: the same way"),
+        new("scripts/PipelineWarmup.cs", "f.Make(rd, seed)", null,
+            "the six small pipelines that have the engine save its cache: each between EngineCalls.Enter and Leave, which the quit waits " +
+            "for; the device lets any thread make them, the ids are freed on the render thread"),
         new("scripts/GpuDriver.cs", "Task.Run(Ask)", null,
             "the graphics driver's name: one question to the engine (it starts the system's tools, or asks the registry), between " +
             "EngineCalls.Enter and Leave, which the quit waits for; touches no object of the engine"),

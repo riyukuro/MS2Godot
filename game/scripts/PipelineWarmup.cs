@@ -43,7 +43,7 @@ public sealed partial class PipelineWarmup : Node
     const string SaveChunk = "rendering/rendering_device/pipeline_cache/save_chunk_size_mb";
     const double LeastSaveChunk = 0.000001;   // the setting's range starts here
     const int FlushPipelines = 6;
-    const double FlushGapMs = 100;
+    const int FlushGapMs = 100;
     // frames the cover is drawn before the play scene opens: its windows are made in one frame, and the frames still queued
     // for the screen at its start (the setup's) would stay up all that time. The field then loads in frames of its own
     // (Field.SetupCover), and the bar shows how much of it is built
@@ -59,8 +59,7 @@ public sealed partial class PipelineWarmup : Node
     bool loaded, settled, finished, masterMuted, inputDisabled, lampPass;
     int restarts, coverFrames, firstCompiling = -1;
     ShaderFormWarm forms;
-    int flushed;
-    long flushAt;
+    System.Threading.Tasks.Task flushing;
     readonly uint flushSeed = (uint)System.Environment.TickCount64;
     readonly FlushState flush = new();
     Variant saveChunk;
@@ -282,15 +281,12 @@ public sealed partial class PipelineWarmup : Node
             ShowForms();
             return;
         }
-        if (flushed < FlushPipelines)
+        if (flushing == null)
         {
-            if (flushed > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(flushAt).TotalMilliseconds < FlushGapMs) return;
-            flushAt = System.Diagnostics.Stopwatch.GetTimestamp();
-            uint k = flushSeed + (uint)flushed++;
-            var f = flush;
-            RenderingServer.CallOnRenderThread(Callable.From(() => f.Pipeline(k)));
-            return;
+            var (f, rd, seed) = (flush, RenderingServer.GetRenderingDevice(), flushSeed);
+            flushing = rd == null ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() => f.Make(rd, seed));
         }
+        if (!flushing.IsCompleted) return;
         Finish(wait.Capped ? $"cap of {SettleCapFrames} frames / {SettleCapMs:0} ms reached with compiles still coming" : null);
     }
 
@@ -315,31 +311,43 @@ public sealed partial class PipelineWarmup : Node
             string.Format(System.Globalization.CultureInfo.InvariantCulture, Shown(FormsText), forms.Done, forms.Total));
     }
 
-    /// <summary>The flush pipelines' shader, used on the render thread only.</summary>
+    /// <summary>The flush pipelines and their shader. A worker makes them: on the render thread each waited for the compiles under way,
+    /// and the window with it, for up to 0.9 s.</summary>
     sealed class FlushState
     {
         RenderingDevice rd;
         Rid shader;
 
-        /// <summary>One compute pipeline the cache has not seen (its constant <paramref name="k"/>), made and freed: its
-        /// creation schedules a pipeline cache save when none runs.</summary>
-        public void Pipeline(uint k)
+        /// <summary>Compute pipelines the cache has not seen (their constant, from <paramref name="seed"/> on), made and freed: the
+        /// creation of each schedules a pipeline cache save when none runs. On a worker.</summary>
+        public void Make(RenderingDevice device, uint seed)
         {
-            rd ??= RenderingServer.GetRenderingDevice();
-            if (rd == null) return;
-            if (!shader.IsValid)
+            for (uint i = 0; i < FlushPipelines; i++)
             {
-                var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource { Language = RenderingDevice.ShaderLanguage.Glsl, SourceCompute = FlushCode });
-                if (!string.IsNullOrEmpty(spirv.CompileErrorCompute)) { GD.PushError("pipeline warm-up: " + spirv.CompileErrorCompute); return; }
-                shader = rd.ShaderCreateFromSpirV(spirv);
+                if (i > 0) System.Threading.Thread.Sleep(FlushGapMs);
+                if (!EngineCalls.Enter()) return;
+                try
+                {
+                    if (i == 0 && !Translate(device)) return;
+                    using var constant = new RDPipelineSpecializationConstant { ConstantId = 0, Value = seed + i };
+                    var pipe = device.ComputePipelineCreate(shader, new Godot.Collections.Array<RDPipelineSpecializationConstant> { constant });
+                    if (pipe.IsValid) RenderingServer.CallOnRenderThread(Callable.From(() => device.FreeRid(pipe)));
+                }
+                finally { EngineCalls.Leave(); }
             }
-            var pipe = rd.ComputePipelineCreate(shader, new Godot.Collections.Array<RDPipelineSpecializationConstant>
-            {
-                new() { ConstantId = 0, Value = k },
-            });
-            if (pipe.IsValid) rd.FreeRid(pipe);
         }
 
+        bool Translate(RenderingDevice device)
+        {
+            using var source = new RDShaderSource { Language = RenderingDevice.ShaderLanguage.Glsl, SourceCompute = FlushCode };
+            using var spirv = device.ShaderCompileSpirVFromSource(source);
+            if (!string.IsNullOrEmpty(spirv.CompileErrorCompute)) { EngineCalls.Warn("pipeline warm-up: " + spirv.CompileErrorCompute); return false; }
+            shader = device.ShaderCreateFromSpirV(spirv);
+            rd = device;
+            return shader.IsValid;
+        }
+
+        /// <summary>On the render thread, after <see cref="Make"/>.</summary>
         public void Free()
         {
             if (shader.IsValid) rd.FreeRid(shader);
@@ -373,7 +381,7 @@ public sealed partial class PipelineWarmup : Node
         else if (stamp && forms is null or { Complete: true }) Stamp();
         else forms?.Stop();
         NativeHeap.TrimLater();
-        // after the last flush pipeline (calls on the render thread run in order)
+        // after the last flush pipeline is freed (calls on the render thread run in order)
         var state = flush;
         var chunk = saveChunk;
         RenderingServer.CallOnRenderThread(Callable.From(() =>
