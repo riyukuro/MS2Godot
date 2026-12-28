@@ -12,6 +12,9 @@ public interface ITextLine
     void SetText(string text);
     /// <summary>All of its text is chosen, so that what is typed next takes its place.</summary>
     void SelectAll();
+    /// <summary>Takes back the letters typed last that found no room: those before the caret for which <paramref name="fits"/>, asked with
+    /// the text without them, says no.</summary>
+    void TakeBack(Func<string, bool> fits);
     void Focus(bool on);
     event Action Changed;
     /// <summary>The line got the keyboard focus (true) or lost it.</summary>

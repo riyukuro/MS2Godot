@@ -34,6 +34,7 @@ public partial class NativeArtCostCheck : Node
         ("exp bar", ExpBarCanvas.MovieOf(false), ExpBarCanvas.AskExp, 185),
         ("prestige bar", ExpBarCanvas.MovieOf(true), ExpBarCanvas.AskPrestige, 255),
         ("kill counter", KillCountCanvas.Movie, KillCountCanvas.Ask, 760),
+        ("stance gauge", StanceBarCanvas.Movie, StanceBarCanvas.Ask, 300),
         ("random coupon", RandomCouponCanvas.Movie, RandomCouponCanvas.Ask, 3000),
         ("cast bar", CastBarCanvas.Movie, CastBarCanvas.Ask, 260),
         ("system lines", SystemTextCanvas.Movie, SystemTextCanvas.Ask, 2200),
@@ -130,6 +131,17 @@ public partial class NativeArtCostCheck : Node
         ("party", PartyCanvas.Movie, PartyCanvas.Ask, 500),
         ("minimap", MinimapCanvas.Movie, MinimapCanvas.Ask, 3800),
         ("chat", ChatCanvas.Movie, ChatCanvas.Ask, 1200),
+        ("emotes", EmoteCanvas.Movie, EmoteCanvas.AskAlone, 800),
+        ("emotes for two", EmoteCanvas.CoupleMovie, EmoteCanvas.AskTwo, 800),
+        ("emoticons for the chat", EmoticonCanvas.Movie, EmoticonCanvas.Ask, 600),
+        ("symbols for the name", NametagSymbolCanvas.Movie, NametagSymbolCanvas.Ask, 600),
+        ("items for the world chat", SuperChatCanvas.Movie, SuperChatCanvas.Ask, 800),
+        ("chat tab", ChatTabCanvas.Movie, ChatTabCanvas.Ask, 900),
+        ("what is picked up", LootOptionCanvas.Movie, LootOptionCanvas.Ask, 600),
+        ("ways for the skill points", SkillPresetCanvas.Movie, SkillPresetCanvas.Ask, 600),
+        ("what the pet uses", PetUseCanvas.Movie, PetUseCanvas.Ask, 700),
+        ("look at a skill", SkillPreviewCanvas.Movie, SkillPreviewCanvas.Ask, 600),
+        ("sets of skills", SkillSetCanvas.Movie, SkillSetCanvas.Ask, 600),
         ("group chat", GroupChatCanvas.Movie, GroupChatCanvas.Ask, 600),
         ("group chat bar", GroupChatBarCanvas.Movie, GroupChatBarCanvas.Ask, 100),
         ("notice buttons", HighlightCanvas.Movie, HighlightCanvas.Ask, 150),
@@ -161,6 +173,8 @@ public partial class NativeArtCostCheck : Node
         ("words of the damage numbers", DamageWordArt.Movie, DamageWordArt.Ask, 60),
         ("a damage font", "uidamagefont_70400001", DamageFontArt.Ask, 80),
         ("profile pictures", ProfileSignArt.Movie, ProfileSignArt.Ask, 100),
+        ("emoticons and a quest's mark", EmoticonSignArt.Movie, static p => { EmoticonSignArt.Ask(p); EmoticonSignArt.Of(p, "emoticon_movie_quest_start"); }, 1300),
+        ("a card of the finger game", "Emo_rpsgame_rock", EmoticonCardArt.Ask, 2600),
         ("effect balloons", EffectBalloonArt.Movie, EffectBalloonArt.Ask, 100),
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
@@ -176,6 +190,8 @@ public partial class NativeArtCostCheck : Node
             var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
             foreach (var art in Arts)
             {
+                // the stance gauge is only in the Korean version
+                if (assets.Movies.Movie(art.Movie) == null && art.Movie == StanceBarCanvas.Movie) { GD.Print($"native art cost: {art.Name}: not in this version"); continue; }
                 if (art.Movie == FieldRewardsCanvas.Movie && !FieldRewardsCanvas.In(assets)) continue;
                 if (art.Movie == RandomCouponCanvas.Movie && assets.Packs.FindByFileName("Resource/Gfx", RandomCouponCanvas.Movie + ".gfx") == null) continue;
                 Make(assets, art.Movie, art.Ask);

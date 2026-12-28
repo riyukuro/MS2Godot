@@ -58,7 +58,6 @@ public sealed partial class FishingBookCanvas : PlacedCanvas
 
     protected override string BarOf(int list) => Bar;
     protected override bool BarStays(int list) => list == 1;
-    protected override bool HasLight => false;
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {

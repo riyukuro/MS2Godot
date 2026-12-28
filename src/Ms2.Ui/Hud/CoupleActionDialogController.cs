@@ -16,7 +16,7 @@ namespace Ms2.Ui.Hud;
 /// Enter in <c>m_inputSearch</c> commits the search text and shifts focus to the dialog (<see cref="EnterKey"/>, vfunc_13);
 /// hovering an emotion builds its tooltip with keywords (<see cref="GetTooltip"/>, vfunc_49).
 /// </summary>
-public sealed class CoupleActionDialogController : UiController
+public sealed partial class CoupleActionDialogController : UiController
 {
     public override string Movie => "uicoupleaction";
     protected override bool TweenEnabled => true;   // UICoupleActionDialog ctor: SetTweenEnabled(1) (uicoupleactiondialog.cpp:174)
@@ -181,6 +181,7 @@ public sealed class CoupleActionDialogController : UiController
         }
         PadEntriesToGrid(actions, IsGms2);
         FocusId = focus;
+        if (Native != null) { Native.SetEmotes(DynamicActionDialogController.EmotesOf(actions), focus); return; }
         Host.Invoke("buildActions", actions);
         if (focus != 0) Host.Invoke("setFocusByEmotion", focus);
     }
@@ -281,6 +282,7 @@ public sealed class CoupleActionDialogController : UiController
     {
         if (Host?.Entity == null || IsClosed) return false;
         if (Model.TopLayer != Host.Id) return false;
+        if (Native != null) return Native.EnterSearch();
         if ((Host.Child("m_inputSearch") ?? Host.FindNamed("m_inputSearch")) is { } input && Rt.ToBoolean(Host.Get(input, "focused")))
         {
             SetSearchText(Rt.ToString(Host.Get(input, "text")) ?? "");

@@ -28,14 +28,14 @@ These scenes do not touch the Flash UI path (`LoginScene`, `HudScene`).
 ## Parts of the main display
 
 These are in the game itself and take the place of a whole movie: the own buffs, the target bar, the minimap, the exp bars, the main
-bar, the cast bar, the kill counter, the quest tracker, the party frames, the notices, the fight meters and the bars under a boss's. The option "Original windows" shows the movies again,
+bar, the cast bar, the kill counter, the stance gauge, the quest tracker, the party frames, the notices, the fight meters and the bars under a boss's. The option "Original windows" shows the movies again,
 also while playing. A part whose pictures are not in the player's files falls back to its movie by itself.
 
 - What is shown is worked out without Godot in `src/Ms2.Ui/Hud/Native*.cs`, by the client's own controller, which is the same for
   both forms. A part steps by the 60 frames a second the movie runs at. In the main bar a `Reel` holds the frame a clip of the movie
   would show; the places, sizes and alphas of that frame are read from the player's movie file (`PartTrack`).
 - `NativePartHost` stands in for the movie's player: one empty clip the controller places and shows. A part takes the mouse only
-  where it says so; the cast bar and the kill counter take none.
+  where it says so; the cast bar, the kill counter and the stance gauge take none.
 - Pictures, their places, moves and text formats are read from the player's own movie when the display is made (`NativeArt`), on a
   worker. Loops that never change are played by the renderer (`NativeSweep`) and cost no frame time here.
 - The canvases are in this folder: `BuffIconCanvas`, `TargetBarCanvas`, `CastBarCanvas`, `KillCountCanvas`, `RandomCouponCanvas`, `ExpBarCanvas`, and for
@@ -83,7 +83,8 @@ the client's atlases and texts, made from the movie's layout. `NativeWindowArt` 
 - A part of the HUD is on the screen with the first frame, or can be: main bar, experience bars, own buffs, target bar, minimap, quest tracker, chat, the group
   chats' bar, and the phone's chat with its button in place of these two. The group chats' windows and the party frames are one only
   when the player is in a group chat or a party as the HUD is built. It starts its art with `NativeWindowArt.StartPart` when the HUD is built.
-- The kill counter and the cast bar are such parts too: their dialogs are made with the HUD, and the first kill or cast shows them at once.
+- The kill counter, the cast bar and the stance gauge (Korean version) are such parts too: their dialogs are made with the HUD, and the
+  first kill, cast or stance shows them at once.
 - A new one is a part of the HUD only if the player can see it in the first frame of a field without doing anything. All else is
   a window: what opens by a key, a click or a message (a message box) starts from
   `PrepareWindowArts`. `window_arts` cannot see a `StartPart`, so each one stands with its reason in `NativeArtSiteTests`; the test
@@ -273,5 +274,16 @@ The windows of the player's progress have no film and no frames to count: a list
 | Level-up rewards | `LevelUpPackageView` | the rewards by level (`RewardPath`) and what is in the chosen box |
 | Dictionary | `GameDictionaryView` | only the rows on screen are made; places and persons in a text can be pressed |
 | Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |
+| Emotes | `EmoteView` | groups, favourites and cooldowns; an emote can be dragged to a quick slot |
+| Emoticons | `EmoticonView` | animated ones run only while they are on the screen; a press writes into the chat |
+| Couple emotes | `EmoteView` | who is asked, and what is locked |
+| Name tag symbols | `NametagSymbolView` | what the player owns, and what is worn |
+| World chat | `SuperChatView` | the ground of the message; the price comes from the item |
+| Chat tab settings | `ChatTabView` | the global version has no lines for the kinds of news |
+| Automatic pickup | `LootOptionView` | saved with OK only; the kinds the version does not have leave no gap |
+| Suggested skill points | `SkillPresetView` | the presets are only in the global version's tables |
+| The pet's items | `PetUseView` | two items, each with the health it is used below |
+| Skill sets | `SkillSetView` | sent once, when it closes; a right click on a set renames or removes it |
+| Emote preview | `SkillPreviewView` | the right button turns the figure, the wheel brings it nearer |
 | Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |

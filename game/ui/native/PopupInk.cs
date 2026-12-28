@@ -34,8 +34,8 @@ internal sealed class PopupInk(DrawLayer under, double fps, double start)
     public void Put(NativePicture picture)
     {
         bool tint = picture.HasTint;
-        picture.Play(Of(tint ? Kind.Tint : Kind.Plain).Id, Vector2.Zero, fps, start, false, NameSignArt.Still);
-        if (picture.HasAdd) picture.Play(Of(tint ? Kind.TintLight : Kind.Light).Id, Vector2.Zero, fps, start, true, NameSignArt.Still);
+        if (picture.HasAdd) picture.PlayInOrder(add => Of(add ? tint ? Kind.TintLight : Kind.Light : tint ? Kind.Tint : Kind.Plain).Id, Vector2.Zero, fps, start, NameSignArt.Still);
+        else picture.Play(Of(tint ? Kind.Tint : Kind.Plain).Id, Vector2.Zero, fps, start, false, NameSignArt.Still);
     }
 
     public void Put(Texture2D picture, Rect2 rect)

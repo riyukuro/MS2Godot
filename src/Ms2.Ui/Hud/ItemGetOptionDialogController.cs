@@ -9,7 +9,7 @@ namespace Ms2.Ui.Hud;
 /// (uiinventorydialog.cpp:860), works on the character options' autoLooting block; mode 0 (the pet's) on the summoned pet's
 /// flags (<see cref="PetFlags"/>), sent back as RequestPet mode 6 (<see cref="SendPetFlags"/>).
 /// </summary>
-public sealed class ItemGetOptionDialogController : ModalDialogController
+public sealed partial class ItemGetOptionDialogController : ModalDialogController
 {
     public override string Movie => "uiitemgetoptiondialog";
     protected override bool TweenEnabled => true;   // UIItemGetOptionDialog ctor: SetTweenEnabled(1) (uiitemgetoptiondialog.cpp:96)
@@ -42,7 +42,11 @@ public sealed class ItemGetOptionDialogController : ModalDialogController
     static readonly string[] Boxes = { "m_equip", "m_consume", "m_etc", "m_meso", "m_merat", "m_token", "m_other", "m_gemstone", "m_pet" };
 
     /// <summary>OnLoadInit: LoadOptions before the movie's load completes.</summary>
-    public override void OnLoadCompleteBeforeBase() => LoadOptions();
+    public override void OnLoadCompleteBeforeBase()
+    {
+        if (!again) LoadOptions();
+        again = false;
+    }
 
     /// <summary>
     /// OnLoadComplete (@0x1419d9720): UIModalDialog's; each check box selected by its option and the m_equipRank dropdown on the
@@ -51,6 +55,7 @@ public sealed class ItemGetOptionDialogController : ModalDialogController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) { ShowNative(); return; }
         var o = Options;
         bool[] values = { o.Equip, o.Consume, o.Etc, o.Meso, o.Merat, o.Token, o.Other, o.GemStone, o.Pet };
         for (int i = 0; i < Boxes.Length; i++)
