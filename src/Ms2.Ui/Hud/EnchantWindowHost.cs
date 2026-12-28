@@ -68,8 +68,13 @@ public sealed partial class EnchantWindowHost : NativeWindowHost
         {
             if (controller.GetSlotTooltip(name) is not { } tip) return;
             var (x, y) = Window.PlaceOf(to);
-            // the slot of the item in the list is counted with its light and the number under it
-            var (width, height) = to.Part == EnchantPart.Equip ? EnchantWindow.EquipTip : (EnchantWindow.SlotSize, EnchantWindow.SlotSize);
+            // the slots of the list are counted with their light and the number under them
+            var (width, height) = to.Part switch
+            {
+                EnchantPart.Equip => EnchantWindow.EquipTip,
+                EnchantPart.Ingredient => EnchantWindow.IngredientTip,
+                _ => (EnchantWindow.SlotSize, EnchantWindow.SlotSize),
+            };
             Tooltip(Host.ToAs(tip), x, y, width, height);
         }
         else if (Window.TextTooltip(to) is var (text, tx, ty, width, height, align))

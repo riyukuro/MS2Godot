@@ -2,6 +2,8 @@ using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
+using Ms2.Net.Packets;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Tests;
 
@@ -20,20 +22,25 @@ public partial class ItemEnchantDialogTests
             if (d.name == "m_iconLayer") { var (x, y) = d.LocalToGlobal(0, 0); movie.Add((x - ex, y - ey)); }
             else if (d is AsContainer c) foreach (var k in c.Children) Walk(k);
         }
+        r.Select(5, r.Info(5, resultCount: 1));     // the pieces it takes show below
+        for (int i = 0; i < 200; i++) r.Host.Player.Tick();
         Walk((AsDisplayObject)r.Host.Entity);
-        Assert.That(movie.Where(p => p.Item1 > EnchantWindow.BagX - 5).Order(), Is.EqualTo(Enumerable.Range(0, EnchantWindow.ShownSlots).Select(i => EnchantWindow.PicturePlace(false, i)).Order()));
+        Assert.That(movie.Where(p => p.Item1 > EnchantWindow.BagX - 5).Order(), Is.EqualTo(new[] { false, true }
+            .SelectMany(catalysts => Enumerable.Range(0, EnchantWindow.ShownSlots).Select(i => EnchantWindow.PicturePlace(catalysts, i))).Order()));
     }
 
     /// <summary>The panel's tooltips keep clear of as much as in the movie. How far down the slot stands is up to the measured lines over it.</summary>
     [Test, GameData]
     public void TheChosenItemsTooltipsStandAsInTheMovie()
     {
+        var slots = new List<(double, double)>();     // the ones in the list, as the native window places them
         string Of(bool native)
         {
             var r = new Rig(before: x => { for (int i = 5; i < 9; i++) x.Add(i, 3); }, native: native);
             var p = r.Host.Player;
             void Pass(int n) { for (int i = 0; i < n; i++) { p.Tick(); r.N?.Advance(1 / 60.0); } }
-            r.Select(5, r.Info(5));
+            int first = ItemTags.ByName("Onix"), second = ItemTags.ByName("ChaosOnix");
+            r.Select(5, r.Info(5, ing: new[] { new EnchantIngredient(0, first, 40), new EnchantIngredient(0, second, 2) }));
             Pass(200);
             var ext = p.External;
             var said = new List<string>();
@@ -44,12 +51,21 @@ public partial class ItemEnchantDialogTests
                 return ext(what, args);
             };
             var e = (AsDisplayObject)r.Host.Entity;
-            foreach (var (x, y) in new[] { (270.0, 150.0), (30, 60), (270, 300), (30, 60) }) { var (gx, gy) = e.LocalToGlobal(x, y); p.MouseMove(gx, gy); Pass(5); }
+            var over = new List<(double X, double Y)> { (270, 150), (30, 60) };
+            if (r.N?.Window is { } w)
+                for (int i = -1; i < w.Rows.Ingredients; i++)
+                {
+                    var (x, y) = w.PlaceOf(i < 0 ? new(EnchantPart.Equip) : new(EnchantPart.Ingredient, i));
+                    slots.Add((x + 30, y + 30));
+                }
+            foreach (var at in slots) { over.Add(at); over.Add((30, 60)); }
+            foreach (var (x, y) in over) { var (gx, gy) = e.LocalToGlobal(x, y); p.MouseMove(gx, gy); Pass(5); }
             return string.Join(" | ", said);
         }
-        string movie = Of(false);
-        Assert.That(movie.Split('|'), Has.Length.EqualTo(2));
-        Assert.That(Of(true), Is.EqualTo(movie));
+        string own = Of(true), movie = Of(false);
+        Assert.That(slots, Has.Count.EqualTo(3));
+        Assert.That(movie.Split('|'), Has.Length.EqualTo(1 + slots.Count));
+        Assert.That(own, Is.EqualTo(movie));
     }
 
     /// <summary>An item in the bag takes the mouse where the movie's does: from before its picture, over the gap to the next and over the bar's edge.</summary>
