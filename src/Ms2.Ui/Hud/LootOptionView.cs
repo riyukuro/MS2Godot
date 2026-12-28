@@ -26,6 +26,8 @@ public sealed class LootOptionView : WindowView
     /// <summary>Those the game has now, in their order.</summary>
     public IReadOnlyList<LootKind> Shown => shown;
     public int Grade { get; private set; }
+    /// <summary>The grade counts only while equipment is picked up at all.</summary>
+    public bool GradeCounts => On(LootKind.Equip);
 
     /// <summary>Shows the options; a kind without a value is not in the list.</summary>
     public void Show(Func<LootKind, bool?> state, int grade)
@@ -50,7 +52,7 @@ public sealed class LootOptionView : WindowView
 
     public void PickGrade(int row)
     {
-        if (row == Grade || (uint)row >= Grades) return;
+        if (!GradeCounts || row == Grade || (uint)row >= Grades) return;
         Grade = row;
         Tell("onChangeEquipRank", row);
         Moved();

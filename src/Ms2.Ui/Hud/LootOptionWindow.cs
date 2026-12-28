@@ -23,7 +23,7 @@ public sealed class LootOptionWindow : PlacedWindow
         View = view;
         // the original finds its place before the lines are counted
         view.CentredSize = (Wide, Whole);
-        view.Moved = () => { Relay(PlacedMarks.All & ~PlacedMarks.Own); Sized(); };
+        view.Moved = () => { GradesOpen &= view.GradeCounts; Relay(PlacedMarks.All & ~PlacedMarks.Own); Sized(); };
         view.Back = Back;
     }
 
@@ -34,12 +34,12 @@ public sealed class LootOptionWindow : PlacedWindow
 
     protected override void Lay(PlaceList into)
     {
-        void Put(LootOptionSpot part, int index, double x, double y, double w, double h) => into.Add((int)part, index, x, y, w, h, 0, false, FingerHit.Target, true);
+        void Put(LootOptionSpot part, int index, double x, double y, double w, double h, bool off = false) => into.Add((int)part, index, x, y, w, h, 0, off, FingerHit.Target, true);
         into.Begin();
         for (int i = 0; i < View.Shown.Count; i++)
         {
             Put(LootOptionSpot.Kind, (int)View.Shown[i], KindX, KindY - KindUp + i * Step, View.Shown[i] == LootKind.Equip ? KindWide : Wide - 2 * KindX, KindHigh);
-            if (View.Shown[i] == LootKind.Equip) Put(LootOptionSpot.Grade, 0, GradeX, GradeY, GradeWide, GradeHigh);
+            if (View.Shown[i] == LootKind.Equip) Put(LootOptionSpot.Grade, 0, GradeX, GradeY, GradeWide, GradeHigh, !View.GradeCounts);
         }
         Put(LootOptionSpot.Accept, 0, OkX, Height - ButtonUp, ButtonWide, ButtonHigh);
         Put(LootOptionSpot.Cancel, 0, CancelX, Height - ButtonUp, ButtonWide, ButtonHigh);

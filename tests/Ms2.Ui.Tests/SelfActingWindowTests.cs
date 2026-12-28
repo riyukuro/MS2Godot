@@ -55,6 +55,12 @@ public class SelfActingWindowTests
             r.Press(k);
             Assert.That(r.View.On(k), Is.Not.EqualTo(was), k.ToString());
         }
+        if (r.View.GradeCounts) r.Press(LootKind.Equip);
+        Assert.That(r.View.GradeCounts, Is.False);
+        if (phone) r.Hand.Tap("grade 3"); else Assert.That(r.Hand.Lit(LootOptionSpot.Grade), Is.False);
+        Assert.That(r.View.Grade, Is.Not.EqualTo(3), "the grade does not count while no equipment is picked up");
+        r.Hand.Run(0.5);
+        r.Press(LootKind.Equip);
         r.Pick(3);
         Assert.That((r.View.Grade, r.Saves), Is.EqualTo((3, 0)), "nothing is saved yet");
         r.Hand.Switch(!phone, r.C.ShowAgain);
@@ -172,7 +178,25 @@ public class SelfActingWindowTests
         r.Hand.Close();
     }
 
-    // ---- the named sets of skills
+    /// <summary>An item whose picture cannot be shown is still there, and a right click or the button takes it out.</summary>
+    [Test, GameData]
+    public void AnItemWithoutAPictureCanBeTakenOut([Values] bool phone)
+    {
+        var r = new Pet(phone, gone: 0);
+        Assert.That((r.C.ItemIdOf(0), r.View.Holds(0), r.View.Holds(1)), Is.EqualTo((r.Ids[0], true, false)));
+        r.View.Show(0, null, true);
+        if (phone) r.Hand.Tap("take 0");
+        else
+        {
+            var p = r.Hand.Pc.PlaceOf(new((int)PetUseSpot.Slot, 0)).Value;
+            Assert.That(r.Hand.Pc.HasRightClick(p.Hit), Is.True);
+            r.Hand.Pc.RightDown(p.X + 5, p.Y + 5);
+            r.Hand.Pc.RightUp(p.X + 5, p.Y + 5);
+        }
+        Assert.That((r.C.ItemIdOf(0), r.View.Holds(0)), Is.EqualTo((0, false)));
+        r.Hand.Close();
+    }
+
     /// <summary>The card a tap fills without a choice is the one the original fills: an empty one, then one whose item is gone. An item that
     /// is refused, as one the other card has, leaves the choice.</summary>
     [Test, GameData]
@@ -192,6 +216,7 @@ public class SelfActingWindowTests
         r.Hand.Close();
     }
 
+    // ---- the named sets of skills
 
     sealed class Sets
     {
@@ -216,7 +241,6 @@ public class SelfActingWindowTests
             C.Save += Saved.Add;
             C.HotKeyCapture += Capture.Add;
             Hand = HandOf(C, Model, phone, () => new SkillSetView(), v => C.Native = View = v, (v, gone) => { var h = new SkillSetWindowHost(C, v, gone); return (h, h.Window); }, (kit, v) => new PhoneSkillSetWindow(kit, v), screen, text);
-    // ---- the named sets of skills
             Assert.That(Requests, Is.EqualTo(1));
             C.OnSkillMacro(new SkillMacroPacket { Mode = 0, Tabs = names.Select(n => new SkillMacroTab(n, 0, [])).ToArray() });
         }
@@ -335,30 +359,6 @@ public class SelfActingWindowTests
         return HandOf(c, ProgressData.Of.Model(50), phone, () => new SkillPreviewView(), v => c.Native = v, (v, gone) => { var h = new SkillPreviewWindowHost(c, v, gone); return (h, h.Window); }, (kit, v) => new PhoneSkillPreviewWindow(kit, v), screen, text);
     }
 
-    [Test, GameData]
-    public void TheFigureTurnsWithTheRightButtonAndComesNearerWithTheWheel()
-    {
-        var hand = Preview(false, out var c);
-        c.Native.ShowFigure(true);
-        var p = hand.Pc.PlaceOf(new((int)SkillPreviewSpot.Figure, 0)).Value;
-        var (x, y) = (p.X + 100, p.Y + 100);
-        var before = c.Avatar.Angle;
-        hand.Pc.MouseMove(x, y);
-        hand.Pc.RightDown(x, y);
-        hand.Pc.MouseMove(x + 60, y);
-        hand.Pc.RightUp(x + 60, y);
-        Assert.That(c.Avatar.Angle, Is.Not.EqualTo(before));
-        hand.Close();
-    }
-
-    // ---- what holds for each of them
-
-    /// <summary>Closes the window, opens its movie and tells when that stands elsewhere on a full HD screen: half a pixel is seen.</summary>
-    internal static string Astray(string name, ProgressHand hand, UiController c, WindowView view, UiModel model)
-    {
-        var (w, h) = view.CentredSize;
-        hand.Close();
-        if (!DataMovie(c.Movie)) return null;
     static (Sets Rig, TouchSets Touch) OnTouch(params string[] names)
     {
         var r = new Sets(true, names: names);
@@ -429,6 +429,39 @@ public class SelfActingWindowTests
         r.Hand.Close();
     }
 
+    [Test, GameData]
+    public void TheFigureTurnsWithTheRightButtonAndComesNearerWithTheWheel()
+    {
+        var hand = Preview(false, out var c);
+        c.Native.ShowFigure(true);
+        var p = hand.Pc.PlaceOf(new((int)SkillPreviewSpot.Figure, 0)).Value;
+        var (x, y) = (p.X + 100, p.Y + 100);
+        var before = c.Avatar.Angle;
+        hand.Pc.MouseMove(x, y);
+        hand.Pc.RightDown(x, y);
+        hand.Pc.MouseMove(x + 60, y);
+        uint turning = CursorDelegate.Current;
+        Assert.That(turning, Is.Not.EqualTo((uint)CursorDelegate.Hand), "the turning cursor shows");
+        hand.Pc.RightUp(x + 60, y);
+        Assert.That(c.Avatar.Angle, Is.Not.EqualTo(before));
+        Assert.That(CursorDelegate.Current, Is.Not.EqualTo(turning), "the turning cursor goes with the button");
+        before = c.Avatar.Angle;
+        hand.Pc.MouseMove(x, y);
+        hand.Pc.MouseDown(x, y);
+        hand.Pc.MouseMove(x + 60, y);
+        hand.Pc.MouseUp(x + 60, y, false);
+        Assert.That(c.Avatar.Angle, Is.EqualTo(before), "the left button holds the figure and does not turn it");
+        hand.Close();
+    }
+
+    // ---- what holds for each of them
+
+    /// <summary>Closes the window, opens its movie and tells when that stands elsewhere on a full HD screen: half a pixel is seen.</summary>
+    internal static string Astray(string name, ProgressHand hand, UiController c, WindowView view, UiModel model)
+    {
+        var (w, h) = view.CentredSize;
+        hand.Close();
+        if (!DataMovie(c.Movie)) return null;
         var movie = HudTests.Load(c, model);
         c.Layout(1920, 1080);
         var e = (AsDisplayObject)movie.Entity;
@@ -487,17 +520,8 @@ public class SelfActingWindowTests
         ("one preset", (phone, screen, text) => new Presets(phone, 1, screen, text).Hand),
         ("pet", (phone, screen, text) => new Pet(phone, screen, text).Hand),
         ("pet without items", (phone, screen, text) => new Pet(phone, screen, text, 0).Hand),
-        uint turning = CursorDelegate.Current;
-        Assert.That(turning, Is.Not.EqualTo((uint)CursorDelegate.Hand), "the turning cursor shows");
         ("one set", (phone, screen, text) => new Sets(phone, screen, text, "Boss").Hand),
         ("three sets", (phone, screen, text) => new Sets(phone, screen, text, "Boss", "Farm", "Third").Hand),
-        Assert.That(CursorDelegate.Current, Is.Not.EqualTo(turning), "the turning cursor goes with the button");
-        before = c.Avatar.Angle;
-        hand.Pc.MouseMove(x, y);
-        hand.Pc.MouseDown(x, y);
-        hand.Pc.MouseMove(x + 60, y);
-        hand.Pc.MouseUp(x + 60, y, false);
-        Assert.That(c.Avatar.Angle, Is.EqualTo(before), "the left button holds the figure and does not turn it");
         ("preview", (phone, screen, text) => { var h = Preview(phone, out var c, screen, text); c.Native.ShowFigure(true); return h; }),
     ];
 

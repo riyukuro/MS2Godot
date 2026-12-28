@@ -63,7 +63,7 @@ public sealed class PhoneLootOptionWindow : PhoneProgressWindow
         for (int i = 0; i < LootOptionView.Grades; i++)
         {
             int row = i;
-            l.Parts.Add(Tick("grade " + Id(i), new PhoneRect(0, i * l.Row, content.W, high), LootOptionView.GradeLabel(i), i == View.Grade, () => View.PickGrade(row), PhoneOptionWindow.DotOn, PhoneOptionWindow.DotOff));
+            l.Parts.Add(Tick("grade " + Id(i), new PhoneRect(0, i * l.Row, content.W, high), LootOptionView.GradeLabel(i), i == View.Grade, () => View.PickGrade(row), PhoneOptionWindow.DotOn, PhoneOptionWindow.DotOff, why: View.GradeCounts ? null : ""));
         }
         Barred(grades);
     }

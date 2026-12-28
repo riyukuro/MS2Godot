@@ -42,7 +42,7 @@ public sealed class PetUseWindow : PlacedWindow
         into.Begin();
         for (int i = 0; i < PetUseView.Rows; i++)
         {
-            Put(PetUseSpot.Slot, i, SlotX, SlotY + i * Step, SlotSize, SlotSize, View.Item(i)?.Item?.ItemId ?? 0);
+            Put(PetUseSpot.Slot, i, SlotX, SlotY + i * Step, SlotSize, SlotSize, View.Enabled(i) ? View.Item(i)?.Item?.ItemId ?? 0 : 0);
             Put(PetUseSpot.When, i, WhenX, WhenY + i * Step, WhenWide, WhenHigh, off: !View.Enabled(i));
         }
         Put(PetUseSpot.Accept, 0, OkX, ButtonY, ButtonWide, ButtonHigh);
@@ -64,7 +64,7 @@ public sealed class PetUseWindow : PlacedWindow
         }
     }
 
-    public override bool HasRightClick(PlaceHit hit) => (PetUseSpot)hit.Part == PetUseSpot.Slot && View.Item(hit.Index) != null;
+    public override bool HasRightClick(PlaceHit hit) => (PetUseSpot)hit.Part == PetUseSpot.Slot && View.Holds(hit.Index);
     protected override void RightClick(PlaceHit hit, double x, double y) { if (!ShiftDown()) View.Take(hit.Index); }
     protected override bool PulledAway(PlaceHit part)
     {

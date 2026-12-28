@@ -18,15 +18,17 @@ public sealed class PetUseView : WindowView
     public void Name(string caption, IReadOnlyList<string> whens) => (Caption, WhenLabels) = (caption, whens);
 
     readonly ItemInfoSlot[] items = new ItemInfoSlot[Rows];
-    readonly bool[] enabled = new bool[Rows];
+    readonly bool[] enabled = new bool[Rows], held = new bool[Rows];
     readonly int[] picked = new int[Rows];
     public ItemInfoSlot Item(int row) => items[row];
+    /// <summary>The row holds an item, also one that has no picture to show.</summary>
+    public bool Holds(int row) => held[row];
     /// <summary>The item of the row is there to be used, so that the choice can be made.</summary>
     public bool Enabled(int row) => enabled[row];
     public int Picked(int row) => picked[row];
     public string NameOf(ItemInfoSlot slot) => Model != null && slot?.Item is { } item ? ItemTooltip.PlainName(Model.Tables, item) : "";
 
-    public void Show(int row, ItemInfoSlot item) { items[row] = item; Moved(); }
+    public void Show(int row, ItemInfoSlot item, bool holds) { (items[row], held[row]) = (item, holds); Moved(); }
     public void Enable(int row, bool on) { if (enabled[row] == on) return; enabled[row] = on; Moved(); }
     public void Pick(int row, int when)
     {

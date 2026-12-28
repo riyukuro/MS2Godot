@@ -45,9 +45,9 @@ public abstract class PhoneProgressWindow : PhoneWindow
     static string Plain(string s) => s.Contains('<') ? ChatFileLogger.StripHtml(s) : s;
 
     /// <summary>A switch, or one of a choice with the dots for <paramref name="yes"/> and <paramref name="no"/>.</summary>
-    protected PhonePart Tick(string name, PhoneRect box, string key, bool on, Action tap, string yes = PhoneOptionWindow.BoxOn, string no = PhoneOptionWindow.BoxOff, PhoneLook look = PhoneLook.Cell)
+    protected PhonePart Tick(string name, PhoneRect box, string key, bool on, Action tap, string yes = PhoneOptionWindow.BoxOn, string no = PhoneOptionWindow.BoxOff, PhoneLook look = PhoneLook.Cell, string why = null)
     {
-        var p = Kit.Button(name, box, Plain(T(key)), tap, look, size: M.S(40), icon: on ? yes : no, iconHeight: M.S(56));
+        var p = Kit.Button(name, box, Plain(T(key)), tap, look, why: why, size: M.S(40), icon: on ? yes : no, iconHeight: M.S(56));
         p.Key = on ? "on" : "off";
         return p;
     }

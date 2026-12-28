@@ -60,14 +60,11 @@ public sealed class PhonePetUseWindow : PhoneProgressWindow
             string key = Id(i);
             var p = Card("row " + key, new PhoneRect(0, y, content.W, high), () => Choose(row));
             p.Chosen = Row == i;
-            int left = 2 * g + slot, take = item != null ? 5 * M.Tap / 2 : 0;
+            int left = 2 * g + slot, take = View.Holds(i) ? 5 * M.Tap / 2 : 0;
             Kit.Put(p, item != null ? View.NameOf(item) : View.Caption, M.S(40), item != null && View.Enabled(i) ? PhoneKit.White : Soft, left + g, line + slot / 2, content.W - left - take - 3 * g, cut: true);
             l.Parts.Add(p);
-            if (item != null)
-            {
-                l.Parts.Add(ItemAt("item " + key, new PhoneRect(g, line, slot, slot), item, rows));
-                l.Parts.Add(Kit.Button("take " + key, new PhoneRect(content.W - g - take, line + (slot - M.Tap) / 2, take, M.Tap), T(PetUseView.TakeLabel), () => View.Take(row), size: M.S(36)));
-            }
+            if (item != null) l.Parts.Add(ItemAt("item " + key, new PhoneRect(g, line, slot, slot), item, rows));
+            if (take > 0) l.Parts.Add(Kit.Button("take " + key, new PhoneRect(content.W - g - take, line + (slot - M.Tap) / 2, take, M.Tap), T(PetUseView.TakeLabel), () => View.Take(row), size: M.S(36)));
             int foot = y + high - g - M.Tap;
             bool can = View.Enabled(i);
             l.Parts.Add(Quick(Kit.Button("less " + key, new PhoneRect(g, foot, M.Tap, M.Tap), "-", () => View.Pick(row, View.Picked(row) + 1), why: can && View.Picked(i) < PetUseView.Whens - 1 ? null : "", size: M.S(60))));

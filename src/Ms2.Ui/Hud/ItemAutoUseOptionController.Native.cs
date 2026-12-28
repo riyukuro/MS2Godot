@@ -54,7 +54,7 @@ public sealed partial class ItemAutoUseOptionController
         }
         else if (Saved() is var saved && row < saved.Count && Item.Create(Model.Tables.Items, saved[row].Enabled, 1) is { } gone) slot = new(SlotName(row), gone, row, LockedFlags, 0x80) { Locked = true };
         SetDropdownState(item != null ? 1 : 0, row);
-        Native.Show(row, slot);
+        Native.Show(row, slot, itemOf[row] != 0);
     }
 
     /// <summary>An item that is not there shows its picture alone.</summary>
