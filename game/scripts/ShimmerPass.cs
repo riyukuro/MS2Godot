@@ -232,6 +232,7 @@ public partial class ShimmerPass : SubViewport
         live.Remove(this);
         inTree = false;
         Refresh();
+        if (Size != Idle) Shrink();   // out of the tree no frame counts the hold down
         if (live.Count == 0) ReleaseDepth();
     }
 

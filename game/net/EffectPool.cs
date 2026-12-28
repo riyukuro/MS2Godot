@@ -72,6 +72,7 @@ internal sealed partial class EffectPool : Node
         // an effect on an actor of another layer (the own player) can outlive this one
         if (!IsInstanceValid(this) || IsQueuedForDeletion()) { fx.QueueFree(); return; }
         fx.LeavePlay();
+        if (fx.IsQueuedForDeletion()) return;   // freed at the end of this frame, whoever asked for it
         if (fx.GetParent() is { } host)
         {
             host.RemoveChild(fx);

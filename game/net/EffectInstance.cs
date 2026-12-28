@@ -1332,15 +1332,17 @@ LAMPSCHAR
     /// one (CUSTOM0-3) times its weight (morph_w), before the fog reads the vertex.</param>
     static Shader MeshShader(ModelMesh m, bool add, bool mirrored = false, int morphTargets = 0, SurfaceForm surface = SurfaceForm.None, bool each = false)
     {
-        if (m.Shimmer)
-        {
-            // the haze writes no depth (ms2_shimmer.gdshaderinc leaves it out behind the scene in fastshimmer mode 0)
-            string sstate = CullMode(m.Cull.UnderWorld(mirrored)) + ", depth_draw_never, fog_disabled";
-            string skey = sstate + " shimmer" + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "");
-            return meshShaders.Of(skey, (sstate, morphTargets, surface, each), static f => ShaderStore.OnLayer(new Shader { Code = WithEach(MeshShimmerFormCode(f.sstate, f.morphTargets, f.surface), f.each) }, Field.ShimmerLayer));
-        }
+        if (m.Shimmer) return ShimmerShader(CullMode(m.Cull.UnderWorld(mirrored)), morphTargets, surface, each);
         bool one = Unweighted(m.AlphaFlags);
         return MeshShader(RenderModes(m, mirrored), add, one, morphTargets, surface, each);
+    }
+
+    static Shader ShimmerShader(string cull, int morphTargets, SurfaceForm surface, bool each)
+    {
+        // the haze writes no depth (ms2_shimmer.gdshaderinc leaves it out behind the scene in fastshimmer mode 0)
+        string sstate = cull + ", depth_draw_never, fog_disabled";
+        string skey = sstate + " shimmer" + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "");
+        return meshShaders.Of(skey, (sstate, morphTargets, surface, each), static f => ShaderStore.OnLayer(new Shader { Code = WithEach(MeshShimmerFormCode(f.sstate, f.morphTargets, f.surface), f.each) }, Field.ShimmerLayer));
     }
 
     static Shader MeshShader(string state, bool add, bool one, int morphTargets, SurfaceForm surface, bool each)
@@ -1349,15 +1351,46 @@ LAMPSCHAR
         return meshShaders.Of(key, (state, add, one, morphTargets, surface, each), static f => new Shader { Code = WithEach(MeshFormCode(f.state, f.add, f.one, f.morphTargets, f.surface), f.each) });
     }
 
-    /// <summary>The plain mesh forms of a one-sided mesh under a mirrored world, each blend with and without z write: an effect
-    /// on a mirrored node (a hit on a body that faces the other way) takes them, and its load only readied the straight ones
+    /// <summary>The mesh forms a one-sided mesh takes under a mirrored world, the plain ones in each blend with and without z
+    /// write and the other ones a hundred meshes of the data or more have (the glow mask's, the haze's, a lit surface's, an animated
+    /// particle mesh's; tests/effect_replay.tscn counts them): an effect on a mirrored node (a hit on a body that faces the other way) takes them, and its load only readied the straight ones
     /// (<see cref="ReadyShaders"/>). The first such hit of a session translated its form on the main thread, 5 to 9 ms. Any
     /// thread (<see cref="PlayShaders"/>).</summary>
     internal static IEnumerable<Shader> MirroredMeshShaders()
     {
         foreach (bool zWrite in new[] { false, true })
             foreach (var (_, add, one) in Blends) yield return MeshShader(RenderState(CullMode(FaceCull.Front), zWrite, true), add, one, 0, SurfaceForm.None, false);
+        string side = CullMode(FaceCull.Front), blended = RenderState(side, false, true), written = RenderState(side, true, true);
+        yield return MaskShader(blended, true, 0, false);
+        yield return MaskShader(written, true, 0, false);
+        yield return MaskShader(written, false, 0, false);
+        yield return MaskShader(blended, true, 0, true);
+        yield return ShimmerShader(side, 0, SurfaceForm.None, false);
+        yield return ShimmerShader(side, 0, SurfaceForm.Vertex, false);
+        yield return MeshShader(blended, false, false, 0, SurfaceForm.None, true);
+        yield return MeshShader(blended, true, false, 0, SurfaceForm.None, true);
+        foreach (var lit in new[] { SurfaceForm.Vertex, SurfaceForm.Pixel, SurfaceForm.Character }) yield return MeshShader(blended, false, false, 0, lit, false);
+        yield return MeshShader(written, false, false, 0, SurfaceForm.Vertex, false);
+        yield return MeshShader(written, false, false, 0, SurfaceForm.Character, false);
     }
+
+#if MS2_TESTHOOKS
+    /// <summary>The checks: the shader forms the meshes of <paramref name="scene"/> take on a mirrored node and
+    /// <see cref="PlayShaders"/> did not ready, each with its kind.</summary>
+    internal static IEnumerable<string> MirroredNotReady(EffectScene scene)
+    {
+        foreach (var em in scene.Meshes)
+        {
+            if (em.Mesh == null || em.Mesh.Cull == FaceCull.None) continue;
+            int morphs = MorphTargetsOf(em);
+            bool each = EachOwn(em);
+            string kind = (em.Ho != null ? "technique" : em.Mesh.Shimmer ? "shimmer" + SurfaceName(SurfaceFormOf(em)) : SurfaceFormOf(em) != SurfaceForm.None ? SurfaceName(SurfaceFormOf(em)).Trim() : morphs > 0 ? "morph" : "plain") + (each ? EachName : "");
+            string modes = $" [{RenderModes(em.Mesh, true)}] {(Unweighted(em.Mesh.AlphaFlags) ? "one" : Adds(em.Mesh) ? "add" : "mix")}";
+            if (!ShaderStore.IsReady(ShaderOf(em, Adds(em.Mesh), true, morphs, each))) yield return kind + modes;
+            if (em.GlowMask && !ShaderStore.IsReady(MaskShader(em.Mesh, true, morphs, each))) yield return "mask " + kind + modes;
+        }
+    }
+#endif
 
     // The form for the clones of an animated master mesh (EachOwn): the values the controllers move are the instance's, not the
     // material's. At most 14 of the 16 an instance can have (std: the opacity, three colours, five maps' rows). A value the
@@ -1609,10 +1642,11 @@ void fragment() {
     static readonly ShaderStore maskShaders = new();
 
     // the mask shader for a mesh's render modes: blend_mix with the opacity for a SRCALPHA / INVSRCALPHA mesh, no blend for an opaque one
-    static Shader MaskShader(ModelMesh m, bool mirrored, int morphTargets, bool each = false)
+    static Shader MaskShader(ModelMesh m, bool mirrored, int morphTargets, bool each = false) => MaskShader(RenderModes(m, mirrored), BlendOn(m.AlphaFlags), morphTargets, each);
+
+    static Shader MaskShader(string state, bool blend, int morphTargets, bool each)
     {
-        bool blend = BlendOn(m.AlphaFlags);
-        string state = RenderModes(m, mirrored), key = state + (blend ? " mix" : " opaque") + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "");
+        string key = state + (blend ? " mix" : " opaque") + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "");
         return maskShaders.Of(key, (state, blend, morphTargets, each), static f => ShaderStore.OnLayer(new Shader { Code = WithEach(MaskFormCode(f.state, f.blend, f.morphTargets), f.each) }, GlowPass.Bit));
     }
 
@@ -2076,6 +2110,7 @@ void fragment() {
         {
             // a clone of a master mesh nothing animates draws through the material its first clone made (SharedMat)
             ms.Mat = shared; ms.Add = add; ms.Ho = em.Ho;
+            if (em.Ho == null) { ms.LastAlpha = (float)em.Opacity(0, false); ms.ClearAtZero = ClearsAtZero(em); }   // one that shows nothing is not drawn, as the first
             ms.Node = Own(new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = shared, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (m.Shimmer) WatchShimmer(ms.Node);
             return ms;

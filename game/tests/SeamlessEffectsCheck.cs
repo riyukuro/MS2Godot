@@ -109,7 +109,8 @@ public partial class SeamlessEffectsCheck : Node3D
             Projectiles = new List<SkillDamageTarget> { new(7011, 2, 0, Array.Empty<SkillDamageLink>()) },
         }));
         Must(await Until(() => remote.NpcMagicEffectsShown.Scene > 0 && Holders(fx) > 0, 3), "the npc's ball shows no effect");
-        Must(kept.Contains(glow.EffectA), "the item's glow is not kept");
+        // one looped nif is drawn at its place by the shared effects, anything else is kept by the service itself
+        Must(kept.Contains(glow.EffectA) || fx.Shared.PlaceCount > 0, "the item's glow is not kept");
 
         // an effect kept on an npc, as its buffs' are, and a fishing character's chair, which stands in the field
         var npc = remote.NodeOf(2);
@@ -143,7 +144,7 @@ public partial class SeamlessEffectsCheck : Node3D
         layers.AddRange(new Node[] { drops, reactors, remote });
         int glowing = glow.EffectA;
         typeof(LiveSession).GetMethod("TakeOffChannelLayers", Any)!.Invoke(session, new object[] { field });
-        Must(!kept.Contains(glowing), "the item's glow stayed in the field");
+        Must(!kept.Contains(glowing) && fx.Shared.PlaceCount == 0, "the item's glow stayed in the field");
         Must(!kept.Contains(connected), "the reactor's connected effect stayed in the field");
         Must(!kept.Contains(onNpc), "the npc's effect stayed in the field");
         Must(!kept.Contains(chair), "the fishing character's chair stayed in the field");

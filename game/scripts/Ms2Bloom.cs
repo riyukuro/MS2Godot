@@ -121,6 +121,7 @@ public partial class Ms2Bloom : CompositorEffect
     public bool Failed => setup < 0;
 
     RenderingDevice rd;
+    readonly string driver = RenderingServer.GetCurrentRenderingDriverName();
     // 5 and 6: the final pass with the bloom (2) or without it (3), and the outline; 7: the bloom sum kept gamma for the depth
     // of field; 8-12 its passes, 13 its last pass with the outline; 14-16: 2, 5 and 7 with the shimmer, 17 the scene copy it
     // reads, 18 the view depth of fastshimmer mode 0; from 19 on the same passes on a scene in display colours (On)
@@ -506,7 +507,7 @@ void main() {
     bool Compile(int m, string dof)
     {
         var text = "#version 450\n" + $"#define MODE {ModeDefines[m]}\n" + dof + CurveDefine + Code;
-        codes ??= new Ms2.Formats.Cache.ShaderCodeCache(System.IO.Path.Combine(OS.GetUserDataDir(), "compute_shaders"), Engine.GetVersionInfo()["hash"].AsString());
+        codes ??= new Ms2.Formats.Cache.ShaderCodeCache(System.IO.Path.Combine(OS.GetUserDataDir(), "compute_shaders"), Engine.GetVersionInfo()["hash"].AsString(), driver);
         var code = codes.Get($"bloom-{m}", text, Translate);
         if (code == null) return false;
         using var spirv = new RDShaderSpirV { BytecodeCompute = code };
