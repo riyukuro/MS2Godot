@@ -17,7 +17,7 @@ public class NameTableTests
     [Test]
     public void ANameIsFoundIgnoringCase()
     {
-        var names = new[] { "item/0/a.xml", "Item/1/A.xml", "b.xml", "quest/한글_é.xml", "ITEM/0/A.XML", "x/", "", "s/ß.xml", "s/ı.xml", "s/I.xml", "s/Σ.xml", "s/\U00010400.xml", new string('한', 400) };
+        var names = new[] { "item/0/a.xml", "Item/1/A.xml", "b.xml", "quest/\ud55c\uae00_é.xml", "ITEM/0/A.XML", "x/", "", "s/ß.xml", "s/ı.xml", "s/I.xml", "s/Σ.xml", "s/\U00010400.xml", new string('\ud55c', 400) };
         var t = Table(names);
         Assert.That(t.Count, Is.EqualTo(names.Length - 1), "one name comes twice");
         Assert.That(t.Names().First(), Is.EqualTo("item/0/a.xml"), "the first spelling stays");
@@ -65,10 +65,10 @@ public class NameTableTests
     [Test]
     public void ALookupAllocatesNothing()
     {
-        var t = Table(Enumerable.Range(0, 1000).Select(i => $"item/{i % 7}/{i}.xml").Append("한글/가.xml"));
-        int n = t.Find("ITEM/0/7.xml") + t.FindFile("8.xml") + t.Find("한글/가.xml");
+        var t = Table(Enumerable.Range(0, 1000).Select(i => $"item/{i % 7}/{i}.xml").Append("\ud55c\uae00/\uac00.xml"));
+        int n = t.Find("ITEM/0/7.xml") + t.FindFile("8.xml") + t.Find("\ud55c\uae00/\uac00.xml");
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) n += t.Find("ITEM/0/7.xml") + t.FindFile("8.xml") + t.Find("한글/가.xml") + t.Find("none");
+        for (int i = 0; i < 100; i++) n += t.Find("ITEM/0/7.xml") + t.FindFile("8.xml") + t.Find("\ud55c\uae00/\uac00.xml") + t.Find("none");
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero, $"{n}");
     }
 
