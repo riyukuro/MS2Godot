@@ -34,6 +34,7 @@ public partial class FrameRateClock : Node
     {
         bool comes = what is (int)NotificationApplicationFocusIn or (int)NotificationWMWindowFocusIn;
         if (!comes && what is not ((int)NotificationApplicationFocusOut or (int)NotificationWMWindowFocusOut)) return;
+        StuckKeys.FocusChanged();
         ExclusiveScreen.Changes(comes);
         ScreenMode.FollowFocus();
     }
@@ -56,6 +57,7 @@ public partial class FrameRateClock : Node
 
     public override void _Process(double delta)
     {
+        StuckKeys.Frame();
         double now = Time.GetTicksUsec() / 1_000_000.0;
         // a short step is the renderer's own too, and the only right one in a run with a fixed frame rate
         double step = ticked < 0 || delta < CutStep ? delta : Math.Max(delta, (now - ticked) * Engine.TimeScale);
