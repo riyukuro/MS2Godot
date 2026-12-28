@@ -37,6 +37,9 @@ public sealed class EmoticonWindow : PlacedWindow
     public override double Height => High;
     public override PressSounds Sounds => sounds;
 
+    /// <summary>A press on an emoticon whose pack has run out does nothing, and is not heard either.</summary>
+    public override string PressSound(double x, double y) => On(HitTest(x, y)) is { Enabled: false } ? null : base.PressSound(x, y);
+
     void Fill(bool tabs)
     {
         if (tabs)

@@ -97,13 +97,27 @@ public sealed class EmoteWindow : PlacedWindow
         Put(into, EmoteSpot.Close, 0, At.CloseX, 16, 26, 27);
     }
 
+    /// <summary>The emote's picture or the star in its corner, which has no words of its own.</summary>
+    public static bool InTile(PlaceHit hit) => (EmoteSpot)hit.Part is EmoteSpot.Emote or EmoteSpot.Star;
+    /// <summary>The emote whose picture is lit, -1 for none: also from its star and from its key.</summary>
+    public int LitEmote => InTile(Hover) || (EmoteSpot)Hover.Part == EmoteSpot.Key ? Hover.Index : -1;
+    protected override bool KeepsItsTooltip(int part) => (EmoteSpot)part is EmoteSpot.Emote or EmoteSpot.Star;
+
     public Emote On(PlaceHit hit) => (EmoteSpot)hit.Part is EmoteSpot.Emote or EmoteSpot.Key or EmoteSpot.Star && hit.Index < View.Emotes.Count ? View.Emotes[hit.Index] : null;
+
+    PlaceHit last;
+    uint lastAt;
+    /// <summary>Two clicks on one emote this short after each other are a double click (ms).</summary>
+    const uint Twice = 400;
 
     protected override void Click(PlaceHit hit, bool shift)
     {
+        bool twice = hit.Equals(last) && Now() - lastAt < Twice;
+        (last, lastAt) = twice ? (default, 0) : (hit, Now());
         switch ((EmoteSpot)hit.Part)
         {
-            case EmoteSpot.Emote: if (On(hit) is { } e) View.Use(e.Id); break;
+            // the global version's window takes a double click for it
+            case EmoteSpot.Emote: if (!View.Gms2 || twice) Use(hit); break;
             case EmoteSpot.Key: if (On(hit) is { } k) View.WaitForKey(k.Id); break;
             case EmoteSpot.Star: if (On(hit) is { } s) View.PickFavorite(s.Id); break;
             case EmoteSpot.Magnifier: View.PickSearch(); break;
@@ -112,6 +126,9 @@ public sealed class EmoteWindow : PlacedWindow
             case EmoteSpot.Order: View.PickOrder(); break;
         }
     }
+
+    /// <summary>Does the emote of a place, if it has one.</summary>
+    public void Use(PlaceHit hit) { if (On(hit) is { } e) View.Use(e.Id); }
 
     public override bool HasRightClick(PlaceHit hit) => View.HasKeys && (EmoteSpot)hit.Part == EmoteSpot.Emote;
     protected override void RightClick(PlaceHit hit, double x, double y) { if (ShiftDown() && On(hit) is { } e) View.Preview(e.Id); }

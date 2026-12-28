@@ -8,7 +8,7 @@ public sealed partial class SkillPreviewCanvas : PlacedCanvas
 {
     public const string Movie = "uiskillpreviewdialog";
     const string Dialog = "UISkillPreviewDialog";
-    /// <summary>The depth of the light between the panel and its icon, and that of the figure.</summary>
+    /// <summary>The depth of the light between the panel, which has its resting tiles, and its icon, and that of the figure.</summary>
     const int LightDepth = 2, FigureDepth = 7;
     static readonly StringName NodeName = "SkillPreviewCanvas";
 
@@ -24,7 +24,7 @@ public sealed partial class SkillPreviewCanvas : PlacedCanvas
     }
 
     static readonly Func<string, string, bool> unnamed = static (n, _) => string.IsNullOrEmpty(n), hint = static (n, _) => string.IsNullOrEmpty(n) || n is "m_mouseRClick" or "m_mouseWheel";
-    static NativePicture Panel(NativePictures p) => p.Part(Dialog, "panel", unnamed, 0, Transform2D.Identity, to: LightDepth - 1);
+    static NativePicture Panel(NativePictures p) => p.Part(Dialog, "panel", static (n, s) => string.IsNullOrEmpty(n) || s == Efc, 0, Transform2D.Identity, to: LightDepth);
     static NativePicture Icon(NativePictures p) => p.Part(Dialog, "icon", unnamed, 0, Transform2D.Identity, from: LightDepth + 1, to: FigureDepth - 1);
     static NativePicture Hints(NativePictures p) => p.Part(Dialog, "hints", hint, 0, Transform2D.Identity, from: FigureDepth + 1);
 

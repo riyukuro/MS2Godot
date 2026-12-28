@@ -35,11 +35,20 @@ public sealed class EmoteWindowHost : PlacedWindowHost
         switch ((EmoteSpot)at.Part)
         {
             // the box stands beside the whole tile, not beside the picture in it
-            case EmoteSpot.Emote when Window.On(at.Hit) is { } e && Window.View.Tip(e.Id) is { } tip:
-                Tooltip(Host.ToAs(tip), at.X - EmoteWindow.SlotIn, at.Y - EmoteWindow.SlotIn, EmoteWindow.TileWidth, Window.TileHigh);
+            case EmoteSpot.Emote or EmoteSpot.Star when Window.On(at.Hit) is { } e && Window.View.Tip(e.Id) is { } tip:
+                double inside = (EmoteSpot)at.Part == EmoteSpot.Star ? EmoteWindow.StarIn : EmoteWindow.SlotIn;
+                Tooltip(Host.ToAs(tip), at.X - inside, at.Y - inside, EmoteWindow.TileWidth, Window.TileHigh);
                 break;
             case EmoteSpot.Key: TextTooltip(Localize(EmoteView.KeyHint), at.X, at.Y, at.Width, at.Height, TipOverLeft); break;
         }
+    }
+
+    protected override bool SameTooltip(PlaceHit from, PlaceHit to) => from.Index == to.Index && EmoteWindow.InTile(from) && EmoteWindow.InTile(to);
+
+    // one press of the pad's button does an emote in every version
+    protected override void PadPress(in PadPart p, PadMenu menu)
+    {
+        if ((EmoteSpot)p.Kind == EmoteSpot.Emote) Window.Use(new(p.Kind, p.Index)); else base.PadPress(p, menu);
     }
 
     /// <summary>The star and the look at an emote are lines of its list: the pad would stand on every star on its way otherwise.</summary>

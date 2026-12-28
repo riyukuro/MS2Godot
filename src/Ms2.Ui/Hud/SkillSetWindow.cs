@@ -58,6 +58,8 @@ public sealed class SkillSetWindow : PlacedWindow
     public override PressSounds Sounds => sounds;
     public static double XOfTab(int tab) => TabX + tab * TabStep;
 
+    protected override bool KeepsItsTooltip(int part) => (SkillSetSpot)part == SkillSetSpot.Skill;
+
     protected override void Lay(PlaceList into)
     {
         void Put(SkillSetSpot part, int index, double x, double y, double w, double h) => into.Add((int)part, index, x, y, w, h, 0, false, FingerHit.Target, true);
@@ -103,7 +105,12 @@ public sealed class SkillSetWindow : PlacedWindow
     }
 
     public override bool HasRightClick(PlaceHit hit) => (SkillSetSpot)hit.Part == SkillSetSpot.Tab;
-    protected override void RightClick(PlaceHit hit, double x, double y) => Open(hit.Index);
+    /// <summary>The right button chooses the tab as the left one does, and what can be done with it opens under it.</summary>
+    protected override void RightClick(PlaceHit hit, double x, double y)
+    {
+        View.PickTab(hit.Index);
+        Open(hit.Index);
+    }
 
     void Open(int tab)
     {

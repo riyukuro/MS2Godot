@@ -101,6 +101,33 @@ public class EmoteWindowTests
         r.Hand.Close();
     }
 
+    /// <summary>What a press leaves of a tooltip, and where the pointer is the one for text.</summary>
+    [Test, GameData]
+    public void AnEmoteKeepsItsTooltipWhenItIsPressed()
+    {
+        var r = Rig.Of(false, false);
+        var w = r.Window;
+        void To(EmoteSpot spot, int i) { var p = w.PlaceOf(new((int)spot, i)).Value; w.MouseMove(p.X + 5, p.Y + p.Height - 5); }
+        To(EmoteSpot.Emote, 1);
+        Assert.That((w.KeepsTooltip, w.TooltipWaits, w.Writes(w.Hover)), Is.EqualTo((true, false, false)));
+        w.MouseDown(w.PlaceOf(w.Hover).Value.X + 5, w.PlaceOf(w.Hover).Value.Bottom - 5);
+        Assert.That((w.Pressing, w.TooltipWaits), Is.EqualTo((true, false)));
+        w.MouseGone();
+        // every other part's goes, until the mouse was elsewhere
+        To(EmoteSpot.Key, 1);
+        var key = w.PlaceOf(w.Hover).Value;
+        w.MouseDown(key.X + 5, key.Bottom - 5);
+        Assert.That((w.KeepsTooltip, w.TooltipWaits), Is.EqualTo((false, true)));
+        To(EmoteSpot.Emote, 2);
+        Assert.That(w.TooltipWaits, Is.False);
+        To(EmoteSpot.Key, 1);
+        Assert.That(w.TooltipWaits, Is.False, "the button is still held, and the mouse came back");
+        w.MouseGone();
+        To(EmoteSpot.Search, 0);
+        Assert.That(w.Writes(w.Hover), Is.True);
+        r.Hand.Close();
+    }
+
     [Test, GameData, Combinatorial]
     public void APressDoesTheEmoteOnceAndAStarAsksOnce([Values] bool couple, [Values] bool phone)
     {
@@ -115,6 +142,25 @@ public class EmoteWindowTests
         Assert.That(r.Used, Has.Count.EqualTo(couple ? 0 : 1));
         Assert.That(r.Sent, Has.Count.EqualTo(1), "one packet for the star");
         Assert.That(r.View.Find(1001).Favorite, Is.True);
+        r.Hand.Close();
+    }
+
+    /// <summary>The global version's windows do an emote at a double click: one click, two slow ones and one each on two emotes do nothing.</summary>
+    [Test, GameData]
+    public void InTheGlobalVersionAnEmoteTakesADoubleClick([Values] bool couple)
+    {
+        var r = Rig.Of(couple, false, gms2: true);
+        uint now = 5000;
+        r.Window.Now = () => now;
+        r.Hand.Click(EmoteSpot.Emote, 1);
+        now += 1000;
+        r.Hand.Click(EmoteSpot.Emote, 1);
+        now += 100;
+        r.Hand.Click(EmoteSpot.Emote, 2);
+        Assert.That(r.Used, Is.Empty);
+        now += 100;
+        r.Hand.Click(EmoteSpot.Emote, 2);
+        Assert.That(r.Used, Is.EqualTo(new uint[] { 1002 }));
         r.Hand.Close();
     }
 

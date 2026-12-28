@@ -12,7 +12,7 @@ public sealed class SuperChatWindow : PlacedWindow
     public const double Wide = 421, High = 393, ListX = 9, ListY = 48, Step = 63, Tile = 60, ListHigh = 186, BarX = 386.95, NoteX = 14, NoteY = 278, AcceptX = 118, AcceptY = 342, AcceptWide = 186, AcceptHigh = 42;
 
     static readonly PressSounds sounds = PressSounds.Of(
-        (SuperChatSpot.None, "nothing"), (SuperChatSpot.Body, "the panel"), (SuperChatSpot.Bar, "the title bar"), (SuperChatSpot.Track, "the bar itself"));
+        (SuperChatSpot.None, "nothing"), (SuperChatSpot.Body, "the panel"), (SuperChatSpot.Bar, "the title bar"), (SuperChatSpot.Track, "the bar itself")).With("select_check", SuperChatSpot.Item);
 
     public SuperChatView View { get; }
     public RowList Grid => Lists[0];

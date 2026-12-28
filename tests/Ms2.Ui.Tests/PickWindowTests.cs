@@ -66,6 +66,11 @@ public class PickWindowTests
                 r.Press(at);
                 Assert.That(r.Picked, Is.EqualTo(enabled ? new[] { r.View.Emoticons[at].Id } : []), "one that has run out is not handed over");
                 if (enabled) on = true; else off = true;
+                if (!phone)
+                {
+                    var tile = r.Hand.Pc.PlaceOf(new((int)EmoticonSpot.Emoticon, at)).Value;
+                    Assert.That(r.Hand.Pc.PressSound(tile.X + 5, tile.Y + 5), enabled ? Is.EqualTo(UiSound.ButtonClick) : Is.Null, "only one that can be sent is heard");
+                }
                 if (phone && !enabled) { Assert.That(r.Hand.Page.PopupName, Is.Not.Null, "it says since when"); Assert.That(r.C.EscapeKey(), Is.True); }
                 r.Hand.Run(0.5);
             }

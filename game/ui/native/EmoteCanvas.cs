@@ -67,7 +67,7 @@ public sealed partial class EmoteCanvas : PlacedCanvas
     protected override void Fill()
     {
         base.Fill();
-        int on = win.Hover is { Part: (int)EmoteSpot.Emote } h && h.Index < view.Emotes.Count ? h.Index : -1;
+        int on = win.LitEmote is var lit && lit < view.Emotes.Count ? lit : -1;
         int column = Math.Max(on, 0) % view.Columns;
         GrowIcon(0, on < 0 ? -1 : on / view.Columns, column, At(column * EmoteWindow.StepX + IconIn + IconSize / 2, IconIn + IconSize / 2), Grown);
     }
@@ -98,7 +98,7 @@ public sealed partial class EmoteCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (EmoteSpot)p.Part switch
     {
         EmoteSpot.Close => new(Exit),
-        EmoteSpot.Emote => new(tile) { Part = bare, From = OverGround, Off = At(-EmoteWindow.SlotIn, -EmoteWindow.SlotIn) },
+        EmoteSpot.Emote => new(tile) { Part = bare, From = OverGround, Off = At(-EmoteWindow.SlotIn, -EmoteWindow.SlotIn), State = win.LitEmote == p.Index && (EmoteSpot)win.Hover.Part != EmoteSpot.Emote ? "over" : null },
         EmoteSpot.Key => new(Input, win.On(p.Hit)?.Key) { Wide = InputWide, Selected = view.Waiting != 0 && win.On(p.Hit)?.Id == view.Waiting },
         EmoteSpot.Star => new(Star) { Selected = win.On(p.Hit) is { Favorite: true } },
         EmoteSpot.Magnifier => new(Magnifier),
