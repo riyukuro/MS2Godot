@@ -93,6 +93,27 @@ public partial class HudScene
         });
     }
 
+    // ---- the points
+
+    ProgressLook housingPointLook;
+    ProgressLook HousingPointLook() => housingPointLook ??= new(HousingPointCanvas.Movie, HousingPointCanvas.Ask)
+    {
+        Covered = () => touchOn && !touchHidden && HouseUsesPage,
+        Shown = () => HousingPointOpen ? housingPointMovie : null,
+        IsNative = () => housingPoint?.Native != null,
+        Again = () => housingPoint.InOtherForm(() => HouseAgain(ref housingPointMovie, NewHousingPointView)),
+    };
+
+    MovieDialog NewHousingPointView()
+    {
+        housingPoint.Native = null;
+        return NewHouseView(HousingPointLook(), housingPoint, () =>
+        {
+            var h = new HousingPointWindowHost(housingPoint);
+            return (h, (art, image, missing) => new HousingPointCanvas(h, assets, art, image, missing));
+        });
+    }
+
     // ---- the build mode's keys: with the compact controls the same list stands larger, in the room that is free (TickPhoneHelps)
 
     ProgressLook buildKeysLook;
