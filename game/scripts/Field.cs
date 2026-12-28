@@ -606,6 +606,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         bloom.Dof = dof;
         Net.EffectInstance.SoftParticles = dof;   // the same option enables SoftParticlesManager (gameoptionstruct.cpp:1983-1987)
         bloom.SyncDepth();
+        bloom.MakeSteps(RendererSettings.DisplayColours);
         AddChild(camera);
         if (PathTracer.Active) PtSet(true);
         listener = new AudioListener3D();

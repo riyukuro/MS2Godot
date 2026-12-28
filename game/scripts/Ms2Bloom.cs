@@ -36,7 +36,7 @@ namespace Ms2Godot;
 /// runs no pass, holds no target and compiles none of its passes.
 /// The heat shimmer (click 6) is read by the bloom's final pass (modes 14-16 for 2, 5 and 7) while <see cref="Shimmer"/>
 /// draws a shimmer mesh: the scene copied first (17), so a pixel can read the scene at its offset, and in fastshimmer mode 0
-/// the view depth written for the next frame's occluder test (18). Those passes compile the first frame that draws one.
+/// the view depth written for the next frame's occluder test (18). Those passes are made with the field (<see cref="MakeSteps"/>).
 /// Display colours (<see cref="RendererSettings.SetDisplayColours"/>): the engine draws the scene straight into an 8-bit buffer,
 /// as the client's A8R8G8B8 target (8 bits with HDR on too), and shows it as it is. Then there is nothing to convert: without
 /// the bloom this effect runs no pass, and every pass that reads or writes the scene has a form for that buffer
@@ -142,7 +142,7 @@ public partial class Ms2Bloom : CompositorEffect
         6 => 19, 8 => 20, 12 => 21, 13 => 22, 0 => 23, 2 => 24, 5 => 25, 7 => 26, 14 => 27, 15 => 28, 16 => 29, 17 => 30, _ => mode,
     };
 
-    /// <summary>The passes compiled together, on the render thread, by the first frame that needs them (<see cref="Has"/>); modes 0
+    /// <summary>The passes compiled together, on the render thread (<see cref="MakeSteps"/>, <see cref="Has"/>); modes 0
     /// to 6 are compiled at the start.</summary>
     enum Step { Dof, DofFloat, DofDisplay, DofBloomDisplay, Shimmer, ShimmerFloat, ShimmerDisplay, OutlineDisplay, BloomDisplay }
     static readonly int[][] StepModes = { new[] { 9, 10, 11 }, new[] { 7, 8, 12, 13 }, new[] { 20, 21, 22 }, new[] { 26 }, new[] { 18 },
@@ -505,23 +505,47 @@ void main() {
     /// <summary>Compiles one mode's pass; false (and the error logged) when the shader does not compile.</summary>
     bool Compile(int m, string dof)
     {
-        var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource
-        {
-            Language = RenderingDevice.ShaderLanguage.Glsl,
-            SourceCompute = "#version 450\n" + $"#define MODE {ModeDefines[m]}\n" + dof + CurveDefine + Code,
-        });
-        if (!string.IsNullOrEmpty(spirv.CompileErrorCompute))
-        {
-            GD.PushError("bloom shader: " + spirv.CompileErrorCompute);
-            return false;
-        }
+        var text = "#version 450\n" + $"#define MODE {ModeDefines[m]}\n" + dof + CurveDefine + Code;
+        codes ??= new Ms2.Formats.Cache.ShaderCodeCache(System.IO.Path.Combine(OS.GetUserDataDir(), "compute_shaders"), Engine.GetVersionInfo()["hash"].AsString());
+        var code = codes.Get($"bloom-{m}", text, Translate);
+        if (code == null) return false;
+        using var spirv = new RDShaderSpirV { BytecodeCompute = code };
         shaders[m] = rd.ShaderCreateFromSpirV(spirv);
         pipes[m] = rd.ComputePipelineCreate(shaders[m]);
         return true;
     }
 
-    /// <summary>A step's passes are there: compiled on the render thread by the first frame that needs them, so the steps nobody
-    /// turned on (the depth of field, a shimmer mesh, the other buffer's forms) take no time. A failed compile leaves that step
+    /// <summary>The passes' compiled code, kept per install; render thread only.</summary>
+    static Ms2.Formats.Cache.ShaderCodeCache codes;
+
+    /// <summary>The engine's translation of a pass; null (and the error logged) when it does not compile.</summary>
+    byte[] Translate(string text)
+    {
+        using var source = new RDShaderSource { Language = RenderingDevice.ShaderLanguage.Glsl, SourceCompute = text };
+        using var made = rd.ShaderCompileSpirVFromSource(source);
+        if (string.IsNullOrEmpty(made.CompileErrorCompute)) return made.BytecodeCompute;
+        GD.PushError("bloom shader: " + made.CompileErrorCompute);
+        return null;
+    }
+
+    /// <summary>Has the render thread make the passes of the steps a field can show at any moment (the outline, a heat shimmer,
+    /// the bloom, the depth of field when it is on), for the float buffer and, with
+    /// <paramref name="display"/>, for display colours too (the engine goes back to the float buffer by itself). The field calls it once it has
+    /// set this effect up, under its loading screen: left to the first frame that needs them, a shimmer mesh of a skill held
+    /// its frame up for 17 ms. A step an option brings later is made then (<see cref="Has"/>).</summary>
+    public void MakeSteps(bool display) => RenderingServer.CallOnRenderThread(Callable.From(() =>
+    {
+        if (rd == null || setup < 0) return;
+        if (display) { Has(Step.OutlineDisplay); if (!ConvertOnly) Has(Step.BloomDisplay); }
+        if (!ConvertOnly) HasShimmer(false);
+        if (Dof) HasDof(false);
+        if (!display) return;
+        if (!ConvertOnly) HasShimmer(true);
+        if (Dof) HasDof(true);
+    }));
+
+    /// <summary>A step's passes are there: made on the render thread by <see cref="MakeSteps"/>, else by the first frame that needs
+    /// them, so the steps nobody turned on (the depth of field, the other buffer's forms) take no time. A failed compile leaves that step
     /// off; the others keep running.</summary>
     bool Has(Step step)
     {
