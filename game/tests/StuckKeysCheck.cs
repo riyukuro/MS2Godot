@@ -9,8 +9,8 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/stuck_keys.tscn, no game data) of the keys the engine still holds after the focus went and came
 /// (<see cref="StuckKeys"/>), with a stand-in for the keyboard: a key and a mouse button whose release went to the other program are
 /// let go, with their release events; one the player holds stays; nothing is let go without a change of the focus. Quits 0 when all hold, else 1.
-/// On Windows with --watch it does nothing but say each change of the held keys, of the focus and of the window's place for so
-/// many seconds, for a look at the real keys; --slow makes each frame that many ms long, --as-before leaves the keys as the engine has them, --mode f, w or m is the screen mode.
+/// On Windows with --watch it does nothing but say each change of the held keys, of the focus and of the window's place until so
+/// many seconds after the start, for a look at the real keys; --slow makes each frame that many ms long, --as-before leaves the keys as the engine has them, --mode f, w or m is the screen mode.
 /// </summary>
 public partial class StuckKeysCheck : Node
 {
@@ -99,6 +99,6 @@ public partial class StuckKeysCheck : Node
         foreach (var b in new[] { MouseButton.Left, MouseButton.Right, MouseButton.Middle }) if (Input.IsMouseButtonPressed(b)) held.Add("mouse " + b);
         string now = $"held [{string.Join(' ', held)}] focus {DisplayServer.WindowIsFocused()} top-most {OperatingSystem.IsWindows() && WindowOrder.TopMostNow} {DisplayServer.WindowGetMode()}";
         if (now != last) GD.Print($"stuck keys: {DateTime.Now:HH:mm:ss.fff} {last = now}");
-        if ((watch -= delta) <= 0) GetTree().Quit();
+        if (Time.GetTicksMsec() > watch * 1000) GetTree().Quit();      // not the frame steps: a long frame has a short one
     }
 }
