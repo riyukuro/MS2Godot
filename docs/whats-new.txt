@@ -21,6 +21,8 @@ en: Skill sets: a right click on a set renames or removes it.
 ko: \uC2A4\uD0AC \uC138\uD2B8: \uC138\uD2B8\uB97C \uC624\uB978\uCABD \uD074\uB9AD\uD558\uBA74 \uC774\uB984\uC744 \uBC14\uAFB8\uAC70\uB098 \uC5C6\uC568 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: Phone: a round button can hold a skill set. Choose it in the skill set window (Touch button), then hold it to use the set's skills in turn.
 ko: \uD734\uB300\uD3F0: \uB465\uADFC \uBC84\uD2BC\uC5D0 \uC2A4\uD0AC \uC138\uD2B8\uB97C \uB123\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC2A4\uD0AC \uC138\uD2B8 \uCC3D\uC758 "\uD130\uCE58 \uBC84\uD2BC"\uC5D0\uC11C \uACE0\uB974\uACE0, \uB204\uB974\uACE0 \uC788\uC73C\uBA74 \uC138\uD2B8\uC758 \uC2A4\uD0AC\uC744 \uCC28\uB840\uB85C \uC0AC\uC6A9\uD569\uB2C8\uB2E4.
+en: Meret Market: the character turns again when you drag it with the right mouse button, and on phones with a finger.
+ko: \uBA54\uB7FF\uB9C8\uCF13: \uCE90\uB9AD\uD130\uB97C \uB9C8\uC6B0\uC2A4 \uC624\uB978\uCABD \uBC84\uD2BC\uC73C\uB85C, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC190\uAC00\uB77D\uC73C\uB85C \uB04C\uC5B4 \uB2E4\uC2DC \uB3CC\uB9B4 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 
 [2026-12-28]
 en: Bag and bank: the arrow keys choose a name in the search list, and Enter takes it.

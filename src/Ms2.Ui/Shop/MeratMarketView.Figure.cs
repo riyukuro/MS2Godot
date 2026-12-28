@@ -1,4 +1,5 @@
 using Ms2.Avm2;
+using Ms2.Ui.Hud;
 
 namespace Ms2.Ui.Shop;
 
@@ -107,11 +108,9 @@ public sealed partial class MeratMarketView
     public void PickPose(int pose) { if (!Figure.HasPoses || pose < 0) return; Figure.Pose = pose; Tell("OnAvatarClickPose", pose); Moved(MarketChange.Preview); }
     public void SetGround(double part) { part = Math.Clamp(part, 0, 1); if (part == Figure.Ground) return; Figure.Ground = part; Moved(MarketChange.Preview); }
 
-    // ---- turning the figure, as the movie reports it
-    public void FigureDown(int button) => Tell("OnAvatarMouseDown", button);
-    public void FigureMove(int button, double x, double y) => Tell("OnAvatarMouseMove", button, x, y);
-    public void FigureUp() => Tell("OnAvatarMouseUp");
-    public void FigureWheel(int steps) => Tell("OnAvatarMouseWheel", steps);
+    /// <summary>The figure held by the mouse or a finger.</summary>
+    public FigureGrip Grip => grip ??= new((name, args) => Tell(name, args));
+    FigureGrip grip;
 
     // ---- the music
     public Action MusicPressed = static () => { }, MusicRewound = static () => { }, MusicSought = static () => { };
