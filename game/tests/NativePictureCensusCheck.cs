@@ -91,7 +91,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, EmoticonCanvas.Movie, EmoticonCanvas.Ask, typeof(EmoticonCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, NametagSymbolCanvas.Movie, NametagSymbolCanvas.Ask, typeof(NametagSymbolCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SuperChatCanvas.Movie, SuperChatCanvas.Ask, typeof(SuperChatCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
-        Walk(set, assets, ChatTabCanvas.Movie, ChatTabCanvas.Ask, typeof(ChatTabCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, ChatTabCanvas.Movie, ChatTabCanvas.Ask, typeof(ChatTabCanvas), typeof(SliderBubble), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, LootOptionCanvas.Movie, LootOptionCanvas.Ask, typeof(LootOptionCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SkillPresetCanvas.Movie, SkillPresetCanvas.Ask, typeof(SkillPresetCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, PetUseCanvas.Movie, PetUseCanvas.Ask, typeof(PetUseCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
@@ -180,7 +180,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, ShieldBarCanvas.Movie, ShieldBarCanvas.Ask, typeof(ShieldBarCanvas));
         foreach (string movie in new[] { DamageMeterCanvas.PartyMovie, DamageMeterCanvas.OwnMovie, DamageMeterCanvas.ChaosMovie })
             Walk(set, assets, movie, p => DamageMeterCanvas.Ask(movie, p), typeof(DamageMeterCanvas));
-        Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(SliderBubble), typeof(NativeWindowCanvas));
         Walk(set, assets, LoginCanvas.Movie, LoginCanvas.Ask, typeof(LoginCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, RegisterCanvas.Movie, RegisterCanvas.Ask, typeof(RegisterCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, RegisterButtonCanvas.Movie, RegisterButtonCanvas.Ask, typeof(RegisterButtonCanvas), typeof(NativeWindowCanvas));
