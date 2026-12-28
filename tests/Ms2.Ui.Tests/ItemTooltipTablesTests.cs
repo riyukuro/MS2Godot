@@ -55,6 +55,9 @@ public class ItemTooltipTablesTests
             for (int t = 0; t < ItemDescriptionTable.Tags.Length; t++)
                 Assert.That(table.Text(id, t), Is.EqualTo(desc.GetValueOrDefault(ItemDescriptionTable.Tags[t])), $"item {id} {ItemDescriptionTable.Tags[t]}");
         Assert.That(table.Text(-12345, 0), Is.Null);
+        var (held, texts) = table.Size;
+        TestContext.Out.WriteLine($"item descriptions: {texts / 1e6:0.0} MB of texts held in {held / 1e6:0.0} MB");
+        Assert.That(held, Is.LessThan(texts * 0.6), "packed");
 
         // GameTables' lookup: the old result (object words replaced), "" without a row or tag
         var tables = new GameTables(packs, "en");

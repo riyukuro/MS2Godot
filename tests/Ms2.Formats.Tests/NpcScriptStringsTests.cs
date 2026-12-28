@@ -62,6 +62,10 @@ public class NpcScriptStringsTests
         Assert.That(table.ScriptTexts.Count(), Is.EqualTo(plain.Count));
         Assert.That(table.ScriptTexts.Any(GameStrings.IsUntranslated), Is.False);
 
+        var (held, texts) = new NpcScriptTable.ScriptStrings(plain).Size;
+        TestContext.Out.WriteLine($"talk texts: {texts / 1e6:0.0} MB held in {held / 1e6:0.0} MB");
+        Assert.That(held, Is.LessThan(texts * 0.7), "packed");
+
         // a page's lookups: one decode of the text asked for, no table walk
         var ids = plain.Keys.ToArray();
         var rnd = new Random(1);

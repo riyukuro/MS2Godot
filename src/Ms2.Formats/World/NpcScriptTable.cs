@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
 using Ms2.Ui;
@@ -262,14 +263,13 @@ public sealed class NpcScriptTable
     /// <summary>
     /// The $script:N$ texts kept as one block of text with the ids in order beside it: no string object or table entry per
     /// text (about 60k of them, most read only when a talk shows them). The block is UTF-8 or UTF-16, whichever is smaller
-    /// for the data's language, so a text comes back exactly as loaded; it is made only when a page asks for it.
+    /// for the data's language, and packed (<see cref="Cache.BlockBytes"/>), so a text comes back exactly as loaded; it is made only when a page asks for it.
     /// </summary>
     internal sealed class ScriptStrings
     {
         readonly long[] ids;
-        readonly int[] starts;      // ids.Length + 1 offsets into text or utf8
-        readonly char[] text;
-        readonly byte[] utf8;
+        readonly int[] starts;      // ids.Length + 1 offsets into the bytes
+        readonly Cache.BlockBytes text;
 
         public ScriptStrings(Dictionary<long, string> all)
         {
@@ -282,21 +282,25 @@ public sealed class NpcScriptTable
                 bytes += v == null ? 0 : System.Text.Encoding.UTF8.GetByteCount(v);
             }
             starts = new int[ids.Length + 1];
-            bool wide = bytes > 2 * chars;
-            if (wide) text = new char[chars]; else utf8 = new byte[bytes];
+            Wide = bytes > 2 * chars;
+            var all8 = new byte[Wide ? 2 * chars : bytes];
             int at = 0;
             for (int i = 0; i < ids.Length; i++)
             {
                 starts[i] = at;
                 var v = all[ids[i]] ?? "";
-                if (wide) { v.CopyTo(text.AsSpan(at)); at += v.Length; }
-                else at += System.Text.Encoding.UTF8.GetBytes(v, utf8.AsSpan(at));
+                if (Wide) { MemoryMarshal.AsBytes(v.AsSpan()).CopyTo(all8.AsSpan(at)); at += 2 * v.Length; }
+                else at += System.Text.Encoding.UTF8.GetBytes(v, all8.AsSpan(at));
             }
             starts[ids.Length] = at;
+            text = Cache.BlockBytes.Of(all8);
         }
 
+        /// <summary>The bytes held for the texts, and those of the texts (tests).</summary>
+        internal (long Held, long Texts) Size => (text.Held, text.Length);
+
         public int Count => ids.Length;
-        internal bool Wide => text != null;
+        internal bool Wide { get; }
         /// <summary>Every text, in id order, each made as it is read.</summary>
         public IEnumerable<string> Values
         {
@@ -314,7 +318,14 @@ public sealed class NpcScriptTable
         string At(int i)
         {
             int a = starts[i], n = starts[i + 1] - a;
-            return text != null ? new string(text, a, n) : System.Text.Encoding.UTF8.GetString(utf8, a, n);
+            var part = System.Buffers.ArrayPool<byte>.Shared.Rent(n);
+            try
+            {
+                var bytes = part.AsSpan(0, n);
+                text.Read(a, bytes);
+                return Wide ? new string(MemoryMarshal.Cast<byte, char>(bytes)) : System.Text.Encoding.UTF8.GetString(bytes);
+            }
+            finally { System.Buffers.ArrayPool<byte>.Shared.Return(part); }
         }
     }
 
