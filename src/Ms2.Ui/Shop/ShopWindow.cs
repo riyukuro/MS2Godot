@@ -423,6 +423,22 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
 
     /// <summary>A product that is only shown: the new items of the season can be tried on, not bought.</summary>
     public static bool ShowsOnly(ShopRow row) => row.Kind == 2;
+
+    static readonly (string Member, string Child)[] Requirements =
+    {
+        ("requireGuildTrophy", GuildTrophyCover), ("m_requireGuildNpc", "m_requireGuildNpc"), ("requireAchieve", GuildTrophyCover),
+        ("requireChampionShipInfo", "m_requireNoIcon"), ("requireFame", FameCover),
+    };
+    const string GuildTrophyCover = "m_requireGuildTrophy";
+    public const string FameCover = "m_requireFame";
+
+    /// <summary>The covers over a product the player does not meet a requirement of, by the name of the cell's part, with what each says.
+    /// A trophy the texts have no title for covers it all the same; only an alliance's cover needs its text.</summary>
+    public static IEnumerable<(string Child, string Text)> CoversOf(ShopRow row)
+    {
+        foreach (var (member, child) in Requirements)
+            if (row[member] is string text && (text.Length > 0 || child != FameCover)) yield return (child, text);
+    }
     static bool On(object v) => v switch { bool b => b, int i => i != 0, uint u => u != 0, _ => false };
     public bool IsSoldOut(ShopRow row) => Form != ShopForm.Gacha && On(row["soldOut"]);
     public bool HasPreview(ShopRow row) => (Form != ShopForm.Gacha || ShowsOnly(row)) && On(row["showPreview"]);

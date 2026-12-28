@@ -8,6 +8,44 @@ namespace Ms2.Ui.Tests;
 
 public partial class ShopTests
 {
+    /// <summary>A product the player may not buy yet has the movie's cover, also when what it needs has no title in the texts.</summary>
+    [Test, GameData]
+    public void AProductThatNeedsSomethingHasTheMoviesCover()
+    {
+        Packs();
+        var (h, c) = Load(NewModel());
+        var list = (AsDisplayObject)h.Get(c.Dialog, "m_list");
+        var apart = new List<string>();
+        int covered = 0;
+        foreach (string name in new[] { "", "requireGuildTrophy", "m_requireGuildNpc", "requireAchieve", "requireChampionShipInfo", "requireFame" })
+            foreach (string text in new[] { "", "Some text" })
+            {
+                List<(string, object)> row = [("slot", "icon"), ("serialID", 5u), ("itemID", 20000000u), ("itemCount", ""), ("label", "R"), ("level", 1u), ("bgFrame", "normal"),
+                    ("displayOrder", 1), ("soldOut", 0), ("saleTag", 0), ("salePriceText", "5"), ("priceText", ""), ("productType", 0), ("showRecipe", false), ("showPreview", false)];
+                if (name != "") row.Add((name, text));
+                if (name == "requireFame") row.Add(("requireFameAlliance", "MapleUnion"));
+                List(h, c, new List<object>());
+                for (int i = 0; i < 3; i++) h.Player.Tick();
+                List(h, c, new List<object> { h.Obj(row.ToArray()) });
+                for (int i = 0; i < 5; i++) h.Player.Tick();
+                var seen = new List<string>();
+                void Walk(AsDisplayObject d, string cover)
+                {
+                    if (!d.IsVisible) return;
+                    if (d.name?.StartsWith("m_require") == true) seen.Add(cover = d.name);
+                    if (cover != null && d is AsTextField { text: { Length: > 0 } said }) seen[^1] += ": " + said;
+                    if (d is AsContainer k) foreach (var o in k.Children) Walk(o, cover);
+                }
+                Walk(list, null);
+                string movie = string.Join(", ", seen);
+                string native = string.Join(", ", ShopWindow.CoversOf(new ShopRow(0, 5, 20000000, row)).Select(o => o.Text.Length > 0 ? o.Child + ": " + o.Text : o.Child));
+                if (movie != "") covered++;
+                if (movie != native) apart.Add($"{name} '{text}': movie {movie}, native {native}");
+            }
+        Assert.That(apart, Is.Empty, string.Join("\n", apart));
+        Assert.That(covered, Is.GreaterThan(7));
+    }
+
     /// <summary>The page of new items: they stand as the server lists them, explain themselves, and the mouse asks for the same as in
     /// the movie, which buys none of them.</summary>
     [Test, GameData]

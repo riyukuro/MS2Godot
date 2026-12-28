@@ -30,11 +30,6 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     /// <summary>The shop shows the ribbons a little smaller than their picture (measured in the original window, both data sets).</summary>
     static readonly Transform2D TagSize = new(0, new Vector2(0.86f, 0.86f), 0, Vector2.Zero);
     static readonly string[] SaleTags = { "None", "New", "Hot", "Event", "Sale" };
-    static readonly (string Member, string Child)[] Covers =
-    {
-        ("requireGuildTrophy", "m_requireGuildTrophy"), ("m_requireGuildNpc", "m_requireGuildNpc"), ("requireAchieve", "m_requireNoIcon"),
-        ("requireChampionShipInfo", "m_requireNoIcon"), ("requireFame", "m_requireFame"),
-    };
     static readonly Color HintColor = Color.Color8(0xaa, 0xaa, 0xaa);
     static readonly StringName NodeName = "ShopCanvas";
 
@@ -540,7 +535,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         {
             DrawCellText(c.Front, cell, "m_remain", TextOf(row, "remain"), place);
             DrawCellText(c.Front, cell, "m_starPoint", TextOf(row, "starPoint"), place);
-            foreach (var (member, child) in Covers) DrawCover(c.Front, cell, row, member, child, place);
+            foreach (var (child, text) in ShopWindow.CoversOf(row)) DrawCover(c.Front, cell, row, child, text, place);
             if (soldOut) DrawCellText(c.Front, cell, "m_soldOut", assets.Str("$s_shop_soldout"), place);
             else DrawPrice(c.Price, row, cell, place);
         }
@@ -582,11 +577,10 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     static readonly Rect2 WoodName = new(1.1f, 83.4f, 140 * 158f / 150, 46 * 197f / 189);
 
     /// <summary>The cover over a product the player does not meet a requirement of.</summary>
-    void DrawCover(DrawLayer l, string cell, ShopRow row, string member, string child, Vector2 place)
+    void DrawCover(DrawLayer l, string cell, ShopRow row, string child, string s, Vector2 place)
     {
-        string s = TextOf(row, member);
-        if (s.Length == 0 || pics.TransformOf(cell, child) == null) return;
-        var pic = child == "m_requireFame" && pics.ClassOf(cell, child) is { } fame
+        if (pics.TransformOf(cell, child) == null) return;
+        var pic = child == ShopWindow.FameCover && pics.ClassOf(cell, child) is { } fame
             ? pics.Get(fame, pics.State(fame, TextOf(row, "requireFameAlliance")).End) : ChildAt(pics, cell, child, 0);
         DrawPicture(l, pic, place);
         if (pic.Texts.Count > 0) DrawRich(l, pic.Texts[0], s, place, shrinks: true);
