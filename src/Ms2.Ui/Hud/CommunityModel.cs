@@ -76,8 +76,17 @@ public sealed class CommunityModel : ICommunityWindow
     public void TakeField(NativeTextField field)
     {
         Field = field;
-        field.FocusChanged += on => { if (!on) FinishMemo(); };
+        field.FocusChanged += on =>
+        {
+            keysGone = !on && Editing != null && AtField?.Invoke() == true;
+            if (!on && !keysGone) FinishMemo();
+        };
     }
+
+    /// <summary>The mouse is on the typed note. A press takes the keys from the field before the window hears of it, and one on the note
+    /// gives them back at once: the typing goes on then.</summary>
+    public Func<bool> AtField;
+    bool keysGone;
 
     // ---- from the controller
 
@@ -290,10 +299,15 @@ public sealed class CommunityModel : ICommunityWindow
     public void OpenVip() => Send("OnVIPGMClick");
 
     /// <summary>An answer is out, so time counts.</summary>
-    public bool Counting => asked.Count > 0;
+    public bool Counting => asked.Count > 0 || keysGone;
 
     public void Advance(double dt)
     {
+        if (keysGone)
+        {
+            keysGone = false;
+            if (!Field.Focused) FinishMemo();
+        }
         if (asked.Count == 0) return;
         foreach (var (id, left) in asked.ToArray())
             if (left > dt) asked[id] = left - dt;

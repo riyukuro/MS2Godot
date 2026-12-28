@@ -123,6 +123,16 @@ public partial class CommunityWindowMovieTests
             Note("the server's note", () => f.C.Book.Apply(new BuddyMessage(10) { Id = 401, Name = "Player30", Memo = "Other words" }));
             Note("clicked again", () => f.Click(x + 3, y));
             Note("entered as it is", Enter);
+            Note("beside again", () => f.Move(x, y - 50));
+            Note("clicked anew", () => f.Click(x, y));
+            Note("typed anew", () => f.P.TypeText("cd"));
+            Note("clicked in what is typed", () => f.Click(x + 4, y));
+            Note("typed on", () =>
+            {
+                if (native) plan.Model.Field.Select(99, 99);    // without a canvas it does not know where its letters stand
+                f.P.TypeText("e");
+            });
+            Note("entered anew", Enter);
         }
         TestContext.Out.WriteLine(string.Join("\n", lines[0]));
         Assert.That(string.Join("\n", lines[1]), Is.EqualTo(string.Join("\n", lines[0])));
@@ -145,6 +155,40 @@ public partial class CommunityWindowMovieTests
         m.EditMemo(id, true);
         m.DropMemo();
         Assert.That(m.Rows[0].Memo, Is.EqualTo(old));
+    }
+
+    /// <summary>With the button held from a note that is typed, what the mouse comes over lights up as in the movie.</summary>
+    [Test, GameData]
+    public void TheWindowAnswersWhileTheButtonIsHeldFromANote()
+    {
+        var plan = Friends.Open(true, CommunityModel.Blocked).Native.Window;
+        var (rowX, rowY) = plan.RowAt(0);
+        double x = Math.Floor(rowX + plan.MemoRect.X + 150), y = Math.Floor(rowY + plan.MemoRect.Y + 15);
+        var places = new Dictionary<CommunityHit, (double X, double Y, double Width, double Height)>();
+        for (double v = 5; v < 835; v += 5)
+            for (double u = 5; u < plan.Width; u += 5)
+                if (plan.HitTest(u, v) is var h && h.Part is CommunityPart.Close or CommunityPart.Add or CommunityPart.Tab or CommunityPart.Cancel or CommunityPart.ScrollThumb && h.Index < 4)
+                    places[h] = !places.TryGetValue(h, out var b) ? (u, v, 0, 0) : (Math.Min(b.X, u), b.Y, Math.Max(b.X + b.Width, u) - Math.Min(b.X, u), v - b.Y);
+        var lines = new List<string>[] { [], [] };
+        foreach (bool native in new[] { false, true })
+            foreach (var (hit, b) in places)
+            {
+                var f = Friends.Open(native, CommunityModel.Blocked);
+                string Look() => native ? f.Native.Window.LookOf(hit) : PartLooks.OfMovie(f.H, (b.X - 3, b.Y - 3, b.Width + 6, b.Height + 6));
+                f.Click(x, y);
+                f.Move(x + 3, y);
+                f.P.MouseButton(true);
+                f.Pass(3);
+                if (native) Assert.That(f.Native.Window.Model.Field.Dragging, Is.True, "held from the note");
+                f.Move(Math.Floor(b.X + b.Width / 2), Math.Floor(b.Y + b.Height / 2));
+                f.Pass(20);
+                string held = Look();
+                f.P.MouseButton(false);
+                f.Pass(20);
+                lines[native ? 1 : 0].Add($"{hit}: held {held}, let go {Look()}");
+            }
+        TestContext.Out.WriteLine(string.Join("\n", lines[0]) + "\n--\n" + string.Join("\n", lines[1]));
+        Assert.That(string.Join("\n", lines[1]), Is.EqualTo(string.Join("\n", lines[0])));
     }
 
     static readonly CommunityPart[] Looking =

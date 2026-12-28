@@ -236,6 +236,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public void TakeField(NativeTextField field)
     {
         Model.TakeField(field);
+        Model.AtField = () => Hover.Part is CommunityPart.Input or CommunityPart.Memo && Hover.Index < Model.Rows.Count && Model.Rows[Hover.Index].Id == Model.Editing;
         PlaceField();
     }
 
@@ -362,7 +363,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
-        if (Model.Field is { Dragging: true } field) { field.Drag(x - FieldRect.X); return; }
+        if (Model.Field is { Dragging: true } field) field.Drag(x - FieldRect.X);   // what lies under it lights up all the same
         if (Scroll.Dragging) { Scroll.Drag(y); return; }
         SetHover(HitTest(x, y));
     }
