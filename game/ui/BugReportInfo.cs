@@ -59,10 +59,12 @@ public static class BugReportInfo
         };
     }
 
-    static string WindowModeName()
+    /// <summary>The mode the window is really in, and beside it a chosen exclusive full screen that it has not.</summary>
+    internal static string WindowModeName()
     {
         var mode = DisplayServer.WindowGetMode();
-        return mode switch
+        if (ExclusiveScreen.Active) return "exclusive full screen";
+        string window = mode switch
         {
             DisplayServer.WindowMode.ExclusiveFullscreen => "exclusive fullscreen",
             DisplayServer.WindowMode.Fullscreen => "fullscreen",
@@ -70,6 +72,7 @@ public static class BugReportInfo
             DisplayServer.WindowMode.Minimized => "minimized",
             _ => DisplayServer.WindowGetFlag(DisplayServer.WindowFlags.Borderless) ? "borderless window" : "window",
         };
+        return ScreenMode.Current is { } r && ExclusiveScreen.Wanted(r) ? window + ", exclusive chosen but not active" : window;
     }
 
     /// <summary>The folder the game log goes to: the project's file logging path's (user://logs).</summary>

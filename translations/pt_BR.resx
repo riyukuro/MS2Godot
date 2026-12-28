@@ -3872,11 +3872,20 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_window" xml:space="preserve">
     <value>Em janela</value>
   </data>
-  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>Janela em tela cheia</value>
+  <data name="$s_ms2godot_say_borderless_full_screen" xml:space="preserve">
+    <value>Tela cheia sem bordas</value>
   </data>
-  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
-    <value>Tela cheia</value>
+  <data name="$s_ms2godot_say_exclusive_full_screen" xml:space="preserve">
+    <value>Tela cheia exclusiva</value>
+  </data>
+  <data name="$s_ms2godot_say_window_tip" xml:space="preserve">
+    <value>O jogo aparece em uma janela com moldura.</value>
+  </data>
+  <data name="$s_ms2godot_say_borderless_tip" xml:space="preserve">
+    <value>O jogo ocupa a tela como uma janela sem moldura. É fácil mudar para outro programa.</value>
+  </data>
+  <data name="$s_ms2godot_say_exclusive_tip" xml:space="preserve">
+    <value>O jogo tem a tela só para ele enquanto você joga. Se não for possível, continua sem bordas.</value>
   </data>
   <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
     <value>Teclado e mouse</value>

@@ -27,16 +27,23 @@ public static class QuickSetupPlan
     /// <summary>Whether the quick setup opens by itself before login.</summary>
     public static bool ShouldShow(string state) => string.Equals(state, Pending, StringComparison.Ordinal);
 
-    /// <summary>The display page's screen modes, in list order.</summary>
-    public static readonly string[] ModeLabels = { "Window", "Full window (borderless)", "Full screen" };
+    /// <summary>The display page's screen modes, in list order: those of the options' Graphics page, the exclusive one only where the game can.</summary>
+    public static string[] ModeLabels(bool exclusive) => exclusive
+        ? new[] { ScreenModes.WindowName, ScreenModes.BorderlessName, ScreenModes.ExclusiveName } : new[] { ScreenModes.WindowName, ScreenModes.BorderlessName };
+
+    /// <summary>What a choice of that list does, in a line.</summary>
+    public static string ModeTip(int index) => index switch { 2 => ScreenModes.ExclusiveTip, 1 => ScreenModes.BorderlessTip, _ => ScreenModes.WindowTip };
+
     // GameOption.Graphic.ScreenMode: 0 full screen, 1 window, 2 full window (gameoptionstruct.cpp:2223-2262)
     static readonly int[] StoredModes = { 1, 2, 0 };
 
-    /// <summary>The stored screen mode of a list index (an unknown index is a window).</summary>
-    public static int ScreenModeOf(int index) => index >= 0 && index < StoredModes.Length ? StoredModes[index] : 1;
+    /// <summary>The screen mode to store for a list index (an unknown index is a window) over the one stored before
+    /// (<see cref="ScreenModes.Stored"/>).</summary>
+    public static int ScreenModeOf(int index, int before, bool exclusive) =>
+        ScreenModes.Stored(index >= 0 && index < StoredModes.Length ? StoredModes[index] : 1, before, exclusive);
 
     /// <summary>The list index of a stored screen mode (an unknown mode shows as a window).</summary>
-    public static int IndexOfScreenMode(int screenMode) => screenMode switch { 2 => 1, 0 => 2, _ => 0 };
+    public static int IndexOfScreenMode(int screenMode, bool exclusive) => ScreenModes.Shown(screenMode, exclusive) switch { 2 => 1, 0 => 2, _ => 0 };
 
     /// <summary>One resolution of the display page: a size and the mode row stored for it.</summary>
     public readonly record struct SizeRow(int Width, int Height, int Row);

@@ -19,7 +19,7 @@ namespace Ms2Godot;
 /// windows, a crash can leave the monitor at the game's resolution, and Wayland does not allow it). Full screen and full
 /// window are a window over the whole screen whose content is rendered at w x h and scaled to it with its aspect kept
 /// (<see cref="Emulated"/>), which looks like the client's mode switch without touching the desktop: on Windows the client's
-/// frameless popup, on Linux the window manager's full-screen state (no panel, no gap) (<see cref="ScreenModes.Plan"/>).
+/// frameless popup, for the full screen (0) with the monitor to itself where the engine can (<see cref="ExclusiveScreen"/>), on Linux the window manager's full-screen state (no panel, no gap) (<see cref="ScreenModes.Plan"/>).
 /// </summary>
 public static class ScreenMode
 {
@@ -288,7 +288,8 @@ public static class ScreenMode
         var w = Root;
         Current = r;
         keepRequest++;
-        bool restyled = false;
+        bool restyled = false, exclusive = ExclusiveScreen.Wanted(r);
+        if (!exclusive) ExclusiveScreen.Ask(false);   // before the window gets smaller than its monitor
         if (Engine.IsEmbeddedInEditor())
         {
             // Not the client's: the editor's Game tab runs the project inside the editor's window, where the engine does not
@@ -343,6 +344,7 @@ public static class ScreenMode
         }
         foreach (var s in pixelScopes.Keys) SetPixels(s);
         FollowFocus(restyled);
+        if (exclusive) ExclusiveScreen.Ask(true);
         GD.Print($"display: window {w.Mode} borderless={w.Borderless} at {w.Position} size {w.Size}{(Emulated is { } e ? $", content {e.X}x{e.Y}" : "")}");
     }
 

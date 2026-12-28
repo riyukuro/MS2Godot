@@ -166,6 +166,9 @@ public class OptionFormTests
         c.Kind is OptionKind.Note or OptionKind.Text or OptionKind.Value ? OptionKind.Heading : c.Kind, c.Name, c.Kind == OptionKind.Input ? c.Text : c.Label, c.X, c.Y, true, c.Enabled,
         c.Selected, c.Value, c.Min, c.Max, c.Kind == OptionKind.Drop ? c.Index : -1, string.Concat(c.Items.Select(i => i + "|")))).ToList();
 
+    /// <summary>Our screen modes have names of their own.</summary>
+    static readonly string OurWindow = Ms2.Formats.World.OwnWords.Key(ScreenModes.WindowName), OurBorderless = Ms2.Formats.World.OwnWords.Key(ScreenModes.BorderlessName);
+
     /// <summary>What differs between the open page and the movie's.</summary>
     static List<string> Differences(Pair p, int tab, double within = 1) => Differences(p.H, p.Form, tab, within);
     internal static List<string> Differences(UiHost h, OptionForm of, int tab, double within = 1)
@@ -185,7 +188,8 @@ public class OptionFormTests
             form.Remove(f);
             if (Math.Abs(f.Y - m.Y) > within) bad.Add($"{page}{m.Kind} {m.Name} '{m.Label}' y {f.Y:0.##} is {m.Y:0.##} in the movie");
             if (Math.Abs(f.X - m.X) > 1.5) bad.Add($"{page}{m.Kind} {m.Name} '{m.Label}' x {f.X:0.##} is {m.X:0.##} in the movie");
-            if (Told(f.Label) != Told(m.Label) || f.Enabled != m.Enabled || f.Selected != m.Selected || f.Value != m.Value || f.Min != m.Min || f.Max != m.Max || f.Index != m.Index || f.Items != m.Items)
+            string ours = m.Name switch { "m_screenModeWindow" => OurWindow, "m_screenModeFullWindow" => OurBorderless, _ => null };
+            if ((ours != null ? f.Label != ours : Told(f.Label) != Told(m.Label)) || f.Enabled != m.Enabled || f.Selected != m.Selected || f.Value != m.Value || f.Min != m.Min || f.Max != m.Max || f.Index != m.Index || f.Items != m.Items)
                 bad.Add(page + m.Name + ": " + string.Join(", ", typeof(Seen).GetProperties().Where(q => q.Name is not ("X" or "Y" or "Kind" or "Name") && !Equals(q.GetValue(f), q.GetValue(m)))
                     .Select(q => $"{q.Name} {q.GetValue(f)} is {q.GetValue(m)}")));
         }
@@ -207,6 +211,37 @@ public class OptionFormTests
             bad.AddRange(Differences(p, tab));
         }
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(40)));
+    }
+
+    /// <summary>The exclusive full screen is one more row under the other two where the game can: what is under it moves down by it, the
+    /// rest stays, and only one of the three is marked.</summary>
+    [Test, GameData]
+    public void TheExclusiveScreenIsOneMoreRow()
+    {
+        Pair Page(bool offered)
+        {
+            var p = Open(own: false, setup: h => { h.ExclusiveScreenOffered = offered; h.Opt.GraphicOption.ScreenMode = 0; });
+            p.Show(6);
+            return p;
+        }
+        Pair without = Page(false), with = Page(true);
+        string exclusive = GraphicOptionPage.ExclusiveScreenControl;
+        Assert.That(without.Row(exclusive)?.Shown, Is.Not.True);
+        Assert.That((without.Row("m_screenModeFullWindow").Selected, without.Row("m_screenModeWindow").Selected), Is.EqualTo((true, false)));
+        Assert.That(Differences(without, 6), Is.Empty);
+        var row = with.Row(exclusive);
+        Assert.That((row.Shown, row.Selected, with.Row("m_screenModeFullWindow").Selected, row.Y - with.Row("m_screenModeFullWindow").Y), Is.EqualTo((true, true, false, 32d)));
+        foreach (var c in with.Form.Current.Rows.Where(c => c.Name.Length > 0 && c != row))
+            Assert.That(c.Y - without.Row(c.Name).Y, Is.EqualTo(c.Y > row.Y ? 32 : 0).Within(.001), c.Name);
+        Assert.That(with.Form.Current.Height - without.Form.Current.Height, Is.EqualTo(32).Within(.001));
+        foreach (string name in new[] { "m_screenModeWindow", "m_screenModeFullWindow", exclusive })
+        {
+            Assert.That(with.Row(name).Tip, Does.StartWith("$s_ms2godot_say_"), name);
+            with.Form.Press(with.Row(name));
+            Assert.That(with.Form.Current.Rows.Where(c => c.Group == "screenMode" && c.Selected).Select(c => c.Name), Is.EqualTo(new[] { name }));
+        }
+        with.Form.Apply();
+        Assert.That(with.Native.Opt.GraphicOption.ScreenMode, Is.Zero);
     }
 
     /// <summary>A row that something outside the player's settings holds (the environment, local.cfg) says so and takes nothing.</summary>
@@ -373,7 +408,7 @@ public class OptionFormTests
             p.Form.Search(text);
             var movie = new List<string>();
             for (int i = 1; i < Rt.ToInt32(h.Get(dp, "length")); i++) movie.Add(S(h.Get(h.Invoke(dp, "requestItemAt", (double)i), "label")));
-            var form = p.Form.Hits.Select(OptionForm.HitText).ToList();
+            var form = p.Form.Hits.Select(OptionForm.HitText).Select(t => t.Replace(OurWindow, "$s_gameoption_sm_window").Replace(OurBorderless, "$s_gameoption_sm_full_screen")).ToList();
             found += form.Count;
             bad.AddRange(movie.Except(form).Select(t => $"search '{text}' misses {t}"));
             bad.AddRange(form.Except(movie).Select(t => $"search '{text}' also finds {t}"));

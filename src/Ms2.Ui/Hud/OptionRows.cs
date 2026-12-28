@@ -1,3 +1,6 @@
+using Ms2.Formats.Options;
+using Ms2.Formats.World;
+
 namespace Ms2.Ui.Hud;
 
 /// <summary>What a part of an options page is.</summary>
@@ -70,6 +73,10 @@ public static class OptionRows
     static OptionRowDef Slider(string name, double y, float min, float max, float step, double width = 276, double x = 23) =>
         new(OptionKind.Slider, name, null, x, y, width, RowHeight) { Min = min, Max = max, Step = step };
     static OptionRowDef Drop(string name, double x, double y, double width) => new(OptionKind.Drop, name, null, x, y, width, 30);
+
+    /// <summary>The screen modes, in our words: the client names two and calls the borderless one full screen, ours are three.</summary>
+    static OptionRowDef ScreenChoice(string name, string words, string tip, double y) => Radio("screenMode", name, "", y) with
+    { Text = OwnWords.Key(words) ?? words, Tip = OwnWords.Key(tip) ?? tip, Or = "m_screenMode" };
 
     static OptionRowDef[] Camera() => new[]
     {
@@ -201,8 +208,10 @@ public static class OptionRows
         Drop("m_multisampling", 23, 243.75, 195),
         Line(284.05, 1.3),
         Head("screenmode", 295.05),
-        Radio("screenMode", "m_screenModeWindow", "sm_window", 324) with { Or = "m_screenMode" },
-        Radio("screenMode", "m_screenModeFullWindow", "sm_full_screen", 356) with { Or = "m_screenMode" },
+        ScreenChoice("m_screenModeWindow", ScreenModes.WindowName, ScreenModes.WindowTip, 324),
+        ScreenChoice("m_screenModeFullWindow", ScreenModes.BorderlessName, ScreenModes.BorderlessTip, 356),
+        ScreenChoice(GraphicOptionPage.ExclusiveScreenControl, ScreenModes.ExclusiveName, ScreenModes.ExclusiveTip, 388) with
+        { Needs = "m_screenModeFullWindow", Clip = GraphicOptionPage.ExclusiveScreenControl, Adds = 32 },
         Line(389.95, 1.3),
         Check("m_showFrameRate", "showFrameRate", 20.35, 401, 451.9) with { Tip = S + "tooltip_fps" },
         Check("m_vsync", "vsync", 20.35, 429.7, 451.9) with { Tip = S + "tooltip_vsync" },

@@ -39,6 +39,18 @@ public sealed class ScreenModes
 {
     public readonly IReadOnlyList<DisplayMode> Modes;
 
+    /// <summary>The names of the choices and what each does, the same in the options and in the quick setup (<see cref="Ms2.Formats.World.OwnWords"/>).</summary>
+    public const string WindowName = "Window", BorderlessName = "Borderless full screen", ExclusiveName = "Exclusive full screen",
+        WindowTip = "The game runs in a window with a frame.",
+        BorderlessTip = "The game fills the screen as a window without a frame. Switching to another program is easy.",
+        ExclusiveTip = "The game has the screen to itself while you play. If that is not possible, it stays borderless.";
+
+    /// <summary>What a stored full screen (0) is shown as where the exclusive one is not offered: the borderless one (2), which it looks like.</summary>
+    public static int Shown(int screenMode, bool exclusiveOffered) => screenMode == 0 && !exclusiveOffered ? 2 : screenMode;
+
+    /// <summary>The mode to store for the one chosen: a stored full screen stays what it is while the choice it is shown as is not changed.</summary>
+    public static int Stored(int chosen, int before, bool exclusiveOffered) => chosen == Shown(before, exclusiveOffered) ? before : chosen;
+
     public ScreenModes(IEnumerable<DisplayMode> enumerated)
     {
         var list = new List<DisplayMode>();

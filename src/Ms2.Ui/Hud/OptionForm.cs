@@ -477,7 +477,7 @@ public sealed partial class OptionForm : IOptionTab
     /// no row for the size of now would answer with another one, and Apply would change the screen to it.</summary>
     public bool KeepsScreen { get; set; }
 
-    public bool? IsSelected(string name) => KeepsScreen && name is ("m_screenModeWindow" or "m_screenModeFullWindow") ? null : Find(name)?.Selected;
+    public bool? IsSelected(string name) => KeepsScreen && name is ("m_screenModeWindow" or "m_screenModeFullWindow" or Ms2.Formats.Options.GraphicOptionPage.ExclusiveScreenControl) ? null : Find(name)?.Selected;
     public void SetSelected(string name, bool selected)
     {
         if (Find(name) is { } c && c.Selected != selected) { Tick(c, selected); Touch(); }
