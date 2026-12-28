@@ -138,8 +138,8 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
         if ((d & TradeDirty.Buttons) != 0)
         {
             if (win.Latched(true)) Hide(lockButton); else Show(lockButton, win.LookOf(TradeSpot.Lock));
-            ShowPress(confirm, win.LookOf(TradeSpot.Confirm));
-            ShowPress(cancel, win.LookOf(TradeSpot.Cancel));
+            Show(confirm, win.LookOf(TradeSpot.Confirm));
+            Show(cancel, win.LookOf(TradeSpot.Cancel));
             Show(close, win.LookOf(TradeSpot.Close));
         }
         if ((d & TradeDirty.Hover) != 0)

@@ -313,7 +313,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     }
 
     /// <summary>A part drawn again only when its state is another one, unless what it says changed too.</summary>
-    void Turn(Part p, string state, bool all) { if (all || p.State != state) Show(p, state); }
+    void Turn(Part p, string state, bool all) { if (all || p.State != state) Begin(p, state); }
 
     /// <summary><see cref="Turn"/> for a button with a "release" state. The movie lets "down" run on into it where the two follow each
     /// other, so a held button rests at the end of "release"; let go under the mouse it shows "release", not "over" from its dark start,
