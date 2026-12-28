@@ -13,7 +13,7 @@ monitor.
 
 ## Exclusive full screen
 
-It is a choice only on Windows, with Vulkan (the default driver there), on our engine, and when the graphics driver says it can
+It is a choice only on Windows, with Vulkan (the default driver there), on our engine from release ms15 on, and when the graphics driver says it can
 do it on the monitor the game is on (`VK_EXT_full_screen_exclusive`). Everywhere else there are two choices, and an options file
 that says 0 runs borderless, as before this choice existed. Such a file is not changed.
 

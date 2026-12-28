@@ -47,8 +47,6 @@ en: Windows: a press right after an item was dropped works again without moving 
 ko: \uCC3D: \uC544\uC774\uD15C\uC744 \uB193\uC740 \uC9C1\uD6C4 \uB9C8\uC6B0\uC2A4\uB97C \uC6C0\uC9C1\uC774\uC9C0 \uC54A\uACE0 \uB20C\uB7EC\uB3C4 \uBC14\uB85C \uBC18\uC751\uD569\uB2C8\uB2E4.
 en: Phones: the bag's Sort button rests a second after each tap too.
 ko: \uD734\uB300\uD3F0: \uAC00\uBC29\uC758 \uC815\uB82C \uBC84\uD2BC\uB3C4 \uB204\uB978 \uB4A4 1\uCD08 \uB3D9\uC548 \uC27D\uB2C8\uB2E4.
-en: Windows: exclusive full screen is a third screen mode in the options and the quick setup, where the graphics driver can do it (#263).
-ko: Windows: \uADF8\uB798\uD53D \uB4DC\uB77C\uC774\uBC84\uAC00 \uC9C0\uC6D0\uD558\uBA74 \uC635\uC158\uACFC \uBE60\uB978 \uC124\uC815\uC5D0\uC11C \uB3C5\uC810 \uC804\uCCB4 \uD654\uBA74\uC744 \uC138 \uBC88\uC9F8 \uD654\uBA74 \uBAA8\uB4DC\uB85C \uACE0\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4(#263).
 
 [2026-12-27.5]
 en: Holding a character in a window (character, item preview, shop, market, rewards) shows the turning cursor again (#264).
