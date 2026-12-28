@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2.Swf;
 using NUnit.Framework;
@@ -32,6 +33,7 @@ public class LayoutCodecTests
         Assert.That(keys, Is.Not.Empty);
         var bad = new List<string>();
         int symbols = 0, librarySymbols = 0;
+        long stored = 0, held = 0;
         foreach (var k in keys)
         {
             var m = Movie(k);
@@ -41,6 +43,17 @@ public class LayoutCodecTests
             if (LayoutCodec.Diff(built, back) is { } d1) bad.Add($"{k}: {d1}");
             if (LayoutCodec.Diff(LayoutJson.Build(m, k, null), LayoutCodec.Read(bin, false)) is { } d2) bad.Add($"{k} (as a library): {d2}");
             if (!LayoutCodec.Write(back).AsSpan().SequenceEqual(bin)) bad.Add($"{k}: written again, the bytes differ");
+            // from packed blocks, as the game holds it: the bytes the layout was read from are written over, so only the blocks can give a symbol
+            var blocks = BlockBytes.Of(bin);
+            var once = new byte[bin.Length + 100];
+            blocks.Read(0, once.AsSpan(0, bin.Length));
+            var packed = LayoutCodec.Read(once, bin.Length, blocks.Read, blocks.Held);
+            Array.Fill(once, (byte)0xEE);
+            stored += bin.Length; held += blocks.Held;
+            if (LayoutCodec.Diff(built, packed) is { } d7) bad.Add($"{k} (from blocks): {d7}");
+            if (LayoutSymbols.Of(built["symbols"]) is { } some && LayoutSymbols.Of(packed["symbols"]) is { } some2)
+                foreach (var (id, sym) in some.Take(50))
+                    if (PlainDiff(sym, some2.Read(int.Parse(id))) is { } d6) bad.Add($"{k} symbol {id} as plain values from blocks: {d6}");
             // the same symbols as plain values, from the bytes and from the built layout
             if (LayoutSymbols.Of(built["symbols"]) is { } json && LayoutSymbols.Of(back["symbols"]) is { } plain)
             {
@@ -75,6 +88,8 @@ public class LayoutCodecTests
             }
         }
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
+        TestContext.Out.WriteLine($"{keys.Count} layouts: {stored / 1e6:0.0} MB, held in {held / 1e6:0.0} MB");
+        Assert.That(held, Is.LessThan(stored * 0.3), "held in blocks");
         Assert.That(symbols, Is.GreaterThan(10_000), "symbols compared as plain values");
         Assert.That(librarySymbols, Is.GreaterThan(1_000), "library symbols compared as plain values");
     }
@@ -237,6 +252,8 @@ public class LayoutCodecTests
                 try
                 {
                     var symbols = LayoutSymbols.Of(LayoutCodec.Read(damaged)["symbols"]);
+                    for (int id = 1; symbols != null && id <= 3; id++) symbols.Read(id);
+                    symbols = LayoutSymbols.Of(LayoutCodec.Read(damaged, damaged.Length, (from, to) => damaged.AsSpan(from, to.Length).CopyTo(to), 0)["symbols"]);
                     for (int id = 1; symbols != null && id <= 3; id++) symbols.Read(id);
                     read++;
                 }
