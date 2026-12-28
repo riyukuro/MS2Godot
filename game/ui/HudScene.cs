@@ -2902,6 +2902,7 @@ public partial class HudScene : Node, IUiStageHost
         // the state sync leaves the old PC's banner and rps/dance state while it is still the own PC
         microgame?.ToIdle();
         player = null; field = null;
+        LetGoOfPlayer();
         ownTagMagics.Clear();                        // their owner is gone (FindObjectById, magicdata.cpp:1399): no box of theirs in the new field
         playerNameTag?.FieldChanged();
         playerBar?.FieldChanged();
@@ -2939,6 +2940,15 @@ public partial class HudScene : Node, IUiStageHost
         SystemMenuFacts();
         FieldMoves++;
         worldLoadPending = true;
+    }
+
+    /// <summary>The old field's own PC is held by nothing here any more: what each part wired it for is wired again when it next needs a
+    /// PC, for some of them minutes later or never, and the PC holds its whole field (70 MB of managed memory in a town).</summary>
+    void LetGoOfPlayer()
+    {
+        UnbindObserverPlayer();
+        (couplePlayer, bannerPlayer, rpsPlayer, dancePlayer, ownGatePlayer, padRadialPlayer) = (null, null, null, null, null, null);
+        coupleHost = null;
     }
 
     /// <summary>
