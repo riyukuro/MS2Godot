@@ -109,7 +109,7 @@ public partial class MyInfoTests
     public void TheNativeCharacterWindowSoundsLikeTheMovie()
     {
         Packs();
-        moreFeatures = new() { FeatureTable.Names[0xf7 - 1], FeatureTable.Names[UiController.WebGuideFeature - 1] };   // the buttons for pictures and the guide
+        moreFeatures = new() { FeatureTable.Names[0xf7 - 1], FeatureTable.Names[0x3b - 1], FeatureTable.Names[UiController.WebGuideFeature - 1] };   // the buttons for pictures, the news and the guide
         try { CompareCharacterSounds(); }
         finally { moreFeatures = null; }
     }
@@ -140,7 +140,7 @@ public partial class MyInfoTests
         Parted("tab" + last, w => w.PickTab(last));
         presses.Add(("", "Slot 0 with the right button", CharacterWindow.SlotX + 30, CharacterWindow.SlotY + 30, Player.RightButton));
         TestContext.Out.WriteLine("not reached: " + string.Join(", ", Enum.GetValues<CharacterSpot>().Except(seen)));
-        var absent = new List<CharacterSpot> { CharacterSpot.None, CharacterSpot.News, CharacterSpot.WebGuide };     // the last two are not in every data set
+        var absent = new List<CharacterSpot> { CharacterSpot.None, CharacterSpot.WebGuide };     // the guide is not in every data set
         Assert.That(Enum.GetValues<CharacterSpot>().Except(seen), Is.SubsetOf(absent));
         var movie = CharacterSounds(false, presses, titles, badge);
         var own = CharacterSounds(true, presses, titles, badge);
