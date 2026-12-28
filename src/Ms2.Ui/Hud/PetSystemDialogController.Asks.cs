@@ -21,6 +21,12 @@ public partial class PetSystemDialogController
     }
     internal void EndAsk(int id = Request) => asked.End(id);
 
+    /// <summary>The server refused something about a pet: the fusion or the evolution that is out will get no other answer.</summary>
+    public void Refused()
+    {
+        if (asked.Out(Request)) { EndAsk(); FillNative(); }
+    }
+
     /// <summary>Each frame: a request without an answer is given up, and the button works again.</summary>
     public void Update()
     {
@@ -38,8 +44,11 @@ public partial class PetSystemDialogController
     internal void AskUse(IEnumerable<(long Uid, int Count)> used, long pet, Action yes)
     {
         var shown = used.ToList();
-        AskFirst(OwnWords.Of("Use {0} now?", UsedNames(shown)), pet, () => { if (StillThere(shown)) yes(); });
+        if (!StillThere(shown)) { page?.Notify(BagChanged); return; }
+        AskFirst(OwnWords.Of("Use {0} now?", UsedNames(shown)), pet, () => { if (StillThere(shown)) yes(); else page?.Notify(BagChanged); });
     }
+    /// <summary>The event with which a page lists again what there is: a stack that got smaller tells it by no event of its own.</summary>
+    const int BagChanged = 1;
 
     /// <summary>Whether all of it is still in the bag; a stack can get smaller while the question is open.</summary>
     bool StillThere(List<(long Uid, int Count)> used) => used.GroupBy(u => u.Uid).All(g => FindItem(g.Key) is { } item && item.Count >= g.Sum(u => u.Count));

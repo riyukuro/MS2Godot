@@ -85,7 +85,6 @@ public sealed class PetComposePage : PetSystemTab
     {
         if (root == null) return;
         c.DropAsk();
-        if (ev == FusionCount) c.EndAsk();
         if (ev is 1 or 2 or FusionCount)
         {
             BuildLists();

@@ -621,6 +621,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
                 if (tip.RemakeOptionLock(item, 2, i, out int index, out int value)) locks.Add(new RemakeLock((byte)index, (short)value));
         }
         if (!c.BeginAsk(RemakeAsk)) return;
+        askedPet = uidPet;
         c.Send(ChangeAttributesRequest.PetRemake(uidPet, uidIngredient, locks.ToArray()));
         SetState(4);
         c.SetInputEnabled(false);
@@ -711,11 +712,26 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     public void OnPacket(ChangeAttributesPacket p, Func<EquipItem, EquipItem> readBody)
     {
         if (root == null) return;
+        if (c.Native != null && !Awaited(p)) return;
         c.DropAsk();
-        c.EndAsk(OpenAsk); c.EndAsk(RemakeAsk);
-        c.SetInputEnabled(true);
+        c.SetInputEnabled(c.Native == null || !c.asked.Out(OpenAsk) && !c.asked.Out(RemakeAsk));
         Answer(p, readBody);
         c.FillNative();
+    }
+
+    /// <summary>The pet the change that is out was asked for.</summary>
+    long askedPet;
+
+    /// <summary>Ends the request this answers. The answer to a choice (kind 2) ends none: the next change may be out already, and its
+    /// button must not work again before its own answer. False for the new talents of another pet than the one whose change is out:
+    /// that request was given up, and the server keeps only the last one.</summary>
+    bool Awaited(ChangeAttributesPacket p)
+    {
+        bool error = p.Kind == (p.IsGms2 ? 4 : 5);
+        if (p.Kind == 1 && c.asked.Out(RemakeAsk) && p.ApplyUid != askedPet) return false;
+        if (error || !p.IsGms2 && p.Kind == 6) c.EndAsk(OpenAsk);
+        if (p.Kind == 1 || error && p.Flag == 0) c.EndAsk(RemakeAsk);
+        return true;
     }
 
     void Answer(ChangeAttributesPacket p, Func<EquipItem, EquipItem> readBody)
@@ -753,14 +769,14 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     /// </summary>
     void OnRemakeResult(ChangeAttributesPacket p, Func<EquipItem, EquipItem> readBody)
     {
-        if (p.Result == 0) { SetState(1); return; }
-        if (p.Result == 2) { ShowPrevOptionItemNotExist(p.ItemId); SetState(1); return; }
+        if (p.Result == 0) { NothingLeft(); return; }
+        if (p.Result == 2) { ShowPrevOptionItemNotExist(p.ItemId); NothingLeft(); return; }
         var item = c.FindItem(p.Uid);
-        if (item == null) { ShowPrevOptionItemNotExist(p.ItemId); SetState(1); return; }
+        if (item == null) { ShowPrevOptionItemNotExist(p.ItemId); NothingLeft(); return; }
         if (!ItemTooltip.CanRemakeOption(item, 2))
         {
             c.NoticeText(c.T("s_itemremake_error_server_impossible"));
-            SetState(1);
+            NothingLeft();
             return;
         }
         SetState(4);
@@ -780,9 +796,18 @@ public sealed class PetRemakeOptionPage : PetSystemTab
             ("remakeCount", Fmt("s_pet_remake_option_count", RemakeCount(pet)))));
     }
 
-    /// <summary>OnRemakePreview (@0x140b98430), kind 1: the new roll read over a copy of the pet, then shown.</summary>
+    /// <summary>The pets can be picked. An answer that came after the page stopped waiting for it leaves what was picked since.</summary>
+    void NothingLeft() { if (c.Native == null || state == 0) SetState(1); }
+
+    /// <summary>OnRemakePreview (@0x140b98430), kind 1: the new roll read over a copy of the pet, then shown. In the window drawn by
+    /// the engine another pet can be picked by the time a late answer comes: the talents are the pet's the answer names.</summary>
     void OnRemakePreview(ChangeAttributesPacket p, Func<EquipItem, EquipItem> readBody)
     {
+        if (c.Native != null && pet?.Uid != p.ApplyUid)
+        {
+            if (c.FindItem(p.ApplyUid) is not { } named) return;
+            (pet, uidPet, petIndex) = (named, p.ApplyUid, Math.Max(0, cards.IndexOf(p.ApplyUid)));
+        }
         if (pet == null) return;
         petNext = Remade(pet, readBody);
         if (c.Native != null) SetState(4);   // an answer that came late still has to be chosen from

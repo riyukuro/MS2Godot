@@ -312,6 +312,7 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     public void NotifyPage(int ev)
     {
         if (closing || IsClosed) return;
+        if (ev is PetComposePage.FusionCount or PetEvolutionPage.Evolved or PetEvolutionPage.PointUp) EndAsk();
         page?.Notify(ev);
         FillNative();
     }

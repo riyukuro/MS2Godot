@@ -90,7 +90,6 @@ public sealed class PetEvolutionPage : PetSystemTab
     {
         if (root == null) return;
         c.DropAsk();
-        if (ev is Evolved or PointUp) c.EndAsk();
         evolved = false;
         if (ev is 1 or 2 or Evolved or PointUp)
         {

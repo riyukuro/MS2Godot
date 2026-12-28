@@ -19,7 +19,7 @@ public partial class HudScene
     OtherPetSystemDialogController otherPet;
     MovieDialog otherPetMovie;
     Action<int> petWindowAnswer;
-    Action petLackMeratAsk;
+    Action petLackMeratAsk, petRefused;
     Action<int, EquipItem> otherPetAnswer;
     Ms2.Formats.Text.BanTextChecker petNameChecker;
 
@@ -33,7 +33,9 @@ public partial class HudScene
         UnbindPetWindows(live);
         petWindowAnswer = ev => { if (PetSystemOpen) petSystem.NotifyPage(ev); };
         otherPetAnswer = (owner, e) => ShowOtherPet(live, owner, e);
+        petRefused = () => { if (PetSystemOpen) petSystem.Refused(); };
         live.Pets.WindowEvent += petWindowAnswer;
+        live.Pets.Refused += petRefused;
         live.Pets.OtherPetShown += otherPetAnswer;
         petLackMeratAsk = () => SmartPushNotices.ShowLackMeratAsk();
         live.PetLackMeratAsk = petLackMeratAsk;
@@ -43,9 +45,10 @@ public partial class HudScene
     {
         if (live == null) return;
         if (petWindowAnswer != null) live.Pets.WindowEvent -= petWindowAnswer;
+        if (petRefused != null) live.Pets.Refused -= petRefused;
         if (otherPetAnswer != null) live.Pets.OtherPetShown -= otherPetAnswer;
         if (petLackMeratAsk != null && live.PetLackMeratAsk == petLackMeratAsk) live.PetLackMeratAsk = null;
-        petLackMeratAsk = null;
+        petLackMeratAsk = petRefused = null;
         petWindowAnswer = null;
         otherPetAnswer = null;
     }

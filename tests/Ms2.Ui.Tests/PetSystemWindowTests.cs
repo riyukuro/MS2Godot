@@ -339,6 +339,55 @@ public class PetSystemWindowTests
         Assert.That((r.Sent.Count, r.Lit), Is.EqualTo((1, false)));
     }
 
+    /// <summary>The answer to a fusion comes to the window, not to the page that asked: another page waits for nothing.</summary>
+    [GameData]
+    [Test]
+    public void AnAnswerOnAnotherPageFreesTheButton([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetComposePage.Frame);
+        r.Items[OtherUid].Record.PetLevel = r.Max;
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        r.Submit(); r.Answer(0);
+        r.Show(PetEvolutionPage.Frame);
+        r.C.NotifyPage(PetComposePage.FusionCount);
+        r.Card(OtherUid);
+        r.Food(ThirdUid);
+        Assert.That(r.Lit, Is.True);
+    }
+
+    /// <summary>A refusal is the only answer there is: the button works again at once, and nothing is taken off the list.</summary>
+    [GameData]
+    [Test]
+    public void ARefusalFreesTheButton([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetComposePage.Frame);
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        r.Submit(); r.Answer(0);
+        Assert.That(r.Lit, Is.False);
+        var pets = new PetManager();
+        pets.Refused += r.C.Refused;
+        pets.OnResponsePet(PetManagerTests.R(PetResponseKind.Error, value: 0x27), new PetManagerTests.Host());
+        Assert.That((r.Lit, r.Sent.Count, Rig.Filled(r.View.Work.Put)), Is.EqualTo((true, 1, 1)));
+    }
+
+    /// <summary>A stack that got smaller is listed again with what it still holds, before the question and after it.</summary>
+    [GameData]
+    [Test]
+    public void ASmallerStackIsListedAgain([ValueSource(nameof(Looks))] BoardLook look, [Values] bool asked)
+    {
+        var r = new Rig(look, PetComposePage.Frame, exp: 5);
+        r.Card(PetUid);
+        r.Food(ExpUid, 3);
+        if (asked) r.Submit();
+        r.Items[ExpUid].Count = 2;
+        if (asked) r.Answer(0); else r.Submit();
+        Assert.That((r.Sent.Count, r.Boxes.Count, Rig.Filled(r.View.Work.Put), r.Lit), Is.EqualTo((0, asked ? 1 : 0, 0, false)));
+        r.Food(ExpUid, 2);
+        Assert.That((Rig.Filled(r.View.Work.Put), Rig.Offers(r.View.Work.Food, ExpUid)), Is.EqualTo((2, false)));
+    }
+
     // ---- the evolution
 
     [GameData]
@@ -440,6 +489,69 @@ public class PetSystemWindowTests
         Assert.That((r.Sent.Count, r.View.Waits), Is.EqualTo((1, true)));
         r.Run(GivenUp + 1);
         Assert.That((r.Sent.Count, r.View.Waits, r.Lit), Is.EqualTo((1, false, true)));
+    }
+
+    /// <summary>The page stopped waiting and another pet was picked: the talents that come then are the first pet's, and choosing them
+    /// changes that one.</summary>
+    [GameData]
+    [Test]
+    public void LateTalentsAreThePetsTheyWereMadeFor([ValueSource(nameof(Looks))] BoardLook look, [Values] bool gms2)
+    {
+        var r = new Rig(look, PetRemakeOptionPage.Frame, before: r => r.C.Gms2 = gms2);
+        Talents(r);
+        r.Card(PetUid);
+        r.Submit(); if (r.Boxes.Count > 0) r.Answer(0);
+        r.Run(GivenUp + 1);
+        r.Card(OtherUid);
+        r.Sent.Clear();
+        r.C.Remake.OnPacket(new ChangeAttributesPacket(1) { ApplyUid = PetUid, HasBody = true, IsGms2 = gms2 }, Rolled(3, 30));
+        Assert.That((r.View.Remake.Phase, r.C.Remake.Pet.Uid, r.View.Remake.Target.Slot.Item.Uid), Is.EqualTo((PetRemakeLook.Choosing, PetUid, PetUid)));
+        r.Do(PetSpot.Choice, 1);
+        r.Submit();
+        Assert.That(r.Sent.Single(), Is.EqualTo(ChangeAttributesRequest.Apply(PetUid)));
+    }
+
+    /// <summary>The next change was asked for: only its own answer ends the wait, not a late one to the pet before.</summary>
+    [GameData]
+    [Test]
+    public void AnAnswerToSomethingElseLeavesTheChangeOut([ValueSource(nameof(Looks))] BoardLook look, [Values("chosen", "other pet")] string which, [Values] bool gms2)
+    {
+        var r = new Rig(look, PetRemakeOptionPage.Frame, before: r => r.C.Gms2 = gms2);
+        Talents(r);
+        bool chosen = which == "chosen";
+        r.Card(PetUid);
+        r.Submit(); if (r.Boxes.Count > 0) r.Answer(0);
+        if (chosen)
+        {
+            r.C.Remake.OnPacket(new ChangeAttributesPacket(1) { ApplyUid = PetUid, HasBody = true, IsGms2 = gms2 }, Rolled(3, 30));
+            r.Do(PetSpot.Choice, 1);
+            r.Submit();
+            r.Run(1);
+            r.Submit();
+        }
+        else { r.Run(GivenUp + 1); r.Card(OtherUid); }
+        r.Run(1);
+        r.Boxes.Clear();
+        r.Submit(); if (r.Boxes.Count > 0) r.Answer(0);
+        Assert.That(r.View.Waits, Is.True);
+        int sent = r.Sent.Count;
+        r.C.Remake.OnPacket(new ChangeAttributesPacket((byte)(chosen ? 2 : 1)) { ApplyUid = PetUid, HasBody = true, IsGms2 = gms2 }, Rolled(3, 30));
+        Assert.That((r.View.Waits, r.C.Remake.State), Is.EqualTo((true, 4)));
+        r.Submit(2);
+        Assert.That(r.Sent, Has.Count.EqualTo(sent), "one change is paid for at a time");
+        r.C.Remake.OnPacket(new ChangeAttributesPacket(1) { ApplyUid = chosen ? PetUid : OtherUid, HasBody = true, IsGms2 = gms2 }, Rolled(4, 40));
+        Assert.That((r.View.Waits, r.View.Remake.Phase), Is.EqualTo((false, PetRemakeLook.Choosing)));
+    }
+
+    [GameData]
+    [Test]
+    public void ALateWordThatNothingIsLeftKeepsThePick([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetRemakeOptionPage.Frame);
+        r.Run(GivenUp + 1);
+        r.Card(PetUid);
+        Talents(r);
+        Assert.That((r.View.Remake.Phase, r.C.Remake.UidPet), Is.EqualTo((PetRemakeLook.Picked, PetUid)));
     }
 
     /// <summary>What is missing of the second thing it costs is paid in mesos in one version, and refuses the change in the other.</summary>

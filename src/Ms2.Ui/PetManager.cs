@@ -86,6 +86,8 @@ public sealed class PetManager
     /// <summary>UIPetSystemDialog::FUN_140e74640(event) of the open pet window (0x4f38): 1 info, 2 unsummoned, 6 experience,
     /// 7 item rewrite, 8 evolution point, 9 level up, 0xc fusion count, 0xd renamed.</summary>
     public event Action<int> WindowEvent;
+    /// <summary>The server refused a request about a pet.</summary>
+    public event Action Refused;
     /// <summary>OnOtherPetInfo's UIOtherPetSystemDialog::ShowPet(owner object id, the pet item) (petmanager.cpp:1026-1040).</summary>
     public event Action<int, EquipItem> OtherPetShown;
 
@@ -146,7 +148,7 @@ public sealed class PetManager
             case PetResponseKind.Unsummoned: OnPetUnsummoned(r, h); break;
             case PetResponseKind.SummonSound: OnPetSummonSound(r, h); break;
             case PetResponseKind.AutoChanged: Auto = r.Flag != 0 ? 1 : 0; break;    // OnPetAutoChanged @0x140c8b070: m_nAuto = ReadBool
-            case PetResponseKind.Error: OnPetError(r.Value, h); break;
+            case PetResponseKind.Error: OnPetError(r.Value, h); Refused?.Invoke(); break;
             case PetResponseKind.FlagsUpdate: OnPetFlags(r, h); break;
             case PetResponseKind.Info: OnPetFlags(r, h); OnPetOptions(r, h); OnPetInfo(r, h); break;
             case PetResponseKind.OptionsUpdate: OnPetOptions(r, h); break;
