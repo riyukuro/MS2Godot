@@ -2295,6 +2295,13 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// <summary>The hit-sound inputs <see cref="PredecodeHitSounds"/> has: the listed npcs' defence materials, the own PC's
     /// attack materials (its skills' attacks, 0 as the worn weapon's) and the npcs' attack materials.</summary>
     readonly HashSet<int> hitDefences = new(), hitOwnAttacks = new(), hitNpcAttacks = new();
+    /// <summary>The sound materials of the field's objects the own attacks hit (<see cref="PredecodeObjectHitSounds"/>).</summary>
+    readonly HashSet<int> hitObjects = new();
+    /// <summary>On a phone the objects' sounds are read ahead for the worn weapon's material only (1.4 MB of PCM for the five
+    /// materials of a field's plants, rocks and lamps), not for each attack material of the own skills too: memory is short there,
+    /// and the others decode at their first play as before.</summary>
+    internal static bool ObjectSoundsOfWeaponOnly = OS.HasFeature("mobile");
+    static bool HitsObjectsAhead(int attack) => !ObjectSoundsOfWeaponOnly || attack == hitWeapon;
     /// <summary>The hit sound ids handed to <see cref="Predecode"/>.</summary>
     readonly HashSet<int> hitIdsQueued = new();
     /// <summary>The own PC's worn weapon's attackMaterial (<see cref="OwnWeaponMaterial"/>), kept across fields.</summary>
@@ -2348,6 +2355,27 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         if (Instance is { ownAttackOfWeapon: true } audio) audio.HitSoundInputs(new[] { 0 }, Array.Empty<int>(), Array.Empty<int>());
     }
 
+    /// <summary>
+    /// The hit sounds of the own PC's attacks on the field's objects, decoded ahead as <see cref="PredecodeHitSounds"/>' are:
+    /// one area skill hits several plants, rocks and lamps in the same frame, and each sound's first play decoded it there.
+    /// <paramref name="vibrates"/>: the vibrate objects' SoundMaterials, hit with the area's level, else the worn weapon's
+    /// material (RemoteLayer.RunVibrateTags); <paramref name="breakables"/>: the field markers', hit with material 1
+    /// (RemoteLayer.PlayTagHitSound). The field's objects and the skills come in either order.
+    /// </summary>
+    public void PredecodeObjectHitSounds(IEnumerable<int> vibrates, IEnumerable<int> breakables)
+    {
+        if (hitSounds == null || library == null) return;
+        foreach (int d in breakables) QueueHitPair(1, d);
+        bool added = false;
+        foreach (int d in vibrates)
+        {
+            if (!hitObjects.Add(d)) continue;
+            added = true;
+            foreach (int a in hitOwnAttacks) if (HitsObjectsAhead(a)) QueueHitPair(a, d);
+        }
+        if (added) HitSoundInputs(new[] { 0 }, Array.Empty<int>(), Array.Empty<int>());   // the worn weapon's material, also before the skills are listed
+    }
+
     static T[] Slice<T>(IReadOnlyList<T> list, ref int queued)
     {
         if (list == null || list.Count <= queued) return Array.Empty<T>();
@@ -2358,7 +2386,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     }
 
     /// <summary>Adds hit-sound inputs and queues the ids of the pairs they make that no earlier call queued.</summary>
-    void HitSoundInputs(IReadOnlyList<int> ownMats, IReadOnlyList<int> npcMats, IReadOnlyList<int> defences)
+    internal void HitSoundInputs(IReadOnlyList<int> ownMats, IReadOnlyList<int> npcMats, IReadOnlyList<int> defences)
     {
         foreach (int a in npcMats)
             if (hitNpcAttacks.Add(a)) QueueHitPair(a, Ms2.Ui.Skills.CombatVoice.PcDefenceMaterial);
@@ -2366,8 +2394,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         {
             int a = m;
             if (a == 0) { ownAttackOfWeapon = true; a = hitWeapon; }
-            if (hitOwnAttacks.Add(a))
-                foreach (int d in hitDefences) QueueHitPair(a, d);
+            if (!hitOwnAttacks.Add(a)) continue;
+            foreach (int d in hitDefences) QueueHitPair(a, d);
+            if (HitsObjectsAhead(a)) foreach (int d in hitObjects) QueueHitPair(a, d);
         }
         foreach (int d in defences)
         {
@@ -2391,6 +2420,10 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// <summary>The event lists waiting for <see cref="PredecodeWork"/>, read on one pool thread in turn.</summary>
     readonly System.Collections.Concurrent.ConcurrentQueue<Action<List<string>>> toPredecode = new();
     int predecodeRunning;
+    /// <summary>Whether <see cref="Predecode"/> still has event lists to read or clips to hand to the main thread, for the checks.</summary>
+    internal bool PredecodeBusy => !toPredecode.IsEmpty || System.Threading.Volatile.Read(ref predecodeRunning) != 0 || System.Threading.Volatile.Read(ref predecodePending) != 0;
+    /// <summary>The PCM of the clips read ahead for this field, for the checks.</summary>
+    internal long PredecodedBytes => System.Threading.Volatile.Read(ref predecodeBytes);
     /// <summary>The clips a play decoded on the main thread first (<see cref="PlayClipVoice"/>, the steps), which
     /// <see cref="PredecodeWork"/> no longer reads.</summary>
     readonly HashSet<(string, int, bool)> playedFirst = new();     // under its own lock

@@ -664,6 +664,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             int files = EffectPreloader.NpcFiles.Count;
             Audio.PredecodeNpcSounds(EffectPreloader);
             Audio.PredecodeHitSounds(EffectPreloader);   // and the hit sounds of the own PC's and the npcs' attacks on each other
+            Net.LiveSession.Instance?.PredecodeObjectSounds();   // and of the own PC's on the field's objects
             if (Net.LiveSession.Instance?.Me.User is { } me)
                 Audio.PredecodeOwnSounds(EffectPreloader, me.JobCode, me.Gender);   // and the own skills' sounds and attack voice
             GD.Print($"MS2Godot npc sounds queued: {files} effect files, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");

@@ -415,6 +415,14 @@ public sealed class BreakableObjects
 
     public int Count => markers.Count;
 
+    /// <summary>Adds the SoundMaterial of every marker an own attack can hit (reactionArrow, Hud.TombTagPass.RunMarkers) to
+    /// <paramref name="into"/> (0, none, left out).</summary>
+    public void HitSounds(ISet<int> into)
+    {
+        foreach (var m in markers.Values)
+            if (m.ReactionArrow && m.HitSound != 0) into.Add(m.HitSound);
+    }
+
     /// <summary>
     /// The field load's breakables loop (worldservice_1.cpp:6757-6768): each entity of model "MS2Breakable" gets a marker
     /// through vfunc_1(entity, 2). Its name is the entity's DataFileID lowercased (breakableobject.cpp:250-262; a field
