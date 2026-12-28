@@ -289,6 +289,20 @@ ones beside the drawing). The stall recorder's last column has the pipelines of 
 view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw; and the
 multisampling the pipelines are made ahead for was read at the start alone. `drop_many` shows both (`-- --display 0`, `-- --msaa 2`).
 
+**The loading screen is no longer for it.** Seconds from the field move to the closed loading screen, live client on a virtual
+display with its caches kept, builds in turns, four pairs:
+
+| field | before | after |
+|---|---|---|
+| Tria, first visit of the run | 2.24 (2.09-2.32) | 2.24 (1.92-2.58) |
+| Ellinia, first visit | 1.20 (1.16-1.24) | 1.31 (1.18-1.43) |
+| Ellinia, second visit | 1.24 (1.20-1.28) | 1.28 (1.23-1.33) |
+
+About 25 ms of a load is new work of the main thread: the first copies of the item effects. The spread of the rest is in the
+map's build, which did not change. A spawn behind the loading screen waits for its model only, not for the compiles
+(`NpcLayer.Compiled`): waiting for both held the main thread for 0.9 s in Tria, in one frame, while the settle frames wait for
+the engine's compiles anyway. A body that arrives in play still waits for both.
+
 ## On a real display
 
 Xvnc takes 17-22 ms for a frame the real display draws in 2-6 ms, so every ratio to the median here (the spike count) is

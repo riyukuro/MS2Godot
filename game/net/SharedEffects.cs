@@ -130,11 +130,18 @@ public sealed partial class SharedEffects : Node3D, IRegionSkillEffects
     /// Behind the loading screen: the first leader of an effect, which the first place then takes, and the forms its draws have
     /// asked of the engine, so that an item that comes to rest makes no shader. Nothing for an effect the service plays itself.
     /// </summary>
-    internal void Ready(string effect)
+    internal System.Threading.Tasks.Task Ready(IEnumerable<string> effects)
     {
-        if (!IsInsideTree() || string.IsNullOrEmpty(effect) || leaders.ContainsKey(effect) || PathTracer.EngineOn || service.OneLoop(effect) is not var (part, scene, local)) return;
-        LeaderFor(effect, part, scene, Transform3D.Identity, EffectInstance.ZUp(ModelBuilder.ToGodot(local)));
-        ModelBuilder.ReadyDraws(Forms(leaders[effect][0].Fx));
+        if (!IsInsideTree() || PathTracer.EngineOn) return System.Threading.Tasks.Task.CompletedTask;
+        var forms = new List<(Shader, ulong)>();
+        foreach (var effect in effects)
+        {
+            if (string.IsNullOrEmpty(effect) || leaders.ContainsKey(effect) || service.OneLoop(effect) is not var (part, scene, local)) continue;
+            LeaderFor(effect, part, scene, Transform3D.Identity, EffectInstance.ZUp(ModelBuilder.ToGodot(local)));
+            forms.AddRange(Forms(leaders[effect][0].Fx));
+        }
+        // the compiles on a worker, all at once; the loading screen stays while the engine compiles
+        return forms.Count == 0 ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() => ModelBuilder.ReadyDraws(forms));
     }
 
     internal static List<(Shader Shader, ulong Format)> Forms(EffectInstance leader)

@@ -259,7 +259,9 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
     internal void ReadyEffects()
     {
         if (EffectsOf() is not SharedEffects shared) return;
-        foreach (int grade in table.Grades) shared.Ready(table.GradeEffect(grade));
+        var effects = new List<string>();
+        foreach (int grade in table.Grades) effects.Add(table.GradeEffect(grade));
+        shared.Ready(effects);
     }
 
     /// <summary>Checks: each item with an effect of its own.</summary>
