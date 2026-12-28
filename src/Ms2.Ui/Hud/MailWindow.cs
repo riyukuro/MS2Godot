@@ -403,14 +403,14 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     };
 
     /// <summary>The frame of the part's picture. As in the movie a part the held button has left only lights up when it comes back
-    /// (the button for a new letter and the thumb stay down), and one a click has turned on or off, or that has turned the page, stays without light until the
-    /// mouse comes anew. A row is lit wherever the mouse is on it.</summary>
+    /// (the thumb stays down), and one a click has turned on or off, or that has turned the page, stays without light until the
+    /// mouse comes anew (a row only while its letter is open). A row is lit wherever the mouse is on it.</summary>
     public string LookOf(MailHit h)
     {
         bool On(MailHit at) => at == h || h.Part == MailSpot.Row && OnRow(at) && at.Index == h.Index;
         string look = !Enabled(h) ? "disabled"
-            : pressed == h && h.Part is (MailSpot.Write or MailSpot.TextThumb) ? "down"
-            : !On(hover) || On(switched) ? "up"
+            : pressed == h && h.Part == MailSpot.TextThumb ? "down"
+            : !On(hover) || On(switched) && (switched.Part is not (MailSpot.Row or MailSpot.Sender or MailSpot.Left) || Chosen(switched)) ? "up"
             : pressed == hover && !strayed ? "down" : "over";
         return Chosen(h) ? "selected_" + look : look;
     }

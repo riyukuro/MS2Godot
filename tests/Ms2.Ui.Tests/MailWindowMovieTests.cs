@@ -16,6 +16,7 @@ public partial class MailWindowMovieTests
         public MailListController C;
         public Player P;
         public UiHost H;
+        public MailBook Book;
         public MailWindowHost Native;
         public readonly List<string> Sent = [];
         public AsDisplayObject Entity => (AsDisplayObject)H.Entity;
@@ -36,7 +37,7 @@ public partial class MailWindowMovieTests
             }
             letters.AddRange(more);
             book.Apply(new MailMessage.Listed(letters.ToArray()), false, 0);
-            var w = new Mails();
+            var w = new Mails { Book = book };
             w.C = new MailListController(book) { ServerTime = () => 1000, Milliseconds = () => 0, ShowBox = _ => { }, Send = p => w.Sent.Add(p.ToString()) };
             if (native) { w.Native = new MailWindowHost(w.C); w.P = w.Native.Player; }
             else (_, w.P) = TestData.Movies(packs).Open(w.C.Movie, r => r.Budget = 200_000_000);
@@ -111,9 +112,10 @@ public partial class MailWindowMovieTests
             var (movie, own) = Both(letter);
             var box = hit.Part == MailSpot.Row ? (MailWindow.ListX, b.Y - 3, MailWindow.RowWidth, b.Height + 6) : (b.X - 3, b.Y - 3, b.Width + 6, b.Height + 6);
             double x = hit.Part == MailSpot.Row ? 300 : Math.Floor(b.X + b.Width / 2), y = Math.Floor(b.Y + b.Height / 2);
-            var theirs = PartLooks.Walk(new(movie.Move, d => movie.P.MouseButton(d), movie.Pass, () => PartLooks.OfMovie(movie.H, box)), x, y, 500, 30);
-            var ours = PartLooks.Walk(new(own.Move, d => own.P.MouseButton(d), own.Pass, () => own.Native.Window.LookOf(hit)), x, y, 500, 30);
-            // a second click leaves the movie's button for a new letter down until the mouse goes; the native button that takes what a
+            int slow = hit.Part == MailSpot.Write ? 8 : 1;                    // its press is played to the end, half a second
+            var theirs = PartLooks.Walk(new(movie.Move, d => movie.P.MouseButton(d), n => movie.Pass(n * slow), () => PartLooks.OfMovie(movie.H, box)), x, y, 500, 30);
+            var ours = PartLooks.Walk(new(own.Move, d => own.P.MouseButton(d), n => own.Pass(n * slow), () => own.Native.Window.LookOf(hit)), x, y, 500, 30);
+            // the button for a new letter stays down after a click until the mouse goes, which the canvas sees to (PressPlay); the native button that takes what a
             // letter holds rests until the server has answered
             if (hit.Part is MailSpot.Write or MailSpot.Act)
                 foreach (var looks in new[] { theirs, ours }) looks.RemoveAll(l => hit.Part == MailSpot.Write ? l.Step is "clicked again" or "third" : looks.IndexOf(l) >= looks.FindIndex(c => c.Step == "clicked"));
@@ -137,5 +139,63 @@ public partial class MailWindowMovieTests
         string theirs = Of(movie, () => PartLooks.OfMovie(movie.H, (x - 21, y - 21, 42, 42)));
         string ours = Of(own, () => own.Native.Window.LookOf(new(on ? MailSpot.PageOn : MailSpot.PageBack)));
         Assert.That(ours, Is.EqualTo(theirs));
+    }
+
+    /// <summary>With the thumb of a long letter held, what the mouse comes over lights up as in the movie.</summary>
+    [Test, GameData]
+    public void TheWindowAnswersWhileTheThumbIsHeld()
+    {
+        var plan = Both(2).Own.Native.Window;
+        double thumbX = 0, thumbY = 0;
+        for (double y = 5; y < MailWindow.Height; y += 5) for (double x = 5; x < MailWindow.Width; x += 2) if (thumbX == 0 && plan.HitTest(x, y).Part == MailSpot.TextThumb) (thumbX, thumbY) = (x + 4, y + 10);
+        var lines = new List<string>[] { [], [] };
+        for (int n = 0; n < 2; n++)
+            foreach (var hit in new MailHit[] { new(MailSpot.Row, 4), new(MailSpot.Mark, 4), new(MailSpot.Tab, 1), new(MailSpot.Close), new(MailSpot.TextUp), new(MailSpot.Remove), new(MailSpot.Write) })
+            {
+                double l = 9999, t = 9999, r = 0, b = 0;
+                for (double v = 5; v < MailWindow.Height; v += 5) for (double u = 5; u < MailWindow.Width; u += 5)
+                    if (plan.HitTest(u, v) == hit) (l, t, r, b) = (Math.Min(l, u), Math.Min(t, v), Math.Max(r, u), Math.Max(b, v));
+                if (hit.Part == MailSpot.Row) (l, r) = (MailWindow.ListX + 3, MailWindow.ListX + MailWindow.RowWidth - 3);
+                var both = Both(2);
+                var w = n == 1 ? both.Own : both.Movie;
+                string Look() => n == 1 ? w.Native.Window.LookOf(hit) : PartLooks.OfMovie(w.H, (l - 3, t - 3, r - l + 6, b - t + 6));
+                w.Move(thumbX, thumbY);
+                w.P.MouseButton(true);
+                w.Pass(4);
+                if (n == 1) Assert.That(w.Native.Window.Text.Dragging, Is.True, "held");
+                w.Move(hit.Part == MailSpot.Row ? 300 : Math.Floor((l + r) / 2), Math.Floor((t + b) / 2));
+                w.Pass(20);
+                string held = Look();
+                w.P.MouseButton(false);
+                w.Pass(20);
+                lines[n].Add($"{hit}: held {held}, let go {Look()}");
+            }
+        TestContext.Out.WriteLine(string.Join("\n", lines[0]) + "\n--\n" + string.Join("\n", lines[1]));
+        Assert.That(string.Join("\n", lines[1]), Is.EqualTo(string.Join("\n", lines[0])));
+    }
+
+    /// <summary>When a letter goes while the mouse is where it opened one, the letter that has come under it lights up. (The movie keeps
+    /// the yellow of the letter that was open, though the page is empty then.)</summary>
+    [Test, GameData]
+    public void TheRowUnderTheMouseLightsUpAsTheMoviesDoesWhenALetterGoes([Values(102, 105, 109)] int gone)
+    {
+        var (movie, own) = Both(4);
+        var said = new List<string>[] { [], [] };
+        for (int n = 0; n < 2; n++)
+        {
+            var w = n == 1 ? own : movie;
+            string Look(int row) => n == 1 ? w.Native.Window.LookOf(new(MailSpot.Row, row)) : PartLooks.OfMovie(w.H, (MailWindow.ListX, MailWindow.ListY + row * MailWindow.RowHeight, MailWindow.RowWidth, MailWindow.RowHeight));
+            void See(string when) => said[n].Add($"{when} {Look(3)} {Look(4)} {Look(5)}".Replace(when == "open" ? "-" : "selected_", ""));
+            See("open");
+            w.Book.Apply(new MailMessage.Deleted(gone), true, 1000);
+            w.Pass(30);
+            w.Move(302, MailWindow.ListY + 4.5 * MailWindow.RowHeight);
+            w.Pass(20);
+            See("gone");
+            w.Move(300, MailWindow.ListY + 0.5 * MailWindow.RowHeight);
+            w.Pass(20);
+            See("away");
+        }
+        Assert.That(string.Join(", ", said[1]), Is.EqualTo(string.Join(", ", said[0])));
     }
 }

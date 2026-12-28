@@ -232,10 +232,13 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         var t = Named(pic, TextField);
         var icon = pics.Get(WriteIcon, pics.State(WriteIcon, p.State).End);
         string s = assets.Str(FaceOf(MailSpot.Write).Label);
+        // sign and text go down with the pressed button
+        float down = t.Rect.Position.Y - Named(WriteFace(pics, pics.State(Write, "up").End), TextField).Rect.Position.Y,
+            signDown = icon.Bounds.Position.Y - pics.Get(WriteIcon, pics.State(WriteIcon, "up").End).Bounds.Position.Y;
         float sign = icon.Bounds.Size.X, room = width - 2 * WriteRim - sign - WriteGap, text = Math.Min(room, TextWidth(t, s)), left = MathF.Round((width - sign - WriteGap - text) / 2);
-        DrawPicture(p.Layer, icon, at + new Vector2(left, WriteTop) - icon.Bounds.Position);
-        t = t with { Rect = new Rect2(left + sign + WriteGap - 2, WriteTop, text + 4, WriteHeight) };
-        DrawTextWithin(p.Layer, t, s, at, room, middle: true);
+        DrawPicture(p.Layer, icon, at + new Vector2(left, WriteTop + signDown) - icon.Bounds.Position);
+        t = t with { Rect = new Rect2(left + sign + WriteGap - 2, WriteTop + down, text + 4, WriteHeight) };
+        DrawTextWithin(p.Layer, t, s, at, room, middle: TextWidth(t, s) > room);
     }
 
     /// <summary>A one-line text at its own place, or smaller and in the middle of its field when it is wider than that.</summary>
@@ -260,7 +263,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         if (unread <= 0) return;
         string s = unread.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var badge = pics.Get(Badge, pics.FrameOf(Badge, "_" + Math.Min(4, s.Length)));
-        var place = at + (pics.PlaceOf(Tab, "count") ?? At(78, -8));
+        var place = at + (pics.TransformAt(Tab, "count", p.Frame)?.Origin ?? At(78, -8));
         DrawPicture(p.Layer, badge, place);
         DrawFitted(p.Layer, Named(badge, TextField), s, place);
     }
@@ -401,8 +404,8 @@ public sealed partial class MailCanvas : NativeWindowCanvas
             if (sign == null) { DrawRich(head, t, s, PageAt, shrinks: true); continue; }
             var icon = pics.Get(sign);
             float room = (float)width - 4 - icon.Bounds.Size.X - MoneyGap, drawn = Math.Min(room, TextWidth(t, s));
-            DrawTextWithin(head, t, s, PageAt, room, middle: true);
-            DrawPicture(head, icon, PageAt + new Vector2((float)x + 2 + drawn + MoneyGap - icon.Bounds.Position.X, (float)y + MathF.Round((t.Rect.Size.Y - icon.Bounds.Size.Y) / 2) - icon.Bounds.Position.Y));
+            DrawTextWithin(head, t, s, PageAt, room, middle: TextWidth(t, s) > room);
+            DrawPicture(head, icon, PageAt + new Vector2((float)x + 2 + drawn + MoneyGap - icon.Bounds.Position.X, (float)y - icon.Bounds.Position.Y));     // its top is the text's, as in the movie
         }
     }
 
