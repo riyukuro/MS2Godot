@@ -43,7 +43,7 @@ static class PhoneUi
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
         (PhonePlainWindow.LayoutWidth, Array.Empty<string>()),
         (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures), (PhoneFurnitureWindow.LayoutWidth, PhoneFurnitureWindow.Pictures),
-        (PhoneAchieveWindow.LayoutWidth, PhoneAchieveWindow.Pictures),
+        (PhoneAchieveWindow.LayoutWidth, PhoneAchieveWindow.Pictures), (PhoneAttendGiftWindow.LayoutWidth, PhoneAttendGiftWindow.Pictures),
         (PhoneMeratMarketWindow.LayoutWidth, PhoneMeratMarketWindow.Pictures), (PhoneMarketBillWindow.LayoutWidth, PhoneMarketBillWindow.Pictures), (PhoneCashShopWindow.LayoutWidth, PhoneCashShopWindow.Pictures),
         (PhoneDailyMissionWindow.LayoutWidth, PhoneDailyMissionWindow.Pictures), (PhoneAdventureLevelWindow.LayoutWidth, PhoneAdventureLevelWindow.Pictures),
         (PhoneLoginWindow.LayoutWidth, PhoneLoginWindow.Pictures), (Ms2.Ui.Launch.RegisterPhoneWindow.LayoutWidth, Ms2.Ui.Launch.RegisterPhoneWindow.Pictures), (PhoneCharacterAbilityWindow.LayoutWidth, PhoneCharacterAbilityWindow.Pictures), (PhoneMasteryWindow.LayoutWidth, PhoneMasteryWindow.Pictures),
