@@ -192,6 +192,7 @@ hp_bar_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 head_gauge_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 balloon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 emoticon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
+pointer_look	bare>=3840x2160	XDG_DATA_HOME=@TMP@/xdg	--scale 100 ;; --scale 200 --cursor 200	300
 place_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 damage_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 overhead_cost	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg MS2_OVERHEAD_CASES=1,30	--window-ui=native	300

@@ -338,6 +338,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 Settings.OriginalInventory = on;
                 TooltipLayer.OriginalWindowsChanged();   // the next open of a window and the next tooltip read it
                 MessageBoxLayer.DrawingChanged();
+                MouseCursorLayer.Instance?.DrawingChanged();
                 OriginalWindowsChanged?.Invoke();
                 break;
             case "world_map_zoom_glide":

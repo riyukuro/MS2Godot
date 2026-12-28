@@ -7,7 +7,8 @@ using Ms2.Ui;
 namespace Ms2Godot.Ui;
 
 /// <summary>
-/// The client's software cursor, GFxMovieMouseCursor (movie 6, CommonMouseCursor.gfx, gfxmanager.cpp:91, 521), which
+/// The pointer of the game: drawn by the engine (<see cref="Native.PointerCanvas"/>), or, with the option "Original windows" and when
+/// the UI packs lack a part of it, by the client's software cursor, GFxMovieMouseCursor (movie 6, CommonMouseCursor.gfx, gfxmanager.cpp:91, 521), which
 /// GFxManager loads once for the run after the tooltip movie (Initialize :137, LoadMouseCursorMovie :1151). Its cursor clip
 /// follows the stage's mouse over everything else. Here it is a node under the tree's root that outlives scene changes, as
 /// <see cref="TooltipLayer"/>, drawn above every other layer. It takes no keys or clicks (the clip is
@@ -27,6 +28,15 @@ public partial class MouseCursorLayer : CanvasLayer
     MovieDialog movie;
     As3View view;
     UiAssets assets;
+    /// <summary>The pointer the engine draws, what it shows, and its pictures: one of this and the movie is there. It comes with the
+    /// frame the worker is done with the pictures; until then the OS cursor shows.</summary>
+    Native.PointerCanvas pointer;
+    CursorFace face;
+    Task<Native.NativeWindowArt> artStarted;
+    Native.NativeWindowArt art;
+    bool artBroken, figure = true;
+    float pointerUnit;
+    Ms2.Avm2.Flash.FramePacer pacer;
     /// <summary>The system cursor option's drawing while it runs (<see cref="SystemCursor"/>), then null.</summary>
     SystemCursor drawing;
     /// <summary>The drawn shapes by cursor type, their hotspots and the screen scale they were drawn at (null before).</summary>
@@ -76,14 +86,21 @@ public partial class MouseCursorLayer : CanvasLayer
         if (instance != null && IsInstanceValid(instance)) instance.ShowAgain();   // leaving: shown again; entering: the idle time starts
     }
     public MouseCursorController Controller => controller;
-    /// <summary>The cursor movie (for checks).</summary>
+    /// <summary>The cursor movie, null when the engine draws the pointer (for checks, as the next ones).</summary>
     public MovieDialog Movie => movie;
+    public Native.PointerCanvas Pointer => pointer;
+    /// <summary>The hand itself is drawn, not only its hint; a press or a release still plays; the pointer of either form is on the screen; the place its point has there.</summary>
+    public bool FigureDrawn => figure;
+    public bool PointerMoves => face?.Playing == true;
+    public bool PointerShown => (movie as Node2D ?? pointer)?.Visible == true;
+    public Vector2 PointerAt => pointer?.Position
+        ?? (movie?.Player is { } pl && view is { } v ? v.GetGlobalTransformWithCanvas() * new Vector2((float)pl.Stage.mouseX, (float)pl.Stage.mouseY) : default);
     /// <summary>The layer's movie while it is made (the HUD restores it with its own, <see cref="HudScene.AddRootLayers"/>).</summary>
     public static MovieDialog LayerMovie => instance != null && IsInstanceValid(instance) ? instance.movie : null;
 
-    /// <summary>The cursor movie's controller once its cursor clip is known, else null.</summary>
+    /// <summary>The pointer's controller once one of its forms shows, else null.</summary>
     public static MouseCursorController Cursor =>
-        instance != null && IsInstanceValid(instance) && instance.controller is { Ready: true } c ? c : null;
+        instance != null && IsInstanceValid(instance) && (instance.movie != null || instance.pointer != null) && instance.controller is { Ready: true } c ? c : null;
 
     /// <summary>The layer, made under the tree's root the first time it is asked for (null without client data).</summary>
     public static MouseCursorLayer Ensure(Node any)
@@ -99,24 +116,103 @@ public partial class MouseCursorLayer : CanvasLayer
 
     void Build(UiAssets assets, Window root)
     {
-        UiCode.Load(Settings.DataDir);
         this.assets = assets;
         controller = new MouseCursorController { Scale = CursorSizeOptions.Factor(Settings.CursorSize) };
         controller.CursorReady += ApplySystemCursor;
+        Choose(root);
+        UiHost.MouseCursor = controller;
+    }
+
+    static readonly Action<Native.NativePictures> ask = Native.PointerCanvas.Ask;
+
+    void Choose(Window root)
+    {
+        if (Settings.OriginalInventory || artBroken) { ShowMovie(root); return; }
+        if (art == null) artStarted ??= Native.NativeWindowArt.StartPart(assets, Native.PointerCanvas.Movie, Native.PointerCanvas.Ask);
+        // the calls that come before the pictures are there are kept in it
+        face = new CursorFace();
+        controller.Show(face);
+        if (IsInsideTree()) SetProcess(true);
+    }
+
+    /// <summary>The option "Original windows" changed: the other form takes the pointer over as it stands.</summary>
+    public void DrawingChanged()
+    {
+        bool toMovie = Settings.OriginalInventory || artBroken;
+        if (toMovie == (movie != null)) return;
+        DropDrawing();
+        shapes = null;
+        SetCustom(-1);
+        var (oldMovie, oldPointer) = (movie, pointer);
+        if (face != null) face.Changed -= Repaint;
+        (movie, view, pointer, face, artHidden, figure) = (null, null, null, null, false, true);
+        Choose(GetTree().Root);
+        if (art != null) RaisePointer();   // read before
+        oldMovie?.QueueFree();
+        oldPointer?.QueueFree();
+        TakeMouse(lastMousePos);
+        ApplySystemCursor();
+    }
+
+    /// <summary>The engine's pointer once its pictures are there: nothing waits for the worker.</summary>
+    void RaisePointer()
+    {
+        if (face == null || pointer != null || art == null && !artStarted.IsCompleted) return;
+        string what = null;
+        try
+        {
+            art ??= Native.NativeWindowArt.Finish(artStarted, assets, Native.PointerCanvas.Movie, ask);
+            what = art.Pictures.Broken;
+        }
+        catch (Exception e) { what = e.Message; }
+        if (what != null)
+        {
+            GD.PushWarning($"pointer: the original one is shown, the UI packs lack a part of the new one ({what})");
+            art?.EndReads();
+            art = null;
+            artBroken = true;
+            DrawingChanged();
+            return;
+        }
+        pointer = new Native.PointerCanvas(art, assets);
+        AddChild(pointer);
+        face.Changed += Repaint;
+        PlacePointer();
+        TakeMouse(lastMousePos.IsFinite() ? lastMousePos : GetViewport().GetMousePosition());
+        ApplySystemCursor();
+    }
+
+    /// <summary>The size of the pointer on the screen: the interface size's and the cursor size option's.</summary>
+    void PlacePointer()
+    {
+        if (pointer == null) return;
+        pointerUnit = UiScale.For(GetViewport().GetVisibleRect().Size);
+        pointer.Scale = Vector2.One * (pointerUnit * controller.Scale);
+        Repaint();
+    }
+
+    void Repaint()
+    {
+        pointer?.Paint(face.Type, face.Act, face.Frame, face.Hint, figure);
+        if (face.Playing && !IsProcessing()) { pacer = default; SetProcess(true); }
+    }
+
+    void ShowMovie(Window root)
+    {
+        UiCode.Load(Settings.DataDir);
         movie = new MovieDialog(assets, controller, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), root.Size) { OwnMovie = true };
         movie.LaidOut += MovieLaidOut;
         view = movie.View;
         view?.SetProcessUnhandledInput(false);      // no keys or clicks
         AddChild(movie);
         ApplyMode();        // the clip can get known while the movie is made, before there is a movie to hide
-        UiHost.MouseCursor = controller;
     }
 
     // Godot re-enables _UnhandledInput on C# nodes when they finish _Ready; disable it here after view is ready.
     public override void _Ready()
     {
         view?.SetProcessUnhandledInput(false);
-        SetProcess(false);
+        SetProcess(face != null);
     }
 
     public override void _EnterTree()
@@ -182,6 +278,12 @@ public partial class MouseCursorLayer : CanvasLayer
     /// restores it alone, on either.</summary>
     void Relayout()
     {
+        if (pointer != null)
+        {
+            PlacePointer();   // also when only the canvas is stretched: the hint's letters and the system's shapes are made for the screen's pixels
+            TakeMouse(lastMousePos);
+            if (Settings.SystemCursor) ApplySystemCursor();
+        }
         if (movie == null || MovieDialog.SceneResizes) return;
         MovieDialog.Restore(new[] { movie }, GetViewport().GetVisibleRect().Size);
     }
@@ -270,19 +372,23 @@ public partial class MouseCursorLayer : CanvasLayer
 
     void ApplyMode()
     {
-        bool ready = controller is { Ready: true };
+        bool ready = controller is { Ready: true } && (movie != null || pointer != null);
         bool system = Settings.SystemCursor && shapes != null && ready;
         int type = system ? controller.GetCursorType() : -1;
         if (system && (type < 0 || type >= shapes.Length || shapes[type] == null)) system = false;   // a type with no art: the movie
         if (system) seenRevision = controller.Revision;
         var m = SystemCursorShapes.Mode(active, ready, PopupShown, system, type, MovieLayerHost.Layers.MoviesHidden, idleHidden || fingerUsed || padMarks);
         if (movie != null) movie.Visible = m.Movie;
+        if (pointer != null) pointer.Visible = m.Movie;
         var mode = m.HideOs ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
         if (Input.MouseMode != mode) Input.MouseMode = mode;
         HideTalkArt(system && m.Movie);
         SetCustom(m.Custom ? type : -1);
-        SetProcess(Settings.SystemCursor && shapes != null);
+        SetProcess(Works);
     }
+
+    /// <summary>A frame has something to do: the pictures are on their way, a press plays, or the OS cursor follows the type.</summary>
+    bool Works => face != null && (pointer == null || face.Playing) || Settings.SystemCursor && shapes != null;
 
     /// <summary>
     /// The idle hide's timer (<see cref="CursorIdleHide"/>): a shown cursor hides once <see cref="IdleSeconds"/> have passed
@@ -325,7 +431,7 @@ public partial class MouseCursorLayer : CanvasLayer
     /// </summary>
     public void ApplySystemCursor()
     {
-        if (!Settings.SystemCursor || controller is not { Ready: true } || view == null)
+        if (!Settings.SystemCursor || controller is not { Ready: true } || view == null && pointer == null)
         {
             DropDrawing();
             shapes = null;
@@ -335,7 +441,7 @@ public partial class MouseCursorLayer : CanvasLayer
         float scale = ScreenScale();
         if (drawing == null && (shapes == null || !Mathf.IsEqualApprox(shapesScale, scale) || shapesCursorScale != controller.Scale) && IsInsideTree())
         {
-            drawing = new SystemCursor(assets, GetViewport().GetVisibleRect().Size, scale, controller.Scale);
+            drawing = new SystemCursor(assets, GetViewport().GetVisibleRect().Size, scale, controller.Scale, pointer == null ? null : art);
             drawing.Finished += ShapesDrawn;
             AddChild(drawing);
         }
@@ -348,6 +454,7 @@ public partial class MouseCursorLayer : CanvasLayer
     {
         if (controller == null) return;
         controller.Scale = CursorSizeOptions.Factor(Settings.CursorSize);
+        PlacePointer();
         if (Settings.SystemCursor) ApplySystemCursor();
     }
 
@@ -357,7 +464,7 @@ public partial class MouseCursorLayer : CanvasLayer
     /// <summary>The scale from stage units to screen pixels the shown cursor movie has (the window's stretch included).</summary>
     /// The window's content stretch is in its final transform (GetScreenTransform leaves it out: a 1920x1080 window over the
     /// 1280x720 base drew the shapes at two thirds of the shown cursor's size).
-    float ScreenScale() => view.IsInsideTree() ? (view.GetViewport().GetFinalTransform() * view.GetGlobalTransformWithCanvas()).Scale.X : view.StageScale;
+    float ScreenScale() => pointer != null ? GetViewport().GetFinalTransform().Scale.X * pointerUnit : view.IsInsideTree() ? (view.GetViewport().GetFinalTransform() * view.GetGlobalTransformWithCanvas()).Scale.X : view.StageScale;
 
     void ShapesDrawn()
     {
@@ -384,6 +491,13 @@ public partial class MouseCursorLayer : CanvasLayer
     /// (<see cref="MouseCursorController.Revision"/>), and only then is the clip asked (no call per frame otherwise).</summary>
     public override void _Process(double delta)
     {
+        if (face != null)
+        {
+            if (pointer == null) { RaisePointer(); return; }
+            for (int n = face.Playing ? pacer.Take(delta, art.Pictures.Rate) : 0; n > 0; n--) face.Step();
+            if (!Works) { SetProcess(false); return; }
+            if (!Settings.SystemCursor || shapes == null) return;
+        }
         if (controller == null || controller.Revision == seenRevision) return;
         seenRevision = controller.Revision;
         if (!Mathf.IsEqualApprox(shapesScale, ScreenScale())) ApplySystemCursor();
@@ -405,6 +519,13 @@ public partial class MouseCursorLayer : CanvasLayer
     {
         if (!hide && !artHidden) return;
         artHidden = hide;
+        if (pointer != null)
+        {
+            if (figure == !hide) return;
+            figure = !hide;
+            Repaint();
+            return;
+        }
         if (movie?.Player?.Stage is not { } stage || Find(stage, "m_talk") is not Ms2.Avm2.Flash.AsContainer talk) return;
         for (int i = 0; i < talk.numChildren; i++)
         {
@@ -430,7 +551,7 @@ public partial class MouseCursorLayer : CanvasLayer
     /// <summary>The cursor type the OS cursor shows now (-1: the OS arrow), for checks.</summary>
     public int CustomType => customType;
     /// <summary>The system cursor's drawing is running.</summary>
-    public bool Drawing => drawing != null;
+    public bool Drawing => drawing != null || Settings.SystemCursor && face != null && pointer == null;   // or its pictures are still read
     /// <summary>The screen scale the shapes were drawn at, and the shown cursor movie's now (for checks).</summary>
     public float ShapesScale => shapesScale;
     public float ShownScale => ScreenScale();
@@ -450,7 +571,7 @@ public partial class MouseCursorLayer : CanvasLayer
             lastMouseMs = Time.GetTicksMsec();
             if (idleHidden) ShowAgain();
         }
-        if (view == null || !view.IsInsideTree()) return;
+        if (face == null && (view == null || !view.IsInsideTree())) return;
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
         {
             if (mb.Pressed) controller.MouseDown(); else controller.MouseUp();
@@ -470,6 +591,7 @@ public partial class MouseCursorLayer : CanvasLayer
     /// <summary>The mouse at <paramref name="at"/> in the window (NaN: it has not moved yet), in stage units, to the movie.</summary>
     void TakeMouse(Vector2 at)
     {
+        if (pointer != null && at.IsFinite()) pointer.Position = at;
         if (!at.IsFinite() || view == null || !view.IsInsideTree() || movie.Player == null) return;
         var p = view.GetGlobalTransformWithCanvas().AffineInverse() * at;
         movie.Player.MouseMove(p.X, p.Y);

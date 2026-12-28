@@ -2369,6 +2369,7 @@ public static class Settings
         SoundBuses.ApplyOtherPlayersAudio();
         Ui.UiScale.SetExtraScale(UiScale);
         Ui.UiScale.SetHudMaxAspect(HudMaxAspect);
+        Ui.MouseCursorLayer.Instance?.DrawingChanged();
         Ui.MouseCursorLayer.Instance?.ApplySystemCursor();
         Ui.MouseCursorLayer.Instance?.ApplyCursorSize();
         Ms2.Ui.TooltipDelay.Mode = TooltipDelay;

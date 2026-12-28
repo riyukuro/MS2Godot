@@ -179,6 +179,7 @@ public partial class NativeArtCostCheck : Node
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
         ("taming gauges", TamingSignArt.Movie, TamingSignArt.Ask, 100),
+        ("pointer", PointerCanvas.Movie, PointerCanvas.Ask, 600),
     ];
 
     /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>
