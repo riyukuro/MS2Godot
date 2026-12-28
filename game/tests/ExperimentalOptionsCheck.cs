@@ -765,6 +765,7 @@ public partial class ExperimentalOptionsDriver : Node
         c.SetSelectedIndex(Control(IdleFrameCap.Key), 2);
         c.SetSelectedIndex(Control("fsr"), 3);   // Performance
         c.SetValue(Control("fsr_sharpness"), 7f);
+        c.SetSelectedIndex(Control(TextureDetailOptions.Key), 1);
         c.SetSelectedIndex(Control("anisotropic"), 4);
         c.SetSelectedIndex(Control("screen_aa"), 1);
         c.SetSelectedIndex(Control("view_distance"), 4);
@@ -806,6 +807,7 @@ public partial class ExperimentalOptionsDriver : Node
         Eq(IdleFrameCap.Key, c.GetSelectedIndex(Control(IdleFrameCap.Key)), changed ? 2 : 0);
         Eq("fsr", c.GetSelectedIndex(Control("fsr")), changed ? 3 : 0);
         Eq("fsr_sharpness", (int?)System.MathF.Round(c.GetValue(Control("fsr_sharpness")) ?? -1f), changed ? 7 : RenderFilterOptions.DefaultFsrSharpnessSteps);
+        Eq(TextureDetailOptions.Key, c.GetSelectedIndex(Control(TextureDetailOptions.Key)), changed ? 1 : 0);
         Eq("anisotropic", c.GetSelectedIndex(Control("anisotropic")), changed ? 4 : 2);
         Eq("screen_aa", c.GetSelectedIndex(Control("screen_aa")), changed ? 1 : 0);
         Eq("view_distance", c.GetSelectedIndex(Control("view_distance")), changed ? 4 : 0);
