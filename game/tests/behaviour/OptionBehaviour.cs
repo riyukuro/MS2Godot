@@ -60,6 +60,7 @@ public sealed class OptionBehaviour : BehaviourWindow
         get
         {
             foreach (var (name, b) in Buttons) yield return new(name, -1, Box(b));
+            yield return new("title", -1, new(0, 0, (float)OptionWindow.Width, (float)OptionWindow.GroupY), Runs: true);   // a light runs along it
             if (Win is not { } w) yield break;
             if (w.MenuOpen) yield return new("open list", -1, Box(w.MenuBox));
             for (int i = 0; i < w.Form.Groups.Count; i++) yield return new("group", i, Box(w.Box(new(OptionSpot.Group, i))));
@@ -129,7 +130,7 @@ public sealed class OptionBehaviour : BehaviourWindow
         "pull slider 0 by 60,0; pull slider 0 by -400,0; pull slider 0 by 400,0; click track 0; wheel slider 0 -1; press slider 0; over page; release; out",
         "click list 0; over menu row 1; click menu row 1; click list 0; key Escape; click list 0; click page; click list 0; click list 0; out",
         "click group 1; wheel page -1; wheel page -3; wheel page 2; pull bar thumb by 0,120; click bar track 95; click bar track 2; press bar down; release; click bar up; out",
-        "click search; type sound; click search go; out; click found; over menu row 1; click menu row 1; out",
+        "click search; type display; click search go; out; click found; over menu row 1; click menu row 1; out",
         "click search; type zzzz; key Enter; click search; key Escape; out",
         "click radio 1; click radio 0; click radio 1; click defaults; out",
         "press ok; over page; release; press close; out; release; click group 1; reopen; key Escape; reopen; click close",

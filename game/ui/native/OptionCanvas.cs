@@ -28,7 +28,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     readonly OptionWindowHost host;
     readonly OptionWindow win;
 
-    DrawLayer back, light, sweep, front, view, content, keys, bubble, menu, menuRows;
+    DrawLayer back, light, sweep, front, view, content, keys, bubble, menu, menuRows, searchLight, filterLight;
     Part close, defaults, apply, ok, up, down, thumb, searchBox, searchGo, hits, filterBox, filterClear, menuUp, menuDown, menuThumb;
     DrawLayer barTrack;
     NativeFieldView search, filter;
@@ -145,9 +145,11 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         view = NewLayer();
         content = NewLayer(inside: view);
         keys = NewLayer(inside: view);
-        filterBox = NewPart(Input, 0, p => DrawBox(p, win.Box(new(OptionSpot.Filter))), NewLayer(inside: view));
+        filterBox = NewPart(Input, 0, p => DrawBox(p, filterLight, win.Box(new(OptionSpot.Filter))), NewLayer(inside: view));
+        filterLight = NewLayer(true, view);
         filterClear = NewPart(KeyButton, 0, p => DrawKeyButton(p, win.Box(new(OptionSpot.FilterClear)), "X"), NewLayer(inside: view));
-        searchBox = NewPart(Input, 0, p => DrawBox(p, OptionWindow.SearchBox));
+        searchBox = NewPart(Input, 0, p => DrawBox(p, searchLight, OptionWindow.SearchBox));
+        searchLight = NewLayer(true);
         searchGo = NewPart(KeyButton, 0, DrawGo);
         hits = NewPart(Drop, 0, p => DrawDropBox(p, OptionWindow.HitsBox, win.Form.HitsTitle));
         bubble = NewLayer();
@@ -177,13 +179,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
 
     // ---- drawing
 
-    string StateOf(OptionHit h, bool selected = false)
-    {
-        string s = selected ? "selected_" : "";
-        if (!win.Enabled(h)) return s + "disabled";
-        if (win.Pressed.Part != OptionSpot.None) return s + (win.Pressed != h ? "up" : win.Hover == h ? "down" : "over");
-        return s + (win.Hover == h ? "over" : "up");
-    }
+    string StateOf(OptionHit h, bool selected = false) => win.LookOf(h, selected);
 
     void ShowNew(Part p, string state, bool all) { if (all || p.State != state) Show(p, state); }
 
@@ -288,16 +284,33 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
             SearchHintIn(StyleOf(Named(pics.Get(Input), Text)), assets.Str(OptionWindow.SearchHint), (float)OptionWindow.SearchText.Width));
     }
 
+    /// <summary>The hint goes as soon as the field has the keys, as in the original's other windows.</summary>
+    static string HintOf(NativeFieldView v, string hint) => v.Field.Focused ? "" : hint;
+
     /// <summary>A line of text entry in its box; the text stands halfway down it at any size.</summary>
     void PlaceField(NativeFieldView v, OptionBox box, OptionBox text, string hint)
     {
         var style = StyleOf(Named(pics.Get(Input), Text));
         float line = assets.LineRatios(style.FontClass).Height * style.Size;
         v.Place(style, new Rect2(At(text.X - 2, box.Y + (box.Height - line) / 2 - 2), new Vector2((float)text.Width + 4, line + 4)), line);
-        if (hint != null) v.Hint(hint, HintColor);
+        if (hint != null) v.Hint(HintOf(v, hint), HintColor);
     }
 
-    void DrawBox(Part p, OptionBox b) => DrawPicture(p.Layer, pics.Get(Input, p.Frame, Scaled(b.Width / 90, b.Height / 30)), At(b));
+    readonly List<DrawLayer> inputLights = new();
+    DrawLayer InputLight(int i)
+    {
+        while (inputLights.Count <= i) inputLights.Add(NewLayer(true, content));
+        return inputLights[i];
+    }
+
+    /// <summary>A box to type into; the one that has the keys glows.</summary>
+    void DrawBox(Part p, DrawLayer light, OptionBox b)
+    {
+        var size = Scaled(b.Width / 90, b.Height / 30);
+        light.Clear();
+        if (p.State == "focused" && p.Frame == pics.State(Input, "focused").End) DrawPulse(p.Layer, light, Input, size, At(b));
+        else DrawPicture(p.Layer, pics.Get(Input, p.Frame, size), At(b));
+    }
 
     /// <summary>The button in the search with its magnifying glass.</summary>
     void DrawGo(Part p)
@@ -341,7 +354,8 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         foreach (var p in cells) Hide(p);
         foreach (var p in unbinds) Hide(p);
         foreach (var l in keyBacks) l.Clear();
-        Hide(filterBox); Hide(filterClear);
+        Hide(filterBox); Hide(filterClear); filterLight.Clear();
+        foreach (var l in inputLights) l.Clear();
         RenderingServer.CanvasItemSetVisible(content.Id, !win.OnKeys);
     }
 
@@ -417,7 +431,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
                 DrawDropBox(p, new(c.X, c.Y, c.Width, c.Height), win.Form.Read(c.Item));
                 break;
             case OptionKind.Input:
-                DrawBox(p, new(c.X, c.Y, c.Width, c.Height));
+                DrawBox(p, InputLight(IndexOf(c)), new(c.X, c.Y, c.Width, c.Height));
                 break;
             case OptionKind.Button:
                 DrawPicture(l, pics.Get(p.Symbol, p.Frame, ButtonScale(c.Width, c.Height)), at);
@@ -441,14 +455,9 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         double share = OptionWindow.Share(c), range = OptionWindow.SliderRange;
         DrawPicture(l, pics.Fitted(Gauge, SliderTrack, 0, TrackSize), at + At(1.8, 5.7));
         DrawPicture(l, pics.Fitted(Gauge, "m_statusBar", 0, At(6.8 + range * share, 6)), at + At(3, 7));
-        int steps = c.Step > 0 ? (int)Math.Round((c.Max - c.Min) / c.Step) : 0;
-        if (steps is > 0 and <= MostGaps)
-            for (int i = 0; i <= steps; i++) DrawPicture(l, pics.Get(Gap), at + At(4.5 + (range + 3) * i / steps, 14.3));
+        foreach (double mark in OptionWindow.MarksOf(c)) DrawPicture(l, pics.Get(Gap), at + At(mark, 14.3));
         DrawPicture(l, pics.Get(Spread, p.Frame), at + At(OptionWindow.ThumbAt(c), 0));
     }
-
-    /// <summary>A slider with more steps than this shows no mark for each.</summary>
-    const int MostGaps = 40;
 
     // The bubble over a held slider: the clip in it moves and fades in once, so the parts are drawn where that clip has them
     // and the layer goes through its frames.
@@ -548,6 +557,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     void PlaceFields()
     {
         RenderingServer.CanvasItemSetVisible(filterBox.Layer.Id, win.OnKeys);
+        RenderingServer.CanvasItemSetVisible(filterLight.Id, win.OnKeys);
         var box = win.Box(new(OptionSpot.Filter));
         PlaceField(filter, box, win.OnKeys ? OptionWindow.TextOf(box, box.Right) : new(-9999, 0, 10, 10), assets.Str(OptionWindow.FilterHint));
         while (inputs.Count < win.InputRows.Count)

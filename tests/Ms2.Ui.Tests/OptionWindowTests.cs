@@ -195,6 +195,8 @@ public partial class OptionWindowTests
         var lists = form.Groups.SelectMany(g => g.Sheets.Select(s => form.Read(s.Label)).Append(form.Read(g.Label))).ToHashSet();
         for (int i = 0; i < form.Hits.Count; i++) Assert.That(lists, Does.Contain(w.MenuText(i + 1)[..^(form.Hits[i].Label.Length + 2)]));
         Assert.That(form.Hits.Any(h => !lists.Contains(h.Page)), "a page whose own name is another one");
+        var pages = form.Hits.Select((h, i) => (h.TabIndex, Name: w.MenuText(i + 1)[..^(h.Label.Length + 2)])).Distinct().ToList();
+        Assert.That(pages.Select(p => p.Name), Is.Unique, "two pages under one name");
         form.Search("no such row");
         Assert.That(w.MenuText(0), Is.EqualTo("words of s_ms2godot_option_no_match"));
     }

@@ -91,6 +91,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         form.KeepsScreen = false;
         BarWidth = barWidth;
         Scroll.Place(642, 97, 24, 25, 474);
+        Scroll.HalfThumb();
         Scroll.ScrollSpeed = menuBar.ScrollSpeed = () => ScrollSpeed?.Invoke() ?? UiScrollOptions.DefaultStep;
         Scroll.Moved = ScrollMoved;
         menuBar.Moved = () => { Mark(OptionDirty.Menu); MovedUnder(); };
@@ -351,6 +352,13 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     /// <summary>Where a slider's thumb begins in it.</summary>
     public static double ThumbAt(OptionControl c) => ThumbX + SliderRange * Share(c);
+    /// <summary>Where the marks under a slider's steps stand, in whole units from the first; none for most sliders.</summary>
+    public static IEnumerable<double> MarksOf(OptionControl c)
+    {
+        int steps = c.Def is { Marked: true } && c.Step > 0 ? (int)Math.Round((c.Max - c.Min) / c.Step) : 0;
+        for (int i = 0; steps > 0 && i <= steps; i++) yield return FirstMark + Math.Round((SliderRange + 1) / steps) * i;
+    }
+    const double FirstMark = 4.5;
     public static double Share(OptionControl c) => c.Max <= c.Min ? 0 : (c.Value - c.Min) / (double)(c.Max - c.Min);
 
     double grab;
@@ -426,7 +434,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     OptionHit hover = OptionHit.None, pressed = OptionHit.None, rightPressed = OptionHit.None;
     OptionControl openedBefore;
-    bool hitsBefore, barTaken;
+    bool hitsBefore, barTaken, strayed;     // the held button left the pressed part once
+    OptionHit switched, litGroup, litSheet;
     double mouseX, mouseY;
     NativeTextField pressedField;
     public OptionHit Hover => hover;
@@ -451,6 +460,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
     {
         if (to == hover) return;
         var from = hover;
+        strayed |= from == pressed;
+        switched = default;
         hover = to;
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
@@ -461,15 +472,31 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         if (to == pressed) return;
         Mark(PartDirty(pressed) | PartDirty(to));
         pressed = to;
+        strayed = false;
+    }
+
+    /// <summary>The frame of the part's picture. As in the movie a part the held button has left only lights up when it comes back, a
+    /// thumb stays down, what a click has turned on, off or open stays without light until the mouse comes anew, and the group and the
+    /// page that were clicked stay lit while they are open.</summary>
+    public string LookOf(OptionHit h, bool selected = false)
+    {
+        bool down = pressed == h, list = h.Part == OptionSpot.Row && Rows[h.Index].Kind == OptionKind.Drop;
+        // the click that closes a list has closed it from its press on
+        string s = selected || list && down && openedBefore == Rows[h.Index] ? "selected_" : "";
+        if (!Enabled(h)) return s + "disabled";
+        if (down && (h.Part is OptionSpot.BarThumb or OptionSpot.MenuThumb || held != null)) return s + "down";
+        if (hover == h && !(switched == h && !down)) return s + (down && (!strayed || selected && h.Part is OptionSpot.Group or OptionSpot.Sheet) ? "down" : "over");
+        return s + (selected && (h == litGroup || h == litSheet) ? "over" : "up");
     }
 
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (pressedField is { Dragging: true } f) { f.Drag(x - FieldLeft(f)); return; }
-        if (held != null) { SlideTo(x); return; }
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
-        if (menuBar.Dragging) { menuBar.Drag(y); return; }
+        // the rest lights up under what is held all the same
+        if (pressedField is { Dragging: true } f) f.Drag(x - FieldLeft(f));
+        if (held != null) SlideTo(x);
+        if (Scroll.Dragging) Scroll.Drag(y);
+        if (menuBar.Dragging) menuBar.Drag(y);
         SetHover(HitTest(x, y));
     }
 
@@ -517,6 +544,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         if (h.Part < OptionSpot.Menu) CloseMenu();
         if (h.Part != OptionSpot.Cell) Form.LeaveCell();
         SetPressed(h);
+        if (h.Part == OptionSpot.Group ? Form.Groups[h.Index] == Form.CurrentGroup : h.Part == OptionSpot.Sheet && Form.CurrentGroup.Sheets[h.Index] == Page) Light(h);
         if (FieldAt(h) is { } field)
         {
             pressedField = field;
@@ -551,6 +579,12 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         }
     }
 
+    void Light(OptionHit h)
+    {
+        if (h.Part == OptionSpot.Group) litGroup = h;
+        else if (h.Part == OptionSpot.Sheet) litSheet = h;
+    }
+
     public void MouseUp(double x, double y, bool shift)
     {
         var from = pressed;
@@ -562,6 +596,9 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     void Click(OptionHit on)
     {
+        if (on.Part == OptionSpot.Group) litSheet = default;
+        Light(on);
+        if (on.Part == OptionSpot.Row && Rows[on.Index] is { Kind: OptionKind.Check or OptionKind.Drop } or { Kind: OptionKind.Radio, Selected: false }) switched = on;
         switch (on.Part)
         {
             case OptionSpot.Close: CloseAsked?.Invoke(); break;

@@ -21,6 +21,8 @@ public sealed record OptionRowDef(OptionKind Kind, string Name, string Text, dou
     public float Min { get; init; }
     public float Max { get; init; }
     public float Step { get; init; }
+    /// <summary>A slider with a mark under each of its steps.</summary>
+    public bool Marked { get; init; }
     public string Tip { get; init; }
     /// <summary>The row's tooltip has a picture, told by the controller.</summary>
     public bool PictureTip { get; init; }
@@ -86,10 +88,10 @@ public static class OptionRows
         Slider(Ms2.Formats.Options.CameraOptionPage.VibrateStrengthControl, 87, Ms2.Formats.Options.CameraOptions.MinVibrateStrength, Ms2.Formats.Options.CameraOptions.MaxVibrateStrength, 10, 274.8) with { Needs = "m_enableVibrateEffect" },
         Line(120),
         Head("cameraLooseStep", 135, width: 429.8),
-        Slider("m_cameraLooseStep", 158, 20, 120, 10, 270),
+        Slider("m_cameraLooseStep", 158, 20, 120, 10, 270) with { Marked = true },
         Line(191),
         Head("cameraFovStep", 206, width: 429.8),
-        Slider("m_cameraFovStep", 229, 70, 130, 10, 270),
+        Slider("m_cameraFovStep", 229, 70, 130, 10, 270) with { Marked = true },
     };
 
     static OptionRowDef[] Interface() => new[]
@@ -101,13 +103,13 @@ public static class OptionRows
         Check("m_showChaosDamageMeter", "show_chaos_damagemeter", 19, 142, 455.2) with { Feature = 0xbe, Adds = 26 },
         Line(142),
         Head("set_ui", 157, width: 440),
-        Slider("m_sliderUI", 180, 80, 120, 5),
+        Slider("m_sliderUI", 180, 80, 120, 5) with { Marked = true },
         Line(213),
         Head("damageEffectAlphaStep", 228, width: 440),
-        Slider("m_damageEffectAlphaStep", 251, 0, 100, 10),
+        Slider("m_damageEffectAlphaStep", 251, 0, 100, 10) with { Marked = true },
         Line(284),
         Head("damageSize", 299, width: 440),
-        Slider("m_damageTextScaleStep", 322, 50, 150, 10, 270),
+        Slider("m_damageTextScaleStep", 322, 50, 150, 10, 270) with { Marked = true },
         Line(355),
         Head("reset_interface", 370, width: 280),
         new(OptionKind.Button, "m_resetUILayout", S + "button_init", 300, 365, 120, 29),
@@ -201,7 +203,7 @@ public static class OptionRows
         Drop("m_resolution", 100, 43, 200),
         Line(84, 1.3),
         Head("set_quality", 93),
-        Slider("m_quality", 114.05, 0, 3, 1) with { Tip = S + "tooltip_quality" },
+        Slider("m_quality", 114.05, 0, 3, 1) with { Marked = true, Tip = S + "tooltip_quality" },
         Check("m_hdr", "hdr", 20.35, 143.05, 451.9) with { PictureTip = true },
         Check("m_shimmer", "shimmer", 20.35, 175.05, 451.9) with { PictureTip = true },
         Drop("m_shadow", 23, 206.55, 195),
@@ -217,7 +219,7 @@ public static class OptionRows
         Check("m_vsync", "vsync", 20.35, 429.7, 451.9) with { Tip = S + "tooltip_vsync" },
         Line(460.9, 1.3),
         Head("effectStep", 471),
-        Slider("m_effectStep", 494, 1, 3, 1, 277.8) with { Tip = S + "tooltip_effect" },
+        Slider("m_effectStep", 494, 1, 3, 1, 277.8) with { Marked = true, Tip = S + "tooltip_effect" },
         Check("m_enchantEffect", "enchant_effect", 20.35, 522, 451.9) with { Tip = S + "tooltip_enchant_effect" },
         Line(554.5, 1.3),
         Drop("m_optimalHide", 19, 566.8, 250),
