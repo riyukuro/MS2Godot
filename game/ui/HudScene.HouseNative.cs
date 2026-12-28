@@ -92,4 +92,26 @@ public partial class HudScene
             return (h, (art, image, missing) => new HomeMenuCanvas(h, assets, art, image, missing));
         });
     }
+
+    // ---- the build mode's keys: with the compact controls the same list stands larger, in the room that is free (TickPhoneHelps)
+
+    ProgressLook buildKeysLook;
+    ProgressLook BuildKeysLook() => buildKeysLook ??= new(ConstructHelpCanvas.Movie, ConstructHelpCanvas.Ask)
+    {
+        Covered = () => false,
+        Shown = () => ConstructHelpOpen ? constructHelpMovie : null,
+        IsNative = () => constructHelp?.Native != null,
+        Again = () => constructHelpMovie = OtherForm(constructHelpMovie, NewConstructHelpView),
+    };
+
+    MovieDialog NewConstructHelpView()
+    {
+        constructHelp.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(BuildKeysLook(), constructHelp, 0, () =>
+        {
+            var h = new ConstructHelpWindowHost(constructHelp);
+            return (h, (art, image, missing) => new ConstructHelpCanvas(h, assets, art, image, missing));
+        }, null);
+    }
 }
