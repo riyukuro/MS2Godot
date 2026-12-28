@@ -364,7 +364,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public void MouseMove(double x, double y)
     {
         if (Model.Field is { Dragging: true } field) field.Drag(x - FieldRect.X);   // what lies under it lights up all the same
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);
         SetHover(HitTest(x, y));
     }
 

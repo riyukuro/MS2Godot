@@ -266,7 +266,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Text.Dragging) { Text.Drag(y); return; }
+        if (Text.Dragging) Text.Drag(y);       // the rest lights up under it all the same
         if (grabbed is { } binding && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             LetGo();

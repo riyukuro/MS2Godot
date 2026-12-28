@@ -123,4 +123,41 @@ public partial class QuestWindowMovieTests
             }
         });
     }
+
+    /// <summary>With the list's thumb held, what the mouse comes over lights up as in the movie.</summary>
+    [Test, GameData]
+    public void TheWindowAnswersWhileTheListsThumbIsHeld()
+    {
+        var plan = Journal.Open(true, false).Native.Window;
+        int rows = plan.List.Rows;
+        var lines = new List<string>[] { [], [] };
+        foreach (bool native in new[] { false, true })
+            foreach (var (what, which) in new (string, Func<QuestWindow, QuestHit>)[]
+            {
+                ("row", w => new(QuestSpot.Row, w.List.First + 3)), ("tab", _ => new(QuestSpot.Tab, 2)), ("list tab", _ => new(QuestSpot.SubTab, 2)),
+                ("filter", _ => new(QuestSpot.Filter)), ("up", _ => new(QuestSpot.ListUp)), ("close", _ => new(QuestSpot.Close)),
+            })
+            {
+                var j = Journal.Open(native, false);
+                var w = native ? j.Native.Window : new QuestWindow();
+                string Look()
+                {
+                    if (!native) { w.List.SetRows(rows, QuestWindow.ShownRows); w.List.MoveTo((int)Rt.ToNumber(j.H.Get(j.H.Child("m_questList"), "scrollPosition"))); }
+                    return native ? w.LookOf(which(w)) : PartLooks.OfMovie(j.H, LookBox(w, which(w)));
+                }
+                j.Move(549, plan.List.ThumbY + 20);
+                j.P.MouseButton(true);
+                j.Pass(4);
+                if (native) Assert.That(w.List.Dragging, Is.True, "held");
+                var b = LookBox(plan, which(plan));
+                j.Move(Math.Floor(b.X + b.Width / 2), Math.Floor(b.Y + b.Height / 2));
+                j.Pass(20);
+                string held = Look();
+                j.P.MouseButton(false);
+                j.Pass(20);
+                lines[native ? 1 : 0].Add($"{what}: held {held}, let go {Look()}");
+            }
+        TestContext.Out.WriteLine(string.Join("\n", lines[0]) + "\n--\n" + string.Join("\n", lines[1]));
+        Assert.That(string.Join("\n", lines[1]), Is.EqualTo(string.Join("\n", lines[0])));
+    }
 }

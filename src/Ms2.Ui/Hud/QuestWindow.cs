@@ -418,8 +418,8 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (List.Dragging) { List.Drag(y); return; }
-        if (Content.Dragging) { Content.Drag(y); return; }
+        if (List.Dragging) List.Drag(y);        // the rest lights up under it all the same
+        if (Content.Dragging) Content.Drag(y);
         SetHover(HitTest(x, y));
     }
 

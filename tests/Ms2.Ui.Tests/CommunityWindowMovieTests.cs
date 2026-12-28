@@ -157,9 +157,10 @@ public partial class CommunityWindowMovieTests
         Assert.That(m.Rows[0].Memo, Is.EqualTo(old));
     }
 
-    /// <summary>With the button held from a note that is typed, what the mouse comes over lights up as in the movie.</summary>
+    /// <summary>With the button held from a note that is typed or from the scroll bar's thumb, what the mouse comes over lights up as in
+    /// the movie.</summary>
     [Test, GameData]
-    public void TheWindowAnswersWhileTheButtonIsHeldFromANote()
+    public void TheWindowAnswersWhileTheButtonIsHeldFromANoteOrTheThumb([Values] bool thumb)
     {
         var plan = Friends.Open(true, CommunityModel.Blocked).Native.Window;
         var (rowX, rowY) = plan.RowAt(0);
@@ -170,16 +171,22 @@ public partial class CommunityWindowMovieTests
                 if (plan.HitTest(u, v) is var h && h.Part is CommunityPart.Close or CommunityPart.Add or CommunityPart.Tab or CommunityPart.Cancel or CommunityPart.ScrollThumb && h.Index < 4)
                     places[h] = !places.TryGetValue(h, out var b) ? (u, v, 0, 0) : (Math.Min(b.X, u), b.Y, Math.Max(b.X + b.Width, u) - Math.Min(b.X, u), v - b.Y);
         var lines = new List<string>[] { [], [] };
+        if (thumb)
+        {
+            var (hit, b) = places.Single(p => p.Key.Part == CommunityPart.ScrollThumb);
+            places.Remove(hit);
+            (x, y) = (Math.Floor(b.X + b.Width / 2), Math.Floor(b.Y + b.Height / 2));
+        }
         foreach (bool native in new[] { false, true })
             foreach (var (hit, b) in places)
             {
                 var f = Friends.Open(native, CommunityModel.Blocked);
                 string Look() => native ? f.Native.Window.LookOf(hit) : PartLooks.OfMovie(f.H, (b.X - 3, b.Y - 3, b.Width + 6, b.Height + 6));
-                f.Click(x, y);
+                if (!thumb) f.Click(x, y);
                 f.Move(x + 3, y);
                 f.P.MouseButton(true);
                 f.Pass(3);
-                if (native) Assert.That(f.Native.Window.Model.Field.Dragging, Is.True, "held from the note");
+                if (native) Assert.That(thumb ? f.Native.Window.Scroll.Dragging : f.Native.Window.Model.Field.Dragging, Is.True, "held");
                 f.Move(Math.Floor(b.X + b.Width / 2), Math.Floor(b.Y + b.Height / 2));
                 f.Pass(20);
                 string held = Look();
