@@ -196,7 +196,7 @@ public sealed class AbcContext
     // ---- decoded bodies -----------------------------------------------------------------------------------
 
     /// <summary>The translated method bodies registered for this block's hash, by method index (null: none).</summary>
-    public CompiledBody[] CompiledBodies;
+    public CompiledBodies CompiledBodies;
     readonly int[][] constOperands;
     /// <summary><see cref="Translator.ConstOperands"/> of a body, worked out once per block in this process.</summary>
     public int[] ConstOperands(MethodInfo info) => constOperands[info.Index] ??= Translator.ConstOperands(info);
@@ -298,7 +298,7 @@ public sealed class AbcMethod : MethodImpl
     public AbcMethod(AbcContext ctx, MethodInfo info, Scope scope, AsClass declaring)
     {
         Ctx = ctx; Info = info; Scope = scope; Declaring = declaring; Name = declaring?.Name + "/m" + info.Index;
-        Compiled = ctx.CompiledBodies is { } cb && info.Index < cb.Length ? cb[info.Index] : null;
+        Compiled = ctx.CompiledBodies?[info.Index];
     }
     /// <summary>The translated body of this method (<see cref="GeneratedCode"/>), null to interpret it.</summary>
     public readonly CompiledBody Compiled;
