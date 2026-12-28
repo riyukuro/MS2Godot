@@ -809,7 +809,7 @@ public sealed class UiAssets
     /// long as nobody opens it, 24 MB of them in a field. A take unpacks its own (a few ms once, on a phone) and lets workers unpack what
     /// else the same dialog has waiting. On a computer they stay as they are.
     /// </summary>
-    internal static bool PacksWaiting { get => packsWaiting ?? (mobile || TouchDisplay.TestDevice); set => packsWaiting = value; }
+    internal static bool PacksWaiting { get => packsWaiting ?? (mobile || TouchDisplay.StandsIn); set => packsWaiting = value; }
     static bool? packsWaiting;
     static readonly bool mobile = OS.HasFeature("mobile");
     /// <summary>How long pixels wait before they are packed; smaller ones than <see cref="PackLeast"/> are not.</summary>
