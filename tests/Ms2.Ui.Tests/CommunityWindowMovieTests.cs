@@ -110,7 +110,12 @@ public partial class CommunityWindowMovieTests
             }
             string Text() => !native ? Typed(f.Entity) : plan.Model.Editing != null ? plan.Model.Field.Text : plan.Model.Rows[0].Memo;
             string Look() => !native ? PartLooks.OfMovie(f.H, box) : plan.NoteLit(0) ? "over" : "none";
-            void Note(string step, Action act) { act(); f.Pass(30); lines[native ? 1 : 0].Add($"{step}: '{Text()}' {Look()} sent {f.Sent.Count}"); }
+            bool Hinted(AsDisplayObject d) => d.IsVisible && (d.name == "m_textClick" && d.GetBounds(f.Entity) is var b && b.Y > box.Y - 5 && b.Y < box.Y + 20 || d is AsContainer c && c.Children.Any(Hinted));
+            void Note(string step, Action act)
+            {
+                act(); f.Pass(30);
+                lines[native ? 1 : 0].Add($"{step}: '{Text()}' {Look()}{((native ? plan.NoteHinted(0) : Hinted(f.Entity)) ? " Click" : "")} sent {f.Sent.Count}");
+            }
             void Enter() => f.C.OnKey(true);
             Note("open", () => { });
             Note("over", () => f.Move(x, y));
@@ -136,6 +141,7 @@ public partial class CommunityWindowMovieTests
         }
         TestContext.Out.WriteLine(string.Join("\n", lines[0]));
         Assert.That(string.Join("\n", lines[1]), Is.EqualTo(string.Join("\n", lines[0])));
+        Assert.That(lines[0].Count(l => l.Contains(" Click ")), Is.InRange(1, lines[0].Count - 1), "the word comes and goes");
     }
 
     [Test, GameData]

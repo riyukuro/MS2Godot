@@ -459,9 +459,9 @@ public sealed partial class CommunityCanvas : NativeWindowCanvas
             DrawPulse(box, boxLight, Memo, pics.TransformOf(BlockedRow, "m_inputMemo") ?? Transform2D.Identity, at);
             return;
         }
-        int frame = win.NoteLit(win.Model.IndexOf(row.Id)) ? pics.State(Memo, "over").End : 0;
+        int index = win.Model.IndexOf(row.Id), frame = win.NoteLit(index) ? pics.State(Memo, "over").End : 0;
         DrawPicture(rows, pics.Stretch(Memo, (float)r.W, (float)r.H, "ground", Unnamed, frame), at + At(r));
-        if (frame == 0) DrawText(rows, hintText, hintText.Initial, at);
+        if (win.NoteHinted(index)) DrawText(rows, hintText, hintText.Initial, at);
         var t = Named(pics.Get(Memo, frame), "textField");
         var field = new Vector2((float)r.W - 2 * t.Rect.Position.X, t.Rect.Size.Y);
         DrawText(rows, t with { Rect = new Rect2(t.Rect.Position, field) }, row.Memo, at + At(r), full: true);

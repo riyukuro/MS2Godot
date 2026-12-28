@@ -306,6 +306,9 @@ public sealed partial class CommunityWindow : IDrawnWindow
     /// <summary>A note lights up under the mouse, but not where its typing just ended: the mouse comes back first.</summary>
     public bool NoteLit(int row) => Hover == new CommunityHit(CommunityPart.Memo, row) && !noteRests && Model.IndexOf(Model.Editing) != row;
 
+    /// <summary>A note says that it can be clicked, also while it is lit, until it is typed.</summary>
+    public bool NoteHinted(int row) => Model.IndexOf(Model.Editing) != row;
+
     void SetHover(CommunityHit h)
     {
         if (h == Hover) return;
