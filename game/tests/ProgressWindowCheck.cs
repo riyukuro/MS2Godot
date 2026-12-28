@@ -128,6 +128,7 @@ public partial class ProgressDriver : Node
         "housepoints" => new HousingPointCase(),
         "buildkeys" => new BuildKeysCase(),
         "cubebill" => new CubeBillCase(),
+        "palette" => new PaletteCase(),
         "emotes" => new EmotesAloneCase(),
         "couple" => new EmotesForTwoCase(),
         "emoticon" => new EmoticonCase(),
@@ -191,6 +192,15 @@ public partial class ProgressDriver : Node
         await Move(At(x, y));
         if (!press) return;
         Button(true); await Frames(2); Button(false); await Frames(2);
+    }
+    /// <summary>Holds a place of the window and moves it by so many pixels.</summary>
+    public async Task Pull(double x, double y, float byX, float byY)
+    {
+        await Move(At(x, y));
+        Button(true);
+        for (int i = 0; i < 4; i++) await Move(mouse + new Vector2(byX, byY) / 4);
+        Button(false);
+        await Frames(2);
     }
     /// <summary>One step of the wheel under the mouse.</summary>
     public async Task Roll(bool down) { var b = down ? MouseButton.WheelDown : MouseButton.WheelUp; Button(true, b); await Frames(1); Button(false, b); await Frames(2); }
@@ -302,6 +312,7 @@ public partial class ProgressDriver : Node
 
     /// <summary>The newest picture.</summary>
     Image last;
+    (double X, double Y, double Scale) stood;
 
     public async Task Look(string name, bool measure = true, bool aside = true)
     {
@@ -312,7 +323,11 @@ public partial class ProgressDriver : Node
         if (walk == null) last?.Dispose();
         last = walk == null ? image : null;
         string form = Page != null ? "phone" : Original ? "movie" : "own";
-        if (Original && shot == 0 && Movie.Host.Entity is AsDisplayObject e) GD.Print($"   the movie stands at {e.x:0.##}, {e.y:0.##} and is {e.width:0.##} x {e.height:0.##}");
+        if (Page == null && Movie.Host.Entity is AsDisplayObject e && (e.x, e.y, e.scaleX) is var place && place != stood)
+        {
+            stood = place;
+            GD.Print($"   {name}: the {(Original ? "movie" : "own window")} stands at {e.x:0.##}, {e.y:0.##} by {e.scaleX:0.####} and is {e.width:0.##} x {e.height:0.##}");
+        }
         if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
         if (walk != null)
         {

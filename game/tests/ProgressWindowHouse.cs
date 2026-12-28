@@ -16,66 +16,50 @@ namespace Ms2Godot.Tests;
 /// <summary>A window of the house without a server: a session that stands in a house field, whose owner, build mode and helpers the check chooses.</summary>
 abstract class HouseCase : TableCase
 {
-    protected const long Own = 7001, Other = 7002;
-    const int HomeField = 62000000;
-    const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-    protected LiveSession Session;
+    protected const long Other = HouseStock.Other;
+    protected HouseStock House;
+    protected LiveSession Session => House?.Session;
     public override bool Remembers => false;
 
     /// <summary>The session is the check's own: with it, and with no server behind it, other windows would wait for the character's data.</summary>
     public override void PutBack()
     {
-        if (Session == null) return;
+        if (House == null) return;
         D.Set("liveHome", null);
-        typeof(LiveSession).GetProperty("Instance")!.SetValue(null, null);
+        HouseStock.Current(null);
         Session.Free();
-        Session = null;
+        House = null;
     }
 
-    protected static void Give(object of, string field, object value) => of.GetType().GetField(field, Private)!.SetValue(of, value);
-    protected void Cube(string name, object value) => typeof(CubeMapInfo).GetProperty(name)!.SetValue(Session.CubeMap, value);
+    protected static void Give(object of, string field, object value) => HouseStock.Give(of, field, value);
+    protected void Cube(string name, object value) => House.Cube(name, value);
+    protected void Owner(bool own) => House.Owner(own);
 
     public override void Prepare()
     {
-        if (Session != null) return;
-        Session = new LiveSession();
-        Give(Session, "selfObject", 1);
-        Give(Session, "accountId", Own);
-        var enter = new ServerEnter { ObjectId = 1, CharacterId = 1, Channel = 1, Wallet = new long[14], UnlockedMaps = [], UnlockedTaxis = [] };
-        Give(Session, "entry", new GameEntry(enter, null, new RequestFieldEnter(0, HomeField, 0, 0, 0, 0, default, default, 0)));
-        typeof(LiveSession).GetProperty("Instance")!.SetValue(null, Session);
+        if (House != null) return;
+        House = new HouseStock();
         D.Set("liveHome", Session);
         Model.HasLocalPlayer = true;
-        Cube("Owner", Own);
-        Cube("Name", "Maple Cottage"); Cube("Area", 10); Cube("Height", 5);
-        Session.CubeMap.SetMessage("Welcome to my house! Feel free to look around, sit down at the piano and leave a line in the book before you go home again.");
-        Session.CubeMap.SetArchitectScores(3, 128);
-        Session.CubeMap.SetBalance(1234567, 890);
-        Give(Session.Housing, "<InHouse>k__BackingField", true);
-        Give(Session.Housing, "<OwnerId>k__BackingField", Own);
     }
 
     /// <summary>What the window asks the tooltip for at these places, in the log.</summary>
-    protected async Task Tips(params (double X, double Y)[] at)
+    protected Task Tips(params (double X, double Y)[] at) => Calls("Tooltip", async now => { foreach (var p in at) { now(p); await D.On(p.X, p.Y); await D.Seconds(0.5); } await D.Aside(); });
+
+    /// <summary>What the window reports during <paramref name="walk"/>, in the log; <paramref name="only"/>: the one call that counts.</summary>
+    protected async Task Calls(string only, Func<Action<object>, Task> walk)
     {
         var player = D.Movie.Host.Player;
         var real = player.External;
-        (double, double) now = default;
+        object now = null;
         player.External = (name, args) =>
         {
-            if (name == "Tooltip") GD.Print($"   tip at {now}: {string.Join(" | ", args.Select(Told))}");
+            if (only == null || name == only) GD.Print($"   {name} at {now}: {string.Join(" | ", args.Select(Told))}");
             return real(name, args);
         };
-        foreach (var p in at) { now = p; await D.On(p.X, p.Y); await D.Seconds(0.5); }
-        await D.Aside();
+        await walk(what => now = what);
         player.External = real;
         static string Told(object o) => o is Ms2.Avm2.AsObject a ? "{" + string.Join(", ", a.DynamicKeys.Select(k => k + "=" + a.GetDynamic(k))) + "}" : $"{o}";
-    }
-
-    protected void Owner(bool own)
-    {
-        Cube("Owner", own ? Own : Other);
-        Give(Session.Housing, "<OwnerId>k__BackingField", own ? Own : Other);
     }
 }
 
@@ -119,16 +103,10 @@ sealed class HomeInfoCase : HouseCase
         C.Fill();
     }
 
-    void Helpers(int count)
-    {
-        foreach (long id in Session.CubeMap.Helpers.ToArray()) Session.CubeMap.RemoveHelper(id);
-        for (int i = 0; i < count; i++) Session.CubeMap.AddHelper(100 + i);
-    }
-
     async Task State(string name, bool own = true, int helpers = 0, int plot = 0, bool build = false)
     {
         Owner(own);
-        Helpers(helpers);
+        House.Helpers(helpers);
         Cube("PlotMode", plot);
         Session.CubeCraft.Set(build ? 1 : 0, 0, null, false);
         C.Fill();
@@ -330,23 +308,25 @@ sealed class HousingPointCase : HouseCase
         await State("reward");
         await D.On(307, 156);
         await D.Look("over-reward", aside: false);
-        await D.On(186, 346);
+        await D.On(198, 631);
         await D.Look("over-smaller", aside: false);
-        await D.On(312, 380);
+        await D.On(326, 665);
         await D.Look("over-larger", aside: false);
-        await D.On(118, 93);
+        await D.On(182, 93);
         await D.Look("over-help", aside: false);
-        await D.On(172, 409);
+        await D.On(172, 696);
         await D.Look("over-fold", aside: false);
-        await Tips(Enumerable.Range(0, 96).Select(i => (20.0 + i % 8 * 44, 20.0 + i / 8 * 34)).ToArray());
+        if (!ProgressWindowCheck.Beside) await Tips((40, 40), (182, 93), (200, 60), (307, 110), (307, 156), (198, 631), (326, 631), (198, 665), (326, 665), (100, 250), (172, 696));
         filled = 99;
         await State("full");
         taken = true;
         await State("taken");
+        await D.On(307, 156);
+        await D.Look("over-taken", aside: false);
         shrink = false;
         await State("no-smaller");
         shrink = true;
-        await D.On(172, 409, true);
+        await D.On(172, 696, true);
         await D.Seconds(0.8);
         await D.Look("folded");
         await D.On(172, 188, true);
@@ -421,14 +401,12 @@ sealed class CubeBillCase : HouseCase
         D.Controller.CloseAtOnce();
         Bill(rows);
         bill.Cost.Preview = preview;
+        // as the bill finds it when it opens: the movie adds a second list to its first
+        var features = Model.FeatureEnabledByName;
+        if (red) Model.FeatureEnabledByName = _ => true;
+        Array.Copy(wallet ?? new long[4], Model.Player.MeratWallet, 4);
         D.Call("ShowCubeBill", bill);
-        var c = (CubeBillDialogController)D.Controller;
-        if (wallet != null || red)
-        {
-            c.Wallet = () => wallet;
-            if (red) c.FeatureOn = _ => true;
-            c.SetData();
-        }
+        Model.FeatureEnabledByName = features;
         await D.Seconds(1);
         await D.Look(name);
     }

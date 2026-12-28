@@ -66,6 +66,7 @@ public partial class HudScene
         if (!CubePaletteOpen) return null;
         var cubes = cubePalette.Holder?.Cubes;
         if (PhoneFurniture is { } phone) return (phone.Searching, phone.SearchText, cubePalette.Filter.Text, cubes?.Count ?? 0, cubes is { Count: > 0 } ? cubes[0].Name : null);
+        if (cubePalette.Native is { } own) return (own.SearchFocused, own.SearchText, cubePalette.Filter.Text, cubes?.Count ?? 0, cubes is { Count: > 0 } ? cubes[0].Name : null);
         if (cubePalette.Host?.Child("m_cubeSearch") is not { } edit) return null;
         return (Ms2.Avm2.Rt.ToNumber(cubePalette.Host.Get(edit, "focused")) != 0, Ms2.Avm2.Rt.ToString(cubePalette.Host.Get(edit, "text")),
             cubePalette.Filter.Text, cubes?.Count ?? 0, cubes is { Count: > 0 } ? cubes[0].Name : null);
@@ -80,6 +81,7 @@ public partial class HudScene
     public void CubePaletteSearchTextScripted(string text)
     {
         if (PhoneFurniture is { } phone) phone.SearchTyped(text);
+        else if (CubePaletteOpen && cubePalette.Native is CubePaletteView { Line: { } line }) line.SetText(text);
         else if (CubePaletteOpen && cubePalette.Host?.Child("m_cubeSearch") is { } edit) cubePalette.Host.Set(edit, "text", text);
     }
     /// <summary>Scripted runs: the main chat window's input focused without raising the window (as its whisper key does);

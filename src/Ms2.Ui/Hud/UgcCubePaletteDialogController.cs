@@ -36,6 +36,11 @@ public interface INativeCubePalette
     int FirstRow { get; }
     bool SearchFocused { get; set; }
     string SearchText { get; }
+    /// <summary>The stage has a size: <paramref name="own"/> puts a window of the movie's size in the movie's place. One that counts in the
+    /// screen's pixels from the stage's corner stands by itself.</summary>
+    void Stand(Action<double, double> own, double stageW, double stageH) { }
+    /// <summary>The size it stands by.</summary>
+    (int Width, int Height) Size => default;
 }
 
 /// <summary>
@@ -190,8 +195,16 @@ public sealed class UgcCubePaletteDialogController : UiController
     /// <summary>vfunc_43 (@0x140eea720): bottom right, 5 in, above the bottom bar and the adventure bar.</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Native != null || Host?.Entity is not { } e) return;      // it counts in the screen's pixels from the stage's corner
-        Host.Align(e, 8, 5, -(StageMargins.BottomBar + StageMargins.AdventureBar(AdventureLevel())));
+        if (Host?.Entity is not { } e) return;
+        if (Native != null) Native.Stand(StandNative, stageW, stageH);
+        else Host.Align(e, 8, 5, UnderIt);
+    }
+
+    int UnderIt => -(StageMargins.BottomBar + StageMargins.AdventureBar(AdventureLevel()));
+    void StandNative(double stageW, double stageH)
+    {
+        var (w, h) = Native.Size;
+        Host.Align(Host.Entity, 8, 5, UnderIt, w, h);
     }
 
     /// <summary>vfunc_53 (@0x140eea350, uiugccubepalettedialog.cpp:754-768): a row for every id of the recent box.</summary>
