@@ -139,7 +139,7 @@ public sealed partial class CommunityQueryCanvas : NativeWindowCanvas
     void DrawBox(string symbol, CommunityQueryPart part, Transform2D place)
     {
         if (win.Focused == part) { DrawPulse(boxes, boxLight, symbol, place, Vector2.Zero); return; }
-        string state = part == CommunityQueryPart.Name && !win.Model.NameTyped ? "disabled" : win.Hover == part ? "over" : "default";
+        string state = part == CommunityQueryPart.Name && !win.Model.NameTyped ? "disabled" : "default";
         DrawPicture(boxes, pics.Get(symbol, pics.State(symbol, state).End, place), Vector2.Zero);
     }
 

@@ -3606,6 +3606,7 @@ public partial class HudScene : Node, IUiStageHost
         CubePaletteBackspaceKey(e);
         if (CubePaletteEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // ahead of the chat's Return (HudScene.CubePalette)
         if (StoreEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // ahead of the chat's Return (HudScene.Storage)
+        if (ItemSearchArrowKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
         if (TradeEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // the same for the mesos typed into the trade window
         if (QuestSearchEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // the same for the quest journal's search
         if (CommunityEnterKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }   // and for a name or a note of the friends window

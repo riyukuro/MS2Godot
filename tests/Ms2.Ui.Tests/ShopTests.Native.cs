@@ -361,6 +361,40 @@ public partial class ShopTests
         Assert.That(movie.Select(t => t.Part), Is.SupersetOf(new[] { "tab 0", "tab 1", "search" }));
     }
 
+    /// <summary>A held button takes the tooltip of its own part only: the next part the mouse comes to shows its own at once.</summary>
+    [Test]
+    [GameData]
+    public void NativeTooltips_WithAHeldButtonAreTheMovies([Values(0, 1, 2, 3, 4)] int type)
+    {
+        Packs();
+        List<string> Walk(bool native)
+        {
+            UiHost h; ShopController c; ShopWindowHost n = null;
+            if (native) (h, c, n) = LoadNativeHost(type, ThirtyTwo()); else (h, c) = Load(NewModel(), shopType: type, products: ThirtyTwo());
+            void Tick(int k) { for (int i = 0; i < k; i++) { h.Player.Tick(); c.Process(); n?.Window.Advance(0.033); } }
+            Tick(60);
+            if (native) MeasureUsable(n.Window, type);
+            var l = ShopLayout.Of((ShopForm)type);
+            (double, double) Mid(ShopBox b) => (b.X + b.Width / 2, b.Y + b.Height / 2);
+            (double, double) Cell(int i) => (l.CellAt(i).X + 40, l.CellAt(i).Y + 60);
+            return HeldTooltips.Walk(h, (AsDisplayObject)c.Dialog, Tick,
+                ("an item to an item", Cell(0), Cell(4)),
+                ("the title to an item", (200, 26), Cell(4)),
+                ("a tab to an item", Mid(l.TabAt(1)), Cell(4)),
+                ("the search field to a tab", (l.Search.X + 60, l.Search.Y + 15), Mid(l.TabAt(1))),
+                ("the coins to an item", Mid(l.Coins), Cell(4)),
+                ("the preview button to an item", (l.CellAt(0).X + l.CellButton(false).X + 12, l.CellAt(0).Y + l.CellButton(false).Y + 12), Cell(4)),
+                ("the buy button to an item", (l.CellAt(0).X + l.Buy.X + l.Buy.Width / 2, l.CellAt(0).Y + l.Buy.Y + l.Buy.Height / 2), Cell(4)),
+                ("the reset button to an item", Mid(l.Reset), Cell(4)),
+                ("the usable box to an item", (l.Usable.Right - 15, l.Usable.Y + 15), Cell(4)),
+                ("undress to an item", Mid(l.UnequipAll), Cell(4)),
+                ("my equipment to an item", Mid(l.MyEquip), Cell(4)));
+        }
+        var movie = Walk(false);
+        TestContext.WriteLine(string.Join("\n", movie));
+        Assert.That(Walk(true), Is.EqualTo(movie));
+    }
+
     /// <summary>A window opens over the resting mouse and closes again (the item preview after a click): the product under the mouse
     /// lights up and its tooltip comes back, though the mouse did not move.</summary>
     [Test]

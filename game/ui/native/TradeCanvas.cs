@@ -224,7 +224,7 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
 
     void DrawMesos()
     {
-        Show(meso, win.Meso.Focused ? "focused" : win.Hover.Part == TradeSpot.Meso && win.Editable ? "over" : "default");
+        Show(meso, win.Meso.Focused ? "focused" : "default");
         var style = StyleOf(Named(pics.Get(MyMeso), TextField));
         field.Place(style, NumberRect(TradeWindow.MyX), assets.LineRatios(style.FontClass).Height * style.Size);
         partnerMeso.Clear();

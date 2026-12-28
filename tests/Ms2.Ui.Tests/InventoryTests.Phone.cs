@@ -776,6 +776,24 @@ public partial class InventoryTests
         }
     }
 
+    /// <summary>The sort button rests for a second after a tap, as the window's does.</summary>
+    [Test, GameData]
+    public void ThePhonesSortButtonRestsForASecond()
+    {
+        Packs();
+        var p = LoadPhone();
+        int sent = 0;
+        p.C.View.RequestSort = (_, _) => sent++;
+        p.Tap(p.W.Grid, "sort");
+        Assert.That((sent, p.W.Counting), Is.EqualTo((1, true)));
+        p.W.Advance(0.9);
+        p.Tap(p.W.Grid, "sort");
+        Assert.That(sent, Is.EqualTo(1), "it still rests");
+        p.W.Advance(0.2);
+        p.Tap(p.W.Grid, "sort");
+        Assert.That(sent, Is.EqualTo(2));
+    }
+
     /// <summary>The field covers its place in the title bar at any scale of the stage; the window's text size has the player's one in it.</summary>
     [TestCase(0.75), TestCase(1.0), TestCase(1.5), GameData]
     public void ThePhoneBagsSearchFieldFillsItsPlace(double scale)

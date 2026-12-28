@@ -20,8 +20,20 @@ public sealed class DrawLayer
         if (material != null) RenderingServer.CanvasItemSetMaterial(Id, material.GetRid());
     }
 
+    (string Symbol, Transform2D Place, Vector2 At)? pulse, pulseBefore;
+    double pulseSince;
+
+    /// <summary>When the pulse that is drawn into this layer now began: a layer that is only drawn again goes on with it.</summary>
+    public double PulseSince(string symbol, Transform2D place, Vector2 at)
+    {
+        pulse = (symbol, place, at);
+        if (pulse != pulseBefore) pulseSince = FrameRateClock.RenderTime;
+        return pulseSince;
+    }
+
     public void Clear()
     {
+        (pulseBefore, pulse) = (pulse, null);
         RenderingServer.CanvasItemClear(Id);
         for (int i = 0; i < cutsUsed; i++) RenderingServer.CanvasItemClear(cuts[i]);
         cutsUsed = 0;

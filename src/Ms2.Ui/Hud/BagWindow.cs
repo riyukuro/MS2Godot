@@ -24,7 +24,9 @@ public enum BagDirty { None = 0, Tabs = 1, Buttons = 2, Scroll = 4, Texts = 8, S
 public sealed class BagButton
 {
     public readonly string Name, Callback, Label;
-    public readonly int Column, Row;
+    /// <summary>Its place in the grid while every button is there.</summary>
+    public int Column { get; internal set; }
+    public int Row { get; internal set; }
     public bool Hidden, Enabled = true;
     public string Tooltip = "";
     /// <summary>The row it stands on once the hidden ones above it are left out.</summary>
@@ -43,6 +45,8 @@ public sealed class BagButton
 public sealed partial class BagWindow : IBagWindow, IDrawnWindow
 {
     public const double Width = 582, Height = 834;
+    /// <summary>What it counts when it is kept on the stage or put beside another window: its panel is a little larger than what it shows.</summary>
+    public const double OuterWidth = 583, OuterHeight = 835;
     public const int Columns = 6, ShownRows = 8, ShownSlots = Columns * ShownRows;
     public const double SlotX = 161, SlotY = 100, SlotStep = 63, SlotSize = 60;
     public const double TabX = 14, TabY = 64, TabWidth = 142, TabStep = 31;
@@ -331,9 +335,10 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
     /// <summary>The cooldown a slot shows, (0, 0) when none runs.</summary>
     public (float Remain, float Total) Cooldown(int slot) => cooldowns.TryGetValue(slot, out var c) ? (c.Remain, c.Total) : default;
     public bool Pressing => Pressed.Part != BagPart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed && pressed.Part != BagPart.Count;
+    public bool KeepsTooltip => hover.Part == BagPart.Count;
     /// <summary>Time has to pass for what the window shows.</summary>
-    public bool Counting => cooldowns.Count > 0 || repeatIn < double.PositiveInfinity;
+    public bool Counting => cooldowns.Count > 0 || repeatIn < double.PositiveInfinity || sortRests > 0;
 
     /// <summary>The steps of the cooldown's clock.</summary>
     public const int CooldownSteps = 120;
@@ -344,6 +349,11 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
     public void Advance(double dt)
     {
         if (repeatIn < double.PositiveInfinity) RepeatArrow(dt);
+        if (sortRests > 0 && (sortRests -= dt) <= 1e-6)
+        {
+            sortRests = 0;
+            SetButton("m_range", true);
+        }
         if (cooldowns.Count == 0) return;
         ended.Clear();
         foreach (var (slot, c) in cooldowns)
@@ -425,13 +435,30 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         Mark(BagDirty.Buttons);
     }
 
-    void IBagWindow.LayoutButtons()
+    /// <summary>One client's bag has six buttons only, two in each column: its movie has break and lock in the first column, where
+    /// the others have enchant, and has none of the other buttons whatever the features say.</summary>
+    static readonly (string Name, int Column, int Row)[] ShortGrid =
+        { ("m_itemBreak", 0, 1), ("m_itemLock", 0, 2), ("m_openBank", 1, 1), ("m_slotExpand", 1, 2), ("m_range", 2, 1), ("m_itemOption", 2, 2) };
+    static readonly string[] NotInShortGrid = { "m_itemEnchant", "m_itemRemakeOption", "m_itemSocketAndGem", "m_itemMerge", "m_itemEnchantTransform", "m_unlimitedEnchant" };
+
+    /// <summary>Takes the grid that belongs to the player's own files, known by where their movie has the break button.</summary>
+    public void PlaceButtons(double breakX)
+    {
+        if (breakX >= ButtonX[1]) return;
+        foreach (var (name, column, row) in ShortGrid) (Button(name).Column, Button(name).Row) = (column, row);
+        foreach (string name in NotInShortGrid) Button(name).Hidden = true;
+        LayoutButtons();
+    }
+
+    void IBagWindow.LayoutButtons() => LayoutButtons();
+
+    void LayoutButtons()
     {
         int most = 0;
         for (int column = 0; column < ButtonX.Length; column++)
         {
             int row = 0;
-            foreach (var b in Buttons) if (b.Column == column && !b.Hidden) b.ShownRow = row++;
+            foreach (var b in Buttons.Where(b => b.Column == column && !b.Hidden).OrderBy(b => b.Row)) b.ShownRow = row++;
             most = Math.Max(most, row);
         }
         buttonsY = ButtonY + (ButtonRows - most) * ButtonStep / 2;
@@ -460,10 +487,35 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
     void IItemSearchField.ClearSearch() { SearchTextSet?.Invoke(""); SearchChanged(""); }
     void IItemSearchField.SetCandidates(IReadOnlyList<string> names) => SetCandidateList(names);
 
+    /// <summary>The name the arrow keys marked, -1 for none; the mouse lights a row beside it.</summary>
+    public int MarkedCandidate { get; private set; } = -1;
+    bool IItemSearchField.StepCandidate(int by)
+    {
+        if (candidates.Length == 0) return false;
+        (int marked, int first) = ItemSearch.Step(MarkedCandidate, by, candidates.Length, FirstCandidate, CandidateRows);
+        if (marked == MarkedCandidate) return true;
+        MarkedCandidate = marked;
+        SetFirstCandidate(first);
+        Mark(BagDirty.Candidates);
+        Rehover();
+        return true;
+    }
+    void IItemSearchField.TakeCandidate()
+    {
+        if (MarkedCandidate >= 0)
+        {
+            string name = candidates[MarkedCandidate];
+            SearchChanged(name);
+            SearchTextSet?.Invoke(name);
+        }
+        SetCandidateList(Array.Empty<string>());
+    }
+
     void SetCandidateList(IReadOnlyList<string> names)
     {
         if (names.Count == 0 && candidates.Length == 0) return;
         candidates = names.ToArray();
+        MarkedCandidate = -1;
         FirstCandidate = 0;
         Mark(BagDirty.Candidates);
         Rehover();
@@ -556,6 +608,8 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         var from = hover;
         hover = to;
         if (from == pressed) strayed = true;
+        // the chosen tab is pressed anew when a held mouse comes back to it
+        if (to == pressed && to.Part == BagPart.Tab && to.Index == selectedTab) UiSound.Play(PartSounds[(int)BagPart.Tab]);
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
     }
@@ -586,6 +640,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         {
             double free = ThumbTrack - ThumbHeight;
             if (free > 0) SetFirstRow((int)Math.Round((y - thumbGrab - ScrollY - ThumbTop) / free * LastRow));
+            SetHover(HitTest(x, y));   // a part beside the bar shows its tooltip with the thumb still held
             return;
         }
         if (pressed.Part == BagPart.CandidateThumb)
@@ -656,12 +711,9 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
     public void MouseUp(double x, double y, bool shift)
     {
         var from = pressed;
-        var held = hover;
         SetPressed(BagHit.None);
         DropBar();
         MouseMove(x, y);
-        // the button was let go on another part than it was pressed on: that part's tooltip was held back until now
-        if (from.Part != BagPart.None && hover == held && hover != from && hover.Part != BagPart.None) Hovered?.Invoke(hover, hover);
         if (from.Part == BagPart.None || hover != from) return;
         if (from.Part != BagPart.Slot) Click(from);
         else if (ItemAt(from.Index) == pressedItem)
@@ -671,6 +723,10 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         }
     }
 
+    /// <summary>For so many seconds after a click the sort button is off.</summary>
+    public const double SortRest = 1;
+    double sortRests;
+
     /// <summary>What a click does on a part that is no slot.</summary>
     void Click(BagHit on)
     {
@@ -678,7 +734,14 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         {
             case BagPart.Close: CloseAsked?.Invoke(); break;
             case BagPart.Tab: Select(on.Index); break;
-            case BagPart.Button when Buttons[on.Index].Enabled: Report?.Invoke(Buttons[on.Index].Callback, ButtonArgs(on.Index)); break;
+            case BagPart.Button when Buttons[on.Index] is { Enabled: true } b:
+                if (b.Name == "m_range")
+                {
+                    sortRests = SortRest;
+                    SetButton(b.Name, false);
+                }
+                Report?.Invoke(b.Callback, ButtonArgs(on.Index));
+                break;
             case BagPart.SearchGo: GoSearch(SearchText); break;
             case BagPart.Candidate when on.Index < candidates.Length:
                 string name = candidates[on.Index];
@@ -740,8 +803,9 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         if (!Second(ref lastRight, ref lastRightItem, ref rightAt, slot, rightPressedItem)) Use(slot, 1);
     }
 
-    /// <summary>The wheel over the slots or the bar: a row for each step. A notch already comes as so many steps as the scroll
-    /// speed option says (<see cref="UiScrollPolicy.DispatchWheel"/>).</summary>
+    /// <summary>The wheel over the slots, the gaps between them or the scroll bar: a row for each step. Over the rest of the
+    /// window it does nothing. A notch already comes as so many steps as the scroll speed option says
+    /// (<see cref="UiScrollPolicy.DispatchWheel"/>).</summary>
     public bool Wheel(double x, double y, int steps)
     {
         var over = HitTest(x, y).Part;
@@ -751,7 +815,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
             MouseMove(x, y);
             return true;
         }
-        if (over is not (BagPart.Slot or BagPart.Body or BagPart.ScrollUp or BagPart.ScrollDown or BagPart.Thumb or BagPart.Track)) return false;
+        if (!In(x, y, SlotX, ScrollY, ScrollX + ScrollWidth - SlotX, ScrollHeight)) return false;
         SetFirstRow(FirstRow - steps);
         MouseMove(x, y);
         return true;
