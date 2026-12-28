@@ -52,13 +52,17 @@ public sealed class BlockBytes
         if (at != packed.Length - dataStart) throw new InvalidDataException("packed blocks: bad length");
     }
 
-    public static BlockBytes Of(ReadOnlySpan<byte> bytes) => new(Pack(bytes));
+    /// <inheritdoc cref="Pack"/>
+    public static BlockBytes Of(ReadOnlySpan<byte> bytes, bool fast = false) => new(Pack(bytes, fast));
 
-    /// <summary>The packed form of <paramref name="bytes"/>.</summary>
-    public static byte[] Pack(ReadOnlySpan<byte> bytes)
+    // where a packed form grows; the arrays go with a full collection
+    static readonly SparePool<byte> rooms = new(1 << 24, 2);
+
+    /// <summary>The packed form of <paramref name="bytes"/>. <paramref name="fast"/>: about four times as fast to make and a quarter larger.</summary>
+    public static byte[] Pack(ReadOnlySpan<byte> bytes, bool fast = false)
     {
         int blocks = (int)(((long)bytes.Length + BlockLength - 1) / BlockLength), start = HeadLength + blocks * 4;
-        var room = System.Buffers.ArrayPool<byte>.Shared.Rent(start + bytes.Length);
+        var room = rooms.Rent(start + bytes.Length);
         Span<byte> one = new byte[LZ4Codec.MaximumOutputSize(BlockLength)];
         BinaryPrimitives.WriteInt32LittleEndian(room, bytes.Length);
         BinaryPrimitives.WriteInt32LittleEndian(room.AsSpan(4), BlockLength);
@@ -66,14 +70,14 @@ public sealed class BlockBytes
         for (int i = 0; i < blocks; i++)
         {
             var raw = bytes.Slice(i * BlockLength, Math.Min(BlockLength, bytes.Length - i * BlockLength));
-            int n = LZ4Codec.Encode(raw, one, LZ4Level.L03_HC);
+            int n = LZ4Codec.Encode(raw, one, fast ? LZ4Level.L00_FAST : LZ4Level.L03_HC);
             if (n > 0 && n < raw.Length) one[..n].CopyTo(room.AsSpan(start + at));
             else { raw.CopyTo(room.AsSpan(start + at)); n = raw.Length; }
             at += n;
             BinaryPrimitives.WriteInt32LittleEndian(room.AsSpan(HeadLength + i * 4), at);
         }
         var packed = room.AsSpan(0, start + at).ToArray();
-        System.Buffers.ArrayPool<byte>.Shared.Return(room);
+        rooms.Return(room);
         return packed;
     }
 

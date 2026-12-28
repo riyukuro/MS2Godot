@@ -99,6 +99,8 @@ public partial class AtlasReadAheadCheck : Node
             $"{movie2}: a dropped read-ahead was taken or not read on the main thread ({reads2?.Files.Count} named, {taken2} taken)");
         Is(t2 != null && t2.GetImage().GetData().AsSpan().SequenceEqual(plain[f2]), $"{f2}: the main thread's read differs");
 
+        await Packed(assets, packs, picked[1].Files.Skip(1).ToList(), plain, Is);
+
         // MS2_UICACHE=off: no read-ahead (the archive is read as before)
         var was = System.Environment.GetEnvironmentVariable("MS2_UICACHE");
         System.Environment.SetEnvironmentVariable("MS2_UICACHE", "off");
@@ -170,6 +172,40 @@ public partial class AtlasReadAheadCheck : Node
         GD.Print($"atlas read-ahead: {tree.Movie} shown later {later.Named} named {later.LetGo} let go {later.Main} main reads; {balloon.Movie} empty {empty.Named} named {empty.LetGo} let go");
         GD.Print($"atlas read-ahead: {picked[0].Movie} {files1.Count} and {movie2} {files2.Count} atlases");
         Finish(fails);
+    }
+
+    /// <summary>On a phone: what waits is packed after a while, on a worker, and gives the same pixels at its take; one let go or taken while
+    /// it is packed, too.</summary>
+    async System.Threading.Tasks.Task Packed(UiAssets assets, PackSet packs, List<string> files, Dictionary<string, byte[]> plain, Action<bool, string> Is)
+    {
+        var (was, after) = (UiAssets.PacksWaiting, UiAssets.PackAfterMs);
+        (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (true, 60);
+        try
+        {
+            foreach (var f in files) assets.Atlas(f)?.Dispose();
+            assets.LetGoRecent();
+            var fresh = new UiAssets(PackSet.Shared(Settings.DataDir));
+            var reads = fresh.ReadAtlases(files, "packed");
+            Is(reads != null, "nothing to read ahead for the packed check");
+            if (reads == null) return;
+            UiAssets.WaitRead(reads);
+            long raw = reads.Files.Where(r => r.State == 2).Sum(r => (long)plain[r.File].Length), large = reads.Files.Count(r => r.State == 2 && plain[r.File].Length >= UiAssets.PackLeast);
+            Is(large > 0, "no large atlas waits");
+            for (int i = 0; i < 600 && reads.Files.Count(r => r.State == 2 && r.Pixels?.Packed != null) < large; i++) await ToSignal(GetTree().CreateTimer(0.01), SceneTreeTimer.SignalName.Timeout);
+            long held = reads.Snapshot().HeldBytes;
+            GD.Print($"atlas read-ahead: {raw / 1048576.0:F1} MB that wait are held in {held / 1048576.0:F1} MB");
+            Is(held < raw * 0.6, $"{held} bytes held for {raw} that wait");
+            int main = UiAssets.AtlasMainReads;
+            foreach (var r in reads.Files.ToList())
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var tex = fresh.Atlas(r.File);
+                GD.Print($"atlas read-ahead: {r.File} {plain[r.File].Length / 1048576.0:F1} MB taken in {sw.Elapsed.TotalMilliseconds:F1} ms");
+                Is(tex != null && tex.GetImage().GetData().AsSpan().SequenceEqual(plain[r.File]), $"{r.File}: packed and unpacked, its pixels differ");
+            }
+            Is(UiAssets.AtlasMainReads == main, "a packed atlas was read again on the main thread");
+        }
+        finally { (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (was, after); }
     }
 
     /// <summary>A movie shown at load with no game behind it (the real casting bar is hidden then); with

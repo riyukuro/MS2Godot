@@ -85,6 +85,13 @@ public static class ImageCache
             return a;
         }
 
+        /// <summary>The first <paramref name="length"/> bytes of the image's buffer, made larger when it has fewer.</summary>
+        public ArraySegment<byte> Room(int length)
+        {
+            if (Bytes == null || Bytes.Length < length) Bytes = new byte[CacheFile.BufferLength(length)];
+            return new(Bytes, 0, length);
+        }
+
         public static Buffers Take()
         {
             var b = new Buffers();
