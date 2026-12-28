@@ -141,6 +141,15 @@ public class PoolThreadEngineCallTests
             "(PackSet and the DdsPixels swizzle, or the CacheStore read and the ImageBlob LZ4 decode, into ImageCache.Buffers, no engine; the " +
             "store and its config are made on the main thread by ReadsAhead first), the queue and states under readGate; the entries are found on the main thread, " +
             "and the images and textures are made there (UiAssets.Atlas)"),
+        new("ui/UiAssets.cs", "Task.Run(PackWaiting)", null,
+            "PackWaiting, pixels read ahead that wait long are packed on a phone: LZ4 into an array of its own (BlockBytes, Ms2.Formats, no engine) " +
+            "outside the gate; the choice and the swap are under readGate, and an atlas taken or let go meanwhile keeps its pixels and their buffers"),
+        new("ui/UiAssets.cs", "px.Unpack()", null,
+            "UnpackRest, the packed atlases of a dialog whose first one was taken: BlockBytes' LZ4 into ImageCache.Buffers (Ms2.Formats, no engine), " +
+            "the states under readGate as RunReads'; one that fails is read again by the main thread, where the images are made"),
+        new("ui/native/DrawnArt.cs", "t.Result.EndReads()", null,
+            "LetGo, a page left before its pictures were made: UiAssets.DropAtlasReads takes the reads off the queue and gives their buffers back " +
+            "under readGate (no engine); no picture was drawn from this art, so nothing on the main thread uses it"),
         new("video/VideoPlayerNode.cs", "Task.Run(() => Read(read, packs, archive, entry, inTurn))", null,
             "a movie's file read: the wait for its turn (a semaphore), the archive read and XOR (PackSet; a tooltip's film opens as a stream its decoder thread reads on) and the usm demux and decoder setup (Ms2.Video, no engine); " +
             "the entry is found on the main thread, a failure is a faulted task the main thread reports, and the playback, " +

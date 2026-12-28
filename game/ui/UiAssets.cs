@@ -850,11 +850,11 @@ public sealed class UiAssets
     static bool packer;     // under readGate: PackWaiting runs
 
     // looks once a second while something waits that is not packed yet
-    static async void PackWaiting()
+    static async System.Threading.Tasks.Task PackWaiting()
     {
         while (true)
         {
-            await System.Threading.Tasks.Task.Delay(Math.Min(1000, PackAfterMs)).ConfigureAwait(false);
+            await System.Threading.Tasks.Task.Delay(Math.Min(1000, PackAfterMs));
             bool more = false;
             while (true)
             {
@@ -1048,7 +1048,7 @@ public sealed class UiAssets
                     if (PacksWaiting && px != null && Waits(r))
                     {
                         packable.Add(reads.Packs);
-                        if (!packer) { packer = true; PackWaiting(); }
+                        if (!packer) { packer = true; System.Threading.Tasks.Task.Run(PackWaiting); }
                     }
                 }
                 System.Threading.Monitor.PulseAll(readGate);
