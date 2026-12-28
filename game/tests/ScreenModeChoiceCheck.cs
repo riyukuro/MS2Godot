@@ -93,6 +93,9 @@ public partial class ScreenModeChoiceDriver : WindowDriver
         Is(2, "borderless");
         Check(asked.SequenceEqual(new[] { false }), "it is given back once: " + string.Join(", ", asked));
         Check(!BugReportInfo.WindowModeName().Contains("exclusive"), "borderless: the bug report says " + BugReportInfo.WindowModeName());
+        const DisplayServer.WindowMode covers = DisplayServer.WindowMode.ExclusiveFullscreen;   // what the engine calls it on Windows
+        Check(BugReportInfo.WindowModeName(covers, true, false, false) == "borderless full screen", "borderless on Windows: " + BugReportInfo.WindowModeName(covers, true, false, false));
+        Check(BugReportInfo.WindowModeName(covers, true, false, true) == "borderless full screen, exclusive chosen but not active", "chosen on Windows: " + BugReportInfo.WindowModeName(covers, true, false, true));
         await Choose(0, keep: false);
         Is(2, "exclusive, not kept");
         refuses = true;
