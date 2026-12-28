@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Godot;
+using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
@@ -66,7 +67,7 @@ public sealed class EnchantBehaviour : BehaviourWindow
         for (int i = 0; i < 22; i++) Lay(1 + i, gear[i % gear.Length], i % 15, 1 + i % 6);
         for (int i = 0; i < 18; i++) Lay(1001 + i, gear[0], 0, 1);
         book = new ItemEnchantBook { Find = u => bag.GetValueOrDefault(u), CanEnchantItem = _ => true, IsGms2 = Tables.Locale == "NA" };
-        book.AskSign = () => () => true;
+        // (no sign from the server: a wait ends with the script's answer only, however long a step takes)
         book.SetModeByName("");
     }
 
@@ -101,6 +102,21 @@ public sealed class EnchantBehaviour : BehaviourWindow
         }
     }
 
+    /// <summary>The movie's mark behind the catalysts' title, which stands where the text ends.</summary>
+    Vector2 InfoMark()
+    {
+        var window = Dialog?.Host.Entity as AsDisplayObject;
+        IEnumerable<AsDisplayObject> All(AsDisplayObject o) => o is AsContainer c ? c.Children.ToArray().SelectMany(k => All(k).Prepend(k)) : Array.Empty<AsDisplayObject>();
+        if (window != null)
+            foreach (var o in All(window).Where(o => o.IsVisible && o.Class.Name.ToString().EndsWith("export_btn_info", StringComparison.Ordinal)))
+            {
+                var (sx, sy) = o.LocalToGlobal(11, 11);
+                var (x, y) = window.GlobalToLocal(sx, sy);
+                if (x > EnchantWindow.BagX && Math.Abs(y - EnchantWindow.BagInfoY - 11) < 8) return At(x, y);
+            }
+        return At(742.6, EnchantWindow.BagInfoY + 11);
+    }
+
     public override Vector2 Place(string kind, int i)
     {
         var rows = Win?.Rows ?? EnchantRows.Of(null, 0);
@@ -119,7 +135,7 @@ public sealed class EnchantBehaviour : BehaviourWindow
             case "fewer": return At(stackX + EnchantWindow.StackDownX + 14, stackY + EnchantWindow.StackButtonY + 14);
             case "more": return At(stackX + EnchantWindow.StackUpX + 14, stackY + EnchantWindow.StackButtonY + 14);
             case "stack info": return At(stackX + (Win?.StackInfoX ?? 25.1) + 11, stackY + 11);
-            case "bag info": return At((Win?.BagInfoX ?? 731.6) + 11, EnchantWindow.BagInfoY + 11);
+            case "bag info": return Win is { } w ? At(w.BagInfoX + 11, EnchantWindow.BagInfoY + 11) : InfoMark();
             case "panel": return At(EnchantWindow.PanelX + 20, EnchantWindow.PanelY + 20);
             case "gap": return At(EnchantWindow.BagX + 61.5, EnchantWindow.ItemsY + 30);
             case "items up" or "catalysts up": return At(barX, top + 12);
@@ -137,13 +153,14 @@ public sealed class EnchantBehaviour : BehaviourWindow
         yield return ("stack", book.FailStackCount + " " + string.Join(',', book.FailStackUids));
     }
 
-    /// <summary>info OPTIONS COPIES PROTECT; stack; success; failure; charge N. All of them of the item that is chosen; without one nothing comes.</summary>
+    /// <summary>info OPTIONS COPIES PROTECT; stack; success; failure; charge N. An info is of the item asked for, all else of the one that is chosen; without one nothing comes.</summary>
     public override void Server(string what)
     {
         string[] a = what.Split(' ');
         int Num(int i) => i < a.Length ? int.Parse(a[i]) : 0;
         if (a[0] is not ("info" or "stack" or "success" or "failure" or "charge")) { base.Server(what); return; }
-        if (bag.GetValueOrDefault(book.SelectedUid) is not { } item) return;
+        // the first info answers the click on an item: the item is the chosen one from then on
+        if (bag.GetValueOrDefault(a[0] == "info" && book.AskedFor != 0 ? book.AskedFor : book.SelectedUid) is not { } item) return;
         switch (a[0])
         {
             case "info":
