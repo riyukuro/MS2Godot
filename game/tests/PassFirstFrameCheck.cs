@@ -74,6 +74,17 @@ public partial class PassFirstFrameCheck : Node
         vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
         await Frames(4);
         Compare("shimmer off again", Grab(), off, top: false, bottom: false);
+        // used again within the hold, the kept target's first picture is this frame's, not the last use's
+        haze.Position = new Vector3(0, -2.2f, 1f);
+        await Frames(4);   // the view goes on: its notifier has to see the mesh
+        shimmer.Enabled = true;
+        vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+        await Frames(3);
+        Compare("shimmer used again, the first frame", Grab(), off, top: false, bottom: true);
+        shimmer.Enabled = false;
+        haze.Position = new Vector3(0, 2.2f, 1f);
+        vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+        await Frames(4);
         await Kept("shimmer", shimmer, () => shimmer.Enabled = true, () => shimmer.Enabled = false, ShimmerPass.Idle);
 
         // the outline mask the same way, with an object on the outline layer (only the mask draws it) in the bottom half
@@ -141,6 +152,17 @@ public partial class PassFirstFrameCheck : Node
             await Frames(4);
             Expect(Memory() == mem && pass.Size == full, $"{what}: off again, the same video memory ({Memory() - mem:+0;-0;0} bytes)");
         }
+        // a pass that goes away while it still holds them gives them back at once: no frame of its own comes after
+        var home = pass.GetParent();
+        home.RemoveChild(pass);
+        await Frames(6);
+        Expect(pass.Size == idle && Memory() < mem, $"{what}: out of the tree, the buffers are given back ({mem - Memory():0} bytes)");
+        home.AddChild(pass);
+        on();
+        await Frames(4);
+        offAgain();
+        await Frames(4);
+        Expect(Memory() == mem && pass.Size == full, $"{what}: back in the tree, on and off, the same video memory ({Memory() - mem:+0;-0;0} bytes)");
         pass._Process(ShimmerPass.HoldSeconds);
         await Frames(6);
         GD.Print($"pass_first_frame: {what}: {mem - Memory():0} bytes given back after the hold");
