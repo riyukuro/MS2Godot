@@ -139,9 +139,10 @@ public sealed partial class TableXml : IDisposable
     /// <summary>A tree already in memory in the same form, for a reader of nodes that is given one.</summary>
     public static TableXml Of(XElement root)
     {
+        // in arrays of its own size: nobody disposes such a reader, and each took a new rented pair of 22 KB with it
         var t = new TableXml();
         t.From(new XDocument(new XElement(root)));
-        return t;
+        return t.Keep();
     }
 
     bool lent;   // text is PackSet.ReadRented's
