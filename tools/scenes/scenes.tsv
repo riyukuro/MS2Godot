@@ -185,6 +185,7 @@ wild_pet_tag	-		--options-file @OPTS@
 minimap_and_scale	-	XDG_DATA_HOME=@TMP@/xdg	--window-ui=classic ;; --window-ui=native
 server_list	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1280x720 --text 150 ;; --options-file @OPTS@ --size 3120x1440 --touch ;; --options-file @OPTS@ --size 1280x720 --only options ;; --options-file @OPTS@ --size 3120x1440 --touch --only options		
 server_restart	live-script
+held_threads	live-script
 field_talk	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@	--options-file @OPTS@ --size 1920x1080 ;; --options-file @OPTS@ --phone --size 3120x1440 --dpi 512 --safe 145,0,0,0 ;; --options-file @OPTS@ --phone --size 1280x720 --dpi 267 --text 200	900
 name_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 hp_bar_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300

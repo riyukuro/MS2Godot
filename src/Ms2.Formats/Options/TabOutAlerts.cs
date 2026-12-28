@@ -263,7 +263,9 @@ public static class TabOutAlerts
             {
                 var psi = BuildNotificationProcess(title, body, isLinux, isWindows, linuxExe);
                 if (psi == null) return;
-                using var proc = Process.Start(psi);
+                Process started = null;
+                HeldThreads.WhileFree(() => started = Process.Start(psi));
+                using var proc = started;
                 if (proc == null) return;
                 if (!proc.WaitForExit(3000))
                 {
