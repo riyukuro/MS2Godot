@@ -330,7 +330,9 @@ public sealed partial class PipelineWarmup : Node
                 {
                     if (i == 0 && !Translate(device)) return;
                     using var constant = new RDPipelineSpecializationConstant { ConstantId = 0, Value = seed + i };
-                    var pipe = device.ComputePipelineCreate(shader, new Godot.Collections.Array<RDPipelineSpecializationConstant> { constant });
+                    var constants = new Godot.Collections.Array<RDPipelineSpecializationConstant> { constant };   // perf-ok: on a worker, six in an install's life, disposed below
+                    var pipe = device.ComputePipelineCreate(shader, constants);
+                    ((Godot.Collections.Array)constants).Dispose();
                     if (pipe.IsValid) RenderingServer.CallOnRenderThread(Callable.From(() => device.FreeRid(pipe)));
                 }
                 finally { EngineCalls.Leave(); }
