@@ -2241,10 +2241,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         var entities = map.Entities.ToArray();
         PredecodeEvents(into =>
         {
-            var grounds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "default" };
-            foreach (var e in entities)
-                if (e.Get("MapAttribute") is { Length: > 0 } m) grounds.Add(m);
-            table.SoundsOfGrounds(grounds, into, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            table.SoundsOfGrounds(FootstepSounds.GroundsOf(entities), into, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         });
     }
 

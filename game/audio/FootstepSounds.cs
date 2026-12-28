@@ -41,6 +41,16 @@ public partial class FootstepSounds : Node
     /// the battle stance skips "run*"; null allows every action on a non-empty ground.</summary>
     public Func<string, string, bool> Allows;
 
+    /// <summary>The grounds of a field: every MapAttribute its entities name, and "default" (a shape without an entity,
+    /// <see cref="Ground"/>). Safe on a pool thread.</summary>
+    public static HashSet<string> GroundsOf(IEnumerable<Ms2.Formats.World.FieldEntity> entities)
+    {
+        var grounds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "default" };
+        foreach (var e in entities)
+            if (e.Get("MapAttribute") is { Length: > 0 } m) grounds.Add(m);
+        return grounds;
+    }
+
     /// <param name="audio">Plays the sound parts; null plays the steps' effect files only.</param>
     public FootstepSounds(FieldAudio audio, GroundEffectTable table, Node3D body)
     {

@@ -679,6 +679,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             // the ground's effect files of a step or a landing: the sound parts play in FootstepSounds, the nif parts here
             var ground = new World.GroundEffects(packs, builder) { Lease = models };
             AddChild(ground);
+            EffectPreloader?.AddGrounds(steps.Table, FootstepSounds.GroundsOf(map.Entities));   // built behind the loading screen, as the rest of its list
             steps.EffectFile = f => ground.Play(f, player.GlobalPosition, player.Visual?.GlobalRotation.Y ?? 0);
             steps.Ground = () => player.GroundMaterial;
             // PlayEffects' tests for MyPC (groundeffectdata.cpp:278-291): the job group's battle stance "run*" skip; MyPC passes
@@ -881,9 +882,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         Audio = FieldAudio.Start(this, data, packs, fieldName, map, player, player?.Anim);   // sound: game/audio
         if (Audio != null) Triggers.Bind(Audio);   // the sound trigger objects' music and ambient sounds
-        // the own PC's common effects' sounds (level-up, job change), decoded ahead as their scenes are (EffectPreload.AddOwnCommon)
+        // the own PC's common effects' sounds (level-up, job change, exp orb), decoded ahead as their scenes are (EffectPreload.AddOwnCommon)
         // the job code is 0 at the first field after login (the own user comes with this field's FieldAddUser): the plain event,
-        // which is every job's while these effects have no job sounds (EffectPart.JobEvents is null for all three)
+        // which is every job's while these effects have no job sounds (EffectPart.JobEvents is null for all of them)
         if (Audio != null && Net.LiveSession.Instance is { } own && packs != null)
         {
             var common = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
