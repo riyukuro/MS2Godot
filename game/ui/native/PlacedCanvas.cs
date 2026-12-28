@@ -44,6 +44,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public int To { get; init; } = int.MaxValue;
         /// <summary>The pieces from that depth on are faint while the button is off: the movie brightens them by a filter. 0 for none.</summary>
         public int Fades { get; init; }
+        /// <summary>The colour the pieces from <see cref="Fades"/> on take then, more than 1 makes them lighter; null for faint ones.</summary>
+        public Color? Faded { get; init; }
         /// <summary>The room of the text in the place instead of the symbol's own field.</summary>
         public Rect2? Room { get; init; }
         /// <summary>The text may take several lines and is made smaller until it fits; the field is stretched with the place, its letters are not.</summary>
@@ -69,7 +71,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         /// <summary>The pieces from that depth on lie over the light of those below. 0: the light is over all.</summary>
         public int Over { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Top == o.Top && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Top == o.Top && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Faded == o.Faded && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -693,14 +695,14 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     static readonly Color faint = new(1, 1, 1, 0.375f);
     static readonly Func<string, string, bool> anything = static (_, _) => true;
-    static NativePicture Below(NativePictures p, string symbol, int frame, int depth) => p.Part(symbol, "below", anything, frame, Transform2D.Identity, to: depth - 1);
-    static NativePicture Above(NativePictures p, string symbol, int frame, int depth) => p.Part(symbol, "above", anything, frame, Transform2D.Identity, from: depth);
+    static NativePicture Below(NativePictures p, string symbol, int frame, int depth, double by = 1, double byHeight = 1) => p.Part(symbol, "below", anything, frame, Scaled(by, byHeight), to: depth - 1);
+    static NativePicture Above(NativePictures p, string symbol, int frame, int depth, double by = 1, double byHeight = 1) => p.Part(symbol, "above", anything, frame, Scaled(by, byHeight), from: depth);
     /// <summary>Asks for a button with a check that is faint while it is off.</summary>
-    protected static void AskCheck(NativePictures p, string symbol)
+    protected static void AskCheck(NativePictures p, string symbol, double by = 1, double byHeight = 1)
     {
-        Rests(p, symbol);
+        if (by == 1 && byHeight == 1) Rests(p, symbol); else AskStretched(p, symbol, by, byHeight);
         int off = p.State(symbol, "disabled").End;
-        Below(p, symbol, off, CheckMark); Above(p, symbol, off, CheckMark);
+        Below(p, symbol, off, CheckMark, by, byHeight); Above(p, symbol, off, CheckMark, by, byHeight);
     }
 
     /// <summary>Asks for a button whose upper pieces lie over its light.</summary>
@@ -724,8 +726,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         }
         if (face.Fades > 0 && part.State == "disabled")
         {
-            DrawPicture(part.Layer, Below(pics, part.Symbol, part.Frame, face.Fades), at);
-            Above(pics, part.Symbol, part.Frame, face.Fades).Draw(part.Layer.Id, at, faint);
+            DrawPicture(part.Layer, Below(pics, part.Symbol, part.Frame, face.Fades, by, byHeight), at);
+            Above(pics, part.Symbol, part.Frame, face.Fades, by, byHeight).Draw(part.Layer.Id, at, face.Faded ?? faint);
             return;
         }
         DrawPicture(part.Layer, pic, at);

@@ -71,4 +71,25 @@ public partial class HudScene
             return (h, (art, image, missing) => new HomeInfoCanvas(h, assets, art, image, missing));
         });
     }
+
+    // ---- the tools
+
+    ProgressLook homeMenuLook;
+    ProgressLook HomeMenuLook() => homeMenuLook ??= new(HomeMenuCanvas.Movie, HomeMenuCanvas.Ask)
+    {
+        Covered = () => touchOn && !touchHidden && HouseUsesPage,
+        Shown = () => HomeMenuOpen ? homeMenuMovie : null,
+        IsNative = () => homeMenu?.Native != null,
+        Again = () => homeMenu.InOtherForm(() => HouseAgain(ref homeMenuMovie, NewHomeMenuView)),
+    };
+
+    MovieDialog NewHomeMenuView()
+    {
+        homeMenu.Native = null;
+        return NewHouseView(HomeMenuLook(), homeMenu, () =>
+        {
+            var h = new HomeMenuWindowHost(homeMenu);
+            return (h, (art, image, missing) => new HomeMenuCanvas(h, assets, art, image, missing));
+        });
+    }
 }
