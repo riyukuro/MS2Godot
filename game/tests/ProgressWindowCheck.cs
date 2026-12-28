@@ -414,6 +414,7 @@ public partial class ProgressDriver : Node
             string name = $"{size.X}x{size.Y}";
             await Look(name);
             var resized = last; last = null;
+            var before = await Later(3);
             Nothing(name);
             Controller.CloseAtOnce();
             it.OpenAgain();
@@ -428,14 +429,14 @@ public partial class ProgressDriver : Node
                 Check(from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
             }
             var later = await Later(4);
-            Unchanged(resized, last, later, name);
+            Unchanged(resized, before, last, later, name);
             resized.Dispose();
-            foreach (var image in later) image.Dispose();
+            foreach (var image in before.Concat(later)) image.Dispose();
         }
     }
 
     /// <summary>Both pictures are the same but for what moves by itself. Only the window's own squares count.</summary>
-    void Unchanged(Image was, Image now, List<Image> later, string step)
+    void Unchanged(Image was, List<Image> before, Image now, List<Image> later, string step)
     {
         const int Side = 32;
         // letters whose raster size lies on the edge of two stand a part of a pixel apart after another way to the same size
@@ -449,7 +450,7 @@ public partial class ProgressDriver : Node
             {
                 var part = new Rect2I(x, y, Side, Side);
                 squares++;
-                if (later.Exists(l => Off(l, now, part) > 0.5)) { moving++; continue; }
+                if (later.Exists(l => Off(l, now, part) > 0.5) || before.Exists(l => Off(l, was, part) > 0.5)) { moving++; continue; }
                 if (Off(was, now, part) <= Differs) continue;
                 if (other++ == 0) first = $"{x - all.Position.X}, {y - all.Position.Y}";
             }
