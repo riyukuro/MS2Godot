@@ -38,6 +38,14 @@ public static class ChatPlainText
         return (text.ToString().TrimEnd(), color);
     }
 
+    /// <summary>The tag of the first emoticon in a line, empty without one.</summary>
+    public static string Emoticon(string html)
+    {
+        const string head = "<img src='img://" + Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageHost + ":";
+        int at = html?.IndexOf(head, StringComparison.Ordinal) ?? -1;
+        return at >= 0 && html.IndexOf('>', at) is var end and > 0 ? html[at..(end + 1)] : "";
+    }
+
     /// <summary>The first line of a text, without its markup.</summary>
     public static string FirstLine(string html)
     {

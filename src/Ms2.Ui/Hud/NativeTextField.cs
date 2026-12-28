@@ -95,6 +95,20 @@ public sealed class NativeTextField : ITextLine
 
     public void SelectAll() => Select(0, Field.Text.Length);
 
+    public void TakeBack(Func<string, bool> fits) { if (TakeBack(Field, fits)) keyboard++; }
+
+    /// <inheritdoc cref="ITextLine.TakeBack"/>
+    internal static bool TakeBack(AsTextField field, Func<string, bool> fits)
+    {
+        string text = field.Text;
+        int at = field.caretIndex, from = at;
+        for (; from > 0 && text.Remove(from - 1, 1) is var without && !fits(without); from--) text = without;
+        if (from == at) return false;
+        field.text = text;
+        field.setSelection(from, from);
+        return true;
+    }
+
     /// <summary>Replaces the text with <paramref name="html"/>, a linked item's name in its colour. The caret is the caller's.</summary>
     public void SetHtml(string html)
     {

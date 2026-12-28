@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Ms2.Formats.Options;
 using Ms2.Ui.Launch;
 
 namespace Ms2Godot;
@@ -95,6 +96,7 @@ public static class RunFiles
         string word;
         try { word = For(server, dir).Leave(ProjectSettings.GlobalizePath(Dir)); }
         catch (Exception e) { GD.PushWarning("game files: no start with other files: " + e.GetType().Name); return RestartAnswer.Failed; }
+        HeldThreads.End();
         OS.SetRestartOnExit(true, ServerStart.Arguments(Arguments(), word));
         Quit(tree);
         return RestartAnswer.Goes;

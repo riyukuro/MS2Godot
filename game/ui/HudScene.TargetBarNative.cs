@@ -83,6 +83,7 @@ public partial class HudScene
         ShowKillCount();
         ShowRandomCoupon();
         ShowCastBar();
+        ShowStanceBar();
         ShowActionTooltip();
         ShowSmartPush();
         ShowUpperHud();

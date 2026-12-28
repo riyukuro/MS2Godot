@@ -13,6 +13,9 @@ public partial class HudScene
 {
     ItemAutoUseOptionController itemAutoUse;
     MovieDialog itemAutoUseMovie;
+    /// <summary>What a pet of a HUD without a session uses by itself (checks); null: there is no pet.</summary>
+    Ms2.Net.Packets.PetOption[] offlinePetOptions;
+    IEnumerable<Ms2.Net.Packets.EquipItem> OfflinePetItems() => offlinePetOptions != null && OfflineInventory() != null ? offlineBook.All : [];
 
     bool ItemAutoUseOpen => itemAutoUse != null && !itemAutoUse.IsClosed;
 
@@ -24,13 +27,14 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new ItemAutoUseOptionController
         {
-            Saved = () => live?.Pets.Options ?? System.Array.Empty<Ms2.Net.Packets.PetOption>(),
+            Saved = () => live?.Pets.Options ?? offlinePetOptions ?? System.Array.Empty<Ms2.Net.Packets.PetOption>(),
             Send = p => live?.SendPetOptions(p),
-            HasPet = () => live?.Pets.Loot != null,
+            HasPet = () => live?.Pets.Loot != null || offlinePetOptions != null,
             SwapSaved = (a, b) => live?.Pets.SwapOptions(a, b),
             FindPetItem = id => PetBagItemById(live, id),
             CountPetItems = id => PetBagCount(live, id),
             FindPetItemByUid = uid => live?.Pets.Inventory?.ItemByUid(uid) is { } e ? InventoryController.ToItem(e, hudModel.Tables.Items) : null,
+            Carried = () => (live != null ? (live.Pets.Inventory?.All ?? []).Concat(live.Items.All) : OfflinePetItems()).Select(e => InventoryController.ToItem(e, hudModel.Tables.Items)),
             ItemSoundById = id => PlayItemSound(hudModel.Tables.Items.Get(id)),
             SlotWorld = QuickSlotWorld,
             LinkItem = ChatLog.LinkItem,                    // Slot::vfunc_15: Shift+click links the row's item into the chat input
@@ -40,7 +44,7 @@ public partial class HudScene
             itemAutoUseMovie?.Host.Unload(); itemAutoUseMovie?.QueueFree(); itemAutoUseMovie = null;
         };
         itemAutoUse = c;
-        itemAutoUseMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        itemAutoUseMovie = NewPetUseView();
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"item auto use: load={itemAutoUseMovie.Loaded}");
         uiRoot.AddChild(itemAutoUseMovie);
         return itemAutoUseMovie.Loaded;
@@ -49,8 +53,9 @@ public partial class HudScene
     /// <summary>CPetManager::FindItemById (@0x140c892c0): the pet bag's item of the id, else the inventory's (FUN_140a5e2e0).</summary>
     Ms2.Ui.Items.Item PetBagItemById(Ms2Godot.Net.LiveSession live, int id)
     {
-        if (id == 0 || live == null) return null;
+        if (id == 0) return null;
         var table = hudModel.Tables.Items;
+        if (live == null) return OfflinePetItems().FirstOrDefault(e => e.Id == id) is { } own ? InventoryController.ToItem(own, table) : null;
         // CPetInventory::FindUsableItemById (petmanager.cpp:252) skips what PC::CanUseItem refuses, then FUN_140a5e2e0 (inventory.cpp:663) does the same
         var found = Ms2.Ui.Items.InventoryCount.FirstByIdPetBagFirst(live.Pets.Inventory?.All, live.Items.All, table, id, live.CharacterId, live.ServerTime, live.OwnItemUsePc());
         return found != null ? InventoryController.ToItem(found, table) : null;
@@ -59,7 +64,7 @@ public partial class HudScene
     /// <summary>CPetManager::CountItems(id, 0) (@0x140c89440): the pet bag's count of the id plus the inventory's (FUN_140a5f180).</summary>
     int PetBagCount(Ms2Godot.Net.LiveSession live, int id)
     {
-        if (live == null) return 0;
+        if (live == null) return OfflinePetItems().Where(e => e.Id == id).Sum(e => e.Amount);
         // CPetInventory::GetItemCount (petmanager.cpp:396) skips what PC::CanUseItem refuses, as FUN_140a5f180 does (inventory.cpp:798)
         return Ms2.Ui.Items.InventoryCount.ByIdWithPetBag(live.Pets.Inventory?.All, live.Items.All, hudModel.Tables.Items, id, live.CharacterId, live.ServerTime, live.OwnItemUsePc());
     }

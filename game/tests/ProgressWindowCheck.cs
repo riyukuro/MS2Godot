@@ -58,6 +58,10 @@ public abstract class ProgressCase
     /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
     public abstract void Prepare();
     public abstract void Open();
+    /// <summary>Takes away what <see cref="Prepare"/> made for this window only, once it is closed: the next window is not to find it.</summary>
+    public virtual void PutBack() { }
+    /// <summary>Opens it once more with what it showed, where an opening makes something new.</summary>
+    public virtual void OpenAgain() => Open();
     /// <summary>What was sent since <see cref="ProgressDriver.Sent"/> was emptied goes there.</summary>
     public virtual void Listen() { }
     /// <summary>Pictures of the states that the movie shows too: no presses, only what the controller's callbacks do.</summary>
@@ -109,9 +113,23 @@ public partial class ProgressDriver : Node
         "package" => new PackageCase(),
         "dictionary" => new DictionaryCase(),
         "fishing" => new FishingCase(),
+        "pets" => new PetCase(),
+        "otherpet" => new OtherPetCase(),
+        "lock" => new LockCase(),
         "market" => new MarketCase(),
         "bill" => new BillCase(),
         "cash" => new CashCase(),
+        "emotes" => new EmotesAloneCase(),
+        "couple" => new EmotesForTwoCase(),
+        "emoticon" => new EmoticonCase(),
+        "symbol" => new SymbolCase(),
+        "superchat" => new SuperChatCase(),
+        "chattab" => new ChatTabCase(),
+        "loot" => new LootCase(),
+        "preset" => new PresetCase(),
+        "petuse" => new PetUseCase(),
+        "skillset" => new SkillSetCase(),
+        "preview" => new PreviewCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -126,7 +144,7 @@ public partial class ProgressDriver : Node
 
     public async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     public async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
-    public T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)?.GetValue(Hud) as T;
+    public T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private | BindingFlags.Static)?.GetValue(Hud) as T;
     public void Set(string name, object value) => typeof(HudScene).GetField(name, Private | BindingFlags.Static)!.SetValue(Hud, value);
     public object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
 
@@ -165,7 +183,13 @@ public partial class ProgressDriver : Node
         if (!press) return;
         Button(true); await Frames(2); Button(false); await Frames(2);
     }
-    public Task Aside() => Move(GetViewport().GetVisibleRect().End - Vector2.One);
+    public async Task RightPress() { Button(true, MouseButton.Right); await Frames(2); Button(false, MouseButton.Right); await Frames(2); }
+    public Task Aside()
+    {
+        var end = GetViewport().GetVisibleRect().End;
+        // beside a phone's panel, which stands over the experience bar and its tooltip
+        return Move(Page != null ? new Vector2(1, end.Y * 0.3f) : end - Vector2.One);
+    }
 
     /// <summary>The brightest a part of the window is on the screen, 0 to 1.</summary>
     public async Task<float> Brightest(double x, double y, double right, double bottom)
@@ -188,10 +212,10 @@ public partial class ProgressDriver : Node
         await Move(At(p.X + p.Width / 2, (top + bottom) / 2));
         return true;
     }
-    public async Task Click(Enum part, int index = 0, int times = 1, bool shift = false)
+    public async Task Click(Enum part, int index = 0, int times = 1, bool shift = false, MouseButton button = MouseButton.Left)
     {
         if (!await Over(Convert.ToInt32(part), index)) return;
-        for (int i = 0; i < times; i++) { Button(true, shift: shift); await Frames(2); Button(false, shift: shift); await Frames(2); }
+        for (int i = 0; i < times; i++) { Button(true, button, shift); await Frames(2); Button(false, button, shift); await Frames(2); }
     }
 
     /// <summary>Holds a part and moves it by so many pixels.</summary>
@@ -200,6 +224,29 @@ public partial class ProgressDriver : Node
         if (!await Over(Convert.ToInt32(part))) return;
         Button(true);
         for (int i = 0; i < 4; i++) await Move(mouse + new Vector2(byX, byY) / 4);
+        Button(false);
+        await Frames(2);
+    }
+
+    /// <summary>The right button held while the mouse goes so many pixels.</summary>
+    public async Task RightDrag(float byX, float byY)
+    {
+        Button(true, MouseButton.Right);
+        for (int i = 0; i < 4; i++) await Move(mouse + new Vector2(byX, byY) / 4);
+        Button(false, MouseButton.Right);
+        await Frames(2);
+    }
+
+    /// <summary>A finger that goes sideways over a part.</summary>
+    public async Task Swipe(PhoneArea area, string name, float byX)
+    {
+        Page.Settle();
+        if (area.Find(name) is not { } p) { Check(false, name + " is not there"); return; }
+        var scale = GetWindow().GetFinalTransform().AffineInverse();
+        var from = new Vector2(p.Box.X + p.Box.W / 2f, p.Box.Y + p.Box.H / 2f);
+        await Move(scale * from);
+        Button(true);
+        for (int i = 1; i <= 10; i++) await Move(scale * (from + new Vector2(byX * i / 10, 0)));
         Button(false);
         await Frames(2);
     }
@@ -258,7 +305,7 @@ public partial class ProgressDriver : Node
         if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
         if (walk != null)
         {
-            walk[name] = [image, .. Original ? [] : await Later(4)];
+            walk[name] = [image, .. judged ? await Later(4) : []];
             (early[name], ownParts[name]) = (it.EarlyBreaks.ToList(), it.OwnParts.ToList());
         }
         if (Page is not { } page || !measure) return;
@@ -314,6 +361,7 @@ public partial class ProgressDriver : Node
                 catch (Exception e) { Check(false, $"{name}: {e}"); }
                 Controller?.CloseAtOnce();
                 await Frames(3);
+                it?.PutBack();
             }
         }
         finally { (Settings.OriginalInventory, Settings.TouchWindows) = (original, touch); }
@@ -341,6 +389,8 @@ public partial class ProgressDriver : Node
         if (Settings.OriginalInventory) return;
         if (Page != null) await it.Fingers(Page); else await it.Mouse(Window);
         await Resting();
+        if (Movie.View.Native is PhonePageCanvas drawn)
+            foreach (string name in drawn.Set.Art.Late.Where(n => n.Contains('#'))) Check(false, $"the picture {name} is made while the window is drawn");
         if (Page == null && it.Light is { } light) await Shines(light);
         await Switch();
         await SameFrame();
@@ -357,6 +407,7 @@ public partial class ProgressDriver : Node
         Controller.CloseAtOnce();
         it.Open();
         await Seconds(1);
+        Sent.Clear();
         Vector2I[] sizes = ProgressWindowCheck.Phone ? [new(2400, 1080), new(2560, 1440), new(3120, 1440)] : [new(1280, 720), new(2560, 1440), new(3840, 2160), new(1280, 900)];
         foreach (var size in sizes)
         {
@@ -366,31 +417,35 @@ public partial class ProgressDriver : Node
             string name = $"{size.X}x{size.Y}";
             await Look(name);
             var resized = last; last = null;
+            var before = await Later(3);
+            Nothing(name);
             Controller.CloseAtOnce();
-            it.Open();
+            it.OpenAgain();
             await Seconds(1.5);
+            Sent.Clear();       // some windows ask the server for their list when they open
             await Look(name + "-anew");
+            GD.Print($"   {name}: the window's corner is at {At(0, 0)}");
             if (Window is { } w)
             {
                 Vector2 from = At(0, 0), to = At(w.Width, w.Height);
-                Check(from.X >= 0 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
+                // the original's own place for the emotes, the couple emotes and the emoticons is a pixel outside
+                Check(from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
             }
             var later = await Later(4);
-            Unchanged(resized, last, later, name);
+            Unchanged(resized, before, last, later, name);
             resized.Dispose();
-            foreach (var image in later) image.Dispose();
+            foreach (var image in before.Concat(later)) image.Dispose();
         }
-        Nothing("another size");
     }
 
-    /// <summary>Both pictures are the same but for what moves by itself. Of a window on the PC only its own squares count, a page is the whole screen.</summary>
-    void Unchanged(Image was, Image now, List<Image> later, string step)
+    /// <summary>Both pictures are the same but for what moves by itself. Only the window's own squares count.</summary>
+    void Unchanged(Image was, List<Image> before, Image now, List<Image> later, string step)
     {
         const int Side = 32;
         // letters whose raster size lies on the edge of two stand a part of a pixel apart after another way to the same size
         // (up to 5 in a square); a picture kept from the old size or a pixel's shift gives 19 and more
         const double Differs = 8;
-        Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(w.Width, w.Height) - At(0, 0))) : new Rect2I(Vector2I.Zero, now.GetSize());
+        Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(w.Width, w.Height) - At(0, 0))) : new Rect2I(Page.Window.X, Page.Window.Y, Page.Window.W, Page.Window.H);
         int other = 0, moving = 0, squares = 0;
         string first = "";
         for (int y = all.Position.Y; y + Side <= all.End.Y; y += Side)
@@ -398,7 +453,7 @@ public partial class ProgressDriver : Node
             {
                 var part = new Rect2I(x, y, Side, Side);
                 squares++;
-                if (later.Exists(l => Off(l, now, part) > 0.5)) { moving++; continue; }
+                if (later.Exists(l => Off(l, now, part) > 0.5) || before.Exists(l => Off(l, was, part) > 0.5)) { moving++; continue; }
                 if (Off(was, now, part) <= Differs) continue;
                 if (other++ == 0) first = $"{x - all.Position.X}, {y - all.Position.Y}";
             }
@@ -431,6 +486,7 @@ public partial class ProgressDriver : Node
 
     /// <summary>The pictures of a walk by their names, each with some more of the same state (none for the movie).</summary>
     Dictionary<string, List<Image>> walk;
+    bool judged;      // this walk's pictures are compared, not only walked for what the window remembers
     /// <summary>Where the window has <see cref="ProgressCase.EarlyBreaks"/> at each step of its walk.</summary>
     readonly Dictionary<string, List<Rect2>> early = new();
     /// <summary>The <see cref="ProgressCase.OwnParts"/> of each step.</summary>
@@ -448,6 +504,7 @@ public partial class ProgressDriver : Node
             bool original = round < 3;
             Settings.OriginalInventory = original;
             shot = 0;
+            judged = round >= 2;
             walk = new();
             walks.Add(walk);
             await OpenIt();
@@ -463,7 +520,7 @@ public partial class ProgressDriver : Node
         walks.RemoveRange(0, 2);
         Check(walks[0].Count > 1 && walks[0].Keys.SequenceEqual(walks[1].Keys), "both walks have the same steps");
         foreach (var (name, images) in walks[0])
-            if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], own.Skip(1), name, early[name], ownParts[name]);
+            if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], images.Skip(1), own.Skip(1), name, early[name], ownParts[name]);
         foreach (var image in walks.SelectMany(w => w.Values).SelectMany(i => i)) image.Dispose();
     }
 
@@ -647,12 +704,12 @@ public partial class ProgressDriver : Node
 
     /// <summary>
     /// The window and the movie show the same: their pictures are compared in squares of 32 pixels. Squares that change by themselves (the
-    /// lights over signs and rewards) are left out: some more pictures of the window tell them. One square far off is a part at another
+    /// lights over signs and rewards) are left out: some more pictures of the window and of the movie tell them. One square far off is a part at another
     /// place or missing, many that are a little off are a text that stands beside its place. The texts in <paramref name="aside"/> have
     /// their words on other lines than the movie's: they are judged as a whole, as the same letters are as bright on any line. Larger
     /// letters stand better in the window than in the movie, so only the usual size is judged.
     /// </summary>
-    void Alike(Image movie, Image own, IEnumerable<Image> others, string step, IEnumerable<Rect2> aside, IEnumerable<Rect2> extra)
+    void Alike(Image movie, Image own, IEnumerable<Image> movies, IEnumerable<Image> owns, string step, IEnumerable<Rect2> aside, IEnumerable<Rect2> extra)
     {
         const int Side = 32;
         const double Near = 8, Whole = 1.5;
@@ -660,7 +717,9 @@ public partial class ProgressDriver : Node
         movie.Convert(Image.Format.Rgba8);
         own.Convert(Image.Format.Rgba8);
         byte[] a = movie.GetData(), b = own.GetData();
-        var later = others.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
+        var later = Bytes(owns);
+        var played = Bytes(movies);
+        static List<byte[]> Bytes(IEnumerable<Image> images) => images.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
         int wide = own.GetWidth(), near = 0, moving = 0;
         Vector2 from = At(0, 0).Max(Vector2.Zero), to = At(Window.Width, Window.Height).Min(own.GetSize());     // a window may be larger than the screen
         Rect2 OnScreen(Rect2 r) => new(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y));
@@ -672,7 +731,7 @@ public partial class ProgressDriver : Node
             for (int x = (int)from.X + 1; x + Side < to.X; x += Side)
             {
                 if (light.Intersects(new Rect2(x, y, Side, Side)) || left.Exists(r => r.Intersects(new Rect2(x, y, Side, Side)))) continue;
-                if (later.Exists(l => Off(l, b, x, y) > 0.5)) { moving++; continue; }
+                if (later.Exists(l => Off(l, b, x, y) > 0.5) || played.Exists(l => Off(l, a, x, y) > 0.5)) { moving++; continue; }
                 double off = Off(a, b, x, y);
                 if (off > Near) near++;
                 worst.Add((off, x - (int)from.X, y - (int)from.Y));
@@ -743,7 +802,7 @@ public partial class ProgressDriver : Node
         if (Window != null)
         {
             var later = await Later(8);
-            Alike(movie, last, later, "the open window", it.EarlyBreaks, it.OwnParts);
+            Alike(movie, last, [], later, "the open window", it.EarlyBreaks, it.OwnParts);
             foreach (var image in later) image.Dispose();
         }
         movie.Dispose();

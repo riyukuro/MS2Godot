@@ -65,6 +65,22 @@ public partial class WindowBehaviourDriver : Node
         ["enchant"] = () => new EnchantBehaviour(),
         ["talk"] = () => new TalkBehaviour(),
         ["options"] = () => new OptionBehaviour(),
+        ["emotes"] = () => new EmotesBehaviour(),
+        ["couple"] = () => new CoupleBehaviour(),
+        ["emoticon"] = () => new EmoticonBehaviour(),
+        ["symbol"] = () => new SymbolBehaviour(),
+        ["superchat"] = () => new SuperChatBehaviour(),
+        ["chattab"] = () => new ChatTabBehaviour(),
+        ["loot"] = () => new LootBehaviour(),
+        ["preset"] = () => new PresetBehaviour(),
+        ["petuse"] = () => new PetUseBehaviour(),
+        ["skillset"] = () => new SkillSetBehaviour(),
+        ["preview"] = () => new PreviewBehaviour(),
+        ["pets"] = () => new PetBehaviour(),
+        ["other_pet"] = () => new OtherPetBehaviour(),
+        ["item_lock"] = () => new LockBehaviour(),
+        ["pet_training"] = () => new PetTrainingBehaviour(),
+        ["pet_extraction"] = () => new PetExtractionBehaviour(),
     };
 
     /// <summary>What was seen after one step.</summary>
@@ -556,12 +572,15 @@ public partial class WindowBehaviourDriver : Node
         return b != null && Tip(a) is var (words, place) && Tip(b) is var (others, there) && place != null && there != null && words == others && Near(place, there);
     }
 
+    /// <summary>What a tooltip has when nothing is said: one form says it, the other leaves it out.</summary>
+    static readonly Regex Usual = new(@"\b(onDelay=300|offDelay=60000|offset[XY]=0), ");
+
     static (string Words, string Place) Tip(string tip)
     {
         const string beside = " beside ";
         int i = tip.LastIndexOf(beside, StringComparison.Ordinal);
         if (i < 0 || !Regex.IsMatch(tip[(i + beside.Length)..], @"^-?\d+(,-?\d+){3}$")) return (tip, null);
-        string words = tip[..i].Replace("text=\"null\"", "text=none").Replace("offsetX=0, offsetY=0, ", "");
+        string words = Usual.Replace(tip[..i].Replace("text=\"null\"", "text=none"), "");
         var p = tip[(i + beside.Length)..].Split(',').Select(int.Parse).ToArray();
         if (Regex.Match(words, @"\boffsetX=(-?\d+)") is { Success: true } shift && int.Parse(shift.Groups[1].Value) is not 0 and var by)
         {

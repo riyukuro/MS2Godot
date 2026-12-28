@@ -19,6 +19,9 @@ public sealed class ItemInfoSlot
     /// <summary>CashInventorySlot::m_nType (cashinventorybag.cpp:1044): non-zero writes SetItemNew ("itemNew") onto the slot object.</summary>
     public int ItemNew;
 
+    /// <summary>The item is not there any more: its slot is a locked one.</summary>
+    public bool Locked;
+
     /// <summary>m_strSlotText and m_strTip (the CreateParam form): an icon path and a text tooltip for a slot without an item.</summary>
     public readonly string SlotText = "", Tip = "";
     /// <summary>m_nTipArg: the text tooltip's align, -1 for none.</summary>
@@ -101,6 +104,7 @@ public sealed class ItemInfoSlot
         {
             if (!ItemSlot.Build(d, Item, model.HasLocalPlayer, IconType, model, sources)) return false;
             if (ItemNew != 0) d.Add(("itemNew", ItemNew));
+            if (Locked) d.Add(("itemLock", 1));
         }
         if (CountText.Length > 0) d.Add(("itemCount", CountText));
         return true;

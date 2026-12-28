@@ -17,8 +17,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     internal const string Close = "export_btn_exit", Button = "export_btn_type_a", ApplyButton = "export_btn_type_a_apply", GroupTab = "export_btn_tab", RedCircle = "red_circle",
         SheetRow = "export_renderer_category", Check = "export_checkboxt_black", Radio = "export_radio", Gauge = "export_slider_gauge", SliderTrack = "track",
         Spread = "export_btn_spread", Gap = "export_slider_gap", Drop = "export_dropdown_ani", MenuGround = "export_scrollinglist_black", MenuRow = "export_renderer_dropdown",
-        OwnButton = "export_btn_type_d", Input = "gameoption_input", KeyButton = "gameoption_btn_input", KeyRowSymbol = "gameoption_renderer_key", Bar = "export_scroll",
-        Bubble = "m_tooltip", BubbleClip = Gauge + "/" + Bubble + "/" + NativeArt.Unnamed;
+        OwnButton = "export_btn_type_d", Input = "gameoption_input", KeyButton = "gameoption_btn_input", KeyRowSymbol = "gameoption_renderer_key", Bar = "export_scroll";
     static readonly StringName NodeName = "OptionCanvas";
     /// <summary>How far beside the view a row is drawn already.</summary>
     const double Near = 80;
@@ -28,7 +27,8 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     readonly OptionWindowHost host;
     readonly OptionWindow win;
 
-    DrawLayer back, light, sweep, front, view, content, keys, bubble, menu, menuRows, searchLight, filterLight;
+    DrawLayer back, light, sweep, front, view, content, keys, menu, menuRows, searchLight, filterLight;
+    SliderBubble bubble;
     Part close, defaults, apply, ok, up, down, thumb, searchBox, searchGo, hits, filterBox, filterClear, menuUp, menuDown, menuThumb;
     DrawLayer barTrack;
     NativeFieldView search, filter;
@@ -73,14 +73,13 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     static NativePicture TextsOf(NativePictures p) => p.Part(TextSource, "texts", static (n, c) => n == null && c == null, 0, Transform2D.Identity);
     static NativePicture TabOf(NativePictures p, int frame, double by) => p.Part(GroupTab, "tab", static (n, _) => n is null or Text, frame, Scaled(by, 1));
     static NativePicture KeyBack(NativePictures p) => p.Part(KeyRowSymbol, "row", static (n, _) => n is null or "m_guidName" or "m_addSecond" or "m_addGamePad", 0, Scaled(OptionWindow.KeyWidth / 469, .94));
-    static NativePicture BubbleOf(NativePictures p) => p.Part(BubbleClip, "text", static (n, _) => n == "m_percent", 0, Transform2D.Identity);
     static double GroupScale(double width) => width / 72;
 
     /// <summary>Everything the window shows at once, prepared before it first opens.</summary>
     public static void Ask(NativePictures p)
     {
         AskTitleLight(p);
-        PanelOf(p); FrontOf(p); TextsOf(p); KeyBack(p); BubbleOf(p); BubbleGround(p, BubbleLeast); BubbleEnd(p);
+        PanelOf(p); FrontOf(p); TextsOf(p); KeyBack(p); SliderBubble.Ask(p);
         foreach (string s in new[] { Close, Button, ApplyButton, SheetRow, Spread, Up, Down }) Rests(p, s);
         foreach (string s in new[] { Check, Radio }) Rests(p, s);
         Rests(p, GroupTab, f => { TabOf(p, f, GroupScale(90)); TabOf(p, f, GroupScale(98)); });
@@ -152,7 +151,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         searchLight = NewLayer(true);
         searchGo = NewPart(KeyButton, 0, DrawGo);
         hits = NewPart(Drop, 0, p => DrawDropBox(p, OptionWindow.HitsBox, win.Form.HitsTitle));
-        bubble = NewLayer();
+        bubble = new(this, pics, Fps);
         menu = NewLayer();
         menuRows = NewLayer(inside: menu);
         menuUp = NewPart(Up, 1, p => DrawPicture(p.Layer, pics.Get(Up, p.Frame), At(win.MenuBar.X, win.MenuBar.Y)));
@@ -461,52 +460,12 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         DrawPicture(l, pics.Get(Spread, p.Frame), at + At(OptionWindow.ThumbAt(c), 0));
     }
 
-    // The bubble over a slider's thumb: the clip in it moves and fades in once, so the parts are drawn where that clip has them
-    // and the layer goes through its frames.
-    const double BubbleLeast = 32.25, BubbleRim = 17.7, BubbleUp = 31, BubbleHeight = 26, BubbleTail = 19;
-    static readonly Vector2 TailSize = new(13, 10);
-    OptionControl bubbleOver;
-    double bubbleTime, bubbleX, bubbleY;
-    int bubbleFrame, bubbleLast;
-
-    static NativePicture BubbleGround(NativePictures p, double width) => p.Fitted(BubbleClip, "m_bg", 0, At(width, BubbleHeight));
-    static NativePicture BubbleEnd(NativePictures p) => p.Fitted(BubbleClip, "m_tail", 0, TailSize);
-
     void DrawBubble()
     {
-        bubble.Clear();
-        if (win.Bubbled is not { } c || win.Form.Bubble(c) is not { Length: > 0 } text)
-        {
-            (bubbleOver, bubbleFrame, bubbleLast) = (null, 0, 0);
-            return;
-        }
+        if (win.Bubbled is not { } c || win.Form.Bubble(c) is not { Length: > 0 } text) { bubble.Hide(); return; }
         var box = win.BoxOf(c);
-        var t = Named(BubbleOf(pics), "m_percent");
-        double width = Math.Max(BubbleLeast, TextWidth(t, text) + BubbleRim), middle = box.X + OptionWindow.ThumbAt(c) + 11;
-        DrawPicture(bubble, BubbleGround(pics, width), At(0, -2));
-        DrawPicture(bubble, BubbleEnd(pics), At(width / 2 - TailSize.X / 2, BubbleTail));
-        DrawText(bubble, Beside(t with { Rect = new Rect2(0, 0, (float)width, 22), Start = default }, -2, BubbleTail + 4), text, Vector2.Zero, whole: true);
-        (bubbleX, bubbleY) = (middle - width / 2, box.Y - BubbleUp);
-        if (bubbleOver != c) (bubbleOver, bubbleTime, bubbleFrame, bubbleLast) = (c, 0, 0, pics.Timeline(Gauge + "/" + Bubble).Frames - 1);
-        PlaceBubble();
-        if (BubbleMoves) Wake();
-    }
-
-    void PlaceBubble()
-    {
-        var (at, alpha) = pics.PlaceAt(Gauge + "/" + Bubble, null, bubbleFrame) ?? (Transform2D.Identity, 1);
-        TalkScenery.Place(bubble, bubbleX + at.Origin.X, bubbleY + at.Origin.Y, alpha);
-    }
-
-    bool BubbleMoves => bubbleFrame < bubbleLast;
-
-    void MoveBubble(double delta)
-    {
-        if (!BubbleMoves) return;
-        int f = Math.Min(bubbleLast, (int)((bubbleTime += delta) * Fps));
-        if (f == bubbleFrame) return;
-        bubbleFrame = f;
-        PlaceBubble();
+        bubble.Show(c, text, box.X + OptionWindow.ThumbAt(c) + 11, box.Y);
+        if (bubble.Moves) Wake();
     }
 
     // ---- the keys
@@ -577,12 +536,12 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         }
     }
 
-    protected override bool Moves => BubbleMoves || win.SearchField.Focused || win.FilterField.Focused || AnyInput;
+    protected override bool Moves => bubble.Moves || win.SearchField.Focused || win.FilterField.Focused || AnyInput;
     bool AnyInput { get { for (int i = 0; i < win.InputRows.Count; i++) if (win.InputField(i).Focused) return true; return false; } }
 
     protected override void Move(double delta)
     {
-        MoveBubble(delta);
+        bubble.Move(delta);
         search.Frame(delta);
         filter.Frame(delta);
         foreach (var (_, v) in inputs) v.Frame(delta);

@@ -78,16 +78,19 @@ public abstract partial class PhoneWindow : IDrawnWindow
     /// <param name="top">The window's top edge in pixels, for one that leaves the upper part of the screen free; below the safe edge
     /// without one.</param>
     /// <param name="dims">Off: the screen beside the window stays as it is, and a tap there is the game's.</param>
-    protected PhoneWindow(PhoneKit kit, int? top = null, bool dims = true)
+    /// <param name="across">Where the areas begin and how wide they are together, for a window that takes only one side of the screen;
+    /// all between the safe edges without one.</param>
+    protected PhoneWindow(PhoneKit kit, int? top = null, bool dims = true, (int X, int Width)? across = null)
     {
         Kit = kit;
         this.dims = dims;
         int side = M.S(20);
+        var (left, wide) = across ?? (M.SafeLeft, M.SafeRight - M.SafeLeft);
         int least = M.SafeTop + M.S(4), y = Math.Max(top ?? least, least), bottom = M.SafeBottom - M.S(3);
-        Window = new PhoneRect(M.SafeLeft - side, y, M.SafeRight - M.SafeLeft + 2 * side, bottom - y);
+        Window = new PhoneRect(left - side, y, wide + 2 * side, bottom - y);
         TitleBar = new PhoneRect(Window.X + M.S(4), y + M.S(15), Window.W - 2 * M.S(4), 2 * M.Gap + M.Button);
         int first = TitleBar.Bottom + M.S(4) + M.Gap;
-        Inside = new PhoneRect(M.SafeLeft, first, M.SafeRight - M.SafeLeft, bottom - M.Gap - first);
+        Inside = new PhoneRect(left, first, wide, bottom - M.Gap - first);
         FootTop = Inside.Bottom - M.Gap - M.Foot;
         ContentTop = Inside.Y + M.Gap;
         ContentHeight = FootTop - M.Gap - ContentTop;
@@ -258,33 +261,33 @@ public abstract partial class PhoneWindow : IDrawnWindow
     {
         Bar.Box = TitleBar;
         int y = TitleBar.Y + M.Gap, h = M.Button, middle = y + h / 2;
-        int x = M.SafeLeft + M.Gap, icon = M.S(112);
+        int x = Inside.X + M.Gap, icon = M.S(112);
         double shape = TitleIcon == null ? 0 : Kit.Font.Shape(TitleIcon);
         if (shape > 0)
         {
             int w = (int)Math.Round(icon * shape);
             int room = Math.Max(h, w + M.Gap);
-            if (TitleBack != null) x = M.SafeLeft + (room - w) / 2;
+            if (TitleBack != null) x = Inside.X + (room - w) / 2;
             var box = new PhoneRect(x, middle - icon / 2, w, icon);
             var p = new PhonePart { Name = "title picture", Kind = PhoneKind.Picture, Box = box };
             p.Icons.Add(new PhoneIcon(TitleIcon, box));
             Bar.Parts.Add(p);
             if (TitleBack != null)
             {
-                var back = new PhoneRect(M.SafeLeft, y, room, h);
+                var back = new PhoneRect(Inside.X, y, room, h);
                 Bar.Parts.Add(new PhonePart { Name = "back", Kind = PhoneKind.Button, Look = PhoneLook.None, Box = back, Tap = TitleBack });
                 x = back.Right + M.Gap;
             }
             else x += w + M.Gap;
         }
         else x = Math.Max(x, TitleBar.X + 2 * M.Gap);
-        int end = !OwnEdges.Empty ? OwnEdges.X : !MoneyEdges.Empty ? MoneyEdges.X : !SearchEdges.Empty ? SearchEdges.X : CloseEdges.Empty ? M.SafeRight - h : CloseEdges.X;
+        int end = !OwnEdges.Empty ? OwnEdges.X : !MoneyEdges.Empty ? MoneyEdges.X : !SearchEdges.Empty ? SearchEdges.X : CloseEdges.Empty ? Inside.Right - h : CloseEdges.X;
         Bar.Parts.Add(Kit.Text("title", Title, M.S(56), PhoneKit.White, x, middle, width: end - x - M.Gap));
         if (!MoneyEdges.Empty) BuildMoney(new PhoneRect(MoneyEdges.X, y, MoneyEdges.W, h), middle);
         if (!SearchEdges.Empty) BuildSearch(middle);
         if (!OwnEdges.Empty) BuildOwn(new PhoneRect(OwnEdges.X, y, OwnEdges.W, h));
         if (TitleBack != null) return;
-        var close = CloseEdges.Empty ? new PhoneRect(M.SafeRight - h, y, h, h) : new PhoneRect(CloseEdges.X, y, CloseEdges.W, h);
+        var close = CloseEdges.Empty ? new PhoneRect(Inside.Right - h, y, h, h) : new PhoneRect(CloseEdges.X, y, CloseEdges.W, h);
         Bar.Parts.Add(Kit.Button("close", close, null, AskClose, icon: "close", iconHeight: M.S(56), row: "title bar"));
     }
 

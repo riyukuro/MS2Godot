@@ -695,10 +695,11 @@ public sealed class UiAssets
         lock (shared) return Known(shared, file, out tex);
     }
 
-    /// <summary>Whether an atlas is being read ahead, for whomever.</summary>
+    /// <summary>Whether an atlas is still being read ahead, for whomever. One that was read is there for the taking: whoever wanted it
+    /// may never take it.</summary>
     internal bool AtlasOnItsWay(string file)
     {
-        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.ContainsKey(file);
+        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.TryGetValue(file, out var r) && r.State < 2;
     }
 
     // an imported project texture by path (null = no such file): the file system is asked once per glyph, not per text layout

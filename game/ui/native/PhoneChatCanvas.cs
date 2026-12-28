@@ -53,7 +53,7 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
     readonly NativeWindowArt groupArt;
     readonly NativePictures group;
     readonly Action<string> refused;
-    readonly Func<HtmlImage, TextNode.ImageBox> box, logBox, rowBox;
+    readonly Func<HtmlImage, TextNode.ImageBox> box, logBox, rowBox, stripBox;
     readonly Dictionary<string, float> capitals = [];
     readonly DrawLayer[] feed = new DrawLayer[PhoneChat.FeedLines];
 
@@ -82,6 +82,8 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
         string home = pics.MovieOf(Dialog);
         box = im => TextNode.BoxOf(this.assets, home, ChatCanvas.Movie, im);
         logBox = im => Grown(box(im), chat.TextSize / 17f);
+        // an emoticon in the closed chat's line is as high as the strip
+        stripBox = im => box(im) is { H: > 0 } b ? Grown(b, ((float)chat.StripRect.H - 2) / b.H) : default;
         rowBox = im => Grown(box(im), (float)PhoneChatSizes.TabText * s / PictureText);
     }
 
@@ -316,7 +318,12 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
         var r = chat.StripRect;
         float by = ClosedK * s, pad = (float)PhoneChatSizes.StripPad * s;
         DrawPicture(strip, pics.Stretch(Panel, (float)r.W / by, (float)r.H / by), new Vector2((float)r.X, (float)r.Y) / by);
-        Line(line, lineStyle, Within(lineStyle, chat.Latest, (float)r.W - 2 * pad), (float)r.X + pad, Middle(r).Y, Rgb(chat.LatestColor));
+        float x = (float)r.X + pad, room = (float)r.W - 2 * pad, middle = Middle(r).Y;
+        var sign = chat.LatestEmoticon.Length > 0 ? text.Rich(lineStyle, chat.LatestEmoticon, 0, stripBox) : null;
+        if (sign != null) room -= sign.Width + pad / 2;
+        string words = Within(lineStyle, chat.Latest, room);
+        Line(line, lineStyle, words, x, middle, Rgb(chat.LatestColor));
+        if (sign != null) DrawSign(line.Id, line, lineStyle, sign, x + text.Width(lineStyle, words) + pad / 2, middle);
     }
 
     void DrawButton()
@@ -545,9 +552,11 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
     // one of the client's inline pictures, in the middle of its row
     void DrawSign(Rid ci, string html, float x, in ChatRect row)
     {
-        var sign = text.Rich(rowStyle, html, 0, rowBox);
-        text.Draw(ci, rowStyle, sign, new Rect2(x - 2, Middle(row).Y - sign.Height / 2 - 2, sign.Width + 4, sign.Height + 4), Vector2.Zero, Colors.White, rows.Pages, HorizontalAlignment.Left);
+        DrawSign(ci, rows, rowStyle, text.Rich(rowStyle, html, 0, rowBox), x, Middle(row).Y);
     }
+
+    void DrawSign(Rid ci, DrawLayer l, PaintStyle style, RichText sign, float x, float middle) =>
+        text.Draw(ci, style, sign, new Rect2(x - 2, middle - sign.Height / 2 - 2, sign.Width + 4, sign.Height + 4), Vector2.Zero, Colors.White, l.Pages, HorizontalAlignment.Left);
 
     // ---- the emoticon that is about to be sent
 

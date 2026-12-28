@@ -50,6 +50,7 @@ public abstract class PlacedWindowHost : NativeWindowHost
     protected override (double Width, double Height)? OuterSize => Fits ? (window.Width * view.Fit, window.Height * view.Fit) : null;
     protected override double PartScale => Fits ? view.Fit : 1;
 
+    protected override uint CursorAt(double x, double y) => window.Writes(window.HitTest(x, y)) ? CursorDelegate.Text : base.CursorAt(x, y);
     protected override bool BarAt(double x, double y) => window.HitTest(x, y).Part == WindowPart.Bar;
 
     /// <summary>The line of text entry, at the place its part has.</summary>
@@ -79,8 +80,12 @@ public abstract class PlacedWindowHost : NativeWindowHost
 
     // ---- tooltips
 
+    /// <summary>The two parts explain themselves with one tooltip, which stays while the mouse goes from one to the other.</summary>
+    protected virtual bool SameTooltip(PlaceHit from, PlaceHit to) => false;
+
     void OnHover(PlaceHit from, PlaceHit to)
     {
+        if (from != to && from.Any && to.Any && SameTooltip(from, to)) return;
         long thing = to.Any && window.PlaceOf(to) is { } p ? p.Thing : 0;
         if (NextTooltip(from == to, thing) && window.PlaceOf(to) is { } at) ShowTooltip(at);
     }

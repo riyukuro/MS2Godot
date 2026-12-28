@@ -2220,6 +2220,17 @@ public sealed partial class GameTables
         }
         catch { }
     });
+    /// <summary>Reads what the emotes' window and the first line typed in the chat ask of these emotes, on a worker: their skills one by one
+    /// (12 MB on the global data, 15 ms and more of the frame that opens the window) and the words they are typed with.</summary>
+    public System.Threading.Tasks.Task PrefetchEmotes(IReadOnlyList<uint> ids) => System.Threading.Tasks.Task.Run(() =>
+    {
+        try
+        {
+            DynamicActionReserved(0);
+            foreach (uint id in ids) Skills.GetSkillData(id);
+        }
+        catch { }
+    });
     void ReadJobSkills(int jobCode)
     {
         var job = Skills.Jobs.GetJobData(jobCode) ?? Skills.Jobs.GetJobData(1);

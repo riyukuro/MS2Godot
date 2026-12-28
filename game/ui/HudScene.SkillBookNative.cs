@@ -89,17 +89,22 @@ public partial class HudScene
         if (skillPhoneBefore != null) win.Follow(skillPhoneBefore);
         if (playerInfo is { } keys)
         {
-            win.QuickId = i => keys.ShownEntry(i) is var e && e.SkillId != 0 ? e.SkillId : e.ItemId != 0 ? -(long)e.ItemId : 0;
-            win.QuickIcon = keys.SlotIconName;
-            win.QuickName = keys.SlotDisplayName;
-            win.QuickFree = i => !keys.IsFixedOrBound(i);
+            // a skill set on the button hides what the slot has, here as in play
+            win.QuickId = i => TouchSetId(i) is not 0 and var set ? set : keys.ShownEntry(i) is var e && e.SkillId != 0 ? e.SkillId : e.ItemId != 0 ? -(long)e.ItemId : 0;
+            win.QuickIcon = QuickLook;
+            win.QuickName = i => ShownTouchSet(i)?.Name ?? keys.SlotDisplayName(i);
+            win.QuickFree = i => TouchSetId(i) != 0 || !keys.IsFixedOrBound(i);
             // the same as dropping the skill, or one slot's icon, on a slot of the bar
             win.PutQuick = (skill, to) =>
             {
                 if (win.Skills.IndexOf(skill) is >= 0 and var i) keys.SlotDroppedOn(QuickSlotName(to), SkillBookTreeController.SlotName(win.Skills.Skill(i).Index), c);
             };
-            win.MoveQuick = (from, to) => keys.SlotDroppedOn(QuickSlotName(to), QuickSlotName(from), keys);
-            win.ClearQuick = keys.RemoveSlot;
+            win.MoveQuick = (from, to) =>
+            {
+                if (TouchSetId(from) != 0) touchSets.Put(touchSets.ActionOf(from), to);
+                else keys.SlotDroppedOn(QuickSlotName(to), QuickSlotName(from), keys);
+            };
+            win.ClearQuick = EmptyTouchSlot;
         }
         var host = new PhoneSkillHost(c, win);
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()), native: host);

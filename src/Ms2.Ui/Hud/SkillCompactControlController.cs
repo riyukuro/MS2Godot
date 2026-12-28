@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// auto cast that takes them is <see cref="Skills.CompactCast"/>.</para>
 /// <para>STILL-OPEN: the platform check of a typed tab name (IClientPlatform::vfunc_37, taken as accepted) is not ported.</para>
 /// </summary>
-public sealed class SkillCompactControlController : UiController, IMessageBoxListener
+public sealed partial class SkillCompactControlController : UiController, IMessageBoxListener
 {
     public override string Movie => "uiskillcompactcontrol";
     protected override bool TweenEnabled => true;   // UISkillCompactControlDialog ctor: SetTweenEnabled(1) (uiskillcompactcontroldialog.cpp:133)
@@ -102,6 +102,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (FillAgain()) return;
         RequestTabs?.Invoke();
     }
 
@@ -166,7 +167,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
         }
         RefillTabBar();
         current = first;
-        Host.Invoke("selectTab", (object)current);
+        SelectTab(current);
         BuildSkillList(first);
         ShowHotKey(first);
         loaded = true;
@@ -177,6 +178,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
     void RefillTabBar()
     {
         if (tabs.Count == 0) return;
+        if (Native != null) { ShowTabs(); return; }
         if (Host.Child("m_buttonBar") is not { } bar) return;
         Host.Set(bar, "dataProvider", Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>()));
         int index = 0;
@@ -245,11 +247,12 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
             if (js.JobLevel > rank) continue;
             (Jobs.IsLearned(s.SkillId) ? learned : other).Add(s.SkillId);
         }
+        if (Native != null) { ShowSkills(learned, other, tab); SelectTab(name); return; }
         var rows = new List<AsObject>(learned.Count + other.Count);
         AddRows(rows, learned, 0, tab);
         AddRows(rows, other, 1, tab);
         Host.Invoke("buildSkills", rows.Count == 0 ? NoRows : rows);
-        Host.Invoke("selectTab", (object)name);
+        SelectTab(name);
     }
 
     void AddRows(List<AsObject> rows, SortedSet<uint> ids, int disable, Tab tab)
@@ -288,7 +291,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
     {
         if (!Keys.SetKeyBindingAndSync(key, 2, id, 0, KeySet)) return false;
         if (FindTab(cur.Tab) is not { } tab) return false;
-        tab.KeyAction = id;
+        if (id != 0 || !OnTouch(tab)) tab.KeyAction = id;
         PushConfigs();
         return true;
     }
@@ -300,11 +303,13 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
     void ShowHotKey(string name)
     {
         int key = Keys.FindKeyByActionAndPriority(GetTabKeyId(name), KeySet);
+        bool top = key > 0x91 && !Ms2.Formats.Options.WheelKeys.IsWheelKey(key);
+        if (Native != null) { Native.SetKey(Keys.GetKeyName(key), !top); return; }
         if (Host.Child("m_hotKey") is not { } hot) return;
         Host.Set(hot, "label", Keys.GetKeyName(key));       // FUN_1422cdfb0
         Host.Set(hot, "focused", 0);                         // SetFocused(0)
         if (Host.Get(hot, "textField") is AsTextField tf)
-            tf.VerticalAlign = key > 0x91 && !Ms2.Formats.Options.WheelKeys.IsWheelKey(key) ? "top" : "center";   // FUN_140d01340 -> ASTextFieldEx::SetVerticalAlign
+            tf.VerticalAlign = top ? "top" : "center";   // FUN_140d01340 -> ASTextFieldEx::SetVerticalAlign
     }
 
     /// <summary>DAT_143acbd08: the shoulder key held alone during the capture, taken when it is let go.</summary>
@@ -459,6 +464,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
                 if (args.Length > 0)
                 {
                     string tabName = Rt.ToString(args[0]) ?? "";
+                    LeaveTouch(FindTab(tabName));
                     BindKeyToTab(Keys.FindKeyByActionAndPriority(GetTabKeyId(tabName), 0), 0);
                     RemoveTab(tabName);
                 }
@@ -499,6 +505,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
             {
                 if (FindTab(current) is { } tab)
                 {
+                    LeaveTouch(tab);
                     tab.Skills.Clear();
                     BuildSkillList(current);
                 }
@@ -562,7 +569,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
         MessageBoxQueue.Next();
         if (FindTab(renaming) is not { } tab) return false;
         tab.Name = name;
-        Host.Invoke("renameTab", (object)renaming, name);
+        if (Native != null) ShowTabs(); else Host.Invoke("renameTab", (object)renaming, name);
         BuildSkillList(name);
         return true;
     }
@@ -591,7 +598,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
         current = name;
         CreateTab(name);
         BuildSkillList(name);
-        Host.Invoke("AddTab", (object)name, 1);
+        if (Native != null) ShowTabs(); else Host.Invoke("AddTab", (object)name, 1);
         return true;
     }
 

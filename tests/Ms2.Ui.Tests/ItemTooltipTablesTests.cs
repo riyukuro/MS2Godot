@@ -210,6 +210,7 @@ public class ItemTooltipTablesTests
         Assert.That(loads[(int)ItemOptionTables.Table.Limits], Is.EqualTo(1));
         Assert.That(loads[(int)ItemOptionTables.Table.Stats], Is.EqualTo(1));
         Assert.That(loads[(int)ItemOptionTables.Table.Specials], Is.EqualTo(1));
+        Assert.That(loads[(int)ItemOptionTables.Table.Randoms], Is.EqualTo(gt.Locale == "NA" ? 1 : 0), "random options: the first gear tooltip and the pet window read them on GMS2 data");
         Assert.That(gt.GemstoneUpgrades.Loads, Is.EqualTo(1));
         Assert.That(gt.IndividualDrops.Loads, Is.EqualTo(1), "the places of the boxes");
         gt.IndividualDrops.BoxIds.First();
@@ -224,5 +225,29 @@ public class ItemTooltipTablesTests
         gt.PrefetchItems(ids).Wait();
         Assert.That(gt.Items.FileLoads, Is.EqualTo(reads));
         Assert.That(gt.Items.HasLoaded(0), Is.True, "no item, nothing to read");
+    }
+
+    /// <summary>After the prefetch the first text of a pet's options reads no big table on the caller's thread (the pet window's first
+    /// open): on the GMS2 data the random options took 70 MB of it.</summary>
+    [Test]
+    [GameData]
+    public void TheFirstPetTextAfterThePrefetchReadsNoBigTable()
+    {
+        var gt = new GameTables(new PackSet(DataSets.Dir()), "en");
+        gt.ReadItemTooltip();
+        var d = gt.Pets.Ids.Select(gt.Pets.Find).Select(p => gt.Items.Get((int)p.GetItemId())).First(x => x is { IsPetItem: true });
+        var it = Item.Create(d, 3);
+        it.Record = new Ms2.Net.Packets.EquipItem { Id = d.Id, Uid = 1, Rarity = 3, PetLevel = 5 };
+        if (gt.Locale == "NA") it.Record.Options = Ms2.Net.Packets.ItemOptions.ForGms2();
+        it.Record.Options.Stat[0][3] = 10;
+        it.Record.Options.Stat[2][8] = 5;
+        var tooltip = new ItemTooltip(new UiModel(gt), 0);
+        // alloc-window: only the first text can read a table, a second finds it kept
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string text = tooltip.OptionDescription(it);
+        long kb = (GC.GetAllocatedBytesForCurrentThread() - before) / 1024;
+        TestContext.Out.WriteLine($"first pet text: {kb} KB");
+        Assert.That(text, Is.Not.Empty);
+        Assert.That(kb, Is.LessThan(8 * 1024));
     }
 }

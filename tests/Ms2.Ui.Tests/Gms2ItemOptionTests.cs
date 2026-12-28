@@ -52,6 +52,26 @@ public class Gms2ItemOptionTests
         Assert.That(ItemTitle.CreatedNotice(t, Staff), Is.EqualTo("A hidden ability was discovered when the weapon was unsealed!"));
     }
 
+    /// <summary>The random rows of the GMS2 data are twenty thousand, a thousand of them different: equal ones are one list, so the table
+    /// that a field reads ahead stays small.</summary>
+    [Test]
+    [GameData]
+    public void EqualRandomRowsAreOneList()
+    {
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var options = new GameTables(Packs(), "en").ItemOptions;
+        var rows = (System.Collections.IDictionary)options.GetType().GetMethod("Randoms", Any).Invoke(options, null);
+        var lists = new List<object>();
+        foreach (var row in rows.Values)
+            if (row.GetType().GetField("Grades", Any).GetValue(row) is System.Collections.IDictionary grades)
+                foreach (var grade in grades.Values) lists.Add(grade.GetType().GetField("Item2").GetValue(grade));
+        var kept = new HashSet<object>(lists, ReferenceEqualityComparer.Instance);
+        var different = kept.Select(l => string.Join('|', ((System.Collections.IEnumerable)l).Cast<object>())).ToHashSet();
+        Assert.That(kept, Has.Count.EqualTo(different.Count));
+        // the KMS data has its random options without grades
+        Assert.That(lists.Count > 10 * kept.Count, Is.EqualTo(Packs().Exists("Xml", "table/itemoptionpick.xml")));
+    }
+
     /// <summary>The text without its font tags, one line per row, with plain spaces.</summary>
     static string[] Lines(object html) => System.Text.RegularExpressions.Regex.Replace((string)html, "<[^>]*>", "").Replace('\u00a0', ' ')
         .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

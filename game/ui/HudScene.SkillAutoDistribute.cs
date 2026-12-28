@@ -25,18 +25,20 @@ public partial class HudScene
         }
         UnhookSkillAutoDistributeTree();
         var c = new SkillBookAutoDistributeController { Presets = presets, ApplyDistribute = tree.ApplyDistribute, TreeClosed = () => tree.IsClosed };
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (skillAutoDistributeMovie == m) { skillAutoDistributeMovie = null; UnhookSkillAutoDistributeTree(); }
+            if (skillAutoDistribute != c || skillAutoDistributeMovie == null) return;
+            skillAutoDistributeMovie.Host.Unload();
+            skillAutoDistributeMovie.QueueFree();
+            skillAutoDistributeMovie = null;
+            UnhookSkillAutoDistributeTree();
         };
         skillAutoDistributeTree = tree;
         skillAutoDistributeTreeClosed = () => { if (skillAutoDistribute == c && !c.IsClosed) c.Close(); };
         tree.Unloaded += skillAutoDistributeTreeClosed;
-        skillAutoDistribute = c; skillAutoDistributeMovie = m;
-        uiRoot.AddChild(m);
+        skillAutoDistribute = c;
+        skillAutoDistributeMovie = NewPresetView();
+        uiRoot.AddChild(skillAutoDistributeMovie);
     }
 
     /// <summary>The tree's Unloaded hook of the open dialog comes off with the dialog, so reopening never stacks them.</summary>
