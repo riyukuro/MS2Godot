@@ -52,6 +52,7 @@ public partial class QuitFinalizers : Node
     public override void _ExitTree()
     {
         CrashReport.CleanExit();   // the clean quit: no crash report on the next launch
+        ExclusiveScreen.End();
         GameTts.Stop();
         DiscordPresence.Shutdown();
         EngineCalls.Close();

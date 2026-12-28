@@ -180,4 +180,13 @@ public class ScreenModesTests
             }
         }
     }
+
+    /// <summary>A stored full screen (0) without the exclusive one shows as the borderless one and stays 0 until another is chosen.</summary>
+    [TestCase(0, false, 2)] [TestCase(1, false, 1)] [TestCase(2, false, 2)] [TestCase(0, true, 0)] [TestCase(1, true, 1)] [TestCase(2, true, 2)]
+    public void TheStoredModeIsShownAsWhatIsOffered(int stored, bool offered, int shown)
+    {
+        Assert.That(ScreenModes.Shown(stored, offered), Is.EqualTo(shown));
+        Assert.That(ScreenModes.Stored(shown, stored, offered), Is.EqualTo(stored), "not changed");
+        Assert.That(ScreenModes.Stored(1, stored, offered), Is.EqualTo(1));
+    }
 }

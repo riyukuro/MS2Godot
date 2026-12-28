@@ -32,8 +32,10 @@ public partial class FrameRateClock : Node
     // here and not in a scene's own node, so the start page and every scene have it
     public override void _Notification(int what)
     {
-        if (what is (int)NotificationApplicationFocusIn or (int)NotificationApplicationFocusOut
-            or (int)NotificationWMWindowFocusIn or (int)NotificationWMWindowFocusOut) ScreenMode.FollowFocus();
+        bool comes = what is (int)NotificationApplicationFocusIn or (int)NotificationWMWindowFocusIn;
+        if (!comes && what is not ((int)NotificationApplicationFocusOut or (int)NotificationWMWindowFocusOut)) return;
+        ExclusiveScreen.Changes(comes);
+        ScreenMode.FollowFocus();
     }
 
     /// <summary>The scene time the field and character shaders run their controllers on: the client's game clock
@@ -60,6 +62,7 @@ public partial class FrameRateClock : Node
         if (DisplayServer.WindowCanDraw()) RenderTime = (RenderTime + step) % rollover;
         ticked = now;
         ScreenMode.FollowSize();
+        ExclusiveScreen.Drawn();
         shaderTime = SceneClock.Advance(shaderTime, delta);
         RenderingServer.GlobalShaderParameterSet(SceneTime, (float)shaderTime);
         FrameRateMeter.Process.Tick(now);

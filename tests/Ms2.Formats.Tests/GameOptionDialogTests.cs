@@ -53,6 +53,7 @@ public class GameOptionDialogTests
         public readonly HashSet<int> Features = new();
         public int Build = 0x32, Scene, Benchmark = 1;
         public bool HdrBloomByDefault { get; set; } = true;
+        public bool ExclusiveScreenOffered { get; set; }
         public bool Bound = true, Free = true, Playing, Active = true, DamageTextScaleOverridden;
         public bool IsDamageTextScaleOverridden => DamageTextScaleOverridden;
         public GameOption Opt = new(2);
@@ -1614,7 +1615,7 @@ public class GameOptionDialogTests
         h.M.Adopt(g, new WindowRequest(true, true, 1920, 1080));
         Assert.That((g.ScreenMode, g.ResolutionIndex), Is.EqualTo((2, 0)), "a full window");
         h.M.Adopt(g, new WindowRequest(true, false, 1280, 720));
-        Assert.That(g.ScreenMode, Is.EqualTo(0), "full screen: neither radio is set by the fill");
+        Assert.That(g.ScreenMode, Is.EqualTo(0), "full screen");
         h.M.Adopt(g, new WindowRequest(false, false, 1366, 768));
         Assert.That((g.ScreenMode, g.ResolutionIndex, g.Width, g.Height), Is.EqualTo((1, 2, 1366, 768)), "a size with no row: the size alone");
     }
@@ -1637,6 +1638,56 @@ public class GameOptionDialogTests
         d.Call("onDisplayQuality", 3);
         Assert.That(h.Log, Does.Not.Contain("notice 84d"), "the stored quality 3 does not warn");
         Assert.That((h.T.Selected["m_hdr"], h.T.Index["m_shadow"]), Is.EqualTo((true, 2)));
+    }
+
+    static void Pick(FakeHost h, string name)
+    {
+        foreach (string n in new[] { "m_screenModeWindow", "m_screenModeFullWindow", GraphicOptionPage.ExclusiveScreenControl })
+            if (h.T.Selected.ContainsKey(n)) h.T.Selected[n] = n == name;
+    }
+
+    /// <summary>A stored full screen (0) where the exclusive one is no choice (another system, an engine without it, the movie's page, which
+    /// has no row for it): it shows as the borderless one, and saving the page keeps it and does not switch the window.</summary>
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public void AStoredFullScreenIsKeptWhereItIsNoChoice(bool offered, bool row)
+    {
+        var h = new FakeHost { ExclusiveScreenOffered = offered };
+        if (row) h.T.Selected[GraphicOptionPage.ExclusiveScreenControl] = false;
+        h.Opt.GraphicOption.ScreenMode = 0;
+        var (d, _) = Open(h);
+        ShowGraphics(d);
+        Assert.That((h.T.Selected["m_screenModeWindow"], h.T.Selected["m_screenModeFullWindow"]), Is.EqualTo((false, true)));
+        d.Call("OnSave");
+        Assert.That((h.Opt.GraphicOption.ScreenMode, h.Windows.Count), Is.EqualTo((0, 0)));
+        Pick(h, "m_screenModeWindow");
+        d.Call("OnSave");
+        Assert.That((h.Opt.GraphicOption.ScreenMode, h.Windows.Count), Is.EqualTo((1, 1)));
+        Pick(h, "m_screenModeFullWindow");
+        d.Call("OnSave");
+        Assert.That(h.Opt.GraphicOption.ScreenMode, Is.EqualTo(2));
+    }
+
+    /// <summary>With the exclusive full screen as a choice every mode is marked as itself, and each can be chosen from each.</summary>
+    [Test]
+    public void TheThreeScreenModesAreChosenAndKept()
+    {
+        var names = new[] { GraphicOptionPage.ExclusiveScreenControl, "m_screenModeWindow", "m_screenModeFullWindow" };   // by the stored mode
+        foreach (int from in new[] { 0, 1, 2 })
+            foreach (int to in new[] { 0, 1, 2 })
+            {
+                var h = new FakeHost { ExclusiveScreenOffered = true };
+                h.T.Selected[GraphicOptionPage.ExclusiveScreenControl] = false;
+                h.Opt.GraphicOption.ScreenMode = from;
+                var (d, _) = Open(h);
+                ShowGraphics(d);
+                Assert.That(names.Select(n => h.T.Selected[n]), Is.EqualTo(names.Select((_, i) => i == from)), $"mode {from} shown");
+                Assert.That(h.T.Shown[GraphicOptionPage.ExclusiveScreenControl], Is.True);
+                Pick(h, names[to]);
+                d.Call("OnSave");
+                Assert.That(h.Opt.GraphicOption.ScreenMode, Is.EqualTo(to), $"{from} to {to}");
+                Assert.That(h.Windows.Select(ScreenModes.ModeOf), Is.EqualTo(from == to ? Array.Empty<int>() : new[] { to }), $"{from} to {to}");
+            }
     }
 
     [Test]
