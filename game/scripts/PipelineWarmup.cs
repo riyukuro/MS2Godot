@@ -248,9 +248,10 @@ public sealed partial class PipelineWarmup : Node
             }
             settled = true;
         }
-        // then every form the data can ask for, whatever this field drew: none is left to compile in play
-        if (forms == null) { forms = new ShaderFormWarm(); forms.Start(); labelAt = 0; }
-        if (!forms.Finished)
+        // then every form the data can ask for, whatever this field drew: none is left to compile in play. Not on a phone yet:
+        // what the whole list costs there in time and memory is not measured
+        if (forms == null && !OS.HasFeature("mobile")) { forms = new ShaderFormWarm(); forms.Start(); labelAt = 0; }
+        if (forms is { Finished: false })
         {
             ShowForms();
             return;
