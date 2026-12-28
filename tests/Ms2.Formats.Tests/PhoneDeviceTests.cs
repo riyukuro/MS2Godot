@@ -45,7 +45,6 @@ public class PhoneDeviceTests
 
     [TestCase(720)]
     [TestCase(1080)]
-    [TestCase(1440)]
     public void ASlowChipDrawsAFurtherStepSmaller(int shortSide)
     {
         static float Scale(string text) { float s = FsrScaling.Parse(text, out bool known); Assert.That(known, Is.True); return s; }
@@ -53,5 +52,16 @@ public class PhoneDeviceTests
         Assert.That(slow, Is.LessThan(usual));
         Assert.That(shortSide * slow, Is.InRange(470, 640));
         Assert.That(PhonePreset.TextOf("fsr", shortSide, new PhoneDevice(3 * GB, "Adreno (TM) 660")), Is.EqualTo(PhonePreset.TextOf("fsr", shortSide)), "memory does not change it");
+    }
+
+    /// <summary>Ultra breaks thin lines into dots: only the player chooses it, whatever the screen and the chip.</summary>
+    [Test]
+    public void NoPhoneStartsWithTheLowestResolution()
+    {
+        foreach (string chip in new[] { null, "Adreno (TM) 505", "Mali-G52 MC2", "Adreno (TM) 740" })
+            for (int side = 480; side <= 2400; side += 40)
+                if (PhonePreset.TextOf("fsr", side, new PhoneDevice(2 * GB, chip)) is { } text)
+                    Assert.That(FsrScaling.Parse(text, out _), Is.GreaterThanOrEqualTo(FsrScaling.Performance), $"{chip} {side}");
+        Assert.That(PhonePreset.TextOf("fsr", 1440, new PhoneDevice(0, "Adreno (TM) 610")), Is.EqualTo("performance"));
     }
 }

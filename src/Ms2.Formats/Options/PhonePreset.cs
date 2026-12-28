@@ -9,7 +9,7 @@ namespace Ms2.Formats.Options;
 /// cast no shadows and the graphic quality is the client's second lowest at most: shadow level 1 and the fewest effect
 /// particles (the HDR bloom stays as the client's table has it for that quality: on). Every one is an ordinary setting: what
 /// the player stores wins, and no desktop reads this. A phone of the lowest class (<see cref="PhoneDevice"/>) starts lower still:
-/// with 4 GB of memory or less the reduced texture detail, with one of the slowest graphics chips a smaller 3D image.
+/// with 4 GB of memory or less the reduced texture detail, with one of the slowest graphics chips a smaller 3D image where the screen has at most 1200 lines.
 /// </summary>
 public static class PhonePreset
 {
@@ -31,12 +31,13 @@ public static class PhonePreset
     };
 
     /// <summary>The resolution scale that draws the 3D image at 700 to 800 lines on the usual screens (1080 and 1440 lines); the
-    /// next lower one, about 480 to 640 lines, for a slow chip.</summary>
+    /// next lower one, about 480 to 640 lines, for a slow chip. Never the lowest (<see cref="FsrScaling.Ultra"/>): it breaks thin
+    /// lines into dots, so it is the player's own choice only.</summary>
     static string FsrName(int shortSide, bool slow) => shortSide switch
     {
         <= 800 => slow ? FsrScaling.Name(FsrScaling.Quality) : null,
         <= 1200 => FsrScaling.Name(slow ? FsrScaling.Balanced : FsrScaling.Quality),
-        _ => FsrScaling.Name(slow ? FsrScaling.Ultra : FsrScaling.Performance),
+        _ => FsrScaling.Name(FsrScaling.Performance),
     };
 
     /// <summary>The benchmark's quality row held to what a phone starts with.</summary>

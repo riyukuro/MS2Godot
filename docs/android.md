@@ -176,7 +176,7 @@ Reset in the options goes back to these values.
 |---|---|
 | Graphic quality | the second lowest at most: simple shadows, the fewest effect particles |
 | Resolution scale | FSR quality up to 1200 lines, FSR performance above, so the 3D scene is drawn at 700 to 800 lines |
-| Resolution scale, slow graphics chip | one step lower: about 480 to 640 lines (Adreno up to 619, Mali-T, Mali-G31 to G57, G71 and G72; `PhoneDevice.cs`) |
+| Resolution scale, slow graphics chip | up to 1200 lines one step lower: the 3D scene at about 480 to 640 lines; above, performance as usual. Never ultra performance by itself (Adreno up to 619, Mali-T, Mali-G31 to G57, G71 and G72; `PhoneDevice.cs`) |
 | Texture detail | Reduced with 4 GB of memory or less, else Full |
 | Frame rate limit | 60 |
 | Shadows of the night lamps | off |
