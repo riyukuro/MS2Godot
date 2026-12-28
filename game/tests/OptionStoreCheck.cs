@@ -192,7 +192,7 @@ public partial class OptionStoreCheck : Node
         foreach (var (f, sentinel) in injected)
         {
             object after = f.GetValue(null);
-            if (Equals(after, sentinel))
+            if (sentinel is string or ValueType ? Equals(after, sentinel) : ReferenceEquals(after, sentinel))
             {
                 stillStale++;
                 Fail($"Settings.{f.Name} still holds injected sentinel ({sentinel}) after Settings.ReloadFromDisk()");
@@ -297,6 +297,11 @@ public partial class OptionStoreCheck : Node
         if (t == typeof(string))
         {
             sentinel = "__reload_sentinel__";
+            return true;
+        }
+        if (t.IsClass && t.DeclaringType == typeof(Settings))     // a record of Settings' own: an empty one
+        {
+            sentinel = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(t);
             return true;
         }
         sentinel = null;

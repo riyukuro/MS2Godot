@@ -66,6 +66,7 @@ key_preset_move	-		--options-file @OPTS@
 rt_ao	-		--field 02000001_tw_tria --no-npcs --dir @TMP@ --label off --ao off --still ;; --field 02000001_tw_tria --no-npcs --dir @TMP@ --label on --ao on --still --ref @TMP@/off.png --dark 568,152,32,32 --open 496,616,32,32 ;; --field 02000001_tw_tria --dir @TMP@ --label npcs --ao on --still --min-capsules 2
 quality_shot	-	MS2_SCREEN_AA=smaa MS2_ANISOTROPIC=16	--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --want-ssaa smaa --want-af 16 --timed 30 --steps base:;off:aa=off,af=4	900
 screen_mode	-		--options-file @OPTS@
+screen_mode_choice	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@ --shot-dir @TMP@
 native_res_ui	wm		
 window_row	display<2560x1440		--options-file @OPTS@
 hud_resize	bare>=1920x1080		

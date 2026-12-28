@@ -35,7 +35,7 @@ public partial class QuickSetupCheck : Node
         await Frames(3);
         var g = GameOptions.Current.GraphicOption;
         Want("the option", (g.ScreenMode, g.Width, g.Height), (2, desk.X, desk.Y));
-        Want("the mode shown", q.Picked("Mode"), QuickSetupPlan.IndexOfScreenMode(2));
+        Want("the mode shown", q.Picked("Mode"), QuickSetupPlan.IndexOfScreenMode(2, false));
         var shown = QuickSetupPlan.Sizes(ScreenMode.Modes.Modes)[q.Picked("Size")];
         Want("the size shown", (shown.Width, shown.Height), (desk.X, desk.Y));
         q.PressNext();
@@ -44,7 +44,7 @@ public partial class QuickSetupCheck : Node
         Want("still a first start", (GameOptions.FromDefault, File.Exists(GameOptions.FilePath)), (true, false));
 
         q.PressBack();
-        q.Pick("Mode", QuickSetupPlan.IndexOfScreenMode(1));
+        q.Pick("Mode", QuickSetupPlan.IndexOfScreenMode(1, false));
         q.PressNext();
         await Frames(10);
         Want("a window asks to be kept", q.AskingKeep, true);
