@@ -8429,6 +8429,7 @@ public partial class HudScene : Node, IUiStageHost
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
         TickNativeSmartPush();
         TickNativeUpperHud();
+        TickNativeGlobalPortal();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72

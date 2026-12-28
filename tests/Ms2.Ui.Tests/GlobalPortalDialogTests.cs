@@ -181,4 +181,141 @@ public class GlobalPortalDialogTests
         }));
         Assert.That(g.Opens, Is.Zero);
     }
+
+    // ---- drawn by the engine
+
+    static NativeGlobalPortal LoadNative(Rig g)
+    {
+        NativeGlobalPortal.NewHost(g.C);
+        g.P = g.C.PartHost.Player;
+        (g.P.StageW, g.P.StageH) = (1920, 1080);
+        g.H = new UiHost(g.P, g.C, new UiModel(tables));
+        g.Open = true;
+        Assert.That(g.H.Load(), Is.True);
+        g.C.LayoutAndClear(1920, 1080);
+        return g.C.Native;
+    }
+
+    static void Stand(Rig g)
+    {
+        for (int i = 0; i < 40; i++) { g.Now += 17; g.C.Native.Step(); }
+        Assert.That(g.C.Native.Frame, Is.EqualTo(NativeGlobalPortal.Stands));
+    }
+
+    static (double X, double Y) Middle(NativeGlobalPortal n, NativeGlobalPortal.Spot spot)
+    {
+        var b = n.Box(spot);
+        return n.Root.LocalToGlobal(b.X + b.W / 2, b.Y + b.H / 2);
+    }
+
+    static void Click(Rig g, NativeGlobalPortal.Spot spot)
+    {
+        var (x, y) = Middle(g.C.Native, spot);
+        g.P.Click(x, y);
+    }
+
+    [Test]
+    [GameData]
+    public void TheDrawnNoticeSaysWhatTheMovieSaysAndAnEntryAsksOnce([Values] bool phone)
+    {
+        var g = New();
+        g.C.OnPacket(Notice(0x13885, 0x2c, "s_massive_event_name_blood_mine", "", "s_massive_event_name_crazy_runner"));
+        var n = LoadNative(g);
+        n.Phone = phone;
+        Assert.That(n.Text, Is.EqualTo(tables.Common("s_massive_event_message")));
+        Assert.That((n.Label(0), n.Label(1), n.Label(2)), Is.EqualTo((g.C.ButtonLabels[0], "", g.C.ButtonLabels[2])));
+        Assert.That((n.Has(NativeGlobalPortal.Spot.First), n.Has(NativeGlobalPortal.Spot.Second), n.Has(NativeGlobalPortal.Spot.Third)), Is.EqualTo((true, false, true)));
+        Assert.That(g.Sounds, Is.EqualTo(new[] { "System_Quiz_Global_Portal" }));
+
+        Click(g, NativeGlobalPortal.Spot.Third);
+        Assert.That(g.Sent, Is.Empty, "nothing is to be seen yet");
+        Stand(g);
+        Click(g, NativeGlobalPortal.Spot.Third);
+        Click(g, NativeGlobalPortal.Spot.Third);
+        Click(g, NativeGlobalPortal.Spot.First);
+        Assert.That(g.Sent, Is.EqualTo(new IOutPacket[] { new GlobalPortalEnter(0x13885, 2) }), "one request, however often it is pressed");
+        g.Now += NativeGlobalPortal.EntryPause;
+        Click(g, NativeGlobalPortal.Spot.First);
+        Assert.That(g.Sent, Has.Count.EqualTo(2), "a refused one can be asked again");
+        Click(g, NativeGlobalPortal.Spot.Close);
+        for (int i = 0; i < 120 && !g.C.IsClosed; i++) g.P.Tick();
+        Assert.That(g.C.IsClosed, Is.True, "it closes though no answer came");
+        Assert.That(g.Sent, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    [GameData]
+    public void APressIsNoClickWhenItIsLetGoOnAnotherEntry()
+    {
+        var g = New();
+        g.C.OnPacket(Notice(5, 5, "s_massive_event_name_blood_mine", "s_massive_event_name_crazy_runner", ""));
+        LoadNative(g);
+        Stand(g);
+        var (x, y) = Middle(g.C.Native, NativeGlobalPortal.Spot.First);
+        g.P.MouseMove(x, y);
+        g.P.MouseButton(true);
+        (x, y) = Middle(g.C.Native, NativeGlobalPortal.Spot.Second);
+        g.P.MouseMove(x, y);
+        g.P.MouseButton(false);
+        Assert.That(g.Sent, Is.Empty);
+    }
+
+    /// <summary>The client shows a button whose name the tables lack, without a word on it.</summary>
+    [Test]
+    [GameData]
+    public void AnEntryWhoseNameIsNotInTheTablesCanStillBePressed()
+    {
+        var g = New();
+        g.C.OnPacket(Notice(5, 5, "no_such_name", "", ""));
+        var n = LoadNative(g);
+        Stand(g);
+        Assert.That(n.Has(NativeGlobalPortal.Spot.First), Is.True);
+        Click(g, NativeGlobalPortal.Spot.First);
+        Assert.That(g.Sent, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    [GameData]
+    public void ANoticeWhileItStandsChangesItInPlaceAndTheSwitchOfTheOptionMakesNoSound()
+    {
+        var g = New();
+        g.C.OnPacket(Notice(5, 5, "s_massive_event_name_blood_mine", "", ""));
+        LoadNative(g);
+        Stand(g);
+        g.C.OnPacket(Notice(6, 5, "", "s_massive_event_name_crazy_runner", ""));
+        g.Now += 5000;
+        g.C.Update();
+        var n = g.C.Native;
+        Assert.That((n.Has(NativeGlobalPortal.Spot.First), n.Has(NativeGlobalPortal.Spot.Second), n.Frame), Is.EqualTo((false, true, NativeGlobalPortal.Stands)));
+        Click(g, NativeGlobalPortal.Spot.Second);
+        Assert.That(g.Sent, Is.EqualTo(new IOutPacket[] { new GlobalPortalEnter(6, 1) }));
+        Assert.That(g.Sounds, Has.Count.EqualTo(2));
+        g.C.KeepNotice();
+        LoadNative(g);
+        Assert.That(g.C.Native.Label(1), Is.EqualTo(g.C.ButtonLabels[1]));
+        Assert.That(g.Sounds, Has.Count.EqualTo(2), "it was heard before");
+    }
+
+    /// <summary>All of a phone's card is in the card, large enough for a finger, and nothing lies on something else.</summary>
+    [Test]
+    [GameData]
+    public void ThePartsOfAPhonesCardStandApart([Range(1, 7)] int which)
+    {
+        var g = New();
+        string Name(int i) => (which & 1 << i) != 0 ? "s_massive_event_name_blood_mine" : "";
+        g.C.OnPacket(Notice(5, 5, Name(0), Name(1), Name(2)));
+        var n = LoadNative(g);
+        n.Phone = true;
+        var card = n.PhoneBox;
+        var all = Enum.GetValues<NativeGlobalPortal.Spot>().Where(n.Has).ToList();
+        foreach (var spot in all)
+        {
+            var b = n.Box(spot);
+            Assert.That(b.W >= NativeGlobalPortal.EntryH && b.H >= NativeGlobalPortal.EntryH, $"{spot} {b}");
+            Assert.That(b.X >= 0 && b.Y >= 0 && b.X + b.W <= card.W && b.Y + b.H <= card.H, $"{spot} {b} in {card}");
+            foreach (var other in all.Where(o => o > spot).Select(n.Box))
+                Assert.That(b.X + b.W <= other.X || other.X + other.W <= b.X || b.Y + b.H <= other.Y || other.Y + other.H <= b.Y, $"{spot} {b} and {other}");
+        }
+        Assert.That(card.H, Is.LessThan(NativeSystemText.StageH / 3.0));
+    }
 }

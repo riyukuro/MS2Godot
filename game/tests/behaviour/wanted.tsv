@@ -133,3 +133,4 @@ pets	tooltip|state	movie|tooltip	click food 0	A click puts the tooltip away unti
 pets	picture|change	lock \d+	click lock \d+	The button under the resting mouse stays lit. The movie draws it anew and lights it with the next move.
 attend	picture	event 2	.*	The native window writes a long name whole and smaller where the movie cuts it off.
 attend	tooltip|state	movie|tooltip	out	A held button hides what the mouse passes; the movie explains it all the same.
+entrance	call	Send\(GlobalPortalEnter.*	(double-)?click entry.*|release	Within a second of a press on an entry the native notice asks nothing more: the field changes, or a notice says why not. The movie asks at each press.

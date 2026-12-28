@@ -70,6 +70,7 @@ public partial class WindowBehaviourDriver : Node
         ["other_pet"] = () => new OtherPetBehaviour(),
         ["item_lock"] = () => new LockBehaviour(),
         ["attend"] = () => new AttendBehaviour(),
+        ["entrance"] = () => new EntranceBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
     };

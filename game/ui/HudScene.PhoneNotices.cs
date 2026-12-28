@@ -83,7 +83,7 @@ public partial class HudScene
             m.FitTo(null);
             return;
         }
-        var place = TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), TickerBeside(TouchHudPart.EventEntrance), TickerBeside(TouchHudPart.Buttons));
+        var place = TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons));
         part.Reach = place.Reach;
         var panel = NativeCommunityPopup.Panel;
         double more = (place.Reach - panel.H) / 2;
@@ -111,7 +111,7 @@ public partial class HudScene
         }
         if (part.Rows.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
         var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, TickerBeside(TouchHudPart.ChatLine),
-            CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default, TickerBeside(TouchHudPart.EventEntrance), TickerBeside(TouchHudPart.Buttons),
+            CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default, EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons),
             TickerBeside(TouchHudPart.KillCount), TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.ChatText));
         var newest = part.Rows[^1];
         if (notesPlaced.Place != place || notesPlaced.Newest != newest || notesPlaced.Version != newest.Version)

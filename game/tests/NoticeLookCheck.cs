@@ -172,7 +172,7 @@ public partial class NoticeLookDriver : Node
     /// <summary>The cases whose cost is taken: one of every kind of notice, and one line of each of the busy ways.</summary>
     /// <summary>What moves as long as it stands there, in the movie as well: the light and the bubble of an offer, the search for a dungeon.</summary>
     static readonly string[] Endless = ["offers", "top-all"];
-    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "caption", "offers", "note-whisper", "toast-item", "toast-fish", "tab-open", "top-still", "top-all"];
+    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "caption", "offers", "note-whisper", "toast-item", "toast-fish", "tab-open", "top-still", "top-all", "portal"];
 
     /// <summary>What a notice costs the main thread from its first frame on, and what the part costs when nothing shows any more. Every
     /// round is the same frames again and a frame counts with its fastest round, so other programs on the machine do not count.</summary>
@@ -737,6 +737,7 @@ public partial class NoticeLookDriver : Node
         await Notes(how, all);
         await Rewards(how, all);
         await SideTalk(how, all);
+        await Entrance(how, all);
         await ChapterPage(how, all);
         await Guides(how, all);
         await Tab(how, all);

@@ -205,6 +205,7 @@ character to turn. A window says where its parts are and what a click does. `Rew
 | tutorial line, panel, tip, arrows | `NativeGuide` | `GuideCanvas` |
 | box of finished quests | `QuestPostWindow` | `QuestPostCanvas` |
 | an event's small widget | `NativeEventWidget` | `EventWidgetCanvas` |
+| entrance of a mass event | `NativeGlobalPortal` | `GlobalPortalCanvas` |
 
 - The controller keeps the times, the order, the sounds and what is sent; it is the same for both forms. The state class says what shows
   now and answers a press; with nothing on the screen it neither runs nor draws.

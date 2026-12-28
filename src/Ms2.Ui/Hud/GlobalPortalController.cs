@@ -135,6 +135,10 @@ public sealed class GlobalPortalController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = PartHost is { } own
+            ? new NativeGlobalPortal(Host, own.Entity, NowMs) { Enter = SendEnter, CloseIt = Close }
+            : null;
+        if (Native != null) { Refresh(); return; }
         BindCloseButton("m_closeButton");
         for (int i = 0; i < 3; i++)
         {
@@ -195,11 +199,19 @@ public sealed class GlobalPortalController : UiController
     void Refresh()
     {
         if (Host?.Entity == null) return;
-        if (Host.Child("m_text") is Ms2.Avm2.Flash.AsDisplayObject t) Host.SetChildText("textField", text, t);   // SetNestedChildText
+        bool heard = again;
+        again = false;
+        if (Native == null && Host.Child("m_text") is Ms2.Avm2.Flash.AsDisplayObject t) Host.SetChildText("textField", text, t);   // SetNestedChildText
         if (captions[0].Length == 0 && captions[1].Length == 0 && captions[2].Length == 0)
         {
             Close();
             return;
+        }
+        if (Native != null)
+        {
+            var entries = new string[NativeGlobalPortal.Entries];
+            for (int i = 0; i < 3; i++) labels[i] = (entries[i] = captions[i].Length == 0 ? null : LabelOf(i)) ?? "";
+            Native.Say(text, entries);
         }
         for (int i = 0; i < 3; i++)
         {
@@ -207,7 +219,7 @@ public sealed class GlobalPortalController : UiController
             if (captions[i].Length != 0)
             {
                 Host.Set(buttons[i], "visible", true);
-                labels[i] = ClientFormat.Format(Common("s_massive_event_enter_button"), Common(captions[i]));
+                labels[i] = LabelOf(i);
                 Host.Set(buttons[i], "label", labels[i]);      // FUN_1422cdfb0
             }
             else
@@ -216,8 +228,19 @@ public sealed class GlobalPortalController : UiController
                 labels[i] = "";
             }
         }
-        if (sound.Length != 0) PlaySound?.Invoke(sound);
+        if (sound.Length != 0 && !heard) PlaySound?.Invoke(sound);
     }
+
+    string LabelOf(int i) => ClientFormat.Format(Common("s_massive_event_enter_button"), Common(captions[i]));
+
+    /// <summary>The notice drawn without its movie; null while the movie shows it.</summary>
+    public NativeGlobalPortal Native { get; private set; }
+
+    bool again;
+
+    /// <summary>The notice that shows comes again in the next load, in its other form and without its sound (the option that says who
+    /// draws it was switched).</summary>
+    public void KeepNotice() => again = true;
 
     /// <summary>SendGlobalPortal (@0x1412c31a0, :233): GlobalPortal 2 with the event id and the button's index.</summary>
     void SendEnter(int button) => Send?.Invoke(new GlobalPortalEnter(eventId, button));

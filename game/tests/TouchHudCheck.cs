@@ -180,6 +180,7 @@ public partial class TouchHudDriver : Node, ICastingEventListener
     {
         var b = o is AsContainer c ? c.VisibleBounds() : o.GetBounds(o);
         if (b.IsEmpty && o == m.Host.Entity && o.EffectivelyVisible && m.Host.Controller?.PartHost is { } own) b = own.Area;
+        if (m.Host.Controller is GlobalPortalController { Native: { } entrance }) b = entrance.Phone ? entrance.PhoneBox : m.Host.Controller.PartHost.Area;
         if (b.IsEmpty) return default;
         var (x0, y0) = o.LocalToGlobal(b.X, b.Y);
         var (x1, y1) = o.LocalToGlobal(b.X + b.W, b.Y + b.H);
