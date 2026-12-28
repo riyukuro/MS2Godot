@@ -103,7 +103,7 @@ public partial class HudScene
     {
         Shown = () => NametagSymbolOpen ? nametagSymbolMovie : null,
         IsNative = () => nametagSymbol?.Native != null,
-        Again = () => nametagSymbolMovie = nametagSymbolMovie.ReplacedBy(NewSymbolView),
+        Again = () => { nametagSymbol.ShowAgain(); nametagSymbolMovie = nametagSymbolMovie.ReplacedBy(NewSymbolView); },
     };
 
     MovieDialog NewSymbolView()
@@ -135,7 +135,7 @@ public partial class HudScene
     {
         Shown = () => SelectSuperChatOpen ? selectSuperChatMovie : null,
         IsNative = () => selectSuperChat?.Native != null,
-        Again = () => selectSuperChatMovie = selectSuperChatMovie.ReplacedBy(NewSuperChatView),
+        Again = () => { selectSuperChat.ShowAgain(); selectSuperChatMovie = selectSuperChatMovie.ReplacedBy(NewSuperChatView); },
     };
 
     MovieDialog NewSuperChatView()
