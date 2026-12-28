@@ -654,6 +654,9 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>Die Grafik des Gebiets wird kompiliert: bisher {0} Bilder</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>Die Grafik wird kompiliert: {0} von {1}</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>Die neue Sprache wird vorbereitet. Sie gilt, sobald sie fertig ist.</value>
   </data>
@@ -756,11 +759,41 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
     <value>Ablegen</value>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>Herausnehmen</value>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>Nichts Verwendbares in den Taschen</value>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>Umbenennen</value>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>Set entfernen</value>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>Neues Set</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>Touch-Knopf</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>Seite {0}, Knopf {1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>Halte den runden Knopf gedrückt, um die Fähigkeiten dieses Sets nacheinander einzusetzen.</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Nur beim angelegten</value>
   </data>
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>Fixplatz</value>
+  </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>Favoriten</value>
   </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>Vorschau</value>

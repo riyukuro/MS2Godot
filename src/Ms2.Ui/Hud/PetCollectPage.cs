@@ -53,7 +53,7 @@ public sealed class PetCollectPage : PetSystemTab
     public override void Show(object ui)
     {
         root = ui;
-        if (root == null) return;
+        if (root == null || c.Native != null) return;
         SetupGroup();
         SetAllGroups();
         SetTotalCount();
@@ -63,13 +63,32 @@ public sealed class PetCollectPage : PetSystemTab
     /// <summary>vfunc_4: UnloadRenderTarget, the avatar dropped, OnLeaveTap, m_ui = 0.</summary>
     public override void Leave()
     {
-        if (root != null) Host.Invoke(root, "unloadRenderTarget");
+        bool movie = root != null && c.Native == null;
+        if (movie) Host.Invoke(root, "unloadRenderTarget");
         var a = Avatar;
         Avatar = null;
         c.DropPreview(a);
-        if (root != null) Host.Invoke(root, "OnLeaveTap");
+        if (movie) Host.Invoke(root, "OnLeaveTap");
+        c.Native?.ClearAlbum();
         root = null;
     }
+
+    /// <summary>The drawn window: every group with its pets, the total first, and the pet that was clicked.</summary>
+    public override void FillNative(PetSystemView v)
+    {
+        if (root == null) return;
+        var groups = new List<PetAlbumGroup>();
+        if (Groups().Any()) groups.Add(new(0, T("s_pet_collect_total_category"), Pictured(0)));
+        foreach (var (id, _) in Groups()) if (Tables.Pets.Collect.Find(id)) groups.Add(new(id, GroupName(id), Pictured(id)));
+        v.AlbumTip = Tooltip;
+        bool first = v.Album.Count == 0;
+        v.SetAlbum(groups, F("s_pet_collect_collect_total_cout", TotalCount()));
+        if (first) v.GoToGroup(group);
+        v.SetAvatar(Avatar, v.AlbumPet == 0 ? 1 : Math.Max(1, c.CollectCount((int)v.AlbumPet)));
+    }
+
+    List<PetAlbumRow> Pictured(int id) =>
+        [.. Rows(id).Select(r => new PetAlbumRow(r.Pet, Tables.Items.Get((int)Tables.Pets.Find(r.Pet).GetItemId())?.IconPath ?? "", r.Grade))];
 
     /// <summary>vfunc_1 (@0x140cac660): m_ui = 0, m_nGroup = 0.</summary>
     public override void Destroy()
@@ -81,8 +100,9 @@ public sealed class PetCollectPage : PetSystemTab
     /// <summary>GotoGroup (@0x140cad8a0): with the page shown its bar goes to the group, else it waits in m_nGroup.</summary>
     public void GotoGroup(int g)
     {
-        if (root != null) Host.Invoke(root, "gotoIndexFromGroupId", g);
-        else group = g;
+        if (root == null) group = g;
+        else if (c.Native != null) c.Native.GoToGroup(g);
+        else Host.Invoke(root, "gotoIndexFromGroupId", g);
     }
 
     /// <summary>FUN_140cac8a0: setupGroup with the total row {s_pet_collect_total_category, 0} then each GroupPets group that
@@ -227,13 +247,14 @@ public sealed class PetCollectPage : PetSystemTab
                 else
                 {
                     Avatar = new PetPreviewAvatar(row);
-                    Host.Invoke(root, "loadRenderTarget");          // LoadRenderTarget @0x140caed40
+                    if (c.Native == null) Host.Invoke(root, "loadRenderTarget");          // LoadRenderTarget @0x140caed40
                 }
+                if (c.Native != null) { c.FillNative(); return true; }
                 Host.Invoke(root, "setAvatarGrade", c.CollectCount((int)pet));
                 return true;
             }
             case "onGotoCollect":
-                if (root != null && args.Length >= 1) Host.Invoke(root, "gotoIndexFromGroupId", Rt.ToInt32(args[0]));
+                if (root != null && args.Length >= 1) GotoGroup(Rt.ToInt32(args[0]));
                 return true;
         }
         return Avatar != null && Avatar.OnCallback(name, args);

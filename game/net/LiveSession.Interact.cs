@@ -300,6 +300,7 @@ public partial class LiveSession
         if (Liftables.Holding) Liftables.AttachField(same ? entities : null);
         // the vibrate objects loop (worldservice_1.cpp:6819-6866); the Vibrate messages held since the field enter follow
         if (Vibrates.Holding) Vibrates.AttachField(same ? entities : null, (uint)ServerTick);
+        PredecodeObjectSounds();
         // the liftable target boxes loop (worldservice_1.cpp:6788-6801)
         LiftTargets.AttachField(same ? entities : null);
         TaxiAction.Attach(same ? entities : null);

@@ -366,7 +366,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         foreach (int slot in ended) cooldowns.Remove(slot);
     }
 
-    internal static int TextStep(float remain) => remain < 1 ? -(int)(remain * 10) : remain < 60 ? (int)remain : 60 + (int)(remain / 60);
+    public static int TextStep(float remain) => remain < 1 ? -(int)(remain * 10) : remain < 60 ? (int)remain : 60 + (int)(remain / 60);
 
     // ---- what the controller sets
 

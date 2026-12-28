@@ -398,17 +398,41 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
 
     /// <summary><see cref="DrawText"/> for a field that breaks long lines: the words that find no room go to the next line, and only
-    /// the lines the field has the height for show.</summary>
-    protected void DrawWrapped(DrawLayer l, PictureText t, string s, Vector2 at)
+    /// the lines the field has the height for show. <paramref name="whole"/>: a text the text size option made too high for its field
+    /// is drawn smaller instead of losing lines.</summary>
+    protected void DrawWrapped(DrawLayer l, PictureText t, string s, Vector2 at, bool whole = false)
     {
         var style = StyleOf(t);
         if (!style.Wrap || t.Scale != Vector2.One || string.IsNullOrEmpty(s) || text.WholeWidth(style, s) <= t.Rect.Size.X - 4) { DrawText(l, t, s, at); return; }
         var block = text.Rich(style, Plain(s), t.Rect.Size.X, static _ => default);
+        if (whole && LargeText && block.Height > t.Rect.Size.Y - 4) { DrawRich(l, t, Plain(s), at, shrinks: true); return; }
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
-        var room = TextPainter.TextRect(field, t.Scale);
-        room.Size = new Vector2(room.Size.X, Math.Max(1, MathF.Floor(room.Size.Y / block.LineHeight)) * block.LineHeight);
-        text.Draw(block.Height < room.Size.Y + block.LineHeight / 2 ? l.Id : l.Cut(room), style, block, field, t.Start, style.Color, l.Pages);
+        text.Draw(l.Id, style, block, field, t.Start, style.Color, l.Pages, rows: Math.Max(1, block.WholeLines(TextPainter.TextRect(field, t.Scale).Size.Y)));
     }
+
+    /// <summary><see cref="DrawWrapped"/> for a sentence of which all has to show. At the movie's size it stands as there. One the text
+    /// size option made too long is given smaller letters and broken anew until its field holds it, so that its lines keep the field's
+    /// whole width; <paramref name="middle"/>: halfway down the field;
+    /// <paramref name="more"/>: the free room above and below the field, for more lines than it has.</summary>
+    protected void DrawWhole(DrawLayer l, PictureText t, string s, Vector2 at, bool middle = false, float more = 0)
+    {
+        var free = more > 0 ? t with { Rect = t.Rect.GrowIndividual(0, more, 0, more) } : t;
+        var style = StyleOf(free);          // the room there is decides how large the letters may be
+        var room = t.Rect.Size / t.Scale - new Vector2(4, 4);
+        float grown = style.Grown;
+        var block = grown <= 1 || string.IsNullOrEmpty(s) ? null : text.Rich(style, Plain(s), t.Rect.Size.X / t.Scale.X, box);
+        if (block == null || block.Height <= room.Y && block.Width <= room.X) { DrawWrapped(l, t, s, at); return; }
+        if (more > 0) (t, middle, room.Y) = (free, true, room.Y + 2 * more / t.Scale.Y);
+        while (grown > LeastGrown && (block.Height > room.Y || block.Width > room.X))
+        {
+            grown = Math.Max(LeastGrown, grown - .05f);
+            style = style.Sized(grown);
+            block = text.Rich(style, Plain(s), t.Rect.Size.X / t.Scale.X, box);
+        }
+        DrawBlock(l, t, style, block, SizeOf(style, block, room, true), at, null, middle && (block.Count > 1 || more > 0) ? null : 0);
+    }
+    /// <summary>The smallest letters a sentence is broken anew for, as a share of the movie's.</summary>
+    const float LeastGrown = .7f;
 
     /// <summary>The height of a text whose lines break in its field.</summary>
     protected float WrappedHeight(PictureText t, string s) => text.Rich(StyleOf(t), Plain(s), t.Rect.Size.X, static _ => default).Height;
@@ -482,7 +506,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>The field moved so that its one line stands halfway down the height from <paramref name="top"/> on, that of what it
     /// labels, at any text size.</summary>
-    protected PictureText Beside(PictureText t, double top, double height)
+    protected internal PictureText Beside(PictureText t, double top, double height)
     {
         var style = StyleOf(t);
         float line = assets.LineRatios(style.FontClass).Height * style.Size * t.Scale.Y, rim = TextPainter.TextRect(t.Rect, t.Scale).Position.Y - t.Rect.Position.Y;

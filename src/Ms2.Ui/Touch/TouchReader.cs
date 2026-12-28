@@ -4,8 +4,9 @@ namespace Ms2.Ui.Touch;
 
 /// <summary>How a quick slot reads a finger. <see cref="Press"/>: no aim (a buff, an item). <see cref="Aim"/>: a drag gives the
 /// cast its direction. <see cref="Held"/>: a charge or channel, the press starts it and the lift ends it. <see cref="Once"/>: one
-/// press is one use, never a repeat (the chain place).</summary>
-public enum TouchUse : byte { Empty, Press, Aim, Held, Once }
+/// press is one use, never a repeat (the chain place). <see cref="Set"/>: a skill set, whose key is down while the finger is on the
+/// button: it goes up as the finger slides off and down again as it comes back.</summary>
+public enum TouchUse : byte { Empty, Press, Aim, Held, Once, Set }
 
 public enum TouchAct : byte
 {
@@ -61,6 +62,8 @@ public sealed class TouchReader
     /// <summary>A slot is emptied only by a finger let go this far from where it landed: not by one that slips off the rim or by a
     /// flick that took too long.</summary>
     public const float TakeOffMm = 12f;
+    /// <summary>A set's finger is off its button beyond the first share of the radius, and on it again within the second.</summary>
+    public const float SetOff = 1.6f, SetOn = 1.25f;
 
     enum Role : byte { Free, Dead, Stick, Look, Arc, Slot, Button }
     enum Phase : byte { Wait, Drag, Hold, Aim, Take }
@@ -72,7 +75,7 @@ public sealed class TouchReader
         public Phase Phase;
         public TouchButton Button;
         public int Slot;
-        public bool Moved, KeyDown, Long, Arrange;
+        public bool Moved, KeyDown, Long, Arrange, Set;
         public float X0, Y0, X, Y;
         public double Down;
         public int Frames;
@@ -323,6 +326,7 @@ public sealed class TouchReader
     {
         if (f.Phase == Phase.Wait && f.Moved) f.Phase = Phase.Drag;
         Decide(ref f, now);
+        if (f.Set) HoldSet(ref f);
         if (f.Phase is Phase.Hold or Phase.Aim) SetAim(f);
         else if (f.Phase == Phase.Take) Carry(f);
     }
@@ -359,7 +363,7 @@ public sealed class TouchReader
         else if (f.Phase == Phase.Drag && Over(f, now, FlickMs))
         {
             var use = UseOf(f.Slot, f.Button);
-            if (use == TouchUse.Held) { StartHold(ref f); return; }
+            if (use is TouchUse.Held or TouchUse.Set) { StartHold(ref f); return; }
             f.Phase = Phase.Aim;
             SetAim(f);
             Version++;
@@ -374,6 +378,10 @@ public sealed class TouchReader
         {
             case TouchUse.Empty: break;
             case TouchUse.Once: Send(TouchAct.SlotUse, f.Button, f.Slot); break;
+            case TouchUse.Set:
+                f.Set = true;
+                HoldSet(ref f);
+                break;
             default:
                 f.KeyDown = true;
                 Send(TouchAct.SlotDown, f.Button, f.Slot, AimX, AimY);
@@ -382,13 +390,24 @@ public sealed class TouchReader
         Version++;
     }
 
+    /// <summary>The set's key is down exactly while its finger is on the button.</summary>
+    void HoldSet(ref Finger f)
+    {
+        if (Layout.Over(f.Button, f.X, f.Y, f.KeyDown ? SetOff : SetOn) == f.KeyDown || LostSet(f)) return;
+        f.KeyDown = !f.KeyDown;
+        Send(f.KeyDown ? TouchAct.SlotDown : TouchAct.SlotUp, f.Button, f.Slot);
+        Version++;
+    }
+
+    bool LostSet(in Finger f) => f.Set && UseOf(f.Slot, f.Button) != TouchUse.Set;
+
     void SetAim(in Finger f)
     {
         var use = UseOf(f.Slot, f.Button);
         if (use == TouchUse.Empty) return;
         float ax = 0f, ay = 0f;
         float dx = f.X - f.X0, dy = f.Y0 - f.Y, d = MathF.Sqrt(dx * dx + dy * dy);
-        if (use != TouchUse.Press && d >= AimMm * Layout.PxPerMm) { ax = dx / d; ay = dy / d; }
+        if (use is not (TouchUse.Press or TouchUse.Set) && d >= AimMm * Layout.PxPerMm) { ax = dx / d; ay = dy / d; }
         bool can = f.Phase == Phase.Aim, on = can && Layout.Over(TouchButton.Cancel, f.X, f.Y, 1.2f);
         if (AimSlot == f.Slot && AimButton == f.Button && ax == AimX && ay == AimY && can == CanCancel && on == OnCancel) return;
         (AimSlot, AimButton, AimX, AimY, CanCancel, OnCancel) = (f.Slot, f.Button, ax, ay, can, on);
@@ -512,6 +531,8 @@ public sealed class TouchReader
             if (f.Role != Role.Free && f.Frames < DecideFrames) f.Frames++;
             if (f.Role is Role.Slot or Role.Arc) onArc = true;
             if (f.Role == Role.Slot) Decide(ref f, now);
+            // the button's set is gone: its key goes up, and the finger does nothing until it lands again
+            if (f.Role == Role.Slot && LostSet(f)) Kill(i);
             if (f.Role is Role.Look or Role.Stick && !f.Long && !f.Moved && Over(f, now, FieldHoldMs)
                 && !(f.Role == Role.Stick && Layout.OnStick(f.X0, f.Y0)))
             {
@@ -592,6 +613,14 @@ public sealed class TouchReader
         Version++;
     }
 
+    /// <summary><see cref="Drop"/>, and what the finger does until it lifts is nothing.</summary>
+    void Kill(int at)
+    {
+        int id = fingers[at].Id;
+        Drop(at);
+        fingers[at] = new Finger { Id = id, Role = Role.Dead, Slot = -1, Button = TouchButton.None };
+    }
+
     /// <summary>Something else took over (a window, the chat, a map change, a lost focus): every held key goes up, nothing is cast,
     /// and a finger still down does nothing until it lifts and lands again.</summary>
     public void ReleaseAll()
@@ -599,9 +628,7 @@ public sealed class TouchReader
         for (int i = 0; i < MaxFingers; i++)
         {
             if (fingers[i].Role is Role.Free or Role.Dead) continue;
-            int id = fingers[i].Id;
-            Drop(i);
-            fingers[i] = new Finger { Id = id, Role = Role.Dead, Slot = -1, Button = TouchButton.None };
+            Kill(i);
         }
         lookX = lookY = pinch = 0f;
         if (!Layout.IsCompact) SetPage(0);

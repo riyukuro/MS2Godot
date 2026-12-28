@@ -123,7 +123,8 @@ public partial class BirdLerpCheck : Node3D
                 { bad++; fails.Add($"{xml}: the root's world {flown} after two seconds, its placement {placed}"); }
             }
             fx.FadeOut(h, 0);
-            foreach (var i in mine) i.SetProcess(false);
+            foreach (var i in mine) if (!i.Finished) i.SetProcess(false);
+            seen.RemoveWhere(e => !IsInstanceValid(e) || e.Finished);   // a finished one is played again (EffectPool)
         }
         GD.Print($"bird lerp: {xmls} xmls, {rows} bird parts, {made} made, {bad} bad, {rows - made} not made, {still} in the world (not following the player)");
         foreach (var n in notMade) GD.Print("bird lerp: not made " + n);

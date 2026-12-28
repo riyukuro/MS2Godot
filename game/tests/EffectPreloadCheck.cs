@@ -142,6 +142,11 @@ public partial class EffectPreloadCheck : Node
         var common = EffectPreload.OwnCommonEffectKeys.Select(tables.CommonResource).ToList();
         Check(common.All(x => !string.IsNullOrEmpty(x) && table.Get(x) is { Count: > 0 }), $"an own common effect names no effect file: {string.Join(", ", common)}");
         mine = mine.Union(common, StringComparer.OrdinalIgnoreCase).ToList();
+        // the steps, jumps and landings on two grounds, every action's
+        var footsteps = new Ms2.Audio.GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch (Exception) { return null; } });
+        var ground = new[] { "default", "grass" }.SelectMany(footsteps.Actions).SelectMany(a => a.Blocks).SelectMany(b => b).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        Check(ground.Any(f => table.Get(f) is { } parts && parts.Any(x => x.Type == "nif")), "no step effect with a nif part");
+        mine = mine.Union(ground, StringComparer.OrdinalIgnoreCase).ToList();
         var own = new List<string>();
         var theirs = new List<string>();
         var spawnBuffs = new List<string>();
@@ -177,6 +182,7 @@ public partial class EffectPreloadCheck : Node
         AddChild(pre);     // a field's preload is in the tree (Field adds it before its list); Queued counts those
         pre.AddSkill(skill, 1, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         pre.AddOwnCommon(new Func<string, string>(tables.CommonResource));
+        pre.AddGrounds(footsteps, new[] { "default", "grass" });
         foreach (int npc in npcs) pre.AddNpc(npc);
         var preListed = new HashSet<string>(((IEnumerable<string>)pre.OwnFiles).Concat((IEnumerable<string>)pre.NpcFiles), StringComparer.OrdinalIgnoreCase);
         var unlisted = npcChainOnly.Where(x => !preListed.Contains(x)).ToList();

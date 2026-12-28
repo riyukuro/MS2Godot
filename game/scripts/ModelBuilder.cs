@@ -10,7 +10,7 @@ namespace Ms2Godot;
 /// Builds Godot nodes from MS2 model data at run time: Skeleton3D, skinned MeshInstance3D, AnimationPlayer.
 /// Units stay 1:1 with the files (the female body is about 100 tall); the returned root rotates Z-up to Y-up.
 /// </summary>
-public sealed class ModelBuilder
+public sealed partial class ModelBuilder
 {
     public const string ModelArchive = "Resource/Model/Character";
     public const string TextureArchive = "Resource/Model/Textures";
@@ -1204,12 +1204,17 @@ public sealed class ModelBuilder
         var canon = lines.Length == 0 ? "" : string.Join('\n', lines) + "\n";
         return glowForms[defines] = glowShaders.Of(canon, canon, static defines =>
         {
-            glowCode ??= DrawTables.Code(GD.Load<Shader>("res://shaders/field_glow.gdshader").Code);
-            int nl = glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1;
-            var made = new Shader { Code = defines.Length == 0 ? glowCode : glowCode.Insert(nl, defines) };
+            var made = new Shader { Code = GlowFormCode(defines) };
             glowDefines[made] = defines;
-            return made;
+            return ShaderStore.OnLayer(made, GlowPass.Bit);
         });
+    }
+
+    /// <summary>The glow shader's text with a form's defines, in the order <see cref="GlowVariantOf"/> gives them.</summary>
+    internal static string GlowFormCode(string defines)
+    {
+        glowCode ??= LoadGlowCode();
+        return defines.Length == 0 ? glowCode : glowCode.Insert(glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1, defines);
     }
 
     // the maps field_uv transforms, in its map order
@@ -1403,6 +1408,7 @@ public sealed class ModelBuilder
         int nl = fieldCode.IndexOf('\n', fieldCode.IndexOf("shader_type")) + 1;
         var defines = forms + (cull != null ? $"#define {cull}\n" : "") + (lampShadow ? "#define LAMP_SHADOW\n" : "");
         var sh = new Shader { Code = defines.Length == 0 ? fieldCode : fieldCode.Insert(nl, defines) };
+        if (forms.Contains("SHIMMER")) ShaderStore.OnLayer(sh, Field.ShimmerLayer);
         fieldCull[sh] = cull;
         fieldForms[sh] = forms;
         if (lampShadow) lampForms.Add(sh);
@@ -2113,16 +2119,34 @@ public sealed class ModelBuilder
 
     static Shader CharacterShaderOf((string Modes, string Defines) form) => CharacterShaderOf(form.Modes, form.Defines);
 
+    static Shader LoadCharacterShader() => DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
+    static string LoadGlowCode() => DrawTables.Code(GD.Load<Shader>("res://shaders/field_glow.gdshader").Code);
+
+    /// <summary>Loads the character and glow shader files now (main thread, once in a process): a worker that is first to
+    /// need them has the engine load them through the main thread, and hangs when that waits for the worker meanwhile.</summary>
+    internal static void LoadShaderFiles()
+    {
+        characterShader ??= LoadCharacterShader();
+        glowCode ??= LoadGlowCode();
+    }
+
     internal static Shader CharacterShaderOf(string modes, string defines)
     {
-        characterShader ??= DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
+        characterShader ??= LoadCharacterShader();
         if (modes == "cull_back" && defines.Length == 0) return characterShader;
         return characterShaders.Of(defines + modes, (modes, defines), static form =>
         {
-            var made = new Shader { Code = CharacterCode(characterCode ??= characterShader.Code, form.modes, form.defines) };
+            var made = new Shader { Code = CharacterFormCode(form.modes, form.defines) };
             characterForms[made] = form;
             return made;
         });
+    }
+
+    /// <summary>The character shader's text in a form (<see cref="CharacterShaderOf(string, string)"/>).</summary>
+    internal static string CharacterFormCode(string modes, string defines)
+    {
+        characterCode ??= (characterShader ??= LoadCharacterShader()).Code;
+        return modes == "cull_back" && defines.Length == 0 ? characterCode : CharacterCode(characterCode, modes, defines);
     }
 
     /// <summary>The character shader's <paramref name="source"/> in a form: its render mode line replaced by
@@ -2236,16 +2260,17 @@ public sealed class ModelBuilder
     /// an override take the form too: NodeFade's restore drops its override, and a value set while it was on (a chaos
     /// layer going on mid-fade) must still be declared by what draws after. A draw already in that form is left as it is,
     /// so a second call does nothing. The copies made are added to <paramref name="made"/> for a caller that frees them.
+    /// <paramref name="shared"/>: the copy per material, one for every draw of it (<see cref="NodeFade.Out"/>).
     /// </summary>
-    internal static void UseInstanceParams(GeometryInstance3D g, List<Resource> made = null)
+    internal static void UseInstanceParams(GeometryInstance3D g, List<Resource> made = null, Dictionary<ShaderMaterial, ShaderMaterial> shared = null)
     {
         UseInstanceParamsCalls++;
         // a copy replaces a material a colour boost may hold (and carries its value at the copy): the boost gathers again
-        if (g.MaterialOverride is ShaderMaterial o && InstanceCopy(o) is { } oc) { g.MaterialOverride = oc; made?.Add(oc); BoostMaterials.Swapped(g); }
+        if (g.MaterialOverride is ShaderMaterial o && InstanceCopy(o, shared) is { } oc) { g.MaterialOverride = oc; made?.Add(oc); BoostMaterials.Swapped(g); }
         if (g is not MeshInstance3D mi || mi.Mesh == null) return;
         int n = mi.Mesh.GetSurfaceCount();
         for (int i = 0; i < n; i++)
-            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm) is { } c)
+            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm, shared) is { } c)
             {
                 mi.SetSurfaceOverrideMaterial(i, c);
                 made?.Add(c);
@@ -2258,7 +2283,16 @@ public sealed class ModelBuilder
 
     /// <summary>A copy of <paramref name="m"/> in the INSTANCE_PARAMS form (<see cref="InstanceForm"/>); null when it is in
     /// that form already or not a character or glow material.</summary>
-    internal static ShaderMaterial InstanceCopy(ShaderMaterial m)
+    internal static ShaderMaterial InstanceCopy(ShaderMaterial m) => InstanceCopy(m, null);
+
+    static ShaderMaterial InstanceCopy(ShaderMaterial m, Dictionary<ShaderMaterial, ShaderMaterial> shared)
+    {
+        if (shared == null || m == null || HasInstanceParams(m.Shader)) return NewInstanceCopy(m);
+        if (!shared.TryGetValue(m, out var copy)) shared[m] = copy = NewInstanceCopy(m);
+        return copy;
+    }
+
+    static ShaderMaterial NewInstanceCopy(ShaderMaterial m)
     {
         var form = m == null ? null : InstanceForm(m.Shader);
         if (form == m?.Shader) return null;
@@ -2528,13 +2562,30 @@ public sealed class ModelBuilder
     /// </summary>
     /// <param name="plain">the forms posed by a skeleton</param>
     /// <param name="baked">the forms posed from a pose texture (<see cref="BakedForm"/>)</param>
-    internal static void ReadyShaders(ModelData md, bool plain, bool baked)
+    /// <returns>the later forms' work, which nobody has to wait for</returns>
+    internal static System.Threading.Tasks.Task ReadyShaders(ModelData md, bool plain, bool baked)
     {
         // what draws first, then what may draw later: the body waits for the first alone
         var draws = ReadyShaders(md, plain, baked, late: false);
-        if (draws == null) return;
+        if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
         ReadyDraws(draws);
+        return ReadyLater(md, plain, baked);
+    }
+
+    static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) =>
         System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, late: true)));
+
+    /// <summary><see cref="ReadyShaders(ModelData, bool, bool)"/> with the compiles on a worker of their own: the shaders are
+    /// translated on return, and the task ends when the driver has what the body draws first.</summary>
+    internal static System.Threading.Tasks.Task ReadyShadersBeside(ModelData md, bool plain, bool baked)
+    {
+        var draws = ReadyShaders(md, plain, baked, late: false);
+        if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
+        return System.Threading.Tasks.Task.Run(() =>
+        {
+            ReadyDraws(draws);
+            ReadyLater(md, plain, baked);
+        });
     }
 
     /// <summary><see cref="ShaderStore.Draws"/> as engine work of a worker.</summary>
@@ -2553,41 +2604,11 @@ public sealed class ModelBuilder
         try
         {
             foreach (var m in md.Meshes)
-            {
-                if (m.Shimmer || m.Lines) continue;
-                bool uv2 = DetailOnUv2(m);
-                void One(Shader s, bool bones)
+                CharacterFormsOf(m, plain, baked, late ? FormUse.Later : FormUse.First, (s, format) =>
                 {
-                    if (s == null) return;
                     ShaderStore.Ready(s);
-                    var draw = (s, FormOf(m, uv2, bones: bones));
-                    if (!draws.Contains(draw)) draws.Add(draw);
-                }
-                void Ready(Shader s)
-                {
-                    if (s == null) return;
-                    if (plain) One(s, false);
-                    if (baked) One(BakedForm(s), true);
-                }
-                bool seqDriven = m.HasAlphaController || HasSeqFlip(m);
-                var own = CharacterShader(m);
-                if (seqDriven) own = InstanceForm(own);
-                var glow = HasGlowTwin(m) ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, GlowModes(m), NightGlowTwin(m)) : null;
-                if (!late)
-                {
-                    Ready(own);
-                    Ready(glow);
-                    if (m.Blend != BlendForm.Opaque && ShadowCullingKeeps(m)) Ready(CharacterShaderOf(CullMode(m), ""));
-                    continue;
-                }
-                if (Fades(m))
-                {
-                    Ready(InstanceForm(FadeForm(m, own)));
-                    if (glow != null && plain) One(GlowFadeForm(glow, m.ZWrite), false);
-                    if (glow != null && baked) One(GlowFadeForm(BakedForm(glow), m.ZWrite), true);
-                }
-                if (m.HasSeqUv) { Ready(SeqUvForm(own)); Ready(SeqUvForm(glow)); }
-            }
+                    if (!draws.Contains((s, format))) draws.Add((s, format));
+                });
         }
         finally { EngineCalls.Leave(); }
         return draws;

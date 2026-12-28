@@ -357,6 +357,17 @@ public sealed class PhoneKit
         return y;
     }
 
+    /// <summary>What is said in the middle of an empty place, in as many lines as it needs.</summary>
+    public void Said(List<PhonePart> into, string name, string say, int size, uint color, PhoneRect room, double width)
+    {
+        var lines = new List<string>();
+        foreach (var given in say.Split('\n'))
+            foreach (var l in Wrap(new[] { new PhoneRun(given, color) }, size, width)) lines.Add(l[0].Text);
+        int pitch = LinePitch(size), first = room.Y + room.H / 2 - (lines.Count - 1) * pitch / 2;
+        for (int i = 0; i < lines.Count; i++)
+            into.Add(Text(i == 0 ? name : name + " " + i, lines[i], size, color, room.X + room.W / 2, first + i * pitch, PhoneAlign.Middle, width));
+    }
+
     /// <summary>How far to move a text whose field takes its place while it is written, so that its letters stay where they are: a page
     /// sets the first letter's ink at its place, a field the letter's own room.</summary>
     public int Written(string text, int size) => string.IsNullOrEmpty(text) ? 0 : (int)Math.Round(Font.Ink(text, size).Left);

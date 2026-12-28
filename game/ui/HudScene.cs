@@ -2387,8 +2387,6 @@ public partial class HudScene : Node, IUiStageHost
             CharacterId = selfId,
             Gms2 = LobbyFeatures.RegionOf(assets.Packs) == 2,
             QuestDisplay = static () => GameOptions.Etc,
-            // FUN_141028be0(id, picture, 1): the downloaded picture, else (none, or not downloaded yet) the default image
-            PlayerImage = Ms2Godot.Net.ProfileImageService.Images.Path(selfId, live?.Me?.User?.Picture ?? "", true),
             LocalPlayer = LocalMinimapPlayer,
             ChangeChannel = ChangeChannel,
             ChannelLoad = LiveChannelLoad,
@@ -2417,6 +2415,7 @@ public partial class HudScene : Node, IUiStageHost
             PlayerLevel = () => PlayerLevel,    // the taxi mark's level re-check (FUN_141a3a200)
             TaxiCallBestDriverLevel = Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("TaxiCallBestDriverLevel", 25),
         };
+        c.OnOwnPicture(live?.Me?.User?.Picture, OwnPicturePath);
         Settings.MinimapOptionsChanged -= ApplyMinimapOptions;
         Settings.MinimapOptionsChanged += ApplyMinimapOptions;
         MovieLayerHost.Layers.Changed -= OnMinimapLayerChanged;
@@ -5637,6 +5636,9 @@ public partial class HudScene : Node, IUiStageHost
         };
     }
 
+    /// <summary>FUN_141028be0(id, picture, 1): the downloaded picture, else (none, or not downloaded yet) the default image.</summary>
+    static readonly Func<long, string, string> OwnPicturePath = static (id, key) => Ms2Godot.Net.ProfileImageService.Images.Path(id, key, true);
+
     /// <summary>
     /// The minimap's own circle (createPlayer's imgpath, FUN_141028be0(id, picture, 1)) once the own PC is known: the
     /// first field's minimap is built before the own FieldAddUser brings the user block's picture, so it starts with the
@@ -5646,8 +5648,7 @@ public partial class HudScene : Node, IUiStageHost
     void OwnMinimapPicture(Ms2Godot.Net.LiveSession live)
     {
         if (minimapSide == null || live.Me.User == null) return;
-        var path = Ms2Godot.Net.ProfileImageService.Images.Path(live.CharacterId, live.Me.User.Picture ?? "", true);
-        if (path != minimapSide.PlayerImage) minimapSide.OnProfileImage(live.CharacterId, path);
+        minimapSide.OnOwnPicture(live.Me.User.Picture, OwnPicturePath);
     }
 
     /// <summary>The HUD player's level: the live character's (<see cref="WatchLivePlayer"/>) or the fixture's.</summary>
@@ -5666,6 +5667,7 @@ public partial class HudScene : Node, IUiStageHost
             StreamerMode = static () => Settings.StreamerMode,
             CursorOverUi = () => As3View.AnyMouseOverUi(GetViewport()),   // FUN_1422aeed0(2): a quick slot dropped on the world is emptied
             SlotWorld = RefreshSlotWorld,
+            SlotFilled = touchSets.Uncover,
             OnSurvivalField = OnGlobalSurvivalField,
             QuestRewarded = static id => Ms2Godot.Net.LiveSession.Instance?.Quests.Get(id)?.State == 2,
             InField = static () => Ms2Godot.Net.LiveSession.Instance is not { SelfObjectId: < 0 },
@@ -7171,6 +7173,7 @@ public partial class HudScene : Node, IUiStageHost
         MessageBoxLayer.Instance?.PrepareArt();
         if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
         if (!tooltipArtAsked) { tooltipArtAsked = true; TooltipLayer.Instance?.PrepareItems(); }
+        ReadEmotesAhead();
     }
 
     bool bagArtBroken;      // the player's UI packs lack a part of the native bag
@@ -7896,6 +7899,7 @@ public partial class HudScene : Node, IUiStageHost
         world.RightHandSkill = right != null ? hudModel.Tables.Items.Get(right.Id)?.ObjectWeaponSkillId ?? 0 : 0;
         world.NormalAttackSkill = Ms2.Ui.Skills.SkillCast.NormalAttackSkillId(
             world.Weapon is { } hands ? weaponActions.FindAction(hands.Right, hands.Left) : null, weaponActions, world.RightHandSkill);
+        if (world.NormalAttackSkill != hudModel.NormalAttackSkill) hudModel.Tables.PrefetchSkill((uint)world.NormalAttackSkill);
         hudModel.NormalAttackSkill = world.NormalAttackSkill;
         // WorldService::FUN_141bdb660 -> CubeMapInformationService::FUN_1410c3cd0: the home's rows of the kind, for the own account and party
         if (live != null) world.CubeState = kind => live.CubeMap.PermissionApplies(kind, live.OwnAccountId, hudModel.HasLocalPlayer, live.Party.IsMemberByAccountId);
@@ -8432,6 +8436,7 @@ public partial class HudScene : Node, IUiStageHost
         TickSnowman();                                           // UISnowmanEventDialog::vfunc_72
         TickBingo();                                             // UIBingoEventDialog::vfunc_72
         TickRps();                                               // UIRpsEventDialog::RefreshBannerButton
+        petSystem?.Update();
         highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
         TickGamePadMenu();                                       // UIGamePadMenuDialog::vfunc_72
         popupMenu?.Update();       // UIPopUpMenu::vfunc_15
@@ -8507,6 +8512,7 @@ public partial class HudScene : Node, IUiStageHost
         TickNativeChapterBook();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
+        StanceBar?.Process();                // ours: the gauge drawn by the engine runs down
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry
         worldMapSide?.Process();             // UIWorldMapDialog::vfunc_72: FlushQueuedTiles
         if (AchieveOpen) achieve.Process();  // UIAchieveDialog::vfunc_15: the trophies a packet named

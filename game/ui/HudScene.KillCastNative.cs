@@ -17,6 +17,8 @@ public partial class HudScene
     {
         if (Settings.OriginalInventory || assets == null) return;
         if (!killCountArtBroken && killCountArt == null) killCountArtStarted ??= Native.NativeWindowArt.StartPart(assets, Native.KillCountCanvas.Movie, Native.KillCountCanvas.Ask);
+        // the files of the western client have no stance gauge
+        if (!stanceArtBroken && stanceArt == null && assets.Movies.Movie(Native.StanceBarCanvas.Movie) != null) stanceArtStarted ??= Native.NativeWindowArt.StartPart(assets, Native.StanceBarCanvas.Movie, Native.StanceBarCanvas.Ask);
         if (!castBarArtBroken && castBarArt == null) castBarArtStarted ??= Native.NativeWindowArt.StartPart(assets, Native.CastBarCanvas.Movie, Native.CastBarCanvas.Ask);
     }
 

@@ -35,6 +35,19 @@ public interface IEffectBalloonSign : IPopupSign
     void Open(string image);
 }
 
+/// <summary>The emoticon over an actor as <see cref="EmoticonController"/> works it.</summary>
+public interface IEmoticonSign
+{
+    void SetVisible(bool visible);
+    /// <summary>open(name): the emoticon of the name from its first frame; nothing for a name there is none of.</summary>
+    void Open(string name);
+    /// <summary>It stands outside the view: nothing of it is drawn, and it goes on so that it comes back at the frame it would be at.</summary>
+    void SetAway(bool away);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}
+
 /// <summary>A text over a place (a portal's countdown, the name of a placed cube), drawn without the uicubeugchead movie.</summary>
 public interface ILabelSign
 {

@@ -14,6 +14,8 @@ public abstract class WindowView
     public AsObject Open(UiHost host) => Opening?.Invoke(host);
     /// <summary>The size the window is centred by.</summary>
     public (double Width, double Height) CentredSize;
+    /// <summary>It opens at the left edge of the stage, halfway down.</summary>
+    public bool AtLeft;
     /// <summary>It fills the screen: nothing centres or drags it.</summary>
     public bool CoversStage;
     /// <summary>Closes the innermost box that is open over it; whether there was one.</summary>
@@ -27,7 +29,7 @@ public abstract class WindowView
 
     public UiModel Model;
     /// <summary>What a slot shows of its item (<see cref="BagSlotLook.Read"/>); false for an empty one.</summary>
-    public bool Members(ItemInfoSlot slot, List<(string Name, object Value)> into)
+    public virtual bool Members(ItemInfoSlot slot, List<(string Name, object Value)> into)
     {
         into.Clear();
         return slot != null && Model != null && slot.Members(into, Model, Model.ItemSlotSources);
@@ -57,11 +59,11 @@ public abstract class WindowView
         return true;
     }
 
-    /// <summary>Centres the window on the stage of the dialogs.</summary>
+    /// <summary>Puts the window in its place on the stage of the dialogs, its middle unless it says otherwise.</summary>
     public bool Align(UiHost host, double stageW, double stageH)
     {
         if (CoversStage) return true;
-        Put(host, (stageW - CentredSize.Width * Fit) / 2, (stageH - (CentredSize.Height + Above) * Fit) / 2);
+        Put(host, AtLeft ? 0 : (stageW - CentredSize.Width * Fit) / 2, (stageH - (CentredSize.Height + Above) * Fit) / 2);
         return true;
     }
 

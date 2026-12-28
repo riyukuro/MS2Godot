@@ -39,6 +39,7 @@ public class PetFormulasTests
         Assert.That(PetFormulas.EvolutionResultLevel(rank, limit), Is.EqualTo(level));
 
     [TestCase(0, 1, 5, 100, 100)]
+    [TestCase(1, 1, 5, 115, 120)]
     [TestCase(5, 3, 5, 201, 200)]
     [TestCase(14, 4, 10, 2121, 1900)]
     [TestCase(20, 5, 10, 2121, 1900)]

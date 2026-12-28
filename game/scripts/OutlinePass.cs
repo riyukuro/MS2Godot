@@ -1,4 +1,5 @@
 using Godot;
+using Ms2.Formats.Cache;
 
 namespace Ms2Godot;
 
@@ -14,17 +15,19 @@ namespace Ms2Godot;
 /// not draw the layer (<see cref="Field.MainCullMask"/>).
 /// It is drawn only while something is outlined (<see cref="SetActive"/>): the client's step 0x11 is active only while an
 /// object is (SetStepActive(0x11, any), :139), so with nothing outlined neither the mask nor the composite costs a frame.
-/// A disabled viewport keeps its colour, depth and 3D buffers, so while nothing is outlined it is shrunk to <see cref="Idle"/>
-/// and sized back to the window when an object is outlined again.
+/// A disabled viewport keeps its colour, depth and 3D buffers, so once nothing was outlined for
+/// <see cref="ShimmerPass.HoldSeconds"/> it is shrunk to <see cref="Idle"/>, and sized back to the window when an object is
+/// outlined again. Not at once: the pick can change from frame to frame, and each change of size frees or makes the buffers.
 /// </summary>
 public partial class OutlinePass : SubViewport
 {
     public const int Layer = 18;
     public const uint Bit = 1u << (Layer - 1);
-    /// <summary>The size kept while nothing is outlined.</summary>
+    /// <summary>The size kept while nothing was outlined for a while.</summary>
     public static readonly Vector2I Idle = new(2, 2);
 
     Camera3D src, cam;
+    readonly IdleHold hold = new(ShimmerPass.HoldSeconds);
 
     public static OutlinePass Attach(Node parent, Camera3D main)
     {
@@ -47,17 +50,49 @@ public partial class OutlinePass : SubViewport
     /// <summary>Render thread: whether the mask is drawn in the frame being drawn (read by Ms2Bloom); see <see cref="PassDrawnFlag"/>.</summary>
     public bool Drawn => drawnFlag.Drawn;
 
+    /// <summary>Render thread: whether the full-size mask is held, drawn in this frame or not.</summary>
+    public bool Kept => drawnFlag.Kept;
+
     readonly PassDrawnFlag drawnFlag = new();
 
     // a viewport out of the tree is not drawn: the render side stops reading the mask while the pass is away, and reads it
     // again from the first frame it is drawn after coming back (Active stays as world/FieldOutlines set it)
-    public override void _ExitTree() { if (active) drawnFlag.QueueOff(); }
-    public override void _EnterTree() { if (active) drawnFlag.QueueOn(); }
+    public override void _ExitTree()
+    {
+        if (active) drawnFlag.QueueOff();
+        Shrink();   // out of the tree no frame counts the hold down
+    }
+
+    public override void _EnterTree()
+    {
+        if (!active) return;
+        FullSize();   // the camera follows in _Process: it may enter the tree after this
+        drawnFlag.QueueOn();
+    }
+
+    void Shrink()
+    {
+        hold.Use();
+        drawnFlag.QueueDrop();
+        Size = Idle;
+    }
 
     public override void _Process(double delta)
     {
+        if (active) { Follow(); return; }
+        if (hold.Tick(delta)) Shrink();
+        if (!hold.Waiting) SetProcess(false);
+    }
+
+    void FullSize()
+    {
         var size = RendererSettings.PassSize(GetParent().GetViewport());   // full size, as the client's texture 10
         if (size.X > 8 && size != Size) Size = size;
+    }
+
+    void Follow()
+    {
+        FullSize();
         cam.GlobalTransform = src.GlobalTransform;
         cam.Fov = src.Fov; cam.Near = src.Near; cam.Far = src.Far;
         cam.KeepAspect = src.KeepAspect;
@@ -67,13 +102,13 @@ public partial class OutlinePass : SubViewport
     public void SetActive(bool active)
     {
         if (active == this.active) return;
-        if (active) _Process(0);   // the first drawn frame has the window's size and the camera's place
+        if (active) Follow();   // the first drawn frame has the window's size and the camera's place
         this.active = active;
         if (!active) drawnFlag.QueueOff();   // the render thread stops reading the mask before it goes idle
         RenderTargetUpdateMode = active ? UpdateMode.Always : UpdateMode.Disabled;
-        SetProcess(active);
-        if (active) drawnFlag.QueueOn();   // read from the first frame that draws it
-        else Size = Idle;   // after Ms2Bloom stops reading it (the render-side flag is off first)
+        SetProcess(true);   // off, it counts the time until the buffers are given back
+        if (active) { hold.Use(); drawnFlag.QueueOn(); }   // read from the first frame that draws it
+        else hold.Rest();
     }
 
     /// <summary>The viewport texture's id, taken on the main thread at <see cref="Attach"/>: it stays the same for the viewport's

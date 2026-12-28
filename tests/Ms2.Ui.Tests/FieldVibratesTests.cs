@@ -340,6 +340,19 @@ public class FieldVibratesTests
     }
 
     [Test]
+    public void TheHitSoundMaterialsAreThoseOfTheRegisteredObjects()
+    {
+        // what the own attacks' sounds are decoded ahead for: each material once, no 0, none of an object that does not register
+        var off = Entity("off", ("SoundMaterial", "9"));
+        off.Flat.Props["Enabled"] = "False";
+        var v = new Log().Field(Entity("a"), Entity("b"), Entity("c", ("SoundMaterial", "12")), Entity("d", ("SoundMaterial", "0")), off);
+        Assert.That(v.Count, Is.EqualTo(4));
+        var found = new HashSet<int>();
+        v.HitSounds(found);
+        Assert.That(found, Is.EquivalentTo(new[] { 7, 12 }));
+    }
+
+    [Test]
     public void AWeaponCubeIsSkippedUntilItsWeaponsRespawnTick()
     {
         // worldservice_1.cpp:9194-9199: FindCubeByEntityRef of the object's entity; a cube whose ObjectWeaponInfo +0x1c (set by

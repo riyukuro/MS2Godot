@@ -174,6 +174,16 @@ public sealed class ItemDropTable
         }
         return new List<string>(ids);
     }
+    /// <summary>The model names a drop can have, each once: the styles' own and the item and pet models of every grade.</summary>
+    public SortedSet<string> Assets()
+    {
+        var all = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in styles.Values) all.Add(s.AssetName ?? "");
+        foreach (var s in gradeNif.Values) all.Add(s ?? "");
+        foreach (var s in gradePetNif.Values) all.Add(s ?? "");
+        all.Remove("");
+        return all;
+    }
     /// <summary>Every asset row (item id, style type, minimum amount), for the data checks.</summary>
     public IEnumerable<(int ItemId, int TypeId, uint Min)> AssetRows => assets.SelectMany(a => a.Value.Select(r => (a.Key, r.TypeId, r.Min)));
     /// <summary>The grade keys of the grade nifs, pet grade nifs and grade effects, for the data checks.</summary>
