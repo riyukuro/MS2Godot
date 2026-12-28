@@ -27,10 +27,15 @@ public static class RendererSettings
         _ => Viewport.Msaa.Disabled,
     };
 
+    const string MsaaSetting = "rendering/anti_aliasing/quality/msaa_3d";
+
     /// <summary>The world viewport's multisampling from a framebuffer mode.</summary>
     public static void ApplyMultisample(Viewport world, int fbMode)
     {
-        if (world != null) world.Msaa3D = Msaa(fbMode);
+        if (world == null) return;
+        world.Msaa3D = Msaa(fbMode);
+        // what the engine makes a mesh's pipelines for ahead of its first draw (read at its start, by a later engine at any time)
+        if ((int)ProjectSettings.GetSetting(MsaaSetting, 0) != (int)world.Msaa3D) ProjectSettings.SetSetting(MsaaSetting, (int)world.Msaa3D);
     }
 
     /// <summary>The window's vsync. In the client vsync clears COptimizer's frame limit (ms2renderservice.cpp:607-609); here

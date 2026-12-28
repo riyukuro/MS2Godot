@@ -237,6 +237,46 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
    draws the start town's effects, not the 312 skill effects).
 
+## No pipeline compiled in play
+
+What still compiled in play after the fixes above, with empty caches on a real display (a boss fight, a skill, a hundred items on the
+ground, a crowd): the load readied the models it knew, and these were not among them.
+
+| moment | frame | cause |
+|---|---:|---|
+| a hundred items fall / fade | 474 / 410 ms | the item models were read and compiled with the first one that fell, their fade's forms with the first that went |
+| a monster with a new glow form appears | 86-99 ms | its glow form was made ahead for the 8 bits of the world's view, not for the glow pass's float target |
+| first shots into a crowd | 82-89 ms | the particle quad of a mirrored placement (the other cull side) |
+| first bow skill | 61-64 ms | the strips of swooshes and beams, which no model names |
+
+**The list.** `res://tests/shader_form_scan.tscn` reads every model, effect and item of a data set and writes each shader form it can
+draw in to `game/shaders/shader_forms.txt`: 711 forms (147 field, 258 character, 241 effect, 65 glow; 1,816 with their vertex formats)
+from 29,262 files of the Korean data; the 696 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
+`shader_compile` draws every one of them.
+
+**Setup** compiles the whole list once, after its field, on workers. The list alone / the whole warm-up, one run each:
+
+| what is cached | RTX 3060, 16 workers | RTX 3060, 8 threads | Radeon integrated (RADV), 8 threads |
+|---|---:|---:|---:|
+| nothing | 36 / 46 s | 54 / 69 s | 86 / 102 s |
+| the engine's compiled shaders (`shader_cache`) | 35 / 45 s | 48 / 60 s | 75 / 93 s |
+| those and the driver's pipelines | 5 / 14 s | | |
+
+The compiled shaders are the same for both cards (0 of 601 files rewritten when moved from one to the other), so they could be shipped. They
+are not: 93 MB (529 files of the scene shader, 391 different ones) would save 12-14 % of a step that runs once; the driver's own compile is the
+rest, and that is each machine's own. Phones keep the start field's pipelines alone: the list's time and memory are not measured there.
+
+**Behind the loading screen** a worker readies what no model of the load names (`PlayShaders`: quads, strips, ground markers, bars, blob
+shadows) and all item models (`DropModels`). A shader that only the glow or the shimmer pass draws carries its layer
+(`ShaderStore.OnLayer`), and a stand-in on that layer is shown to the renderer for two frames.
+
+**The checks**, all counted, none timed: `drop_many` (a hundred items fall and fade: 0 pipelines, was 8), `spawn_shaders` (twelve monsters
+appear: 0, was one for each new glow form).
+
+**In the engine**, for its next release: the 8-bit target of the see-through surfaces had another usage than a buffer in display colours, so a
+view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw; and the
+multisampling the pipelines are made ahead for was read at the start alone. `drop_many` shows both (`-- --display 0`, `-- --msaa 2`).
+
 ## On a real display
 
 Xvnc takes 17-22 ms for a frame the real display draws in 2-6 ms, so every ratio to the median here (the spike count) is
