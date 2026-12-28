@@ -414,7 +414,7 @@ sealed class DropItemDraw
         internal IconLayers(Vector2I size)
         {
             using var blank = Image.CreateEmpty(size.X, size.Y, false, Image.Format.Rgba8);
-            using var all = new Godot.Collections.Array<Image>();
+            var all = new Godot.Collections.Array<Image>();   // perf-ok: once, when the layer is made
             for (int i = 0; i < Layers; i++) all.Add(blank);
             Texture.CreateFromImages(all);
         }
