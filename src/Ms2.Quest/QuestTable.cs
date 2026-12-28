@@ -332,12 +332,18 @@ public sealed partial class QuestTable
         t.Words.LoadBold(packs, t.Available, FieldMeta.EntryOf(packs) != null ? QuestMapGraph.SharedMeta(packs).ParentFields : null);   // the shared table, not a second read
 
         var common = t.commonStrings = new Dictionary<string, string>();
+        var shared = new Ms2.Formats.World.GameStrings(packs, languages).CommonTables().Common;      // the same texts the windows hold
         foreach (var lang in languages)
         {
             string entry = $"string/{lang}/stringcommon.xml";
             if (!packs.Exists("Xml", entry)) continue;
             foreach (var k in XmlRows.Elements(packs, "Xml", entry, "key"))
-                common.TryAdd(k["id"] ?? "", (k["value"] ?? "").Replace("\\n", "\n"));
+            {
+                string id = k["id"] ?? "";
+                if (common.ContainsKey(id)) continue;
+                string text = (k["value"] ?? "").Replace("\\n", "\n");
+                common[id] = shared.TryGetValue(id, out var held) && held == text ? held : text;
+            }
         }
         t.Common = t.CommonString;
 

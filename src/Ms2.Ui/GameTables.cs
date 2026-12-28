@@ -492,7 +492,8 @@ public sealed partial class GameTables
         public Dictionary<int, long> NextExp = new();
         public Dictionary<string, string> CommonResource = new();
         public Dictionary<string, string> JobNames, MapNames, MapTileDescs, NpcFunctionNames, InteractNames, FieldEnterances, RaceNames,
-            CommonStrings, KeyNames, TitleNames, ItemNames;
+            TitleNames, ItemNames;
+        public IReadOnlyDictionary<string, string> CommonStrings, KeyNames;
         /// <summary>String table 62 (itemnameplural), the reserved word $itemPlural's in a language with plurals
         /// (<see cref="ReservedWords"/>); null in kr, jp and cn, where $itemPlural reads the item name.</summary>
         public Dictionary<string, string> ItemNamesPlural;
