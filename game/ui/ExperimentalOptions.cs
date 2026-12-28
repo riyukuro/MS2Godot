@@ -224,6 +224,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "cursor_size" => Settings.CursorSize,
         "pad_rumble_strength" => Settings.PadRumbleStrength,
         "fsr_sharpness" => RenderFilterOptions.FsrSharpnessToSteps(Settings.FsrSharpness),
+        TextureDetailOptions.Key => Settings.TextureDetail,
         "anisotropic" => Settings.AnisotropicLevel,
         "screen_aa" => Settings.ScreenAaMode,
         "view_distance" => Settings.ViewDistance,
@@ -475,6 +476,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 Settings.FsrSharpness = RenderFilterOptions.StepsToFsrSharpness(value);
                 RendererSettings.ApplyFsr();
                 break;
+            case TextureDetailOptions.Key: Settings.TextureDetail = value; break;   // the next map takes it over
             case "anisotropic":
                 Settings.AnisotropicLevel = value;
                 RendererSettings.ApplyAnisotropic();
@@ -1052,6 +1054,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             string section = Settings.SectionOfKey(key);
             if (key == "frame_limit") cfg.SetValue(section, key, value <= 0 ? "off" : value.ToString());
+            else if (key == TextureDetailOptions.Key) cfg.SetValue(section, key, TextureDetailOptions.ConfigName(value));
             else if (key == "anisotropic") cfg.SetValue(section, key, RenderFilterOptions.AnisotropicConfigText(value));
             else if (key == "screen_aa") cfg.SetValue(section, key, RenderFilterOptions.ScreenAaConfigName(value));
             else if (key == "fsr_sharpness") cfg.SetValue(section, key, RenderFilterOptions.FsrSharpnessConfigText(value));

@@ -393,7 +393,12 @@ public class OptionDividerTests
             var area = h.Invoke(tab, "getChildByName", GameOptionController.TipAreaName(row.Name)) as AsDisplayObject;
             Assert.That(label, Is.Not.Null);
             Assert.That(area, Is.Not.Null, $"{row.Name} has a hover area");
-            if (Num(h, label, "y") > 400) continue;   // under the pane's mask without a scroll
+            double under = Num(h, label, "y") - 400;
+            if (under > 0)   // under the pane's mask: the bar moves the page 10 px a position
+            {
+                h.Set(h.Get(h.Entity, "m_scrollBar"), "position", Math.Ceiling(under / 10));
+                for (int i = 0; i < 3; i++) p.Tick();
+            }
             var r = p.Call(label, "getBounds", p.Stage);
             double x = Num(h, r, "x") + Num(h, r, "width") / 2;
             if (kind == OwnRowKind.Choice)

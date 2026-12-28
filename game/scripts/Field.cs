@@ -279,6 +279,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             return;
         }
 
+        TextureDetail.FieldBegins(FullPictures);
         DeviceTextures.LoadBegins();
         GlowPass.Wanted = TestHooks.Env(Hook.NOGLOW) != "1";   // glow twins are built only for a field with the glow pass
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1251,6 +1252,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     // exists, and a call once the field, environment and camera are in place.
     protected virtual string FieldNameFor(string defaultName) => defaultName;
     protected virtual bool SpawnsLocalPlayer => true;
+    /// <summary>The field shows its pictures at full size whatever the texture detail option says (the lobby).</summary>
+    protected virtual bool FullPictures => false;
     protected virtual void OnFieldBuilt(ModelBuilder builder, FieldMap map, string fieldName) { }
     /// <summary>Raised after the field is built (live mode adds its remote players and npcs here).</summary>
     public static event Action<Field, ModelBuilder> Built;

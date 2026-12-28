@@ -57,7 +57,7 @@ public static partial class EffectNif
         void Find(string dir)
         {
             foreach (var n in names)
-                if (builder.FindTexture(n, false, dir) is { Entry: not null } at && ModelBuilder.TextureKey(at.Archive, at.Entry) is var key && keys.Add(key))
+                if (builder.FindTexture(n, false, dir) is { Entry: not null } at && builder.TextureKey(at.Archive, at.Entry) is var key && keys.Add(key))
                     a.Textures.Add((key, at.Archive, at.Entry));
             names.Clear();
         }

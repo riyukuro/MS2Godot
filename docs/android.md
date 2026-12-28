@@ -160,6 +160,10 @@ the first time it is used: same size in memory as the original. The result is ke
 (`textures/`, up to 1 GiB, the longest unused go first; one town takes about 40 MB), so later loads only read it. User
 interface pictures are not affected: they are uncompressed on every system.
 
+With the option Texture detail at Reduced the pictures of maps, characters and items lose their largest level before they are
+converted and loaded: half the width and height, a quarter of the memory. Pictures under 256 lines, faces, effects, the interface,
+character select and creation, and the pictures players made stay as they are. A change shows from the next map on.
+
 To see this path on a desktop, set `MS2_NO_BC=1` in a build with the test hooks. Desktop GPUs seldom read ETC2, so the
 engine expands it there: the picture is the phone's, the memory is not.
 
@@ -172,6 +176,8 @@ Reset in the options goes back to these values.
 |---|---|
 | Graphic quality | the second lowest at most: simple shadows, the fewest effect particles |
 | Resolution scale | FSR quality up to 1200 lines, FSR performance above, so the 3D scene is drawn at 700 to 800 lines |
+| Resolution scale, slow graphics chip | up to 1200 lines one step lower: the 3D scene at about 480 to 640 lines; above, performance as usual. Never ultra performance by itself (Adreno up to 619, Mali-T, Mali-G31 to G57, G71 and G72; `PhoneDevice.cs`) |
+| Texture detail | Reduced with 4 GB of memory or less, else Full |
 | Frame rate limit | 60 |
 | Shadows of the night lamps | off |
 | Ray tracing | never available |

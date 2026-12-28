@@ -765,6 +765,7 @@ public sealed class OwnOptionSlice
     /// the whole tab, which switches the preset off, leaves the cap off too.</summary>
     int DefaultOf(ExperimentalOptionPage.IntOption o) =>
         o.Key == IdleFrameCap.Key && HandheldRowOn() ? HandheldPreset.IdleMinutes
+        : o.Key == TextureDetailOptions.Key ? TextureDetailOptions.Parse(store.DeviceDefault(o.Key), out _)
         : int.TryParse(store.DeviceDefault(o.Key), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int v) ? v : o.Default;
 
     bool HandheldRowOn()
@@ -881,7 +882,10 @@ public sealed class OwnOptionSlice
         List<KeyValuePair<string, int>> changedInts = null;
         for (int i = 0; i < ints.Length; i++)
             if (intShown[i] && intLocks[i] == null && intValues[i] != intStored[i])
+            {
                 (changedInts ??= new()).Add(new(ints[i].Key, intValues[i]));
+                if (ints[i].Applies > savedApplies) savedApplies = ints[i].Applies;
+            }
         if (changed != null)
         {
             reload |= HandheldPreset.In(changed);
@@ -1090,7 +1094,7 @@ public static class ExperimentalOptionPage
     public readonly record struct IntOption(
         string Key, string Control, string Label, string Note, IntKind Kind, int Default,
         string[] Choices = null, int[] ChoiceValues = null, string CustomControl = null,
-        int Min = 0, int Max = 0, int Step = 1, string Unit = "");
+        int Min = 0, int Max = 0, int Step = 1, string Unit = "", OptionApplies Applies = OptionApplies.Now);
 
     /// <summary>One entry inside a section: either a boolean check box or an integer control.</summary>
     public readonly record struct SectionItem(Option? Bool, IntOption? Int);
@@ -1098,8 +1102,9 @@ public static class ExperimentalOptionPage
     static SectionItem B(string key, string control, string label, string note, bool def = false,
         OptionApplies applies = OptionApplies.Now) =>
         new(new Option(key, control, label, note, def, applies), null);
-    static SectionItem Drop(string key, string control, string label, string note, int def, string[] choices, int[] values, string customControl = null) =>
-        new(null, new IntOption(key, control, label, note, IntKind.Dropdown, def, choices, values, customControl));
+    static SectionItem Drop(string key, string control, string label, string note, int def, string[] choices, int[] values, string customControl = null,
+        OptionApplies applies = OptionApplies.Now) =>
+        new(null, new IntOption(key, control, label, note, IntKind.Dropdown, def, choices, values, customControl, Applies: applies));
     static SectionItem Slide(string key, string control, string label, string note, int def, int min, int max, int step, string unit = "") =>
         new(null, new IntOption(key, control, label, note, IntKind.Slider, def, Min: min, Max: max, Step: step, Unit: unit));
 
@@ -1166,6 +1171,9 @@ public static class ExperimentalOptionPage
                 "0.0 sharpest to 2.0 softest. Applies at once.",
                 RenderFilterOptions.DefaultFsrSharpnessSteps,
                 RenderFilterOptions.MinFsrSharpnessSteps, RenderFilterOptions.MaxFsrSharpnessSteps, 1, "0.1"),
+            Drop(TextureDetailOptions.Key, "m_textureDetail", "Texture detail",
+                "Reduced: smaller 3D pictures. Applies on the next map.",
+                TextureDetailOptions.Full, TextureDetailOptions.Labels, TextureDetailOptions.Values, applies: OptionApplies.NextMap),
             Drop("anisotropic", "m_anisotropic", "Anisotropic filtering",
                 "Texture filtering at shallow angles. Applies at once.",
                 RenderFilterOptions.DefaultAnisotropic, RenderFilterOptions.AnisotropicLabels, RenderFilterOptions.AnisotropicValues),
