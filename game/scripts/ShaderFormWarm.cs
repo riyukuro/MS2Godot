@@ -8,7 +8,7 @@ namespace Ms2Godot;
 /// <summary>
 /// Compiles every shader form of the list (<see cref="ShaderFormList"/>) and the strips' and bars' own shaders for the vertex
 /// formats they are drawn from, on workers, so the engine's shader cache and the driver's hold them before anything of play
-/// asks (setup's <see cref="PipelineWarmup"/>). The most used forms go first. It keeps no shader: in play a form is translated
+/// asks (setup's <see cref="PipelineWarmup"/>). The most used forms go first. It keeps no shader at its end: in play a form is translated
 /// again by whoever loads its model (<see cref="ShaderStore.Ready"/>), and finds the compiled ones in the caches.
 /// The renderer's pipelines depend on what it has drawn so far (its shadow and depth passes), so it runs after a field was drawn.
 /// </summary>
@@ -16,7 +16,9 @@ internal sealed class ShaderFormWarm
 {
     // Form: its text is made by the worker that compiles it, so not all of them are in memory at once
     List<(string Name, string Code, ShaderFormList.Form Form, ulong[] Formats, uint Layer)> work = new();
-    int next = -1, done, running;
+    int next = -1, done, running, working;
+    // the shaders of the forms another pass draws, until no pipeline is being compiled (LetGoHeld)
+    readonly System.Collections.Concurrent.ConcurrentBag<Shader> held = new();
     volatile bool stop;
     volatile int keep = int.MaxValue;
     readonly ManualResetEventSlim go = new(true);
@@ -74,13 +76,14 @@ internal sealed class ShaderFormWarm
     internal void Start()
     {
         long since = System.Diagnostics.Stopwatch.GetTimestamp();
-        running = workers;
+        running = working = workers;
         for (int i = 0; i < workers; i++)
         {
             int self = i;
             new Thread(() =>
             {
                 Work(self);
+                if (Interlocked.Decrement(ref working) == 0) LetGoHeld();
                 if (Interlocked.Decrement(ref running) == 0) Milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds;
             }) { IsBackground = true, Name = "shader forms" }.Start();
         }
@@ -99,6 +102,24 @@ internal sealed class ShaderFormWarm
         if (on) go.Set(); else go.Reset();
     }
 
+    /// <summary>The last worker lets the held shaders go, once no pipeline is being compiled. The renderer frees a shader after
+    /// the compiles of its pipelines and its frame waits for them, and nothing tells when those of a form another pass draws are
+    /// done: let go at once, each held the window for up to a second. Also after <see cref="Stop"/>; the quit ends it.</summary>
+    void LetGoHeld()
+    {
+        while (!held.IsEmpty)
+        {
+            if (!EngineCalls.Enter()) return;
+            try
+            {
+                if (!PathTracer.PipelinesCompiling)
+                    while (held.TryTake(out var shader)) shader.Dispose();
+            }
+            finally { EngineCalls.Leave(); }
+            Thread.Sleep(20);
+        }
+    }
+
     void Work(int self)
     {
         while (true)
@@ -109,7 +130,9 @@ internal sealed class ShaderFormWarm
             long at = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
-                using var shader = new Shader { Code = work[i].Code ?? ShaderFormList.Code(work[i].Form) };
+                var shader = new Shader { Code = work[i].Code ?? ShaderFormList.Code(work[i].Form) };
+                using var own = work[i].Layer == 0 ? shader : null;      // its compiles are over when Compile returns
+                if (own == null) held.Add(shader);
                 var pairs = new List<(Shader, ulong)>();
                 foreach (var f in work[i].Formats) pairs.Add((shader, f));
                 if (work[i].Layer == 0) ShaderStore.Compile(pairs);
