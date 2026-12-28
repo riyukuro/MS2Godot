@@ -117,15 +117,15 @@ public sealed class PhoneSkillSetWindow : PhoneProgressWindow
         {
             var (places, pages) = TouchPages;
             int g = M.Gap, title = M.S(70), small = M.S(34), pitch = PhoneKit.LinePitch(small), word = M.S(230), foot = M.Button;
-            int cell = Math.Clamp(Math.Min((room.W - 4 * g - word) / places, (room.H - title - foot - 2 * pitch - 6 * g) / pages) - g, M.Tap, M.S(190));
+            int cell = Math.Clamp(Math.Min((room.W - 4 * g - word) / places, (room.H - title - foot - 2 * pitch - 7 * g) / pages) - g, M.Tap, M.S(190));
             int w = Math.Max(word + places * (cell + g) + 3 * g, M.S(1100));
             var help = Kit.Wrap([new(PhoneMarkup.Text(T(SkillSetView.TouchHelpLabel)), Soft)], small, w - 4 * g);
-            int h = title + help.Count * pitch + g + pages * (cell + g) + g + foot + 2 * g;
+            int h = title + help.Count * pitch + 2 * g + pages * (cell + g) + g + foot + 2 * g;
             var inside = PopupPanel(room.X + (room.W - w) / 2, room.Y + (room.H - h) / 2, w, h);
             int y = inside.Y + title;
             Popup.Parts.Add(Kit.Text("title", T("$s_ms2godot_bag_place"), M.S(42), PhoneKit.Gold, inside.X + g, inside.Y + title / 2, width: inside.W - 2 * g));
             for (int i = 0; i < help.Count; i++, y += pitch) Popup.Parts.Add(Kit.Line("touch help " + Id(i), help[i], small, inside.X + g, y, pitch));
-            y += g;
+            y += 2 * g;     // the frame round the chosen one stands clear of the words
             int left = inside.X + (inside.W - word - places * (cell + g) + g) / 2;
             for (int page = 0; page < pages; page++, y += cell + g)
             {
