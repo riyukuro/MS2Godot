@@ -25,9 +25,11 @@ public sealed partial class ItemLockCanvas : PlacedCanvas
         Name = NodeName;
     }
 
+    protected override bool HasLight => false;
+
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, null, 0);
+        AskPlain(p, null, 0);
         AskStretched(p, TabButton, ItemLockWindow.TabWidth / TabWide, part: words);
         AskSlots(p);
         Frame(p, Dialog);
