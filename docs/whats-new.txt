@@ -77,6 +77,8 @@ en: Options: a slider shows its value while the mouse is on its handle, and one 
 ko: \uD658\uACBD \uC124\uC815: \uB9C8\uC6B0\uC2A4\uB97C \uC2AC\uB77C\uC774\uB354 \uC190\uC7A1\uC774\uC5D0 \uC62C\uB9AC\uBA74 \uAC12\uC774 \uD45C\uC2DC\uB418\uACE0, \uC4F8 \uC218 \uC5C6\uB294 \uC2AC\uB77C\uC774\uB354\uB294 \uD68C\uC0C9\uC73C\uB85C \uBCF4\uC785\uB2C8\uB2E4.
 en: Shop: an item that needs a trophy you do not have is covered again and says so.
 ko: \uC0C1\uC810: \uC544\uC9C1 \uC5C6\uB294 \uD2B8\uB85C\uD53C\uAC00 \uD544\uC694\uD55C \uC0C1\uD488\uC740 \uB2E4\uC2DC \uAC00\uB824\uC9C0\uACE0 \uADF8 \uC774\uC720\uAC00 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: Shop: price labels sparkle again, a cover also darkens the price button, and the light on the capsule shop's duck stays on the duck.
+ko: \uC0C1\uC810: \uAC00\uACA9\uD45C\uAC00 \uB2E4\uC2DC \uBC18\uC9DD\uC774\uACE0, \uAC00\uB9BC\uB9C9\uC774 \uAC00\uACA9 \uBC84\uD2BC\uB3C4 \uB36E\uC73C\uBA70, \uCEA1\uC290 \uC0C1\uC810 \uC624\uB9AC\uC758 \uBE5B\uC774 \uC624\uB9AC \uBC16\uC73C\uB85C \uB098\uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-27.5]
 en: Holding a character in a window (character, item preview, shop, market, rewards) shows the turning cursor again (#264).

@@ -480,6 +480,10 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     bool strayed;
     /// <summary>The part that looks pressed: until the held mouse has left it once; back on it, it looks as any part under the mouse.</summary>
     public ShopHit Down => strayed ? default : pressed;
+    // the check box was clicked and the mouse is still on it: it is dark until the mouse comes to it again
+    bool boxSwitched;
+    /// <summary>How the check box "only what I can use" looks: up, over or down, and with "selected_" the ticked one.</summary>
+    public string UsableLook => (UsableOnly ? "selected_" : "") + (hover.Part != ShopPart.Usable ? "up" : Down.Part == ShopPart.Usable ? "down" : boxSwitched ? "up" : "over");
     double mouseX = -1, mouseY = -1;
     // a press is for the product, the worn item or the category it began on: the list can change before the button is let go
     object pressedOn;
@@ -568,6 +572,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         var from = hover;
         hover = to;
         if (from == pressed) strayed = true;
+        boxSwitched = false;
         MarkHit(from);
         MarkHit(to);
         Hovered?.Invoke(from, to);
@@ -578,6 +583,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         MarkHit(pressed);
         MarkHit(to);
         (pressed, strayed) = (to, false);
+        if (to.Part != ShopPart.None) boxSwitched = false;
     }
 
     // ends what a held button does, without its click
@@ -746,7 +752,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
                 Mark(ShopDirty.Categories);
                 Say("onChangeCategory", lines[at.Index].Row);
                 break;
-            case ShopPart.Usable: ToggleUsable(); break;
+            case ShopPart.Usable: ToggleUsable(); boxSwitched = true; break;
             case ShopPart.SearchGo:
                 Search();
                 SearchFocus?.Invoke(false);

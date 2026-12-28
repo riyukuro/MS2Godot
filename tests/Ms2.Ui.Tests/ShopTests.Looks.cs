@@ -121,4 +121,39 @@ public partial class ShopTests
         TestContext.WriteLine("MAP " + string.Join(", ", movie));
         Assert.That(string.Join(", ", Of(true)), Is.EqualTo(string.Join(", ", movie)));
     }
+
+    /// <summary>The check box lights up and goes dark as the movie's: a click puts it out until the mouse comes to it again.</summary>
+    [Test, GameData]
+    public void TheCheckBoxLooksAsTheMoviesDoesUnderTheMouse([Values(0, 1, 2, 3)] int type)
+    {
+        Packs();
+        var l = ShopLayout.Of((ShopForm)type);
+        string Of(bool native)
+        {
+            UiHost h; ShopController c; ShopWindowHost n = null;
+            if (native) (h, c, n) = LoadNativeHost(type, Products()); else (h, c) = Load(NewModel(), shopType: type, products: Products());
+            void Pass(int k) { for (int i = 0; i < k; i++) { h.Player.Tick(); c.Process(); n?.Window.Advance(0.033); } }
+            Pass(60);
+            var box = (h.Get(c.Dialog, "m_checkEnableItems") as AsDisplayObject);
+            string Look()
+            {
+                if (native) return n.Window.UsableLook;
+                string look = "none";
+                void Walk(AsDisplayObject d)
+                {
+                    if (look != "none") return;
+                    if (d is AsMovieClip m && m.currentLabel is { } at && (at.EndsWith("up") || at.EndsWith("over") || at.EndsWith("down") || at.EndsWith("release"))) { look = at.Replace("release", "over"); return; }
+                    if (d is AsContainer k) foreach (var o in k.Children) Walk(o);
+                }
+                Walk(box);
+                return look;
+            }
+            void Move(double x, double y) { var (gx, gy) = ((AsDisplayObject)c.Dialog).LocalToGlobal(x, y); h.Player.MouseMove(gx, gy); }
+            return PartLooks.Line(PartLooks.Walk(new(Move, d => h.Player.MouseButton(d), Pass, Look), Math.Floor(l.Usable.Right - 14), Math.Floor(l.Usable.Y + 16), 5, 300));
+        }
+        string movie = Of(false);
+        TestContext.WriteLine("MAP " + movie);
+        Assert.That(movie, Does.Contain("selected_").And.Not.Contain("none"));
+        Assert.That(Of(true), Is.EqualTo(movie));
+    }
 }

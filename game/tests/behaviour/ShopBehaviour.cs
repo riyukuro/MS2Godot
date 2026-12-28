@@ -129,7 +129,7 @@ public sealed class ShopBehaviour : BehaviourWindow
     {
         "over cell 0; over buy 0; over preview 0; over cell 2; over buy 2; over cell 11; over category 1; over tab 1; over usable; over search; over go; over restock; over close; out",
         "wheel cell 5 1; wheel cell 5 2; wheel cell 5 -1; wheel cell 5 20; click down arrow; click up arrow; click track; click tab 1; click tab 0; out; reopen",
-        "pull thumb by 0,120; pull thumb by 0,-300; wheel tab 1 1; wheel title 1; wheel category 1 1; wheel buy 5 1; wheel scroll bar 1",
+        "wheel tab 1 1; wheel title 1; wheel category 1 1; wheel buy 5 1; wheel scroll bar 1; pull thumb by 0,120; pull thumb by 0,-300",
         "click cell 0; double cell 0; right cell 0; shift-click cell 0; click preview 0; right buy 1; click cell 2",
         "click buy 0; server purchase over; shift-click buy 0; server purchase over; click buy 2; double buy 3; server bought; over cell 1",
         "click category 1; click category 2; click category 1; click category 3; wheel cell 1 1; click category 0; click tab 1; click tab 0; out",
