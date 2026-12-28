@@ -35,6 +35,8 @@ sealed class NoticeFilm
         internal readonly ConcurrentDictionary<string, bool> Stands = new();
         /// <summary>The clip's own masks cut what lies behind them, where they are rectangles.</summary>
         public bool Cuts;
+        /// <summary>They cut as well where they are other shapes.</summary>
+        public bool CutsShapes;
         /// <summary>Clips that stand in one of their labelled states: <see cref="Pose"/> says in which. One without a name goes by the
         /// name of the clip it is in.</summary>
         public string[] States = [];
@@ -146,7 +148,7 @@ sealed class NoticeFilm
             var around = under;
             if (part.Name != null && Array.IndexOf(rules.Moved, name) >= 0) holes[name] = around = canvas.NewLayer(under);
             var moves = part;
-            if (rules.Cuts && way.Length == 0 && part.Behind is { } mask) (around, moves) = Covered(mask, part, around);
+            if ((rules.Cuts || rules.CutsShapes) && way.Length == 0 && part.Behind is { } mask && (mask.Shape == null || rules.CutsShapes)) (around, moves) = Covered(mask, part, around);
             var child = new Child { Part = moves, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Turns(rules, way, part, name) };
             if (Material(part, added) is { } tint) RenderingServer.CanvasItemSetMaterial(child.Layer.Id, tint.GetRid());
             var kind = KindOf(pics, part, path, name, rules, look);
@@ -186,8 +188,12 @@ sealed class NoticeFilm
         if (cover != mask)
         {
             (cover, covered) = (mask, canvas.NewLayer(under));
-            RenderingServer.CanvasItemSetCustomRect(covered.Id, true, mask.Box);
-            RenderingServer.CanvasItemSetClip(covered.Id, true);
+            if (mask.Shape != null) NativeSweep.FillStencil(covered, mask.Shape);
+            else
+            {
+                RenderingServer.CanvasItemSetCustomRect(covered.Id, true, mask.Box);
+                RenderingServer.CanvasItemSetClip(covered.Id, true);
+            }
             covers.Add(new LayerTrack(covered, new NativeSweep.Part { Frames = Array.ConvertAll(mask.Frames, static xf => (xf, Colors.White)) }));
         }
         var inside = new (Transform2D, Color)[part.Frames.Length];

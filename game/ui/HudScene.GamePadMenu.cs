@@ -1,4 +1,5 @@
 using Godot;
+using Ms2.Ui;
 using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Ui;
@@ -12,6 +13,10 @@ public partial class HudScene
 {
     MovieDialog gamePadMenuMovie;
     GamePadMenuController gamePadMenu;
+
+    /// <summary>There was a pad while the bar was open.</summary>
+    bool gamePadHeld;
+    bool gamePadMenuAsked;
 
     bool GamePadMenuOpen => gamePadMenu != null && !gamePadMenu.IsClosed;
     bool GamePadMenuShown => GamePadMenuOpen && ViewShown(gamePadMenuMovie);
@@ -62,13 +67,24 @@ public partial class HudScene
                 gamePadMenuMovie = null;
             };
         }
-        gamePadMenuMovie = new MovieDialog(assets, gamePadMenu, hudModel, ScreenMode.PixelSize(GetWindow()));
+        gamePadHeld = false;
+        gamePadMenuMovie = NewGamePadMenu();
         uiRoot.AddChild(gamePadMenuMovie);
     }
 
     void TickGamePadMenu()
     {
-        if (GamePadMenuOpen) gamePadMenu.Tick((long)Time.GetTicksMsec());
+        if (!GamePadMenuOpen)
+        {
+            if (!gamePadMenuAsked && PadInput.Shared.Present) { gamePadMenuAsked = true; GamePadMenuArt.Prepare(assets); }
+            return;
+        }
+        gamePadMenu.Tick(gamePadMenu.Clock());
+        if (gamePadMenu.Native is not { } part) return;
+        if (gamePadHeld && !PadInput.Shared.Present) { gamePadMenu.Close(); return; }     // the pad was pulled: no key of a keyboard moves its cursor
+        gamePadHeld = PadInput.Shared.Present;
+        FitGamePadMenu();
+        part.Step();
     }
 
     /// <summary>

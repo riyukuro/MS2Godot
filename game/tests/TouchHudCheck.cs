@@ -31,7 +31,7 @@ namespace Ms2Godot.Tests;
 /// <c>quests-meters</c> the party's damage meter from a member's menu and beside the chaos meter; <c>--part compact</c> plays the compact controls
 /// (<c>--boss NPC</c>: with that boss), <c>compact-places</c> measures them in all four layouts, <c>compact-guests</c> what a field shows for a while beside them (<c>--chat off</c>: with the chat windows),
 /// <c>compact-after</c> whether the chat and the tracker come back from a fight; <c>--part field-event</c> opens a field event's entrance
-/// and an NPC's side talk beside them; <c>--part state</c> checks what
+/// and an NPC's side talk beside them; <c>--part pad-menu</c> works a pad's menu bar with a pad and a finger; <c>--part state</c> checks what
 /// an open menu list, a held buff and a full strip leave behind; <c>--part sets</c> holds a button with a skill set
 /// through everything that takes it from the finger. Needs <c>--options-file</c> after "--". Quits 0 when all hold, 1 on a failure, 2 without --options-file.
 /// </summary>
@@ -497,14 +497,14 @@ public partial class TouchHudDriver : Node, ICastingEventListener
     IEnumerator<int> Run()
     {
         layout = (TouchLayout)Get("touchLayout");
-        bool compact = Part is "compact" or "compact-places" or "compact-guests" or "compact-after" or "field-event" or "notices" or "sets", panel = Part is "quests" or "quests-left" or "quests-right" or "quests-window" or "quests-meters";
+        bool compact = Part is "compact" or "compact-places" or "compact-guests" or "compact-after" or "field-event" or "notices" or "sets" or "pad-menu", panel = Part is "quests" or "quests-left" or "quests-right" or "quests-window" or "quests-meters";
         TouchControlsDriver.Seed(hud, dash: compact || panel, compact || panel ? TouchLayout.CompactPlaces : TouchLayout.Places);
         Settings.TouchCompactChat = !FullChat && (compact && Part != "compact-after" || panel) ? TouchOptions.Mode.Auto : TouchOptions.Mode.Off;    // off: the chat windows have places among the others
         Settings.TouchCompactControls = compact || panel ? TouchOptions.Mode.Auto : TouchOptions.Mode.Off;
         GiveParty();
         if (compact)
         {
-            for (var each = Part switch { "compact" => Compact(), "compact-guests" => CompactGuests(), "compact-after" => CompactAfter(), "field-event" => FieldEvent(), "notices" => Notices(), "sets" => Sets(), _ => CompactPlaces() }; each.MoveNext();) yield return each.Current;
+            for (var each = Part switch { "compact" => Compact(), "compact-guests" => CompactGuests(), "compact-after" => CompactAfter(), "field-event" => FieldEvent(), "notices" => Notices(), "sets" => Sets(), "pad-menu" => PadMenu(), _ => CompactPlaces() }; each.MoveNext();) yield return each.Current;
             yield break;
         }
         Fill();

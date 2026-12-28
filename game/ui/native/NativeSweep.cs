@@ -36,7 +36,7 @@ public sealed class NativeSweep
         public Color[] Adds;
         /// <summary>It darkens what is under it (the movie's "multiply").</summary>
         public bool Multiplies;
-        /// <summary>In a clip's tracks (<see cref="NativePictures.Tracks"/>): the rectangle a mask lets it show in, and how that one moves.</summary>
+        /// <summary>In a clip's tracks (<see cref="NativePictures.Tracks"/>): what a mask lets it show in, and how that one moves.</summary>
         public Cover Behind;
         /// <summary>It stays as it is in every frame of a clip of <paramref name="frames"/>.</summary>
         public bool Stands(int frames)
@@ -47,8 +47,8 @@ public sealed class NativeSweep
         }
     }
 
-    /// <summary>A mask that is a rectangle.</summary>
-    public sealed record Cover(Rect2 Box, Transform2D[] Frames);
+    /// <summary>A mask: a rectangle, or the corners of the triangles of another shape.</summary>
+    public sealed record Cover(Rect2 Box, Transform2D[] Frames, Vector2[] Shape = null);
 
     const float NoArea = 0.01f;
 
@@ -423,8 +423,9 @@ public sealed partial class NativePictures
             if (c.Clip >= 0)                    // a mask shows nothing itself; the canvas clips
             {
                 (over, until, cover) = (c.Depth, c.Clip, null);
-                if (f.Scope.Read(c.Id) is { Paths.Length: 1, Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box && Area(Points(shape.Paths[0]), 0) > .98f * box.Area)
-                    cover = new(box, Array.ConvertAll(FramesOf(c, s.Frames).Frames, static at => at.Item1));
+                if (f.Scope.Read(c.Id) is { Paths.Length: > 0, Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box)
+                    cover = new(box, Array.ConvertAll(FramesOf(c, s.Frames).Frames, static at => at.Item1),
+                        shape.Paths.Length == 1 && Area(Points(shape.Paths[0]), 0) > .98f * box.Area ? null : Triangles(shape, Transform2D.Identity));
                 continue;
             }
             NativePicture[] pictures = null;

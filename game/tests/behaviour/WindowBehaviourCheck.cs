@@ -71,6 +71,7 @@ public partial class WindowBehaviourDriver : Node
         ["item_lock"] = () => new LockBehaviour(),
         ["attend"] = () => new AttendBehaviour(),
         ["entrance"] = () => new EntranceBehaviour(),
+        ["pad_menu"] = () => new PadMenuBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
     };

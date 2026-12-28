@@ -134,3 +134,4 @@ pets	picture|change	lock \d+	click lock \d+	The button under the resting mouse s
 attend	picture	event 2	.*	The native window writes a long name whole and smaller where the movie cuts it off.
 attend	tooltip|state	movie|tooltip	out	A held button hides what the mouse passes; the movie explains it all the same.
 entrance	call	Send\(GlobalPortalEnter.*	(double-)?click entry.*|release	Within a second of a press on an entry the native notice asks nothing more: the field changes, or a notice says why not. The movie asks at each press.
+pad_menu	time	window	server (up|down|left|right)	The light round an entry with news begins at any of its places in the native bar, so that it costs nothing from frame to frame.

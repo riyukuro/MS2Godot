@@ -100,3 +100,66 @@ public sealed class EntranceBehaviour : BehaviourWindow
         _ => Pick(r, "out", "reopen"),
     };
 }
+
+/// <summary>The pad's menu bar: its keys go the way a pad's go. The mouse passes through it.</summary>
+public sealed class PadMenuBehaviour : BehaviourWindow
+{
+    GamePadMenuController c;
+
+    public override MovieDialog Dialog => Field<MovieDialog>("gamePadMenuMovie");
+    public override IEnumerable<object> Askers => new object[] { c };
+    public override ICollection<string> Ignored => new[] { "Unloaded", "Clock", "EnabledBy", "NewBy", "FilterPasses" };
+
+    public override async Task Prepare()
+    {
+        for (int i = 0; i < 1200 && Field<UiModel>("hudModel")?.ItemSlotSources == null; i++) await Driver.Frames(1);
+        Call("OpenGamePadMenu");
+        c = Field<GamePadMenuController>("gamePadMenu");
+        c.FilterPasses = _ => false;        // the events held at the moment are another list each time
+        c.Close();
+        await Driver.Seconds(1);
+    }
+
+    public override void Fresh()
+    {
+        c.ClearEnabled();
+        foreach (string at in new[] { "page", "item" }) typeof(GamePadMenuController).GetField(at, Private)!.SetValue(c, 0);
+    }
+    public override void Open() => Call("OpenGamePadMenu");
+    public override void CloseAtOnce() { if (Dialog != null) c.Close(); }
+
+    public override void Server(string what)
+    {
+        int key = what switch { "up" => 0x92, "down" => 0x93, "left" => 0x94, "right" => 0x95, "go" => 0x39, "start" => 0x91, _ => 0 };
+        if (key == 0) { base.Server(what); return; }
+        if (c.IsClosed) return;
+        Call("GamePadMenuKey", key);
+        // the client's cursor is on no row once it went round an end of the bar, and the key up brings it to the last one: ours is there already
+        if (c.Native == null && c.Item < 0) c.MoveCursor(0x92);
+    }
+
+    public override Rect2 Area => new(0, 0, 1839, 1034);
+    public override IEnumerable<WindowPart> Parts { get { yield return new("bar", -1, new(400, 660, 1039, 260)); yield return new("list", -1, new(400, 0, 1039, 660)); } }
+    public override Vector2 Place(string kind, int index) => kind switch
+    {
+        "group" => new(558 + 144 * index, 733),
+        "row" => new(558, 609 - 50 * index),
+        _ => throw new ArgumentException("no part " + kind),
+    };
+
+    public override IEnumerable<(string, string)> State()
+    {
+        yield return ("shown", (Dialog != null && !c.IsClosed).ToString());
+        yield return ("chosen", c.Page + " " + c.Item);
+        yield return ("lists", string.Join(",", c.Pages.Values));
+    }
+
+    public override string[] Script => new[]
+    {
+        "server right; server up; server up; server down; server right; server left; server left; server left; server go",
+        "over group 0; click group 2; over row 0; click row 1; right row 0; server up; server go; reopen; server right; server go",
+        "server start; server down; server down; reopen; key Escape",
+    };
+
+    public override string Wander(Random r) => "server " + Pick(r, "up", "down", "left", "right", "start");
+}
