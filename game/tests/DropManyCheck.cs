@@ -12,8 +12,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Scene check (res://tests/drop_many.tscn) of a hundred items of every grade that fall and vanish together: with a renderer no
 /// pipeline is compiled from the first one's draw to the last one's fade; the materials are one per model part and icon, not one per
-/// item; a frame frees a few of them, not all. "--display 0" draws into the float buffer and "--msaa 2" changes the multisampling while
-/// it runs: both hold only with an engine whose pipelines made ahead follow them. Prints the times and bytes of each step. Quits with 0 when all hold, else 1.
+/// item; a frame frees a few of them, not all. "--msaa 2" changes the multisampling while it runs; "--display 0" draws into the float
+/// buffer, which holds only with an engine whose pipelines made ahead are for its 8 bit target too. Prints the times and bytes of each step. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class DropManyCheck : Node3D
 {
@@ -96,7 +96,8 @@ public partial class DropManyCheck : Node3D
         long now = Stopwatch.GetTimestamp();
         if (last != 0) worst = Math.Max(worst, Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
         last = now;
-        if (frame == 10 && Arg("--msaa", 0) is > 0 and var samples) RendererSettings.ApplyMultisample(GetViewport(), samples);
+        if (frame == 10 && Arg("--msaa", 0) is > 0 and var samples) RendererSettings.ApplyMultisample(GetViewport(), (samples - 1) << 16);   // the option's mode number
+        if (frame == 30) GD.Print($"drop many: multisampling {GetViewport().Msaa3D}");
         if (frame == 30) MakeLayer();   // the renderer has drawn: it knows which passes a pipeline is for
         if (layer == null) return;
         int nodes = layer.GetChildCount();

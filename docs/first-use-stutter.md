@@ -264,7 +264,8 @@ from 29,262 files of the Korean data; the 696 of the Global data are all among t
 
 The compiled shaders are the same for both cards (0 of 601 files rewritten when moved from one to the other), so they could be shipped. They
 are not: 93 MB (529 files of the scene shader, 391 different ones) would save 12-14 % of a step that runs once; the driver's own compile is the
-rest, and that is each machine's own. Phones keep the start field's pipelines alone: the list's time and memory are not measured there.
+rest, and that is each machine's own. Phones keep the start field's pipelines alone: the list takes about 7 minutes of
+a desktop processor's time over all threads and 0.6 GB more memory at its end, too much for a phone of 4 GB.
 
 The step shows how many of the list are made. It ends after 45 s even if the list is not done: the forms are in the order of how many of the
 data's models use them, and the rest is made by two workers while the login and the character list stand. They stand still while a field is
@@ -277,6 +278,11 @@ there. On 8 threads the first setup ends after 46 s with 435 of the 727 made. Th
 | the third | none | | 0 |
 | after an update that changed one shader text (11 forms) | 12 s | 727 of 727 in 5.1 s | 14 |
 
+**Memory** (resident, Linux, one run each, at the login after setup): 4.4 GB with the list, 3.8 GB with an empty one, for setup loads a field too.
+0.7 GB of it (0.35 GB with the empty list) is memory that was freed and that glibc keeps in the heaps of the threads. The game gives it back once, 3 s after setup
+(`NativeHeap`, under 0.1 s): 4.37 -> 3.73 GB. Fewer workers do not lower the peak (4 workers 4.47 GB, 16 workers 4.40 GB). Not measured on Windows,
+whose heap is another.
+
 **Behind the loading screen** a worker readies what no model of the load names (`PlayShaders`: quads, strips, ground markers, bars, blob
 shadows) and all item models (`DropModels`). A shader that only the glow or the shimmer pass draws carries its layer
 (`ShaderStore.OnLayer`), and a stand-in on that layer is shown to the renderer for two frames.
@@ -286,8 +292,8 @@ appear: 0, was one for each new glow form; then two bosses in the game's own lay
 ones beside the drawing). The stall recorder's last column has the pipelines of a frame by kind, for its sum counts those too.
 
 **In the engine**, for its next release: the 8-bit target of the see-through surfaces had another usage than a buffer in display colours, so a
-view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw; and the
-multisampling the pipelines are made ahead for was read at the start alone. `drop_many` shows both (`-- --display 0`, `-- --msaa 2`).
+view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw.
+`drop_many -- --display 0` shows it (2 pipelines a draw waits for). A changed multisampling needs nothing (`-- --msaa 2`: 0).
 
 **The loading screen is no longer for it.** Seconds from the field move to the closed loading screen, live client on a virtual
 display with its caches kept, builds in turns, four pairs:

@@ -2,22 +2,22 @@
 
 Hundreds of dropped items were a lasting drop of the frame rate, not only a hitch as they fell. Measured with `GpuCensus`
 (`MS2_CENSUS_DROP_PHASES=300:1,0`): 300 items thrown in three lots in the start town, RTX 3060, 1920 x 1080, no path tracing. Frames drawn by the
-usual two threads but not presented, on a virtual display; six runs of each build in turns, the median of the runs, in ms.
+usual two threads but not presented, on a virtual display; five runs of each build in turns, the median of the runs, in ms.
 
 | phase | average | median | mean of the worst 1 % | mean of the worst 0.1 % |
 |---|---|---|---|---|
-| empty ground | 1.43 -> 1.42 | 1.40 -> 1.40 | 2.91 -> 2.89 | 3.11 -> 3.12 |
-| falling, a grade without a glow | 5.04 -> 1.84 | 5.12 -> 1.83 | 51.3 -> 4.9 | 129 -> 14.0 |
-| lying, a grade without a glow | 5.47 -> 1.89 | 5.40 -> 1.85 | 8.35 -> 3.93 | 11.8 -> 4.7 |
-| taken away, a grade without a glow | 1.44 -> 1.44 | 1.39 -> 1.40 | 5.07 -> 3.44 | 31.2 -> 9.7 |
-| falling, all grades | 7.31 -> 2.83 | 6.79 -> 2.93 | 62.9 -> 7.7 | 132 -> 9.8 |
-| lying, all grades | 10.81 -> 3.76 | 10.19 -> 3.63 | 17.6 -> 9.1 | 18.4 -> 26.2 |
-| taken away, all grades | 1.45 -> 1.43 | 1.40 -> 1.40 | 6.14 -> 3.14 | 40.1 -> 6.3 |
+| empty ground | 1.42 -> 1.42 | 1.40 -> 1.40 | 2.93 -> 2.93 | 3.27 -> 3.32 |
+| falling, a grade without a glow | 5.12 -> 1.84 | 5.29 -> 1.83 | 55.1 -> 4.8 | 129 -> 13.9 |
+| lying, a grade without a glow | 5.74 -> 1.89 | 5.52 -> 1.85 | 8.21 -> 3.94 | 10.6 -> 4.8 |
+| taken away, a grade without a glow | 1.45 -> 1.43 | 1.40 -> 1.40 | 5.21 -> 3.10 | 32.0 -> 5.4 |
+| falling, all grades | 7.38 -> 2.81 | 7.65 -> 2.93 | 51.1 -> 7.7 | 74.0 -> 10.1 |
+| lying, all grades | 10.65 -> 3.75 | 10.09 -> 3.63 | 17.5 -> 7.6 | 18.1 -> 7.9 |
+| taken away, all grades | 1.48 -> 1.43 | 1.40 -> 1.40 | 9.03 -> 3.23 | 70.4 -> 7.8 |
 
-One value is worse, by the way it was measured: one frame of 37-54 ms, in the lying phase of five runs and the falling phase of one, and in the last phase
-of the old build's runs. It is the first garbage collection after the load, which copies all the load made (one caught: 49.8 ms, of it a pause of 44.5 ms),
-and it came sooner in the build that draws more frames. The game's own field load ends with that collection behind the loading screen; the census did
-not, and now does. The next collection, with 300 items lying, stops the game for 6-9 ms with the runtime's own collector.
+Both builds collect the garbage of the load before the first phase, as the game's own field load does behind the loading screen; without that the first
+collection falls into a phase and is one frame of 37-54 ms. A collection of the young objects with the items lying stops the game for 7-8 ms (a grade
+without a glow, before 21-22) and 9-13 ms (all grades, before 32-33), with the runtime's own collector. In one of the five runs one frame of the lying
+phase took 18.2 ms outside of the items' step, without a collection or a pipeline; its cause is not known. As the first lot is thrown a frame takes 15-19 ms.
 
 What was removed:
 

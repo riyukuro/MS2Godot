@@ -36,6 +36,7 @@ sealed partial class ShaderFormRest : Node
         if (!forms.Finished) return;
         GD.Print($"shader forms: the rest of the list is made, {forms.Done} of {forms.Total}");
         finished();
+        NativeHeap.TrimLater();
         SetProcess(false);
         QueueFree();
     }

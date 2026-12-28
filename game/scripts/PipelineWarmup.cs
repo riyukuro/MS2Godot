@@ -345,6 +345,7 @@ public sealed partial class PipelineWarmup : Node
         if (forms is { Finished: false } && stamp) ShaderFormRest.Start(GetTree().Root, forms, Stamp);
         else if (stamp) Stamp();
         else forms?.Stop();
+        NativeHeap.TrimLater();
         // after the last flush pipeline (calls on the render thread run in order)
         var state = flush;
         var chunk = saveChunk;
