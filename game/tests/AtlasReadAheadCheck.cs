@@ -187,7 +187,7 @@ public partial class AtlasReadAheadCheck : Node
     }
 
     /// <summary>The atlas files of a movie's layout and of its libraries, once each.</summary>
-    static IEnumerable<string> Files(System.Text.Json.Nodes.JsonObject layout)
+    internal static IEnumerable<string> Files(System.Text.Json.Nodes.JsonObject layout)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         IEnumerable<System.Text.Json.Nodes.JsonNode> images = (layout["images"] as System.Text.Json.Nodes.JsonArray ?? new()).AsEnumerable();

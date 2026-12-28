@@ -373,6 +373,10 @@ public partial class LiveSession : Node
         AutoEquipPutOn?.Invoke(item.Id);
     }
 
+    // of the field's own pc now: the exit outlives a field, and must not hold the pc of the one it was first wired in
+    string OwnActionNameAt(int type, int index) =>
+        player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;
+
     /// <summary>The own pc's exit from a state the server put it into (Ms2.Ui.OwnStateExit), with no move state of the body.</summary>
     readonly Ms2.Ui.OwnStateExit ownStateExit = new();
 
@@ -4006,7 +4010,7 @@ public partial class LiveSession : Node
         player.GlideEffectStop = StopGlideEffect;
         player.DeadExit += StopDeathEffect;     // StateDead::vfunc_5 (statedead.cpp:179-181)
         WireNurturingPlayer(player);
-        ownStateExit.ActionNameAt ??= (type, index) => player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;
+        ownStateExit.ActionNameAt ??= OwnActionNameAt;
         ownStateExit.SummonRideeDurationMs = SummonRideeDuration;   // Client::Constants SummonRideeDuration and RecallCastingTime
         ownStateExit.RecallCastingTimeMs = Constants()?.Int("RecallCastingTime", 5000) ?? 5000;
         player.SetBattleStance(SelfInBattle);

@@ -284,6 +284,17 @@ public sealed partial class OffscreenAnimation : Node
         Count = entries.Count;
     }
 
+    /// <summary>The field goes: no player leads to it any more. One that something still holds would keep the whole scene (the focus is
+    /// the scene's own): the character list and its window stayed for the whole play, 58 MB.</summary>
+    public void Detach()
+    {
+        foreach (var e in entries) gateOf.Remove(e.Player);
+        entries.Clear();
+        byPlayer.Clear();
+        (Focus, InCutScene, Sun) = (null, null, null);
+        Count = PausedCount = FarCount = 0;
+    }
+
     /// <summary>Takes every player under <paramref name="model"/> out of the gate it is in, running again with the time it owed
     /// paid: the model goes to a window's own view, whose camera sees it whatever the field's does.</summary>
     public static void Release(Node model)

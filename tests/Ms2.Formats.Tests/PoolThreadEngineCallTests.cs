@@ -457,6 +457,9 @@ public class PoolThreadEngineCallTests
             "the one thread that speaks to Android's Java classes through the engine's bridge (JavaClassWrapper): each piece of work, a " +
             "folder listed, a file opened or deleted, runs between EngineCalls.Enter and Leave, which the quit waits for, and none " +
             "begins once the quit has closed the engine calls (Ask); the copy itself reads by file descriptors, no engine"),
+        new("scripts/AndroidFiles.cs", "TellMainThread(act)", null,
+            "only the wait before a call on the main thread: the call itself is handed to the thread above (Tell), which asks for " +
+            "nothing once the quit has closed the engine calls"),
         new("tests/WrapperRaceCheck.cs", "GC.Collect(0)", null,
             "the collector beside the same check's third part, garbage collections only, no engine; joined before the check goes on"),
     };
