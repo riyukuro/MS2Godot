@@ -511,6 +511,14 @@ public sealed class FieldVibrates
     public int Count => byName.Count;
     public int Running => running.Count;
 
+    /// <summary>Adds the SoundMaterial of every registered object to <paramref name="into"/> (0, none, left out): the defence
+    /// materials of the hit sounds the own weapon can make on this field (Hud.TombTagPass.RunVibrates).</summary>
+    public void HitSounds(ISet<int> into)
+    {
+        foreach (var e in byName.Values)
+            if (e.HitSound != 0) into.Add(e.HitSound);
+    }
+
     /// <summary>The m_5e8 entry of the key (the map's Lookup: the name as sent, against the lowercase keys).</summary>
     public Entry Find(string name) => name != null && byName.TryGetValue(name, out var e) ? e : null;
 

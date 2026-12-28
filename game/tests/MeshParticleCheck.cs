@@ -14,10 +14,10 @@ namespace Ms2Godot.Tests;
 /// system's frame, the system node being turned a quarter about +Z (MeshAlign: columns normal, up x normal, normal x right,
 /// so the clone's axes are -X, -Y, +Z), scaled by the particle's size, the child at its local offset under it
 /// (PostUpdate, :376-436). A dead particle's clone is hidden (RemoveParticle, :326-340). Steps that reuse the pooled clones
-/// allocate 0 B, both when the masters share one material and when an alpha and a UV controller give each clone its own,
-/// run at the clone's age (StartAnimations, :229-300; most master meshes in the data are animated). Before the port the system drew its particles as quads and the master meshes statically.
+/// allocate 0 B, also when an alpha and a UV controller give each clone values of its own on its instance (the material is
+/// shared, EffectInstance.CloneShare), run at the clone's age (StartAnimations, :229-300; most master meshes in the data are animated). Before the port the system drew its particles as quads and the master meshes statically.
 /// With a glow map on the masters each clone of a glow-click master (blended SRCALPHA / INVSRCALPHA) draws a glow-mask twin,
-/// shared with the clone's material or its own with it; an additive master's clone draws none (EffectInstance.GlowTwin).
+/// drawn with one material for all clones as their colour is; an additive master's clone draws none (EffectInstance.GlowTwin).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class MeshParticleCheck : Node
@@ -182,10 +182,10 @@ public partial class MeshParticleCheck : Node
             for (int f = 0; f < 100; f++) fx._Process(0.02);
             var live = Shown(fx, fails);
             if (live.Count < 2) fails.Add($"{path}: {live.Count} clones live in steady emission");
-            else if ((live[0].Root.MaterialOverride == live[1].Root.MaterialOverride) == animated)
-                fails.Add(animated ? "animated: two clones share a material, so the per-clone path is not run" : "shared: two clones of an unanimated master have their own materials");
+            else if (live[0].Root.MaterialOverride != live[1].Root.MaterialOverride) fails.Add($"{path}: two clones have their own materials");
+            else if (animated && Opacities(live) < 2) fails.Add($"{path}: {live.Count} clones of different ages have {Opacities(live)} opacities of their own");
             long bytes = CheckAlloc.Least(() => { for (int i = 0; i < 50; i++) fx._Process(0.02); });
-            GD.Print($"mesh particle: 250 steps reusing pooled clones ({path} materials, {live.Count} live): {bytes} B");
+            GD.Print($"mesh particle: 250 steps reusing pooled clones ({path}, {live.Count} live): {bytes} B");
             if (bytes != 0) fails.Add($"{path}: steps reusing pooled clones allocated {bytes} B");
             fx.QueueFree();
         }
@@ -233,8 +233,8 @@ public partial class MeshParticleCheck : Node
             var a = fx.OwnedCounts();
             for (int f = 0; f < 300; f++) fx._Process(0.02);
             var b = fx.OwnedCounts();
-            // per clone: a node for each of its two meshes, and with animated masters each mesh's own material
-            int per = animated ? 4 : 2;
+            // per clone: a node for each of its two meshes; the materials are shared, an animated master's too (CloneShare)
+            const int per = 2;
             GD.Print($"mesh particle: {path}: {b.Replaced - a.Replaced} clones replaced over 300 steps; the effect holds {a.Effect} -> {b.Effect} wrappers, its {a.Live} -> {b.Live} clones {a.Clones} -> {b.Clones}");
             if (b.Replaced - a.Replaced < 10) fails.Add($"{path}: {b.Replaced - a.Replaced} clones replaced, the replace is not run");
             if (b.Effect != a.Effect) fails.Add($"{path}: the effect's own wrappers went {a.Effect} -> {b.Effect} over {b.Replaced - a.Replaced} replaced clones");
@@ -250,6 +250,24 @@ public partial class MeshParticleCheck : Node
         for (int i = 0; i < m.GetChildCount(); i++)
             if (m.GetChild(i) is MeshInstance3D c && c.Layers == GlowPass.Bit) twin = c;
         return twin;
+    }
+
+    /// <summary>A value of the mesh's own (an instance's), which its shader declares as one.</summary>
+    static bool Own(MeshInstance3D m, string name, out float value)
+    {
+        value = 0;
+        if (m.MaterialOverride is not ShaderMaterial mat || !mat.Shader.Code.Contains("instance uniform float " + name)) return false;
+        var v = RenderingServer.InstanceGeometryGetShaderParameter(m.GetInstance(), name);
+        if (v.VariantType != Variant.Type.Float) return false;
+        value = (float)v;
+        return true;
+    }
+
+    static int Opacities(List<(MeshInstance3D Root, MeshInstance3D Leaf)> live)
+    {
+        var alphas = new HashSet<float>();
+        foreach (var (root, _) in live) if (Own(root, "alpha", out float a)) alphas.Add(a);
+        return alphas.Count;
     }
 
     void Glow(List<string> fails)
@@ -268,13 +286,14 @@ public partial class MeshParticleCheck : Node
                 if (t.Mesh != root.Mesh) fails.Add($"{path}: the twin draws another mesh");
                 if (t.MaterialOverride is not ShaderMaterial gm || !gm.Shader.Code.Contains("ALBEDO = mix(vec3(g)"))
                     fails.Add($"{path}: the twin does not draw the glow mask");
-                else if (animated && (float)gm.GetShaderParameter("alpha") != (float)((ShaderMaterial)root.MaterialOverride).GetShaderParameter("alpha"))
-                    fails.Add($"{path}: twin alpha {gm.GetShaderParameter("alpha")}, the clone's {((ShaderMaterial)root.MaterialOverride).GetShaderParameter("alpha")}");
+                else if (animated && (!Own(root, "alpha", out float ra) || !Own(t, "alpha", out float ta) || ra != ta))
+                    fails.Add($"{path}: twin alpha {RenderingServer.InstanceGeometryGetShaderParameter(t.GetInstance(), "alpha")}, the clone's {RenderingServer.InstanceGeometryGetShaderParameter(root.GetInstance(), "alpha")}");
                 if (Twin(leaf) != null) fails.Add($"{path}: an additive clone draws a glow-mask twin");
             }
             var t0 = Twin(live[0].Root); var t1 = Twin(live[1].Root);
-            if (t0 != null && t1 != null && (t0.MaterialOverride == t1.MaterialOverride) == animated)
-                fails.Add(animated ? $"{path}: two animated clones share a mask material" : $"{path}: two clones of an unanimated master have their own mask materials");
+            if (t0 != null && t1 != null && t0.MaterialOverride != t1.MaterialOverride) fails.Add($"{path}: two clones have their own mask materials");
+            if (live[0].Root.MaterialOverride != live[1].Root.MaterialOverride) fails.Add($"{path}: two clones have their own materials");
+            if (animated && Opacities(live) < 2) fails.Add($"{path}: {live.Count} clones of different ages have {Opacities(live)} opacities of their own");
             long bytes = CheckAlloc.Least(() => { for (int i = 0; i < 50; i++) fx._Process(0.02); });
             GD.Print($"mesh particle: {path}: {live.Count} clones with twins, 250 steps {bytes} B");
             if (bytes != 0) fails.Add($"{path}: steps reusing pooled clones allocated {bytes} B");

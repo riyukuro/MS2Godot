@@ -17,6 +17,18 @@ public partial class LiveSession
         if (Me.User is { } me) audio.PredecodeOwnSounds(field.EffectPreloader, me.JobCode, me.Gender);
     }
 
+    /// <summary>The hit sounds of the own attacks on the field's vibrate objects and breakables, decoded ahead
+    /// (FieldAudio.PredecodeObjectHitSounds): at the objects' attach and once the field's audio runs, whichever is later.</summary>
+    internal void PredecodeObjectSounds()
+    {
+        if (FieldAudio.Instance is not { } audio) return;
+        var vibrates = new HashSet<int>();
+        var breakables = new HashSet<int>();
+        Vibrates.HitSounds(vibrates);
+        Breakables.HitSounds(breakables);
+        if (vibrates.Count + breakables.Count != 0) audio.PredecodeObjectHitSounds(vibrates, breakables);
+    }
+
     /// <summary>
     /// The own player's first cast made ready (<see cref="CastPrefetch"/>): its normal attacks' effect files go to the field's
     /// effect preload as the book's do (their sounds with the book's, PredecodeOwnSounds), and the body sequences of those and

@@ -65,10 +65,16 @@ vec4 map_aniso(sampler2D s, vec2 o, int cl) {
 }
 #endif
 
+// the texel of the top level at o, wrapped or held on each axis
+vec4 map_point(sampler2D s, vec2 o, int cl) {
+	ivec2 size = max(textureSize(s, 0), ivec2(1));
+	vec2 u = vec2((cl & 1) != 0 ? clamp(o.x, 0.0, 1.0) : fract(o.x), (cl & 2) != 0 ? clamp(o.y, 0.0, 1.0) : fract(o.y));
+	return texelFetch(s, min(ivec2(u * vec2(size)), size - ivec2(1)), 0);
+}
+
 vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
 	if (fl == 0) {
-		vec2 n = vec2(max(textureSize(s, 0), ivec2(1)));
-		return textureLod(s, (floor(map_hold(o, cl, textureSize(s, 0)) * n) + 0.5) / n, 0.0);
+		return map_point(s, o, cl);
 	}
 	if (fl == 1) {
 		return textureLod(s, map_hold(o, cl, textureSize(s, 0)), 0.0);
@@ -87,6 +93,18 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
 #endif
 	return map_lod2(s, o, cl, textureQueryLod(s, o).x);
 #endif
+}
+
+// Whether the value is 0 or less in all four pixels of the 2x2 block the pixel is shaded in: where a pixel may end before
+// the next map is read. A pixel that ends alone takes its neighbours' coordinate steps with it on some drivers, and they
+// read the wrong mip level (dots along the edges of a pillar).
+bool block_clear(float v) {
+	v = max(v, 0.0);
+#ifndef RT
+	float dy = dFdyFine(v);
+	v += abs(dFdxFine(v)) + abs(dy) + abs(dFdxFine(dy));
+#endif
+	return v == 0.0;
 }
 
 #ifdef MAP_MODES

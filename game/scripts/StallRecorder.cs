@@ -24,6 +24,8 @@ namespace Ms2Godot;
 /// </list>
 /// Each row carries the frame's CLOCK_MONOTONIC start and end (ns), the clock `perf record -k CLOCK_MONOTONIC` stamps its samples
 /// with, so tools/stall/stall-perf.py can put the main thread's samples (which code ran, where it blocked) under each stall.
+/// The render thread's time on a CPU and ready for one over the same span stand beside the main thread's. MS2_STALL_GPU=1 also
+/// reads the card's time of the newest frame whose time stamps are in (some frames before the row's; card_frame is its number).
 /// Every 60 s a minute row counts the frames over 50, 100 and 250 ms. <see cref="Step"/> labels the rows (the live harness sets it).
 /// Linux only (reads /proc); elsewhere it writes the phase split alone.
 /// </summary>
@@ -77,7 +79,9 @@ public sealed partial class StallRecorder : Node
         public int Frame, PhysSteps; public long StartNs, EndNs; public string Step;
         public double FrameMs, InputMs, PhysMs, GapMs, ProcMs, PostMs, DrawMs;
         public double CpuMs, RunqMs; public long Slices, MinFlt, MajFlt;
-        public int Gc0, Gc1, Gc2; public double GcPauseMs; public long AllocKb; public long JitN; public double JitMs; public ulong Pipes;
+        public int Gc0, Gc1, Gc2; public double GcPauseMs; public long AllocKb; public long JitN; public double JitMs; public ulong Pipes; public string PipesByKind;
+        public double RenderMs, RenderReadyMs, CardMs; public ulong CardFrame;     // the render thread's, the card's
+        public string Notes;                          // what was made for the first time in it (Note)
         public bool Covered;                          // the frame drew a loading screen (FieldContents.CoverUp)
         public string Kind; public Counts Counts;     // "minute" or "step" rows: the counts; null for a stall row
     }
@@ -106,7 +110,14 @@ public sealed partial class StallRecorder : Node
         RenderingServer.FramePreDraw += OnPreDraw;
         RenderingServer.FramePostDraw += OnPostDraw;
         mainStats = ThreadStats.ForCurrentThread();
+        notesMain = mainThread;
         lastMain = mainStats?.Read() ?? default;
+        RenderingServer.CallOnRenderThread(Callable.From(() => { if (System.Environment.CurrentManagedThreadId != mainThread) renderStats = ThreadStats.ForCurrentThread(); }));
+        if (TestHooks.Env(Hook.STALL_GPU) == "1")
+        {
+            RenderingServer.ViewportSetMeasureRenderTime(GetTree().Root.GetViewportRid(), true);
+            readCard = Callable.From(ReadCard);
+        }
         gc0 = GC.CollectionCount(0); gc1 = GC.CollectionCount(1); gc2 = GC.CollectionCount(2); gcPause = GC.GetTotalPauseDuration();
         alloc = GC.GetAllocatedBytesForCurrentThread();
         jitN = System.Runtime.JitInfo.GetCompiledMethodCount(true); jitTime = System.Runtime.JitInfo.GetCompilationTime(true);
@@ -129,6 +140,40 @@ public sealed partial class StallRecorder : Node
         sampler?.Stop();
         // the sampler writes what is queued and closes the file; the main thread's /proc handles go once it no longer reads them
         if (samplerThread == null || samplerThread.Join(500)) mainStats?.Dispose();
+        renderStats?.Dispose();
+    }
+
+    static readonly System.Text.StringBuilder notes = new();
+    static int notesMain;
+
+    /// <summary>Something was made for the first time in this frame (a shader, an effect's model): named in the frame's row.
+    /// Any thread (one of a worker is marked); only while <see cref="Enabled"/>.</summary>
+    internal static void Note(string what)
+    {
+        lock (notes)
+            if (notes.Length < 2000)
+                notes.Append(System.Environment.CurrentManagedThreadId == notesMain ? "" : "worker: ").Append(what.Replace('\t', ' ').Replace('\n', ' ')).Append("; ");
+    }
+
+    readonly int mainThread = System.Environment.CurrentManagedThreadId;
+    /// <summary>The render thread's files, once it has answered; null when the main thread renders.</summary>
+    volatile ThreadStats renderStats;
+    ThreadStats.Sample lastRender;
+    bool renderSeen;
+    Callable? readCard;
+    /// <summary>The card's newest answer, written by the render thread.</summary>
+    readonly object cardLock = new();
+    ulong cardFrame; double cardMs;
+
+    /// <summary>Render thread: the last frame whose time stamps are in, from its first stamp to its last.</summary>
+    void ReadCard()
+    {
+        var rd = RenderingServer.GetRenderingDevice();
+        uint n = rd?.GetCapturedTimestampsCount() ?? 0;
+        if (n < 2) return;
+        ulong f = rd.GetCapturedTimestampsFrame();
+        double ms = (rd.GetCapturedTimestampGpuTime(n - 1) - rd.GetCapturedTimestampGpuTime(0)) / 1e6;
+        lock (cardLock) { cardFrame = f; cardMs = ms; }
     }
 
     /// <summary>Charges the time since the last change to the phase that ended. With the render thread FramePostDraw comes through
@@ -175,6 +220,9 @@ public sealed partial class StallRecorder : Node
         minute.Add(frameMs, covered);
         stepCounts.Add(frameMs, covered);
         var main = mainStats?.Read() ?? default;
+        var render = renderStats?.Read() ?? default;
+        if (!renderSeen) { lastRender = render; renderSeen = renderStats != null; }
+        if (readCard is { } ask) RenderingServer.CallOnRenderThread(ask);
         if (frameMs > thresholdMs)
         {
             var r = new Row
@@ -190,7 +238,16 @@ public sealed partial class StallRecorder : Node
                 JitN = System.Runtime.JitInfo.GetCompiledMethodCount(true) - jitN,
                 JitMs = (System.Runtime.JitInfo.GetCompilationTime(true) - jitTime).TotalMilliseconds,
             };
-            for (int k = 0; k < PipeKinds.Length; k++) r.Pipes += RenderingServer.GetRenderingInfo(PipeKinds[k]) - pipes[k];
+            r.RenderMs = (render.CpuNs - lastRender.CpuNs) / 1e6; r.RenderReadyMs = (render.RunqNs - lastRender.RunqNs) / 1e6;
+            lock (notes) r.Notes = notes.Length == 0 ? null : notes.ToString();
+            lock (cardLock) { r.CardMs = cardMs; r.CardFrame = cardFrame; }
+            // canvas, then those made ahead with a mesh, those a surface or a draw waited for, and the specialised ones made beside the drawing
+            for (int k = 0; k < PipeKinds.Length; k++)
+            {
+                ulong made = RenderingServer.GetRenderingInfo(PipeKinds[k]) - pipes[k];
+                r.Pipes += made;
+                r.PipesByKind += k == 0 ? made : "/" + made;
+            }
             Enqueue(r);
         }
         if (Ms(now - minute.Start) >= 60_000)
@@ -199,7 +256,8 @@ public sealed partial class StallRecorder : Node
             minute = new Counts { Start = now };
         }
         // the next frame's start values (read every frame: the frame's own deltas need them; a few µs, only while recording)
-        lastMain = main;
+        lastMain = main; lastRender = render;
+        lock (notes) notes.Clear();
         gc0 = GC.CollectionCount(0); gc1 = GC.CollectionCount(1); gc2 = GC.CollectionCount(2); gcPause = GC.GetTotalPauseDuration();
         alloc = GC.GetAllocatedBytesForCurrentThread();
         jitN = System.Runtime.JitInfo.GetCompiledMethodCount(true); jitTime = System.Runtime.JitInfo.GetCompilationTime(true);
@@ -260,7 +318,7 @@ public sealed partial class StallRecorder : Node
             w = new StreamWriter(path, false) { AutoFlush = false };
             w.WriteLine("kind\tt_s\tframe\tstep\tframe_ms\tinput\tphys\tgap\tproc\tpost\tdraw\tphys_steps\tcpu_ms\trunq_ms\tblocked_ms\tslices\tminflt\tmajflt"
                 + "\tgc0\tgc1\tgc2\tgc_pause_ms\talloc_kb\tjit_n\tjit_ms\tpipelines\tsamples\tstates_by_phase\twchan\tsyscall"
-                + "\tpsi_cpu_ms\tpsi_mem_ms\tpsi_io_ms\tother_cpus_busy\tproc_threads_cpu_ms\tstart_ns\tend_ns\tcovered");
+                + "\tpsi_cpu_ms\tpsi_mem_ms\tpsi_io_ms\tother_cpus_busy\tproc_threads_cpu_ms\tstart_ns\tend_ns\tcovered\tpipelines_canvas_mesh_surface_draw_special\trender_ms\trender_ready_ms\tcard_ms\tcard_frame\tnotes");
             w.Flush();
         }
         public void Stop() => stop = true;
@@ -377,10 +435,10 @@ public sealed partial class StallRecorder : Node
             var m = d?.Machine ?? default;
             w.WriteLine(string.Format(ci,
                 "stall\t{0:F1}\t{1}\t{2}\t{3:F1}\t{4:F1}\t{5:F1}\t{6:F1}\t{7:F1}\t{8:F1}\t{9:F1}\t{10}\t{11:F1}\t{12:F1}\t{13:F1}\t{14}\t{15}\t{16}"
-                + "\t{17}\t{18}\t{19}\t{20:F1}\t{21}\t{22}\t{23:F1}\t{24}\t{25}\t{26}\t{27}\t{28}\t{29:F1}\t{30:F1}\t{31:F1}\t{32:F2}\t{33:F0}\t{34}\t{35}\t{36}",
+                + "\t{17}\t{18}\t{19}\t{20:F1}\t{21}\t{22}\t{23:F1}\t{24}\t{25}\t{26}\t{27}\t{28}\t{29:F1}\t{30:F1}\t{31:F1}\t{32:F2}\t{33:F0}\t{34}\t{35}\t{36}\t{37}\t{38:F2}\t{39:F2}\t{40:F3}\t{41}\t{42}",
                 t, r.Frame, r.Step, r.FrameMs, r.InputMs, r.PhysMs, r.GapMs, r.ProcMs, r.PostMs, r.DrawMs, r.PhysSteps, r.CpuMs, r.RunqMs, blocked, r.Slices, r.MinFlt, r.MajFlt,
                 r.Gc0, r.Gc1, r.Gc2, r.GcPauseMs, r.AllocKb, r.JitN, r.JitMs, r.Pipes, d?.Samples ?? 0, d?.States ?? "", d?.Wchan ?? "", d?.Syscall ?? "",
-                m.PsiCpuMs, m.PsiMemMs, m.PsiIoMs, m.OtherBusy, m.ProcCpuMs, r.StartNs, r.EndNs, r.Covered ? 1 : 0));
+                m.PsiCpuMs, m.PsiMemMs, m.PsiIoMs, m.OtherBusy, m.ProcCpuMs, r.StartNs, r.EndNs, r.Covered ? 1 : 0, r.PipesByKind, r.RenderMs, r.RenderReadyMs, r.CardMs, r.CardFrame, r.Notes));
         }
     }
 

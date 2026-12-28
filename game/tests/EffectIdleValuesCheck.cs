@@ -46,9 +46,12 @@ public partial class EffectIdleValuesCheck : Node
         return res;
     }
 
+    static readonly FieldInfo each = state.GetField("Each", Any), twinMesh = state.GetField("Twin", Any), mesh = state.GetField("Node", Any);
+    static readonly StringName[] own = new[] { "alpha", "tint", "mat_diffuse", "mat_ambient", "ho_emi", "ho_spec" }
+        .Concat(new[] { "base", "glow", "detail", "normal", "dark", "decal" }.SelectMany(m => new[] { m + "_r0", m + "_r1" })).Select(n => new StringName(n)).ToArray();
     static readonly Dictionary<Shader, StringName[]> names = new();
 
-    /// <summary>Every parameter of its materials, as text.</summary>
+    /// <summary>Every parameter of its materials and its instances, as text.</summary>
     static List<string> Values(object ms)
     {
         var res = new List<string>();
@@ -62,6 +65,11 @@ public partial class EffectIdleValuesCheck : Node
                 res.Add($"{f.Name}.{n}={(v.VariantType == Variant.Type.Object ? v.AsGodotObject()?.GetInstanceId().ToString() : v.ToString())}");
             }
         }
+        // a mesh particle's clone has its moving values on its instances, the materials being shared
+        if (each.GetValue(ms) != null)
+            foreach (var f in new[] { mesh, twinMesh })
+                if (f.GetValue(ms) is MeshInstance3D node)
+                    foreach (var n in own) res.Add($"{f.Name}'s {n}={RenderingServer.InstanceGeometryGetShaderParameter(node.GetInstance(), n)}");
         return res;
     }
 

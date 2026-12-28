@@ -53,6 +53,17 @@ public class BreakableTagPassTests
         b.Apply(new BreakableUpdate(1, new[] { new BreakableEntry(name, (byte)state, 0, 0, 0) }));
 
     [Test]
+    public void TheHitSoundMaterialsAreThoseOfTheMarkersAnAttackHits()
+    {
+        // the tag pass sounds only what has the reactionArrow; each material once, no 0
+        var b = Field(Entity("a"), Actor("b"), Entity("c", ("SoundMaterial", "4")), Entity("d", ("SoundMaterial", "0")),
+            Entity("e", ("SoundMaterial", "9"), ("reactionArrow", "False")));
+        var found = new HashSet<int>();
+        b.HitSounds(found);
+        Assert.That(found, Is.EquivalentTo(new[] { 7, 4 }));
+    }
+
+    [Test]
     public void TheFlatPropertiesMakeTheMarker()
     {
         var b = Field(Actor("Box1", ("InitialSequence", "Idle_A"), ("reactionSequenceName", "Dead_A,Dead_B"),

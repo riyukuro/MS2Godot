@@ -24,6 +24,7 @@ public class HeightFogShaderSitesTests
         "shaders/field_lit.gdshader",
         "shaders/character_lit.gdshader",
         "shaders/npc_outline.gdshader",
+        "shaders/drop_item.gdshader",
         "shaders/field_glow.gdshader",
         "net/EffectInstance.cs",
         "scripts/PtEncode.cs",
@@ -55,6 +56,7 @@ public class HeightFogShaderSitesTests
     [TestCase("shaders/field_lit.gdshader", "ms2_hfog_share(world_pos.y, ms2_hfog)")]
     [TestCase("shaders/character_lit.gdshader", "ms2_hfog_share(world_pos.y, ms2_hfog)")]
     [TestCase("shaders/npc_outline.gdshader", "ms2_hfog_share(world_pos.y, ms2_hfog)")]
+    [TestCase("shaders/drop_item.gdshader", "ms2_hfog_share(world_pos.y, ms2_hfog)")]
     public void HelperCallersUseMs2HfogShare(string relPath, string expectedCall)
     {
         string src = Flat(FieldLightShaderMirrorTests.GameFile(relPath.Split('/')));

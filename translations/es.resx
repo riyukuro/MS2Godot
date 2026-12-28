@@ -654,6 +654,9 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>Compilando los gráficos del mapa: {0} fotogramas hasta ahora</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>Compilando los gráficos: {0} de {1}</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>Preparando el nuevo idioma. Se usará en cuanto esté listo.</value>
   </data>
