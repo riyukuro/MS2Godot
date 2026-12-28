@@ -74,7 +74,7 @@ public partial class NativeArtCostCheck : Node
         ("select box", SelectBoxCanvas.Movie, SelectBoxCanvas.Ask, 500), ("box stack", MultiOpenCanvas.Movie, MultiOpenCanvas.Ask, 300), ("item preview", PreviewCanvas.Movie, PreviewCanvas.Ask, 580),
         .. Enumerable.Range(1, 4).Select(static look => ("capsule machine " + look, CapsuleCanvas.Movie, (Action<NativePictures>)(p => CapsuleCanvas.Ask(p, look)), 4700)),
         ("lullu box", OpenBoxArt.LulluMovie, static p => LulluCanvas.AskLullu(p, "default"), 2700), ("pet box", OpenBoxArt.PetMovie, LulluCanvas.AskPet, 3800),
-        .. ScrollPlan.All.Select(static plan => ("scroll " + plan.Kind + (plan == ScrollPlan.Alone ? " alone" : ""), plan.Movie, (Action<NativePictures>)(p => ScrollCanvas.Ask(p, plan)), 700)),
+        .. ScrollPlan.All.Select(static plan => ("scroll " + plan.Kind + (plan == ScrollPlan.Alone ? " alone" : ""), plan.Movie, (Action<NativePictures>)(p => ScrollCanvas.Ask(p, plan)), plan.Kind == ScrollKind.PetTraining ? 2000 : 700)),
         ("score gauge", ScoreGaugeCanvas.Movie, ScoreGaugeCanvas.Ask, 30), ("duel bar", DuelBarCanvas.Movie, DuelBarCanvas.Ask, 185), ("shield bar", ShieldBarCanvas.Movie, ShieldBarCanvas.Ask, 310),
         .. new[] { DamageMeterCanvas.PartyMovie, DamageMeterCanvas.OwnMovie, DamageMeterCanvas.ChaosMovie }.Select(static movie => ("meter " + movie, movie, (Action<NativePictures>)(p => DamageMeterCanvas.Ask(movie, p)), 335)),
         ("black market", BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, 4900),
@@ -92,6 +92,8 @@ public partial class NativeArtCostCheck : Node
         ("level-up rewards", LevelUpPackageCanvas.Movie, LevelUpPackageCanvas.Ask, 1500),
         ("dictionary", GameDictionaryCanvas.Movie, GameDictionaryCanvas.Ask, 1500),
         ("fishing book", FishingBookCanvas.Movie, FishingBookCanvas.Ask, 1500),
+        ("pets", PetSystemCanvas.Movie, PetSystemCanvas.Ask, 2500),
+        ("item lock", ItemLockCanvas.Movie, ItemLockCanvas.Ask, 740),
         ("options", OptionCanvas.Movie, OptionCanvas.Ask, 1120),
         ("friends", CommunityCanvas.Movie, CommunityCanvas.Ask, 1250),
         ("friends question", CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, 200),
@@ -176,6 +178,7 @@ public partial class NativeArtCostCheck : Node
         ("effect balloons", EffectBalloonArt.Movie, EffectBalloonArt.Ask, 100),
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
+        ("taming gauges", TamingSignArt.Movie, TamingSignArt.Ask, 100),
     ];
 
     /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>

@@ -97,6 +97,8 @@ public sealed class ItemLockBook {
     public event Action<int, int> Notice;
     /// <summary>The bag changed (BindItemBag).</summary>
     public event Action BagChanged;
+    /// <summary>The server has answered a <see cref="Confirm"/>, after the bag was told.</summary>
+    public event Action Answered;
     /// <summary>An inventory slot needs a redraw (RefreshItemSlot) for this uid.</summary>
     public event Action<long> ItemRefresh;
     /// <summary>A mode 3 body replaced an inventory item: the host stores it.</summary>
@@ -178,12 +180,14 @@ public sealed class ItemLockBook {
                     if (item != null) ItemRefresh?.Invoke(uid);
                 }
                 BagChanged?.Invoke();
+                Answered?.Invoke();
                 break;
             case ItemLockMessage.Result x:
                 if (x.Code == 1) Notice?.Invoke(NoticeLocked, 0);
                 else if (x.Code == 3) Notice?.Invoke(NoticeResult3, 0);
                 else Notice?.Invoke(NoticeLocked, x.Code);
                 BagChanged?.Invoke(); // the result refreshes the bag and the lock buttons
+                Answered?.Invoke();
                 break;
         }
     }

@@ -13,8 +13,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     ItemPetTrainingDialogController petTraining;   // from open until the close
-    MovieDialog petTrainingMovie;                  // the movie, from open until the unload
-    Action petTrainingAnswer;
+    readonly ScrollStage petTrainingStage = new(); // its view, from open until the unload
 
     bool PetTrainingOpen => petTraining != null && !petTraining.IsClosed;
 
@@ -23,39 +22,29 @@ public partial class HudScene
     {
         if (PetTrainingOpen) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("pet training: needs the live session"); return; }
-        ClosePetTrainingMovie();
+        OpenPetTraining(live, new(item.Uid));
+    }
+
+    void OpenPetTraining(Ms2Godot.Net.LiveSession live, ItemScrollController.Held held)
+    {
         var tables = hudModel.Tables;
         var c = new ItemPetTrainingDialogController
         {
+            TakeOver = held,
+            BagItems = () => BagOf(live, Pets),
             UseItem = (uid, arg) => live.Inventory?.RequestUse?.Invoke(uid, arg),
             Find = uid => live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, tables.Items) : null,
             Notice = SystemNoticeText,
             Text = key => tables.Common(key) ?? key,
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
         };
-        c.SetOwner(item.Uid);
-        Action answer = c.OnTrainingComplete;
-        petTrainingAnswer = answer;
-        live.PetTrainingCompleted += answer;
-        c.Closed += () => { if (petTrainingAnswer == answer) { live.PetTrainingCompleted -= answer; petTrainingAnswer = null; } };
-        c.Unloaded += ClosePetTrainingMovie;
-        petTraining = c;
-        BindBoxAnswers();
-        petTrainingMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"pet training: item {item.ItemId} load={petTrainingMovie.Loaded}");
-        uiRoot.AddChild(petTrainingMovie);
+        c.SetOwner(held.Scroll);
+        live.PetTrainingCompleted += c.OnTrainingComplete;
+        c.Closed += () => live.PetTrainingCompleted -= c.OnTrainingComplete;
+        ShowPetTraining(c, now => OpenPetTraining(live, now));
     }
 
-    void ClosePetTrainingMovie()
-    {
-        if (Ms2Godot.Net.LiveSession.Instance is { } live && petTrainingAnswer != null) live.PetTrainingCompleted -= petTrainingAnswer;
-        petTrainingAnswer = null;
-        if (petTrainingMovie == null) return;
-        var m = petTrainingMovie;
-        petTrainingMovie = null;
-        m.Host.Unload();
-        m.QueueFree();
-    }
+    void ShowPetTraining(ItemPetTrainingDialogController c, Action<ItemScrollController.Held> again) => ShowItemScroll(petTrainingStage, petTraining = c, again);
 
     /// <summary>HandleTrainingBindPetButton's answer (uimessagebox.cpp:1751) on the open window.</summary>
     bool PetTrainingBindPet(int button, long itemUid) =>

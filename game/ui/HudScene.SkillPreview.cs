@@ -81,8 +81,7 @@ public partial class HudScene
         // as many pixels as the picture takes on the screen
         Texture2D Figure()
         {
-            double by = (m?.View?.Native as Native.PhonePageCanvas)?.Page is PhoneSkillPreviewWindow page ? (double)page.Picture.H / SkillPreviewView.FigureHigh : m?.View?.GetGlobalTransformWithCanvas().Scale.Y ?? 1;
-            by = Math.Max(1, by);
+            double by = Math.Max(1, m?.View?.GetGlobalTransformWithCanvas().Scale.Y ?? 1);
             return PreviewFigure(new((int)Math.Round(SkillPreviewView.FigureWide * by), (int)Math.Round(SkillPreviewView.FigureHigh * by)));
         }
         m = NewViewOf(SkillPreviewLook(), c, view, v => c.Native = v, () => c.Native, PhoneSkillPreviewWindow.LayoutWidth,
@@ -91,11 +90,13 @@ public partial class HudScene
                 var h = new SkillPreviewWindowHost(c, view, released);
                 return (h, (art, image, missing) => new Native.SkillPreviewCanvas(h, assets, art, image, Figure, missing));
             },
-            kit => new PhoneSkillPreviewWindow(kit, view));
+            kit => new PhoneSkillPreviewWindow(kit, view)
+            {
+                FigureOf = (w, h) => m is null ? null : FormattableString.Invariant($"img://{m.Host.Id}:avatar/{Math.Max(w, SkillPreviewView.FigureWide)}/{Math.Max(h, SkillPreviewView.FigureHigh)}"),
+            });
         if (m.View == null) return m;
-        if (m.View.Native is Native.PhonePageCanvas phone) phone.Figure = Figure;
         string figure = "img://" + m.Host.Id + ":avatar/";
-        if (c.Native == null) m.View.ImageLookup = url => url.StartsWith(figure, StringComparison.OrdinalIgnoreCase) && AvatarView.SizeOf(url) is { } size ? PreviewFigure(size) : null;
+        m.View.ImageLookup = url => url.StartsWith(figure, StringComparison.OrdinalIgnoreCase) && AvatarView.SizeOf(url) is { } size ? PreviewFigure(size) : null;
         return m;
     }
 }

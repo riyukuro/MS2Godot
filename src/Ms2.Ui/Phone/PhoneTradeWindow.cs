@@ -160,13 +160,7 @@ public abstract class PhoneTradeWindow : PhoneWindow, IPhoneBagPage
         area.List.Content = 0;
         area.List.Sized();
         if (string.IsNullOrEmpty(say)) return;
-        int size = M.S(44), pitch = PhoneKit.LinePitch(size);
-        var lines = new List<string>();
-        foreach (var given in say.Split('\n'))
-            foreach (var l in Kit.Wrap(new[] { new PhoneRun(given, PhoneKit.Quiet) }, size, room.W - 4 * M.Gap)) lines.Add(l[0].Text);
-        int first = room.Y + room.H / 2 - (lines.Count - 1) * pitch / 2;
-        for (int i = 0; i < lines.Count; i++)
-            area.Parts.Add(Kit.Text(i == 0 ? "empty" : "empty " + i, lines[i], size, PhoneKit.Quiet, room.X + room.W / 2, first + i * pitch, PhoneAlign.Middle, room.W - 4 * M.Gap));
+        Kit.Said(area.Parts, "empty", say, M.S(44), PhoneKit.Quiet, room, room.W - 4 * M.Gap);
     }
 
     // ---- the sheet of the chosen thing

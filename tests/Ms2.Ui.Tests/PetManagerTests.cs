@@ -10,7 +10,7 @@ public class PetManagerTests
     const int Me = 100, Other = 200, Absent = 300;
     const long OldUid = 11, NewUid = 22;
 
-    sealed class Host : IPetResponseHost
+    internal sealed class Host : IPetResponseHost
     {
         public readonly List<string> Log = new();
         public readonly Dictionary<int, long> Uids = new() { [Me] = OldUid, [Other] = OldUid };
@@ -46,7 +46,7 @@ public class PetManagerTests
         public void RenameFieldPet(int owner, string name) => Renamed.Add($"{owner} {name}");
     }
 
-    static PetResponse R(PetResponseKind kind, int owner = Me, int value = 0, long uid = 0, byte flag = 0, PetItemRef item = null) =>
+    internal static PetResponse R(PetResponseKind kind, int owner = Me, int value = 0, long uid = 0, byte flag = 0, PetItemRef item = null) =>
         new(kind, 0, owner, value, uid, 0, flag, null, Array.Empty<PetOption>(), null, Array.Empty<KeyValuePair<int, ushort>>(), item);
 
     static PetItemRef Known(long uid, int id = 50300001) => new(id, uid, 1, new EquipItem { Id = id, Uid = uid });

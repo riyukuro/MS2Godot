@@ -406,13 +406,16 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     bool dropped;    // an item was just let go here: the part under it lights without a tooltip, also when it is filled now
     bool dropSeen;   // the mouse has not moved since then
 
+    /// <summary>A list from which one item after the other is taken: the one that comes under the resting mouse explains itself.</summary>
+    protected virtual bool TellsNext => false;
+
     /// <summary>The mouse came to another part (or the part under it changed): the old tooltip goes. Returns whether a new one may
     /// come: a slot filled again under the mouse shows its tooltip anew, but not for another item that took the place of the one
-    /// the mouse came to. The pad's focus was put on the slot itself, so there it is the tooltip of what is in it now.</summary>
+    /// the mouse came to (<see cref="TellsNext"/>). The pad's focus was put on the slot itself, so there it is the tooltip of what is in it now.</summary>
     protected bool NextTooltip(bool samePart, long uid)
     {
         HideTooltip();
-        if (samePart && !padOn && uid != 0 && hoverUid != 0 && uid != hoverUid) return false;
+        if (samePart && !padOn && !TellsNext && uid != 0 && hoverUid != 0 && uid != hoverUid) return false;
         hoverUid = dropped ? -1 : uid;
         return !dropped && Host != null && DragBinding == null && !window.TooltipWaits;
     }

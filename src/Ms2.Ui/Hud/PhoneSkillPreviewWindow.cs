@@ -8,11 +8,11 @@ public sealed class PhoneSkillPreviewWindow : PhoneProgressWindow
     public const int LayoutWidth = 1700;
 
     readonly PhoneArea figure;
-    public PhoneArea Figure => figure;
+    public PhoneArea Middle => figure;
+    public override (PhoneArea Area, PhoneRect Box)? Figure => View.FigureShown ? (figure, picture) : null;
     public SkillPreviewView View { get; }
     public override WindowView Shown => View;
-    /// <summary>Where the picture stands in the area.</summary>
-    public PhoneRect Picture { get; private set; }
+    PhoneRect picture;      // where it stands in the area
 
     public PhoneSkillPreviewWindow(PhoneKit kit, SkillPreviewView view) : base(kit)
     {
@@ -35,9 +35,9 @@ public sealed class PhoneSkillPreviewWindow : PhoneProgressWindow
         // down to the edge: nothing stands under the figure
         var room = ContentOf(figure) with { H = FootTop + M.Foot - ContentTop };
         int high = room.H, wide = high * SkillPreviewView.FigureWide / SkillPreviewView.FigureHigh;
-        Picture = new PhoneRect(room.X + (room.W - wide) / 2, room.Y, wide, high);
+        picture = new PhoneRect(room.X + (room.W - wide) / 2, room.Y, wide, high);
         if (!View.FigureShown) return;
-        figure.Parts.Add(new PhonePart { Name = "turn", Kind = PhoneKind.Field, Look = PhoneLook.None, Box = Picture, Slide = Turn });
+        figure.Parts.Add(new PhonePart { Name = "turn", Kind = PhoneKind.Field, Look = PhoneLook.None, Box = picture, Slide = Turn });
         int size = M.Button, right = room.X + room.W - size, middle = room.Y + room.H / 2;
         figure.Parts.Add(Quick(Kit.Button("nearer", new PhoneRect(right, middle - size - g, size, size), "+", () => View.Zoom(1), size: M.S(72))));
         figure.Parts.Add(Quick(Kit.Button("farther", new PhoneRect(right, middle + g, size, size), "-", () => View.Zoom(-1), size: M.S(72))));

@@ -8436,6 +8436,7 @@ public partial class HudScene : Node, IUiStageHost
         TickSnowman();                                           // UISnowmanEventDialog::vfunc_72
         TickBingo();                                             // UIBingoEventDialog::vfunc_72
         TickRps();                                               // UIRpsEventDialog::RefreshBannerButton
+        petSystem?.Update();
         highlightMenu?.Update();                                 // UIHighlightGameMenu::vfunc_72
         TickGamePadMenu();                                       // UIGamePadMenuDialog::vfunc_72
         popupMenu?.Update();       // UIPopUpMenu::vfunc_15

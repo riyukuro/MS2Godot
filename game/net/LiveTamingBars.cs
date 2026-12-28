@@ -34,7 +34,11 @@ public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
     }
 
     readonly TamingBarController controller;
-    readonly MovieDialog movie;
+    readonly Ms2.Formats.Pack.PackSet packs;
+    readonly UiAssets assets;
+    readonly TamingSigns signs;
+    MovieDialog movie;                  // with the original look only
+    Vector2 window = new(1280, 720);
     readonly Dictionary<int, Tracked> actors = new();
     readonly Dictionary<TamingBarController.Actor, Tracked> byActor = new();
     readonly List<int> gone = new();
@@ -62,7 +66,9 @@ public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
 
     /// <summary>The live field's layer, while it is in the tree.</summary>
     public static LiveTamingBars Live { get; private set; }
-    /// <summary>The controller (null when the movie did not load).</summary>
+    /// <summary>The gauges drawn by the engine.</summary>
+    public TamingSigns Signs => signs;
+    /// <summary>The controller (null when the tables did not load).</summary>
     public TamingBarController Controller => controller;
 
     public LiveTamingBars(Ms2.Formats.Pack.PackSet packs)
@@ -94,11 +100,35 @@ public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
             c.MaxPointEffect = tables.PetTamingMaxPointEffect;
             c.SpawnEffect = (a, name) => byActor.TryGetValue(a, out var t) && IsInstanceValid(t.Root) && SpawnEffect != null ? SpawnEffect(name, t.Root) : 0;
             c.StopEffect = id => StopEffect?.Invoke(id);
-            movie = new MovieDialog(FieldContents.Ui(packs), c, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720));
-            AddChild(movie);
+            this.packs = packs;
+            assets = FieldContents.Ui(packs);
             controller = c;
+            signs = new TamingSigns(this, assets, Draw);
+            // the movie is loaded with the field, as it always was; the engine's pictures are read on a worker till the first gauge asks for them
+            if (Settings.OriginalInventory) signs.Start();
         }
-        catch (Exception e) { GD.PushWarning("taming bar movie: " + e.Message); movie = null; }
+        catch (Exception e) { GD.PushWarning("taming gauges: " + e.Message); }
+    }
+
+    /// <summary>The gauges drawn by the engine, or by their movie.</summary>
+    void Draw(bool native)
+    {
+        if (movie != null)
+        {
+            movie.Host.Unload();
+            RemoveChild(movie);
+            movie.QueueFree();
+            movie = null;
+        }
+        controller.Make = native ? signs.New : null;
+        if (!native)
+            try
+            {
+                movie = new MovieDialog(assets, controller, StreamerView.Model(new UiModel(GameTables.Shared(packs, GameOptions.StringLanguage))), window);
+                AddChild(movie);
+            }
+            catch (Exception e) { GD.PushWarning("taming bar movie: " + e.Message); movie = null; }
+        controller.Redraw();
     }
 
     public LiveTamingBars() { }
@@ -123,10 +153,12 @@ public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
         if (Live == this) Live = null;
     }
 
-    /// <summary><see cref="IMovieLayer"/>: the movie laid out for the new window.</summary>
+    /// <summary><see cref="IMovieLayer"/>: laid out for the new window.</summary>
     public void Resize(Vector2 window)
     {
+        this.window = window;
         u = UiScale.For(window);
+        signs?.Rescale(u);
         movie?.Relayout(window);
     }
 
@@ -138,6 +170,8 @@ public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
         if (controller == null) return;
         var t = Track(petId);
         if (t == null) return;
+        // only the local player's own taming shows a gauge
+        if (kind != 0 && kind == SelfObjectId()) signs.Start();
         controller.SetKind(t.Actor, kind);
         var r = controller.SetTamingPoint(t.Actor, point);
         if (r.MaxNotice) MaxNotice?.Invoke();

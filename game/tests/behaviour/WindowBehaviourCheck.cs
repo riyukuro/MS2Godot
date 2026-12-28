@@ -66,6 +66,11 @@ public partial class WindowBehaviourDriver : Node
         ["petuse"] = () => new PetUseBehaviour(),
         ["skillset"] = () => new SkillSetBehaviour(),
         ["preview"] = () => new PreviewBehaviour(),
+        ["pets"] = () => new PetBehaviour(),
+        ["other_pet"] = () => new OtherPetBehaviour(),
+        ["item_lock"] = () => new LockBehaviour(),
+        ["pet_training"] = () => new PetTrainingBehaviour(),
+        ["pet_extraction"] = () => new PetExtractionBehaviour(),
     };
 
     /// <summary>What was seen after one step.</summary>

@@ -13,7 +13,7 @@ using Ms2Godot.Ui;
 namespace Ms2Godot.Tests.Behaviour;
 
 /// <summary>The settings of a tab of the chat: a new one that the chat window has just made.</summary>
-public sealed class ChatTabBehaviour : PlacedBehaviour
+public sealed class ChatTabBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "talkPanelSettingMovie";
     protected override string ControllerField => "talkPanelSetting";
@@ -71,7 +71,7 @@ public sealed class ChatTabBehaviour : PlacedBehaviour
 }
 
 /// <summary>What is picked up by itself.</summary>
-public sealed class LootBehaviour : PlacedBehaviour
+public sealed class LootBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "itemGetOptionMovie";
     protected override string ControllerField => "itemGetOption";
@@ -106,7 +106,7 @@ public sealed class LootBehaviour : PlacedBehaviour
 }
 
 /// <summary>The ready ways to spend the skill points.</summary>
-public sealed class PresetBehaviour : PlacedBehaviour
+public sealed class PresetBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "skillAutoDistributeMovie";
     protected override string ControllerField => "skillAutoDistribute";
@@ -135,7 +135,7 @@ public sealed class PresetBehaviour : PlacedBehaviour
 }
 
 /// <summary>What the pet uses by itself: one item that the bag has, and one that is gone.</summary>
-public sealed class PetUseBehaviour : PlacedBehaviour
+public sealed class PetUseBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "itemAutoUseMovie";
     protected override string ControllerField => "itemAutoUse";
@@ -160,7 +160,7 @@ public sealed class PetUseBehaviour : PlacedBehaviour
 }
 
 /// <summary>The named sets of skills: a new character with three sets.</summary>
-public sealed class SkillSetBehaviour : PlacedBehaviour
+public sealed class SkillSetBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "skillCompactMovie";
     protected override string ControllerField => "skillCompact";
@@ -205,7 +205,7 @@ public sealed class SkillSetBehaviour : PlacedBehaviour
 }
 
 /// <summary>The look at an emote.</summary>
-public sealed class PreviewBehaviour : PlacedBehaviour
+public sealed class PreviewBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "skillPreviewMovie";
     protected override string ControllerField => "skillPreview";

@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// to a level as a column of cards.</summary>
 public abstract class PhoneProgressWindow : PhoneWindow
 {
-    protected const uint Soft = 0xccd2da, Good = 0x9be04a, Filled = 0xc98a1b;
+    protected const uint Soft = 0xccd2da, Good = 0x9be04a;
     const double CloseWidth = 248;
     protected const string SheetPopup = "details", OkLabel = "$s_achieve_reward_filter_ok", WaitLabel = "$s_ms2godot_shop_wait";
 
@@ -20,6 +20,10 @@ public abstract class PhoneProgressWindow : PhoneWindow
     protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
     /// <summary>A panel at one side of the screen, which leaves the rest to the game (<see cref="PhoneWindow"/>).</summary>
     protected PhoneProgressWindow(PhoneKit kit, (int X, int Width) across) : base(kit, dims: false, across: across) { }
+
+    /// <summary>Where a figure that the engine renders stands under the parts of an area, null for none, and its picture's address by its size.</summary>
+    public virtual (PhoneArea Area, PhoneRect Box)? Figure => null;
+    public Func<int, int, string> FigureOf = static (_, _) => null;
 
     /// <summary>The page lies on the screen's own place and Back closes its innermost box.</summary>
     protected void Take(WindowView view)
@@ -50,16 +54,6 @@ public abstract class PhoneProgressWindow : PhoneWindow
         var p = Kit.Button(name, box, Plain(T(key)), tap, look, why: why, size: M.S(40), icon: on ? yes : no, iconHeight: M.S(56));
         p.Key = on ? "on" : "off";
         return p;
-    }
-
-    /// <summary>A line that is full as far as the player is, with a text over it.</summary>
-    protected void Gauge(List<PhonePart> into, string name, PhoneRect bar, double part, string text)
-    {
-        var gauge = new PhonePart { Name = "gauge " + name, Kind = PhoneKind.Picture, Look = PhoneLook.Field, Box = bar };
-        var inside = bar.Less(M.S(6));
-        if ((int)Math.Round(part * inside.W) is > 0 and var full) gauge.Icons.Add(new PhoneIcon(PhoneIcon.Fill, inside with { W = full }, Filled));
-        into.Add(gauge);
-        if (text.Length > 0) into.Add(Kit.Text("far " + name, text, M.S(34), PhoneKit.White, bar.X + bar.W / 2, bar.Y + bar.H / 2, PhoneAlign.Middle, inside.W));
     }
 
     /// <summary>The lines of the sheet, and below them the places and the persons <paramref name="html"/> names, as buttons.</summary>

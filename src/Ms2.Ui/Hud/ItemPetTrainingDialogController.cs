@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// inventory and shows the level and exp the item's offsetExp would give; onClickConfirm uses the item with the pet's uid
 /// (asking first in box 0x11 for a pet that binds on use). ResponsePet 0xD is the done (<see cref="OnTrainingComplete"/>).
 /// </summary>
-public sealed class ItemPetTrainingDialogController : UiController, IItemScrollSlotOwner
+public sealed partial class ItemPetTrainingDialogController : ItemScrollController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitempettrainingdialog";
     protected override bool TweenEnabled => true;   // UIItemPetTrainingDialog ctor: SetTweenEnabled(1) (uiitempettrainingdialog.cpp:95)
@@ -59,7 +59,6 @@ public sealed class ItemPetTrainingDialogController : UiController, IItemScrollS
     public (int Level, long Cur, long Need)? Preview { get; private set; }
 
     string slot = "";
-    bool closing;
 
     string T(string key) => Text != null ? Text(key) ?? key : Model?.Tables.Common(key) ?? key;
     static string Num(long n) => NumberText.Group(n.ToString(CultureInfo.InvariantCulture));
@@ -76,22 +75,27 @@ public sealed class ItemPetTrainingDialogController : UiController, IItemScrollS
     {
         base.OnLoadComplete();
         slot = TypeName + ".slot";
-        Box = Find(Owner);
+        var held = TakeOver?.More as Trained;
+        Box = Find(Owner) ?? held?.Box;                                            // the card is gone once it was used
         if (Box?.Data == null) return;
         OffsetExp = (uint)Box.Data.FunctionXmlInt("offsetExp");                    // GetInt(L"offsetExp", 0), as unsigned
         if (OffsetExp == 0) return;
         if (Host?.Entity is not { } root) return;
         Host.Set(root, "mouseChildren", true);
         Host.Set(root, "mouseEnabled", true);
-        Host.Invoke(root, "setData", Host.Obj(("bindID", slot), ("trainingItemName", ItemName(Box)),
-            ("trainingExpDesc", ClientFormat.Format(T("s_pet_training_dialog_exp_desc"), Num(OffsetExp))), ("offsetExp", (double)OffsetExp)));
+        if (Native == null) Host.Invoke(root, "setData", Host.Obj(("bindID", slot), ("trainingItemName", ItemName(Box)),
+            ("trainingExpDesc", ExpGiven), ("offsetExp", (double)OffsetExp)));
+        TakeUp(held);
     }
+
+    string ExpGiven => ClientFormat.Format(T("s_pet_training_dialog_exp_desc"), Num(OffsetExp));
 
     /// <summary>vfunc_67 (@0x140e57bd0): owner, slot (FUN_140d42630), pet, box, offset and done reset.</summary>
     public override void Close()
     {
-        if (closing) return;
+        if (closing) { base.Close(); return; }
         closing = true;
+        DropBox();
         Owner = 0;
         slot = "";
         Pet = Box = null;
@@ -129,13 +133,13 @@ public sealed class ItemPetTrainingDialogController : UiController, IItemScrollS
     /// </summary>
     public bool OnClickConfirm()
     {
+        if (Box == null) return true;                                   // not loaded yet
         if (Model == null || !Model.HasLocalPlayer) return false;
-        if (Pet != null && InventoryController.NeedsBindConfirm(Pet))
-        {
-            ShowBox(InventoryEquip.BindBox(Model, Pet, BindKey, BindPetTag));
-            return true;
-        }
-        SendTrainingRequest();
+        if (Holding || Done || Asking) return true;
+        if (Pet != null && !Fits(Pet)) { BagChanged(); return true; }
+        if (Pet != null && InventoryController.NeedsBindConfirm(Pet)) Ask(InventoryEquip.BindBox(Model, Pet, BindKey, BindPetTag), ShowBox);
+        else if (Pet != null && Native != null) Ask(UseBox(Pet), ShowBox);
+        else SendTrainingRequest();
         return true;
     }
 
@@ -143,7 +147,7 @@ public sealed class ItemPetTrainingDialogController : UiController, IItemScrollS
     /// decimal.</summary>
     public void SendTrainingRequest()
     {
-        if (Host?.Entity == null || Box == null || Pet == null) return;
+        if (Host?.Entity == null || Box == null || Pet == null || Done || !Begins(Pet.Uid)) return;
         UseItem(Box.Uid, ((ulong)Pet.Uid).ToString(CultureInfo.InvariantCulture));
     }
 
@@ -153,7 +157,7 @@ public sealed class ItemPetTrainingDialogController : UiController, IItemScrollS
     {
         if (button != 0) return true;
         if (find(itemUid) == null) return false;
-        if (c == null || c.IsClosed) return true;
+        if (c == null || c.IsClosed || c.Pet?.Uid != itemUid) return true;
         c.SendTrainingRequest();
         return true;
     }
@@ -161,9 +165,11 @@ public sealed class ItemPetTrainingDialogController : UiController, IItemScrollS
     /// <summary>FUN_140e57cb0 (ResponsePet, mode 0xD): complete, done.</summary>
     public void OnTrainingComplete()
     {
-        if (closing || Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "complete");
+        // the answer to a window before this one is not this one's
+        if (closing || Host?.Entity == null || !Answered(AskedFor)) return;
         Done = true;
+        if (Native != null) { Refresh(); return; }
+        Host.Invoke(Host.Entity, "complete");
     }
 
     // ---- the slot (ItemScrollSlot) ------------------------------------------------------------------------------------
@@ -224,27 +230,42 @@ public sealed class ItemPetTrainingDialogController : UiController, IItemScrollS
     /// </summary>
     public void DropPet(long uid)
     {
-        if (Host?.Entity == null || Owner == 0 || Done || Model == null) return;
+        if (Host?.Entity == null || Owner == 0 || Done || Holding || Model == null) return;
         var pet = Find(uid);
         if (!CheckPet(pet, true)) return;
         var box = Find(Owner);
         if (box?.Data == null) return;
+        if (uid != Pet?.Uid) DropBox();
+        PutIn(pet);
+    }
+
+    protected override void PutIn(Item pet)
+    {
         Pet = pet;
-        Host.Push(slot);
         var r = pet.Record;
         var t = Train(Model.Tables.PetExp, (ushort)(r?.PetLevel ?? 1), pet.Rarity, (ushort)pet.Data.LevelLimit, r?.PetExp ?? 0, OffsetExp, Model.Tables.PetMaxLevel);
         Preview = t;
-        string exp = ClientFormat.Format(T("s_pet_training_dialog_pet_exp"), t.Level, Num(t.Cur), Num(t.Need));
-        Host.Invoke(Host.Entity, "selectPet", Host.Obj(("petName", Colored(pet)), ("petGUID", MailTexts.IdText(pet.Uid)),
-            ("petExp", exp), ("petCurrentExp", (double)t.Cur), ("petMaxExp", (double)t.Need)));
+        ShowPet();
     }
+
+    void ShowPet()
+    {
+        if (Host?.Entity == null || Pet == null || Preview is not { } t) return;
+        if (Native != null) { Refresh(); return; }
+        Host.Push(slot);
+        Host.Invoke(Host.Entity, "selectPet", Host.Obj(("petName", Colored(Pet)), ("petGUID", MailTexts.IdText(Pet.Uid)),
+            ("petExp", ExpText(t)), ("petCurrentExp", (double)t.Cur), ("petMaxExp", (double)t.Need)));
+    }
+
+    string ExpText((int Level, long Cur, long Need) t) =>
+        ClientFormat.Format(T("s_pet_training_dialog_pet_exp"), t.Level, Num(t.Cur), Num(t.Need));
 
     /// <summary>FUN_140e58280: the slot emptied; not done: selectPet with no argument.</summary>
     void OnPetRemoved()
     {
         Pet = null;
         Preview = null;
-        if (Host?.Entity == null || Done) return;
+        if (Host?.Entity == null || Done || Native != null) return;
         Host.Invoke(Host.Entity, "selectPet");
     }
 
@@ -261,8 +282,9 @@ public sealed class ItemPetTrainingDialogController : UiController, IItemScrollS
     public void RemovePet()
     {
         if (slot.Length == 0) return;
-        OnPetRemoved();
-        Host?.Push(slot);
+        if (!InFlight) { DropBox(); OnPetRemoved(); }
+        if (Native == null) Host?.Push(slot);
+        else Refresh();
     }
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) => Array.Empty<string>();

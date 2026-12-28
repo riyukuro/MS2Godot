@@ -59,6 +59,8 @@ game/ui/native/NMenuButton.cs	(Big ? "export_common_menu_big_" : "export_common_
 game/ui/native/NameSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
 game/ui/native/NameSignArt.cs	s.Name	1	masked before: the name tags give the sign what StreamerMode.NameTagPlayer gave
 game/ui/native/NoticeFilm.cs	name	-	game data
+game/ui/native/PetSystemCanvas.Info.cs	assets.Str(talent.Name)	-	game data
+game/ui/native/PetSystemCanvas.Remake.cs	r.Name	1	a pet's name: the game's own, or the one its owner gave the pet, not a player's name
 game/ui/native/OpenBoxArt.cs	Name	-	game data
 game/ui/native/PhoneChatCanvas.cs	target	1	not drawn: the layer the chosen target's label is drawn on
 game/ui/native/PreviewCanvas.cs	owner	1	not drawn: the dialog whose number the figure's picture is found by
@@ -242,6 +244,8 @@ src/Ms2.Ui/Hud/ItemEnchantDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/ItemEnchantTransformDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/ItemEnchantTransformDialogController.cs	info.Name	-	game data
 src/Ms2.Ui/Hud/ItemEventOpenBoxController.cs	name	-	game data
+src/Ms2.Ui/Hud/ItemLockView.cs	s.Name	-	game data
+src/Ms2.Ui/Hud/ItemPetTrainingDialogController.Rules.cs	name	1	a pet's name: the game's own, or the one its owner gave the pet, not a player's name
 src/Ms2.Ui/Hud/ItemRemakeScrollDialogController.cs	LockItemText(lockId, LockLevel(Target))	-	game data
 src/Ms2.Ui/Hud/ItemRemakeScrollDialogController.cs	MainRow(Target) + Tip.RemakeOptionText(Target, 2, true, out _)	-	game data
 src/Ms2.Ui/Hud/ItemRemakeScrollDialogController.cs	name	-	game data
@@ -364,6 +368,7 @@ src/Ms2.Ui/Hud/PartyVoteUi.cs	owner	1	masked where it is drawn: the line puts Sh
 src/Ms2.Ui/Hud/PcBangDialogController.cs	target	-	game data
 src/Ms2.Ui/Hud/PetSystemDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/PetSystemDialogController.cs	t.Name	-	game data
+src/Ms2.Ui/Hud/PetSystemView.cs	Tabs[tab].Name	-	game data
 src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	need.Name	-	game data
 src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	r.Links[i].Name	-	game data
 src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	r.Name	-	game data
@@ -419,9 +424,16 @@ src/Ms2.Ui/Hud/PhoneMarketWindow.Sheet.cs	sheet.Name	-	game data
 src/Ms2.Ui/Hud/PhoneMarketWindow.cs	MarketField.Name	3	not a name: the field an item is searched in
 src/Ms2.Ui/Hud/PhonePartyRegisterWindow.cs	name	1	not a name: the label of a line
 src/Ms2.Ui/Hud/PhonePartySearchWindow.cs	r.Leader	1	masked where it is made: the value is the shown name
+src/Ms2.Ui/Hud/PhonePetWindow.cs	ColorOf(w.Target)	-	game data
+src/Ms2.Ui/Hud/PhonePetWindow.cs	T(t.Name)	-	game data
+src/Ms2.Ui/Hud/PhonePetWindow.cs	View.Album[i].Name	-	game data
+src/Ms2.Ui/Hud/PhonePetWindow.cs	View.GroupName	-	game data
+src/Ms2.Ui/Hud/PhonePetWindow.cs	lines.Length == 1 ? name : name + " " + Id(i)	-	game data
+src/Ms2.Ui/Hud/PhonePetWindow.cs	name	1	a pet's name: the game's own, or the one its owner gave the pet, not a player's name
+src/Ms2.Ui/Hud/PhonePetWindow.cs	w.Name	1	a pet's name: the game's own, or the one its owner gave the pet, not a player's name
+src/Ms2.Ui/Hud/PhonePetWindow.cs	w.ResultName	1	a pet's name: the game's own, or the one its owner gave the pet, not a player's name
 src/Ms2.Ui/Hud/PhonePlayerTradeWindow.cs	tip.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhonePreviewWindow.cs	Head(Board.Name, Board.Slot)	-	game data
-src/Ms2.Ui/Hud/PhoneProgressWindow.cs	"far " + name	1	not drawn: the part's own name
 src/Ms2.Ui/Hud/PhoneProgressWindow.cs	links[i].Name	-	game data
 src/Ms2.Ui/Hud/PhoneProgressWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
@@ -566,11 +578,13 @@ src/Ms2.Ui/Launch/ServerPhoneWindow.cs	name + " label"	1	not shown: the name of 
 src/Ms2.Ui/LiveInteractObjects.cs	counts[name]	-	game data
 src/Ms2.Ui/LiveInteractObjects.cs	name	-	game data
 src/Ms2.Ui/OwnStateExit.cs	name	-	game data
+src/Ms2.Ui/Phone/PhoneKit.cs	i == 0 ? name : name + " " + i	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Phone/PhoneKit.cs	name + " " + n++	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Phone/PhoneMenuWindow.cs	name	2	masked where it is drawn: the value is the shown name, the controller finds the real one
 src/Ms2.Ui/Phone/PhoneSheet.cs	a.Name + " head " + i	-	game data
 src/Ms2.Ui/Phone/PhoneSheet.cs	a.Name + " line " + n++	-	game data
 src/Ms2.Ui/Phone/PhoneSheet.cs	a.Name + " value " + n	-	game data
+src/Ms2.Ui/Phone/PhoneSheet.cs	"far " + name	1	not drawn: the part's own name
 src/Ms2.Ui/Phone/PhoneTradeWindow.cs	data.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Phone/PhoneTradeWindow.cs	name + " " + i	-	game data
 src/Ms2.Ui/Phone/PhoneWindowHost.cs	TextInput(e, name, size, maxChars)	1	not a name: what the field is called

@@ -63,15 +63,17 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public Vector2 Off { get; init; }
         /// <summary>It is the ground of a row: the row's icons lie over it, and all its other buttons.</summary>
         public bool Under { get; init; }
+        /// <summary>The pieces from that depth on lie over the light of those below. 0: the light is over all.</summary>
+        public int Over { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
     protected sealed class Button
     {
         public Part Part;
-        public DrawLayer Add;
+        public DrawLayer Add, Top;
         public PlaceHit Hit;
         public Face Face;
         public Vector2 At, Size;
@@ -398,10 +400,12 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     /// <summary>An icon in a row, between what is under and over its buttons.</summary>
     /// <param name="cut">A picture wider than its box loses its sides.</param>
-    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, float? cut = null)
+    /// <param name="gray">Without its colours.</param>
+    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, float? cut = null, bool gray = false)
     {
         if (r.IconsUsed == r.Icons.Count) r.Icons.Add(NewLayer(inside: r.IconRoot));
         RenderingServer.CanvasItemSetSelfModulate(r.Icons[r.IconsUsed].Id, tone ?? Colors.White);
+        SetGray(r.Icons[r.IconsUsed], gray);
         DrawIcon(r.Icons[r.IconsUsed++], box, path, cut);
     }
 
@@ -438,7 +442,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     // ---- item slots
 
-    sealed class SlotView { public DrawLayer Ground, Layer, Clock; public readonly BagSlotLook Look = new(); public bool Shown; public float Remain; public PlaceHit Hit; public Vector2 At; }
+    sealed class SlotView { public string Name; public DrawLayer Ground, Layer, Clock; public readonly BagSlotLook Look = new(); public bool Shown, Dragged; public float Remain; public PlaceHit Hit; public Vector2 At; }
     readonly List<SlotView> slots = new();
     readonly List<(string Name, object Value)> members = new();
     const double SlotSize = 60;
@@ -480,10 +484,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected Face? SlotFace(in Place p) => StateOf(p.Hit) is "over" or "down" ? new(SlotOver) { Wide = SlotSize, High = SlotSize, State = "over" } : null;
 
     /// <summary>An item in a row, over the row's icons and under its buttons.</summary>
-    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(r.Slots, at, size, view.Members(item, members), EmptySlot);
+    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item, bool bare = false) => PutSlot(r.Slots, at, size, Holds(view, item), bare ? null : EmptySlot, of: item);
     /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
+    /// <param name="bare">Nothing is under the item.</param>
     /// <param name="ground">What is under the item, null for the ground of the slots.</param>
-    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture ground = null) => PutSlot(onGround, at, size, view.Members(item, members), ground ?? EmptySlot);
+    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture ground = null, bool bare = false) => PutSlot(onGround, at, size, Holds(view, item), bare ? null : ground ?? EmptySlot, of: item);
     /// <summary>An item by its slot's name, in a row or (null) on the window itself. Without a name nothing is on it.</summary>
     /// <param name="hit">The slot's place, for the light under the mouse.</param>
     /// <param name="ground">The empty slot is drawn below it.</param>
@@ -493,10 +498,16 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         PutSlot(r?.Slots ?? onGround, at, SlotSize, binding != null && Members(binding, members), ground ? EmptySlot : null, hit);
     }
 
+    /// <summary>The slot's item is on its way with the mouse: the slot shows it as the bag does.</summary>
+    protected virtual bool IsDragged(ItemInfoSlot item) => false;
+    /// <summary>What the slot of that name shows, null when none is drawn.</summary>
+    protected BagSlotLook LookIn(string slot) => slots.Find(s => s.Shown && s.Name == slot)?.Look;
+
+    bool Holds(WindowView view, ItemInfoSlot item) => item != null && view.Members(item, members);
     NativePicture EmptySlot => Only(pics, "export_slot", "m_defaultSlotBg");
 
-    // the item is in members; ground: what is under it, null for nothing
-    void PutSlot(SlotGroup g, Vector2 at, double size, bool item, NativePicture ground, PlaceHit hit = default)
+    // the item is in members; ground: what is under it, null for nothing; of: the item's own slot, for one the mouse can take
+    void PutSlot(SlotGroup g, Vector2 at, double size, bool item, NativePicture ground, PlaceHit hit = default, ItemInfoSlot of = null)
     {
         if (g.Used == g.Slots.Count)
         {
@@ -509,6 +520,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         float by = (float)(size / SlotSize);
         RenderingServer.CanvasItemSetTransform(s.Ground.Id, new Transform2D(new Vector2(by, 0), new Vector2(0, by), at));
         (s.Shown, s.Hit, s.At) = (true, hit, at);
+        (s.Name, s.Dragged) = (of?.Name, of != null && IsDragged(of));
         s.Ground.Clear();
         if (ground != null) DrawPicture(s.Ground, ground, Vector2.Zero);
         s.Look.Read(item ? members : null);
@@ -557,7 +569,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         }
     }
 
-    protected override void DrawSlot(int shown) => DrawSlotLook(slots[shown].Layer, shown, slots[shown].Look, false);
+    protected override void DrawSlot(int shown) => DrawSlotLook(slots[shown].Layer, shown, slots[shown].Look, slots[shown].Dragged);
     protected override BagSlotLook ShownLook(int shown) => shown < slots.Count ? slots[shown].Look : null;
 
     void LightSlot()
@@ -653,7 +665,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         End(onWindow); End(onBox);
         foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) { End(r.Buttons); End(r.Grounds); }
         static void Begin(Group g) { if (g == null) return; g.Used = 0; foreach (var b in g.Buttons) b.Used = false; }
-        static void End(Group g) { if (g != null) foreach (var b in g.Buttons) if (!b.Used && b.Hit.Any) { Hide(b.Part); b.Add?.Clear(); b.Hit = default; } }
+        static void End(Group g) { if (g != null) foreach (var b in g.Buttons) if (!b.Used && b.Hit.Any) { Hide(b.Part); b.Add?.Clear(); b.Top?.Clear(); b.Hit = default; } }
     }
 
     Button Take(Group g, PlaceHit hit)
@@ -688,6 +700,9 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         Below(p, symbol, off, CheckMark); Above(p, symbol, off, CheckMark);
     }
 
+    /// <summary>Asks for a button whose upper pieces lie over its light.</summary>
+    protected static void AskOver(NativePictures p, string symbol, int depth) => Rests(p, symbol, end => { Below(p, symbol, end, depth); Above(p, symbol, end, depth); });
+
     void DrawButton(Button b)
     {
         var (part, face) = (b.Part, b.Face);
@@ -695,7 +710,15 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         double by = face.Wide > 0 ? b.Size.X / face.Wide : 1, byHeight = face.High > 0 ? b.Size.Y / face.High : 1;
         bool own = by == 1 && byHeight == 1;
         var pic = face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, own ? Transform2D.Identity : Scaled(by, byHeight), from: face.From, to: face.To) : own ? pics.Get(part.Symbol, part.Frame) : pics.Get(part.Symbol, part.Frame, Scaled(by, byHeight));
-        b.Add.Clear();
+        b.Add.Clear(); b.Top?.Clear();
+        if (face.Over > 0)
+        {
+            var below = Below(pics, part.Symbol, part.Frame, face.Over);
+            DrawPicture(part.Layer, below, at);
+            if (below.HasAdd) DrawPicture(b.Add, below, at, true);
+            DrawPicture(b.Top ??= NewLayer(inside: b.Add), Above(pics, part.Symbol, part.Frame, face.Over), at);
+            return;
+        }
         if (face.Fades > 0 && part.State == "disabled")
         {
             DrawPicture(part.Layer, Below(pics, part.Symbol, part.Frame, face.Fades), at);

@@ -5,7 +5,10 @@ using Ms2.Ui.Items;
 namespace Ms2.Ui.Hud;
 
 /// <summary>What a scroll is used for: each has a movie of its own in the original, all of them the same window.</summary>
-public enum ScrollKind { TakeBack, Enchant, Exchange, Upgrade, Extract, PetExtract, Remake, Repack, Socket }
+public enum ScrollKind { TakeBack, Enchant, Exchange, Upgrade, Extract, PetExtract, Remake, Repack, Socket, PetTraining }
+
+/// <summary>How full the gauge under the item is, 0 to 1, and what stands on it.</summary>
+public sealed record ScrollGauge(double Share, string Text);
 
 /// <summary>What lies in one of the window's slots: the stage's name of the slot, the text the movie has under it.</summary>
 public readonly record struct ScrollSlot(string Binding, string Name = "")
@@ -62,6 +65,8 @@ public sealed record ScrollBoard
     /// <summary>The button's text and, where the scroll is not all it costs, the price on it.</summary>
     public string Label { get; init; } = "";
     public string Price { get; init; }
+    /// <summary>How far the item would come; null without one.</summary>
+    public ScrollGauge Gauge { get; init; }
     /// <summary>The price with its coin, for a button that has no place for it.</summary>
     public string Fee { get; init; }
     public bool On { get; init; }

@@ -293,9 +293,9 @@ sealed class PreviewCase : TableCase
     {
         var w = (PhoneSkillPreviewWindow)page;
         var before = C.Avatar.Angle;
-        await D.Swipe(w.Figure, "turn", 200);
+        await D.Swipe(w.Middle, "turn", 200);
         D.Check(C.Avatar.Angle != before, "a finger over the figure turns it");
-        await D.Tap(w.Figure, "nearer", 2);
+        await D.Tap(w.Middle, "nearer", 2);
         await D.Look("nearer");
     }
 }

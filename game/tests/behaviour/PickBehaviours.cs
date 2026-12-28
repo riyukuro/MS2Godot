@@ -12,7 +12,7 @@ using Ms2Godot.Ui;
 namespace Ms2Godot.Tests.Behaviour;
 
 /// <summary>The emotes of a player who has every one.</summary>
-public class EmotesBehaviour : PlacedBehaviour
+public class EmotesBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "dynamicActionMovie";
     protected override string ControllerField => "dynamicAction";
@@ -56,7 +56,7 @@ public sealed class CoupleBehaviour : EmotesBehaviour
 }
 
 /// <summary>The emoticons for the chat.</summary>
-public sealed class EmoticonBehaviour : PlacedBehaviour
+public sealed class EmoticonBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "chatEmoticonMovie";
     protected override string ControllerField => "chatEmoticon";
@@ -102,7 +102,7 @@ public sealed class EmoticonBehaviour : PlacedBehaviour
 }
 
 /// <summary>The symbols for the name.</summary>
-public sealed class SymbolBehaviour : PlacedBehaviour
+public sealed class SymbolBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "nametagSymbolMovie";
     protected override string ControllerField => "nametagSymbol";
@@ -124,7 +124,7 @@ public sealed class SymbolBehaviour : PlacedBehaviour
 }
 
 /// <summary>The items for the world chat.</summary>
-public sealed class SuperChatBehaviour : PlacedBehaviour
+public sealed class SuperChatBehaviour : PlacedHudBehaviour
 {
     protected override string MovieField => "selectSuperChatMovie";
     protected override string ControllerField => "selectSuperChat";

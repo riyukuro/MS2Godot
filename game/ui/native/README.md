@@ -285,3 +285,5 @@ The windows of the player's progress have no film and no frames to count: a list
 | The pet's items | `PetUseView` | two items, each with the health it is used below |
 | Skill sets | `SkillSetView` | sent once, when it closes; a right click on a set renames or removes it |
 | Emote preview | `SkillPreviewView` | the right button turns the figure, the wheel brings it nearer |
+| Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
+| Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
