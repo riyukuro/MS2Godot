@@ -27,7 +27,8 @@ namespace Ms2Godot;
 /// The render thread's time on a CPU and ready for one over the same span stand beside the main thread's. MS2_STALL_GPU=1 also
 /// reads the card's time of the newest frame whose time stamps are in (some frames before the row's; card_frame is its number).
 /// Every 60 s a minute row counts the frames over 50, 100 and 250 ms. <see cref="Step"/> labels the rows (the live harness sets it).
-/// Linux only (reads /proc); elsewhere it writes the phase split alone.
+/// Linux reads /proc; Windows gives the main thread's time on a CPU (GetThreadTimes, in steps of 15.6 ms), so its blocked column holds
+/// the wait for a CPU too; elsewhere it writes the phase split alone.
 /// </summary>
 public sealed partial class StallRecorder : Node
 {
@@ -111,7 +112,8 @@ public sealed partial class StallRecorder : Node
         RenderingServer.FramePostDraw += OnPostDraw;
         mainStats = ThreadStats.ForCurrentThread();
         notesMain = mainThread;
-        lastMain = mainStats?.Read() ?? default;
+        if (OperatingSystem.IsWindows()) windowsMain = OpenThread(QueryThread, false, GetCurrentThreadId());
+        lastMain = ReadMain();
         RenderingServer.CallOnRenderThread(Callable.From(() => { if (System.Environment.CurrentManagedThreadId != mainThread) renderStats = ThreadStats.ForCurrentThread(); }));
         if (TestHooks.Env(Hook.STALL_GPU) == "1")
         {
@@ -145,6 +147,15 @@ public sealed partial class StallRecorder : Node
 
     static readonly System.Text.StringBuilder notes = new();
     static int notesMain;
+
+    IntPtr windowsMain;
+    const uint QueryThread = 0x0800;     // THREAD_QUERY_LIMITED_INFORMATION
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenThread(uint access, bool inherit, uint id);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetThreadTimes(IntPtr thread, out long made, out long ended, out long kernel, out long user);
+
+    ThreadStats.Sample ReadMain() => mainStats?.Read()
+        ?? (windowsMain != IntPtr.Zero && GetThreadTimes(windowsMain, out _, out _, out long kernel, out long user) ? new() { CpuNs = (kernel + user) * 100 } : default);
 
     /// <summary>Something was made for the first time in this frame (a shader, an effect's model): named in the frame's row.
     /// Any thread (one of a worker is marked); only while <see cref="Enabled"/>.</summary>
@@ -219,7 +230,7 @@ public sealed partial class StallRecorder : Node
         bool covered = World.FieldContents.CoverUp;
         minute.Add(frameMs, covered);
         stepCounts.Add(frameMs, covered);
-        var main = mainStats?.Read() ?? default;
+        var main = ReadMain();
         var render = renderStats?.Read() ?? default;
         if (!renderSeen) { lastRender = render; renderSeen = renderStats != null; }
         if (readCard is { } ask) RenderingServer.CallOnRenderThread(ask);
