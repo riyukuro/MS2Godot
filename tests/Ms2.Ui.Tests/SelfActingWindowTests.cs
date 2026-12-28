@@ -132,11 +132,11 @@ public class SelfActingWindowTests
         public readonly List<IOutPacket> Sent = new();
         public readonly List<MessageBoxData> Boxes = new();
         public readonly int[] Ids;
-        public Pet(bool phone, PhoneScreen? screen = null, double text = 1, int carried = 3)
+        public Pet(bool phone, PhoneScreen? screen = null, double text = 1, int carried = 3, int gone = -1)
         {
             var model = ProgressData.Of.Model(50);
             Ids = ItemFunctionSweepTests.ItemIds(ProgressData.Of.Packs).Where(id => model.Tables.Items.Get(id) is { IsConsumable: true }).Take(3).ToArray();
-            Item Of(int id) => Array.IndexOf(Ids, id) is >= 0 and var at && at < carried ? Item.Create(model.Tables.Items, id, 1) : null;
+            Item Of(int id) => Array.IndexOf(Ids, id) is >= 0 and var at && at < carried && at != gone ? Item.Create(model.Tables.Items, id, 1) : null;
             C = new() { Saved = () => [new(1, 0.7f, Ids[0]), new(1, 0, 0)], Send = Sent.Add, ShowData = Boxes.Add, FindPetItem = Of, CountPetItems = id => Of(id) != null ? 5 : 0, Carried = () => Ids.Select(Of).Where(i => i != null) };
             Hand = HandOf(C, model, phone, () => new PetUseView(), v => C.Native = View = v, (v, gone) => { var h = new PetUseWindowHost(C, v, gone); return (h, h.Window); }, (kit, v) => new PhonePetUseWindow(kit, v), screen, text);
         }
@@ -172,6 +172,25 @@ public class SelfActingWindowTests
     }
 
     // ---- the named sets of skills
+    /// <summary>The card a tap fills without a choice is the one the original fills: an empty one, then one whose item is gone. An item that
+    /// is refused, as one the other card has, leaves the choice.</summary>
+    [Test, GameData]
+    public void WithoutAChoiceTheFreeCardTakesTheItem()
+    {
+        var r = new Pet(true, gone: 0);
+        int Row() => ((PhonePetUseWindow)r.Hand.Page).Row;
+        Assert.That(Row(), Is.EqualTo(1), "the empty card before the one whose item is gone");
+        r.Hand.Tap("put " + r.Ids[1]);
+        Assert.That((r.C.ItemIdOf(1), Row()), Is.EqualTo((r.Ids[1], 0)));
+        r.Hand.Run(0.5);
+        r.Hand.Tap("put " + r.Ids[1]);
+        Assert.That((r.Boxes.Count, r.C.ItemIdOf(0), Row()), Is.EqualTo((1, r.Ids[0], 0)), "the other card has it");
+        r.Hand.Run(0.5);
+        r.Hand.Tap("put " + r.Ids[2]);
+        Assert.That((r.C.ItemIdOf(0), r.C.ItemIdOf(1)), Is.EqualTo((r.Ids[2], r.Ids[1])));
+        r.Hand.Close();
+    }
+
 
     sealed class Sets
     {
@@ -396,8 +415,17 @@ public class SelfActingWindowTests
         ("one preset", (phone, screen, text) => new Presets(phone, 1, screen, text).Hand),
         ("pet", (phone, screen, text) => new Pet(phone, screen, text).Hand),
         ("pet without items", (phone, screen, text) => new Pet(phone, screen, text, 0).Hand),
+        uint turning = CursorDelegate.Current;
+        Assert.That(turning, Is.Not.EqualTo((uint)CursorDelegate.Hand), "the turning cursor shows");
         ("one set", (phone, screen, text) => new Sets(phone, screen, text, "Boss").Hand),
         ("three sets", (phone, screen, text) => new Sets(phone, screen, text, "Boss", "Farm", "Third").Hand),
+        Assert.That(CursorDelegate.Current, Is.Not.EqualTo(turning), "the turning cursor goes with the button");
+        before = c.Avatar.Angle;
+        hand.Pc.MouseMove(x, y);
+        hand.Pc.MouseDown(x, y);
+        hand.Pc.MouseMove(x + 60, y);
+        hand.Pc.MouseUp(x + 60, y, false);
+        Assert.That(c.Avatar.Angle, Is.EqualTo(before), "the left button holds the figure and does not turn it");
         ("preview", (phone, screen, text) => { var h = Preview(phone, out var c, screen, text); c.Native.ShowFigure(true); return h; }),
     ];
 
