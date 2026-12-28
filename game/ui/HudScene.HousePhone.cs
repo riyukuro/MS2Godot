@@ -44,6 +44,7 @@ public partial class HudScene
     /// <summary>Per frame. Nothing is made while nothing changed.</summary>
     void TickPhoneHouse(double delta)
     {
+        UncoverHouse();
         if (phoneHouse == null && !HouseWindowsOpen && !BuildModeOn && !InBuildRoom) return;
         if (!PhoneHouseWanted) { DropPhoneHouse(); return; }
         if (phoneHouse == null && !MakePhoneHouse()) return;

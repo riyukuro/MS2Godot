@@ -120,14 +120,14 @@ public partial class HudScene
         {
             Report = (ownerId, ownerName) => OpenReport(UserReportData.RealEstate(ownerId, ownerName, 0, 0)),
         };
-        var m = homeInfoMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (homeInfoMovie == m) homeInfoMovie = null;
+            if (formChanges || homeInfo != c) return;
+            homeInfoMovie?.Host.Unload();
+            homeInfoMovie?.QueueFree();
+            homeInfoMovie = null;
         };
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(homeInfoMovie = NewHomeInfoView());
     }
 
     /// <summary>OnNoticeModify's CUIService::OpenDialog(0x4f79).</summary>

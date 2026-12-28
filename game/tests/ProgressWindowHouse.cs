@@ -20,6 +20,17 @@ abstract class HouseCase : TableCase
     const int HomeField = 62000000;
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
     protected LiveSession Session;
+    public override bool Remembers => false;
+
+    /// <summary>The session is the check's own: with it, and with no server behind it, other windows would wait for the character's data.</summary>
+    public override void PutBack()
+    {
+        if (Session == null) return;
+        D.Set("liveHome", null);
+        typeof(LiveSession).GetProperty("Instance")!.SetValue(null, null);
+        Session.Free();
+        Session = null;
+    }
 
     protected static void Give(object of, string field, object value) => of.GetType().GetField(field, Private)!.SetValue(of, value);
     protected void Cube(string name, object value) => typeof(CubeMapInfo).GetProperty(name)!.SetValue(Session.CubeMap, value);
@@ -36,7 +47,7 @@ abstract class HouseCase : TableCase
         D.Set("liveHome", Session);
         Model.HasLocalPlayer = true;
         Cube("Owner", Own);
-        Cube("Area", 10); Cube("Height", 5);
+        Cube("Name", "Maple Cottage"); Cube("Area", 10); Cube("Height", 5);
         Session.CubeMap.SetMessage("Welcome to my house! Feel free to look around, sit down at the piano and leave a line in the book before you go home again.");
         Session.CubeMap.SetArchitectScores(3, 128);
         Session.CubeMap.SetBalance(1234567, 890);
@@ -74,9 +85,11 @@ public class HomeInfoTap : DispatchProxy
     public IHomeInfoHost Real;
     public List<object> Sent;
     public string[] Names = [];
+    public bool RedMerat;
     protected override object Invoke(MethodInfo method, object[] args)
     {
         if (method.Name == nameof(IHomeInfoHost.FieldCharacterName)) return (long)args[0] is var id && id >= 100 && id - 100 < Names.Length ? Names[id - 100] : null;
+        if (RedMerat && method.Name == nameof(IHomeInfoHost.FeatureFlag)) return true;
         if (method.ReturnType != typeof(void)) return method.Invoke(Real, args);
         Sent.Add(method.Name == nameof(IHomeInfoHost.Send) ? args[0] : method.Name + string.Concat(args.Select(a => " " + a)));
         return null;
@@ -90,12 +103,17 @@ sealed class HomeInfoCase : HouseCase
     public override string ControllerField => "homeInfo";
     static readonly string[] names = ["Maple", "Orange", "Birch", "Willow", "Hazelnut", "Rosewood", "Elm", "Cherry"];
     HomeInfoDialogController C => (HomeInfoDialogController)D.Controller;
+    HomeInfoTap t;
+    public override bool EscapeCloses => false;
 
     public override void Open()
     {
+        Session.CubeCraft.Set(0, 0, null, false);
+        Cube("PlotMode", 0);
+        Owner(true);
         D.Call("OpenHomeInfo");
         var tap = DispatchProxy.Create<IHomeInfoHost, HomeInfoTap>();
-        var t = (HomeInfoTap)(object)tap;
+        t = (HomeInfoTap)(object)tap;
         (t.Real, t.Sent, t.Names) = ((IHomeInfoHost)typeof(HomeInfoDialogController).GetField("host", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(C), D.Sent, names);
         Give(C, "host", tap);
         C.Fill();
@@ -154,6 +172,67 @@ sealed class HomeInfoCase : HouseCase
         await D.Look("over-bank", aside: false);
         await D.On(282, 15);
         await D.Look("over-small", aside: false);
+        t.RedMerat = true;
+        await State("red-merat");
+        t.RedMerat = false;
+    }
+
+    /// <summary>What a press asks for, once.</summary>
+    async Task Asks(HomeInfoSpot spot, string sent, int index = 0)
+    {
+        D.Sent.Clear();
+        await D.Click(spot, index);
+        await D.Seconds(0.2);
+        D.Check(D.Sent.Count == (sent == null ? 0 : 1) && (sent == null || $"{D.Sent[0]}".StartsWith(sent)), $"{spot}: sent {string.Join("; ", D.Sent)}");
+        D.Sent.Clear();
+    }
+
+    /// <summary>A box that a press brings: Esc leaves everything as it was.</summary>
+    async Task Boxes(HomeInfoSpot spot, int index = 0)
+    {
+        await Asks(spot, null, index);
+        await D.Look("box-" + spot, measure: false);
+        await D.Press(Key.Escape);
+        await D.Seconds(0.4);
+        D.Nothing($"{spot}, then Esc");
+        D.Check(D.IsOpen, "the panel stays");
+    }
+
+    public override async Task Mouse(PlacedWindow window)
+    {
+        var win = (HomeInfoWindow)window;
+        await State("mine-own", helpers: 8);
+        D.Check(win.ShowsWords && win.ShowsBuild && win.Helpers.Count == 8, "the own house has its words, its money and its helpers");
+        await Asks(HomeInfoSpot.Edit, "OpenDialog " + HomeInfoDialogController.EditUiId);
+        await Asks(HomeInfoSpot.Book, "ToggleDialog " + HomeInfoDialogController.VisitorsBookUiId);
+        await Asks(HomeInfoSpot.Leave, "LeaveHome");
+        await Asks(HomeInfoSpot.Bank, "CallBank");
+        await Asks(HomeInfoSpot.Doctor, "CallDoctor");
+        await Boxes(HomeInfoSpot.Balance);
+        await Asks(HomeInfoSpot.Remove, nameof(HomeHelperRemoveRequest), 1);
+        await D.On(100, HomeInfoWindow.PanelY + HomeInfoWindow.BuildUnder + 180);
+        win.Wheel(100, HomeInfoWindow.PanelY + HomeInfoWindow.BuildUnder + 180, -1);
+        await D.Seconds(0.2);
+        D.Check(win.Helpers.First > 0, "the wheel moves the helpers");
+        await D.Click(HomeInfoSpot.Fold, times: 1);
+        await D.Seconds(0.3);
+        D.Check(C.PanelMinimized && win.Height == HomeInfoWindow.StripHeight, "folded it is its title only");
+        await D.Look("mine-folded");
+        await D.Click(HomeInfoSpot.Fold);
+        D.Check(!C.PanelMinimized && win.ShowsWords, "and it unfolds");
+        await State("mine-visitor", own: false, helpers: 3);
+        D.Check(win.PlaceOf(new PlaceHit((int)HomeInfoSpot.Bank)) == null && win.PlaceOf(new PlaceHit((int)HomeInfoSpot.Edit)) == null, "a visitor has no services and no pencil");
+        await Boxes(HomeInfoSpot.Vote);
+        await State("mine-builder", own: false, build: true, helpers: 3);
+        D.Check(win.ShowsBuild && win.PlaceOf(new PlaceHit((int)HomeInfoSpot.Balance)) == null && win.PlaceOf(new PlaceHit((int)HomeInfoSpot.Remove)) == null, "who may build sees the money and the helpers, and changes neither");
+        await State("mine-preview", plot: 2);
+        await Asks(HomeInfoSpot.Leave, "LeaveHome");
+        await State("mine-again");
+        C.StartBankCooldown(1500);
+        await D.Seconds(0.3);
+        D.Check(C.Native.Waits, "the bank's clock runs");
+        await D.Seconds(2);
+        D.Check(!C.Native.Waits, "and ends");
     }
 }
 
@@ -161,6 +240,7 @@ sealed class HomeMenuCase : HouseCase
 {
     public override string MovieField => "homeMenuMovie";
     public override string ControllerField => "homeMenu";
+    public override bool EscapeCloses => false;
     public override void Open() => D.Call("OpenHomeMenu");
     async Task State(string name, bool own = true, int plot = 0, bool build = false)
     {
@@ -171,7 +251,7 @@ sealed class HomeMenuCase : HouseCase
         Open();
         await D.Seconds(0.5);
         await D.Look(name);
-        if (D.WalksAlong) await Tips(Enumerable.Range(0, 11).Select(i => (35.0 + 60 * i, 38.0)).ToArray());
+        if (D.WalksAlong && !ProgressWindowCheck.Beside) await Tips(Enumerable.Range(0, 11).Select(i => (35.0 + 60 * i, 38.0)).ToArray());
     }
     public override async Task Pictures()
     {
@@ -179,6 +259,21 @@ sealed class HomeMenuCase : HouseCase
             for (int plot = 0; plot < 4; plot++)
                 foreach (bool build in new[] { false, true })
                     await State($"{(own ? "own" : "other")}-{plot}{(build ? "-build" : "")}", own, plot, build);
+        // the build mode comes and goes while the menu stands
+        await State("before", true, 0, false);
+        Session.CubeCraft.Set(1, 0, null, false);
+        ((HomeMenuDialogController)D.Controller).Refresh(true);
+        await D.Seconds(0.5);
+        await D.Look("craft-comes");
+        Session.CubeCraft.Set(0, 0, null, false);
+        ((HomeMenuDialogController)D.Controller).Refresh(false);
+        await D.Seconds(0.5);
+        await D.Look("craft-goes");
+        for (int i = 0; i < 11; i++)
+        {
+            await D.On(35 + 60 * i, 38);
+            await D.Look("over-" + i, aside: false);
+        }
     }
 }
 
@@ -186,22 +281,81 @@ sealed class HousingPointCase : HouseCase
 {
     public override string MovieField => "housingPointMovie";
     public override string ControllerField => "housingPoint";
-    public override void Open() => D.Call("OpenHousingPointOnEntry");
+    public override bool EscapeCloses => false;
+    HousingPointDialogController C => (HousingPointDialogController)D.Controller;
+    bool build, taken = true, shrink = true;
+    int filled;
+    (int, int) grade = (3, 9000);
+
+    public override void Open()
+    {
+        Session.CubeCraft.Set(build ? 1 : 0, 0, null, false);
+        Give(Session.Housing, "<Grade>k__BackingField", (ushort)grade.Item1);
+        Give(Session.Housing, "<Exp>k__BackingField", (long)grade.Item2);
+        D.Call("OpenHousingPointOnEntry");
+        C.Send = D.Sent.Add;
+        C.TakenToday = () => taken;
+        C.FeatureEnabled = _ => shrink;
+        C.PlaceCount = mode => (mode, 4 * mode + 6);
+        C.CategoryCount = cat => C.Interiors()?.Bonus(cat) is not { } b ? 0 : C.Interiors().BonusCategories.ToList().IndexOf(cat) is var i && i < filled ? (int)b.Count : i % 3;
+        C.OnCubesChanged();
+    }
+
+    async Task State(string name)
+    {
+        D.Controller.CloseAtOnce();
+        Open();
+        await D.Seconds(0.5);
+        await D.Look(name);
+    }
+
     public override async Task Pictures()
     {
-        await D.Look("first");
-        foreach (var (grade, exp) in new[] { (1, 500L), (3, 9000L), (10, 90000L), (30, 900000L) })
+        build = false; taken = true; filled = 0; grade = (3, 9000);
+        await State("small");
+        await D.On(172, 188);
+        await D.Look("small-over", aside: false);
+        build = true;
+        await State("build");
+        if (!D.WalksAlong) return;
+        foreach (var g in new[] { (1, 500), (10, 90000), (30, 900000), (3, 0) })
         {
-            Give(Session.Housing, "<Grade>k__BackingField", (ushort)grade);
-            Give(Session.Housing, "<Exp>k__BackingField", exp);
-            ((HousingPointDialogController)D.Controller).RefreshInfo();
-            await D.Seconds(0.5);
-            await D.Look("grade" + grade);
+            grade = g;
+            await State("grade" + g.Item1);
         }
-        await Tips(Enumerable.Range(0, 60).Select(i => (20.0 + i % 6 * 60, 12.0 + i / 6 * 42)).ToArray());
+        grade = (3, 9000);
+        filled = 4;
+        await State("some");
+        taken = false;
+        await State("reward");
+        await D.On(307, 156);
+        await D.Look("over-reward", aside: false);
+        await D.On(186, 346);
+        await D.Look("over-smaller", aside: false);
+        await D.On(312, 380);
+        await D.Look("over-larger", aside: false);
+        await D.On(118, 93);
+        await D.Look("over-help", aside: false);
+        await D.On(172, 409);
+        await D.Look("over-fold", aside: false);
+        await Tips(Enumerable.Range(0, 96).Select(i => (20.0 + i % 8 * 44, 20.0 + i / 8 * 34)).ToArray());
+        filled = 99;
+        await State("full");
+        taken = true;
+        await State("taken");
+        shrink = false;
+        await State("no-smaller");
+        shrink = true;
         await D.On(172, 409, true);
-        await D.Seconds(0.5);
-        await D.Look("pressed");
+        await D.Seconds(0.8);
+        await D.Look("folded");
+        await D.On(172, 188, true);
+        await D.Seconds(0.8);
+        await D.Look("unfolded");
+        await D.On(100, 200);
+        await D.Roll(true);
+        await D.Seconds(0.4);
+        await D.Look("wheel");
     }
 }
 
@@ -209,19 +363,41 @@ sealed class BuildKeysCase : HouseCase
 {
     public override string MovieField => "constructHelpMovie";
     public override string ControllerField => "constructHelp";
-    public override void Open() => D.Call("SetConstructHelp", true);
+    public override bool EscapeCloses => false;
+    int plot;
+    public override void Open() { Cube("PlotMode", plot); D.Call("SetConstructHelp", true); }
+    const double FoldY = 593, FoldedY = 45, PlanFoldY = 632;
+
+    async Task Folding(string name, double y)
+    {
+        await D.On(150, y);
+        await D.Look(name + "over", aside: false);
+        await D.On(150, y, true);
+        await D.Seconds(0.8);
+        await D.Look(name + "folded");
+        await D.On(150, FoldedY);
+        await D.Look(name + "folded-over", aside: false);
+        await D.On(150, FoldedY, true);
+        await D.Seconds(0.8);
+        await D.Look(name + "again");
+    }
+
     public override async Task Pictures()
     {
-        await D.Look("first");
-        await Tips((150, 593), (150, 15), (150, 200));
-        await D.On(150, 593, true);
+        plot = 0;
+        D.Controller.CloseAtOnce();
+        Open();
         await D.Seconds(0.5);
-        await D.Look("pressed");
-        Cube("PlotMode", 1);
+        await D.Look("first");
+        if (!D.WalksAlong) return;
+        await Folding("", FoldY);
+        plot = 1;
         D.Controller.CloseAtOnce();
         Open();
         await D.Seconds(0.5);
         await D.Look("planner");
+        await Folding("planner-", PlanFoldY);
+        plot = 0;
     }
 }
 
@@ -230,7 +406,9 @@ sealed class CubeBillCase : HouseCase
     public override string MovieField => "cubeBillMovie";
     public override string ControllerField => "cubeBillDialog";
     CubeBill bill;
-    public override void Prepare() { base.Prepare(); bill = new CubeBill { Send = D.Sent.Add, CloseBill = () => (D.Controller as CubeBillDialogController)?.Close() }; }
+    long[] wallet;
+    bool red;
+    public override void Prepare() { base.Prepare(); bill ??= new CubeBill { Send = D.Sent.Add, CloseBill = () => (D.Controller as CubeBillDialogController)?.Close() }; }
     void Bill(params (int Kind, long Amount)[] rows)
     {
         bill.Cost.Reset();
@@ -244,17 +422,37 @@ sealed class CubeBillCase : HouseCase
         Bill(rows);
         bill.Cost.Preview = preview;
         D.Call("ShowCubeBill", bill);
+        var c = (CubeBillDialogController)D.Controller;
+        if (wallet != null || red)
+        {
+            c.Wallet = () => wallet;
+            if (red) c.FeatureOn = _ => true;
+            c.SetData();
+        }
         await D.Seconds(1);
         await D.Look(name);
     }
     public override async Task Pictures()
     {
         await State("meso", false, (1, 1234567));
+        if (!D.WalksAlong) return;
         await State("merat", false, (3, 450));
         await State("both", false, (1, 1234567), (3, 450));
-        await State("all", false, (1, 1234567), (2, 40), (3, 450), (4, 90));
         await State("preview", true, (1, 1234567), (3, 450));
         await State("preview-none", true);
-        await Tips((450, 35), (240, 245), (100, 200));
+        await State("large", false, (1, 999999999999), (3, 123456789));
+        wallet = [0, 0, 100, 200];
+        await State("pool", false, (1, 1234567), (3, 450));
+        await State("pool-only", false, (3, 250));
+        wallet = null;
+        red = true;
+        await State("red", false, (1, 1234567), (3, 450), (9, 70));
+        await State("red-only", false, (9, 70));
+        red = false;
+        await State("again", false, (1, 1234567));
+        await D.On(450, 35);
+        await D.Look("over-close", aside: false);
+        await D.On(240, 249);
+        await D.Look("over-buy", aside: false);
     }
 }

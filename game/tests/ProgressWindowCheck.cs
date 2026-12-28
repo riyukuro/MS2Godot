@@ -86,6 +86,10 @@ public abstract class ProgressCase
     public virtual (double Far, int NearMost) Likeness => (20, 12);
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
     public virtual bool AsksWhenMade(object sent) => false;
+    /// <summary>The window opens as its last walk left it, so the compared walks need others before them.</summary>
+    public virtual bool Remembers => true;
+    /// <summary>The Esc key passes a window of the display by.</summary>
+    public virtual bool EscapeCloses => true;
 }
 
 public partial class ProgressDriver : Node
@@ -188,6 +192,8 @@ public partial class ProgressDriver : Node
         if (!press) return;
         Button(true); await Frames(2); Button(false); await Frames(2);
     }
+    /// <summary>One step of the wheel under the mouse.</summary>
+    public async Task Roll(bool down) { var b = down ? MouseButton.WheelDown : MouseButton.WheelUp; Button(true, b); await Frames(1); Button(false, b); await Frames(2); }
     public async Task RightPress() { Button(true, MouseButton.Right); await Frames(2); Button(false, MouseButton.Right); await Frames(2); }
     public Task Aside()
     {
@@ -504,7 +510,7 @@ public partial class ProgressDriver : Node
         var walks = new List<Dictionary<string, List<Image>>>();
         // what a window remembers from a walk (its page, its row, its last list) both have to find: the first walks are only for that,
         // two of them, as the first one starts on another page than the later ones
-        for (int round = 0; round < 4; round++)
+        for (int round = it.Remembers ? 0 : 2; round < 4; round++)
         {
             bool original = round < 3;
             Settings.OriginalInventory = original;
@@ -521,8 +527,8 @@ public partial class ProgressDriver : Node
             Controller.CloseAtOnce();
             await Seconds(0.5);
         }
-        foreach (var image in walks.Take(2).SelectMany(w => w.Values).SelectMany(i => i)) image.Dispose();
-        walks.RemoveRange(0, 2);
+        foreach (var image in walks.SkipLast(2).SelectMany(w => w.Values).SelectMany(i => i)) image.Dispose();
+        walks.RemoveRange(0, walks.Count - 2);
         Check(walks[0].Count > 1 && walks[0].Keys.SequenceEqual(walks[1].Keys), "both walks have the same steps");
         foreach (var (name, images) in walks[0])
             if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], images.Skip(1), own.Skip(1), name, early[name], ownParts[name]);
@@ -826,7 +832,7 @@ public partial class ProgressDriver : Node
         await Look("reopened");
         await Press(Key.Escape);
         await Seconds(0.6);
-        Check(!IsOpen && Movie == null, "Escape closes it");
+        Check(it.EscapeCloses ? !IsOpen && Movie == null : IsOpen && Movie != null, it.EscapeCloses ? "Escape closes it" : "Escape passes it by");
     }
 }
 
