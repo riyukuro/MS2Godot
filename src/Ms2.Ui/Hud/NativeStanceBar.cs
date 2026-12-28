@@ -42,7 +42,7 @@ public sealed class NativeStanceBar : NativeHudPart
     public double Share { get; private set; } = 1;
     public Marks Marked { get; private set; } = Marks.All;
 
-    protected override int TooltipId => -31;
+    protected override int TooltipId => -37;
 
     public NativeStanceBar(UiHost host, AsDisplayObject clip, Func<long> now) : base(host, clip) => (this.clip, this.now, stepped) = (clip, now, now());
 
