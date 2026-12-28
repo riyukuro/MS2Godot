@@ -126,7 +126,9 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         front = NewLayer();
         close = Button("export_btn_exit", WorldMapSpot.Close);
         world = NewLayer();
-        worldLights = Array.ConvertAll(WorldLights(pics), _ => NewLayer(true));
+        // the lights of the world's button play by themselves inside their outlines, one layer each: a layer shows its light through
+        // one figure. They are issued once
+        foreach (var light in WorldLights(pics)) NativeMask.Play(NewLayer(true), pics, light, Fps);
         for (int i = 0; i < tabs.Length; i++) tabs[i] = NewPart(Tab, i, DrawTab);
         modes = NewLayer();
         settings = Button("worldmap_setting", WorldMapSpot.Settings);
@@ -220,21 +222,13 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         DrawPicture(listTrack, TrackOf(pics), At(WorldMapWindow.ListX, WorldMapWindow.ListY));
     }
 
-    DrawLayer[] worldLights;        // one each: a layer shows its light through one figure
-
-    /// <summary>The button of the world the islands are in: it stays lit, and the lights in it play by themselves inside their outlines.</summary>
+    /// <summary>The button of the world the islands are in: it stays lit.</summary>
     void DrawWorlds()
     {
         world.Clear();
         var at = At(WorldMapWindow.WorldX, WorldMapWindow.WorldY);
         var pic = WorldOf(pics);
         DrawPicture(world, pic, at);
-        var lights = WorldLights(pics);
-        for (int i = 0; i < worldLights.Length; i++)
-        {
-            worldLights[i].Clear();
-            NativeMask.Play(worldLights[i], pics, lights[i], Fps);
-        }
         DrawFitted(world, Named(pic, "textField"), assets.Str("$s_worldmap_btn_normalworld"), at);
         for (int i = 0; i < tabs.Length; i++)
             if (i >= win.Islands) Hide(tabs[i]); else Show(tabs[i], StateOf(new(WorldMapSpot.Island, i), i == win.ShownIsland, true));
