@@ -286,6 +286,31 @@ public class PoolThreadEngineCallTests
         new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, late: true))", null,
             "the shaders and pipelines a model may draw with later (a fade, a sequence's texture transform), after the ones it draws " +
             "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
+        new("scripts/ModelBuilder.cs", "ReadyDraws(draws);", null,
+            "the pipelines a model draws first, beside the rest of its read (ReadyShadersBeside): ShaderStore makes them between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; a body that comes in play waits for the task"),
+        new("scripts/ShaderStore.cs", "Task.Run(() => LetGoOnceSeen(rids, materials, from))", null,
+            "the stand-ins the glow and shimmer passes were shown, let go two drawn frames later: each look at the frame count and the " +
+            "frees are between EngineCalls.Enter and Leave, the wait between two looks is not; ends when the quit has closed the calls"),
+        new("scripts/NativeHeap.cs", "MallocTrim(0)", null,
+            "the C library's freed memory given back after setup: malloc_trim, no engine"),
+        new("scripts/ShaderFormWarm.cs", "Work(self)", null,
+            "setup's list of shader forms: each form's shader and pipelines are made between EngineCalls.Enter and Leave, which the " +
+            "quit waits for (a form's time), none after it; the log lines go through EngineCalls"),
+        new("net/PlayShaders.cs", "Task.Run(Ready)", null,
+            "the shaders play draws with that no model names: made between EngineCalls.Enter and Leave (Ready, ModelBuilder.ReadyDraws), " +
+            "which the quit waits for; the loading screen waits for the task"),
+        new("net/SharedEffects.cs", "ModelBuilder.ReadyDraws(forms)", null,
+            "the pipelines of the item effects' first copies: made between EngineCalls.Enter and Leave, which the quit waits for; the " +
+            "copies are made on the main thread before"),
+        new("net/DropModels.cs", "Task.Run(Read)", null,
+            "the models an item can have: ItemDropTable and ModelData from PackSet reads (ModelBuilder.ReadModelOff, FindQuiet: no " +
+            "engine), the warnings through EngineCalls, the shaders (ModelBuilder.ReadyShaders) between EngineCalls.Enter and Leave, " +
+            "the pixels (ModelBuilder.DecodeOffThread) under EngineCalls.Gate; the main thread waits for it before it takes them"),
+        new("tests/ShaderFormScan.cs", "File(packs, spec, archive, from, nif)", null,
+            "the scan tool's own run: the main thread stands in Parallel.ForEach until all files are read, so no quit comes meanwhile"),
+        new("tests/SpawnShadersCheck.cs", "await ModelBuilder.ReadyShaders(md, plain: true, baked: false)", null,
+            "the check's stand-in of a spawn's worker: the shaders between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/RemoteLayer.GearPrep.cs", "EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs);", null,
             "the tables an entering player's spawn asks: the worn face's emotions (FaceTexture.ItemGroup, a table behind its lock) and " +
             "the body's effect points (Ms2.Formats; PackSet reads, no engine)"),

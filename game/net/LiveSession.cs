@@ -3452,6 +3452,7 @@ public partial class LiveSession : Node
         dropLayer.HasEmptyCell = tab => Inventory?.HasEmptyCell(tab) ?? true;
         dropLayer.CanStack = DropCanStack;
         dropLayer.Effects = () => FieldEffects;
+        dropLayer.ReadyEffects();
         dropLayer.OwnerNpc = id => remote?.NpcRowOf(id);
         dropLayer.FieldId = () => FieldId ?? 0;
         dropLayer.InteractAt = at => InteractObjects?.FindNearest(new Ms2.Formats.Model.Vec3(at.X, at.Y, at.Z), skipDisabled: false)?.Row;

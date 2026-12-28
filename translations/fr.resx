@@ -654,6 +654,9 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>Compilation des graphismes de la carte : {0} images pour l'instant</value>
   </data>
+  <data name="$s_ms2godot_setup_forms" xml:space="preserve">
+    <value>Compilation des graphismes : {0} sur {1}</value>
+  </data>
   <data name="$s_ms2godot_language_preparing" xml:space="preserve">
     <value>Préparation de la nouvelle langue. Elle sera utilisée dès qu'elle sera prête.</value>
   </data>

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Ms2.Formats.Cache;
 
 namespace Ms2Godot;
 
@@ -19,16 +20,22 @@ namespace Ms2Godot;
 /// a visibility notifier on <see cref="WatchBit"/>, a layer only the field camera draws (<see cref="Watch"/>). In fastshimmer
 /// mode 1 one of them must also pass the near test (<see cref="Near"/>): the client counts the objects that pass it and with
 /// none sets gfEnableShimmerRender false (unit_14150c5e0.cpp:100-136), so the final pass does no shimmer work. Otherwise the
-/// viewport is not updated, shrunk to <see cref="Idle"/>, and Ms2Bloom runs none of the shimmer's passes, so a field with no
-/// haze in view, or in mode 1 none near, costs nothing.
+/// viewport is not updated and Ms2Bloom runs none of the shimmer's passes, so a field with no haze in view, or in mode 1 none
+/// near, costs nothing. After <see cref="HoldSeconds"/> without one it is also shrunk to <see cref="Idle"/>; not at once: a
+/// skill's hazes come and go several times in a cast, and each change of size frees or makes the full-screen buffers, whose
+/// video memory block costs the frame 2 to 3 ms.
 /// </summary>
 public partial class ShimmerPass : SubViewport
 {
     /// <summary>The cull bit of the shimmer meshes' visibility notifiers: the field camera draws it, the shimmer camera and the
     /// UI views (0xFFFFF masks) do not.</summary>
     public const uint WatchBit = 1u << 21;
-    /// <summary>The size kept while nothing is drawn.</summary>
+    /// <summary>The size kept while nothing was drawn for <see cref="HoldSeconds"/>.</summary>
     public static readonly Vector2I Idle = new(2, 2);
+    /// <summary>How long the full-size target is kept after its last use (the outline's too). It does not raise the most video
+    /// memory a fight needs, since the same buffers are there during each use; it only keeps them between two. Phones, which
+    /// share that memory with everything else, keep them just longer than one cast (about 6 s).</summary>
+    public static readonly double HoldSeconds = OS.HasFeature("mobile") ? 10 : 30;
 
     static readonly List<ShimmerPass> live = new();
     static readonly HashSet<ShimmerWatch> seen = new();   // the notifiers on screen
@@ -37,6 +44,7 @@ public partial class ShimmerPass : SubViewport
     Camera3D src, cam;
     bool enabled;
     bool active;
+    readonly IdleHold hold = new(HoldSeconds);
     volatile bool occlude;
 
     public static ShimmerPass Attach(Node parent, Camera3D main)
@@ -205,6 +213,9 @@ public partial class ShimmerPass : SubViewport
     /// changes on the main thread while the render thread may still draw the frame before it, with the target not drawn.</summary>
     public bool Drawn => drawnFlag.Drawn;
 
+    /// <summary>Render thread: whether the full-size target is held, drawn in this frame or not (<see cref="HoldSeconds"/>).</summary>
+    public bool Kept => drawnFlag.Kept;
+
     readonly PassDrawnFlag drawnFlag = new();
 
     /// <summary>Called on the main thread when <see cref="Active"/> changes (the field asks for the scene depth only then).</summary>
@@ -221,6 +232,7 @@ public partial class ShimmerPass : SubViewport
         live.Remove(this);
         inTree = false;
         Refresh();
+        if (Size != Idle) Shrink();   // out of the tree no frame counts the hold down
         if (live.Count == 0) ReleaseDepth();
     }
 
@@ -231,22 +243,39 @@ public partial class ShimmerPass : SubViewport
         if (want)
         {
             rowsValid = false;
-            _Process(0);   // the first drawn frame has the window's size and the camera's place
+            Follow();   // the first drawn frame has the window's size and the camera's place
+            hold.Use();
         }
         active = want;
         if (!want) drawnFlag.QueueOff();   // the render thread stops reading the target before it goes idle
         ActiveChanged?.Invoke(want);
         RenderTargetUpdateMode = want ? UpdateMode.Always : UpdateMode.Disabled;
-        SetProcess(want);
         if (want) drawnFlag.QueueOn();   // read from the first frame that draws it
-        if (!want)
-        {
-            Size = Idle;   // after Ms2Bloom stops reading it (the render-side flag is off first)
-            if (depthOwner == this) ResizeDepth(new Vector2I(1, 1));
-        }
+        else if (inTree) hold.Rest();
+        else Shrink();
+        SetProcess(want || hold.Waiting);
+    }
+
+    /// <summary>Gives the full-size buffers back, after Ms2Bloom stopped reading them (the render-side flag is off first).</summary>
+    void Shrink()
+    {
+        hold.Use();
+        drawnFlag.QueueDrop();
+        Size = Idle;
+        if (depthOwner == this) ResizeDepth(new Vector2I(1, 1));
     }
 
     public override void _Process(double delta)
+    {
+        if (active) Follow();
+        else
+        {
+            if (hold.Tick(delta)) Shrink();
+            if (!hold.Waiting) SetProcess(false);
+        }
+    }
+
+    void Follow()
     {
         var size = RendererSettings.PassSize(GetParent().GetViewport());   // full size, as the client's texture 6
         if (size.X > 8 && size != Size) Size = size;

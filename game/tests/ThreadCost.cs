@@ -16,6 +16,8 @@ namespace Ms2Godot.Tests;
 sealed class ThreadCost
 {
     static int renderTid;
+    /// <summary>The render thread, once <see cref="FindRenderThread"/> answered.</summary>
+    public static int RenderTid => renderTid;
     [DllImport("libc")] static extern int gettid();
 
     /// <summary>Asks the render thread for its id (it is known some frames later; 0 when the renderer runs on the main thread).</summary>

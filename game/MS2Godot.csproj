@@ -59,6 +59,7 @@
   <!-- The engine release this build is for, named in the log when the game runs on an older engine (scripts/EngineNeeds.cs). -->
   <ItemGroup>
     <EmbeddedResource Include="../engine/release.txt" LogicalName="engine-release.txt" />
+    <EmbeddedResource Include="shaders/shader_forms.txt" LogicalName="shader-forms.txt" Condition="Exists('shaders/shader_forms.txt')" />
   </ItemGroup>
   <!-- An Android app has no folder beside it for nif.xml and its licence (scripts/SetupScreen.cs). -->
   <ItemGroup Condition="'$(GodotTargetPlatform)' == 'android'">

@@ -74,6 +74,18 @@ public partial class PassFirstFrameCheck : Node
         vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
         await Frames(4);
         Compare("shimmer off again", Grab(), off, top: false, bottom: false);
+        // used again within the hold, the kept target's first picture is this frame's, not the last use's
+        haze.Position = new Vector3(0, -2.2f, 1f);
+        await Frames(4);   // the view goes on: its notifier has to see the mesh
+        shimmer.Enabled = true;
+        vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+        await Frames(3);
+        Compare("shimmer used again, the first frame", Grab(), off, top: false, bottom: true);
+        shimmer.Enabled = false;
+        haze.Position = new Vector3(0, 2.2f, 1f);
+        vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+        await Frames(4);
+        await Kept("shimmer", shimmer, () => shimmer.Enabled = true, () => shimmer.Enabled = false, ShimmerPass.Idle);
 
         // the outline mask the same way, with an object on the outline layer (only the mask draws it) in the bottom half
         var red = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Red };
@@ -89,6 +101,7 @@ public partial class PassFirstFrameCheck : Node
         vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
         await Frames(4);
         Compare("outline off again", Grab(), off, top: false, bottom: false);
+        await Kept("outline", outline, () => outline.SetActive(true), () => outline.SetActive(false), OutlinePass.Idle);
 
         cam.Compositor = null;
         bloom.Release();   // the bloom's render-thread resources, as the field frees them when it leaves
@@ -122,6 +135,42 @@ public partial class PassFirstFrameCheck : Node
         await Frames(3);
         return held;
     }
+
+    /// <summary>A pass (off now) switched on and off again keeps its full-size buffers, so no switch frees or makes video
+    /// memory, the bloom's copies for the pass included; after <see cref="ShimmerPass.HoldSeconds"/> without a use it gives them back.</summary>
+    async System.Threading.Tasks.Task Kept(string what, SubViewport pass, System.Action on, System.Action offAgain, Vector2I idle)
+    {
+        var full = pass.Size;
+        Expect(full == new Vector2I(W, H), $"{what}: off, the target keeps its size ({full})");
+        double mem = Memory();
+        for (int i = 0; i < 3; i++)
+        {
+            on();
+            await Frames(4);
+            Expect(Memory() == mem && pass.Size == full, $"{what}: on again, the same video memory ({Memory() - mem:+0;-0;0} bytes)");
+            offAgain();
+            await Frames(4);
+            Expect(Memory() == mem && pass.Size == full, $"{what}: off again, the same video memory ({Memory() - mem:+0;-0;0} bytes)");
+        }
+        // a pass that goes away while it still holds them gives them back at once: no frame of its own comes after
+        var home = pass.GetParent();
+        home.RemoveChild(pass);
+        await Frames(6);
+        Expect(pass.Size == idle && Memory() < mem, $"{what}: out of the tree, the buffers are given back ({mem - Memory():0} bytes)");
+        home.AddChild(pass);
+        on();
+        await Frames(4);
+        offAgain();
+        await Frames(4);
+        Expect(Memory() == mem && pass.Size == full, $"{what}: back in the tree, on and off, the same video memory ({Memory() - mem:+0;-0;0} bytes)");
+        pass._Process(ShimmerPass.HoldSeconds);
+        await Frames(6);
+        GD.Print($"pass_first_frame: {what}: {mem - Memory():0} bytes given back after the hold");
+        Expect(pass.Size == idle && Memory() < mem, $"{what}: long off, the buffers are given back");
+        Expect(!pass.IsProcessing(), $"{what}: idle, nothing runs per frame");
+    }
+
+    static double Memory() => Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed);
 
     async System.Threading.Tasks.Task Frames(int n)
     {

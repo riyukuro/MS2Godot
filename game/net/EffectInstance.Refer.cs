@@ -70,8 +70,22 @@ public sealed partial class EffectInstance
         countedFile = null;
     }
 
+    /// <summary>Ends it at once (a kept effect's stop), as its own end does: to the pool it came from, to be played again, else
+    /// freed. Nothing once it has ended.</summary>
+    internal void Stop()
+    {
+        if (Finished) return;
+        Finished = true;
+        if (Release != null && IsInsideTree()) Release(this); else QueueFree();
+    }
+
+    /// <summary>Counts its plays: one ended or taken over is another effect from then on. What holds this node past a play (a
+    /// trail's, SwooshEffect) keeps the number beside it, as a freed node would have told it before.</summary>
+    internal int PlayNo { get; private set; }
+
     void LeaveKept()
     {
+        PlayNo++;
         KeptIn?.Remove(this);
         OnNodeIn?.Remove(this);
         KeptIn = null; OnNodeIn = null;
@@ -100,6 +114,7 @@ public sealed partial class EffectInstance
         GlowLights = GlowOwnLight = false;
         OffViewRadius = 0; offView = false;
         LoopPeriod = 0;
+        OwnShown = true; OutOfRange = Stopped = false; ProcessMode = ProcessModeEnum.Inherit;   // what a field or a trigger did to it
         Visible = true;
         Transform = Transform3D.Identity;
         FileSpace = Transform3D.Identity;

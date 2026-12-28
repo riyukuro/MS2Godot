@@ -42,6 +42,9 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     /// <summary>The field's hold on the effect scenes played here (NifCache); null holds nothing.</summary>
     public NifCache.Lease Lease;
     readonly Dictionary<int, List<Node3D>> kept = new();
+    // the ended nif parts, played again by a later spawn of the same file: a cast every second built its nodes and materials anew
+    EffectPool pool;
+    internal EffectPool Pool => pool;
     // kept handles belonging to another PC or pet (kind 3 or 4), so mid-fight party join/leave updates fx_opacity_group in place
     readonly Dictionary<int, (int OwnerId, int Kind, bool Support)> keptOpacityOwners = new();
     // the sounds of each kept effect: stopped with it (CSoundEventEffect::vfunc_5), left to play on when it is released
@@ -289,6 +292,37 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     }
 
     public bool Has(string effect) => table.Get(effect) != null;
+
+    internal ModelBuilder Builder => builder;
+    /// <summary>The service for effects that lie at many places at once (the items' rarity glows): <see cref="Net.SharedEffects"/>
+    /// over this one.</summary>
+    internal Net.SharedEffects Shared
+    {
+        get
+        {
+            if (shared == null) AddChild(shared = new Net.SharedEffects(this));
+            return shared;
+        }
+    }
+    Net.SharedEffects shared;
+    readonly Dictionary<string, (Ms2.Formats.World.EffectPart, EffectScene, Xform)?> loops = new();
+
+    /// <summary>The one part of an effect that is a looped nif by itself and that a leader can draw, with its scene and its
+    /// place in the effect; null for any other effect.</summary>
+    internal (Ms2.Formats.World.EffectPart Part, EffectScene Scene, Xform Local)? OneLoop(string effect)
+    {
+        if (loops.TryGetValue(effect, out var known)) return known;
+        (Ms2.Formats.World.EffectPart, EffectScene, Xform)? found = null;
+        if (table.Get(effect) is { Count: 1 } all && all[0] is { Type: "nif", Loop: true, StartDelay: 0, UseShadow: false, BipedLoop: false, LodSkipLevel: 0, RandomParent: < 0 } part
+            && !string.IsNullOrEmpty(part.FilePath) && string.IsNullOrEmpty(part.EffectObjectKfm) && part.ReferCount(0) == 0
+            && Ms2.Formats.World.BirdMovement.For(part) == null && !part.SkippedFor(Net.EffectOwners.Of(0, null)) && Scene(part.FilePath) is { } scene
+            && Net.EffectInstance.Shareable(scene))
+            found = (part, scene, Local(part));
+        return loops[effect] = found;
+    }
+
+    static Xform Local(Ms2.Formats.World.EffectPart part) => new(new Vec3(part.Translate[0], part.Translate[1], part.Translate[2]),
+        DummyWorld.EulerXyz(part.Rotation[0], part.Rotation[1], part.Rotation[2]), part.Scale <= 0 ? 1 : part.Scale);
 
     public int Spawn(string effect, Xform at, bool always, int randomIndex)
     {
@@ -626,6 +660,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
         {
             if (!IsInstanceValid(n)) continue;
             if (ScreenEffects.RequestEnd(n)) continue;   // a post effect ends by its own fade out
+            if (n is EffectInstance part) part.KeptIn = null;   // the handle is gone: a part that ends here leaves no list (this one is walked)
             if (seconds <= 0)
             {
                 if (n is EffectInstance fx && NifEffectFade.SurvivesStop(fx.NotForceStop, fx.LoopPart))
@@ -640,7 +675,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
                         eo.MoveUnder(this);
                     continue;
                 }
-                n.QueueFree();
+                if (n is EffectInstance ended) ended.Stop(); else n.QueueFree();
                 continue;
             }
             if (n is EffectInstance fxi) { fxi.StartFadeOut(seconds); continue; }
@@ -662,7 +697,11 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
             FadeOut(h, 0);
             if (nodes == null) continue;
             foreach (var n in nodes)
-                if (IsInstanceValid(n) && n is EffectInstance or EffectObjectNode && !n.IsQueuedForDeletion()) n.QueueFree();
+            {
+                if (!IsInstanceValid(n)) continue;
+                if (n is EffectInstance fx) fx.Stop();   // nothing for those the fade out ended: the pool has them
+                else if (n is EffectObjectNode && !n.IsQueuedForDeletion()) n.QueueFree();
+            }
         }
     }
 
@@ -875,8 +914,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
             if (!effectObject && sc == null) continue;
             // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
             if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
-            var local = new Xform(new Vec3(part.Translate[0], part.Translate[1], part.Translate[2]),
-                DummyWorld.EulerXyz(part.Rotation[0], part.Rotation[1], part.Rotation[2]), part.Scale <= 0 ? 1 : part.Scale);
+            var local = Local(part);
             float duration = part.Loop ? 1e7f : part.Duration;
             // types 1-4 on an actor: its named bone, worn mesh's parent or weapon's Point01 node (EffectAttach); none: the
             // client makes no part
@@ -912,7 +950,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
                 if (sc == null) { Spawned++; continue; }
             }
             if (part.ReferCount(casterKind) == -1) continue;   // counted by the pre-pass above
-            var fx = EffectInstance.For(part, casterKind, sc, builder, duration, seed++, isDanger, opacityGroup);
+            if (pool == null) AddChild(pool = new EffectPool(), false, InternalMode.Back);
+            var fx = pool.For(part, casterKind, sc, builder, duration, isDanger, opacityGroup, seed++);
             fx.Delay = part.StartDelay;
             fx.NotForceStop = part.NotForceStop;
             fx.OffFadeOut = part.OffFadeOut;

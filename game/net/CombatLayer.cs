@@ -66,8 +66,12 @@ public sealed class CombatLayer
     {
         this.packs = packs; this.mb = mb; this.effects = effects; this.parent = parent;
         if (!mb.TextureArchives.Contains(EffectArchive)) mb.TextureArchives = mb.TextureArchives.Append(EffectArchive).ToArray();
-        barShader = new Shader { Code = BarCode };
+        barShader = BarShader;
     }
+
+    static readonly ShaderStore bars = new();
+    /// <summary>The bars' shader, one for all layers; any thread.</summary>
+    internal static Shader BarShader => bars.Of("bar", 0, static _ => new Shader { Code = BarCode });
 
     const string BarCode = @"shader_type spatial;
 render_mode unshaded, depth_test_disabled, cull_disabled;
@@ -408,7 +412,13 @@ void fragment() {
     /// read and parse on a miss: a scene a worker parsed (<see cref="ParseScene"/>, EffectPreload).</summary>
     internal static EffectScene SharedScene(PackSet packs, ModelBuilder mb, string entry, NifCache.CacheClass cls, NifCache.Lease lease, string what,
         Func<EffectScene> parsed = null)
-        => NifCache.Model(packs, SceneKey(entry), cls, lease, parsed ?? (() => { CallerParses++; return ParseScene(packs, mb.Spec, entry, what); }));
+        => NifCache.Model(packs, SceneKey(entry), cls, lease, parsed ?? (() =>
+        {
+            CallerParses++;
+            if (StallRecorder.Enabled) StallRecorder.Note($"{what} {entry}");
+            if (LiveSession.LiveCheck) GD.Print($"live: {what} {entry} read by its caller");
+            return ParseScene(packs, mb.Spec, entry, what);
+        }));
 
     /// <summary>Scenes <see cref="SharedScene"/> read and parsed itself on a miss (on its caller's thread, the main one: a play's or
     /// a preload step's), not taken from the preload's workers; for the checks.</summary>

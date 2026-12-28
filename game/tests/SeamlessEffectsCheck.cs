@@ -109,7 +109,8 @@ public partial class SeamlessEffectsCheck : Node3D
             Projectiles = new List<SkillDamageTarget> { new(7011, 2, 0, Array.Empty<SkillDamageLink>()) },
         }));
         Must(await Until(() => remote.NpcMagicEffectsShown.Scene > 0 && Holders(fx) > 0, 3), "the npc's ball shows no effect");
-        Must(kept.Contains(glow.EffectA), "the item's glow is not kept");
+        // one looped nif is drawn at its place by the shared effects, anything else is kept by the service itself
+        Must(kept.Contains(glow.EffectA) || fx.Shared.PlaceCount > 0, "the item's glow is not kept");
 
         // an effect kept on an npc, as its buffs' are, and a fishing character's chair, which stands in the field
         var npc = remote.NodeOf(2);
@@ -143,7 +144,7 @@ public partial class SeamlessEffectsCheck : Node3D
         layers.AddRange(new Node[] { drops, reactors, remote });
         int glowing = glow.EffectA;
         typeof(LiveSession).GetMethod("TakeOffChannelLayers", Any)!.Invoke(session, new object[] { field });
-        Must(!kept.Contains(glowing), "the item's glow stayed in the field");
+        Must(!kept.Contains(glowing) && fx.Shared.PlaceCount == 0, "the item's glow stayed in the field");
         Must(!kept.Contains(connected), "the reactor's connected effect stayed in the field");
         Must(!kept.Contains(onNpc), "the npc's effect stayed in the field");
         Must(!kept.Contains(chair), "the fishing character's chair stayed in the field");
@@ -154,7 +155,7 @@ public partial class SeamlessEffectsCheck : Node3D
         Must(withBalloon.Count == 0, $"{withBalloon.Count} npcs of the old channel keep their balloon out of the tree");
         await Until(() => false, 0.1);
         Must(Holders(fx) == 0, $"{Holders(fx)} nodes of the magics stayed in the field");
-        Must(parts.Count > 0 && !parts.Any(IsInstanceValid), "a part of the npc's effect or the chair stayed");
+        Must(parts.Count > 0 && !parts.Any(p => IsInstanceValid(p) && p.IsInsideTree()), "a part of the npc's effect or the chair stayed");
         foreach (var old in F<Queue<Node>>(session, "oldLayers")) old.Free();
         balloons.Free();
         typeof(LiveSession).GetProperty(nameof(LiveSession.Instance))!.SetValue(null, null);

@@ -14,13 +14,15 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/effect_pool.tscn, game data) of the finished effects a hit plays again (EffectPool): an effect played
 /// again after a fade, a hide, a scale and another opacity group draws at each step what one just built draws; an effect in
 /// play is never taken, neither by the pool nor by the ring it was counted in before; the pool keeps no more than its cap; an effect on an actor outside its layer ends well after the layer went; the
-/// layer frees what it kept; a thousand hits leave no object behind and make next to no garbage.
+/// layer frees what it kept; a thousand hits leave no object behind and make next to no garbage. The effects with a handle
+/// (RegionSkills) are held to the same.
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class EffectPoolCheck : Node3D
 {
     static readonly string[] Hits = { "ch/skill/assassin/eff_assassin_luckyseven_hit_01.xml", "ch/weapon/sword/eff_sword_hit_01.xml",
         "ch/weapon/largesword/eff_largesword_hit_01.xml", "ch/weapon/blade/eff_blade_hit_01.xml", "ch/weapon/knuckle/eff_knuckle_hit_01.xml" };
+    static readonly string[] Casts = { "ch/skill/ranger/eff_ranger_multishot_cast_01.xml", "ch/skill/ranger/eff_ranger_straif_cast_01.xml", "ch/skill/ranger/eff_ranger_eagleglide_cast_01.xml" };
     const string Tornado = "ch/skill/wizard/eff_wizard_firetornado_hit_01.xml";   // one nif, 3 own and 2 others
     const int Own = EffectOwner.KindMyPc, Other = 3;
     const double Frame = 1 / 60.0;
@@ -151,6 +153,16 @@ public partial class EffectPoolCheck : Node3D
         for (int i = 0; i < 1000 && Live(field).Count > 0; i++) Step(field, 0.1);
         Want(combat.Pool.Count == EffectPool.Cap && combat.Pool.Dropped == built - EffectPool.Cap, $"{combat.Pool.Count} kept and {combat.Pool.Dropped} dropped of {built}, want {EffectPool.Cap} kept");
 
+        // one that ends in the frame it is freed in is not kept: it is gone in the next
+        {
+            var gone = Host("Gone");
+            var layer = Layer(gone);
+            layer.PlayEffect(Hits[1], Vector3.Zero, 0f, Other);
+            foreach (var fx in Live(gone)) { fx.QueueFree(); fx.Stop(); }
+            Want(layer.Pool.Count == 0, $"{layer.Pool.Count} effects kept that are being freed");
+            gone.Free();
+        }
+
         // counted effects are played again too: an ended copy's place in its ring does not name the later play that got it
         foreach (var (p, c) in counts) (p.MyReferCount, p.OtherReferCount) = c;
         {
@@ -213,5 +225,108 @@ public partial class EffectPoolCheck : Node3D
         for (int i = 0; i < 1000 && Live(actor).Count > 0; i++) Step(actor, 0.1);
         Want(on.All(f => !IsInstanceValid(f) || f.IsQueuedForDeletion()), "an effect on the actor stays after its end");
         Want(Live(actor).Count == 0, "an effect on the actor did not end");
+        actor.Free();
+
+        Kept(packs, builder, table);
+    }
+
+    /// <summary>The effects with a handle (RegionSkills: casts, buffs): an ended or stopped one is played again as one just built
+    /// would draw, and the older handle has no hold on it.</summary>
+    void Kept(PackSet packs, ModelBuilder builder, EffectTable table)
+    {
+        RegionSkills Skills(string name) { var s = new RegionSkills(packs, builder) { Name = name, ProcessMode = ProcessModeEnum.Disabled }; AddChild(s); return s; }
+        Node3D Actor(string name) { var n = Host(name); n.SetMeta(EffectAttach.PlainNodeMeta, true); return n; }
+        var counts = new Dictionary<EffectPart, (int, int)>();
+        foreach (var cast in Casts)
+            foreach (var p in table.Get(cast) ?? throw new InvalidOperationException(cast)) { counts[p] = (p.MyReferCount, p.OtherReferCount); p.MyReferCount = p.OtherReferCount = 0; }
+
+        int steps = 0;
+        string swoosh = packs.List("Xml").Where(e => e.StartsWith("effect/ch/skill/ranger/", StringComparison.Ordinal)).Select(e => e["effect/".Length..])
+            .First(x => table.Get(x)?.Any(p => p.Type == "swoosh" && p.StartDelay == 0) == true);
+        var strip = table.Get(swoosh).First(p => p.Type == "swoosh" && p.StartDelay == 0);
+        foreach (var cast in Casts)
+        {
+            RegionSkills a = Skills("A"), b = Skills("B"), c = Skills("C");
+            Node3D on = Actor("On"), fresh = Actor("Fresh"), second = Actor("Second");
+            List<EffectInstance> All(RegionSkills s, Node3D n) => Live(s).Concat(Live(n)).ToList();
+            void Steps(RegionSkills s, Node3D n, double dt) { foreach (var fx in All(s, n)) fx._Process(dt); }
+
+            int h1 = a.SpawnOn(cast, on, Other);
+            var first = All(a, on);
+            Want(first.Count > 0, $"{cast}: no nif part");
+            Steps(a, on, 0.1);
+            foreach (var fx in first) { fx.ExternalAlpha = 0.3f; fx.Scale = Vector3.One * 7; fx.SetOpacityGroup(EffectOpacityGroup.Party); fx.NotForceStop = false; }
+            a.FadeOut(h1, 0);
+            Want(All(a, on).Count == 0 && a.Pool.Count == first.Count, $"{cast}: stopped, {All(a, on).Count} of {first.Count} still show, {a.Pool.Count} kept");
+
+            int h2 = a.SpawnOn(cast, on, Other), h3 = b.SpawnOn(cast, fresh, Other);
+            c.SpawnOn(cast, second, Other);
+            var again = All(a, on);
+            List<EffectInstance> made = All(b, fresh), other = All(c, second);
+            Want(again.Count == made.Count && again.All(first.Contains) && a.Pool.Reused == first.Count, $"{cast}: {again.Count(first.Contains)} of {again.Count} played again, want {made.Count}");
+            // the older handle's late calls
+            a.SetVisible(h1, false); a.FadeOut(h1, 0); a.ReleaseFromState(h1);
+            Want(again.All(f => !f.Finished && f.Visible && f.IsInsideTree()), $"{cast}: the stopped effect's handle reached the next play");
+            for (int f = 0; f < 40; f++)
+            {
+                Steps(a, on, Frame); Steps(b, fresh, Frame); Steps(c, second, Frame);
+                for (int i = 0; i < Math.Min(again.Count, made.Count); i++)
+                {
+                    if (again[i].Finished != made[i].Finished) { Want(false, $"{cast} part {i}: step {f}: ended {again[i].Finished}, new {made[i].Finished}"); f = 40; break; }
+                    if (made[i].Finished) continue;
+                    List<string> x = Drawn(again[i]), y = Drawn(made[i]), z = Drawn(other[i]);
+                    steps++;
+                    bool Same(int k) => k < x.Count && k < y.Count && (x[k] == y[k] || k < z.Count && y[k] != z[k]);
+                    int bad = Enumerable.Range(0, Math.Max(x.Count, y.Count)).FirstOrDefault(k => !Same(k), -1);
+                    if (bad >= 0) { Want(false, $"{cast} part {i}: step {f}: mesh {bad} draws\n  {x.ElementAtOrDefault(bad)}\n  new:\n  {y.ElementAtOrDefault(bad)}"); f = 40; break; }
+                }
+            }
+
+            // a part released from its state plays on in the world, then comes back; the layer's end takes the rest
+            a.FadeOut(h2, 0.05f); b.FadeOut(h3, 0);
+            for (int i = 0; i < 400 && All(a, on).Count > 0; i++) Steps(a, on, 0.1);
+            int h4 = a.SpawnOn(cast, on, Other);
+            a.ReleaseFromState(h4);
+            for (int i = 0; i < 400 && All(a, on).Count > 0; i++) Steps(a, on, 0.1);
+            Want(All(a, on).Count == 0, $"{cast}: released, {All(a, on).Count} did not end");
+            a.SpawnOn(cast, on, Other);
+            Want(All(a, on).Count == first.Count && a.Pool.Built == first.Count, $"{cast}: {a.Pool.Built} built for four plays of {first.Count} parts");
+            a.EndEffectsOn(on);
+            Want(All(a, on).Count == 0, $"{cast}: the layer's end left {All(a, on).Count} parts");
+
+            // a trail along an effect part's nodes ends with that part, it does not go over to the part's next play
+            {
+                int h = a.SpawnOn(cast, on, Other);
+                var part = All(a, on)[0];
+                string node = part.PoolScene.Nodes.Select(n => n.Name).First(n => !string.IsNullOrEmpty(n) && part.NodeNamed(n) >= 0);
+                var (n1, n2) = (strip.Strip.Node1, strip.Strip.Node2);
+                strip.Strip.Node1 = strip.Strip.Node2 = node;
+                var trail = SwooshEffect.Make(table.Get(swoosh), strip, on, Own, builder, p => CombatLayer.SharedScene(packs, builder, p, NifCache.CacheClass.DependTime, null, "check"), new Node3D[] { on, a });
+                on.AddChild(trail);
+                trail._Process(strip.StartDelay + 1e-3);
+                Want(trail.Tracking && trail.OnEffect && !trail.IsQueuedForDeletion(), $"{cast}: no trail along the part's node {node}");
+                (strip.Strip.Node1, strip.Strip.Node2) = (n1, n2);
+                foreach (var fx in All(a, on)) fx.Stop();
+                a.SpawnOn(cast, on, Other);
+                Want(!part.Finished && part.IsInsideTree(), $"{cast}: the part is not played again");
+                for (int i = 0; i < 200 && !trail.IsQueuedForDeletion(); i++) { OS.DelayMsec(1); trail._Process(1e-5); }   // it samples by the engine's clock
+                Want(trail.IsQueuedForDeletion(), $"{cast}: a trail follows the next play of its part");
+                trail.Free();
+                a.FadeOut(h, 0); a.EndEffectsOn(on);
+            }
+
+            // casts on end: no object left
+            void Cast(int n) { for (int i = 0; i < n; i++) { int h = a.SpawnOn(cast, on, Own); Steps(a, on, 0.05); a.FadeOut(h, 0); for (int k = 0; k < 400 && All(a, on).Count > 0; k++) Steps(a, on, 0.1); } }
+            Cast(20);
+            long objects = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);
+            int built = a.Pool.Built;
+            Cast(200);
+            long left = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount) - objects;
+            Want(Math.Abs(left) < 20 && a.Pool.Built == built, $"{cast}: two hundred casts left {left} objects and built {a.Pool.Built - built} effects");
+            foreach (Node n in new Node[] { a, b, c, on, fresh, second }) n.Free();
+        }
+        foreach (var (p, c) in counts) (p.MyReferCount, p.OtherReferCount) = c;
+        GD.Print($"effect pool: {steps} steps of {Casts.Length} casts the same as of a new effect");
+        Want(steps > 20, $"only {steps} cast steps compared");
     }
 }
