@@ -555,6 +555,11 @@ void vertex() { MORPHVERT FOGVERT vec3 la, ld, ls; light_vert(fog_world, lit_nor
 MAPDECL
 void fragment() {
     vec4 t = has_tex ? map_tex(tex, map_uv(base_uv2 ? UV2 : UV, base_r0, base_r1), base_clamp, base_filter) : vec4(1.0);
+    // A pixel whose opacity is 0 leaves what is behind it as it is under a blend by the opacity with no depth write, or
+    // where the alpha test drops it (the mark's condition, MeshFormCode), so it ends at the first map that makes it so instead of
+    // reading the other maps: most of a pillar's or a ring's pixels are such.
+    float own = tint.a * (vc_opacity ? COLOR.a : alpha);
+    if (CLEARED && block_clear(t.a * own)) discard;
     // The texture colour is built as the client's pixel shader builds it (NiStandardMaterial::HandlePreLightTextureApplication,
     // NiStandardMaterial.cpp:5469-5560, which MS2StandardMaterial::GeneratePixelShadeTree calls, ms2standardmaterial.cpp:333):
     // the dark map's colour first (HandleDarkMap, :4592-4600, an rgb sample with nothing before it), which the base map's
@@ -569,6 +574,7 @@ void fragment() {
         vec4 d = map_tex(detail_tex, map_uv(detail_uv2 ? UV2 : UV, detail_r0, detail_r1), detail_clamp, detail_filter);
         t.rgb *= d.rgb * 2.0;
         if (detail_opacity) t.a *= d.a;
+        if (CLEARED && block_clear(t.a * own)) discard;
     }
     if (has_decal) {
         vec4 dc = map_tex(decal_tex, map_uv(decal_uv2 ? UV2 : UV, decal_r0, decal_r1), decal_clamp, decal_filter);
@@ -636,7 +642,7 @@ void fragment() {
     if (cb_danger && ms2_cb_mode != 0) col = ms2_cb_remap(col, ms2_cb_mode);
     // The opacity: an opacity above 1 (the 02020120 crystals' material alpha 1.2, their ring's controller peak 1.5) only
     // counts through MS2AlphaBoostMaterial; the target saturates the opacity the blend takes
-    float a = max(t.a * tint.a * (vc_opacity ? COLOR.a : alpha), 0.0);
+    float a = max(t.a * own, 0.0);
 #ifdef FX_SURFACE
     // MS2GlassMaterial's highlights raise its opacity before the alpha test (CalculateDiffuseOnlyAlpha @0x14275c3e0,
     // ms2materialnodelibrary.cpp:1457-1524; ms2glassmaterial.cpp:48-82)
@@ -740,12 +746,16 @@ void fragment() {
     // takes the colour only)
     vec2 uv = UV / frames + cell;
     vec4 t = has_tex ? map_tex(tex, map_uv(uv, base_r0, base_r1), base_clamp, base_filter) : vec4(1.0);
+    // a pixel of no opacity ends early, as the mesh shader's
+    float own = tint.a * (vc_opacity ? COLOR.a : alpha);
+    if (CLEARED && block_clear(t.a * own)) discard;
     // the dark map's colour times the base map's, then the detail, then the decal by its alpha, as the mesh shader's (MeshCode)
     if (has_dark) t.rgb *= map_tex(dark_tex, map_uv(uv, dark_r0, dark_r1), dark_clamp, dark_filter).rgb;
     if (has_detail) {
         vec4 d = map_tex(detail_tex, map_uv(uv, detail_r0, detail_r1), detail_clamp, detail_filter);
         t.rgb *= d.rgb * 2.0;
         if (detail_opacity) t.a *= d.a;
+        if (CLEARED && block_clear(t.a * own)) discard;
     }
     if (has_decal) {
         vec4 dc = map_tex(decal_tex, map_uv(uv, decal_r0, decal_r1), decal_clamp, decal_filter);
@@ -773,7 +783,7 @@ void fragment() {
     // NiStandardMaterial.cpp:5617-5700, HandleGlowMap :4816-4824), as the mesh shader's
     if (has_glow) col += map_tex(glow_tex, map_uv(uv, glow_r0, glow_r1), glow_clamp, glow_filter).rgb * glow_scale;
     if (cb_danger && ms2_cb_mode != 0) col = ms2_cb_remap(col, ms2_cb_mode);
-    float a = max(t.a * tint.a * (vc_opacity ? COLOR.a : alpha), 0.0);
+    float a = max(t.a * own, 0.0);
 #ifdef FX_SOFT
     a *= soft_share(SCREEN_UV, VERTEX.z, INV_PROJECTION_MATRIX);
 #endif
@@ -1228,8 +1238,8 @@ LAMPSCHAR
 
     /// <summary>The code of a particle system's standard quad shader form (<see cref="PartShader"/>).</summary>
     static string PartFormCode(string cull, bool shimmer, bool add, bool one, QuadForm form = QuadForm.Plain) => shimmer
-        ? WithShimmer(WithFog(PartCode), true).Replace("PARTCULL", cull + ", fog_disabled").Replace("BLEND", "blend_mix")
-        : WithBlend(WithFog(WithDefine(PartCode, form switch { QuadForm.Pixel => "FX_PIXEL", QuadForm.Soft => "FX_SOFT", _ => null })).Replace("PARTCULL", cull), add, one);
+        ? WithShimmer(WithFog(PartCode), true).Replace("CLEARED", "false").Replace("PARTCULL", cull + ", fog_disabled").Replace("BLEND", "blend_mix")
+        : WithBlend(WithFog(WithDefine(PartCode, form switch { QuadForm.Pixel => "FX_PIXEL", QuadForm.Soft => "FX_SOFT", _ => null })).Replace("CLEARED", one ? "false" : "true").Replace("PARTCULL", cull), add, one);   // the quads write no depth
 
     /// <summary>The render mode of a face cull (every FaceCull has its own arm: a new one throws here and in
     /// <see cref="Culls"/> until it is mapped, not draw as back-face culled).</summary>
@@ -1243,9 +1253,10 @@ LAMPSCHAR
     /// swap, FaceCulls.UnderWorld, only picks among them).</summary>
     internal static readonly string[] Culls = Enum.GetValues<FaceCull>().Select(CullMode).ToArray();
 
+    const string NoDepthWrite = "depth_draw_never";
     static string RenderState(string cull, bool zWrite, bool zTest)
     {
-        string depth = zWrite ? "depth_draw_always" : "depth_draw_never";
+        string depth = zWrite ? "depth_draw_always" : NoDepthWrite;
         return zTest ? $"{cull}, {depth}" : $"{cull}, {depth}, depth_test_disabled";
     }
 
@@ -1326,12 +1337,16 @@ LAMPSCHAR
 
     /// <summary>The code of an effect mesh's shimmer form (<see cref="MeshShader"/>).</summary>
     static string MeshShimmerFormCode(string state, int morphTargets, SurfaceForm surface) =>
-        WithShimmer(WithMorph(WithFog(WithDefine(MeshCode, SurfaceDefines(surface))), morphTargets), false).Replace("MESHSTATE", state).Replace("BLEND", "blend_mix");
+        WithShimmer(WithMorph(WithFog(WithDefine(MeshCode, SurfaceDefines(surface))), morphTargets), false).Replace("CLEARED", "false").Replace("MESHSTATE", state).Replace("BLEND", "blend_mix");
 
     /// <summary>The code of an effect mesh's standard shader form (<see cref="MeshShader"/>).</summary>
     static string MeshFormCode(string state, bool add, bool one, int morphTargets, SurfaceForm surface)
     {
         string code = WithMorph(WithFog(WithDefine(MeshCode, SurfaceDefines(surface))), morphTargets).Replace("MESHSTATE", state);
+        // where a pixel of no opacity may end early (CLEARED): any under a blend by the opacity that writes no depth, else
+        // the ones the alpha test drops; a glass block's highlights raise the opacity later
+        string cleared = one || !state.Contains(NoDepthWrite) ? "!alpha_pass(0.0)" : "true";
+        code = code.Replace("CLEARED", surface == SurfaceForm.None ? cleared : $"!glass && {cleared}");
         return WithBlend(WithAlphaTest(code), add, one);
     }
 
@@ -1505,6 +1520,7 @@ MAPDECL
 void fragment() {
     float fx_oa = ms2_fx_owner_alpha();
     if (fx_oa <= 0.001) discard;
+    MASKALPHA
     float g = map_tex(glow_tex, map_uv(glow_uv2 ? UV2 : UV, glow_r0, glow_r1), glow_clamp, glow_filter).a * fx_oa;
     if (has_detail) g *= map_tex(detail_tex, map_uv(detail_uv2 ? UV2 : UV, detail_r0, detail_r1), detail_clamp, detail_filter).a;
     float hf = ms2_hfog.z;
@@ -1514,7 +1530,6 @@ void fragment() {
         hf = ms2_hfog.z * (1.0 - (fog_world.y - ms2_hfog.y) / (ms2_hfog.x - ms2_hfog.y));
     }
     ALBEDO = mix(vec3(g), ms2_hfog_color, hf);
-    MASKALPHA
 }";
     static readonly ShaderStore maskShaders = new();
 
@@ -1530,7 +1545,7 @@ void fragment() {
     static string MaskFormCode(string state, bool blend, int morphTargets) =>
         WithMorph(MaskCode.Replace("MAPDECL", MapDecl), morphTargets).Replace("MESHSTATE", state)
             .Replace(", MASKBLEND", blend ? ", blend_mix" : "")
-            .Replace("MASKALPHA", blend ? "ALPHA = clamp((has_tex ? map_tex(tex, map_uv(base_uv2 ? UV2 : UV, base_r0, base_r1), base_clamp, base_filter).a : 1.0) * (vc_opacity ? COLOR.a : alpha), 0.0, 1.0) * fx_oa;" : "");
+            .Replace("MASKALPHA", blend ? "ALPHA = clamp((has_tex ? map_tex(tex, map_uv(base_uv2 ? UV2 : UV, base_r0, base_r1), base_clamp, base_filter).a : 1.0) * (vc_opacity ? COLOR.a : alpha), 0.0, 1.0) * fx_oa;" + (state.Contains(NoDepthWrite) ? "\n    if (block_clear(ALPHA)) discard;" : "") : "");
 
     /// <summary>
     /// Every shader form the effect meshes and particle systems can be drawn in, by the code the builders above make (the
