@@ -218,7 +218,8 @@ public sealed class TalkBehaviour : BehaviourWindow
         "server page many; server key down; server key down; server key down; server key down; server key down; server key down; server key down; server key down; server key up; wheel line 1 9; server key down",
         "server page long; wheel line 2 -2; wheel line 2 5; pull thumb by 0,90; over line 1; click scroll up; server key next",
         "server page quests; over choice 0; over choice 1; over choice 2; click choice 2; server key next; server page accept; over next; click next",
-        "server page accept; click end; server page complete; over next; click next; server page complete; click end",
+        "server page accept; click end",        // the talk is over with it
+        "server page complete; over next; click next; server page complete; click end",
         "server page reward; over item 0; over item 1; over item 2; over item 3; click item 0; right item 1; out; click next",
         "press next; over line 1; release; press next; over end; release; press end; over panel; over end; release; reopen",
         "server page choices; press choice 1; over choice 2; release; right choice 0; server words; click choice 0; click choice 0; server key end; reopen",
