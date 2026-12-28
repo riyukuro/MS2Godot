@@ -374,7 +374,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     {
         rows.Clear();
         rows.AddRange(list);
-        if (!shuffled) ClientSort.Sort(rows, Before);
+        if (!shuffled && !rows.Exists(ShowsOnly)) ClientSort.Sort(rows, Before);      // the new items stay as the server lists them
         Scroll.Release();
         Scroll.MoveTo(0);
         Counted();
@@ -421,8 +421,24 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         if (hover.OnProduct && hover.Index == index) Rehover(true);
     }
 
-    /// <summary>A product that is only shown: the new items of the season are not sold here.</summary>
+    /// <summary>A product that is only shown: the new items of the season can be tried on, not bought.</summary>
     public static bool ShowsOnly(ShopRow row) => row.Kind == 2;
+
+    static readonly (string Member, string Child)[] Requirements =
+    {
+        ("requireGuildTrophy", GuildTrophyCover), ("m_requireGuildNpc", "m_requireGuildNpc"), ("requireAchieve", GuildTrophyCover),
+        ("requireChampionShipInfo", "m_requireNoIcon"), ("requireFame", FameCover),
+    };
+    const string GuildTrophyCover = "m_requireGuildTrophy";
+    public const string FameCover = "m_requireFame";
+
+    /// <summary>The covers over a product the player does not meet a requirement of, by the name of the cell's part, with what each says.
+    /// A trophy the texts have no title for covers it all the same; only an alliance's cover needs its text.</summary>
+    public static IEnumerable<(string Child, string Text)> CoversOf(ShopRow row)
+    {
+        foreach (var (member, child) in Requirements)
+            if (row[member] is string text && (text.Length > 0 || child != FameCover)) yield return (child, text);
+    }
     static bool On(object v) => v switch { bool b => b, int i => i != 0, uint u => u != 0, _ => false };
     public bool IsSoldOut(ShopRow row) => Form != ShopForm.Gacha && On(row["soldOut"]);
     public bool HasPreview(ShopRow row) => (Form != ShopForm.Gacha || ShowsOnly(row)) && On(row["showPreview"]);
@@ -464,6 +480,10 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     bool strayed;
     /// <summary>The part that looks pressed: until the held mouse has left it once; back on it, it looks as any part under the mouse.</summary>
     public ShopHit Down => strayed ? default : pressed;
+    // the check box was clicked and the mouse is still on it: it is dark until the mouse comes to it again
+    bool boxSwitched;
+    /// <summary>How the check box "only what I can use" looks: up, over or down, and with "selected_" the ticked one.</summary>
+    public string UsableLook => (UsableOnly ? "selected_" : "") + (hover.Part != ShopPart.Usable ? "up" : Down.Part == ShopPart.Usable ? "down" : boxSwitched ? "up" : "over");
     double mouseX = -1, mouseY = -1;
     // a press is for the product, the worn item or the category it began on: the list can change before the button is let go
     object pressedOn;
@@ -544,7 +564,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         if (hover.Part == ShopPart.None) return;
         var to = HitTest(mouseX, mouseY);
         if (to != hover) SetHover(to);
-        else if (other && !Pressing) Hovered?.Invoke(hover, hover);
+        else if (other && !Pressing && On(hover) != null) Hovered?.Invoke(hover, hover);      // a tab does not explain itself again
     }
     void SetHover(ShopHit to)
     {
@@ -552,6 +572,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         var from = hover;
         hover = to;
         if (from == pressed) strayed = true;
+        boxSwitched = false;
         MarkHit(from);
         MarkHit(to);
         Hovered?.Invoke(from, to);
@@ -562,6 +583,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         MarkHit(pressed);
         MarkHit(to);
         (pressed, strayed) = (to, false);
+        if (to.Part != ShopPart.None) boxSwitched = false;
     }
 
     // ends what a held button does, without its click
@@ -659,25 +681,27 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     /// <summary>The product a part of the list stands for, null when there is none.</summary>
     public ShopRow RowAt(ShopHit at) => at.OnProduct && at.Index >= 0 && at.Index < rows.Count ? rows[at.Index] : null;
 
-    // a product the player can act on: the window answers, and it is not one that is only shown
-    ShopRow ForSale(int product) => Enabled && RowAt(new ShopHit(ShopPart.Cell, product)) is { } row && !ShowsOnly(row) ? row : null;
+    // a product the player can act on: the window answers
+    ShopRow Listed(int product) => Enabled ? RowAt(new ShopHit(ShopPart.Cell, product)) : null;
+    ShopRow ForSale(int product) => Listed(product) is { } row && !ShowsOnly(row) ? row : null;
 
     // what a click does, for whoever asks: the mouse or a button of another layout. A product is its place in the whole list
 
     /// <summary>Asks to buy a product; the controller asks for the count, checks the money and sends it.</summary>
     public void Buy(int product) { if (ForSale(product) is { } row) Say("onBuyItem", row, product); }
     /// <summary>Tries a product on, or shows it.</summary>
-    public void Use(int product) { if (ForSale(product) is { } row) Say("onUsePreview", row); }
+    public void Use(int product) { if (Listed(product) is { } row) Say("onUsePreview", row); }
     /// <summary>Tries a product on while the preview is up, and buys nothing.</summary>
-    public void TryOn(int product) { if (ForSale(product) is { } row) Say("onRightClick", row); }
+    public void TryOn(int product) { if (Listed(product) is { } row) Say("onRightClick", row); }
     /// <summary>Puts a product's link into the chat.</summary>
-    public void Link(int product) { if (ForSale(product) is { } row) Say("onUseLink", row); }
+    public void Link(int product) { if (Listed(product) is { } row) Say("onUseLink", row); }
     /// <summary>Opens the preview of a product.</summary>
-    public void Preview(int product)
+    public void Preview(int product) => Preview(product, false);
+    void Preview(int product, bool link)
     {
         if (!Enabled || RowAt(new ShopHit(ShopPart.Preview, product)) is not { } row || !HasPreview(row)) return;
         Say("onClickPreview", row);
-        if (!ShowsOnly(row)) Say("onUsePreview", row);
+        if (link) Say("onUseLink", row);
     }
     /// <summary>Sells what a slot of the bag holds, by the slot's binding.</summary>
     public void Sell(string binding) { if (Enabled) Say("onSell", binding); }
@@ -728,7 +752,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
                 Mark(ShopDirty.Categories);
                 Say("onChangeCategory", lines[at.Index].Row);
                 break;
-            case ShopPart.Usable: ToggleUsable(); break;
+            case ShopPart.Usable: ToggleUsable(); boxSwitched = true; break;
             case ShopPart.SearchGo:
                 Search();
                 SearchFocus?.Invoke(false);
@@ -739,7 +763,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
                 Buy(at.Index);
                 if (shift) Link(at.Index);     // the original asks for both, and the question box stays open under the chat line
                 break;
-            case ShopPart.Preview: Preview(at.Index); break;
+            case ShopPart.Preview: Preview(at.Index, shift); break;
             case ShopPart.Reset: Restock(); break;
             case ShopPart.Pose: PickPose(at.Index); break;
             case ShopPart.UnequipAll: UnequipAll(); break;
@@ -784,7 +808,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         if (!from.OnProduct || pressed.Part != ShopPart.None) return;
         var at = HitTest(x, y);
         if (!at.OnProduct || at.Index != from.Index || !Equals(item, On(at))) return;
-        if (Form == ShopForm.Gacha) TryOn(at.Index); else Buy(at.Index);
+        if (Form == ShopForm.Gacha || RowAt(at) is { } row && ShowsOnly(row)) TryOn(at.Index); else Buy(at.Index);
     }
 
     public bool Wheel(double x, double y, int notches)
@@ -800,7 +824,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     public void Advance(double dt)
     {
         if (!Scroll.Repeating) return;
-        Scroll.Advance(dt, hover == pressed);
+        Scroll.Advance(dt);
         Rehover();
     }
 }

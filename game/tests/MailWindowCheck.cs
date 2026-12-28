@@ -58,10 +58,11 @@ static class MailFixture
 
     const string Long = "A letter with more lines than the paper has.\n\n";
 
-    /// <summary>One letter of every kind; <paramref name="more"/> plain ones after them fill the pages.</summary>
-    public static List<MailInfo> Letters(int more)
+    /// <summary>One letter of every kind; <paramref name="more"/> plain ones after them fill the pages. They were sent before
+    /// <paramref name="at"/>, null for now.</summary>
+    public static List<MailInfo> Letters(int more, long? at = null)
     {
-        long now = Now;
+        long now = at ?? Now;
         MailInfo M(int kind, long id, string title, string content, long left, bool read = false, string sender = null) => new()
         {
             Kind = (byte)kind, Id = id, SenderId = kind < 3 ? 500 + id : 0, Sender = sender ?? (kind < 3 ? "Mapler" : "Maple World"), Title = title, Content = content,

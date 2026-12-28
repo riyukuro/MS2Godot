@@ -81,7 +81,12 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     public const double ChosenX = PanelX + 165, EmptyY = PanelY + 218, ChosenY = PanelY + 83;
     public const double ButtonX = 184, ButtonY = 604, ButtonWidth = 168, ButtonHeight = 54;
     public const int Columns = 4, ShownRows = 4, ShownSlots = Columns * ShownRows;
+    public static readonly (double Width, double Height) EquipTip = (90, 122);
+    /// <summary>The same for an ingredient's slot, which has its name and number under it.</summary>
+    public static readonly (double Width, double Height) IngredientTip = (75.5, 112);
     public const double SlotSize = 60, SlotStep = 63, BagX = 478, ItemsY = 92, CatalystsY = 407;
+    /// <summary>An item's button in the bag: how far before the slot it begins and how large it is.</summary>
+    public const double SlotBefore = 8, SlotTakes = 74.5;
     public const double ScrollX = 729, ScrollWidth = 24, ArrowHeight = 25, TrackHeight = 200;
     public const double TitleX = 478, TitleY = 368, BagInfoY = 367, InfoSize = 22;
     /// <summary>In the row of the charges.</summary>
@@ -191,6 +196,13 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     public static (double X, double Y) SlotPlace(bool catalysts, int shown) =>
         (BagX + shown % Columns * SlotStep, (catalysts ? CatalystsY : ItemsY) + shown / Columns * SlotStep);
 
+    /// <summary>Where the slot's picture stands: one unit before the place its tooltip is told.</summary>
+    public static (double X, double Y) PicturePlace(bool catalysts, int shown)
+    {
+        var (x, y) = SlotPlace(catalysts, shown);
+        return (x - 1, y - 1);
+    }
+
     /// <summary>The binding of a slot under the mouse, null for a part that is no slot.</summary>
     public string BindingOf(EnchantHit h) => h.Part switch
     {
@@ -222,6 +234,8 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     public EnchantHit HitTest(double x, double y)
     {
         if (!In(x, y, 0, 0, Width, Height)) return EnchantHit.None;
+        if (InSlot(x, y, false) is { } item) return item;
+        if (InSlot(x, y, true) is { } catalyst) return catalyst;
         if (In(x, y, BagsX, ItemsY - 1, BagsWidth, BagHeight)) return InBag(x, y, false);
         if (In(x, y, BagsX, CatalystsY - 1, BagsWidth, BagHeight)) return InBag(x, y, true);
         if (In(x, y, BagInfoX, BagInfoY, InfoSize, InfoSize)) return new(EnchantPart.BagInfo);
@@ -253,12 +267,22 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
             case ScrollPart.Thumb: return new(catalysts ? EnchantPart.CatalystThumb : EnchantPart.ItemThumb);
             case ScrollPart.Track: return new(catalysts ? EnchantPart.CatalystTrack : EnchantPart.ItemTrack);
         }
-        x -= BagX;
-        y -= catalysts ? CatalystsY : ItemsY;
-        if (x < 0 || y < 0 || x % SlotStep >= SlotSize || y % SlotStep >= SlotSize) return new(EnchantPart.Body);
-        int column = (int)(x / SlotStep), row = (int)(y / SlotStep), i = (scroll.First + row) * Columns + column;
-        return column < Columns && row < ShownRows && i < (catalysts ? Catalysts : Items).Count
-            ? new(catalysts ? EnchantPart.Catalyst : EnchantPart.Item, i) : new(EnchantPart.Body);
+        return new(EnchantPart.Body);
+    }
+
+    /// <summary>The item of a bag under the mouse. Its button begins before its picture and is larger than the step to the next, which lies
+    /// on top of it; the last column's reaches over the bar.</summary>
+    EnchantHit? InSlot(double x, double y, bool catalysts)
+    {
+        double cx = x - BagX + SlotBefore, cy = y - (catalysts ? CatalystsY : ItemsY) + SlotBefore;
+        if (cx < 0 || cy < 0) return null;
+        int first = (catalysts ? CatalystScroll : ItemScroll).First, count = (catalysts ? Catalysts : Items).Count;
+        int column = Math.Min((int)(cx / SlotStep), Columns - 1), row = Math.Min((int)(cy / SlotStep), ShownRows - 1);
+        for (int r = row; r >= Math.Max(row - 1, 0); r--)
+            for (int c = column; c >= Math.Max(column - 1, 0); c--)
+                if ((first + r) * Columns + c is var i && i < count && cx < c * SlotStep + SlotTakes && cy < r * SlotStep + SlotTakes)
+                    return new(catalysts ? EnchantPart.Catalyst : EnchantPart.Item, i);
+        return null;
     }
 
     /// <summary>Whether a part takes a press.</summary>
@@ -275,10 +299,11 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     };
 
     /// <summary>The text of a part's tooltip ("$" + a string's name), its rectangle and how it is aligned; null = none.</summary>
+    const int TopLeft = 5;
     public (string Text, double X, double Y, double Width, double Height, int Align)? TextTooltip(EnchantHit h) => h.Part switch
     {
-        EnchantPart.BagInfo => ("$s_enchant_equip_ingredient_tooltip", BagInfoX, BagInfoY, InfoSize, InfoSize, 1),
-        EnchantPart.StackInfo => ("$s_enchant_fail_stack_info_tooltip", ListX + StackX + StackInfoX, ListY + Rows.Stack, InfoSize, InfoSize, 1),
+        EnchantPart.BagInfo => ("$s_enchant_equip_ingredient_tooltip", BagInfoX, BagInfoY, InfoSize, InfoSize, TopLeft),
+        EnchantPart.StackInfo => ("$s_enchant_fail_stack_info_tooltip", ListX + StackX + StackInfoX, ListY + Rows.Stack, InfoSize, InfoSize, TopLeft),
         _ => null,
     };
 
@@ -325,8 +350,9 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         mouseX = x; mouseY = y;
-        if (ItemScroll.Dragging) { ItemScroll.Drag(y); return; }
-        if (CatalystScroll.Dragging) { CatalystScroll.Drag(y); return; }
+        // the rest lights up under a held thumb all the same
+        if (ItemScroll.Dragging) ItemScroll.Drag(y);
+        if (CatalystScroll.Dragging) CatalystScroll.Drag(y);
         if (pressedItem != 0 && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             string binding = BindingOf(pressed);
@@ -419,7 +445,7 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     public void Advance(double dt)
     {
         Step(dt);
-        if (ItemScroll.Repeating) ItemScroll.Advance(dt, hover == pressed);
-        if (CatalystScroll.Repeating) CatalystScroll.Advance(dt, hover == pressed);
+        if (ItemScroll.Repeating) ItemScroll.Advance(dt);
+        if (CatalystScroll.Repeating) CatalystScroll.Advance(dt);
     }
 }

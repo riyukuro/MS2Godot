@@ -102,7 +102,7 @@ public sealed class ListScroll
         {
             case ScrollPart.Up or ScrollPart.Down:
                 Step();
-                repeatIn = (Fast ? UiScrollOptions.ScrollbarRepeatDelayMs : UiScrollOptions.RetailScrollbarRepeatDelayMs) / 1000;
+                repeatIn = UiScrollOptions.HeldFirst(Fast);
                 break;
             case ScrollPart.Thumb: grab = y - ThumbY; break;
             case ScrollPart.Track: MoveTo(First + (y < ThumbY ? -Unit : Unit)); break;
@@ -125,15 +125,15 @@ public sealed class ListScroll
 
     void Step() => MoveTo(First + (held == ScrollPart.Up ? -Unit : Unit));
 
-    /// <summary>Lets time pass for a held arrow, which rests while the mouse is not over it.</summary>
-    public void Advance(double dt, bool over)
+    /// <summary>Lets time pass for a held arrow. It goes on when the mouse leaves it, until the button is let go, as in the movies.</summary>
+    public void Advance(double dt)
     {
         if (!Repeating) return;
         repeatIn -= dt;
         while (repeatIn <= 0)
         {
-            if (over) Step();
-            repeatIn += (Fast ? UiScrollOptions.ScrollbarRepeatIntervalMs : UiScrollOptions.RetailScrollbarRepeatIntervalMs) / 1000;
+            Step();
+            repeatIn += UiScrollOptions.HeldNext(Fast);
         }
     }
 }

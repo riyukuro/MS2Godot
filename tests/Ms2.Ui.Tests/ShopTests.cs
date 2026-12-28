@@ -2065,12 +2065,20 @@ public partial class ShopTests
             ShopPacket.WriteNewStart(new ShopNewStart(11000004, 106, 0, 1)))));
         c.OnShopPacket(ShopPacket.Read(new Maple2.PacketLib.Tools.ByteReader(
             ShopPacket.WriteNewProducts(new[] { new ShopNewProduct { ItemId = 11300001, Rarity = 2, Categories = "CP", ProductType = 4, ProductKind = 1 } }))));
-        Assert.That(c.ShopEnabled, Is.False, "ReadNewProducts does not call EnableShop");
+        Assert.That(c.ShopEnabled, Is.True, "the shop takes the mouse again when the list is there");
         Assert.That(c.Products(2), Has.Count.EqualTo(1));
         Assert.That(c.Products(2)[0].ProductKind, Is.EqualTo(2));
         var dp = h.Get(h.Get(c.ShopView, "m_list"), "dataProvider");
         Assert.That(Rt.ToNumber(h.Get(dp, "length")), Is.EqualTo(1));
         Assert.That(Rt.ToNumber(h.Get(h.Get(dp, "0"), "productType")), Is.EqualTo(2));
+
+        // a shop without new items does not wait for them either
+        c.ReadNewStart(new ShopNewStart(11000004, 106, 0, 2));
+        c.OnCallback("OnChangeTab", new object[] { 2 });
+        Assert.That(c.ShopEnabled, Is.False);
+        c.ReadNewStart(new ShopNewStart(11000004, 106, 0, 0));
+        Assert.That(c.ShopEnabled, Is.True);
+        Assert.That(rt.Errors, Is.Empty);
     }
 
     [Test]

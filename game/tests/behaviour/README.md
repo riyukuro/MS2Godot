@@ -40,8 +40,9 @@ In an exported game the scene must be the export's main scene: the release build
 After every step it waits until the picture stands still and compares: what was asked of the host (calls with their values, in
 order), the sounds, the tooltips and what they are for, the state, the picture by the window's parts, whether a part changed at
 all, and how long it took. A walk's new difference is shortened to the fewest steps that still show it. The check passes when
-only wanted differences are left; those stand in `wanted.tsv`, each with its reason. `bag@KR` in its first column is the bag with
-the data of that locale only, `bag@text150` the bag with the text at 150 percent. A script that cannot be played (a part that is not there) is reported as NOT PLAYED and fails the
+only wanted differences are left; those stand in `wanted.tsv`, each with its reason. For a call the third column can also be the whole call with its values
+(`Send.TradeRequest .Mode=10,.*`), so that one packet is meant and no other. `bag@KR` in its first column is the bag with
+the data of that locale only, `bag@text150` the bag with the text at 150 percent, `bag@1280x720` the bag at that `--size`. A script that cannot be played (a part that is not there) is reported as NOT PLAYED and fails the
 check; the others still run.
 
 ## The steps

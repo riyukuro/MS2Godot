@@ -69,9 +69,7 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static Transform2D Scaled(double x, double y) => new(new Vector2((float)x, 0), new Vector2(0, (float)y), Vector2.Zero);
 
-    string StateOf(CharacterHit hit, bool enabled) => !enabled ? "disabled" : win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
-    string SelectedStateOf(CharacterHit hit) => win.Hover != hit ? "selected_up" : win.Pressed == hit ? "selected_down" : "selected_over";
-    string StateOf(CharacterSpot part) => win.Pressed.Part == part ? "down" : win.Hover.Part == part ? "over" : "up";
+    string StateOf(CharacterSpot part, int index = 0) => win.StateOf(new(part, index));
 
     // ---- the pictures
 
@@ -219,7 +217,7 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
         if ((d & CharacterDirty.Buttons) != 0) DrawButtons();
         if ((d & CharacterDirty.Picture) != 0) DrawPortrait();
         if ((d & CharacterDirty.Profile) != 0) DrawProfile();
-        if ((d & CharacterDirty.Title) != 0) Show(title, !win.TitlesEnabled ? "disabled" : win.TitlesOpen ? "selected_up" : StateOf(new(CharacterSpot.Title), true));
+        if ((d & CharacterDirty.Title) != 0) Show(title, StateOf(CharacterSpot.Title));
         if ((d & CharacterDirty.TitleList) != 0) DrawTitles();
         if ((d & CharacterDirty.Stats) != 0) DrawStats();
         if ((d & (CharacterDirty.Stats | CharacterDirty.StatBar)) != 0) DrawStatBar();
@@ -249,7 +247,7 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
                 DrawPicture(p.Layer, pics.Get(Wedding, pics.FrameOf(Wedding, win.Wedding switch { WeddingMark.Promise => "promise", WeddingMark.CoolingOff => "coolingoff", _ => "marriage" })),
                     At(win.Box(b).X, 64));
             }
-            else Show(p, StateOf(new CharacterHit(b), win.Enabled(b)));
+            else Show(p, StateOf(b));
         }
     }
 
@@ -353,11 +351,11 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
         {
             int t = win.FirstTitle + i;
             var hit = new CharacterHit(CharacterSpot.TitleRow, t);
-            if (i >= n) Hide(rows[i]); else Show(rows[i], t == win.SelectedTitle ? SelectedStateOf(hit) : StateOf(hit, true));
+            if (i >= n) Hide(rows[i]); else Show(rows[i], win.StateOf(hit));
         }
         if (n == 0) { Hide(listUp); Hide(listDown); Hide(listThumb); return; }
-        Show(listUp, StateOf(new CharacterHit(CharacterSpot.TitleUp), win.TitleBar.First > 0));
-        Show(listDown, StateOf(new CharacterHit(CharacterSpot.TitleDown), win.TitleBar.First < win.TitleBar.Last));
+        Show(listUp, StateOf(CharacterSpot.TitleUp));
+        Show(listDown, StateOf(CharacterSpot.TitleDown));
         if (win.TitleBar.Last == 0) Hide(listThumb); else Show(listThumb, StateOf(CharacterSpot.TitleThumb));
     }
 
@@ -378,7 +376,7 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
         for (int i = 0; i < tabs.Length; i++)
         {
             var hit = new CharacterHit(CharacterSpot.Tab, i);
-            if (i >= win.Tabs.Count) Hide(tabs[i]); else Show(tabs[i], i == win.SelectedTab ? SelectedStateOf(hit) : StateOf(hit, true));
+            if (i >= win.Tabs.Count) Hide(tabs[i]); else Show(tabs[i], win.StateOf(hit));
         }
     }
 
@@ -485,7 +483,7 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
         var (x, y) = over >= 0 ? win.SlotPlace(over) : default;
         GlowOn(over, At(x + CharacterWindow.IconInset, y + CharacterWindow.IconInset));
         for (int i = 0; i < configs.Length; i++)
-            if (i < win.SlotCount && win.LookOf(i).Config) Show(configs[i], StateOf(new CharacterHit(CharacterSpot.Config, i), true)); else Hide(configs[i]);
+            if (i < win.SlotCount && win.LookOf(i).Config) Show(configs[i], StateOf(CharacterSpot.Config, i)); else Hide(configs[i]);
     }
 
     void DrawConfig(Part p)
@@ -560,7 +558,7 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
             var at = At(CharacterWindow.PointX, CharacterWindow.PointY + i * CharacterWindow.PointStep);
             DrawText(points, Middle(Named(p, "m_Label")), assets.Str(row.Name), at);
             DrawText(points, Named(p, "m_point"), row.Value, at, row.Spent ? SpentColor : Colors.White);
-            Show(plus[i], StateOf(new CharacterHit(CharacterSpot.StatPlus, i), row.CanAdd));
+            Show(plus[i], StateOf(CharacterSpot.StatPlus, i));
         }
         var left = pics.Get(Left);
         var to = At(CharacterWindow.LeftX, CharacterWindow.LeftY);

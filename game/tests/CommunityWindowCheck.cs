@@ -219,7 +219,7 @@ public partial class CommunityWindowDriver : Node
         Add("over-add", async () => { await Tab(1); await Move(At(plan.Add)); });
         Add("over-close", () => Move(At(plan.Close)));
         Add("over-visit", () => Move(InRow(0, plan.VisitRect(false))));
-        Add("over-trophy", () => Move(InRow(0, Cup())));
+        Add("over-trophy", async () => { await Move(InRow(0, Cup())); await Seconds(0.4); });    // it comes after a rest
         Add("over-mark", async () => { await Tab(0); await Move(InRow(2, NearMark())); });
         Add("over-party", async () => { await Tab(1); await Move(InRow(1, PartyMark())); });
         Add("over-row", () => Move(InRow(0, new(150, 60, 10, 10))));
