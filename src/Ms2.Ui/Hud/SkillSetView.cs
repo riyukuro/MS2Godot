@@ -9,7 +9,8 @@ public sealed class SkillSetView : WindowView
     public const int Most = SkillCompactControlController.MaxTabs;
     const string Key = "$s_compact_control_";
     public const string TitleLabel = Key + "title", KeyLabel = Key + "setting_hot_key", HelpLabel = Key + "tooltip", KeyHint = Key + "hotkey_tooltip", ResetLabel = Key + "hotkey_reset", AllLabel = Key + "hotkey_select_all",
-        RenameLabel = "$s_ms2godot_skillset_rename", RemoveLabel = "$s_ms2godot_skillset_remove", AddLabel = "$s_ms2godot_skillset_add";
+        RenameLabel = "$s_ms2godot_skillset_rename", RemoveLabel = "$s_ms2godot_skillset_remove", AddLabel = "$s_ms2godot_skillset_add",
+        TouchLabel = "$s_ms2godot_skillset_touch", TouchPlaceLabel = "$s_ms2godot_skillset_touch_place", TouchHelpLabel = "$s_ms2godot_skillset_touch_help";
 
     /// <summary>What the window shows is other; true with other skills in the list.</summary>
     public Action<bool> Moved = static _ => { };
@@ -26,6 +27,16 @@ public sealed class SkillSetView : WindowView
     public bool KeyMiddle { get; private set; }
     /// <summary>The next key that is pressed becomes the open set's.</summary>
     public bool Asking { get; private set; }
+    /// <summary>The touch controls can hold a set; the quick slot whose round button holds the open one, -1 for none.</summary>
+    public bool HasTouch { get; private set; }
+    public int TouchPlace { get; private set; } = -1;
+    public Action<int> PutOnTouch = static _ => { };
+    public void SetTouch(bool has, int place)
+    {
+        if ((HasTouch, TouchPlace) == (has, place)) return;
+        (HasTouch, TouchPlace) = (has, place);
+        Moved(false);
+    }
     public bool CanAdd => tabs.Count is > 0 and < Most;
     /// <summary>The first set stays.</summary>
     public static bool CanRemove(int tab) => tab > 0;

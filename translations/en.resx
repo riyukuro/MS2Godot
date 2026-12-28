@@ -1062,6 +1062,18 @@ Push a piece of equipment past its enchant cap.</value>
     <value>New set</value>
     <comment>Window of the named skill sets, on a phone: button that makes one more set.</comment>
   </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>Touch button</value>
+    <comment>Window of the named skill sets, on a phone: button that chooses the round on-screen button which holds the set.</comment>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Page {0}, button {1}</value>
+    <comment>Window of the named skill sets, on a phone: the round on-screen button that holds the set. {0} is the page of buttons, {1} the button's number on it. Short, it stands on a narrow button.</comment>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>Hold the round button to use the skills of this set in turn.</value>
+    <comment>Window of the named skill sets, on a phone: over the round on-screen buttons, of which one is chosen for the set.</comment>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Only on the equipped one</value>
     <comment>Bag on a phone: heading in the comparison with the worn item.</comment>

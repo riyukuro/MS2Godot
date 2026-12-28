@@ -3122,6 +3122,21 @@ public static class Settings
     static readonly string[] TouchChainKeys = { "touch_chain1", "touch_chain2", "touch_chain3", "touch_chain4" };
     static readonly int?[] touchChain = new int?[Ms2.Formats.Options.TouchOptions.ChainSteps];
 
+    /// <summary>The quick slot whose round button holds the skill set of key action 0 .. 2 ([touch] set_place1 .. 3): 0 none. Chosen in the
+    /// skill set window and written at once.</summary>
+    public static int TouchSetPlace(int i) => touchSetPlace[i] ??= TouchNumber(TouchSetKeys[i], 0, 0, Ms2.Formats.Options.TouchOptions.Slots);
+    public static void SaveTouchSetPlace(int i, int slot)
+    {
+        touchSetPlace[i] = slot;
+        TouchRevision++;
+        var file = SettingsFile.Open();
+        file.Config.SetValue("touch", TouchSetKeys[i], slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var err = file.Save();
+        if (err != Error.Ok) GD.PushWarning($"options: {UserConfig} touch place not saved ({err})");
+    }
+    static readonly string[] TouchSetKeys = { "set_place1", "set_place2", "set_place3" };
+    static readonly int?[] touchSetPlace = new int?[Ms2.Ui.Touch.TouchSets.Count];
+
     static int TouchNumber(string key, int otherwise, int min, int max) =>
         Ms2.Formats.Options.TouchOptions.ParseNumber(CfgText("touch", key), otherwise, min, max);
 
@@ -3144,6 +3159,7 @@ public static class Settings
         touchCompactChat = null;
         System.Array.Clear(touchItem);
         System.Array.Clear(touchChain);
+        System.Array.Clear(touchSetPlace);
         TouchRevision++;
     }
 

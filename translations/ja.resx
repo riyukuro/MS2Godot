@@ -770,6 +770,15 @@
   <data name="$s_ms2godot_skillset_add" xml:space="preserve">
     <value>セットを追加</value>
   </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>タッチボタン</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>{0}ページ、ボタン{1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>丸いボタンを押し続けると、このセットのスキルを順番に使います。</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>装備中のものだけ</value>
   </data>

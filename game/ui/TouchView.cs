@@ -24,6 +24,13 @@ public sealed class TouchSlot
     public int Count = -1;
     public SlotDisableReason Reason;
     public float Cool, CoolTotal;
+    /// <summary>The key action of the skill set on the slot's round button, 0 for none; its name, and the picture of its first skill. The
+    /// dodge, item and chain buttons go on with what the slot has.</summary>
+    public long Set;
+    public uint SetSkill;
+    public string SetName;
+    public Texture2D SetIcon;
+    public Vector2 SetIconOff;
 }
 
 /// <summary>A canvas item whose picture is drawn by its owner.</summary>
@@ -53,6 +60,7 @@ public sealed partial class TouchView : Node2D
     static readonly Color Gray = new(0.38f, 0.38f, 0.42f, 1f);
     static readonly Color CancelRed = new(0.90f, 0.28f, 0.22f, 0.95f);
     static readonly Color AimFill = new(0.45f, 0.80f, 1.00f, 0.90f);
+    static readonly Color SetTint = new(0.62f, 0.62f, 0.66f, 1f);
     static readonly Color DotRim = new(0f, 0f, 0f, 0.60f), DotRest = new(0.92f, 0.88f, 0.76f, 0.55f);
     static readonly Color TargetRed = new(1.00f, 0.36f, 0.24f, 0.95f);
 
@@ -165,6 +173,10 @@ public sealed partial class TouchView : Node2D
         return b switch { TouchButton.Dash => DashSlot, TouchButton.Item1 => ItemSlot[0], TouchButton.Item2 => ItemSlot[1], _ => -1 };
     }
 
+    /// <summary>The slot of a set that a button shows now, -1 for none.</summary>
+    int SetOn(TouchButton b) =>
+        b is >= TouchButton.Slot1 and <= TouchButton.Slot8 && layout.SlotOf((int)b, reader.Page) is >= 0 and var s && slots[s].Set != 0 ? s : -1;
+
     float coveredTo;
 
     /// <summary>What covers the screen from its left edge up to here, in pixels: a left-handed player's buttons are drawn beside it.</summary>
@@ -216,7 +228,7 @@ public sealed partial class TouchView : Node2D
     /// <summary>A button's cooldown as drawn: the slot, the sweep in 1/90 and the seconds shown; 0 for none.</summary>
     int CoolState(TouchButton b)
     {
-        int s = layout.Shown(b) ? SlotOn(b) : -1;
+        int s = layout.Shown(b) && SetOn(b) < 0 ? SlotOn(b) : -1;
         if (s < 0 || slots[s].Empty || slots[s].Cool <= 0f) return 0;
         var t = slots[s];
         int sweep = t.CoolTotal > 0f ? (int)(Math.Clamp(t.Cool / t.CoolTotal, 0f, 1f) * 90f) : 90;
@@ -255,12 +267,13 @@ public sealed partial class TouchView : Node2D
         bool down = (drawnPressed & 1 << (int)b) != 0;
         if (down) on.DrawCircle(c, r * 1.12f, Glow);
         on.DrawCircle(c, r, Disc);
-        int s = SlotOn(b);
-        bool empty = b <= TouchButton.Slot8 && (s < 0 || slots[s].Empty);
-        if (s >= 0 && !slots[s].Empty) DrawSlot(on, slots[s], c, r);
+        int s = SlotOn(b), set = SetOn(b);
+        bool empty = set < 0 && b <= TouchButton.Slot8 && (s < 0 || slots[s].Empty);
+        if (set >= 0) DrawSet(on, slots[set], c, r);
+        else if (s >= 0 && !slots[s].Empty) DrawSlot(on, slots[s], c, r);
         else if (!empty) DrawGlyph(on, b, c, r);
         on.DrawArc(c, r, 0f, Mathf.Tau, 40, down ? Gold : empty ? EmptyRim : Rim, line, true);
-        if (b <= TouchButton.Slot8 && s >= 0 && s == ChainSlot && reader.Page == 0 && (int)b == reader.ChainPlace)
+        if (set < 0 && b <= TouchButton.Slot8 && s >= 0 && s == ChainSlot && reader.Page == 0 && (int)b == reader.ChainPlace)
             on.DrawArc(c, r * 0.90f, 0f, Mathf.Tau, 40, Gold, line, true);
     }
 
@@ -278,15 +291,25 @@ public sealed partial class TouchView : Node2D
 
     void DrawSlot(CanvasItem on, TouchSlot t, Vector2 c, float r)
     {
-        var tint = t.Reason is SlotDisableReason.None or SlotDisableReason.Cooldown ? White : Gray;
-        if (t.Icon != null && IsInstanceValid(t.Icon))
-        {
-            for (int i = 0; i < RoundPoints; i++) (round[i], iconUvs[i]) = (c + unit[i] * (r * 0.92f), uvs[i] + t.IconOff);
-            one[0] = tint;
-            on.DrawPolygon(round, one, iconUvs, t.Icon);
-        }
+        DrawIcon(on, t.Icon, t.IconOff, t.Reason is SlotDisableReason.None or SlotDisableReason.Cooldown ? White : Gray, c, r);
         if (t.Count >= 0)
             Text(on, NumberText(t.Count), c + new Vector2(0f, r * 0.62f), r * 0.52f, White);
+    }
+
+    void DrawIcon(CanvasItem on, Texture2D icon, Vector2 off, Color tint, Vector2 c, float r)
+    {
+        if (icon == null || !IsInstanceValid(icon)) return;
+        for (int i = 0; i < RoundPoints; i++) (round[i], iconUvs[i]) = (c + unit[i] * (r * 0.92f), uvs[i] + off);
+        one[0] = tint;
+        on.DrawPolygon(round, one, iconUvs, icon);
+    }
+
+    /// <summary>A set: its first skill under its name, within a ring of its own.</summary>
+    void DrawSet(CanvasItem on, TouchSlot t, Vector2 c, float r)
+    {
+        DrawIcon(on, t.SetIcon, t.SetIconOff, SetTint, c, r);
+        on.DrawArc(c, r * 0.88f, 0f, Mathf.Tau, 40, AimFill, Mathf.Max(1f, r * 0.07f), true);
+        Text(on, t.SetName ?? "", c, r * 0.62f, White, r * 1.5f);
     }
 
     void DrawGlyph(CanvasItem on, TouchButton b, Vector2 c, float r)
@@ -361,7 +384,8 @@ public sealed partial class TouchView : Node2D
             var c = new Vector2(reader.TakenX, reader.TakenY);
             float r = layout.Radius(TouchButton.Slot1);
             live.DrawCircle(c, r, Disc);
-            DrawSlot(live, slots[reader.TakenSlot], c, r);
+            if (slots[reader.TakenSlot].Set != 0) DrawSet(live, slots[reader.TakenSlot], c, r);
+            else DrawSlot(live, slots[reader.TakenSlot], c, r);
             live.DrawArc(c, r, 0f, Mathf.Tau, 40, reader.TakenOff ? CancelRed : Rim, Mathf.Max(1.5f, r * .06f), true);
         }
         if (!reader.CanCancel) return;

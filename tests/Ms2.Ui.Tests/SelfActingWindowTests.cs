@@ -5,6 +5,7 @@ using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2.Ui.Phone;
 using Ms2.Ui.Skills;
+using Ms2.Ui.Touch;
 using Ms2.Formats.Options;
 using NUnit.Framework;
 
@@ -215,6 +216,7 @@ public class SelfActingWindowTests
             C.Save += Saved.Add;
             C.HotKeyCapture += Capture.Add;
             Hand = HandOf(C, Model, phone, () => new SkillSetView(), v => C.Native = View = v, (v, gone) => { var h = new SkillSetWindowHost(C, v, gone); return (h, h.Window); }, (kit, v) => new PhoneSkillSetWindow(kit, v), screen, text);
+    // ---- the named sets of skills
             Assert.That(Requests, Is.EqualTo(1));
             C.OnSkillMacro(new SkillMacroPacket { Mode = 0, Tabs = names.Select(n => new SkillMacroTab(n, 0, [])).ToArray() });
         }
@@ -357,6 +359,76 @@ public class SelfActingWindowTests
         var (w, h) = view.CentredSize;
         hand.Close();
         if (!DataMovie(c.Movie)) return null;
+    static (Sets Rig, TouchSets Touch) OnTouch(params string[] names)
+    {
+        var r = new Sets(true, names: names);
+        var touch = new TouchSets();
+        r.C.TouchPlaces = touch;
+        r.C.ConfigsChanged += touch.Follow;
+        r.Hand.Switch(true, r.C.ShowAgain);
+        return (r, touch);
+    }
+
+    [Test, GameData]
+    public void ASetGoesOnARoundButtonAndOff()
+    {
+        var (r, touch) = OnTouch("Boss", "Farm");
+        r.Set(1);
+        r.Hand.Tap("touch");
+        r.Hand.Tap("touch 9");
+        Assert.That((touch.ActionOf(9), touch.On(9)?.Name, r.View.TouchPlace), Is.EqualTo((SkillCompactControlController.FirstTabKeyAction, "Farm", 9)), "a set without a key gets its action");
+        r.Set(0);
+        Assert.That(r.View.TouchPlace, Is.EqualTo(-1), "each set has its own button");
+        r.Hand.Tap("touch");
+        r.Hand.Tap("touch 9");
+        Assert.That((touch.On(9)?.Name, r.C.FindTab("Farm").KeyAction), Is.EqualTo(("Boss", SkillCompactControlController.FirstTabKeyAction)));
+        r.Hand.Tap("touch");
+        r.Hand.Tap("touch off");
+        Assert.That((touch.ActionOf(9), r.View.TouchPlace), Is.EqualTo((0L, -1)));
+        r.C.Close();
+        Assert.That(r.Saved.Single().Select(t => t.KeyAction), Is.EqualTo(new[] { SkillCompactControlController.FirstTabKeyAction + 1, SkillCompactControlController.FirstTabKeyAction }), "the save has what it always had");
+    }
+
+    /// <summary>Two sets, the first without a key: the second one's key taken away would hand its button's action to no set.</summary>
+    [Test, GameData]
+    public void ASetOnAButtonKeepsItsActionWhenItsKeyIsAskedForAgain()
+    {
+        var (r, touch) = OnTouch("Boss", "Farm");
+        int[] free = Enumerable.Range(0x02, 0x80).Where(k => KeyTable.IsKeyRebindable(k) && r.Model.Keys.GetKeyAction(k) == 0).Take(3).ToArray();
+        r.Key();
+        r.C.OnKey(free[0]);
+        r.Set(1);
+        r.Key();
+        r.C.OnKey(free[1]);
+        r.Hand.Tap("touch");
+        r.Hand.Tap("touch 3");
+        const long Second = SkillCompactControlController.FirstTabKeyAction + 1;
+        Assert.That(touch.ActionOf(3), Is.EqualTo(Second));
+        r.Set(0);
+        r.Reset();
+        Assert.That(r.C.FindTab("Boss").KeyAction, Is.Zero);
+        r.Set(1);
+        r.Key();
+        Assert.That(touch.On(3)?.Name, Is.EqualTo("Farm"), "the button works while the key is asked for");
+        r.C.OnKey(free[2]);
+        Assert.That((r.C.FindTab("Farm").KeyAction, r.Model.Keys.GetKeyAction(free[2]), touch.On(3)?.Name), Is.EqualTo((Second, Second, "Farm")));
+        r.Reset();
+        Assert.That((touch.PlaceOf(Second), r.C.FindTab("Farm").KeyAction), Is.EqualTo((-1, 0L)), "the reset takes the button as it takes the key");
+        r.Hand.Close();
+    }
+
+    [Test, GameData]
+    public void ARemovedSetLeavesItsButton()
+    {
+        var (r, touch) = OnTouch("Boss", "Farm");
+        r.Set(1);
+        r.Hand.Tap("touch");
+        r.Hand.Tap("touch 0");
+        r.Remove(1);
+        Assert.That((touch.PlaceOf(SkillCompactControlController.FirstTabKeyAction), r.View.Current, r.View.TouchPlace), Is.EqualTo((-1, "Boss", -1)));
+        r.Hand.Close();
+    }
+
         var movie = HudTests.Load(c, model);
         c.Layout(1920, 1080);
         var e = (AsDisplayObject)movie.Entity;

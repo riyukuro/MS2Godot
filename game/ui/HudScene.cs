@@ -5666,6 +5666,7 @@ public partial class HudScene : Node, IUiStageHost
             StreamerMode = static () => Settings.StreamerMode,
             CursorOverUi = () => As3View.AnyMouseOverUi(GetViewport()),   // FUN_1422aeed0(2): a quick slot dropped on the world is emptied
             SlotWorld = RefreshSlotWorld,
+            SlotFilled = touchSets.Uncover,
             OnSurvivalField = OnGlobalSurvivalField,
             QuestRewarded = static id => Ms2Godot.Net.LiveSession.Instance?.Quests.Get(id)?.State == 2,
             InField = static () => Ms2Godot.Net.LiveSession.Instance is not { SelfObjectId: < 0 },

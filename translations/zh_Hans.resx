@@ -769,6 +769,15 @@
   <data name="$s_ms2godot_skillset_add" xml:space="preserve">
     <value>新建套组</value>
   </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>触控按钮</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>第{0}页，按钮{1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>按住圆形按钮，依次使用该套组的技能。</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>仅限已装备的道具</value>
   </data>

@@ -114,12 +114,21 @@ public partial class HudScene
     {
         var c = skillCompact;
         var view = new SkillSetView();
+        c.TouchPlaces = touchOn ? touchSets : null;
         return NewViewOf(SkillSetLook(), c, view, v => c.Native = v, () => c.Native, PhoneSkillSetWindow.LayoutWidth,
             released =>
             {
                 var h = new SkillSetWindowHost(c, view, released);
                 return (h, (art, image, missing) => new Native.SkillSetCanvas(h, assets, art, image, missing));
             },
-            kit => new PhoneSkillSetWindow(kit, view));
+            kit =>
+            {
+                touchReader ??= new Ms2.Ui.Touch.TouchReader(touchLayout);
+                RefreshTouchLayout(GetViewport(), TouchAreaSeconds);
+                return new PhoneSkillSetWindow(kit, view)
+                {
+                    TouchPages = (touchLayout.PagePlaces, touchLayout.PageCount), QuickIcon = QuickLook, QuickFree = i => playerInfo?.IsFixedOrBound(i) != true,
+                };
+            });
     }
 }

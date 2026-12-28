@@ -1,4 +1,6 @@
+using System.Globalization;
 using Ms2.Ui.Phone;
+using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Hud;
 
@@ -14,6 +16,13 @@ public sealed class PhoneSkillSetWindow : PhoneProgressWindow
     public PhoneArea List => list;
     public SkillSetView View { get; }
     public override WindowView Shown => View;
+
+    const string PlacesPopup = "touch places";
+    /// <summary>The round buttons of the touch controls: how many a page shows, and the pages.</summary>
+    public (int Places, int Pages) TouchPages = (TouchLayout.CompactPlaces, TouchLayout.CompactPages);
+    /// <summary>What a button holds now, as a picture, and whether it can hold a set: not where the game gave the slot a skill of its own.</summary>
+    public Func<int, string> QuickIcon = static _ => null;
+    public Func<int, bool> QuickFree = static _ => true;
 
     public PhoneSkillSetWindow(PhoneKit kit, SkillSetView view) : base(kit)
     {
@@ -79,6 +88,13 @@ public sealed class PhoneSkillSetWindow : PhoneProgressWindow
             key.Chosen = View.Asking;
             l.Parts.Add(key);
             y += M.Tap + g;
+            if (View.HasTouch)
+            {
+                var touch = Kit.Button("touch", new PhoneRect(0, y, content.W, M.Tap), View.TouchPlace < 0 ? T(SkillSetView.TouchLabel) : PlaceName(View.TouchPlace), Then(PickPlace), size: size);
+                touch.Chosen = View.TouchPlace >= 0;
+                l.Parts.Add(touch);
+                y += M.Tap + g;
+            }
         }
         int small = M.S(34), pitch = PhoneKit.LinePitch(small), n = 0;
         foreach (var line in Kit.Wrap([new(PhoneMarkup.Text(T(SkillSetView.HelpLabel)), Soft)], small, content.W - 2 * g))
@@ -88,6 +104,47 @@ public sealed class PhoneSkillSetWindow : PhoneProgressWindow
         }
         (l.Content, l.Row) = (y, M.Tap + g);
         Barred(sets);
+    }
+
+    string PlaceName(int slot) =>
+        string.Format(CultureInfo.InvariantCulture, T(SkillSetView.TouchPlaceLabel), slot / TouchPages.Places + 1, slot % TouchPages.Places + 1);
+
+    /// <summary>The round buttons page by page, as they are in play; a tap on one puts the open set there.</summary>
+    void PickPlace()
+    {
+        var room = new PhoneRect(Inside.X, Inside.Y, Inside.W, Inside.H);
+        OpenPopup(PlacesPopup, room, () =>
+        {
+            var (places, pages) = TouchPages;
+            int g = M.Gap, title = M.S(70), small = M.S(34), pitch = PhoneKit.LinePitch(small), word = M.S(230), foot = M.Button;
+            int cell = Math.Clamp(Math.Min((room.W - 4 * g - word) / places, (room.H - title - foot - 2 * pitch - 6 * g) / pages) - g, M.Tap, M.S(190));
+            int w = Math.Max(word + places * (cell + g) + 2 * g, M.S(1100));
+            var help = Kit.Wrap([new(PhoneMarkup.Text(T(SkillSetView.TouchHelpLabel)), Soft)], small, w - 4 * g);
+            int h = title + help.Count * pitch + g + pages * (cell + g) + g + foot + 2 * g;
+            var inside = PopupPanel(room.X + (room.W - w) / 2, room.Y + (room.H - h) / 2, w, h);
+            int y = inside.Y + title;
+            Popup.Parts.Add(Kit.Text("title", T("$s_ms2godot_bag_place"), M.S(42), PhoneKit.Gold, inside.X + g, inside.Y + title / 2, width: inside.W - 2 * g));
+            for (int i = 0; i < help.Count; i++, y += pitch) Popup.Parts.Add(Kit.Line("touch help " + Id(i), help[i], small, inside.X + g, y, pitch));
+            y += g;
+            int left = inside.X + (inside.W - word - places * (cell + g) + g) / 2;
+            for (int page = 0; page < pages; page++, y += cell + g)
+            {
+                Popup.Parts.Add(Kit.Text("page " + Id(page + 1), string.Format(CultureInfo.InvariantCulture, T("$s_ms2godot_skill_page"), page + 1), M.S(36), PhoneKit.White, left, y + cell / 2, width: word - g));
+                for (int i = 0; i < places; i++)
+                {
+                    int slot = page * places + i;
+                    if (slot >= TouchLayout.Slots || !QuickFree(slot)) continue;
+                    var box = new PhoneRect(left + word + i * (cell + g), y, cell, cell);
+                    var p = Kit.SlotAt("touch " + Id(slot), -1, box, () => { ClosePopup(); View.PutOnTouch(slot); });
+                    p.Chosen = slot == View.TouchPlace;
+                    if (QuickIcon(slot) is { Length: > 0 } icon) p.Icons.Add(new PhoneIcon(icon, box.Less(Math.Max(1, cell / 9))));
+                    Popup.Parts.Add(p);
+                }
+            }
+            y += g;
+            Kit.ButtonRow(Popup.Parts, "touch foot", new PhoneRect(inside.X + g, y, inside.W - 2 * g, foot),
+                [new("touch off", T("$s_ms2godot_skill_take_out"), () => { ClosePopup(); View.PutOnTouch(-1); }, View.TouchPlace < 0 ? "" : null), new("touch close", T(OkLabel), ClosePopup, Look: PhoneLook.Yellow)], M.S(42));
+        });
     }
 
     Action Then(Action then) => () => { View.LeaveKey(); then(); };

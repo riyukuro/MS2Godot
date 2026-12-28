@@ -1,4 +1,5 @@
 using Ms2.Avm2;
+using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Hud;
 
@@ -36,13 +37,51 @@ public sealed partial class SkillCompactControlController
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
 
+    // ---- the round buttons of the touch controls, which can hold a set's action as a key does
+
+    /// <summary>Where the sets are on the touch controls; null where there are none.</summary>
+    public TouchSets TouchPlaces;
+
+    /// <summary>The set keeps its action while a button has it, also without a key: the button would hold one that no set has.</summary>
+    bool OnTouch(Tab tab) => TouchPlaces != null && TouchPlaces.PlaceOf(tab.KeyAction) >= 0;
+    void LeaveTouch(Tab tab)
+    {
+        if (tab == null || !OnTouch(tab)) return;
+        TouchPlaces.Clear(tab.KeyAction);
+        ShowTouch();
+    }
+
+    /// <summary>The open set goes on the button of a quick slot, or off it with -1. A set that never had a key gets its action here, the
+    /// one the key field would give it.</summary>
+    public void PutOnTouch(int slot)
+    {
+        if (!loaded || TouchPlaces == null || FindTab(current) is not { } tab) return;
+        if (slot < 0) { LeaveTouch(tab); return; }
+        if (tab.KeyAction == 0)
+        {
+            tab.KeyAction = GetTabKeyId(current);
+            if (tab.KeyAction == 0) return;
+            PushConfigs();
+        }
+        TouchPlaces.Put(tab.KeyAction, slot);
+        ShowTouch();
+    }
+
+    void ShowTouch() => Native?.SetTouch(TouchPlaces != null, FindTab(current) is { KeyAction: not 0 } tab && TouchPlaces != null ? TouchPlaces.PlaceOf(tab.KeyAction) : -1);
+
     void ShowTabs()
     {
         Native.TipOfSkill = id => GetTooltip(["compactSkill", (double)id]);
+        Native.PutOnTouch = PutOnTouch;
         Native.SetTabs(tabs.Select(t => t.Name));
     }
 
-    void SelectTab(string name) { if (Native != null) Native.Select(name); else Host.Invoke("selectTab", (object)name); }
+    void SelectTab(string name)
+    {
+        if (Native == null) { Host.Invoke("selectTab", (object)name); return; }
+        Native.Select(name);
+        ShowTouch();
+    }
 
     void ShowSkills(SortedSet<uint> learned, SortedSet<uint> other, Tab tab)
     {

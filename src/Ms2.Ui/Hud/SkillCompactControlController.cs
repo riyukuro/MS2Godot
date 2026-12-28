@@ -291,7 +291,7 @@ public sealed partial class SkillCompactControlController : UiController, IMessa
     {
         if (!Keys.SetKeyBindingAndSync(key, 2, id, 0, KeySet)) return false;
         if (FindTab(cur.Tab) is not { } tab) return false;
-        tab.KeyAction = id;
+        if (id != 0 || !OnTouch(tab)) tab.KeyAction = id;
         PushConfigs();
         return true;
     }
@@ -464,6 +464,7 @@ public sealed partial class SkillCompactControlController : UiController, IMessa
                 if (args.Length > 0)
                 {
                     string tabName = Rt.ToString(args[0]) ?? "";
+                    LeaveTouch(FindTab(tabName));
                     BindKeyToTab(Keys.FindKeyByActionAndPriority(GetTabKeyId(tabName), 0), 0);
                     RemoveTab(tabName);
                 }
@@ -504,6 +505,7 @@ public sealed partial class SkillCompactControlController : UiController, IMessa
             {
                 if (FindTab(current) is { } tab)
                 {
+                    LeaveTouch(tab);
                     tab.Skills.Clear();
                     BuildSkillList(current);
                 }

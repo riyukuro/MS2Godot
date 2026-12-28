@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui.Skills;
+using Ms2.Ui.Touch;
 
 namespace Ms2Godot.Ui;
 
@@ -24,11 +25,13 @@ public partial class HudScene
 
     bool CompactOn => hudModel?.IsFeatureEnabled(0x10) == true;   // CompactControl
 
-    /// <summary>CKeyTable::IsActionKeyDown (keytable.cpp:1037) over the physical keys (IsKeyDownGated: not while typing).</summary>
+    /// <summary>CKeyTable::IsActionKeyDown (keytable.cpp:1037) over the physical keys (IsKeyDownGated: not while typing). A finger on a
+    /// round button with a skill set holds the set's action as its key does (<see cref="TouchSets"/>).</summary>
     bool CompactActionDown(long action)
     {
         pollKeyDown ??= CastKeyDown;
-        return hudModel?.Keys is { } keys && keys.IsActionKeyDown(action, pollKeyDown);
+        return hudModel?.Keys is { } keys && keys.IsActionKeyDown(action, pollKeyDown)
+            || Ms2Godot.Movement.MoveInput.IsAppActive && touchKeys.Down(TouchSets.KeyOf(action));
     }
 
     /// <summary>The pick's world (<see cref="QuickSlotWorld"/>) kept while the live book, the sub job, the field and the own

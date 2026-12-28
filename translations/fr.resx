@@ -771,6 +771,15 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_skillset_add" xml:space="preserve">
     <value>Nouveau set</value>
   </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>Bouton tactile</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>Page {0}, bouton {1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>Maintiens le bouton rond pour utiliser tour à tour les compétences de ce set.</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Seulement sur l'objet équipé</value>
   </data>

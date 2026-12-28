@@ -771,6 +771,15 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_skillset_add" xml:space="preserve">
     <value>Neues Set</value>
   </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>Touch-Knopf</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>Seite {0}, Knopf {1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>Halte den runden Knopf gedrückt, um die Fähigkeiten dieses Sets nacheinander einzusetzen.</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Nur beim angelegten</value>
   </data>

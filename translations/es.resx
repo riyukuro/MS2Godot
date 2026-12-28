@@ -771,6 +771,15 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_skillset_add" xml:space="preserve">
     <value>Nuevo set</value>
   </data>
+  <data name="$s_ms2godot_skillset_touch" xml:space="preserve">
+    <value>Botón táctil</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_place" xml:space="preserve">
+    <value>Página {0}, botón {1}</value>
+  </data>
+  <data name="$s_ms2godot_skillset_touch_help" xml:space="preserve">
+    <value>Mantén pulsado el botón redondo para usar por turno las habilidades de este set.</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Solo en el equipado</value>
   </data>

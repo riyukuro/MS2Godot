@@ -32,7 +32,7 @@ public partial class HudScene
         {
             if (playerInfo is not { } keys) return;
             page.QuickSlots = MainPlayerInfoController.SlotCount;
-            page.QuickIcon = keys.SlotIconName;
+            page.QuickIcon = QuickLook;
             page.QuickFree = i => !keys.IsFixedOrBound(i);
             page.PutQuick = (id, to) => keys.SlotDroppedOn(QuickSlotName(to), EmoteWindowHost.SlotName(id), c);
         });
