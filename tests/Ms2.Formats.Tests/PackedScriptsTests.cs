@@ -44,7 +44,7 @@ public class PackedScriptsTests
         }
         full.Scripts.Add(new() { Kind = "script", Tag = null });
         var all = new[] { full, new NpcScriptTable.Npc { Id = -3 }, new NpcScriptTable.Npc { Id = 5, Scripts = { new() { Kind = "select" } } } };
-        var packed = new PackedScripts(all);
+        var packed = PackedScripts.Of(all);
         Assert.That(packed.Ids, Is.EqualTo(new[] { -3, 5, 7 }));
         foreach (var npc in all) Assert.That(Json(packed.Get(npc.Id)), Is.EqualTo(Json(npc)));
         Assert.That(packed.Get(6), Is.Null);
@@ -53,7 +53,7 @@ public class PackedScriptsTests
     [Test, NonParallelizable]
     public void AHeldScriptIsTheSameObject()
     {
-        var packed = new PackedScripts(Enumerable.Range(0, 300).Select(i => new NpcScriptTable.Npc { Id = i, Scripts = { new() { Kind = "script", Id = i } } }));
+        var packed = PackedScripts.Of(Enumerable.Range(0, 300).Select(i => new NpcScriptTable.Npc { Id = i, Scripts = { new() { Kind = "script", Id = i } } }));
         var held = packed.Get(1).Scripts[0];
         for (int i = 2; i < 300; i++) Assert.That(packed.Get(i).Scripts[0].Id, Is.EqualTo(i));
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();

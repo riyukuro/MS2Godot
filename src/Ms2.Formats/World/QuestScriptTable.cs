@@ -11,7 +11,7 @@ namespace Ms2.Formats.World;
 /// </summary>
 public sealed class QuestScriptTable
 {
-    readonly PackedScripts quests;
+    readonly Cache.PackedRecords<NpcScriptTable.Npc> quests;
     // every script as quest << 32 | script, in order: whether there is one is asked every frame near an npc
     readonly long[] scripts;
     static long Key(int quest, int script) => (long)quest << 32 | (uint)script;
@@ -45,7 +45,7 @@ public sealed class QuestScriptTable
         foreach (var (_, talks) in quests)
             foreach (var sc in talks.Values)
                 foreach (var c in sc.Contents) c.DropUnreachableChoices(talks.ContainsKey);
-        this.quests = new PackedScripts(quests.Select(q => new NpcScriptTable.Npc { Id = q.Key, Scripts = q.Value.Values.ToList() }));
+        this.quests = PackedScripts.Of(quests.Select(q => new NpcScriptTable.Npc { Id = q.Key, Scripts = q.Value.Values.ToList() }));
         scripts = quests.SelectMany(q => q.Value.Keys.Select(s => Key(q.Key, s))).Order().ToArray();
     }
 

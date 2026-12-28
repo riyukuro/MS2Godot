@@ -190,7 +190,7 @@ public sealed class NpcScriptTable
         public Script ByTag(string tag) => Scripts.FirstOrDefault(s => InNpcTalks(s) && s.Tag == tag);
     }
 
-    readonly PackedScripts npcs;
+    readonly Cache.PackedRecords<Npc> npcs;
     // by the place of the npc: asked every frame, for npcs without either too
     readonly bool[] talks, monologues;
     readonly ScriptStrings strings;
@@ -260,7 +260,7 @@ public sealed class NpcScriptTable
                 if (InNpcTalks(sc))
                     foreach (var c in sc.Contents) c.DropUnreachableChoices(own.Contains);
         }
-        this.npcs = new PackedScripts(npcs.Values);
+        this.npcs = PackedScripts.Of(npcs.Values);
         talks = this.npcs.Ids.Select(id => npcs[id].Scripts.Exists(InNpcTalks)).ToArray();
         monologues = this.npcs.Ids.Select(id => npcs[id].Monologues.Count > 0).ToArray();
         // the $script:N$ words: npc scripts' text in scriptnpc*.xml, quest scripts' (QuestScriptTable) in scriptquest_*.xml,
