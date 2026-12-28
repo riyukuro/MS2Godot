@@ -69,9 +69,10 @@ public partial class MyInfoTests
                 else { (h, c, _, _) = Load(x => Dress(x, titles, badge, state), me => new MyInfoController { PcInfoDialog = other, Record = () => me.ToPcInfo(0), StatPoints = me.StatPoints }); p = h.Player; e = (AsDisplayObject)h.Entity; }
                 Take(30);
             }
-            void Press(double x, double y, int button = 0)
+            void Press(double x, double y, int button = 0, string on = null)
             {
-                var (sx, sy) = e.LocalToGlobal(x, y);
+                // the parts behind the name stand where the name ends, which the movie measures otherwise when no font is there
+                var (sx, sy) = !native && on != null ? ((AsDisplayObject)h.Child(on)).LocalToGlobal(10, 10) : e.LocalToGlobal(x, y);
                 p.MouseMove(sx, sy); Take(3);
                 if (button == 0) p.MouseButton(true); else p.MouseButton(true, button);
             }
@@ -92,7 +93,7 @@ public partial class MyInfoTests
                         Press(bx, by); p.MouseButton(false); Take(40);
                     }
                 }
-                Press(x, y, button);
+                Press(x, y, button, what.StartsWith("News") ? "m_myNews" : what.StartsWith("Wedding") ? "m_wedding" : null);
                 string down = Take();
                 if (button == 0) p.MouseButton(false); else p.MouseButton(false, button);
                 lines.Add($"{before} {what}: down [{down}] up [{Take()}]");

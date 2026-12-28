@@ -878,7 +878,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
 
     static readonly PressSounds PartSounds = PressSounds.Of(
         (CharacterSpot.None, "no part"), (CharacterSpot.Body, "the window's picture"), (CharacterSpot.DragBar, "the title bar"),
-        (CharacterSpot.News, "a clip, not a button"), (CharacterSpot.Wedding, "a clip, not a button"),
+        (CharacterSpot.Wedding, "a clip, not a button"),
         (CharacterSpot.Slot, "a slot"), (CharacterSpot.Avatar, "the character's picture"),
         (CharacterSpot.TitleTrack, "a scroll bar's track"), (CharacterSpot.StatTrack, "a scroll bar's track"),
         (CharacterSpot.StatPoint, "a text"), (CharacterSpot.PointsLeft, "a text"), (CharacterSpot.StatLine, "a text"),
