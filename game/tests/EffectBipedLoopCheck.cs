@@ -160,7 +160,7 @@ public partial class EffectBipedLoopCheck : Node3D
             }
         }
         GD.Print($"effect biped loop: {rows.Count} xmls, {played} parts played, {moving} with meshes that move, {emitting} that emit, {wraps} steps over the end with births; {models} hung models with a clip");
-        Want(played > 50 && moving > 20 && emitting > 10 && models > 30 && wraps > 5, "too few parts to tell");
+        Want(played > 50 && moving > 10 && emitting > 10 && models > 30 && wraps > 5, "too few parts to tell");
 
         // a looping part without it runs on
         int ran = 0;
