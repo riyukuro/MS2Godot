@@ -15,7 +15,8 @@ static partial class PartLooks
 
     /// <summary>The state of the movie's part in a box: the widest thing with such a state that stands there and is at most
     /// <paramref name="room"/> larger on each side (a light round it counts). The film of a release ends in the light of the mouse.</summary>
-    public static string OfMovie(UiHost h, (double X, double Y, double Width, double Height) b, double room = 12)
+    /// <param name="on">What the part stands on when it is not the window itself: an open list is the stage's.</param>
+    public static string OfMovie(UiHost h, (double X, double Y, double Width, double Height) b, double room = 12, AsDisplayObject on = null)
     {
         var entity = (AsDisplayObject)h.Entity;
         var (best, wide) = ("none", 0.0);
@@ -30,7 +31,7 @@ static partial class PartLooks
             }
             if (d is AsContainer c) foreach (var k in c.Children.ToArray()) Walk(k);
         }
-        Walk(entity);
+        Walk(on ?? entity);
         return best;
     }
 

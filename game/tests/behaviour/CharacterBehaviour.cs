@@ -66,6 +66,7 @@ public sealed class CharacterBehaviour : BehaviourWindow
             foreach (var (name, spot) in Buttons)
                 if (Win is { } w && w.Shown(spot)) { var b = w.Box(spot); yield return new(name, -1, Box(b.X, b.Y, b.Width, b.Height)); }
             yield return new("title", -1, Box(CharacterWindow.TitleX, CharacterWindow.TitleY, 174, CharacterWindow.TitleHeight));
+            yield return new("title bar", -1, Box(0, 0, Win?.Width ?? CharacterWindow.NarrowWidth, CharacterWindow.BarHeight), Runs: true);   // a light runs along it
             for (int i = 0; i < 4; i++) yield return new("tab", i, Box(CharacterWindow.TabX + i * CharacterWindow.TabStep, CharacterWindow.TabY, CharacterWindow.TabWidth, CharacterWindow.TabHeight));
             for (int i = 0; i < CharacterWindow.MaxSlots; i++) { var (x, y) = CharacterWindow.SlotPlace(i, false); yield return new("slot", i, Box(x, y, CharacterWindow.SlotSize, CharacterWindow.SlotSize)); }
             yield return new("figure", -1, Box(CharacterWindow.AvatarX, CharacterWindow.AvatarY, CharacterWindow.AvatarWidth, CharacterWindow.AvatarHeight), true);
@@ -100,6 +101,7 @@ public sealed class CharacterBehaviour : BehaviourWindow
             case "points left": return At(CharacterWindow.LeftX + 60, CharacterWindow.LeftY + 12);
             case "job": return At(CharacterWindow.JobX + 40, CharacterWindow.JobY + 11);
             case "level": return At(CharacterWindow.JobX + 40, CharacterWindow.LevelY + 11);
+            case "trophies": return At(CharacterWindow.TrophyRight - i, CharacterWindow.TrophyY + 13);
             case "stat list": return At(CharacterWindow.StatX + 120, CharacterWindow.StatY + (i < 0 ? 300 : i));
             case "stat thumb": return At(CharacterWindow.StatBarX + 5, CharacterWindow.StatBarY + (Win?.StatThumbY ?? 0) + 20);
             case "stat track": return At(CharacterWindow.StatBarX + 5, CharacterWindow.StatBarY + CharacterWindow.StatBarHeight * (i < 0 ? 95 : i) / 100);
@@ -128,7 +130,7 @@ public sealed class CharacterBehaviour : BehaviourWindow
     public override string[] Script => new[]
     {
         "over slot 0; over slot 5; over slot 10; over tab 1; over tab 2; over title; over screenshot; over picture; over motto; over symbol; over news; over closet; over stats; over reset; over close; out",
-        "over item level; over attack; over defence; over job; over level; over point 0; over point 3; over plus 0; over points left; over figure; out",
+        "over item level; over attack; over defence; over job; over level; over point 0; over point 3; over plus 0; over points left; over figure; over trophies 10; over trophies 40; out",
         "click tab 1; over slot 1; click tab 2; over slot 0; click tab 3; click tab 0; out; click tab 1; reopen",
         "click title; over title row 1; click title row 1; click title; click title; click title; wheel title row 2 -1; wheel title row 2 -3; click title row 0; click title; click slot 3; out",
         "click stats; wheel stat list -1; wheel stat list -4; wheel stat list 2; pull stat thumb by 0,200; click stat track 95; click stat track 3; over stat list 100; wheel figure -1; out; reopen; click stats; click stats; out",

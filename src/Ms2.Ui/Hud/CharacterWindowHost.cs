@@ -52,7 +52,8 @@ public sealed partial class CharacterWindowHost : NativeWindowHost
     public override (double X, double Y, double Width)? GuidePlace(string name) =>
         name == "m_title" ? (CharacterWindow.TitleX, CharacterWindow.TitleY, Window.TitleButtonWidth) : null;
 
-    protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == CharacterSpot.DragBar;
+    /// <summary>The movie's window is dragged by its bar without the move cursor.</summary>
+    protected override bool BarAt(double x, double y) => false;
 
     protected override string SlotAt(double x, double y) =>
         Window.HitTest(x, y) is { Part: CharacterSpot.Slot or CharacterSpot.Config } h ? Window.Binding(h.Index) : null;
@@ -108,11 +109,12 @@ public sealed partial class CharacterWindowHost : NativeWindowHost
         {
             case string text:
                 var at = Window.TooltipPlace(to);
-                TextTooltip(text, at.X, at.Y, at.Width, at.Height, at.Align, at.StayMs);
+                TextTooltip(text, at.X, at.Y, at.Width, at.Height, at.Align, at.StayMs, at.WaitMs);
                 break;
             case IDictionary<string, object> tip:
                 var (x, y) = Window.SlotPlace(to.Index);
-                Tooltip(Host.ToAs(tip), x, y, CharacterWindow.SlotSize, CharacterWindow.SlotSize);
+                bool badge = Window.Badges && ItemIn(slot) == 0;      // an empty badge slot takes more room in the movie
+                Tooltip(Host.ToAs(tip), x, y, badge ? CharacterWindow.EmptyBadgeWidth : CharacterWindow.SlotSize, badge ? CharacterWindow.EmptyBadgeHeight : CharacterWindow.SlotSize);
                 break;
         }
     }

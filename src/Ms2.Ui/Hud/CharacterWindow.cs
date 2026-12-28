@@ -62,20 +62,20 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
     public const double NarrowWidth = 696, WideWidth = 1087, Height = 730, BarHeight = 54;
     /// <summary>What the wide window is wider by; its close and guide buttons stand that much further right.</summary>
     public const double Widening = WideWidth - NarrowWidth;
-    public const double TabX = 12, TabY = 228, TabWidth = 80, TabStep = 81, TabHeight = 32;
+    public const double TabX = 12, TabY = 228, TabWidth = 80, TabStep = 81, TabHeight = 32, TabTipHeight = 41;
     public const int MaxTabs = 4;
-    public const double SlotX = 26, SlotY = 274, SlotRight = 334, SlotStep = 72, SlotSize = 66, IconInset = 3, IconSize = 60;
+    public const double SlotX = 26, SlotY = 274, SlotRight = 334, SlotStep = 72, SlotSize = 66, EmptyBadgeWidth = 70, EmptyBadgeHeight = 72, IconInset = 3, IconSize = 60;
     public const int MaxSlots = 12;
     public const double ConfigX = 46, ConfigY = -6, ConfigWidth = 24, ConfigHeight = 29;
     public const double AvatarX = 19, AvatarY = 266, AvatarWidth = 412, AvatarHeight = 445;
     public const double PictureX = 19, PictureY = 71, PictureSize = 100;
-    public const double NameX = 135, NameY = 66, TrophyRight = 565, TrophyIconGap = 23, NewsGap = 5, NewsWidth = 28;
+    public const double NameX = 135, NameY = 66, TrophyRight = 565, TrophyTipWidth = 80, TrophyIconGap = 23, NewsGap = 5, NewsWidth = 28;
     public const double SymbolRight = 574, SymbolPad = 67.5, SymbolWidth = 150, DetailRight = 683, DetailPad = 36, DetailWidth = 120;
     public const double TitleX = 134.3, TitleY = 98, TitlePad = 33, TitleWidth = 174, TitleHeight = 30;
     /// <summary>The rows and the scroll bar of the open title list; its box stands one unit out on every side.</summary>
     public const double ListX = TitleX + 1, ListY = TitleY + TitleHeight + 1, ListWidth = 172, ListRow = 26, ListBar = 24, ListArrow = 25, ListThumb = 40;
     public const double JobX = 584, JobY = 112, JobWidth = 100, LevelY = 134, TrophyY = 124;
-    public const double ScoreX = 456, ScoreWidth = 218;
+    public const double ScoreX = 456, ScoreWidth = 218, ScoreTipWidth = 214;
     public const int PointRows = 6;
     public const double PointX = 456, PointY = 439, PointStep = 30, PointWidth = 190, PlusX = 193.6, PlusWidth = 24, PlusHeight = 25;
     public const double LeftX = 453, LeftY = 671, LeftWidth = 224, LeftHeight = 30;
@@ -86,7 +86,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
     /// <summary>How far the pressed mouse goes on a slot, along either axis, before its item is picked up.</summary>
     public const double DragDistance = BagWindow.DragDistance;
     public const int ButtonCount = CharacterSpot.Reset - CharacterSpot.Close + 1;
-    const int ScoreTooltipMs = 5000, TooltipMs = 60000;
+    const int TooltipMs = 60000, ScoreTooltipMs = 5000, TooltipWaitMs = 300;
     /// <summary>A held plus button adds the first further point after this many seconds and one more each interval (measured on the
     /// running window).</summary>
     const double PlusDelay = 0.7, PlusInterval = 0.05;
@@ -335,7 +335,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         Mark(CharacterDirty.Clocks, AllSlots);
         slotStale = AllSlots;
         Rehover();
-        HoverAgain();
+        if (hover.Part is CharacterSpot.Slot or CharacterSpot.Config) HoverAgain();      // a clicked tab does not explain itself again
     }
 
     void ICharacterWindow.SlotChanged(string binding)
@@ -630,6 +630,12 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
     // ---- time
 
     public bool Pressing => pressed.Part != CharacterSpot.None || turning;
+    /// <summary>The pressed part says nothing while it is held, but for the texts and the plus buttons, which explain their line; what the held mouse comes over
+    /// does, as in the movie.</summary>
+    public bool TooltipWaits => turning || Pressing && !strayed && hover == pressed && !KeepsTooltip;
+    public bool KeepsTooltip => !turning && IsText(hover.Part) && Takes(hover);
+    static bool IsText(CharacterSpot part) => part is CharacterSpot.Job or CharacterSpot.Level or CharacterSpot.Trophies or CharacterSpot.ItemLevel or CharacterSpot.Attack
+        or CharacterSpot.Defense or CharacterSpot.StatPoint or CharacterSpot.StatPlus or CharacterSpot.PointsLeft;
     public bool Counting => cooldowns.Count > 0 || TitleBar.Repeating || repeatIn < double.PositiveInfinity;
 
     double repeatIn = double.PositiveInfinity;
@@ -777,10 +783,29 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
     /// <summary>What the hovered part says changed: its tooltip is made again.</summary>
     void HoverAgain() { if (hover.Part != CharacterSpot.None) Hovered?.Invoke(hover, hover); }
 
+    bool strayed;       // the held button left the pressed part once
+    CharacterHit switched;       // what a click opened or closed, until the mouse comes anew
+
+    /// <summary>The frame of the part's picture. As in the movie a part the held button has left only lights up when it comes back; a
+    /// thumb stays down, a tab or list a click has opened or closed stays without light until the mouse comes anew, and the chosen row of
+    /// the open list is always lit.</summary>
+    public string StateOf(CharacterHit h)
+    {
+        bool on = h.Part switch { CharacterSpot.TitleUp => TitleBar.First > 0, CharacterSpot.TitleDown => TitleBar.First < TitleBar.Last, _ => Takes(h) };
+        if (!on) return "disabled";
+        bool down = pressed == h;
+        if (h.Part == CharacterSpot.TitleRow && h.Index == SelectedTitle) return down && hover == h ? "selected_down" : "selected_over";
+        string look = down && h.Part is CharacterSpot.StatThumb or CharacterSpot.TitleThumb ? "down"
+            : hover != h || switched == h && !down ? "up" : down && !strayed ? "down" : "over";
+        return h.Part == CharacterSpot.Title && TitlesOpen || h.Part == CharacterSpot.Tab && h.Index == SelectedTab ? "selected_" + look : look;
+    }
+
     void SetHover(CharacterHit to)
     {
         if (to == hover) return;
         var from = hover;
+        strayed |= from == pressed;
+        switched = CharacterHit.None;
         hover = to;
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
@@ -791,6 +816,8 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         if (to == pressed) return;
         Mark(PartDirty(pressed) | PartDirty(to));
         pressed = to;
+        strayed = false;
+        if (to != CharacterHit.None) switched = CharacterHit.None;
         PointAt();
     }
 
@@ -806,10 +833,10 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         {
             case CharacterSpot.StatThumb:
                 ScrollStats((int)Math.Round((y - thumbGrab - StatBarY) / (StatBarHeight - StatThumb) * LastStatScroll));
-                return;
+                break;
             case CharacterSpot.TitleThumb:
                 TitleBar.Drag(y);
-                return;
+                break;
             case CharacterSpot.Slot when Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= DragDistance:
                 int slot = pressed.Index;
                 SetPressed(CharacterHit.None);
@@ -903,8 +930,8 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         if (from.Part == CharacterSpot.None || hover != from) return;
         switch (from.Part)
         {
-            case <= CharacterSpot.Title: Press(from.Part); break;
-            case CharacterSpot.Tab: PickTab(from.Index); break;
+            case <= CharacterSpot.Title: if (from.Part == CharacterSpot.Title) switched = from; Press(from.Part); break;
+            case CharacterSpot.Tab: if (from.Index != SelectedTab) switched = from; PickTab(from.Index); break;
             case CharacterSpot.TitleRow: PickTitle(from.Index); break;
             case CharacterSpot.StatPlus when !held: AddPoint(from.Index); break;
             case CharacterSpot.Config when HoldsPressed(from.Index): Configure(from.Index); break;
@@ -927,7 +954,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
             case CharacterSpot.WebGuide: GuideAsked?.Invoke(); break;
             case CharacterSpot.Closet: ClosetAsked?.Invoke(); break;
             case CharacterSpot.Screenshot: Tell("onScreenshot"); break;
-            case CharacterSpot.Picture: Tell("onChangeProfile"); break;
+            case CharacterSpot.Picture: Tell("OnChangeProfile"); break;
             case CharacterSpot.Motto: Tell("onChangeTodayMemo"); break;
             case CharacterSpot.Symbol: Tell("onSymbolClick"); break;
             case CharacterSpot.News: Tell("OnClickMyNews"); break;
@@ -1052,23 +1079,24 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         _ => null,
     };
 
-    /// <summary>The part a text tooltip stands at, on which side of it, and how long it stays.</summary>
-    public (double X, double Y, double Width, double Height, int Align, int StayMs) TooltipPlace(CharacterHit h)
+    /// <summary>The part a text tooltip stands at, as large as the movie's clip of it, on which side of it, how long it stays and when it
+    /// comes. The points name no times, as in the movie.</summary>
+    public (double X, double Y, double Width, double Height, int Align, int? StayMs, int? WaitMs) TooltipPlace(CharacterHit h)
     {
         switch (h.Part)
         {
-            case CharacterSpot.Tab: return (TabX + h.Index * TabStep, TabY, TabWidth, TabHeight, TabTooltipAlign, TooltipMs);
-            case CharacterSpot.Job: return (JobX, JobY, JobWidth, LevelY - JobY, StatTooltipAlign, TooltipMs);
-            case CharacterSpot.Level: return (JobX, LevelY, JobWidth, 30, StatTooltipAlign, TooltipMs);
-            case CharacterSpot.Trophies: return (TrophyX, TrophyY, TrophyRight - TrophyX, 26, TabTooltipAlign, TooltipMs);
-            case CharacterSpot.ItemLevel: return (ScoreX, 270, ScoreWidth, 50, StatTooltipAlign, ScoreTooltipMs);
-            case CharacterSpot.Attack: return (ScoreX, 329, ScoreWidth, 50, StatTooltipAlign, ScoreTooltipMs);
-            case CharacterSpot.Defense: return (ScoreX, 386, ScoreWidth, 50, StatTooltipAlign, ScoreTooltipMs);
-            case CharacterSpot.StatPoint or CharacterSpot.StatPlus: return (PointX, PointY + h.Index * PointStep, ScoreWidth, PlusHeight, StatTooltipAlign, TooltipMs);
-            case CharacterSpot.PointsLeft: return (LeftX, LeftY, LeftWidth, LeftHeight, StatTooltipAlign, TooltipMs);
+            case CharacterSpot.Tab: return (TabX + h.Index * TabStep, TabY, TabWidth, TabTipHeight, TabTooltipAlign, TooltipMs, TooltipWaitMs);
+            case CharacterSpot.Job: return (JobX, JobY, JobWidth, 24, StatTooltipAlign, TooltipMs, TooltipWaitMs);
+            case CharacterSpot.Level: return (JobX, LevelY, JobWidth, 31, StatTooltipAlign, TooltipMs, TooltipWaitMs);
+            case CharacterSpot.Trophies: return (TrophyX, TrophyY, TrophyTipWidth, 30, TabTooltipAlign, TooltipMs, TooltipWaitMs);
+            case CharacterSpot.ItemLevel: return (ScoreX, 271, ScoreTipWidth, 56, StatTooltipAlign, TooltipMs, TooltipWaitMs);
+            case CharacterSpot.Attack: return (ScoreX, 329, ScoreTipWidth, 56, StatTooltipAlign, ScoreTooltipMs, TooltipWaitMs);
+            case CharacterSpot.Defense: return (ScoreX, 386, ScoreTipWidth, 56, StatTooltipAlign, ScoreTooltipMs, TooltipWaitMs);
+            case CharacterSpot.StatPoint or CharacterSpot.StatPlus: return (PointX, PointY + h.Index * PointStep, 221, 32, StatTooltipAlign, null, null);
+            case CharacterSpot.PointsLeft: return (LeftX, LeftY, 220, 35, StatTooltipAlign, null, null);
             default:
                 var (x, y, width, height) = Box(h.Part);
-                return (x, y, width, height, TabTooltipAlign, TooltipMs);
+                return (x, y, width, height, TabTooltipAlign, TooltipMs, TooltipWaitMs);
         }
     }
 }
