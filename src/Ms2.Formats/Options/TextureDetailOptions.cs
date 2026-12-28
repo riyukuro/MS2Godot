@@ -35,8 +35,28 @@ public static class TextureDetailOptions
 
     public static string ConfigName(int value) => value == Reduced ? "reduced" : "full";
 
+    /// <summary>What a monster's face pictures are named after: the action the face goes with ("..._idle01.dds", "..._damage.dds"),
+    /// with the data's own misspellings. Such a picture often holds the body too; the emotion library changes it whole.</summary>
+    static readonly string[] FaceActions =
+    {
+        "idle", "skill", "skil", "dead", "damage", "damege", "demage", "damg", "attack", "bore", "talk", "tired", "happy", "blink", "angry", "sad", "smile", "sleep",
+    };
+
     /// <summary>Whether Reduced halves this picture of a model archive: not an effect's, and not a face (the folders of the
-    /// face items, and the npcs' own face pictures, which have the word in their name).</summary>
+    /// face items, the npcs' face pictures with the word in their name, and the monsters', <see cref="FaceActions"/>).</summary>
     public static bool Halves(string archive, string entry) =>
-        !archive.Equals(EffectArchive, StringComparison.OrdinalIgnoreCase) && !entry.Contains("face", StringComparison.OrdinalIgnoreCase);
+        !archive.Equals(EffectArchive, StringComparison.OrdinalIgnoreCase) && !entry.Contains("face", StringComparison.OrdinalIgnoreCase)
+        && !(entry.StartsWith("npc_", StringComparison.OrdinalIgnoreCase) && NamesAnAction(entry));
+
+    /// <summary>The name's last part, without its number, is one of <see cref="FaceActions"/>, or a numbered expression ("e01m02").</summary>
+    static bool NamesAnAction(ReadOnlySpan<char> entry)
+    {
+        int dot = entry.LastIndexOf('.');
+        if (dot >= 0) entry = entry[..dot];
+        var part = entry[(entry.LastIndexOf('_') + 1)..].Trim();
+        if (part.Length >= 4 && part[0] is 'e' or 'E' && char.IsAsciiDigit(part[1]) && part.IndexOfAny('m', 'M') > 1) return true;
+        part = part.TrimEnd("0123456789");
+        foreach (var a in FaceActions) if (part.Equals(a, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 }
