@@ -169,18 +169,11 @@ public partial class OptionWindowTests
         var b = Open(1920, 1080);
         b.Show(1); b.Ticks(20);
         var (ox, oy) = b.Origin;
-        static AsDisplayObject Find(AsDisplayObject d, string name)
-        {
-            if (!d.IsVisible) return null;
-            if (d.name == name && d.Class?.Name.ToString() == "export_slider_gauge") return d;
-            if (d is AsContainer c) foreach (var k in c.Children) if (Find(k, name) is { } f) return f;
-            return null;
-        }
         int shown = 0;
         var apart = new List<string>();
         for (int i = 0; i < b.W.Rows.Count; i++)
         {
-            if (b.W.Rows[i] is not { Kind: OptionKind.Slider, Shown: true } c || Find((AsDisplayObject)b.P.H.Entity, c.Name) is not { } s) continue;
+            if (b.W.Rows[i] is not { Kind: OptionKind.Slider, Shown: true } c || SliderOf((AsDisplayObject)b.P.H.Entity, c.Name) is not { } s) continue;
             var bubble = (AsDisplayObject)b.P.H.Get(s, "m_tooltip");
             var thumb = (AsMovieClip)b.P.H.Get(s, "thumb");
             var (box, at) = (b.W.BoxOf(c), OptionWindow.ThumbAt(c));
@@ -194,6 +187,52 @@ public partial class OptionWindowTests
         }
         Assert.That(apart, Is.Empty, string.Join("\n", apart));
         Assert.That(shown, Is.GreaterThan(5));
+    }
+
+    /// <summary>A slider's thumb follows the mouse that holds it, taken anywhere, with the movie's values on the way. A press beside
+    /// the thumb brings it there and holds nothing.</summary>
+    [Test, GameData]
+    public void ASliderIsPulledByItsThumbAsInTheMovie()
+    {
+        var b = Open(1920, 1080);
+        b.Show(1); b.Ticks(20);
+        var (ox, oy) = b.Origin;
+        int moved = 0, pulled = 0;
+        var apart = new List<string>();
+        for (int i = 0; i < b.W.Rows.Count; i++)
+        {
+            if (b.W.Rows[i] is not { Kind: OptionKind.Slider, Shown: true, Takes: true } c || SliderOf((AsDisplayObject)b.P.H.Entity, c.Name) is not { } s) continue;
+            var box = b.W.BoxOf(c);
+            double y = oy + box.Y + 10, middle = c.Min + Math.Round((c.Max - c.Min) / 20.0) * 10;
+            double Movie() => Rt.ToNumber(b.P.H.Get(s, "value"));
+            void Try(double value, double from, double by, string what)
+            {
+                b.P.H.Set(s, "value", value); b.Form.Slide(c, value); b.Ticks(3);
+                double x = ox + box.X + OptionWindow.ThumbAt(c) + from;
+                b.Move(x, y); b.Ticks(3); b.Button(true); b.Ticks(2);
+                for (int k = 0; k <= 30; k++)
+                {
+                    b.Move(x + by * k / 30, y);
+                    if (Movie() != c.Value) { apart.Add($"{c.Name} {what}, {by * k / 30:0.#} on: movie {Movie()}, native {c.Value}"); break; }
+                }
+                if (c.Value != value) moved++;
+                b.Button(false); b.Move(ox + 300, oy + 20); b.Ticks(3);
+            }
+            pulled++;
+            foreach (double by in new[] { 52.0, -52 }) Try(middle, 11, by, "from the middle");
+            foreach (double grab in new[] { 1.5, 11, 20.5 }) { Try(c.Max, grab, -70, $"from the right end, taken at {grab}"); Try(c.Min, grab, 70, $"from the left end, taken at {grab}"); }
+            foreach (double beside in new[] { -60.0, 70 }) Try(middle, beside, 40, "beside the thumb");
+        }
+        Assert.That(apart, Is.Empty, string.Join("\n", apart));
+        Assert.That((pulled > 2, moved > 20), Is.EqualTo((true, true)), $"{pulled} sliders, {moved} moves");
+    }
+
+    static AsDisplayObject SliderOf(AsDisplayObject d, string name)
+    {
+        if (!d.IsVisible) return null;
+        if (d.name == name && d.Class?.Name.ToString() == "export_slider_gauge") return d;
+        if (d is AsContainer c) foreach (var k in c.Children) if (SliderOf(k, name) is { } f) return f;
+        return null;
     }
 
     /// <summary>The marks under a slider's steps (some sliders have one for each step, most have none), how long its track is and where its

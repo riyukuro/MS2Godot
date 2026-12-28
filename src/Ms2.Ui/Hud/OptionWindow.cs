@@ -298,6 +298,15 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         };
     }
 
+    /// <summary>Where a control takes the mouse: a slider's thumb stands out over the ends of its line.</summary>
+    OptionBox Reach(OptionControl c)
+    {
+        var box = BoxOf(c);
+        if (c.Kind != OptionKind.Slider) return box;
+        double left = Math.Min(0, ThumbAt(c));
+        return box with { X = box.X + left, Width = Math.Max(box.Width, ThumbAt(c) + ThumbWidth) - left };
+    }
+
     public OptionHit HitTest(double x, double y)
     {
         if (MenuOpen && menu.Holds(x, y)) return MenuHit(x, y);
@@ -325,7 +334,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         for (int i = rows.Count - 1; i >= 0; i--)
         {
             var c = rows[i];
-            if (!c.Shown || !BoxOf(c).Holds(x, y)) continue;
+            if (!c.Shown || !Reach(c).Holds(x, y)) continue;
             if (c.Kind is OptionKind.Check or OptionKind.Radio or OptionKind.Slider or OptionKind.Drop or OptionKind.Input or OptionKind.Button) return new(OptionSpot.Row, i);
             if (c.Owner != null) return new(OptionSpot.Name, i);
         }
@@ -373,13 +382,12 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
     const double FirstMark = 4.5, MarksWidth = 258;
     public static double Share(OptionControl c) => c.Max <= c.Min ? 0 : (c.Value - c.Min) / (double)(c.Max - c.Min);
 
-    double grab;
+    double grab;     // from the thumb's place to the mouse that holds it
 
-    void SlideTo(double x)
-    {
-        double at = x - PageX - held.X - grab - SliderLead;
-        Form.Slide(held, held.Min + Math.Clamp(at / RangeOf(held), 0, 1) * (held.Max - held.Min));
-    }
+    /// <summary>A held thumb counts from a place this much right of the one it stands on.</summary>
+    const double HeldLead = 1.8;
+
+    void SlideTo(OptionControl c, double at) => Form.Slide(c, c.Min + Math.Clamp(at / RangeOf(c), 0, 1) * (c.Max - c.Min));
 
     // ---- the open list
 
@@ -508,7 +516,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         (mouseX, mouseY, padLit) = (x, y, false);
         // the rest lights up under what is held all the same
         if (pressedField is { Dragging: true } f) f.Drag(x - FieldLeft(f));
-        if (held != null) SlideTo(x);
+        if (held != null) SlideTo(held, x - PageX - held.X - grab + HeldLead);
         if (Scroll.Dragging) Scroll.Drag(y);
         if (menuBar.Dragging) menuBar.Drag(y);
         SetHover(HitTest(x, y));
@@ -586,9 +594,10 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
                 var c = Rows[h.Index];
                 SetFocused(c);
                 if (c.Kind != OptionKind.Slider) break;
-                double thumb = PageX + c.X + ThumbAt(c);
-                (held, grab) = (c, x >= thumb && x < thumb + ThumbWidth ? x - PageX - c.X - SliderLead - RangeOf(c) * Share(c) : 0);
-                if (grab == 0) SlideTo(x);
+                double along = x - PageX - c.X, thumb = ThumbAt(c);
+                // the thumb is held; a press beside it brings it to the mouse and holds nothing
+                if (along >= thumb && along < thumb + ThumbWidth) (held, grab) = (c, along - RangeOf(c) * Share(c));
+                else SlideTo(c, along - SliderLead);
                 Mark(OptionDirty.Rows);
                 break;
         }
