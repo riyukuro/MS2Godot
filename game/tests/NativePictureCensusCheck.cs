@@ -344,11 +344,13 @@ public partial class NativePictureCensusCheck : Node
         string light = layouts.Find("component_v1", Light) is { } common ? Shape(common.Scope.Symbol(common.Id)) : null;
         bool TopLit(string s) => layouts.Find(movie, s) is { } f && f.Scope.Symbol(f.Id)?["timeline"]?["children"] is JsonArray c
             && c.Any(one => (string)one["class"] == Light || light != null && (int?)one["id"] is { } id && Shape(f.Scope.Symbol(id)) == light);
-        foreach (var type in naming.Where(t => t.IsSubclassOf(typeof(PlacedCanvas))))
+        // the window itself, not a base that it shares with others
+        foreach (var type in naming.Where(t => t.IsSubclassOf(typeof(PlacedCanvas)) && !naming.Any(o => o.IsSubclassOf(t))))
         {
             bool has = type.GetProperty("HasLight", BindingFlags.Instance | BindingFlags.NonPublic)?.DeclaringType == typeof(PlacedCanvas);
-            if (has != symbols.Any(s => s.Length > 0 && TopLit(s)))
-                fails.Add($"{at}: the light of the title bar {(has ? "is not in the movie" : "is left out")}");
+            string lit = symbols.FirstOrDefault(s => s.Length > 0 && TopLit(s));
+            if (has != (lit != null))
+                fails.Add($"{at}: the light of the title bar {(has ? "is not in the movie" : $"is left out of {lit}")}");
         }
         if (seen.Count == 0 || quads + texts == 0) fails.Add($"{at}: nothing walked");
         GD.Print($"native picture census: {at}: {symbols.Count} names, {seen.Count} symbols, {frames} frames, {quads} pieces, {texts} texts, {left_.Count} not whole");
