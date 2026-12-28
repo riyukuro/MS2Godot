@@ -7,6 +7,51 @@ namespace Ms2.Ui.Tests;
 
 public partial class ItemEnchantDialogTests
 {
+    /// <summary>The items' pictures stand where the movie has them.</summary>
+    [Test, GameData]
+    public void TheBagsPicturesStandWhereTheMoviesDo()
+    {
+        var r = new Rig(before: x => { for (int i = 5; i < 25; i++) x.Add(i, 3); });
+        var (ex, ey) = ((AsDisplayObject)r.Host.Entity).LocalToGlobal(0, 0);
+        var movie = new List<(double, double)>();
+        void Walk(AsDisplayObject d)
+        {
+            if (!d.IsVisible) return;
+            if (d.name == "m_iconLayer") { var (x, y) = d.LocalToGlobal(0, 0); movie.Add((x - ex, y - ey)); }
+            else if (d is AsContainer c) foreach (var k in c.Children) Walk(k);
+        }
+        Walk((AsDisplayObject)r.Host.Entity);
+        Assert.That(movie.Where(p => p.Item1 > EnchantWindow.BagX - 5).Order(), Is.EqualTo(Enumerable.Range(0, EnchantWindow.ShownSlots).Select(i => EnchantWindow.PicturePlace(false, i)).Order()));
+    }
+
+    /// <summary>The panel's tooltips keep clear of as much as in the movie. How far down the slot stands is up to the measured lines over it.</summary>
+    [Test, GameData]
+    public void TheChosenItemsTooltipsStandAsInTheMovie()
+    {
+        string Of(bool native)
+        {
+            var r = new Rig(before: x => { for (int i = 5; i < 9; i++) x.Add(i, 3); }, native: native);
+            var p = r.Host.Player;
+            void Pass(int n) { for (int i = 0; i < n; i++) { p.Tick(); r.N?.Advance(1 / 60.0); } }
+            r.Select(5, r.Info(5));
+            Pass(200);
+            var ext = p.External;
+            var said = new List<string>();
+            p.External = (what, args) =>
+            {
+                if (what == "Tooltip" && args[0] is "createTooltip" && args.OfType<AsObject>().Last() is { } at)
+                    said.Add(string.Join(",", new[] { "x", "width", "height" }.Select(k => Rt.ToNumber(r.Host.Get(at, k)).ToString("0.##"))));
+                return ext(what, args);
+            };
+            var e = (AsDisplayObject)r.Host.Entity;
+            foreach (var (x, y) in new[] { (270.0, 150.0), (30, 60), (270, 300), (30, 60) }) { var (gx, gy) = e.LocalToGlobal(x, y); p.MouseMove(gx, gy); Pass(5); }
+            return string.Join(" | ", said);
+        }
+        string movie = Of(false);
+        Assert.That(movie.Split('|'), Has.Length.EqualTo(2));
+        Assert.That(Of(true), Is.EqualTo(movie));
+    }
+
     /// <summary>An item in the bag takes the mouse where the movie's does: from before its picture, over the gap to the next and over the bar's edge.</summary>
     [TestCase(6), TestCase(30), GameData]
     public void TheBagsItemsTakeTheMouseWhereTheMoviesDo(int items)

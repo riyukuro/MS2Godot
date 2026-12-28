@@ -227,7 +227,7 @@ public sealed partial class EnchantCanvas : NativeWindowCanvas
     static Vector2 SlotAt(int bagSlot)
     {
         bool catalysts = bagSlot >= EnchantWindow.ShownSlots;
-        var (x, y) = EnchantWindow.SlotPlace(catalysts, catalysts ? bagSlot - EnchantWindow.ShownSlots : bagSlot);
+        var (x, y) = EnchantWindow.PicturePlace(catalysts, catalysts ? bagSlot - EnchantWindow.ShownSlots : bagSlot);
         return new Vector2((float)x, (float)y);
     }
 

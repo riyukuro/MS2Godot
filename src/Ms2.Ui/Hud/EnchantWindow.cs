@@ -81,6 +81,7 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     public const double ChosenX = PanelX + 165, EmptyY = PanelY + 218, ChosenY = PanelY + 83;
     public const double ButtonX = 184, ButtonY = 604, ButtonWidth = 168, ButtonHeight = 54;
     public const int Columns = 4, ShownRows = 4, ShownSlots = Columns * ShownRows;
+    public static readonly (double Width, double Height) EquipTip = (90, 122);
     public const double SlotSize = 60, SlotStep = 63, BagX = 478, ItemsY = 92, CatalystsY = 407;
     /// <summary>An item's button in the bag: how far before the slot it begins and how large it is.</summary>
     public const double SlotBefore = 8, SlotTakes = 74.5;
@@ -192,6 +193,10 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
 
     public static (double X, double Y) SlotPlace(bool catalysts, int shown) =>
         (BagX + shown % Columns * SlotStep, (catalysts ? CatalystsY : ItemsY) + shown / Columns * SlotStep);
+
+    /// <summary>Where the slot's picture stands: the items' stand one unit before the place their tooltips are told, the catalysts' on it.</summary>
+    public static (double X, double Y) PicturePlace(bool catalysts, int shown) =>
+        SlotPlace(catalysts, shown) is var (x, y) && catalysts ? (x, y) : (x - 1, y - 1);
 
     /// <summary>The binding of a slot under the mouse, null for a part that is no slot.</summary>
     public string BindingOf(EnchantHit h) => h.Part switch
