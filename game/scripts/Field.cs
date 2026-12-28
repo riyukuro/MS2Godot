@@ -313,7 +313,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 return (AssetIndex.For(packs), f, m);   // last: a session's first field reads the catalog beside this (the prefetch above)
             });
             _ = loadTask.ContinueWith(static t => _ = t.Exception, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
-            while (!loadTask.IsCompleted) await NextFrame();
+            while (!loadTask.IsCompleted || Ui.HudScene.Building) await NextFrame();   // the HUD first, as without setup's cover
             (assets, flats, map) = await loadTask;
         }
         else
