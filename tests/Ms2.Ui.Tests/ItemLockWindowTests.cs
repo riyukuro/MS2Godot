@@ -15,7 +15,7 @@ namespace Ms2.Ui.Tests;
 public class ItemLockWindowTests
 {
     static readonly BoardLook[] Looks = { BoardLook.Desktop, BoardLook.Phone };
-    static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60) };
+    static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320) };
 
     sealed class Rig
     {

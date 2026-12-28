@@ -16,7 +16,7 @@ namespace Ms2.Ui.Tests;
 public class PetSystemWindowTests
 {
     static readonly BoardLook[] Looks = { BoardLook.Desktop, BoardLook.Phone };
-    static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60) };
+    static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320) };
 
     const long PetUid = 7, OtherUid = 8, ExpUid = 9, ThirdUid = 10, BagItem = 21;
     /// <summary>How long a request waits for its answer.</summary>
@@ -875,6 +875,38 @@ public class PetSystemWindowTests
         Assert.That((r.View.Work.Message.Length > 0, r.Hand.Has("put 14")), Is.EqualTo((ready, true)));
         r.Hand.PartsFit("evolution");
         TextsWhole(r, "evolution", size);
+    }
+
+    /// <summary>What the album says of a pet does not stay on the next page.</summary>
+    [GameData]
+    [Test]
+    public void TheAlbumsWordsStayInTheAlbum()
+    {
+        var r = new Rig(BoardLook.Phone);
+        r.Show(PetCollectPage.Frame);
+        r.View.PickPet(Enumerable.Range(0, r.View.GroupPets.Count).First(i => r.View.PetTip(i) != null));
+        Assert.That(r.Hand.Has("about 0 0"), Is.True);
+        r.Show(r.View.Tabs[0].Name);
+        Assert.That(r.Hand.Has("about 0 0"), Is.False);
+    }
+
+    /// <summary>On the smallest phone the slots roll above the button: the one a pet was put into shows, and gives it back.</summary>
+    [GameData]
+    [Test]
+    public void TheSlotsOfASmallPhoneRoll([Values(1, 2)] double size)
+    {
+        var r = new Rig(BoardLook.Phone, PetComposePage.Frame, Screens[^1], size);
+        r.Card(PetUid);
+        r.Food(ExpUid, 5);
+        r.Food(OtherUid);
+        int last = Rig.Filled(r.View.Work.Put) - 1;
+        var area = r.Hand.Page.Areas.First(a => a.List?.Find("put " + last) != null);
+        var slot = area.List.Find("put " + last);
+        Assert.That((slot.Box.Y >= area.List.Scroll.Offset, slot.Box.Bottom <= area.List.Scroll.Offset + area.List.View.H), Is.EqualTo((true, true)));
+        Assert.That(area.List.View.H, Is.GreaterThanOrEqualTo(slot.Box.H), "a whole row shows");
+        Assert.That(area.List.View.Bottom, Is.LessThanOrEqualTo(area.Parts.First(p => p.Name == "cost").Box.Y));
+        r.Hand.Tap("put 0");
+        Assert.That(Rig.Filled(r.View.Work.Put), Is.EqualTo(last));
     }
 
     /// <summary>What is read grows with the text size option: whole where it swipes, as far as there is room beside slots and buttons.</summary>

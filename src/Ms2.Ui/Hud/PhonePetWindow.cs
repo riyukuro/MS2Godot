@@ -59,6 +59,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
                 if (page != View.Page) Second = false;
                 if (PopupName != null) ClosePopup();
                 list.List.Scroll.Jump(0);
+                pet.List.Scroll.Jump(0);
                 (page, group, phase) = (View.Page, View.Group, View.Remake.Phase);
             }
             // the panel of an item that is not there any more goes
@@ -100,6 +101,10 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
     {
         if (area == pages) { if (!pages.Hidden) BuildPages(); }
         else if (area == pet)
+        {
+            // only some pages have a list there; how far it is moved stays
+            pet.List.Clear();
+            (pet.List.View, pet.List.Bar, pet.List.Content) = (default, default, 0);
             switch (View.Page)
             {
                 case PetCollectPage.Frame: BuildAlbumPet(); break;
@@ -108,6 +113,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
                 case PetRemakeOptionPage.Frame: BuildTalentWork(); break;
                 default: BuildPet(); break;
             }
+        }
         else if (area == list)
             switch (View.Page)
             {
@@ -351,7 +357,6 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         if (tip == null) { Nothing(pet, T("$s_petsystem_collect_desc")); return; }
         int y = AddFigure(c.Y);
         var l = pet.List;
-        l.Clear();
         l.View = new PhoneRect(c.X, y, c.W, FootTop + M.Foot - y);
         (l.Rim, l.Row) = (M.Rim, 0);
         int line = 0, n = 0;
@@ -371,7 +376,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         int total = Read(64);
         var view = Under(c, M.Foot);
         list.Parts.Add(Kit.Text("total", PhoneMarkup.Text(View.AlbumTotal), Read(40), PhoneKit.Gold, view.Right - g, FootTop + M.Foot - total / 2, PhoneAlign.Right, c.W - 2 * g));
-        view = view with { H = view.H - total };
+        view = view with { H = view.H - total - M.Rim };     // the ring of a picked pet stands clear of the words
         var pets = View.GroupPets;
         int least = Math.Max(M.S(190), M.Tap), columns = Math.Max(1, (view.W + g) / (least + g)), cell = (view.W + g) / columns - g;
         Kit.Slots(list.List, view, columns, cell, pets.Count, i => "pet " + Id((int)pets[i].Pet), i => View.PickPet(i));
