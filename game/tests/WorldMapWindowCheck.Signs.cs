@@ -13,7 +13,8 @@ namespace Ms2Godot.Tests;
 
 /// <summary>--part signs: what moves on the native map and where its choices' names stand. The names of the map's views stand in the
 /// middle before, while and after they are chosen; the fortress's name stands in the middle of its field; the radar turns while the map
-/// follows the fortress; the flag falls with every choice of a field.</summary>
+/// follows the fortress; the flag falls with every choice of a field; the light round the search field begins at the click; a short click on
+/// the goals' button plays to its end.</summary>
 public partial class WorldMapWindowDriver
 {
     const string FortressBox = "UIWorldMapDialog_fla.RadarButtonBox_33";
@@ -33,7 +34,7 @@ public partial class WorldMapWindowDriver
             Check(Win.FortressShown, "the fortress is on the map");
             await CheckModeNames(size);
             await CheckFortressName(size);
-            if (size == 100) { await CheckRadar(); await CheckFlag(); }
+            if (size == 100) { await CheckRadar(); await CheckFlag(); await CheckFieldLight(); await CheckPress(); }
             await CloseWindow();
         }
         Settings.TextSize = 100;
@@ -151,5 +152,60 @@ public partial class WorldMapWindowDriver
             GD.Print($"world map window signs: {what}: the flag's picture {early} at the click, {ring.Frame} later");
             Check(f.Marked && early < 6 && ring.Frame >= 13, $"the flag falls on {what}: picture {early} at the click, {ring.Frame} later");
         }
+    }
+
+    /// <summary>The light round the search field begins at the click: it looks the same as long after each. A picture of another moment
+    /// has to differ, else the light stands still.</summary>
+    async Task CheckFieldLight()
+    {
+        async Task<Image> Lit(double after, string name)
+        {
+            await Click(On(WorldMapSpot.Search));
+            await Seconds(after);
+            var all = await Screenshot("light-" + name);
+            await Click(Place("title", _ => (500, 30)));
+            Check(!Win.SearchFocused, "a click on the title leaves the search field");
+            await Away(); await Drawn();
+            return all;
+        }
+        var (x, y, w, h) = Win.Box(new(WorldMapSpot.Search));
+        // the rim alone: the hint and the caret stand inside
+        Rect2I rim = Screen(Units(x - 6, y - 6, w + 12, h + 12)), inside = Screen(Units(x + 4, y + 4, w - 8, h - 8));
+        double Off(Image a, Image b)
+        {
+            double sum = 0; int n = 0;
+            for (int py = rim.Position.Y; py < rim.End.Y; py++)
+                for (int px = rim.Position.X; px < rim.End.X; px++)
+                {
+                    if (inside.HasPoint(new(px, py))) continue;
+                    Color p = a.GetPixel(px, py), q = b.GetPixel(px, py);
+                    sum += Math.Abs(p.R - q.R) + Math.Abs(p.G - q.G) + Math.Abs(p.B - q.B); n++;
+                }
+            return sum / n * 85;
+        }
+        using var first = await Lit(0.3, "first");
+        await Seconds(0.7);
+        using var second = await Lit(0.3, "second");
+        await Seconds(0.4);
+        using var later = await Lit(1.3, "later");
+        double same = Off(first, second), other = Off(first, later);
+        GD.Print($"world map window signs: the search field's light {same:F2} levels off as long after two clicks, {other:F2} at another moment");
+        Check(other > 2 && same < other / 4, $"the search field's light begins at the click: {same:F2} levels off as long after another click, {other:F2} at another moment");
+    }
+
+    /// <summary>A short click on the button for the goals plays to the end of its release.</summary>
+    async Task CheckPress()
+    {
+        var toggle = Inner<NativeWindowCanvas.Part>(Movie.View.Native, "toggle");
+        await Move(On(WorldMapSpot.MissionToggle));
+        await Seconds(0.5);
+        Button(MouseButton.Left, true); await Frames(2);
+        int end = ((WorldMapCanvas)Movie.View.Native).pics.State(toggle.Symbol, "release").End, down = toggle.Frame;
+        Button(MouseButton.Left, false); await Frames(2);
+        await Away();
+        string held = toggle.State;
+        await Seconds(1);
+        GD.Print($"world map window signs: the goals' button: picture {down} at the press, state {held} after the release, {toggle.State} later");
+        Check(held == "down" && down < end && toggle.State == "up", $"a short click on the goals' button plays to its end: {held} after the release, {toggle.State} later");
     }
 }
