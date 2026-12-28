@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Xml.Linq;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.ChatEmoticons;
@@ -23,17 +21,7 @@ abstract class EmotesCase(bool couple) : TableCase
     {
         if (learnt) return;
         learnt = true;
-        var packs = D.Field<UiAssets>("assets").Packs;
-        var ids = new List<int>();
-        foreach (var lang in new[] { "kr", "en" })
-        {
-            string file = $"string/{lang}/kordynamicaction.xml";
-            if (!packs.Exists("Xml", file)) continue;
-            using var s = new MemoryStream(packs.Read("Xml", file));
-            foreach (var e in XDocument.Load(s).Root!.Elements("key")) if (int.TryParse((string)e.Attribute("skillID"), out int id) && id > 0 && !ids.Contains(id)) ids.Add(id);
-        }
-        D.Field<EmotionList>("offlineEmotions").Apply(new EmoteMessage.List([.. ids.Select((id, i) => new EmoteEntry(id, 1, i % 5 != 0, 0, i, i % 7 == 0))]), 0);
-        Godot.GD.Print($"   {ids.Count} emotes learnt");
+        Godot.GD.Print($"   {WindowStates.LearnEmotes(D.Field<UiAssets>("assets"), D.Field<EmotionList>("offlineEmotions"))} emotes learnt");
     }
     public override Type Page => typeof(PhoneEmoteWindow);
     protected abstract EmoteView View { get; }
@@ -169,9 +157,7 @@ sealed class EmoticonCase : TableCase
         if (given) return;
         given = true;
         var s = D.Field<ChatEmoticonState>("offlineChatEmoticons");
-        foreach (var e in s.Table.Emoticons) if (s.FindGroup(e.GroupId) == null) s.AddGroup(e.GroupId, e.GroupId % 4 == 1 ? 1_600_000_000 : e.GroupId % 4 == 2 ? 4_000_000_000 : long.MaxValue);
-        s.Now = () => 1_700_000_000;
-        foreach (var e in s.Table.Emoticons.Where((_, i) => i % 17 == 0).Take(9)) s.Apply(new ChatStampMessage.MovedToEnd(e.Id));
+        WindowStates.GiveEmoticons(s);
         Godot.GD.Print($"   {s.Groups.Count} packs, {s.Table.Emoticons.Count()} emoticons");
     }
     public override void Open() => D.Call("OpenChatEmoticon");
@@ -319,13 +305,7 @@ sealed class SuperChatCase : TableCase
     public override void Prepare()
     {
         D.Call("OfflineInventory");
-        var book = D.Field<ItemBook>("offlineBook");
-        long uid = 9_000_000;
-        foreach (int id in Model.Tables.Items.Ids().Where(i => Model.Tables.Items.Get(i)?.FunctionName is "SuperWorldChat" or "WeddingChat").Take(24))
-        {
-            var item = new EquipItem { Id = id, Uid = uid++, Rarity = 1, Amount = 3 };
-            for (short free = 0; free < 200 && book.Get(item.Uid) == null; free++) { item.InventorySlot = free; book.Apply(new ItemMessage.Add(item)); }
-        }
+        WindowStates.GiveWorldChatItems(Model.Tables.Items, D.Field<ItemBook>("offlineBook"));
     }
     public override void Open() => D.Call("OpenSelectSuperWorldChat", new object[] { null });
     public override Type Page => typeof(PhoneSuperChatWindow);

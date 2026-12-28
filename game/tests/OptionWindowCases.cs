@@ -56,14 +56,7 @@ sealed class PresetCase : TableCase
     public override string ControllerField => "skillAutoDistribute";
     public override Type Page => typeof(PhoneSkillPresetWindow);
     IReadOnlyList<AutoDistributePreset> presets;
-    public override void Prepare()
-    {
-        var table = AutoDistributeTable.Load(D.Field<UiAssets>("assets").Packs);
-        for (int job = 10; job <= 130 && presets == null; job += 10)
-            for (int sub = 0; sub < 10 && presets == null; sub++) if (table.For(job, job + sub) is { Count: > 2 } some) presets = some;
-        // the Korean files have none, and there nothing opens the window
-        presets ??= [.. new[] { "s_word_stat_str", "s_word_stat_dex", "s_word_stat_int" }.Select(n => new AutoDistributePreset(n, n, 0, [], []))];
-    }
+    public override void Prepare() => presets = WindowStates.Presets(D.Field<UiAssets>("assets"));
     public override void Open()
     {
         if (D.Field<SkillBookTreeController>("skillBook") is not { IsClosed: false }) D.Call("OpenSkillBook");
@@ -97,12 +90,12 @@ sealed class PresetCase : TableCase
 /// <summary>What the pet uses by itself: one item that the bag has, and one that is gone.</summary>
 sealed class PetUseCase : TableCase
 {
-    const int Have = 20000004, Other = 20000013, Gone = 20000001;
+    const int Other = WindowStates.PetOther;
     public override string MovieField => "itemAutoUseMovie";
     public override string ControllerField => "itemAutoUse";
     public override Type Page => typeof(PhonePetUseWindow);
     ItemAutoUseOptionController C => (ItemAutoUseOptionController)D.Controller;
-    public override void Prepare() => D.Set("offlinePetOptions", new PetOption[] { new(3, 60, Have), new(9, 0, Gone) });
+    public override void Prepare() => D.Set("offlinePetOptions", WindowStates.PetOptions());
     public override void Open() => D.Call("OpenItemAutoUse");
     public override void Listen() => C.Send = D.Sent.Add;
     public override Task Pictures() => Walk(("tip", 60, 90, false), ("whens", 200, 107, true), ("when", 200, 150, true), ("off", 200, 187, true));
