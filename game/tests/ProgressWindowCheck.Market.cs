@@ -47,11 +47,22 @@ sealed class MarketCase : ProgressCase
         return new MeratProduct { Kind = 1, Key = new MeratKey(0, id), Ugc = u };
     }
 
+    /// <summary>The session is the check's own: with it, and with no server behind it, other windows would wait for the character's data.</summary>
+    bool made;
+
+    public override void PutBack()
+    {
+        if (!made) return;
+        typeof(LiveSession).GetProperty("Instance")!.SetValue(null, null);
+        session.Free();
+        (session, made) = (null, false);
+    }
+
     public override void Prepare()
     {
         if (LiveSession.Instance == null)
         {
-            session = new LiveSession { Name = "LiveSession" };
+            (session, made) = (new LiveSession { Name = "LiveSession" }, true);
             typeof(LiveSession).GetProperty("Instance")!.SetValue(null, session);
         }
         session ??= LiveSession.Instance;

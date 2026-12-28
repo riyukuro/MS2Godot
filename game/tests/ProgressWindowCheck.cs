@@ -58,6 +58,8 @@ public abstract class ProgressCase
     /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
     public abstract void Prepare();
     public abstract void Open();
+    /// <summary>Takes away what <see cref="Prepare"/> made for this window only, once it is closed: the next window is not to find it.</summary>
+    public virtual void PutBack() { }
     /// <summary>Opens it once more with what it showed, where an opening makes something new.</summary>
     public virtual void OpenAgain() => Open();
     /// <summary>What was sent since <see cref="ProgressDriver.Sent"/> was emptied goes there.</summary>
@@ -359,6 +361,7 @@ public partial class ProgressDriver : Node
                 catch (Exception e) { Check(false, $"{name}: {e}"); }
                 Controller?.CloseAtOnce();
                 await Frames(3);
+                it?.PutBack();
             }
         }
         finally { (Settings.OriginalInventory, Settings.TouchWindows) = (original, touch); }
