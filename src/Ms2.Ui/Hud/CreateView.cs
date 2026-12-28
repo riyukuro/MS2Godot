@@ -19,17 +19,87 @@ public sealed class CreateSize(int id, double current, double least, double most
     public double Share => Most > Least ? Math.Clamp((Current - Least) / (Most - Least), 0, 1) : 0;
 }
 
-/// <summary>What can be changed at the shown item itself: sizes, the angle, places to choose.</summary>
+/// <summary>What can be changed at the shown item itself: sizes, the angle, places to choose; and what a change reports. The character
+/// creation and the beauty shop have it.</summary>
 public sealed class CreateCustom
 {
+    public const string DegreeCall = "OnChangeDegree", PositionCall = "OnChangePosition", SizeCall = "OnChangeSize";
     /// <summary>A turn has these many whole degrees (the page's angle goes from 0 to one less).</summary>
     public const int Turn = 360;
-    public string Name = "", Movie = "";
+    public string Name = "", Movie = "", DegreeWord = "$s_charcreate_degree", PositionWord = "$s_charcreate_position";
     public IReadOnlyList<CreateSize> Sizes = [];
     public int? Degree;
     /// <summary>The pictures of the places, and the chosen one; -1 after the part was moved by hand.</summary>
     public IReadOnlyList<string> Positions = [];
     public int Picked = -1;
+
+    public Action<string, object[]> Report = static (_, _) => { };
+    /// <summary>Something of it changed.</summary>
+    public Action Slid = static () => { };
+    /// <summary>The page takes presses.</summary>
+    public Func<bool> Takes = static () => true;
+
+    /// <summary>Hair that only grows as a whole has a size like any other item; hair with parts of its own has their lengths.</summary>
+    /// <param name="parted">A hair with parts of its own, <paramref name="count"/> of them.</param>
+    public static string WordOf(bool parted, int count, int size, string words = "$s_charcreate_") => words + (!parted ? "size" : count < 2 ? "length" : size == 0 ? "back_hair" : "front_hair");
+
+    /// <summary>The sliders in their order: the sizes, then the angle.</summary>
+    public int Sliders => Sizes.Count + (Degree != null ? 1 : 0);
+    public double ShareOf(int slider) => slider < Sizes.Count ? Sizes[slider].Share : (Degree ?? 0) / (double)(Turn - 1);
+    public string LabelOf(int slider) => slider < Sizes.Count ? Sizes[slider].Label : DegreeWord;
+
+    public void Slide(int slider, double share)
+    {
+        if (slider < 0 || slider >= Sliders || !Takes()) return;
+        share = Math.Clamp(share, 0, 1);
+        if (slider == Sizes.Count)
+        {
+            int degree = (int)Math.Round(share * (Turn - 1));
+            if (degree == Degree) return;
+            Degree = degree;
+            Report(DegreeCall, [degree]);
+            Slid();
+            return;
+        }
+        var s = Sizes[slider];
+        double value = s.Least + share * (s.Most - s.Least);
+        if (value == s.Current) return;
+        s.Current = value;
+        Report(SizeCall, [s.Id, value]);
+        Slid();
+    }
+
+    public void Place(int at)
+    {
+        if (at < 0 || at >= Positions.Count || at == Picked || !Takes()) return;
+        Picked = at;
+        Report(PositionCall, [at]);
+        Slid();
+    }
+
+    /// <summary>The part was sized on the character.</summary>
+    public void Sized(int id, double value)
+    {
+        if (Sizes.FirstOrDefault(s => s.Id == id) is not { } size || size.Current == value) return;
+        size.Current = value;
+        Slid();
+    }
+
+    /// <summary>The part was turned on the character.</summary>
+    public void Turned(int degree)
+    {
+        if (Degree == null || Degree == degree) return;
+        Degree = degree;
+        Slid();
+    }
+
+    /// <summary>The part was taken by the hand: it stands at none of the places any more.</summary>
+    public void Freed()
+    {
+        if (Picked < 0) return;
+        Picked = -1;
+        Slid();
+    }
 }
 
 /// <summary>
@@ -39,7 +109,7 @@ public sealed class CreateCustom
 public sealed class CreateView : WindowView
 {
     public const string BackCall = "OnSceneLobbySelect", CreateCall = "OnCreate", GenderCall = "OnChangeGender", RandomCall = "OnRandom", TabCall = "OnChangeTab", CategoryCall = "OnChangeCategory",
-        ItemCall = "OnChangeItem", ColorCall = "OnChangeColor", DegreeCall = "OnChangeDegree", PositionCall = "OnChangePosition", SizeCall = "OnChangeSize", GuideCall = "OnClickGuide";
+        ItemCall = "OnChangeItem", ColorCall = "OnChangeColor", GuideCall = "OnClickGuide";
     public const int Categories = 7, Skin = 3;
     /// <summary>The names of the categories, in their order.</summary>
     public static readonly string[] Names = ["$s_charcreate_category_hair", "$s_charcreate_category_face", "$s_charcreate_category_makeup", "$s_charcreate_category_skin",
@@ -109,7 +179,12 @@ public sealed class CreateView : WindowView
 
     public void SetItems(int category, IReadOnlyList<CreationItem> list) { items[category] = list; Moved(); }
     public void SetColors(IReadOnlyList<uint> colors, int chosen) { (Colors, ChosenColor) = (colors, chosen); Moved(); }
-    public void SetCustom(CreateCustom custom) { if (Custom == null && custom == null) return; Custom = custom; Moved(); }
+    public void SetCustom(CreateCustom custom)
+    {
+        if (Custom == null && custom == null) return;
+        if ((Custom = custom) != null) (custom.Report, custom.Slid, custom.Takes) = ((name, args) => Report(name, args), () => Slid(), () => Free);
+        Moved();
+    }
     public void SetBusy(bool busy) { if (Busy == busy) return; Busy = busy; Moved(); }
     public void SetLeaving() { if (Leaving) return; Leaving = true; Moved(); }
 
@@ -118,30 +193,6 @@ public sealed class CreateView : WindowView
         if (Stage == (width, height)) return;
         Stage = (width, height);
         Moved();
-    }
-
-    /// <summary>The part was sized on the character.</summary>
-    public void Sized(int id, double value)
-    {
-        if (Custom?.Sizes.FirstOrDefault(s => s.Id == id) is not { } size || size.Current == value) return;
-        size.Current = value;
-        Slid();
-    }
-
-    /// <summary>The part was turned on the character.</summary>
-    public void Turned(int degree)
-    {
-        if (Custom is not { Degree: { } now } c || now == degree) return;
-        c.Degree = degree;
-        Slid();
-    }
-
-    /// <summary>The part was taken by the hand: it stands at none of the places any more.</summary>
-    public void Freed()
-    {
-        if (Custom is not { Picked: >= 0 } c) return;
-        c.Picked = -1;
-        Slid();
     }
 
     // ---- what a press reports
@@ -194,45 +245,6 @@ public sealed class CreateView : WindowView
         ChosenColor = index;
         Tell(ColorCall, index);
         Moved();
-    }
-
-    public void Size(int at, double share)
-    {
-        if (!Free || Custom is not { } c || at < 0 || at >= c.Sizes.Count) return;
-        var s = c.Sizes[at];
-        double value = s.Least + Math.Clamp(share, 0, 1) * (s.Most - s.Least);
-        if (value == s.Current) return;
-        s.Current = value;
-        Tell(SizeCall, s.Id, value);
-        Slid();
-    }
-
-    public void Turn(double share)
-    {
-        if (!Free || Custom is not { Degree: { } now } c) return;
-        int degree = (int)Math.Round(Math.Clamp(share, 0, 1) * (CreateCustom.Turn - 1));
-        if (degree == now) return;
-        c.Degree = degree;
-        Tell(DegreeCall, degree);
-        Slid();
-    }
-
-    public void Place(int at)
-    {
-        if (!Free || Custom is not { } c || at < 0 || at >= c.Positions.Count || at == c.Picked) return;
-        c.Picked = at;
-        Tell(PositionCall, at);
-        Slid();
-    }
-
-    /// <summary>The sliders of the shown item in their order: its sizes, then its angle.</summary>
-    public int Sliders => Custom is { } c ? c.Sizes.Count + (c.Degree != null ? 1 : 0) : 0;
-    public double ShareOf(int slider) => Custom is not { } c ? 0 : slider < c.Sizes.Count ? c.Sizes[slider].Share : (c.Degree ?? 0) / (double)(CreateCustom.Turn - 1);
-    public string LabelOf(int slider) => Custom is { } c && slider < c.Sizes.Count ? c.Sizes[slider].Label : "$s_charcreate_degree";
-    public void Slide(int slider, double share)
-    {
-        if (Custom is not { } c) return;
-        if (slider < c.Sizes.Count) Size(slider, share); else Turn(share);
     }
 
     public void PickGender(int gender) { if (Free && gender != Gender) Tell(GenderCall, gender); }

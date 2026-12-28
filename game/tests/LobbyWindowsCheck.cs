@@ -720,7 +720,7 @@ public partial class LobbyWindowsDriver : WindowDriver
         }
 
         // what can be changed at an item: the first with places, and the first with a slider
-        foreach (var (what, wanted) in new (string, Func<CreateView, bool>)[] { ("places", v => v.Custom is { Positions.Count: > 0 }), ("sliders", v => v.Sliders > 0) })
+        foreach (var (what, wanted) in new (string, Func<CreateView, bool>)[] { ("places", v => v.Custom is { Positions.Count: > 0 }), ("sliders", v => v.Custom is { Sliders: > 0 }) })
         {
             bool found = false;
             for (int c = 0; c < CreateView.Skin && !found; c++)
@@ -746,10 +746,10 @@ public partial class LobbyWindowsDriver : WindowDriver
             }
             else
             {
-                double before = V().ShareOf(0);
-                V().Slide(0, before > 0.5 ? 0.1 : 0.9);
+                double before = V().Custom.ShareOf(0);
+                V().Custom.Slide(0, before > 0.5 ? 0.1 : 0.9);
                 await Seconds(0.3);
-                Check(Math.Abs(V().ShareOf(0) - before) > 0.2, "create: the slider moves the size");
+                Check(Math.Abs(V().Custom.ShareOf(0) - before) > 0.2, "create: the slider moves the size");
                 await See("create-slid", Window());
             }
         }
