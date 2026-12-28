@@ -669,6 +669,7 @@ public partial class FieldContents : Node3D
     {
         if (Current == this) Current = null;
         SettleHeldForPreload = false;
+        Animations.Detach();
         if (loading != null && GodotObject.IsInstanceValid(loading)) loading.Closed -= OnLoadingClosed;
     }
 
