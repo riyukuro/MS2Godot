@@ -1197,7 +1197,11 @@ LAMPSCHAR
     static Shader QuadShader(string cull, bool shimmer, bool add, bool one, QuadForm form)
     {
         string key = cull + (shimmer ? " shimmer" : one ? " one" : add ? " add" : " mix") + (form == QuadForm.Plain ? "" : " " + form);
-        return partShaders.Of(key, (cull, shimmer, add, one, form), static f => new Shader { Code = PartFormCode(f.cull, f.shimmer, f.add, f.one, f.form) });
+        return partShaders.Of(key, (cull, shimmer, add, one, form), static f =>
+        {
+            var s = new Shader { Code = PartFormCode(f.cull, f.shimmer, f.add, f.one, f.form) };
+            return f.shimmer ? ShaderStore.OnLayer(s, Field.ShimmerLayer) : s;
+        });
     }
 
     /// <summary>The particle quads' shaders any effect can take (<see cref="PlayShaders"/>): the plain and the shimmer form,
@@ -1287,7 +1291,7 @@ LAMPSCHAR
             // the haze writes no depth (ms2_shimmer.gdshaderinc leaves it out behind the scene in fastshimmer mode 0)
             string sstate = CullMode(m.Cull.UnderWorld(mirrored)) + ", depth_draw_never, fog_disabled";
             string skey = sstate + " shimmer" + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "");
-            return meshShaders.Of(skey, (sstate, morphTargets, surface), static f => new Shader { Code = MeshShimmerFormCode(f.sstate, f.morphTargets, f.surface) });
+            return meshShaders.Of(skey, (sstate, morphTargets, surface), static f => ShaderStore.OnLayer(new Shader { Code = MeshShimmerFormCode(f.sstate, f.morphTargets, f.surface) }, Field.ShimmerLayer));
         }
         bool one = Unweighted(m.AlphaFlags);
         string state = RenderModes(m, mirrored), key = state + (one ? " one" : add ? " add" : " mix") + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "");
@@ -1519,7 +1523,7 @@ void fragment() {
     {
         bool blend = BlendOn(m.AlphaFlags);
         string state = RenderModes(m, mirrored), key = state + (blend ? " mix" : " opaque") + (morphTargets > 0 ? " morph" + morphTargets : "");
-        return maskShaders.Of(key, (state, blend, morphTargets), static f => new Shader { Code = MaskFormCode(f.state, f.blend, f.morphTargets) });
+        return maskShaders.Of(key, (state, blend, morphTargets), static f => ShaderStore.OnLayer(new Shader { Code = MaskFormCode(f.state, f.blend, f.morphTargets) }, GlowPass.Bit));
     }
 
     /// <summary>The code of an effect mesh's glow mask shader form (<see cref="MaskShader"/>).</summary>

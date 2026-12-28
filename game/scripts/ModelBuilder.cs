@@ -1207,7 +1207,7 @@ public sealed partial class ModelBuilder
             int nl = glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1;
             var made = new Shader { Code = defines.Length == 0 ? glowCode : glowCode.Insert(nl, defines) };
             glowDefines[made] = defines;
-            return made;
+            return ShaderStore.OnLayer(made, GlowPass.Bit);
         });
     }
 
@@ -1402,6 +1402,7 @@ public sealed partial class ModelBuilder
         int nl = fieldCode.IndexOf('\n', fieldCode.IndexOf("shader_type")) + 1;
         var defines = forms + (cull != null ? $"#define {cull}\n" : "") + (lampShadow ? "#define LAMP_SHADOW\n" : "");
         var sh = new Shader { Code = defines.Length == 0 ? fieldCode : fieldCode.Insert(nl, defines) };
+        if (forms.Contains("SHIMMER")) ShaderStore.OnLayer(sh, Field.ShimmerLayer);
         fieldCull[sh] = cull;
         fieldForms[sh] = forms;
         if (lampShadow) lampForms.Add(sh);
@@ -2548,13 +2549,14 @@ public sealed partial class ModelBuilder
     /// </summary>
     /// <param name="plain">the forms posed by a skeleton</param>
     /// <param name="baked">the forms posed from a pose texture (<see cref="BakedForm"/>)</param>
-    internal static void ReadyShaders(ModelData md, bool plain, bool baked)
+    /// <returns>the later forms' work, which nobody has to wait for</returns>
+    internal static System.Threading.Tasks.Task ReadyShaders(ModelData md, bool plain, bool baked)
     {
         // what draws first, then what may draw later: the body waits for the first alone
         var draws = ReadyShaders(md, plain, baked, late: false);
-        if (draws == null) return;
+        if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
         ReadyDraws(draws);
-        System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, late: true)));
+        return System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, late: true)));
     }
 
     /// <summary><see cref="ShaderStore.Draws"/> as engine work of a worker.</summary>

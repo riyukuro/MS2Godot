@@ -23,6 +23,10 @@ internal static class ShaderFormList
     /// (<see cref="Net.EffectInstance.ShaderForms"/>); <paramref name="Defines"/>: the define lines.</summary>
     internal sealed record Form(string Family, string Modes, string Defines, ulong[] Formats, int Uses)
     {
+        /// <summary>The layer of the one pass that draws it (<see cref="ShaderStore.OnLayer"/>), 0 for the world's forms.</summary>
+        public uint Layer => Family == "glow" || Modes.StartsWith("effect mask", StringComparison.Ordinal) ? GlowPass.Bit
+            : Defines.Contains("SHIMMER", StringComparison.Ordinal) || Modes.Contains(" shimmer", StringComparison.Ordinal) ? Field.ShimmerLayer : 0;
+
         public string Key => $"{Family}\t{Modes}\t{Defines.Replace("#define ", "").Replace('\n', ' ').Trim()}";
         public string Line => $"{Key}\t{string.Join(',', Formats.Select(static f => f.ToString("x", CultureInfo.InvariantCulture)))}\t{Uses.ToString(CultureInfo.InvariantCulture)}";
     }

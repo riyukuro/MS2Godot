@@ -14,7 +14,7 @@ namespace Ms2Godot;
 /// </summary>
 internal sealed class ShaderFormWarm
 {
-    readonly List<(string Name, string Code, ulong[] Formats)> work = new();
+    List<(string Name, string Code, ulong[] Formats, uint Layer)> work = new();
     int next = -1, done, running;
     volatile bool stop;
     readonly int workers = Math.Clamp(System.Environment.ProcessorCount - 1, 2, 16);
@@ -39,12 +39,17 @@ internal sealed class ShaderFormWarm
 
     internal ShaderFormWarm()
     {
-        foreach (var own in Own()) work.Add(own);
+        foreach (var (name, code, formats) in Own()) work.Add((name, code, formats, 0));
         foreach (var form in ShaderFormList.Load())
         {
             var code = ShaderFormList.Code(form);
-            if (code != null) work.Add((form.Key, code, form.Formats));
+            if (code != null) work.Add((form.Key, code, form.Formats, form.Layer));
         }
+        // the ones another pass draws first: nothing tells when they are compiled, so the rest gives them the time
+        var ordered = new List<(string, string, ulong[], uint)>(work.Count);
+        ordered.AddRange(work.FindAll(static w => w.Layer != 0));
+        ordered.AddRange(work.FindAll(static w => w.Layer == 0));
+        work = ordered;
         if (TestHooks.Env(Hook.SHADER_FORMS)?.Split(',') is { Length: 2 } asked)
         {
             workers = asked[0].ToInt();
@@ -81,7 +86,13 @@ internal sealed class ShaderFormWarm
                 using var shader = new Shader { Code = work[i].Code };
                 var pairs = new List<(Shader, ulong)>();
                 foreach (var f in work[i].Formats) pairs.Add((shader, f));
-                ShaderStore.Compile(pairs);
+                if (work[i].Layer == 0) ShaderStore.Compile(pairs);
+                else
+                {
+                    ShaderStore.OnLayer(shader, work[i].Layer);
+                    ShaderStore.SeenOnLayer(pairs).Wait();
+                    ShaderStore.OffLayer(shader);
+                }
             }
             finally { EngineCalls.Leave(); }
             Interlocked.Increment(ref done);
