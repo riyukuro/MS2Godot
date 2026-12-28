@@ -544,7 +544,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
             if (soldOut) DrawCellText(c.Front, cell, "m_soldOut", assets.Str("$s_shop_soldout"), place);
             else DrawPrice(c.Price, row, cell, place);
         }
-        DrawSaleTag(c.Tag, c.Letters, cell, row, place);
+        if (!isNew) DrawSaleTag(c.Tag, c.Letters, cell, row, place);
         DrawCellLights(i, true);
         if (!isNew) DrawCellText(c.Tag, cell, "m_givePoint", TextOf(row, "givePointText"), place);
     }

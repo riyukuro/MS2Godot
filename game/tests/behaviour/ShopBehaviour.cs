@@ -57,6 +57,7 @@ public sealed class ShopBehaviour : BehaviourWindow
         {
             var l = Layout;
             yield return new("close", -1, Of(l.Close));
+            yield return new("title", -1, Of(l.Bar with { Height = l.TabMouse(0).Y - l.Bar.Y }), Runs: true);   // a light runs along it
             for (int i = 0; i < 3; i++) yield return new("tab", i, Of(l.TabMouse(i)));
             yield return new("search", -1, Of(l.Search));
             yield return new("usable", -1, Of(new(l.Usable.Right - 130, l.Usable.Y, 130, 31)));

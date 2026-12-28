@@ -66,15 +66,16 @@ public sealed partial class ShopWindowHost : NativeWindowHost
     public override (double X, double Y, double Width)? GuidePlace(string name) =>
         name == "m_resetList" && Window.ResetButtonShown && Window.Layout.Reset is var at ? (at.X, at.Y, at.Width) : null;
 
-    protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == ShopPart.DragBar;
+    /// <summary>The title takes a drag under the plain pointer.</summary>
+    protected override bool BarAt(double x, double y) => false;
 
     protected override WindowLook? Finds(double x, double y)
     {
         var h = Window.HitTest(x, y);
         var l = Window.Layout;
         double row = Window.Enabled && Window.Scroll.Last > 0 && l.List.Has(x, y) ? l.RowStep : 0;
-        // the right button buys, or in the capsule shop tries on, anywhere on a product
-        bool right = Window.RowAt(h) is { } product && !ShopWindow.ShowsOnly(product);
+        // the right button buys, or in the capsule shop and on a new item tries on, anywhere on a product
+        bool right = Window.RowAt(h) != null;
         switch (h.Part)
         {
             case ShopPart.Cell or ShopPart.Preview:
@@ -149,7 +150,7 @@ public sealed partial class ShopWindowHost : NativeWindowHost
     /// <summary>What a part's tooltip tells: a plain text, the controller's tooltip data (an item's), or null for none.</summary>
     public object TooltipOf(ShopHit part) => part.Part switch
     {
-        ShopPart.Cell or ShopPart.Buy => Window.RowAt(part) is { } row && !ShopWindow.ShowsOnly(row) ? Ask("", RowObject(row)) : null,
+        ShopPart.Cell or ShopPart.Buy => Window.RowAt(part) is { } row ? Ask("", RowObject(row)) : null,
         ShopPart.Preview => Text("$s_meratmarket_tooltip_btn_preview"),
         ShopPart.Tab => part.Index < Window.Tabs.Count ? Text(Window.Tabs[part.Index].Tooltip) : null,
         ShopPart.Usable => Window.Form == ShopForm.Pssb ? null : Text("$s_tooltip_shop_showenable"),
