@@ -375,8 +375,8 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         list.Parts.Add(Kit.Button("next", new PhoneRect(c.Right - step, c.Y, step, M.Foot), "", () => View.PickGroup(View.Group + 1), icon: "arrow", iconHeight: M.S(60), why: View.Group < View.Album.Count - 1 ? null : ""));
         int total = Read(64);
         var view = Under(c, M.Foot);
-        list.Parts.Add(Kit.Text("total", PhoneMarkup.Text(View.AlbumTotal), Read(40), PhoneKit.Gold, view.Right - g, FootTop + M.Foot - total / 2, PhoneAlign.Right, c.W - 2 * g));
-        view = view with { H = view.H - total - M.Rim };     // the ring of a picked pet stands clear of the words
+        list.Parts.Add(Kit.Text("total", PhoneMarkup.Text(View.AlbumTotal), Read(40), PhoneKit.Gold, view.Right - g, FootTop + M.Foot - total / 2 + M.Rim / 2, PhoneAlign.Right, c.W - 2 * g));
+        view = view with { H = view.H - total };
         var pets = View.GroupPets;
         int least = Math.Max(M.S(190), M.Tap), columns = Math.Max(1, (view.W + g) / (least + g)), cell = (view.W + g) / columns - g;
         Kit.Slots(list.List, view, columns, cell, pets.Count, i => "pet " + Id((int)pets[i].Pet), i => View.PickPet(i));
