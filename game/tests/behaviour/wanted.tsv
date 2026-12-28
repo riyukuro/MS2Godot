@@ -95,6 +95,8 @@ mail@1280x720	picture	row 12	open|reopen|over (tab 1|row 2)|out|click row 0|serv
 mail@1280x720	picture	row 2	shift-click row 3|right sender 0|double row 2	The row's box lies between two pixels and is rounded the other way.
 mail@1280x720	picture|change	the rest|page number	pull bar by 60,40|reopen	The moved window lies between two pixels, its boxes and the page number are rounded the other way.
 mail	picture	letter	click mark 2	An offer already bought: the movie's second button has its placeholder word.
+mail	picture	letter	click ((read|take|delete) marked|row 2)	An offer already bought: the movie's second button has its placeholder word.
+mail	picture	letter	click mark (0|all)	The movie writes the price before the discount over the one now. The native window keeps them beside each other.
 quest@text150	picture	detail|detail bar	click row 1|wheel detail -1|click detail down|pull detail thumb by 0,60|over reward 0|out|server progress	The movie cuts the larger text of a quest after three lines. The native window makes room for all of it.
 quest@text150	picture	head|the rest	click options|over option 0	The settings' larger words run out of their box in the movie. The native window keeps them inside.
 trade@text150	picture	cancel	over cancel	The larger word stands less than a pixel beside the movie's.
@@ -104,45 +106,50 @@ mail@text150	picture	letter	click row 3|server taken open|wheel paper -1|pull te
 character	picture	stats|the rest	(over|click) stats	The movie cuts "Advanced View" short. The native button has it whole.
 character	picture	stat list	pull stat thumb by 0,200|click stat track (3|95)|over stat list 100|wheel figure -1|out	The movie cuts the long names of the values. The native list has them whole.
 character	tooltip	movie	drag slot 1 -> slot 2	The movie explains the character that a carried item passes. The native window says nothing while something is carried.
-skill	picture|change	skill [01]	double skill 2|drag skill (1 -> outside|2 -> title)	A clicked skill is lit until something else is pressed. The movie never puts the light out, so that several are lit after a few clicks.
+skill	picture|change	skill [013]	double skill 2|drag skill (1 -> outside|2 -> title|3 -> close)|drag plus 1 -> skill 1	A clicked skill is lit until something else is pressed. The movie never puts the light out, so that several are lit after a few clicks.
 skill	tooltip	native	drag skill 1 -> outside	The movie forgets the mouse where a skill was dropped, and the skill it lies on does not explain itself when it is taken next.
 skill	picture|change	skill 2	click plus [23]	A skill just learnt: the movie's button stays dark until the mouse comes anew. The native one lights up under the mouse.
 options	tooltip	native	wheel page 2	A row that only passes the resting mouse explains itself for the moment it is there. The movie looks again when the page has stopped.
-options	tooltip|state	native|tooltip	(over|click) sheet 1	The native window explains the entries of the page list too.
-options	picture|change	search|the rest|check 9	over search|key Enter	The search field, which the original does not have, lights up under the mouse in the native window.
+options	tooltip|state	native|tooltip	(over|click) sheet 1|click sheet 0	The native window explains the entries of the page list too.
+options	picture|change	search|the rest|check 9	over search|key (Enter|Escape)	The search field, which the original does not have, lights up under the mouse in the native window.
 options	time	window	click search|type display|key Enter	The search field, which the original does not have, glows on in the movie. The native one stands still.
-options	picture	radio 1	click group 1|out|wheel page -1	The names of our own screen modes: the movie cuts them, the native window has them whole.
+options	picture	radio [01]	click group 1|out|wheel page (-1|-3|2)|click sheet 0	The names of our own screen modes: the movie cuts them, the native window has them whole.
 options	change	apply	click group 1|reopen	The movie lights Apply as soon as the page is there. The native window lights it once something was changed.
-options	picture	page|list 3	click sheet 1	A page of our own: its boxes stand behind the longest name, which the two forms measure two pixels apart.
+options	picture	page|list [3-6]	click sheet 1	A page of our own: its boxes stand behind the longest name, which the two forms measure two pixels apart.
 options	sound	button_click	(pull|press) slider \d+.*|click track \d+	The movie asks for the click of the line and of its handle. One press is one sound in the native window.
-options	picture	found|open list	click found|over menu row 1|out	The search field's list, which the original does not have: the native window tells how many it found and leaves its arrow lit while the list is open.
+options	picture	found|open list	click found|(over|click) menu row 1|out	The search field's list, which the original does not have: the native window tells how many it found and leaves its arrow lit while the list is open.
 options	change	found	over menu row 1	The search field's list, which the original does not have: the native window leaves its arrow lit while the list is open.
 options	tooltip|state	movie|tooltip	pull title by 0,900	The movie explains what the resting mouse passes when the window is moved. The native window waits for the next move.
+options	picture|change	slider 0	pull slider 0 by -?400,0|click track 0|wheel slider 0 -1|press slider 0|release|out	The movie's thumb stays lit once it was pressed. The native one is lit only under the mouse or while it is held.
+options	tooltip|state	movie|tooltip	over page|release	While the button is held on another part the movie explains the row the mouse passes. The native window says nothing while something is held.
 shop	sound	dialog_open	open	The movie's window asks for its opening sound a second time when it is ready. It is heard once in the native window.
-shop	sound	button_click	.*buy \d+	The movie asks for the click of the price and of the cell under it. One press is one sound in the native window.
-shop	state	cursor	(over|click) search|type a|key Enter	The text cursor stands over the native search field. The movie keeps the arrow.
-shop	picture	cell 0	wheel cell 5 1|pull thumb by 0,120	The movie leaves the "NEW" ribbon on a cell when the wheel has brought another item into it.
-shop	tooltip|state	movie|native|tooltip	wheel (cell|buy) 5 1|server bought	After the wheel or the server's answer the native item under the mouse explains itself at once. The movie waits for the next move, or still shows the item that was there.
-shop	picture	scroll bar|the rest	pull thumb by 0,120|wheel tab 1 1	The movie loses the scroll bar's thumb when the mouse leaves it on the way. The native one is held until the button is let go.
-shop	picture|change	cell 0|the rest	click cell 0|double cell 0|server purchase over|shift-click buy 0|right cell 1	A clicked cell keeps its light while the mouse is on it. In the movie a click puts it out and the next one lights it again.
+shop	sound	button_click	.*buy \d+|click take off 0	The movie asks for the click of the price and of the cell under it. One press is one sound in the native window.
+shop	state	cursor	(over|click) search|type (a|zzzz)|key (Enter|Backspace)	The text cursor stands over the native search field. The movie keeps the arrow.
+shop	picture	cell [01]	wheel (cell [05]|buy 5) 1|pull thumb by 0,120|click buy 1	The movie leaves the "NEW" ribbon on a cell when the wheel has brought another item into it.
+shop	tooltip|state	movie|native|tooltip	wheel (cell|buy) 5 (-?1|2|20)|server (bought|restocked)	After the wheel or the server's answer the native item under the mouse explains itself at once. The movie waits for the next move, or still shows the item that was there.
+shop	picture	scroll bar|the rest	pull thumb by 0,(120|-300)	The movie loses the scroll bar's thumb when the mouse leaves it on the way. The native one is held until the button is let go.
+shop	picture|change	cell [02]|the rest	click (cell [02]|buy [012])|double cell 0|server purchase over|shift-click buy 0|right cell 1	A clicked cell keeps its light while the mouse is on it. In the movie a click puts it out and the next one lights it again.
 shop	picture	the rest	open	The place of the window before the step lay between two pixels, and its edge is rounded the other way.
-shop	motion|time	cell [04]|window	server form 1|over cell 0|click tab 0|wheel cell 0 1	The shine along a cell runs on its own clock.
-shop	picture	cell 11	over cell 0	The movie cuts "Restock Unavailable" short. The native cell has it whole.
-shop	picture|motion	the rest	over cell 0	The shine over the window's golden head runs on its own clock.
-shop	picture	cell 8	right cell 1	A price's digits stand half a pixel beside the movie's.
+shop	motion|time	cell [04]|window	server form [13]|over (cell 0|category 1)|click tab 0|wheel cell 0 1	The shine along a cell runs on its own clock.
+shop	picture	cell 11	wheel (cell|buy) 5 1|pull thumb by 0,120|server form [13]|over c(ell 0|ategory 1)|click tab 0	The movie cuts "Restock Unavailable" short. The native cell has it whole.
+shop	picture|motion|change	the rest	server form 4|(over|click) cell 0|right cell 1|over (worn 0|coins)|click (pose 1|main items|take off 0|my own|take all off)|wheel figure 1|pull figure by 60,0	The shine over the window's golden head runs on its own clock.
+shop	picture	cell [48]	server form 4|(over|click) cell 0|right cell 1|over (worn 0|coins)|click (pose 1|main items|take off 0|my own|take all off)|wheel figure 1|pull figure by 60,0	A price's digits stand half a pixel beside the movie's.
+shop	picture	cell 4	click (category|buy) 1|wheel cell 0 1	In the wooden shop the edge of a name lies half a pixel lower than in the movie.
+shop	picture	cell 5	wheel buy 5 1	After the wheel the price button under the resting mouse is lit at once. The movie lights it with the next move.
 shop@KR	change	cell 3	reopen	A cell's edge that lies between two pixels is rounded anew in the movie when it is opened again.
-skill	motion	skill 0|skill 1	(click plus 0|double plus 1)	The shine of a skill that was raised plays in the native window as soon as the answer is there.
+skill	motion	skill [0-2]	(click|double) plus [0-2]	The shine of a skill that was raised plays in the native window as soon as the answer is there.
 skill	picture|motion	skill 12|the rest	click rank 1	The sparks round the stars run on their own clock.
 skill	time	window	over skill 0|server third tab	The sparks round the stars run on their own clock.
-enchant	picture|change	button	click item 2|double item 1|right item 2|shift-click item 4|wheel item 5 -1|server (stack 1|success)|release|reopen|out	The native button rests until the server has answered. The movie's stays lit, though a press on it is of no use.
+enchant	picture|change	button	(click|double|right|shift-click) (item|catalyst) \d+|click button|right chosen|wheel (item 5 -\d|catalyst 5 1|panel 1)|server (stack 1|success|failure|info 3 0 [01])|release|reopen|out	The native button rests until the server has answered. The movie's stays lit, though a press on it is of no use.
 enchant	sound	button_click	click button	The native button rests until the server has answered, and a press on it is not heard.
-enchant	tooltip|state	native|tooltip	server info 3 0 0|key Enter	The item under the resting mouse explains itself again when the answer has changed it. The movie waits for the next move.
-enchant	picture	panel	server info 3 0 0|over (chosen|panel)|click button|press button|release|key Enter|out	The movie cuts "Magic Resistance +" short. The native window writes it smaller and whole.
-enchant	motion	panel	over equip|click more|server stack 1|out	The glow round a slot whose pieces are missing beats on its own clock.
+enchant	tooltip|state	native|tooltip	server info \d \d \d|key (Enter|Escape)	The item under the resting mouse explains itself again when the answer has changed it. The movie waits for the next move.
+enchant	picture	panel	server info \d \d \d|over (chosen|panel|equip|ingredient [01]|button)|(click|press) button|click item [34]|release|key (Enter|Escape)|out	The movie cuts "Magic Resistance +" short. The native window writes it smaller and whole.
+enchant	motion	panel	over (equip|stack info|fewer|more|ingredient 1)|click (fewer|more|catalyst [0-2]|button|item 4)|server stack 1|out	The glow round a slot whose pieces are missing beats on its own clock.
 enchant	time	window	server info 3 0 0	The glow round a slot whose pieces are missing beats on its own clock.
-enchant	call	Send.ItemEnchantSelectRequest .*	click item 0	A second click on the item that is already asked for asks the server nothing more.
+enchant	call	Send.ItemEnchant(Select|Talk)Request .*	click item 0	A second click on the item that is already asked for asks the server nothing more.
 enchant	picture	panel	drag catalyst 0 -> equip	The slot an item was dropped on lights up with the next move of the mouse, as in the other native windows.
-enchant	picture	item 3|the rest	click item 4	While an enchant is out no other item can be chosen, and the frame stays on the one that is in work. The movie takes the frame away.
+enchant	picture|change	item [37]|the rest	click item 4	While an enchant is out no other item can be chosen, and the frame stays on the one that is in work. The movie takes the frame away.
+enchant	change	item \d+	(click items track 5|press items down)	The movie still brings the pictures in for a moment after the list has moved. The native list has them at once.
 chattab	time	window	.*	The movie's light takes longer to come and to go.
 chattab	motion	the rest|name	over name|over show damage|over hide damage|over entire|over switch 0|over apply|over accept|over close|over title|out|type ab|key Enter|click name	A field that is written in has a steady frame. In the movie it pulses.
 chattab	picture|change	the rest|name|apply|alpha|font	over alpha|over entire|over accept|click alpha|out|press alpha|over font|release|click font|pull alpha by -60,0|pull alpha by 200,0|pull font by 40,0|pull font by -200,0|click hide damage|click show damage|click entire|click switch 5|click switch 9|click switch 10|click switch 11|click switch 12|click switch 13|click switch 14|click down arrow|click up arrow|click track|pull thumb by 0,90|pull thumb by 0,-300|click any \d+|click title|over any \d+|drag any \d+ -> any \d+|press any \d+|click name|pull alpha by 30,0|over switch 0	A press on the middle of the slider's button moves nothing, and a drag that starts beside it goes on; the movie jumps there and stops. The number over the button goes when it is let go.
