@@ -44,6 +44,8 @@ public sealed partial class TableXml : IDisposable
 
     TableXml() { }
 
+    const int KeptBytes = 512 << 10;
+
     // The lists' arrays between two readers. A pool of their own: in the shared one each worker thread keeps its last array of every
     // size, which stood at 100 MB in the field after the start's large tables.
     static class Spares<T>
@@ -51,11 +53,21 @@ public sealed partial class TableXml : IDisposable
         static ArrayPool<T> pool = New();
         static ArrayPool<T> New() => ArrayPool<T>.Create(1 << 22, 8);
         public static T[] Rent(int n) => Volatile.Read(ref pool).Rent(n);
-        public static void Return(T[] a) => Volatile.Read(ref pool).Return(a);      // one of the pool before is taken as well
-        public static void LetGo() => Volatile.Write(ref pool, New());
+        public static void Return(T[] a) => Volatile.Read(ref pool).Return(a);      // one of the pool before is dropped
+
+        /// <summary>The next pool begins with one array of each size up to <see cref="KeptBytes"/>: a table of some hundred KB that is read
+        /// in play finds its arrays, where new ones of 85 KB and more cost up to 6 ms of a frame. (They are its own: a pool takes back
+        /// only as many as it gave.)</summary>
+        public static void LetGo()
+        {
+            var next = New();
+            for (int n = 256; n * System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= KeptBytes; n *= 2) next.Return(next.Rent(n));
+            Volatile.Write(ref pool, next);
+        }
     }
 
-    /// <summary>Lets go of the arrays kept for the next readers (100 MB after the start's tables); the readers at work keep theirs.
+    /// <summary>Lets go of the arrays kept for the next readers (100 MB after the start's tables) but for one of each small size, 2 MB in
+    /// all; the readers at work keep theirs.
     /// A field load's end does it, before its collection, and a phone's game that goes to the background.</summary>
     public static void LetGoSpares()
     {

@@ -386,4 +386,16 @@ public class TableXmlSparesTests
         TableXml.LetGoSpares();
         Assert.That(Held() - before, Is.LessThan(4 << 20));
     }
+
+    /// <summary>A table of some hundred KB read after that makes no lists of its own: it is read in play, within a frame.</summary>
+    [Test]
+    public void ASmallTableFindsItsLists()
+    {
+        var data = Encoding.UTF8.GetBytes("<ms2>" + string.Concat(Enumerable.Range(0, 6000).Select(i => $"<row id=\"{i}\" value=\"{i}\"/>")) + "</ms2>");
+        TableXml.Read(data).Dispose();
+        TableXml.LetGoSpares();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        TableXml.Read(data).Dispose();
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(8 << 10));
+    }
 }
