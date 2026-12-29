@@ -3527,9 +3527,6 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>Stärke des Bildschirmwackelns: {0}% (gesperrt)</value>
   </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>Zum ersten Treffer</value>
-  </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>In local.cfg festgelegt.</value>
   </data>

@@ -3525,9 +3525,6 @@
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>画面晃动强度：{0}%（已锁定）</value>
   </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>转到第一个结果</value>
-  </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>已在 local.cfg 中设定。</value>
   </data>
