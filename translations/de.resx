@@ -2229,7 +2229,7 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
     <value>0% (Ausblenden)</value>
   </data>
   <data name="$s_ms2godot_opt_other_player_effect_opacity" xml:space="preserve">
-    <value>Deckkraft der Effekte anderer Spieler</value>
+    <value>Deckkraft fremder Effekte</value>
   </data>
   <data name="$s_ms2godot_opt_dims_skill_effects_of_players_outside" xml:space="preserve">
     <value>Dämpft die Effekte von Spielern außerhalb deiner Gruppe. 0% blendet sie aus.</value>

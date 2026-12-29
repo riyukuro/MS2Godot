@@ -29,6 +29,8 @@ public class GameOptionTests
         /// <summary>The stage of a window that is not the movie's.</summary>
         public Ms2.Avm2.Flash.Player Stage;
         public GameOptionDialog Dialog;
+        /// <summary>The words of the string keys, from the window's first text on.</summary>
+        public Func<string, string> Words;
         public readonly List<string> Log = new();
         public GameOption Opt = new(0) { SoundOption = { BgmSoundStep = 6, MainSoundStep = 8 } };
         public readonly SoundFlag Flag = new();
@@ -143,6 +145,7 @@ public class GameOptionTests
         if (tab != 0) host.Dialog.SetTab(tab);
         var (rt, p) = host.Stage is { } native ? (native.RT, native) : src.Open(host.Movie.Movie, r => r.Budget = 20_000_000);
         p.StageW = stageW; p.StageH = stageH;
+        if (host.Words != null) p.Translate = host.Words;
         var model = new UiModel(tables);
         if (host.MovieFeatures) model.FeatureEnabledByName = n => host.Features.Contains(Array.IndexOf(FeatureTable.Names, n) + 1);
         var h = new UiHost(p, host.Movie, model);

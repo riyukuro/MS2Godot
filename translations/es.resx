@@ -2238,7 +2238,7 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
     <value>Predeterminado: 100%. Los valores bajos también alivian la tarjeta gráfica en las ciudades.</value>
   </data>
   <data name="$s_ms2godot_opt_party_heal_buff_zones" xml:space="preserve">
-    <value>Zonas de curación y mejora del grupo</value>
+    <value>Zonas de cura y mejora del grupo</value>
   </data>
   <data name="$s_ms2godot_opt_keeps_party_heal_and_buff_zones" xml:space="preserve">
     <value>Mantiene visibles las zonas de curación y mejora aunque los efectos del grupo estén atenuados.</value>
@@ -2631,7 +2631,7 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
     <value>Límite en segundo plano</value>
   </data>
   <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
-    <value>Limitar FPS sin actividad</value>
+    <value>Límite sin actividad</value>
   </data>
   <data name="$s_ms2godot_opt_draws_15_frames_a_second_after_this" xml:space="preserve">
     <value>Muestra 15 fotogramas por segundo tras este tiempo sin pulsar nada. Al pulsar algo vuelve la velocidad normal. Nunca en combate, mazmorra, intercambio, pesca o mientras tocas música.</value>

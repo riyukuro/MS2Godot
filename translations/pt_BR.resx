@@ -2631,7 +2631,7 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>Limite em segundo plano</value>
   </data>
   <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
-    <value>Limitar FPS sem atividade</value>
+    <value>Limite sem atividade</value>
   </data>
   <data name="$s_ms2godot_opt_draws_15_frames_a_second_after_this" xml:space="preserve">
     <value>Mostra 15 quadros por segundo depois desse tempo sem nenhuma ação sua. A próxima ação traz de volta a taxa cheia. Nunca em luta, masmorra, negociação, pescaria ou enquanto você toca música.</value>

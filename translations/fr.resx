@@ -2238,7 +2238,7 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
     <value>Par défaut : 100%. Des valeurs plus basses soulagent aussi la carte graphique en ville.</value>
   </data>
   <data name="$s_ms2godot_opt_party_heal_buff_zones" xml:space="preserve">
-    <value>Zones de soin et de bonus du groupe</value>
+    <value>Zones de soin et bonus du groupe</value>
   </data>
   <data name="$s_ms2godot_opt_keeps_party_heal_and_buff_zones" xml:space="preserve">
     <value>Garde les zones de soin et de bonus du groupe bien visibles quand ses effets sont atténués.</value>
@@ -2631,7 +2631,7 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
     <value>Limite en arrière-plan</value>
   </data>
   <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
-    <value>Limite en cas d'inactivité</value>
+    <value>Limite si inactif</value>
   </data>
   <data name="$s_ms2godot_opt_draws_15_frames_a_second_after_this" xml:space="preserve">
     <value>Passe à 15 images par seconde après ce temps sans aucune action. La prochaine action rétablit tout. Jamais en combat, en donjon, pendant un échange, à la pêche ou quand tu joues de la musique.</value>
