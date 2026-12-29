@@ -273,7 +273,7 @@ public sealed partial class OptionForm
             double x = LabelX + Math.Ceiling(widest) + DropGap;
             // under a list that has its name beside it, in that one's column when the names leave room for it at their 100 % size:
             // larger ones are drawn as large as the room lets them, as that list's own name is
-            double least = LabelX + Math.Ceiling(widest * Accessibility.TextSizePolicy.DefaultPercent / Accessibility.DrawnText.Percent()) + DropGap / 2;
+            double least = LabelX + Math.Ceiling(widest * Accessibility.TextSizePolicy.DefaultPercent / Accessibility.DrawnText.Percent()) + 4 + DropGap / 2;     // 4: the gutters of the original window's field
             bool column = under is { Kind: OptionKind.Drop } && under.X > least;
             if (column) x = under.X;
             if (x + w > pageEnd) x = Math.Max(LabelX, pageEnd - w);

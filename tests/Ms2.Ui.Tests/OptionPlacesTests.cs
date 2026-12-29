@@ -1,6 +1,7 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -87,16 +88,29 @@ public class OptionPlacesTests
     [NonParallelizable]   // sets DrawnText.Percent, which every controller reads
     public void AListStandsInTheColumnOfTheOneAboveIt(int percent)
     {
-        var was = Accessibility.DrawnText.Percent;
-        Accessibility.DrawnText.Percent = () => percent;
-        try { ListsStandInTheColumn(); }
-        finally { Accessibility.DrawnText.Percent = was; }
+        var (was, height, ascent) = (Accessibility.DrawnText.Percent, TextMeasure.HeightRatio, TextMeasure.AscentRatio);
+        // without the heights of a font a line of larger letters is taken for too tall and measured as at 100 %
+        (TextMeasure.HeightRatio, TextMeasure.AscentRatio) = (_ => 1.0, _ => 0.8);
+        // a name that has just room beside the column at 100 %, so none for larger letters
+        string key = OwnWords.Key("Monitor"), name = "";
+        try
+        {
+            var plain = OptionFormTests.Open();
+            plain.Show(plain.Movie.Dialog.MovieIndex(6));
+            while (16 + Math.Ceiling(OptionFormTests.Width(plain.H, name + "n")) + 10 < plain.Row("m_resolution").X) name += "n";
+            Assert.That(name.Length, Is.GreaterThan(5));
+            Accessibility.DrawnText.Percent = () => percent;
+            OwnWords.Tables = k => k == key ? name : OwnTexts.English.GetValueOrDefault(k);
+            ListsStandInTheColumn(name);
+        }
+        finally { (Accessibility.DrawnText.Percent, TextMeasure.HeightRatio, TextMeasure.AscentRatio, OwnWords.Tables) = (was, height, ascent, null); }
     }
 
-    static void ListsStandInTheColumn()
+    static void ListsStandInTheColumn(string named)
     {
-        var p = OptionFormTests.Open(own: false, setup: h => h.Dialog.AddOwnPages(new GameOptionTests.MonitorStore()));
+        var p = OptionFormTests.Open(own: false, setup: h => { h.Words = OwnWords.Tables; h.Dialog.AddOwnPages(new GameOptionTests.MonitorStore()); });
         p.Show(p.Movie.Dialog.MovieIndex(6));
+        Assert.That(p.Form.Read(p.Row(ExperimentalOptionPage.LabelName("m_monitor")).Label), Is.EqualTo(named));
         double Num(string name, string what) => Rt.ToNumber(p.H.Get(p.Control(name), what));
         foreach (var (ours, above) in new[] { ("m_monitor", "m_resolution"), ("m_screenAa", "m_multisampling"), ("m_multisampling", "m_shadow") })
         {
@@ -107,6 +121,8 @@ public class OptionPlacesTests
         // larger letters take the room there is up to the list, no more
         var words = p.Control(ExperimentalOptionPage.LabelName("m_monitor"));
         Assert.That(Rt.ToNumber(p.H.Get(words, "x")) + Accessibility.DrawnText.Width(p.H, words), Is.LessThanOrEqualTo(Num("m_monitor", "x")), "the name ends before its list");
+        if (Accessibility.DrawnText.Percent() > 100) Assert.That(Rt.ToNumber(p.H.Get(words, "width")), Is.LessThan(100), "the name has only the room up to the list");
+        Assert.That(Accessibility.DrawnText.Width(p.H, words), Is.LessThanOrEqualTo(Rt.ToNumber(p.H.Get(words, "width")) - 3.9), "the name is cut");
         double step = p.Row("m_multisampling").Y - p.Row("m_shadow").Y;
         Assert.That(p.Row("m_screenAa").Y - p.Row("m_multisampling").Y, Is.EqualTo(step).Within(.5));
         Assert.That(Y(p.Control("m_screenAa"), p.H) - Y(p.Control("m_multisampling"), p.H), Is.EqualTo(step).Within(.5), "in the original window");

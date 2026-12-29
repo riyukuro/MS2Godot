@@ -374,7 +374,7 @@ public sealed class GameOptionController : UiController, IOptionTab
     // two slider steps (PageSliderSteps: Camera and Interface, label 15 under the line, line 33 under the slider).
     const double FirstLineY = 3, LineToCheck = 11, CheckPitch = 32, CheckToLine = 34, CheckH = 31, LineToLabel = 7,
         LabelToSlider = 23, SliderToLine = 23, LineToDropdown = 12, DropdownToLabel = 6, DropdownPitch = 35, BareDropdownPitch = 37.25,
-        DropdownToLine = 42, DropdownLabelGap = 12, GroupLabelToRow = 29, RowToNote = 27, DropdownToNote = 32,
+        DropdownToLine = 42, DropdownLabelGap = 12, TextGutters = 4, GroupLabelToRow = 29, RowToNote = 27, DropdownToNote = 32,
         NoteToRow = 29, NoteToLine = 31, NoteX = 46, DropdownWidth = 210, SplitBelowInstrument = 83, SplitToNextRow = 7;
     /// <summary>A lock's reason under its row: the grey the client gives text that is not available (the offline members
     /// of the guild and club lists: GuildMemberRenderer, ClubMemberRenderer).</summary>
@@ -711,14 +711,19 @@ public sealed class GameOptionController : UiController, IOptionTab
             for (int i = 0; i < runInputs.Count; i++) w = Math.Max(w, DropdownWidth + DropdownLabelGap + Rt.ToNumber(Host.Get(runInputs[i], "width")));
             // in the column of the list above, as wide as it, when the names leave room for it at their 100 % size: larger ones are
             // drawn as large as the room lets them
-            bool column = block != null && block.ListX > labelX + Math.Ceiling(runLabelLeast) + DropdownLabelGap / 2;
-            if (column)
-            {
-                if (block.ListX <= x - DropdownLabelGap / 2)
-                    foreach (var name in runLabels) Host.Set(name, "width", block.ListX - DropdownLabelGap / 2 - labelX);
-                x = block.ListX;
-            }
+            bool column = block != null && block.ListX > labelX + Math.Ceiling(runLabelLeast) + TextGutters + DropdownLabelGap / 2;
+            if (column) x = block.ListX;
             if (x + w > pageEnd) x = Math.Max(labelX, pageEnd - w);
+            double room = x - DropdownLabelGap / 2 - labelX;
+            if (runLabelW > room - TextGutters)
+                foreach (var name in runLabels)
+                {
+                    Host.Set(name, "width", Math.Max(room, Rt.ToNumber(Host.Get(name, "textWidth")) + TextGutters));
+                    // only a field of one line draws larger letters smaller (down to their 100 % size); the others cut them
+                    Host.Set(name, "multiline", false);
+                    Host.Set(name, "wordWrap", false);
+                    Host.Set(name, "autoSize", "none");
+                }
             for (int i = 0; i < runDd.Count; i++)
             {
                 Host.Set(runDd[i], "x", x);

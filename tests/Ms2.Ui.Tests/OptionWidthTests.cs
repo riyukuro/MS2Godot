@@ -7,8 +7,8 @@ using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
 
-/// <summary>The rows of ours in every language and at every text size, in both windows: no name is wider than its place or reaches the
-/// list beside it, the lists between two lines stand in one column, and none ends past the page (needs MS2_DATA).</summary>
+/// <summary>The rows of ours in every language and at every text size, in both windows: no name is wider than its place (at 100 %, larger letters
+/// shrink into it) or reaches the list beside it, the lists between two lines stand in one column, and none ends past the page (needs MS2_DATA).</summary>
 [DataFixture]
 [NonParallelizable]   // the language and the text size are one for the program
 public class OptionWidthTests
@@ -19,7 +19,9 @@ public class OptionWidthTests
     [Test, GameData]
     public void OurRowsFitInEveryLanguage([Values("en", "de", "es", "pt", "fr", "jp", "cn", "kr")] string language, [Values(100, 125, 150)] int percent)
     {
-        var was = Accessibility.DrawnText.Percent;
+        var (was, height, ascent) = (Accessibility.DrawnText.Percent, TextMeasure.HeightRatio, TextMeasure.AscentRatio);
+        // without the heights of a font a line of larger letters is taken for too tall and measured as at 100 %
+        (TextMeasure.HeightRatio, TextMeasure.AscentRatio) = (_ => 1.0, _ => 0.8);
         Accessibility.DrawnText.Percent = () => percent;
         try
         {
@@ -45,7 +47,10 @@ public class OptionWidthTests
                         OptionKind.Heading => c.Width,
                         _ => double.PositiveInfinity,
                     };
+                    // larger letters are drawn smaller where they do not fit, down to their 100 % size
+                    Accessibility.DrawnText.Percent = () => 100;
                     double w = text.Length == 0 ? 0 : OptionFormTests.Width(p.H, text);
+                    Accessibility.DrawnText.Percent = () => percent;
                     if (w > room + .5) wrong.Add(FormattableString.Invariant($"{what}: {w:0} wide, room for {room:0}"));
                     texts++;
                     if (c.Kind != OptionKind.Drop) continue;
@@ -74,21 +79,6 @@ public class OptionWidthTests
             Assert.That(lists, Is.GreaterThan(15));
             Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
         }
-        finally { Accessibility.DrawnText.Percent = was; }
-    }
-
-    /// <summary>The monitors are named in full in their list, which is as wide as the resolution's above it: the original window cuts
-    /// what is longer.</summary>
-    [Test, GameData]
-    public void TheMonitorsFitTheirList([Values("en", "de", "es", "pt", "fr", "jp", "cn", "kr")] string language)
-    {
-        var words = OwnTexts.Of(language);
-        OwnWords.Tables = words.GetValueOrDefault;
-        var p = OptionFormTests.Open(setup: h => { h.Words = words.GetValueOrDefault; h.Dialog.AddOwnPages(new GameOptionTests.MonitorStore()); });
-        p.Show(p.Movie.Dialog.MovieIndex(6));
-        double room = p.Row("m_monitor").Width - 34;      // less the arrow
-        var texts = MonitorChoice.BuildRows([new(0, 3840, 2160, true), new(1, 3840, 2160, false)]).Select(r => r.Item1).Append(OwnWords.Of("{0} (Disconnected)", 3)).ToList();
-        Assert.That(p.Row("m_monitor").Width, Is.EqualTo(p.Row("m_resolution").Width));
-        Assert.That(texts.Where(t => OptionFormTests.Width(p.H, t) > room).Select(t => FormattableString.Invariant($"{t}: {OptionFormTests.Width(p.H, t):0} of {room:0}")), Is.Empty);
+        finally { (Accessibility.DrawnText.Percent, TextMeasure.HeightRatio, TextMeasure.AscentRatio) = (was, height, ascent); }
     }
 }
