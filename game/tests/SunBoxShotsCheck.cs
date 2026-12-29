@@ -10,7 +10,7 @@ namespace Ms2Godot.Tests;
 /// each of <see cref="Views"/> lets the camera come to rest, pauses the tree and draws the same picture with: no sun shadow, the
 /// fitted map with the finest disk filter (the reference), the fitted map with the disk of 8 samples (as before the box), the box
 /// as the field placed it, and a box twice as wide on a map twice as large (the same texel, wide enough for the whole view). A
-/// raised view moves the eye and the box up together: the ground lies that much lower than the target.
+/// raised view moves the eye and its target up together: the ground lies that much lower than the target.
 /// Then the camera stands still and the wide box alone moves by <see cref="Slides"/> steps of a walk with a climb: a pixel that
 /// changes is an edge that swims. (The field's own box would also change where its border passes over the picture.) What lies
 /// outside the field's box has no shadow: a pixel in full shadow in the reference and in the wide box but lit in the box is
@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// or added against the reference, the pixels where the box differs from the wide one, and the pixels that change as the wide box
 /// moves. FAIL: the box is not on, more than <see cref="MaxLost"/> of the blocks lost, more than <see cref="MaxAdded"/> added, more
 /// than <see cref="MaxSwim"/> of the pixels changed, or the box still on with the free camera.
-/// --views a,b takes some of the views. --half and --fade draw the box picture with another half size and border than the field's. An engine without the box: "skipped", 0.
+/// --views a,b takes some of the views. --square original draws the box picture with the client's square instead of the field's, --square small with what a small card takes. --half and --fade draw the box picture with another half size and border than the field's. An engine without the box: "skipped", 0.
 /// Files: VIEW_{none,finest,fit,box,wide}.png. Quits with 0, 1 when it fails, 2 when the field does not load.
 /// </summary>
 public partial class SunBoxShotsCheck : Node
@@ -46,7 +46,9 @@ public partial class SunBoxShotsCheck : Node
     Camera3D cam;
     DirectionalLight3D sun;
     Vector3 center;
-    float half = Ms2.Formats.World.SunShadowBox.ClientHalf, fade = Ms2.Formats.World.SunShadowBox.Fade;
+    int atlas;
+    bool original;
+    float half, halfAsked, fade = Ms2.Formats.World.SunShadowBox.Fade;
     readonly byte[][] shots = new byte[Names.Length][];
     int width, height;
     long swimPixels, stillPixels;
@@ -63,7 +65,8 @@ public partial class SunBoxShotsCheck : Node
         var args = OS.GetCmdlineUserArgs();
         for (int i = 0; i + 1 < args.Length; i++)
             if (args[i] == "--dir") dir = args[i + 1];
-            else if (args[i] == "--half") half = args[i + 1].ToFloat();
+            else if (args[i] == "--half") halfAsked = args[i + 1].ToFloat();
+            else if (args[i] == "--square") { original = args[i + 1] == "original"; Field.SunSmallSquare = args[i + 1] == "small"; }
             else if (args[i] == "--fade") fade = args[i + 1].ToFloat();
             else if (args[i] == "--views") only = args[i + 1].Split(',');
         if (!RenderingServer.Singleton.HasMethod(Method)) { GD.Print("sun box shots: skipped, this engine cannot hold the sun's map to a box"); GetTree().Quit(0); return; }
@@ -138,8 +141,21 @@ public partial class SunBoxShotsCheck : Node
         var raise = Vector3.Up * Views[view].Raise;
         cam.GlobalPosition += raise;
         if (!sun.GetBase().IsValid) { Fail("the sun has no light to name to the engine"); GetTree().Quit(1); return; }
-        center = Get<Vector3>(f, "sunBoxCenter") + raise;
-        boxBlur = sun.ShadowBlur * (Ms2.Formats.World.SunShadowBox.ClientHalf / half);   // the same width in the world on another texel
+        // the square of the eye as it now stands, with its map at once
+        f.CoverView(new(cam.GlobalTransform, target + raise, sun.GlobalBasis, cam.Fov, GetViewport().GetVisibleRect().Size.Aspect(), 0));
+        center = Get<Vector3>(f, "sunBoxCenter");
+        atlas = f.SunBoxAtlas;
+        if (atlas == 0) { Fail("the view is too wide for the square"); GetTree().Quit(1); return; }
+        if (Field.SunSmallSquare) fade = Get<Ms2.Formats.World.SunSquare>(f, "sunSquare").Border;
+        if (original)
+        {
+            var at = target + raise; var d = -cam.GlobalBasis.Z;
+            var c = Ms2.Formats.World.SunShadowBox.Center(new(at.X, at.Y, at.Z), new(d.X, d.Y, d.Z));
+            center = new(c.X, c.Y, c.Z);
+            atlas = Ms2.Formats.World.SunShadowBox.Atlas;
+        }
+        half = halfAsked > 0 ? halfAsked : Ms2.Formats.World.SunShadowBox.HalfOf(atlas);
+        boxBlur = sun.ShadowBlur * (Ms2.Formats.World.SunShadowBox.HalfOf(atlas) / half);   // the same width in the world on another texel
         swimPixels = stillPixels = outside = leaks = 0; swimMax = 0; shot = 0;
         Use();
     }
@@ -169,7 +185,7 @@ public partial class SunBoxShotsCheck : Node
         else if (shot >= 3)
         {
             bool wide = shot >= 4;
-            Filter(true, 3, wide ? 4096 : 2048);
+            Filter(true, 3, wide ? 2 * atlas : atlas);
             sun.ShadowBlur = boxBlur;
             Box(center + SlideStep * Math.Max(shot - Names.Length, 0), true, wide ? 2 * half : half, wide ? 0f : fade);
         }
@@ -178,9 +194,9 @@ public partial class SunBoxShotsCheck : Node
     void Restore()
     {
         sun.ShadowEnabled = true;
-        Filter(true, 3, 2048);
-        sun.ShadowBlur = boxBlur * (half / Ms2.Formats.World.SunShadowBox.ClientHalf);
-        Box(center - Vector3.Up * Views[view].Raise, true, Ms2.Formats.World.SunShadowBox.ClientHalf, Ms2.Formats.World.SunShadowBox.Fade);
+        Filter(true, 3, atlas);
+        sun.ShadowBlur = boxBlur * (half / Ms2.Formats.World.SunShadowBox.HalfOf(atlas));
+        Box(center, true, Ms2.Formats.World.SunShadowBox.HalfOf(atlas), Ms2.Formats.World.SunShadowBox.Fade);
     }
 
     void Take()
@@ -222,7 +238,7 @@ public partial class SunBoxShotsCheck : Node
         int count = width * height;
         if (full == 0f) { GD.Print($"sun box shots: {Views[view].Name}: no shadow in the picture, nothing to compare"); return; }
         compared++;
-        var line = $"sun box shots: {Views[view].Name} eye {cam.GlobalPosition.DistanceTo(center):F0} from the box centre;";
+        var line = $"sun box shots: {Views[view].Name} eye {cam.GlobalPosition.DistanceTo(center):F0} from the box centre, map {atlas};";
         bool bad = false;
         for (int k = 2; k < 4; k++)
         {
