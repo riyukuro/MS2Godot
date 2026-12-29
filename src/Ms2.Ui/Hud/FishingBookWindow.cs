@@ -42,7 +42,7 @@ public sealed class FishingBookWindow : PlacedWindow
     public RowList About => Lists[1];
     public override double Width => W;
     public override double Height => H;
-    public override double BarHeight => 44;
+    public override double BarHeight => 62;
     public override PressSounds Sounds => sounds;
 
     object page = new(), tiles;

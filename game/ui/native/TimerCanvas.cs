@@ -42,7 +42,7 @@ public sealed partial class TimerCanvas : GuildCanvasBase
     (Transform2D Xf, Color Mul)[] ways;
     LayerTrack more, less;
     Transform2D rest;
-    int frame = -1, light = -1;
+    int frame = -1;
     bool? red;
 
     public TimerCanvas(NativeTimer part, Look look, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
@@ -172,11 +172,9 @@ public sealed partial class TimerCanvas : GuildCanvasBase
         }
         for (int i = 0; i < turns.Length; i++) PoseDigit(turns[i], part[i].Frame);
         if (more == null) return;
-        int now = part.Effect < 0 ? -1 : part.Effect;
-        if (now < 0 && light < 0) return;
-        light = now;
-        more.Show(part.Added ? now : -1);
-        less.Show(part.Added ? -1 : now);
+        // a light that does not play is hidden from the start: both are drawn when the clock is made
+        more.Show(part.Added ? part.Effect : -1);
+        less.Show(part.Added ? -1 : part.Effect);
     }
 
     static void PoseDigit(Turn t, int now)

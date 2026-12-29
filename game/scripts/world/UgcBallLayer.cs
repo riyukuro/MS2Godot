@@ -10,7 +10,8 @@ namespace Ms2Godot.World;
 /// <summary>
 /// Draws and steps the field's <c>CUGCBallObject</c> home balls (<see cref="UgcBallManager"/>, ugcballobject.cpp:66-370).
 /// The physics tick runs only while a ball is in the field, asks the floor only for an awake ball (one reused ray query, freed
-/// with the layer) and moves a ball's node only when its pose changed: no per-frame allocation.
+/// with the layer) and draws a moving ball between its last two ticks (<see cref="StepBlend"/>): no per-frame allocation, and
+/// no frame work while every ball rests.
 /// The kick is the world pass's movers loop (<see cref="Ms2.Ui.Hud.TombTagPass.RunMovers"/>).
 /// </summary>
 public sealed partial class UgcBallLayer : Node3D
@@ -37,8 +38,7 @@ public sealed partial class UgcBallLayer : Node3D
     {
         public UgcBallEntity Ball;
         public Node3D Root;
-        public System.Numerics.Vector3 Position;
-        public System.Numerics.Quaternion Orientation;
+        public StepBlend Draw;
     }
 
     public UgcBallManager Manager => manager;
@@ -63,7 +63,11 @@ public sealed partial class UgcBallLayer : Node3D
         wallSweep = SweepWallMs2;
     }
 
-    public override void _Ready() => SetPhysicsProcess(visuals.Count > 0);
+    public override void _Ready()
+    {
+        SetPhysicsProcess(visuals.Count > 0);
+        SetProcess(false);
+    }
 
     public override void _EnterTree()
     {
@@ -102,7 +106,7 @@ public sealed partial class UgcBallLayer : Node3D
         root.AddChild(meshNode);
         AddChild(root);
         SyncNodeTransform(root, ball);
-        visuals.Add(new VisualEntry { Ball = ball, Root = root, Position = ball.PositionMs2, Orientation = ball.Orientation });
+        visuals.Add(new VisualEntry { Ball = ball, Root = root, Draw = new(ticks, ball.PositionMs2, ball.Orientation) });
         SetPhysicsProcess(true);
     }
 
@@ -113,7 +117,7 @@ public sealed partial class UgcBallLayer : Node3D
             if (!ReferenceEquals(visuals[i].Ball, ball)) continue;
             if (IsInstanceValid(visuals[i].Root)) visuals[i].Root.QueueFree();
             visuals.RemoveAt(i);
-            if (visuals.Count == 0) SetPhysicsProcess(false);
+            if (visuals.Count == 0) { SetPhysicsProcess(false); SetProcess(false); }
             return;
         }
     }
@@ -164,21 +168,44 @@ public sealed partial class UgcBallLayer : Node3D
         manager.StepAll(dt, gravityMs2, floorProbe, nowMs, myChar, ownerSync, wallSweep);
         tickSpace = null;
         var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(visuals);
+        ticks++;
+        bool moving = false;
         for (int i = 0; i < span.Length; i++)
         {
             ref var v = ref span[i];
             var b = v.Ball;
-            if (b.PositionMs2 == v.Position && b.Orientation == v.Orientation) continue;
-            v.Position = b.PositionMs2;
-            v.Orientation = b.Orientation;
-            SyncNodeTransform(v.Root, b);
+            bool moved = v.Draw.Moving;
+            // a ball put somewhere else (back to its rest, the owner's word) does not glide there
+            if (System.Numerics.Vector3.DistanceSquared(b.PositionMs2, v.Draw.Position(1)) > 16f * b.Radius * b.Radius)
+            {
+                v.Draw = new(ticks, b.PositionMs2, b.Orientation);
+                moved = true;
+            }
+            else v.Draw.Read(ticks, b.PositionMs2, b.Orientation);
+            if (v.Draw.Moving) moving = true;
+            else if (moved) SyncNodeTransform(v.Root, b);     // it came to rest: exactly there
+        }
+        if (moving != IsProcessing()) SetProcess(moving);
+    }
+
+    ulong ticks;     // of this layer: the count the balls' drawing goes by
+
+    public override void _Process(double delta)
+    {
+        double part = Engine.GetPhysicsInterpolationFraction();
+        var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(visuals);
+        for (int i = 0; i < span.Length; i++)
+        {
+            ref var v = ref span[i];
+            if (v.Draw.Moving) Place(v.Root, v.Draw.Position(part), v.Draw.Turn(part));
         }
     }
 
-    static void SyncNodeTransform(Node3D root, UgcBallEntity b)
+    static void SyncNodeTransform(Node3D root, UgcBallEntity b) => Place(root, b.PositionMs2, b.Orientation);
+
+    static void Place(Node3D root, System.Numerics.Vector3 p, System.Numerics.Quaternion q)
     {
-        root.Position = new Vector3(b.PositionMs2.X, b.PositionMs2.Z, -b.PositionMs2.Y);
-        var q = b.Orientation;
+        root.Position = new Vector3(p.X, p.Z, -p.Y);
         root.Quaternion = new Quaternion(q.X, q.Z, -q.Y, q.W);
     }
 

@@ -76,7 +76,7 @@ public sealed partial class ItemBreakDialogController
         if (Host?.Entity == null || CoversStage) return;
         Host.Set(Host.Entity, "x", x);
         Host.Set(Host.Entity, "y", y);
-        KeepWholeOnStage(Host.Player.StageW, Host.Player.StageH);
+        if (!KeepsPlace(Host.Player.StageW, Host.Player.StageH)) KeepWholeOnStage(Host.Player.StageW, Host.Player.StageH);
     }
 
     // ---- another look of the window takes over

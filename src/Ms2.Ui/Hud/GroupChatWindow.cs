@@ -19,7 +19,7 @@ public readonly record struct GroupHit(GroupPart Part, int Index = 0)
 
 /// <summary>What of the window has to be drawn again.</summary>
 [Flags]
-public enum GroupDirty { None = 0, Frame = 1, Log = 2, Scroll = 4, Buttons = 8, Members = 16, Preview = 32, All = 63 }
+public enum GroupDirty { None = 0, Frame = 1, Log = 2, Scroll = 4, Buttons = 8, Members = 16, Preview = 32, Link = 64, All = 127 }
 
 /// <summary>
 /// A group chat window's state and input, without the engine: what stands where at the window's size, which part is under the mouse
@@ -144,7 +144,14 @@ public sealed class GroupChatWindow : IGroupChatView, IDrawnWindow
     // ---- drawing again
 
     public bool Dirty => dirty != 0;
-    public GroupDirty TakeDirty() { var d = dirty; dirty = 0; return d; }
+    public GroupDirty TakeDirty()
+    {
+        // the messages moved under a mouse that stands still
+        if ((dirty & GroupDirty.Log) != 0) HoverLinkOf(Hover);
+        var d = dirty;
+        dirty = 0;
+        return d;
+    }
     public void MarkAll() => Mark(GroupDirty.All);
 
     void Mark(GroupDirty what)
@@ -316,8 +323,21 @@ public sealed class GroupChatWindow : IGroupChatView, IDrawnWindow
         _ => 0,
     };
 
+    /// <summary>The link of a message under the mouse, which is underlined.</summary>
+    public HoverLink Link { get; private set; }
+    double mouseX, mouseY;
+
+    void HoverLinkOf(GroupHit h)
+    {
+        var link = h.Part == GroupPart.Log ? Log.HoverAt(mouseX - LogRect.X, mouseY - LogRect.Y) : default;
+        if (link.Equals(Link)) return;
+        Link = link;
+        Mark(GroupDirty.Link);
+    }
+
     void SetHover(GroupHit h)
     {
+        HoverLinkOf(h);
         if (h == Hover) return;
         var old = Hover;
         Hover = h;
@@ -338,6 +358,7 @@ public sealed class GroupChatWindow : IGroupChatView, IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
+        (mouseX, mouseY) = (x, y);
         if (resizing) { Resize(grabH + y - pressY); return; }
         if (Field?.Dragging == true) { Field.Drag(x - FieldRect.X - 2); return; }
         if (Log.Scroll.Dragging) { Log.Scroll.Drag(y); return; }

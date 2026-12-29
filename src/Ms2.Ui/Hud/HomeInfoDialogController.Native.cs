@@ -9,6 +9,7 @@ public partial class HomeInfoDialogController
     public HomeInfoView Native { get; set; }
 
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
 
     static readonly string[] noOne = [];
 

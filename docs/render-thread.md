@@ -826,22 +826,39 @@ Three engine patches take waits and a limit away for every caller:
   an instance takes as much of it as its materials declare. It was a fixed 4 MB on the graphics card and 5 MB beside it.
   It ends at 128 MB (half a million instances of sixteen values): one log line, and the instances past it have no values.
 
+Patches 0117, 0121 and 0122 are about single slow frames:
+
+- 0117: a viewport without display colours compiled the pipeline of each transparent surface again at its first draw. The pipelines
+  compiled ahead now match its 8-bit target.
+- 0121: `rendering/rendering_device/vsync/frame_submission` (or the environment variable `GODOT_FRAME_SUBMISSION`) chooses how a frame is
+  handed to the graphics driver: 0, the default, as before, the drawing and the copy to the window in a submission each; 1, both in one
+  command buffer; 2, two command buffers in one submission (Vulkan with one window). The game leaves it at 0.
+- 0122: the log file is written by a thread of its own, so a log line does not wait for the disk. An error is still in the file before its call
+  returns, for the case that a crash follows.
+
 Patch 0110 is about the graphics card: with `directional_shadow/box_filter` the sun's shadow is read with four gathers
 instead of the 8 single reads of the soft medium filter, as the even ramp the client's own filter draws (`Field.FitSunBlur`).
 Patch 0111 lets the game place the sun's map: `light_directional_set_shadow_fixed_box` holds it to a square of the world in
 place of the sphere around the whole view, of which the ground on screen is 7 to 18 %. `Field.PlaceSunBox` gives it the
 client's square (`SunShadowBox`: 4000 units, ahead of the camera's target), so that a 2048 map has the client's texel. The
 follow, local, home, boss and look-center cameras have the square, as in the client. The fly-by, lock, action, free and photo
-cameras keep the fit and its 4096 map; so do views that show more than the square covers (a larger view distance, a wider zoom
-range, an eye far from the target) and the path tracer.
-What lies outside the square has no sun shadow, as in the client: ground well above or below the target at the far zoom, or
-beside a camera turned to a side. The client's shadow stops at a line there, ours fades out over the last 40 units. The engine
+cameras keep the fit and its 4096 map, and so does the path tracer.
+What lies outside the square has no sun shadow. The client's shadow stops at a line there, on ground well below the target or
+beside a camera turned to a side; ours must not show one. So the field keeps where it has something a shadow falls on, as boxes in
+a grid of 300 units (`SeenGround`, filled as the field builds and as cubes are placed in a home), and each time the view changes it works out what the picture shows
+of them, across the light. The square moves as far as that asks, and where the seen ground is wider than 4000 units it takes twice
+the side with a 4096 map (the engine rounds every size between up to a power of two, which would make the texel finer and the edges
+narrower). The texel and the places of the texels stay the same, so neither can be seen. A view that needs more, with a wide zoom
+or lens, has the map fitted to it. A smaller map comes back after two seconds in which it would have been enough (`SunSquare`). A
+card in the processor or in a phone keeps the square of 4000 units, whose border fades out softly over up to 600 units where it
+leaves something out: the larger map costs such a card about what the square saves. `tests/sun_cover.tscn` looks from the highest and
+from other places of a field in 8 directions, with every zoom and lens the options allow, and counts the seen points outside: none. The engine
 refuses the square without the box filter, for a light with a size and beside a second light with shadows. The patch also
 gives a light's RID to `Light3D.get_base()`, which was empty.
 `tests/sun_box_filter.tscn` holds the filter and the border against numbers worked out on paper (no game data),
 `tests/sun_box_state.tscn` goes through the cameras, and `tests/sun_box_shots.tscn` counts the pixels without shadow and the edges
 that swim as the square moves. `tests/sun_box_cost.tscn` measures the graphics card's time in each form. On an engine without the
-two patches all four say "skipped".
+two patches these four say "skipped".
 At 1080p the whole view took this long on a small AMD graphics unit (RADV, 5 forms in turn, 4 rounds, medians): in Tria 23.9 ms
 with the fitted map and its 8 reads, 23.7 with the box filter, 17.8 with the square, 13.0 without a sun shadow; in Ellinia
 20.1, 20.0, 15.9 and 11.7. A camera that goes from the square to the 4096 map or back costs no longer frame than the frames before it.
