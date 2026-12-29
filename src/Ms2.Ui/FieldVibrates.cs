@@ -99,7 +99,11 @@ public sealed class FieldVibrates
 
     /// <summary>A debris body's state as the host's physics has it: its centre, turn, velocity (units/s) and spin (rad/s), in the
     /// field's frame.</summary>
-    public readonly record struct DebrisPose(Vector3 Centre, Quaternion Turn, Vector3 Velocity, Vector3 Spin);
+    public readonly record struct DebrisPose(Vector3 Centre, Quaternion Turn, Vector3 Velocity, Vector3 Spin)
+    {
+        /// <summary>The pose to draw while it flies, between the body's last two physics steps; null: the body's own.</summary>
+        public (Vector3 Centre, Quaternion Turn)? Shown { get; init; }
+    }
 
     /// <summary>What a Vibrate, HideVibrate or ShowVibrate did.</summary>
     public enum Outcome { NotFound, NoSkill, StillBroken, Broke, Shook, Visibility, Hidden, Shown, NotRunning, Held }
@@ -130,6 +134,7 @@ public sealed class FieldVibrates
         readonly float forceScale;         // m_a4
         uint made;                         // m_30
         bool flying;                       // m_68 set
+        (Vector3 Centre, Quaternion Turn)? lastDebris;   // the body's own pose at the last read
         uint? slowSince;                   // the tick the body last fell under PhysX's sleep energy
         Vector3 debrisHalf;                // the flying box's half extents
 
@@ -240,6 +245,7 @@ public sealed class FieldVibrates
             var body = new Debris(rest + new Vector3(0, 0, half.Z + 5f), half, (float)Entry.Rotation.Z * 3.1415927f / 180f, v, gravity);
             flying = owner.DebrisMade?.Invoke(Entry, body) ?? false;
             debrisHalf = half;
+            lastDebris = null;
             slowSince = null;
         }
 
@@ -254,23 +260,39 @@ public sealed class FieldVibrates
         {
             if (!flying) return;
             var read = owner.DebrisRead?.Invoke(Entry);
-            if (read is not DebrisPose pose) { ReleaseDebris(); return; }
+            if (read is not DebrisPose pose) { PutDebris(); return; }
             bool slow = PhysXScene.Sleepy(pose.Velocity, Vector3.Transform(pose.Spin, Quaternion.Conjugate(pose.Turn)), debrisHalf);
             if (!slow) slowSince = null;
             else slowSince ??= now;
             if (now - slowSince >= PhysXScene.WakeMs || Since(now, made) > 3000)
             {
-                ReleaseDebris();
+                PutDebris();
                 return;
             }
-            var up = Vector3.Transform(Vector3.UnitZ, pose.Turn);
+            lastDebris = (pose.Centre, pose.Turn);
+            var shown = pose.Shown ?? (pose.Centre, pose.Turn);
+            PlaceDebris(shown.Item1, shown.Item2);
+        }
+
+        void PlaceDebris(Vector3 centre, Quaternion turn)
+        {
+            var up = Vector3.Transform(Vector3.UnitZ, turn);
             var rest = new Vector3((float)Entry.Position.X, (float)Entry.Position.Y, (float)Entry.Position.Z);
-            SetPose(pose.Centre - up * ((float)Entry.Size.Z * 0.5f) - rest, pose.Turn);
+            SetPose(centre - up * ((float)Entry.Size.Z * 0.5f) - rest, turn);
+        }
+
+        /// <summary>The body goes: the entity stays at the body's own last pose, not at the drawn one a part of a step behind it.</summary>
+        void PutDebris()
+        {
+            if (lastDebris is var (centre, turn)) PlaceDebris(centre, turn);
+            lastDebris = null;
+            ReleaseDebris();
         }
 
         /// <summary>ReleaseActor (@0x1411cd040, :428): the body goes; the entity stays where it was put.</summary>
         internal void ReleaseDebris()
         {
+            lastDebris = null;
             if (!flying) return;
             flying = false;
             owner.DebrisReleased?.Invoke(Entry);

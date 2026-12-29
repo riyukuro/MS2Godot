@@ -71,13 +71,15 @@ public sealed class FieldVibrateDraws
     readonly Dictionary<Vector3, Rid> debrisShapes = new();   // one box shape per half-extents, shared by the bodies and kept to Detach
 
     /// <summary>A flying debris body: its direct state (taken at the make), the reach from its centre to a corner (units), what
-    /// its gravity adds before the next read (units/s, <see cref="PhysXScene.GravityGain"/>) and whether its bounce is on now.</summary>
+    /// its gravity adds before the next read (units/s, <see cref="PhysXScene.GravityGain"/>), whether its bounce is on now and
+    /// its last two physics steps, between which it is drawn.</summary>
     struct DebrisBody
     {
         public Rid Body;
         public PhysicsDirectBodyState3D State;
         public float Reach, Gain;
         public bool Bouncy;
+        public StepBlend Draw;
     }
     readonly HashSet<FieldEntity> removed = new();   // the CMIS actor map (f48) without the entity: its box was taken out
 
@@ -281,7 +283,7 @@ public sealed class FieldVibrateDraws
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, new Vector3(d.Velocity.X, d.Velocity.Z, -d.Velocity.Y));
         PhysicsServer3D.BodySetSpace(body, space);
         debris[entry] = new DebrisBody { Body = body, State = PhysicsServer3D.BodyGetDirectState(body), Reach = reach, Gain = gain,
-                                         Bouncy = bouncy };
+                                         Bouncy = bouncy, Draw = new(Engine.GetPhysicsFrames(), d.Centre, System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, d.TurnZ)) };
         return true;
     }
 
@@ -302,9 +304,13 @@ public sealed class FieldVibrateDraws
         bool bouncy = PhysXScene.MayBounce(v.Length(), w.Length(), b.Reach, b.Gain);
         if (bouncy != b.Bouncy) PhysicsServer3D.BodySetParam(b.Body, PhysicsServer3D.BodyParameter.Bounce, bouncy ? Bounce : 0f);
         b.Bouncy = bouncy;
-        debris[entry] = b;
         var q = xf.Basis.GetRotationQuaternion();
-        return new FieldVibrates.DebrisPose(Field(xf.Origin), new System.Numerics.Quaternion(q.X, -q.Z, q.Y, q.W), Field(v), Field(w));
+        var centre = Field(xf.Origin);
+        var turn = new System.Numerics.Quaternion(q.X, -q.Z, q.Y, q.W);
+        b.Draw.Read(Engine.GetPhysicsFrames(), centre, turn);
+        debris[entry] = b;
+        double part = Engine.GetPhysicsInterpolationFraction();
+        return new FieldVibrates.DebrisPose(centre, turn, Field(v), Field(w)) { Shown = (b.Draw.Position(part), b.Draw.Turn(part)) };
     }
 
     /// <summary>A Godot vector in the field's frame: (x, -z, y).</summary>
