@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Net.Extended;
@@ -49,7 +48,7 @@ public sealed class ExtendedFeatures
 /// <summary>What of the features a data set has, looked up once.</summary>
 public static class ExtendedData
 {
-    static readonly ConditionalWeakTable<PackSet, bool[]> known = new();
+    static readonly PackCache<bool[]> known = new();
 
     public static bool Has(PackSet packs, ExtendedFeature feature) => packs != null && known.GetValue(packs, Look)[(int)feature];
 
