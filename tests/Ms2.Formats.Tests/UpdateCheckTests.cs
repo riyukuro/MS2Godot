@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Ms2.Formats.Options;
@@ -258,6 +259,29 @@ public class UpdateCheckTests
         Assert.That(await UpdateCheck.FetchAsync(url, client, "org/repo"), Is.EqualTo(((UpdateNotice?)null, true)));
         feed.StatusOf = page => page == 2 ? HttpStatusCode.BadGateway : null;
         Assert.That(await UpdateCheck.FetchAsync(url, client, "org/repo"), Is.EqualTo(((UpdateNotice?)null, false)));
+    }
+
+    [Test]
+    public void NotesComeHiddenInTheReleaseText()
+    {
+        const string notes = "[2026-03-01] 3 March\nen: third\nko: c";
+        Assert.That(UpdateCheck.NotesIn("Text\n\n<!-- whats-new\n" + notes + "\n-->\n"), Is.EqualTo(notes));
+        Assert.That(UpdateCheck.NotesIn("Text\r\n<!-- whats-new\r\n" + notes.Replace("\n", "\r\n") + "\r\n-->\r\n"), Is.EqualTo(notes));
+        foreach (string none in new[] { null, "", "Text", "<!-- whats-new\nno end", "<!-- whats-new\n" + new string('x', 13 * 1024) + "\n-->" })
+            Assert.That(UpdateCheck.NotesIn(none), Is.Empty);
+
+        string json = "[" + JsonSerializer.Serialize(new { tag_name = "client-abc1234", html_url = "https://github.com/o/r/releases/tag/client-abc1234", published_at = "2026-03-01T00:00:00Z",
+            body = "Text\n<!-- whats-new\n" + notes + "\n-->" }) + "]";
+        var found = UpdateCheck.ParseLatestClientRelease(json, "o/r");
+        Assert.That(found?.Notes, Is.EqualTo(notes));
+
+        string path = Path.Combine(Path.GetTempPath(), "ms2-notes-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            UpdateCheck.SaveCache(path, new UpdateCache(5, "client-abc1234", found!.Value.Url, "", notes));
+            Assert.That(UpdateCheck.LoadCache(path)?.LatestNotes, Is.EqualTo(notes));
+        }
+        finally { File.Delete(path); }
     }
 
     [Test]

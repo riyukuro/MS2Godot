@@ -340,7 +340,7 @@ esac
         super().setUp()
         os.makedirs(self.path("repo/tools/release"))
         os.makedirs(self.path("repo/tools/android"))
-        for name in ("publish.sh", "package.py", "package-check.py"):
+        for name in ("publish.sh", "package.py", "package-check.py", "update_pack.py"):
             shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
         for name in self.SCRIPTS:
             shutil.copy(os.path.join(REPO, "tools", "android", name), self.path("repo/tools/android"))
@@ -385,6 +385,22 @@ esac
             self.assertIn(f"`{name}`", read(REPO, "docs", "android.md"))
         self.assertIn("docs/android.md#put-it-on-the-phone-with-your-own-game-data", notes)
         self.assertIn("\n## Put it on the phone with your own game data\n", read(REPO, "docs", "android.md"))
+
+    def test_the_notes_of_the_newest_two_versions_go_out_hidden(self):
+        """The banner of the clients that are out reads them (UpdateCheck.NotesIn)."""
+        write(self.path("repo/docs/whats-new.txt"), "# how to write\n[2026-03-01] 3 March\nen: third\nko: \\uc138\n\n[2026-02-01] 2\nen: second\nko: b\n[2026-01-01] 1\nen: first\nko: a\n")
+        _, notes, _ = self.publish()
+        self.assertTrue(notes.endswith("\n<!-- whats-new\n[2026-03-01] 3 March\nen: third\nko: \\uc138\n[2026-02-01] 2\nen: second\nko: b\n-->\n"), notes)
+        long = "".join(f"[2026-03-01] 3\n" if i == 0 else f"en: {i} {'x' * 150}\nko: {i} {'y' * 150}\n" for i in range(60))
+        write(self.path("repo/docs/whats-new.txt"), long)
+        _, notes, _ = self.publish()
+        hidden = notes[notes.index("<!-- whats-new\n"):]
+        self.assertLess(len(hidden), 7500)
+        self.assertGreater(len(hidden), 6500)
+        self.assertTrue(hidden.endswith("y\n-->\n"))    # whole pairs
+        for bad in ("en: a --> b", "en: <b>"):
+            write(self.path("repo/docs/whats-new.txt"), f"[2026-03-01] 3\n{bad}\nko: a\n")
+            self.assertNotIn("whats-new", self.publish()[1])
 
     def test_copy_scripts_that_do_not_pass_stop_no_release(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")

@@ -4,7 +4,7 @@ namespace Ms2.Ui.Launch;
 
 /// <summary>
 /// What the players read after an update (ours; the client has no such window). The notes are docs/whats-new.txt and come with the
-/// build, never from the network. The newest version a player has seen is <c>[client] news_seen</c> in the user settings file.
+/// build; those of a newer one, before it is installed, come with its release (<see cref="Ahead"/>). The newest version a player has seen is <c>[client] news_seen</c> in the user settings file.
 /// </summary>
 public static class WhatsNew
 {
@@ -46,6 +46,30 @@ public static class WhatsNew
         }
         return due;
     }
+
+    const int MostAhead = 60, MostLetters = 400;
+
+    /// <summary>The notes a newer release brings that this build has not (<paramref name="own"/>), newest first. The text is from the network: one
+    /// that does not read is none, and what is shown has bounds.</summary>
+    public static IReadOnlyList<Version> Ahead(string release, IReadOnlyList<Version> own)
+    {
+        List<Version> read;
+        try { read = Parse(release ?? ""); }
+        catch (FormatException) { return []; }
+        var known = own.SelectMany(v => v.Notes).Select(n => n.English).ToHashSet();
+        string oldest = own.Count > 0 ? own[0].Id : "";
+        var ahead = new List<Version>();
+        int left = MostAhead;
+        foreach (var v in read.Where(v => string.CompareOrdinal(v.Id, oldest) >= 0).OrderByDescending(v => v.Id, StringComparer.Ordinal))
+        {
+            var notes = v.Notes.Where(n => !known.Contains(n.English)).Take(left).Select(n => new Note(Plain(n.English), Plain(n.Korean))).ToList();
+            left -= notes.Count;
+            if (notes.Count > 0) ahead.Add(v with { Notes = notes });
+        }
+        return ahead;
+    }
+
+    static string Plain(string s) => new(s.Where(c => !char.IsControl(c)).Take(MostLetters).ToArray());
 
     /// <summary>Whether a start shows the window by itself: never without a display or over a run that a script plays.</summary>
     public static bool MayOpen(string scenePath, bool headless, bool scripted) => scenePath == LaunchRoute.FlowScene && !headless && !scripted;

@@ -9,15 +9,16 @@ using System.Threading.Tasks;
 
 namespace Ms2.Formats.Options;
 
-/// <summary>One published client release from the GitHub releases API.</summary>
-public readonly record struct UpdateNotice(string Tag, string Url, string PublishedAt);
+/// <summary>One published client release from the GitHub releases API. <paramref name="Notes"/>: what the players read about it, as the release's
+/// text holds it (<see cref="UpdateCheck.NotesIn"/>); a stranger's text until it is read as notes.</summary>
+public readonly record struct UpdateNotice(string Tag, string Url, string PublishedAt, string Notes = "");
 
 /// <summary>Cached daily check state stored in <c>user://update_check.json</c>.</summary>
-public readonly record struct UpdateCache(long CheckedUnix, string LatestTag, string LatestUrl, string LatestPublishedAt);
+public readonly record struct UpdateCache(long CheckedUnix, string LatestTag, string LatestUrl, string LatestPublishedAt, string LatestNotes = "");
 
 /// <summary>
-/// Opt-in daily GitHub releases update check (intentional QoL addition over the original client; default off,
-/// no telemetry, no user data, no auto-download or executable replacement). Sends a plain GET with generic
+/// Daily GitHub releases update check (intentional QoL addition over the original client; on in the builds of our releases, off in
+/// all others; no telemetry, no user data, no download: that is the player's button, <see cref="Update.UpdateDownload"/>). Sends a plain GET with generic
 /// <c>User-Agent: MS2Godot-update-check</c> off the main thread and stays silent on offline, error, or rate limit.
 /// </summary>
 public static class UpdateCheck
@@ -132,9 +133,24 @@ public static class UpdateCheck
             ? parsed : DateTimeOffset.MinValue;
         if (best == null || ts > bestTime)
         {
-            best = new UpdateNotice(tag, url, published);
+            best = new UpdateNotice(tag, url, published, el.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? NotesIn(body.GetString()) : "");
             bestTime = ts;
         }
+    }
+
+    const string NotesMark = "<!-- whats-new\n", NotesEnd = "\n-->";
+    const int MostNotes = 12 * 1024;
+
+    /// <summary>The notes in a release's text: tools/release/publish.sh puts the newest of docs/whats-new.txt there, where the web page does
+    /// not show them. "" without them.</summary>
+    public static string NotesIn(string body)
+    {
+        body = (body ?? "").Replace("\r\n", "\n");
+        int from = body.IndexOf(NotesMark, StringComparison.Ordinal);
+        if (from < 0) return "";
+        from += NotesMark.Length;
+        int to = body.IndexOf(NotesEnd, from, StringComparison.Ordinal);
+        return to < 0 || to - from > MostNotes ? "" : body[from..to];
     }
 
     /// <summary>Excludes infrastructure tags (<c>engine-*</c>, <c>satori-*</c>) so only client builds/releases trigger notices.</summary>
@@ -279,7 +295,8 @@ public static class UpdateCheck
             string tag = r.TryGetProperty("tag", out var tp) && tp.ValueKind == JsonValueKind.String ? tp.GetString() ?? "" : "";
             string url = r.TryGetProperty("url", out var up) && up.ValueKind == JsonValueKind.String ? up.GetString() ?? "" : "";
             string pub = r.TryGetProperty("published_at", out var pp) && pp.ValueKind == JsonValueKind.String ? pp.GetString() ?? "" : "";
-            return new UpdateCache(checkedUnix, tag, url, pub);
+            string notes = r.TryGetProperty("notes", out var np) && np.ValueKind == JsonValueKind.String ? np.GetString() ?? "" : "";
+            return new UpdateCache(checkedUnix, tag, url, pub, notes);
         }
         catch
         {
@@ -299,6 +316,7 @@ public static class UpdateCheck
                 tag = cache.LatestTag ?? "",
                 url = cache.LatestUrl ?? "",
                 published_at = cache.LatestPublishedAt ?? "",
+                notes = cache.LatestNotes ?? "",
             });
             AtomicFile.Write(path, json, flush: false);
         }
@@ -386,7 +404,7 @@ public static class UpdateCheck
         {
             latest = !string.IsNullOrEmpty(cached!.Value.LatestTag)
                 && IsSafeReleaseUrl(cached.Value.LatestUrl, repoSlug)
-                ? new UpdateNotice(cached.Value.LatestTag, cached.Value.LatestUrl, cached.Value.LatestPublishedAt)
+                ? new UpdateNotice(cached.Value.LatestTag, cached.Value.LatestUrl, cached.Value.LatestPublishedAt, cached.Value.LatestNotes)
                 : null;
         }
         else
@@ -399,7 +417,8 @@ public static class UpdateCheck
                     nowUnix,
                     fetched?.Tag ?? "",
                     fetched?.Url ?? "",
-                    fetched?.PublishedAt ?? ""));
+                    fetched?.PublishedAt ?? "",
+                    fetched?.Notes ?? ""));
             }
         }
 
