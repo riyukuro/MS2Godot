@@ -544,7 +544,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         }
         else
         {
-            DrawCellText(c.Front, cell, "m_remain", TextOf(row, "remain"), place);
+            DrawCellText(c.Front, cell, "m_remain", TextOf(row, "remain"), place, true);
             DrawCellText(c.Front, cell, "m_starPoint", TextOf(row, "starPoint"), place);
             // the wood cells' cover lies over the price button too
             foreach (var (child, text) in ShopWindow.CoversOf(row))
@@ -573,7 +573,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         if (s.Length == 0 || pics.TransformOf(cell, child) == null) return;
         var pic = ChildAt(pics, cell, child, 0);
         DrawPicture(l, pic, place);
-        if (pic.Texts.Count > 0) DrawRich(l, pic.Texts[0], s, place, null, middle, shrinks: true);
+        if (pic.Texts.Count > 0) DrawRich(l, pic.Texts[0].Inside, s, place, null, middle, shrinks: true);
     }
 
     /// <summary>The product's name. The wood cells are larger than their place in the list; the movie makes their name field

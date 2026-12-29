@@ -27,10 +27,10 @@ public enum MailPage { Empty, Plain, OneAmount, TwoAmounts, Offer, OfferItems, W
 public sealed partial class MailWindow : MailWindowState, IDrawnWindow
 {
     public const double Width = 967, Height = 684, BarHeight = 54;
-    public const double TabX = 12, TabY = 63, TabWidth = 97, TabHeight = 32;
+    public const double TabX = 12, TabY = 63, TabWidth = 97, TabStep = 98, TabHeight = 32;
     public const double ListX = 16, ListY = 130, RowWidth = 478, RowHeight = 32;
-    public const double MarkX = 5, MarkY = 5, MarkSize = 22, SenderX = 30, SenderWidth = 118, LeftX = 401, LeftWidth = 72;
-    public const double AllX = 21, AllY = 102;
+    public const double MarkX = 5, MarkY = 6, MarkSize = 22, SenderX = 30, SenderWidth = 118, LeftX = 401, LeftWidth = 72;
+    public const double AllX = 21.1, AllY = 102.35;
     public const double PageX = 504, PageY = 102, PageWidth = 451;
     public const double SlotSize = 60, SlotX = 85, SlotStep = 66;
     public const double TextX = 20, TextWidth = 396, TextBarWidth = 22, Arrow = 22;
@@ -187,7 +187,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         if (!In(x, y, 0, 0, Width, Height)) return MailHit.None;
         for (var b = MailSpot.Close; b <= MailSpot.MarkAll; b++) if (In(x, y, Box(b))) return new(b);
         if (y < BarHeight) return new(MailSpot.DragBar);
-        if (In(x, y, TabX, TabY, Tabs * TabWidth, TabHeight)) return new(MailSpot.Tab, (int)((x - TabX) / TabWidth));
+        for (int i = 0; i < Tabs; i++) if (In(x, y, TabX + i * TabStep, TabY, TabWidth, TabHeight)) return new(MailSpot.Tab, i);
         if (In(x, y, ListX, ListY, RowWidth, PageRows * RowHeight))
         {
             int row = (int)((y - ListY) / RowHeight);

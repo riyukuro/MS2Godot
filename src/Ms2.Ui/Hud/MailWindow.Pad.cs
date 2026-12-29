@@ -12,7 +12,7 @@ public sealed partial class MailWindow
         into.Begin();
         PadBox(into, MailSpot.Close);
         into.Begin();
-        for (int i = 0; i < Tabs; i++) into.Add(MailSpot.Tab, i, TabX + i * TabWidth, TabY, TabWidth, TabHeight);
+        for (int i = 0; i < Tabs; i++) into.Add(MailSpot.Tab, i, TabX + i * TabStep, TabY, TabWidth, TabHeight);
         into.Begin();
         PadBox(into, MailSpot.MarkAll);
         into.Begin();
