@@ -222,6 +222,9 @@ public partial class LiveSession : Node
     public readonly Ms2.Ui.TrafficOptimizerEvents TrafficOptimizer = new();
     /// <summary>GameEventConstructShowItem: the cube palette boxes (menus) the events hold.</summary>
     public readonly Ms2.Ui.ConstructShowItemEvents ConstructShowItems = new();
+    /// <summary>CGameRule's event quests, which the QuestTag game event fills: the global client asks them where the Korean one asks the
+    /// term tags (the nurturing pets, the nurturing cubes, a quest's schedule), see <see cref="ScheduleTagRuns"/>.</summary>
+    public readonly Ms2.Ui.EventQuestTags EventQuests = new();
     /// <summary>DAT_143ab2a30 (uicharacterlistdialog.cpp:900,1105,1113; storeslot.cpp:454,480): whether the account
     /// currently has character <paramref name="characterId"/> on the live character list. Returns true when the list is
     /// empty (offline or mid-return to character select) so a living alt is never falsely treated as deleted.</summary>
@@ -1126,6 +1129,19 @@ public partial class LiveSession : Node
     public event Action<byte[]> BeautyPacketReceived;
     /// <summary>The wire profile of the game session (KMS until one is connected); the beauty readers differ by profile.</summary>
     public ProtocolProfile GameProfile => game?.Profile ?? ProtocolProfile.Kms2525;
+
+    /// <summary>PCBase::IsDead as the global client asks it of the own player (<see cref="Ms2.Ui.KnockedOut"/>): dead, or on the global
+    /// protocol in the knocked out state 0x42; the Korean client's answer is the dead flag alone.</summary>
+    public bool OwnDeadOrKnockedOut => Ms2.Ui.KnockedOut.IsDead(Me.Dead, GameProfile.IsGms2, OwnCurStateIdNow);
+
+    /// <summary>Where the Korean client asks CGameRule::HasTermTag (the nurturing pet and cube checks, a quest's schedule tag), the global
+    /// one asks HasEventQuest (cubespawnobject.cpp:324, functioncubeobject.cpp:2087, questdata.cpp:1866): the tag runs as a QuestTag event
+    /// of the session on a global profile, as a running term tag on a Korean one.</summary>
+    public bool TagRuns(string tag) => EventQuests.Runs(GameProfile.IsGms2, tag);
+
+    /// <summary><see cref="TagRuns"/> of the session in the game; the running term tags without one (no event quest is known then).</summary>
+    public static bool ScheduleTagRuns(string tag) =>
+        Instance is { } s ? s.TagRuns(tag) : tag != null && Ms2.Net.Packets.TermTagStore.Instance.Running(tag) != null;
     /// <summary>The game connection is to a server of the extended dialect; false on any other server and with no game connection. Between
     /// two servers (<see cref="Migrating"/>) it is the left one's answer, so a menu made again in that time keeps its entry.</summary>
     public bool ExtendedServer => game is { } g ? g.Profile.ExtendedValues : Migrating && leftExtendedServer;
@@ -2950,6 +2966,7 @@ public partial class LiveSession : Node
         TreeWaterings.Clear();
         TrafficOptimizer.Clear();
         ConstructShowItems.Clear();
+        EventQuests.Clear();
         Vip.Reset();
         PcBang.ResetSession();
         CashMarket.Reset();
@@ -5597,6 +5614,7 @@ public partial class LiveSession : Node
             TreeWaterings.Apply(ge);  // and its tree watering context (GameEventTreeWatering)
             TrafficOptimizer.Apply(ge);   // GameEventTrafficOptimizerCli::OnStart / vfunc_6
             ConstructShowItems.Apply(ge);   // GameEventConstructShowItem::OnStart / vfunc_6
+            EventQuests.Apply(ge);   // GameEventQuestTag::OnStart / vfunc_6
         }
         else if (game.Is(p, Inbound.GameEventUserValue)) UserValues.Apply(GameEventUserValueMessage.Read(p.Reader()));   // FUN_140930fe0 @0x140930fe0
         else if (game.Is(p, Inbound.Attendance)) OnAttendance(AttendanceMessage.Read(p.Reader()));

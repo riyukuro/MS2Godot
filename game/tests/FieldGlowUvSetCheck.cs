@@ -48,7 +48,7 @@ public partial class FieldGlowUvSetCheck : Node
             {
                 if (!m.Maps.TryGetValue("glow", out var map)) continue;
                 var arrays = ModelBuilder.MeshArrays(m, out ulong format, skin: false, instanceColor: true);
-                var gm = builder.GlowMaterial(m, m.Uvs1 != null) as ShaderMaterial;
+                var gm = builder.GlowMaterial(m, m.HasUvs1) as ShaderMaterial;
                 bool custom = gm != null && gm.GetShaderParameter(ShaderParam.GlowUvCustom).AsBool();
                 ulong c1 = (format >> (int)Mesh.ArrayFormat.FormatCustom1Shift) & (ulong)Mesh.ArrayFormat.FormatCustomMask;
                 if (map.UvSet == 2)

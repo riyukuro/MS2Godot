@@ -159,6 +159,30 @@ public class WebBrowserDialogTests
         Assert.That(pages.Calls, Is.EqualTo(new[] { "go 0 http://maview.test/Game/Banner" }), "an open dialog's browser goes there now");
     }
 
+    /// <summary>uiwebbrowser.cpp:169-172 and :190-194: the global client sends the news request on every load (the m_b18d test is
+    /// left out) and never opens the page without a token, also for a Navigate with once = false; the popup is the same OnLoadComplete.</summary>
+    [Test, GameData]
+    public void TheGlobalClientAlwaysAsksForTheNewsTokenAndNeverOpensWithoutOne()
+    {
+        var (c, pages, news) = Open(w => { w.Gms2 = true; w.Navigate("maview:/Rank/Main", false); });
+        Assert.That(news, Is.EqualTo(new[] { "True 0" }), "SendNewsNotification(true, 0) although once is false");
+        Assert.That(pages.Calls.Any(s => s.StartsWith("open")), Is.False, "no page before the token (the vfunc_89(\"\") fallback is left out)");
+        c.OpenPage("tok");
+        Assert.That(pages.Calls, Does.Contain("open 0 http://maview.test/Rank/Main tok 1"));
+
+        Setup();
+        var popupNews = new List<string>();
+        var popup = new WebBrowserPopupController { Gms2 = true };
+        popup.Service.SetMaviewUrl("http://maview.test");
+        var popupPages = new Pages();
+        popup.Service.Pages = popupPages;
+        popup.NewsRequested += (flag, id) => popupNews.Add(flag + " " + id);
+        popup.Navigate("maview:/Rank/Main", false);
+        Load(popup);
+        Assert.That(popupNews, Is.EqualTo(new[] { "True 5" }));
+        Assert.That(popupPages.Calls.Any(s => s.StartsWith("open")), Is.False);
+    }
+
     [Test, GameData]
     public void ASecondOpenReturnsToTheStoredPageUntilTheGameStarts()
     {

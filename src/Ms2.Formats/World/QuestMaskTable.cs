@@ -17,8 +17,11 @@ public sealed class QuestMaskTable
     /// end quest's mode (the "state" attributes are <see cref="Eval"/> modes).</summary>
     public readonly record struct Range(int StartQuest, int StartState, int EndQuest, int EndState);
 
+    /// <summary>A mask, not changed once it is read: rows share it.</summary>
     public sealed class Mask
     {
+        /// <summary>The mask of a row that has none.</summary>
+        public static readonly Mask None = new();
         /// <summary>QuestMask::m_nEnable (enableInMask, 1 unless the row sets it): what the check gives inside the stretch.</summary>
         public int Enable = 1;
         public List<Range> Ranges = new();

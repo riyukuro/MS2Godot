@@ -328,6 +328,42 @@ public class MinigamesBDialogTests
         Assert.That(c.OnCallback("OnNope", Array.Empty<object>()), Is.False);
     }
 
+    /// <summary>uiarcademaindialog.cpp:582-590: the global client refuses a knocked out player (state 0x42) with the notice of a dead one
+    /// too; the Korean one never sees that state, so a player in a state of that number is let in.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void ArcadeEnterRefusesAKnockedOutPlayerOnTheGlobalProtocolOnly(string set)
+    {
+        foreach (bool gms2 in new[] { true, false })
+        {
+            var sent = new List<byte[]>();
+            var notices = new List<int>();
+            bool dead = false;
+            int stateId = KnockedOut.StateId;
+            var c = new ArcadeMainDialogController
+            {
+                Player = () => (KnockedOut.IsDead(dead, gms2, stateId), false, 0), Notice = n => notices.Add(n), NowMsec = () => 1000,
+                Send = p => sent.Add(Bytes(p)), HasRankingUrl = () => false,
+            };
+            Load(c, out var model);
+            var g = ArcadeGame.MainList(model.Tables)[0];
+            Assert.That(c.Enter(g.Id), Is.EqualTo(!gms2), gms2 ? "knocked out on the global protocol" : "state 0x42 on the Korean protocol is nothing special");
+            Assert.That(notices, gms2 ? Is.EqualTo(new[] { ArcadeMainDialogController.NoticeDead }) : Is.Empty);
+            Assert.That(sent, gms2 ? Is.Empty : Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void TheKnockedOutRuleIsTheDeadFlagOrStateHexFortyTwoOnTheGlobalProtocol()
+    {
+        Assert.That(KnockedOut.IsDead(false, true, 0x42), Is.True);
+        Assert.That(KnockedOut.IsDead(false, true, 0x41), Is.False);
+        Assert.That(KnockedOut.IsDead(true, true, 1), Is.True);
+        Assert.That(KnockedOut.IsDead(false, false, 0x42), Is.False, "the Korean client has no such state");
+        Assert.That(KnockedOut.IsDead(true, false, 0x42), Is.True);
+        Assert.That(KnockedOut.IsDead(false, false, 1), Is.False);
+    }
+
     [TestCaseSource(nameof(Sets))]
     [GameData]
     public void ArcadeMainLoadsAndEnterIsGatedAndThrottled(string set)

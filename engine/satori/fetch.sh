@@ -46,7 +46,7 @@ for rid in "${rids[@]}"; do
     mkdir "$dl/$rid.x"
     unpacked=1
     case "$archive" in
-        *.zip) unzip -q "$dl/$archive" -d "$dl/$rid.x" || unpacked=0 ;;
+        *.zip) "$here/../unpack-zip.sh" "$dl/$archive" "$dl/$rid.x" || unpacked=0 ;;
         *) tar -xzf "$dl/$archive" -C "$dl/$rid.x" --no-same-owner --no-same-permissions || unpacked=0 ;;
     esac
     [ "$unpacked" = 1 ] || { echo "fetch.sh: $archive does not unpack" >&2; differs=1; continue; }

@@ -38,6 +38,21 @@ public class ItemFilesHeldTests
         Assert.That(files.Item(11300001), Is.Not.Null);
     }
 
+    [Test]
+    public void AskingForAHeldElementAllocatesNothing()
+    {
+        using var small = new SmallPack(("itemdata/113.xml", Items), ("itemmodel/113.xml", Models));
+        var files = new ItemFiles(small.Open());
+        XElement item = files.Item(11300001), model = files.Model(11300001);
+        bool same = true;
+        long bytes = Ms2Godot.Tests.Alloc.Least(() =>
+        {
+            for (int i = 0; i < 100; i++) same &= files.Item(11300001) == item && files.Model(11300001) == model;
+        });
+        Assert.That(same);
+        Assert.That(bytes, Is.Zero);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static (WeakReference, WeakReference) Ask(ItemFiles files) => (new(files.Item(11300001)), new(files.Model(11300001)));
 }

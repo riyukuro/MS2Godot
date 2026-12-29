@@ -63,7 +63,12 @@ public sealed class RegionSpawnTable
         packs.Exists("Xml", entry) && TableXml.Read(packs, "Xml", entry).Root is { Name: "ms2" } r ? r : default;
 
     static int I(TableXml.Node e, string a) => int.TryParse(e[a], NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
-    static string[] List(string s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    static string[] List(string s)
+    {
+        var tags = (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (int i = 0; i < tags.Length; i++) tags[i] = RecentStrings.Of(tags[i]);      // a few tags in forty thousand places
+        return tags;
+    }
 
     /// <summary>The field's region spawn row for a spawn point id, or null (towns have none).</summary>
     public Region Find(int fieldId, int spawnPointId) =>

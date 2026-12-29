@@ -47,21 +47,21 @@ public sealed partial class TableXml : IDisposable
     const int KeptBytes = 512 << 10;
 
     // The lists' arrays between two readers. A pool of their own: in the shared one each worker thread keeps its last array of every
-    // size, which stood at 100 MB in the field after the start's large tables.
+    // size, which stood at 100 MB in the field after the start's large tables. The arrays above KeptBytes are held weakly: tables read
+    // after the last LetGoSpares (a dialog's, a quest's) left 14 MB of them beside the game for good, now a full collection has them.
     static class Spares<T>
     {
         static ArrayPool<T> pool = New();
-        static ArrayPool<T> New() => ArrayPool<T>.Create(1 << 22, 8);
+        static ArrayPool<T> New() => new Cache.SparePool<T>(1 << 22, 8, KeptBytes + 1);
         public static T[] Rent(int n) => Volatile.Read(ref pool).Rent(n);
         public static void Return(T[] a) => Volatile.Read(ref pool).Return(a);      // one of the pool before is dropped
 
         /// <summary>The next pool begins with one array of each size up to <see cref="KeptBytes"/>: a table of some hundred KB that is read
-        /// in play finds its arrays, where new ones of 85 KB and more cost up to 6 ms of a frame. (They are its own: a pool takes back
-        /// only as many as it gave.)</summary>
+        /// in play finds its arrays, where new ones of 85 KB and more cost up to 6 ms of a frame.</summary>
         public static void LetGo()
         {
             var next = New();
-            for (int n = 256; n * System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= KeptBytes; n *= 2) next.Return(next.Rent(n));
+            for (int n = 256; n * System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= KeptBytes; n *= 2) next.Return(new T[n]);
             Volatile.Write(ref pool, next);
         }
     }
@@ -94,11 +94,14 @@ public sealed partial class TableXml : IDisposable
     /// a reader that keeps the bytes and these places lists a row when it is asked for (<see cref="Read(byte[])"/> of the part)
     /// and does not hold the whole file's list. Default when the file was not plain or text lies between the rows.
     /// </summary>
-    public (int Start, int Length) RowText(Node row)
+    public (int Start, int Length) RowText(Node row) => lent || kept ? default : PlaceOf(row);
+
+    /// <summary><see cref="RowText"/> in <see cref="PackText"/>'s bytes.</summary>
+    internal (int Start, int Length) PlaceOf(Node row)
     {
-        if (!Plain || lent || kept || !row.Exists) return default;
+        if (!Plain || !row.Exists) return default;
         int start = items[row.Index].Name - 1, next = items[row.Index].Next;
-        int end = next == 0 ? text.AsSpan().LastIndexOf("</"u8) : items[next].NameLength < 0 ? -1 : items[next].Name - 1;
+        int end = next == 0 ? text.AsSpan(0, length).LastIndexOf("</"u8) : items[next].NameLength < 0 ? -1 : items[next].Name - 1;
         return end > start ? (start, end - start) : default;
     }
 
@@ -119,15 +122,27 @@ public sealed partial class TableXml : IDisposable
         return Read(data, length, lent);
     }
 
+    /// <summary>The text that was read, packed.</summary>
+    internal Cache.BlockBytes PackText() => Cache.BlockBytes.Of(text.AsSpan(0, length), fast: true);
+
+    /// <summary>Reads the first <paramref name="length"/> bytes of an array of the shared pool, which goes back there with the reader.</summary>
+    internal static TableXml ReadPooled(byte[] data, int length)
+    {
+        var x = Read(data, length, false);
+        if (x.text == data) x.rented = true; else ArrayPool<byte>.Shared.Return(data);
+        return x;
+    }
+
     /// <summary>Reads <paramref name="data"/>, which must stay as it is until the reader is disposed. Throws what PackXml.Parse throws.</summary>
     public static TableXml Read(byte[] data) => Read(data, data.Length, false);
 
     /// <summary>A tree already in memory in the same form, for a reader of nodes that is given one.</summary>
     public static TableXml Of(XElement root)
     {
+        // in arrays of its own size: nobody disposes such a reader, and each took a new rented pair of 22 KB with it
         var t = new TableXml();
         t.From(new XDocument(new XElement(root)));
-        return t;
+        return t.Keep();
     }
 
     bool lent;   // text is PackSet.ReadRented's
@@ -681,7 +696,7 @@ public sealed partial class TableXml : IDisposable
     string ValueOf(int i)
     {
         ref readonly var a = ref attrs[i];
-        return a.ValueLength >= 0 ? Encoding.UTF8.GetString(text, a.Value, a.ValueLength) : Decoded(a.Value, a.ValueLength & int.MaxValue, true);
+        return a.ValueLength >= 0 ? RecentStrings.Of(text.AsSpan(a.Value, a.ValueLength)) : Decoded(a.Value, a.ValueLength & int.MaxValue, true);
     }
 
     string TextOf(int i)

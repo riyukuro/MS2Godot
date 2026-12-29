@@ -96,6 +96,9 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
 
     /// <summary>The sizes of the window and of its title bar.</summary>
     protected abstract (double Width, double Height, double BarWidth, double BarHeight) Sizes { get; }
+    /// <summary>The window has a title bar to drag it by, as its movie has a "m_dragBar" (vfunc_52, uidialog.cpp:220). One without is put
+    /// in its place on every layout; one with a bar keeps the place it was left at and stores it (<see cref="UiController.KeepsPlace"/>).</summary>
+    protected virtual bool HasTitleBar => Sizes is { BarWidth: > 0, BarHeight: > 0 };
     /// <summary>Where the window and its title bar begin: a panel may reach above or left of the point the window is placed by.</summary>
     protected virtual (double X, double Y, double BarX, double BarY) Places => default;
     /// <summary>The window takes the mouse this far around it too: its ground goes on over the whole stage.</summary>
@@ -199,7 +202,6 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
             Answer(e, "getWindowWidth", () => OuterSize?.Width);
             Answer(e, "getWindowHeight", () => OuterSize?.Height);
         }
-        e.SetDynamic(DragBarName, bar);
         Resize();
         Function(e, "setDragBar", _ => { });
         Function(e, "startOpen", _ => StartMotion(true));
@@ -240,6 +242,9 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         static void Set(AsSprite s, double x, double y, double w, double h) => (s.x, s.y, s.width, s.height) = (x, y, w, h);
         Set(panel, x - Around, y - Around, width + 2 * Around, height + 2 * Around);
         Set(bar, barX, barY, barWidth, barHeight);
+        bool has = HasTitleBar;
+        bar.name = has ? DragBarName : "m_noDragBar";     // found by its name too
+        Entity.SetDynamic(DragBarName, has ? bar : null);
     }
 
     protected void Function(AsObject on, string name, Action<object[]> f) =>
@@ -461,7 +466,10 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     enum Motion { None, Open, Close }
     const double OpenTime = 0.16, SettleTime = 0.08, CloseTime = 0.1, StartOffset = 25, TopOffset = 7, LongestStep = 0.05;
     Motion motion;
-    double motionTime, motionScale, startOffset, topOffset, restY, openTime, settleTime, closeTime;
+    double motionTime, motionScale, startOffset, topOffset, restY, openTime, settleTime, closeTime, steppedY;
+
+    /// <summary>A layout that puts the window in its place while it moves gives the motion its new end.</summary>
+    void TakePlace() { if (motion != Motion.None && Entity.y != steppedY) restY = steppedY = Entity.y; }
 
     /// <summary>Time has to pass for the window: it moves, or something in it counts.</summary>
     public bool Running => motion != Motion.None || window.Counting;
@@ -481,7 +489,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         if (FadeOnly is { } fade) (startOffset, topOffset, openTime, settleTime, closeTime) = (0, 0, fade.Open, 0, fade.Close);
         motion = open ? Motion.Open : Motion.Close;
         motionTime = 0;
-        restY = Entity.y;
+        restY = steppedY = Entity.y;
         // UiController.Resize ends an opening that runs, which it reads from this member
         Entity.SetDynamic("m_openTween", open ? Entity : null);
         Step(0);
@@ -491,6 +499,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     void StopMotion()
     {
         if (motion == Motion.None) return;
+        TakePlace();
         motion = Motion.None;
         Entity.SetDynamic("m_openTween", null);
         Entity.y = restY;
@@ -500,13 +509,13 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     /// <summary>Where the window stands without its motion.</summary>
     protected (double X, double Y) Rest
     {
-        get => (Entity.x, motion == Motion.None ? Entity.y : restY);
+        get { TakePlace(); return (Entity.x, motion == Motion.None ? Entity.y : restY); }
         set
         {
             double moved = value.Y - Rest.Y;
             Entity.x = value.X;
             Entity.y += moved;
-            restY = value.Y;
+            (restY, steppedY) = (value.Y, Entity.y);
         }
     }
 
@@ -523,6 +532,13 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     static double EaseOut(double t) => 1 - (1 - t) * (1 - t);
 
     void Step(double dt)
+    {
+        TakePlace();
+        Motioned(dt);
+        steppedY = Entity.y;
+    }
+
+    void Motioned(double dt)
     {
         motionTime += dt;
         double t = motionTime / motionScale;

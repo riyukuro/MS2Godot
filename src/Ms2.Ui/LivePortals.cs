@@ -228,10 +228,10 @@ public sealed class LivePortals
     /// before it reads the field's packets).</summary>
     public bool Attached => entities != null;
 
-    /// <summary>The built field's entities; the held messages are applied in order.</summary>
+    /// <summary>The built field's entities, of which only the portals are kept; the held messages are applied in order.</summary>
     public void Attach(IReadOnlyList<FieldEntity> fieldEntities)
     {
-        entities = fieldEntities ?? Array.Empty<FieldEntity>();
+        entities = fieldEntities == null ? Array.Empty<FieldEntity>() : fieldEntities.Where(FieldAttachEntities.IsPortal).ToArray();
         foreach (var m in pending) Apply(m);
         pending.Clear();
     }
@@ -298,7 +298,7 @@ public sealed class LivePortals
         }
         else
         {
-            var e = entities.FirstOrDefault(x => x.HasMixin("Portal") && (int)x.Number("PortalID") == m.Id);
+            var e = entities.FirstOrDefault(x => (int)x.Number("PortalID") == m.Id);
             if (e != null)
             {
                 p.Entity = e; p.HasEntity = true;

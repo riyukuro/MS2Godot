@@ -25,8 +25,9 @@ public sealed partial class SystemMenuWindow : SystemMenuState, IDrawnWindow
 
     public Action Changed { get; set; }
 
-    /// <summary>The menu stands where the longer one does: the movie's own size counts the hidden line too.</summary>
-    public override (double Width, double Height) CentredSize => (Width, WholeHeight);
+    /// <summary>What shows is in the middle. The movie counts the hidden way out too (its height is 372 with and without it), which puts
+    /// the shorter menu half a line above the middle.</summary>
+    public override (double Width, double Height) CentredSize => (Width, Height);
     /// <summary>The line out of the field came or went.</summary>
     public Action HeightChanged = static () => { };
     public double Height => WholeHeight - (Entries.Count == 7 ? 0 : Pitch);

@@ -137,6 +137,7 @@ public readonly record struct CubeShape(int Triangles, double Area, bool Full)
                 area += Math.Sqrt(cx * cx + cy * cy + cz * cz) / 2;
                 tris++;
             }
+            m0.DropCopies();
         }
         double dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, box = 2 * (dx * dy + dy * dz + dx * dz);
         return new CubeShape(tris, area, box > 0 && area >= FullShare * box);

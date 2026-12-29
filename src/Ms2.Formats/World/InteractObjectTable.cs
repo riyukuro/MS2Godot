@@ -45,7 +45,7 @@ public sealed class InteractObjectRow
     public float InteractionDistance;
 
     // <quest>
-    public QuestMaskTable.Mask MaskUse = new();
+    public QuestMaskTable.Mask MaskUse = QuestMaskTable.Mask.None;
 
     // <item>
     public uint ItemCode, ItemConsume;
@@ -63,7 +63,7 @@ public sealed class InteractObjectRow
 
     // <effect>
     public string EffectNormal = "", EffectReactable = "", EffectSuccess = "", EffectInteraction = "";
-    public QuestMaskTable.Mask MaskNormal = new(), MaskReactable = new(), MaskInteraction = new();
+    public QuestMaskTable.Mask MaskNormal = QuestMaskTable.Mask.None, MaskReactable = QuestMaskTable.Mask.None, MaskInteraction = QuestMaskTable.Mask.None;
 
     // <room>, <homePrivilege>, <arena>, <display>, <mastery>
     public int PartyPortal, HomePrivilegeCheck, CanInteractTeamId;
@@ -111,6 +111,14 @@ public sealed class InteractObjectTable
     /// (IsElementAvailable at interactobjectdata.cpp:424).</summary>
     public static void Parse(byte[] xml, Dictionary<int, InteractObjectRow> map, Func<string, string, bool> available = null)
     {
+        // most rows have the same few masks (no quest at all), so those of the same texts are one
+        var masks = new Dictionary<(string, string), QuestMaskTable.Mask>();
+        QuestMaskTable.Mask MaskOf(TableXml.Node e)
+        {
+            var key = (e["maskQuestID"] ?? "", e["maskQuestState"] ?? "");
+            if (!masks.TryGetValue(key, out var mask)) masks[key] = mask = QuestMaskTable.FromEntity(key.Item1, key.Item2);
+            return mask;
+        }
         foreach (var r in XmlRows.Elements(xml, "interact", rootChildren: true))
         {
             if (available != null && !available(r["locale"] ?? "", r["feature"] ?? ""))
@@ -154,7 +162,7 @@ public sealed class InteractObjectTable
                         row.InteractionDistance = Float(sub["interactionDistance"]);
                         break;
                     case "quest":
-                        row.MaskUse = QuestMaskTable.FromEntity(sub["maskQuestID"], sub["maskQuestState"]);
+                        row.MaskUse = MaskOf(sub);
                         break;
                     case "item":
                         row.ItemCode = UInt(sub["code"]);
@@ -209,9 +217,9 @@ public sealed class InteractObjectTable
                 foreach (var mask in sub.Elements())
                     switch (mask.Name)
                     {
-                        case "maskNormal": row.MaskNormal = QuestMaskTable.FromEntity(mask["maskQuestID"], mask["maskQuestState"]); break;
-                        case "maskReactable": row.MaskReactable = QuestMaskTable.FromEntity(mask["maskQuestID"], mask["maskQuestState"]); break;
-                        case "maskInteraction": row.MaskInteraction = QuestMaskTable.FromEntity(mask["maskQuestID"], mask["maskQuestState"]); break;
+                        case "maskNormal": row.MaskNormal = MaskOf(mask); break;
+                        case "maskReactable": row.MaskReactable = MaskOf(mask); break;
+                        case "maskInteraction": row.MaskInteraction = MaskOf(mask); break;
                     }
             }
             map[row.Id] = row;

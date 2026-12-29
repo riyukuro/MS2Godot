@@ -90,23 +90,11 @@ jobs:
             8.0.x
             10.0.x
       - name: Tools
-        # Git Bash on the Windows runner has no unzip: engine/fetch.sh falls back to 7-Zip, engine/satori/fetch.sh
-        # gets an unzip that runs 7-Zip
+        # Git Bash on the Windows runner has no unzip: engine/unpack-zip.sh takes what is there, and every way it knows is tried here
         run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          if ! command -v unzip > /dev/null; then
-            cat > "$RUNNER_TEMP/bin/unzip" <<'EOF'
-          #!/bin/bash
-          # unzip [-q] [-o] <zip> -d <dir>, with 7-Zip
-          zip= dir=
-          while [ $# -gt 0 ]; do case "$1" in -q|-o) ;; -d) dir=$2; shift ;; *) zip=$1 ;; esac; shift; done
-          exec 7z x -y -bd -o"$dir" "$zip" > /dev/null
-          EOF
-            chmod +x "$RUNNER_TEMP/bin/unzip"
-            echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          fi
           python --version
           dotnet --list-sdks
+          python -I engine/test_unpack_zip.py
       - name: Engine
         run: engine/fetch.sh "$RUNNER_TEMP/engine" ${{ matrix.platform }}
       # as in ci.yml: a release file that differs from its pin in engine/satori/satori.props fails the job; a release

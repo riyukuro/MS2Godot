@@ -29,9 +29,17 @@ public sealed class SkinJointMap
     public static SkinJointMap Of(MeshGeometry g)
     {
         if (!g.Has(MeshArray.Joints) || !g.Has(MeshArray.Weights)) return null;
-        var marks = new byte[ushort.MaxValue + 1];
+        // rented: a 64 KB array for each skinned mesh of a load is a large object
+        var room = Pack.PackSet.Buffers.Rent(ushort.MaxValue + 1);
+        try { return Of(g, room.AsSpan(0, ushort.MaxValue + 1)); }
+        finally { Pack.PackSet.Buffers.Return(room); }
+    }
+
+    static SkinJointMap Of(MeshGeometry g, Span<byte> marks)
+    {
+        marks.Clear();
         g.Joints(marks);
-        int max = Array.LastIndexOf(marks, (byte)1);
+        int max = marks.LastIndexOf((byte)1);
         var at = new int[max + 1];
         var used = new List<int>();
         for (int b = 0; b <= max; b++)
