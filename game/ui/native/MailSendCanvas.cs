@@ -148,12 +148,6 @@ public sealed partial class MailSendCanvas : NativeWindowCanvas
         }
     }
 
-    void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at)
-    {
-        float room = t.Rect.Size.X - 4;
-        DrawTextWithin(l, t, s, at, room, middle: TextWidth(t, s) > room);
-    }
-
     const float CountGap = 10;
 
     void DrawCount()

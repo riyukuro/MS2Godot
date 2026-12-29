@@ -273,7 +273,7 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
     void DrawLabel(DrawLayer l, PictureText t, string s, Vector2 at)
     {
         if (t.Style.Wrap) DrawRich(l, t, Marked(s), at, shrinks: true);
-        else DrawFitted(l, t, s, at);
+        else DrawOwn(l, t, s, at);
     }
 
     /// <summary>A text without markup, for the calls that read markup.</summary>
@@ -281,7 +281,7 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
 
     /// <summary>A one-line text at its own place, smaller when it is wider than its field. Letters of another size stay halfway down the line
     /// they have at their own, beside what they name.</summary>
-    void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at)
+    void DrawOwn(DrawLayer l, PictureText t, string s, Vector2 at)
     {
         float room = t.Rect.Size.X - 4;
         var style = StyleOf(t);
@@ -298,13 +298,13 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
         float room = t.Rect.Size.X - 4;
         if (TextWidth(t, s) > room) { DrawTextWithin(l, t, s, at, room, middle: true); return; }
         at.Y += MathF.Max(0, t.Rect.Size.Y - (4 + assets.LineRatios(StyleOf(t).FontClass).Height * t.Style.Size) * t.Scale.Y) / 2;
-        DrawFitted(l, t, s, at);
+        DrawOwn(l, t, s, at);
     }
 
     void DrawPage()
     {
         page.Clear(); side.Clear();
-        DrawFitted(page, Named(pics.Get(Title), TextField), assets.Str("$s_blackmarket_title"), pics.PlaceOf(Dialog, "m_title") ?? At(78, 19));
+        DrawOwn(page, Named(pics.Get(Title), TextField), assets.Str("$s_blackmarket_title"), pics.PlaceOf(Dialog, "m_title") ?? At(78, 19));
         DrawLabels(page, PageBack(pics, Pages[win.Page]), PageAt);
         if (win.Page != 0) return;
         DrawLabels(side, ConditionsBack(pics), SideAt);
@@ -344,13 +344,13 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
             case MarketSpot.TabSearch or MarketSpot.TabSell:
                 DrawPicture(p.Layer, TabFace(pics, p.Frame), at);
                 var t = Label(TabText(pics, p.Frame));
-                DrawFitted(p.Layer, Within(t, t.Rect.Position.X, t.Rect.Position.Y, w - 2 * t.Rect.Position.X), label, at);
+                DrawOwn(p.Layer, Within(t, t.Rect.Position.X, t.Rect.Position.Y, w - 2 * t.Rect.Position.X), label, at);
                 return;
             case MarketSpot.SortLevel or MarketSpot.SortPrice:
                 var face = SortFace(pics, p.Symbol, p.Frame);
                 DrawPicture(p.Layer, face, at);
                 var title = Label(face);
-                DrawFitted(p.Layer, title, label, at);
+                DrawOwn(p.Layer, title, label, at);
                 if (win.SortColumn == (spot == MarketSpot.SortLevel ? "level" : "price"))
                 {
                     float half = Math.Min(TextWidth(title, label), title.Rect.Size.X - 4) / 2;
@@ -361,12 +361,12 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
             case MarketSpot.Help:
                 DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, HelpSize), at);
                 var h = Label(pics.Get(p.Symbol, p.Frame));
-                DrawFitted(p.Layer, Within(h, h.Rect.Position.X, h.Rect.Position.Y, w - 2 * h.Rect.Position.X), label, at);
+                DrawOwn(p.Layer, Within(h, h.Rect.Position.X, h.Rect.Position.Y, w - 2 * h.Rect.Position.X), label, at);
                 return;
         }
         var pic = pics.Get(p.Symbol, p.Frame);
         DrawPicture(p.Layer, pic, at);
-        if (label != null) DrawFitted(p.Layer, Label(pic), label, at);
+        if (label != null) DrawOwn(p.Layer, Label(pic), label, at);
     }
 
     // ---- the rows
@@ -422,7 +422,7 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
     {
         DrawPicture(l, RowBack(pics, MesoRow), at);
         var amount = Field(MesoRow, "m_sellMeso");
-        DrawFitted(l, amount, m.Mesos, at);
+        DrawOwn(l, amount, m.Mesos, at);
         float right = amount.Rect.Position.X + 2 + Math.Min(amount.Rect.Size.X - 4, TextWidth(amount, m.Mesos)) + CoinGap;
         DrawPicture(l, pics.Get(MesoIcon), at + new Vector2(MathF.Round(right), pics.PlaceOf(MesoRow, "m_mesoIcon")?.Y ?? 27));
         right += pics.Get(MesoIcon).Bounds.Size.X + WordsGap;
@@ -449,7 +449,7 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
         var at = RowAt(p.Index) + At(BlackMarketWindow.ButtonX, BlackMarketWindow.ButtonY);
         var pic = pics.Get(RowButton, p.Frame);
         DrawPicture(p.Layer, pic, at);
-        DrawFitted(p.Layer, Label(pic), Note(win.ButtonOf(p.Index)), at);
+        DrawOwn(p.Layer, Label(pic), Note(win.ButtonOf(p.Index)), at);
     }
 
     // ---- under the rows
@@ -458,7 +458,7 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
     {
         foot.Clear();
         string shown = Pages[win.Page];
-        DrawFitted(foot, Field(shown, "m_page"), win.PageNumber.ToString(CultureInfo.InvariantCulture), PageAt);
+        DrawOwn(foot, Field(shown, "m_page"), win.PageNumber.ToString(CultureInfo.InvariantCulture), PageAt);
         switch (win.Page)
         {
             case 1: Tell(Counter, "m_counter", MarketText.OwnCount); break;

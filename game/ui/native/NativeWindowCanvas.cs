@@ -392,14 +392,15 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     /// <summary>Whether <paramref name="t"/> is the label of the button, tab or row that is being drawn, and one that begins where its full
     /// size does when it is made smaller to fit. That is so for every kind with a one-line field but the headings of lists; where the field
     /// breaks lines the movie makes them small enough to fill it, and the one larger line drawn here goes halfway down (measured in every
-    /// movie, tools/As3Run labels). At a larger text size all go halfway down.</summary>
+    /// movie, tools/As3Run labels). The journal cuts a quest's name, so ours goes halfway down, beside its box. At a larger text size all go halfway down.</summary>
     protected bool StaysAtTop(PictureText t) =>
-        drawing != null && t.Name == LabelField && !t.Style.Wrap && !LargeText && !Headings.Contains(drawing.Symbol);
+        drawing != null && t.Name == LabelField && !t.Style.Wrap && !LargeText && !Halfway.Contains(drawing.Symbol);
     const string LabelField = "textField";
-    static readonly HashSet<string> Headings = new(StringComparer.OrdinalIgnoreCase)
+    static readonly HashSet<string> Halfway = new(StringComparer.OrdinalIgnoreCase)
     {
         "export_renderer_category", "export_renderer_category_low", "export_renderer_category_symbol",
         "UIShopDialog_renderer_category_symbol", "UIShopDialog_renderer_gacha_category_symbol", "UITradeDialogEx_btn_262TypeB",
+        Ms2.Ui.Hud.QuestWindowState.QuestRow,
     };
 
     /// <summary>Whether <paramref name="t"/> is the label of the button that is being drawn and breaks lines: a smaller line goes halfway down.</summary>
@@ -510,6 +511,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (middle) t = Middle(t, size);
         text.Draw(item, style.Sized(style.Grown * size), s, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, t.Scale, color ?? style.Color, l.Pages);
     }
+
+    /// <summary>One line at its own place. Wider than <paramref name="room"/> it is made smaller: halfway down its field, a button's label
+    /// at its top (<see cref="StaysAtTop"/>).</summary>
+    protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at, float room) =>
+        DrawTextWithin(l, t, s, at, room, middle: !StaysAtTop(t) && TextWidth(t, s) > room);
+    protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at) => DrawFitted(l, t, s, at, t.Rect.Size.X - 4);
 
     /// <summary>The hint of an empty search field with <paramref name="room"/> for it (<see cref="SearchHint"/>).</summary>
     protected string SearchHintIn(PaintStyle style, string sentence, float room, float scale = 1) =>

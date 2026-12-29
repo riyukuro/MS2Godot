@@ -271,7 +271,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         // all lists' names are as large as the widest of them can be
         float width = TextWidth(t, assets.Str(win.SubTabLabel(p.Index))), widest = SubTabRoom;
         for (int i = 0; i < win.SubTabs; i++) widest = Math.Max(widest, TextWidth(t, assets.Str(win.SubTabLabel(i))));
-        DrawTextWithin(p.Layer, t, assets.Str(win.SubTabLabel(p.Index)), at, widest > SubTabRoom ? SubTabRoom * width / widest : SubTabRoom, null, true);
+        DrawTextWithin(p.Layer, t, assets.Str(win.SubTabLabel(p.Index)), at, widest > SubTabRoom ? SubTabRoom * width / widest : SubTabRoom, middle: !StaysAtTop(t));
     }
 
     void DrawFilter()
@@ -536,9 +536,6 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         var t = Named(pic, "textField");
         DrawFitted(p.Layer, t, assets.Str(win.Actions[p.Index].Label), at, t.Rect.Size.X - 4);
     }
-
-    /// <summary>A one-line text at its own place, or smaller and in the middle of its field when it is wider than its room.</summary>
-    void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at, float room) => DrawTextWithin(l, t, s, at, room, middle: TextWidth(t, s) > room);
 
     /// <summary>The links of the shown quest's story, each with the middle of its first char from the story's corner.</summary>
     public List<(string Url, Vector2 At)> StoryLinks() => win.Id == 0 || win.Story.Length == 0 ? new() : BlockOf(StoryField, win.Story).LinkPoints();

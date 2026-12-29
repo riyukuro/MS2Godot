@@ -145,7 +145,7 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         void Label(string field, string key, double y, double height)
         {
             var t = Beside(Named(labels, field), y + lower, height);
-            DrawTextWithin(back, t, assets.Str(key), Vector2.Zero, t.Rect.Size.X - 4, middle: TextWidth(t, assets.Str(key)) > t.Rect.Size.X - 4);
+            DrawFitted(back, t, assets.Str(key), Vector2.Zero);
         }
     }
 
