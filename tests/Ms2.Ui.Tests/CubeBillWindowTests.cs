@@ -18,11 +18,15 @@ public class CubeBillWindowTests
         public CubeBillDialogController C;
         public ProgressHand Hand;
         readonly bool phone;
+        /// <summary>The text size option as a factor.</summary>
+        readonly double text;
         public CubeBillView View => C.Native;
 
         public Rig(bool phone, params (int Type, long Amount)[] rows) : this(phone, false, rows) { }
-        public Rig(bool phone, bool preview, params (int Type, long Amount)[] rows)
+        public Rig(bool phone, bool preview, params (int Type, long Amount)[] rows) : this(phone, preview, 1, rows) { }
+        public Rig(bool phone, bool preview, double text, params (int Type, long Amount)[] rows)
         {
+            this.text = text;
             this.phone = phone;
             Bill = new CubeBill { Send = Sent.Add, CloseBill = () => { if (C is { IsClosed: false }) C.Close(); } };
             Bill.OpenBill = Open;
@@ -47,7 +51,7 @@ public class CubeBillWindowTests
                 var c = C;
                 c.Native = page.View;
                 return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }));
-            });
+            }, text: text);
         }
 
         public void Buy() { if (phone) Hand.Tap("buy"); else Hand.Click(CubeBillSpot.Buy); }
@@ -128,6 +132,24 @@ public class CubeBillWindowTests
         r.Buy();
         r.Hand.Run(1);
         Assert.That((r.C.IsClosed, r.Sent.Count), Is.EqualTo((true, 0)));
+    }
+
+    [GameData]
+    [Test]
+    public void OnAPhoneTheLettersFollowTheTextSize()
+    {
+        static (int Words, int Amount, int High) Of(double text)
+        {
+            var r = new Rig(true, false, text, (1, 1234567), (3, 120));
+            r.Hand.Run(1);
+            var parts = r.Hand.Page.Areas.First(a => a.Name == "bill").List.Parts;
+            var row = parts.First(p => p.Name.StartsWith("amount"));
+            return (parts.First(p => p.Name.StartsWith("words")).Texts[0].Size, row.Texts.Max(t => t.Size), row.Box.H);
+        }
+        var (usual, large) = (Of(1), Of(1.5));
+        Assert.That(large.Words, Is.EqualTo(usual.Words * 1.5).Within(1));
+        Assert.That(large.Amount, Is.EqualTo(usual.Amount * 1.5).Within(1));
+        Assert.That(large.High, Is.GreaterThan(PhoneKit.LinePitch(large.Amount)), "the row has the room for them");
     }
 
     [GameData]

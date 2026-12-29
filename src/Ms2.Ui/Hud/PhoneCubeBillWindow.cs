@@ -30,17 +30,17 @@ public sealed class PhoneCubeBillWindow : PhoneProgressWindow
     protected override void Build(PhoneArea area)
     {
         if (area != sheet) return;
-        int g = M.Gap, size = M.S(46), high = Math.Max(PhoneKit.LinePitch(size) + g, M.S(84)), y = 0;
+        int g = M.Gap, size = M.Text(46), high = Math.Max(PhoneKit.LinePitch(size) + g, M.S(84)), y = 0;
         var view = ContentOf(sheet);
         var l = sheet.List;
         l.Clear();
         (l.Bar, l.View, l.Rim) = (default, view, M.Rim);
-        foreach (var line in PhoneMarkup.Paragraphs(View.Words, PhoneKit.OnCell)) y = Kit.Paragraph(l.Parts, "words", line, M.S(42), g, y, view.W - 2 * g);
+        foreach (var line in PhoneMarkup.Paragraphs(View.Words, PhoneKit.OnCell)) y = Kit.Paragraph(l.Parts, "words", line, M.Text(42), g, y, view.W - 2 * g);
         y += 2 * g;
         for (int i = 0; i < View.Lines.Count; i++)
         {
             var line = View.Lines[i];
-            int left = line.Part ? 6 * g : 2 * g, letters = line.Part ? M.S(40) : size;
+            int left = line.Part ? 6 * g : 2 * g, letters = line.Part ? M.Text(40) : size;
             var p = Card("amount " + Id(i), new PhoneRect(0, y, view.W, high), null);
             int from = PhonePrice.Put(Kit, p, line.Money, letters, PhoneKit.White, view.W - 2 * g, y + high / 2, view.W * 0.5);
             Kit.Put(p, PhoneMarkup.Text(T(line.Name)), letters, line.Part ? Soft : PhoneKit.White, left, y + high / 2, from - g - left);
