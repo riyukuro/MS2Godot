@@ -836,9 +836,9 @@ Patches 0117, 0121 and 0122 are about single slow frames:
   Measured (RTX 3060 on Linux, town, a modelled 144 Hz display, two sessions per value): the driver holds the submitting thread for
   about 1.5 ms every 330 frames with 0, every 1,000 with 1 and every 500 with 2. In 79 s without a frame limit that is 123, 43 and
   84 times, at a limit of 144 it is 36, 16 and 24 times. It rarely reaches the screen, because the card finishes the picture in time
-  all the same: 8 of 157 of these frames were shown late with 0, 5 of 58 with 1, 20 of 109 with 2. At the limit neither value made the
-  longest 0.1 % of the frames shorter (standing and walking 9.5 and 11.0 ms with 0, 9.3 and 12.2 with 1, 10.0 and 12.0 with 2), so the
-  default stays 0.
+  all the same: 8 of 157 of these frames were shown late with 0, 5 of 58 with 1, 20 of 109 with 2. At the limit the longest
+  0.1 % of the frames did not get clearly shorter with either (standing and walking 9.5 and 11.0 ms with 0, 9.3 and 12.2 with 1, 10.0
+  and 12.0 with 2), so the default stays 0.
 - 0122: the log file is written by a thread of its own, so a log line does not wait for the disk. An error is still in the file before its call
   returns, for the case that a crash follows.
 
