@@ -35,6 +35,36 @@ public sealed partial class EmoticonShapesCheck
         return others;
     }
 
+    /// <summary>The arrow over a portal and the light over a card, which their signs ask for before they draw them: they come after a wait, with
+    /// their meshes, so that their first drawing has no outline by itself.</summary>
+    async Task First()
+    {
+        var arrow = QuestArrowSignArt.Of(assets);
+        var card = EmoticonCardArt.Of(assets, EmoticonCardArt.Prefix + "rock");
+        await Until(() => arrow.Read && card.Read, "the arrow and the card");
+        if (!arrow.Usable || !card.Usable) { fails.Add(arrow.Gap ?? card.Gap ?? "no arrow or no card"); return; }
+        await One("the arrow over a portal", arrow, () => arrow.Ready(true), ink => arrow.Paint(ink, true));
+        await One("the light over a card", card, () => card.LightReady, card.PaintLight);
+
+        async Task One(string what, HeadSignArt of, Func<bool> ready, Action<PopupInk> paint)
+        {
+            of.Opened();
+            of.Came += Nothing;
+            if (ready()) fails.Add(what + " is there at once: the check sees nothing");
+            await Until(ready, what);
+            NativePicture.Listed = NativePicture.Alone = 0;
+            var ink = new PopupInk(root, art.Fps, FrameRateClock.RenderTime);
+            paint(ink);
+            GD.Print($"emoticon shapes: {what}, first drawing: {NativePicture.Listed} pieces, {NativePicture.Alone} outlines by themselves");
+            if (NativePicture.Listed == 0) fails.Add(what + " draws nothing");
+            if (NativePicture.Alone > 0) fails.Add($"{what}: {NativePicture.Alone} outlines are drawn by themselves");
+            await Frames(2);
+            ink.Free();
+            of.Came -= Nothing;
+            of.Closed();
+        }
+    }
+
     static Rect2 BoxOf(NativePicture p) => p.AllQuads().Where(static q => !q.Turned).Select(static q => q.Dst).Aggregate(static (a, b) => a.Merge(b));
 
     /// <summary>One view has the outlines by themselves, the other the meshes, at the same places, drawn by the same code as in the game and begun

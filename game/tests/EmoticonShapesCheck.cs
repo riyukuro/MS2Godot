@@ -65,6 +65,7 @@ public sealed partial class EmoticonShapesCheck : Node
         await Pixels();
         foreach (int rate in new[] { 60, 144 }) await Motion(rate, Number("--motion", 1));
         await Asked();
+        await First();
         await Fields(Number("--fields", 3));
         art.Came -= Nothing;
         art.Closed();

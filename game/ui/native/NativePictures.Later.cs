@@ -67,6 +67,19 @@ public sealed partial class NativePictures
         return true;
     }
 
+    /// <summary>The same for a picture of these that is flattened already: its atlases are read and the meshes of its outlines made,
+    /// so that the frame that draws it first does neither.</summary>
+    internal bool Later(string name, Func<NativePictures, NativePicture> known)
+    {
+        if (!later.TryGetValue((name, Transform2D.Identity, 0), out var l) || l.Pictures is not [var picture])
+        {
+            preparing = true;       // naming it would take its atlases here
+            try { picture = known(this); }
+            finally { preparing = false; }
+        }
+        return Later(name, Transform2D.Identity, 0, _ => [picture], out _);
+    }
+
     // whether an atlas would have to be loaded for them
     bool Lacks(LaterPictures l)
     {

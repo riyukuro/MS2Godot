@@ -63,6 +63,13 @@ public abstract class HeadSignArt
     internal void Opened() => Art.Opened();
     internal void Closed() => Art.Closed();
 
+    /// <summary>A picture a sign waits for is there now.</summary>
+    internal event Action Came { add => Art.Pictures.Came += value; remove => Art.Pictures.Came -= value; }
+
+    /// <summary>Whether a picture has its atlases and the meshes of its outlines, so that the frame that draws it first makes none of
+    /// them; false while they are made (<see cref="Came"/> tells when to ask again). The other argument is what it is known by.</summary>
+    protected bool There(string name, Func<NativePictures, NativePicture> picture) => Art.Pictures.Later(name, picture);
+
     /// <summary>What the pictures drawn so far could not express, null when nothing.</summary>
     internal string Gap => Art?.Pictures.Broken;
 
