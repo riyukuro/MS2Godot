@@ -581,14 +581,13 @@ public sealed class CubePalette
         var cubes = new List<UgcCube>();
         if (filter.IsBox) LoadBox(cubes, filter); else LoadNormal(cubes, filter);
         var outList = new List<UgcCube>(cubes.Count);
-        var cat = ctx.Tables?.CubeCategories;
         var named = filter.Tag != 0 && ctx.Tables is { Global: true } t ? t.CubeTagsNamed(filter.Tag) : null;
         foreach (var c in cubes)
         {
             if (!filter.IncludeTagged && InMapItems(c.ItemId))
             {
                 var row = ctx.Housing(c.ItemId);
-                if (row != null && cat != null && cat.HasAnyField(row.CategoryTags)) continue;
+                if (row != null && ctx.Tables.CubeInFieldTabs(row.CategoryTags)) continue;
             }
             if (filter.UsableOnly && c.IsLocked) continue;
             if (!string.IsNullOrEmpty(filter.Text) && !TextMatches(filter.Text, c.Name)) continue;

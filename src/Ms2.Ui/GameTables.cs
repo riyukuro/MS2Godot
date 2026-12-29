@@ -1650,6 +1650,25 @@ public sealed partial class GameTables
             if (name != null && name.Contains(wanted, StringComparison.Ordinal) && int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) found.Add(n);
         return found;
     }
+    /// <summary>The piece stands under one of the tabs of the field (HasAnyField @0x140886a40). The global version asks by the names
+    /// (IsOutsideTabs, GMS2 @0x140765880): a tab whose name holds the name of one of the tags.</summary>
+    public bool CubeInFieldTabs(IReadOnlyList<int> tags)
+    {
+        if (tags == null || CubeCategories is not { } table) return false;
+        if (!Global) return table.HasAnyField(tags);
+        foreach (int tag in tags)
+        {
+            if (!cubeTagsInTabs.TryGetValue(tag, out bool there))
+            {
+                if (UgcCubeCategoryName(tag) is { Length: > 0 } name)
+                    foreach (int tab in table.FieldTabs) if (UgcCubeCategoryName(tab).Contains(name, StringComparison.Ordinal)) { there = true; break; }
+                cubeTagsInTabs[tag] = there;
+            }
+            if (there) return true;
+        }
+        return false;
+    }
+    readonly Dictionary<int, bool> cubeTagsInTabs = new();
     Dictionary<string, string> ugcCubeCategoryNames;
     /// <summary>CItemDataTable's colour palettes by colorSN, loaded on first use (a test may set its own).</summary>
     public Ms2.Ui.Items.ColorPaletteTable ColorPalettes

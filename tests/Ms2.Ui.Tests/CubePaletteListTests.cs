@@ -70,6 +70,29 @@ public class CubePaletteListTests
         if (!tables.Global) Assert.That(others, Is.Zero);
     }
 
+    /// <summary>In the owner's house the pieces of the field's tabs are left out; the global version knows them by the names of their tags
+    /// (IsOutsideTabs).</summary>
+    [Test, GameData]
+    public void TheFieldsPiecesStayOutOfTheHouse()
+    {
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
+        var all = new CubePalette(Context(tables)).Load(Furnishings(5));
+        var filter = Furnishings(5);
+        filter.IncludeTagged = false;
+        var inside = new CubePalette(Context(tables)).Load(filter).Select(c => c.ItemId).ToHashSet();
+        string[] tabs = tables.CubeCategories.FieldTabs.Select(tables.UgcCubeCategoryName).ToArray();
+        int byName = 0;
+        foreach (var c in all)
+        {
+            bool number = tables.CubeCategories.HasAnyField(c.CategoryTags);
+            bool field = number || tables.Global && c.CategoryTags.Any(t => tables.UgcCubeCategoryName(t) is { Length: > 0 } name && tabs.Any(b => b.Contains(name, StringComparison.Ordinal)));
+            Assert.That(inside.Contains(c.ItemId), Is.EqualTo(!field), $"{c.ItemId} {c.Name}");
+            if (field && !number) byName++;
+        }
+        TestContext.Out.WriteLine($"{all.Count} pieces, {inside.Count} in the house, {byName} left out by the name alone, {tabs.Length} tabs");
+        Assert.That(inside, Is.Not.Empty);
+    }
+
     /// <summary>The build mode makes a palette each time a lift was put down: it does not go through the items again.</summary>
     [Test, GameData]
     public void ASecondPaletteDoesNotGoThroughTheItemsAgain()
