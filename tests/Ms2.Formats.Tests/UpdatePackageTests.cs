@@ -24,7 +24,7 @@ public sealed class UpdatePackageTests : IDisposable
 
     [TestCase(""), TestCase("/etc/passwd"), TestCase("../a"), TestCase("a/../../b"), TestCase("a/./b"), TestCase("a//b"), TestCase("a/"), TestCase("C:/a"), TestCase("C:a"),
      TestCase("a\\b"), TestCase("..\\a"), TestCase("a:stream"), TestCase("nul"), TestCase("NUL.txt"), TestCase("a/con"), TestCase("a/Com1.dll"), TestCase("lpt9.a.b"), TestCase("a. "),
-     TestCase("a."), TestCase("a "), TestCase(" a"), TestCase("a\nb"), TestCase("\u00e4"), TestCase("a?"), TestCase("Data/Xml.m2d"), TestCase("data/x"), TestCase("DENOISER/x"),
+     TestCase("a."), TestCase("a "), TestCase(" a"), TestCase("a\nb"), TestCase("\u00e4"), TestCase("a?"), TestCase("DATA~1/x"), TestCase("Data/Xml.m2d"), TestCase("data/x"), TestCase("DENOISER/x"),
      TestCase(".ms2-update/new/x"), TestCase("a/b/c/d/e/f/g/h/i/j/k")]
     public void OtherNamesDoNot(string name)
     {

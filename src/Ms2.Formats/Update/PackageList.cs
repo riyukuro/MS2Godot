@@ -133,7 +133,7 @@ public static class PackageNames
             if (p.Length == 0) return "absolute or empty name";
             if (p[^1] is '.' or ' ' || p[0] == ' ') return "dots or blanks at the end";     // "." and ".." too
             foreach (char c in p)
-                if (c is < ' ' or > '~' || "<>:\"|?*\\".Contains(c)) return "letter";       // a drive, a stream, a backslash
+                if (c is < ' ' or > '~' || "<>:\"|?*\\~".Contains(c)) return "letter";       // a drive, a stream, a backslash, Windows' short names
             if (Reserved.Contains(p.Split('.')[0].TrimEnd(' '))) return "device name";
         }
         return Players.Contains(parts[0], StringComparer.OrdinalIgnoreCase) ? "a folder of the player's" : null;
