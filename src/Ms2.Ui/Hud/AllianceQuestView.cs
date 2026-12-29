@@ -41,6 +41,7 @@ public sealed class AllianceQuestView : WindowView
     public void SetStage(double height)
     {
         double beyond = CoversStage ? 0 : Math.Max(0, (height / Fit - AllianceQuestWindow.Lines) / 2);
+        if (beyond < 1.5) beyond = 0;       // a stage is a pixel larger than the screen on every side
         if (beyond == Beyond) return;
         Beyond = beyond;
         Moved(AllianceChange.Head);

@@ -106,7 +106,7 @@ public class AllianceQuestWindowTests
         var v = new AllianceQuestView();
         v.SetStage(720);
         Assert.That(v.Beyond, Is.Zero);
-        v.SetStage(1080);
+        v.SetStage(1082);     // 1080 lines: a stage is a pixel larger on every side
         Assert.That(v.Beyond, Is.Zero, "where the original has them");
         v.SetStage(1440);
         Assert.That(v.Beyond, Is.EqualTo(180));
