@@ -152,6 +152,7 @@ public class OfferAndSalonsTests
         public readonly SmartRecommendNotifyDialogController C;
         public readonly ProgressHand Hand;
         public readonly List<SmartRecommendItem> Bills = [];
+        public readonly List<string> Heard = [];
         readonly bool phone;
         public OfferView View => C.Native;
 
@@ -159,7 +160,7 @@ public class OfferAndSalonsTests
         {
             this.phone = phone;
             var model = ProgressData.Of.Model(50);
-            C = new() { OpenBilling = Bills.Add, ServerTick = () => 1 + (uint)((Hand?.Now ?? 0) * 1000) };
+            C = new() { OpenBilling = Bills.Add, PlaySound = Heard.Add, ServerTick = () => 1 + (uint)((Hand?.Now ?? 0) * 1000) };
             C.SetItem(new SmartRecommendItem(1, model.Tables.Vip.BenefitItems[0].ItemId, 1, 5, "Potions for a long fight", "Five potions at once", "Look", 0, 100, 0, 1, 0));
             Hand = new ProgressHand(C, model, phone, () => { var h = new OfferWindowHost(C); return (h, h.Window); },
                 kit => { var page = new PhoneOfferWindow(kit); C.Native = page.View; return (page, new PhoneProgressHost(C, page, () => { if (C.Native == page.View) C.Native = null; })); }, screen, text)
@@ -168,6 +169,22 @@ public class OfferAndSalonsTests
 
         public void Buy() { if (phone) Hand.Tap("buy"); else Hand.Click(OfferSpot.Buy); }
         public void Next() { if (phone) Hand.Tap("next"); else Hand.Click(OfferSpot.Next); }
+    }
+
+    /// <summary>The option, a plugged mouse or a turned screen gives the open offer another form: it goes on, with the time it has left.</summary>
+    [GameData]
+    [Test]
+    public void TheOfferGoesOnInItsOtherForm([Values] bool phone)
+    {
+        var r = new OfferRig(phone);
+        r.Hand.Run(6);
+        r.Hand.Switch(!phone, () => r.C.Native = null);
+        Assert.That(r.Heard, Has.Count.EqualTo(1), "it is heard when it comes");
+        Assert.That((r.View.CanPress, r.View.Moves), Is.EqualTo((true, false)), "it does not come in again");
+        r.Hand.Run(3);
+        Assert.That(r.C.IsClosed, Is.False);
+        r.Hand.Run(3);
+        Assert.That(r.C.IsClosed, Is.True, "ten seconds in all");
     }
 
     [GameData]

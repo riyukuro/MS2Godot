@@ -13,9 +13,9 @@ public sealed partial class SmartRecommendNotifyDialogController
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool CoversStage => Native is { CoversStage: true };
 
-    void ShowOffer(Items.ItemInfoSlot slot)
+    void ShowOffer(Items.ItemInfoSlot slot, bool stands)
     {
         Native.Model = Model;
-        Native.Show(slot, item.ItemDescription, item.BuyButtonText, item.NpcImageType);
+        Native.Show(slot, item.ItemDescription, item.BuyButtonText, item.NpcImageType, stands);
     }
 }

@@ -32,10 +32,11 @@ public sealed class OfferView : WindowView
     public bool Moves => Open && !Still && (goes || Frame < Stands);
     public bool CanPress => Open && !goes && (Still || Frame >= Usable);
 
-    public void Show(ItemInfoSlot item, string words, string buyLabel, int helper)
+    /// <param name="stands">It came in before, in another form of the window.</param>
+    public void Show(ItemInfoSlot item, string words, string buyLabel, int helper, bool stands = false)
     {
         (Item, Words, BuyLabel, Helper) = (item, words ?? "", buyLabel ?? "", helper);
-        (Open, goes, Frame) = (true, false, 0);
+        (Open, goes, Frame) = (true, false, stands ? Stands : 0);
         Changed();
     }
 

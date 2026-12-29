@@ -34,6 +34,8 @@ public sealed partial class SmartRecommendNotifyDialogController : UiController
     SmartRecommendItem item;
     string boundSlotKey;
     uint closeTick;
+    /// <summary>When the offer goes by itself; null until it came. It outlives the window: another form of it goes on with the same offer.</summary>
+    uint? ends;
 
     public SmartRecommendItem Item => item;
     bool Loaded => Host?.Entity != null && !IsClosed;
@@ -52,7 +54,7 @@ public sealed partial class SmartRecommendNotifyDialogController : UiController
         Unloaded += ReleasePreviewSlot;
     }
 
-    public void SetItem(SmartRecommendItem recommendItem) => item = recommendItem;
+    public void SetItem(SmartRecommendItem recommendItem) => (item, ends) = (recommendItem, null);
 
     /// <summary>SetRecommendItem (@0x14134dc50, uismartrecommendbillingdialog.cpp:377).</summary>
     public void SetRecommendItem(int code, SmartRecommendShopTable table) => item = table?.Find(code);
@@ -68,11 +70,15 @@ public sealed partial class SmartRecommendNotifyDialogController : UiController
         preview.Count = (uint)Math.Max(1, item.ItemCount);
         boundSlotKey = TypeName;
         Model.ItemSlots[boundSlotKey] = new ItemInfoSlot(boundSlotKey, preview, 0, PreviewSlotIconType, 0);
-        if (Native != null) ShowOffer(Model.ItemSlots[boundSlotKey]);
+        if (Native != null) ShowOffer(Model.ItemSlots[boundSlotKey], ends != null);
         else Host.Invoke("Open", (object)boundSlotKey, item.ItemDescription, item.BuyButtonText, item.NpcImageType);
-        PlaySound(NotifyOpenSound);
-        uint delay = CloseDelayMs();
-        closeTick = delay > 0 ? ServerTick() + delay : 0;
+        if (ends == null)
+        {
+            PlaySound(NotifyOpenSound);
+            uint delay = CloseDelayMs();
+            ends = delay > 0 ? ServerTick() + delay : 0;
+        }
+        closeTick = ends.Value;
     }
 
     void ReleasePreviewSlot()
