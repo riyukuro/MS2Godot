@@ -57,33 +57,26 @@ public class ReadabilityOptionsTests
         Assert.That(oUnder.DamageTextScaleStep, Is.EqualTo(50));
     }
 
+    /// <summary>Without our settings store the slider is the client's own: its movie's range, its option.</summary>
     [Test]
-    public void InterfaceOptionPageDisablesDamageTextSliderWhenExperimentalOverrideActive()
+    public void WithoutOurSettingsTheDamageTextSliderIsTheClients()
     {
         var host = new GameOptionDialogTests.FakeHost();
         host.Options.InterfaceOption.DamageTextScaleStep = 120;
         var dialog = new GameOptionDialog(host);
         dialog.OnLoadComplete();
-
-        // Default (no Experimental override): Interface slider stays enabled and retail-ranged (no SetRange override)
-        dialog.Call("OnOpenTab", 2);   // Interface tab
-        dialog.Call("OnTabInit", 2);
-        Assert.That(host.T.Ranges.ContainsKey("m_damageTextScaleStep"), Is.False, "retail SWF slider range 50..150 is untouched");
-        Assert.That(host.T.Enabled["m_damageTextScaleStep"], Is.True);
-        Assert.That(host.T.Values["m_damageTextScaleStep"], Is.EqualTo(120f));
-
-        // With Experimental override active: Interface slider is disabled so there is one active source of truth
-        host.DamageTextScaleOverridden = true;
         dialog.Call("OnOpenTab", 2);
         dialog.Call("OnTabInit", 2);
-        Assert.That(host.T.Enabled["m_damageTextScaleStep"], Is.False);
+        Assert.That(host.T.Ranges.ContainsKey("m_damageTextScaleStep"), Is.False, "the movie's own range 50..150");
+        Assert.That(host.T.Enabled["m_damageTextScaleStep"], Is.True);
+        Assert.That(host.T.Values["m_damageTextScaleStep"], Is.EqualTo(120f));
         host.T.Values["m_damageTextScaleStep"] = 80f;
         dialog.Call("OnSave");
-        Assert.That(host.Options.InterfaceOption.DamageTextScaleStep, Is.EqualTo(120), "disabled slider must not overwrite stored retail scale");
+        Assert.That(host.Options.InterfaceOption.DamageTextScaleStep, Is.EqualTo(80));
     }
 
     [Test]
-    public void DamageTextScaleParsingAndDropdownMappingRoundTrip()
+    public void DamageTextScaleTextsParseAndRoundTrip()
     {
         Assert.That(ReadabilityOptions.ParseDamageTextScale(null, out var k0), Is.EqualTo(0));
         Assert.That(k0, Is.True);
@@ -98,70 +91,103 @@ public class ReadabilityOptionsTests
         Assert.That(ReadabilityOptions.ParseDamageTextScale("bogus", out var k5), Is.EqualTo(0));
         Assert.That(k5, Is.False);
 
-        for (int i = 0; i < ReadabilityOptions.DamageTextScaleSteps.Length; i++)
-        {
-            int step = ReadabilityOptions.DamageTextScaleFromIndex(i);
-            Assert.That(ReadabilityOptions.DamageTextScaleToIndex(step), Is.EqualTo(i));
-        }
         Assert.That(ReadabilityOptions.DamageTextScaleName(0), Is.EqualTo("default"));
         Assert.That(ReadabilityOptions.DamageTextScaleName(200), Is.EqualTo("200"));
     }
 
-    [Test]
-    public void ExperimentalPageCombatReadabilityChoiceFillsSavesCancelsResetsAndLocks()
+    static (GameOptionDialog Dialog, GameOptionDialogTests.FakeHost Host, ChoiceStore Store) DamageSlider(int client, int ours, string locked = null)
     {
-        var store = new ChoiceStore { Choices = { ["damage_text_scale"] = 4 } };   // 200%
+        var store = new ChoiceStore { Choices = { ["damage_text_scale"] = ours } };
+        if (locked != null) store.Locks["damage_text_scale"] = locked;
         var host = new GameOptionDialogTests.FakeHost { OwnTabIndex = 13 };
+        host.Options.InterfaceOption.DamageTextScaleStep = client;
         var dialog = new GameOptionDialog(host);
         dialog.AddOwnPages(store);
         dialog.OnLoadComplete();
-        var battle = dialog.ExtrasOf(OwnOptionTab.Battle);
+        dialog.Call("OnOpenTab", 2);
+        dialog.Call("OnTabInit", 2);
+        return (dialog, host, store);
+    }
 
-        Assert.That(GameOptionDialogTests.SectionRows(battle.Rows, OwnOptionTab.Battle, "Damage text")
-            .Any(r => r.Name == "m_damageTextScale"), Is.True, "in the Damage text section");
-        Assert.That(battle.Rows.Any(r => r.Kind == OwnRowKind.Choice && r.Name == "m_damageTextScale"), Is.True);
+    /// <summary>One slider for the damage text size, 50..200: it shows ours while ours is set, else the client's.</summary>
+    [TestCase(100, 0, 100f)]
+    [TestCase(80, 0, 80f)]
+    [TestCase(100, 200, 200f)]
+    [TestCase(100, 175, 175f)]
+    [TestCase(150, 120, 120f)]
+    public void TheDamageTextSliderShowsTheSizeInForce(int client, int ours, float shown)
+    {
+        var (dialog, host, store) = DamageSlider(client, ours);
+        Assert.That(host.T.Values["m_damageTextScaleStep"], Is.EqualTo(shown));
+        Assert.That(host.T.Ranges["m_damageTextScaleStep"], Is.EqualTo((50f, 200f)));
+        Assert.That(dialog.ExtrasOf(OwnOptionTab.Interface).Rows.Any(r => r.Name == "m_damageTextScale"), Is.False, "no second control for it");
 
-        var tab = host.T;
-        dialog.Call("OnOpenTab", 4);
-        dialog.Call("OnTabInit", 4);
-        Assert.That(tab.Index["m_damageTextScale"], Is.EqualTo(4));
-        Assert.That(tab.Enabled["m_damageTextScale"], Is.True);
-        Assert.That(tab.Text.GetValueOrDefault("m_damageTextScaleNote"), Is.Null.Or.Empty, "a free row has no note");
-        Assert.That(battle.Rows.First(r => r.Name == "m_damageTextScale").Tip, Is.EqualTo(OptionTooltips.Of("damage_text_scale")).And.Not.Null);
-        Assert.That(battle.HasChanges(), Is.EqualTo(0));
-
-        // Change and cancel
-        tab.Index["m_damageTextScale"] = 2;
-        dialog.Call("OnCloseTab");
-        Assert.That(battle.HasChanges(), Is.EqualTo(1));
-        dialog.DropAllChanges();
-        Assert.That(battle.ChoiceValue("damage_text_scale"), Is.EqualTo(4));
+        // OK with the slider untouched keeps both stored values
+        dialog.Call("OnSave");
+        Assert.That(host.Options.InterfaceOption.DamageTextScaleStep, Is.EqualTo(client));
+        Assert.That(store.Choices["damage_text_scale"], Is.EqualTo(ours));
         Assert.That(store.SavedChoices, Is.Empty);
+    }
 
-        // Change and save
-        dialog.Call("OnOpenTab", 4);
-        tab.Index["m_damageTextScale"] = 3;
+    /// <summary>Up to the client's 150% the slider sets the client's option and ours goes back to its default; above it ours is
+    /// set and the client's stays.</summary>
+    [TestCase(100, 0, 190f, 100, 190)]
+    [TestCase(100, 200, 160f, 100, 160)]
+    [TestCase(100, 200, 150f, 150, 0)]
+    [TestCase(100, 200, 80f, 80, 0)]
+    [TestCase(100, 0, 60f, 60, 0)]
+    public void TheDamageTextSliderSetsOneOfTheTwo(int client, int ours, float to, int clientAfter, int oursAfter)
+    {
+        var (dialog, host, store) = DamageSlider(client, ours);
+        host.T.Values["m_damageTextScaleStep"] = to;
+        dialog.Call("OnCloseTab");
+        Assert.That(dialog.IsNoPageChanged(), Is.False);
+        dialog.Call("OnOpenTab", 2);
+        Assert.That(host.T.Values["m_damageTextScaleStep"], Is.EqualTo(to), "the page shown again keeps the edit");
         dialog.Call("OnSave");
-        Assert.That(store.SavedChoices, Is.EqualTo(new[] { "damage_text_scale=3" }));
-        Assert.That(battle.HasChanges(), Is.EqualTo(0));
+        Assert.That((host.Options.InterfaceOption.DamageTextScaleStep, store.Choices["damage_text_scale"]), Is.EqualTo((clientAfter, oursAfter)));
+        Assert.That(dialog.IsNoPageChanged(), Is.True);
+    }
 
-        // Reset restores default (0)
-        store.SavedChoices.Clear();
+    [Test]
+    public void TheDamageTextSliderCancelsAndResets()
+    {
+        var (dialog, host, store) = DamageSlider(120, 200);
+        host.T.Values["m_damageTextScaleStep"] = 90f;
+        dialog.Call("OnCloseTab");
+        dialog.DropAllChanges();
+        Assert.That(host.Options.InterfaceOption.DamageTextScaleStep, Is.EqualTo(120));
+        Assert.That(store.SavedChoices, Is.Empty);
+        dialog.Call("OnOpenTab", 2);
+        Assert.That(host.T.Values["m_damageTextScaleStep"], Is.EqualTo(200f));
+
         dialog.ResetPages(1);
-        Assert.That(battle.ChoiceValue("damage_text_scale"), Is.EqualTo(0));
+        Assert.That(host.T.Values["m_damageTextScaleStep"], Is.EqualTo(100f));
         dialog.Call("OnSave");
-        Assert.That(store.SavedChoices, Is.EqualTo(new[] { "damage_text_scale=0" }));
+        Assert.That((host.Options.InterfaceOption.DamageTextScaleStep, store.Choices["damage_text_scale"]), Is.EqualTo((100, 0)));
+    }
 
-        // Locked choice is greyed and never changed
-        store.Locks["damage_text_scale"] = "Set by the environment (MS2_DAMAGE_TEXT_SCALE).";
-        store.Choices["damage_text_scale"] = 4;
-        dialog.OnLoadComplete();
-        dialog.Call("OnOpenTab", 4);
-        Assert.That(tab.Enabled["m_damageTextScale"], Is.False);
-        Assert.That(tab.Text["m_damageTextScaleNote"], Is.EqualTo("Set by the environment (MS2_DAMAGE_TEXT_SCALE)."));
-        tab.Index["m_damageTextScale"] = 1;
+    /// <summary>Defaults for all pages: the slider shows the default too, whichever page is reset first.</summary>
+    [Test]
+    public void DefaultsForAllPagesReachTheDamageTextSlider()
+    {
+        var (dialog, host, store) = DamageSlider(120, 200);
+        dialog.ResetPages(0);
+        Assert.That(host.T.Values["m_damageTextScaleStep"], Is.EqualTo(100f));
         dialog.Call("OnSave");
-        Assert.That(battle.ChoiceValue("damage_text_scale"), Is.EqualTo(4));
+        Assert.That((host.Options.InterfaceOption.DamageTextScaleStep, store.Choices["damage_text_scale"]), Is.EqualTo((100, 0)));
+    }
+
+    /// <summary>A size set outside the dialog greys the slider, and neither value changes.</summary>
+    [Test]
+    public void ASizeSetOutsideTheDialogGreysTheDamageTextSlider()
+    {
+        var (dialog, host, store) = DamageSlider(120, 175, "Set by the environment (MS2_DAMAGE_TEXT_SCALE).");
+        Assert.That(host.T.Enabled["m_damageTextScaleStep"], Is.False);
+        Assert.That(host.T.Values["m_damageTextScaleStep"], Is.EqualTo(175f));
+        host.T.Values["m_damageTextScaleStep"] = 60f;
+        dialog.Call("OnSave");
+        Assert.That((host.Options.InterfaceOption.DamageTextScaleStep, store.Choices["damage_text_scale"]), Is.EqualTo((120, 175)));
     }
 
     [Test]

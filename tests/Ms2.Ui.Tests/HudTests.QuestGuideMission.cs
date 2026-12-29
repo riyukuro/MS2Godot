@@ -204,4 +204,50 @@ public partial class HudTests
         }
         finally { LobbyFeatures.SetStartServerType("Live"); }
     }
+
+    sealed class LeveledQuests : IQuestState
+    {
+        public IReadOnlyList<QuestRecord> Records => Array.Empty<QuestRecord>();
+        public QuestRecord Get(int questId) => null;
+        public bool CanStart(int questId) => false;
+        public int PlayerLevel { get; set; }
+        public long CharacterId => 0;
+        public bool NpcFieldOpen(int npcId, int fieldId) => false;
+    }
+
+    /// <summary>A goal the character is too low for (a level in the quest's require, only in a server's newer files): grey with the level
+    /// and its star dim, in the movie and in the engine's own tracker; plain at the level up, before any frame.</summary>
+    [Test, GameData]
+    public void QuestGuideShowsAGoalWithALevelAsLockedUntilTheLevelIsReached()
+    {
+        var m = new FieldMissions("KR", _ => true) { CountFormat = "{0} ({1}/{2})", LevelFormat = "Level {0}+" };
+        m.AddQuests(XDocument.Parse(@"<ms2><environment>
+            <quest><basic questID=""9001"" questType=""4"" /><progressMap progressMap=""100"" /><condition type=""run"" value=""3"" /></quest>
+            <quest><basic questID=""9002"" questType=""4"" /><require level=""30"" /><progressMap progressMap=""100"" /><condition type=""swim"" value=""1"" /></quest></environment></ms2>"));
+        m.BuildIndex();
+        m.AddDescriptions(XDocument.Parse(@"<ms2><quest questID=""9001"" manual=""Run"" count=""1"" /><quest questID=""9002"" manual=""Swim"" count=""1"" /></ms2>"));
+        QuestGuideController New(LeveledQuests s) => new() { Table = new QuestTable("KR", _ => true), State = s, Missions = m, FieldId = 100 };
+
+        var quests = new LeveledQuests { PlayerLevel = 29 };
+        var c = New(quests);
+        var h = Load(c, Model());
+        var entity = (AsContainer)((AsContainer)h.Get(h.Entity, "m_topContainer")).Children[0];
+        List<string> Texts() => AllTexts((AsContainer)h.Get(entity, "m_container")).Select(s => s[(s.IndexOf('=') + 1)..]).ToList();
+        double[] Stars() => new[] { "mission4", "mission5" }.Select(n => Math.Round(entity.Children.First(k => k.InstanceName == n).alpha, 2)).ToArray();
+        Assert.That(Texts(), Is.EqualTo(new[] { "Run (0/3)", "[Level 30+] Swim (0/1)" }), "words, not the markup");
+        Assert.That(Stars(), Is.EqualTo(new[] { 1, QuestGuideController.LockedStar }));
+        quests.PlayerLevel = 30;
+        c.OnChangeMyLevel();
+        Assert.That(Texts(), Is.EqualTo(new[] { "Run (0/3)", "Swim (0/1)" }));
+        Assert.That(Stars(), Is.EqualTo(new[] { 1.0, 1.0 }));
+
+        quests = new LeveledQuests { PlayerLevel = 29 };
+        c = New(quests);
+        InForm(c, NativeQuestGuide.NewHost(c), Model(), new Folder());
+        bool[] Locked() => c.Part.MissionLines.Where(l => l.Title == null).Select(l => FieldMissions.SaysLocked(l.Goal.Text)).ToArray();
+        Assert.That(Locked(), Is.EqualTo(new[] { false, true }));
+        quests.PlayerLevel = 30;
+        c.OnChangeMyLevel();
+        Assert.That(Locked(), Is.EqualTo(new[] { false, false }));
+    }
 }

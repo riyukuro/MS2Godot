@@ -241,4 +241,86 @@ public class FieldRewardsWindowTests
                 Assert.That(b.C.SelectedMap, Is.EqualTo(3000029));
             }
     }
+
+    static string Words(string k) => k switch { "$s_reward_dashboard_next_refill" => "next {0}:{1}", "$s_reward_dashboard_ends_in" => "ends {0}:{1}", _ => k[(k.LastIndexOf('.') + 1)..] + "!" };
+
+    /// <summary>The refills as the movie shows them (updateGuide): when the next one comes while one is to come, and the words on refills
+    /// where there are more than one, else those on the drop rates.</summary>
+    [Test, GameData]
+    public void TheRefillsAreShownAsTheMovieDoes()
+    {
+        foreach (bool phone in Forms)
+        {
+            var b = Open(phone);
+            var refill = (Seconds: 3900, All: 3, Come: 2);
+            b.Model.Refill = () => refill;
+            Pick(b, Mid);
+            Assert.That((b.Model.RefillText(Words), b.Model.GuideText(Words), b.Model.GuideTip(Words)), Is.EqualTo(("next 1:5", "$s_reward_dashboard_refill_guide!", "$s_reward_dashboard_refill_tooltip!")));
+            refill = (3900, 3, 3);
+            Assert.That((b.Model.RefillText(Words), b.Model.Refills), Is.EqualTo(("", true)), "all came");
+            refill = (0, 1, 1);
+            Assert.That((b.Model.RefillText(Words), b.Model.GuideText(Words), b.Model.GuideTip(Words)), Is.EqualTo(("", "$s_reward_dashboard_drop_guide!", "$s_reward_dashboard_drop_tooltip!")));
+            refill = (3900, 3, 2);
+            Assert.That((b.Model.RefillText(static k => k), b.Model.GuideText(static k => k), b.Model.GuideTip(static k => k)), Is.EqualTo(("", "", "")), "files without the words");
+            book.Clear();
+            Assert.That((b.Model.RefillText(Words), b.Model.GuideText(Words), b.Model.GuideTip(Words)), Is.EqualTo(("", "", "")), "no field");
+        }
+    }
+
+    /// <summary>The server's numbers reach the window, and a refill's minute draws it again.</summary>
+    [Test, GameData]
+    public void TheRefillTimeComesFromTheServerAndGoesByTheMinute()
+    {
+        var b = Open(false);
+        Assert.That(b.Model.Refill(), Is.EqualTo((book.NextRefillSeconds, book.Refills, book.Refilled)));
+        Assert.That((b.Model.Refills, b.Model.RefillMinutes), Is.EqualTo((true, 1)));
+        int left = 600;
+        b.Model.Refill = () => (left, 3, 1);
+        b.C.Tick(); b.Settle(); b.Pc.TakeMarks();
+        b.C.Tick();
+        Assert.That(b.Pc.TakeMarks(), Is.EqualTo(PlacedMarks.None));
+        left = 540;
+        b.C.Tick();
+        Assert.That((b.Pc.TakeMarks() != PlacedMarks.None, b.Model.RefillMinutes), Is.EqualTo((true, 9)));
+    }
+
+    /// <summary>The movie's info mark is a place with a tooltip; a movie without it leaves none, and a phone has a button that opens the
+    /// words as a page.</summary>
+    [Test, GameData]
+    public void TheInfoMarkSaysHowTheRewardsCome()
+    {
+        var b = Open(false);
+        Assert.That(b.Pc.HitTest(705, 112).Part, Is.Not.EqualTo((int)FieldRewardsPart.Info));
+        b.Pc.PlaceInfo(700, 107);
+        Assert.That(b.Pc.HitTest(705, 112).Part, Is.EqualTo((int)FieldRewardsPart.Info));
+        book.Clear();
+        Assert.That(b.Pc.HitTest(705, 112).Part, Is.Not.EqualTo((int)FieldRewardsPart.Info), "no field, no words");
+
+        b = Open(true);
+        b.Phone.Translate = static k => k;
+        Pick(b, Mid);
+        Assert.That((b.Find("guide"), b.Find("refill")), Is.EqualTo(((object)null, (object)null)), "files without the words");
+        b.Phone.Translate = Words;
+        Pick(b, Low);
+        Assert.That(b.Find("refill"), Is.Not.Null);
+        b.Tap("guide");
+        Assert.That(b.Find("about 0 0"), Is.Not.Null);
+        Assert.That((b.Model.StepBack(), b.C.IsClosed), Is.EqualTo((true, false)), "Back closes the words first");
+    }
+
+    /// <summary>On a phone the field's texts, the button and the squares begin at one left edge, with a row of squares that is full too.</summary>
+    [Test, GameData]
+    public void ThePhonesFieldHasOneLeftEdge()
+    {
+        foreach (int items in new[] { 0, 20 })
+            foreach (double text in new[] { 1, 1.5 })
+            {
+                var b = Open(true, text, items: items);
+                b.Phone.Translate = Words;
+                Pick(b, Mid);
+                Pick(b, Low);
+                foreach (string part in new[] { "level", "drops", "guide", "possible", "item 0" })
+                    Assert.That(b.Find(part)?.Box.X, Is.EqualTo(b.Find("name")!.Value.Box.X), $"{part}, {items} items, text {text}");
+            }
+    }
 }

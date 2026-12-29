@@ -157,7 +157,7 @@ public partial class HudScene
                 Table = t.BlackMarket,
                 ContentShutdown = () => live?.ContentShutdown.IsShutdown(7) ?? false,   // uiblackmarketdialog.cpp:154
                 IsDead = () => Ms2Godot.Net.LiveSession.Instance?.Me is { Dead: true },   // PCBase::IsDead (:160, :176); the window outlives a session
-                LevelCap = () => live?.Factors.LevelCap ?? 99,                       // the search page's maxLevel (CFeatureManager::GetLevelCap)
+                LevelCap = () => hudModel.Tables.LevelCap,                           // the search page's maxLevel (CFeatureManager::GetLevelCap)
                 BlockNotice = a => live?.Blocks.Blocked(a),                    // ShowBlockNotice(block, a, 0)
                 ServerTime = () => live?.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 OwnAccountId = () => Ms2Godot.Flow.Session.Chosen?.User?.AccountId ?? 0,

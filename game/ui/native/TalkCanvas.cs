@@ -113,6 +113,7 @@ public sealed partial class TalkCanvas : NativeWindowCanvas
         foreach (string s in new[] { Spark, LuckySpark })
             for (int f = p.Timeline(s).Frames - 1; f >= 0; f--) p.Get(s, f);
         foreach (string s in BagSlotLook.Symbols) p.Get(s);
+        for (int f = p.Timeline(SlotOver).Frames - 1; f >= 0; f--) p.Get(SlotOver, f);
     }
 
     // ---- the fields the texts stand in
@@ -147,7 +148,7 @@ public sealed partial class TalkCanvas : NativeWindowCanvas
         end = NewPart(EndButton, 0, DrawButton, NewLayer(inside: page));
         next = NewPart(NextButton, 1, DrawButton, NewLayer(inside: page));
         view = NewLayer(inside: page);
-        var cut = new Rect2(At(TalkWindow.ViewX, TalkWindow.ViewY), At(TalkWindow.ViewWidth, TalkWindow.ViewHeight));
+        var cut = new Rect2(At(TalkWindow.ViewX, TalkWindow.ViewY + 1), At(TalkWindow.ViewWidth, TalkWindow.ViewHeight - 1));   // the movie cuts the first line of a scrolled row
         RenderingServer.CanvasItemSetCustomRect(view.Id, true, cut);
         RenderingServer.CanvasItemSetClip(view.Id, true);
         content = NewLayer(inside: view);
@@ -170,6 +171,7 @@ public sealed partial class TalkCanvas : NativeWindowCanvas
             itemSparks[i] = new TalkClip(NewLayer(true, items[i]), Spark);
             Place(itemSparks[i].Layer, 166, 83.6, 1, -1.2, -1.2);
         }
+        MakeGlow(gift);
         track = NewLayer(inside: page);
         up = NewPart(Up, 0, DrawBar, NewLayer(inside: page));
         down = NewPart(Down, 1, DrawBar, NewLayer(inside: page));
@@ -225,7 +227,7 @@ public sealed partial class TalkCanvas : NativeWindowCanvas
         DrawGift();
     }
 
-    string StateOf(TalkHit hit) => win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
+    string StateOf(TalkHit hit) => win.LookOf(hit);
 
     void DrawChoices()
     {
@@ -271,6 +273,8 @@ public sealed partial class TalkCanvas : NativeWindowCanvas
         ShowButton(end, win.EndText, TalkSpot.End, false);
         ShowButton(next, win.NextText, TalkSpot.Next, false);
         ShowBar(false);
+        int item = win.Hover.Part == TalkSpot.Item ? win.Hover.Index : -1;
+        GlowOn(item, item < 0 ? default : At(win.ItemX(item) + TalkWindow.SlotX, win.ItemTop + TalkWindow.SlotY));
     }
 
     // ---- the scroll bar

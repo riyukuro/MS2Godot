@@ -61,6 +61,8 @@ public partial class Field
 
     /// <summary>The backdrop's star layer strength now, or NaN without a backdrop (for checks).</summary>
     public float BackdropStars => backdrop?.StarsShown ?? float.NaN;
+    /// <summary>Whether the field has its own night picture (mapxblock bgNight), and its share now (for checks).</summary>
+    public (bool has, float share) BackdropNight => backdrop == null ? default : (backdrop.HasNight, backdrop.NightShown);
     /// <summary>The backdrop's moon disc value now (centre in picture UV, radius, strength; zero when none shows), for checks.</summary>
     public Vector4 BackdropMoon => backdrop?.MoonShown ?? default;
     /// <summary>Whether the field has a backdrop picture (for checks).</summary>
@@ -105,7 +107,7 @@ public partial class Field
 
     /// <summary>Called by BuildEnvironment once the field's lights, fog and backdrop are made: whether the cycle runs here,
     /// and the values it starts from.</summary>
-    void PrepareDayNight(string bgDay, Vector3 sunDir, Color fog, Color clear, Color heightFog)
+    void PrepareDayNight(string bgDay, string bgNight, Vector3 sunDir, Color fog, Color clear, Color heightFog)
     {
         FieldLights.SetOwnLight(0f, Vector3.Zero);   // the last field's own light; this field's comes with its player
         if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay))
@@ -121,6 +123,7 @@ public partial class Field
         dayNightSunDir = sunDir; dayNightFog = fog; dayNightClear = clear; dayNightHeightFog = heightFog;
         dayNightAmbient = ambientColor; dayNightSun = sunColor;
         dayNightNight = DayNightFields.Night(fieldData.Id);
+        backdrop?.LoadNight(packs, bgNight);
         if (DayNight.Forced(TestHooks.Env(Hook.DAY_NIGHT_TIME)) is double t) dayNightForced = t;
     }
 
@@ -229,9 +232,10 @@ public partial class Field
         if (!serverBackdrop)
         {
             backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
-            backdrop?.Stars(DayNight.Stars(s));
-            if (backdrop != null)
+            backdrop?.Night(s.Night);
+            if (backdrop is { HasNight: false })
             {
+                backdrop.Stars(DayNight.Stars(s));
                 float disc = DayNight.MoonDisc(s);
                 var tex = disc > 0f ? MoonTexture() : null;
                 backdrop.Moon(-d, tex != null ? disc : 0f, tex);

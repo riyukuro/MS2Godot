@@ -226,7 +226,7 @@ public partial class HudScene
             return true;
         }
         (double X, double Y, double Width, double Height) b = row ? (MailWindow.ListX + MailWindow.SenderX + MailWindow.SenderWidth, MailWindow.ListY + n * MailWindow.RowHeight, 200, MailWindow.RowHeight)
-            : tab ? (MailWindow.TabX + n * MailWindow.TabWidth, MailWindow.TabY, MailWindow.TabWidth, MailWindow.TabHeight)
+            : tab ? (MailWindow.TabX + n * MailWindow.TabStep, MailWindow.TabY, MailWindow.TabWidth, MailWindow.TabHeight)
             : part == "ok" ? w.ActBox : w.RemoveBox;
         var (x, y) = QuestPoint(m, b.X + b.Width / 2, b.Y + b.Height / 2);
         m.Player.Click(x, y);

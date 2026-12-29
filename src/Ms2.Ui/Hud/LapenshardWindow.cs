@@ -398,7 +398,7 @@ public sealed class LapenshardWindow : LapenshardWindowState, IDrawnWindow
     public void Advance(double dt)
     {
         Step(dt);
-        foreach (var s in scrolls) if (s.Repeating) s.Advance(dt, hover == pressed);
+        foreach (var s in scrolls) if (s.Repeating) s.Advance(dt);
     }
 
     // ---- the places for the pad's focus
