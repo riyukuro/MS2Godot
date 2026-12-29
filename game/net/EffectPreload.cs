@@ -224,6 +224,8 @@ public sealed partial class EffectPreload : Node
     readonly HashSet<string> looseListed = new();
     /// <summary>The nifs whose textures an own file has made ready and held (the first one that lists it).</summary>
     readonly HashSet<string> textured = new();
+    /// <summary>The nifs whose textures somebody else's file has made ready: not held, they stay as long as after a first use.</summary>
+    readonly HashSet<string> texturedFor = new();
 
     /// <summary>No effect waits for its files (a field where players fight each other): another player's plays in the frame that asks.</summary>
     internal bool AtOnce;
@@ -525,7 +527,7 @@ public sealed partial class EffectPreload : Node
         public Task Work;
         public List<EffectPart> Parts;
         public List<string> Entries;
-        /// <summary>The own PC's scenes that are there already though no own effect of this field had them: their textures may be gone.</summary>
+        /// <summary>The scenes that are there already though no effect of this field had them: their textures may be gone.</summary>
         public List<EffectScene> Known;
         public Dictionary<string, EffectScene> Parsed;
         public List<(string Key, string Archive, string Entry)> Textures, ToDecode;
@@ -587,11 +589,11 @@ public sealed partial class EffectPreload : Node
                             && !NifCache.HasModel(packs, CombatLayer.SceneKey(entry)))
                             entries.Add(entry);
                     var known = new List<EffectScene>();
-                    if (CombatLayer.ClassOf(f.Kind) == NifCache.CacheClass.MySkill)
-                        foreach (var part in f.Parts)
-                            if (NifEntry(part) is { } entry && textured.Add(entry) && !entries.Contains(entry)
-                                && NifCache.Peek<EffectScene>(packs, CombatLayer.SceneKey(entry)) is { } there)
-                                known.Add(there);
+                    bool mine = CombatLayer.ClassOf(f.Kind) == NifCache.CacheClass.MySkill;
+                    foreach (var part in f.Parts)
+                        if ((NifEntry(part) ?? StripEntry(part)) is { } entry && (mine ? textured.Add(entry) : !textured.Contains(entry) && texturedFor.Add(entry))
+                            && !entries.Contains(entry) && NifCache.Peek<EffectScene>(packs, CombatLayer.SceneKey(entry)) is { } there)
+                            known.Add(there);
                     if (entries.Count == 0 && known.Count == 0 && !f.Parts.Exists(static part => LooseTextures(part).Count > 0)) continue;
                     f.Entries = entries;
                     f.Known = known;

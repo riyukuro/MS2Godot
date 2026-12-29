@@ -55,9 +55,10 @@ public partial class OwnSkillPreloadCheck : Node3D
         {
             if (only > 0 && (int)job.JobGroupId != only) continue;
             var ids = job.Skills.Select(s => s.SkillId).Concat(job.Skills.SelectMany(s => s.SubSkillIds)).Distinct().ToList();
-            var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+            var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs) { TextureArchives = [.. FieldBuilder.FieldTextureArchives] };
             using var lease = new NifCache.Lease();
             var pre = new EffectPreload(packs, builder, lease);
+            AddChild(pre);       // in the tree, as the field's: an effect loads some of its textures when it enters it
             pre.AddBook(new SkillBook { JobGroup = (int)job.JobGroupId, Skills = ids.Select(id => new BookSkill((int)id, 1, false, true, false)).ToList() });
 
             var reached = new HashSet<uint>();
@@ -97,6 +98,8 @@ public partial class OwnSkillPreloadCheck : Node3D
             Expect(CombatLayer.CallerParses == parses, $"job {job.JobGroupId}: {CombatLayer.CallerParses - parses} models were parsed by their caller");
             Expect(builder.Decodes == decodes, $"job {job.JobGroupId}: {builder.Decodes - decodes} textures of strips were decoded on the main thread");
             pre.Free();
+            NextField(job, builder, lease, true);
+            NextField(job, builder, lease, false);
 
             EffectScene Scene(string file)
             {
@@ -237,5 +240,52 @@ public partial class OwnSkillPreloadCheck : Node3D
             foreach (var made in pre.GetChildren()) made.Free();
             return pre;
         }
+    }
+
+    /// <summary>The next field's preload of the same book, or of its files for another player, then every effect of it made as at its cast.</summary>
+    void NextField(Ms2.Ui.Skills.JobData job, ModelBuilder before, NifCache.Lease lease, bool mine)
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var effects = EffectTable.For(packs);
+        // the models are leased, the textures go: also those a freed effect's material still holds until its wrapper is finalized
+        GC.Collect(); GC.WaitForPendingFinalizers();
+        NifCache.LetGoUnused();
+        var kept = NifCache.TextureKeys(packs).ToHashSet();
+        var builder = new ModelBuilder(before.Spec, packs) { TextureArchives = [.. FieldBuilder.FieldTextureArchives] };
+        var pre = new EffectPreload(packs, builder, lease);
+        AddChild(pre);
+        pre.AddBook(new SkillBook { JobGroup = (int)job.JobGroupId, Skills = job.Skills.Select(s => s.SkillId).Concat(job.Skills.SelectMany(s => s.SubSkillIds)).Distinct()
+            .Select(id => new BookSkill((int)id, 1, false, true, false)).ToList() });
+        var files = pre.OwnFiles.ToList();
+        if (!mine)
+        {
+            pre.Free();
+            pre = new EffectPreload(packs, builder, lease);
+            AddChild(pre);
+            foreach (var f in files) pre.AddFile(f, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+        }
+        long from = Stopwatch.GetTimestamp();
+        while (pre.Step()) { }
+        double ms = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+        int decodes = builder.Decodes, made = 0;
+        long bytes = 0;
+        foreach (string key in NifCache.TextureKeys(packs))
+            if (!kept.Contains(key) && NifCache.Texture(packs, key, NifCache.CacheClass.DependTime, () => null)?.GetImage() is { } img) { bytes += img.GetDataSize(); img.Dispose(); }
+        Expect(decodes == 0, $"job {job.JobGroupId}: the next field's preload decoded {decodes} textures in its steps");
+        builder.DecodedKeys = new List<string>();
+        foreach (var part in files.SelectMany(f => effects.Get(f) ?? []))
+        {
+            if (part.Type != "nif" || part.FilePath is not { } file || !file.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)) continue;
+            if (CombatLayer.SharedScene(packs, builder, file.Replace('\\', '/').ToLowerInvariant(), NifCache.CacheClass.DependTime, lease, "effect scene") is not { } scene) continue;
+            var fx = new EffectInstance(scene, builder, 1f, 0, part.UseLighting, true, part.Duration <= 0) { Visible = false, ProcessMode = ProcessModeEnum.Disabled };
+            AddChild(fx);
+            fx.Free();
+            made++;
+        }
+        var late = builder.DecodedKeys;
+        GD.Print($"own skill preload: job {job.JobGroupId}, next field, {(mine ? "own" : "another player's")}: {pre.Built} built, {pre.OverrideKeys.Count} textures held, {pre.DecodedOff} decoded by workers ({bytes / 1048576.0:0.0} MB), worked off in {ms:0} ms, longest step {pre.MaxStepMs:0.0} ms; {made} effects made, {late.Count} textures decoded then");
+        Expect(pre.DecodedOff > 0, $"job {job.JobGroupId}: every texture was still in the cache (the check sees nothing)");
+        Expect(late.Count == 0, $"job {job.JobGroupId}: {late.Count} textures were decoded when the next field's effects were made: {string.Join(' ', late.Take(5))}");
+        pre.Free();
     }
 }
