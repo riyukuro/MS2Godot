@@ -33,6 +33,7 @@ public sealed class WantedBoardDialogController : UiController
     public QuestTable Quests;
     public NpcTable Npcs;
 
+    bool refused;       // the movie's button was pressed and nothing was sent: it is switched on again once its click is over
     readonly HashSet<int> asked = new();        // notices the player asked for since the board was opened
     readonly List<string> slots = new();
     readonly List<WantedCard> cards = new();
@@ -95,8 +96,8 @@ public sealed class WantedBoardDialogController : UiController
         {
             case WantedChange.Opened: asked.Clear(); Fill(true); break;
             case WantedChange.Updated: Fill(false); Taken(); break;
-            // the movie's own buttons wait for the next update by themselves
-            case WantedChange.Waiting: Native?.Moved(WantedMarks.Waiting); break;
+            // the movie's own buttons wait for the next board by themselves, which it is given again when no answer came
+            case WantedChange.Waiting: if (Native != null) Native.Moved(WantedMarks.Waiting); else if (!Book.Busy) Fill(false); break;
             case WantedChange.Closed: if (!IsClosed) Close(); break;
         }
     }
@@ -199,7 +200,10 @@ public sealed class WantedBoardDialogController : UiController
     public void Tick()
     {
         Book?.Tick();
-        if (!IsClosed) Native?.Tick();
+        if (IsClosed) return;
+        if (refused && Native == null && Book?.Busy != true) Fill(false);
+        refused = false;
+        Native?.Tick();
     }
 
     public override bool OnCallback(string name, object[] args)
@@ -209,7 +213,9 @@ public sealed class WantedBoardDialogController : UiController
             case "OnTake" or "OnClaim":
                 if (Book == null || args is not [int or uint or double, ..]) return true;
                 int quest = Rt.ToInt32(args[0]);
-                if (name == "OnClaim") Book.Claim(quest); else if (Book.Held + Book.Notices.Count(n => n.State == WantedState.Open && Book.Waits(n.QuestId)) < (Posters?.MostHeld ?? 0) && Book.Take(quest)) asked.Add(quest);
+                if (name == "OnClaim") refused = !Book.Claim(quest);
+                else if (Book.Held + Book.Notices.Count(n => n.State == WantedState.Open && Book.Waits(n.QuestId)) < (Posters?.MostHeld ?? 0) && Book.Take(quest)) asked.Add(quest);
+                else refused = true;
                 return true;
             case "OnBoardError": return true;      // the movie's own complaint about what it was given
             default: return base.OnCallback(name, args);

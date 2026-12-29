@@ -258,7 +258,29 @@ public class WantedBoardTests
         Assert.That((r.View.Full, r.Lit(0)), Is.EqualTo((false, true)), "one was turned in");
     }
 
-    /// <summary>A press that began on Start and ends when the notice is ready does not claim it.</summary>
+    /// <summary>The movie switches a button off when it is pressed and waits for the next board: without an answer, and when nothing was sent, it is
+    /// given the board again.</summary>
+    [Test, GameData]
+    public void TheMoviesButtonComesBackWithoutAnAnswer()
+    {
+        var r = new Rig(false);
+        int boards = 0;
+        r.C.Host.Invoked += (_, method, _) => { if (method == "setBoard") boards++; };
+        r.C.Native = null;
+        r.C.OnCallback("OnTake", [r.Ids[0]]);
+        r.C.Tick();
+        Assert.That((boards, r.Book.Sent.Count), Is.EqualTo((0, 1)), "it waits for the answer");
+        r.Book.Time += (long)(OnceEach.Waits * 1000) + 1; r.C.Tick();
+        Assert.That(boards, Is.EqualTo(1), "no answer came");
+        r.Set(1, WantedState.InProgress);
+        boards = 0;
+        r.C.OnCallback("OnTake", [r.Ids[0]]);
+        r.C.OnCallback("OnClaim", [r.Ids[0]]);
+        Assert.That((boards, r.Book.Sent.Count), Is.EqualTo((0, 1)), "as many as can be are held; the movie is still in its own click");
+        r.C.Tick(); r.C.Tick();
+        Assert.That(boards, Is.EqualTo(1));
+    }
+
     [Test, GameData]
     public void TheLastPlaceIsAskedForOnceAndSilenceGivesItBack([Values] bool phone)
     {
@@ -277,6 +299,7 @@ public class WantedBoardTests
         Assert.That((r.View.Full, r.Lit(0)), Is.EqualTo((true, false)));
     }
 
+    /// <summary>A press that began on Start and ends when the notice is ready does not claim it.</summary>
     [Test, GameData]
     public void APressThatBeganOnStartDoesNotClaim([Values] bool phone)
     {
