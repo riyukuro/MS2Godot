@@ -1407,6 +1407,15 @@ public sealed partial class FieldBuilder
     /// <summary>Where the field has something the sun's shadow can fall on (Field.PlaceSunBox).</summary>
     public readonly SeenGround Seen = new();
 
+    /// <summary>A cube placed after the build, with its model or (null) as a block. Its place stays when the cube goes: the square is
+    /// then no smaller than it must be.</summary>
+    internal void AddSeenPlaced(ModelAsset model, Transform3D at)
+    {
+        if (model != null) AddSeen(model, at);
+        else AddSeen(BlockSeen, at);
+    }
+    static readonly ModelAsset BlockSeen = new() { Bounds = new Aabb(new Vector3(-75f, -75f, 0f), new Vector3(150f, 150f, 150f)) };
+
     void AddSeen(ModelAsset model, Transform3D at)
     {
         if (model.Parts == null) { Add(at * model.Bounds); return; }

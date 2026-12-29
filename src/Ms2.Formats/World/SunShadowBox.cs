@@ -27,7 +27,7 @@ public static class SunShadowBox
     /// short because the ground on screen reaches near the border: with 200 units 1.5 % of Tria's pixels, turned 180 degrees, lose shadow
     /// that the line keeps (tests/SunBoxShotsCheck.cs).</summary>
     public const float Fade = 40f;
-    /// <summary>The border where the largest map cannot hold what the view shows: long, so that no line is seen.</summary>
+    /// <summary>The widest border, where the square does not hold what the view shows: long, so that no line is seen.</summary>
     public const float LongFade = 600f;
     /// <summary>How far the square's centre goes before it is placed again; the engine puts it on whole texels anyway.</summary>
     public const float Step = 32f;
@@ -47,8 +47,8 @@ public static class SunShadowBox
     /// <summary>What lies this near the border is not in full shadow: the fade, the filter's reach, and the texel the engine puts the
     /// centre on.</summary>
     public const float Margin = Fade + FilterHalf + ClientTexel;
-    /// <summary>The map grows to no more than this many texels a side.</summary>
-    public const int LargestAtlas = 8192;
+    /// <summary>In place of a square's size: the map is fitted to the view, with a map of its own.</summary>
+    public const int Fitted = int.MaxValue;
 
     /// <summary>A smaller map is taken when it has been enough for this long.</summary>
     public const ulong SmallerAfterMs = 2000;
@@ -76,14 +76,17 @@ public static class SunShadowBox
         return seen;
     }
 
-    /// <summary>The map that covers what the view shows with the client's texel: its own, or two or four times that a side. The
-    /// engine rounds any other side up to a power of two: the texel would be finer than asked for, and the filter narrower.</summary>
-    public static int AtlasFor(in SeenArea seen, int largest = LargestAtlas)
+    /// <summary>
+    /// The one rule for how large the square is, by its map in texels a side at the client's texel. The client's own while it holds
+    /// what the view shows, else one of twice the side; a view that needs more (a wide zoom or lens) has the map fitted to it. A
+    /// <paramref name="small"/> card, one in the processor or in a phone, keeps the client's square in place of the double one and has a
+    /// soft border where that leaves something out: the double one costs it about all that the square saves. There is no size
+    /// between: the engine rounds a map up to a power of two, whose texel would be finer than asked for, and the filter narrower.
+    /// </summary>
+    public static int SizeFor(in SeenArea seen, bool small)
     {
-        float need = seen.Any ? MathF.Max(seen.Size.X, seen.Size.Y) + 2f * Margin : 0f;
-        int atlas = Atlas;
-        while (2f * HalfOf(atlas) < need && atlas * 2 <= largest) atlas *= 2;
-        return atlas;
+        float need = seen.Any ? MathF.Max(seen.Size.X, seen.Size.Y) + 2f * (Margin + Step) : 0f;
+        return need <= 2f * ClientHalf ? Atlas : need > 4f * ClientHalf ? Fitted : small ? Atlas : 2 * Atlas;
     }
 
     /// <summary>Whether a square with this centre and half size holds what the view shows, its border off.</summary>
@@ -94,11 +97,22 @@ public static class SunShadowBox
     }
 
     /// <summary>The centre of a square of this half size, along the light's axes: the client's, moved no more than it takes to hold
-    /// what the view shows. Where that is wider than the square, it stays within it.</summary>
+    /// what the view shows, with <see cref="Step"/> to spare so that it need not follow each bit of a turn. Where the seen ground is
+    /// wider than the square, it stays within it.</summary>
     public static Vector2 Place(Vector2 clients, in SeenArea seen, float half)
     {
         if (!seen.Any) return clients;
-        Vector2 a = seen.Max + new Vector2(Margin - half), b = seen.Min - new Vector2(Margin - half);
+        Vector2 a = seen.Max + new Vector2(Margin + Step - half), b = seen.Min - new Vector2(Margin + Step - half);
         return Vector2.Clamp(clients, Vector2.Min(a, b), Vector2.Max(a, b));
+    }
+
+    /// <summary>The border of a square with this centre: <see cref="Fade"/> while it holds what the view shows, and wider the more it
+    /// leaves out, up to <see cref="LongFade"/>. It widens by as much at a time as the short border is wide, so a turning camera
+    /// shows no switch.</summary>
+    public static float BorderFor(Vector2 center, in SeenArea seen, float half)
+    {
+        if (!seen.Any || Holds(center, seen, half)) return Fade;
+        Vector2 past = Vector2.Max(seen.Max - center, center - seen.Min) - new Vector2(half - Margin);
+        return MathF.Min(Fade * (1f + MathF.Ceiling(2f * MathF.Max(past.X, past.Y) / Fade)), LongFade);
     }
 }
