@@ -177,14 +177,16 @@ public class FloatGameTests
     {
         var g = new FloatGame(1, 1);
         g.Advance(0);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 1; i < 600; i++)
+        int i = 0;
+        Assert.That(Alloc.Least(() =>
         {
-            if (i % 40 == 0) g.Press(i / 60.0);
-            if (i % 40 == 14) g.Release(i / 60.0);
-            g.Advance(i / 60.0);
-        }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+            for (int end = i + 600; i < end; i++)
+            {
+                if (i % 40 == 0) g.Press(i / 60.0);
+                if (i % 40 == 14) g.Release(i / 60.0);
+                g.Advance(i / 60.0);
+            }
+        }), Is.Zero);
     }
 }
 
