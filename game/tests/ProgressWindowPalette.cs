@@ -58,6 +58,28 @@ sealed class PaletteCase : HouseCase
 
     async Task Step(string name, bool aside = true) { await Answer(); await D.Look(name, aside: aside); }
 
+    /// <summary>What a frame of a rolling list costs, down and back up: new pieces and pieces it has shown.</summary>
+    async Task Rolling()
+    {
+        foreach (bool down in new[] { true, false })
+        {
+            var bytes = new long[60];
+            var ms = new double[60];
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                long had = System.GC.GetAllocatedBytesForCurrentThread();
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                await D.Roll(down);
+                ms[i] = w.Elapsed.TotalMilliseconds;
+                bytes[i] = System.GC.GetAllocatedBytesForCurrentThread() - had;
+            }
+            System.Array.Sort(bytes);
+            System.Array.Sort(ms);
+            GD.Print(System.FormattableString.Invariant($"   three frames with a row {(down ? "down" : "back up")}: {bytes[30] / 1024.0:0.0} KB (most {bytes[^1] / 1024} KB), {ms[30]:0.0} ms (longest {ms[^1]:0.0} ms)"));
+        }
+        await D.Frames(4);
+    }
+
     public override async Task Pictures()
     {
         // what the walk of the other form left in the stock
@@ -75,6 +97,7 @@ sealed class PaletteCase : HouseCase
         await D.On(420, 90);
         for (int i = 0; i < 3; i++) await D.Roll(true);
         await D.Look("wheel");
+        await Rolling();
         await D.On(1260, 220);
         await D.Look("over-down", aside: false);
         await D.On(60, 45);
