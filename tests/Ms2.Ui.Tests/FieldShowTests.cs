@@ -213,6 +213,23 @@ public class FieldShowTests
     }
 
     [Test, GameData]
+    public void ARowOfRoundsIsNoLongerThanAnyScreen()
+    {
+        var g = Banner();
+        var n = g.C.Native;
+        g.C.SetStage(3, int.MaxValue, 1, 0);
+        Assert.That((n.RoundCount, n.Rounds.First), Is.EqualTo((99, 1)));
+        g.C.SetStage(3, int.MaxValue, int.MaxValue - 1, 0);
+        Assert.That(n.RoundCount, Is.Zero);
+        g.C.SetStage(3, int.MaxValue, 998, 0);
+        Assert.That(n.RoundCount, Is.EqualTo(2));
+        g.C.SetStage(3, 10, int.MinValue, 0);
+        Assert.That((n.RoundCount, n.Rounds.First), Is.EqualTo((11, 0)));
+        g.C.SetStage(3, -10, int.MaxValue, 0);
+        Assert.That(n.RoundCount, Is.Zero);
+    }
+
+    [Test, GameData]
     public void TheRowOfRoundsStandsUntilTheFieldIsLeft()
     {
         var g = Banner();

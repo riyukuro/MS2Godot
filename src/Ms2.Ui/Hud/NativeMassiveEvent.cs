@@ -51,6 +51,8 @@ public sealed class NativeMassiveEvent(UiHost host, AsDisplayObject clip, Func<u
     /// <summary>The row of rounds: its numbers, the one that is on, and how much lower than usual it stands. None while the last is 0.</summary>
     public (int First, int Last, int Now, int Lower) Rounds { get; private set; }
     public int RoundCount => Rounds.Last == 0 ? 0 : Math.Max(0, Rounds.Last - Rounds.First + 1);
+    /// <summary>More boxes than any screen has room for, and the highest number a box has room for.</summary>
+    const int MostRounds = 99, HighestRound = 999;
 
     /// <summary>The screen in the movie's units, and how much larger than in the movie the whole is drawn.</summary>
     public (double W, double H) Screen { get; private set; }
@@ -117,7 +119,8 @@ public sealed class NativeMassiveEvent(UiHost host, AsDisplayObject clip, Func<u
 
     internal void SetRounds(int now, int last, int first, int lower)
     {
-        Rounds = (first, last, now, lower);
+        first = Math.Clamp(first, 0, HighestRound + 1);
+        Rounds = (first, Math.Clamp(last, 0, Math.Min(HighestRound, first + MostRounds - 1)), now, lower);
         Seen();
         MarkAll();
     }
