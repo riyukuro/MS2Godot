@@ -104,13 +104,15 @@ public static class ActorPick
     /// <summary>
     /// vfunc_38 on <paramref name="root"/> in client space: the drawn model's pick record for <paramref name="pos"/> along
     /// <paramref name="dir"/> within <paramref name="range"/>, else <paramref name="pos"/> itself (no root, no direction, no
-    /// record; a freed root or one not drawn: not inside the tree, or hidden there by itself or a parent).
+    /// record; a freed root or one not drawn: not inside the tree, or hidden there by itself or a parent; one without volume).
     /// </summary>
     public static N.Vector3 Trace(Node3D root, N.Vector3 dir, N.Vector3 pos, float range)
     {
         LastMeshes = LastRecords = 0;
         LastBoxed = LastShared = false;
         if (!GodotObject.IsInstanceValid(root) || dir == N.Vector3.Zero || !root.IsInsideTree() || !root.IsVisibleInTree()) return pos;
+        var rootGlobal = root.GlobalTransform;
+        if (!HasVolume(rootGlobal)) return pos;
         var p = ToGodot(pos);
         var d = ToGodot(dir);
         var ray = N.Vector3.Normalize(d);
@@ -118,12 +120,11 @@ public static class ActorPick
         ulong frame = Engine.GetProcessFrames();
         NewFrame(frame);
         if (Share && FindShared(root, p, range, ray, out var sharedHit)) return sharedHit;
-        if (BoxOnly) return BoxPoint(root, start, ray, pos);
+        if (BoxOnly) return BoxPoint(root, rootGlobal, start, ray, pos);
         long q0 = Stopwatch.GetTimestamp();
         Full++;
         var choice = new PickChoice(start, p, range);
         var ctx = new Walk { Start = start, Dir = ray, Now = AnimClock.Now, Frame = frame };
-        var rootGlobal = root.GlobalTransform;
         boxInv = rootGlobal.AffineInverse();
         boxLo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
         boxHi = -boxLo;
@@ -226,12 +227,12 @@ public static class ActorPick
     /// <summary>Past the budget: where the ray enters the actor's box from its last full pick (a point in front of the body
     /// by at most the clip's swing, at the ray's height), else <paramref name="pos"/> (never fully picked, the ray starts
     /// inside the box or misses it).</summary>
-    static N.Vector3 BoxPoint(Node3D root, N.Vector3 start, N.Vector3 ray, N.Vector3 pos)
+    static N.Vector3 BoxPoint(Node3D root, in Transform3D rootGlobal, N.Vector3 start, N.Vector3 ray, N.Vector3 pos)
     {
         Boxed++;
         LastBoxed = true;
         if (!boxes.TryGetValue(root, out var box)) return pos;
-        var inv = root.GlobalTransform.AffineInverse();
+        var inv = rootGlobal.AffineInverse();
         var o = inv * new Vector3(start.X, start.Y, start.Z);
         var dl = inv.Basis * new Vector3(ray.X, ray.Y, ray.Z);
         float t0 = 0f, t1 = float.MaxValue;
@@ -510,13 +511,22 @@ public static class ActorPick
         w.SkelGlobal = sk.GlobalTransform;
         w.Poses = PosesOf(sk, bones, w.Now, w.Frame);
         w.InBone = false;
-        w.Missed = false;
-        if (Cull && w.Baked is { PickReach: var body } && body.Size != Vector3.Zero)
+        // a body scaled to nothing has no surface to meet
+        w.Missed = !HasVolume(w.SkelGlobal);
+        if (!w.Missed && Cull && w.Baked is { PickReach: var body } && body.Size != Vector3.Zero)
         {
             var inv = w.SkelGlobal.AffineInverse();
             var d = inv.Basis * new Vector3(w.Dir.X, w.Dir.Y, w.Dir.Z);
             w.Missed = !RayBox(inv * new Vector3(w.Start.X, w.Start.Y, w.Start.Z), new Vector3(1f / d.X, 1f / d.Y, 1f / d.Z), body.Position, body.End);
         }
+    }
+
+    /// <summary>Whether <paramref name="t"/> can be inverted: a scale of 0 on an axis (a model that is not shown yet, a part a
+    /// clip hides by its bone's scale) leaves no volume a ray could meet, and Basis.Inverse throws on it.</summary>
+    static bool HasVolume(in Transform3D t)
+    {
+        float det = t.Basis.Determinant();
+        return det != 0f && float.IsFinite(det) && float.IsFinite(1f / det);
     }
 
     static bool IsEffect(Node3D c) =>
@@ -553,7 +563,7 @@ public static class ActorPick
         else if (w.InBone) world = BoneWorld(ref w, w.Bone) * w.Local;
         else world = mi.GlobalTransform;
         if (!part.HasBox) MeshBox(part, m);
-        if (part.BoxLo.X > part.BoxHi.X) return;
+        if (part.BoxLo.X > part.BoxHi.X || !HasVolume(world)) return;   // e.g. a prop on a bone the clip scales to 0
         Grow(world, part.BoxLo, part.BoxHi);
         // the ray in the mesh's space must meet the mesh's own box (grown by a hair) before its triangles are read
         var inv = world.AffineInverse();
