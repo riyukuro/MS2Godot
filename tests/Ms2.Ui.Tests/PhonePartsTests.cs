@@ -825,6 +825,22 @@ public class PhonePartsTests
         Assert.That((before.Icon, before.Runs.Count(r => r.Icon != null)), Is.EqualTo(("socket", 0)));
     }
 
+    /// <summary>A text over more than one line leaves no short rest alone on its last one.</summary>
+    [Test]
+    public void ATextOfMoreLinesHasLinesOfAboutOneLength()
+    {
+        var kit = Kit(Phone);
+        const string Say = "Time until Reset: 3 d 9 hr";
+        const int Size = 40;
+        List<double> Lines(double width) => kit.Wrap(new[] { new PhoneRun(Say, PhoneKit.White) }, Size, width).Select(l => kit.Advance(l[0].Text, Size)).ToList();
+        double room = kit.Advance("Time until Reset: 3 d", Size) + 1;
+        List<double> plain = Lines(room), even = Lines(kit.EvenWidth(Say, Size, room));
+        Assert.That((plain.Count, even.Count), Is.EqualTo((2, 2)));
+        Assert.That(even.Max() - even.Min(), Is.LessThan(plain.Max() - plain.Min()));
+        double all = kit.Advance(Say, Size) + 1;
+        Assert.That(kit.EvenWidth(Say, Size, all), Is.EqualTo(all), "what fits stays as it is");
+    }
+
     static PhoneArea Column(PhoneKit kit, int count)
     {
         var a = new PhoneArea("kinds", list: true) { Box = new PhoneRect(2000, 215, 248, kit.M.S(1206)) };

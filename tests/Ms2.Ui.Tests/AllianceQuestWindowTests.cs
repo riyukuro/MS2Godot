@@ -223,6 +223,14 @@ public class AllianceQuestWindowTests
     }
 
     [GameData, Test]
+    public void TheButtonsAtTheFootHaveLettersOfOneSize()
+    {
+        using var g = new Rig(true);
+        int SizeOf(string name) => g.Hand.Page.Areas.SelectMany(static a => a.Parts).First(p => p.Name == name).Texts[0].Size;
+        Assert.That(SizeOf("shop"), Is.EqualTo(SizeOf("take all")));
+    }
+
+    [GameData, Test]
     public void ThePageHoldsItsPartsOnEveryScreen([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.5, 2)] double text)
     {
         using var g = new Rig(true, screen, text);

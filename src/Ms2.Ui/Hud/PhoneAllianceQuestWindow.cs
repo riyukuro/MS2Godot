@@ -9,7 +9,7 @@ namespace Ms2.Ui.Hud;
 public sealed class PhoneAllianceQuestWindow : PhoneProgressWindow
 {
     public const int LayoutWidth = 2360;
-    const double OfficerWidth = 700, RowHigh = 264, ButtonsWidth = 330;
+    const double OfficerWidth = 700, RowHigh = 264, ButtonsWidth = 330, FootText = 42;
     const uint Filled = 0x4f9be0, Speaker = 0xbdff64;
     public const string TitlePicture = "component_v1#export_common_mainmanu@500";
     public static readonly string[] Pictures = [TitlePicture, Ticket];
@@ -69,7 +69,7 @@ public sealed class PhoneAllianceQuestWindow : PhoneProgressWindow
         y += M.S(70);
         int n = 0;
         foreach (var w in words) y = w.Count == 0 ? y + pitch : Kit.Paragraph(officer.Parts, "says " + Id(n++), w, size, content.X + g, y, room);
-        officer.Parts.Add(Kit.Button("shop", FootOf(officer), T(AllianceQuestView.ShopLabel), View.Shop, PhoneLook.Grey));
+        officer.Parts.Add(Kit.Button("shop", FootOf(officer), T(AllianceQuestView.ShopLabel), View.Shop, PhoneLook.Grey, size: M.S(FootText)));
     }
 
     void BuildQuests()
@@ -81,7 +81,7 @@ public sealed class PhoneAllianceQuestWindow : PhoneProgressWindow
         [
             new("take all", T(AllianceQuestView.TakeAllLabel), View.TakeAll, View.CanTakeAll ? null : ""),
             new("end all", T(AllianceQuestView.EndAllLabel), View.EndAll, View.CanEndAll ? null : ""),
-        ], M.S(42), M.S(50));
+        ], M.S(FootText), M.S(50));
         if (View.Lacks.Length > 0)
         {
             Rows(l, content, content.H, 0);
@@ -112,7 +112,12 @@ public sealed class PhoneAllianceQuestWindow : PhoneProgressWindow
             l.Parts.Add(p);
             for (int k = 0; k < r.Items.Count; k++) l.Parts.Add(ItemAt("item " + key + " " + Id(k), new PhoneRect(right - items + k * (slot + g), top + (high - slot) / 2, slot, slot), r.Items[k], quests, "items " + key));
             var place = new PhoneRect(content.W - buttons - g, top + g, buttons, high - 2 * g);
-            if (r.Covered) { Kit.Said(l.Parts, "why " + key, PhoneMarkup.Lines(r.Cover), M.S(34), Soft, place, place.W); continue; }
+            if (r.Covered)
+            {
+                string why = PhoneMarkup.Lines(r.Cover);
+                Kit.Said(l.Parts, "why " + key, why, M.S(34), Soft, place, why.Contains('\n') ? place.W : Kit.EvenWidth(why, M.S(34), place.W));
+                continue;
+            }
             string wait = r.Waits ? T(WaitLabel) : null;
             bool two = r.Ticket.Length > 0;
             int tall = two ? (place.H - g) / 2 : Math.Min(place.H, Math.Max(M.S(120), M.Tap));
