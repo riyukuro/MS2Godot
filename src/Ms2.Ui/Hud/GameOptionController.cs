@@ -1022,9 +1022,29 @@ public sealed class GameOptionController : UiController, IOptionTab
         lay.Own.AddRange(lay.Objects);
         ownLayouts[tabIndex] = lay;
         ParkDropdownLists(rows, children, endY);
+        KeepHidden(tab);
         double curW = Rt.ToNumber(Host.Get(tab, "width"));
         if (double.IsNaN(curW) || curW < tpl.GraphicWidth) curW = tpl.GraphicWidth;
         Host.Invoke(tab, "setSize", curW, endY);
+    }
+
+    /// <summary>The Graphics page of the global data of one server has a second set of rows and shows all the others whenever the page is
+    /// put up (its showAdvanced), those the page had hidden too. What was hidden when the page went is hidden when it comes back.</summary>
+    void KeepHidden(AsDisplayObject tab)
+    {
+        if (tab is not AsContainer page || Rt.IsNullish(Host.Get(tab, "showAdvanced"))) return;
+        var hidden = new List<AsDisplayObject>();
+        Host.Invoke(tab, "addEventListener", "removedFromStage", new Func<object[], object>(_ =>
+        {
+            hidden.Clear();
+            foreach (var c in page.Children) if (!Rt.ToBoolean(Host.Get(c, "visible"))) hidden.Add(c);
+            return null;
+        }), false, 0, false);
+        Host.Invoke(tab, "addEventListener", "addedToStage", new Func<object[], object>(_ =>
+        {
+            foreach (var c in hidden) Host.SetVisible(c, false);
+            return null;
+        }), false, 0, false);
     }
 
     /// <summary>Makes the rows that stand under a client row (<see cref="OwnRow.Under"/>), one block for each such row; <see cref="PlaceBlocks"/>

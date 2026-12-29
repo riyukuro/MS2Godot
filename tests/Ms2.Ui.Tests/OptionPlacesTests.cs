@@ -91,7 +91,8 @@ public class OptionPlacesTests
         {
             Assert.That(p.Row(s).Shown, Is.True, s);
             Assert.That(p.Row(s).Y, Is.GreaterThan(p.Row("m_hdrOutput").Y).And.LessThan(p.Row("m_multisampling").Y), s);
-            Assert.That(Y(p.Control(s), p.H), Is.EqualTo(p.Row(s).Y).Within(1), s + " in the original window");
+            // from the row above: the page of one server's data has one more row further up
+            Assert.That(Y(p.Control(s), p.H) - Y(p.Control("m_hdrOutput"), p.H), Is.EqualTo(p.Row(s).Y - p.Row("m_hdrOutput").Y).Within(1), s + " in the original window");
         }
         double by = on.Native[0] - off.Native[0];
         Assert.That(by, Is.GreaterThan(40));
