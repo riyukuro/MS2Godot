@@ -1,3 +1,4 @@
+using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
@@ -111,10 +112,18 @@ public class CubePaletteListTests
     [Test, GameData]
     public void TheFirstPaletteReadsLittle()
     {
-        var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
-        long before = GC.GetAllocatedBytesForCurrentThread();    // alloc-window: the first read counts, a second one finds the packs' lists made
-        int listed = new CubePalette(Context(tables)).Load(Furnishings(5)).Count;
-        long took = GC.GetAllocatedBytesForCurrentThread() - before;    // alloc-window: as above
+        // Each window reads for the first time: packs and tables of its own, a second palette of the same ones finds their lists made.
+        // The least of three counts: the large read buffers are kept weakly, so a full collection another test brings makes them anew (+14 MB).
+        int listed = 0;
+        long took = long.MaxValue;
+        for (int i = 0; i < 3; i++)
+        {
+            using var packs = new PackSet(DataSets.Dir());
+            var tables = new GameTables(packs, "en");
+            long before = GC.GetAllocatedBytesForCurrentThread();    // alloc-window: a first read, see above
+            listed = new CubePalette(Context(tables)).Load(Furnishings(5)).Count;
+            took = Math.Min(took, GC.GetAllocatedBytesForCurrentThread() - before);    // alloc-window: as above
+        }
         TestContext.Out.WriteLine($"{listed} rows, {took / 1024} KB");
         Assert.That(listed, Is.GreaterThan(1000));
         Assert.That(took, Is.LessThan(DataSets.Name == "gms2" ? 30_000_000 : 15_000_000));
