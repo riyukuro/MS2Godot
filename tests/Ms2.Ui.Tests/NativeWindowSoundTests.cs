@@ -36,7 +36,7 @@ public class NativeWindowSoundTests
         [nameof(HighlightBar)] = new[] { "None" },
         [nameof(PhoneChat)] = new[] { "None", "Panel", "Log", "Field", "List", "Line" },
         [nameof(StoreWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Track", "CandidateTrack", "Count", "Search" },
-        [nameof(ShopWindow)] = new[] { "None", "Body", "DragBar", "Track", "Search", "Truck", "Coins", "Figure", "Worn" },
+        [nameof(ShopWindow)] = new[] { "None", "Body", "DragBar", "Track", "Search", "Truck", "Coins", "Figure" },
         [nameof(MeratMarketWindow)] = new[] { "None", "Body", "Bar", "Track", "Search", "Turn", "Needs", "Ground", "Seek" },
         [nameof(MarketBillWindow)] = new[] { "None", "Body", "Bar", "Track", "Row", "Name", "Message", "Chances" },
         [nameof(CashShopWindow)] = new[] { "None", "Body", "Bar", "Track", "Product", "Line", "Slot" },
