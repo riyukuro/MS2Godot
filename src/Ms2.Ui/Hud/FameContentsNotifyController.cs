@@ -81,14 +81,22 @@ public sealed class FameContentsNotifyController : UiController
         if (QuestAlliance(questId) is not int alliance) return;
         if (list.Contains((alliance, opening))) return;
         list.AddLast((alliance, opening));
-        if (!Loaded) LoadMovie?.Invoke();
+        if (!Loaded) Load();
+    }
+
+    /// <summary>The movie loads. A queue that its loading emptied (<see cref="SendHead"/> drops a banner without a clip) unloads
+    /// it here: the host cannot do that in <see cref="OnLoadComplete"/>, as it holds the movie only once it is loaded.</summary>
+    void Load()
+    {
+        LoadMovie?.Invoke();
+        if (list.Count == 0) Hide();
     }
 
     /// <summary>OnFadeInComplete (@0x141ac2790, NotifyFadeInComplete): the movie loads (vfunc_2) when the queue is not
     /// empty.</summary>
     public void OnFadeInComplete()
     {
-        if (list.Count != 0 && !Loaded) LoadMovie?.Invoke();
+        if (list.Count != 0 && !Loaded) Load();
     }
 
     /// <summary>vfunc_3 (@0x141ac2450, uirewardnotify.cpp:710): unload the movie on field leave (CUIService::FUN_141adad20,

@@ -312,4 +312,24 @@ public class FieldShowTests
         Assert.That(g.Until(() => !up), Is.EqualTo(407));
         Assert.That(g.C.Pending, Is.Empty);
     }
+
+    /// <summary>A banner of an alliance without a clip is passed over, and the banners after it still come: the scene holds the
+    /// notice only once it is loaded, so its unload does nothing while the notice loads.</summary>
+    [Test, GameData]
+    public void ABannerWithoutAClipDoesNotKeepTheLaterOnesAway()
+    {
+        var g = new Rig<FameContentsNotifyController> { C = new() { QuestAlliance = static id => (int)id } };
+        var model = HudTests.Model();
+        g.C.Fame = new FameTexts { Table = model.Tables.Fame, Book = new FameBook(), CommonByKey = model.Tables.Common };
+        var all = model.Tables.Fame.AllianceIds.ToList();
+        int none = all.First(a => !NativeFameNotify.Has(FameTable.AllianceName(a))), some = all.First(a => NativeFameNotify.Has(FameTable.AllianceName(a)));
+        bool held = false;
+        g.C.LoadMovie = () => { if (held) return; Load(g.C, NativeFameNotify.NewHost(g.C)); held = true; };
+        g.C.UnloadMovie = () => { if (!held) return; held = false; g.C.Host.Unload(); };
+        g.C.QueueOpening(none);
+        Assert.That((held, g.C.Pending.Count()), Is.EqualTo((false, 0)), "nothing to show, nothing left");
+        g.C.QueueOpening(some);
+        Assert.That((held, g.C.Pending.Count()), Is.EqualTo((true, 1)));
+        Assert.That(g.C.Native.Clip, Does.StartWith(NativeFameNotify.Opening));
+    }
 }
