@@ -629,7 +629,9 @@ public sealed partial class NpcLayer
         // in play, a row no prep had (an npc the field's list does not name: a summon, a script's spawn) or whose workers
         // still run: the workers read and decode its model and the body comes when they are done (ArrivedBodies)
         Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame (its spawn's first, which the body waits for)
-        var pending = ArrivalPrep(row, kfm);
+        var pending = ArrivalPrep(row, kfm, Placed(n.Position));
+        if (pending == null) FrameMs();            // the frame's count starts anew
+        long built0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var model = pending == null ? ModelFor(row, kfm) : null;
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
@@ -648,6 +650,7 @@ public sealed partial class NpcLayer
             if (idle != null) Play(i, idle.Id);
             // a player added this frame first processes in the next one: posed now, the body is never drawn in its rest pose
             if (i.Player.IsPlaying()) i.Player.Advance(0);
+            builtMs += System.Diagnostics.Stopwatch.GetElapsedTime(built0).TotalMilliseconds;
         }
         else if (pending != null)
         {
@@ -1949,6 +1952,7 @@ public sealed partial class NpcLayer
     {
         FlushMoves(id);   // the blocks sent before this play first
         if (!inst.TryGetValue(id, out var i) || i.Dead || motion == null) return null;
+        BodyNow(i);
         if (i.Pending != null)
         {
             PendPlay(i, motion.SequenceName, Ms2.Net.Replay.AttackSpeedRate.NpcMotion(i.AttackSpeed, motion.SequenceSpeed, motion.MoveType), true);
@@ -2048,6 +2052,7 @@ public sealed partial class NpcLayer
     {
         FlushMoves(id);   // the blocks sent before this play first
         if (!inst.TryGetValue(id, out var i)) return false;
+        BodyNow(i);
         var row = table.Find(i.NpcId);
         bool cast = kind == NpcHitKind.Cast;
         // nOwnerRel 1 (FUN_141bd19d0, :1846): the own PC's hit or the own ridee's (Ridee::vfunc_58 takes its rider's kind)
@@ -2094,6 +2099,7 @@ public sealed partial class NpcLayer
         if (!inst.TryGetValue(id, out var i) || i.Dead || i.HpCur == 0) return false;
         var row = table.Find(i.NpcId);
         if (row == null) return false;
+        BodyNow(i);
         PlayNpcEffect(i, row, row.DamageEffect);
         i.Boost.Add(Now, row.DamagedColorScale, DamagedBoostDuration, DamagedBoostAccumRatio);
         i.Vibrate.OnHit(Now, -1, true, row.DamagedVibrateDuration, row.DamagedVibrateAmp, attack);
@@ -2315,7 +2321,9 @@ public sealed partial class NpcLayer
     /// <summary>The stance event of a sync block's emotion bit (<see cref="SetEmotion"/>); nothing for an npc not here.</summary>
     public void Stance(int id, bool battle)
     {
-        if (inst.TryGetValue(id, out var i)) SetEmotion(id, i, battle);
+        if (!inst.TryGetValue(id, out var i)) return;
+        if (battle) BodyNow(i);
+        SetEmotion(id, i, battle);
     }
 
     /// <summary>
@@ -2844,6 +2852,7 @@ public sealed partial class NpcLayer
     {
         FlushMoves(id);   // the blocks sent before this play first
         if (!inst.TryGetValue(id, out var i) || i.Dead) return;
+        BodyNow(i);
         i.Dead = true; Deaths++;
         SyncTargetBar(id, i);
         i.State = 0xc;                 // StateDeadNPC
@@ -2985,6 +2994,7 @@ public sealed partial class NpcLayer
     {
         var b = e.Sync;
         if (!inst.TryGetValue(b.ObjectId, out var i)) return;
+        if (b.State == 0x10 || b.Emotion) BodyNow(i);   // it casts or fights
         i.Target = Placed(b.Position.ToVector3());
         i.Moves++;
         i.AnimKey = b.Sequence;                     // CNpc::ApplySyncBlock (:899): m_nDE8, read whatever the state

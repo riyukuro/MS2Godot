@@ -89,6 +89,7 @@ public partial class WindowBehaviourDriver : Node
         ["survival_result"] = () => new SurvivalResultBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
+        ["wanted_board"] = () => new WantedBoardBehaviour(),
     };
 
     /// <summary>What was seen after one step.</summary>
@@ -657,7 +658,8 @@ public partial class WindowBehaviourDriver : Node
     {
         if (!window.PlacesMove) return window.Place(text);
         if (keeping) places.Add(window.Place(text));
-        return places[nextPlace++];
+        var at = places[nextPlace++];
+        return Settings.OriginalInventory ? window.InMovie(text, at) : at;
     }
 
     Vector2 At(string place) { var p = Place(place); return At(p.X, p.Y); }

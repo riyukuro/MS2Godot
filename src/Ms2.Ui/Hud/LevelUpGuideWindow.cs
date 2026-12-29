@@ -38,7 +38,8 @@ public sealed class LevelUpGuideWindow : PlacedWindow
     public LevelUpGuideWindow(LevelUpGuideView view) : base(3)
     {
         View = view;
-        view.CentredSize = (985, 728.9);
+        view.CentredSize = (W, H);     // what shows: the movie counts the event's hidden box too
+        view.Beside = BoxX + BoxW - W;
         view.Moved = Moved;
         Path.Place(PathX, PathY, PathWidth, PathLook.High);
         List.Place(ListX, ListY, ListWidth, ListHeight);

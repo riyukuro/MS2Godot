@@ -14,6 +14,8 @@ public abstract class WindowView
     public AsObject Open(UiHost host) => Opening?.Invoke(host);
     /// <summary>The size the window is centred by.</summary>
     public (double Width, double Height) CentredSize;
+    /// <summary>How far a box of the window reaches over its right edge: a small stage keeps that on it too.</summary>
+    public double Beside;
     /// <summary>It opens at the left edge of the stage, halfway down.</summary>
     public bool AtLeft;
     /// <summary>It opens so far under the stage's upper edge, instead of halfway down.</summary>
@@ -54,7 +56,7 @@ public abstract class WindowView
     /// <summary>Takes the size for a stage; whether it is another one than before.</summary>
     bool FitTo(double stageW, double stageH)
     {
-        var (w, h) = CentredSize;
+        var (w, h) = (CentredSize.Width + Beside, CentredSize.Height);
         double now = CoversStage || stageW <= 0 || stageH <= 0 || w <= 0 || h <= 0 ? 1
             : Math.Min(1, Math.Min(stageW / (w + 2 * FitMargin), stageH / (h + Above + 2 * Math.Max(Above, FitMargin))));
         if (now == Fit) return false;
@@ -67,7 +69,9 @@ public abstract class WindowView
     public bool Align(UiHost host, double stageW, double stageH)
     {
         if (CoversStage) return true;
-        Put(host, AtLeft ? 0 : (stageW - CentredSize.Width * Fit) / 2, Top ?? (FromBottom is { } up ? stageH - up : (stageH - (CentredSize.Height + Above) * Fit) / 2));
+        double x = AtLeft ? 0 : (stageW - CentredSize.Width * Fit) / 2;
+        if (Beside > 0) x = Math.Min(x, stageW - (CentredSize.Width + Beside) * Fit);
+        Put(host, x, Top ?? (FromBottom is { } up ? stageH - up : (stageH - (CentredSize.Height + Above) * Fit) / 2));
         return true;
     }
 
@@ -80,7 +84,7 @@ public abstract class WindowView
         if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other) return;
         var (x, y) = controller.Position();
         double top = Above * Fit;
-        var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - CentredSize.Width * Fit)), Math.Clamp(y, top, Math.Max(top, stageH - CentredSize.Height * Fit)));
+        var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - (CentredSize.Width + Beside) * Fit)), Math.Clamp(y, top, Math.Max(top, stageH - CentredSize.Height * Fit)));
         if (nx != x || ny != y) Put(host, nx, ny);
     }
 

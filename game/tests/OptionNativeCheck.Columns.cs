@@ -108,7 +108,7 @@ public partial class OptionNativeDriver
 
             Settings.OriginalInventory = true;
             await Open();
-            int same = 0;
+            int same = 0, drawn = 0;
             // a data set whose Graphics page has a second set of rows has other places on its pages than the native window, which
             // draws those of the client's own
             var graphics = View.Movie.Host.Invoke(View.Movie.Host.Entity, "getTabComponent", places.Keys.First(k => k.Name == "m_hdrOutput").Page);
@@ -136,13 +136,21 @@ public partial class OptionNativeDriver
                     }
                     if (!other) Check(Math.Abs(dy) < 3 && Math.Abs(dx) < 4, FormattableString.Invariant($"page{n} {name}: {dx:0.0} right and {dy:0.0} below its place in the native window"));
                 }
+                // the names beside our lists as they are on the screen: none is cut at its field's edge
+                foreach (var f in View.Movie.View.FindChildren("*", "", true, false).OfType<FieldNode>())
+                    if (f.IsVisibleInTree() && f.Field.Parent == page && f.Field.name.EndsWith("Label") && !f.Field.wordWrap && !f.Field.multiline && f.Field.autoSizeMode == "none")
+                    {
+                        drawn++;
+                        Check(f.DrawnWidth <= f.Field.Box.W - 3.5, FormattableString.Invariant($"page{n} {f.Field.name} \"{f.Field.DrawnText}\": drawn {f.DrawnWidth:0.0} wide in a field of {f.Field.Box.W:0.0}"));
+                    }
                 // what the native window has not is not there either
                 foreach (var o in page.Children)
                     if (Rt.ToString(h.Get(o, "name")) is { } name && name.StartsWith("m_hdr") && Rt.ToBoolean(h.Get(o, "visible")))
                         Check(places.ContainsKey((n, name)), $"page{n} {name}: shown in the original window only");
             }
             Check(same > 100, $"only {same} rows were compared");
-            GD.Print($"option native columns: {same} rows compared with the original window");
+            Check(drawn > 5, $"only {drawn} drawn names were measured");
+            GD.Print($"option native columns: {same} rows compared with the original window, {drawn} drawn names measured");
             Host.Movie.Close();
             await Until(() => View.Movie == null, 200);
         }

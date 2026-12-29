@@ -107,6 +107,7 @@ public sealed partial class FieldCubes
         }
         var s = xf.Basis.Scale;
         if (!RayNearSphere(o, d, xf * m.Centre, m.Radius * Math.Max(s.X, Math.Max(s.Y, s.Z)))) return;
+        if (!Volume.Has(xf)) return;   // scaled to nothing
         // the faces (a vertex copy) only for a mesh the ray comes near
         if (m.Faces == null)
         {

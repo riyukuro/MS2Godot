@@ -790,6 +790,13 @@ public partial class FieldContents : Node3D
 
     string PickTip() => PickTip(packs);
 
+    /// <summary>Reads the tips of <see cref="PickTip(PackSet)"/> ahead; any thread.</summary>
+    public static void ReadTips(PackSet packs, string language)
+    {
+        try { TextTables.LoadingTips.Get(packs, language); }
+        catch (Exception e) { EngineCalls.Warn("loading tips: " + e.Message); }
+    }
+
     /// <summary>CLoadingDescriptionTable::GetRandomTip: a random loading tip, "" when the data has none.</summary>
     public static string PickTip(PackSet packs)
     {

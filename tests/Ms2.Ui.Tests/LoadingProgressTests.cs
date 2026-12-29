@@ -62,7 +62,7 @@ public class LoadingProgressTests
         var field = File.ReadAllText(Path.Combine(game, "scripts", "Field.cs"));
         Assert.That(field, Does.Contain("FieldMap.Load(packs, f, fieldName)"),
             "staged load must parse XBlock off the main thread");
-        Assert.That(field, Does.Contain("while (!loadTask.IsCompleted) await NextFrame();"),
+        Assert.That(field, Does.Contain("while (!loadTask.IsCompleted || Ui.HudScene.Building) await NextFrame();"),
             "main thread must pump frames while XBlock parses");
         Assert.That(field, Does.Contain("await contents.PrepareAsync("),
             "FieldContents heavy setup must be time-sliced behind Budget()");

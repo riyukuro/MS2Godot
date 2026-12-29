@@ -58,6 +58,8 @@ public abstract class BehaviourWindow
     public virtual bool PlacesMove => false;
     /// <summary>The movie covers the whole stage where the native window has a place on it: the window's units begin at that place there too.</summary>
     public virtual bool MovieCovers => false;
+    /// <summary>The same part in the movie, where its layout is another one: <paramref name="at"/> is the native window's place.</summary>
+    public virtual Vector2 InMovie(string text, Vector2 at) => at;
     /// <summary>What a worker still brings is there.</summary>
     public virtual bool Ready => true;
     /// <summary>What the window's state is beside its picture, as the controller knows it.</summary>

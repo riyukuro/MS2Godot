@@ -85,6 +85,35 @@ public sealed partial class PortraitView : Node
         return pv;
     }
 
+    /// <summary>Has workers read what <see cref="Create"/> needs for the character shown without a session: its body, its worn
+    /// models with their shaders, and their textures. For the game scene built over several frames; the caller moves the prep on
+    /// and takes it before <see cref="Create"/>. Nulls when it cannot be read ahead.</summary>
+    internal static (Ms2Godot.Net.EquipApplier Dresser, Ms2Godot.Net.EquipApplier.GearPrep Gear) ReadAhead(PackSet packs, string nifXml)
+    {
+        if (string.IsNullOrEmpty(nifXml) || Ms2Godot.Net.LiveSession.Active) return default;
+        try
+        {
+            int gender = 1, job = 10;      // as PlayerLook.Build
+            Flow.Session.ApplyLook(ref gender, ref job);
+            var (items, _) = Look.StarterLook.Build(packs, gender, job, new System.Collections.Generic.Dictionary<string, int>(), 0);
+            var dresser = new Ms2Godot.Net.EquipApplier(packs, ModelBuilder.Ui(packs, nifXml));
+            return (dresser, dresser.Prepare(items, gender, null, body: gender == 0 ? ("male", "m_body.nif", System.Array.Empty<Movement.ActionAnims.Act>()) : ("female", "f_body.nif", System.Array.Empty<Movement.ActionAnims.Act>())));
+        }
+        catch (Exception e) { GD.PushWarning("portrait: " + e.Message); return default; }
+    }
+
+    /// <summary>Has a worker make the shaders the portrait draws <paramref name="gear"/>'s models with (<see cref="OwnLights"/>): before
+    /// the prep is taken, which lets its models go.</summary>
+    internal static System.Threading.Tasks.Task ReadyShaders(Ms2Godot.Net.EquipApplier.GearPrep gear)
+    {
+        var models = new System.Collections.Generic.List<ModelData>();
+        foreach (var m in gear.Models) if (m.Data != null) models.Add(m.Data);
+        return ModelBuilder.ReadyCopyShaders(models);
+    }
+
+    /// <summary>Draws nothing until its first <see cref="_Process"/>.</summary>
+    internal void HoldDraw() => view.RenderTargetUpdateMode = image.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+
     bool BuildModel(PackSet packs, string nifXml)
     {
         try

@@ -32,7 +32,7 @@ public sealed class DailyMissionWindow : PlacedWindow
     public DailyMissionWindow(DailyMissionView view) : base(2)
     {
         View = view;
-        view.CentredSize = (900, 588.05);
+        view.CentredSize = (W, H);     // what shows: the movie counts what it hides too
         view.Moved = Moved;
         List.Place(ListX, ListY, RowWidth, ListHeight);
         List.Bar.Place(BarX, BarY, BarWide, Arrow, BarTrack);

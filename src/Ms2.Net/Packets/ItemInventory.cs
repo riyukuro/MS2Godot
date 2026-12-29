@@ -36,7 +36,7 @@ public abstract record ItemMessage {
 
     public static ItemMessage Read(ByteReader r, Func<long, EquipItem> find, ProtocolProfile profile) {
         int mode = r.ReadByte();
-        bool gms2 = profile.IsGms2, ext = profile.ExtendedValues;
+        bool gms2 = profile.IsGms2, ext = Extended.ExtendedWire.MoreTabs(profile);
         if (gms2) mode = mode switch { 7 => 6, 8 => 7, 10 => 8, 12 => 10, 13 => 11, 14 => 12, 15 => 13, 16 => 14, <= 3 => mode, _ => 100 + mode };
         switch (mode) {
             case 0: return new Add(ItemReader.ReadInventory(r, profile, true));
@@ -142,28 +142,23 @@ public static class Gms2InventoryTab {
     /// equipment (8) and any number outside 0-16. The GMS2 client keeps a category 8 (its base slot count @0x140333bb0 reads
     /// bagSlotTabPetEquipCount) but no item reaches it on the GMS2 data (no item file has type 17, the type the tab rule
     /// @0x140344be0 files there) and its tab list (@0x140d87010) has no button for it, so here SetExtraSlots and
-    /// RemoveItemsInCategory ignore it. With <paramref name="extended"/> (the extended server dialect, whose client adds the
-    /// instrument and score tabs as 17 and 18) those two are the book's <see cref="ItemBook.InstrumentTab"/> and
-    /// <see cref="ItemBook.ScoreTab"/>; on the stock dialect they stay -1.</summary>
+    /// RemoveItemsInCategory ignore it. With <paramref name="extended"/> (the extended server dialect) its own
+    /// tabs (<see cref="Extended.ExtendedTabs"/>) are the book's too; on the stock dialect they stay -1.</summary>
     public static int FromWire(int tab, bool extended = false) => tab switch {
         >= 0 and <= 7 => tab,
         >= 9 and <= 13 => tab - 1,
         14 => ItemBook.SurvivalTab,
         15 or 16 => tab - 2,
-        17 when extended => ItemBook.InstrumentTab,
-        18 when extended => ItemBook.ScoreTab,
-        _ => -1,
+        _ => extended ? Extended.ExtendedTabs.FromWire(tab) : -1,
     };
 
-    /// <summary>The GMS2 wire tab of a client tab 0-17; a number outside them goes as it is. The instrument and score tabs only
-    /// exist on the extended dialect, so a stock session never asks for 17 or 18.</summary>
+    /// <summary>The GMS2 wire tab of a client tab 0-17; a number outside them goes as it is. The last two only
+    /// exist on the extended dialect, so a stock session never asks for them.</summary>
     public static int ToWire(int tab) => tab switch {
         >= 8 and <= 12 => tab + 1,
         13 or 14 => tab + 2,
         ItemBook.SurvivalTab => 14,
-        ItemBook.InstrumentTab => 17,
-        ItemBook.ScoreTab => 18,
-        _ => tab,
+        _ => Extended.ExtendedTabs.Is(tab) ? Extended.ExtendedTabs.ToWire(tab) : tab,
     };
 }
 
@@ -352,21 +347,16 @@ public sealed class ItemBook {
     /// <summary>The base slot count of a tab (FUN_140a66510). Without it the slot range and the shrink of SetExtraSlots are not enforced.</summary>
     public Func<int, int> BaseSlots { get; set; }
     /// <summary>The tabs: the KMS2 client's 15 categories (0-14), the GMS2 survival tab (<see cref="SurvivalTab"/>) and the extended
-    /// dialect's instrument and score tabs (<see cref="InstrumentTab"/>, <see cref="ScoreTab"/>), empty on every other server.</summary>
-    public const int Tabs = 18;
+    /// dialect's own (<see cref="Extended.ExtendedTabs"/>), empty on every other server.</summary>
+    public const int Tabs = SurvivalTab + 1 + Extended.ExtendedTabs.Count;
     /// <summary>The GMS2 survival tab (wire 14, the tab rule's property@survival items, @0x140344be0); the KMS2 client has no
     /// such category, and no KMS2 item is filed there.</summary>
     public const int SurvivalTab = 15;
     /// <summary>A tab the client's per-category lookups answer (the KMS2 client's 0-14: empty slot counts, GetItemAt,
-    /// GetItemUidsInCategory): the 15 categories, and on the extended dialect the instrument and score tabs, which its client's
-    /// hooks of the GMS2 lookups answer for wire 17 and 18 (CheckSlotRange, GetItemBySlot, CountEmptySlots, GetUidsInTab).
-    /// Survival stays out. A stock session never files an item in the instrument or score tab, so there it is 0-14.</summary>
-    public static bool IsCategory(int tab) => (uint) tab < SurvivalTab || tab is InstrumentTab or ScoreTab;
-    /// <summary>The extended dialect's instrument tab (wire 17): its client files a type 10, subtype 20 item of property@category
-    /// "instrument" there (<see cref="Gms2InventoryTab.FromWire"/>).</summary>
-    public const int InstrumentTab = 16;
-    /// <summary>The extended dialect's music score tab (wire 18): its client files every type 12 item there.</summary>
-    public const int ScoreTab = 17;
+    /// GetItemUidsInCategory): the 15 categories, and on the extended dialect its own two, which its client's
+    /// hooks of the GMS2 lookups answer for (CheckSlotRange, GetItemBySlot, CountEmptySlots, GetUidsInTab).
+    /// Survival stays out. A stock session never files an item in those two, so there it is 0-14.</summary>
+    public static bool IsCategory(int tab) => (uint) tab < SurvivalTab || Extended.ExtendedTabs.Is(tab);
     /// <summary>After a message that changed the book: the item uid, or 0 when many changed.</summary>
     public event Action<long> Changed;
     public event Action<int, int, int> ErrorReceived;   // code, item id, value

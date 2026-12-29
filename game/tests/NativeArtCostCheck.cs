@@ -120,6 +120,7 @@ public partial class NativeArtCostCheck : Node
         ("closing photo", ClosingPhotoCanvas.Movie, ClosingPhotoCanvas.Ask, 800),
         ("dungeon result", DungeonResultCanvas.Movie, DungeonResultCanvas.Ask, 1800),
         ("field rewards", FieldRewardsCanvas.Movie, FieldRewardsCanvas.Ask, 800),
+        ("wanted board", WantedBoardCanvas.Movie, WantedBoardCanvas.Ask, 800),
         ("dungeon finder", FinderCanvas.Movie, FinderCanvas.Ask, 2200),
         ("dungeon room", RoomCanvas.Movie, RoomCanvas.Ask, 1500),
         ("mailbox", MailCanvas.Movie, MailCanvas.Ask, 1600),
@@ -200,6 +201,7 @@ public partial class NativeArtCostCheck : Node
                 // the stance gauge is only in the Korean version
                 if (assets.Movies.Movie(art.Movie) == null && art.Movie == StanceBarCanvas.Movie) { GD.Print($"native art cost: {art.Name}: not in this version"); continue; }
                 if (art.Movie == FieldRewardsCanvas.Movie && !FieldRewardsCanvas.In(assets)) continue;
+                if (art.Movie == WantedBoardCanvas.Movie && !WantedBoardCanvas.In(assets)) continue;
                 if (art.Movie == RandomCouponCanvas.Movie && assets.Packs.FindByFileName("Resource/Gfx", RandomCouponCanvas.Movie + ".gfx") == null) continue;
                 Make(assets, art.Movie, art.Ask);
                 Collect();
