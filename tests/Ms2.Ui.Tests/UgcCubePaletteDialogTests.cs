@@ -601,6 +601,20 @@ public partial class UgcCubePaletteDialogTests
         Assert.That(box.Callback(0, box), Is.True);
         Assert.That((placed, saved.Single()), Is.EqualTo((2, serverNow)), "yes with the check keeps the server time");
 
+        // a price that went up while the box stood is asked about again, one that went down is paid
+        r.Boxes.Clear();
+        var (paid, before) = (r.Ctx.SalePrice, cube.SalePrice);
+        r.Ctx.SalePrice = _ => before + 5;
+        box.SetCheckbox0(box.Check0, true);
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That((placed, saved.Count), Is.EqualTo((2, 1)), "not at another price than the one that was agreed to");
+        Assert.That(r.Boxes.Single().Msg, Does.Contain($"pay{cube.PriceCount}:{before + 5}"));
+        r.Ctx.SalePrice = _ => before - 1;
+        Assert.That(r.Boxes.Single().Callback(0, r.Boxes[0]), Is.True);
+        Assert.That(placed, Is.EqualTo(3));
+        r.Ctx.SalePrice = paid;
+        placed = 2;
+
         // another box up: nothing
         r.Boxes.Clear();
         idle = false;

@@ -1109,13 +1109,19 @@ public sealed class UgcCubePaletteDialogController : UiController
             Notice?.Invoke(0xcad);
             return false;
         }
-        long now = ServerTime?.Invoke() ?? 0, price = cube.SalePrice, origin = cube.OriginPrice;
-        if ((LastDontAskCubeBuy?.Invoke() ?? 0) + 0x15180 > now || price == 0)
+        long now = ServerTime?.Invoke() ?? 0;
+        if ((LastDontAskCubeBuy?.Invoke() ?? 0) + 0x15180 > now || cube.SalePrice == 0)
         {
             Install();
             return true;
         }
         if (NoBoxShown != null && !NoBoxShown()) return false;
+        return AskToBuy(cube);
+    }
+
+    bool AskToBuy(UgcCube cube)
+    {
+        long price = cube.SalePrice, origin = cube.OriginPrice;
         if (Ctx?.Tables?.Items is not { } items || Item.CreatePlain(items, cube.ItemId, 1) is not { } item) return false;
         SetLook(item, cube.Info?.Look);
         long look = cube.Info?.Look?.Uid ?? 0;
@@ -1129,6 +1135,12 @@ public sealed class UgcCubePaletteDialogController : UiController
         {
             // FUN_140eec410 (@0x140eec410, uiugccubepalettedialog.cpp:1303-1316): yes with IsCheckbox0Checked keeps the time, then places the cube
             if (btn != 0) return true;
+            // not in the original: a sale that ended while the box stood is asked about again, with the price of now
+            if (cube.SalePrice > price)
+            {
+                AskToBuy(cube);
+                return true;
+            }
             if (CheckboxChecked(b, 0)) SaveDontAskCubeBuy?.Invoke(ServerTime?.Invoke() ?? 0);
             // not in the original: another piece may be in hand by now, at another price than the one that was agreed to
             if (ActiveCraft is { RequestPending: false, Item: { } held } && held.ItemId == cube.ItemId && (held.Look?.Uid ?? 0) == look) Install();
