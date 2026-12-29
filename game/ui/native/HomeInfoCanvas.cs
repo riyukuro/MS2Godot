@@ -64,7 +64,8 @@ public sealed partial class HomeInfoCanvas : PlacedCanvas
         var channel = ChannelOf(pics);
         var at = At(HomeInfoWindow.ChannelX, HomeInfoWindow.ChannelY);
         DrawPicture(back, channel, at);
-        One(back, Named(channel, TextField), now.Channel, at);
+        // over the minimap's own channel, and with its letters
+        DrawText(back, Named(channel, TextField), now.Channel, at);
         if (win.ShowsWords)
         {
             var panel = At(0, HomeInfoWindow.PanelY);
