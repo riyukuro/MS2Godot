@@ -197,6 +197,7 @@ hp_bar_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 head_gauge_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 balloon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 emoticon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
+emoticon_shapes	-	XDG_DATA_HOME=@TMP@/xdg		300
 cut_scene_look	-		--size 1920x1080 ;; --size 1280x720 --only bars,script-en,Vert,prompt,texts --language en --allow 2600 ;; --size 1280x720 --only texts --language jp	300
 screen_mask_look	-	XDG_DATA_HOME=@TMP@/xdg	--sizes 1920x1080,1280x720	200
 pointer_look	bare>=3840x2160	XDG_DATA_HOME=@TMP@/xdg	--scale 100 ;; --scale 200 --cursor 200	300

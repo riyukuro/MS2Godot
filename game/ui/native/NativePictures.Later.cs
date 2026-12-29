@@ -45,11 +45,15 @@ public sealed partial class NativePictures
         if (!later.TryGetValue(key, out var l))
         {
             if (later.Count >= MaxLater)
-                foreach (var old in later.Where(p => !p.Value.Busy).Select(p => p.Key).ToList()) later.Remove(old);
+                foreach (var old in later.Where(p => !p.Value.Busy).ToList())
+                {
+                    foreach (var p in old.Value.Pictures) p.Shapes?.LetGo();
+                    later.Remove(old.Key);
+                }
             later[key] = l = new LaterPictures();
         }
         if (l.Busy) return false;
-        if (!l.Made || Lacks(l))
+        if (!l.Made || Lacks(l) || l.Pictures.Any(static p => p.LacksShapes))
         {
             Bring(l, name, make);
             return false;
@@ -79,6 +83,7 @@ public sealed partial class NativePictures
         var reads = new List<UiAssets.AtlasReads>();
         var held = new List<Texture2D>();       // atlases there already: not to go before the sign draws from them
         Task<NativePicture[]> work = null;
+        Task<ClipShapes[]> shaping = null;
         if (!l.Made) made = work = made.ContinueWith(_ => (maker ??= new NativePictures(new NativeArt(art.Assets), movie)).Alone(name, make), TaskScheduler.Default);
         await Task.Yield();         // never back into the caller, who is drawing, however fast the rest is
         try
@@ -90,6 +95,8 @@ public sealed partial class NativePictures
                 foreach (var p in got) p.OnSheet = onSheet;
                 (l.Pictures, l.Made) = (got, true);
             }
+            // beside the reads
+            shaping = Task.Run(() => l.Pictures.Where(static p => p.LacksShapes).Select(ClipShapes.Of).ToArray());
             var files = l.Pictures.Where(static p => !p.Ready).SelectMany(static p => p.FilesToTake()).Distinct().ToList();
             while (files.Count > 0)
             {
@@ -115,12 +122,18 @@ public sealed partial class NativePictures
             l.Made = true;
             GD.PushWarning($"{movie}: {name} is not shown: {e.Message}");
         }
+        var shapes = shaping == null ? [] : await shaping;
         // many may be read in the same moment: a frame makes the textures of a few
         while (frame == Engine.GetProcessFrames() && spent >= FrameMs) await Task.Delay(4);
         if (frame != Engine.GetProcessFrames()) (frame, spent) = (Engine.GetProcessFrames(), 0);
         long from = System.Diagnostics.Stopwatch.GetTimestamp();
         // whoever asked may be gone: then nothing is taken
         if (Came != null) foreach (var p in l.Pictures) { Textured(p); p.ToSheet(); }
+        foreach (var s in shapes)
+        {
+            s.Ready();
+            if (Came == null) s.LetGo();
+        }
         spent += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         l.Busy = false;
         Came?.Invoke();

@@ -11,6 +11,7 @@ internal sealed class PopupInk(DrawLayer under, double fps, double start)
 
     static CanvasItemMaterial glow;
     readonly List<(DrawLayer Layer, Kind Kind)> layers = new();
+    readonly List<ClipShapes> shapes = new();       // what is drawn with them needs them until it is gone
 
     /// <summary>The item to draw in now.</summary>
     public DrawLayer Layer => Of(Kind.Plain);
@@ -34,8 +35,11 @@ internal sealed class PopupInk(DrawLayer under, double fps, double start)
     public void Put(NativePicture picture)
     {
         bool tint = picture.HasTint;
-        if (picture.HasAdd) picture.PlayInOrder(add => Of(add ? tint ? Kind.TintLight : Kind.Light : tint ? Kind.Tint : Kind.Plain).Id, Vector2.Zero, fps, start, NameSignArt.Still);
-        else picture.Play(Of(tint ? Kind.Tint : Kind.Plain).Id, Vector2.Zero, fps, start, false, NameSignArt.Still);
+        if (picture.LacksShapes) ClipShapes.MakeFor(picture);
+        var meshes = ClipShapes.Off ? null : picture.Shapes?.Hold();
+        if (meshes != null) shapes.Add(meshes);
+        if (picture.HasAdd) picture.PlayInOrder(add => Of(add ? tint ? Kind.TintLight : Kind.Light : tint ? Kind.Tint : Kind.Plain).Id, Vector2.Zero, fps, start, NameSignArt.Still, meshes);
+        else picture.Play(Of(tint ? Kind.Tint : Kind.Plain).Id, Vector2.Zero, fps, start, false, NameSignArt.Still, meshes);
     }
 
     public void Put(Texture2D picture, Rect2 rect)
@@ -49,5 +53,7 @@ internal sealed class PopupInk(DrawLayer under, double fps, double start)
     {
         for (int i = layers.Count - 1; i >= 0; i--) layers[i].Layer.Free();
         layers.Clear();
+        foreach (var s in shapes) s.Release();
+        shapes.Clear();
     }
 }
