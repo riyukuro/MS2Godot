@@ -8,7 +8,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Field check (res://tests/shadow_switch.tscn) of the shadow rows changed in play. It opens field.tscn (args after `--`: --field XBLOCK
-/// --spawn x,y,z, --mobs, --start LEVEL the shadowLevel the field loads with, --turn DEGREES the view turned round, --small for a card
+/// --spawn x,y,z, --mobs id[xN],..., --start LEVEL the shadowLevel the field loads with, --turn DEGREES the view turned round, --small for a card
 /// that keeps the client's square, --fault one frame without the sun's shadow after each change, which must fail, --dir FOLDER for the pictures of a failed step), stops the clock and goes through the
 /// choices as Apply sets them. Of every change it reads the next frames one by one: each part of each frame must look like it did before
 /// or like it does after, so a frame that is black, or has no shadow where both have one, shows; and the new look must be there by the second frame.
@@ -22,7 +22,7 @@ public partial class ShadowSwitchCheck : Node
     int frames;
     int start = 3;
     float turn;
-    string dir;
+    string dir, mobs;
     bool running, failed, fault;
 
     static readonly (int Level, int Quality)[] Steps =
@@ -43,6 +43,7 @@ public partial class ShadowSwitchCheck : Node
             else if (args[i] == "--start") start = args[i + 1].ToInt();
             else if (args[i] == "--turn") turn = args[i + 1].ToFloat();
             else if (args[i] == "--dir") dir = args[i + 1];
+            else if (args[i] == "--mobs") mobs = args[i + 1];
         GameOptions.Current.GraphicOption.ShadowLevel = start;
         GameOptions.Current.GraphicOption.DisplayHdr = false;
         CallDeferred(MethodName.Move);
@@ -73,6 +74,7 @@ public partial class ShadowSwitchCheck : Node
     {
         try
         {
+            if (mobs != null) GD.Print($"shadow switch: {StandingMobs.Add(f, mobs)} monsters");
             if (turn != 0) f.SetCameraView(f.CameraDistance, null, turn);
             await ToSignal(GetTree().CreateTimer(6), SceneTreeTimer.SignalName.Timeout);
             Engine.TimeScale = 0;    // the field runs on, nothing in it moves

@@ -8,7 +8,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Measurement (res://tests/sun_level_cost.tscn) of the shadow qualities, through the field's own code. It opens field.tscn (args after
-/// `--`: --field XBLOCK --spawn x,y,z --dir SHOTDIR [--rounds N] [--seconds S] [--views a,b] [--forms a,b]). In each of
+/// `--`: --field XBLOCK --spawn x,y,z --dir SHOTDIR [--mobs id[xN],...] [--rounds N] [--seconds S] [--views a,b] [--forms a,b]). In each of
 /// <see cref="Views"/> every form is taken in turn, <c>rounds</c> times, every other round backwards, each for <c>seconds</c> after the
 /// camera's square has settled. Per form it prints the median of the turns' medians of the picture's GPU time, their spread, the draws
 /// and triangles of the shadow map, the map and the square, and in the first round it saves VIEW-FORM.png. The card's clock has to
@@ -30,7 +30,7 @@ public partial class SunLevelCostCheck : Node
 
     int frames, view, form = -1, round, rounds = 4;
     double seconds = 1.2, left = Settle;
-    string dir = "";
+    string dir = "", mobs = "";
     string[] views, forms;
     (string Name, float Distance, float Turn, bool Wide)[] at;
     (string Name, SunMapLevel? Level, bool Small)[] take;
@@ -54,6 +54,7 @@ public partial class SunLevelCostCheck : Node
             if (args[i] == "--rounds") rounds = args[i + 1].ToInt();
             else if (args[i] == "--seconds") seconds = args[i + 1].ToFloat();
             else if (args[i] == "--dir") dir = args[i + 1];
+            else if (args[i] == "--mobs") mobs = args[i + 1];
             else if (args[i] == "--views") views = args[i + 1].Split(',');
             else if (args[i] == "--forms") forms = args[i + 1].Split(',');
         at = Views.Where(v => views == null || views.Contains(v.Name)).ToArray();
@@ -110,6 +111,7 @@ public partial class SunLevelCostCheck : Node
             ready = true; start = f.CameraDistance; range = Settings.CameraZoomMax; lens = Settings.CameraFovOffset;
             port = GetTree().Root.GetViewportRid();
             RenderingServer.ViewportSetMeasureRenderTime(port, true);
+            if (mobs != "") GD.Print($"sun level cost: {StandingMobs.Add(f, mobs)} monsters");
             Look(f);
         }
         if (form >= 0 && left < seconds) turn.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(port));
