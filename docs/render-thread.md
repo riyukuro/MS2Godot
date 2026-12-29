@@ -837,6 +837,8 @@ Patches 0117, 0121, 0122, 0123 and those after are about single slow frames and 
   returns, for the case that a crash follows.
 - 0123: the smoothing of the frame time learns the rate of the frames again when the frame limit changes or the frames stay faster than the
   rate it knows (then at most once in 30 seconds). It used to stay off, and the unevenness of the clock reached the animations.
+  Two readings of sixty frames must agree before its first guess: the frames right after a limit is lifted come at once and gave a rate
+  far too high, which kept the smoothing off for most of a minute.
 - 0125: a group of the thread pool gets at most as many tasks as it has elements. One element woke every thread of the pool.
 - 0126: a physics step that is short does its contacts itself in place of waking the thread pool twice. The limit is a cost: a pair with
   nothing to test (all of the game's) counts 1, a pair of simple shapes 32, up to 256 together; a mesh or a soft body goes to the pool.
