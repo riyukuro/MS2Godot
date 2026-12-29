@@ -61,6 +61,29 @@ public sealed class TradeBehaviour : BehaviourWindow
         for (int i = 0; i < 2; i++) Trade.SetTradeSlotItem(false, i, Offered(21 + i, Ids[4 - i], 1, 5 - i));
         Trade.SetSideMeso(1, 12_345);
         Trade.SetSideMeso(0, 250_000);
+        put = false;
+    }
+
+    Vector2? ours, movies;
+    bool put;
+    static readonly System.Reflection.PropertyInfo opening = typeof(UiController).GetProperty("Opening", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+    /// <summary>The native window opens in the middle by what it shows, the movie by its whole size (NativeWindowPlaceTests has that). When its
+    /// opening motion is over the movie is put where the native one opened, so that every place, edge and tooltip after it is compared as it is.</summary>
+    public override bool Ready
+    {
+        get
+        {
+            if (put || Dialog == null) return true;
+            if ((bool)opening.GetValue(Trade)) return false;
+            put = true;
+            var entity = (Ms2.Avm2.Flash.AsDisplayObject)Dialog.Host.Entity;
+            var at = new Vector2((float)entity.x, (float)entity.y);
+            if (Drawn) { ours ??= at; return true; }
+            movies ??= at;
+            if (ours is { } o && at.DistanceTo(movies.Value) < 1) (entity.x, entity.y) = (o.X, o.Y);
+            return true;
+        }
     }
 
     public override void CloseAtOnce()
