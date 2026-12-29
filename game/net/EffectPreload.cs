@@ -203,12 +203,8 @@ public sealed partial class EffectPreload : Node
                 foreach (var part in parts)
                     if ((NifEntry(part) ?? StripEntry(part)) is { } entry && held.TryGetValue(entry, out var sc) && sc != null)
                         NifCache.Touch(packs, CombatLayer.SceneKey(entry), cls);
-            if (was.Prep.Stage > 0 && cls == NifCache.CacheClass.MySkill)   // once more through the steps, for its textures (Hold)
-            {
-                var again = new FilePrep(xml, casterKind);
-                listed[xml] = (cls, again);
-                queue.Enqueue(again);
-            }
+            // once more through the steps, for its textures (Hold); the file itself stays as ready as it was
+            if (was.Prep.Stage > 0 && cls == NifCache.CacheClass.MySkill) queue.Enqueue(new FilePrep(xml, casterKind));
             return;
         }
         var prep = new FilePrep(xml, casterKind);
