@@ -9,10 +9,10 @@ using Godot;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// frame_share's --looks FILE [--shots DIR]: at ten moments of the recorded stay (--every seconds apart, default 4) how each other player
+/// frame_share's --looks FILE [--looks-shots DIR]: at ten moments of the recorded stay (--every seconds apart, default 4) how each other player
 /// in view looks, one line each: its object id, whether it is drawn, its height over the ground's origin, the clip it plays, its meshes with their surfaces.
 /// Two builds that play the same stay are compared line by line. The end says how long the players took from their packet to their body.
-/// --shots writes the window beside it (a run that draws).
+/// --looks-shots writes the window beside it (a run that draws), seen from a camera over the thickest of the crowd.
 /// </summary>
 public partial class FrameShareCheck
 {
@@ -31,6 +31,7 @@ public partial class FrameShareCheck
         if (looks == null) return;
         foreach (int id in coming.Keys.ToList())
             if (others.HasUser(id)) { took.Add(Stopwatch.GetElapsedTime(coming[id]).TotalMilliseconds); coming.Remove(id); }
+        if (shots != null && looked < 10 && at > looked * every) AimAtCrowd();
         if (looked >= 10 || at < 1 + looked * every) return;
         looked++;
         using var to = new StreamWriter(looks, looked > 1);
@@ -44,6 +45,19 @@ public partial class FrameShareCheck
             to.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{looked} {s.ObjectId} {(root.IsVisibleInTree() ? "drawn" : "hidden")} y {root.GlobalPosition.Y / 100:0.0} plays {anim?.CurrentAnimation} | {string.Join(' ', meshes)}"));
         }
         if (shots != null) GetViewport().GetTexture().GetImage().SavePng(Path.Combine(shots, $"{looked:00}.png"));
+    }
+
+    Camera3D over;
+
+    /// <summary>The camera of the pictures looks at the player with the most others within eight metres.</summary>
+    void AimAtCrowd()
+    {
+        var at = others.ShownPcs.OrderBy(static s => s.ObjectId).Select(s => others.NodeOf(s.ObjectId)).Where(static n => n != null).Select(static n => n.GlobalPosition).ToList();
+        if (at.Count == 0) return;
+        var to = at.MaxBy(p => at.Count(q => q.DistanceTo(p) < 800));
+        if (over == null) AddChild(over = new Camera3D { Fov = 45, Near = 10, Far = 30000 });
+        over.LookAtFromPosition(to + new Vector3(0, 750, 1050), to + new Vector3(0, 80, 0));
+        over.MakeCurrent();
     }
 
     void SayLooks()

@@ -109,7 +109,7 @@ public partial class FrameShareCheck : Node
             else if (args[i] == "--scene") scene = v;
             else if (args[i] == "--recording") recording = v;
             else if (args[i] == "--looks") looks = v;
-            else if (args[i] == "--shots") shots = v;
+            else if (args[i] == "--looks-shots") shots = v;
             else if (args[i] == "--every") every = double.Parse(v, CultureInfo.InvariantCulture);
             else if (args[i] == "--out") outFile = v;
             else if (args[i] == "--rounds") rounds = int.Parse(v, CultureInfo.InvariantCulture);
