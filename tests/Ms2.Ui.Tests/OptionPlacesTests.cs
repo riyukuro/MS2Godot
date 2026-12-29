@@ -39,6 +39,7 @@ public class OptionPlacesTests
             p.Show(tab);
             var rows = p.Form.Current.Rows.Where(IsRow).ToList();
             var native = rows.OrderBy(c => c.Y).Select(c => c.Name).ToList();
+            Assert.That(rows.Where(c => c.Kind != OptionKind.Radio).Select(c => c.Y), Is.Ordered, $"page {tab}: the keys go through the rows from the top down");
             var movie = rows.OrderBy(c => p.Control(c.Name) is { } o ? Y(o, p.H) : double.NaN).Select(c => c.Name).ToList();
             foreach (var (under, ours) in Places)
             {
