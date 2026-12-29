@@ -1205,6 +1205,20 @@ class CopyScriptsTest(unittest.TestCase):
         self.assertEqual((0, 2), (r.returncode, r.stdout.count(" OK")), r.stdout + r.stderr)
 
 
+class SwitchPackTest(unittest.TestCase):
+    """The pack that starts an update's new version while the files of the game folder are replaced."""
+
+    def test_it_leaves_out_the_same_arguments_as_the_game(self):
+        with open(os.path.join(REPO, "src", "Ms2.Formats", "Update", "UpdateArguments.cs"), encoding="utf-8") as f:
+            game = re.search(r"Once = \[(.*?)\];", f.read())[1]
+        self.assertEqual(json.loads(f"[{game}]"), json.loads("[" + re.search(r"const ONCE := \[(.*?)\]", up.FILES["go.gd"])[1] + "]"))
+
+    def test_it_tells_the_player_when_the_new_version_is_gone(self):
+        script = up.FILES["go.gd"]
+        self.assertIn("if not FileAccess.file_exists(next) or OS.create_process(next, kept) < 0:", script)
+        self.assertIn('OS.alert(LOST, "MS2Godot")', script)
+
+
 class WorkflowTest(unittest.TestCase):
     """The build server's jobs run with the rights they name, not with the repository's default ones."""
 

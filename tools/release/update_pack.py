@@ -44,6 +44,7 @@ script = ExtResource("1")
     "go.gd": """extends Node
 
 const ONCE := ["ticket", "server-start", "password", "passwd", "pass", "pw", "token"]
+const LOST := "The update of the game was cut off, and the new version in the folder .ms2-update is gone. Download the newest release and unpack it over the game's folder. Your settings and the game data stay."
 
 func given() -> PackedStringArray:
 \tif OS.get_name() == "Linux":
@@ -80,8 +81,11 @@ func _ready() -> void:
 \tvar own := OS.get_executable_path()
 \tvar next := own.get_base_dir().path_join(".ms2-update/new").path_join(own.get_file())
 \tprint("update: this start goes to the new version")
-\tif OS.create_process(next, kept) < 0:
+\t# a virus scanner may have taken the program away; Linux gives a number for a program that is not there too
+\tif not FileAccess.file_exists(next) or OS.create_process(next, kept) < 0:
 \t\tprinterr("update: the new version in .ms2-update/new could not be started")
+\t\tif not "--headless" in given():
+\t\t\tOS.alert(LOST, "MS2Godot")
 \tget_tree().quit()
 """,
 }

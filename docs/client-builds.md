@@ -121,7 +121,9 @@ What happens then (`src/Ms2.Formats/Update`, `game/scripts/GameUpdate.cs`):
    offer that version again.
 4. Once it runs, the new version puts itself in place, at the launcher or the login page only. `MS2Godot.pck` becomes the switch pack
    (`MS2Godot.update.pck`, 2 KB: it only starts `.ms2-update/new`), then the other files are renamed into place one by one, and
-   `MS2Godot.pck` comes last. A start at any point in between runs one whole version and goes on there. The next start deletes the rest.
+   `MS2Godot.pck` comes last. A start at any point in between runs one whole version and goes on there: while the files are being replaced it
+   waits, and then begins again with the new ones. When a virus scanner has taken the new version away by then, the switch pack says in a
+   box that the newest release is to be unpacked over the folder. The next start deletes the rest.
 
 Only files on the list of the old or the new package are replaced or removed. Everything else in the folder (the Data folder,
 settings, screenshots, a denoiser built there) stays. When a file of the player's has the name of a new one, the banner names it before
