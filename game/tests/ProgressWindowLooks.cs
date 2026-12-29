@@ -160,6 +160,8 @@ sealed class SalonExitCase : TableCase
         Ms2Godot.Ui.MovieLayerHost.Layers.EnterSubScene(SubSceneId.BeautyShop);     // the bars of the field go
         D.Call("ShowBeautySceneMovie");
     }
+    /// <summary>The field's scene comes back, and with it the HUD.</summary>
+    public override void PutBack() => Ms2Godot.Ui.MovieLayerHost.Layers.LeaveSubScene(SubSceneId.BeautyShop);
     public override bool EscapeCloses => false;
     public override bool Paged => false;
     public override Vector2 MovieCorner => D.Movie.Host.Child("m_exit") is Ms2.Avm2.Flash.AsDisplayObject b ? new((float)b.x, (float)b.y) : default;
