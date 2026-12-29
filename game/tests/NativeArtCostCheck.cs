@@ -195,6 +195,7 @@ public partial class NativeArtCostCheck : Node
         try
         {
             var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
+            var all = new List<NativePictures>();
             foreach (var art in Arts)
             {
                 // the stance gauge is only in the Korean version
@@ -203,19 +204,26 @@ public partial class NativeArtCostCheck : Node
                 if (art.Movie == RandomCouponCanvas.Movie && assets.Packs.FindByFileName("Resource/Gfx", RandomCouponCanvas.Movie + ".gfx") == null) continue;
                 Make(assets, art.Movie, art.Ask);
                 Collect();
-                var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);
+                var (line, first, again, anything, made) = Make(assets, art.Movie, art.Ask);
+                all.Add(made);
                 GD.Print($"native art cost: {art.Name}: {line}");
                 if (!anything && art.Movie != TopLayerNotifyCanvas.Movie) fails.Add($"{art.Name}: no pictures");
                 if (first > art.CapKb) fails.Add($"{art.Name}: {first:0} KB for its pictures, cap {art.CapKb:0}");
                 if (again > 0) fails.Add($"{art.Name}: {again} pictures made again for the same ones asked for");
             }
+            // what the pictures of every window hold together, their layouts included
+            long held = GC.GetTotalMemory(true);
+            int count = all.Count;
+            all.Clear();
+            Collect();
+            GD.Print($"native art cost: the pictures of all {count} hold {(held - GC.GetTotalMemory(true)) / 1048576.0:0.0} MB");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
         GD.Print($"native art cost: {(fails.Count == 0 ? "ok" : $"FAIL ({fails.Count})\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
-    static (string Line, double First, int Again, bool Anything) Make(UiAssets assets, string movie, Action<NativePictures> ask)
+    static (string Line, double First, int Again, bool Anything, NativePictures Pics) Make(UiAssets assets, string movie, Action<NativePictures> ask)
     {
         var layouts = new NativeArt(assets);
         var pics = new NativePictures(layouts, movie);
@@ -227,7 +235,7 @@ public partial class NativeArtCostCheck : Node
         var made = pics.Made.ToArray();
         if (remade > 0) { ask(pics); GD.Print($"native art cost: {movie}: not laid out ahead: {string.Join(", ", pics.Late.Distinct())}"); }
         return ($"layouts {read.Kb:0} KB {read.Ms:0.0} ms, pictures {first.Kb:0} KB {first.Ms:0.0} ms, again {again.Kb:0} KB and {remade} made again; "
-            + $"{made.Length} pictures, {made.Sum(p => p.Picture.Quads.Count)} pieces, {pics.AtlasFiles().Count} atlases", first.Kb, remade, made.Length > 0 || pics.AtlasFiles().Count > 0);
+            + $"{made.Length} pictures, {made.Sum(p => p.Picture.Quads.Count)} pieces, {pics.AtlasFiles().Count} atlases", first.Kb, remade, made.Length > 0 || pics.AtlasFiles().Count > 0, pics);
     }
 
     static void Collect()

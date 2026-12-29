@@ -2663,6 +2663,21 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>Standard: Aus. Hebt die Bildrate auf langsamen Grafikkarten.</value>
   </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>Texturdetails</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>Reduziert halbiert Breite und Höhe der Bilder auf Karten, Figuren und Gegenständen. Gesichter, Oberfläche und Bilder von Spielern bleiben scharf.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>Standard: Voll. Spart Grafikspeicher. Gilt ab der nächsten Karte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>Voll</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>Reduziert</value>
+  </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>Anisotrope Filterung</value>
   </data>

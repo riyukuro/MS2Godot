@@ -156,7 +156,7 @@ public sealed partial class ItemOptionTables
     /// <summary>The value format texts of <see cref="DefaultStats"/> by valueStringID (1000 + stat id), from the common strings,
     /// and under the same id with _r and _v the rate and the value text (<see cref="StatRateText"/>, <see cref="StatFlatText"/>).
     /// Name texts use <see cref="FallbackStatNameKey"/>.</summary>
-    public static void FallbackStatTexts(Dictionary<string, string> common, Dictionary<string, string> valueNames)
+    public static void FallbackStatTexts(IReadOnlyDictionary<string, string> common, Dictionary<string, string> valueNames)
     {
         for (int i = 0; i < DefaultStats.Length; i++)
         {

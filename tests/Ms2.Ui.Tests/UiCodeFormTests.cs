@@ -22,7 +22,7 @@ public class UiCodeFormTests
 {
     const int RecordedVersion = 7;
     const string RecordedCodeHash = "55cad626de20b5a7";
-    const string RecordedSurfaceHash = "1bd0ab99a0996cfe";
+    const string RecordedSurfaceHash = "80e8189d6931ec47";
 
     const string GeneratorFolder = "src/Ms2.UiGen", GeneratorFile = GeneratorFolder + "/UiGenerator.cs", GeneratorProject = GeneratorFolder + "/Ms2.UiGen.csproj";
     const string AbcFolder = "src/Ms2.Swf/Abc", TranslatorFile = AbcFolder + "/Translator.cs";

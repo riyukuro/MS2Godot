@@ -76,7 +76,13 @@ public partial class LiveSession
             AchievementGradeClearedSource = (id, g) => Achieves.IsGradeCleared((int)id, g),
             MentoringRoleSource = () => Mentoring.LocalRole(), VipSource = () => Me.PremiumTime > ServerTime,   // pc.cpp:2209
             StampSource = HasStamp, EquipmentSource = WearsAny, MetaSource = () => QuestMapGraph.SharedMeta(packs),
+            EventTagSource = GameProfile.IsGms2 ? EventQuestTag : null,
         };
+
+    /// <summary>CGameRule::GetEventQuest of a schedule tag as the quest rules take it (<see cref="TermTag"/> with the event's end).</summary>
+    (bool Known, TermTag Tag) EventQuestTag(string name) =>
+        !EventQuests.Loaded ? (false, null)
+            : (true, EventQuests.Get(name) is { } e ? new TermTag(0, e.End, false, EventQuest: true) : null);
 
     static Ms2.Ui.GameTables QuestTables(PackSet packs) => Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
 

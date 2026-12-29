@@ -99,18 +99,18 @@ public sealed class FaceTexture : IFaceTexture
     public bool Has(string name) => Find(name) != null;
 
     /// <summary>The texture entries of an animation's frames in a folder (base and control) with their texture keys, made
-    /// once, so the check of an emotion start allocates nothing.</summary>
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EmotionTextureAnimation, Dictionary<string, (string Entry, string Key)[]>> frameEntries = new();
+    /// once for each texture detail, so the check of an emotion start allocates nothing.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EmotionTextureAnimation, Dictionary<(string Dir, bool Reduced), (string Entry, string Key)[]>> frameEntries = new();
 
-    static (string Entry, string Key)[] Entries(EmotionTextureAnimation t, string dir)
+    (string Entry, string Key)[] Entries(EmotionTextureAnimation t, string dir)
     {
         var byDir = frameEntries.GetOrCreateValue(t);
-        if (byDir.TryGetValue(dir, out var e)) return e;
+        if (byDir.TryGetValue((dir, builder.Reduced), out var e)) return e;
         var list = new List<(string, string)>(t.Frames.Count * 2);
         foreach (var f in t.Frames)
             foreach (var entry in new[] { f.BaseEntry(dir), f.ControlEntry(dir) })
-                if (entry.Length != 0) list.Add((entry, ModelBuilder.TextureKey(EmotionTextureFrame.Archive, entry)));
-        return byDir[dir] = list.ToArray();
+                if (entry.Length != 0) list.Add((entry, builder.TextureKey(EmotionTextureFrame.Archive, entry)));
+        return byDir[(dir, builder.Reduced)] = list.ToArray();
     }
 
     /// <summary>The frames' textures are in the cache, else their read and decode run on a worker while the actor waits

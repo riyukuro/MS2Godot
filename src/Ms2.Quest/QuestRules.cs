@@ -4,7 +4,9 @@ namespace Ms2.Quest;
 /// <param name="Start">m_28, the start time.</param>
 /// <param name="End">m_38, the end time.</param>
 /// <param name="CheckCharacterTime">m_48 (FUN_140866760): a quest of the tag needs the character's time (vfunc_o10_8) to not be before the start.</param>
-public sealed record TermTag(long Start, long End, bool CheckCharacterTime)
+/// <param name="EventQuest">The global client's schedule tag: an EventQuestContext of the QuestTag game event (gameevent.h:269) in place of a
+/// term tag. It has no begin time and an end time of 0 for none; the global quest rules ask only that end.</param>
+public sealed record TermTag(long Start, long End, bool CheckCharacterTime, bool EventQuest = false)
 {
     /// <summary>IsActiveAt / FUN_140866880: Start &lt;= t &lt; End.</summary>
     public bool Contains(long t) => Start <= t && t < End;
@@ -173,7 +175,7 @@ public sealed class QuestRules
             var (known, tag) = ctx.TermTag(data.Schedule);
             if (!known) return null;
             if (tag == null) return 0;
-            if (startTime != 0 && !tag.Contains(startTime)) return 0;
+            if (!tag.EventQuest && startTime != 0 && !tag.Contains(startTime)) return 0;   // the global rule (questdata.cpp:334) takes the end alone
             ev = tag.End;
         }
         if (period != 0 && ev != 0) return Math.Min(period, ev);
@@ -250,13 +252,22 @@ public sealed class QuestRules
         {
             var (known, tag) = ctx.TermTag(data.Schedule);
             if (!known) return u.Unknown();
-            if (tag == null || !tag.Contains(now)) return false;
-            if (tag.CheckCharacterTime)
+            if (tag == null) return false;
+            if (tag.EventQuest)
             {
-                if (ctx.CharacterTime is not long ct) return u.Unknown();
-                if (ct < tag.Start) return false;
+                // the global client (questdata.cpp:547-557): an event quest of the tag whose end, when it has one, is not past
+                if (tag.End != 0 && now > tag.End) return false;
             }
-            if (tStart != 0 && !tag.Contains(tStart)) return u.Result(true);
+            else
+            {
+                if (!tag.Contains(now)) return false;
+                if (tag.CheckCharacterTime)
+                {
+                    if (ctx.CharacterTime is not long ct) return u.Unknown();
+                    if (ct < tag.Start) return false;
+                }
+                if (tStart != 0 && !tag.Contains(tStart)) return u.Result(true);
+            }
         }
         if (state == 1) return false;
         switch (data.Repeat)

@@ -86,8 +86,10 @@ public static class PackIndex
         public uint EncodedFileSize { get; init; }
         public int Ordinal { get; init; }
         public ulong Offset { get; init; }
-        public ulong CompressedFileSize { get; init; }
-        public ulong FileSize { get; init; }
+        // four bytes each: a larger file fits no array, so its entry is as unreadable with the largest number in place of its own
+        readonly uint compressedFileSize, fileSize;
+        public ulong CompressedFileSize { get => compressedFileSize; init => compressedFileSize = (uint)Math.Min(value, uint.MaxValue); }
+        public ulong FileSize { get => fileSize; init => fileSize = (uint)Math.Min(value, uint.MaxValue); }
 
         public Head(Entry e, int part = 0)
         {

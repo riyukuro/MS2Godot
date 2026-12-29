@@ -107,7 +107,7 @@ public partial class NpcFaceEmotionCheck : Node3D
             for (int k = 0; k < 400 && fe.Frame < 0; k++) { npcs.Process(1f / 60); if (fe.Frame < 0) System.Threading.Thread.Sleep(2); }
             string dir = table.Group((uint)row.EmotionGroupId).ItemCode;
             var frameKeys = data.Texture.Frames.SelectMany(f => new[] { f.BaseEntry(dir), f.ControlEntry(dir) }).Where(e => e.Length != 0)
-                .Select(e => ModelBuilder.TextureKey(EmotionTextureFrame.Archive, e)).ToHashSet();
+                .Select(e => builder.TextureKey(EmotionTextureFrame.Archive, e)).ToHashSet();
             var mainDecoded = builder.DecodedKeys.Where(frameKeys.Contains).ToList();
             builder.DecodedKeys = null;
             // the frames' textures load on workers while the npc waits (PreloadTextures): none is read on the main thread
@@ -141,10 +141,10 @@ public partial class NpcFaceEmotionCheck : Node3D
         var entries = group == null ? new List<string>() : group.Names.Select(group.Find).Where(d => d?.Texture != null)
             .SelectMany(d => d.Texture.Frames.Select(f => f.BaseEntry(group.ItemCode)))
             .Where(e => e.Length != 0 && packs.Exists(EmotionTextureFrame.Archive, e)
-                && !NifCache.HasTexture(packs, ModelBuilder.TextureKey(EmotionTextureFrame.Archive, e)))
+                && !NifCache.HasTexture(packs, builder.TextureKey(EmotionTextureFrame.Archive, e)))
             .Distinct().Take(3).ToList();
         if (entries.Count < 2) { GD.Print($"npc face emotion: sweep skipped, {entries.Count} unloaded frame textures in this data"); return; }
-        string Key(string e) => ModelBuilder.TextureKey(EmotionTextureFrame.Archive, e);
+        string Key(string e) => builder.TextureKey(EmotionTextureFrame.Archive, e);
         int held0 = builder.PreloadsHeld.Held, started = builder.Preloads;
         Expect(!builder.TextureEntryLoaded(EmotionTextureFrame.Archive, entries[0], Key(entries[0])), "sweep: the first entry was loaded");
         for (int k = 0; k < 500 && builder.PreloadsHeld.Done < builder.PreloadsHeld.Held; k++) System.Threading.Thread.Sleep(2);

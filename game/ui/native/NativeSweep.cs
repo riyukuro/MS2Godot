@@ -319,6 +319,8 @@ public sealed partial class NativePictures
                 // its own scale goes along for a picture with a grid, whose corners that scale leaves as they are
                 else Walk(walker, scope, id, i, Transform2D.Identity, NativeArt.Matrix(c.Place));
                 if (picture.Left.Count > 0) Fail(symbol + ": " + picture.Left[0]);
+                // a clip that rests shows one picture for many frames
+                if (i > 0 && pictures[i - 1].Same(picture)) pictures[i] = pictures[i - 1];
             }
             var (frames, adds) = FramesOf(c, s.Frames);
             bool masked = c.Depth > over && c.Depth <= until;
@@ -336,7 +338,7 @@ public sealed partial class NativePictures
         if (s.Frames == 1) return;
         foreach (var part in s.Parts)
         {
-            part.Frames = Repeated(part.Frames, s.Frames);
+            part.Frames = sameFrames.Of(Repeated(part.Frames, s.Frames));
             part.Lights = Repeated(part.Lights, s.Frames);
             part.Adds = Repeated(part.Adds, s.Frames);
         }
@@ -350,11 +352,17 @@ public sealed partial class NativePictures
         return all;
     }
 
+    // most children stand still or are the same in several windows: one array for all of those, which nobody writes to
+    static readonly Ms2.Formats.Cache.SameArrays<(Transform2D Xf, Color Mul)> sameFrames = new();
+    static readonly Ms2.Formats.Cache.SameArrays<Transform2D> sameBoxes = new();
+
     /// <summary>The place and the colour a child has in each frame, up to its last, and what each adds to the colours
     /// (<see cref="NativeSweep.Part.Adds"/>).</summary>
     internal static ((Transform2D Xf, Color Mul)[] Frames, Color[] Adds) FramesOf(LayoutSymbol.Child c, int count)
     {
-        var frames = new (Transform2D, Color)[Math.Min(count - 1, c.Last) + 1];
+        int length = Math.Min(count - 1, c.Last) + 1;
+        var room = System.Buffers.ArrayPool<(Transform2D Xf, Color Mul)>.Shared.Rent(length);
+        var frames = room.AsSpan(0, length);
         Color[] adds = null;
         var none = new Color(0, 0, 0, 0);
         var (xf, col, plus, shown) = (NativeArt.Matrix(c.Place), NativeArt.Mul(c.Color), NativeArt.Plus(c.Color), c.Visible);
@@ -370,7 +378,9 @@ public sealed partial class NativePictures
             frames[i] = (xf, i < c.First || !shown ? Colors.Transparent : col);
             if (plus != none) (adds ??= new Color[frames.Length])[i] = plus;
         }
-        return (frames, adds);
+        var kept = sameFrames.Of(frames);
+        System.Buffers.ArrayPool<(Transform2D Xf, Color Mul)>.Shared.Return(room);
+        return (kept, adds);
     }
 
     /// <summary>The shape a child of the symbol shows through (<see cref="Outline"/>), for what the canvas puts into it.</summary>
@@ -424,7 +434,7 @@ public sealed partial class NativePictures
             {
                 (over, until, cover) = (c.Depth, c.Clip, null);
                 if (f.Scope.Read(c.Id) is { Paths.Length: 1, Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box && Area(Points(shape.Paths[0]), 0) > .98f * box.Area)
-                    cover = new(box, Array.ConvertAll(FramesOf(c, s.Frames).Frames, static at => at.Item1));
+                    cover = new(box, sameBoxes.Of(Array.ConvertAll(FramesOf(c, s.Frames).Frames, static at => at.Item1)));
                 continue;
             }
             NativePicture[] pictures = null;

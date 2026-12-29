@@ -6,10 +6,11 @@ public static partial class LayoutCodec
 {
     internal sealed partial class Reader
     {
-        /// <summary>The symbol whose bytes start at <paramref name="start"/> as plain values; its JSON tree is <see cref="Symbol"/>.</summary>
-        public LayoutSymbol Plain(int start)
+        /// <summary>The symbol whose bytes run from <paramref name="start"/> to <paramref name="end"/> as plain values; its JSON tree is <see cref="Symbol"/>.</summary>
+        public LayoutSymbol Plain(int start, int end) => Part(start, end, static (Reader r, ref int p) => r.Plain(ref p));
+
+        LayoutSymbol Plain(ref int p)
         {
-            int p = start;
             var s = new LayoutSymbol();
             if (!Open(ref p, out int n)) throw new InvalidDataException("layout: a symbol is not an object");
             while (n-- > 0)
@@ -88,11 +89,11 @@ public static partial class LayoutCodec
                 case Tag.Int64: { var z = VarU64(ref p); return (long)(z >> 1) ^ -(long)(z & 1); }
                 case Tag.UInt32: return VarU(ref p);
                 case Tag.Double:
-                    if (p + 8 > b.Length) throw new InvalidDataException("layout: short body");
+                    if (p + 8 > length) throw new InvalidDataException("layout: short body");
                     p += 8;
                     return BinaryPrimitives.ReadDoubleLittleEndian(b.AsSpan(p - 8));
                 case Tag.Single:
-                    if (p + 4 > b.Length) throw new InvalidDataException("layout: short body");
+                    if (p + 4 > length) throw new InvalidDataException("layout: short body");
                     p += 4;
                     return BinaryPrimitives.ReadSingleLittleEndian(b.AsSpan(p - 4));
             }
@@ -320,7 +321,7 @@ public static partial class LayoutCodec
                 case Tag.Single: p += 4; break;
                 default: throw new InvalidDataException("layout: bad tag");
             }
-            if (p > b.Length) throw new InvalidDataException("layout: short body");
+            if (p > length) throw new InvalidDataException("layout: short body");
         }
     }
 }

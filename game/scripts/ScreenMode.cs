@@ -105,6 +105,9 @@ public static class ScreenMode
     /// </summary>
     public static void ApplyAtStartup()
     {
+        // the shader warm-up of a first start (PipelineWarmup) plays hud.tscn before this, and the HUD then took the engine's window
+        // for a scene started on its own; from here on the window is the option's, and a save stores what the player chooses
+        StoredWindow = null;
         if (Headless || Root == null)
         {
             Ui.UiScale.SetExtraScale(Settings.UiScale);
@@ -116,7 +119,8 @@ public static class ScreenMode
         if (gaveUp) g.ScreenMode = 2;
         var desk = Desktop();
         var (benchQuality, qualityTable, hdrBloom) = GameOptions.FromDefault ? FirstStartQuality() : default;
-        bool followed = Settings.Phone && !GameOptions.FromDefault && Modes.FollowScreen(g, desk.Width, desk.Height);
+        bool followed = !GameOptions.FromDefault && (Settings.Phone ? Modes.FollowScreen(g, desk.Width, desk.Height)
+            : Modes.RepairUnchosen(g, desk.Width, desk.Height));
         var req = Modes.Startup(g, GameOptions.FromDefault, desk.Width, desk.Height, out bool save, benchQuality, qualityTable, hdrBloom);
         save |= followed | gaveUp;
         bool embedded = Engine.IsEmbeddedInEditor();
@@ -281,7 +285,7 @@ public static class ScreenMode
     /// <summary>
     /// The window part of the graphic option as it was read, kept when a scene started on its own (a test run with
     /// --resolution) took its window into the option (<see cref="AdoptWindow"/>); null in the game, whose window is made
-    /// from the option at startup. <see cref="GameOptions.Save"/> writes these instead, so such a run never stores its
+    /// from the option at startup (<see cref="ApplyAtStartup"/> clears it). <see cref="GameOptions.Save"/> writes these instead, so such a run never stores its
     /// window in the user's file. In the client the file's window is only ever one the option made (MS2RenderService::
     /// OnInit, ms2renderservice.cpp:699-743, or the options dialog), which the game keeps.
     /// </summary>

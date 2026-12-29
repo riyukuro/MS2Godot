@@ -10,13 +10,14 @@ namespace Ms2.Ui.Tests;
 public class BagPartnersTests
 {
     // take a drag, but no item of the bag beside them: the bag and the character window themselves, the quick slots, the skills,
-    // two with an item list of their own, the cards', the system shop, which only hands out, and another
-    // player's pet, which is only shown
+    // two with an item list of their own, the cards', the system shop, which only hands out, another
+    // player's pet, which is only shown, and the emotes, which go from their window to the quick slots
     static readonly Type[] Others =
     {
         typeof(InventoryController), typeof(MyInfoController), typeof(MainPlayerInfoController), typeof(SkillBookTreeController),
         typeof(ItemEnchantDialogController), typeof(ItemRemakeOptionDialogController), typeof(LapenshardSystemController),
         typeof(SystemShopController), typeof(OtherPetSystemDialogController),
+        typeof(DynamicActionDialogController),
     };
 
     /// <summary>A new window that takes a dragged item is put on one list or the other: beside it the phone's bag gives way, or not.</summary>
