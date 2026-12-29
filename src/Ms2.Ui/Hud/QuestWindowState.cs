@@ -258,6 +258,8 @@ public abstract class QuestWindowState : IQuestWindow
         Report?.Invoke("OnSelectQuest", new object[] { id });
     }
 
+    public bool IsChapter(int row) => (uint)row < (uint)rows.Count && rows[row].Renderer == ChapterRow;
+
     /// <summary>A click on a row: a quest shows its detail, a chapter opens or closes.</summary>
     public void PickRow(int row)
     {

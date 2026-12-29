@@ -18,6 +18,7 @@ namespace Ms2Godot.Tests.Behaviour;
 /// for (calls, packets, sounds, tooltips), the picture, the state and the time until it stood still are compared. The movie is the
 /// reference and is only run, never read.
 /// <para>Args after `--`: --window NAME; --size WxH; --scale N (the interface size of the options, 80-150 %); --text N; --walks N, --length N, --seed N (random walks after the written steps);
+/// --apart N (how far a square's colour may lie off, 32 when not given: a short text a few pixels off its place shows from about 16 on);
 /// --steps "a; b; c" (only these); --form movie|native (only looks at one form twice, for the noise of the check itself);
 /// --out DIR (report.txt and a picture pair for each difference). Quits with 0 when only wanted differences are left.</para>
 /// </summary>
@@ -38,7 +39,7 @@ public partial class WindowBehaviourCheck : Node
 public partial class WindowBehaviourDriver : Node
 {
     /// <summary>How far the mean colour of a square may lie apart (0-255): the letters of the two forms are not drawn the same way.</summary>
-    const float Apart = 32;
+    static readonly float Apart = float.Parse(WindowBehaviourCheck.Arg("--apart", "32"), System.Globalization.CultureInfo.InvariantCulture);
     /// <summary>A square that changed in one form by more than <see cref="Changed"/> and in the other by less than <see cref="Still"/>.</summary>
     const float Changed = 9, Still = 2;
     /// <summary>The same for what is no part: the rims of lit parts reach a line of it, and the edge falls on another pixel in each form.</summary>
@@ -55,6 +56,16 @@ public partial class WindowBehaviourDriver : Node
     {
         ["bag"] = () => new BagBehaviour(),
         ["world_map"] = () => new WorldMapBehaviour(),
+        ["shop"] = () => new ShopBehaviour(),
+        ["skill"] = () => new SkillBehaviour(),
+        ["quest"] = () => new QuestBehaviour(),
+        ["character"] = () => new CharacterBehaviour(),
+        ["friends"] = () => new FriendsBehaviour(),
+        ["mail"] = () => new MailBehaviour(),
+        ["trade"] = () => new TradeBehaviour(),
+        ["enchant"] = () => new EnchantBehaviour(),
+        ["talk"] = () => new TalkBehaviour(),
+        ["options"] = () => new OptionBehaviour(),
         ["emotes"] = () => new EmotesBehaviour(),
         ["couple"] = () => new CoupleBehaviour(),
         ["emoticon"] = () => new EmoticonBehaviour(),
@@ -101,6 +112,8 @@ public partial class WindowBehaviourDriver : Node
     /// <summary>One difference. The same fault found twice has the same <see cref="Mark"/>.</summary>
     sealed record Difference(int At, string Step, string Kind, string Subject, string Words, bool Held)
     {
+        /// <summary>The whole call with its values, so that a decided line can name one packet.</summary>
+        public string Call { get; init; }
         public string Mark => (Held ? "held " : "") + Step.Split(' ')[0] + "|" + Kind + "|" + Regex.Replace(Subject, @"\d+", "#");
     }
 
@@ -213,6 +226,8 @@ public partial class WindowBehaviourDriver : Node
         for (int i = 0; i < movie.Count && i < native.Count; i++)
         {
             full.AppendLine($"step {i} \"{movie[i].Step}\": still after {movie[i].Settled} ms of {movie[i].Took} in the movie {movie[i].Last}, {native[i].Settled} of {native[i].Took} {native[i].Last} in the native window");
+            foreach (var (form, seen) in new[] { ("movie", movie[i]), ("native window", native[i]) })
+                if (seen.Tooltips.Count > 0) full.AppendLine($"    tooltips of the {form}: " + string.Join(" | ", seen.Tooltips.Select(Words)));
             foreach (var d in all.Where(d => d.At == i)) full.AppendLine("    " + d.Words);
         }
         foreach (var d in news)
@@ -259,7 +274,7 @@ public partial class WindowBehaviourDriver : Node
         var all = new List<Difference>();
         for (int i = 0; i < movie.Count && i < native.Count; i++)
             foreach (var d in Differences(i, movie[i], native[i]))
-                if (wanted.FirstOrDefault(w => w.Kind.IsMatch(d.Kind) && w.Subject.IsMatch(d.Subject) && w.Step.IsMatch(d.Step)) is { } w)
+                if (wanted.FirstOrDefault(w => w.Kind.IsMatch(d.Kind) && (w.Subject.IsMatch(d.Subject) || d.Call is { } call && w.Subject.IsMatch(call)) && w.Step.IsMatch(d.Step)) is { } w)
                     wantedSeen[w.Reason] = wantedSeen.GetValueOrDefault(w.Reason) + 1;
                 else all.Add(d);
         return (movie, native, all);
@@ -298,7 +313,8 @@ public partial class WindowBehaviourDriver : Node
         shown.Clear();
         recorder.Take();
         lock (sounds) sounds.Clear();
-        UiSound.Requested = (name, _) => { lock (sounds) sounds.Add(name); };
+        // a dialog that opens by itself beside the window is named
+        UiSound.Requested = (name, _) => { string of = UiSound.Dialog; lock (sounds) sounds.Add(of == null || window.Dialog is not { } d || d.Host == null || d.Host.Id == of ? name : $"{name} of {of}"); };
         var seen = new List<Seen>();
         try
         {
@@ -320,6 +336,7 @@ public partial class WindowBehaviourDriver : Node
         {
             foreach (var b in new[] { MouseButton.Left, MouseButton.Right }) if (Input.IsMouseButtonPressed(b)) Button(b, false);
             window.CloseAtOnce();
+            for (int i = 0; i < 9 && Ms2.Ui.Hud.MessageBoxQueue.Current() != null; i++) { Ms2.Ui.Hud.MessageBoxQueue.Clear(-1); await Frames(30); }        // a question left open would take the next play's keys
             UiSound.Requested = null;
             await Frames(4);
         }
@@ -489,9 +506,10 @@ public partial class WindowBehaviourDriver : Node
             if (a.SequenceEqual(b)) continue;
             var more = new List<string>(b);
             var less = a.Where(x => !more.Remove(x)).ToList();
-            foreach (var x in less) yield return D(kind, x.Split('(')[0], $"only the movie asks {kind} {x}");
-            foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}");
-            if (less.Count + more.Count == 0) yield return D(kind, "order", $"{kind}s in another order: {string.Join(" ", a)}, native {string.Join(" ", b)}");
+            string Times(string x) => a.Contains(x) && b.Contains(x) ? $" ({a.Count(y => y == x)} times, the native window {b.Count(y => y == x)})" : "";
+            foreach (var x in less) yield return D(kind, x.Split('(')[0], $"only the movie asks {kind} {x}{Times(x)}") with { Call = x + Times(x) };
+            foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}{Times(x)}") with { Call = x + Times(x) };
+            if (less.Count + more.Count == 0) yield return D(kind, "order", $"{kind}s in another order: {string.Join(" ", a)}, native {string.Join(" ", b)}") with { Call = $"order {string.Join(" ", a)}, native {string.Join(" ", b)}" };
         }
         foreach (var x in movie.Tooltips.Where(x => !native.Tooltips.Any(y => SameTip(x, y)))) yield return D("tooltip", "movie", "only the movie shows the tooltip " + x);
         foreach (var x in native.Tooltips.Where(x => !movie.Tooltips.Any(y => SameTip(y, x)))) yield return D("tooltip", "native", "only the native window shows the tooltip " + x);
@@ -582,6 +600,13 @@ public partial class WindowBehaviourDriver : Node
         return (words, string.Join(",", p));
     }
 
+    /// <summary>What a tooltip says, or its data where it has no text.</summary>
+    static string Words(string tip)
+    {
+        string words = Regex.Match(tip, "text=\"([^\"]*)") is { Success: true } m ? Regex.Replace(m.Groups[1].Value, @"<[^>]*>|\s+", " ").Trim() : tip;
+        return words.Length > 40 ? words[..40] : words;
+    }
+
     void SavePair(Difference d, Seen movie, Seen native)
     {
         if (outDir == null || movie.Picture == null || native.Picture == null) return;
@@ -595,14 +620,14 @@ public partial class WindowBehaviourDriver : Node
     }
 
     /// <summary>tests/behaviour/wanted.tsv: window, kind, subject, step (patterns) and the reason. "bag@KR" is the bag with
-    /// data of that locale only, "bag@text150" the bag with the text at 150 percent.</summary>
+    /// data of that locale only, "bag@text150" the bag with the text at 150 percent, "bag@1280x720" the bag at that --size.</summary>
     void ReadWanted(string name)
     {
-        string text = name + "@text" + WindowBehaviourCheck.Arg("--text", "100"), here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
+        string text = name + "@text" + WindowBehaviourCheck.Arg("--text", "100"), size = name + "@" + WindowBehaviourCheck.Arg("--size", "1920x1080"), here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
         // an exported game has no such file in it: --wanted FILE
         foreach (var line in Godot.FileAccess.GetFileAsString(WindowBehaviourCheck.Arg("--wanted", "res://tests/behaviour/wanted.tsv")).Split('\n'))
         {
-            if (line.StartsWith('#') || line.Split('\t') is not [var of, var kind, var subject, var step, var reason] || of != name && of != "*" && of != here && of != text) continue;
+            if (line.StartsWith('#') || line.Split('\t') is not [var of, var kind, var subject, var step, var reason] || of != name && of != "*" && of != here && of != text && of != size) continue;
             static Regex Whole(string p) => new("^(?:" + p + ")$", RegexOptions.Singleline);
             wanted.Add(new Wanted(Whole(kind), Whole(subject), Whole(step), reason.Trim()));
         }

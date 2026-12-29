@@ -17,6 +17,18 @@ en: The windows of the arena, the ranked duel and its result, and the bar over a
 ko: \uD22C\uAE30\uC7A5, \uB7AD\uD0B9 \uACB0\uD22C\uC640 \uACB0\uACFC \uCC3D, \uAD00\uC804 \uC911\uC778 \uD50C\uB808\uC774\uC5B4 \uD45C\uC2DC\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uBC14\uB85C \uC5F4\uB9BD\uB2C8\uB2E4.
 en: Mushking Royale: the lobby, the storm bar, the knock-out lines and the result are drawn anew, with forms for phones.
 ko: \uBA38\uC26C\uD0B9 \uB85C\uC584: \uB85C\uBE44, \uD3ED\uD48D \uD45C\uC2DC, \uCC98\uCE58 \uC54C\uB9BC, \uACB0\uACFC \uCC3D\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0 \uB9DE\uB294 \uBAA8\uC591\uB3C4 \uC788\uC2B5\uB2C8\uB2E4.
+en: The What's new window is a page to read: larger letters and more notes at once. It grows with your screen, and Page Up and Page Down turn it.
+ko: \uC0C8\uB85C\uC6B4 \uC18C\uC2DD \uCC3D\uC774 \uCEE4\uC84C\uC2B5\uB2C8\uB2E4. \uAE00\uC790\uAC00 \uD06C\uACE0 \uD55C \uBC88\uC5D0 \uB354 \uB9CE\uC740 \uC18C\uC2DD\uC774 \uBCF4\uC774\uBA70, \uD654\uBA74 \uD06C\uAE30\uC5D0 \uB9DE\uCDB0 \uCEE4\uC9C0\uACE0 Page Up, Page Down \uD0A4\uB85C \uB118\uAE38 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+en: Shop: the tab of new items keeps their order, explains them, lets you try them on with a right click, and the window takes clicks again after it.
+ko: \uC0C1\uC810: \uC2E0\uC0C1\uD488 \uD0ED\uC758 \uC21C\uC11C\uC640 \uC124\uBA85, \uC624\uB978\uCABD \uD074\uB9AD\uC73C\uB85C \uC785\uC5B4 \uBCF4\uAE30\uAC00 \uB3CC\uC544\uC654\uACE0, \uBAA9\uB85D\uC744 \uBC1B\uC740 \uB4A4 \uCC3D\uC774 \uD074\uB9AD\uC5D0 \uBC18\uC751\uD558\uC9C0 \uC54A\uB358 \uBB38\uC81C\uB97C \uACE0\uCCE4\uC2B5\uB2C8\uB2E4.
+en: Shop: an item that needs a trophy you do not have is covered again and says so. Price labels sparkle again.
+ko: \uC0C1\uC810: \uC544\uC9C1 \uC5C6\uB294 \uD2B8\uB85C\uD53C\uAC00 \uD544\uC694\uD55C \uC0C1\uD488\uC740 \uB2E4\uC2DC \uAC00\uB824\uC9C0\uACE0 \uADF8 \uC774\uC720\uAC00 \uD45C\uC2DC\uB429\uB2C8\uB2E4. \uAC00\uACA9\uD45C\uB3C4 \uB2E4\uC2DC \uBC18\uC9DD\uC785\uB2C8\uB2E4.
+en: Character window: a click on your picture opens the window for a new profile picture again.
+ko: \uCE90\uB9AD\uD130 \uCC3D: \uB0B4 \uC0AC\uC9C4\uC744 \uB204\uB974\uBA74 \uD504\uB85C\uD544 \uC0AC\uC9C4\uC744 \uBC14\uAFB8\uB294 \uCC3D\uC774 \uB2E4\uC2DC \uC5F4\uB9BD\uB2C8\uB2E4.
+en: Quest, skill, friends, mail, trade, options, conversation and enchant windows: buttons, lists and tooltips follow the mouse as in the original.
+ko: \uD018\uC2A4\uD2B8, \uC2A4\uD0AC, \uCE5C\uAD6C, \uC6B0\uD3B8, \uAC70\uB798, \uC635\uC158, \uB300\uD654, \uAC15\uD654 \uCC3D: \uBC84\uD2BC\uACFC \uBAA9\uB85D, \uC124\uBA85\uC774 \uC6D0\uC791\uCC98\uB7FC \uB9C8\uC6B0\uC2A4\uC5D0 \uBC18\uC751\uD569\uB2C8\uB2E4.
+en: Options: a slider shows its value under the mouse and is grey when it is off. Friends: a click into the note you type sets the cursor there.
+ko: \uD658\uACBD \uC124\uC815: \uC2AC\uB77C\uC774\uB354\uC5D0 \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uBA74 \uAC12\uC774 \uBCF4\uC774\uACE0, \uC4F8 \uC218 \uC5C6\uC73C\uBA74 \uD68C\uC0C9\uC785\uB2C8\uB2E4. \uCE5C\uAD6C \uCC3D: \uC785\uB825 \uC911\uC778 \uBA54\uBAA8\uB97C \uD074\uB9AD\uD558\uBA74 \uCEE4\uC11C\uAC00 \uADF8 \uC704\uCE58\uB85C \uAC11\uB2C8\uB2E4.
 
 [2026-12-29]
 en: Fixed: the picture could start in 4:3 with black bars, and a resolution chosen on the first start after an update was forgotten.

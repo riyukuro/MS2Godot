@@ -26,6 +26,8 @@ public sealed class OptionControl
     public float Min { get; internal set; }
     public float Max { get; internal set; }
     public float Step { get; internal init; }
+    /// <summary>How long a slider's track is: the original's differ by a few units.</summary>
+    public double Track { get; internal init; }
     public float Value { get; internal set; }
     /// <summary>A drop list's entries as they read, and the number the page knows each by.</summary>
     public IReadOnlyList<string> Items { get; internal set; } = Array.Empty<string>();
@@ -662,7 +664,7 @@ public sealed partial class OptionForm : IOptionTab
 
     public string Read(string text) => string.IsNullOrEmpty(text) ? "" : text[0] == '$' ? localize(text) ?? text : text;
 
-    /// <summary>What the bubble over a held slider says, null for none: how far along it is, and the ends' names where the middle is the
+    /// <summary>What the bubble over a slider's thumb says, null for none: how far along it is, and the ends' names where the middle is the
     /// normal. A row of ours says its value, as its label does.</summary>
     public string Bubble(OptionControl c)
     {

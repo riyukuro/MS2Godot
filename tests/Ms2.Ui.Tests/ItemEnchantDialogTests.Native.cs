@@ -330,6 +330,6 @@ public partial class ItemEnchantDialogTests
     {
         Rig Of(bool drawn) { var r = new Rig(before: x => { x.Add(5, 3); x.Add(6, 3); }, native: drawn); if (chosen) r.C.OnCallback("onSelectItem", new object[] { "5" }); return r; }
         var (movie, native) = (Of(false), Of(true));
-        HeldTooltips.AreTheMovies(movie.Host, native.Host, native.N, 835, 688);
+        HeldTooltips.AreTheMovies(movie.Host, native.Host, native.N, 835, 688, delays: true);
     }
 }

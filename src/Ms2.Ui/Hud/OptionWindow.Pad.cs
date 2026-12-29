@@ -117,7 +117,7 @@ public sealed partial class OptionWindow
             Scroll.MoveTo((int)Math.Ceiling(to / PageStep) * PageStep);
             at = Box(on);
         }
-        (mouseX, mouseY) = (at.X + at.Width / 2, at.Y + at.Height / 2);
+        (mouseX, mouseY, padLit) = (at.X + at.Width / 2, at.Y + at.Height / 2, true);
         SetHover(on);
         if (Typing && FieldAt(on) is not { Focused: true }) { FinishComposing(null); FocusField(null); }
     }

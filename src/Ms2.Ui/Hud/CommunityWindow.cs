@@ -176,16 +176,16 @@ public sealed partial class CommunityWindow : IDrawnWindow
         {
             CommunityPart.Tab => (TabTips[h.Index], TabRect(h.Index)),
             CommunityPart.Add => (Model.AddsBlocked ? "$s_tooltip_community_btn_addban" : "$s_tooltip_community_btn_addbuddy", Add),
-            CommunityPart.Visit => ("$s_tooltip_community_btn_homevisit", InRow(VisitRect(Model.Rows[h.Index].Waiting))),
+            CommunityPart.Visit when Model.Tab != CommunityModel.Nearby => ("$s_tooltip_community_btn_homevisit", InRow(VisitRect(Model.Rows[h.Index].Waiting))),
             CommunityPart.Cancel => ("$s_tooltip_community_btn_cancel_buddy", InRow(CancelRect)),
             CommunityPart.Accept => ("$s_tooltip_community_btn_admit_buddy", InRow(AcceptRect)),
             CommunityPart.Decline => ("$s_tooltip_community_btn_deny_buddy", InRow(DeclineRect)),
-            CommunityPart.Memo => ("$s_tooltip_community_edit_banmemo", InRow(MemoRect)),
+            CommunityPart.Memo or CommunityPart.Input => ("$s_tooltip_community_edit_banmemo", InRow(MemoRect)),
             CommunityPart.Party => ("$s_tooltip_community_party", InRow(PartyRect(h.Index - Scroll.First))),
             CommunityPart.Friend => ("$s_tooltip_community_buddy", InRow(FriendRect(h.Index - Scroll.First))),
             _ => null,
         };
-        return tip is var (key, at) ? (key, at, h.Part == CommunityPart.Memo ? BesideAlign : AboveAlign) : null;
+        return tip is var (key, at) ? (key, at, OnNote(h) ? BesideAlign : AboveAlign) : null;
     }
 
     // a tooltip begins over its button's left edge; the long one of the note stands right of it
@@ -226,7 +226,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
             if (InRows(Pressed.Part) && IdAt(Pressed.Index) != pressedId) Pressed = default;
             if (InRows(rightPressed.Part) && IdAt(rightPressed.Index) != rightId) rightPressed = default;
         }
-        if ((what & CommunityChange.Memo) != 0) { PlaceField(); Mark(CommunityDirty.Memo | CommunityDirty.Rows); }
+        if ((what & CommunityChange.Memo) != 0) { noteRests = Model.Editing == null && Hover.Part is CommunityPart.Input or CommunityPart.Memo; PlaceField(); Mark(CommunityDirty.Memo | CommunityDirty.Rows); }
         if ((what & CommunityChange.Tabs) != 0) Mark(CommunityDirty.Tabs);
         if ((what & CommunityChange.Count) != 0) Mark(CommunityDirty.Count);
     }
@@ -236,6 +236,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public void TakeField(NativeTextField field)
     {
         Model.TakeField(field);
+        Model.AtField = () => Hover.Part is CommunityPart.Input or CommunityPart.Memo && Hover.Index < Model.Rows.Count && Model.Rows[Hover.Index].Id == Model.Editing;
         PlaceField();
     }
 
@@ -269,13 +270,27 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public CommunityHit Hover { get; private set; }
     public CommunityHit Pressed { get; private set; }
     public bool Pressing => Pressed.Part != CommunityPart.None || barTaken || Scroll.Dragging || Model.Field?.Dragging == true;
-    public bool Counting => Scroll.Repeating || Model.Counting;
+    /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it.</summary>
+    public bool TooltipWaits => Pressing && !strayed && Hover == Pressed && !OnNote(Pressed);
+    public bool KeepsTooltip => OnNote(Hover);
+    /// <summary>On a person's note, also while it is typed: for the tooltip both are the same field.</summary>
+    public static bool OnNote(CommunityHit h) => h.Part is CommunityPart.Memo or CommunityPart.Input;
+    public bool Counting => Scroll.Repeating || Model.Counting || trophiesWait is > 0 and <= TrophiesDelay;
 
     public void Advance(double dt)
     {
-        Scroll.Advance(dt, Hover == Pressed);
+        Scroll.Advance(dt);
         Model.Advance(dt);
+        if (trophiesWait is > 0 and <= TrophiesDelay && (trophiesWait -= dt) <= 0) Mark(CommunityDirty.Trophies);
     }
+
+    // The canvas draws the tooltip of the trophies itself. It comes and goes like those of the tooltip layer: after the mouse
+    // has rested on the cup, and a press on the cup takes it away until the mouse comes anew.
+    const double TrophiesDelay = 0.3;
+    double trophiesWait;
+
+    /// <summary>The row whose trophies are explained; -1 without one.</summary>
+    public int TrophiesShown => Hover.Part == CommunityPart.Trophy && trophiesWait <= 0 && Hover.Index < Model.RowCount ? Hover.Index : -1;
 
     static CommunityDirty LayerOf(CommunityPart p) => p switch
     {
@@ -288,12 +303,23 @@ public sealed partial class CommunityWindow : IDrawnWindow
         _ => CommunityDirty.Rows,
     };
 
+    bool noteRests;
+
+    /// <summary>A note lights up under the mouse, but not where its typing just ended: the mouse comes back first.</summary>
+    public bool NoteLit(int row) => Hover == new CommunityHit(CommunityPart.Memo, row) && !noteRests && Model.IndexOf(Model.Editing) != row;
+
+    /// <summary>A note says that it can be clicked, also while it is lit, until it is typed.</summary>
+    public bool NoteHinted(int row) => Model.IndexOf(Model.Editing) != row;
+
     void SetHover(CommunityHit h)
     {
         if (h == Hover) return;
         var from = Hover;
+        noteRests &= h.Part is CommunityPart.Input or CommunityPart.Memo && h.Index == from.Index;
+        strayed |= from == Pressed;
         Mark(LayerOf(from.Part) | LayerOf(h.Part));
         Hover = h;
+        trophiesWait = TrophiesDelay;
         hoverId = InRows(h.Part) ? IdAt(h.Index) : null;
         Hovered?.Invoke(from, h);
     }
@@ -303,17 +329,47 @@ public sealed partial class CommunityWindow : IDrawnWindow
         if (h == Pressed) return;
         Mark(LayerOf(Pressed.Part) | LayerOf(h.Part));
         Pressed = h;
+        if (h.Part == CommunityPart.Trophy) trophiesWait = double.PositiveInfinity;
         pressedId = InRows(h.Part) ? IdAt(h.Index) : null;
     }
 
-    /// <summary>A button's look: 0 up, 1 over, 2 down.</summary>
-    public int StateOf(CommunityPart part, int index = 0) =>
-        Hover != new CommunityHit(part, index) ? 0 : Pressed == Hover ? 2 : 1;
+    // the held button left the pressed part once, and the tab the last press was on
+    bool strayed;
+    CommunityHit kept;
+
+    /// <summary>A button's look: 0 up, 1 over, 2 down. As in the movie, one the held button has left only lights up when it comes
+    /// back; the chosen tab goes down again, and stays lit without the mouse until something else is pressed.</summary>
+    public int StateOf(CommunityPart part, int index = 0)
+    {
+        var on = new CommunityHit(part, index);
+        bool chosen = part == CommunityPart.Tab && index == Model.Tab;
+        if (Hover != on) return chosen && kept == on ? 1 : 0;
+        return Pressed == on && (chosen || !strayed) ? 2 : 1;
+    }
+
+    void Keep(CommunityHit tab)
+    {
+        if (tab == kept) return;
+        Mark(CommunityDirty.Tabs);
+        kept = tab;
+    }
+
+    /// <summary>The frame of the part's picture.</summary>
+    internal string LookOf(CommunityHit h)
+    {
+        bool rests = !Enabled(h.Part) || h.Part == CommunityPart.Visit && !Model.CanVisit(h.Index)
+            || h.Part is CommunityPart.Cancel or CommunityPart.Accept or CommunityPart.Decline && !Model.CanAnswer(h.Index);
+        if (rests) return "disabled";
+        string look = h.Part == CommunityPart.ScrollThumb && Scroll.Dragging ? "down" : Looks[StateOf(h.Part, h.Index)];
+        return h.Part == CommunityPart.Tab && h.Index == Model.Tab ? "selected_" + look : look;
+    }
+
+    static readonly string[] Looks = { "up", "over", "down" };
 
     public void MouseMove(double x, double y)
     {
-        if (Model.Field is { Dragging: true } field) { field.Drag(x - FieldRect.X); return; }
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Model.Field is { Dragging: true } field) field.Drag(x - FieldRect.X);   // what lies under it lights up all the same
+        if (Scroll.Dragging) Scroll.Drag(y);
         SetHover(HitTest(x, y));
     }
 
@@ -348,6 +404,8 @@ public sealed partial class CommunityWindow : IDrawnWindow
     {
         MouseMove(x, y);
         if (Hover.Part != CommunityPart.Input) Model.FinishMemo();
+        strayed = false;
+        Keep(Hover.Part == CommunityPart.Tab ? Hover : default);
         SetPressed(Hover);
         switch (Hover.Part)
         {
@@ -363,6 +421,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public void PressedOutside()
     {
         Model.FinishMemo();
+        Keep(default);
         EndPress();
     }
 

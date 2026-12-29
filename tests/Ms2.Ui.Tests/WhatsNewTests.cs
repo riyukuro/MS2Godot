@@ -161,4 +161,67 @@ public class WhatsNewTests
         v.Press(v.Default);
         Assert.That(closed, Is.EqualTo(1));
     }
+
+    // ---- on a desktop
+
+    /// <summary>The window as the game lays it out there, where the client's own windows have this scale.</summary>
+    static NewsView OnDesktop(int width, int height, double ui, double larger = 1, double text = 1, bool korean = false)
+    {
+        var v = new NewsView(WhatsNew.All, korean);
+        double k = Math.Min(v.Desktop.On(width, height, ui, larger), Math.Min(height / 1440.0, width / (v.ReferenceWidth + 40.0)));
+        v.Lay(Kit(k, text), width, height);
+        return v;
+    }
+
+    static int Letters(NewsView v) => v.List.Parts.First(p => p.Name.StartsWith("note ")).Texts[0].Size;
+
+    [Test]
+    public void OnADesktopItIsAPageToRead()
+    {
+        var v = OnDesktop(1920, 1080, 1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(v.Box.W / 1920.0, Is.InRange(0.45, 0.5));
+            Assert.That(v.Box.H / 1080.0, Is.InRange(0.70, 0.75));
+            Assert.That(Letters(v), Is.InRange(16, 17));
+            var ok = v.Find("ok").Box;
+            var notes = v.Find("notes").Box;
+            Assert.That(ok.Y - notes.Bottom, Is.EqualTo(v.Kit.M.Gap), "the notes take the room there is");
+            Assert.That(v.Box.H - ok.Bottom, Is.InRange(v.Kit.M.Gap, 2 * v.Kit.M.Gap));
+        });
+    }
+
+    [TestCase(1024, 768, 0.56)]
+    [TestCase(1280, 720, 0.698)]
+    [TestCase(1920, 1080, 1)]
+    [TestCase(1920, 1200, 1)]
+    [TestCase(2560, 1440, 1)]
+    [TestCase(3840, 2160, 1)]
+    [TestCase(3840, 2160, 2)]
+    [TestCase(3440, 1440, 1)]
+    [TestCase(5120, 1440, 1)]
+    public void ItGrowsWithTheScreenAndTheOptionsAndStaysOnIt(int width, int height, double ui)
+    {
+        double screen = Math.Min(width / 1920.0, height / 1080.0);
+        int plain = Letters(OnDesktop(width, height, ui));
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain, Is.GreaterThanOrEqualTo(Math.Max(14, (int)(16 * screen))));
+            foreach (double larger in new[] { 1, 1.5, 2 })
+            foreach (double text in new[] { 1, 1.5, 2 })
+            foreach (bool korean in new[] { false, true })
+            {
+                var v = OnDesktop(width, height, ui * larger, larger, text, korean);
+                string at = $"{larger} {text} {korean}";
+                Assert.That(v.Box.W, Is.LessThanOrEqualTo(width * 0.94), at);
+                Assert.That(v.Box.H, Is.InRange((int)(height * 0.7), height * 0.94), at);
+                Assert.That(Letters(v), larger * text > 1 ? Is.GreaterThan(plain) : Is.EqualTo(plain), at);
+                // a line that is too long is not read: about 95 letters of the average width
+                Assert.That(v.List.View.W, Is.LessThanOrEqualTo(56 * Letters(v)), at);
+                Assert.That(v.List.View.H, Is.GreaterThan(4 * PhoneKit.LinePitch(Letters(v))), at);
+                Assert.That(v.Find("window").Box.Has(v.Find("ok").Box) && v.Find("window").Box.Has(v.Find("close").Box), at);
+                foreach (var p in v.List.Parts) Assert.That(p.Box.Right, Is.LessThanOrEqualTo(v.List.View.W), at + " " + p.Name);
+            }
+        });
+    }
 }

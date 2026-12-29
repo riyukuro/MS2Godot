@@ -6163,7 +6163,7 @@ public partial class HudScene : Node, IUiStageHost
         };
         c.Button += name =>
         {
-            if (name == "onchangeprofile") Ugc().OpenProfileUpload();   // UIMyInfoDialog::OnChangeProfile
+            if (name.Equals("OnChangeProfile", StringComparison.OrdinalIgnoreCase)) Ugc().OpenProfileUpload();   // UIMyInfoDialog::OnChangeProfile
             else GD.Print($"character: {name} is not sent (display only)");
         };
         // GetProfileImagePath (@0x141336c90): FUN_141028be0(id, picture, 1)

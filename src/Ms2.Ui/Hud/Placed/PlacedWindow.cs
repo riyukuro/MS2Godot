@@ -173,7 +173,7 @@ public abstract class PlacedWindow : IDrawnWindow
 
     public void Advance(double dt)
     {
-        foreach (var l in lists) if (l.Bar.Repeating) l.Bar.Advance(dt, hover == pressed);
+        foreach (var l in lists) if (l.Bar.Repeating) l.Bar.Advance(dt);
         if (Runs) Run(dt);
         Settle();
     }

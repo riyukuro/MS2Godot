@@ -438,7 +438,7 @@ public sealed partial class NativeMinimap : NativeHudPart
             if (listGoes && f == ListGone) { listGoes = false; Mark(Marks.List); }
         }
         if (Tip != null && TipFrame < TipFrames) { tipMs += ms; int f = Math.Min(TipFrames, (int)(tipMs / FrameMs)); if (f != TipFrame) { TipFrame = f; Mark(Marks.Fades); } }
-        if (Channels.Repeating) Channels.Advance(ms / 1000, ScrollPartUnderMouse() is ScrollPart.Up or ScrollPart.Down);
+        if (Channels.Repeating) Channels.Advance(ms / 1000);
         if (hoverStale) { hoverStale = false; if (mouseInside) { Hover(); TipFollows(); } }
     }
 }
