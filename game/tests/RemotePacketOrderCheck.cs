@@ -15,6 +15,8 @@ namespace Ms2Godot.Tests;
 /// - An npc added before FollowNpc is not in the layer until CatchUp, and is after it (the own pc's follow lookup); in a field
 ///   entry's burst only the events up to that add run, the ones after it stay queued for the frames' budget.
 /// - A CatchUp for an object no queued event names runs nothing.
+/// - In play the npcs of one burst are made over several frames, but one near the own player or one that casts, hits or stands in
+///   its battle stance is made in the frame it came, with the ones before it; the ones behind it still wait.
 /// - Insignia on a player added just before (RemoteLayer.SetSymbol) applies the add first.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -85,6 +87,29 @@ public partial class RemotePacketOrderCheck : Node3D
         Check(layer.FollowPoseOf(303) != null && layer.Tracker.Events.Count == 52, "a packet does not find an npc whose turn has not come in play");
         for (int i = 0; i < 2; i++) frame?.Invoke(layer, null);
         Check(layer.Tracker.Events.IsEmpty, $"{layer.Tracker.Events.Count} events wait after a frame for each npc");
+        // near the own player, or in a fight, a new npc does not wait: all up to it are made in the frame
+        layer.Viewer = () => new Vector3(10_000, 0, 0);   // the bursts' npcs stand at 0, out of reach
+        void AtOnce(int first, string what, Action then)
+        {
+            for (int i = 0; i < 3; i++) AddNpc(first + i);
+            then();
+            for (int i = 4; i < 7; i++) AddNpc(first + i);
+            frame?.Invoke(layer, null);
+            Check(layer.FollowPoseOf(first + 2) != null, $"{what}: the npc waits for a later frame");
+            Check(layer.Tracker.Events.TryPeek(out var wait) && wait is NpcAddedEvent w && w.Npc.ObjectId == first + 4,
+                $"{what}: the npcs behind it do not wait ({layer.Tracker.Events.Count} events left, want 3)");
+            for (int i = 0; i < 3; i++) frame?.Invoke(layer, null);
+            Check(layer.Tracker.Events.IsEmpty, $"{what}: {layer.Tracker.Events.Count} events left after a frame for each npc");
+        }
+        AtOnce(600, "an npc near the own player", () => layer.Tracker.Events.Enqueue(
+            new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 603, NpcId = npcId, Position = new System.Numerics.Vector3(9_000, 0, 0) })));
+        AtOnce(620, "an npc that casts", () => layer.Tracker.Events.Enqueue(new SkillUsedEvent(0,
+            new SkillUse(1, 0, 622, 1, 1, 0, default, default, default, 1f, false, false, 0, null))));
+        AtOnce(640, "an npc whose block casts", () => layer.Tracker.Events.Enqueue(new NpcMovedEvent(0, new NpcSync { ObjectId = 642, State = 0x10 })));
+        AtOnce(660, "an npc in its battle stance", () => layer.Tracker.Events.Enqueue(new NpcStanceEvent(0, 662, true)));
+        AtOnce(680, "an npc whose hit lands", () => layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, new SkillDamage { Mode = 1, OwnerId = 682 })));
+        layer.Viewer = () => null;
+
         // a replayed gate run makes them in one frame: its frames must not depend on the machine
         double dress = RemoteLayer.DressMs;
         RemoteLayer.DressMs = double.PositiveInfinity;

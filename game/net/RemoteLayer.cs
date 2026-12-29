@@ -591,7 +591,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// <summary>Another player's face emotion by object id (a check's view); null when there is none.</summary>
     public Ms2.Ui.FaceEmotion UserFace(int objectId) => users.TryGetValue(objectId, out var r) ? r.Pc?.FaceEmotion : null;
     /// <summary>The npc of that object id stands until its next block while the own pc talks to it (<see cref="NpcLayer.HoldForTalk"/>).</summary>
-    public void HoldNpcForTalk(int objectId) => npcs.HoldForTalk(objectId);
+    public void HoldNpcForTalk(int objectId) { CatchUp(objectId, npc: true); npcs.HoldForTalk(objectId); }
     /// <summary>The npc's face emotion by object id (a live check's view); null when there is none.</summary>
     public Ms2.Ui.FaceEmotion NpcFace(int objectId) => npcs.Face(objectId);
     /// <summary>The npc's built body by object id; null when there is none.</summary>
@@ -2025,11 +2025,18 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         long end = limit > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)(limit * System.Diagnostics.Stopwatch.Frequency / 1000) : 0;
         // an add whose gear prep is not done is held with its player's events (HoldFor); the rest runs in order
         bool made = false;   // a new npc was made: with npcsLater the next one waits for the next frame once the time is spent, as the first does after a long dress
+        int now = 0;         // the events up to the last one that cannot wait, counted once the time is spent
+        bool scanned = false;
         while (budget-- > 0)
         {
             if (npcsLater && (made || dressMs >= SpreadMs) && System.Diagnostics.Stopwatch.GetTimestamp() >= end
-                && Tracker.Events.TryPeek(out var next) && next is NpcAddedEvent) return;
+                && Tracker.Events.TryPeek(out var next) && next is NpcAddedEvent)
+            {
+                if (!scanned) { now = UpToNow(); scanned = true; }
+                if (now <= 0) return;
+            }
             if (!Tracker.Events.TryDequeue(out var ev)) return;
+            now--;
             made |= ev is NpcAddedEvent;
             try { if (!HoldFor(ev)) Apply(ev); }
             catch (Exception ex) { EventFault(ev.GetType().Name, ex); }
@@ -2037,12 +2044,48 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         }
     }
 
+    /// <summary>How near to the own player a new npc is made at once (client units, 12 blocks): what can be talked to, targeted or hit.</summary>
+    internal const float NearNpc = 1800;
+    readonly HashSet<int> waitingNpcs = new();
+
+    /// <summary>The number of queued events up to the last one that cannot wait for a later frame, 0 with none: a new npc near the
+    /// own player, and what an npc that still waits does or takes in a fight (its cast, its battle stance, a hit by it or on it).</summary>
+    int UpToNow()
+    {
+        waitingNpcs.Clear();
+        System.Numerics.Vector3? own = ViewerPosition is { } at ? new(at.X, -at.Z, at.Y) : null;
+        int n = 0, upTo = 0;
+        foreach (var ev in Tracker.Events)
+        {
+            n++;
+            bool now = false;
+            switch (ev)
+            {
+                case NpcAddedEvent a:
+                    waitingNpcs.Add(a.Npc.ObjectId);
+                    now = own is { } o && System.Numerics.Vector3.DistanceSquared(o, a.Npc.Position) <= NearNpc * NearNpc;
+                    break;
+                case NpcMovedEvent m: now = m.Sync.State == 0x10 && waitingNpcs.Contains(m.Sync.ObjectId); break;   // StateSkill
+                case NpcStanceEvent b: now = b.Battle && waitingNpcs.Contains(b.ObjectId); break;
+                case SkillUsedEvent u: now = waitingNpcs.Contains(u.Use.ActorId); break;
+                case SkillSyncedEvent y: now = waitingNpcs.Contains(y.Sync.ActorId); break;
+                case SkillDamageEvent d:
+                    now = waitingNpcs.Contains(d.Damage.OwnerId) || waitingNpcs.Contains(d.Damage.TargetId);
+                    if (!now) foreach (var t in d.Damage.Targets) if (waitingNpcs.Contains(t.TargetId)) { now = true; break; }
+                    break;
+            }
+            if (now) upTo = n;
+        }
+        return upTo;
+    }
+
     ulong spreadUntil;   // Time.GetTicksMsec; 0: the frames take the budget
     /// <summary>The time of one frame that goes to a new channel's objects while they are spread (<see cref="SpreadAdds"/>), and
     /// in play to new npcs: walking into another part of a town brings a dozen and more at once, and the frame that made them all
     /// stood still. At least one is made in a frame that dressed no player for as long, and the events up to the next one still
-    /// run in it. The queue keeps its order, and a packet that names a waiting npc finds it (<see cref="CatchUp"/>). Behind a
-    /// loading cover, and in a replayed gate run, one frame makes them all.</summary>
+    /// run in it. The queue keeps its order, and a packet that names a waiting npc finds it (<see cref="CatchUp"/>). Npcs near the
+    /// own player and those that fight do not wait (<see cref="UpToNow"/>). Behind a loading cover, and in a replayed gate run,
+    /// one frame makes them all.</summary>
     const double SpreadMs = 4;
 
     /// <summary>
