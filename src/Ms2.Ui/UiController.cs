@@ -188,7 +188,7 @@ public abstract class UiController
 
     /// <summary>The test of UIDialog::vfunc_43: placed from its settings file (m_78), not marked for re-alignment (m_60),
     /// with a drag bar (vfunc_52), and its title bar / close button on the stage.</summary>
-    protected bool KeepsPlace(double stageW, double stageH)
+    protected internal bool KeepsPlace(double stageW, double stageH)
     {
         if (realign || !placedFromFile || !HasDragBar) return false;
         var (x, y) = Position();
@@ -948,6 +948,10 @@ public abstract class UiController
         Host.Folder.Write(TypeName + ".xml", s.ToString());
     }
 
+    /// <summary>Ours: a window the engine draws smaller where the stage is too small for it takes that size, so that a place read from its
+    /// file or carried over from another stage is measured against the size it will have.</summary>
+    protected virtual void FitTo(double stageW, double stageH) { }
+
     /// <summary>
     /// vfunc_5 / vfunc_54 (uidialog.cpp:279, :324), before the load's layout: a file with the type's root element marks the
     /// dialog placed from its file (m_78). With a drag bar it reads editAlign and the position; a saved rateX or rateY of 0
@@ -969,6 +973,7 @@ public abstract class UiController
         if (HasDragBar && Host.Entity != null)
         {
             s.Get("transform", "editAlign", ref EditAlign);
+            FitTo(Host.ClientStageW, Host.ClientStageH);
             var (x, y, rateOver1) = DialogTransform.Read(s, Host.ClientStageW, Host.ClientStageH);
             if (rateOver1) realign = true;
             else
@@ -1032,6 +1037,7 @@ public abstract class UiController
         else if (IsDialog && HasDragBar && !IsClosed)
         {
             if (Opening) Host.Invoke("stopOpenTweens");
+            FitTo(newW, newH);
             var (x, y) = Position();
             var (fx, fy) = DialogTransform.Rescale(x, y, oldW, oldH, newW, newH);
             (fx, fy) = ClampEntityPosition(fx, fy, newW, newH);
@@ -1052,6 +1058,7 @@ public abstract class UiController
     {
         if (KeepsGivenPlace) { PlaceGiven(newW, newH); return; }
         if (!IsDialog || !HasDragBar || IsClosed) return;
+        FitTo(newW, newH);
         var (x, y) = Position();
         var (fx, fy) = DialogTransform.Rescale(x, y, oldW, oldH, newW, newH);
         (fx, fy) = ClampEntityPosition(fx, fy, newW, newH);

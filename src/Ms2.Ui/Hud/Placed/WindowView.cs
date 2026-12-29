@@ -46,17 +46,17 @@ public abstract class WindowView
     /// <summary><see cref="Fit"/> is another one.</summary>
     public Action Fitted = static () => { };
     const double FitMargin = 4;
+    double laidFit = 1;   // of the last layout
 
-    /// <summary>Takes the size for a stage; whether it is another one than before.</summary>
-    bool FitTo(double stageW, double stageH)
+    /// <summary>Takes the size for a stage.</summary>
+    internal void FitTo(double stageW, double stageH)
     {
         var (w, h) = CentredSize;
         double now = CoversStage || stageW <= 0 || stageH <= 0 || w <= 0 || h <= 0 ? 1
             : Math.Min(1, Math.Min(stageW / (w + 2 * FitMargin), stageH / (h + Above + 2 * Math.Max(Above, FitMargin))));
-        if (now == Fit) return false;
+        if (now == Fit) return;
         Fit = now;
         Fitted();
-        return true;
     }
 
     /// <summary>Puts the window in its place on the stage of the dialogs, its middle unless it says otherwise.</summary>
@@ -67,13 +67,15 @@ public abstract class WindowView
         return true;
     }
 
-    /// <summary>A controller's layout for a stage: a window that is drawn smaller to fit it stays whole on it, also where the player
-    /// left it.</summary>
+    /// <summary>A controller's layout for a stage: a window that is drawn smaller to fit it stays whole on it, unless the
+    /// player put it where it is: that place is the original's, which lets a window's lower half go below the stage.</summary>
     public void Layout(UiController controller, Action<double, double> own, double stageW, double stageH)
     {
-        bool other = FitTo(stageW, stageH);
+        FitTo(stageW, stageH);
+        bool other = Fit != laidFit;
+        laidFit = Fit;
         own(stageW, stageH);
-        if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other) return;
+        if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other || controller.KeepsPlace(stageW, stageH)) return;
         var (x, y) = controller.Position();
         double top = Above * Fit;
         var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - CentredSize.Width * Fit)), Math.Clamp(y, top, Math.Max(top, stageH - CentredSize.Height * Fit)));
