@@ -99,7 +99,6 @@ public partial class HudScene
             m.QueueFree();
         };
         uiRoot.AddChild(houseMarkMovie);
-        houseSigns?.Start();
         return c;
     }
 

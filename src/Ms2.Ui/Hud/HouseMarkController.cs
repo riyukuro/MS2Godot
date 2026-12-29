@@ -92,6 +92,7 @@ public sealed partial class HouseMarkController : UiController
         internal AsSprite Spot;           // without the movie: what the mouse finds, and the drawing
         internal IHouseSign Sign;
         internal HouseSignButton Look;
+        internal bool PopupLate;          // the popup is still to be opened on a clip made anew
         internal int? Apart;              // the last setApart
         public bool Popup;                // m_bPopup
         public long PopupTick;            // m_nPopupTick
@@ -255,6 +256,7 @@ public sealed partial class HouseMarkController : UiController
     void Update(Mark m)
     {
         if (!Stands(m)) return;
+        if (m.PopupLate) OpenLate(m);
         if (m.Reset) { ShowAfterReset(m); return; }
         long now = TickMs();
         if (now < m.NextCheck)

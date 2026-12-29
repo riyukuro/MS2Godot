@@ -146,5 +146,6 @@ public sealed class BirdHeadController : UiController
         base.OnLoadComplete();
         entityVisible = null;
         placedX = placedY = float.NaN;
+        if (Shown) Dirty = true;        // a movie loaded in the place of the drawing has none of the texts
     }
 }

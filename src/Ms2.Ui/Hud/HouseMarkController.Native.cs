@@ -73,9 +73,18 @@ public sealed partial class HouseMarkController
             if (m.WaitingProgress != 0) SetWaitingProgress(m, m.WaitingProgress);
             SendApart(m);
             if (m.LastAddress is { } a) SendAddress(m, a);
-            if (m.Popup) SendPopup(m);
+            if (m.Popup && m.Spot == null) m.PopupLate = true;
+            else if (m.Popup) SendPopup(m);
             if (m.Look != HouseSignButton.Up) m.Sign?.SetButton(m.Look);
             SetVisible(m, visible);
         }
+    }
+
+    /// <summary>The popup of a clip made anew: the clip's setup hides it with its first frame, so it is opened after that.</summary>
+    void OpenLate(Mark m)
+    {
+        if (m.Clip != null && Host.Get(m.Clip, "m_popup") is AsDisplayObject { visible: true }) return;
+        m.PopupLate = false;
+        if (m.Popup) SendPopup(m);
     }
 }

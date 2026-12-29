@@ -65,6 +65,12 @@ public abstract class GaugeSigns : HeadSigns
     {
         if (Scale == scale) return;
         Scale = scale;
+        Repaint();
+    }
+
+    /// <summary>The interface font or its size changed, or the scale did.</summary>
+    public void Repaint()
+    {
         foreach (var s in signs) s.Rescaled();
     }
 
