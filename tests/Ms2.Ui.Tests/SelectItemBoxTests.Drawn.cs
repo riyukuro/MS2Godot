@@ -88,6 +88,16 @@ public partial class SelectItemBoxTests
 
     [Test]
     [GameData]
+    public void AHeldButtonLeavesTheTooltipsAsTheMoviesDoes()
+    {
+        using var movie = Open(BoardLook.Movie, 2);
+        using var native = Open(BoardLook.Desktop, 2);
+        // the movie remembers a press that ended on another tile: the next release over that tile picks it. The native window forgets it
+        HeldTooltips.AreTheMovies(movie.Host, native.Host, native.Pc, native.Pc.Window.Width, native.Pc.Window.Height, round: false);
+    }
+
+    [Test]
+    [GameData]
     public void EveryLookSendsTheSamePicksOnce([ValueSource(nameof(AllLooks))] BoardLook look)
     {
         using var r = Open(look, 2);

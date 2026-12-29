@@ -9,12 +9,10 @@ namespace Ms2.Formats.Options;
 /// </summary>
 public static class ReadabilityOptions
 {
-    /// <summary>The selectable damage text scale overrides on the Experimental options page: 0 uses the Interface tab's
-    /// DamageTextScaleStep (default 100%); 125..200 override it up to 200%.</summary>
-    public static readonly int[] DamageTextScaleSteps = { 0, 125, 150, 175, 200 };
-
-    /// <summary>The labels shown for <see cref="DamageTextScaleSteps"/> in the Experimental options dropdown.</summary>
-    public static readonly string[] DamageTextScaleLabels = { "Default (Interface)", "125%", "150%", "175%", "200%" };
+    /// <summary>The settings key of the damage text size of ours ([readability]): 0 leaves it to the client's option
+    /// DamageTextScaleStep, 50..200 is used instead. The slider on the Interface page sets both: up to the client's 150% it
+    /// writes the client's option, above it this one.</summary>
+    public const string DamageTextScaleKey = "damage_text_scale";
 
     /// <summary>Parses a [readability] damage_text_scale / MS2_DAMAGE_TEXT_SCALE value: "default"/"off"/"0" -> 0, or an integer
     /// percentage (optional trailing '%'), clamped to 50..200. Unknown text returns 0 and sets <paramref name="known"/> false.</summary>
@@ -36,23 +34,6 @@ public static class ReadabilityOptions
         known = false;
         return 0;
     }
-
-    /// <summary>The dropdown index (0..4) for a stored damage text scale step; a non-preset positive value snaps to the nearest preset.</summary>
-    public static int DamageTextScaleToIndex(int step)
-    {
-        if (step <= 0) return 0;
-        int best = 1, bestDiff = Math.Abs(step - DamageTextScaleSteps[1]);
-        for (int i = 2; i < DamageTextScaleSteps.Length; i++)
-        {
-            int d = Math.Abs(step - DamageTextScaleSteps[i]);
-            if (d < bestDiff) { best = i; bestDiff = d; }
-        }
-        return best;
-    }
-
-    /// <summary>The damage text scale step (0 or 125..200) for a dropdown index; out-of-range returns 0.</summary>
-    public static int DamageTextScaleFromIndex(int index) =>
-        (uint)index < (uint)DamageTextScaleSteps.Length ? DamageTextScaleSteps[index] : 0;
 
     /// <summary>The config text stored for a damage text scale step ("default" for 0, else the integer).</summary>
     public static string DamageTextScaleName(int step) =>

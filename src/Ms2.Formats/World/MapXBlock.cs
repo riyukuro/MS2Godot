@@ -33,4 +33,16 @@ public static class MapXBlock
             .Select(n => n.Trim()).Where(n => n.Length > 0).ToArray();
         return names == null || names.Length == 0 ? null : names[System.Math.Clamp(pick(names.Length), 0, names.Length - 1)];
     }
+
+    /// <summary>
+    /// The night sky picture a field names beside its day one: &lt;clientProperty bgNight&gt;, the first of a comma separated
+    /// list. Null when the block names none, as in every official file: only the newer game files of a server have it.
+    /// DEPARTURE: no client source reads the attribute (fielddatacli.cpp:447 takes bgDay alone), as neither client has a night;
+    /// ours shows it with the day and night cycle.
+    /// </summary>
+    public static string BgNight(XDocument block)
+    {
+        var name = ((string)block?.Root?.Element("clientProperty")?.Attribute("bgNight"))?.Split(',')[0].Trim();
+        return string.IsNullOrEmpty(name) ? null : name;
+    }
 }

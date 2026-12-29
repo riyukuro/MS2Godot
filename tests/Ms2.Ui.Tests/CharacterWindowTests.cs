@@ -143,7 +143,7 @@ public class CharacterWindowTests
         foreach (var b in new[] { CharacterSpot.Close, CharacterSpot.WebGuide, CharacterSpot.Screenshot, CharacterSpot.Picture, CharacterSpot.Motto, CharacterSpot.Symbol,
                                   CharacterSpot.News, CharacterSpot.Wedding, CharacterSpot.Closet, CharacterSpot.Reset })
         { c.ClickOn(b); said.AddRange(c.Take()); }
-        Assert.That(said, Is.EqualTo(new[] { "close", "guide", "onScreenshot()", "onChangeProfile()", "onChangeTodayMemo()", "onSymbolClick()", "OnClickMyNews()", "onWedding()", "closet", "onResetStatPoint()" }));
+        Assert.That(said, Is.EqualTo(new[] { "close", "guide", "onScreenshot()", "OnChangeProfile()", "onChangeTodayMemo()", "onSymbolClick()", "OnClickMyNews()", "onWedding()", "closet", "onResetStatPoint()" }));
     }
 
     [Test]

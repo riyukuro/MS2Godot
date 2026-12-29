@@ -49,7 +49,12 @@ public sealed partial class OptionForm
     public static string HitText(OptionSearchHit hit) => hit.Page + ": " + hit.Label;
     /// <summary>A match with the name its page has in the window's own lists.</summary>
     public string HitLine(OptionSearchHit hit) => SheetAt(hit.TabIndex) is { } s ? NameOf(s) + ": " + hit.Label : HitText(hit);
-    string NameOf(OptionSheet s) => Plain(s.Group.Sheets.Count > 1 ? s.Label : s.Group.Label);
+    /// <summary>A sheet's own name, or its tab's when that is its only sheet or another tab has a sheet of the same name.</summary>
+    string NameOf(OptionSheet s)
+    {
+        string own = Plain(s.Label);
+        return s.Group.Sheets.Count > 1 && !groups.Exists(g => g != s.Group && g.Sheets.Exists(o => Plain(o.Label) == own)) ? own : Plain(s.Group.Label);
+    }
 
     /// <summary>Opens a match's page with its row in view.</summary>
     public bool GoTo(OptionSearchHit hit)
@@ -72,7 +77,7 @@ public sealed partial class OptionForm
         if (all) return;
         ClientRows();
         for (int i = 0; i < clientRows.Count; i++)
-            if (clientParts[i].Sheet == sheet && OptionSearch.Matches(Query, clientRows[i].Label, clientRows[i].Note, clientRows[i].Section))
+            if (clientParts[i].Sheet == sheet && OptionSearch.RowMatches(Query, clientRows[i]))
                 foreach (var c in clientParts[i].Parts) c.Dimmed = false;
         if (sheet.ownRows is not { } rows) return;
         int heading = -1;

@@ -492,6 +492,7 @@ $s_ms2godot_opt_default_off	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_field_of_view	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_widens_or_narrows_the_field_cameras	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_0_the_originals_angle_range	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_extra_zoom_out	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_max_zoom_out	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_lets_the_follow_camera_zoom_out	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_100_the_originals_range	de es fr ja ko pt_BR zh_Hans
@@ -526,7 +527,8 @@ $s_ms2godot_opt_size_of_the_game_and_system_cursor	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_1x	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_1x_default	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_ui_scale	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_scales_the_whole_interface_the_ui_is	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_extra_ui_scale	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_makes_the_whole_interface_larger_on_top	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_100_range_100_to_200	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_damage_text	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_spread_rapid_damage_numbers	de es fr ja ko pt_BR zh_Hans
@@ -542,9 +544,6 @@ $s_ms2godot_opt_original	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_grouped_spaced	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_compact_k_m_b	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_damage_text_size	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_size_of_damage_numbers_up_to_200	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_default_follows_damage_size_on_the	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_default_interface	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_trade	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_trade_summary_before_confirm	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_before_you_confirm_a_trade_shows_what	de es fr ja ko pt_BR zh_Hans
@@ -553,7 +552,7 @@ $s_ms2godot_opt_frame_rate	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_show_packet_loss_on_the_frame_rate	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_adds_packet_loss_to_the_frame_rate	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_on_needs_display_fps	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_display_monitor	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_monitor	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_the_monitor_the_game_uses_in_full	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_your_main_monitor	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_export_settings	de es fr ja ko pt_BR zh_Hans
@@ -858,8 +857,6 @@ $s_ms2godot_opt_caps_the_frame_rate_while_the_game_is_2	de es fr ja ko pt_BR zh_
 $s_ms2godot_opt_default_off_a_cap_saves_power_and	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_custom	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_background_limit	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_the_frame_rate_cap_in_the_background	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_default_30_fps	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_limit_when_idle	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_draws_15_frames_a_second_after_this	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_off_5_minutes_with_the	de es fr ja ko pt_BR zh_Hans
@@ -887,8 +884,9 @@ $s_ms2godot_opt_fsr_1_sharpness	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_sharpening_for_fsr_1_0_0_is_sharpest	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_0_2	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_hdr_monitor	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_hdr_glow	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_hdr_monitor_output	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_sends_the_picture_to_an_hdr_monitor_with	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_off_needs_an_hdr_display_on	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_hdr_peak_brightness	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_the_brightest_highlight_your_monitor	de es fr ja ko pt_BR zh_Hans
@@ -997,8 +995,7 @@ $s_ms2godot_opt_screenshot_format_details_and_folder	de es fr ja ko pt_BR zh_Han
 $s_ms2godot_opt_save_load_and_clear_your_house_layout	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_settings_backup_bug_reports_logs_and	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_performance	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_frame_rate_limits_and_render_quality	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_hdr_output_and_its_brightness	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_handheld_preset_and_render_quality	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_day_and_night_ray_traced_shadows_and	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_gamepad_settings	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_sticks_camera_rumble_and_button	de es fr ja ko pt_BR zh_Hans
@@ -1154,6 +1151,7 @@ $s_ms2godot_say_set_in_local_cfg	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_environment_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_launch_option_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_handheld_preset	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_draws_a_glow_around_bright_things_on_any_screen	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_needs_a_gpu_with_ray_queries	de es fr ja ko pt_BR zh_Hans

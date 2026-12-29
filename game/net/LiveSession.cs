@@ -4542,6 +4542,9 @@ public partial class LiveSession : Node
         {
             var t = NpcTalkMessage.Read(p.Reader(), game.Profile);   // UITalkManager::OnTalkPacket (uitalkcinematic.cpp:971)
             GD.Print($"live: npc talk {t}");
+            // the npc it names may have come just before and wait for its add or its body
+            if (t is NpcTalkMessage.Open { ObjectId: var talkTo }) remote?.NpcNamed(talkTo);
+            else if (t is NpcTalkMessage.SpecialNpc { NpcId: var speaker }) remote?.NpcNamed(speaker);
             NpcTalkReceived?.Invoke(t);
         }
         else if (game.Is(p, Inbound.Beauty))
@@ -5647,6 +5650,7 @@ public partial class LiveSession : Node
         }
         else if (game.Is(p, Inbound.GlobalFactor))
         {
+            Factors.LevelCap = Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).LevelCap;
             bool first = Factors.Apply(p.Reader());   // CSceneStateGame::OnGlobalFactor (scenestategame.cpp:4851): taken once
             if (first) DataCache.SetQuestRates(Factors.QuestRates);   // QuestDataTable::FUN_14074ee30: the quests' exp and meso
             GD.Print($"live: global factor {(first ? "applied" : "ignored (already taken)")}");

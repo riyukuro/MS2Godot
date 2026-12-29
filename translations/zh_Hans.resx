@@ -1527,6 +1527,9 @@
   <data name="$s_ms2godot_opt_default_0_the_originals_angle_range" xml:space="preserve">
     <value>默认：0（原版角度）。范围 -15 至 +45。</value>
   </data>
+  <data name="$s_ms2godot_opt_extra_zoom_out" xml:space="preserve">
+    <value>额外拉远距离</value>
+  </data>
   <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
     <value>最大拉远距离</value>
   </data>
@@ -1629,8 +1632,11 @@
   <data name="$s_ms2godot_opt_ui_scale" xml:space="preserve">
     <value>界面缩放</value>
   </data>
-  <data name="$s_ms2godot_opt_scales_the_whole_interface_the_ui_is" xml:space="preserve">
-    <value>缩放整个界面。界面为矢量图形，因此保持清晰。</value>
+  <data name="$s_ms2godot_opt_extra_ui_scale" xml:space="preserve">
+    <value>界面额外缩放</value>
+  </data>
+  <data name="$s_ms2godot_opt_makes_the_whole_interface_larger_on_top" xml:space="preserve">
+    <value>在上方大小的基础上放大整个界面。界面为矢量图形，因此保持清晰。</value>
   </data>
   <data name="$s_ms2godot_opt_default_100_range_100_to_200" xml:space="preserve">
     <value>默认：100%。范围 100 至 200%。</value>
@@ -1677,15 +1683,6 @@
   <data name="$s_ms2godot_opt_damage_text_size" xml:space="preserve">
     <value>伤害文字大小</value>
   </data>
-  <data name="$s_ms2godot_opt_size_of_damage_numbers_up_to_200" xml:space="preserve">
-    <value>伤害数字的大小，最大 200%。</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_follows_damage_size_on_the" xml:space="preserve">
-    <value>默认：与“界面”页的“伤害大小”一致。</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_interface" xml:space="preserve">
-    <value>默认（界面）</value>
-  </data>
   <data name="$s_ms2godot_opt_trade" xml:space="preserve">
     <value>交易</value>
   </data>
@@ -1710,7 +1707,7 @@
   <data name="$s_ms2godot_opt_default_on_needs_display_fps" xml:space="preserve">
     <value>默认：开启。需要“显示FPS”。</value>
   </data>
-  <data name="$s_ms2godot_opt_display_monitor" xml:space="preserve">
+  <data name="$s_ms2godot_opt_monitor" xml:space="preserve">
     <value>显示器</value>
   </data>
   <data name="$s_ms2godot_opt_the_monitor_the_game_uses_in_full" xml:space="preserve">
@@ -2625,12 +2622,6 @@
   <data name="$s_ms2godot_opt_background_limit" xml:space="preserve">
     <value>后台上限</value>
   </data>
-  <data name="$s_ms2godot_opt_the_frame_rate_cap_in_the_background" xml:space="preserve">
-    <value>后台时的帧率上限。</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_30_fps" xml:space="preserve">
-    <value>默认：30 FPS。</value>
-  </data>
   <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
     <value>无操作时限制帧率</value>
   </data>
@@ -2682,6 +2673,9 @@
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>抗锯齿</value>
   </data>
+  <data name="$s_ms2godot_opt_smaa_fxaa_off" xml:space="preserve">
+    <value>SMAA/FXAA：关闭</value>
+  </data>
   <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
     <value>平滑 3D 画面的锯齿边缘。SMAA 更清晰，FXAA 更省性能。</value>
   </data>
@@ -2712,11 +2706,14 @@
   <data name="$s_ms2godot_opt_hdr_monitor" xml:space="preserve">
     <value>HDR 显示器</value>
   </data>
+  <data name="$s_ms2godot_opt_hdr_glow" xml:space="preserve">
+    <value>HDR 泛光</value>
+  </data>
   <data name="$s_ms2godot_opt_hdr_monitor_output" xml:space="preserve">
     <value>HDR 输出</value>
   </data>
-  <data name="$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor" xml:space="preserve">
-    <value>向 HDR 显示器输出 HDR 画面。</value>
+  <data name="$s_ms2godot_opt_sends_the_picture_to_an_hdr_monitor_with" xml:space="preserve">
+    <value>以 HDR 显示器的全部亮度输出画面。泛光是单独的设置。</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_needs_an_hdr_display_on" xml:space="preserve">
     <value>默认：关闭。需要 Windows 或 Wayland 下的 HDR 显示器。</value>
@@ -3042,11 +3039,8 @@
   <data name="$s_ms2godot_opt_performance" xml:space="preserve">
     <value>性能</value>
   </data>
-  <data name="$s_ms2godot_opt_frame_rate_limits_and_render_quality" xml:space="preserve">
-    <value>帧率上限和画面质量。</value>
-  </data>
-  <data name="$s_ms2godot_opt_hdr_output_and_its_brightness" xml:space="preserve">
-    <value>HDR 输出及其亮度。</value>
+  <data name="$s_ms2godot_opt_handheld_preset_and_render_quality" xml:space="preserve">
+    <value>掌机预设和画面质量。</value>
   </data>
   <data name="$s_ms2godot_opt_day_and_night_ray_traced_shadows_and" xml:space="preserve">
     <value>昼夜、光线追踪阴影和路径追踪。</value>
@@ -3513,6 +3507,9 @@
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>由掌机预设设定。</value>
   </data>
+  <data name="$s_ms2godot_say_draws_a_glow_around_bright_things_on_any_screen" xml:space="preserve">
+    <value>在明亮物体周围绘制泛光，任何屏幕都可用。</value>
+  </data>
   <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
     <value>会增加显卡负担，显卡越旧负担越大。</value>
   </data>
@@ -3544,13 +3541,13 @@
     <value>主显示器（默认）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
-    <value>显示器 {0}（未连接）</value>
+    <value>{0}（未连接）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
-    <value>显示器 {0}（{1}）</value>
+    <value>{0}（{1}）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
-    <value>显示器 {0}（{1}，主显示器）</value>
+    <value>{0}（{1}，主屏）</value>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
     <value>{0}（未安装）</value>

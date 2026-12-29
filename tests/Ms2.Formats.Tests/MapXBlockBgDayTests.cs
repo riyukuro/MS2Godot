@@ -31,4 +31,14 @@ public class MapXBlockBgDayTests
         Assert.That(MapXBlock.BgDay(XDocument.Parse("<ms2/>"), n => 0), Is.Null);
         Assert.That(MapXBlock.BgDay(null, n => 0), Is.Null);
     }
+
+    [Test]
+    public void TheNightPictureIsTheFirstNameOfItsOwnAttribute()
+    {
+        Assert.That(MapXBlock.BgNight(Block("bgDay=\"BG_Tria.dds\" bgNight=\"bg_tria_b.dds\"")), Is.EqualTo("bg_tria_b.dds"));
+        Assert.That(MapXBlock.BgNight(Block("bgNight=\" a.dds , b.dds\"")), Is.EqualTo("a.dds"));
+        Assert.That(MapXBlock.BgNight(Block("bgDay=\"BG_Tria.dds\"")), Is.Null);
+        Assert.That(MapXBlock.BgNight(Block("bgNight=\"\"")), Is.Null);
+        Assert.That(MapXBlock.BgNight(null), Is.Null);
+    }
 }

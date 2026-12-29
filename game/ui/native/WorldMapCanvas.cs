@@ -362,6 +362,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
                 return;
         }
         float room = RoomOf(t, row);
+        if (Ms2.Quest.FieldMissions.SaysLocked(row.Text)) { DrawRich(p.Layer, t, row.Text, at, shrinks: true); return; }
         DrawFitted(p.Layer, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room + 4, t.Rect.Size.Y)) }, assets.Str(row.Text), row.Line == MapLine.Title ? at + Vector2.Down : at);
     }
 
@@ -392,7 +393,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         DrawFitted(missions, Named(own, "m_rate"), win.MissionRate, MissionsAt);
         DrawFitted(missions, Named(own, "m_count"), win.MissionCount, MissionsAt);
         DrawRich(missions, Named(own, "m_desc"), win.MissionText, MissionsAt, null, false, true);
-        ShowPress(toggle, StateOf(new(WorldMapSpot.MissionToggle)));
+        Show(toggle, StateOf(new(WorldMapSpot.MissionToggle)));
         Show(prev, StateOf(new(WorldMapSpot.RewardPrev), win.HasPrev));
         Show(next, StateOf(new(WorldMapSpot.RewardNext), win.HasNext));
         bool reward = win.RewardSlot.Length > 0;

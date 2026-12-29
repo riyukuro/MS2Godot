@@ -2078,17 +2078,21 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Default: 0 (the original's angle). Range -15 to +45.</value>
     <comment>Options, page Camera: last line of the hover text of "Field of view". The original = the game as its makers released it.</comment>
   </data>
+  <data name="$s_ms2godot_opt_extra_zoom_out" xml:space="preserve">
+    <value>Extra zoom-out</value>
+    <comment>Options, page Camera: name of an option, stands under the game's own "Max Zoom Distance". What it does: Lets the follow camera zoom out further than the original limit.</comment>
+  </data>
   <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
     <value>Max zoom-out</value>
-    <comment>Options, page Camera: name of an option. What it does: Lets the follow camera zoom out further than the original limit.</comment>
+    <comment>Options, page Camera: an old name of "Extra zoom-out". Only the search reads it.</comment>
   </data>
   <data name="$s_ms2godot_opt_lets_the_follow_camera_zoom_out" xml:space="preserve">
     <value>Lets the follow camera zoom out further than the original limit.</value>
-    <comment>Options, page Camera: hover text of "Max zoom-out".</comment>
+    <comment>Options, page Camera: hover text of "Extra zoom-out".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_100_the_originals_range" xml:space="preserve">
     <value>Default: 100% (the original's range).</value>
-    <comment>Options, page Camera: last line of the hover text of "Max zoom-out". The original = the game as its makers released it.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Extra zoom-out". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_mouse_camera_speed" xml:space="preserve">
     <value>Mouse camera speed</value>
@@ -2212,15 +2216,19 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_ui_scale" xml:space="preserve">
     <value>UI scale</value>
-    <comment>Options, page Interface: name of an option. What it does: Scales the whole interface. The UI is vector art, so it stays sharp.</comment>
+    <comment>Quick setup: name of the list of interface sizes.</comment>
   </data>
-  <data name="$s_ms2godot_opt_scales_the_whole_interface_the_ui_is" xml:space="preserve">
-    <value>Scales the whole interface. The UI is vector art, so it stays sharp.</value>
-    <comment>Options, page Interface: hover text of "UI scale".</comment>
+  <data name="$s_ms2godot_opt_extra_ui_scale" xml:space="preserve">
+    <value>Extra UI scale</value>
+    <comment>Options, page Interface: name of an option, stands under the game's own "Interface Size". What it does: Makes the whole interface larger, on top of the size above.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_makes_the_whole_interface_larger_on_top" xml:space="preserve">
+    <value>Makes the whole interface larger, on top of the size above. The UI is vector art, so it stays sharp.</value>
+    <comment>Options, page Interface: hover text of "Extra UI scale".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_100_range_100_to_200" xml:space="preserve">
     <value>Default: 100%. Range 100 to 200%.</value>
-    <comment>Options, page Interface: last line of the hover text of "UI scale".</comment>
+    <comment>Options, page Interface: last line of the hover text of "Extra UI scale".</comment>
   </data>
   <data name="$s_ms2godot_opt_damage_text" xml:space="preserve">
     <value>Damage text</value>
@@ -2276,19 +2284,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_damage_text_size" xml:space="preserve">
     <value>Damage text size</value>
-    <comment>Options, page Battle: name of an option with a list of choices. What it does: Size of damage numbers, up to 200%.</comment>
-  </data>
-  <data name="$s_ms2godot_opt_size_of_damage_numbers_up_to_200" xml:space="preserve">
-    <value>Size of damage numbers, up to 200%.</value>
-    <comment>Options, page Battle: hover text of "Damage text size".</comment>
-  </data>
-  <data name="$s_ms2godot_opt_default_follows_damage_size_on_the" xml:space="preserve">
-    <value>Default: follows Damage Size on the Interface page.</value>
-    <comment>Options, page Battle: last line of the hover text of "Damage text size".</comment>
-  </data>
-  <data name="$s_ms2godot_opt_default_interface" xml:space="preserve">
-    <value>Default (Interface)</value>
-    <comment>Options, page Battle: a choice of "Damage text size".</comment>
+    <comment>Options, page Interface: another name of the game's "Damage Size". Only the search reads it.</comment>
   </data>
   <data name="$s_ms2godot_opt_trade" xml:space="preserve">
     <value>Trade</value>
@@ -2322,17 +2318,17 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Default: On. Needs Display FPS.</value>
     <comment>Options, page Graphics: last line of the hover text of "Show packet loss on the frame rate meter".</comment>
   </data>
-  <data name="$s_ms2godot_opt_display_monitor" xml:space="preserve">
-    <value>Display monitor</value>
-    <comment>Options, page Graphics: name of an option. What it does: The monitor the game uses in full screen and in a window.</comment>
+  <data name="$s_ms2godot_opt_monitor" xml:space="preserve">
+    <value>Monitor</value>
+    <comment>Options, page Graphics: name of an option, stands left of a list under "Resolution". What it does: The monitor the game uses in full screen and in a window.</comment>
   </data>
   <data name="$s_ms2godot_opt_the_monitor_the_game_uses_in_full" xml:space="preserve">
     <value>The monitor the game uses in full screen and in a window.</value>
-    <comment>Options, page Graphics: hover text of "Display monitor".</comment>
+    <comment>Options, page Graphics: hover text of "Monitor".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_your_main_monitor" xml:space="preserve">
     <value>Default: your main monitor.</value>
-    <comment>Options, page Graphics: last line of the hover text of "Display monitor".</comment>
+    <comment>Options, page Graphics: last line of the hover text of "Monitor".</comment>
   </data>
   <data name="$s_ms2godot_opt_export_settings" xml:space="preserve">
     <value>Export settings...</value>
@@ -3516,55 +3512,47 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_limit_frame_rate_in_background" xml:space="preserve">
     <value>Limit frame rate in background</value>
-    <comment>Options, page Performance: name of an option. What it does: Caps the frame rate while the game is in the background or minimized.</comment>
+    <comment>Options, page Graphics: an old name of "Background limit". Only the search reads it.</comment>
   </data>
   <data name="$s_ms2godot_opt_caps_the_frame_rate_while_the_game_is" xml:space="preserve">
     <value>Caps the frame rate while the game is in the background or minimized.</value>
-    <comment>Options, page Performance: hover text of "Limit frame rate in background".</comment>
+    <comment>Options, page Graphics: hover text of "Background limit".</comment>
   </data>
   <data name="$s_ms2godot_opt_frame_limit" xml:space="preserve">
     <value>Frame limit</value>
-    <comment>Options, page Performance: name of an option with a list of choices. What it does: Caps the frame rate while the game is in front. Custom allows 10 to 1000.</comment>
+    <comment>Options, page Graphics: name of an option with a list of choices. What it does: Caps the frame rate while the game is in front. Custom allows 10 to 1000.</comment>
   </data>
   <data name="$s_ms2godot_opt_caps_the_frame_rate_while_the_game_is_2" xml:space="preserve">
     <value>Caps the frame rate while the game is in front. Custom allows 10 to 1000.</value>
-    <comment>Options, page Performance: hover text of "Frame limit".</comment>
+    <comment>Options, page Graphics: hover text of "Frame limit".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_off_a_cap_saves_power_and" xml:space="preserve">
     <value>Default: Off. A cap saves power and heat.</value>
-    <comment>Options, page Performance: last line of the hover text of "Frame limit".</comment>
+    <comment>Options, page Graphics: last line of the hover text of "Frame limit".</comment>
   </data>
   <data name="$s_ms2godot_opt_custom" xml:space="preserve">
     <value>Custom</value>
-    <comment>Options, page Performance: a choice of "Frame limit".</comment>
+    <comment>Options, page Graphics: a choice of "Frame limit".</comment>
   </data>
   <data name="$s_ms2godot_opt_background_limit" xml:space="preserve">
     <value>Background limit</value>
-    <comment>Options, page Performance: name of an option with a list of choices. What it does: The frame rate cap in the background.</comment>
-  </data>
-  <data name="$s_ms2godot_opt_the_frame_rate_cap_in_the_background" xml:space="preserve">
-    <value>The frame rate cap in the background.</value>
-    <comment>Options, page Performance: hover text of "Background limit".</comment>
-  </data>
-  <data name="$s_ms2godot_opt_default_30_fps" xml:space="preserve">
-    <value>Default: 30 FPS.</value>
-    <comment>Options, page Performance: last line of the hover text of "Background limit".</comment>
+    <comment>Options, page Graphics: name of an option with a list of choices. What it does: Caps the frame rate while the game is in the background or minimized.</comment>
   </data>
   <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
     <value>Limit when idle</value>
-    <comment>Options, page Performance: name of an option with a list of choices. What it does: Draws 15 frames a second after this long without any input. The next input brings the full rate back. Never in a fight, a dungeon, a trade, while fishing or while you play music.</comment>
+    <comment>Options, page Graphics: name of an option with a list of choices. What it does: Draws 15 frames a second after this long without any input. The next input brings the full rate back. Never in a fight, a dungeon, a trade, while fishing or while you play music.</comment>
   </data>
   <data name="$s_ms2godot_opt_draws_15_frames_a_second_after_this" xml:space="preserve">
     <value>Draws 15 frames a second after this long without any input. The next input brings the full rate back. Never in a fight, a dungeon, a trade, while fishing or while you play music.</value>
-    <comment>Options, page Performance: hover text of "Limit when idle".</comment>
+    <comment>Options, page Graphics: hover text of "Limit when idle".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_off_5_minutes_with_the" xml:space="preserve">
     <value>Default: Off. 5 minutes with the handheld preset.</value>
-    <comment>Options, page Performance: last line of the hover text of "Limit when idle".</comment>
+    <comment>Options, page Graphics: last line of the hover text of "Limit when idle".</comment>
   </data>
   <data name="$s_ms2godot_opt_n0_minutes" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>{0} minutes</value>
-    <comment>Options, page Performance: a choice of "Limit when idle".</comment>
+    <comment>Options, page Graphics: a choice of "Limit when idle".</comment>
   </data>
   <data name="$s_ms2godot_opt_quality" xml:space="preserve">
     <value>Quality</value>
@@ -3616,11 +3604,15 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Screen-space AA</value>
-    <comment>Options, page Performance: name of an option with a list of choices. What it does: Smooths jagged edges of the 3D view. SMAA is sharper, FXAA is cheaper.</comment>
+    <comment>Options, page Graphics: name of an option with a list of choices. What it does: Smooths jagged edges of the 3D view. SMAA is sharper, FXAA is cheaper.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_smaa_fxaa_off" xml:space="preserve">
+    <value>SMAA/FXAA: Off</value>
+    <comment>Options, page Graphics: first entry of the list "Screen-space AA", which has no name beside it; the others are SMAA and FXAA. Short: the list is narrow.</comment>
   </data>
   <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
     <value>Smooths jagged edges of the 3D view. SMAA is sharper, FXAA is cheaper.</value>
-    <comment>Options, page Performance: hover text of "Screen-space AA".</comment>
+    <comment>Options, page Graphics: hover text of "Screen-space AA".</comment>
   </data>
   <data name="$s_ms2godot_opt_view_distance" xml:space="preserve">
     <value>View distance</value>
@@ -3656,43 +3648,47 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_hdr_monitor" xml:space="preserve">
     <value>HDR Monitor</value>
-    <comment>Options, page HDR Monitor: heading over a group of options. Also used as the name of a page.</comment>
+    <comment>Options, page Graphics: heading over a group of options. Only the search reads it.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_glow" xml:space="preserve">
+    <value>HDR glow</value>
+    <comment>Options, page Graphics: our name of the game's own HDR option, which draws a glow (bloom).</comment>
   </data>
   <data name="$s_ms2godot_opt_hdr_monitor_output" xml:space="preserve">
     <value>HDR monitor output</value>
-    <comment>Options, page HDR Monitor: name of an option. What it does: Sends HDR to an HDR monitor.</comment>
+    <comment>Options, page Graphics: name of an option. What it does: Sends the picture to an HDR monitor with its full brightness.</comment>
   </data>
-  <data name="$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor" xml:space="preserve">
-    <value>Sends HDR to an HDR monitor.</value>
-    <comment>Options, page HDR Monitor: hover text of "HDR monitor output".</comment>
+  <data name="$s_ms2godot_opt_sends_the_picture_to_an_hdr_monitor_with" xml:space="preserve">
+    <value>Sends the picture to an HDR monitor with its full brightness. The glow is a setting of its own.</value>
+    <comment>Options, page Graphics: hover text of "HDR monitor output".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_off_needs_an_hdr_display_on" xml:space="preserve">
     <value>Default: Off. Needs an HDR display on Windows or Wayland.</value>
-    <comment>Options, page HDR Monitor: last line of the hover text of "HDR monitor output".</comment>
+    <comment>Options, page Graphics: last line of the hover text of "HDR monitor output".</comment>
   </data>
   <data name="$s_ms2godot_opt_hdr_peak_brightness" xml:space="preserve">
     <value>HDR peak brightness</value>
-    <comment>Options, page HDR Monitor: name of an option. What it does: The brightest highlight your monitor shows.</comment>
+    <comment>Options, page Graphics: name of an option. What it does: The brightest highlight your monitor shows.</comment>
   </data>
   <data name="$s_ms2godot_opt_the_brightest_highlight_your_monitor" xml:space="preserve">
     <value>The brightest highlight your monitor shows.</value>
-    <comment>Options, page HDR Monitor: hover text of "HDR peak brightness".</comment>
+    <comment>Options, page Graphics: hover text of "HDR peak brightness".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_1000_nits_set_it_to_your" xml:space="preserve">
     <value>Default: 1000 nits. Set it to your monitor's peak.</value>
-    <comment>Options, page HDR Monitor: last line of the hover text of "HDR peak brightness".</comment>
+    <comment>Options, page Graphics: last line of the hover text of "HDR peak brightness".</comment>
   </data>
   <data name="$s_ms2godot_opt_hdr_paper_white" xml:space="preserve">
     <value>HDR paper white</value>
-    <comment>Options, page HDR Monitor: name of an option. What it does: Brightness of the interface and of white in normal scenes.</comment>
+    <comment>Options, page Graphics: name of an option. What it does: Brightness of the interface and of white in normal scenes.</comment>
   </data>
   <data name="$s_ms2godot_opt_brightness_of_the_interface_and_of" xml:space="preserve">
     <value>Brightness of the interface and of white in normal scenes.</value>
-    <comment>Options, page HDR Monitor: hover text of "HDR paper white".</comment>
+    <comment>Options, page Graphics: hover text of "HDR paper white".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_200_nits" xml:space="preserve">
     <value>Default: 200 nits.</value>
-    <comment>Options, page HDR Monitor: last line of the hover text of "HDR paper white".</comment>
+    <comment>Options, page Graphics: last line of the hover text of "HDR paper white".</comment>
   </data>
   <data name="$s_ms2godot_opt_lighting" xml:space="preserve">
     <value>Lighting</value>
@@ -4098,13 +4094,9 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Performance</value>
     <comment>Options: name of a page in the list on the left.</comment>
   </data>
-  <data name="$s_ms2godot_opt_frame_rate_limits_and_render_quality" xml:space="preserve">
-    <value>Frame rate limits and render quality.</value>
+  <data name="$s_ms2godot_opt_handheld_preset_and_render_quality" xml:space="preserve">
+    <value>Handheld preset and render quality.</value>
     <comment>Options: hover text of the page "Performance".</comment>
-  </data>
-  <data name="$s_ms2godot_opt_hdr_output_and_its_brightness" xml:space="preserve">
-    <value>HDR output and its brightness.</value>
-    <comment>Options: hover text of the page "HDR Monitor".</comment>
   </data>
   <data name="$s_ms2godot_opt_day_and_night_ray_traced_shadows_and" xml:space="preserve">
     <value>Day and night, ray traced shadows and path tracing.</value>
@@ -4726,6 +4718,10 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Set by the handheld preset.</value>
     <comment>Options: why a row cannot be changed: handheld = a small computer with a pad, such as the Steam Deck.</comment>
   </data>
+  <data name="$s_ms2godot_say_draws_a_glow_around_bright_things_on_any_screen" xml:space="preserve">
+    <value>Draws a glow around bright things, on any screen.</value>
+    <comment>Options, page Graphics: hover text of the game's own HDR option (the bloom), the line before "Costs graphics time...".</comment>
+  </data>
   <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
     <value>Costs graphics time, more on older graphics cards.</value>
     <comment>Options, page Graphics: last line of the hover text of the game's own HDR option (the bloom).</comment>
@@ -4767,16 +4763,16 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Options, choice of a list: the main monitor.</comment>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>Monitor {0} (Disconnected)</value>
-    <comment>Options, choice of a list: {0} = number of a monitor.</comment>
+    <value>{0} (Disconnected)</value>
+    <comment>Options, choice of the list named Monitor, keep it short: {0} = number of a monitor.</comment>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>Monitor {0} ({1})</value>
-    <comment>Options, choice of a list: {0} = number of a monitor, {1} = its size.</comment>
+    <value>{0} ({1})</value>
+    <comment>Options, choice of the list named Monitor, keep it short: {0} = number of a monitor, {1} = its size.</comment>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>Monitor {0} ({1}, Primary)</value>
-    <comment>Options, choice of a list: {0} = number of a monitor, {1} = its size; it is the main one.</comment>
+    <value>{0} ({1}, Primary)</value>
+    <comment>Options, choice of the list named Monitor, keep it short: {0} = number of a monitor, {1} = its size; it is the main one.</comment>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>{0} (not installed)</value>
