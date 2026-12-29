@@ -209,6 +209,21 @@ public sealed class ScreenModes
     }
 
     /// <summary>
+    /// Where the first window of a run belongs when the monitors changed since its place was stored (one switched off, or set up at
+    /// another side of the primary one: every coordinate counts from the top left of them all): the engine then opens it partly
+    /// outside. A borderless one belongs over the <paramref name="target"/> screen; a framed one that is not whole on any of the
+    /// <paramref name="screens"/> goes to the middle of <paramref name="work"/>. Null when it stands right.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height)? FirstPlace((int X, int Y, int Width, int Height) window, bool borderless,
+        (int X, int Y, int Width, int Height) target, (int X, int Y, int Width, int Height) work, IReadOnlyList<(int X, int Y, int Width, int Height)> screens)
+    {
+        if (borderless) return window == target ? null : target;
+        foreach (var s in screens)
+            if (window.X >= s.X && window.Y >= s.Y && window.X + window.Width <= s.X + s.Width && window.Y + window.Height <= s.Y + s.Height) return null;
+        return (work.X + Math.Max(0, (work.Width - window.Width) / 2), work.Y + Math.Max(0, (work.Height - window.Height) / 2), window.Width, window.Height);
+    }
+
+    /// <summary>
     /// Not the client's, whose topmost full screen stays above the program the player goes to: a window that is to be topmost
     /// (<see cref="WindowPlan.TopMost"/>) is so only while the game has the focus. Without it (Alt+Tab, the Windows key, another
     /// program's message) it goes behind the program in front, or, when that is no ordinary window (<paramref name="ordinaryFront"/>:

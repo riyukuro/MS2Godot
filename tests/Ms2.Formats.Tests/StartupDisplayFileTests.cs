@@ -59,6 +59,36 @@ public class StartupDisplayFileTests
         Assert.That(Value(second, "window/size/always_on_top"), Is.EqualTo("false"), "not over the other monitor's windows");
     }
 
+    /// <summary>A stored place is wrong as soon as another monitor is switched off: the window then hung over the screen's right edge.</summary>
+    [Test]
+    public void OnWindowsNoPlaceIsStoredWhereTheEnginesCentringGivesTheSame()
+    {
+        Assert.That(StartupDisplayFile.CentresAt((1920, 0), (1920, 0)), Is.True, "task bar at the bottom, at the right or hidden");
+        Assert.That(StartupDisplayFile.CentresAt((0, 0), (48, 0)), Is.False, "task bar at the left");
+        var primary = StartupDisplayFile.Render(2, 1920, 1080, 0, true, 1920, 1080, windows: true, placed: (1920, 0, 1920, 1080), centred: true);
+        Assert.That(Value(primary, "window/size/initial_position_type"), Is.EqualTo("1"));
+        Assert.That(primary, Does.Not.Contain("initial_position="));
+        Assert.That((Value(primary, "window/size/window_width_override"), Value(primary, "window/size/window_height_override")), Is.EqualTo(("1920", "1080")));
+        var chosen = StartupDisplayFile.Render(2, 1920, 1080, 0, true, 1920, 1080, windows: true, initialScreen: 1, primary: false, placed: (1920, 0, 1920, 1080), centred: true);
+        Assert.That((Value(chosen, "window/size/initial_position_type"), Value(chosen, "window/size/initial_screen")), Is.EqualTo(("3", "1")));
+        Assert.That(chosen, Does.Not.Contain("initial_position="));
+    }
+
+    [Test]
+    public void AFirstWindowPartlyOutsideComesBackToTheScreen()
+    {
+        (int, int, int, int) one = (0, 0, 1920, 1080), work = (0, 0, 1920, 1032), left = (0, 0, 1920, 1080), right = (1920, 0, 1920, 1080);
+        // the primary monitor was the right one of two; now it is the only one, and the engine leaves a third of the window on it
+        Assert.That(ScreenModes.FirstPlace((1280, 0, 1920, 1080), true, one, work, [one]), Is.EqualTo(one));
+        Assert.That(ScreenModes.FirstPlace(one, true, one, work, [one]), Is.Null);
+        Assert.That(ScreenModes.FirstPlace((1280, 0, 2560, 1440), true, one, work, [one]), Is.EqualTo(one), "the size of the monitor that is gone");
+        Assert.That(ScreenModes.FirstPlace(left, true, right, (1920, 0, 1920, 1032), [left, right]), Is.EqualTo(right), "over the other monitor");
+        Assert.That(ScreenModes.FirstPlace((1400, 200, 1280, 720), false, one, work, [one]), Is.EqualTo((320, 156, 1280, 720)));
+        Assert.That(ScreenModes.FirstPlace((2000, 100, 1280, 720), false, one, work, [left, right]), Is.Null, "whole on another monitor");
+        Assert.That(ScreenModes.FirstPlace((0, 0, 1280, 720), false, one, work, [one]), Is.Null, "a place a run was given");
+        Assert.That(ScreenModes.FirstPlace((-10, 0, 2560, 1440), false, one, work, [one]), Is.EqualTo((0, 0, 2560, 1440)), "larger than the screen: its corner is there");
+    }
+
     [Test]
     public void OnWindowsAFramedWindowStartsWhereTheGamePutsIt()
     {

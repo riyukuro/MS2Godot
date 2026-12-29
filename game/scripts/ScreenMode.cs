@@ -445,6 +445,34 @@ public static class ScreenMode
         return w.Borderless || w.Mode != Window.ModeEnum.Windowed ? null : FramedRect(w, r);
     }
 
+    /// <summary>The engine's centring puts a window of the target screen's size over that screen (<see cref="StartupDisplayFile.CentresAt"/>).</summary>
+    public static bool EngineCentresOverScreen()
+    {
+        if (Headless) return false;
+        var (screen, work) = (DisplayServer.ScreenGetPosition(Screen), DisplayServer.ScreenGetUsableRect(Screen).Position);
+        return StartupDisplayFile.CentresAt((screen.X, screen.Y), (work.X, work.Y));
+    }
+
+    /// <summary>
+    /// Windows, from the first script of the run: the window the engine opened at a stored place that is no longer right, because the
+    /// monitors changed since (<see cref="ScreenModes.FirstPlace"/>), goes where it belongs now, not only when the setup screen is
+    /// through and <see cref="ApplyAtStartup"/> sets the window. True when it was moved.
+    /// </summary>
+    public static bool FirstWindow()
+    {
+        if (!OperatingSystem.IsWindows() || Headless || Engine.IsEmbeddedInEditor() || Root is not { } w) return false;
+        if (w.Mode is Window.ModeEnum.Minimized or Window.ModeEnum.Maximized) return false;
+        static (int, int, int, int) Of(Rect2I r) => (r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
+        var screens = new List<(int, int, int, int)>();
+        for (int i = 0; i < DisplayServer.GetScreenCount(); i++) screens.Add(Of(ScreenRect(i)));
+        var now = new Rect2I(DisplayServer.WindowGetPosition(), DisplayServer.WindowGetSize());
+        if (ScreenModes.FirstPlace(Of(now), w.Borderless, Of(ScreenRect(Screen)), Of(DisplayServer.ScreenGetUsableRect(Screen)), screens) is not { } to) return false;
+        if (w.Borderless) CoverOnWindows(w, ScreenRect(Screen), w.AlwaysOnTop);
+        else w.Position = new Vector2I(to.X, to.Y);
+        GD.Print($"display: the first window stood at {now.Position} size {now.Size}, moved to {DisplayServer.WindowGetPosition()} size {DisplayServer.WindowGetSize()} (the monitors changed)");
+        return true;
+    }
+
     static Rect2I ScreenRect(int screen) => new(DisplayServer.ScreenGetPosition(screen), DisplayServer.ScreenGetSize(screen));
 
     static Rect2I coveredScreen;   // the screen the borderless window was made over

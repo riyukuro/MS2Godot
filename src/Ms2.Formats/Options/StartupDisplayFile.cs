@@ -28,12 +28,14 @@ public static class StartupDisplayFile
     /// Windows, <paramref name="windows"/>, the popup over the screen, elsewhere the window manager's full-screen state; or the
     /// framed window). <paramref name="placed"/> is the client rectangle the game gives the window where it decides that itself
     /// (Windows), in the engine's screen coordinates; without it the engine centres the window on the work area.
+    /// <paramref name="centred"/>: the engine's own centring ends at that place, so the file names no coordinates, which would be wrong once
+    /// another monitor is switched on or off (<see cref="CentresAt"/>).
     /// <paramref name="pathTracing"/> (our own path tracing option) turns on the engine's path tracing switch, which the engine reads
     /// once as it starts (it makes its mesh buffers ray tracing inputs from then on); off, the file has no line for it and the engine
     /// keeps its default (off).
     /// </summary>
     public static string Render(int screenMode, int width, int height, int msaaIndex, bool vsync, int screenWidth, int screenHeight, bool windows, bool pathTracing = false,
-        int initialScreen = MonitorChoice.Primary, bool primary = true, (int X, int Y, int Width, int Height)? placed = null)
+        int initialScreen = MonitorChoice.Primary, bool primary = true, (int X, int Y, int Width, int Height)? placed = null, bool centred = false)
     {
         var r = new WindowRequest(screenMode == 0, screenMode == 2, width, height);
         var plan = ScreenModes.Plan(r, screenWidth, screenHeight, windows, primary);
@@ -50,8 +52,8 @@ public static class StartupDisplayFile
         // 1 = the middle of the primary screen (the engine's default); 3 = the middle of initial_screen (explicit monitor choice);
         // the middle is the work area's, so a window the game places on the screen itself has its absolute position (relative to
         // the top-left of the whole desktop, as the engine reports it). When the monitors changed since, the engine keeps the
-        // window on a screen that is there and the game moves it as it starts.
-        if (placed is { } at)
+        // window on a screen that is there, with only a third of it on that screen, until the first script moves it (ScreenMode.FirstWindow).
+        if (placed is { } at && !centred)
         {
             sb.Append(inv, $"window/size/initial_position_type={PositionAbsolute}\n");
             sb.Append(inv, $"window/size/initial_position=Vector2i({at.X}, {at.Y})\n");
@@ -71,6 +73,13 @@ public static class StartupDisplayFile
         if (pathTracing) sb.Append(PathTracingLine);
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Whether the engine on Windows opens a window of the screen's size exactly over the screen when it is told to centre it: it centres
+    /// it on the work area and then moves it to the work area's corner at least, which is the screen's own corner unless the task
+    /// bar is at the left or at the top.
+    /// </summary>
+    public static bool CentresAt((int X, int Y) screen, (int X, int Y) work) => screen == work;
 
     /// <summary>The [rendering] line that turns on the engine's path tracing switch.</summary>
     public const string PathTracingLine = "pathtracing/enabled=true\n";
