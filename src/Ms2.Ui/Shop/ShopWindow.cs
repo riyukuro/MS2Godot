@@ -599,8 +599,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
 
     static readonly PressSounds PartSounds = PressSounds.Of(
         (ShopPart.None, "no part"), (ShopPart.Body, "the window's picture"), (ShopPart.DragBar, "the title bar"), (ShopPart.Track, "a plain scroll bar's track"),
-        (ShopPart.Search, "a text field"), (ShopPart.Truck, "a picture"), (ShopPart.Coins, "a text"), (ShopPart.Figure, "the character"),
-        (ShopPart.Worn, "an item's picture"));
+        (ShopPart.Search, "a text field"), (ShopPart.Truck, "a picture"), (ShopPart.Coins, "a text"), (ShopPart.Figure, "the character"));
     public PressSounds Sounds => PartSounds;
     public string PressSound(double x, double y)
     {

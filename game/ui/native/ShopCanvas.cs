@@ -64,7 +64,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     readonly List<Part> tabs = new(), lines = new();
     readonly List<WornItem> worn = new();
     readonly Part[] poses = new Part[ShopLayout.PoseCount];
-    DrawLayer panel, shine, back, sweep, head, talker, sparkle, talk, figure, poseBack, search, searchAdd, track, gauge, truck, resetTexts, resetLight, resetPrice, coinText;
+    DrawLayer panel, shine, back, sweep, head, talker, sparkle, talk, figure, poseBack, search, searchAdd, track, gauge, truck, resetTexts, resetLight, resetPrice, coinText, wornItems, wornButtons;
     Part usable, go, scrollUp, scrollDown, thumb, reset, coins, unequip, myEquip, mainItems, close, guide;
     string tabSymbol, scrollSymbol;
     float thumbNatural = 25;
@@ -200,10 +200,13 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
                 pics.Get(PoseIcon + i, 0);
             }
         }
-        if (pics.ClassOf(WornSlot, "m_slot") is { } slot) Rests(pics, slot, f => WornGround(pics, slot, f));
+        if (pics.ClassOf(WornSlot, "m_slot") is { } slot) WornGround(pics, slot, pics.State(slot, "up").End);
+        for (int f = pics.Timeline(SlotOver).Frames - 1; f >= 0; f--) pics.Get(SlotOver, f);
     }
 
-    static NativePicture WornGround(NativePictures pics, string slot, int frame) => pics.Part(slot, "ground", static (n, _) => n is not ("m_iconLayer" or "m_topLayer"), frame, Id);
+    /// <summary>What stands under a worn item's icon; the light round it stands over the icon (<see cref="NativeWindowCanvas.GlowOn"/>).</summary>
+    static NativePicture WornGround(NativePictures pics, string slot, int frame) =>
+        pics.Part(slot, "ground", static (n, c) => n is not ("m_iconLayer" or "m_topLayer") && c != SlotOver, frame, Id);
     static NativePicture GaugeGround(NativePictures pics, string dialog, string gauge) =>
         pics.Part(gauge, "ground", static (n, _) => n is not ("m_status" or "m_mask"), 0, PlaceIn(pics, dialog, "m_resetGauge"));
     static NativePicture GaugeBar(NativePictures pics, string dialog, string gauge) =>
@@ -264,6 +267,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
                 DrawPicture(p.Layer, CoinLine(pics, p.Symbol, p.Frame), pics.PlaceOf(skin.Dialog, "m_coinInfo") ?? Vector2.Zero);
             });
         }
+        if (form == ShopForm.Gacha) { wornItems = NewLayer(); MakeGlow(); wornButtons = NewLayer(); }
         coinText = NewLayer();
         close = NewPart(pics.ClassOf(skin.Dialog, "m_close"), 0, p => DrawChild(p, "m_close"));
         if (pics.ClassOf(skin.Dialog, "m_webGuideButton") is { } help) guide = NewPart(help, 0, p => DrawChild(p, "m_webGuideButton"));
@@ -822,18 +826,21 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         while (worn.Count < win.Worn.Count)
         {
             int i = worn.Count;
-            var w = new WornItem { Base = NewPart(ground, i, DrawWornGround), Slot = NewLayer(), Delete = NewPart("export_btn_cancel_s", i, DrawWornDelete) };
+            var w = new WornItem { Base = NewPart(ground, i, DrawWornGround, NewLayer(wornItems)), Slot = NewLayer(wornItems), Delete = NewPart("export_btn_cancel_s", i, DrawWornDelete, NewLayer(wornButtons)) };
             RenderingServer.CanvasItemSetTransform(w.Slot.Id, new Transform2D(0, V(ShopLayout.Worn(i))));
             worn.Add(w);
         }
+        int lit = -1;
         for (int i = 0; i < worn.Count; i++)
         {
             var w = worn[i];
             if (i >= win.Worn.Count) { Hide(w.Base); Hide(w.Delete); w.Slot.Clear(); continue; }
-            Press(w.Base, StateOf(new ShopHit(ShopPart.Worn, i)), true);
+            Turn(w.Base, "up", true);
             Show(w.Delete, StateOf(new ShopHit(ShopPart.WornDelete, i)));
             DrawSlot(cells.Length + i);
+            if (win.Hover == new ShopHit(ShopPart.Worn, i)) lit = i;
         }
+        GlowOn(lit, lit < 0 ? default : V(ShopLayout.Worn(lit)));      // also while the item is held
     }
 
     void DrawWornGround(Part p) => DrawPicture(p.Layer, WornGround(pics, p.Symbol, p.Frame), V(ShopLayout.Worn(p.Index)));
