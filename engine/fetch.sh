@@ -43,9 +43,7 @@ fi
 got=$(sha256sum "$dl/$archive" | cut -d' ' -f1)
 [ "$got" = "$pin" ] || { echo "fetch.sh: $archive: engine/release.txt pins $pin, the download is $got" >&2; exit 3; }
 case "$archive" in
-    *.zip)
-        if command -v unzip > /dev/null; then unzip -q -o "$dl/$archive" -d "$dest" || exit 3
-        else 7z x -y -bd -o"$dest" "$dl/$archive" > /dev/null || exit 3; fi ;;
+    *.zip) "$here/unpack-zip.sh" "$dl/$archive" "$dest" || exit 3 ;;
     *) tar -xJf "$dl/$archive" -C "$dest" --no-same-owner || exit 3 ;;
 esac
 [ -f "$dest/${editor:-$template}" ] && [ -f "$dest/$template" ] || { echo "fetch.sh: $archive has no ${editor:+$editor or }$template" >&2; exit 3; }

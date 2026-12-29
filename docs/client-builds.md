@@ -153,6 +153,10 @@ For Linux and Windows (for Android see below):
    deletes client pre-releases older than the newest 5, with their tags. It never changes `engine-*` or `satori-*`
    releases. With `DRY_RUN=1` it writes the notes and prints the `gh` commands that would change anything.
 
+The Windows archives are unpacked by `engine/unpack-zip.sh` with whatever the computer has: `unzip`, 7-Zip, the `tar.exe`
+or the PowerShell of Windows 10 and 11, or Python. A build on Windows needs Git for Windows (its Git Bash runs the scripts),
+Python 3 and the .NET SDKs 8 and 10, nothing else.
+
 The same steps run locally on Linux:
 
 ```
