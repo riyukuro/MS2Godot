@@ -77,6 +77,12 @@ public partial class NoticeLookDriver
         if (!all) return;
         await Case(part, "guide-arrows-first", Four(0, words[words.Length / 3]), 20);
         await Case(part, "guide-arrows-last", Four(2, words[words.Length / 3]), 20);
+        // the second one comes while the first is on its way
+        await Case(part, "guide-arrows-two", n =>
+        {
+            Point(.3, .3, 0, 1, words[words.Length / 3])(n);
+            Point(.6, .6, 2, 1, words[words.Length / 3])(n - 12);
+        }, 11, 14, 20, 30);
         await Case(part, "guide-arrows-plain", Four(1, 0), 1, 11, 20, 30);
         if (own != 0) await Case(part, "guide-arrows-key", Four(1, own), 20); else Say("no balloon with a key in this data");
         await Case(part, "guide-arrows-edge", n =>
