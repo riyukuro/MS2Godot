@@ -178,13 +178,15 @@ public static class GameUpdate
         _ => null,
     };
 
-    /// <summary>Whether the button can do anything here: a package of a release, in a folder of its own.</summary>
+    /// <summary>Whether the button can do anything here: a package of a release. The banner asks at each change, also while the worker is at it.</summary>
     public static bool CanUpdate(string tag) => place is { FromNew: false } && UpdateDownload.ArchiveName(tag, OperatingSystem.IsWindows()) != null
-        && Why(tag, UpdateCheckHost.ResolveRepository(), 0) is not (UpdateBar.NotAPackage or UpdateBar.Sandbox or UpdateBar.Refused);
+        && !InSandbox && place.Offers(tag, UpdateCheckHost.ResolveRepository()) == UpdateBar.None;
+
+    static bool InSandbox => OperatingSystem.IsLinux() && File.Exists("/.flatpak-info");
 
     static UpdateBar Why(string tag, string repository, long room)
     {
-        if (OperatingSystem.IsLinux() && File.Exists("/.flatpak-info")) return UpdateBar.Sandbox;
+        if (InSandbox) return UpdateBar.Sandbox;
         var bar = place.Bar(tag, repository, room);
         if (bar == UpdateBar.None && PackageList.Read(place.Game)?.TryGet(Path.GetFileName(program), out _) != true) return UpdateBar.NotAPackage;
         return bar == UpdateBar.None && OperatingSystem.IsLinux() && PackageArchive.FindXz() == null ? UpdateBar.NoUnpacker : bar;
@@ -209,7 +211,7 @@ public static class GameUpdate
     {
         try
         {
-            if (Why(tag, repository, LeastRoom) is var bar && bar != UpdateBar.None) { Fail(Text(bar)); return; }
+            if (Why(tag, repository, LeastRoom) is var bar && bar != UpdateBar.None) { EngineCalls.Print("update: not here: " + bar); Fail(Text(bar)); return; }
             place.Drop();       // what an earlier try left
             string name = UpdateDownload.ArchiveName(tag, OperatingSystem.IsWindows()), archive = Path.Combine(place.Work, name);
             Directory.CreateDirectory(place.Work);

@@ -203,6 +203,7 @@ public sealed class UpdatePlaceTests : IDisposable
         Assert.IsTrue(Has(game, Players));
         var after = new UpdatePlace(game, user);
         Assert.AreEqual(UpdateBar.Refused, after.Bar(NewTag, Repo, 0));
+        Assert.AreEqual(UpdateBar.Refused, after.Offers(NewTag, Repo));
         Assert.AreEqual(UpdateBar.None, after.Bar("client-0000000c3", Repo, 0));
     }
 
@@ -297,6 +298,21 @@ public sealed class UpdatePlaceTests : IDisposable
         Assert.AreEqual(UpdateBar.NoRoom, place.Bar(NewTag, Repo, long.MaxValue));
         File.WriteAllText(Path.Combine(game, PackageList.FileName), ListOf(OldTag, OldFiles, repository: null));
         Assert.AreEqual(UpdateBar.NotAPackage, place.Bar(NewTag, Repo, 0));
+    }
+
+    [Test]
+    public void TheBannerMayAskWhileTheWorkerLooksAtTheFolder()
+    {
+        var (game, user) = Fresh();
+        var place = new UpdatePlace(game, user);
+        var before = Directory.GetFileSystemEntries(game).OrderBy(f => f).ToArray();
+        using var stop = new CancellationTokenSource();
+        var asks = Task.Run(() => { while (!stop.IsCancellationRequested) if (place.Offers(NewTag, Repo) != UpdateBar.None) return false; return true; });
+        for (int i = 0; i < 300; i++) Assert.AreEqual(UpdateBar.None, place.Bar(NewTag, Repo, 0));
+        stop.Cancel();
+        Assert.IsTrue(asks.Result);
+        Assert.AreEqual(before, Directory.GetFileSystemEntries(game).OrderBy(f => f).ToArray());
+        Assert.AreEqual(UpdateBar.NotAPackage, place.Offers(NewTag, "other/game"));
     }
 
     [Test]

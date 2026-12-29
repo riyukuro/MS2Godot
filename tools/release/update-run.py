@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Runs a packaged client through its update of itself, against a release server on this machine (docs/client-builds.md).
 
-    update-run.py <game folder> <new archive> <restart|quit|cancel|look> [--kill "TEXT"] [--after SECONDS] [--limit SECONDS] [-- the game's arguments]
+    update-run.py <game folder> <new archive> <restart|quit|cancel|look> [--kill "TEXT" | --kill-at NAME] [--after SECONDS] [--limit SECONDS] [-- the game's arguments]
 
 <game folder> holds an unpacked package of an export with the test hooks (Ms2TestHooks=true tools/release/export.sh). <new archive>
 is the package it is to become (tools/release/package.py with another commit name). The server answers for the feed, the checksums
 and the archive, the last through a redirect as GitHub does. MS2_UPDATE_RUN lets the client press the banner's buttons itself
-(game/tests/UpdateRun.cs). --kill ends the game's processes --after seconds after its log says TEXT. Ends when no process of the
+(game/tests/UpdateRun.cs). --kill ends the game's processes --after seconds after its log says TEXT, or
+after .ms2-update holds a file or folder of that name (state, put, old, switch.pck). Ends when no process of the
 game folder is left, and prints what the client said of the update, with the seconds since the start. Give the game a user folder
 of its own (XDG_DATA_HOME on Linux, APPDATA on Windows)."""
 import argparse
@@ -102,6 +103,7 @@ def main():
     a.add_argument("how", choices=["restart", "quit", "cancel", "look"])
     a.add_argument("--repository", default="riyukuro/MS2Godot")
     a.add_argument("--kill")
+    a.add_argument("--kill-at")
     a.add_argument("--after", type=float, default=0)
     a.add_argument("--limit", type=float, default=120)
     o = a.parse_args(argv)
@@ -113,7 +115,13 @@ def main():
         subprocess.Popen([os.path.join(folder, "MS2Godot.exe" if WINDOWS else "MS2Godot.x86_64"), *game], env=env, stdout=out, stderr=subprocess.STDOUT)
     said, empty = 0, None
     while time.monotonic() - start < o.limit:
-        time.sleep(0.02)
+        time.sleep(0.001 if o.kill_at else 0.02)
+        if o.kill_at and os.path.lexists(os.path.join(folder, ".ms2-update", o.kill_at)):
+            time.sleep(o.after)
+            for pid in running(folder):
+                end(pid)
+            print(f"  {time.monotonic() - start:6.2f} s  killed {o.after} s after .ms2-update held {o.kill_at}", flush=True)
+            o.kill_at = None
         with open(log, encoding="utf-8", errors="replace") as f:
             text = f.read()
         lines = text[:text.rfind("\n") + 1].splitlines()

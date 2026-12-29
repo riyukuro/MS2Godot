@@ -165,17 +165,22 @@ public sealed class UpdatePlace
 
     // ---- before a download, and after it
 
-    /// <summary>Whether this folder can take <paramref name="tag"/>. Changes nothing but for a file that is written and deleted.</summary>
+    /// <summary>Whether <paramref name="tag"/> can be offered here: a package of that repository that has not gone back from it. Only reads, so a page may ask
+    /// while an update is under way.</summary>
+    public UpdateBar Offers(string tag, string repository) =>
+        FromNew || PackageList.Read(Game) is not { Repository: { } from } || !string.Equals(from, repository, StringComparison.OrdinalIgnoreCase) ? UpdateBar.NotAPackage
+        : IsRefused(tag) ? UpdateBar.Refused : UpdateBar.None;
+
+    /// <summary>Whether this folder can take <paramref name="tag"/> now. Changes nothing but for a file that is written and deleted. One caller at a
+    /// time: it asks for the folder alone.</summary>
     public UpdateBar Bar(string tag, string repository, long room)
     {
-        if (FromNew || PackageList.Read(Game) is not { Repository: { } from } list || !string.Equals(from, repository, StringComparison.OrdinalIgnoreCase)) return UpdateBar.NotAPackage;
-        if (IsRefused(tag)) return UpdateBar.Refused;
+        if (Offers(tag, repository) is var no && no != UpdateBar.None) return no;
+        if (PackageList.Read(Game) is not { } list) return UpdateBar.NotAPackage;
         if (list.Top.Any(t => IsLink(Path.Combine(Game, t))) || IsLink(Work)) return UpdateBar.Link;
         try
         {
-            string probe = Path.Combine(Game, ".ms2-update-probe");
-            File.WriteAllText(probe, "");
-            File.Delete(probe);
+            new FileStream(Path.Combine(Game, ".ms2-update-" + Path.GetRandomFileName()), FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose).Dispose();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return UpdateBar.NoWriting; }
         if (!HasRoom(room)) return UpdateBar.NoRoom;
