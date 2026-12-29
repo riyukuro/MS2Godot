@@ -277,6 +277,7 @@ public partial class PhoneMapDriver : Node
 
     async Task Pinch()
     {
+        View.Share = 1;     // a small island fits the page at the least scale, and then it does not move
         Free(f => f.Has(MapMark.Self), "the own place");
         double x = Win.MapBox.X + Win.MapBox.W / 2.0, y = Win.MapBox.Y + Win.MapBox.H / 2.0;
         Finger(0, x - 300, y, true); await Frames(2);
