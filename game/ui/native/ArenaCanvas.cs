@@ -21,6 +21,7 @@ public sealed partial class ArenaCanvas : PlacedCanvas
     readonly Part[] tabs = new Part[ArenaView.Arenas];
     DrawLayer seal;
     LayerTrack stamp;
+    Rect2 stands;
     readonly TalkClip[] sparks = new TalkClip[2];
     double frame = SealRest;
     int sealedOn;
@@ -55,7 +56,13 @@ public sealed partial class ArenaCanvas : PlacedCanvas
         seal = NewLayer();
         foreach (var part in pics.Tracks(Seal).Parts)
         {
-            if (part.Name == null) { stamp = new LayerTrack(NewLayer(inside: seal), part); DrawPicture(stamp.Layer, pics.Get(Stamp), Vector2.Zero); continue; }
+            if (part.Name == null)
+            {
+                stamp = new LayerTrack(NewLayer(inside: seal), part); DrawPicture(stamp.Layer, pics.Get(Stamp), Vector2.Zero);
+                stands = part.Frames[Math.Min(SealRest, part.Frames.Length - 1)].Xf * pics.Get(Stamp).Bounds;
+                stands.Position += SealAt;
+                continue;
+            }
             var l = NewLayer(true, seal);
             RenderingServer.CanvasItemSetTransform(l.Id, part.Frames[0].Xf);
             sparks[part.Name == "m_leftEffect" ? 0 : 1] = new TalkClip(l, Spark);
@@ -67,9 +74,18 @@ public sealed partial class ArenaCanvas : PlacedCanvas
     {
         var (picture, at) = (TabPicture(pics, p.Frame), At(ArenaWindow.ArenaX, ArenaWindow.TopOf(p.Index)));
         DrawPicture(p.Layer, picture, at);
-        One(p.Layer, Named(picture, TextField), view.NameOf(p.Index), at);
-        One(p.Layer, Named(picture, Wait), view.WaitOf(p.Index), at);
+        foreach (var (field, text) in new[] { (TextField, view.NameOf(p.Index)), (Wait, view.WaitOf(p.Index)) })
+        {
+            var t = Named(picture, field);
+            One(p.Layer, t, text, at, view.Signed == p.Index ? BesideSeal(t) : 0);
+        }
     }
+
+    /// <summary>Where the seal stands in the window, for the checks.</summary>
+    internal Rect2 SealOn => new(stands.Position + At(ArenaWindow.ArenaX, ArenaWindow.TopOf(Math.Max(1, sealedOn))), stands.Size);
+
+    /// <summary>The room of a line that the seal stands on: a longer one is made smaller and ends before it.</summary>
+    double BesideSeal(PictureText t) => t.Rect.Position.Y < stands.End.Y && t.Rect.End.Y > stands.Position.Y ? Math.Max(1, stands.Position.X - t.Rect.Position.X - 4) : 0;
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {

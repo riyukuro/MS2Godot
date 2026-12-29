@@ -160,6 +160,30 @@ sealed class ArenaCase : TableCase
         C.OnClickArena(1); pvp.SetPvPState(2, 1); C.Refresh(); await Wait("found");
         pvp.SetPvPState(0, 0); C.Refresh(); await Wait("lost");
     }
+
+    /// <summary>However long an arena's name is, nothing of it is under the seal of the arena the player waits for.</summary>
+    public override async Task Mouse(PlacedWindow window)
+    {
+        pvp.SetPvPState(1, 1); C.Refresh();
+        await D.Seconds(3.5);
+        var seal = ((Ui.Native.ArenaCanvas)D.Movie.View.Native).SealOn;
+        Vector2 from = D.At(seal.Position.X, seal.Position.Y), to = D.At(seal.End.X, seal.End.Y);
+        var (name, wait) = (C.Native.NameOf(1), C.Native.WaitOf(1));
+        var before = await Pixels();
+        C.Native.ShowName(1, string.Concat(Enumerable.Repeat("Wm", 14)), string.Concat(Enumerable.Repeat("Wm ", 20)));
+        await D.Seconds(0.5);
+        var after = await Pixels();
+        int under = 0, beside = 0, wide = (int)(to.X - from.X);
+        for (int y = (int)from.Y + 1; y < (int)to.Y; y++)
+            for (int x = (int)from.X - 3 * wide; x < (int)to.X; x++)
+                if (before.GetPixel(x, y).ToRgba32() != after.GetPixel(x, y).ToRgba32()) { if (x > from.X) under++; else beside++; }
+        GD.Print($"   a long name beside the seal at {from} to {to}: {beside} pixels changed, {under} under it");
+        D.Check(beside > 50 && under == 0, $"a long name runs under the seal: {under} pixels, {beside} beside it");
+        C.Native.ShowName(1, name, wait);
+        pvp.SetPvPState(0, 0); C.Refresh();
+    }
+    async Task<Image> Pixels() { await D.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); return D.GetViewport().GetTexture().GetImage(); }
+
     async Task Wait(string name, double seconds = 0.6) { await D.Seconds(seconds); await D.Look(name); }
 }
 

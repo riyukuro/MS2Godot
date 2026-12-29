@@ -319,7 +319,7 @@ public sealed class PhoneMeasure
             // a line struck through a text has the colour of its letters, which begin right over and under it
             if (i.Name == PhoneIcon.Fill && i.Box.H < m.Gap / 2 && p.Texts.Any(t => Math.Abs(t.Y - i.Box.Y - i.Box.H / 2.0) <= i.Box.H)) continue;
             // the pictures of a keyboard touch and cover each other: where one of them ends cannot be seen
-            if (p.Kind == PhoneKind.Picture && a.Parts.Any(q => q != p && q.Kind == PhoneKind.Picture && q.Icons.Any(o => !Common(o.Box, i.Box.Less(-m.Gap)).Empty))) continue;
+            if (window is Ms2.Ui.Hud.PhoneInstrumentWindow && p.Kind == PhoneKind.Picture && a.Parts.Any(q => q != p && q.Kind == PhoneKind.Picture && q.Icons.Any(o => !Common(o.Box, i.Box.Less(-m.Gap)).Empty))) continue;
             Pictures++;
             // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
             // a card's own line is not of the mark in its corner
