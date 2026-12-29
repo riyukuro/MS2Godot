@@ -140,7 +140,7 @@ public partial class HudScene
             touchHidden = false;
             touchOwner[f] = TouchOwner.None;
             if (f == TouchMouse || !touchMouseOff) return false;
-            touchOwner[f] = wakes ? TouchOwner.Wakes : TouchOwner.Ui;
+            touchOwner[f] = TouchRoute.OfFirst(wakes, FishingFloatShown);
         }
         else touchOwner[f] = f == TouchMouse ? MouseOwner(vp, at) : TouchOwnerAt(vp, at);
         if (touchOwner[f] == TouchOwner.Ui && f != TouchMouse && PhoneWindows.Active)
