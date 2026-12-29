@@ -403,32 +403,32 @@ public static class ScreenMode
         WindowOrder.Follow(DisplayServer.WindowGetFlag(DisplayServer.WindowFlags.AlwaysOnTop), restyled);
     }
 
-    /// <summary>The client size of the framed window of a request and the frame the window has now: the size clamped to the
-    /// screen (windowservice.cpp:337-374) and to the work area less the frame (<see cref="ScreenModes.FitFramed"/>); on Linux
-    /// the frame is zero until the window manager has told the window its frame.</summary>
-    static (Vector2I Size, Vector2I Frame, Rect2I Area) FramedSize(Window w, WindowRequest r)
+    /// <summary>The frame the window has now (<see cref="ScreenModes.FramedPlace"/>); on Linux it is zero until the window manager has
+    /// told the window its frame.</summary>
+    static (int Left, int Top, int Width, int Height) FrameOf(Window w)
     {
-        var screen = DisplayServer.ScreenGetSize(Screen);
-        var first = ScreenModes.WindowedPlacement(r.Width, r.Height, screen.X, screen.Y, 0, 0);
+        var inset = DisplayServer.WindowGetPosition() - DisplayServer.WindowGetPositionWithDecorations();
         var frame = w.GetSizeWithDecorations() - w.Size;
-        var size = new Vector2I(first.Width, first.Height);
-        var area = new Rect2I(DisplayServer.ScreenGetPosition(Screen), screen);
-        var work = DisplayServer.ScreenGetUsableRect(Screen);
-        // a task bar that hides itself leaves the whole screen: a framed window of exactly that size would count as full screen (ToWindowed)
-        if (OperatingSystem.IsWindows() && work == area) work.Size -= new Vector2I(0, 1);
-        var fit = ScreenModes.FitFramed(first.Width, first.Height, work.Size.X, work.Size.Y, frame.X, frame.Y);
-        if (fit.Width != size.X || fit.Height != size.Y) { size = new Vector2I(fit.Width, fit.Height); area = work; }
-        return (size, frame, area);
+        return (inset.X, inset.Y, frame.X, frame.Y);
     }
 
-    /// <summary>The client rectangle of the framed window of a request, for the frame the window has now: centred with its frame
-    /// on the screen, or on the work area when it had to be fitted to it (<see cref="FramedSize"/>).</summary>
+    /// <summary>The target screen less its panels, for a framed window.</summary>
+    static Rect2I WorkArea()
+    {
+        var work = DisplayServer.ScreenGetUsableRect(Screen);
+        // a task bar that hides itself leaves the whole screen: a framed window of exactly that size would count as full screen (ToWindowed)
+        if (OperatingSystem.IsWindows() && work == ScreenRect(Screen)) work.Size -= new Vector2I(0, 1);
+        return work;
+    }
+
+    static (int X, int Y, int Width, int Height) Of(Rect2I r) => (r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
+
+    /// <summary>The client rectangle of the framed window of a request, for the frame the window has now
+    /// (<see cref="ScreenModes.FramedPlace"/>).</summary>
     static Rect2I FramedRect(Window w, WindowRequest r)
     {
-        var (size, frame, area) = FramedSize(w, r);
-        var place = ScreenModes.WindowedPlacement(size.X, size.Y, area.Size.X, area.Size.Y, frame.X, frame.Y);
-        var inset = DisplayServer.WindowGetPosition() - DisplayServer.WindowGetPositionWithDecorations();
-        return new Rect2I(area.Position + new Vector2I(place.OuterX, place.OuterY) + inset, size);
+        var (x, y, width, height) = ScreenModes.FramedPlace(r.Width, r.Height, Of(ScreenRect(Screen)), Of(WorkArea()), FrameOf(w));
+        return new Rect2I(x, y, width, height);
     }
 
     /// <summary>
@@ -462,13 +462,12 @@ public static class ScreenMode
     {
         if (!OperatingSystem.IsWindows() || Headless || Engine.IsEmbeddedInEditor() || Root is not { } w) return false;
         if (w.Mode is Window.ModeEnum.Minimized or Window.ModeEnum.Maximized) return false;
-        static (int, int, int, int) Of(Rect2I r) => (r.Position.X, r.Position.Y, r.Size.X, r.Size.Y);
         var screens = new List<(int, int, int, int)>();
         for (int i = 0; i < DisplayServer.GetScreenCount(); i++) screens.Add(Of(ScreenRect(i)));
         var now = new Rect2I(DisplayServer.WindowGetPosition(), DisplayServer.WindowGetSize());
-        if (ScreenModes.FirstPlace(Of(now), w.Borderless, Of(ScreenRect(Screen)), Of(DisplayServer.ScreenGetUsableRect(Screen)), screens) is not { } to) return false;
+        if (ScreenModes.FirstPlace(Of(now), w.Borderless, Of(ScreenRect(Screen)), Of(WorkArea()), screens, FrameOf(w)) is not { } to) return false;
         if (w.Borderless) CoverOnWindows(w, ScreenRect(Screen), w.AlwaysOnTop);
-        else w.Position = new Vector2I(to.X, to.Y);
+        else { w.Size = new Vector2I(to.Width, to.Height); w.Position = new Vector2I(to.X, to.Y); }
         GD.Print($"display: the first window stood at {now.Position} size {now.Size}, moved to {DisplayServer.WindowGetPosition()} size {DisplayServer.WindowGetSize()} (the monitors changed)");
         return true;
     }
@@ -496,7 +495,7 @@ public static class ScreenMode
     }
 
     /// <summary>The framed window of a request: its client size clamped to the screen, centred (windowservice.cpp:337-374), and
-    /// fitted to the work area with its frame (<see cref="FramedSize"/>). Returns the client size.</summary>
+    /// fitted to the work area with its frame (<see cref="FramedRect"/>). Returns the client size.</summary>
     static Vector2I PlaceWindowed(Window w, WindowRequest r)
     {
         if (!OperatingSystem.IsWindows())   // there the frame is known at once: straight to the fitted size
@@ -505,7 +504,7 @@ public static class ScreenMode
             var first = ScreenModes.WindowedPlacement(r.Width, r.Height, screen.X, screen.Y, 0, 0);
             w.Size = new Vector2I(first.Width, first.Height);
         }
-        w.Size = FramedSize(w, r).Size;
+        w.Size = FramedRect(w, r).Size;
         var rect = FramedRect(w, r);
         w.Position = rect.Position;
         return rect.Size;
@@ -527,9 +526,8 @@ public static class ScreenMode
             bool done = mine != keepRequest || !GodotObject.IsInstanceValid(w) || ++frames > 120;
             if (!done && w.Mode == Window.ModeEnum.Windowed && !w.Borderless)
             {
-                var (size, frame, _) = FramedSize(w, r);
-                if (DisplayServer.WindowGetSize() != size) { PlaceWindowed(w, r); same = 0; }
-                else if (frame != Vector2I.Zero && ++same >= 10) done = true;
+                if (DisplayServer.WindowGetSize() != FramedRect(w, r).Size) { PlaceWindowed(w, r); same = 0; }
+                else if (FrameOf(w) is not (_, _, 0, 0) && ++same >= 10) done = true;
             }
             if (done) tree.ProcessFrame -= tick;
         };

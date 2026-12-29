@@ -83,10 +83,30 @@ public class StartupDisplayFileTests
         Assert.That(ScreenModes.FirstPlace(one, true, one, work, [one]), Is.Null);
         Assert.That(ScreenModes.FirstPlace((1280, 0, 2560, 1440), true, one, work, [one]), Is.EqualTo(one), "the size of the monitor that is gone");
         Assert.That(ScreenModes.FirstPlace(left, true, right, (1920, 0, 1920, 1032), [left, right]), Is.EqualTo(right), "over the other monitor");
-        Assert.That(ScreenModes.FirstPlace((1400, 200, 1280, 720), false, one, work, [one]), Is.EqualTo((320, 156, 1280, 720)));
+        Assert.That(ScreenModes.FirstPlace((1400, 200, 1280, 720), false, one, work, [one]), Is.EqualTo((320, 180, 1280, 720)));
         Assert.That(ScreenModes.FirstPlace((2000, 100, 1280, 720), false, one, work, [left, right]), Is.Null, "whole on another monitor");
         Assert.That(ScreenModes.FirstPlace((0, 0, 1280, 720), false, one, work, [one]), Is.Null, "a place a run was given");
-        Assert.That(ScreenModes.FirstPlace((-10, 0, 2560, 1440), false, one, work, [one]), Is.EqualTo((0, 0, 2560, 1440)), "larger than the screen: its corner is there");
+    }
+
+    /// <summary>The monitor that is there may be smaller than the one the window was made on, and Windows adds the frame to its size.</summary>
+    [TestCase(1280, 720, 0, 0)]
+    [TestCase(1920, 1080, 0, 0)]
+    [TestCase(2544, 1361, 0, 0)]    // what a 2560 x 1440 monitor left of its size
+    [TestCase(3840, 2160, 0, 0)]
+    [TestCase(1904, 1001, 0, 48)]    // the task bar at the top
+    [TestCase(1904, 1001, 62, 0)]    // at the left
+    [TestCase(1904, 1001, -1920, 0)]
+    public void AFramedFirstWindowComesBackWholeWithItsFrame(int width, int height, int x, int y)
+    {
+        (int X, int Y, int Width, int Height) screen = (Math.Min(x, 0), 0, 1920, 1080);
+        var work = (X: x, Y: y, Width: screen.Width - (x - screen.X), Height: 1032);
+        var frame = (Left: 8, Top: 31, Width: 16, Height: 39);
+        var (px, py, pw, ph) = ScreenModes.FirstPlace((screen.X + 1500, 700, width, height), false, screen, work, [screen], frame)!.Value;
+        Assert.That((px - frame.Left, py - frame.Top), Is.EqualTo((Math.Max(px - frame.Left, screen.X), Math.Max(py - frame.Top, 0))), "title bar and left edge");
+        Assert.That(px - frame.Left + pw + frame.Width, Is.LessThanOrEqualTo(screen.X + screen.Width));
+        Assert.That(py - frame.Top + ph + frame.Height, Is.LessThanOrEqualTo(screen.Height));
+        Assert.That((px, py, pw, ph), Is.EqualTo(ScreenModes.FramedPlace(width, height, screen, work, frame)), "where the start puts it: it does not move again");
+        Assert.That(ScreenModes.FirstPlace((px, py, pw, ph), false, screen, work, [screen], frame), Is.Null);
     }
 
     [Test]
