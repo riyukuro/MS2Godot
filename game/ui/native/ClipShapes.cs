@@ -40,21 +40,25 @@ internal sealed class ClipShapes
 
     ClipShapes(NativePicture picture) => this.picture = picture;
 
-    /// <summary>The meshes of a picture, on any thread. Should it fail there are none, and the outlines are drawn by themselves.</summary>
+    /// <summary>The meshes of a picture, on any thread. Should it fail there are none, and the outlines are drawn by themselves. The quit
+    /// waits for it, and once the quit has closed the engine calls none are made.</summary>
     internal static ClipShapes Of(NativePicture picture)
     {
         var shapes = new ClipShapes(picture);
+        if (!EngineCalls.Enter()) return shapes;
         try
         {
             foreach (var loop in picture.Loops)
                 foreach (var (_, _, quads) in loop.Runs)
                     if (!shapes.groups.ContainsKey(quads) && shapes.GroupsOf(quads) is { } found) shapes.groups[quads] = found;
+            if (EngineCalls.Closed) shapes.Free();      // nobody takes them any more
         }
         catch (Exception e)
         {
-            GD.PushWarning("outlines without meshes: " + e.Message);
+            EngineCalls.Warn("outlines without meshes: " + e.Message);
             shapes.Free();
         }
+        finally { EngineCalls.Leave(); }
         return shapes;
     }
 

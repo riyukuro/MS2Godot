@@ -18,6 +18,7 @@ namespace Ms2Godot.Tests;
 /// the meshes and without, for the emoticons and every other picture with such clips that is drawn in the same way.
 /// Arguments: --all compares every frame of the clips at 100, 150 and 200 %, not a few at 100 %; --times prints what the first and the later
 /// openings take with meshes and without; --memory prints what the meshes of all emoticons take. The last two judge nothing.
+/// --leave quits while workers make the meshes of all emoticons: the run has to end by itself with 0.
 /// </summary>
 public sealed partial class EmoticonShapesCheck : Node
 {
@@ -53,6 +54,7 @@ public sealed partial class EmoticonShapesCheck : Node
         root = new DrawLayer(layer.GetCanvas(), 0);
         art.Opened();
         art.Came += Nothing;            // the pictures are only taken while a sign listens
+        if (Has("--leave")) { Leave(); return; }
         if (Has("--times")) await Times();
         await Counts();
         if (Has("--memory")) await Memory();
@@ -65,6 +67,20 @@ public sealed partial class EmoticonShapesCheck : Node
     }
 
     static void Nothing() { }
+
+    void Leave()
+    {
+        var all = names.Select(n => EmoticonSignArt.Of(plain, n)).ToList();
+        int made = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            int from = i;
+            Task.Run(() => { for (int n = from; n < all.Count; n += 4) { ClipShapes.Of(all[n]); System.Threading.Interlocked.Increment(ref made); } });
+        }
+        root.Free();
+        System.Threading.Thread.Sleep(3);
+        GD.Print($"emoticon shapes: quits with {System.Threading.Volatile.Read(ref made)} of {all.Count} made");
+    }
 
     // an emoticon opens: the first time it comes from a worker
     async Task<PopupInk> Open(string name)
