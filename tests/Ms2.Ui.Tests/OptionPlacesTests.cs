@@ -160,6 +160,27 @@ public class OptionPlacesTests
         Assert.That(Apply(), Is.True, "a number typed");
     }
 
+    /// <summary>A damage size set outside the window: the slider is grey, and the reason stands under it as under a grey row of ours.</summary>
+    [Test, GameData]
+    public void TheGreyDamageSizeSaysWhy()
+    {
+        const string why = "Set outside the window";
+        var store = new GameOptionTests.Store { Locks = { [ReadabilityOptions.DamageTextScaleKey] = why } };
+        var p = OptionFormTests.Open(own: false, setup: h => h.Dialog.AddOwnPages(store));
+        p.Show(p.Movie.Dialog.MovieIndex(2));
+        var slider = p.Row(ExperimentalOptionPage.DamageTextSlider);
+        Assert.That(slider.Enabled, Is.False);
+        var note = p.Row(ExperimentalOptionPage.NoteName(slider.Name));
+        Assert.That(note, Is.Not.Null);
+        Assert.That(p.Form.Read(note.Label), Is.EqualTo(why));
+        Assert.That(note.Y - slider.Y, Is.InRange(18, 30));
+        var below = p.Form.Current.Rows.Where(c => c.Shown && c.Y > slider.Y && c != note).MinBy(c => c.Y);
+        Assert.That(below.Y - note.Y, Is.GreaterThan(15), below.Kind + " " + below.Name);
+        var there = p.Control(note.Name);
+        Assert.That(Rt.ToString(p.H.Get(there, "text")), Is.EqualTo(why));
+        Assert.That(Y(there, p.H), Is.EqualTo(note.Y).Within(2), "in the original window");
+    }
+
     /// <summary>The marks of the damage size slider end with its track, also where the data asks for one for each 1%.</summary>
     [Test, GameData]
     public void TheMarksOfTheDamageSizeFitTheTrack()

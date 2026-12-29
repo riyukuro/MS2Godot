@@ -740,7 +740,7 @@ public sealed class GameOptionController : UiController, IOptionTab
 
         // the next row of the current block (NaN: the first row under a line), where the next line goes, and the last
         // control's y and kind (a lock note sits under it)
-        double next = block != null ? 0 : double.NaN, end = lineY, lastY = lineY;
+        double next = block != null ? 0 : double.NaN, end = lineY, lastY = block != null ? -CheckPitch : lineY;   // a block begins one step under the client's row
         var lastKind = OwnRowKind.Line;
         double RowY(double belowLine) => double.IsNaN(next) ? lineY + belowLine : next;
 

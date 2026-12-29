@@ -1410,7 +1410,7 @@ public sealed class InterfaceOptionPage : OptionPage
     /// (<see cref="ReadabilityOptions.DamageTextScaleKey"/>). Grey when something outside the dialog sets ours.</summary>
     void FillDamageTextScale()
     {
-        const string Slider = "m_damageTextScaleStep";
+        const string Slider = ExperimentalOptionPage.DamageTextSlider;
         int own = RowResetRun ? 0 : Extras?.DamageTextScale ?? 0;
         if (Extras != null) Tab.SetRange(Slider, GameOption.Interface.MinDamageTextScaleStep, GameOption.Interface.MaxDamageTextScaleStep);
         Tab.SetEnabled(Slider, Extras?.LockOf(ReadabilityOptions.DamageTextScaleKey) == null);
@@ -1421,7 +1421,7 @@ public sealed class InterfaceOptionPage : OptionPage
     void ReadDamageTextScale()
     {
         // untouched: both stored values stay, also one the slider's steps of 10 do not have
-        if (Tab.GetValue("m_damageTextScaleStep") is not float at || at == shownDamageText
+        if (Tab.GetValue(ExperimentalOptionPage.DamageTextSlider) is not float at || at == shownDamageText
             || Extras?.LockOf(ReadabilityOptions.DamageTextScaleKey) != null) return;
         shownDamageText = at;
         int size = Math.Clamp((int)at, GameOption.Interface.MinDamageTextScaleStep, GameOption.Interface.MaxDamageTextScaleStep);

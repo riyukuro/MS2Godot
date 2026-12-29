@@ -1813,6 +1813,9 @@ public static class ExperimentalOptionPage
     /// <see cref="ReadabilityOptions.DamageTextScaleKey"/>.</summary>
     public static bool IsJoined(string key) => key is FrameLimiter.BgOnKey or ReadabilityOptions.DamageTextScaleKey;
 
+    /// <summary>The client's slider that shows and sets <see cref="ReadabilityOptions.DamageTextScaleKey"/>.</summary>
+    public const string DamageTextSlider = "m_damageTextScaleStep";
+
     static bool IsBackupSection(int i) => ActionSections[i].Tab is OwnOptionTab.Backup or OwnOptionTab.Screenshots;
 
     static ActionItem[] FlattenActions()
@@ -2030,7 +2033,10 @@ public static class ExperimentalOptionPage
                     }
                 if (pass != 0) continue;
                 foreach (var c in ChoicesForSection(tab, section))
-                    if (ChoiceShown(c) && !IsJoined(c.Key) && (under = UnderOf(c.Key)) != null)
+                    // the client's slider is grey for the lock of ours: its reason stands under it
+                    if (c.Key == ReadabilityOptions.DamageTextScaleKey && ChoiceLock(c) is { } why)
+                        rows.Add(new OwnRow(OwnRowKind.Note, NoteName(DamageTextSlider), why, Under: DamageTextSlider));
+                    else if (ChoiceShown(c) && !IsJoined(c.Key) && (under = UnderOf(c.Key)) != null)
                         Row(new OwnRow(OwnRowKind.Choice, c.Control, c.Label, c.Items), c.Key, c.Note, ChoiceLock(c));
             }
             ki = n;
