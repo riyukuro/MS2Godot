@@ -47,8 +47,12 @@ public sealed class NativeSweep
         }
     }
 
-    /// <summary>A mask: a rectangle, or the corners of the triangles of another shape.</summary>
-    public sealed record Cover(Rect2 Box, Transform2D[] Frames, Vector2[] Shape = null);
+    /// <summary>A mask: a rectangle, or another shape (<paramref name="Id"/> in the layout; -1 for a rectangle).</summary>
+    public sealed record Cover(Rect2 Box, Transform2D[] Frames, int Id)
+    {
+        /// <summary>The corners of the other shape's triangles, for who asked for them: letters have thousands.</summary>
+        public Vector2[] Shape { get; internal set; }
+    }
 
     const float NoArea = 0.01f;
 
@@ -399,9 +403,12 @@ public sealed partial class NativePictures
 
     /// <summary>How each child of the symbol moves and fades, for a canvas that steps through the frames itself. A child without a
     /// name that is one still picture comes with it; the others (<see cref="NativeSweep.Part.Pictures"/> null) the canvas draws.</summary>
-    public NativeSweep Tracks(string symbol)
+    /// <param name="stencils">The caller cuts by masks that are no rectangles.</param>
+    public NativeSweep Tracks(string symbol, bool stencils = false)
     {
         if (!tracks.TryGetValue(symbol, out var s)) tracks[symbol] = s = ReadTracks(symbol);
+        if (stencils) foreach (var p in s.Parts)
+            if (p.Behind is { Id: >= 0, Shape: null } mask && Found(symbol)?.Scope.Read(mask.Id) is { } shape) mask.Shape = Triangles(shape, Transform2D.Identity);
         if (!preparing) foreach (var p in s.Parts)
         {
             if (p.Pictures == null) continue;
@@ -425,7 +432,7 @@ public sealed partial class NativePictures
                 (over, until, cover) = (c.Depth, c.Clip, null);
                 if (f.Scope.Read(c.Id) is { Paths.Length: > 0, Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box)
                     cover = new(box, Array.ConvertAll(FramesOf(c, s.Frames).Frames, static at => at.Item1),
-                        shape.Paths.Length == 1 && Area(Points(shape.Paths[0]), 0) > .98f * box.Area ? null : Triangles(shape, Transform2D.Identity));
+                        shape.Paths.Length == 1 && Area(Points(shape.Paths[0]), 0) > .98f * box.Area ? -1 : c.Id);
                 continue;
             }
             NativePicture[] pictures = null;

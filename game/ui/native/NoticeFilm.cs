@@ -139,7 +139,7 @@ sealed class NoticeFilm
         frames = Math.Max(1, pics.Timeline(symbol).Frames);
         runs = frames > 1;
         look = LookOf(pics, symbol, rules);
-        foreach (var part in Children(pics, symbol))
+        foreach (var part in Children(pics, symbol, rules.CutsShapes && way.Length == 0))
         {
             if (!Within(part, look)) continue;
             string path = PathOf(symbol, part), name = NameOf(way, part);
@@ -148,7 +148,7 @@ sealed class NoticeFilm
             var around = under;
             if (part.Name != null && Array.IndexOf(rules.Moved, name) >= 0) holes[name] = around = canvas.NewLayer(under);
             var moves = part;
-            if ((rules.Cuts || rules.CutsShapes) && way.Length == 0 && part.Behind is { } mask && (mask.Shape == null || rules.CutsShapes)) (around, moves) = Covered(mask, part, around);
+            if ((rules.Cuts || rules.CutsShapes) && way.Length == 0 && part.Behind is { } mask && (mask.Id < 0 || rules.CutsShapes)) (around, moves) = Covered(mask, part, around);
             var child = new Child { Part = moves, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Turns(rules, way, part, name) };
             if (Material(part, added) is { } tint) RenderingServer.CanvasItemSetMaterial(child.Layer.Id, tint.GetRid());
             var kind = KindOf(pics, part, path, name, rules, look);
@@ -287,7 +287,7 @@ sealed class NoticeFilm
     {
         pics.Timeline(symbol);
         int look = LookOf(pics, symbol, rules);
-        foreach (var part in Children(pics, symbol))
+        foreach (var part in Children(pics, symbol, rules.CutsShapes && way.Length == 0))
         {
             if (!Within(part, look)) continue;
             string path = PathOf(symbol, part), name = NameOf(way, part);
@@ -309,7 +309,7 @@ sealed class NoticeFilm
         }
     }
 
-    static IEnumerable<NativeSweep.Part> Children(NativePictures pics, string symbol) => pics.Tracks(symbol).Parts.OrderBy(static p => p.Depth).ThenBy(static p => p.First);
+    static IEnumerable<NativeSweep.Part> Children(NativePictures pics, string symbol, bool stencils = false) => pics.Tracks(symbol, stencils).Parts.OrderBy(static p => p.Depth).ThenBy(static p => p.First);
 
     static string PathOf(string symbol, NativeSweep.Part part) => $"{symbol}/@{part.Depth},{part.First}";
     static string NameOf(string way, NativeSweep.Part part) => part.Name == null ? way : Join(way, part.Name);
