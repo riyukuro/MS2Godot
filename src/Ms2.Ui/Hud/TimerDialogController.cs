@@ -20,6 +20,7 @@ public sealed class TimerDialogController : UiController, IRoomTimerWindow
     public override bool AlwaysOn => true;                    // ctor SetFlag(0, 1)
     /// <summary>No SetTweenEnabled in the ctor (uitimerdialog.cpp:31) or UITimerBase's: m_c4 stays 0, no startOpen / startClose.</summary>
     protected override bool TweenEnabled => false;
+    protected override bool HasDragBar => PartHost != null || base.HasDragBar;
 
     /// <summary>CMainSystem::GetServerTick.</summary>
     public Func<int> ServerTick = () => 0;
@@ -52,7 +53,7 @@ public sealed class TimerDialogController : UiController, IRoomTimerWindow
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Clock = PartHost == null ? null : new NativeTimer(Host, PartHost.Entity, firstStands: false);
+        Clock = PartHost == null ? null : new NativeTimer(Host, PartHost, firstStands: false);
         if (PartHost is not { Entity: var clip }) return;
         Host.Set(clip, "scaleX", Scale);
         Host.Set(clip, "scaleY", Scale);

@@ -278,13 +278,37 @@ public partial class DungeonWindowsDriver : Node
     /// <summary>What a window that darkens the stage leaves of the field beside it.</summary>
     static Color Ground(Image shot) => shot.GetPixel(shot.GetWidth() / 48, shot.GetHeight() * 13 / 25);
 
+    readonly Dictionary<string, Color> faces = new();
+
+    /// <summary>The middle colour of a clock's face has to be its movie's: neither its red ground nor a light that does not play may differ.</summary>
+    void Face(Case c, string what, string way, Image shot)
+    {
+        if (c.Name is not ("clock" or "trigger") || Of(c) is not { } m) return;
+        var (from, to) = (At(m, 20, 15), At(m, 250, 80));
+        double r = 0, g = 0, b = 0;
+        int n = 0;
+        for (int y = (int)from.Y; y < to.Y; y++)
+            for (int x = (int)from.X; x < to.X; x++, n++)
+            {
+                var p = shot.GetPixel(Math.Clamp(x, 0, shot.GetWidth() - 1), Math.Clamp(y, 0, shot.GetHeight() - 1));
+                (r, g, b) = (r + p.R, g + p.G, b + p.B);
+            }
+        if (n == 0) { Check(false, $"{c.Name} {what} has no face on the screen"); return; }
+        var face = new Color((float)(r / n), (float)(g / n), (float)(b / n));
+        GD.Print($"dungeon windows: {c.Name} {what} {way} face {face.R * 255:0} {face.G * 255:0} {face.B * 255:0}");
+        if (way == "native") { faces[c.Name + what] = face; return; }
+        var ours = faces[c.Name + what];
+        Check(Math.Abs(ours.R - face.R) < 0.05f && Math.Abs(ours.G - face.G) < 0.05f && Math.Abs(ours.B - face.B) < 0.05f, $"{c.Name} {what}: its face is {ours}, its movie's {face}");
+    }
+
     /// <summary>The clock turns, shines and beats; the bar fills and an icon shines.</summary>
     async Task Timers(Case c, string way)
     {
         async Task At(string what, double wait)
         {
             await Seconds(wait);
-            using (await Picture($"{c.Name}-{what}-{way}")) { }
+            using var shot = await Picture($"{c.Name}-{what}-{way}");
+            if (what == "low" && !Phone) Face(c, what, way, shot);
         }
         if (c.Name == "gauge")
         {
@@ -465,7 +489,11 @@ public partial class DungeonWindowsDriver : Node
         await Move(new Vector2(3, 3));
         await Seconds(0.8);
         Color ground;
-        using (var shot = await Picture($"{c.Name}-native")) ground = Ground(shot);
+        using (var shot = await Picture($"{c.Name}-native"))
+        {
+            ground = Ground(shot);
+            if (!Phone) Face(c, "rest", "native", shot);
+        }
         var place = Place(m, c.Name + " native");
         Whole(m, c.Name);
         bool ran = false, smaller = ((AsDisplayObject)m.Host.Entity).scaleX < 1;   // drawn to fit a small stage: not where the movie stands
@@ -493,8 +521,11 @@ public partial class DungeonWindowsDriver : Node
             if (DungeonWindowsCheck.Arg("--state") == "most" && c.Name == "room") DungeonWindowsStates.EventOfMovie(movie, Field<DungeonRoomDialogController>("dungeonRoom"));
             if (c.Name == "finder") await Seconds(3);   // the original fades its tiles in as their pictures come
             using (var shot = await Picture($"{c.Name}-movie"))
+            {
+                if (!Phone) Face(c, "rest", "movie", shot);
                 // on a phone the movie is a window drawn larger, which darkens the screen once more
                 if (!Phone && c.Movie == "closingPhotoMovie") Check(Mathf.Abs(Ground(shot).G - ground.G) < 0.1f, $"{c.Name} lies on {ground}, its movie on {Ground(shot)}");
+            }
             if (c.Shown && c.Name != "lobby") await Timers(c, "movie");
             var its = Place(movie, c.Name + " movie");
             // a movie as large as its ground, which covers the stage, stands around the middle; a phone's own stage is not the movie's
