@@ -92,7 +92,7 @@ CEF_NOTICE = ["Copyright (c) 2008-2020 Marshall A. Greenblatt. Portions Copyrigh
 # third-party code linked into a package's own binaries whose licence asks for its text in the notices: name -> phrases
 # that must be there (white space folded). A link alone is not the text
 LINKED_NOTICE = {
-    "FAST noise (engine/patches)": [
+    "FAST noise (path tracer)": [
         "Copyright (c) 2023 Electronic Arts Inc. All rights reserved.",
         "Redistributions in binary form must reproduce the above copyright notice",
         "Neither the name of Electronic Arts, Inc. (\"EA\") nor the names of its contributors",

@@ -1,0 +1,9 @@
+# The source of our Godot: a fork of godotengine/godot with one commit per change on top of Godot's own release.
+# engine/build.sh fetches the commit named here, checks it and builds it; .github/workflows/engine.yml does so for a release.
+# A new engine: put the commits on a branch of the fork, tag it there, then change tag and commit here. The archives the game is
+# exported with are in engine/release.txt and change only when that engine has been released.
+# Fields: repository <address> | tag <the fork's tag> | commit <its full hash> | start <the commit of Godot's own release>
+repository https://github.com/riyukuro/godot-ms2.git
+tag 4.8-stable-ms16
+commit 45799f4ec93b6482a427032a570b1994bba077c5
+start 6b1d9928daae3867beddb1110a99468b4b09cf34

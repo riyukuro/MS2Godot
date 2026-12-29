@@ -8,7 +8,7 @@ namespace Ms2Godot;
 /// Characters drawn from shared tables: the character and glow materials keep their values in one table of the engine and
 /// their meshes lie in shared buffers, so pieces next to each other in a draw list that share a shader go to the driver in
 /// one call instead of one call each. The nodes, materials and values stay as they are, and so does the picture. Needs the
-/// patched engine (engine/patches) and a device that can pick a texture by number in a shader and take a list of draws in
+/// patched engine (docs/engine-changes.md) and a device that can pick a texture by number in a shader and take a list of draws in
 /// one call; both are asked once at the start (the engine's "draw_tables" feature). Anywhere else, on phones and tablets, and
 /// with <see cref="Settings.CharacterDrawTables"/> off, every piece is drawn on its own. Otherwise the materials go to the table
 /// only while a crowd is in view (<see cref="CrowdTables"/>).

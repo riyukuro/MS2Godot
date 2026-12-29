@@ -1,4 +1,4 @@
-# Builds the patched Godot 4.8-stable mono engine (engine/build.sh, docs/render-thread.md): the .NET editor and the release
+# Builds our Godot 4.8-stable mono engine from the commit of our fork that engine/source.txt names (engine/build.sh): the .NET editor and the release
 # export template for Linux x86_64 and Windows x86_64, and the release export template for Android arm64 (docs/android.md), one
 # archive per platform (workflow artifacts, kept 14 days).
 # Runs by hand (Actions > Engine > Run workflow) and on pushes to main that change engine/. Pushing a tag
@@ -74,9 +74,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.SCONS_CACHE_DIR }}
-          key: engine-linuxbsd-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          key: engine-linuxbsd-${{ hashFiles('engine/source.txt') }}-${{ github.run_id }}
           restore-keys: |
-            engine-linuxbsd-${{ hashFiles('engine/patches/**') }}-
+            engine-linuxbsd-${{ hashFiles('engine/source.txt') }}-
             engine-linuxbsd-
       - name: Editor
         run: PLATFORM=linuxbsd engine/build.sh "$WORK" editor
@@ -89,7 +89,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ env.SCONS_CACHE_DIR }}
-          key: engine-linuxbsd-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          key: engine-linuxbsd-${{ hashFiles('engine/source.txt') }}-${{ github.run_id }}
       - name: Upload C# glue (for the Windows job)
         uses: actions/upload-artifact@v4
         with:
@@ -178,9 +178,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.SCONS_CACHE_DIR }}
-          key: engine-windows-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          key: engine-windows-${{ hashFiles('engine/source.txt') }}-${{ github.run_id }}
           restore-keys: |
-            engine-windows-${{ hashFiles('engine/patches/**') }}-
+            engine-windows-${{ hashFiles('engine/source.txt') }}-
             engine-windows-
       - name: Editor
         run: $RUNNER_TEMP/mingw engine/build.sh "$WORK" editor
@@ -193,7 +193,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ env.SCONS_CACHE_DIR }}
-          key: engine-windows-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          key: engine-windows-${{ hashFiles('engine/source.txt') }}-${{ github.run_id }}
       - name: Package
         run: |
           mkdir -p dist
@@ -234,9 +234,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.SCONS_CACHE_DIR }}
-          key: engine-android-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          key: engine-android-${{ hashFiles('engine/source.txt') }}-${{ github.run_id }}
           restore-keys: |
-            engine-android-${{ hashFiles('engine/patches/**') }}-
+            engine-android-${{ hashFiles('engine/source.txt') }}-
             engine-android-
       - name: Release export template
         run: PLATFORM=android engine/build.sh "$WORK" templates
@@ -245,7 +245,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ env.SCONS_CACHE_DIR }}
-          key: engine-android-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          key: engine-android-${{ hashFiles('engine/source.txt') }}-${{ github.run_id }}
       - name: Package
         # The symbols are the library before gradle strips its copy in the template.
         run: |
@@ -280,6 +280,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: godot-4.8-stable-ms2-*
@@ -293,9 +294,13 @@ jobs:
       - name: Publish
         run: |
           [[ "$TAG" =~ ^engine-4\.8-stable-ms[0-9]+$ ]] || { echo "release tag must look like engine-4.8-stable-ms1: $TAG" >&2; exit 1; }
+          field() { awk -v f="$1" '$1 == f { print $2 }' engine/source.txt; }
+          source=$(field repository); source=${source%.git}; commit=$(field commit)
+          [ -n "$source" ] && [ -n "$commit" ] || { echo "engine/source.txt names no source" >&2; exit 1; }
           cat > notes.md <<EOF
-          Godot 4.8-stable (mono) with the patches in [engine/patches](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/engine/patches),
-          built by engine/build.sh from commit $GITHUB_SHA. It runs the game with the separate render thread;
+          Our Godot 4.8-stable (mono), built by engine/build.sh of commit $GITHUB_SHA. Its source is
+          [our fork of Godot at $commit]($source/tree/$commit); what it changes:
+          [docs/engine-changes.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/engine-changes.md). It runs the game with the separate render thread;
           see [docs/render-thread.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/render-thread.md).
 
           The Linux and Windows archives each hold the .NET editor (with its GodotSharp folder) and the release export template.

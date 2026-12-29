@@ -404,23 +404,33 @@ class PackageCheckTest(unittest.TestCase):
                 else:
                     self.assert_fails(errors("linux"), f"THIRD-PARTY-NOTICES.txt: no {part} licence text")
 
-    def test_copyright_lines_the_engine_patches_add_are_in_the_notices(self):
-        here = os.path.dirname(os.path.abspath(__file__))
-        with open(os.path.join(here, "THIRD-PARTY-NOTICES.txt"), encoding="utf-8") as f:
-            notices = " ".join(f.read().split())
-        patches = os.path.join(here, "..", "..", "engine", "patches")
-        seen = set()
-        for name in sorted(os.listdir(patches)):
-            if not name.endswith(".patch"):
-                continue
-            with open(os.path.join(patches, name), encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    m = re.match(r"\+.*?(Copyright \([cC]\) [0-9].*?)(?: All rights reserved.*|\s*\*/\s*|\s*)$", line)
-                    if m:
-                        seen.add(m[1])
-        self.assertIn("Copyright (c) 2023 Electronic Arts Inc.", seen)
-        for line in sorted(seen):
-            self.assertIn(line, notices)
+    def test_an_engine_source_with_a_copyright_line_not_in_the_notices_is_not_built(self):
+        """engine/build.sh stops: a release of that engine would lack the notice."""
+        engine = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "engine")
+        source = os.path.join(self.root, "engine-source")
+        def git(*args):
+            return subprocess.run(["git", "-C", source, "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false",
+                                   *args], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+        def commit(name, text):
+            with open(os.path.join(source, name), "w", encoding="utf-8") as f:
+                f.write(text)
+            git("add", name)
+            git("commit", "-q", "-m", name)
+        def check():
+            return subprocess.run([sys.executable, "-I", os.path.join(engine, "check-notices.py"), source, start],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        os.makedirs(source)
+        git("init", "-q")
+        commit("godot.h", "/* Copyright (c) 1999 In Godot itself */\n")
+        start = git("rev-parse", "HEAD")
+        commit("noise.h", "// Copyright (c) 2023 Electronic Arts Inc. All rights reserved.\n/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */\n")
+        good = check()
+        self.assertEqual((0, "check-notices.py: 2 added copyright lines, all in the notices\n"), (good.returncode, good.stdout))
+        commit("other.h", "/* Copyright (c) 2020 Somebody Else */\n")
+        bad = check()
+        self.assertEqual((1, "check-notices.py: not in THIRD-PARTY-NOTICES.txt: Copyright (c) 2020 Somebody Else\n"), (bad.returncode, bad.stdout))
+        with open(os.path.join(engine, "build.sh"), encoding="utf-8") as f:
+            self.assertIn('\npython3 -I "$here/check-notices.py" "$src" "$start"\n', f.read())
 
     def test_cef_files_fail_anywhere(self):
         names = ["libcef.so", "chrome-sandbox", "chrome_100_percent.pak", "resources.pak", "v8_context_snapshot.bin",

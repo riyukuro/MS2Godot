@@ -2,16 +2,16 @@ MS2Godot is licensed under the GNU Affero General Public License v3.0 (LICENSE.t
 components below, each under its own licence. Their source and full licence texts are at the addresses given.
 
 Godot Engine 4.8 (the game executable and GodotSharp.dll; the engine release is named in the release notes), MIT
-licence, with the patches in engine/patches of the MS2Godot repository. Godot's own third-party components and
+licence, with changes of our own (https://github.com/riyukuro/godot-ms2). Godot's own third-party components and
 their licences:
   https://github.com/godotengine/godot/blob/master/COPYRIGHT.txt
   https://github.com/godotengine/godot/blob/master/LICENSE.txt
   Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
   Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
-The path tracer among those patches comes from NVIDIA's Godot fork (https://github.com/NVIDIA-RTX/godot, branch
+The path tracer among those changes comes from NVIDIA's Godot fork (https://github.com/NVIDIA-RTX/godot, branch
 nvidia-pt-dlss), under Godot's own licence and copyright.
 
-Filter-adapted Spatiotemporal Sampling (FAST) noise, in the game executable (engine/patches: the path tracer's noise
+Filter-adapted Spatiotemporal Sampling (FAST) noise, in the game executable (our changes to Godot: the path tracer's noise
 table), BSD 3-clause licence (https://github.com/electronicarts/fastnoise), whose text follows:
 
   Copyright (c) 2023 Electronic Arts Inc. All rights reserved.
