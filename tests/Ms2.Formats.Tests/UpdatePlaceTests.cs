@@ -357,6 +357,54 @@ public sealed class UpdatePlaceTests : IDisposable
         Assert.AreEqual("new", Starts(game, "free"));
     }
 
+    /// <summary>The small file lies in each user's own folder; the game folder is the same one, by whatever path.</summary>
+    [Test]
+    public void AnotherUsersClientInTheSameFolderIsSeen()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (game, user) = Fresh();
+        Unpacked(game);
+        string link = game + "-link";
+        Directory.CreateSymbolicLink(link, game);
+        using var other = new GameFolderHold(user + "2", link);
+        var place = new UpdatePlace(game, user);
+        Assert.IsTrue(other.Share());
+        Assert.IsTrue(place.Hold.Share());
+        Assert.AreEqual(UpdateBar.OtherCopy, place.Bar(NewTag, Repo, 0));
+        place.Ready(PackageList.Read(place.New));
+        place.Hold.Dispose();
+        var next = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user);
+        next.Started();
+        Assert.AreEqual(UpdateSwap.OtherCopy, next.Swap());
+        Assert.AreEqual("old", Starts(game, "held"));
+        Assert.IsTrue(next.Hold.Share());
+        Assert.IsFalse(other.TakeAlone());
+        other.Dispose();
+        Assert.IsTrue(next.Hold.TakeAlone());
+        Assert.IsFalse(other.Share());
+        next.Hold.Dispose();
+        Assert.AreEqual(UpdateSwap.Done, next.Swap());
+        Assert.AreEqual("new", Starts(game, "free"));
+        next.Hold.Dispose();
+    }
+
+    /// <summary>The other client is a process of its own here, and is killed.</summary>
+    [Test]
+    public void TheHoldOfAnotherProcessEndsWithIt()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (game, user) = Fresh();
+        using var hold = new GameFolderHold(user, game);
+        using var other = System.Diagnostics.Process.Start("flock", ["--shared", "--no-fork", game, "sleep", "60"]);
+        try
+        {
+            Assert.IsTrue(SpinWait.SpinUntil(() => { bool alone = hold.TakeAlone(); hold.Dispose(); return !alone; }, 10000), "the other process is not seen");
+            Assert.IsTrue(hold.Share());
+        }
+        finally { other.Kill(); other.WaitForExit(); }
+        Assert.IsTrue(hold.TakeAlone());
+    }
+
     /// <summary>Windows' rule: a file another program holds is neither renamed nor replaced, nor is a folder with it.</summary>
     sealed class Held(string part) : UpdateFiles
     {

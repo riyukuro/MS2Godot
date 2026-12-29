@@ -64,14 +64,19 @@ public class UpdateFiles
 /// <summary>
 /// Which clients run from a game folder: each holds a small file of the user folder together with the others, and the one that changes the
 /// folder holds it alone. The system lets go of it when a client ends, however it ends.
+/// That file is one user's. On Linux the game folder itself is held the same way, which another user of the PC sees too; it needs no file
+/// that all of them may write. On Windows the open program and packs of the other user's client stop the change.
 /// </summary>
 public sealed class GameFolderHold : IDisposable
 {
     readonly string path;
+    readonly string folder;
     FileStream held;
+    int heldFolder = -1;
 
     public GameFolderHold(string userFolder, string gameFolder)
     {
+        folder = gameFolder;
         path = Path.Combine(userFolder, "update", "running-" + Key(gameFolder));
         Directory.CreateDirectory(Path.GetDirectoryName(path));
     }
@@ -104,11 +109,32 @@ public sealed class GameFolderHold : IDisposable
         try
         {
             held = new FileStream(path, FileMode.OpenOrCreate, alone ? FileAccess.ReadWrite : FileAccess.Read, alone ? FileShare.None : FileShare.Read, 0);
-            Alone = alone;
-            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        if (!TakeFolder(alone)) { Dispose(); return false; }
+        Alone = alone;
+        return true;
     }
 
-    public void Dispose() { held?.Dispose(); held = null; Alone = false; }
+    /// <summary>False only when another client has it: a disk that cannot hold a folder so is as it was without this.</summary>
+    bool TakeFolder(bool alone)
+    {
+        if (!OperatingSystem.IsLinux()) return true;
+        heldFolder = open(folder, CloseOnExec);       // the client this one starts must not hold it too
+        return heldFolder < 0 || flock(heldFolder, (alone ? Exclusive : Shared) | DoNotWait) == 0 || Marshal.GetLastPInvokeError() != WouldWait;
+    }
+
+    public void Dispose()
+    {
+        held?.Dispose();
+        held = null;
+        if (heldFolder >= 0) close(heldFolder);
+        heldFolder = -1;
+        Alone = false;
+    }
+
+    const int CloseOnExec = 0x80000, Shared = 1, Exclusive = 2, DoNotWait = 4, WouldWait = 11;
+    [DllImport("libc", SetLastError = true)] static extern int flock(int at, int how);
+    [DllImport("libc")] static extern int open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+    [DllImport("libc")] static extern int close(int at);
 }
