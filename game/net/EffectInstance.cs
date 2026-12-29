@@ -1781,7 +1781,9 @@ void fragment() {
     /// the shader's <c>cb_danger</c> parameter once so colour-blind presets remap it live via <c>ms2_cb_mode</c>.</param>
     /// <param name="opacityGroup">Party / other-player opacity group (<see cref="EffectOpacityOptions"/>): sets the shader's
     /// <c>fx_opacity_group</c> parameter once so <c>ms2_fx_opacity</c> dims it live without extra materials.</param>
-    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, bool leads = false)
+    /// <param name="only">The first and the end of the scene's meshes this instance has, null for all: one that is drawn once to be made
+    /// ready (<see cref="EffectPreload"/>) is made in parts. The lines and particles are with the first.</param>
+    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, bool leads = false, (int From, int End)? only = null)
     {
         this.scene = scene; this.mb = mb; this.useLighting = useLighting; this.cycleLit = cycleLit; this.danger = danger; this.opacityGroup = opacityGroup; this.leads = leads; rng = new Random(seed); turbulence = ParticleForces.RandomState(seed);
         world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
@@ -1816,8 +1818,9 @@ void fragment() {
                             skinCaches[s] = c;
                         }
         AddChild(z);
-        foreach (var em in scene.Meshes)
+        for (int at = only?.From ?? 0, end = Math.Min(only?.End ?? int.MaxValue, scene.Meshes.Count); at < end; at++)
         {
+            var em = scene.Meshes[at];
             // a master particle's meshes are drawn only as the particles' clones (EffectMesh.Master, DrawClones)
             if (em.Master) continue;
             bool follow = FollowsBones(em, Dyn, out bool moving);
@@ -1840,14 +1843,17 @@ void fragment() {
         // (ModelBuilder.BuildLineMesh), at its node's rest place. STILL-OPEN: a line mesh under a keyed, billboard or
         // culled node keeps that rest place; the two placed (the portal models spotlight.nif and triggerproxy_sound.nif) have
         // none, only unplaced tool models do (billboard: ambientlight.nif, pointlight.nif, selectgizmo.nif)
+        bool first = only is not { From: > 0 };
         foreach (var (lm, node) in scene.Lines)
         {
+            if (!first) break;
             var w = Transform3D.Identity;
             for (int k = node; k >= 0; k = scene.Nodes[k].Parent) w = rest[k] * w;
             z.AddChild(Own(new MeshInstance3D { Mesh = builtLines.GetValue(lm, ModelBuilder.BuildLineMesh), Transform = w, Name = NodeName(lm.Name ?? "lines", "_lines"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }));
         }
         foreach (var d in scene.Systems)
         {
+            if (!first) break;
             if (d.Emitters.Count == 0) continue;
             var ps = new PSys { Def = d, FollowNode = !d.WorldSpace && Dyn(d.Node) };
             int n = d.MaxParticles;

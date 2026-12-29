@@ -481,12 +481,17 @@ public sealed partial class EffectPreload : Node
         public bool Staged;
         /// <summary>The next texture a step makes from the staged pixels, and the next mesh of the scene whose effect comes next.</summary>
         public int Texture = int.MaxValue, Mesh;
+        /// <summary>The meshes of that scene whose effect a step made already (<see cref="MeshesAStep"/>).</summary>
+        public int Shown;
         public EffectScene Meshing;
         /// <summary>Its steps all ran (taken off the list, or leaves it at the head).</summary>
         public bool Done;
         /// <summary>An effect waits for it (<see cref="EffectPreload.Urgent"/>).</summary>
         public bool Urgent;
     }
+
+    /// <summary>The most meshes of an effect one step puts on the made one, each with its materials (a mount's or a boss's has dozens).</summary>
+    public const int MeshesAStep = 4;
 
     /// <summary>How many files at the head of the list have their prep running ahead of their steps.</summary>
     const int PrepAhead = 6;
@@ -735,10 +740,12 @@ public sealed partial class EffectPreload : Node
             }
             else if (sc != null) NifCache.Touch(packs, CombatLayer.SceneKey(entry), cls);   // another file's part: this one's class too
             if (sc == null || built.TryGetValue(sc, out _)) continue;
-            if (sc != f.Meshing) { f.Meshing = sc; f.Mesh = 0; }
+            if (sc != f.Meshing) { f.Meshing = sc; f.Mesh = 0; f.Shown = 0; }
             if (EffectInstance.BuildNextMesh(sc, mb, ref f.Mesh)) { f.Part--; break; }   // one mesh a step, then the effect
-            built.Add(sc, null);
-            var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0)
+            var range = (f.Shown, f.Shown += MeshesAStep);
+            if (f.Shown < sc.Meshes.Count) f.Part--;   // an effect of many meshes is made in parts, one a step
+            else built.Add(sc, null);
+            var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0, only: range)
                 { Visible = false, ProcessMode = ProcessModeEnum.Disabled };
             AddChild(inst);
             warming.Add((inst, Engine.GetFramesDrawn()));

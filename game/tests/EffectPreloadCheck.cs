@@ -194,6 +194,7 @@ public partial class EffectPreloadCheck : Node
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         // a step makes at most one effect, one mesh or one texture, after workers read and parsed its file's new scenes and decoded their textures:
         // the steps neither parse a scene nor decode a texture themselves (the model and texture caches were cleared above)
+        int shown = 0, mostShown = 0, widest = 0;
         int steps = 0, most = 0, mostMeshes = 0, mostTextures = 0, withEffect = 0;
         double longest = 0;
         var slow = new List<string>();
@@ -207,12 +208,14 @@ public partial class EffectPreloadCheck : Node
             if (sm > 16) slow.Add($"{steps}:{sm:0}");
             steps++;
             most = Math.Max(most, pre.Built - made0);
+            if (pre.Built > made0) if (pre.GetChild(-1) is EffectInstance fx) { shown += fx.MeshCount; mostShown = Math.Max(mostShown, fx.MeshCount); }
             int meshesNow = BuiltCount() - meshes0, texturesNow = NifCache.Count.Textures - textures0;
             mostMeshes = Math.Max(mostMeshes, meshesNow); mostTextures = Math.Max(mostTextures, texturesNow);
             if (pre.Built > made0) withEffect = Math.Max(withEffect, meshesNow + texturesNow);
         }
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         GD.Print($"effect preload: steps over 16 ms (step:ms): {string.Join(' ', slow)}");
+        Check(mostShown is > 0 and <= EffectPreload.MeshesAStep, $"a step made an effect of {mostShown} meshes (at most {EffectPreload.MeshesAStep})");
         Check(most <= 1, $"a step made {most} effects (one a step)");
         Check(mostMeshes <= 1 && mostTextures <= 1 && withEffect == 0, $"a step built {mostMeshes} meshes or {mostTextures} textures, the step of an effect {withEffect} (one a step, the effect's own step none)");
         GD.Print($"effect preload: {files} files in {steps} steps, {pre.Built} effects made, {ms:0} ms (longest step {longest:0} ms); " +
@@ -273,9 +276,11 @@ public partial class EffectPreloadCheck : Node
             var sc = NifCache.Model<EffectScene>(packs, CombatLayer.SceneKey(nif), NifCache.CacheClass.DependTime, null, () => null);
             if (sc == null) { if (packs.Exists(CombatLayer.EffectArchive, nif)) fails.Add($"{nif}: not in the model cache after the preload"); continue; }
             scenes++;
+            widest = Math.Max(widest, sc.Meshes.Count);
             foreach (var em in sc.Meshes.Where(m => !m.Master)) { meshes++; if (!IsBuilt(em)) unbuilt++; else if (BuiltOf(em).SurfaceGetMaterial(0) != null) withMaterial++; }
         }
         Check(scenes > 0, "no scene preloaded");
+        Check(widest > EffectPreload.MeshesAStep && shown == meshes, $"the made effects show {shown} meshes of {meshes}, the widest {widest}");
         Check(unbuilt == 0, $"{unbuilt} of {meshes} drawn meshes not built by the preload");
         // each effect draws a mesh with its own material: the mesh needs none, and none of its draws may lack one
         Check(withMaterial == 0, $"{withMaterial} of {meshes} effect meshes were given a character material nothing draws");
