@@ -150,4 +150,17 @@ public sealed class SeenGroundTests
         ground.See(view, LightX, LightY);
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) ground.See(view, LightX, LightY); }), Is.Zero);
     }
+
+    [Test]
+    public void What_a_view_looks_at_is_the_first_thing_in_its_middle()
+    {
+        var g = new SeenGround();
+        g.Add(new(-3000, -300, -3000), new(3000, 0, 3000));
+        g.Add(new(900, 0, -300), new(1200, 900, 300));
+        var down = Vector3.Normalize(new Vector3(0, -1, 1));
+        Assert.That(Vector3.Distance(g.LookedAt(new(0, 1000, 0), down, 4000, 1500), new(0, 0, 1000)), Is.LessThan(150));
+        Assert.That(g.LookedAt(new(0, 500, 0), Vector3.UnitX, 4000, 1500).X, Is.InRange(800, 1000), "the wall in front of it");
+        Assert.That(g.LookedAt(new(0, 500, 0), Vector3.UnitY, 4000, 1500), Is.EqualTo(new Vector3(0, 2000, 0)), "the sky");
+        Assert.That(g.LookedAt(new(0, 1000, 0), down, 300, 1500), Is.EqualTo(new Vector3(0, 1000, 0) + down * 1500), "nothing so near");
+    }
 }

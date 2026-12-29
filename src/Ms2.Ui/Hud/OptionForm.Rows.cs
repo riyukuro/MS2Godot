@@ -35,16 +35,18 @@ public sealed partial class OptionForm
     {
         if (sheet.Key == 0) return;
         string symbol = OptionRows.SymbolOf(sheet.Key);
+        bool ours = dialog.GetPageByIndex(sheet.Index)?.Extras?.HasChoice(ShadowOptions.Key) == true;
         foreach (var d in OptionRows.Of(sheet.Key))
         {
             if (d.Feature != 0 && !dialog.Host.IsFeatureEnabled(d.Feature)) continue;
             string needs = d.Needs ?? d.Clip ?? d.Name;
+            string tip = d.Name == ShadowOptions.List && ours ? Ms2.Formats.World.OwnWords.Tip(ShadowOptions.ListTip) : d.Tip;
             if (needs != null && !hasControl(symbol, needs) && !(d.Or != null && hasControl(symbol, d.Or))) continue;
             if (d.Name != null && before?.GetValueOrDefault(d.Name) is { Own: false } kept) { sheet.rows.Add(kept); continue; }
             sheet.rows.Add(new OptionControl
             {
                 Kind = d.Kind, Name = d.Name ?? "", Label = d.Text ?? "", Def = d, X = d.X, Width = d.Width, Height = d.Height,
-                Min = d.Min, Max = d.Max, Step = d.Step, Track = d.Track, Value = d.Min, Group = d.Group, Tip = d.Tip, PictureTip = d.PictureTip,
+                Min = d.Min, Max = d.Max, Step = d.Step, Track = d.Track, Value = d.Min, Group = d.Group, Tip = tip, PictureTip = d.PictureTip,
                 MaxChars = d.Kind == OptionKind.Input ? 4 : 0, Shown = d.Clip == null, Enabled = d.Name != "m_shimmer",
                 Items = Choices(d.Name), Index = Choices(d.Name).Count > 0 ? 0 : -1,      // a list the dialog fills has nothing chosen before
             });
@@ -257,7 +259,7 @@ public sealed partial class OptionForm
         double pageEnd = lineX + TabWidth;
         double end = lineY, lastY = lineY;
         bool any = false;
-        var last = OptionKind.Line;
+        var last = under is { Kind: OptionKind.Drop } ? OptionKind.Drop : OptionKind.Line;
         double Row(double underLine) => double.IsNaN(next) ? lineY + underLine : next;
         // the drop lists of a run stand right of the run's longest label
         var run = new List<(OptionControl Label, OptionControl Drop, OptionControl Field)>();

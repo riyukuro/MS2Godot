@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// by CGuideActionSmartRecommend (guideaction.cpp:1237). Plays system_smart_recommend_dialog_open, auto-closes via
 /// Invoke("Close") after SmartRecommendNotify_DurationTick, and hands the item to UISmartRecommendBillingDialog on OnBuy.
 /// </summary>
-public sealed class SmartRecommendNotifyDialogController : UiController
+public sealed partial class SmartRecommendNotifyDialogController : UiController
 {
     public const int UiId = 0x4e9e;
     public const int PreviewSlotIconType = 0x415; // CreateItemInfoSlot(key, item, 0, 0x415, 0)
@@ -29,11 +29,13 @@ public sealed class SmartRecommendNotifyDialogController : UiController
     /// <summary>Ctor (@0x14134d770, uismartrecommendbillingdialog.cpp:266) does not call SetTweenEnabled(1).</summary>
     protected override bool TweenEnabled => false;
     /// <summary>vfunc_43 (@0x14134d920, uismartrecommendbillingdialog.cpp:304): pDialog->vfunc_2(8, 0x28, -70).</summary>
-    public override void Layout(double stageW, double stageH) => AlignTo(8, 40, -70);
+    public override void Layout(double stageW, double stageH) { if (Native != null) NativePlace(stageW, stageH); else AlignTo(8, 40, -70); }
 
     SmartRecommendItem item;
     string boundSlotKey;
     uint closeTick;
+    /// <summary>When the offer goes by itself; null until it came. It outlives the window: another form of it goes on with the same offer.</summary>
+    uint? ends;
 
     public SmartRecommendItem Item => item;
     bool Loaded => Host?.Entity != null && !IsClosed;
@@ -52,7 +54,7 @@ public sealed class SmartRecommendNotifyDialogController : UiController
         Unloaded += ReleasePreviewSlot;
     }
 
-    public void SetItem(SmartRecommendItem recommendItem) => item = recommendItem;
+    public void SetItem(SmartRecommendItem recommendItem) => (item, ends) = (recommendItem, null);
 
     /// <summary>SetRecommendItem (@0x14134dc50, uismartrecommendbillingdialog.cpp:377).</summary>
     public void SetRecommendItem(int code, SmartRecommendShopTable table) => item = table?.Find(code);
@@ -68,10 +70,15 @@ public sealed class SmartRecommendNotifyDialogController : UiController
         preview.Count = (uint)Math.Max(1, item.ItemCount);
         boundSlotKey = TypeName;
         Model.ItemSlots[boundSlotKey] = new ItemInfoSlot(boundSlotKey, preview, 0, PreviewSlotIconType, 0);
-        Host.Invoke("Open", (object)boundSlotKey, item.ItemDescription, item.BuyButtonText, item.NpcImageType);
-        PlaySound(NotifyOpenSound);
-        uint delay = CloseDelayMs();
-        closeTick = delay > 0 ? ServerTick() + delay : 0;
+        if (Native != null) ShowOffer(Model.ItemSlots[boundSlotKey], ends != null);
+        else Host.Invoke("Open", (object)boundSlotKey, item.ItemDescription, item.BuyButtonText, item.NpcImageType);
+        if (ends == null)
+        {
+            PlaySound(NotifyOpenSound);
+            uint delay = CloseDelayMs();
+            ends = delay > 0 ? ServerTick() + delay : 0;
+        }
+        closeTick = ends.Value;
     }
 
     void ReleasePreviewSlot()
@@ -88,7 +95,7 @@ public sealed class SmartRecommendNotifyDialogController : UiController
         if (!Loaded || closeTick == 0) return;
         if (ServerTick() > closeTick)
         {
-            Host.Invoke("Close");
+            if (Native != null) Native.Hide(); else Host.Invoke("Close");
             closeTick = 0;
         }
     }

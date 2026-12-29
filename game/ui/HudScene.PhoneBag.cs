@@ -149,6 +149,7 @@ public partial class HudScene
         if (phoneArtIn == 0) PhoneUi.Follow(assets, GetWindow());
         WatchPhoneMenu();
         optionView?.Watch(PhoneScreenSeconds);
+        ShowLateWindows();
         RelayoutPhoneHouse();
         RelayoutPhoneFurniture();
         RelayoutDisplayParts();

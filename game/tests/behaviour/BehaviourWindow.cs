@@ -38,6 +38,8 @@ public abstract class BehaviourWindow
     /// <summary>Delegates that are no request (logs, the port's own bookkeeping).</summary>
     public virtual ICollection<string> Ignored => Array.Empty<string>();
 
+    /// <summary>Where the movie's own point lies in the native window, which begins further out when something stands out of it.</summary>
+    public virtual Vector2 Corner => Vector2.Zero;
     /// <summary>What is compared, in the window's units.</summary>
     public abstract Rect2 Area { get; }
     /// <summary>The first part that holds a point names it.</summary>

@@ -281,9 +281,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     const int PulseFrames = 80;
     /// <summary>The light round the box that has the keys, from its first frame when the box gets them. The renderer plays its frames,
     /// nothing is drawn again for them: what is drawn into the same layers later shows with the last frame only.</summary>
-    protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at)
+    protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at) => DrawPulse(l, add, symbol, place, at, pics.State(symbol, "focused").End);
+    /// <summary>The same for a light that another frame of the symbol has as a clip.</summary>
+    protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at, int frame)
     {
-        int frame = pics.State(symbol, "focused").End;
         double since = l.PulseSince(symbol, place, at);
         for (int f = 0; f < PulseFrames; f++)
         {
@@ -860,7 +861,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         soon &= ~(UInt128.One << shown);
         slotsDrawn = true;
         if (look.Empty) return;
-        foreach (var layer in look.Under) DrawSlotLayer(under, layer);
+        foreach (var layer in look.Under) DrawSlotLayer(under, layer, (layer.X, layer.Y, 1));
         bool ready = assets.ImageReady(As3View.PackImage(look.Icon));
         var icon = ready ? image(look.Icon) : null;
         if (!ready) { soon |= UInt128.One << shown; Wake(); }
@@ -870,7 +871,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             l.Pages.Add(icon);
             RenderingServer.CanvasItemAddTextureRect(l.Id, new Rect2((float)look.IconAt, (float)look.IconAt, (float)look.IconSize, (float)look.IconSize), icon.GetRid(), false, dragged ? DraggedMul : Colors.White);
         }
-        foreach (var layer in look.Over) if (icon != null || !layer.NeedsIcon) DrawSlotLayer(over, layer);
+        foreach (var layer in look.Over) if (icon != null || !layer.NeedsIcon) DrawSlotLayer(over, layer, look.PlaceOf(layer));
     }
 
     // slots whose picture is a player's own design that is still on its way from the server; a window with two lists and the sockets
@@ -972,11 +973,18 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         }
     }
 
-    void DrawSlotLayer(DrawLayer l, in BagSlotLayer layer)
+    void DrawSlotLayer(DrawLayer l, in BagSlotLayer layer, (double X, double Y, double Scale) place)
     {
-        var at = new Vector2((float)layer.X, (float)layer.Y);
+        var at = new Vector2((float)place.X, (float)place.Y);
+        float size = (float)place.Scale;
         var pic = pics.Get(layer.Symbol, 0, layer.ScaleX == 1 ? Transform2D.Identity : new Transform2D(new Vector2((float)layer.ScaleX, 0), new Vector2(0, 1), Vector2.Zero));
-        DrawPicture(l, pic, at);
+        if (size == 1) DrawPicture(l, pic, at);
+        else
+        {
+            RenderingServer.CanvasItemAddSetTransform(l.Id, new Transform2D(0, new Vector2(size, size), 0, at));
+            DrawPicture(l, pic, Vector2.Zero);
+            RenderingServer.CanvasItemAddSetTransform(l.Id, Transform2D.Identity);
+        }
         if (layer.Text == null) return;
         // the number keeps its own size and place while its plate is stretched
         var own = pics.Get(layer.Symbol, 0);

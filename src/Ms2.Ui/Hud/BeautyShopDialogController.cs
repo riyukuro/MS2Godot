@@ -54,7 +54,7 @@ public interface IBeautyCustomize
 /// them as an <see cref="IItemDragListener"/> (:926-1023). The "[debug] shopId" suffix of the
 /// title (uibeautyshopdialog.cpp:1661-1672) only shows while the client's debug mode is on, so it is not ported.</para>
 /// </summary>
-public sealed class BeautyShopDialogController : UiController, IItemDragListener
+public sealed partial class BeautyShopDialogController : UiController, IItemDragListener
 {
     public override string Movie => "uibeautyshopdialog";
     /// <summary>The CommonDepth layer of the movie: UIBeautyShopDialog's ctor sets m_2c to 0xc (uibeautyshopdialog.cpp:508).</summary>
@@ -72,6 +72,7 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     public override bool EscapeKey()
     {
         if (IsClosed) return false;
+        if (Native?.StepBack() == true) return true;
         if (!StyleSelectOpen) RequestClose();
         return true;
     }
@@ -225,6 +226,12 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     {
         if (Host?.Entity == null || curId == 0 || newId == 0 || Page != PageSpecial || ItemInfo == null) return;
         var (cur, nw) = StyleSelectRows(curId, newId);
+        if (Native != null)
+        {
+            Native.OpenChoice(LookOf(cur, 0), LookOf(nw, 1));
+            StyleSelectOpen = true;
+            return;
+        }
         Host.Invoke(Host.Entity, "openStyleSelectDialog", Host.Obj(("item0", Host.Obj(cur.ToArray())), ("item1", Host.Obj(nw.ToArray()))));
         StyleSelectOpen = true;
     }
@@ -332,6 +339,8 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        // ours: another drawing of the open salon begins as an opened one does, with the look the character came with
+        if (PageBuilt) { Customize?.StopDrag(); Customize?.RestoreSlot(WornSlot()); PreviewWithCap = false; picked = null; PickedColor = (0, 0); }
         Loaded = true;
         Closing = false;
         if (Shop != null) BuildPage();
@@ -482,12 +491,13 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
         if (fee == null)
         {
             string d = Model.Tables.Common("s_beauty_fee_default");
-            Host.Invoke(Host.Entity, "setFee", d, d, sale, false);
+            if (Native != null) Native.SetFee(new(d, null, sale)); else Host.Invoke(Host.Entity, "setFee", d, d, sale, false);
             return;
         }
         if (FeePriceText == null) return;   // GetFeePriceText is not recovered: nothing is shown rather than a guessed text
         uint cut = Sales.DiscountedPrice(SaleEventId, price, level);
-        if (cut != price) Host.Invoke(Host.Entity, "setFee", Thousands(price), FeePriceText(fee, cut), sale, true);
+        if (Native != null) Native.SetFee(new(FeePriceText(fee, cut), cut != price ? Thousands(price) : null, sale));
+        else if (cut != price) Host.Invoke(Host.Entity, "setFee", Thousands(price), FeePriceText(fee, cut), sale, true);
         else Host.Invoke(Host.Entity, "setFee", FeePriceText(fee, price), cut.ToString(System.Globalization.CultureInfo.InvariantCulture), sale, false);
     }
 
@@ -529,7 +539,7 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
         }
         initMembers.Add(("useDetailColor", useDetailColor));
         initMembers.AddRange(GuideInfo());   // SetGuideInfo (:1648)
-        Host.Invoke(Host.Entity, "initData", Host.Obj(initMembers.ToArray()));
+        if (Native != null) BuildNative(sale); else Host.Invoke(Host.Entity, "initData", Host.Obj(initMembers.ToArray()));
         if (ShopKind == KindHair) ApplyCapPreview?.Invoke(false);   // FUN_1418caec0 (:1652-1653)
         Customize?.SelectSlot(WornSlot());   // uibeautyshopdialog.cpp:1654
         PageBuilt = true;
@@ -558,7 +568,12 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
         int mode = CanColorItem(itemId) ? 3 : 2;
         var payload = CurrentItemData(itemId, mode, 0xf);
         if (payload == null) return;
-        Host.Invoke(Host.Entity, "buildCurrentItem", payload);
+        ShowPayload(payload);
+    }
+
+    void ShowPayload(IDictionary<string, object> payload)
+    {
+        if (Native != null) Native.SetCurrent(payload); else Host.Invoke(Host.Entity, "buildCurrentItem", payload);
     }
 
     /// <summary>vfunc_84 (@0x1418c5dc0) / vfunc_85 (@0x1418c5e40, uibeautyshopdialog.cpp:1026-1050): populates the skin colour
@@ -584,7 +599,7 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
         var payload = SkinColorData(id);
         if (payload == null) return;
         PreviewUnlessWorn(id);   // FUN_1418caf20 (:1067)
-        Host.Invoke(Host.Entity, "buildCurrentItem", payload);
+        ShowPayload(payload);
     }
 
     /// <summary>vfunc_87 (@0x1418c6250, uibeautyshopdialog.cpp:1084-1117): builds the style grid (worn item first on PageItems via
@@ -593,7 +608,7 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     {
         BuiltItemIds.Clear();
         int wornId = 0, wornIdx = -1;
-        var rows = new List<object>(Items.Count + 1);
+        var rows = new List<(IReadOnlyList<(string Name, object Value)> Row, int Index)>(Items.Count + 1);
         if (Page == PageItems) AddWornRow(rows, out wornId, out wornIdx);   // FUN_1418c6580 (:1092-1093)
         wornRowId = wornId;
         wornRowIndex = wornIdx;
@@ -603,18 +618,25 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
             if (row == null || wornRowId == row.ItemId) continue;
             if (BuildItemRow(row, my: false) is { } obj)
             {
-                Host.Set(obj, "idx", i);
-                rows.Add(obj);
+                rows.Add((obj, i));
                 BuiltItemIds.Add(row.ItemId);
             }
         }
         int select = Page == PageSpecial ? -1 : 0;   // :1115
-        Host.Invoke(Host.Entity, "buildItems", new AsArray(Host.RT, rows), select);
+        if (Native != null) { Native.SetLooks(rows.Select(r => LookOf(r.Row, r.Index)).ToList(), select); return; }
+        var objects = new List<object>(rows.Count);
+        foreach (var (row, index) in rows)
+        {
+            var obj = Host.Obj(row.ToArray());
+            Host.Set(obj, "idx", index);
+            objects.Add(obj);
+        }
+        Host.Invoke(Host.Entity, "buildItems", new AsArray(Host.RT, objects), select);
     }
 
     /// <summary>FUN_1418c6580 (@0x1418c6580, uibeautyshopdialog.cpp:1122-1151): prepends the worn item's row (my = true) using
     /// its matching shop row if sold, else a blank CreatePriceRow (@0x1418cbeb0) with idx = -1.</summary>
-    void AddWornRow(List<object> outRows, out int wornId, out int wornIdx)
+    void AddWornRow(List<(IReadOnlyList<(string Name, object Value)> Row, int Index)> outRows, out int wornId, out int wornIdx)
     {
         wornId = 0;
         wornIdx = -1;
@@ -628,28 +650,27 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
         found ??= new BeautyShopItem(wornId, 0, 0, 0, 0, null);   // CreatePriceRow (@0x1418cbeb0)
         if (BuildItemRow(found, my: true) is { } obj)
         {
-            Host.Set(obj, "idx", wornIdx);
-            outRows.Add(obj);
+            outRows.Add((obj, wornIdx));
             BuiltItemIds.Add(wornId);
         }
     }
 
     /// <summary>FUN_1418c6870 (@0x1418c6870, uibeautyshopdialog.cpp:1155-1177): fills one shop row with WriteItemInfo, my, merat,
     /// saleTag (when !my) and saleLock (FUN_140f02860). Returns null when the item has no data or its required achieve is absent.</summary>
-    object BuildItemRow(BeautyShopItem row, bool my)
+    IReadOnlyList<(string Name, object Value)> BuildItemRow(BeautyShopItem row, bool my)
     {
         if (row == null || row.ItemId == 0) return null;
         var info = ItemInfo != null ? ItemInfo(row.ItemId) : ItemColoringPayload.BuildBeautyItemInfo(Model?.Tables, row.ItemId);
         if (info == null) return null;
         if (!TryCheckRowLock(row, PlayerLevel(), out bool locked)) return null;
-        var members = new List<(string, object)>(info.Count + 4);
+        var members = new List<(string Name, object Value)>(info.Count + 4);
         members.AddRange(info);
         members.Add(("my", my));
         uint merat = row.Payment is { Amount: > 0 } p ? (uint)p.Amount : 0u;
         members.Add(("merat", merat));
         if (!my) members.Add(("saleTag", row.SaleTag));
         members.Add(("saleLock", locked));
-        return Host.Obj(members.ToArray());
+        return members;
     }
 
     /// <summary>FUN_1418cbc70: the hair shop and the avatar wears a cap (the equip set is the host's).</summary>
@@ -660,7 +681,8 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     {
         if (Customize == null) return;
         var (save, reset) = ButtonStates();
-        if (Host?.Entity != null)
+        if (Native != null) Native.SetButtons(save, reset);
+        else if (Host?.Entity != null)
         {
             if (Host.Child("m_save") is { } s) Host.Set(s, "enabled", save);
             if (Host.Child("m_reset") is { } r) Host.Set(r, "enabled", reset);
@@ -719,7 +741,8 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     {
         var fee = GetFee(out uint price);
         UpdateFee(fee, price);
-        if (Host?.Entity != null && Host.Child("m_pcBang") is { } pc)
+        if (Native != null) Native.SetSale(Sales.SaleIndex(SaleEventId, PlayerLevel()) == 0);
+        else if (Host?.Entity != null && Host.Child("m_pcBang") is { } pc)
             Host.Set(pc, "visible", Sales.SaleIndex(SaleEventId, PlayerLevel()) == 0);
         UpdateBill?.Invoke(price);
     }
@@ -1028,7 +1051,7 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     {
         if (!PartIsEdited(itemId)) return;
         ForcePreviewWithCap(false);
-        Host.Invoke(Host.Entity, "startChangeCustomPosition");
+        if (Native != null) Native.Custom?.Freed(); else Host.Invoke(Host.Entity, "startChangeCustomPosition");
         RefreshButtons();
     }
 
@@ -1040,7 +1063,8 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
         var part = tables.ItemModels.CustomizeFor(tables.Items.Get(itemId));
         var r = part.RangeAt(index);
         if (r.Reverse) value = r.Max - value + r.Min;
-        Host.Invoke(Host.Entity, "changeCustomSize", (double)value, Math.Max(0, part.SliderCount - index - 1));
+        if (Native != null) { Native.Custom?.Sized(index, value); RefreshButtons(); }
+        else Host.Invoke(Host.Entity, "changeCustomSize", (double)value, Math.Max(0, part.SliderCount - index - 1));
     }
 
     /// <summary>vfunc_3 (@0x1418c5c90): the page's angle follows a turn, 0 to 359 degrees.</summary>
@@ -1050,7 +1074,8 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
         ForcePreviewWithCap(false);
         int d = (int)degrees;
         if (d < 0) d += 360;
-        Host.Invoke(Host.Entity, "changeCustomDegree", d % 360);
+        if (Native != null) { Native.Custom?.Turned(d % 360); RefreshButtons(); }
+        else Host.Invoke(Host.Entity, "changeCustomDegree", d % 360);
     }
 
     static int ArgInt(object[] a, int i) => a != null && i < a.Length ? Ms2.Avm2.Rt.ToInt32(a[i]) : 0;
@@ -1061,7 +1086,7 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     {
         if (Host?.Entity == null || PreviewWithCap == preview) return;
         ApplyCapPreview?.Invoke(preview);
-        PreviewWithCap = Ms2.Avm2.Rt.ToBoolean(Host.Invoke(Host.Entity, "forceChangeCheckPreviewWithCap", preview));
+        PreviewWithCap = Native != null ? Native.ForceCap(preview) : Ms2.Avm2.Rt.ToBoolean(Host.Invoke(Host.Entity, "forceChangeCheckPreviewWithCap", preview));
     }
 
     /// <summary>OnChangeItem (@0x1418c4550, :673-691): the picked row (the list's row at the index, else a blank one of the item id),
@@ -1100,7 +1125,11 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     {
         if (args == null || args.Length < 3) return;
         uint sn = Ms2.Avm2.Rt.ToUint32(Host.Get(args[2], "colorSN"));
-        uint palette = Ms2.Avm2.Rt.ToUint32(Host.Get(args[2], "paletteID"));
+        PickColor(Ms2.Avm2.Rt.ToUint32(Host.Get(args[2], "paletteID")), sn);
+    }
+
+    void PickColor(uint palette, uint sn)
+    {
         PickedColor = (palette, sn);
         if (Customize != null) ApplyPalette?.Invoke(palette, sn);
         RefreshButtons();
@@ -1111,17 +1140,20 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     void ChangeDetailColor(object[] args)
     {
         if (args == null || args.Length == 0) return;
-        PickedColor = (0, 0);
-        int palette = (int)Ms2.Avm2.Rt.ToUint32(args[0]);
+        int color = (int)Ms2.Avm2.Rt.ToUint32(args[0]);
         int type = args.Length > 1 && Ms2.Avm2.Rt.ToUint32(args[1]) != 0 ? 2 : 0;
-        if (args.Length >= 6)
-        {
-            string tip = ClientFormat.Format(Model?.Tables.Common("s_beauty_tooltip_color"),
-                Ms2.Avm2.Rt.ToUint32(args[2]), Ms2.Avm2.Rt.ToUint32(args[3]), Ms2.Avm2.Rt.ToUint32(args[4]));
-            Host.Set(args[5], "colorTooltip", tip);
-        }
-        if (Customize != null) SetColors?.Invoke(palette, type);
+        (uint, uint, uint)? tone = args.Length >= 6 ? (Ms2.Avm2.Rt.ToUint32(args[2]), Ms2.Avm2.Rt.ToUint32(args[3]), Ms2.Avm2.Rt.ToUint32(args[4])) : null;
+        if (MixColor(color, type, tone) is { } tip) Host.Set(args[5], "colorTooltip", tip);
+    }
+
+    /// <summary>Gives the words of the tone, null without one.</summary>
+    string MixColor(int color, int type, (uint R, uint G, uint B)? tone)
+    {
+        PickedColor = (0, 0);
+        string tip = tone is var (r, g, b) ? ClientFormat.Format(Model?.Tables.Common("s_beauty_tooltip_color"), r, g, b) : null;
+        if (Customize != null) SetColors?.Invoke(color, type);
         RefreshButtons();
+        return tip;
     }
 
     /// <summary>OnCheckPreviewWithCap (:814-828): the hair shop only; the box is taken, and a hidden cap slot shows the notice 0x270.</summary>
@@ -1151,12 +1183,15 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
     {
         if (Host?.Entity == null || Customize == null || ShopKind != KindHair) return;
         capHidden = CapSlotHidden?.Invoke() ?? false;
-        Host.Invoke(Host.Entity, "setEnableCheckPreviewWithCap", IsEquipCap?.Invoke() ?? false);
+        bool cap = IsEquipCap?.Invoke() ?? false;
+        if (Native != null) Native.EnableCap(cap); else Host.Invoke(Host.Entity, "setEnableCheckPreviewWithCap", cap);
         ApplyCapPreview?.Invoke(PreviewWithCap);
     }
 
     public override bool OnCallback(string name, object[] args)
     {
+        // ours: the engine's own window can still be closed while the answer is waited for; the movie's takes no input at all then
+        if (InputOff && Native != null && name.Equals(BeautyView.CloseCall, StringComparison.OrdinalIgnoreCase) && BillIsOpen?.Invoke() != true) { RequestClose(); return true; }
         if (BillIsOpen?.Invoke() == true || InputOff) return false;   // behind the modal bill, and after a buy until its answer, the shop takes no input
         switch (name.ToLowerInvariant())
         {
@@ -1181,11 +1216,13 @@ public sealed class BeautyShopDialogController : UiController, IItemDragListener
                     picked = null;
                     PickedColor = (0, 0);
                     if (!Closing) RefreshButtons();
-                    if (Page == PageSpecial) Host.Invoke(Host.Entity, "setItemsSelectedIndex", -1);
+                    if (Page == PageSpecial && Native != null) Native.Unpick();
+                    else if (Page == PageSpecial) Host.Invoke(Host.Entity, "setItemsSelectedIndex", -1);
                     else
                     {
                         BuildList();   // vfunc_85 (:1916)
-                        if (Page == PageItems && Customize != null) ShowItem(Customize.EditItemId);
+                        // the movie's page of the colours alone shows none any more after this; the own window shows those of the colour that is back
+                        if ((Page == PageItems || Native != null && Page != PageColors) && Customize != null) ShowItem(Customize.EditItemId);
                     }
                 }
                 return true;

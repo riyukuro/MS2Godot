@@ -17,7 +17,7 @@ public abstract class PhoneProgressWindow : PhoneWindow
     /// <summary>Gives the text of a "$key" in the player's language.</summary>
     public Func<string, string> Translate = static k => k;
 
-    protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
+    protected PhoneProgressWindow(PhoneKit kit, bool dims = true) : base(kit, dims: dims) { }
     /// <summary>A panel at one side of the screen, which leaves the rest to the game (<see cref="PhoneWindow"/>).</summary>
     protected PhoneProgressWindow(PhoneKit kit, (int X, int Width) across) : base(kit, dims: false, across: across) { }
 
@@ -41,7 +41,8 @@ public abstract class PhoneProgressWindow : PhoneWindow
     /// <summary>The words that wait for the translator.</summary>
     public abstract void Start();
     /// <summary>The window is gone from its stage.</summary>
-    public void Closed() => Rest();
+    public void Closed() { Gone = true; Rest(); }
+    protected bool Gone { get; private set; }
 
     protected string T(string key) => Translate(key);
     protected static string Number(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
@@ -112,9 +113,10 @@ public abstract class PhoneProgressWindow : PhoneWindow
         return p;
     }
 
-    protected void ShowItem(ItemInfoSlot item, PhoneArea over)
+    /// <param name="own">What the window itself says of it, null for the item's own tooltip.</param>
+    protected void ShowItem(ItemInfoSlot item, PhoneArea over, IDictionary<string, object> own = null)
     {
-        if (Shown.TipOf(item) is not IReadOnlyDictionary<string, object> tip) return;
+        if ((own ?? Shown.TipOf(item)) is not IReadOnlyDictionary<string, object> tip) return;
         Sheet.Clear();
         ItemSheet.Fill(Sheet, tip, "", "");
         Sheet.Slot = 0;

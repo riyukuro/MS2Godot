@@ -21,10 +21,10 @@ AttendGiftDialog	movie	kept
 AutoReviveCountDown	AutoReviveHost	fixed
 Banner	movie	fixed
 BannerAdvertisingDialog	BannerHost	fixed
-BeautyListDialog	movie	fixed
-BeautyShopDialog	movie	fixed
+BeautyListDialog	SalonsWindowHost	fixed
+BeautyShopDialog	BeautyWindowHost	fixed
 BeautyStyleDialog	movie	fixed
-BillDialog	movie	kept
+BillDialog	ServiceBillWindowHost	kept
 BingoEventDialog	movie	forgets
 BirdHead	movie	fixed
 BirthdayCardDialog	movie	fixed
@@ -52,7 +52,7 @@ CharacterCreateSelect	JobChoiceWindowHost	fixed
 CharacterList	CharacterListWindowHost	fixed
 ChatBalloon	movie	fixed
 ChatEmoticonDialog	EmoticonWindowHost	bar
-ClosetDialog	movie	bar
+ClosetDialog	ClosetWindowHost	bar
 ClubDialog	movie	bar
 CollectItemGroupEventDialog	movie	bar
 Community	CommunityWindowHost	bar
@@ -256,7 +256,7 @@ RewardDashboardDialog	FieldRewardsWindowHost	bar
 RewardNotify	NativeRewardNotify	fixed
 RouletteDialog	movie	fixed
 RpsEventDialog	movie	bar
-SceneGameBeautyShop	movie	fixed
+SceneGameBeautyShop	SceneExitHost	fixed
 SceneLogin	SceneTitleHost	fixed
 ScreenMask	NativeScreenMask	fixed
 SelectItemBox	SelectBoxWindowHost	bar
@@ -274,7 +274,7 @@ SkillPreview	SkillPreviewWindowHost	bar
 SlimeEventBar	movie	fixed
 SmartPushStrip	NativeSmartPush	fixed
 SmartRecommendBillingDialog	movie	fixed
-SmartRecommendNotifyDialog	movie	fixed
+SmartRecommendNotifyDialog	OfferWindowHost	fixed
 SnowmanEventDialog	movie	bar
 StampEventDialog	movie	bar
 StanceBar	NativeStanceBar	fixed
@@ -316,7 +316,7 @@ UgcPvpControlDialog	movie	bar
 UnlimitedEnchantDialog	BoardWindowHost	fixed
 UpperHpBar	NativeTargetBar	fixed
 UpperHud	NativeUpperHud	fixed
-VipDialog	movie	bar
+VipDialog	VipWindowHost	bar
 VipGoodsShopDialog	movie	bar
 VisitorsBookDialog	movie	bar
 WatchAGameDialog	movie	forgets

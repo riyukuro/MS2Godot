@@ -2676,6 +2676,33 @@
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>기본값: 4x. 높이면 그래픽 카드 부담이 조금 늘어납니다.</value>
   </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>그림자 품질</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>그림자: 낮음</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>그림자: 보통</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>그림자: 높음</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>바닥 그림자의 선명도와 보이는 거리입니다. 보통은 가장자리가 더 부드럽습니다. 낮음은 내 캐릭터 주변에만 흐린 그림자가 생기며, 성능이 낮은 그래픽 카드에 도움이 됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>기본값: 높음 (원작의 그림자).</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>캐릭터 아래에 단순한 둥근 그림자</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>플레이어, NPC, 몬스터의 발밑에 자기 모습대로의 그림자 대신 단순한 둥근 그림자가 생깁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>기본값: 그래픽 품질 설정에 따릅니다.</value>
+  </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>안티에일리어싱</value>
   </data>

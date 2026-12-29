@@ -82,7 +82,7 @@ public sealed partial class CharacterCreateController
             for (int i = c.SliderCount - 1; i >= 0; i--)
             {
                 var r = c.RangeAt(i);
-                sizes.Add(new CreateSize(i, r.Display(v.GetSize(c, i)), r.Min, r.Max, SizeWord(c, i)));
+                sizes.Add(new CreateSize(i, r.Display(v.GetSize(c, i)), r.Min, r.Max, CreateCustom.WordOf(c.Type == ItemCustomize.Kind.Hair && c.Morph, c.SliderCount, i)));
             }
         bool places = (c.EditFlags & 8) != 0;
         Native.SetCustom(new CreateCustom
@@ -93,8 +93,4 @@ public sealed partial class CharacterCreateController
             Picked = places ? v.Pick : -1,
         });
     }
-
-    /// <summary>Hair that only grows as a whole has a size like any other item; hair with parts of its own has their lengths.</summary>
-    static string SizeWord(ItemCustomize c, int size) => c.Type != ItemCustomize.Kind.Hair || !c.Morph ? "$s_charcreate_size"
-        : c.SliderCount < 2 ? "$s_charcreate_length" : size == 0 ? "$s_charcreate_back_hair" : "$s_charcreate_front_hair";
 }

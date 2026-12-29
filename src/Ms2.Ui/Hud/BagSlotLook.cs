@@ -1,8 +1,8 @@
 namespace Ms2.Ui.Hud;
 
 /// <summary>One picture of a bag slot: a symbol of the shared library at a place in the slot, with its own text when it has one.
-/// <see cref="NeedsIcon"/>: it shows only once the item's icon is there.</summary>
-public readonly record struct BagSlotLayer(string Symbol, double X, double Y, double ScaleX = 1, string Text = null, double TextX = 0, double TextScale = 1, bool NeedsIcon = false);
+/// <see cref="NeedsIcon"/>: it shows only once the item's icon is there. <see cref="Sign"/>: it stands at an edge of the slot and does not grow with it.</summary>
+public readonly record struct BagSlotLayer(string Symbol, double X, double Y, double ScaleX = 1, string Text = null, double TextX = 0, double TextScale = 1, bool NeedsIcon = false, bool Sign = false);
 
 /// <summary>
 /// What a bag slot shows for the members <see cref="Items.ItemSlot.Build(List{ValueTuple{string, object}}, Data.Item, bool, int, UiModel, Items.ItemSlot.Sources)"/>
@@ -18,6 +18,11 @@ public sealed class BagSlotLook
     /// CommonSlot.DEFAULT_UGC_ICON_SIZE and DEFAULT_PET_SKIN_ICON_SIZE, 38, which onImageLoadComplete puts in the middle.</summary>
     public bool Framed;
     public bool Empty = true, NoDrag;
+    /// <summary>How large the slot is drawn, when its marks keep their own size in it.</summary>
+    public double Size = Side;
+    const double Side = 60;
+    /// <summary>The item takes no part of its own: the second slot of one that is worn in two.</summary>
+    public bool Dark;
     /// <summary>The colour of the glow around the icon (0xRRGGBB), null = none.</summary>
     public uint? Glow;
     /// <summary>The sign over the slot's upper left corner (worn, called, event), null = none.</summary>
@@ -29,8 +34,22 @@ public sealed class BagSlotLook
     public void Clear()
     {
         Under.Clear(); Over.Clear();
-        Icon = null; IconAt = 0; IconSize = 60; Framed = false; Glow = null; Ribbon = null; Empty = true; NoDrag = false; Remain = Total = 0;
+        Icon = null; IconAt = 0; IconSize = 60; Framed = false; Glow = null; Ribbon = null; Empty = true; NoDrag = Dark = false; Remain = Total = 0;
     }
+
+    /// <summary>Where a picture of <see cref="Over"/> stands and how large, in the slot's own pixels. In the original's slots of 70, measured on the
+    /// screen, a mark keeps its size and its right edge and stands one higher; the number grows with the slot and stands lower than that.</summary>
+    public (double X, double Y, double Scale) PlaceOf(in BagSlotLayer l)
+    {
+        double by = Size / Side, more = Size - Side;
+        if (more == 0) return (l.X, l.Y, 1);
+        if (l.Symbol == Count) return (l.X + 0.05 * more / by, l.Y + 0.45 * more / by, 1);
+        if (!l.Sign) return (l.X, l.Y, 1);
+        bool right = l.X >= Side / 2, low = l.Y >= Side / 2;
+        return ((l.X + (right ? more : 0)) / by, (l.Y + (low ? more : -0.1 * more)) / by, 1 / by);
+    }
+
+    const string Count = "export_slot_itemcount";
 
     static readonly string[] Grades = { null, null, "export_slot_rank_02", "export_slot_rank_03", "export_slot_rank_04", "export_slot_rank_05", "export_slot_rank_06" };
     /// <summary>The frame behind the icon of an item of a grade, null for the lowest.</summary>
@@ -90,6 +109,7 @@ public sealed class BagSlotLook
         Icon = Find(members, "iconPath", out var icon) ? icon as string : null;
         Glow = !On(members, "dropShadowDisable") && Find(members, "itemColor", out var colour) && colour is not (null or string) ? Convert.ToUInt32(colour) & 0xffffff : null;
         NoDrag = On(members, "disableDrag");
+        Dark = On(members, "grayColor");
         // BaseSlot::setItemSlotData: a slot with a ugctag member takes its size from that alone
         if (Find(members, "ugctag", out var tag)) Framed = On(tag);
         else if (On(members, "itemPetSkin")) Framed = true;
@@ -105,7 +125,7 @@ public sealed class BagSlotLook
         Add(members, Marks);
         if (enchant > 0) Over.Add(Badge("export_icon_enchant", "+", enchant));
         if (unlimited > 0) Over.Add(Badge("export_icon_unlimited", "*", unlimited));
-        if (Find(members, "itemCount", out var c) && Convert.ToString(c, System.Globalization.CultureInfo.InvariantCulture) is { Length: > 0 } count && count != "0") Over.Add(new("export_slot_itemcount", 0, 39, 1, count));
+        if (Find(members, "itemCount", out var c) && Convert.ToString(c, System.Globalization.CultureInfo.InvariantCulture) is { Length: > 0 } count && count != "0") Over.Add(new(Count, 0, 39, 1, count));
         if (Text(members, "itemSeason") is { Length: > 0 } season) Over.Add(new("export_icon_item_season", 0, 44, 1, season));
         AddCover(members);
         if (On(members, "updateIconSearchOn")) Over.Add(new("export_slot_search_on", 0, 0));
@@ -130,7 +150,7 @@ public sealed class BagSlotLook
     {
         foreach (var (member, symbol, x, y) in table)
             if (On(members, member) && !(member == "itemSkin" && On(members, "itemCash")))   // the cash mark stands in the skin mark's place
-                Over.Add(new(symbol, x, y));
+                Over.Add(new(symbol, x, y, Sign: true));
     }
 
     // one place for all covers: a member that is set takes it, one that is cleared empties it

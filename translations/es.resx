@@ -2678,6 +2678,33 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>Predeterminado: 4x. Más alto exige algo más a la tarjeta gráfica.</value>
   </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>Calidad de las sombras</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>Sombras: Bajas</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>Sombras: Medias</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>Sombras: Altas</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>La nitidez de las sombras del suelo y hasta dónde llegan. Medias: bordes más suaves. Bajas: sombras borrosas solo cerca de tu personaje; ayuda a las tarjetas gráficas modestas.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>Predeterminado: Altas (las sombras del original).</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>Sombras redondas simples bajo los personajes</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>Los jugadores, los PNJ y los monstruos tienen una sombra redonda simple bajo los pies en lugar de una con su propia forma.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>Predeterminado: según la calidad gráfica.</value>
+  </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Suavizado de bordes</value>
   </data>

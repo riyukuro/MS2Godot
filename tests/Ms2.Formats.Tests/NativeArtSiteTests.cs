@@ -72,7 +72,9 @@ public class NativeArtSiteTests
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
         "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask",
         "PetSystemCanvas.Ask", "ItemLockCanvas.Ask", "PlayInstrumentCanvas.Ask", "SystemShopCanvas.Ask",
-        "ArenaCanvas.Ask", "RankDuelCanvas.Ask", "DuelResultCanvas.Ask", "WatchCanvas.Ask", "SurvivalLobbyCanvas.Ask", "SurvivalResultCanvas.Ask" };
+        "ArenaCanvas.Ask", "RankDuelCanvas.Ask", "DuelResultCanvas.Ask", "WatchCanvas.Ask", "SurvivalLobbyCanvas.Ask", "SurvivalResultCanvas.Ask",
+        "VipCanvas.Ask", "OfferCanvas.Ask", "SalonsCanvas.Ask", "ServiceBillCanvas.Ask", "SceneExitCanvas.Ask", "BeautyCanvas.Ask", "ClosetCanvas.Ask",
+        "PlacedCanvas.Ask" };       // the parts for colours and shares, which their windows ask for
 
     [Test]
     public void EveryPartOfTheHudIsListed()

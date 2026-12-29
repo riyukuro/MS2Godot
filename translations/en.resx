@@ -3610,6 +3610,42 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Default: 4x. Higher costs a little GPU time.</value>
     <comment>Options, page Performance: last line of the hover text of "Anisotropic filtering".</comment>
   </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>Shadow quality</value>
+    <comment>Options, page Graphics: what the search finds the list of shadows by. The list itself has no name beside it.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>Shadows: Low</value>
+    <comment>Options, page Graphics: an entry of the list of shadows, which has no name beside it. Short: the list is narrow.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>Shadows: Medium</value>
+    <comment>Options, page Graphics: an entry of the list of shadows, which has no name beside it. Short: the list is narrow.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>Shadows: High</value>
+    <comment>Options, page Graphics: an entry of the list of shadows, which has no name beside it. Short: the list is narrow.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>How sharp the shadows on the ground are and how far they reach. Medium has softer edges. Low has blurred shadows near your character only; it helps weak graphics cards.</value>
+    <comment>Options, page Graphics: hover text of the list of shadows.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>Default: High (the original's shadows).</value>
+    <comment>Options, page Graphics: last line of the hover text of the list of shadows.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>Simple round shadows under characters</value>
+    <comment>Options, page Graphics: name of an on/off option under the list of shadows. What it does: Players, npcs and monsters have a simple round shadow under their feet in place of one in their own shape.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>Players, npcs and monsters have a simple round shadow under their feet in place of one in their own shape.</value>
+    <comment>Options, page Graphics: hover text of "Simple round shadows under characters".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>Default: as the graphic quality sets it.</value>
+    <comment>Options, page Graphics: last line of the hover text of "Simple round shadows under characters".</comment>
+  </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Screen-space AA</value>
     <comment>Options, page Graphics: name of an option with a list of choices. What it does: Smooths jagged edges of the 3D view. SMAA is sharper, FXAA is cheaper.</comment>
