@@ -3737,6 +3737,7 @@ public class GameOptionDialogTests
             ["bg_frame_limit"] = OwnOptionTab.Graphics,
             ["idle_frame_cap"] = OwnOptionTab.Graphics,
             ["screen_aa"] = OwnOptionTab.Graphics,
+            [ShadowOptions.Key] = OwnOptionTab.Graphics,
             // Graphics > Performance
             ["fsr"] = OwnOptionTab.Performance,
             ["fsr_sharpness"] = OwnOptionTab.Performance,
@@ -4305,7 +4306,7 @@ public class GameOptionDialogTests
         foreach (var key in ExperimentalOptionPage.AllKeys)
         {
             string tip = OptionTooltips.Of(key);
-            if (tip == null) continue;
+            if (tip == null || ExperimentalOptionPage.IsJoined(key)) continue;     // a joined one is found at the client's row (ShadowRowsTests)
             keys++;
             int tab = d.MovieIndexOf(d.PageOf(ExperimentalOptionPage.TabOf(key)));
             string control = ExperimentalOptionPage.ControlOf(key), label = ExperimentalOptionPage.LabelOf(key);

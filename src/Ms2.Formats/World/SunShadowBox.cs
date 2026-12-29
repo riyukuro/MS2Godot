@@ -19,9 +19,11 @@ public static class SunShadowBox
     public const int Atlas = 2048;
     /// <summary>The client's texel, 1.953 units.</summary>
     public const float ClientTexel = 2f * ClientHalf / Atlas;
-    /// <summary>Half the width of the client's filter in world units: its 4 x 4 taps weigh (1 - frac, 1, 1, frac) a side, a box of
-    /// 3 texels.</summary>
-    public const float FilterHalf = 1.5f * ClientTexel;
+    /// <summary>Half the width of the client's filter in texels: its 4 x 4 taps weigh (1 - frac, 1, 1, frac) a side, a box of 3. The
+    /// engine's box is no wider either.</summary>
+    public const float FilterTexels = 1.5f;
+    /// <summary>Half the width of the client's filter in world units.</summary>
+    public const float FilterHalf = FilterTexels * ClientTexel;
 
     /// <summary>Not the client's: over the last units inside the square the shadow fades out, where the client's stops at a line. It is
     /// short because the ground on screen reaches near the border: with 200 units 1.5 % of Tria's pixels, turned 180 degrees, lose shadow
@@ -41,8 +43,8 @@ public static class SunShadowBox
 
     /// <summary>The square's centre in Godot axes (y up): the target pushed along the view direction with its height dropped. As in
     /// the client the rest is not made longer again, so the push is short when the camera looks down.</summary>
-    public static Vector3 Center(Vector3 target, Vector3 viewDirection) =>
-        target + new Vector3(viewDirection.X, 0f, viewDirection.Z) * Ahead;
+    public static Vector3 Center(Vector3 target, Vector3 viewDirection, float half = ClientHalf) =>
+        target + new Vector3(viewDirection.X, 0f, viewDirection.Z) * (Ahead * MathF.Min(half / ClientHalf, 1f));
 
     /// <summary>What lies this near the border is not in full shadow: the fade, the filter's reach, and the texel the engine puts the
     /// centre on.</summary>
@@ -82,12 +84,32 @@ public static class SunShadowBox
     /// <paramref name="small"/> card, one in the processor or in a phone, keeps the client's square in place of the double one and has a
     /// soft border where that leaves something out: the double one costs it about all that the square saves. There is no size
     /// between: the engine rounds a map up to a power of two, whose texel would be finer than asked for, and the filter narrower.
+    /// High and medium have the same square, so that the finer one never costs less; low has one of its own (<see cref="PlaceNear"/>).
     /// </summary>
     public static int SizeFor(in SeenArea seen, bool small)
     {
         float need = seen.Any ? MathF.Max(seen.Size.X, seen.Size.Y) + 2f * (Margin + Step) : 0f;
         return need <= 2f * ClientHalf ? Atlas : need > 4f * ClientHalf ? Fitted : small ? Atlas : 2 * Atlas;
     }
+
+    /// <summary>Around the target of a level with one square: this far the shadow is always full.</summary>
+    public const float NearFull = 200f;
+    /// <summary>How fast that square goes to a place it has not followed to, in units a second: another target, another camera. Its border
+    /// takes a quarter of a second to pass a point, so a shadow there fades and does not switch.</summary>
+    public const float NearSpeed = 2500f;
+
+    /// <summary>The centre of the one square of a level that has one: the client's, held so near the target that its border does not
+    /// reach the target's own shadow. A camera that looks level pushes the client's farther than that. It goes by the target alone,
+    /// not by the seen ground: that changes by whole cells as the view turns, and what this square leaves out is in the picture.</summary>
+    public static Vector2 PlaceNear(Vector2 clients, Vector2 target, float half)
+    {
+        var most = new Vector2(half - LongFade - NearFull);
+        return Vector2.Clamp(clients, target - most, target + most);
+    }
+
+    /// <summary>The camera did not go from the one view to the other, it shows another place: what is around it need not fade.</summary>
+    public static bool Cut(Vector3 eye, Vector3 forward, Vector3 newEye, Vector3 newForward) =>
+        Vector3.DistanceSquared(eye, newEye) > 600f * 600f || Vector3.Dot(forward, newForward) < 0.5f;
 
     /// <summary>Whether a square with this centre and half size holds what the view shows, its border off.</summary>
     public static bool Holds(Vector2 center, in SeenArea seen, float half)

@@ -759,8 +759,10 @@ public sealed class GameOptionController : UiController, IOptionTab
 
         // the next row of the current block (NaN: the first row under a line), where the next line goes, and the last
         // control's y and kind (a lock note sits under it)
-        double next = block != null ? 0 : double.NaN, end = lineY, lastY = block != null ? -CheckPitch : lineY;   // a block begins one step under the client's row
-        var lastKind = OwnRowKind.Line;
+        double next = block != null ? 0 : double.NaN, end = lineY;
+        bool underList = block != null && !double.IsNaN(block.ListX);
+        double lastY = block == null ? lineY : underList ? -DropdownPitch : -CheckPitch;   // a block begins one step under the client's row
+        var lastKind = underList ? OwnRowKind.Choice : OwnRowKind.Line;
         double RowY(double belowLine) => double.IsNaN(next) ? lineY + belowLine : next;
 
         for (int r = 0; r < rowArr.Length; r++)
@@ -1089,6 +1091,8 @@ public sealed class GameOptionController : UiController, IOptionTab
             var block = new OwnBlock { Under = under, Rows = part };
             if (Host.Get(tab, under) is AsObject list && IsAnimationDropDown(list))
                 (block.ListX, block.ListWidth) = (Rt.ToNumber(Host.Get(list, "x")), Rt.ToNumber(Host.Get(list, "width")));
+            // the client's list has no hover text, and its entries are ours now
+            if (under == ShadowOptions.List && Host.Get(tab, under) is AsObject shadows) SetRowTip(shadows, OwnWords.Tip(ShadowOptions.ListTip));
             block.End = PopulateOwnRows(tab, children, block.Objects, part, tpl, 0, excludeButtonsFromApply: true, lay.Line, pageCheckX,
                 LineToLabel, lay.SliderToLine, block);
             foreach (var o in block.Objects) block.Ys.Add(Rt.ToNumber(Host.Get(o, "y")));
