@@ -42,7 +42,13 @@ public sealed partial class Mount
     public static bool Kept(PackSet packs, int rideId, int gender) =>
         modelKeys.GetOrCreateValue(packs).TryGetValue((rideId, gender), out var key) && NifCache.HasModel(packs, key);
 
-    /// <summary>The action table for <see cref="ReadOff"/>, parsed once (main thread).</summary>
+    /// <summary>A kept row's model and the table of its meshes; null when none is kept, or when it is posed (it has a form of its own).
+    /// Main thread.</summary>
+    internal static (ModelData Md, BuilderMeshes Meshes)? MeshesOf(PackSet packs, int rideId, int gender) =>
+        modelKeys.GetOrCreateValue(packs).TryGetValue((rideId, gender), out var key) && NifCache.Peek<Model>(packs, key) is { LiveAsked: true } m
+            && (m.Live == null || !NativePoses.On) ? (m.Md, m.Meshes) : null;
+
+    /// <summary>The action table for <see cref="ReadOff"/>, parsed once.</summary>
     public static IReadOnlyDictionary<string, string> ActionTable(PackSet packs) => Actions(packs);
 
     static string ModelKey(string archive, string kfmEntry, string nifEntry) => "mount:" + archive.ToLowerInvariant() + "/" + (kfmEntry ?? nifEntry);
@@ -51,7 +57,7 @@ public sealed partial class Mount
     /// (a worker runs it). Throws what the load would.</summary>
     public static Ahead ReadOff(ModelBuilder mb, PackSet packs, IReadOnlyDictionary<string, string> actions, int rideId, int gender)
     {
-        var (archive, kfmEntry, nifEntry) = FilesOf(packs, RideData.Load(packs, rideId), gender);
+        var (archive, kfmEntry, nifEntry) = FilesOf(packs, RideData.Of(packs, rideId), gender);
         var a = new Ahead { Key = ModelKey(archive, kfmEntry, nifEntry) };
         var kfm = kfmEntry == null ? null : KfmFile.Load(packs, archive, kfmEntry);
         var md = mb.ReadModelOff(archive, kfm == null ? nifEntry : KfmNif(kfmEntry, kfm), a.Warnings);

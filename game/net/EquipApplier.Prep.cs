@@ -61,6 +61,8 @@ public sealed partial class EquipApplier
         public string Body;
         public Movement.ActionAnims.Act[] BodyActs;
         public List<(string Key, ModelBuilder.ClipKeys Keys)> BodyClips;
+        /// <summary>No model: the texture of a makeup item's decal (<see cref="ListDecal"/>).</summary>
+        public bool Decal;
         /// <summary>The read ran to its end (a model the read never reached, its batch failing, is left to the dress).</summary>
         public volatile bool Read;
     }
@@ -71,6 +73,23 @@ public sealed partial class EquipApplier
         public string Key, Archive, Entry, Warning;
         /// <summary>The pixels, set under <see cref="EngineCalls.Gate"/> unless the texture was dropped meanwhile.</summary>
         public Image Img;
+        /// <summary>Their size; taken for this large until they are decoded.</summary>
+        public volatile int Bytes = 256 << 10;
+    }
+
+    /// <summary>The most bytes of pixels that wait for a dress: past it a prep's own decodes start when others were dressed. A crowd
+    /// of any size then holds no more than this and one player's; a mount and a change of gear do not wait. Whoever holds pixels has all of them, so they never wait for each other.</summary>
+    public static long PixelsMost = Settings.Phone ? 24 << 20 : 64 << 20;
+    /// <summary>Checks: the most that waited.</summary>
+    public static long PixelsPeak;
+
+    /// <summary>The pixels decoded, or being decoded, that no dress has taken (main thread).</summary>
+    long PixelsWaiting()
+    {
+        long bytes = 0;
+        foreach (var t in gearTextures.Values) if (!t.Taken) bytes += t.Bytes;
+        PixelsPeak = Math.Max(PixelsPeak, bytes);
+        return bytes;
     }
 
     public sealed class GearPrep
@@ -89,6 +108,8 @@ public sealed partial class EquipApplier
         internal (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) Body;
         /// <summary>Other reads of its player's arrival, done when the prep is.</summary>
         internal Task Also;
+        /// <summary>Asked once the item tables have the worn items: more such reads (null for none).</summary>
+        internal Func<Task> Listing;
         /// <summary>The item table files this prep waits for (<see cref="ListTables"/>).</summary>
         internal readonly List<Task> Tables = new();
         internal readonly List<GearModel> Models = new();
@@ -99,10 +120,15 @@ public sealed partial class EquipApplier
         /// <summary>The workers on them.</summary>
         internal readonly List<Task> Morphs = new();
         internal readonly List<string> Warnings = new();
+        /// <summary>The models a take brought, whose meshes are made one at a time (<see cref="WarmStep"/>), and where that is.</summary>
+        internal readonly List<WarmModel> Warm = new();
+        internal int WarmAt, WarmMesh;
+        /// <summary>The self node of an item's nif, by its key: only that node's meshes are drawn.</summary>
+        internal readonly Dictionary<string, string> SelfNodes = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Its models and pixels are handed over (<see cref="Take"/>).</summary>
+        internal bool Taken;
         /// <summary>The textures whose pixels the take staged in the builder, let go (or handed back) after the dress.</summary>
         internal readonly List<GearTexture> Staged = new();
-        /// <summary>The kfm files the take handed to the dress.</summary>
-        internal readonly List<string> Kfms = new();
         internal bool Dropped;
         /// <summary>Its player was counted as held past its time.</summary>
         public bool Late;
@@ -130,8 +156,9 @@ public sealed partial class EquipApplier
     internal static Action ReadHook;
 #endif
 
-    /// <summary>The kfm files a taken prep read, for the dress's <see cref="AttachKfm"/> (let go by <see cref="Release"/>).</summary>
-    readonly Dictionary<string, KfmFile> preppedKfms = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The item archive's kfm files the players here wore, kept beside their models (<see cref="nifs"/>): the next wearer's
+    /// prep reads neither again.</summary>
+    readonly Dictionary<string, KfmFile> kfms = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The gear models and textures the preps not yet taken share, by key (main thread): a second player wearing
     /// the same gear waits for the first one's read instead of reading it again.</summary>
     readonly Dictionary<string, GearModel> gearModels = new(StringComparer.OrdinalIgnoreCase);
@@ -159,12 +186,12 @@ public sealed partial class EquipApplier
     /// stance, and with <paramref name="inBattle"/> also those in it (the player's stance is set right after its dress), and the
     /// weapons' enchant glows, and the model of the mount <paramref name="rideId"/> the player rides. <paramref name="body"/>: the
     /// player's own model with the sequences it plays first, when no player has it yet (<see cref="BodyOf"/>). <paramref name="also"/>: other
-    /// reads of the arrival, which the prep is not done before.
+    /// reads of the arrival, which the prep is not done before; <paramref name="listing"/> starts those that ask for the items' rows.
     /// </summary>
     public GearPrep Prepare(IEnumerable<EquipItem> items, int gender, Ms2.Ui.Hud.PcItemUse.WornRule rule, bool inBattle = false,
-        int rideId = 0, (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) body = default, Task also = null)
+        int rideId = 0, (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) body = default, Task also = null, Func<Task> listing = null)
     {
-        var p = new GearPrep { Also = also, Body = body, RideId = rideId, Items = items as List<EquipItem> ?? items.ToList(), Gender = gender, Rule = rule, InBattle = inBattle };
+        var p = new GearPrep { Also = also, Listing = listing, Body = body, RideId = rideId, Items = items as List<EquipItem> ?? items.ToList(), Gender = gender, Rule = rule, InBattle = inBattle };
         Advance(p, false);
         return p;
     }
@@ -210,6 +237,7 @@ public sealed partial class EquipApplier
             }
             if (!docs.ContainsKey(model) && Done(TableKind.Model, model, () => ItemRowFiles.Model(model))) FindModel(model);
         }
+        if (p.RideId != 0) Done(TableKind.Ride, p.RideId, () => RideRow(p.RideId));
         // the item's own data, which the wear rule and the name tag's enchant symbol ask for
         if (p.Rule != null && LiveSession.ItemTable() is { } data)
             foreach (var item in p.Items)
@@ -228,6 +256,20 @@ public sealed partial class EquipApplier
             if (!p.Tables.Contains(t)) p.Tables.Add(t);
             return false;
         }
+    }
+
+    /// <summary>The mount's row read into <see cref="Movement.RideData.Of"/>; one that does not read is left to the ride on, which says so.</summary>
+    object RideRow(int id) { try { return Movement.RideData.Of(packs, id); } catch (Exception) { return null; } }
+
+    /// <summary>The name in front of the sequences of a player who holds <paramref name="worn"/>'s weapons (<see cref="SaveWeaponRig"/>'s
+    /// action), null without a weapon. The tables have the items' rows.</summary>
+    internal string WeaponPrefixOf(List<EquipItem> worn)
+    {
+        EquipItem rh = worn.Find(static i => i.Slot == EquipSlot.RH), lh = worn.Find(static i => i.Slot == EquipSlot.LH);
+        if (rh == null && lh == null) return null;
+        int right = rh == null ? 0 : WeaponSubtype(rh.Id), left = lh == null ? 0 : WeaponSubtype(lh.Id);
+        if (!WeaponActions.IsAllowed(right, left)) left = 0;
+        return (WeaponActions.FindAction(right, left) ?? WeaponActions.FindAction(0, 0))?.Prefix;
     }
 
     /// <summary>Lists the prep's models and effects (the tables have its items' rows).</summary>
@@ -250,7 +292,8 @@ public sealed partial class EquipApplier
         bool glows = EnchantGlow && EnchantEffectShown();
         foreach (var item in look.Shown)
         {
-            if (item.Slot == EquipSlot.SK || item.Slot == EquipSlot.FD || p.Only?.Contains(item.Slot) == false) continue;
+            if (item.Slot == EquipSlot.SK || p.Only?.Contains(item.Slot) == false) continue;
+            if (item.Slot == EquipSlot.FD) { ListDecal(p, item); continue; }
             var im = FindItem(item.Id);
             if (im == null) continue;
             if (IdleNamesOf(item.Id, out var idle))
@@ -270,7 +313,7 @@ public sealed partial class EquipApplier
                 bool attached = !string.IsNullOrEmpty((string)asset.Attribute("targetnode")) || (string)asset.Attribute("replace") == "1";
                 int had = p.Models.Count;
                 bool nif = name.TrimEnd().EndsWith(".nif", StringComparison.Ordinal);
-                if (nif) ListNif(p, name);
+                if (nif) { p.SelfNodes[NifKey(name).Key] = (string)asset.Attribute("selfnode"); ListNif(p, name); }
                 else if (attached) ListKfm(p, name);
                 if (item.Slot is EquipSlot.HR or EquipSlot.CP)
                     p.Morphed.Add((item, nif ? NifKey(name).Key : null, p.Models.Count > had ? p.Models[^1] : null));
@@ -278,6 +321,19 @@ public sealed partial class EquipApplier
                     if (a != asset && (string)a.Attribute("pony") == "1" && ForGender(a, gender)) ListKfm(p, (string)a.Attribute("name") ?? "");
             }
         }
+    }
+
+    /// <summary>A makeup item's texture, which its decal on the face draws (<see cref="ApplySkinDecal"/>); it has no model.</summary>
+    void ListDecal(GearPrep p, EquipItem item)
+    {
+        if (Ms2.Ui.Items.CharacterDecal.Of(FindItem(item.Id)) is not { } decal || Ms2.Ui.Items.CharacterDecal.Transform(item.Appearance) == null) return;
+        string archive = Ms2.Ui.Items.CharacterDecal.Archive, entry = Ms2.Ui.Items.CharacterDecal.Entry(decal.Texture);
+        if (string.IsNullOrEmpty(entry) || !packs.Exists(archive, entry)) return;
+        string tex = mb.TextureKey(archive, entry), key = "decal:" + tex;
+        if (NifCache.HasTexture(packs, tex) || !p.Listed.Add(key)) return;
+        if (!gearModels.TryGetValue(key, out var m))
+            gearModels[key] = m = new GearModel { Key = key, Decal = true, Textures = new() { (tex, archive, entry) }, Read = true };
+        Ref(p, m);
     }
 
     void ListNif(GearPrep p, string name)
@@ -314,10 +370,15 @@ public sealed partial class EquipApplier
         string kfmName = name.Replace("urn:gamebryo-animation:", "").Replace("urn:", "");
         string kfmEntry = packs.FindByFileName(ItemArchive, kfmName.ToLowerInvariant() + ".kfm");
         if (kfmEntry == null || !p.Listed.Add(kfmEntry)) return;
+        if (kfms.TryGetValue(kfmEntry, out var worn) && nifs.ContainsKey(NifBeside(kfmEntry, worn))) return;
         string key = "kfm:" + kfmEntry;
         if (!gearModels.TryGetValue(key, out var m)) gearModels[key] = m = new GearModel { Archive = ItemArchive, KfmEntry = kfmEntry };
         Ref(p, m);
     }
+
+    /// <summary>The nif of an item kfm: the file it names, beside it.</summary>
+    static string NifBeside(string kfmEntry, KfmFile kfm) =>
+        kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)] + System.IO.Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant();
 
     void ListMount(GearPrep p)
     {
@@ -433,13 +494,15 @@ public sealed partial class EquipApplier
                     }
                     if (ListTables(p)) continue;
                     ListGear(p);
+                    if (p.Listing?.Invoke() is { } more) p.Also = p.Also == null ? more : Task.WhenAll(p.Also, more);
+                    p.Listing = null;
                     p.Stage = p.Models.Count == 0 && p.Morphed.Count == 0 ? 3 : 0;
                     continue;
                 case 0:
                     // the models no worker reads yet are this prep's batch
                     p.Stage = 1;
                     List<GearModel> batch = null;
-                    foreach (var m in p.Models) if (m.Work == null) (batch ??= new()).Add(m);
+                    foreach (var m in p.Models) if (m.Work == null && !m.Decal) (batch ??= new()).Add(m);
                     if (batch == null) continue;
                     var read = Task.Run(() => ReadGear(batch));
                     foreach (var m in batch) m.Work = read;
@@ -447,6 +510,7 @@ public sealed partial class EquipApplier
                 case 1:
                     if (!Done(p.Models, wait, p)) return false;
                     if (ListEffectNifs(p)) { p.Stage = 0; continue; }
+                    if (!wait && p.Only == null && p.Items.Count > 0 && PixelsWaiting() is > 0 and var pixels && pixels >= PixelsMost) return false;   // a mount or a change waits for nobody
                     ListMorphs(p);
                     p.Stage = 2;
                     // the textures no cache holds and no worker decodes yet are this prep's batch; the others are waited for
@@ -540,7 +604,7 @@ public sealed partial class EquipApplier
                 if (m.KfmEntry != null)
                 {
                     var kfm = KfmFile.Load(packs, ItemArchive, m.KfmEntry);
-                    m.Entry = m.KfmEntry[..(m.KfmEntry.LastIndexOf('/') + 1)] + System.IO.Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant();
+                    m.Entry = NifBeside(m.KfmEntry, kfm);
                     m.Key = m.Entry;
                     m.Kfm = kfm;
                     if (!packs.Exists(ItemArchive, m.Entry)) { m.Read = true; continue; }
@@ -549,6 +613,12 @@ public sealed partial class EquipApplier
                 m.Data = mb.ReadModelOff(m.Archive, m.Entry, warnings);
                 if (warnings.Count > 0) m.Warnings = warnings;
                 NativeMeshes.Ahead(m.Data);
+                if (m.Kfm != null)
+                {
+                    string folder = m.KfmEntry[..(m.KfmEntry.LastIndexOf('/') + 1)];
+                    WornClips.Ahead(packs, mb.Spec, ItemArchive, folder, m.Kfm, m.Data);
+                    FreeControllers.Ahead(packs, mb.Spec, ItemArchive, folder.TrimEnd('/'), m.Entry, m.Kfm, m.Data);
+                }
                 ModelBuilder.ReadyShaders(m.Data, plain: true, baked: Posed);
                 System.Threading.Interlocked.Increment(ref GearWorkerReads);
                 (names ??= new(StringComparer.OrdinalIgnoreCase)).Clear();
@@ -577,7 +647,8 @@ public sealed partial class EquipApplier
             Image img = null;
             try { img = mb.DecodeOffThread(t.Archive, t.Entry, true); }
             catch (Exception ex) { t.Warning = $"gear prep: {t.Archive}/{t.Entry}: {ex.Message}"; }
-            if (img == null) continue;
+            if (img == null) { t.Bytes = 0; continue; }
+            t.Bytes = (int)img.GetDataSize();
             System.Threading.Interlocked.Increment(ref GearWorkerDecodes);
             lock (EngineCalls.Gate)
             {
@@ -593,7 +664,9 @@ public sealed partial class EquipApplier
     /// another player already handed over is in the builder's caches then.</summary>
     public void Take(GearPrep p)
     {
+        if (p.Taken) return;
         Advance(p, true);
+        p.Taken = true;
         foreach (var w in p.Warnings) GD.PushWarning(w);
         p.Warnings.Clear();
         foreach (var m in p.Models)
@@ -607,9 +680,9 @@ public sealed partial class EquipApplier
             // (which warns)
             if (m.Fx != null) { if (!Ui.EffectNif.Kept(packs, m.FxEntry)) { Ui.EffectNif.Adopt(packs, m.FxEntry, m.Fx); GearFxReadOff++; } }
             else if (m.Mount != null) { if (!Mount.Kept(packs, m.RideId, m.MountGender)) Mount.Adopt(packs, m.RideId, m.MountGender, m.Mount); }
-            else if (m.Read && m.Error == null && m.Key != null && m.FxXml == null && m.RideId == 0)
+            else if (m.Read && m.Error == null && m.Key != null && m.FxXml == null && m.RideId == 0 && !m.Decal)
             {
-                if (m.Kfm != null) { preppedKfms[m.KfmEntry] = m.Kfm; p.Kfms.Add(m.KfmEntry); }
+                if (m.Kfm != null) kfms[m.KfmEntry] = m.Kfm;
                 if (!nifs.ContainsKey(m.Key))
                 {
                     nifs[m.Key] = m.Data == null ? null : mb.Adopt(m.Archive, m.Entry, m.Data);
@@ -617,6 +690,7 @@ public sealed partial class EquipApplier
                     if (m.BodyClips != null) { bodyClips[m.Body] = m.BodyClips; m.BodyClips = null; }
                 }
             }
+            Warm(p, m);
             Unref(m);
         }
         p.Models.Clear();
@@ -651,16 +725,15 @@ public sealed partial class EquipApplier
             else img.Dispose();
         }
         p.Staged.Clear();
-        foreach (var k in p.Kfms) preppedKfms.Remove(k);
-        p.Kfms.Clear();
     }
 
     /// <summary>A prep no dress takes (its player left, or the layer): the models and textures no other prep needs stop
-    /// and their pixels are let go.</summary>
+    /// and their pixels are let go. One taken already has its models in the cache: their meshes are still made (<see cref="WarmLoose"/>).</summary>
     public void Drop(GearPrep p)
     {
         if (p.Dropped) return;
         p.Dropped = true;
+        if (p.Taken) { loose.Enqueue(p); return; }
         foreach (var m in p.Models) Unref(m);
         p.Models.Clear();
         foreach (var t in p.Textures) Unref(t);

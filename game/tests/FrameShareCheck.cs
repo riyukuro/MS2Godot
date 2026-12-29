@@ -24,6 +24,7 @@ namespace Ms2Godot.Tests;
 /// --count: thousands of instructions in place of the milliseconds of the entries (Linux, our own code and the engine's, not the
 /// kernel's): they do not depend on what else the PC does. Reading the counter costs more than the time, so frames get longer.
 /// --recording FILE: the other players and npcs of a recorded town stay, see FrameShareCheck.Others.cs.
+/// --looks FILE: how each of those players looks at ten moments, see FrameShareCheck.Looks.cs.
 /// --out FILE: FILE.tsv holds the columns' names, FILE.bin one record a frame of 32-bit floats: part, round, end of the frame (s
 /// since the start), wall ms, main thread ms on a core, ms ready for one, physics steps, collections, their pause ms, bytes, the render thread's
 /// ms on a core and ready, the movie frames the windows played, the ms this thread compiled (an export has most of it done before); then the
@@ -102,8 +103,14 @@ public partial class FrameShareCheck : Node
             string v = i + 1 < args.Length ? args[i + 1] : null;
             if (args[i].StartsWith("--off=")) off = args[i][6..].Split(';');
             else if (args[i] == "--count") count = true;
+            else if (args[i] == "--whole") Net.RemoteLayer.BodiesWhole = v == "1";
+            else if (args[i] == "--long") longMs = double.Parse(v, CultureInfo.InvariantCulture);
+            else if (args[i] == "--methods") compiledNames = new();
             else if (args[i] == "--scene") scene = v;
             else if (args[i] == "--recording") recording = v;
+            else if (args[i] == "--looks") looks = v;
+            else if (args[i] == "--looks-shots") shots = v;
+            else if (args[i] == "--every") every = double.Parse(v, CultureInfo.InvariantCulture);
             else if (args[i] == "--out") outFile = v;
             else if (args[i] == "--rounds") rounds = int.Parse(v, CultureInfo.InvariantCulture);
             else if (args[i] == "--fps") cap = int.Parse(v, CultureInfo.InvariantCulture);
@@ -140,13 +147,16 @@ public partial class FrameShareCheck : Node
     {
         long b = GC.GetAllocatedBytesForCurrentThread(), now = Clock();
         if (measuring) { ms[entry] += now - last; bytes[entry] += b - lastBytes; }
+        if (entry == 0) { restFrom = last; restTo = now; }
         last = now; lastBytes = b;
     }
+    long restFrom, restTo;     // the last "before the frame's first step", for a sampler's stacks (--long)
 
     /// <summary>The first callback of a _Process pass: the frame before it ends here.</summary>
     void FrameEnd()
     {
         Mark(steps == 0 ? 0 : 2);
+        LongFrame();
         if (!measuring) { steps = 0; return; }
         long now = Stopwatch.GetTimestamp(), was = cpu, wasReady = ready, wasRender = renderCpu, wasRenderReady = renderReady;
         ReadSched(sched, ref cpu, ref ready);
@@ -218,7 +228,7 @@ public partial class FrameShareCheck : Node
             if (OperatingSystem.IsLinux())
             {
                 static FileStream Of(int tid) => new($"/proc/self/task/{tid}/schedstat", FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite, 1);
-                sched = Of(gettid());
+                sched ??= Of(gettid());
                 if (ThreadCost.RenderTid != 0) renderSched = Of(ThreadCost.RenderTid);
             }
         }
@@ -235,7 +245,7 @@ public partial class FrameShareCheck : Node
         }
         part++;
         if (part == off.Length) { part = 0; round++; }
-        if (round == rounds) { Write(); SayOthers(); GetTree().Quit(); wait = 1e9; return; }
+        if (round == rounds) { Write(); SayOthers(); WriteLong(); GetTree().Quit(); wait = 1e9; return; }
         foreach (var m in markers) if (IsInstanceValid(m)) m.Free();
         markers.Clear();
         foreach (var (n, p, h) in stopped) if (IsInstanceValid(n)) { n.SetProcess(p); n.SetPhysicsProcess(h); }

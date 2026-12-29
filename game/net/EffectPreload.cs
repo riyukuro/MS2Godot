@@ -79,6 +79,7 @@ public sealed partial class EffectPreload : Node
     /// still read and decoded itself in its frame (a worker's prep that failed, or a texture the cache dropped since).</summary>
     public int ParsedOff, DecodedOff, ParsedInStep, DecodedInStep;
     public double Ms, MaxStepMs;
+    public int Steps;
     public int Pending => queue.Count;
     /// <summary>The files and time the frames after the field's load worked through (<see cref="_Process"/>): while the
     /// loading screen covered the field, and in frames of play, with the longest step of play.</summary>
@@ -159,6 +160,34 @@ public sealed partial class EffectPreload : Node
         foreach (var (buff, buffLevel) in skills.LevelAdditionals(id, lv)) AddBuff(buff, buffLevel, casterKind);
     }
 
+    /// <summary>Reads what <see cref="AddSkill"/> walks of a skill (its row, the skills it chains to and the additional effects they
+    /// give) into the shared tables: for a worker, before the main thread's walk. No list and no engine object is made.</summary>
+    public static void ReadChain(PackSet packs, SkillTable skills, int id, int level)
+    {
+        var buffs = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
+        var seen = new HashSet<(bool Buff, int Id, int Level)>();
+        void Buff(int buff, int lv)
+        {
+            lv = Math.Max(1, lv);
+            if (buff <= 0 || !seen.Add((true, buff, lv)) || buffs.GetLevel((uint)buff, (ushort)lv) is not { } data) return;
+            foreach (var (skill, skillLevel) in data.Skills) Skill((int)skill, skillLevel);
+            foreach (var (next, nextLevel) in data.Additionals) Buff((int)next, nextLevel);
+        }
+        void Skill(int skill, int lv)
+        {
+            lv = Math.Max(1, lv);
+            if (skill <= 0 || !seen.Add((false, skill, lv))) return;
+            for (int i = 0, n = skills.MotionCount(skill, lv); i < n; i++)
+            {
+                if (skills.Motion(skill, lv, i) is not { } mo) continue;
+                foreach (var (next, nextLevel) in mo.ActionSkills) Skill(next, nextLevel);
+                foreach (var (buff, buffLevel) in mo.ActionAdditionals) Buff(buff, buffLevel);
+            }
+            foreach (var (buff, buffLevel) in skills.LevelAdditionals(skill, lv)) Buff(buff, buffLevel);
+        }
+        Skill(id, level);
+    }
+
     public void AddFile(string xml, int casterKind)
     {
         if (string.IsNullOrEmpty(xml)) return;
@@ -180,6 +209,58 @@ public sealed partial class EffectPreload : Node
         listed[xml] = (cls, prep);
         queue.Enqueue(prep);
         if (casterKind != Ms2.Audio.SoundMusicEffectState.CasterMyPc) npcFiles.Add(xml);
+    }
+
+    /// <summary>No effect waits for its files (a field where players fight each other): another player's plays in the frame that asks.</summary>
+    internal bool AtOnce;
+    /// <summary>Files an effect waits for (<see cref="Urgent"/>), in the order of their asks: their steps come before the list's.</summary>
+    readonly Queue<FilePrep> urgent = new();
+    /// <summary>Files never listed that need no step: every scene of theirs is kept (<see cref="Ready"/>).</summary>
+    readonly HashSet<string> played = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Lists a file whose effect waits for it, before the files listed so far.</summary>
+    public void Urgent(string xml, int casterKind)
+    {
+        AddFile(xml, casterKind);
+        if (listed.TryGetValue(xml, out var l)) Hurry(l.Prep);
+    }
+
+    void Hurry(FilePrep f)
+    {
+        if (f.Done || f.Urgent) return;
+        f.Urgent = true;
+        urgent.Enqueue(f);
+    }
+
+    /// <summary>An npc in play waits for the effects its spawn plays (<see cref="SpawnReady"/>): their files come before the list's.</summary>
+    public void UrgentSpawn(int npcId)
+    {
+        if (spawnFiles.TryGetValue(npcId, out var files)) foreach (var f in files) Hurry(f);
+    }
+
+    /// <summary>The first file an effect waits for whose workers are done; null when there is none.</summary>
+    FilePrep UrgentHere(bool wait)
+    {
+        int ahead = 0;
+        foreach (var q in urgent)
+        {
+            if (++ahead > PrepAhead) break;
+            if (!q.Done && Prepare(q, wait)) return q;
+        }
+        return null;
+    }
+
+    /// <summary>Whether playing an effect file reads nothing: its steps all ran, or the process keeps its parts' list and every scene of it.</summary>
+    public bool Ready(string xml)
+    {
+        if (listed.TryGetValue(xml, out var l)) return l.Prep.Done;
+        if (played.Contains(xml)) return true;
+        if (!table.Known(xml, out var parts)) return false;
+        if (parts != null)
+            foreach (var part in parts)
+                if (EffectObjectKfm(part) != null || OverrideEntry(part) != null || NifEntry(part) is { } entry && !NifCache.HasModel(packs, CombatLayer.SceneKey(entry))) return false;
+        played.Add(xml);
+        return true;
     }
 
     /// <summary>Records <paramref name="key"/> at <paramref name="casterKind"/>'s class: true when it was not listed or only
@@ -423,9 +504,19 @@ public sealed partial class EffectPreload : Node
         /// <summary>The next part a step looks at, and whether the pixels went to the builder (<see cref="ModelBuilder.Stage"/>).</summary>
         public int Part;
         public bool Staged;
-        /// <summary>Its steps all ran (taken off the list).</summary>
+        /// <summary>The next texture a step makes from the staged pixels, and the next mesh of the scene whose effect comes next.</summary>
+        public int Texture = int.MaxValue, Mesh;
+        /// <summary>The meshes of that scene whose effect a step made already (<see cref="MeshesAStep"/>).</summary>
+        public int Shown;
+        public EffectScene Meshing;
+        /// <summary>Its steps all ran (taken off the list, or leaves it at the head).</summary>
         public bool Done;
+        /// <summary>An effect waits for it (<see cref="EffectPreload.Urgent"/>).</summary>
+        public bool Urgent;
     }
+
+    /// <summary>The most meshes of an effect one step puts on the made one, each with its materials (a mount's or a boss's has dozens).</summary>
+    public const int MeshesAStep = 4;
 
     /// <summary>How many files at the head of the list have their prep running ahead of their steps.</summary>
     const int PrepAhead = 6;
@@ -597,19 +688,34 @@ public sealed partial class EffectPreload : Node
     {
         if (queue.Count == 0) return false;
         int ahead = 0;
+        foreach (var q in urgent)
+        {
+            if (++ahead > PrepAhead) break;
+            if (!q.Done) Prepare(q, false);
+        }
+        ahead = 0;
         foreach (var q in queue)
         {
             if (++ahead > PrepAhead) break;
-            Prepare(q, false);
+            if (!q.Done) Prepare(q, false);
         }
-        var f = queue.Peek();
+        // the first an effect waits for, else the list's head (also while the waited one's prep runs); a file begun goes on after it
+        var f = UrgentHere(wait) ?? queue.Peek();
         if (!Prepare(f, wait)) return false;
         long t0 = Stopwatch.GetTimestamp();
         if (!f.Staged)
         {
             f.Staged = true;
-            if (f.Images != null) { foreach (var (key, img) in f.Images) mb.Stage(key, img); f.Images = null; DecodedOff += f.ToDecode.Count; }
+            if (f.Images != null) { foreach (var (key, img) in f.Images) mb.Stage(key, img); f.Images = null; DecodedOff += f.ToDecode.Count; f.Texture = 0; }
             if (f.Parsed != null) ParsedOff += f.Parsed.Count;
+        }
+        // one texture a step, before the effect that would make them all in one
+        if (f.Texture < (f.ToDecode?.Count ?? 0))
+        {
+            var (_, archive, texture) = f.ToDecode[f.Texture++];
+            mb.MakeStaged(archive, texture);
+            Took(t0);
+            return true;
         }
         var parts = f.Parts ?? table.Get(f.Xml);   // a prep that failed read no list
         var cls = CombatLayer.ClassOf(f.Kind);
@@ -619,13 +725,19 @@ public sealed partial class EffectPreload : Node
             var part = parts[f.Part++];
             // an effect object part: its kfm model, every sequence and the meshes, so the cast builds none; a part with a nif
             // file of its own comes again on the next step for that
-            if (EffectObjectKfm(part) is { } kfm && objectModels.Add(kfm) && EffectObjectModel.Get(packs, mb, kfm) is { } model)
+            if (EffectObjectKfm(part) is { } kfm && !objectModels.Contains(kfm))
             {
-                model.BuildAll(packs, mb);
-                mb.Build(model.Data, "EffectObjectWarm", model.Meshes).Free();
-                ObjectModels++;
+                var model = EffectObjectModel.Get(packs, mb, kfm);
+                if (model != null)
+                {
+                    if (model.BuildNext(packs, mb)) { f.Part--; break; }   // one sequence a step, then the meshes
+                    mb.Build(model.Data, "EffectObjectWarm", model.Meshes).Free();
+                    ObjectModels++;
+                }
+                objectModels.Add(kfm);
                 if (NifEntry(part) != null) f.Part--;
-                break;                                 // one model a step
+                if (model != null) break;
+                continue;
             }
             // a textureoverride part: its texture made from the worker's pixels (TextureOverrideEffect.Make takes it from the
             // cache at the cast), held for the field (overrideTextures)
@@ -652,8 +764,12 @@ public sealed partial class EffectPreload : Node
             }
             else if (sc != null) NifCache.Touch(packs, CombatLayer.SceneKey(entry), cls);   // another file's part: this one's class too
             if (sc == null || built.TryGetValue(sc, out _)) continue;
-            built.Add(sc, null);
-            var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0)
+            if (sc != f.Meshing) { f.Meshing = sc; f.Mesh = 0; f.Shown = 0; }
+            if (EffectInstance.BuildNextMesh(sc, mb, ref f.Mesh)) { f.Part--; break; }   // one mesh a step, then the effect
+            var range = (f.Shown, f.Shown += MeshesAStep);
+            if (f.Shown < sc.Meshes.Count) f.Part--;   // an effect of many meshes is made in parts, one a step
+            else built.Add(sc, null);
+            var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0, only: range)
                 { Visible = false, ProcessMode = ProcessModeEnum.Disabled };
             AddChild(inst);
             warming.Add((inst, Engine.GetFramesDrawn()));
@@ -663,14 +779,23 @@ public sealed partial class EffectPreload : Node
         DecodedInStep += mb.Decodes - decodes0;
         if (parts == null || f.Part >= parts.Count)
         {
-            queue.Dequeue().Done = true;
+            f.Done = true;
+            while (urgent.Count > 0 && urgent.Peek().Done) urgent.Dequeue();
+            while (queue.Count > 0 && queue.Peek().Done) queue.Dequeue();   // one done before its turn leaves the list here
             Files++;
-            mb.DropStaged();                           // the file's pixels no load took (the cache had their textures)
+            // the file's own pixels no load took (the cache had their textures): the others are a half made body's, or another file's
+            for (int i = 0; i < (f.ToDecode?.Count ?? 0); i++) mb.DropStaged(f.ToDecode[i].Key);
         }
+        Took(t0);
+        return true;
+    }
+
+    void Took(long t0)
+    {
         double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        Steps++;
         Ms += ms;
         MaxStepMs = Math.Max(MaxStepMs, ms);
-        return true;
     }
 
     /// <summary>Effects still waiting for their frame (<see cref="warming"/>).</summary>
@@ -695,21 +820,40 @@ public sealed partial class EffectPreload : Node
         GD.Print($"MS2Godot effect preload: made effects drawn with the camera and freed (frame {now})");
     }
 
+    /// <summary>The frames in a row that leave no time for a step before one makes it all the same.</summary>
+    const int PassedFrames = 5, PassedForPlayers = 30;
+    int passed;
+    /// <summary>The time every frame of play gives while something in play waits for a file (<see cref="urgent"/>: another player's hit,
+    /// which is not played when it comes too late, or an npc that is not shown before its spawn effects are here), whatever else came.</summary>
+    const double UrgentMs = 1;
+
     public override void _Process(double delta)
     {
         if (warming.Count > 0) Sweep();
         if (queue.Count == 0) return;
+        using var part = SpawnCost.In(SpawnCost.Part.Preload);
         long t0 = Stopwatch.GetTimestamp();
         // the loading screen's fade-out shows the field: its frames get the in-play budget and count as play
         // (FieldContents.CoverOpaque)
         bool covered = World.FieldContents.CoverOpaque;
         double budget = World.FieldContents.SettleHeldForPreload ? HeldBudgetMs : covered ? CoveredBudgetMs : FrameBudgetMs;
+        // in play the players and npcs who come share the frame's time with it: with none left it makes one step every few frames
+        bool shares = !covered && !World.FieldContents.SettleHeldForPreload && !World.FieldContents.CoverUp;
+        if (shares)
+        {
+            if (urgent.Count > 0) { budget = Math.Max(UrgentMs, Math.Min(budget, ArrivalTime.FrameMs - ArrivalTime.Ms)); passed = 0; }
+            else budget = ArrivalTime.PlayersWait ? 0 : Math.Min(budget, ArrivalTime.FrameMs - ArrivalTime.Ms);
+            if (budget <= 0 && ++passed < (ArrivalTime.PlayersWait ? PassedForPlayers : PassedFrames)) return;
+            budget = Math.Max(budget, 0.001);   // one step
+            passed = 0;
+        }
         while (Stopwatch.GetElapsedTime(t0).TotalMilliseconds < budget)
         {
             long s0 = Stopwatch.GetTimestamp();
             int files0 = Files;
             if (!Step(false)) break;       // the list is empty, or its head's prep still runs: the next frame goes on
             double ms = Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
+            if (shares) ArrivalTime.Add(s0);
             LateFiles += Files - files0;
             if (covered) LateCoveredMs += ms;
             else { LatePlayMs += ms; LatePlayMaxStepMs = Math.Max(LatePlayMaxStepMs, ms); }

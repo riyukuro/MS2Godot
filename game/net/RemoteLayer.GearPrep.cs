@@ -42,24 +42,34 @@ public sealed partial class RemoteLayer
         public readonly Queue<ReplayEvent> Pending = new();
         /// <summary>Counts up with each hold: the players ready in one frame are dressed as they came.</summary>
         public readonly long Order;
+        /// <summary>Its body, once its first piece is made.</summary>
+        public BodyWork Body;
+        /// <summary>When its files were here, its place in the order (<see cref="SortReady"/>), and that its last piece waited a frame.</summary>
+        public long ReadySince;
+        public ulong ReadyFrame;
+        /// <summary>It wears nothing (null: not looked at).</summary>
+        public bool? Bare;
+        public int Rank;
+        public float Away;
+        public bool Waited;
         public HeldUser(UserAddedEvent add, long order) { Add = add; Order = order; }
     }
 
-    /// <summary>The time of one frame that goes to dressing players who came into view: past it the next ones wait for the next
-    /// frame, held as for their prep, so a crowd does not stop one frame. At least one is dressed a frame. A replayed gate run
-    /// dresses them all at once (its frames must not depend on the machine).</summary>
-    public static double DressMs = Ui.HudScene.GateTickMs == null ? 4 : double.PositiveInfinity;
-    /// <summary>The most players one frame dressed, and the players a frame left to the next (for logs and checks).</summary>
+    /// <summary>The time of one frame that goes to the bodies of players who came into view, with all else that comes into play
+    /// (<see cref="ArrivalTime"/>): past it the next piece waits for the next frame, so neither a crowd nor one richly dressed player
+    /// stops a frame. At least one piece is made a frame. A replayed gate run dresses them all at once (its frames must not
+    /// depend on the machine).</summary>
+    public static double DressMs = Ui.HudScene.GateTickMs == null ? ArrivalTime.FrameMs : double.PositiveInfinity;
+    /// <summary>The most players one frame showed, and the pieces a frame left to the next (for logs and checks).</summary>
     public static int DressedAtOnce, DressesPutOff;
-    double dressMs;        // this frame's dresses
-    int dressed;
+    int dressed;           // the players this frame showed
     bool inFrame;          // the frame's own drain: a packet that catches up to a player is not put off
     long holds;
 
     /// <summary>The frame has spent its dressing time (behind a loading cover nobody sees a long frame: no limit).</summary>
     bool DressLater()
     {
-        if (!inFrame || dressed == 0 || dressMs < DressMs || Ms2.Ui.FieldMoveCover.Up || World.FieldContents.CoverUp) return false;
+        if (!Spreads || steps == 0 || ArrivalTime.Ms < frameShare) return false;
         DressesPutOff++;
         return true;
     }
@@ -142,7 +152,7 @@ public sealed partial class RemoteLayer
     void HookGearPrep()
     {
         mainThread = System.Environment.CurrentManagedThreadId;
-        Tracker.UserAdded = e => { if (System.Environment.CurrentManagedThreadId == mainThread) StartGearPrep(e); };
+        Tracker.UserAdded = e => { if (System.Environment.CurrentManagedThreadId == mainThread && !PrepLater(e)) StartGearPrep(e); };
     }
 
     /// <summary>PC::CanUseItem of the added PC (pc.cpp:4683): the add record's PC bang grade (scenestategame.cpp:11151),
@@ -167,33 +177,136 @@ public sealed partial class RemoteLayer
         return t;
     }
 
+    /// <summary>The worker's read of the levels of the buffs the player comes with (<see cref="AddUserBuffs"/>).</summary>
+    Task BuffsOf(FieldAddUser u)
+    {
+        var of = levelOf ??= Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional.GetLevel;
+        return Task.Run(() => { foreach (var b in u.Buffs) of(unchecked((uint)b.SkillId), unchecked((ushort)b.Level)); });
+    }
+
     /// <summary>The items the add's dress wears (<see cref="Spawn"/>'s look).</summary>
     IEnumerable<EquipItem> WornOf(FieldAddUser u) => WornEquips.Look(u.Equips, u.Outfit2, OutfitShown(u.SkinTabStart, u.SkinTabEnd));
+
+    /// <summary>The time a frame gives to the preps' own steps on the main thread (each names a player's files, sequences and buffs for
+    /// the workers), in ms: the rest of the frame's share is for the bodies.</summary>
+    public static double PrepMs = ArrivalTime.FrameMs / 2;
+    ulong prepFrame;
+    double prepMs;
+    /// <summary>Checks: the preps a frame left to the next.</summary>
+    public static int PrepsPutOff;
+
+    void PrepTook(long since)
+    {
+        ArrivalTime.Add(since);
+        if (prepFrame != Engine.GetProcessFrames()) { prepFrame = Engine.GetProcessFrames(); prepMs = 0; }
+        prepMs += System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds;
+    }
+
+    /// <summary>This frame's time for preps is spent: the player's turn comes in a later one (<see cref="GearReady"/>), in the order they
+    /// came. One who wears nothing has little to name.</summary>
+    bool PrepLater(UserAddedEvent e)
+    {
+        if (!Seen || GearPrepOff || prepFrame != Engine.GetProcessFrames() || prepMs < PrepMs || !WearsAny(e.User)) return false;
+        PrepsPutOff++;
+        return true;
+    }
+
+    /// <summary>The player wears an item that is shown; one who does not is a small body.</summary>
+    bool WearsAny(FieldAddUser u)
+    {
+        foreach (var i in WornOf(u)) if (i.Slot != EquipSlot.SK) return true;
+        return false;
+    }
 
     void StartGearPrep(UserAddedEvent e)
     {
         if (GearPrepOff || e.User.User.CharacterId == selfCharacter || gearPreps.ContainsKey(e) || !IsInsideTree()) return;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         SpawnCost.Enter(SpawnCost.Part.Prep);
         byte gender = e.User.User.Gender;
         var worn = WornOf(e.User).ToList();   // perf-ok: once per player who comes into view, and the prep keeps it
         // a player who wears nothing waits for no read: its body, when it is the first, is read by the spawn
         bool dressed = worn.Exists(i => i.Slot != EquipSlot.SK);
         var also = dressed ? TablesOf(worn, gender) : null;
-        if (e.User.Ride != null && ReadRider(gender, e.User.Ride.RideId) is { } rider) also = also == null ? rider : System.Threading.Tasks.Task.WhenAll(also, rider);
+        if (e.User.Buffs.Count > 0) also = also == null ? BuffsOf(e.User) : System.Threading.Tasks.Task.WhenAll(also, BuffsOf(e.User));
         gearPreps[e] = equip.Prepare(worn, gender, RuleOf(e.User, out _), e.User.InBattle, e.User.Ride?.RideId ?? 0,
-            !dressed || bodies.ContainsKey(gender) ? default : (BodyDir(gender), BodyNif(gender), FirstActs), also);
+            !dressed || bodies.ContainsKey(gender) ? default : (BodyDir(gender), BodyNif(gender), FirstActs), also, () => ReadPoses(e.User, worn));
         SpawnCost.Leave();
+        PrepTook(t0);
+    }
+
+    /// <summary>What a player plays within moments of its add, beside <see cref="FirstActs"/>: a fall, and the bores its idle draws.</summary>
+    internal static readonly Movement.ActionAnims.Act[] ArrivalActs = [.. FirstActs, Movement.ActionAnims.Act.JumpFall, Movement.ActionAnims.Act.Bore];
+    /// <summary>What it plays once it draws its weapon.</summary>
+    static readonly Movement.ActionAnims.Act[] StanceActs = [Movement.ActionAnims.Act.BattleIdle, Movement.ActionAnims.Act.Run];
+    static readonly Movement.ActionAnims.Act[] BattleArrivalActs = [.. ArrivalActs, Movement.ActionAnims.Act.BattleIdle];
+    readonly HashSet<(byte Gender, string Prefix, Movement.ActionAnims.Act[] Acts)> actsRead = new();
+    /// <summary>Those asked for before a player had the body: read once it is there (<see cref="ReadWaitingActs"/>).</summary>
+    readonly List<(byte Gender, string Prefix, Movement.ActionAnims.Act[] Acts)> actsWaiting = new();
+    readonly Ms2.Ui.Items.SetNameWatch arrivalSet = new();
+
+    /// <summary>Workers read the sequences the player stands, walks and jumps with (its weapon's in battle, else its set's) and those it
+    /// rides with, for the skeleton's library and the engine's poses; null when they were asked for before, or no player has
+    /// the body yet. A weapon that is not drawn has its stance read too, and nobody waits for that.</summary>
+    Task ReadPoses(FieldAddUser u, List<EquipItem> worn)
+    {
+        byte gender = u.User.Gender;
+        var rider = u.Ride != null ? ReadRider(gender, u.Ride.RideId) : null;
+        string weapon = equip.WeaponPrefixOf(worn), set = "";
+        if (LiveSession.SetItemTable() is { } table)
+        {
+            arrivalSet.Reset();
+            arrivalSet.Fill(u.Equips, u.Outfit2, LiveSession.WornLayer, LiveSession.SetItemIdOf, ServerNow());
+            arrivalSet.Commit(table);
+            set = arrivalSet.Name ?? "";
+        }
+        bool drawn = u.InBattle && weapon != null;
+        var acts = ReadActs(gender, drawn ? weapon : set, drawn ? BattleArrivalActs : ArrivalActs);
+        if (!drawn && weapon != null) ReadActs(gender, weapon, StanceActs);
+        return rider == null ? acts : acts == null ? rider : Task.WhenAll(rider, acts);
+    }
+
+    /// <summary>The acts' sequences with that name in front, read once per body and name.</summary>
+    Task ReadActs(byte gender, string prefix, Movement.ActionAnims.Act[] acts)
+    {
+        if (!actsRead.Add((gender, prefix, acts))) return null;
+        if (!bodies.TryGetValue(gender, out var body) || body.anims == null) { actsWaiting.Add((gender, prefix, acts)); return null; }
+        var seqs = body.anims.PlayedBy(acts, prefix);
+        var tracks = body.anims.PrefetchNow(seqs);
+        var clips = poses?.Expect(gender, seqs, "");
+        return clips == null ? tracks : tracks == null ? clips : Task.WhenAll(clips, tracks);
+    }
+
+    /// <summary>The body's first player is here: the sequences the adds before it asked for are read now.</summary>
+    void ReadWaitingActs(byte gender)
+    {
+        for (int i = actsWaiting.Count - 1; i >= 0; i--)
+        {
+            if (actsWaiting[i].Gender != gender) continue;
+            var w = actsWaiting[i];
+            actsWaiting.RemoveAt(i);
+            actsRead.Remove(w);
+            ReadActs(w.Gender, w.Prefix, w.Acts);
+        }
     }
 
     /// <summary>The add may run: its prep is done or past <see cref="GearHoldMs"/>.</summary>
     bool GearReady(UserAddedEvent e)
     {
         if (GearPrepOff || e.User.User.CharacterId == selfCharacter) return true;
-        if (!gearPreps.TryGetValue(e, out var p)) { StartGearPrep(e); if (!gearPreps.TryGetValue(e, out p)) return true; }
+        if (!gearPreps.TryGetValue(e, out var p))
+        {
+            if (inFrame && PrepLater(e)) return false;
+            StartGearPrep(e);
+            if (!gearPreps.TryGetValue(e, out p)) return true;
+        }
         if (GearPrepPaused) return false;
+        if (inFrame && p.Stage < 3 && PrepLater(e)) return p.Ms >= GearHoldMs;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         SpawnCost.Enter(SpawnCost.Part.Prep);
         bool done = equip.Advance(p, false);
         SpawnCost.Leave();
+        PrepTook(t0);
         if (done) return true;
         if (p.Ms < GearHoldMs) return false;
         if (!p.Late) { p.Late = true; GearHoldTimeouts++; }
@@ -203,6 +316,7 @@ public sealed partial class RemoteLayer
     /// <summary>The add's prep, taken for its dress (null without one).</summary>
     EquipApplier.GearPrep TakeGear(UserAddedEvent e)
     {
+        StartGearPrep(e);   // one asked for before its prep's turn came
         if (!gearPreps.Remove(e, out var p)) return null;
         SpawnCost.Enter(SpawnCost.Part.Prep);
         equip.Take(p);
@@ -223,8 +337,9 @@ public sealed partial class RemoteLayer
             case UserAddedEvent add:
                 if (heldUsers.Remove(add.User.ObjectId, out var replaced)) DropHeld(replaced);
                 DropRide(add.User.ObjectId);
-                if (add.User.User.CharacterId == selfCharacter || GearReady(add) && !DressLater()) return false;
+                if (add.User.User.CharacterId == selfCharacter || GearReady(add) && !Spreads) return false;
                 heldUsers[add.User.ObjectId] = new HeldUser(add, ++holds);
+                readyInQueue = true;   // its files may be here: its body starts in this frame
                 return true;
             case UserRemovedEvent rem:
                 if (heldUsers.Remove(rem.ObjectId, out var gone)) DropHeld(gone);
@@ -294,43 +409,40 @@ public sealed partial class RemoteLayer
         TakeGearChangeOf(objectId);
     }
 
-    /// <summary>Dresses the held players whose prep is done, as they came, as far as the frame's time goes (each frame before
-    /// the queue).</summary>
-    void TakeReadyHeld()
-    {
-        try
-        {
-            foreach (var h in heldUsers.Values) if (GearReady(h.Add)) readyHeld.Add(h);
-            if (readyHeld.Count > 1) readyHeld.Sort(static (a, b) => a.Order.CompareTo(b.Order));
-            foreach (var h in readyHeld)
-            {
-                if (DressLater()) break;
-                TakeHeld(h, ready: true);
-            }
-        }
-        finally { readyHeld.Clear(); }
-    }
-
     /// <summary>Ends a hold: the add's dress (waiting for its workers when they are still on it), then its player's events.
     /// A hold another take ended already (a handler of an earlier dress in the same pass) is not dressed again.</summary>
     void TakeHeld(HeldUser h, bool ready = false)
     {
         if (!heldUsers.TryGetValue(h.Add.User.ObjectId, out var cur) || cur != h) return;
         heldUsers.Remove(h.Add.User.ObjectId);
-        if (!ready && !GearReady(h.Add)) GearForcedTakes++;
-        Apply(h.Add);
-        while (h.Pending.TryDequeue(out var ev)) Apply(ev);
+        if (!ready && h.Body == null && !GearReady(h.Add)) GearForcedTakes++;
+        takenBody = h.Body;
+        try { Apply(h.Add); }
+        catch (Exception ex) { EventFault(nameof(UserAddedEvent), ex); }
+        finally { takenBody = null; }
+        while (h.Pending.TryDequeue(out var ev)) ApplyWaited(ev);
+    }
+
+    /// <summary>An event that waited: a throw stops its own handling only, as in <see cref="Drain"/>, so the ones behind it are not lost.</summary>
+    void ApplyWaited(ReplayEvent ev)
+    {
+        try { Apply(ev); }
+        catch (Exception ex) { EventFault(ev.GetType().Name, ex); }
     }
 
     void DropHeld(HeldUser h)
     {
+        DropBody(h.Body);
         if (gearPreps.Remove(h.Add, out var p)) equip.Drop(p);
     }
 
     void DropGearPreps()
     {
         DropRides();
+        foreach (var h in heldUsers.Values) DropBody(h.Body);
         heldUsers.Clear();
+        ArrivalTime.PlayersWait = false;
+        equip.DropLoose();
         foreach (var p in gearPreps.Values) equip.Drop(p);
         gearPreps.Clear();
     }

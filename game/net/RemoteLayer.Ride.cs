@@ -358,7 +358,7 @@ public sealed partial class RemoteLayer
         if (r.Ridee == null) return;
         r.Ridee.Mount?.LoopFx.Stop(RegionFx, StopKeptEffect);
         if (r.RideeBar != null) { bars.Remove(r.Ridee.Body); r.RideeBar = null; }
-        r.Ridee.Free();
+        FreeBody(r.Ridee);
         r.Ridee = null;
         r.RideeObjectId = 0;
         if (r.Pc != null) r.Pc.Ridee = null;

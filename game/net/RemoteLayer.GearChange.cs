@@ -65,11 +65,43 @@ public sealed partial class RemoteLayer
             foreach (var h in heldGear.Values) if (!GearPrepPaused && equip.Advance(h.Prep, false) || h.Prep.Ms >= GearHoldMs) readyGear.Add(h);
             foreach (var h in readyGear)
             {
-                if (DressLater()) break;
-                if (heldGear.TryGetValue(h.User.ObjectId, out var cur) && cur == h) TakeGearChange(h);
+                if (!heldGear.TryGetValue(h.User.ObjectId, out var cur) || cur != h) continue;
+                if (!WarmHeld(h.Prep) || DressLater(h.Prep)) break;
+                TakeGearChange(h);
             }
         }
         finally { readyGear.Clear(); }
+    }
+
+    /// <summary>Makes the new meshes of a gear change or a mount whose files are here, as far as the frame's time goes; false while one is
+    /// missing.</summary>
+    bool WarmHeld(EquipApplier.GearPrep p)
+    {
+        if (p == null || !Spreads) return true;
+        for (;;)
+        {
+            if (DressLater(p)) return false;
+            long t0 = Stopwatch.GetTimestamp();
+            equip.Take(p);
+            bool made = equip.WarmStep(p);
+            ArrivalTime.Add(t0);
+            if (!made) return true;
+            steps++; BodySteps++;
+        }
+    }
+
+    /// <summary>A mount or a change of gear waits no longer than this behind the players who come: past it each frame gives it
+    /// <see cref="OverdueMs"/>. Its player's packets wait with it.</summary>
+    internal const double HeldMostMs = 500;
+    const double OverdueMs = 1;
+    long overdueSince;   // this frame's first overdue piece
+
+    bool DressLater(EquipApplier.GearPrep p)
+    {
+        if (!DressLater()) return false;
+        if (p == null || p.Ms < HeldMostMs) return true;
+        if (overdueSince == 0) { overdueSince = Stopwatch.GetTimestamp(); return false; }
+        return Stopwatch.GetElapsedTime(overdueSince).TotalMilliseconds >= OverdueMs;
     }
 
     /// <summary>A player whose casts wait for its new gear changes before a packet that names it is handled.</summary>
@@ -88,9 +120,10 @@ public sealed partial class RemoteLayer
             RedressNow(h.User, h.Forced.Count > 0 ? h.Forced[0] : null);
             for (int i = 1; i < h.Forced.Count; i++) RedressNow(h.User, h.Forced[i]);
         }
+        catch (Exception ex) { EventFault("a player's new gear", ex); }
         finally { if (h.Prep != null) equip.Release(h.Prep); }
-        dressMs += Stopwatch.GetElapsedTime(t0).TotalMilliseconds; dressed++;
+        ArrivalTime.Add(t0); steps++;
         // the casts that waited for it; one of them may change the gear again
-        while (h.Pending?.TryDequeue(out var ev) == true) if (!HoldFor(ev)) Apply(ev);
+        while (h.Pending?.TryDequeue(out var ev) == true) if (!HoldFor(ev)) ApplyWaited(ev);
     }
 }

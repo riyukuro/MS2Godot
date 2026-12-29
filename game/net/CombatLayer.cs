@@ -13,7 +13,7 @@ namespace Ms2Godot.Net;
 /// floating damage numbers, hp bars over npcs. Effects are drawn from the NiMesh geometry the NIF reader supports, as static
 /// meshes for the effect's duration; particle systems (NiPS*), texture/alpha controllers and flip animations are not played, they are counted.
 /// </summary>
-public sealed class CombatLayer
+public sealed partial class CombatLayer
 {
     public const string EffectArchive = "Resource/Model/Effect";
 
@@ -174,6 +174,7 @@ void fragment() {
     {
         if (!ShowEffects || string.IsNullOrEmpty(xmlPath)) return;
         bool isDanger = Ms2.Formats.Options.ReadabilityOptions.IsEnemyDanger(casterKind, danger);
+        if (!danger && !isDanger && Waits(xmlPath, at, rotation, casterKind, actor, opacityGroup, ownerHidden)) return;
         bool skipVisual = EffectOpacityOptions.ShouldSkipVisualSpawn(opacityGroup, Settings.PartyEffectOpacity, Settings.OtherEffectOpacity, Settings.KeepPartySupportZones);
         var parts = effects.Get(xmlPath);
         if (parts == null) { EffectsNoXml++; MissingEffects.Add(xmlPath); return; }
@@ -488,6 +489,7 @@ void fragment() {
 
     public void Process(float dt)
     {
+        PlayWaiting();
         for (int i = lights.Count - 1; i >= 0; i--)   // a start, an end and a following light's move touch the light data
         {
             var l = lights[i];

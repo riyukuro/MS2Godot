@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
+using Ms2.Formats.Options;
 using Ms2.Formats.World;
 
 namespace Ms2Godot.Net;
@@ -181,12 +182,13 @@ public sealed partial class NpcLayer
             foreach (var n in names)
                 if (mb.FindQuiet(n) is { Entry: not null } at && keys.Add(mb.TextureKey(at.Archive, at.Entry)))
                     textures.Add((mb.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
+            PlayTables.Of(packs).NpcEmotions.Group((uint)p.Row.EmotionGroupId);   // the face's, for the body's build
             p.KfmEntry = kfmEntry; p.Folder = folder; p.Kfm = kfm; p.NifEntry = nif; p.Textures = textures;
             p.Data = md;
             var read = ReadClips(kfmEntry, folder, md, kfm, null, p.Live = NativePoses.On ? AnimBake.MakeLive(md, kfm.Root) : null);
             bool live = p.Live is { Refused: null };
             if (!live) NativeMeshes.Ahead(md);   // a body that plays in the engine has meshes of its own form
-            p.Compiles = ModelBuilder.ReadyShadersBeside(md, plain: true, baked: live);   // a live body's materials are copies of the plain ones
+            p.Compiles = ModelBuilder.ReadyShadersBeside(md, plain: true, baked: live, Ms2.Net.Replay.NpcSpawnFade.Fades(p.Row.SpawnAlphaAnimation));   // a live body's materials are copies of the plain ones
             p.CompanionEntry = read.CompanionEntry; p.Companion = read.Companion;
             p.Clips = read.Clips;
             p.Free = read.Free; p.FreeReach = read.FreeReach;
@@ -359,7 +361,7 @@ public sealed partial class NpcLayer
     /// <summary>Lets go of the pixels a taken prep staged that its build did not take (their texture was cached meanwhile).</summary>
     void ReleaseStaged()
     {
-        if (stagedKeys.Count == 0) return;
+        if (stagedKeys.Count == 0 || Making) return;
         mb.DropStaged(stagedKeys);
         stagedKeys.Clear();
     }
@@ -421,7 +423,9 @@ public sealed partial class NpcLayer
     /// client's reasons (root, name tag, simple shadow).</summary>
     public const int BodyLoadingHideReason = 30;
     /// <summary>The main thread time a frame gives the arrived bodies' builds (at least one a frame).</summary>
-    public const double ArrivalBodyMs = 4.0;
+    public const double ArrivalBodyMs = ArrivalTime.FrameMs;
+    /// <summary>The same for the npcs to fight (at least one of them a frame, whatever else the frame gave its time to).</summary>
+    public const double FoeBodyMs = 4.0;
     /// <summary>Npcs whose body waited for workers, those built, and the longest wait from the packet to the body (ms and
     /// layer frames; also logged per npc in a live check).</summary>
     public static int BodiesDeferred, BodiesArrived;
@@ -445,15 +449,15 @@ public sealed partial class NpcLayer
     /// <summary>The prep an npc arriving in play waits for: its row's (started now when it has none), or null when the body is
     /// built at once (not asked, under the loading screen, a kfm other than the row's, or the model there or the prep's workers
     /// done with the row's spawn effects built).</summary>
-    ModelPrep ArrivalPrep(NpcRow row, string kfm, Vector3 at)
+    ModelPrep ArrivalPrep(NpcRow row, string kfm, Vector3 at, bool others)
     {
         if (BodiesOnWorkers?.Invoke() != true || Covered()) return null;
         if (!string.Equals(kfm, row.Kfm, StringComparison.OrdinalIgnoreCase)) return null;
         // the model here (or the prep done): the body builds in the add, unless the row's spawn effects still build; the body
         // waits for them, as a body whose prep runs does in ArrivedBodies (with the model here, a prep taken already)
         if (models.TryGetValue(row.Id, out var have))
-            return have == null ? null : Preload?.SpawnReady(row.Id) == false ? new ModelPrep(row) { Stage = 3, Taken = true } : BodyLater(row, at);
-        if (prepByRow.TryGetValue(row.Id, out var p)) return Prepare(p, false) && Preload?.SpawnReady(row.Id) != false ? BodyLater(row, at) : p;
+            return have == null ? null : Preload?.SpawnReady(row.Id) == false ? new ModelPrep(row) { Stage = 3, Taken = true } : BodyLater(row, at, others);
+        if (prepByRow.TryGetValue(row.Id, out var p)) return Prepare(p, false) && Preload?.SpawnReady(row.Id) != false ? BodyLater(row, at, others) : p;
         p = new ModelPrep(row) { Arrival = true };
         prepByRow[row.Id] = p;
         prepQueue.Enqueue(p);
@@ -464,25 +468,21 @@ public sealed partial class NpcLayer
 
     /// <summary>Whether the bodies of npcs that come together are spread over frames; null or false: each is built in its add.</summary>
     public Func<bool> SpreadsBodies;
-    /// <summary>What this frame's drain gave to dressing players, in ms: they share the frame's time with the bodies.</summary>
+    /// <summary>Checks: more that takes from the frame's time, in ms, beside what <see cref="ArrivalTime"/> counts.</summary>
     public Func<double> DressedMs;
     /// <summary>How near to the own player a new npc has its body at once (world units, 12 blocks): what can be talked to, targeted
     /// or hit.</summary>
     public const float NearNpc = 1800;
     /// <summary>The longest a body waits for its turn while every frame's time goes to something else (dressing a crowd).</summary>
     public const double BodyTurnMs = 500;
-    double builtMs;            // the time of the frame builtIn that went to bodies, in the adds and in ArrivedBodies
-    ulong builtIn;
     /// <summary>Bodies that waited for their turn, and those built before it because the npc was named or fought (for logs and checks).</summary>
     public static int BodiesPutOff, BodiesAtOnce;
+    /// <summary>Checks: the frames that left a model's further meshes to the next, and the most time one step of a body took.</summary>
+    public static int BodyPiecesPutOff;
+    public static double BodyStepMaxMs;
 
-    /// <summary>The time this frame gave to bodies and dresses so far.</summary>
-    double FrameMs()
-    {
-        ulong f = Engine.GetProcessFrames();
-        if (f != builtIn) { builtIn = f; builtMs = 0; }
-        return builtMs + (DressedMs?.Invoke() ?? 0);
-    }
+    /// <summary>The time this frame gave to bodies, dresses and all else that comes into play so far.</summary>
+    double FrameMs() => ArrivalTime.Ms + (DressedMs?.Invoke() ?? 0);
 
     /// <summary>Near the own player, or the pc the camera watches (the party spectate).</summary>
     bool Near(Vector3 at) => Viewer?.Invoke() is { } own && own.DistanceSquaredTo(at) <= NearNpc * NearNpc
@@ -493,13 +493,44 @@ public sealed partial class NpcLayer
     /// still. Past <see cref="ArrivalBodyMs"/> of a frame an npc that is not near the own player only gets its body in a later
     /// one (<see cref="ArrivedBodies"/>). The npc itself is here at once, with its place, capsule, bars, buffs and states, and
     /// every packet finds it; one that casts, is hit, stands in its battle stance or is named by a talk gets the body then
-    /// (<see cref="BodyNow(int)"/>). Null: the body is built now.
+    /// (<see cref="BodyNow(int)"/>). Another player's pet always gets it there, in this frame when there is time, however near it
+    /// is: it is neither talked to nor fought. Null: the body is built now.
     /// </summary>
-    ModelPrep BodyLater(NpcRow row, Vector3 at)
+    ModelPrep BodyLater(NpcRow row, Vector3 at, bool others)
     {
-        if (SpreadsBodies?.Invoke() != true || FrameMs() < ArrivalBodyMs || Near(at)) return null;
+        if (SpreadsBodies?.Invoke() != true || !others && (FrameMs() < (ReadabilityOptions.IsHostileNpc(row.Friendly, others) ? FoeBodyMs : ArrivalBodyMs) || Near(at))) return null;
         BodiesPutOff++;
         return new ModelPrep(row) { Stage = 3, Taken = true, Turn = true };
+    }
+
+    /// <summary>The pet of a player other than the own one.</summary>
+    bool Others(Ms2.Net.Packets.FieldAddPet pet) => pet is { OwnerId: not 0 } && pet.OwnerId != (SelfObjectId?.Invoke() ?? 0);
+
+    // the npc whose model's meshes are being made over frames (BodyPieces): the pixels its prep staged are kept that long
+    Inst making;
+    bool Making => making is { Pending: not null } && inst.ContainsValue(making);
+
+    /// <summary>The next meshes of a pending npc's model, while the frame has time; true when the body can be put together: none was
+    /// left to make, or there is time after them. A model is made once, whatever number of npcs stand in it.</summary>
+    bool BodyPieces(Inst i, NpcRow row)
+    {
+        if (!NativePoses.On || i.Kfm.Length > 0 && !string.Equals(i.Kfm, row.Kfm, StringComparison.OrdinalIgnoreCase)) return true;
+        long t0 = Stopwatch.GetTimestamp();
+        var m = models.TryGetValue(row.Id, out var have) ? have : i.Pending.Taken ? ModelFor(row) : TakePrep(i.Pending, false);
+        int decodes0 = mb.Decodes;
+        bool made = m?.Live is { LiveMade: false, Refused: null }, more = made && m.Live.StepLive(mb);
+        ArrivalTime.Add(t0);
+        while (more && FrameMs() < ArrivalBodyMs)
+        {
+            t0 = Stopwatch.GetTimestamp();
+            more = m.Live.StepLive(mb);
+            ArrivalTime.Add(t0);
+        }
+        SpawnDecodes += mb.Decodes - decodes0;
+        if (!made || !more && FrameMs() < ArrivalBodyMs) return true;
+        making = i;
+        BodyPiecesPutOff++;
+        return false;
     }
 
     /// <summary>The body of an npc that only waits for its turn, built now. One whose model or spawn effects still load waits on.</summary>
@@ -524,8 +555,7 @@ public sealed partial class NpcLayer
     {
         if (pendingBodies.Count == 0) return;
         long t0 = Stopwatch.GetTimestamp();
-        double before = FrameMs();   // the adds and dresses of this frame count too, for those that wait for their turn
-        bool any = false;
+        bool any = false, foe = false, spreads = SpreadsBodies?.Invoke() == true;
         for (int k = 0; k < pendingBodies.Count; k++)
         {
             var (id, i) = pendingBodies[k];
@@ -536,18 +566,30 @@ public sealed partial class NpcLayer
                 if (!models.ContainsKey(row.Id) && !p.Taken && !Prepare(p, false)) continue;   // its workers still run
                 if (Preload != null && !Preload.SpawnReady(row.Id))
                 {
-                    if (i.SpawnWaitSince == 0) { i.SpawnWaitSince = Stopwatch.GetTimestamp(); i.SpawnWaitFrame = frame; SpawnWaits++; }
+                    if (i.SpawnWaitSince == 0) { i.SpawnWaitSince = Stopwatch.GetTimestamp(); i.SpawnWaitFrame = frame; SpawnWaits++; Preload.UrgentSpawn(row.Id); }
                     if (Stopwatch.GetElapsedTime(i.SpawnWaitSince).TotalMilliseconds < SpawnEffectWaitMs) continue;   // its spawn effects still build
                     SpawnWaitCapped++;
                 }
-                if (!(p.Turn && Near(i.Root.Position)))
+                bool near = !i.OthersPet && Near(i.Root.Position);
+                if (spreads && !near && IsHostileNpc(i))
                 {
-                    double spent = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-                    if (any && spent >= ArrivalBodyMs) continue;   // one near the own player may stand behind it
-                    // its turn: while the frame has time, or, waiting too long, as the one body of a frame without
-                    if (p.Turn && before + spent >= ArrivalBodyMs
-                        && (any || Stopwatch.GetElapsedTime(i.PendingSince).TotalMilliseconds < BodyTurnMs)) continue;
+                    // one to fight waits for nobody who comes to look at: at least one a frame, whole
+                    if (foe && Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= FoeBodyMs) continue;
+                    foe = true;
                 }
+                else if (spreads && !near)
+                {
+                    // its turn: while the frame has time (the adds and dresses of this frame count too), or, waiting too long, as the
+                    // one step of a frame without
+                    if (i.TurnSince == 0) i.TurnSince = Stopwatch.GetTimestamp();
+                    if (FrameMs() >= ArrivalBodyMs && (any || Stopwatch.GetElapsedTime(i.TurnSince).TotalMilliseconds < BodyTurnMs)) continue;
+                    long s0 = Stopwatch.GetTimestamp();
+                    any = true;
+                    bool whole = BodyPieces(i, row);
+                    BodyStepMaxMs = Math.Max(BodyStepMaxMs, Stopwatch.GetElapsedTime(s0).TotalMilliseconds);
+                    if (!whole) continue;
+                }
+                else if (!(p.Turn && near) && any && Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= ArrivalBodyMs) continue;   // one near the own player may stand behind it
                 PendingBody(i, row);
                 any = true;
             }
@@ -558,7 +600,6 @@ public sealed partial class NpcLayer
     /// <summary>A pending npc's model, taken now, and its body (<see cref="BodyArrived"/>).</summary>
     void PendingBody(Inst i, NpcRow row)
     {
-        FrameMs();   // the frame's count starts anew
         long t0 = Stopwatch.GetTimestamp();
         var p = i.Pending;
         var m = models.TryGetValue(row.Id, out var have) ? have : p.Taken ? ModelFor(row) : TakePrep(p, false);
@@ -570,7 +611,7 @@ public sealed partial class NpcLayer
             else i.Kfm = row.Kfm;
         }
         BodyArrived(i, m, row);
-        builtMs += Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        ArrivalTime.Add(t0);
     }
 
     /// <summary>

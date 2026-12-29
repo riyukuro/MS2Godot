@@ -27,8 +27,19 @@ internal sealed class ShaderStore
     Shader Make<T>(string key, T from, Func<T, Shader> make)
     {
         if (StallRecorder.Enabled) StallRecorder.Note("shader " + key);
-        return made.GetOrAdd(key, new Lazy<Shader>(() => make(from))).Value;
+        return made.GetOrAdd(key, new Lazy<Shader>(() =>
+        {
+#if MS2_TESTHOOKS
+            if (EngineCalls.OnMainThread) lock (MainMade) MainMade.Add(key);
+#endif
+            return make(from);
+        })).Value;
     }
+
+#if MS2_TESTHOOKS
+    /// <summary>The forms the main thread put together itself (checks).</summary>
+    internal static readonly List<string> MainMade = new();
+#endif
 
     static readonly ConcurrentDictionary<Shader, Lazy<bool>> ready = new();
 
