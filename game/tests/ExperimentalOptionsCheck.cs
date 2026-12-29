@@ -1010,7 +1010,7 @@ public partial class ExperimentalOptionsDriver : Node
             }
             foreach (var opt in ExperimentalOptionPage.Options)
             {
-                if (ExperimentalOptionPage.TabOf(opt.Key) != nav.Tab || !slice.Has(opt.Key)) continue;
+                if (ExperimentalOptionPage.IsJoined(opt.Key) || ExperimentalOptionPage.TabOf(opt.Key) != nav.Tab || !slice.Has(opt.Key)) continue;
                 string lockReason = slice.LockOf(opt.Key);
                 string lbl = Ms2.Avm2.Rt.ToString(h.Get(h.Invoke(h.Entity, "getTabChild", opt.Control, -1), "label"));
                 if (lbl != opt.Label) Fail($"{nav.Tab} {opt.Key}: label '{lbl}', want '{opt.Label}'");
