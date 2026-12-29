@@ -239,6 +239,8 @@ sealed class SalonCase : TableCase
     }
 
     public override void Open() => guest.Enter(now.Page, now.Kind);
+    /// <summary>The field's scene comes back, and with it the HUD.</summary>
+    public override void PutBack() => Ms2Godot.Ui.MovieLayerHost.Layers.LeaveSubScene(SubSceneId.BeautyShop);
 
     async Task Now(string name, int page, int kind)
     {

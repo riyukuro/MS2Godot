@@ -29,6 +29,8 @@ public partial class ProgressWindowCheck : Node
     public static bool CostOnly => OS.GetCmdlineUserArgs().Contains("--cost");
     public static bool Beside => OS.GetCmdlineUserArgs().Contains("--beside");
     public static bool Sizes => OS.GetCmdlineUserArgs().Contains("--sizes");
+    /// <summary>Only the states and the presses, for one more language or size: what the window costs, that it rests and the change of its form are another run's.</summary>
+    public static bool Looks => OS.GetCmdlineUserArgs().Contains("--looks");
     public static bool Phone => OS.GetCmdlineUserArgs().Contains("--phone");
     public static string Arg(string name) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault();
 
@@ -399,7 +401,7 @@ public partial class ProgressDriver : Node
             return;
         }
         if (ProgressWindowCheck.Sizes) { await OtherSizes(); return; }
-        await Cost();
+        if (ProgressWindowCheck.Looks) it.Prepare(); else await Cost();
         if (ProgressWindowCheck.CostOnly) return;
         await OpenIt();
         await Seconds(1);
@@ -409,6 +411,7 @@ public partial class ProgressDriver : Node
         if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);
         if (Settings.OriginalInventory) return;
         if (Page != null) await it.Fingers(Page); else await it.Mouse(Window);
+        if (ProgressWindowCheck.Looks) return;
         await Resting();
         if (Movie.View.Native is PhonePageCanvas drawn)
             foreach (string name in drawn.Set.Art.Late.Where(n => n.Contains('#'))) Check(false, $"the picture {name} is made while the window is drawn");
