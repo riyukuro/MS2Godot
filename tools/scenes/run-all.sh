@@ -142,6 +142,10 @@ for s in "${scenes[@]}"; do
     if [ $rc = 0 ] && [[ " $e " == *" NO_LOAD_ERRORS=1 "* ]] && grep -a -q 'Failed loading resource' "$tmp/godot-$run.log" "$tmp/run-$run.out" 2>/dev/null; then
       echo "FAIL: engine 'Failed loading resource' in the scene log: $(grep -a -h -m1 'Failed loading resource' "$tmp/godot-$run.log" "$tmp/run-$run.out" | cut -c1-160)" >> "$tmp/run-$run.out"; rc=1
     fi
+    # NO_MESHES_LEFT=1: the engine's line at the quit about meshes nobody gave back fails the scene
+    if [ $rc = 0 ] && [[ " $e " == *" NO_MESHES_LEFT=1 "* ]] && grep -a -q 'MeshStorage.*leaked at exit' "$tmp/godot-$run.log" "$tmp/run-$run.out" 2>/dev/null; then
+      echo "FAIL: $(grep -a -h -m1 'MeshStorage.*leaked at exit' "$tmp/godot-$run.log" "$tmp/run-$run.out" | head -1 | cut -c1-160)" >> "$tmp/run-$run.out"; rc=1
+    fi
     # a check that would have written the player's settings, options or keys: nothing was written, and its row needs a folder of its own
     if [ $rc = 0 ] && grep -a -q '^check profile: REFUSED' "$tmp/godot-$run.log" "$tmp/run-$run.out" 2>/dev/null; then
       echo "FAIL: $(grep -a -h -m1 '^check profile: REFUSED' "$tmp/godot-$run.log" "$tmp/run-$run.out" | head -1 | cut -c1-200)" >> "$tmp/run-$run.out"; rc=1

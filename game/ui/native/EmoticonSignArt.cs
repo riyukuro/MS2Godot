@@ -30,6 +30,8 @@ public sealed class EmoticonSignArt : HeadSignArt
     internal static NativePicture Of(NativePictures pics, string name) => pics.Playing(name, Transform2D.Identity);
 
     internal double Fps { get; private set; }
+    /// <summary>For the checks.</summary>
+    internal NativePictures Pictures => Art.Pictures;
     /// <summary>The frames in which an emoticon rises and sinks once.</summary>
     internal int Swing => swing.Frames.Length;
 
