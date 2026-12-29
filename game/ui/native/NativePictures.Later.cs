@@ -104,6 +104,7 @@ public sealed partial class NativePictures
             made = work = made.ContinueWith(_ => (maker ??= new NativePictures(new NativeArt(art.Assets), movie)).Alone(name, make), TaskScheduler.Default);
             shaping = work.ContinueWith(static t => t.IsCompletedSuccessfully && !t.Result.Any(static p => p.NeedsTexture) ? ShapesOf(t.Result) : [], TaskScheduler.Default);
         }
+        ClipShapes[] shapes = [];
         await Task.Yield();         // never back into the caller, who is drawing, however fast the rest is
         try
         {
@@ -114,7 +115,62 @@ public sealed partial class NativePictures
                 foreach (var p in got) p.OnSheet = onSheet;
                 (l.Pictures, l.Made) = (got, true);
             }
-            var files = l.Pictures.Where(static p => !p.Ready).SelectMany(static p => p.FilesToTake()).Distinct().ToList();
+            await Read();
+        }
+        catch (Exception e)
+        {
+            Lost(e);
+        }
+        try
+        {
+            shapes = await shaping;
+            await Turn();
+            // an atlas read for a window was let go with the window's others before this could take it: read once more, for this
+            if (Came != null && Files().Any(f => !art.Assets.AtlasThere(f, out _) && !art.Assets.AtlasNamed(f)))
+            {
+                await Read();
+                await Turn();
+            }
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            // whoever asked may be gone: then nothing is taken
+            if (Came != null) foreach (var p in l.Pictures) { Textured(p); p.ToSheet(); }
+            foreach (var s in shapes)
+            {
+                s.Ready();
+                if (Came == null) s.LetGo();
+            }
+            spent += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+        }
+        catch (Exception e)
+        {
+            Lost(e);
+        }
+        // whatever failed: who asked is told, or it would wait for ever
+        l.Busy = false;
+        try { Came?.Invoke(); }
+        finally { foreach (var r in reads) UiAssets.DropAtlasReads(r); }
+        GC.KeepAlive(held);
+
+        // shown without it from now on, not tried again
+        void Lost(Exception e)
+        {
+            foreach (var s in shapes) s.LetGo();
+            (l.Pictures, l.Made) = ([], true);
+            GD.PushWarning($"{movie}: {name} is not shown: {e.Message}");
+        }
+
+        List<string> Files() => l.Pictures.Where(static p => !p.Ready).SelectMany(static p => p.FilesToTake()).Distinct().ToList();
+
+        // many may be read in the same moment: a frame makes the textures of a few
+        async Task Turn()
+        {
+            while (frame == Engine.GetProcessFrames() && spent >= FrameMs) await Task.Delay(4);
+            if (frame != Engine.GetProcessFrames()) (frame, spent) = (Engine.GetProcessFrames(), 0);
+        }
+
+        async Task Read()
+        {
+            var files = Files();
             while (files.Count > 0)
             {
                 files.RemoveAll(f =>
@@ -134,28 +190,6 @@ public sealed partial class NativePictures
                 if (files.Count > 0) await Task.Delay(5);
             }
         }
-        catch (Exception e)
-        {
-            l.Made = true;
-            GD.PushWarning($"{movie}: {name} is not shown: {e.Message}");
-        }
-        var shapes = await shaping;
-        // many may be read in the same moment: a frame makes the textures of a few
-        while (frame == Engine.GetProcessFrames() && spent >= FrameMs) await Task.Delay(4);
-        if (frame != Engine.GetProcessFrames()) (frame, spent) = (Engine.GetProcessFrames(), 0);
-        long from = System.Diagnostics.Stopwatch.GetTimestamp();
-        // whoever asked may be gone: then nothing is taken
-        if (Came != null) foreach (var p in l.Pictures) { Textured(p); p.ToSheet(); }
-        foreach (var s in shapes)
-        {
-            s.Ready();
-            if (Came == null) s.LetGo();
-        }
-        spent += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
-        l.Busy = false;
-        Came?.Invoke();
-        foreach (var r in reads) UiAssets.DropAtlasReads(r);
-        GC.KeepAlive(held);
     }
 
     static Task<ClipShapes[]> Shaping(NativePicture[] pictures) => Task.Run(() => ShapesOf(pictures));
