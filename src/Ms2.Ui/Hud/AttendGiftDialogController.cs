@@ -186,7 +186,7 @@ public sealed partial class AttendGiftDialogController : UiController
     {
         if (!Loaded) return;
         day = state.Today;
-        if (question != null && !ReferenceEquals(askedFor, state.Selected)) DropQuestion();
+        if (question.Open && !ReferenceEquals(askedFor, state.Selected)) question.Drop();
         if (Native != null) { FillNative(); return; }
         UpdateEventButtons();
         UpdateGiftList();
@@ -342,7 +342,7 @@ public sealed partial class AttendGiftDialogController : UiController
     public void OnPay()
     {
         var e = state.Selected;
-        if (e == null || e.PayType == 0 || Asking || asked.Out(PayAsk)) return;
+        if (e == null || e.PayType == 0 || question.Open || asked.Out(PayAsk)) return;
         if (state.GetAttendedDays(e) >= e.Gifts.Count) { Plain("s_attendGift_payAttend_attend_all"); return; }
         if (state.UsedPayAttends(e) >= e.MaxPayAttends) { Plain("s_attendGift_payAttend_uesd_all"); return; }
         string key = null;
@@ -359,8 +359,8 @@ public sealed partial class AttendGiftDialogController : UiController
         box.SetCheckbox0(Model.Tables.Common("s_attendGift_payAttend_coupon") ?? "", couponUid != 0);
         box.Check0Enabled = couponUid != 0;
         box.Append(couponUid);
-        (question, askedFor) = (box, e);
-        ShowBox(box);
+        askedFor = e;
+        question.Ask(box, ShowBox);
     }
 
     /// <summary>
@@ -369,8 +369,7 @@ public sealed partial class AttendGiftDialogController : UiController
     /// </summary>
     public bool OnAttendanceMsgBox(int result, MessageBoxData data)
     {
-        if (question != data) return true;
-        question = null;
+        if (!question.Answered(data)) return true;
         if (result == 0)
         {
             long uid = 0;

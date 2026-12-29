@@ -107,7 +107,7 @@ public sealed partial class ClubDialogController : UiController
     /// <summary>RefreshData (@0x140e0bc30): nothing while closed; the list again with an established club, else the data page hides.</summary>
     public void RefreshData()
     {
-        if (question != null && Book?.GetClub(questionClub) == null) DropQuestion();
+        if (question.Open && Book?.GetClub(questionClub) == null) question.Drop();
         if (IsClosed || NoMovie) return;
         if (Native != null) { FillNative(); return; }
         if (Book != null && Book.HasEstablishedClub) RefreshCategoryList();
@@ -149,7 +149,7 @@ public sealed partial class ClubDialogController : UiController
     bool Do(ClubDeed deed)
     {
         long id = clubId;
-        if (Asking || asked.Out(AskOf(id, deed))) return false;
+        if (question.Open || asked.Out(AskOf(id, deed))) return false;
         MessageBoxData box;
         switch (deed)
         {
@@ -177,7 +177,8 @@ public sealed partial class ClubDialogController : UiController
                 box.BuffDesc = BuffName(box.BuffId, box.BuffLevel);
                 break;
         }
-        Ask(id, box);
+        questionClub = id;
+        question.Ask(box, ShowBox);
         return true;
     }
 
@@ -190,7 +191,7 @@ public sealed partial class ClubDialogController : UiController
     /// open (false), else the invite (FUN_140b160c0).</summary>
     bool InviteAnswer(long club, int button, MessageBoxData box)
     {
-        if (button != 0) { question = null; return true; }
+        if (button != 0) { question.Answered(box); return true; }
         string name = (InputText(box) ?? "").Trim(',');
         if (name.Length == 0) return false;
         Once(box, club, ClubDeed.Invite, () => Book?.Invite(club, name) == true);
@@ -200,7 +201,7 @@ public sealed partial class ClubDialogController : UiController
     /// <summary>@0x140e0bdb0: the first button leaves the club (WithdrawFromClub).</summary>
     bool WithdrawAnswer(long club, int button, MessageBoxData box)
     {
-        if (button != 0) { question = null; return true; }
+        if (button != 0) { question.Answered(box); return true; }
         Once(box, club, ClubDeed.Leave, () => Book?.Withdraw(club) == true);
         return true;
     }
@@ -210,7 +211,7 @@ public sealed partial class ClubDialogController : UiController
     /// club's buff (FUN_140b163c0).</summary>
     bool BuffAnswer(long club, int button, MessageBoxData box)
     {
-        if (button != 0) { question = null; return true; }
+        if (button != 0) { question.Answered(box); return true; }
         Once(box, club, ClubDeed.Buff, () => BuffTable.FindById(Wtoi(box?.ClickedTag)) is { } row && Book?.SetBuff(club, row.EffectId, row.EffectLevel) == true);
         return true;
     }
@@ -231,7 +232,7 @@ public sealed partial class ClubDialogController : UiController
     /// <summary>@0x140e0bef0: the new name, trimmed of commas, empty keeps the box open; else RenameClub.</summary>
     bool RenameAnswer(long club, int button, MessageBoxData box)
     {
-        if (button != 0) { question = null; return true; }
+        if (button != 0) { question.Answered(box); return true; }
         string name = (InputText(box) ?? "").Trim(',');
         if (name.Length == 0) return false;
         Once(box, club, ClubDeed.Rename, () => Book?.Rename(club, name) == true);

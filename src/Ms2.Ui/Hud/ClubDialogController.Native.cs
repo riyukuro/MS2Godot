@@ -67,7 +67,7 @@ public sealed partial class ClubDialogController
     void OnUnloaded()
     {
         if (keeps) { keeps = false; return; }
-        DropQuestion();
+        question.Drop();
         asked.Clear();
     }
 
@@ -99,39 +99,14 @@ public sealed partial class ClubDialogController
     public Func<long> Clock { set => asked.Now = value; }
     static int AskOf(long club, ClubDeed deed) => unchecked((int)(club * ClubView.Deeds) + (int)deed);
 
-    MessageBoxData question;
+    readonly OneQuestion question = new();
     long questionClub;
-    /// <summary>Whether a question is still to be answered: a map change drops the boxes that wait behind another one unanswered.</summary>
-    public Func<MessageBoxData, bool> QuestionStands = MessageBoxQueue.Contains;
-
-    bool Asking
-    {
-        get
-        {
-            if (question != null && !QuestionStands(question)) question = null;
-            return question != null;
-        }
-    }
-
-    void Ask(long club, MessageBoxData box)
-    {
-        (question, questionClub) = (box, club);
-        ShowBox(box);
-    }
-
-    /// <summary>The question goes with the window, and with the club it is about.</summary>
-    void DropQuestion()
-    {
-        if (question is not { } box) return;
-        question = null;
-        MessageBoxQueue.Withdraw(box);
-    }
+    public Func<MessageBoxData, bool> QuestionStands { set => question.Stands = value; }
 
     /// <summary>The answer of the box that is open: sends once, and the button waits for the server.</summary>
     void Once(MessageBoxData box, long club, ClubDeed deed, Func<bool> send)
     {
-        if (question != box) return;
-        question = null;
+        if (!question.Answered(box)) return;
         int ask = AskOf(club, deed);
         if (asked.Out(ask) || !send()) return;
         asked.Begin(ask);

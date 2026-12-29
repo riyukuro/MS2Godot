@@ -102,7 +102,7 @@ public sealed partial class AttendGiftDialogController
     void OnUnloaded()
     {
         if (keeps) return;
-        DropQuestion();
+        question.Drop();
         asked.Clear();
         state.Unload();
     }
@@ -129,28 +129,10 @@ public sealed partial class AttendGiftDialogController
     readonly OnceEach asked = new();
     /// <summary>The clock of <see cref="asked"/> (tests).</summary>
     public Func<long> Clock { set => asked.Now = value; }
-    /// <summary>The question that is open, and the event it is about; only its first answer counts.</summary>
-    MessageBoxData question;
+    /// <summary>The question that is open goes with the window, and with the event it is about.</summary>
+    readonly OneQuestion question = new();
     AttendGiftEvent askedFor;
-    /// <summary>Whether a question is still to be answered: a map change drops the boxes that wait behind another one unanswered.</summary>
-    public Func<MessageBoxData, bool> QuestionStands = MessageBoxQueue.Contains;
-
-    bool Asking
-    {
-        get
-        {
-            if (question != null && !QuestionStands(question)) question = null;
-            return question != null;
-        }
-    }
-
-    /// <summary>The question goes with the window, and with the event it is about.</summary>
-    void DropQuestion()
-    {
-        if (question is not { } box) return;
-        (question, askedFor) = (null, null);
-        MessageBoxQueue.Withdraw(box);
-    }
+    public Func<MessageBoxData, bool> QuestionStands { set => question.Stands = value; }
 
     /// <summary>The server answered: the buttons can be pressed again.</summary>
     void OnAnswered() => asked.Clear();
