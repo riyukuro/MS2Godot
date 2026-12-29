@@ -716,13 +716,13 @@ public sealed class GameOptionController : UiController, IOptionTab
             if (x + w > pageEnd) x = Math.Max(labelX, pageEnd - w);
             double room = x - DropdownLabelGap / 2 - labelX;
             if (runLabelW > room - TextGutters)
-                foreach (var name in runLabels)
+                foreach (var label in runLabels)
                 {
-                    Host.Set(name, "width", Math.Max(room, Rt.ToNumber(Host.Get(name, "textWidth")) + TextGutters));
+                    Host.Set(label, "width", Math.Max(room, Rt.ToNumber(Host.Get(label, "textWidth")) + TextGutters));
                     // only a field of one line draws larger letters smaller (down to their 100 % size); the others cut them
-                    Host.Set(name, "multiline", false);
-                    Host.Set(name, "wordWrap", false);
-                    Host.Set(name, "autoSize", "none");
+                    Host.Set(label, "multiline", false);
+                    Host.Set(label, "wordWrap", false);
+                    Host.Set(label, "autoSize", "none");
                 }
             for (int i = 0; i < runDd.Count; i++)
             {
