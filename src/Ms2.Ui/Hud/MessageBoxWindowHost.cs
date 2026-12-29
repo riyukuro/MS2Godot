@@ -59,6 +59,7 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
     readonly MessageBoxController boxes;
     /// <summary>The sheet under a modal box: it takes the presses, and shows nothing but <see cref="Dark"/>.</summary>
     public AsSprite Sheet { get; private set; }
+    protected override bool BarAt(double x, double y) => Window.HeldAt(x, y);
     /// <summary>The dark square behind the box that is a scene, null for every other box. As the movie places it: from a unit outside
     /// the corner, as wide as the stage and a unit more on each side; its lower part is under the screen.</summary>
     public (double X, double Y, double Side)? Dark => Window.Box is { Modal: true } && Window.Layout is { Staged: true } ? (-1, -1, Math.Max(stage.Width, stage.Height) + 2) : null;

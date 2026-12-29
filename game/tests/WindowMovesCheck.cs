@@ -49,7 +49,7 @@ public partial class WindowMovesDriver : Node
     HudScene hud;
     int failures;
     readonly HashSet<Type> seen = new();
-    readonly List<string> moved = new(), stayed = new(), unopened = new();
+    readonly List<string> moved = new(), stayed = new(), unopened = new(), pointers = new();
 
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     void Fail(string what) { failures++; GD.Print("window moves: FAIL " + what); }
@@ -62,6 +62,7 @@ public partial class WindowMovesDriver : Node
         catch (Exception e) { Fail(e.ToString()); }
         GD.Print($"window moves: dragged {moved.Count}: {string.Join(" ", moved)}");
         GD.Print($"window moves: stayed {stayed.Count}: {string.Join(" ", stayed)}");
+        GD.Print($"window moves: pointer over the bar/while dragged: {string.Join(" ", pointers)}");
         GD.Print($"window moves: opened nothing: {string.Join(" ", unopened)}");
         if (moved.Count == 0 && Arg("--only") == null) Fail("no window was dragged");
         GD.Print("window moves: " + (failures == 0 ? "OK" : $"FAIL ({failures})"));
@@ -102,6 +103,8 @@ public partial class WindowMovesDriver : Node
         Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
     }
     bool held;
+    /// <summary>The pointer over the place a window is taken by, and while it is dragged.</summary>
+    int pointerOver, pointerHeld;
 
     /// <summary>Takes a window at a place of its stage and lets it go this far from there, in units of the stage.</summary>
     async Task Drag(MovieDialog m, double x, double y, double dx, double dy)
@@ -110,9 +113,16 @@ public partial class WindowMovesDriver : Node
         Vector2 Pixel(double sx, double sy) => new Vector2((float)sx, (float)sy) * scale;
         Mouse(Pixel(x, y));
         await Frames(2);
+        pointerOver = MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
         Mouse(Pixel(x, y), true);
         await Frames(1);
-        for (int i = 1; i <= 4; i++) { Mouse(Pixel(x + dx * i / 4, y + dy * i / 4)); await Frames(1); }
+        pointerHeld = MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+        for (int i = 1; i <= 4; i++)
+        {
+            Mouse(Pixel(x + dx * i / 4, y + dy * i / 4));
+            await Frames(1);
+            if (MouseCursorLayer.Cursor?.GetCursorType() is { } now && now != pointerHeld) pointerHeld = now;
+        }
         await Frames(8);     // a movie takes the mouse at its own rate, which can be lower than ours
         Mouse(Pixel(x + dx, y + dy), false);
         await Frames(3);
@@ -319,6 +329,8 @@ public partial class WindowMovesDriver : Node
             var now = At(m);
             if (now == at) continue;
             grip = (x - at.X, y - at.Y);
+            pointers.Add($"{c.GetType().Name}={pointerOver}/{pointerHeld}");
+            if (pointerOver != CursorDelegate.Move || pointerHeld != CursorDelegate.Move) Fail($"{name}: the pointer over its title bar is of type {pointerOver}, dragged {pointerHeld}: not the four arrows");
             break;
         }
         if (grip is not { } g) { Fail($"{name}: cannot be dragged by its title bar"); return; }

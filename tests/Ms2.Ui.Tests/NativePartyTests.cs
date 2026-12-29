@@ -257,6 +257,27 @@ public partial class HudTests
         }
     });
 
+    /// <summary>The pointer has the four arrows over what the frames are dragged by, where the movie has it.</summary>
+    [Test, GameData]
+    public void ThePartysFramesHaveTheMoviesPointer() => BothParties(3, (p, say) =>
+    {
+        var pointer = new MoviePointer(p.H.Player);
+        foreach (bool vote in new[] { false, true })
+        {
+            p.Show((PartyButtons)15, "Dungeon", vote);
+            p.Frames(3);
+            for (double y = 10; y < 460; y += 13)
+            {
+                string line = "";
+                foreach (double x in new[] { 15.0, 60, 120, 180, 230, 262 }) { p.To(x, y); line += pointer.Type; }
+                say($"vote {vote}, y {y}", line);
+            }
+        }
+        p.Show(PartyButtons.None, null, false);
+        p.To(120, 56); p.Press(); p.By(40, 25); say("dragged", pointer.Type.ToString());
+        p.By(300, 0); p.Let(); say("let go", pointer.Type.ToString());
+    });
+
     [Test, GameData]
     public void ThePartysFramesAreDraggedAsTheMovieIs([Values(3, 9)] int others) => BothParties(others, (p, say) =>
     {
