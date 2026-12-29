@@ -26,6 +26,8 @@ public sealed class EmoteWindow : PlacedWindow
     public EmoteView View { get; }
     public Corners At { get; }
     public static Corners PlacesOf(bool couple, bool gms2) => couple ? gms2 ? two2 : two : gms2 ? alone2 : alone;
+    /// <summary>What the original's counts at the bottom of the screen, in whole units: the picture over its title too.</summary>
+    internal static float CountedHeight(bool couple, EmoteView view) => (float)(Math.Round(PlacesOf(couple, view.Gms2).Height + OverTitle) * view.Fit);
     /// <summary>From a row to the next.</summary>
     public double StepY => View.Couple ? 70 : 104;
     public double TileHigh => StepY - (StepX - TileWidth);
