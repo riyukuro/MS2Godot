@@ -4742,10 +4742,6 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Camera Shake Strength: {0}% (locked)</value>
     <comment>Options: the same while the slider cannot be moved. {0} = its value in percent.</comment>
   </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>Go to the first match</value>
-    <comment>Options: hover text of the search button.</comment>
-  </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>Set in local.cfg.</value>
     <comment>Options: why a row cannot be changed: local.cfg is a file name.</comment>

@@ -138,7 +138,7 @@ public partial class HudScene
     bool GateRemotesSettled(int t)
     {
         int waited = t - (GateRemotesAt + GateRemoteSettle - GateQuiet);
-        bool settled = (gateRemotes?.Poses is not { } b || b.Settled) && Net.EffectPreload.Queued == 0;
+        bool settled = (gateRemotes?.Poses is not { } b || b.Settled) && (gateRemotes?.CastsWaiting ?? 0) == 0 && Net.EffectPreload.Queued == 0;
         bool capped = !settled && waited >= GateRemoteSettleCap;
         if (!settled && !capped) return false;
         if (capped) GD.PushWarning($"perf gate: the other players' spawn did not settle in {GateRemoteSettleCap} frames");

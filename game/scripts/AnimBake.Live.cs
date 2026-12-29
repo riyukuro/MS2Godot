@@ -238,12 +238,23 @@ public sealed partial class AnimBake
     /// <summary>The live model's meshes and materials (main thread, once).</summary>
     public bool FinishLive(ModelBuilder mb)
     {
-        if (Live == null || Refused != null) return false;
-        if (finished) return true;
+        while (StepLive(mb)) { }
+        return finished;
+    }
+
+    /// <summary>The live model's meshes and materials are there (<see cref="FinishLive"/>).</summary>
+    internal bool LiveMade => finished;
+
+    /// <summary>One mesh of <see cref="FinishLive"/>; false when none is left, or the model is refused.</summary>
+    internal bool StepLive(ModelBuilder mb)
+    {
+        if (Live == null || Refused != null || finished) return false;
         if (Meshes == null) MeshesOff();
-        PrepareMeshes();
-        while (meshAt < Meshes.Length) if (!BuildMesh(mb, meshAt++)) return false;
+        if (meshArrays == null) PrepareMeshes();
+        if (meshAt < Meshes.Length && !BuildMesh(mb, meshAt++)) return false;
+        if (meshAt < Meshes.Length) return true;
         meshArrays = null;
-        return finished = true;
+        finished = true;
+        return false;
     }
 }

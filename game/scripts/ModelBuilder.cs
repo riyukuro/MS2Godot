@@ -88,7 +88,12 @@ public sealed partial class ModelBuilder
     /// <summary>Archives searched (in order) for a texture file name.</summary>
     public string[] TextureArchives = { TextureArchive };
 
-    public ModelBuilder(NifSpec spec, PackSet packs) { this.spec = spec; this.packs = packs; NativeMeshes.Start(); }
+    public ModelBuilder(NifSpec spec, PackSet packs)
+    {
+        this.spec = spec; this.packs = packs;
+        NativeMeshes.Start();
+        if (EngineCalls.OnMainThread) LoadShaderFiles();   // before any worker reads a model for this builder
+    }
 
     /// <summary>The day and night cycle runs on the field this builder builds: only then do lamp materials take their night
     /// glow parameter (<see cref="ModelMesh.NightGlow"/>).</summary>
@@ -430,6 +435,18 @@ public sealed partial class ModelBuilder
         return own;
     }
 
+    /// <summary>One mesh of a model made ahead of the build or the dress that draws it, with its material and textures, in the table that
+    /// one takes (<paramref name="effectNif"/>: the effect entry <see cref="BuildEffect"/> gets); false when it is there.</summary>
+    internal bool MakeMesh(ModelMesh m, Dictionary<ModelMesh, ArrayMesh> meshes, string effectNif = null)
+    {
+        if (meshes.ContainsKey(m)) return false;
+        var was = effectNifDir;
+        if (effectNif != null) effectNifDir = EffectDir(effectNif);
+        try { meshes[m] = KeptMesh(m); }
+        finally { effectNifDir = was; }
+        return true;
+    }
+
     /// <summary>A mesh of one face with no size, with the material, the marks and the kinds of arrays of <see cref="SharedMesh"/>'s
     /// (<see cref="AnimBake.StandIns"/>).</summary>
     internal ArrayMesh StandInMesh(ModelMesh m)
@@ -687,7 +704,8 @@ public sealed partial class ModelBuilder
     /// <param name="fieldColor">with instanceColor: this colour as every vertex's COLOR (<see cref="WithFieldColor"/>), for a
     /// field mesh drawn as no MultiMesh instance</param>
     /// <param name="shared">a character mesh that may lie in buffers it shares with others (<see cref="DrawTables"/>)</param>
-    public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null, bool shared = false)
+    /// <param name="material">false: no material of its own (an effect's mesh: every draw of it has its MaterialOverride)</param>
+    public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null, bool shared = false, bool material = true)
     {
         // the character form of a mesh the engine read itself is made there, with no array of it here
         var mesh = instanceColor || vertexColor || effectMorph != null ? null
@@ -699,9 +717,12 @@ public sealed partial class ModelBuilder
             mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
         }
-        SpawnCost.Enter(SpawnCost.Part.Material);
-        mesh.SurfaceSetMaterial(0, BuildMaterial(m, instanceColor));
-        SpawnCost.Leave();
+        if (material)
+        {
+            SpawnCost.Enter(SpawnCost.Part.Material);
+            mesh.SurfaceSetMaterial(0, BuildMaterial(m, instanceColor));
+            SpawnCost.Leave();
+        }
         TagMaterialType(mesh, m);
         bool ownUv2 = !uv2 || DetailOnUv2(m);
         if (instanceColor && m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
@@ -1384,45 +1405,46 @@ public sealed partial class ModelBuilder
     }
 
     static string fieldCode;
-    static readonly Dictionary<string, Shader> fieldShaders = new();
-    static readonly Dictionary<Shader, string> fieldCull = new();
+    static readonly ShaderStore fieldShaders = new();
+    // what a form was made from: written by the thread that makes it, a worker too (a body's shimmer mesh, CharacterFormsOf)
+    static readonly ConcurrentDictionary<Shader, string> fieldCull = new();
 
     /// <summary>The field shader compiled with <paramref name="forms"/> (BLEND, ADD, SHELL, FADE defines) and a cull define,
     /// in the lamp-shadow form while <see cref="LampShadowForm"/> holds.</summary>
     static Shader FieldVariant(string forms, string cull)
     {
-        var key = forms + "|" + cull;
-        if (!fieldShaders.TryGetValue(key, out var sh))
+        var sh = fieldShaders.Of(forms + "|" + cull, (forms, cull), static form =>
         {
-            fieldShaders[key] = sh = NewFieldShader(forms, cull, false);
+            var made = NewFieldShader(form.forms, form.cull, false);
             // the casters' form and the own-lights form run no light(), so they have no lamp-shadow twin
-            if (!forms.Contains("CASTER") && !forms.Contains("OWN_LIGHTS"))
+            if (!form.forms.Contains("CASTER") && !form.forms.Contains("OWN_LIGHTS"))
             {
-                var lamp = NewFieldShader(forms, cull, true);
-                lampTwin[sh] = lamp;
-                lampTwin[lamp] = sh;
+                var lamp = NewFieldShader(form.forms, form.cull, true);
+                lampTwin[made] = lamp;
+                lampTwin[lamp] = made;
             }
-        }
+            return made;
+        });
         return lampShadowForm && lampTwin.TryGetValue(sh, out var twin) ? twin : sh;
     }
 
     static Shader NewFieldShader(string forms, string cull, bool lampShadow)
     {
-        fieldCode ??= GD.Load<Shader>("res://shaders/field_lit.gdshader").Code;
+        fieldCode ??= LoadFieldCode();
         int nl = fieldCode.IndexOf('\n', fieldCode.IndexOf("shader_type")) + 1;
         var defines = forms + (cull != null ? $"#define {cull}\n" : "") + (lampShadow ? "#define LAMP_SHADOW\n" : "");
         var sh = new Shader { Code = defines.Length == 0 ? fieldCode : fieldCode.Insert(nl, defines) };
         if (forms.Contains("SHIMMER")) ShaderStore.OnLayer(sh, Field.ShimmerLayer);
         fieldCull[sh] = cull;
         fieldForms[sh] = forms;
-        if (lampShadow) lampForms.Add(sh);
+        if (lampShadow) lampForms[sh] = true;
         return sh;
     }
 
     static bool lampShadowForm;
     /// <summary>Each field form and its lamp-shadow form, both ways.</summary>
-    static readonly Dictionary<Shader, Shader> lampTwin = new();
-    static readonly HashSet<Shader> lampForms = new();
+    static readonly ConcurrentDictionary<Shader, Shader> lampTwin = new();
+    static readonly ConcurrentDictionary<Shader, bool> lampForms = new();
     /// <summary>The materials made in a field form (<see cref="TrackFieldMaterial"/>), which <see cref="LampShadowForm"/>
     /// moves between the two forms. Weak references, not instance ids: the last reference of a material can go on the
     /// finalizer or the render thread, the engine still finds its id while it is being destroyed there, and
@@ -1465,7 +1487,7 @@ public sealed partial class ModelBuilder
         while (formCursor < fieldMaterials.Count && budget > 0)
         {
             if (FieldMaterialAlive(fieldMaterials[formCursor++], out var sm) && sm.Shader is { } sh
-                && lampForms.Contains(sh) != lampShadowForm && lampTwin.TryGetValue(sh, out var twin))
+                && lampForms.ContainsKey(sh) != lampShadowForm && lampTwin.TryGetValue(sh, out var twin))
             {
                 sm.Shader = twin;
                 budget--;
@@ -1494,7 +1516,7 @@ public sealed partial class ModelBuilder
     static bool FieldMaterialAlive(WeakReference<ShaderMaterial> entry, out ShaderMaterial sm) =>
         entry.TryGetTarget(out sm) && GodotObject.IsInstanceValid(sm);
 
-    static readonly Dictionary<Shader, string> fieldForms = new();
+    static readonly ConcurrentDictionary<Shader, string> fieldForms = new();
 
     /// <summary>
     /// Whether a mesh material draws the height fog: NiStandardMaterial::GenerateDescriptor sets HEIGHTFOG only when the mesh's
@@ -2124,14 +2146,17 @@ public sealed partial class ModelBuilder
     static Shader CharacterShaderOf((string Modes, string Defines) form) => CharacterShaderOf(form.Modes, form.Defines);
 
     static Shader LoadCharacterShader() => DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
+    static string LoadFieldCode() => GD.Load<Shader>("res://shaders/field_lit.gdshader").Code;
     static string LoadGlowCode() => DrawTables.Code(GD.Load<Shader>("res://shaders/field_glow.gdshader").Code);
 
-    /// <summary>Loads the character and glow shader files now (main thread, once in a process): a worker that is first to
-    /// need them has the engine load them through the main thread, and hangs when that waits for the worker meanwhile.</summary>
+    /// <summary>Loads the character, glow and field shader files now (main thread, once in a process; every builder does): a worker that is
+    /// first to need them has the engine load them through the main thread, and hangs when that waits for the worker meanwhile, as the
+    /// quit does (<see cref="EngineCalls.Close"/>).</summary>
     internal static void LoadShaderFiles()
     {
         characterShader ??= LoadCharacterShader();
         glowCode ??= LoadGlowCode();
+        fieldCode ??= LoadFieldCode();
     }
 
     internal static Shader CharacterShaderOf(string modes, string defines)
@@ -2572,19 +2597,42 @@ public sealed partial class ModelBuilder
         // what draws first, then what may draw later: the body waits for the first alone
         var draws = ReadyShaders(md, plain, baked, FormUse.First);
         if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
+        MakeLater(md, plain, baked);
         ReadyDraws(draws);
         return ReadyLater(md, plain, baked);
     }
 
-    static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) =>
-        System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later)));
+    // the later forms' texts put together, not translated: the build names those forms on its meshes (Attached), and made them itself
+    // when it came before the later forms' work
+    static void MakeLater(ModelData md, bool plain, bool baked)
+    {
+        if (!EngineCalls.Enter()) return;
+        try { foreach (var m in md.Meshes) CharacterFormsOf(m, plain, baked, FormUse.Later, static (_, _) => { }); }
+        finally { EngineCalls.Leave(); }
+    }
+
+    static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) => System.Threading.Tasks.Task.Run(() =>
+    {
+#if MS2_TESTHOOKS
+        while (LaterHeld) System.Threading.Thread.Sleep(1);
+#endif
+        ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later));
+    });
+
+#if MS2_TESTHOOKS
+    /// <summary>Checks: the later forms' work does not begin, as when a body is built before it.</summary>
+    internal static volatile bool LaterHeld;
+#endif
 
     /// <summary><see cref="ReadyShaders(ModelData, bool, bool)"/> with the compiles on a worker of their own: the shaders are
     /// translated on return, and the task ends when the driver has what the body draws first.</summary>
-    internal static System.Threading.Tasks.Task ReadyShadersBeside(ModelData md, bool plain, bool baked)
+    /// <param name="fadesIn">the body blends from its first frame on (an npc's spawn fade): those forms too</param>
+    internal static System.Threading.Tasks.Task ReadyShadersBeside(ModelData md, bool plain, bool baked, bool fadesIn)
     {
         var draws = ReadyShaders(md, plain, baked, FormUse.First);
         if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
+        if (fadesIn && ReadyShaders(md, plain, baked, FormUse.FadeIn) is { } fade) draws.AddRange(fade);
+        MakeLater(md, plain, baked);
         return System.Threading.Tasks.Task.Run(() =>
         {
             ReadyDraws(draws);
@@ -2960,6 +3008,9 @@ public sealed partial class ModelBuilder
         staged[key] = img;
     }
 
+    /// <summary>Makes the texture of staged pixels now, before the model or effect that asks for it (main thread); nothing without pixels.</summary>
+    internal void MakeStaged(string archive, string entry) { if (staged.ContainsKey(TextureKey(archive, entry))) Dds(archive, entry); }
+
     /// <summary>Takes back the staged pixels of <paramref name="key"/> no load took (null when one took them).</summary>
     internal Image Unstage(string key) => staged.Remove(key, out var img) ? img : null;
 
@@ -2968,6 +3019,14 @@ public sealed partial class ModelBuilder
     {
         foreach (var img in staged.Values) img.Dispose();
         staged.Clear();
+    }
+
+    /// <summary>Lets go of the staged pixels of <paramref name="key"/> when no load took them.</summary>
+    internal bool DropStaged(string key)
+    {
+        if (!staged.Remove(key, out var img)) return false;
+        img.Dispose();
+        return true;
     }
 
     /// <summary>Lets go of the staged pixels of <paramref name="keys"/> no load took (the others stay for their own owner); the

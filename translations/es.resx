@@ -3527,9 +3527,6 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>Fuerza de la vibración de pantalla: {0}% (bloqueada)</value>
   </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>Ir al primer resultado</value>
-  </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>Fijado en local.cfg.</value>
   </data>

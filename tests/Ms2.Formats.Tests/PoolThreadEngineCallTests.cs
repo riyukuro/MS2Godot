@@ -347,6 +347,24 @@ public class PoolThreadEngineCallTests
         new("net/RemoteLayer.GearPrep.cs", "EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs);", null,
             "the tables an entering player's spawn asks: the worn face's emotions (FaceTexture.ItemGroup, a table behind its lock) and " +
             "the body's effect points (Ms2.Formats; PackSet reads, no engine)"),
+        new("net/RemoteLayer.GearPrep.cs", "foreach (var b in u.Buffs) of(", null,
+            "the levels of the buffs an entering player comes with: GameTables' additional effects, a table behind its lock " +
+            "(Ms2.Ui; PackSet reads, no engine)"),
+        new("net/RemoteLayer.CastPrefetch.cs", "tables.ReadJobAhead(ask.Job)", null,
+            "a job's skill rows, read once per job (GameTables.ReadJobAhead: Ms2.Ui and Ms2.Formats, no engine)"),
+        new("net/RemoteLayer.CastPrefetch.cs", "Task.Run(() => ListCasts(ask))", null,
+            "the casts an entering player can make and their effect files' names: the pack's tables and a concurrent dictionary, no " +
+            "engine object; the main thread takes the list only once the task completed (HandCasts)"),
+        new("net/PlayTables.cs", "Try(() => _ = StateEffects);", null,
+            "the tables the first players ask in play: each behind its Lazy or its lock, PackSet reads, no engine but the warning " +
+            "of a special ability table that does not read"),
+        new("scripts/world/GroundEffects.cs", "steps.SoundsOfGrounds([ground]", null,
+            "a ground's step file and its effect files' sound names (Ms2.Audio's tables behind their lock, PackSet reads, no engine); the " +
+            "main thread asks for the ground only once the task completed"),
+        new("tests/QuitShaderLoadCheck.cs", "ModelBuilder.CharacterShaderOf(\"cull_disabled\", \"\")", null,
+            "the quit's check: a worker that asks for a shader on purpose while the quit waits for it, between EngineCalls.Enter and Leave"),
+        new("tests/QuitShaderLoadCheck.cs", "Thread.Sleep(Most)", null,
+            "the same check's watch: a sleep, then a console line and the end of the process when the quit hangs, no engine"),
         new("scripts/CrowdTables.cs", "Task.Run(() => MakeForm(code))", null,
             "a character shader's form for the shared draw tables: its text rewritten (DrawTables.TableCode) and the shader made of it between " +
             "EngineCalls.Enter and Leave, which the quit waits for; the main thread gives it to materials only once the task completed"),

@@ -45,6 +45,7 @@ public partial class NpcAndPetSoundCheck : Node3D
     void Run()
     {
         packs = PackSet.Shared(Settings.DataDir);
+        RemoteLayer.DressMs = double.PositiveInfinity;   // a call of _Process is a frame here, all in one frame of the engine: no share of its time
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         session = new LiveSession { Name = "LiveSession", ProcessMode = ProcessModeEnum.Disabled };
         AddChild(session);

@@ -1887,7 +1887,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
             {
                 // the ground effects of a step or a landing play whether or not there is a sound bank (CGroundEffectDataManager::
                 // PlayEffects inserts the effect files through CEffectService, groundeffectdata.cpp:275-305); the bank adds the sounds
-                var ground = new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
+                var ground = Net.PlayTables.Of(packs).Grounds;
                 a.Footsteps = new FootstepSounds(a, ground, player);
                 a.AddChild(a.Footsteps);
             }

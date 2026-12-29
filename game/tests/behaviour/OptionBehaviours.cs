@@ -76,6 +76,7 @@ public sealed class LootBehaviour : PlacedHudBehaviour
     protected override string MovieField => "itemGetOptionMovie";
     protected override string ControllerField => "itemGetOption";
     protected override Type Spots => typeof(LootOptionSpot);
+    protected override double TitleHeight => 40;
     protected override void Show() => Call("OpenItemGetOption", 1);
     ItemGetOptionDialogController C => (ItemGetOptionDialogController)Controller;
     public override void Fresh()
@@ -140,6 +141,7 @@ public sealed class PetUseBehaviour : PlacedHudBehaviour
     protected override string MovieField => "itemAutoUseMovie";
     protected override string ControllerField => "itemAutoUse";
     protected override Type Spots => typeof(PetUseSpot);
+    protected override double TitleHeight => 39;
     protected override void Fill() => Fresh();
     public override void Fresh() => Set("offlinePetOptions", WindowStates.PetOptions());
     protected override void Show() => Call("OpenItemAutoUse");

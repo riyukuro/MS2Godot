@@ -62,6 +62,10 @@ public abstract class PlacedHudBehaviour : BehaviourWindow
 
     public override Rect2 Area => new(0, 0, (float)(Win?.Width ?? 100), (float)(Win?.Height ?? 100));
 
+    /// <summary>The strip with the window's name. Some windows can be held by nearly all of their ground (<see cref="PlacedWindow.BarHeight"/>):
+    /// what is drawn there is no title.</summary>
+    protected virtual double TitleHeight => Win.BarHeight;
+
     static string NameOf(string spot) => Regex.Replace(spot, "(?<!^)([A-Z])", " $1").ToLowerInvariant();
     protected string NameOf(int part) => NameOf(Enum.GetName(Spots, part) ?? "body");
 
@@ -88,7 +92,7 @@ public abstract class PlacedHudBehaviour : BehaviourWindow
                 if (Box(all[i]) is { Size.Y: > 6 } box) yield return new(NameOf(all[i].Part), Alone(all, all[i]) ? -1 : all[i].Index, box, Runs: Runs(all[i].Part));
             for (int l = 0; l < w.Lists.Count; l++)
                 if (w.Lists[l] is { Hidden: false, Bar: { Width: > 0 } b }) yield return new("scroll bar", l == 0 ? -1 : l, new((float)b.X, (float)b.Y, (float)b.Width, (float)(b.Track + 2 * b.Arrow)));
-            yield return new("title", -1, new(0, 0, (float)w.Width, (float)w.BarHeight));
+            yield return new("title", -1, new(0, 0, (float)w.Width, (float)TitleHeight));
         }
     }
 
@@ -107,7 +111,7 @@ public abstract class PlacedHudBehaviour : BehaviourWindow
         var list = w.Lists.Count > Math.Max(0, i) ? w.Lists[Math.Max(0, i)] : null;
         switch (kind)
         {
-            case "title": return At(w.Width / 3, w.BarHeight / 2);
+            case "title": return At(w.Width / 3, TitleHeight / 2);
             case "body": return At(w.Width / 2, w.Height - 6);
             case "up arrow": return At(list.Bar.X + list.Bar.Width / 2, list.Bar.Y + list.Bar.Arrow / 2);
             case "down arrow": return At(list.Bar.X + list.Bar.Width / 2, list.Bar.Y + list.Bar.Arrow * 1.5 + list.Bar.Track);

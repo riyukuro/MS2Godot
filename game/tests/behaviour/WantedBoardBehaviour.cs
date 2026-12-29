@@ -37,6 +37,8 @@ public sealed class WantedBoardBehaviour : PlacedBehaviour
     public override async Task Prepare()
     {
         await base.Prepare();
+        if (!ExtendedData.Has(Field<UiAssets>("assets").Packs, ExtendedFeature.WantedBoard))
+            throw new InvalidOperationException("the wanted board needs the data of an extended server (MS2_DATA or --data): this data has no wanted posters");
         FrameClock.Give(Book);
         Fresh();
         Open();
