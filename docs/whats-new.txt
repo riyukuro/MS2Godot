@@ -4,6 +4,12 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-31]
+en: The mouse pointer, the bars and texts of cut scenes, the gauge over a tomb, the feelings over npcs and the dark edges of some maps are drawn anew.
+ko: \uB9C8\uC6B0\uC2A4 \uD3EC\uC778\uD130, \uCEF7\uC2E0\uC758 \uB760\uC640 \uAE00, \uBB18\uBE44 \uC704\uC758 \uAC8C\uC774\uC9C0, NPC\uC758 \uAC10\uC815 \uD45C\uC2DC, \uC77C\uBD80 \uB9F5\uC758 \uC5B4\uB450\uC6B4 \uAC00\uC7A5\uC790\uB9AC\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4.
+en: Cut scenes: a long text no longer loses words, and on phones the texts and the skip button are larger and stay clear of the camera.
+ko: \uCEF7\uC2E0: \uAE34 \uAE00\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC73C\uBA70, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uAE00\uACFC \uAC74\uB108\uB6F0\uAE30 \uBC84\uD2BC\uC774 \uB354 \uCEE4\uC9C0\uACE0 \uCE74\uBA54\uB77C \uAD6C\uBA4D\uC744 \uD53C\uD569\uB2C8\uB2E4.
+
 [2026-12-30]
 en: Exploration goals that need a higher level are grey and say the level, on the map and in the goal list, until you reach it.
 ko: \uD0D0\uD5D8 \uBAA9\uD45C: \uB354 \uB192\uC740 \uB808\uBCA8\uC774 \uD544\uC694\uD55C \uBAA9\uD45C\uB294 \uADF8 \uB808\uBCA8\uC774 \uB420 \uB54C\uAE4C\uC9C0 \uD68C\uC0C9\uC73C\uB85C \uBCF4\uC774\uACE0 \uD544\uC694\uD55C \uB808\uBCA8\uC744 \uC54C\uB824 \uC90D\uB2C8\uB2E4.
@@ -49,10 +55,6 @@ en: Fixed: the quest and exploration goal lists move sideways again, and the par
 ko: \uC218\uC815: \uD018\uC2A4\uD2B8\uC640 \uD0D0\uD5D8 \uBAA9\uD45C \uBAA9\uB85D\uC744 \uB2E4\uC2DC \uC88C\uC6B0\uB85C \uC62E\uAE38 \uC218 \uC788\uACE0, \uB04C\uC5B4 \uC62E\uAE34 \uD654\uBA74 \uC694\uC18C\uB294 \uB2E4\uC2DC \uC2DC\uC791\uD574\uB3C4 \uC81C\uC790\uB9AC\uC5D0 \uC788\uC2B5\uB2C8\uB2E4.
 en: Fixed: the dungeon clocks can be dragged again, and the countdown is red as in the original, not orange.
 ko: \uC218\uC815: \uB358\uC804 \uC2DC\uACC4\uB97C \uB2E4\uC2DC \uB04C\uC5B4 \uC62E\uAE38 \uC218 \uC788\uACE0, \uCE74\uC6B4\uD2B8\uB2E4\uC6B4\uC774 \uC8FC\uD669\uC0C9\uC774 \uC544\uB2C8\uB77C \uC6D0\uB798\uB300\uB85C \uBE68\uAC04\uC0C9\uC73C\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
-en: The mouse pointer, the bars and texts of cut scenes, the gauge over a tomb, the feelings over npcs and the dark edges of some maps are drawn anew.
-ko: \uB9C8\uC6B0\uC2A4 \uD3EC\uC778\uD130, \uCEF7\uC2E0\uC758 \uB760\uC640 \uAE00, \uBB18\uBE44 \uC704\uC758 \uAC8C\uC774\uC9C0, NPC\uC758 \uAC10\uC815 \uD45C\uC2DC, \uC77C\uBD80 \uB9F5\uC758 \uC5B4\uB450\uC6B4 \uAC00\uC7A5\uC790\uB9AC\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4.
-en: Cut scenes: a long text no longer loses words, and on phones the texts and the skip button are larger and stay clear of the camera.
-ko: \uCEF7\uC2E0: \uAE34 \uAE00\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC73C\uBA70, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uAE00\uACFC \uAC74\uB108\uB6F0\uAE30 \uBC84\uD2BC\uC774 \uB354 \uCEE4\uC9C0\uACE0 \uCE74\uBA54\uB77C \uAD6C\uBA4D\uC744 \uD53C\uD569\uB2C8\uB2E4.
 
 [2026-12-29]
 en: Fixed: the picture could start in 4:3 with black bars, and a resolution chosen on the first start after an update was forgotten.
