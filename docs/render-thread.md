@@ -837,6 +837,7 @@ Patches 0117, 0121, 0122, 0123 and those after are about single slow frames and 
   returns, for the case that a crash follows.
 - 0123: the smoothing of the frame time learns the rate of the frames again when the frame limit changes or the frames stay faster than the
   rate it knows (then at most once in 30 seconds). It used to stay off, and the unevenness of the clock reached the animations.
+- 0125: a group of the thread pool gets at most as many tasks as it has elements. One element woke every thread of the pool.
 
 Patch 0110 is about the graphics card: with `directional_shadow/box_filter` the sun's shadow is read with four gathers
 instead of the 8 single reads of the soft medium filter, as the even ramp the client's own filter draws (`Field.FitSunBlur`).
