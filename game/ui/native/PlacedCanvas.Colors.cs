@@ -100,7 +100,7 @@ public abstract partial class PlacedCanvas
 
         public Face? FaceOf(in Place p) => places.SpotOf(p.Part) switch
         {
-            ColorSpot.Basic => new(Radio, BasicWord) { Selected = !places.Field.Mixing, Room = word, Middle = true },
+            ColorSpot.Basic => new(Radio, BasicWord) { Selected = !places.Field.Mixing, Room = basicWord, Middle = true },
             ColorSpot.Own => new(Radio, OwnWord) { Selected = places.Field.Mixing, Most = OwnMost, Room = word, Middle = true },
             ColorSpot.Swatch => new(Cell) { Part = plain, Selected = p.Index == places.Field.Chosen },
             ColorSpot.Channel => new(Channel) { Part = plain, Selected = p.Index == places.Field.Channel },
@@ -108,6 +108,8 @@ public abstract partial class PlacedCanvas
             _ => null,
         };
         static readonly Rect2 word = Box(RadioText, 0, ColorPlaces.RadioWidth - RadioText, RadioDisc);
+        // a longer word may go on as far as the other choice
+        static readonly Rect2 basicWord = Box(RadioText, 0, ColorPlaces.OwnX - ColorPlaces.BasicX - RadioText - 8, RadioDisc);
         const double RadioText = 25, RadioDisc = 22, NumberWide = 90, NumberHigh = 30, OwnMost = 128;
         public string BasicWord = "$s_common_custom_color_basic", OwnWord = "$s_common_custom_color_detail";
 
