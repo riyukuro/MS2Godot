@@ -11,7 +11,7 @@ namespace Ms2Godot.Net;
 static class ArrivalTime
 {
     /// <summary>The share of one frame, in ms. Each of them still makes one step in its turn, so none waits for ever.</summary>
-    public const double FrameMs = 4;
+    public const double FrameMs = 3;
 
     /// <summary>Players whose files are here wait for their bodies: they come before what nobody sees yet (<see cref="EffectPreload"/>).</summary>
     public static bool PlayersWait;

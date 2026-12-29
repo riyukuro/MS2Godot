@@ -48,6 +48,13 @@ public partial class RemoteGearPrepCheck
         // what a field's load reads (Field.LoadField)
         PlayTables.Of(packs).Warm(Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage));
         await (PlayTables.Of(packs).Warming ?? System.Threading.Tasks.Task.CompletedTask);
+        var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+        using (var petReads = new MainThreadReads())
+        {
+            int rows = 0;
+            foreach (uint pet in tables.Pets.Ids) if (World.FieldContents.Npcs(packs).Find((int)tables.Pets.NpcIdOf(pet)) != null) rows++;
+            Check(rows > 0 && petReads.Except(ReadsAllowed).Count == 0, $"the npc rows of {rows} pets: {petReads.Except(ReadsAllowed).Count} files read on the main thread (0 expected)");
+        }
         Ms2.Formats.World.FieldData.FindById(packs, 2000001);
         var l = Layer(out _, out _);
         for (int g = 0; g < 2; g++) l.Tracker.AddUser(new UserAddedEvent(0, User(200 + g, g, 10, false), false));

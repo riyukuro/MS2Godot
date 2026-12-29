@@ -52,6 +52,7 @@ public sealed partial class RemoteLayer
     BodyWork takenBody;
     int steps;             // this frame's pieces
     double frameShare;     // this frame's time for them
+    double frameMs1, frameMs2;   // the last frame's length and the one's before
     bool readyInQueue;     // the queue brought a player whose files are here
 
     /// <summary>A long frame would be seen: no loading cover is up, and it is no replayed gate run.</summary>
@@ -199,13 +200,16 @@ public sealed partial class RemoteLayer
         return false;
     }
 
-    /// <summary>The frame's time for bodies: <see cref="DressMs"/> of each 16 ms (a slow machine's long frames give as large a part as
-    /// short ones), and twice that while a ready player has waited past <see cref="TurnMs"/>. Where only one or two wait it doubles with
+    /// <summary>The frame's time for bodies: <see cref="DressMs"/>, where frames are long that much for each 16 ms past the first half
+    /// (a slow machine's frames give as large a part as short ones; the shortest of the last three counts, so that one long frame
+    /// does not make the next one long too), and twice that while a ready player has waited past <see cref="TurnMs"/>. Where only one or two wait it doubles with
     /// each frame they waited, so that they are whole in the third at most.</summary>
     void StartShare(double frameMs)
     {
         if (BodiesWhole) { frameShare = DressMs; return; }
-        double times = Math.Clamp(frameMs / 16, 1, ShareMost);
+        double shortest = Math.Min(frameMs, Math.Min(frameMs1, frameMs2));
+        (frameMs1, frameMs2) = (frameMs, frameMs1);
+        double times = Math.Clamp((shortest - 8) / 16, 1, ShareMost);
         long first = 0;
         ulong firstFrame = 0;
         int waiting = 0;

@@ -53,6 +53,7 @@ public sealed class PlayTables
     public void Warm(GameTables shared)
     {
         if (System.Threading.Interlocked.Exchange(ref warmed, 1) != 0) return;
+        var npcs = World.FieldContents.Npcs(packs);
         Warming = Task.Run(() =>
         {
             Try(() => _ = StateEffects);
@@ -64,6 +65,7 @@ public sealed class PlayTables
             Try(() => _ = shared.SetItems);                    // a worn set's name, at each player's add
             Try(() => _ = shared.MagicPaths);                  // another player's first missile
             Try(() => shared.Pets.Find(0));                    // a player's pet, for its speeds
+            Try(() => { foreach (uint pet in shared.Pets.Ids) if (shared.Pets.NpcIdOf(pet) is { } npc) npcs.Find((int)npc); });   // and its npc's row, for its add
             Try(() => LiveSession.PerMilleAbility(0));         // the first glide in view
         });
         // a table that does not read is left to its first use, which says so
