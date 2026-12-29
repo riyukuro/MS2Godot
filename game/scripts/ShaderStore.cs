@@ -140,28 +140,36 @@ internal sealed class ShaderStore
             foreach (var d in surfaces) d.Dispose();
             ((Godot.Collections.Array)surfaces).Dispose();
         }
-        return Task.Run(() => LetGoOnceSeen(rids, materials, from));
+        if (EngineCalls.Enter()) return Task.Run(() => LetGoOnceSeen(rids, materials, from));
+        LetGo(rids, materials);
+        return Task.FromResult(false);
     }
 
     static async Task<bool> LetGoOnceSeen(List<Rid> rids, ShaderMaterial[] materials, int from)
     {
-        // a window that is not drawn (minimised) takes none
-        for (int ms = 0; ; ms += 4)
+        // engine work until they are gone: the quit waits for it, and an instance left to the renderer's own end has lost its material
+        // by then (errors, and now and then a double free that kept the process)
+        try
         {
-            if (!EngineCalls.Enter()) return false;
-            try
+            // a window that is not drawn (minimised) takes none
+            for (int ms = 0; ; ms += 4)
             {
                 bool seen = Engine.GetFramesDrawn() - from > SeenFrames;
-                if (seen || ms >= SeenCapMs)
+                if (seen || ms >= SeenCapMs || EngineCalls.Closed)
                 {
-                    foreach (var rid in rids) RenderingServer.FreeRid(rid);
-                    foreach (var m in materials) m.Dispose();
+                    LetGo(rids, materials);
                     return seen;
                 }
+                await Task.Delay(4);
             }
-            finally { EngineCalls.Leave(); }
-            await Task.Delay(4);
         }
+        finally { EngineCalls.Leave(); }
+    }
+
+    static void LetGo(List<Rid> rids, ShaderMaterial[] materials)
+    {
+        foreach (var rid in rids) RenderingServer.FreeRid(rid);
+        foreach (var m in materials) m.Dispose();
     }
 
     /// <summary><see cref="Draws"/> for pairs nobody else asks for, kept nowhere.</summary>

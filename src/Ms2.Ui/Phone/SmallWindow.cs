@@ -1,6 +1,26 @@
 namespace Ms2.Ui.Phone;
 
 /// <summary>
+/// How large a window of ours stands on a desktop's screen: its parts' scale in a window of 1920 x 1080 and the smallest one. A window
+/// to read in (<see cref="Width"/> given) grows with the screen, takes this size and more of the height where there is more, and grows
+/// with the text size too, so a line of it holds as many letters on every screen. The others keep their reference size.
+/// </summary>
+public readonly record struct DesktopSize(double Scale, double Least, int Width = 0, int Height = 0)
+{
+    /// <summary>What a window to read in takes of the screen's height at least, and of both sides at most.</summary>
+    const double High = 0.72, Most = 0.94;
+
+    /// <param name="ui">The scale of the client's own windows, which is 1 on every larger screen until the player changes it.</param>
+    /// <param name="larger">The option for a larger interface, 1 to 2.</param>
+    public double On(int width, int height, double ui, double larger) =>
+        Width == 0 ? Math.Max(Least, Scale * ui) : Math.Max(Least * larger, Scale * Math.Max(ui, larger * Math.Min(width / 1920.0, height / 1080.0)));
+
+    public (int W, int H) Box(PhoneMetrics m, int width, int height) => (
+        (int)Math.Min(Most * width, m.S(Width) * m.TextScale),
+        (int)Math.Min(Most * height, Math.Max(High * height, m.S(Height) * m.TextScale)));
+}
+
+/// <summary>
 /// A small window of ours in the middle of the screen (the client has none of these), with the parts and the look of the phone
 /// windows. One layout serves every screen: only the scale differs, so a mouse, a finger and a pad find the same places. What it
 /// shows and does is here; the game draws it and brings the input.
@@ -21,6 +41,10 @@ public abstract class SmallWindow
     /// <summary>The size at the reference height.</summary>
     public abstract int ReferenceWidth { get; }
     public abstract int ReferenceHeight { get; }
+    /// <summary>Its size where a mouse is used.</summary>
+    public virtual DesktopSize Desktop => new(0.25, 0.22);
+    /// <summary>The box has the size of <see cref="Desktop"/>, not the reference's: what can be longer takes the room there is.</summary>
+    protected bool Roomy { get; private set; }
     protected abstract string Title { get; }
     /// <summary>The rows of <see cref="Cell"/> one over the other that a finger taps, and what the texts below them can spare for them.</summary>
     protected abstract int CellRows { get; }
@@ -54,7 +78,8 @@ public abstract class SmallWindow
     /// <summary>The room between the frame's sides, and below its title bar.</summary>
     protected PhoneRect Inside { get; private set; }
 
-    public void Lay(PhoneKit kit)
+    /// <param name="width">The desktop's screen in pixels, 0 = the reference's size counts.</param>
+    public void Lay(PhoneKit kit, int width = 0, int height = 0)
     {
         Kit = kit;
         Stale = false;
@@ -64,6 +89,11 @@ public abstract class SmallWindow
         int high = M.S(ReferenceHeight), most = Math.Max(high, M.SafeBottom - M.SafeTop), cell = M.S(Cell);
         CellHeight = Math.Min(M.Hit(Cell), cell + (most - high + M.S(Spare)) / CellRows);
         Box = new PhoneRect(0, 0, M.S(ReferenceWidth), Math.Min(most, high + CellRows * (CellHeight - cell)));
+        if (Roomy = width > 0 && Desktop.Width > 0)
+        {
+            var (w, h) = Desktop.Box(M, width, height);
+            (Box, CellHeight) = (new PhoneRect(0, 0, w, h), cell);
+        }
         int side = M.S(Edge) + M.Gap, top = M.S(TitleBar) + M.Gap;
         Inside = new PhoneRect(side, top, Box.W - 2 * side, Box.H - top - side);
         Parts.Add(new PhonePart { Name = "window", Kind = PhoneKind.Panel, Look = PhoneLook.Window, Box = Box });

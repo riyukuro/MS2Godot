@@ -666,9 +666,33 @@ public sealed class PhoneMeasure
         // a card stands in the row before its slots, or after them for the left hand
         if (Math.Min(left, right) == m.Gap && parts.Any(s => s.Part.Kind == PhoneKind.Field && s.Part.Row != null && solid.Any(b => b.Part.Row == s.Part.Row && b.Box.Y == s.Box.Y && b.Box.H == s.Box.H)
             && (left > right ? s.Box.X - a.Box.X : a.Box.Right - s.Box.Right) == m.Gap)) return;
+        if (OnCards(a, parts, solid)) return;
         if (open ? right < left - 1 : Math.Abs(left - right) > 1 && !middle) Fault(a, NameOf(first), $"margins of {left} left and {right} right");
         int top = solid.Min(s => s.Box.Y) - a.Box.Y, bottom = a.Box.Bottom - solid.Max(s => s.Box.Bottom);
         if (left < 0 || top < 0 || bottom < 0) Fault(a, NameOf(first), "leaves its area");
+    }
+
+    /// <summary>The buttons and slots lie on cards as wide as the area. Each button ends a gap before its card's end, and the slots of a card end a
+    /// gap before its button, or before the words that stand in the middle of a button's place.</summary>
+    bool OnCards(PhoneArea a, List<Seen> parts, List<Seen> solid)
+    {
+        int on = 0;
+        foreach (var c in parts)
+        {
+            if (c.Part.Kind != PhoneKind.Field || c.Box.X - a.Box.X != m.Gap || a.Box.Right - c.Box.Right != m.Gap) continue;
+            var own = solid.Where(s => c.Box.Has(s.Box)).ToList();
+            if (own.Count == 0) continue;
+            on += own.Count;
+            int end = c.Box.Right - m.Gap;
+            var buttons = own.Where(s => s.Part.Kind != PhoneKind.Slot).ToList();
+            var slots = own.Where(s => s.Part.Kind == PhoneKind.Slot).ToList();
+            if (buttons.Count > 1 || buttons.Any(b => b.Box.Right != end)) return false;
+            if (slots.Count == 0) continue;
+            int last = slots.Max(s => s.Box.Right);
+            if (buttons.Count == 1 ? buttons[0].Box.X - last != m.Gap
+                : !c.Part.Texts.Any(t => t.Align == PhoneAlign.Middle && Math.Abs(2 * (t.X + c.Dx) - (last + c.Box.Right)) <= 2)) return false;
+        }
+        return on == solid.Count;
     }
 
     /// <summary>The areas that lie on no other one fill the window's width, one under the other.</summary>

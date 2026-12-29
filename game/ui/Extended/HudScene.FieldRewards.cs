@@ -1,3 +1,4 @@
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Ui;
@@ -5,18 +6,14 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The field rewards window (<see cref="RewardDashboardDialogController"/>) over the session's <see cref="FieldRewardBook"/>, toggled by the
 /// game menu entry an extended server's data has. Data without its movie has no entry, nor has any data on a server that is not an extended
-/// one (<see cref="FieldRewardsOffered"/>); a toggle there does nothing.
+/// one (<see cref="ExtendedFeatures"/>); a toggle there does nothing.
 /// </summary>
 public partial class HudScene
 {
     RewardDashboardDialogController fieldRewards;
     MovieDialog fieldRewardsMovie;
-    static readonly FieldRewardBook offlineFieldRewards = new();
 
     bool FieldRewardsOpen => fieldRewardsMovie != null && fieldRewards?.IsClosed == false;
-
-    /// <summary>The entry's lock on the server: offline, or on an extended server's game connection.</summary>
-    internal static bool FieldRewardsOffered() => RewardDashboardDialogController.Offered(Ms2Godot.Net.LiveSession.Instance?.ExtendedServer);
 
     /// <summary>Whether the data has the window's movie, whose pictures the own window shows too.</summary>
     bool FieldRewardsThere => Native.FieldRewardsCanvas.In(assets);
@@ -39,18 +36,17 @@ public partial class HudScene
     void ToggleFieldRewards()
     {
         if (FieldRewardsOpen) fieldRewards.Close();
-        else if (FieldRewardsOffered()) OpenFieldRewards();
+        else if (ExtendedHost.Features.On(ExtendedFeature.FieldRewards)) OpenFieldRewards();
     }
 
     void OpenFieldRewards()
     {
-        if (!FieldRewardsThere) return;
         if (fieldRewards == null)
         {
             fieldRewards = new RewardDashboardDialogController { MapLevel = map => WindowTables.WorldMap(assets.Packs, assets.Language)?.FindField((uint)map)?.MapLevel ?? 0 };
             fieldRewards.Unloaded += CloseFieldRewardsMovie;
         }
-        fieldRewards.Book = Ms2Godot.Net.LiveSession.Instance?.FieldRewards ?? offlineFieldRewards;
+        fieldRewards.Book = ExtendedState.FieldRewards;
         CloseFieldRewardsMovie();
         fieldRewardsMovie = NewPlainView(FieldRewardsLook(), fieldRewards);
         uiRoot.AddChild(fieldRewardsMovie);
@@ -69,7 +65,7 @@ public partial class HudScene
                 for (int i = 0; i < items.Count && i < 7; i++) f.Items.Add(new(items[i].Id, items[i].Rarity, 3 + 7 * i, 0));
                 m.Fields.Add(f);
             }
-        offlineFieldRewards.Apply(m);
+        offlineExtended.FieldRewards.Apply(m);
         ToggleFieldRewards();
     }
 

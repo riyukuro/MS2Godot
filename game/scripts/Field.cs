@@ -314,7 +314,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 return (AssetIndex.For(packs), f, m);   // last: a session's first field reads the catalog beside this (the prefetch above)
             });
             _ = loadTask.ContinueWith(static t => _ = t.Exception, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
-            while (!loadTask.IsCompleted) await NextFrame();
+            while (!loadTask.IsCompleted || Ui.HudScene.Building) await NextFrame();   // the HUD first, as without setup's cover
             (assets, flats, map) = await loadTask;
         }
         else
@@ -1528,7 +1528,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         AimSun(d);
         SetSunAndAmbient(k);
         RenderingServer.GlobalShaderParameterSet("ms2_sun_dir", d);
-        PrepareDayNight((string)x?.Root?.Element("clientProperty")?.Attribute("bgDay"), d, fog, clear,
+        PrepareDayNight(BgDay(x), Ms2.Formats.World.MapXBlock.BgNight(x), d, fog, clear,
             ff.HeightFog ? Unpacked(ff.HeightFogColor) : Colors.Black);
         // no shadow map: the field meshes light per vertex (field_lit.gdshader, NiStandardMaterial's PERVERTEXFORLIGHTS)
         RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", sun.ShadowEnabled ? 1f : 0f);

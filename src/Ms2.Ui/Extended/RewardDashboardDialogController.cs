@@ -19,13 +19,6 @@ public sealed class RewardDashboardDialogController : PlainController<FieldRewar
     protected override string EntityMethod => "alignment";
     public override string TypeName => Name;
 
-    /// <summary>The game menu entry's m_isEnabled (<see cref="GameMenuDef.EnabledBy"/>): <see cref="Offered"/>.</summary>
-    public const string OfferedName = "RewardDashboardDialog::Offered";
-
-    /// <summary>Whether the entry and the window are there: offline (null), or on a game connection to a server of the extended dialect. The
-    /// same data on any other server has no rewards to show. That the data names the entry and has the movie is <see cref="GameMenuTable"/>'s check.</summary>
-    public static bool Offered(bool? extendedServer) => extendedServer != false;
-
     /// <summary>The level the last, open ended band starts at.</summary>
     public const int OpenBand = 70;
 
@@ -68,6 +61,7 @@ public sealed class RewardDashboardDialogController : PlainController<FieldRewar
         if (Native is FieldRewardsModel window)
         {
             window.SecondsLeft = () => Book?.SecondsLeft ?? 0;
+            window.Refill = () => Book is { } b ? (b.NextRefillSeconds, b.Refills, b.Refilled) : (0, 1, 1);
             window.Picked = ShowField;
         }
         Watch(Book);

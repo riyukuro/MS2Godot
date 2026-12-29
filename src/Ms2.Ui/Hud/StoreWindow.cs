@@ -280,8 +280,8 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
     /// the slot itself only when its cooldown ends.</summary>
     public void Advance(double dt)
     {
-        if (Scroll.Repeating) Scroll.Advance(dt, hover == pressed);
-        if (List.Repeating) List.Advance(dt, hover == pressed);
+        if (Scroll.Repeating) Scroll.Advance(dt);
+        if (List.Repeating) List.Advance(dt);
         if (cooldowns.Count == 0) return;
         ended.Clear();
         foreach (var (slot, c) in cooldowns)

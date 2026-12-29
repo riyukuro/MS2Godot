@@ -96,7 +96,7 @@ public partial class MailWindowDriver
     void MailboxInk(Drawn d)
     {
         var marked = new[] { MailSpot.ReadMarked, MailSpot.TakeMarked, MailSpot.DeleteMarked };
-        for (int i = 0; i < 2; i++) d.Label("tab " + i, (MailWindow.TabX + i * MailWindow.TabWidth, MailWindow.TabY + 6, MailWindow.TabWidth, MailWindow.TabHeight - 6), 3);
+        for (int i = 0; i < 2; i++) d.Label("tab " + i, (MailWindow.TabX + i * MailWindow.TabStep, MailWindow.TabY + 6, MailWindow.TabWidth, MailWindow.TabHeight - 6), 3);
         d.Label("write", MailWindow.Box(MailSpot.Write), 7);
         double top = 0;
         foreach (var b in marked)

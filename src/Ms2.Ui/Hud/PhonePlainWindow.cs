@@ -35,11 +35,12 @@ public abstract class PhonePlainWindow : PhoneWindow
     /// <summary>The window is gone.</summary>
     public virtual void Closed() => Rest();
 
-    /// <summary>Item slots in a list, as many in a row as have room, in the middle; a tap shows an item's details.</summary>
-    protected void Items(PhoneArea a, PhoneRect room, IReadOnlyList<string> bindings, Func<int, string> name)
+    /// <summary>Item slots in a list, as many in a row as have room, in the middle (<paramref name="left"/>: at the left edge); a tap
+    /// shows an item's details.</summary>
+    protected void Items(PhoneArea a, PhoneRect room, IReadOnlyList<string> bindings, Func<int, string> name, bool left = false)
     {
         int g = M.Gap, cell = Math.Max(M.S(156), M.Tap), columns = Math.Max(1, (room.W + g) / (cell + g)), wide = columns * (cell + g) - g;
-        Kit.Slots(a.List, room with { X = bindings.Count < columns ? room.X : room.X + (room.W - wide) / 2, W = wide }, columns, cell, bindings.Count, name, i => ShowDetails(bindings[i], a.Box));
+        Kit.Slots(a.List, room with { X = left || bindings.Count < columns ? room.X : room.X + (room.W - wide) / 2, W = wide }, columns, cell, bindings.Count, name, i => ShowDetails(bindings[i], a.Box));
         for (int i = 0; i < a.List.Parts.Count; i++)
         {
             string binding = bindings[i];
