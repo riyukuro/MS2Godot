@@ -1930,7 +1930,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         {
             sunLight.ShadowEnabled = wantSunShadow;
             RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", wantSunShadow ? 1f : 0f);
-            if (wantSunShadow) RefitSunBlur();
+            ApplyShadowQuality();
         }
         rtShadow?.SetEnabled(wantSunShadow);
         if (mapObjects && lampGrid != null && !hasRtCasters && Settings.LampShadows > 0 && lampShadows == null)
@@ -1943,6 +1943,16 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         double ms = sw.Elapsed.TotalMilliseconds;
         if (built > 0) GD.Print($"options: shadow level {FieldShadows.Level} built {built} deferred static casters in {ms:F1} ms");
         return ms;
+    }
+
+    /// <summary>Takes over a changed <see cref="Settings.ShadowQuality"/>: the sun's map gets its new side and the filter its width on
+    /// it. Nothing is built or compiled: the filter's kind, which the pipelines hold, is the same at every quality. A field whose
+    /// sun casts nothing takes it when it does (<see cref="ApplyShadowLevel"/>).</summary>
+    public void ApplyShadowQuality()
+    {
+        if (!SunShadowEnabled) return;
+        SetSunMap(sunBoxOn);
+        RefitSunBlur();
     }
 
     /// <summary>The follow camera's loose for the camera option's speed scale (m_n04 / 100): CameraFinalLoose,
@@ -2179,7 +2189,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), true, center, SunShadowBox.ClientHalf, SunShadowBox.Fade);
             SetSunBox(true);
         }
-        else if (sunBoxOn || sunAtlasSet != SunFitAtlas)
+        else if (sunBoxOn || sunAtlasSet != SunMapSide(false))
         {
             if (sunBoxOn) RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), false, Vector3.Zero, 0f, 0f);
             SetSunBox(false);
@@ -2190,14 +2200,25 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     Vector3? SunBoxTarget() => TriggerCamera is { NpcTargetId: not 0, Local: not null } t && t.NpcTargetPosition() is { } p
         ? new Vector3(p.X, p.Z, -p.Y) : CameraTarget;
 
+    /// <summary>The side of the sun's map in texels, held to the client's square or fitted to the view, at the shadow quality set
+    /// (<see cref="Ms2.Formats.Options.ShadowOptions.MapSide"/>).</summary>
+    static int SunMapSide(bool box) => Ms2.Formats.Options.ShadowOptions.MapSide(Settings.ShadowQuality, box ? SunShadowBox.Atlas : SunFitAtlas);
+
     void SetSunBox(bool on)
     {
-        int atlas = on ? SunShadowBox.Atlas : SunFitAtlas;
-        if (atlas != sunAtlasSet)
-            RenderingServer.DirectionalShadowAtlasSetSize(sunAtlasSet = atlas, SunMapSetting("16_bits", true));
-        if (on == sunBoxOn) return;
+        bool map = SetSunMap(on);
+        if (on == sunBoxOn && !map) return;
         sunBoxOn = on;
         RefitSunBlur();
+    }
+
+    /// <summary>Gives the engine's one directional map its side; true when that was another one.</summary>
+    static bool SetSunMap(bool box)
+    {
+        int side = SunMapSide(box);
+        if (side == sunAtlasSet) return false;
+        RenderingServer.DirectionalShadowAtlasSetSize(sunAtlasSet = side, SunMapSetting("16_bits", true));
+        return true;
     }
 
     /// <summary>Whether the sun's map is held to the client's box (tests).</summary>
@@ -2210,14 +2231,18 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     void FitSunBlur()
     {
         if (sunLight == null || !sunLight.ShadowEnabled || camera == null) return;
+        if (!SunBoxSupported) SetSunMap(false);   // else PlaceSunBox does, which knows which of the two it is
         float fov = camera.Fov;
         var size = rasterSource != null ? rasterSource.GetVisibleRect().Size : Vector2.Zero;
         float aspect = size.Y > 0 ? size.X / size.Y : 16f / 9f;
         if (fov == sunFitFov && aspect == sunFitAspect) return;
         sunFitFov = fov; sunFitAspect = aspect;
-        float texel = sunBoxOn ? 2f * SunShadowBox.ClientHalf / SunShadowBox.Atlas
-            : SunShadowTexel(fov, aspect, camera.Near, Math.Min(camera.Far, sunLight.DirectionalShadowMaxDistance), SunFitAtlas);
-        sunLight.ShadowBlur = (SunBoxFilter ? SunShadowBox.FilterHalf : SunPcfRadius) / (SoftQualityRadius[SunFilterQuality] * texel);
+        float texel = sunBoxOn ? 2f * SunShadowBox.ClientHalf / SunMapSide(true)
+            : SunShadowTexel(fov, aspect, camera.Near, Math.Min(camera.Far, sunLight.DirectionalShadowMaxDistance), SunMapSide(false));
+        // on a smaller map the client's width is under two texels, whose steps would show: there the box is as wide as it gets
+        float half = !SunBoxFilter ? SunPcfRadius : Settings.ShadowQuality == Ms2.Formats.Options.ShadowOptions.High ? SunShadowBox.FilterHalf
+            : Math.Max(SunShadowBox.FilterHalf, SunShadowBox.FilterTexels * texel);
+        sunLight.ShadowBlur = half / (SoftQualityRadius[SunFilterQuality] * texel);
     }
 
     /// <summary>The texel of Godot's orthogonal directional map in world units: the whole atlas over the bounding sphere of

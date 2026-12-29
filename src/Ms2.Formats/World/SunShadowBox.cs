@@ -19,9 +19,11 @@ public static class SunShadowBox
     public const int Atlas = 2048;
     /// <summary>The client's texel, 1.953 units.</summary>
     public const float ClientTexel = 2f * ClientHalf / Atlas;
-    /// <summary>Half the width of the client's filter in world units: its 4 x 4 taps weigh (1 - frac, 1, 1, frac) a side, a box of
-    /// 3 texels.</summary>
-    public const float FilterHalf = 1.5f * ClientTexel;
+    /// <summary>Half the width of the client's filter in texels: its 4 x 4 taps weigh (1 - frac, 1, 1, frac) a side, a box of 3. The
+    /// engine's box is no wider either.</summary>
+    public const float FilterTexels = 1.5f;
+    /// <summary>Half the width of the client's filter in world units.</summary>
+    public const float FilterHalf = FilterTexels * ClientTexel;
 
     /// <summary>Not the client's: over the last units inside the square the shadow fades out, where the client's stops at a line. It is
     /// short because the ground on screen reaches near the border: with 200 units 1.5 % of Tria's pixels, turned 180 degrees, lose shadow
