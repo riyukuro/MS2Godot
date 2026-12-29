@@ -186,11 +186,65 @@ public sealed partial class RemoteLayer
         // a player who wears nothing waits for no read: its body, when it is the first, is read by the spawn
         bool dressed = worn.Exists(i => i.Slot != EquipSlot.SK);
         var also = dressed ? TablesOf(worn, gender) : null;
-        if (e.User.Ride != null && ReadRider(gender, e.User.Ride.RideId) is { } rider) also = also == null ? rider : System.Threading.Tasks.Task.WhenAll(also, rider);
         if (e.User.Buffs.Count > 0) also = also == null ? BuffsOf(e.User) : System.Threading.Tasks.Task.WhenAll(also, BuffsOf(e.User));
         gearPreps[e] = equip.Prepare(worn, gender, RuleOf(e.User, out _), e.User.InBattle, e.User.Ride?.RideId ?? 0,
-            !dressed || bodies.ContainsKey(gender) ? default : (BodyDir(gender), BodyNif(gender), FirstActs), also);
+            !dressed || bodies.ContainsKey(gender) ? default : (BodyDir(gender), BodyNif(gender), FirstActs), also, () => ReadPoses(e.User, worn));
         SpawnCost.Leave();
+    }
+
+    /// <summary>What a player plays within moments of its add, beside <see cref="FirstActs"/>: a fall, and the bores its idle draws.</summary>
+    internal static readonly Movement.ActionAnims.Act[] ArrivalActs = [.. FirstActs, Movement.ActionAnims.Act.JumpFall, Movement.ActionAnims.Act.Bore];
+    /// <summary>What it plays once it draws its weapon.</summary>
+    static readonly Movement.ActionAnims.Act[] StanceActs = [Movement.ActionAnims.Act.BattleIdle, Movement.ActionAnims.Act.Run];
+    static readonly Movement.ActionAnims.Act[] BattleArrivalActs = [.. ArrivalActs, Movement.ActionAnims.Act.BattleIdle];
+    readonly HashSet<(byte Gender, string Prefix, Movement.ActionAnims.Act[] Acts)> actsRead = new();
+    /// <summary>Those asked for before a player had the body: read once it is there (<see cref="ReadWaitingActs"/>).</summary>
+    readonly List<(byte Gender, string Prefix, Movement.ActionAnims.Act[] Acts)> actsWaiting = new();
+    readonly Ms2.Ui.Items.SetNameWatch arrivalSet = new();
+
+    /// <summary>Workers read the sequences the player stands, walks and jumps with (its weapon's in battle, else its set's) and those it
+    /// rides with, for the skeleton's library and the engine's poses; null when they were asked for before, or no player has
+    /// the body yet. A weapon that is not drawn has its stance read too, and nobody waits for that.</summary>
+    Task ReadPoses(FieldAddUser u, List<EquipItem> worn)
+    {
+        byte gender = u.User.Gender;
+        var rider = u.Ride != null ? ReadRider(gender, u.Ride.RideId) : null;
+        string weapon = equip.WeaponPrefixOf(worn), set = "";
+        if (LiveSession.SetItemTable() is { } table)
+        {
+            arrivalSet.Reset();
+            arrivalSet.Fill(u.Equips, u.Outfit2, LiveSession.WornLayer, LiveSession.SetItemIdOf, ServerNow());
+            arrivalSet.Commit(table);
+            set = arrivalSet.Name ?? "";
+        }
+        bool drawn = u.InBattle && weapon != null;
+        var acts = ReadActs(gender, drawn ? weapon : set, drawn ? BattleArrivalActs : ArrivalActs);
+        if (!drawn && weapon != null) ReadActs(gender, weapon, StanceActs);
+        return rider == null ? acts : acts == null ? rider : Task.WhenAll(rider, acts);
+    }
+
+    /// <summary>The acts' sequences with that name in front, read once per body and name.</summary>
+    Task ReadActs(byte gender, string prefix, Movement.ActionAnims.Act[] acts)
+    {
+        if (!actsRead.Add((gender, prefix, acts))) return null;
+        if (!bodies.TryGetValue(gender, out var body) || body.anims == null) { actsWaiting.Add((gender, prefix, acts)); return null; }
+        var seqs = body.anims.PlayedBy(acts, prefix);
+        var tracks = body.anims.PrefetchNow(seqs);
+        var clips = poses?.Expect(gender, seqs, "");
+        return clips == null ? tracks : tracks == null ? clips : Task.WhenAll(clips, tracks);
+    }
+
+    /// <summary>The body's first player is here: the sequences the adds before it asked for are read now.</summary>
+    void ReadWaitingActs(byte gender)
+    {
+        for (int i = actsWaiting.Count - 1; i >= 0; i--)
+        {
+            if (actsWaiting[i].Gender != gender) continue;
+            var w = actsWaiting[i];
+            actsWaiting.RemoveAt(i);
+            actsRead.Remove(w);
+            ReadActs(w.Gender, w.Prefix, w.Acts);
+        }
     }
 
     /// <summary>The add may run: its prep is done or past <see cref="GearHoldMs"/>.</summary>

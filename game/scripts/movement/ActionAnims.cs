@@ -705,6 +705,35 @@ public sealed class ActionAnims
     }
 
     /// <summary>
+    /// The sequences a body plays for <paramref name="acts"/> with <paramref name="prefix"/> (a set name or a weapon's): each
+    /// name of the action's list with the prefix when the body has that kf, else the name (<see cref="ResolveName"/>).
+    /// </summary>
+    public List<string> PlayedBy(Act[] acts, string prefix)
+    {
+        var seqs = new List<string>();
+        foreach (var act in acts)
+            if (lists.TryGetValue(act, out var list))
+                foreach (var name in list)
+                {
+                    string own = string.IsNullOrEmpty(prefix) ? null : prefix.ToLowerInvariant() + name.ToLowerInvariant();
+                    seqs.Add(own != null && HasSequence(own) ? own : name);
+                }
+        return seqs;
+    }
+
+    /// <summary><see cref="Prefetch"/> of <paramref name="seqs"/> beside the ones queued before, not behind them; the work on those
+    /// that are read by it, null when none is.</summary>
+    public Task PrefetchNow(List<string> seqs)
+    {
+        var queued = prefetchWork;
+        prefetchWork = null;
+        int count = Prefetch(seqs);
+        var own = prefetchWork;
+        prefetchWork = queued == null || queued.IsCompleted ? own : own == null ? queued : Task.WhenAll(queued, own);
+        return count > 0 ? own : null;
+    }
+
+    /// <summary>
     /// Reads the body's &lt;seq&gt;.kf of each of <paramref name="seqs"/> on a pool thread
     /// (<see cref="ModelBuilder.ReadClip"/>; no engine call), one sequence after another in the order given, so a first
     /// play takes the ready kf and keys (<see cref="TakePrefetched"/>) instead of reading the kf in its frame.

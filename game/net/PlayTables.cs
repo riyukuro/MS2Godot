@@ -46,11 +46,14 @@ public sealed class PlayTables
     /// <summary>The grounds' effects of the steps, each ground read on its first use.</summary>
     public GroundEffectTable Grounds { get; }
 
+    /// <summary>The worker on them (checks wait for it), null before the first <see cref="Warm"/>.</summary>
+    internal Task Warming { get; private set; }
+
     /// <summary>Reads the tables on a worker, once per pack set.</summary>
     public void Warm(GameTables shared)
     {
         if (System.Threading.Interlocked.Exchange(ref warmed, 1) != 0) return;
-        Task.Run(() =>
+        Warming = Task.Run(() =>
         {
             Try(() => _ = StateEffects);
             Try(() => _ = Tails);
@@ -58,6 +61,10 @@ public sealed class PlayTables
             Try(() => CastPrefetch.Actions(packs));
             Try(() => _ = shared.Instruments);
             Try(() => shared.StringTableText(Ms2.Ui.Items.PetActor.PetNameTable, 0));
+            Try(() => _ = shared.SetItems);                    // a worn set's name, at each player's add
+            Try(() => _ = shared.MagicPaths);                  // another player's first missile
+            Try(() => shared.Pets.Find(0));                    // a player's pet, for its speeds
+            Try(() => LiveSession.PerMilleAbility(0));         // the first glide in view
         });
         // a table that does not read is left to its first use, which says so
         static void Try(Action read) { try { read(); } catch (Exception) { } }

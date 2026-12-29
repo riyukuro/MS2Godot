@@ -91,6 +91,8 @@ public sealed partial class EquipApplier
         internal (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) Body;
         /// <summary>Other reads of its player's arrival, done when the prep is.</summary>
         internal Task Also;
+        /// <summary>Asked once the item tables have the worn items: more such reads (null for none).</summary>
+        internal Func<Task> Listing;
         /// <summary>The item table files this prep waits for (<see cref="ListTables"/>).</summary>
         internal readonly List<Task> Tables = new();
         internal readonly List<GearModel> Models = new();
@@ -160,12 +162,12 @@ public sealed partial class EquipApplier
     /// stance, and with <paramref name="inBattle"/> also those in it (the player's stance is set right after its dress), and the
     /// weapons' enchant glows, and the model of the mount <paramref name="rideId"/> the player rides. <paramref name="body"/>: the
     /// player's own model with the sequences it plays first, when no player has it yet (<see cref="BodyOf"/>). <paramref name="also"/>: other
-    /// reads of the arrival, which the prep is not done before.
+    /// reads of the arrival, which the prep is not done before; <paramref name="listing"/> starts those that ask for the items' rows.
     /// </summary>
     public GearPrep Prepare(IEnumerable<EquipItem> items, int gender, Ms2.Ui.Hud.PcItemUse.WornRule rule, bool inBattle = false,
-        int rideId = 0, (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) body = default, Task also = null)
+        int rideId = 0, (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) body = default, Task also = null, Func<Task> listing = null)
     {
-        var p = new GearPrep { Also = also, Body = body, RideId = rideId, Items = items as List<EquipItem> ?? items.ToList(), Gender = gender, Rule = rule, InBattle = inBattle };
+        var p = new GearPrep { Also = also, Listing = listing, Body = body, RideId = rideId, Items = items as List<EquipItem> ?? items.ToList(), Gender = gender, Rule = rule, InBattle = inBattle };
         Advance(p, false);
         return p;
     }
@@ -211,6 +213,7 @@ public sealed partial class EquipApplier
             }
             if (!docs.ContainsKey(model) && Done(TableKind.Model, model, () => ItemRowFiles.Model(model))) FindModel(model);
         }
+        if (p.RideId != 0) Done(TableKind.Ride, p.RideId, () => RideRow(p.RideId));
         // the item's own data, which the wear rule and the name tag's enchant symbol ask for
         if (p.Rule != null && LiveSession.ItemTable() is { } data)
             foreach (var item in p.Items)
@@ -229,6 +232,20 @@ public sealed partial class EquipApplier
             if (!p.Tables.Contains(t)) p.Tables.Add(t);
             return false;
         }
+    }
+
+    /// <summary>The mount's row read into <see cref="Movement.RideData.Of"/>; one that does not read is left to the ride on, which says so.</summary>
+    object RideRow(int id) { try { return Movement.RideData.Of(packs, id); } catch (Exception) { return null; } }
+
+    /// <summary>The name in front of the sequences of a player who holds <paramref name="worn"/>'s weapons (<see cref="SaveWeaponRig"/>'s
+    /// action), null without a weapon. The tables have the items' rows.</summary>
+    internal string WeaponPrefixOf(List<EquipItem> worn)
+    {
+        EquipItem rh = worn.Find(static i => i.Slot == EquipSlot.RH), lh = worn.Find(static i => i.Slot == EquipSlot.LH);
+        if (rh == null && lh == null) return null;
+        int right = rh == null ? 0 : WeaponSubtype(rh.Id), left = lh == null ? 0 : WeaponSubtype(lh.Id);
+        if (!WeaponActions.IsAllowed(right, left)) left = 0;
+        return (WeaponActions.FindAction(right, left) ?? WeaponActions.FindAction(0, 0))?.Prefix;
     }
 
     /// <summary>Lists the prep's models and effects (the tables have its items' rows).</summary>
@@ -453,6 +470,8 @@ public sealed partial class EquipApplier
                     }
                     if (ListTables(p)) continue;
                     ListGear(p);
+                    if (p.Listing?.Invoke() is { } more) p.Also = p.Also == null ? more : Task.WhenAll(p.Also, more);
+                    p.Listing = null;
                     p.Stage = p.Models.Count == 0 && p.Morphed.Count == 0 ? 3 : 0;
                     continue;
                 case 0:
