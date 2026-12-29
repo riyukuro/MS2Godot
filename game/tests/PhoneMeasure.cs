@@ -666,6 +666,8 @@ public sealed class PhoneMeasure
         // a card stands in the row before its slots, or after them for the left hand
         if (Math.Min(left, right) == m.Gap && parts.Any(s => s.Part.Kind == PhoneKind.Field && s.Part.Row != null && solid.Any(b => b.Part.Row == s.Part.Row && b.Box.Y == s.Box.Y && b.Box.H == s.Box.H)
             && (left > right ? s.Box.X - a.Box.X : a.Box.Right - s.Box.Right) == m.Gap)) return;
+        // what lies on cards as wide as the area has the cards' margins
+        if (solid.All(s => parts.Any(c => c.Part.Kind == PhoneKind.Field && c.Box.Has(s.Box) && c.Box.X - a.Box.X == m.Gap && a.Box.Right - c.Box.Right == m.Gap))) return;
         if (open ? right < left - 1 : Math.Abs(left - right) > 1 && !middle) Fault(a, NameOf(first), $"margins of {left} left and {right} right");
         int top = solid.Min(s => s.Box.Y) - a.Box.Y, bottom = a.Box.Bottom - solid.Max(s => s.Box.Bottom);
         if (left < 0 || top < 0 || bottom < 0) Fault(a, NameOf(first), "leaves its area");

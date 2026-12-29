@@ -84,6 +84,8 @@ public abstract class ProgressCase
     public virtual Rect2? Unlike => null;
     /// <summary>How far one square of the picture may be off the movie's, and how many may be a little off.</summary>
     public virtual (double Far, int NearMost) Likeness => (20, 12);
+    /// <summary>Holds the times of the window that run by themselves, and lets them go on: what still draws while they stand works for nothing.</summary>
+    public virtual void HoldTimes(bool hold) { }
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
     public virtual bool AsksWhenMade(object sent) => false;
 }
@@ -130,6 +132,7 @@ public partial class ProgressDriver : Node
         "petuse" => new PetUseCase(),
         "skillset" => new SkillSetCase(),
         "preview" => new PreviewCase(),
+        "wanted" => new WantedBoardCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -658,7 +661,10 @@ public partial class ProgressDriver : Node
         await Seconds(OnceEach.Waits + 1);     // the requests sent into nothing are given up by then, and each draws its button once more
         int drawn = 0;
         var canvas = (Node)Movie.View.Native;
+        it.HoldTimes(true);
+        await Frames(5);
         for (int i = 0; i < 60; i++) { await Frames(1); if ((Window?.Dirty ?? Page.Dirty) || canvas.IsProcessing()) drawn++; }
+        it.HoldTimes(false);
         Check(drawn == 0, $"{drawn} of 60 frames work though nothing changes");
         // a film is no rest: every frame of it hands its three planes to the engine. It is held for the window's own bytes, and has a limit of its own
         var film = canvas.GetNodeOrNull<VideoPlayerNode>("Film");
