@@ -190,8 +190,9 @@ public partial class HudScene
             house.Place(cardRoom, phoneHouseTaken, pageRoom, needed);
             house.Arrange();
         }
-        // and the points, which open with the build mode, fold once: the player may open them again
-        if (RowHasNoPlace() && !buildPointsAway && HousingPointOpen && housingPoint is { Folded: false } points)
+        // and the points, which open with the build mode, fold once: the player may open them again. Not before they have the size that
+        // fits the screen: folded at once they would keep the one of a small window, which is too wide for the row beside them
+        if (RowHasNoPlace() && !buildPointsAway && HousingPointOpen && housingPoint is { Folded: false } points && housePointPc.On(housingPointMovie).End.Y <= touchLayout.Height)
         {
             buildPointsAway = true;
             points.Fold(true);
