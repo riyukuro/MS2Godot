@@ -77,7 +77,7 @@ public static class OptionTooltips
         ["screenshot_details"] = "Writes the map, channel and time into the screenshot file.\n\n<FONT color='#FFD200' >Default: Off.</FONT>",
         ["screenshot_map_name"] = "Adds the map name to screenshot file names.\n\n<FONT color='#FFD200' >Default: Off.</FONT>",
         ["screenshot_shift_no_ui"] = "Shift with the screenshot key takes the shot without the interface.\n\n<FONT color='#FFD200' >Default: On. With path tracing on, these shots are noisier.</FONT>",
-        ["update_check"] = "Checks once a day whether a new client version is out.\n\n<FONT color='#FFD200' >Default: Off. Takes effect after a restart.</FONT>",
+        ["update_check"] = "Asks GitHub once a day for the list of our releases. Nothing about you or this PC is sent, and nothing is installed unless you press Update.\n\n<FONT color='#FFD200' >Default: On in our releases. Takes effect after a restart.</FONT>",
         ["export_settings"] = "Saves your key binds, window layout and options to one backup file.",
         ["import_settings"] = "Loads a backup file. Your current files are copied aside first.",
         ["settings_profiles"] = "Saves, loads and removes named sets of settings.\n\n<FONT color='#FFD200' >Keys are part of a set only if you tick them.</FONT>",

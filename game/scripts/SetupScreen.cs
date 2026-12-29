@@ -128,6 +128,7 @@ public partial class SetupScreen : Control
             AddChild(http);
             http.RequestCompleted += OnHttp;
         }
+        GameUpdate.PageShown(this, quiet: false);
         Refresh();
     }
 

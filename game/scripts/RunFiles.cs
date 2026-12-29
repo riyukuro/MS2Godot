@@ -50,7 +50,7 @@ public static class RunFiles
     static readonly TimeSpan MostWait = TimeSpan.FromSeconds(5);
 
     /// <summary>The client before this one ends by itself within a moment; what it still has open is free then.</summary>
-    static void WaitFor(int before)
+    internal static void WaitFor(int before)
     {
         if (before <= 0 || before == System.Environment.ProcessId || OperatingSystem.IsAndroid()) return;
         try
@@ -97,7 +97,8 @@ public static class RunFiles
         try { word = For(server, dir).Leave(ProjectSettings.GlobalizePath(Dir)); }
         catch (Exception e) { GD.PushWarning("game files: no start with other files: " + e.GetType().Name); return RestartAnswer.Failed; }
         HeldThreads.End();
-        OS.SetRestartOnExit(true, ServerStart.Arguments(Arguments(), word));
+        // a new version that ran from the update's folder and is in its place by now goes on from there
+        if (!GameUpdate.StartsNext(ServerStart.Arguments(OwnArguments(), word))) OS.SetRestartOnExit(true, ServerStart.Arguments(Arguments(), word));
         Quit(tree);
         return RestartAnswer.Goes;
     }
@@ -112,11 +113,14 @@ public static class RunFiles
     }
 
     /// <summary>The page says what happens; it is drawn before the game goes.</summary>
-    static async void Quit(SceneTree tree)
+    internal static async void Quit(SceneTree tree)
     {
         for (int i = 0; i < 3; i++) await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         tree.Quit(0);
     }
+
+    /// <summary>This client's arguments as they were given to it, without the program.</summary>
+    internal static string[] OwnArguments() => OperatingSystem.IsWindows() ? System.Environment.GetCommandLineArgs().Skip(1).ToArray() : Arguments().ToArray();
 
     /// <summary>This client's arguments without the program. The engine keeps those it understood itself (the display, the log's file) to
     /// itself, so they are asked from the system where it has them.</summary>

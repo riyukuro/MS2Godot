@@ -86,6 +86,8 @@ has the answer: `crash report: Android ended run <process id> for reason <n>, st
 ## The What's new window
 
 `docs/whats-new.txt` holds what players read after an update. It is built into the client (`Ms2.Ui.dll`), so nothing is fetched. The
+notes of the newest two versions also go hidden into the text of each release (`publish.sh`, at most about 7 KB): the update banner
+of the clients that are out shows them in the same window before the player updates. The
 first start after an update shows the versions the player has not seen; the options (Backup & Support, "What's new") show all
 of them. A new install shows nothing by itself. The newest version seen is `[client] news_seen` in `settings.cfg`.
 
@@ -98,6 +100,47 @@ git log --first-parent --format=%s "$(git log -1 --format=%H -- docs/whats-new.t
 Write the ones a player notices as short notes under a new version at the top of the file, in English and Korean. The form is
 described in the file; `python3 -c "print(ascii('...'))"` gives the Korean letters in the form it wants. `WhatsNewTests` fails when
 a line does not fit the form. Take old versions out at the end of the file when it gets long.
+
+## How the client updates itself
+
+A Linux or Windows package looks for a newer client release once a day, at the launcher and the login page, and shows a banner. The
+check is a plain request to GitHub's list of our releases; it says nothing about the player or the PC (`UpdateCheck`). It is on in the
+packages of the release job only, off in every other build, and a player's own choice (options, Backup & Support) stays. Nothing is
+downloaded or installed until the player presses "Update". The Android app shows the banner with "Open release" only.
+
+What happens then (`src/Ms2.Formats/Update`, `game/scripts/GameUpdate.cs`):
+
+1. The archive for the system is downloaded from the release, over HTTPS, from `github.com`, `release-assets.githubusercontent.com` and
+   `objects.githubusercontent.com` only, 1 GB at most. Its SHA-256 must be the one in that release's `SHA256SUMS.txt` before anything
+   is unpacked.
+2. It is unpacked into `.ms2-update/new` in the game folder. A name that leads out of the folder, a link, a name Windows keeps for
+   itself, too many files or too many bytes stop it. Every file must be as the package's own list (below) says. Linux needs the
+   program `xz`.
+3. "Restart now" or the next start by hand starts the new version from there. Until it has shown its first page the game folder is
+   as it was. If it does not get that far, the next start is the old version again, `.ms2-update` is deleted, and the banner does not
+   offer that version again.
+4. Once it runs, the new version puts itself in place, at the launcher or the login page only. `MS2Godot.pck` becomes the switch pack
+   (`MS2Godot.update.pck`, 2 KB: it only starts `.ms2-update/new`), then the other files are renamed into place one by one, and
+   `MS2Godot.pck` comes last. A start at any point in between runs one whole version and goes on there. The next start deletes the rest.
+
+Only files on the list of the old or the new package are replaced or removed. Everything else in the folder (the Data folder,
+settings, screenshots, a denoiser built there) stays. When a file of the player's has the name of a new one, the new version keeps
+running from `.ms2-update/new`, and the log names the file.
+
+There is no "Update" button, or pressing it says why it cannot: a build that is not of a release, a folder that cannot be written to or holds
+links, too little room, the game running twice. "Open release" is there in each case.
+
+`tools/release/update_pack.py` makes the two files every package holds for this:
+
+- `MS2Godot-files.txt`: the release's tag, every file with its size and SHA-256, and the repository (`MS2_RELEASE_REPOSITORY`, which only the
+  release job sets). A package without a repository line neither looks for an update by itself nor installs one.
+- `MS2Godot.update.pck`: the switch pack, the same bytes in every package. The engine of the old and of the new version must both read it, so a change
+  of the pack format in a new engine needs a look here.
+
+What the checksum is good for: a damaged or cut download, or another file in the way of it, is never installed. What it is not good for:
+`SHA256SUMS.txt` comes from the same release as the archive. Someone who can publish releases in the repository can publish both, and
+the clients that are out would offer that build. A signature would close this. The proposal, not built: the release job signs `SHA256SUMS.txt` with a key that only a
+protected environment holds, as for the APK, and the client has the public key and refuses a release without a good signature.
 
 ## When builds are made
 
@@ -145,7 +188,7 @@ For Linux and Windows (for Android see below):
 4. `tools/release/package.py <platform> <export dir> <dist dir> <short commit>` makes the archive. It adds
    `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`, `README.txt`, `nifxml/` (niftools `nif.xml` and its GPL-3.0 `LICENSE`),
    `denoiser-setup/`, and on Linux `webview/` when built. `README.txt` names the web pages setup script only when
-   `webview/` is in the archive.
+   `webview/` is in the archive. Last come the switch pack and the list of all files (above).
 5. `tools/release/package-check.py` checks the export folder and the archive (below). If the check fails, nothing
    is published.
 6. `tools/release/publish.sh <dist dir>` creates the pre-release and writes the notes, which list the commits since
@@ -179,7 +222,8 @@ notes say so. "Re-run failed jobs" cannot add an APK to a release that is out al
 2. `MS2_ANDROID_MODE=release tools/release/export.sh android` makes an APK without a signature. This job knows no secret.
    The version name is the short commit, the version code the number of commits in its history
    (`tools/release/version-code.sh`): the same for the same commit, and higher for each later commit of `main`.
-3. `package.py android` adds `assets/licences/` with the two licence files, `package-check.py --platform android` checks it.
+3. `package.py android` adds `assets/licences/` with the two licence files and `assets/MS2Godot-files.txt`, which says whose build it
+   is, `package-check.py --platform android` checks it.
 4. `sign` runs only for a run that publishes from `main`, after the exports for Linux and Windows and the check that CI passed. It
    takes only the file with the SHA-256 that `package-check.py` passed in the job before. It is the one job in the environment `android-signing`, which only the
    main branch can use and which holds the keystore and its password (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`).
@@ -211,7 +255,8 @@ on anything that comes from the game data:
 
 It reads the file list of `MS2Godot.pck` too. With `--repo .`, every entry outside `.godot/` must be a file tracked
 in `game/`. Script entries must not be generated code. Programs and libraries must have the right format for the
-platform (PE or ELF). With `--package`, the licence files must be there.
+platform (PE or ELF). With `--package`, the licence files, the switch pack and the list `MS2Godot-files.txt` must be there, and the list
+must name every other file as it is.
 
 A file that is missing fails the check too (`<file>: missing`): the program, the pack, our assemblies, the
 per-install UI code compiler with the two libraries it loads, and every file that

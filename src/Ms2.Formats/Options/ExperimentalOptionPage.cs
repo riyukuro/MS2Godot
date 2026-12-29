@@ -1443,7 +1443,7 @@ public static class ExperimentalOptionPage
         (OwnOptionTab.Backup, "Backup & Support", new[]
         {
             B("update_check", "m_updateCheck", "Check for client updates",
-                "Fetches release list once a day. Applies after a restart.", def: false,
+                "Asks GitHub for the release list once a day. Applies after a restart.", def: false,      // on in a release's build: the game's store says so
                 applies: OptionApplies.Restart),
         }),
     };

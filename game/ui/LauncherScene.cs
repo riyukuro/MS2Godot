@@ -142,6 +142,7 @@ public partial class LauncherScene : Control, ILanguageScene
 
         StreamerModeBadge.Ensure(this);
         if (Settings.UpdateCheck) AddChild(new UpdateNoticeBanner { Name = "UpdateNoticeBanner" });
+        GameUpdate.PageShown(this, quiet: true);
         Settings.StreamerModeChanged += OnStreamerModeChanged;
         GetViewport().SizeChanged += QueueRelayout;
         UiScale.Changed += QueueRelayout;
@@ -155,6 +156,7 @@ public partial class LauncherScene : Control, ILanguageScene
 
     public override void _ExitTree()
     {
+        GameUpdate.PageLeft();
         Settings.StreamerModeChanged -= OnStreamerModeChanged;
         GetViewport().SizeChanged -= QueueRelayout;
         UiScale.Changed -= QueueRelayout;

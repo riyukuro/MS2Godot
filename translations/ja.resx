@@ -2596,12 +2596,6 @@
   <data name="$s_ms2godot_opt_check_for_client_updates" xml:space="preserve">
     <value>アップデートを確認</value>
   </data>
-  <data name="$s_ms2godot_opt_checks_once_a_day_whether_a_new" xml:space="preserve">
-    <value>新しいバージョンが出ているか、1日に1回確認します。</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_off_takes_effect_after_a" xml:space="preserve">
-    <value>初期値：オフ。再起動後に有効になります。</value>
-  </data>
   <data name="$s_ms2godot_opt_handheld_preset" xml:space="preserve">
     <value>携帯ゲーム機向け設定</value>
   </data>
@@ -4092,6 +4086,66 @@
   </data>
   <data name="$s_ms2godot_say_open_release" xml:space="preserve">
     <value>ページを開く</value>
+  </data>
+  <data name="$s_ms2godot_say_update_button" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="$s_ms2godot_say_later" xml:space="preserve">
+    <value>あとで</value>
+  </data>
+  <data name="$s_ms2godot_say_restart_now" xml:space="preserve">
+    <value>今すぐ再起動</value>
+  </data>
+  <data name="$s_ms2godot_say_at_the_next_start" xml:space="preserve">
+    <value>次回の起動時</value>
+  </data>
+  <data name="$s_ms2godot_say_downloading_n0_n1" xml:space="preserve">
+    <value>新しいバージョンをダウンロード中: {1} MB 中 {0} MB</value>
+  </data>
+  <data name="$s_ms2godot_say_downloading_the_new_version" xml:space="preserve">
+    <value>新しいバージョンをダウンロード中...</value>
+  </data>
+  <data name="$s_ms2godot_say_unpacking_the_new_version" xml:space="preserve">
+    <value>新しいバージョンを確認して展開中...</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_is_ready" xml:space="preserve">
+    <value>新しいバージョンの準備ができました。次にゲームを起動すると切り替わります。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_did_not_start" xml:space="preserve">
+    <value>新しいバージョンが起動しませんでした。前のバージョンのままです。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_a_package" xml:space="preserve">
+    <value>このビルドは自動で更新できません。配布ページから新しいバージョンを入手してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_writing" xml:space="preserve">
+    <value>ゲームのフォルダーに書き込めません。配布ページから新しいバージョンを入手してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_room" xml:space="preserve">
+    <value>ゲームのあるドライブの空き容量が足りません。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_other_copy" xml:space="preserve">
+    <value>ゲームがもう一つ起動しています。先にそちらを終了してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_links" xml:space="preserve">
+    <value>ゲームのフォルダーにリンクがあります。配布ページから新しいバージョンを入手してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_refused" xml:space="preserve">
+    <value>このバージョンはこのPCで起動しませんでした。配布ページから入手してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
+    <value>新しいバージョンの展開には xz というプログラムが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
+    <value>ダウンロードに失敗しました。あとでもう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_download_is_damaged" xml:space="preserve">
+    <value>ダウンロードしたファイルが壊れていたため削除しました。</value>
+  </data>
+  <data name="$s_ms2godot_opt_asks_github_once_a_day" xml:space="preserve">
+    <value>1日に1回、GitHubで配布の一覧を確認します。あなたやPCの情報は送信されず、「更新」を押さない限り何もインストールされません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_in_our_releases" xml:space="preserve">
+    <value>初期設定: 配布版ではオン。再起動後に反映されます。</value>
   </data>
   <data name="$s_ms2godot_say_dismiss" xml:space="preserve">
     <value>閉じる</value>

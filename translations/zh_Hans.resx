@@ -2595,12 +2595,6 @@
   <data name="$s_ms2godot_opt_check_for_client_updates" xml:space="preserve">
     <value>检查客户端更新</value>
   </data>
-  <data name="$s_ms2godot_opt_checks_once_a_day_whether_a_new" xml:space="preserve">
-    <value>每天检查一次是否有新版本。</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_off_takes_effect_after_a" xml:space="preserve">
-    <value>默认：关闭。重启后生效。</value>
-  </data>
   <data name="$s_ms2godot_opt_handheld_preset" xml:space="preserve">
     <value>掌机预设</value>
   </data>
@@ -4091,6 +4085,66 @@
   </data>
   <data name="$s_ms2godot_say_open_release" xml:space="preserve">
     <value>打开页面</value>
+  </data>
+  <data name="$s_ms2godot_say_update_button" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="$s_ms2godot_say_later" xml:space="preserve">
+    <value>稍后</value>
+  </data>
+  <data name="$s_ms2godot_say_restart_now" xml:space="preserve">
+    <value>立即重启</value>
+  </data>
+  <data name="$s_ms2godot_say_at_the_next_start" xml:space="preserve">
+    <value>下次启动时</value>
+  </data>
+  <data name="$s_ms2godot_say_downloading_n0_n1" xml:space="preserve">
+    <value>正在下载新版本：{0} / {1} MB</value>
+  </data>
+  <data name="$s_ms2godot_say_downloading_the_new_version" xml:space="preserve">
+    <value>正在下载新版本...</value>
+  </data>
+  <data name="$s_ms2godot_say_unpacking_the_new_version" xml:space="preserve">
+    <value>正在检查并解压新版本...</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_is_ready" xml:space="preserve">
+    <value>新版本已准备好，重新启动游戏后生效。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_did_not_start" xml:space="preserve">
+    <value>新版本未能启动，目前仍是之前的版本。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_a_package" xml:space="preserve">
+    <value>此版本无法自行更新，请从发布页面下载新版本。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_writing" xml:space="preserve">
+    <value>无法写入游戏文件夹，请从发布页面下载新版本。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_room" xml:space="preserve">
+    <value>游戏所在磁盘的可用空间不足。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_other_copy" xml:space="preserve">
+    <value>游戏正在运行第二个实例，请先关闭另一个。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_links" xml:space="preserve">
+    <value>游戏文件夹中含有链接，请从发布页面下载新版本。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_refused" xml:space="preserve">
+    <value>此版本未能在这台电脑上启动，请从发布页面下载。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
+    <value>解压新版本需要 xz 程序。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
+    <value>下载失败，请稍后再试。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_download_is_damaged" xml:space="preserve">
+    <value>下载的文件已损坏，已将其删除。</value>
+  </data>
+  <data name="$s_ms2godot_opt_asks_github_once_a_day" xml:space="preserve">
+    <value>每天向 GitHub 查询一次发布列表。不会发送您或这台电脑的任何信息，不点击“更新”就不会安装任何内容。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_in_our_releases" xml:space="preserve">
+    <value>默认：在发布版本中开启。重启后生效。</value>
   </data>
   <data name="$s_ms2godot_say_dismiss" xml:space="preserve">
     <value>忽略</value>

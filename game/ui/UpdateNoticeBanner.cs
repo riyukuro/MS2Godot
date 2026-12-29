@@ -8,27 +8,34 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// Small non-blocking update notice shown on the Launcher and Login screens when <see cref="UpdateCheckHost"/>
-/// detects a newer GitHub release. Opens the release URL in the system browser only when clicked (through
-/// <see cref="WebBrowser.OpenExternal"/>, which respects MS2_SHELL_OPEN_LOG in tests) and can be dismissed.
+/// detects a newer GitHub release. Its buttons: Update (<see cref="GameUpdate"/>; only where this build can do that), the notes of the new
+/// version in the window that shows this one's, the release's page in the system browser (<see cref="WebBrowser.OpenExternal"/>, which respects
+/// MS2_SHELL_OPEN_LOG in tests), and Later. Nothing is fetched before Update is pressed; then the banner tells how far it is.
 /// On a phone it has the sizes of the windows for fingers (<see cref="Ms2.Ui.Phone.PhoneMetrics"/>), as <see cref="FirstRunScaleBanner"/>.
 /// </summary>
 public sealed partial class UpdateNoticeBanner : CanvasLayer
 {
     PanelContainer panel;
     Label textLabel;
-    Button openButton, dismissButton;
+    Button updateButton, newsButton, openButton, dismissButton;
+    Button[] Buttons => [updateButton, newsButton, openButton, dismissButton];
     CenterContainer center;
     StyleBoxFlat style;
-    HBoxContainer row;
+    BoxContainer row;
+    HBoxContainer buttons;
     UpdateNotice? shown;
+    System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.WhatsNew.Version> news = [];
+    UpdatePhase told;
+    long toldMb = -1;
+    bool wentBack;
 
     static UpdateNoticeBanner instance;
 
     /// <summary>Where the banner ends below the window's top; 0 while it is not up.</summary>
     public static float Bottom => instance?.panel is { Visible: true } p ? p.GetGlobalRect().End.Y : 0;
 
-    /// <summary>The boxes of the banner, its text and its two buttons, and their text sizes (for checks).</summary>
-    public (Rect2 Box, int Size)[] Parts => [(panel.GetGlobalRect(), 0), .. Array.ConvertAll<Control, (Rect2, int)>([textLabel, openButton, dismissButton], c => (c.GetGlobalRect(), c.GetThemeFontSize("font_size")))];
+    /// <summary>The boxes of the banner, its text and the buttons that show, and their text sizes (for checks).</summary>
+    public (Rect2 Box, int Size)[] Parts => [(panel.GetGlobalRect(), 0), .. Array.ConvertAll<Control, (Rect2, int)>([textLabel, .. Array.FindAll(Buttons, b => b.Visible)], c => (c.GetGlobalRect(), c.GetThemeFontSize("font_size")))];
 
     /// <summary>Exposes the current shown notice for automated checks.</summary>
     public UpdateNotice? ShownNotice => panel is { Visible: true } ? shown : null;
@@ -61,27 +68,38 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         };
         panel.AddThemeStyleboxOverride("panel", style);
 
-        row = new HBoxContainer();
+        row = new BoxContainer();
         panel.AddChild(row);
 
         textLabel = new Label();
         textLabel.AddThemeColorOverride("font_color", new Color(0.92f, 0.95f, 1.0f));
         row.AddChild(textLabel);
 
-        openButton = new Button { Text = OwnWords.Of("Open release") };
-        openButton.Pressed += OnOpenPressed;
-        row.AddChild(openButton);
-
-        var dismiss = dismissButton = new Button { Text = OwnWords.Of("Dismiss") };
-        dismiss.Pressed += OnDismissPressed;
-        row.AddChild(dismiss);
+        buttons = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd };
+        row.AddChild(buttons);
+        Button Add(Action pressed)
+        {
+            var b = new Button();
+            b.Pressed += pressed;
+            buttons.AddChild(b);
+            return b;
+        }
+        updateButton = Add(OnUpdatePressed);
+        newsButton = Add(OnNewsPressed);
+        openButton = Add(OnOpenPressed);
+        dismissButton = Add(OnDismissPressed);
 
         AddChild(root);
         SetProcess(false);
         Fit();
         GetTree().Root.SizeChanged += Fit;
 
+#if MS2_TESTHOOKS
+        if (TestHooks.Env(Hook.UPDATE_RUN) is { Length: > 0 } run) AddChild(new Ms2Godot.Tests.UpdateRun(this, run));
+#endif
         UpdateCheckHost.CheckCompleted += OnCheckCompleted;
+        wentBack = GameUpdate.TakeWentBack();
+        if (wentBack) Tell();
         if (UpdateCheckHost.Available is { } existing)
             ShowNotice(existing);
         else if (!UpdateCheckHost.Completed && Settings.UpdateCheck)
@@ -109,7 +127,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
             around = left + right + 2 * between + 2 * (m.SafeLeft + m.Button + 2 * m.Gap);
         }
         textLabel.AddThemeFontSizeOverride("font_size", text);
-        foreach (var b in new[] { openButton, dismissButton })
+        foreach (var b in Buttons)
         {
             b.AddThemeFontSizeOverride("font_size", label);
             float words = !phone ? 0f : b.GetThemeFont("font").GetStringSize(b.Text, HorizontalAlignment.Left, -1, label).X + 4 * between;
@@ -119,13 +137,15 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         style.SetCornerRadiusAll(corner);
         (style.ContentMarginLeft, style.ContentMarginRight, style.ContentMarginTop, style.ContentMarginBottom) = (left, right, high, high);
         row.AddThemeConstantOverride("separation", between);
+        buttons.AddThemeConstantOverride("separation", between);
         center.OffsetTop = top;
-        // a text wider than the window leaves it takes more lines, so that the buttons stay in the window
+        // a text wider than the window leaves it takes more lines, over the buttons where they leave it no room beside them
         float width = Mathf.Ceil(textLabel.GetThemeFont("font").GetStringSize(textLabel.Text, HorizontalAlignment.Left, -1, text).X);
-        float most = !phone ? width : Mathf.Max(1f, GetTree().Root.GetVisibleRect().Size.X - around
-            - openButton.GetCombinedMinimumSize().X - dismissButton.GetCombinedMinimumSize().X);
+        float screen = GetTree().Root.GetVisibleRect().Size.X - (phone ? around : left + right + 4 * between), side = buttons.GetCombinedMinimumSize().X;
+        row.Vertical = width + between + side > screen;
+        float most = Mathf.Max(1f, row.Vertical ? screen : screen - side);
         textLabel.AutowrapMode = width > most ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
-        textLabel.CustomMinimumSize = new Vector2(phone ? Mathf.Min(width, most) : 0f, 0f);
+        textLabel.CustomMinimumSize = new Vector2(Mathf.Min(width, most), 0f);
         textLabel.VerticalAlignment = VerticalAlignment.Center;
         center.QueueSort();
     }
@@ -141,10 +161,80 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
     {
         if (!IsInstanceValid(panel) || !IsInstanceValid(textLabel)) return;
         shown = notice;
-        textLabel.Text = OwnWords.Of("Update available: {0}", notice.Tag);
+        news = Ms2.Ui.Launch.WhatsNew.Ahead(notice.Notes, Ms2.Ui.Launch.WhatsNew.All);
         openButton.TooltipText = notice.Url;
+        Tell();
+    }
+
+    /// <summary>The words and buttons for how far it is.</summary>
+    void Tell()
+    {
+        told = GameUpdate.Phase;
+        long mb = toldMb = GameUpdate.Done >> 20, all = GameUpdate.All >> 20;
+        string problem = GameUpdate.Problem;
+        bool waits = told == UpdatePhase.Ready || shown is { } n && GameUpdate.Waiting == n.Tag, can = shown is { } s && GameUpdate.CanUpdate(s.Tag);
+#if MS2_TESTHOOKS
+        if (test != null)
+        {
+            (told, mb, all, problem) = (test switch { "loading" => UpdatePhase.Loading, "unpacking" => UpdatePhase.Unpacking, "ready" => UpdatePhase.Ready, "failed" => UpdatePhase.Failed, _ => UpdatePhase.None },
+                98, 141, "This version did not start on this PC. Get it from the release page.");
+            (waits, can, wentBack) = (test == "ready", true, test == "back");
+        }
+#endif
+        bool busy = told is UpdatePhase.Loading or UpdatePhase.Unpacking;
+        textLabel.Text = waits ? OwnWords.Of("The new version is ready. It takes this one's place when the game starts again.")
+            : told == UpdatePhase.Loading ? all > 0 ? OwnWords.Of("Downloading the new version: {0} of {1} MB", mb, all) : OwnWords.Of("Downloading the new version...")
+            : told == UpdatePhase.Unpacking ? OwnWords.Of("Checking and unpacking the new version...")
+            : told == UpdatePhase.Failed ? OwnWords.Of(problem)
+            : wentBack ? OwnWords.Of("The new version did not start. This is still the one before.")
+            : OwnWords.Of("Update available: {0}", shown?.Tag ?? "");
+        updateButton.Text = OwnWords.Of(waits ? "Restart now" : "Update");
+        newsButton.Text = OwnWords.Of("What's new");
+        openButton.Text = OwnWords.Of("Open release");
+        dismissButton.Text = OwnWords.Of(waits ? "At the next start" : busy ? "Cancel" : "Later");
+        updateButton.Visible = waits || !busy && !wentBack && can;
+        newsButton.Visible = !busy && news.Count > 0;
+        openButton.Visible = !busy && !waits && shown != null;
+        SetProcess(told == GameUpdate.Phase && busy);       // only a download is looked at in every frame
         Fit();
         panel.Visible = true;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (GameUpdate.Phase != told || GameUpdate.Done >> 20 != toldMb) Tell();
+    }
+
+#if MS2_TESTHOOKS
+    string test;
+    public static readonly string[] TestStates = ["offer", "loading", "unpacking", "ready", "failed", "back"];
+    /// <summary>The banner as it is in one of <see cref="TestStates"/>, null = as it is.</summary>
+    public void ShowForTest(string state) { (test, wentBack) = (state, false); Tell(); }
+    public string[] ButtonTexts => Array.ConvertAll(Array.FindAll(Buttons, b => b.Visible), b => b.Text);
+    public void ClickNews() => newsButton.EmitSignal(BaseButton.SignalName.Pressed);
+#endif
+
+    /// <summary>Triggers the Update or Restart now button (for tests).</summary>
+    public void ClickUpdate() { if (updateButton.Visible) OnUpdatePressed(); }
+
+    void OnUpdatePressed()
+    {
+        if (GameUpdate.Phase == UpdatePhase.Ready || shown is { } w && GameUpdate.Waiting == w.Tag)
+        {
+            if (!GameUpdate.Restart(GetTree())) OnDismissPressed();
+            return;
+        }
+        if (shown is not { } notice) return;
+        GameUpdate.Get(notice.Tag);
+        Tell();
+    }
+
+    /// <summary>The window lies under this layer and fills a phone's screen: the banner is back when it goes.</summary>
+    void OnNewsPressed()
+    {
+        if (NewsWindow.Open(news) is not { } window) return;
+        Visible = false;
+        window.TreeExited += () => { if (IsInstanceValid(this)) Visible = true; };
     }
 
     void OnOpenPressed()
@@ -155,6 +245,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
 
     void OnDismissPressed()
     {
+        if (GameUpdate.Phase is UpdatePhase.Loading or UpdatePhase.Unpacking) { GameUpdate.Cancel(); return; }      // the offer is there again
         UpdateCheckHost.Dismiss();
         shown = null;
         if (IsInstanceValid(panel)) panel.Visible = false;

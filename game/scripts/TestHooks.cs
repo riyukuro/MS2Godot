@@ -209,6 +209,8 @@ public static class Hook
     public const string TTS_LOG = "MS2_TTS_LOG";
     public const string UI_RS = "MS2_UI_RS";
     public const string UPDATE_FEED_URL = "MS2_UPDATE_FEED_URL";
+    /// <summary>A packaged build presses the update banner's buttons itself (game/tests/UpdateRun.cs): "restart", "quit", "cancel" or "look".</summary>
+    public const string UPDATE_RUN = "MS2_UPDATE_RUN";
     public const string WEB_PAGES_LOG = "MS2_WEB_PAGES_LOG";
     public const string WEBVIEW_DIR = "MS2_WEBVIEW_DIR";
 #else
@@ -378,6 +380,7 @@ public static class Hook
     public const string TTS_LOG = null;
     public const string UI_RS = null;
     public const string UPDATE_FEED_URL = null;
+    public const string UPDATE_RUN = null;
     public const string WEB_PAGES_LOG = null;
     public const string WEBVIEW_DIR = null;
 #endif

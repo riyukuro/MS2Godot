@@ -8,6 +8,7 @@ using Godot;
 using Ms2.Formats.Options;
 using Ms2Godot.Flow;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
 
@@ -16,7 +17,7 @@ namespace Ms2Godot.Tests;
 /// Answers the feed itself with one release newer than this build (MS2_UPDATE_FEED_URL is set to its own loopback address), so
 /// it never asks the network. Needs MS2_SHELL_OPEN_LOG, and a user folder of its own: it writes the setting and the daily cache.
 /// 1. Opens LauncherScene, verifies the non-blocking UpdateNoticeBanner appears with the newer release tag,
-///    captures c_update_notice_launcher.png, clicks "Open release" and verifies MS2_SHELL_OPEN_LOG records the
+///    captures c_update_notice_launcher.png, opens the new version's notes, shows every state of an update, clicks "Open release" and verifies MS2_SHELL_OPEN_LOG records the
 ///    release page URL (never auto-opened before click).
 /// 2. Opens LoginScene, verifies the banner appears there too (using the cached daily result) and captures
 ///    c_update_notice_login.png.
@@ -78,7 +79,7 @@ public partial class UpdateCheckDriver : Node
         GD.Print($"update-check-scene: resolved repo '{repo}'");
         if (string.IsNullOrEmpty(repo) || !repo.Contains('/')) Fail($"ResolveRepository returned '{repo}'");
 
-        // 0) Default OFF: Launcher creates no UpdateNoticeBanner node and writes no cache file
+        // 0) A build that is not of a release: off by default. Launcher creates no UpdateNoticeBanner node and writes no cache file
         if (Settings.UpdateCheck) Fail("Settings.UpdateCheck should default to false");
         UpdateCheckHost.ResetForTest();
         var defaultLauncher = GD.Load<PackedScene>(GameFlow.LauncherScene).Instantiate<LauncherScene>();
@@ -105,6 +106,27 @@ public partial class UpdateCheckDriver : Node
         await Frames(15);
 
         Phone(banner, "launcher");
+        // no package of a release: nothing to press but the notes, the page and Later
+        if (banner.ButtonTexts is not ["What's new", "Open release", "Later"]) Fail("buttons " + string.Join(", ", banner.ButtonTexts));
+        banner.ClickNews();
+        await Frames(20);
+        var notes = GetTree().Root.FindChild(NewsWindow.NodeName, true, false) as OwnWindow;
+        if (notes == null) Fail("the notes of the new version did not open");
+        Shot("c_update_notice_notes.png");
+        if (banner.Visible) Fail("the banner lies over the notes");
+        notes?.Close();
+        if (!await Until(() => banner.Visible, 120)) Fail("the banner did not come back after the notes");
+        // every word it can say, on this screen
+        foreach (var state in UpdateNoticeBanner.TestStates)
+        {
+            banner.ShowForTest(state);
+            await Frames(3);
+            Phone(banner, "launcher, " + state);
+            var all = GetTree().Root.GetVisibleRect();
+            foreach (var (box, _) in banner.Parts) if (!all.Encloses(box)) Fail($"{state}: {box} leaves {all}");
+            Shot($"c_update_{state}.png");
+        }
+        banner.ShowForTest(null);
         // Browser must NOT open before user clicks
         if (File.Exists(shellLog) && File.ReadAllText(shellLog).Trim().Length > 0)
             Fail("browser opened before click");
@@ -185,7 +207,8 @@ sealed class FakeFeed : IDisposable
     public FakeFeed(string repo)
     {
         string published = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
-        string body = $"[{{\"tag_name\":\"{Tag}\",\"html_url\":\"https://github.com/{repo}/releases/tag/{Tag}\",\"published_at\":\"{published}\"}}]";
+        string notes = System.Text.Json.JsonSerializer.Serialize("Text\n<!-- whats-new\n[2099-01-02]\nen: A new thing that this build has not.\nko: \\uC0C8\nen: And one more.\nko: \\uB610\n-->\n");
+        string body = $"[{{\"tag_name\":\"{Tag}\",\"html_url\":\"https://github.com/{repo}/releases/tag/{Tag}\",\"published_at\":\"{published}\",\"body\":{notes}}}]";
         answer = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
         listener.Start();

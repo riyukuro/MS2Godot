@@ -2597,12 +2597,6 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_check_for_client_updates" xml:space="preserve">
     <value>Rechercher les mises à jour</value>
   </data>
-  <data name="$s_ms2godot_opt_checks_once_a_day_whether_a_new" xml:space="preserve">
-    <value>Vérifie une fois par jour si une nouvelle version est sortie.</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_off_takes_effect_after_a" xml:space="preserve">
-    <value>Par défaut : désactivé. Prend effet après un redémarrage.</value>
-  </data>
   <data name="$s_ms2godot_opt_handheld_preset" xml:space="preserve">
     <value>Préréglage console portable</value>
   </data>
@@ -4093,6 +4087,66 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_say_open_release" xml:space="preserve">
     <value>Ouvrir la page</value>
+  </data>
+  <data name="$s_ms2godot_say_update_button" xml:space="preserve">
+    <value>Mettre à jour</value>
+  </data>
+  <data name="$s_ms2godot_say_later" xml:space="preserve">
+    <value>Plus tard</value>
+  </data>
+  <data name="$s_ms2godot_say_restart_now" xml:space="preserve">
+    <value>Redémarrer</value>
+  </data>
+  <data name="$s_ms2godot_say_at_the_next_start" xml:space="preserve">
+    <value>Au prochain lancement</value>
+  </data>
+  <data name="$s_ms2godot_say_downloading_n0_n1" xml:space="preserve">
+    <value>Téléchargement de la nouvelle version : {0} sur {1} Mo</value>
+  </data>
+  <data name="$s_ms2godot_say_downloading_the_new_version" xml:space="preserve">
+    <value>Téléchargement de la nouvelle version...</value>
+  </data>
+  <data name="$s_ms2godot_say_unpacking_the_new_version" xml:space="preserve">
+    <value>Vérification et décompression de la nouvelle version...</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_is_ready" xml:space="preserve">
+    <value>La nouvelle version est prête. Elle remplacera celle-ci au redémarrage du jeu.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_did_not_start" xml:space="preserve">
+    <value>La nouvelle version n'a pas démarré. C'est toujours la précédente.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_a_package" xml:space="preserve">
+    <value>Cette version ne se met pas à jour seule. Téléchargez la nouvelle sur la page de publication.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_writing" xml:space="preserve">
+    <value>Impossible d'écrire dans le dossier du jeu. Téléchargez la nouvelle version sur la page de publication.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_room" xml:space="preserve">
+    <value>Il n'y a pas assez d'espace libre sur le disque du jeu.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_other_copy" xml:space="preserve">
+    <value>Le jeu est lancé une deuxième fois. Fermez d'abord l'autre.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_links" xml:space="preserve">
+    <value>Le dossier du jeu contient des liens. Téléchargez la nouvelle version sur la page de publication.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_refused" xml:space="preserve">
+    <value>Cette version n'a pas démarré sur ce PC. Téléchargez-la sur la page de publication.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
+    <value>Le programme xz est nécessaire pour décompresser la nouvelle version.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
+    <value>Le téléchargement a échoué. Réessayez plus tard.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_download_is_damaged" xml:space="preserve">
+    <value>Le téléchargement est endommagé et a été supprimé.</value>
+  </data>
+  <data name="$s_ms2godot_opt_asks_github_once_a_day" xml:space="preserve">
+    <value>Demande une fois par jour à GitHub la liste de nos versions. Rien sur vous ou ce PC n'est envoyé, et rien n'est installé sans appuyer sur Mettre à jour.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_in_our_releases" xml:space="preserve">
+    <value>Par défaut : activé dans nos versions publiées. Prend effet après un redémarrage.</value>
   </data>
   <data name="$s_ms2godot_say_dismiss" xml:space="preserve">
     <value>Ignorer</value>

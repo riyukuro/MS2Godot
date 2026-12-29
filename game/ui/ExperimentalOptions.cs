@@ -99,7 +99,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
 
     /// <summary>Reset restores the row's default; show button labels goes back to what the data set shows.</summary>
     public bool DefaultOf(string key) =>
-        key == "menu_button_labels" ? MenuLabelsDefault() : Ms2.Formats.Options.ExperimentalOptionPage.DefaultOf(key);
+        key == "menu_button_labels" ? MenuLabelsDefault() : key == "update_check" ? GameUpdate.OfARelease : Ms2.Formats.Options.ExperimentalOptionPage.DefaultOf(key);
 
     public bool Get(string key) => key switch
     {
