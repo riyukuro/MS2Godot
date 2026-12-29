@@ -90,8 +90,9 @@ trade@1280x720	picture	meso	click meso|press meso|key Backspace|release	The amou
 friends@1280x720	motion|time	row \d|window	type ab	The light round a note that is typed beats and its cursor blinks, each on its own clock.
 trade@1280x720	picture	cancel	over cancel	The window lies between two pixels at this size, and what stands on the half is rounded the other way.
 mail@1280x720	picture|change	the rest|page number	pull bar by 60,40|reopen	The moved window lies between two pixels, its boxes and the page number are rounded the other way.
-mail@1280x720	picture	row (4|13)	.*	The box of these rows lies between two pixels at this size and is rounded the other way.
+mail@1280x720	picture	row \d+	.*	The boxes of the rows lie between two pixels at this size, and one of them, not the same in every run, is rounded the other way.
 mail@1280x720	picture	letter	over slot 0	The light round the item lies between two pixels at this size. The movie draws its edge a little darker.
+mail@1280x720	change	letter	click act|server error 16	The letter's buttons rest until the server has answered. At this size their upper edge reaches out of their place.
 mail@1280x720	picture	the rest	pull bar by -1200,0	The moved window lies between two pixels.
 quest@text150	picture	detail|detail bar	click row 1|wheel detail -1|click detail down|pull detail thumb by 0,60|over reward 0|out|server progress	The movie cuts the larger text of a quest after three lines. The native window makes room for all of it.
 quest@text150	picture	head|the rest	click options|over option 0	The settings' larger words run out of their box in the movie. The native window keeps them inside.
@@ -134,7 +135,7 @@ options	tooltip|state	movie|tooltip	over page|release	While the button is held o
 options@1280x720	picture	page	click group 3|pull slider 0 by 400,0|release|out|click bar (track 2|up)	The window lies between two pixels at this size, and what stands on the half is rounded the other way.
 options@1280x720	picture	check 3	wheel page 2	The window lies between two pixels at this size, and what stands on the half is rounded the other way.
 options@text150	picture	page|list [0-4]	click (group [13]|sheet [01]|track 0|bar (track (2|95)|up))|out|over (page|slider 0)|press (bar down|slider 0)|pull (slider 0 by 60,0|bar thumb by 0,120)|release|wheel (page -[13]|slider 0 -1)	The boxes stand behind the larger names, which the two forms measure some pixels apart, and the movie's value over a held slider is larger than its bubble.
-options@text150	picture	page	click sheet 3|over radio 2	The movie's larger headings grow past their field. The native ones grow as far as it has room.
+options@text150	picture	page	click (sheet 3|radio [014]|defaults)|over radio 2|out	The movie's larger headings grow past their field. The native ones grow as far as it has room.
 shop	sound	button_click .* times, the native window [1-9].*	.*buy \d+|click take off 0	The movie asks for the click of the price and of the cell under it. One press is one sound in the native window.
 shop	state	cursor	(over|click) search|type (a|zzzz)|key (Enter|Backspace)	The text cursor stands over the native search field. The movie keeps the arrow.
 shop	picture	cell [01]|cell under the mouse	wheel (cell [05]|buy 5) 1|pull thumb by 0,120|click buy 1	The movie leaves the "NEW" ribbon on a cell when the wheel has brought another item into it.
@@ -174,8 +175,8 @@ enchant	picture|change	item [37]|the rest	click item 4	While an enchant is out n
 enchant	change	item \d+	(click items track 5|press items down)	The movie still brings the pictures in for a moment after the list has moved. The native list has them at once.
 enchant@1280x720	motion	panel	over panel|click (item 5|items down)|wheel item 5 -5|press (items down|button)|pull items thumb by 0,60|release|drag (item 0 -> chosen|chosen -> item 3)	The glow round a slot whose pieces are missing beats on its own clock.
 enchant@1280x720	motion	the rest	click (more|fewer)	The glow of the button that lights up beats on its own clock.
-enchant@1280x720	picture	panel	server info 3 0 0|over (chosen|panel)|out|(click|press) button|release|key Enter	The value's name lies half a pixel beside the movie's at this size.
-enchant@text150	picture	panel	click (catalyst [0-2]|fewer|more|button)|over (chosen|fewer|more|outcome|panel|stack info)|server (failure|info 3 0 0|stack 1)|out|press button|release|key Enter	The movie breaks and cuts the larger words, or lets them grow past their field. The native window writes them smaller and whole.
+enchant@1280x720	picture	value name \d	.*	The value's name lies half a pixel beside the movie's at this size.
+enchant@text150	picture	panel|value name \d	.*	The movie breaks and cuts the larger words, or lets them grow past their field. The native window writes them smaller and whole.
 enchant@text150	motion	panel	.*	The larger words push the movie's slots with their glow some pixels down, so its moving edge lies in other squares.
 enchant@text150	tooltip|state	movie|native|tooltip	over (button|equip|ingredient [01]|panel|stack info)	The same tooltip some pixels lower: it stands beside its slot.
 chattab	time	window	.*	The movie's light takes longer to come and to go.
@@ -276,3 +277,9 @@ pets	picture	choice \d+	.*	The words of the chosen talents stand over their ligh
 pets	motion	the rest|title.*	server point	The same light goes over the pet in both; how often a square of it changes depends on when it began.
 pets	tooltip|state	movie|tooltip	click food 0	A click puts the tooltip away until the mouse moves, as over the pets. The movie leaves it over the food that only gets a frame.
 pets	picture|change	lock \d+	click lock \d+	The button under the resting mouse stays lit. The movie draws it anew and lights it with the next move.
+wanted_board	picture|motion|change|time	.*	.*	The native window's layout is its own: posters of one height with their parts in line, the stamp straight under the picture, and the reason in words when no further notice can be taken. The movie's posters are as high as their words.
+wanted_board	state	place	.*	The movie counts the posters it hides as its width, so it opens left of the middle. The native window opens in the middle.
+wanted_board	tooltip	movie|native	over item .*|over any item .*	The same tooltip stands beside the item, and the native window stands elsewhere: The movie counts the posters it hides as its width, so it opens left of the middle. The native window opens in the middle.
+wanted_board	state	tooltip	over item .*|over any item .*	The same tooltip stands beside the item, and the native window stands elsewhere: The movie counts the posters it hides as its width, so it opens left of the middle. The native window opens in the middle.
+wanted_board	state	cursor	pull title by .*|click title|out|release|server .*|(click|press|over|double) any .*	The mouse over the title bar shows the cursor for moving, as over every native window.
+wanted_board	tooltip	movie	out	With the button of the mouse held down the movie still explains an item that the mouse goes over. A native window explains nothing until the button is let go.

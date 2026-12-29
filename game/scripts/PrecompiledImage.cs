@@ -133,6 +133,9 @@ public static class PrecompiledImage
         try
         {
             Ms2.Formats.Options.HeldThreads.WhileFree(() => p = System.Diagnostics.Process.Start(psi));
+            // the game draws its progress meanwhile: the compiler, on all processors, gives way to it and to other programs
+            try { p.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }   // it has ended, or the system does not let us
             var err = p.StandardError.ReadToEndAsync();
             var output = p.StandardOutput.ReadToEndAsync();
             if (!p.WaitForExit((int)Math.Min(int.MaxValue, timeout.TotalMilliseconds)))

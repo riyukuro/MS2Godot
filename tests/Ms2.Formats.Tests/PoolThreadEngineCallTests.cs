@@ -90,7 +90,8 @@ public class PoolThreadEngineCallTests
         new("scripts/SetupScreen.cs", "UiCode.Build(data, servers, progress)", null,
             "the setup build: UiGenerator, crossgen2, src tables; the folders are read on the main thread first (UiCode.RootPath, " +
             "UiCode.ServerFolders, " +
-            "Precompiled.AssemblyDirs) and its log lines go through EngineCalls (DataCache, UiCode, Precompiled.Compile too)"),
+            "Precompiled.AssemblyDirs) and its log lines go through EngineCalls (DataCache, UiCode, Precompiled.Compile too). It opens the " +
+            "packs, reads the words and the loading tips (Ms2.Formats) and brings the built UI code in (UiCode.Bring)"),
         new("scripts/world/FieldContents.cs", "Npcs(packs); Regions(packs);", null,
             "src tables; the options (whose first load calls the engine) are read on the main thread first"),
         new("scripts/DataCache.cs", "GameTables.Shared(packs, language)", null,
@@ -192,10 +193,10 @@ public class PoolThreadEngineCallTests
         new("net/RemotePoses.cs", "t.Result is { } r) lock (EngineCalls.Gate)", "EngineCalls.Gate",
             "the field's exit: the body's model is let go (AnimBake.Release) once its work ended, under EngineCalls.Gate while the quit " +
             "has not closed it"),
-        new("scripts/CrashReport.cs", "Task.Run(() => CrashDetails.AddTo(kept, input, written.Set))", null,
+        new("scripts/CrashReport.cs", "CrashDetails.AddTo(kept, input, written.Set)", null,
             "AddDetails, a crashed run's kept log with what the system knows of its end: CrashDetails, CrashLogText and RuntimeStderr " +
             "are Ms2.Ui (files, the system's tools as child processes with a time limit, no engine), written.Set is a .NET event; the engine's values are read " +
-            "on the main thread first"),
+            "on the main thread first, the driver's name by GpuDriver's own worker"),
         new("scripts/movement/ActionAnims.cs", "Task.Run(Run)", null,
             "Prefetch, a body's cast sequences read ahead of their first play: BodySequences.Entry (Ms2.Formats), ModelBuilder.LoadKf " +
             "(PackSet read, NifFile, KfAnimation: no engine), the companion xml keys (a dictionary built with the body and only read " +
@@ -295,20 +296,40 @@ public class PoolThreadEngineCallTests
             "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
             "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
             "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
-        new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, late: true))", null,
+        new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later))", null,
             "the shaders and pipelines a model may draw with later (a fade, a sequence's texture transform), after the ones it draws " +
             "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
+        new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain: true, baked: false, FormUse.Copy))", null,
+            "the shaders and pipelines of a portrait's models, before the portrait is made: ShaderStore makes them between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; the portrait waits for the task"),
         new("scripts/ModelBuilder.cs", "ReadyDraws(draws);", null,
             "the pipelines a model draws first, beside the rest of its read (ReadyShadersBeside): ShaderStore makes them between " +
             "EngineCalls.Enter and Leave, which the quit waits for; a body that comes in play waits for the task"),
         new("scripts/ShaderStore.cs", "Task.Run(() => LetGoOnceSeen(rids, materials, from))", null,
-            "the stand-ins the glow and shimmer passes were shown, let go two drawn frames later: each look at the frame count and the " +
-            "frees are between EngineCalls.Enter and Leave, the wait between two looks is not; ends when the quit has closed the calls"),
+            "the stand-ins the glow and shimmer passes were shown, let go two drawn frames later: all of it is between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; it lets them go at once when the quit has closed the calls"),
         new("scripts/NativeHeap.cs", "MallocTrim(0)", null,
             "the C library's freed memory given back after setup: malloc_trim, no engine"),
         new("scripts/ShaderFormWarm.cs", "Work(self)", null,
             "setup's list of shader forms: each form's shader and pipelines are made between EngineCalls.Enter and Leave, which the " +
-            "quit waits for (a form's time), none after it; the log lines go through EngineCalls"),
+            "quit waits for (a form's time), none after it; the log lines go through EngineCalls. The last worker frees the shaders of the " +
+            "layered forms the same way once no pipeline is being compiled (LetGoHeld)"),
+        new("scripts/Ms2Bloom.cs", "MakeOnce(rd, own, System.Linq.Enumerable.Range", null,
+            "the bloom's passes made once ahead of the render thread: each between EngineCalls.Enter and Leave, which the quit waits " +
+            "for; the device lets any thread translate a shader and make it and its pipeline, the ids are freed on the render thread"),
+        new("scripts/Ms2Bloom.cs", "MakeOnce(rd, own, System.Linq.Enumerable.SelectMany", null,
+            "the passes of a field's steps, after those every effect makes at its start: the same way"),
+        new("scripts/PipelineWarmup.cs", "f.Make(rd, seed)", null,
+            "the six small pipelines that have the engine save its cache: each between EngineCalls.Enter and Leave, which the quit waits " +
+            "for; the device lets any thread make them, the ids are freed on the render thread"),
+        new("scripts/GpuDriver.cs", "Task.Run(Ask)", null,
+            "the graphics driver's name: one question to the engine (it starts the system's tools, or asks the registry), between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; touches no object of the engine"),
+        new("ui/HudScene.cs", "QuestMapGraph.SharedMeta(packs)", null,
+            "the quest tables of the HUD built over frames: shared Ms2.Formats and Ms2.Ui tables read from the packs, no engine"),
+        new("ui/HudScene.cs", "still = compiling()", null,
+            "whether shaders or pipelines are being compiled: asked of the rendering server between EngineCalls.Enter and Leave, " +
+            "which the quit waits for; ends when the quit has closed the calls"),
         new("net/PlayShaders.cs", "Task.Run(Ready)", null,
             "the shaders play draws with that no model names: made between EngineCalls.Enter and Leave (Ready, ModelBuilder.ReadyDraws), " +
             "which the quit waits for; the loading screen waits for the task"),

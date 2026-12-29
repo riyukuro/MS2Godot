@@ -176,6 +176,12 @@ public partial class BagWindowDriver : Node
         Add("stack9999", d => d.IsStackable && d.SkillId == 0, 2, null, 9999);
         Add("cool45", d => d.SkillId != 0 && d.IsStackable && !d.IsLapenshard, 1, null, 50);
         Add("cool600", d => d.SkillId != 0 && d.IsStackable && !d.IsLapenshard, 1, null, 50);
+        // what takes a player's design: as its template, and one with a design whose picture is in the download folder
+        static bool Top(ItemData d) => d.HasCubeTextureMesh && d.Id / 100000 == 114;
+        Add("template top", Top, 5, e => Design(e, 1));
+        Add("design top", Top, 5, e => Design(e, 48));
+        Add("template block", d => d.HasCubeTextureMesh && d.IsInstallItem, 3, e => Design(e, 1));
+        Add("template mount", d => d.HasCubeTextureMesh && d.IsRideItem, 3, e => Design(e, 1));
         var full = known.Where(d => Gear(d) && !used.Contains(d.Id)).Where((_, i) => i % 37 == 0).Take(60)
             .Select((d, i) => new EquipItem { Id = d.Id, Uid = 2001 + i, InventorySlot = (short)i, Amount = 1, Rarity = 1 + i % 6 }).ToList();
         var baseSlots = Ms2Godot.Net.BagSlotTable.Load(Field<UiAssets>("assets").Packs);
@@ -184,6 +190,21 @@ public partial class BagWindowDriver : Node
         book.Apply(new ItemMessage.ExpandCount(1, 24));
         book.Apply(new ItemMessage.LoadTab(1, full));
         return book;
+    }
+
+    /// <summary>Gives the item a design (1: the empty template); a design's picture, 48 x 48 as players' clients send it, is put where
+    /// a downloaded one lies.</summary>
+    static void Design(EquipItem e, long design)
+    {
+        e.HasUgc = true;
+        e.Ugc = new UgcLook { Uid = design, Url = $"item/ms2/01/{e.Id}/{design}.m2u", Flag30 = 1, ItemName = "a" };
+        if (design == 1) return;
+        string dir = ProjectSettings.GlobalizePath(Ms2Godot.Net.ProfileImageService.IconDir);
+        Directory.CreateDirectory(dir);
+        using var picture = Image.CreateEmpty(48, 48, false, Image.Format.Rgba8);
+        for (int y = 0; y < 48; y++)
+            for (int x = 0; x < 48; x++) picture.SetPixel(x, y, (x / 8 + y / 8) % 2 == 0 ? Colors.Crimson : Colors.White);
+        picture.SavePng(Path.Combine(dir, UgcProductIcons.FileName(UgcProductIcons.ItemIconKind, e.Ugc.Url)));
     }
 
     /// <summary>The window's pictures were flattened on the worker before its first open (only a plate stretched to its number is

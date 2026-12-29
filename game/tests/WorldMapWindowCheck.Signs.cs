@@ -12,7 +12,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>--part signs: what moves on the native map and where its choices' names stand. The names of the map's views stand in the
-/// middle before, while and after they are chosen; the fortress's name stands in the middle of its field; the radar turns while the map
+/// middle before, while and after they are chosen; the fortress's name stands on the lower edge of its field; the radar turns while the map
 /// follows the fortress; the flag falls with every choice of a field; the light round the search field begins at the click; a short click on
 /// the goals' button plays to its end.</summary>
 public partial class WorldMapWindowDriver
@@ -38,6 +38,7 @@ public partial class WorldMapWindowDriver
             await CloseWindow();
         }
         Settings.TextSize = 100;
+        await CheckFortressPlace();
     }
 
     async Task<Image> Screenshot(string name)
@@ -96,9 +97,94 @@ public partial class WorldMapWindowDriver
         using var all = await Screenshot("fortress-" + size);
         var part = Units(27 + field.Position.X, 847 + field.Position.Y, field.Size.X, field.Size.Y);
         var box = new DrawnInk(all).Box(Screen(part), 90) ?? default;
-        float off = box.GetCenter().Y - At(0, part.GetCenter().Y).Y;
-        GD.Print($"world map window signs: text {size}: the fortress's name {box} in {Screen(part)}, {off:+0.0;-0.0;0.0} from the middle");
-        Check(box.Size.X > 0 && Math.Abs(off) <= 2 * Loose * Math.Max(1, Unit), $"text {size}: the fortress's name is {off:F1} pixels off the middle of its field");
+        // under the letters: the field's rim and what a line keeps free below its letters
+        float under = At(0, part.End.Y).Y - box.End.Y;
+        GD.Print($"world map window signs: text {size}: the fortress's name {box} in {Screen(part)}, {under:F1} pixels over its lower edge");
+        Check(box.Size.X > 0 && under >= -1 && under <= 8 * size / 100f * Math.Max(1, Unit), $"text {size}: the fortress's name ends {under:F1} pixels over the lower edge of its field");
+    }
+
+    /// <summary>--part fortress: the fortress's name, its radar and the window's frame stand on the same pixels of the screen as the
+    /// original movie's. Each part of the native picture is laid over the movie's and moved until it fits best.</summary>
+    async Task CheckFortressPlace()
+    {
+        Settings.TextSize = 100;
+        (string Name, Rect2 Box)[] parts = null;
+        var shots = new Image[2];
+        for (int i = 0; i < 2; i++)
+        {
+            string kind = i == 0 ? "native" : "original";
+            Settings.OriginalInventory = i == 1;
+            await OpenFresh(i == 1);
+            Map.QuestRewarded = _ => true;
+            Map.OnCallback("onChangeWorld", new object[] { 102 });
+            await Away(); await Drawn(); await Seconds(0.6);
+            Check(Win == null == (i == 1), "the window is the " + kind + " one");
+            if (i == 0)
+            {
+                var field = ((WorldMapCanvas)Movie.View.Native).pics.Get(FortressBox).Texts.Single(t => t.Name == "textField").Rect;
+                parts = new[]
+                {
+                    ("name", Units(27 + field.Position.X, 847 + field.Position.Y, field.Size.X, field.Size.Y)),
+                    ("radar", Units(50, 885, 70, 70)),
+                    ("frame, left below", Units(-4, WorldMapWindow.Height - 40, 60, 44)),
+                    ("frame, right above", Units(WorldMapWindow.CloseX - 20, WorldMapWindow.CloseY - 8, 50, 44)),
+                };
+            }
+            shots[i] = await Screenshot("place-" + kind);
+            Rect2 letters = BoxOf(shots[i], Screen(parts[0].Box), static c => Math.Min(c.R, Math.Min(c.G, c.B)) > .55f);
+            Rect2 radar = BoxOf(shots[i], Screen(parts[1].Box), static c => c.B > .5f && c.B - c.R > .25f);
+            GD.Print($"world map window fortress: {kind}: window {At(0, 0)} to {At(WorldMapWindow.Width, WorldMapWindow.Height)}, name's ink {letters.Position} to {letters.End}, radar {radar.Position} to {radar.End}");
+            Check(letters.Size.X > 0 && radar.Size.X > 0, "the " + kind + " name and radar are there");
+            if (i == 1) foreach (var (name, part) in parts)
+            {
+                var (by, rest, still) = Shift(shots[0], shots[1], Screen(part));
+                GD.Print($"world map window fortress: {name}: the native one stands {by.X:+0.00;-0.00;0.00},{by.Y:+0.00;-0.00;0.00} pixels from the movie's (differs by {rest:F2} there, {still:F2} unmoved)");
+                Check(by.Abs().X <= 1 && by.Abs().Y <= 1, $"the fortress's {name} stands {by} pixels from the movie's");
+            }
+            await CloseWindow();
+        }
+        foreach (var shot in shots) shot.Dispose();
+        Settings.OriginalInventory = false;
+    }
+
+    /// <summary>The box of the pixels of a part that are of a colour.</summary>
+    static Rect2 BoxOf(Image all, Rect2I part, Func<Color, bool> of)
+    {
+        int l = int.MaxValue, t = int.MaxValue, r = -1, b = -1;
+        for (int y = part.Position.Y; y < part.End.Y; y++)
+            for (int x = part.Position.X; x < part.End.X; x++)
+            {
+                if (!of(all.GetPixel(x, y))) continue;
+                (l, t, r, b) = (Math.Min(l, x), Math.Min(t, y), Math.Max(r, x + 1), Math.Max(b, y + 1));
+            }
+        return r < 0 ? default : new Rect2(l, t, r - l, b - t);
+    }
+
+    /// <summary>How far what <paramref name="a"/> shows in a part stands from where <paramref name="b"/> shows it, to a part of a pixel, with the
+    /// mean difference of a colour there and with nothing moved.</summary>
+    static (Vector2 By, double Left, double Still) Shift(Image a, Image b, Rect2I part)
+    {
+        const int far = 14;
+        double At(int dx, int dy)
+        {
+            long sum = 0; int n = 0;
+            for (int y = part.Position.Y; y < part.End.Y; y++)
+                for (int x = part.Position.X; x < part.End.X; x++)
+                {
+                    if (x + dx < 0 || y + dy < 0 || x + dx >= a.GetWidth() || y + dy >= a.GetHeight() || x >= b.GetWidth() || y >= b.GetHeight()) continue;
+                    Color p = a.GetPixel(x + dx, y + dy), q = b.GetPixel(x, y);
+                    int d = Math.Abs(p.R8 - q.R8) + Math.Abs(p.G8 - q.G8) + Math.Abs(p.B8 - q.B8);
+                    sum += d * d; n++;
+                }
+            return (double)sum / Math.Max(1, n);
+        }
+        var (best, bx, by) = (double.MaxValue, 0, 0);
+        for (int dy = -far; dy <= far; dy++)
+            for (int dx = -far; dx <= far; dx++)
+                if (At(dx, dy) is var d && d < best) (best, bx, by) = (d, dx, dy);
+        // the lowest point of the curve through the best place and its two neighbours
+        static float Between(double before, double at, double after) => before + after - 2 * at is > 0 and var c ? (float)((before - after) / (2 * c)) : 0;
+        return (new(bx + Between(At(bx - 1, by), best, At(bx + 1, by)), by + Between(At(bx, by - 1), best, At(bx, by + 1))), Math.Sqrt(best) / 3, Math.Sqrt(At(0, 0)) / 3);
     }
 
     /// <summary>The radar alone: the map behind it moves too and is taken away for the pictures.</summary>

@@ -63,7 +63,7 @@ public partial class LiveSession
         if (keep == 0) TearDownForMove();
         moveClock.Restart();
         ResetReconnect();
-        FieldRewards.Clear();    // they are the old server's; the next one sends its own
+        Extended.Clear();    // they are the old server's; the next one sends its own
         leftExtendedServer = ExtendedServer;
         var old = game;
         game = null;

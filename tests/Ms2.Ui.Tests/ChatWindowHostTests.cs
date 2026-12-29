@@ -217,6 +217,27 @@ public class ChatWindowHostTests
         Assert.That((e.x, e.y), Is.EqualTo((40.0, 50.0)), "moved on the small one");
     }
 
+    /// <summary>A window that is moved away, saved, and put back is saved where it stands.</summary>
+    [Test]
+    [GameData]
+    public void AWindowPutBackIsSavedThere()
+    {
+        var host = Open(true);
+        var e = (AsDisplayObject)host.Entity;
+        host.Controller.LayoutAndClear(host.Player.StageW, host.Player.StageH);
+        var first = (e.x, e.y);
+        chat.SaveTransform();
+        string file = folder.Files["messengerdialog0.xml"];
+        (e.x, e.y) = (500, 300);
+        chat.SaveTransform();
+        Assert.That(folder.Files["messengerdialog0.xml"], Is.Not.EqualTo(file));
+        (e.x, e.y) = first;
+        chat.SaveTransform();
+        Assert.That(folder.Files["messengerdialog0.xml"], Is.EqualTo(file));
+        host.Controller.LayoutAndClear(host.Player.StageW, host.Player.StageH);
+        Assert.That((e.x, e.y), Is.EqualTo(first));
+    }
+
     /// <summary>A stored place on the screen is taken as the original takes it. One an earlier version let the window have, with its lower
     /// half below the screen, is moved until all of the window shows, above the exp bars.</summary>
     [TestCase(7, 700, 0, null)]

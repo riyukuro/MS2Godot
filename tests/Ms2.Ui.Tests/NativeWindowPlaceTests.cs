@@ -231,6 +231,89 @@ public class NativeWindowPlaceTests
             Math.Abs(s.At.X + s.Get("width") / 2 - stage.W / 2.0) <= 1 && Math.Abs(s.At.Y + s.Get("height") / 2 - stage.H / 2.0) <= 1;
     }
 
+    /// <summary>A window with a title bar whose movie is centred opens with what it shows in the middle, whatever its movie hides beside or
+    /// below it, and where the player left it when it has a place of its own.</summary>
+    [Test, GameData]
+    public void AWindowWithATitleBarOpensInTheMiddleByWhatItShows()
+    {
+        Init();
+        var wrong = new List<string>();
+        int seen = 0, keeps = 0;
+        foreach (var (k, c) in Windows())
+            foreach (var stage in Stages)
+            {
+                if (OwnPlace.Contains(k.DeclaringType!.Name)) break;
+                if (Open(k, c, false, stage) is not { HasBar: true } movie || movie.C.IsHudPiece) break;
+                movie.Wait();
+                if (Math.Abs(movie.At.X + movie.Get("width") / 2 - stage.W / 2.0) > 1 || Math.Abs(movie.At.Y + movie.Get("height") / 2 - stage.H / 2.0) > 1) break;
+                if (Open(k, c, true, stage) is not { HasBar: true } own) break;
+                own.Wait();
+                var p = ((AsContainer)own.Window.Entity).Children.Single(o => o.name == "m_panel");
+                if (p.width < 50 || p.height < 50) break;       // it has no size before it has its content
+                seen++;
+                var (x, y) = own.Window.Entity.LocalToGlobal(p.x + p.width / 2, p.y + p.height / 2);
+                double dx = x - stage.W / 2.0, dy = y - stage.H / 2.0;
+                if (!ByTheMovie.Contains(k.DeclaringType!.Name) && (Math.Abs(dx) > OffMiddle || Math.Abs(dy) > OffMiddle)) wrong.Add($"{Name(k, c)}, {stage.W}x{stage.H}: {dx:0.#},{dy:0.#} off the middle");
+
+                var folder = new MemoryFolder();
+                var s = new DialogSettings(own.C.TypeName);
+                DialogTransform.Write(s, 40, 30, true, stage.W, stage.H);
+                folder.Files[own.C.TypeName + ".xml"] = s.ToString();
+                var kept = Open(k, c, false, stage, folder);
+                kept.Wait();
+                if (Math.Abs(kept.At.X - 40) > 1 || Math.Abs(kept.At.Y - 30) > 1) continue;     // the dialog takes no stored place back
+                keeps++;
+                var left = Open(k, c, true, stage, folder);
+                left.Wait();
+                if (Math.Abs(left.At.X - 40) > 1 || Math.Abs(left.At.Y - 30) > 1) wrong.Add($"{Name(k, c)}, {stage.W}x{stage.H}: left at 40,30, opens at {left.At}");
+            }
+        TestContext.Out.WriteLine($"{seen} places, {keeps} stored ones");
+        foreach (var w in wrong) TestContext.Out.WriteLine(w);
+        Assert.That(wrong, Is.Empty);
+        Assert.That((seen, keeps), Is.GreaterThanOrEqualTo((150, 130)), "the sweep still finds the windows");
+    }
+
+    /// <summary>As far as a window's rim and shadow may put it off the middle.</summary>
+    const double OffMiddle = 10;
+    /// <summary>These are still placed by their movie's size, which puts them 11 to 29 units off the middle.</summary>
+    static readonly string[] ByTheMovie = { nameof(SkillWindowHost), nameof(Shop.MarketBillWindowHost), nameof(KeySettingSelectWindowHost) };
+
+    /// <summary>The ready ways to spend skill points are in the middle by the buttons there are.</summary>
+    [Test, GameData]
+    public void TheSkillPresetsOpenInTheMiddleWithAnyNumberOfThem([Values(1, 2, 3)] int count)
+    {
+        Init();
+        var stage = Stages[^1];
+        var c = new SkillBookAutoDistributeController { Presets = Enumerable.Repeat(new Ms2.Ui.Skills.AutoDistributePreset("", "", 0, [], []), count).ToArray() };
+        var view = new SkillPresetView();
+        c.Native = view;
+        var w = new SkillPresetWindowHost(c, view, null);
+        (w.Player.StageW, w.Player.StageH) = stage;
+        w.Player.Translate = x => x;
+        var h = new UiHost(w.Player, c, new UiModel(data.Value.Tables) { HasLocalPlayer = true }) { ClientStageW = stage.W, ClientStageH = stage.H };
+        h.Load();
+        for (int i = 0; i < 60; i++) w.Advance(0.05);
+        var p = ((AsContainer)w.Entity).Children.Single(o => o.name == "m_panel");
+        Assert.That(view.Presets, Has.Count.EqualTo(count));
+        Assert.That(w.Entity.y + p.height / 2, Is.EqualTo(stage.H / 2.0).Within(1));
+        Assert.That(w.Entity.x + p.width / 2, Is.EqualTo(stage.W / 2.0).Within(1));
+    }
+
+    /// <summary>The guide's event box reaches over the window's right edge, with its close button: a small stage has that on it too.</summary>
+    [Test, GameData]
+    public void TheGuidesEventBoxOpensOnTheStage()
+    {
+        Init();
+        var (k, c) = Windows().First(w => w.Host.DeclaringType == typeof(LevelUpGuideWindowHost));
+        foreach (var stage in Stages.Prepend(Old))
+        {
+            var own = Open(k, c, true, stage);
+            own.Wait();
+            var (right, _) = own.Window.Entity.LocalToGlobal(LevelUpGuideWindow.BoxX + LevelUpGuideWindow.BoxW, 0);
+            Assert.That(right, Is.LessThanOrEqualTo(stage.W), $"{stage}");
+        }
+    }
+
     /// <summary>Two dialogs with one settings file would take each other's place (GetTypeName is every dialog's own).</summary>
     [Test]
     public void EveryDialogHasASettingsFileOfItsOwn()

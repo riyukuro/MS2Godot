@@ -33,26 +33,54 @@ public sealed class SunShadowBoxTests
         Assert.That(2 * SunShadowBox.FilterHalf, Is.EqualTo(5.859f).Within(0.001f));
     }
 
-    [TestCase(1100, 30)]
-    [TestCase(1500, 45)]
-    [TestCase(700, 60)]
-    public void Every_zoom_of_the_follow_camera_keeps_the_square_and_a_wider_range_leaves_it(float distance, float vangle)
+    [Test]
+    public void The_range_reaches_past_the_farthest_seen_piece_and_ends_where_the_look_does()
     {
-        var cam = new FieldCamera { Distance = distance, VAngleDeg = vangle };
-        float far = SunShadowBox.FarthestEye(cam, TargetCameraZoom.DefaultExtraDistance);
-        var zoom = new TargetCameraZoom { Setting = cam };
-        zoom.Reset();
-        float Eye(float d)
+        Assert.That(SunShadowBox.RangeFor(4000, 4000, 1500), Is.EqualTo(4000));
+        Assert.That(0.8f * SunShadowBox.RangeFor(4000, 6500, 3900), Is.GreaterThanOrEqualTo(3900));
+        Assert.That(SunShadowBox.RangeFor(4000, 6500, 6500), Is.EqualTo(6500));
+        Assert.That(SunShadowBox.HalfOf(SunShadowBox.Atlas), Is.EqualTo(SunShadowBox.ClientHalf));
+    }
+
+    static SeenArea Seen(float x0, float y0, float x1, float y1) => new(new(x0, y0), new(x1, y1), 1000);
+
+    [Test]
+    public void The_square_moves_no_farther_than_the_seen_ground_asks()
+    {
+        const float m = SunShadowBox.Margin + SunShadowBox.Step, half = SunShadowBox.ClientHalf;
+        // what the client's square holds leaves it where it is
+        var held = Seen(-1850, -900, 1500, 1850);
+        Assert.That(SunShadowBox.Place(Vector2.Zero, held, half), Is.EqualTo(Vector2.Zero));
+        // ground past one side pulls it there, by as much
+        var past = Seen(-2300, -900, 1000, 900);
+        Assert.That(SunShadowBox.Place(Vector2.Zero, past, half), Is.EqualTo(new Vector2(-300 - m, 0)));
+        Assert.That(SunShadowBox.Place(new(7, 8), SeenArea.None, half), Is.EqualTo(new Vector2(7, 8)));
+        // the larger one holds all of a wider ground
+        var wide = Seen(-3000, -900, 2000, 900);
+        var c = SunShadowBox.Place(Vector2.Zero, wide, 2 * half);
+        Assert.That(SunShadowBox.Holds(c, wide, 2 * half), Is.True);
+        Assert.That(SunShadowBox.Holds(c + new Vector2(2000, 0), wide, 2 * half), Is.False);
+    }
+
+    [TestCase(3700, 2048, 2048), TestCase(5000, 4096, 2048), TestCase(7700, 4096, 2048), TestCase(8000, SunShadowBox.Fitted, SunShadowBox.Fitted)]
+    public void One_rule_says_how_large_the_square_is(float wide, int size, int onSmallCard)
+    {
+        Assert.That(SunShadowBox.SizeFor(Seen(0, 0, wide, 50), false), Is.EqualTo(size));
+        Assert.That(SunShadowBox.SizeFor(Seen(0, 0, 50, wide), true), Is.EqualTo(onSmallCard));
+    }
+
+    [Test]
+    public void The_border_widens_bit_by_bit_with_what_the_square_leaves_out()
+    {
+        const float half = SunShadowBox.ClientHalf;
+        float last = SunShadowBox.BorderFor(Vector2.Zero, Seen(-1000, -100, 1000, 100), half);
+        Assert.That(last, Is.EqualTo(SunShadowBox.Fade));
+        for (float x = 1000; x < 3000; x += 5)
         {
-            zoom.Place(Vector3.Zero, d, 0.7f, out var eye, out _, out _);
-            return eye.Length();
+            float b = SunShadowBox.BorderFor(Vector2.Zero, Seen(-1000, -100, x, 100), half);
+            Assert.That(b - last, Is.InRange(0, SunShadowBox.Fade + 0.01f), $"at {x}");
+            last = b;
         }
-        for (float d = TargetCameraZoom.Nearest; d <= distance + TargetCameraZoom.DefaultExtraDistance; d += 10)
-            Assert.That(SunShadowBox.Reaches(false, Eye(d), far), Is.True, $"at {d}");
-        zoom.ZoomOutScale = 2f;
-        Assert.That(SunShadowBox.Reaches(true, Eye(2 * distance), far), Is.False);
-        // at the limit the square is neither lost nor taken again
-        Assert.That(SunShadowBox.Reaches(true, 1.05f * far, far), Is.True);
-        Assert.That(SunShadowBox.Reaches(false, 1.05f * far, far), Is.False);
+        Assert.That(last, Is.EqualTo(SunShadowBox.LongFade));
     }
 }

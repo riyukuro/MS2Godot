@@ -31,7 +31,7 @@ public sealed class CharacterAbilityWindow : PlacedWindow
     public CharacterAbilityWindow(CharacterAbilityView view)
     {
         View = view;
-        view.CentredSize = (1005.85, 798.9);
+        view.CentredSize = (W, H);     // what shows: the movie counts what it hides too
         view.Moved = _ => Relay(PlacedMarks.All & ~PlacedMarks.Own);
     }
 
