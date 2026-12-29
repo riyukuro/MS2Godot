@@ -77,9 +77,10 @@ public partial class HudScene
         };
         c.Unloaded += () =>
         {
+            if (vipDialog != c) return;    // another one is open by now
             vipMovie?.Host.Unload();
             vipMovie?.QueueFree();
-            if (vipDialog == c) (vipMovie, vipDialog) = (null, null);
+            (vipMovie, vipDialog) = (null, null);
             gameMenu?.OnDialogClosed(0x4f1b);
         };
         vipDialog = c;
