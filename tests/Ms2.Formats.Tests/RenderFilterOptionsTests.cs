@@ -44,7 +44,7 @@ public class RenderFilterOptionsTests
     }
 
     [Test]
-    public void GraphicsTabSurfacesAnisotropicScreenAaAndFsrSharpnessWithDefaults()
+    public void TheRenderFiltersShowSaveAndReset()
     {
         var store = new MemStore();
         var host = new MiniHost();
@@ -52,21 +52,24 @@ public class RenderFilterOptionsTests
         d.AddOwnPages(store);
         d.OnLoadComplete();
         var gfx = d.ExtrasOf(OwnOptionTab.Performance);
+        var basic = d.ExtrasOf(OwnOptionTab.Graphics);      // the screen-space AA stands under the client's anti-aliasing
+        GameOptionDialogTests.Show(d, OwnOptionTab.Graphics);
+        Assert.That(host.T.SelectedIndex["m_screenAa"], Is.EqualTo(0));    // Off
+        host.T.SelectedIndex["m_screenAa"] = 1;          // SMAA
+        d.Call("OnCloseTab");
         GameOptionDialogTests.Show(d, OwnOptionTab.Performance);
 
         Assert.That(gfx.Has("anisotropic"), Is.True);
-        Assert.That(gfx.Has("screen_aa"), Is.True);
+        Assert.That(basic.Has("screen_aa"), Is.True);
+        Assert.That(gfx.Has("screen_aa"), Is.False);
         Assert.That(gfx.Has("fsr_sharpness"), Is.True);
         Assert.That(gfx.IntValue("anisotropic"), Is.EqualTo(4));
-        Assert.That(gfx.IntValue("screen_aa"), Is.EqualTo(0));
         Assert.That(gfx.IntValue("fsr_sharpness"), Is.EqualTo(2));
         Assert.That(host.T.SelectedIndex["m_anisotropic"], Is.EqualTo(2)); // 4x
-        Assert.That(host.T.SelectedIndex["m_screenAa"], Is.EqualTo(0));    // Off
         Assert.That(host.T.Text[ExperimentalOptionPage.LabelName("m_fsrSharpness")], Does.EndWith(": 0.2"));
 
-        // Change all three and save
+        // Change the other two and save
         host.T.SelectedIndex["m_anisotropic"] = 4;       // 16x
-        host.T.SelectedIndex["m_screenAa"] = 1;          // SMAA
         host.T.Value["m_fsrSharpness"] = 7f;             // 0.7
         d.Call("OnSave");
 
@@ -76,7 +79,7 @@ public class RenderFilterOptionsTests
         Assert.That(store.Ints["fsr_sharpness"], Is.EqualTo(7));
 
         // Reset restores defaults
-        d.ResetPages(1);
+        d.ResetPages(0);
         d.Call("OnSave");
         Assert.That(store.Ints["anisotropic"], Is.EqualTo(4));
         Assert.That(store.Ints["screen_aa"], Is.EqualTo(0));

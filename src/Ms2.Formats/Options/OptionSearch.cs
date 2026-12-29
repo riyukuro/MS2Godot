@@ -32,13 +32,27 @@ public static class OptionSearch
     {
         var row = rows[r];
         string note = r + 1 < rows.Count && rows[r + 1].Kind == OwnRowKind.Note ? rows[r + 1].Text : null;
-        return Matches(query, row.Text, note, row.Section ?? header, TipText(row.Tip));
+        return Matches(query, row.Text, note, row.Section ?? header, TipText(row.Tip), OldLabel(row.Name));
     }
 
+    /// <summary>True when the client's row <paramref name="r"/> matches <paramref name="query"/>.</summary>
+    public static bool RowMatches(string query, ClientOptionRow r) =>
+        Matches(query, r.Label, r.Note, r.Section, null, r.Controls.Count > 0 ? OldLabel(r.Controls[0]) : null);
+
+    /// <summary>The label a row had before it was joined with another one or renamed, in the language of the game: a search for
+    /// it still finds the row. Null for the other controls.</summary>
+    static string OldLabel(string control) => control switch
+    {
+        "m_cameraZoomMax" => World.OwnWords.Of("Max zoom-out"),
+        "m_bgFrameLimit" => World.OwnWords.Of("Limit frame rate in background"),
+        "m_damageTextScaleStep" => World.OwnWords.Of("Damage text size"),
+        _ => null,
+    };
+
     /// <summary>True when every space-separated word of <paramref name="query"/> is in one of
-    /// <paramref name="label"/>, <paramref name="note"/>, <paramref name="section"/> or <paramref name="tip"/>, ignoring
-    /// case.</summary>
-    public static bool Matches(string query, string label, string note, string section, string tip)
+    /// <paramref name="label"/>, <paramref name="note"/>, <paramref name="section"/>, <paramref name="tip"/> or
+    /// <paramref name="old"/>, ignoring case.</summary>
+    public static bool Matches(string query, string label, string note, string section, string tip, string old = null)
     {
         if (string.IsNullOrWhiteSpace(query)) return false;
         int i = 0, n = query.Length;
@@ -50,7 +64,8 @@ public static class OptionSearch
             while (i < n && !char.IsWhiteSpace(query[i])) i++;
             if (i == start) break;
             var word = query.AsSpan(start, i - start);
-            if (!Contains(label, word) && !Contains(note, word) && !Contains(section, word) && !Contains(tip, word))
+            if (!Contains(label, word) && !Contains(note, word) && !Contains(section, word) && !Contains(tip, word)
+                && !Contains(old, word))
                 return false;
             any = true;
         }
@@ -136,7 +151,7 @@ public static class OptionSearch
         for (int i = 0; i < rows.Count; i++)
         {
             var r = rows[i];
-            if (r.TabIndex != tabIndex || r.Controls.Count == 0 || !Matches(query, r.Label, r.Note, r.Section)) continue;
+            if (r.TabIndex != tabIndex || r.Controls.Count == 0 || !RowMatches(query, r)) continue;
             hits.Add(new OptionSearchHit(tabIndex, r.Page, r.Section ?? "", r.Label, r.Controls[0], Client: true));
         }
     }

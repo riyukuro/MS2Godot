@@ -250,4 +250,52 @@ public class ItemUgcIconTests
         TestContext.Out.WriteLine($"ugc icon: {ids.Count} designable equip items: {string.Join(" ", perSlot.Select(kv => kv.Key + " " + kv.Value))}");
         Assert.That(bad, Is.Empty, $"{bad.Count} of {ids.Count} items show the wrong icon");
     }
+
+    /// <summary>
+    /// Whole list: every item of the data that takes a player's design (&lt;ucc mesh&gt;: clothes, weapons, blocks, mounts), as its
+    /// template (uid 1, and state 1) and as a design, in the slot a window draws itself and in the tooltip. The movies' slot
+    /// (BaseSlot::setItemSlotData with a ugctag) and the tooltip's icon show the picture 38 x 38 in the slot's middle, inside the
+    /// frame of its kind. The same item without a design has the whole slot and no frame.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryItemThatTakesADesignShowsItsPictureInsideTheFrame()
+    {
+        var p = Packs();
+        var model = new UiModel(GameTables.Shared(p, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(p, f), HasLocalPlayer = true };
+        var tables = model.Tables;
+        var frames = new[] { null, "export_slot_ugc_clothes", "export_slot_ugc_build", "export_slot_ugc_ridee" };
+        var perFrame = new int[frames.Length];
+        var bad = new List<string>();
+        var ids = EmotionCastTests.ItemIds(p).Distinct().Where(id => tables.Items.Get(id) is { HasCubeTextureMesh: true }).Order().ToList();
+        foreach (int id in ids)
+        {
+            var d = tables.Items.Get(id);
+            int kind = d.Type == 1 ? 1 : d.IsRideItem ? 3 : 2;
+            perFrame[kind]++;
+            void Check(string what, UgcLook design, bool framed)
+            {
+                var rec = new EquipItem { Id = id, Uid = 7000, Rarity = 5, Amount = 1, HasUgc = design != null, Ugc = design };
+                var item = InventoryController.ToItem(rec, tables.Items);
+                var members = new List<(string, object)>();
+                ItemSlot.Build(members, item, true, InventoryController.SlotFlags, model, model.ItemSlotSources);
+                var look = new BagSlotLook();
+                look.Read(members);
+                var tag = look.Over.Select(l => l.Symbol).Where(s => s.StartsWith("export_slot_ugc_", StringComparison.Ordinal)).ToArray();
+                var tip = new ItemTooltip(model, 0x80);
+                tip.Fill(item);
+                bool ok = (look.IconAt, look.IconSize) == (framed ? (11.0, 38.0) : (0.0, 60.0)) && tag.SequenceEqual(framed ? new[] { frames[kind] } : Array.Empty<string>())
+                    && Convert.ToInt32(tip.Data["ugctag"]) == (framed ? kind : 0) && !string.IsNullOrEmpty(look.Icon);
+                if (!ok) bad.Add($"{id} type {d.Type} {what}: {look.IconSize} at {look.IconAt}, {string.Join("+", tag)}, tooltip {tip.Data["ugctag"]}, icon {look.Icon}");
+            }
+            Check("template", Look($"item/ms2/01/{id}/1.m2u", uid: 1), true);
+            Check("template by state", Look($"item/ms2/01/{id}/48.m2u", state: 1), true);
+            Check("design", Look($"item/ms2/01/{id}/48.m2u"), true);
+            Check("no look", null, false);
+            Check("empty look", Look("", flag30: 0), false);
+        }
+        TestContext.Out.WriteLine($"items that take a design: {ids.Count}, clothes and weapons {perFrame[1]}, blocks {perFrame[2]}, mounts {perFrame[3]}");
+        Assert.That(perFrame.Skip(1), Has.All.GreaterThan(0));
+        Assert.That(bad, Is.Empty, $"{bad.Count} wrong slots of {ids.Count} items");
+    }
 }

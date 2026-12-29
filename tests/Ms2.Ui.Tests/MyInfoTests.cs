@@ -586,8 +586,30 @@ public partial class MyInfoTests
         Assert.That(Rt.ToNumber(h.Get(h.Child("m_tab"), "selectedIndex")), Is.EqualTo(0));
     }
 
-    [Test]
-    [GameData]
+    [Test, GameData]
+    public void AClickOnTheNewsButtonAsksForTheNews()
+    {
+        Packs();
+        moreFeatures = new() { FeatureTable.Names[0x3b - 1] };
+        try
+        {
+            foreach (bool other in new[] { false, true })
+            {
+                var (h, c, _, _) = Load(null, me => new MyInfoController { PcInfoDialog = other, Record = () => me.ToPcInfo(0), StatPoints = me.StatPoints });
+                var raised = new List<string>();
+                c.Button += raised.Add;
+                for (int i = 0; i < 30; i++) { h.Player.Tick(); c.Process(i * 16); }
+                var news = (AsDisplayObject)h.Child("m_myNews");
+                var (x, y) = news.LocalToGlobal(10, 10);
+                h.Player.MouseMove(x, y); h.Player.Tick();
+                h.Player.MouseButton(true); h.Player.Tick(); h.Player.MouseButton(false); h.Player.Tick();
+                Assert.That(raised, Is.EqualTo(new[] { "OnClickMyNews" }), $"another player's {other}");
+            }
+        }
+        finally { moreFeatures = null; }
+    }
+
+    [Test, GameData]
     public void RequestsNotPortedAreOnlyRaised()
     {
         // the stat point buttons are the dialog's own (StatPointButtonsRefuseInBattleAndInAFieldThatLimitsThem), not raised

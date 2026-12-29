@@ -33,7 +33,7 @@ public sealed partial class OptionWindowHost : NativeWindowHost
     protected override void Built(AsMovieClip e)
     {
         Window.TakeFields(new NativeTextField(Player, e, "m_optionSearch", 0), new NativeTextField(Player, e, "m_keyFilter", 0),
-            i => new NativeTextField(Player, e, "m_numberInput" + i, 4, "0-9"));
+            i => new NativeTextField(Player, e, "m_numberInput" + i, 4, "0-9") { Align = 0.5 });
         UiScrollPolicy.PagesWhere(e, () => Window.OverPage);
         foreach (bool down in new[] { true, false })
             Player.Call(Player.Stage, "addEventListener", new object[]
@@ -58,6 +58,13 @@ public sealed partial class OptionWindowHost : NativeWindowHost
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == OptionSpot.DragBar;
 
+    protected override uint CursorAt(double x, double y) => Window.HitTest(x, y) switch
+    {
+        { Part: OptionSpot.Search or OptionSpot.Filter } => CursorDelegate.Text,
+        { Part: OptionSpot.Row } h when Window.Rows[h.Index] is { Kind: OptionKind.Input, Takes: true } => CursorDelegate.Text,
+        _ => base.CursorAt(x, y),
+    };
+
     protected override WindowLook? Finds(double x, double y)
     {
         var h = Window.HitTest(x, y);
@@ -78,19 +85,24 @@ public sealed partial class OptionWindowHost : NativeWindowHost
         }
     }
 
-    /// <summary>A row's text stays five seconds, as the movie's tooltips do.</summary>
-    const int TipStay = 5000, TopLeft = 5;
+    const int TopLeft = 5;
+    /// <summary>The place a tab's tooltip keeps clear reaches under the page's upper edge.</summary>
+    const double GroupTipHeight = 41;
 
     void OnHover(OptionHit from, OptionHit to)
     {
         if (!NextTooltip(from == to, 0)) return;
         var box = Window.Box(to);
+        if (to.Part == OptionSpot.Group) box = box with { Height = GroupTipHeight };
+        // a tooltip stands beside the whole row, though a checkbox takes the mouse from over it and a slider from its upper part alone
+        if (to.Part == OptionSpot.Row && Window.Rows[to.Index] is { Kind: OptionKind.Check or OptionKind.Slider } row)
+            box = box with { Y = box.Y + (row.Kind == OptionKind.Check ? OptionWindow.CheckRise : 0), Height = row.Height };
         if (to.Part == OptionSpot.Row && Window.Rows[to.Index] is { PictureTip: true } c)
         {
             if (controller.GetTooltip(new object[] { c.Name }) is { } tip) Tooltip(Host.ToAs(tip), box.X, box.Y, box.Width, box.Height);
             return;
         }
         if (Window.TipOf(to) is not { Length: > 0 } text) return;
-        TextTooltip(controller.Form.Read(text), box.X, box.Y, box.Width, box.Height, TopLeft, TipStay);
+        TextTooltip(controller.Form.Read(text), box.X, box.Y, box.Width, box.Height, TopLeft);
     }
 }

@@ -126,7 +126,7 @@ public sealed class NativeChapterBook : NativeHudPart
             Mark();
         }
         uint at = now();
-        if (scroll.Repeating) scroll.Advance(unchecked(at - stepped) / 1000.0, over == down);
+        if (scroll.Repeating) scroll.Advance(unchecked(at - stepped) / 1000.0);
         stepped = at;
         for (int n = clock.Frames(at); n > 0 && Shown != null; n--) Turn();
     }

@@ -11,7 +11,13 @@ public sealed partial class SkillBookAutoDistributeController
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool CoversStage => Native is { CoversStage: true };
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
-    protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
+    /// <summary>In the middle by the buttons it will show. The original finds its place before it counts them.</summary>
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null) return base.AlignEntity(stageW, stageH);
+        if (!CoversStage) Native.CentredSize = (SkillPresetWindow.Wide, SkillPresetWindow.HeightOf(Math.Min(Buttons, Presets.Count)));
+        return Native.Align(Host, stageW, stageH);
+    }
 
     void ShowNative()
     {

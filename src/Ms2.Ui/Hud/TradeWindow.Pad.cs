@@ -13,7 +13,7 @@ public sealed partial class TradeWindow
         for (int side = 0; side < AllSlots; side += Slots)
         {
             into.Begin();
-            for (int i = side; i < side + Slots; i++) { var (x, y) = RowPlace(i); into.Add(TradeSpot.Slot, i, x, y, RowWidth, RowHeight); }
+            for (int i = side; i < side + Slots; i++) { var (x, y) = RowPlace(i); into.Add(TradeSpot.Slot, i, x + IconInset, y + IconInset, IconSize, IconSize); }
         }
         into.Begin();
         Part(TradeSpot.Meso);

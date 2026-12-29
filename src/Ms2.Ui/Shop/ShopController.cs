@@ -344,6 +344,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
     int repurchaseCount;    // m_2c8
     bool repurchaseEmpty;   // m_bRepurchaseEmpty
     int newTabShopId;       // m_288
+    bool newAwaited;        // the shop rests until the new items it asked for are there
     int newTotal;           // m_nNewTotal
     bool newComplete;       // m_bNewComplete
     string search = "";     // m_strSearch
@@ -532,6 +533,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         newComplete = false;
         newTabShopId = s.TabShopId;
         newTotal = s.TotalCount;
+        if (newTotal == 0) NewItemsAreThere();
     }
 
     /// <summary>ReadNewProducts (@0x141af94e0, uishopdialog.cpp:1683): adds CNpcShopProductNewCli entries to group 2 and
@@ -553,11 +555,17 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
             };
             products[2].TryAdd(serial, new Product { Record = rec, Item = item, ProductKind = 2, Categories = Split(np.Categories) });
         }
-        if (products[2].Count >= newTotal)
-        {
-            newComplete = true;                     // ReadNewProducts (uishopdialog.cpp:1683-1704) does not re-enable the shop
-            UpdateProductList(2);
-        }
+        if (products[2].Count >= newTotal) NewItemsAreThere();
+    }
+
+    /// <summary>All announced new items are there. The client (uishopdialog.cpp:1683-1704) leaves the shop it disabled for the request
+    /// as it is, so that no click reaches it any more; here it takes the mouse again.</summary>
+    void NewItemsAreThere()
+    {
+        newComplete = true;
+        UpdateProductList(2);
+        if (newAwaited) EnableShop(true);
+        newAwaited = false;
     }
 
     /// <summary>ReadProductUpdate (@0x141af98d0, uishopdialog.cpp:1740): re-enables shop, updates product buy count and
@@ -885,6 +893,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         repurchaseCount = 0;
         repurchaseEmpty = false;
         newTabShopId = 0;
+        newAwaited = false;
         newTotal = 0;
         newComplete = false;
         selection.Reset();
@@ -1271,6 +1280,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         if (!newComplete)
         {
             EnableShop(false);
+            newAwaited = true;
             Send?.Invoke(new ShopRequestNewItemsRequest());
             return;
         }

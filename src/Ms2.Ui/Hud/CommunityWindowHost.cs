@@ -52,6 +52,7 @@ public sealed partial class CommunityWindowHost : NativeWindowHost
 
     void OnHover(CommunityHit from, CommunityHit to)
     {
+        if (from != to && from.Index == to.Index && CommunityWindow.OnNote(from) && CommunityWindow.OnNote(to)) return;   // its tooltip stays
         if (!NextTooltip(from == to, 0)) return;
         if (Window.TooltipOf(to) is var (key, at, align)) TextTooltip(Localize(key), at.X, at.Y, at.W, at.H, align);
     }

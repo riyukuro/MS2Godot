@@ -24,6 +24,9 @@ static class MapTraveller
     {
         var table = map.Table;
         var first = table.WorldTiles(102);
+        // fields one can go to: the pieces of the sea share one field
+        uint Event(int from) => first.Skip(from).First(t => t.Public).FieldId;
+        uint away = first.Skip(20).First(t => t.Public && t.FieldId != (uint)map.FieldId).FieldId;
         map.VisitedFields = table.Worlds.Values.SelectMany(w => w).Where((_, i) => i % 3 != 0).Select(t => t.FieldId).Append((uint)map.FieldId).ToArray();
         map.HasPlayer = () => true;
         map.CurrentChannel = () => 2;
@@ -33,10 +36,8 @@ static class MapTraveller
         var book = new PartyBook();
         PartyInfoMember Member(long id, string name, uint map, int channel) =>
             new(false, new PartyUser { AccountId = id + 100, CharacterId = id, Name = name, CurrentMapId = (int)map, MapId = (int)map, Level = 30, Channel = (ushort)channel });
-        book.Apply(new PartyInfo(false, 9, 1, new[] { Member(1, "Selfy", (uint)map.FieldId, 2), Member(2, "Alpha", (uint)map.FieldId, 2), Member(3, "Charly", first[20].FieldId, 5) }, false, 0), 1, false);
+        book.Apply(new PartyInfo(false, 9, 1, new[] { Member(1, "Selfy", (uint)map.FieldId, 2), Member(2, "Alpha", (uint)map.FieldId, 2), Member(3, "Charly", away, 5) }, false, 0), 1, false);
         map.Party = book;
-        // fields one can go to: the pieces of the sea share one field
-        uint Event(int from) => first.Skip(from).First(t => t.Public).FieldId;
         var (some, other) = (Event(10), Event(22));
         map.EventIcon = f => f == some || f == other ? new WorldmapEventIcon(f, f == some ? "event" : "mushking", "s_world_WorldmapIcon_mushking_appear", 0, 0, 1) : null;
         map.TicketCount = tag => tag == CashCall.AirTaxiTag ? 3 : tag == CashCall.AdvancedAirTaxiTag ? 2 : 0;

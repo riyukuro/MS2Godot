@@ -764,7 +764,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "boss_debuff_filter" => (int)Settings.BossDebuffFilter,
         "boss_hp_format" => (int)Settings.BossHpFormat,
         "damage_number_format" => (int)Settings.DamageNumberFormat,
-        "damage_text_scale" => ReadabilityOptions.DamageTextScaleToIndex(Settings.DamageTextScale),
+        ReadabilityOptions.DamageTextScaleKey => Settings.DamageTextScale,
         "colour_blind" => (int)Settings.ColourBlind,
         CombatOptions.CooldownReadyAlertKey => CombatOptions.CooldownReadyToIndex(Settings.CooldownReadyAlertSeconds),
         "party_effect_opacity" => EffectOpacityOptions.OpacityToIndex(Settings.PartyEffectOpacity),
@@ -822,9 +822,9 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 combatChanged = true;
                 GD.Print($"options: experimental {key} {CombatNumberOptions.DamageNumberFormatName(fmt)}");
             }
-            else if (key == "damage_text_scale")
+            else if (key == ReadabilityOptions.DamageTextScaleKey)
             {
-                int step = ReadabilityOptions.DamageTextScaleFromIndex(index);
+                int step = index;       // the size itself, 0 for the client's option
                 cfg.SetValue("readability", key, ReadabilityOptions.DamageTextScaleName(step));
                 Settings.DamageTextScale = step;
                 GD.Print($"options: experimental {key} {ReadabilityOptions.DamageTextScaleName(step)}");

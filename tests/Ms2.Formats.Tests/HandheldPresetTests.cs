@@ -53,35 +53,40 @@ public class HandheldPresetTests
     {
         var store = new Store { Ints = { ["frame_limit"] = 144 } };
         var slice = new OwnOptionSlice(OwnOptionTab.Performance, store);
+        var basic = new OwnOptionSlice(OwnOptionTab.Graphics, store) { Presets = slice };     // as the dialog links the two pages
         slice.FillControls(new FrameLimiterTests.MiniTab());
         SetHandheld(slice, true);
         slice.Save();
         Assert.That(slice.TakeReload(), Is.True, "the preset changed other rows");
         Assert.That(slice.TakeReload(), Is.False, "once");
 
-        var tab = Refill(slice);
+        var tab = Refill(basic);
         Assert.That(tab.SelectedIndex["m_frameLimit"], Is.EqualTo(FrameLimiter.PresetIndexOf(30)));
         Assert.That(tab.Enabled["m_frameLimit"], Is.False);
         Assert.That(store.Ints["frame_limit"], Is.EqualTo(144), "the player's own stays stored");
 
         SetHandheld(slice, false);
         slice.Save();
-        tab = Refill(slice);
+        tab = Refill(basic);
         Assert.That(tab.SelectedIndex["m_frameLimit"], Is.EqualTo(FrameLimiter.PresetIndexOf(144)));
         Assert.That(tab.Enabled["m_frameLimit"], Is.True);
     }
 
     [Test]
-    public void AResetOfTheTabTurnsThePresetAndTheIdleCapOff()
+    public void AResetOfThePagesTurnsThePresetAndTheIdleCapOff()
     {
         var store = new Store { Bools = { [HandheldPreset.Key] = true }, Ints = { ["idle_frame_cap"] = 10 } };
         var slice = new OwnOptionSlice(OwnOptionTab.Performance, store);
+        var basic = new OwnOptionSlice(OwnOptionTab.Graphics, store) { Presets = slice };     // as the dialog links the two pages
         Refill(slice);
-        Assert.That(slice.ResetRow("m_idleFrameCap"), Is.True);
-        slice.Save();
+        Refill(basic);
+        Assert.That(basic.ResetRow("m_idleFrameCap"), Is.True);
+        basic.Save();
         Assert.That(store.Ints["idle_frame_cap"], Is.EqualTo(5), "the row alone goes back to the preset's");
-        slice.ResetToDefaults();
+        slice.ResetToDefaults();        // the preset first, as GameOptionDialog.ResetPages does
+        basic.ResetToDefaults();
         slice.Save();
+        basic.Save();
         Assert.That(store.Bools[HandheldPreset.Key], Is.False);
         Assert.That(store.Ints["idle_frame_cap"], Is.EqualTo(0));
     }

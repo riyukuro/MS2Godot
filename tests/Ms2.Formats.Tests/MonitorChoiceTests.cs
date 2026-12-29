@@ -52,8 +52,8 @@ public class MonitorChoiceTests
         Assert.That(rows, Is.EqualTo(new[]
         {
             ("Primary (Default)", MonitorChoice.Primary),
-            ("Monitor 1 (2560x1440, Primary)", 0),
-            ("Monitor 2 (1920x1080)", 1),
+            ("1 (2560x1440, Primary)", 0),
+            ("2 (1920x1080)", 1),
         }));
     }
 

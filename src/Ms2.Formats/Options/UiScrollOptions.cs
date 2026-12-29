@@ -37,6 +37,13 @@ public static class UiScrollOptions
     /// <summary>Faster held scrollbar arrow repeat interval in ms when UI scroll speed is above Classic.</summary>
     public const double ScrollbarRepeatIntervalMs = 60.0;
 
+    /// <summary>A held arrow's second step in seconds after the press. The movies' buttons start their interval when the delay is over,
+    /// so the first repeat comes one interval later than the delay (measured: 0.7 s, then every 0.2 s).</summary>
+    public static double HeldFirst(bool fast) => (fast ? ScrollbarRepeatDelayMs + ScrollbarRepeatIntervalMs : RetailScrollbarRepeatDelayMs + RetailScrollbarRepeatIntervalMs) / 1000;
+
+    /// <summary>The seconds between a held arrow's further steps.</summary>
+    public static double HeldNext(bool fast) => (fast ? ScrollbarRepeatIntervalMs : RetailScrollbarRepeatIntervalMs) / 1000;
+
     public static int FromIndex(int index) =>
         index >= 0 && index < Steps.Length ? Steps[index] : DefaultStep;
 

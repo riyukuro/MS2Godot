@@ -204,8 +204,67 @@ public partial class HudScene : Node, IUiStageHost
         xblockFieldId = XblockFieldId();
         worldMapTrail.Entered(xblockFieldId, null);
         ApplyPlayerScale();          // before the field's load builds its loading screen
+        inPieces = Building = Field.SetupCover != null;     // before the field's load begins: it looks at this
         AddChild(fieldScene = GD.Load<PackedScene>("res://field.tscn").Instantiate());      // the field scene, untouched
-        BuildHud();
+        if (Building) BuildInFrames();
+        else foreach (var _ in BuildScene()) { }
+    }
+
+    /// <summary>Setup's cover is up and the HUD is being built behind it, a share a frame: the field's load waits for it
+    /// (<see cref="Field.SetupCover"/>), as it does when the HUD is built in one go.</summary>
+    internal static bool Building { get; private set; }
+    /// <summary>The pieces built so far in this process: a build that hangs is one whose count stands still.</summary>
+    internal static int PiecesBuilt { get; private set; }
+    bool inPieces, relayoutAfterBuild;
+    /// <summary>The build's main-thread time in a frame, behind setup's cover.</summary>
+    const long BuildBudgetMs = 30;
+
+    /// <summary>Builds the HUD over several frames, so the window answers and the cover's bar moves. Nothing of the scene runs or
+    /// takes input until it is whole; a window resized meanwhile is laid out again then.</summary>
+    async void BuildInFrames()
+    {
+        var tree = GetTree();
+        var mode = ProcessMode;
+        ProcessMode = ProcessModeEnum.Disabled;
+        try
+        {
+            var window = ScreenMode.PixelSize(GetWindow());
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var reads in BuildScene())
+            {
+                if (reads == null) PiecesBuilt++;      // a piece that asks again for its reads gets no further
+                while (reads is { IsCompleted: false } || clock.ElapsedMilliseconds >= BuildBudgetMs)
+                {
+                    await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                    if (!IsInstanceValid(this) || !IsInsideTree()) return;
+                    clock.Restart();
+                }
+            }
+            relayoutAfterBuild |= ScreenMode.PixelSize(GetWindow()) != window;
+        }
+        catch (Exception e) { GD.PushError("HUD: " + e); }
+        finally
+        {
+            Building = false;
+            inPieces = false;
+            if (IsInstanceValid(this)) ProcessMode = mode;
+        }
+        if (relayoutAfterBuild) QueueRelayout();
+    }
+
+    /// <summary>The HUD and what it watches, in pieces as <see cref="BuildHud"/>.</summary>
+    IEnumerable<System.Threading.Tasks.Task> BuildScene()
+    {
+        if (Building)
+        {
+            // what the pieces below take, read and compiled meanwhile
+            questTables = ReadQuestTables(assets.Packs, assets.Language);
+            passes = Ms2Bloom.ReadyAhead();
+            PortraitInFrames();
+        }
+        yield return null;
+        foreach (var part in BuildHud()) yield return part;
+        yield return null;
         WatchParty();
         WatchPartySearch();
         WatchMapleSurvivalParty();
@@ -222,6 +281,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchUnlimitedEnchant();
         WatchEnchantTransform();
         WatchMeratMarketErrors();
+        yield return null;
         // the portal and interact actions' notices & casting bar, the channel notices
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
@@ -372,6 +432,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     public override void _ExitTree()
     {
+        if (inPieces) Building = inPieces = false;      // its build does not go on: nothing may wait for it
         MouseCursorLayer.ClearPlaying(playGate);
         EndMinimapPins();
         Settings.PadPromptStyleChanged -= OnPadPromptStyleChanged;
@@ -611,7 +672,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchChangeJob = null;
         unwatchFishingBook?.Invoke();
         unwatchFishingBook = null;
-        fieldRewards?.Unwatch();
+        LeaveExtended();
         unwatchMeso?.Invoke();
         unwatchMeso = null;
         unwatchGlobalPortal?.Invoke();
@@ -671,6 +732,7 @@ public partial class HudScene : Node, IUiStageHost
 
     void QueueRelayout()
     {
+        if (inPieces) { relayoutAfterBuild = true; return; }      // half a HUD is not laid out: the build's end does it
         if (relayoutQueued) return;
         relayoutQueued = true;
         CallDeferred(MethodName.Relayout);
@@ -878,8 +940,9 @@ public partial class HudScene : Node, IUiStageHost
     /// Lays the HUD out for the window. The client draws its movies into the whole back buffer: every movie's viewport is the
     /// active render target's size (GFxMovie::vfunc_6 / vfunc_7, GFxManager::ResizeMovies), one pixel larger on every side,
     /// with no letterbox and no fixed design size; the dialogs align themselves on the stage that gives (UiScale).
+    /// In pieces, each short (<see cref="BuildInFrames"/>): a piece ends with null, or with the reads on a worker the next one uses.
     /// </summary>
-    void BuildHud()
+    IEnumerable<System.Threading.Tasks.Task> BuildHud()
     {
         var layer = new CanvasLayer { Layer = UiCanvasOrder.Hud };
         AddChild(layer);
@@ -897,10 +960,12 @@ public partial class HudScene : Node, IUiStageHost
         {
             PlayAudio = key => FieldAudio.Instance?.PlayUi(key),
         });                             // UIDamageEffect
+        yield return null;
         damageEffect.Hp(data.Player.HpCurrent, data.Player.HpMax);
         var nameTag = playerNameTag = new PlayerNameTag(assets, constants, data.Player.Name, window);     // the own PC's UINameTag
         AddChild(nameTag);
         AddChild(playerBar = new PlayerHpBar(assets, constants, nameTag, window));                        // and its UIHpBar
+        yield return null;
         if (Ms2Godot.Net.LiveSession.Instance == null) playerBar.Spawn(data.Player.HpCurrent, data.Player.HpMax);
         AddChild(tombBar = new TombGaugeBar(assets, constants, () => nameTag.Anchor, window)                          // UITombStoneBar (0x4e64)
         {
@@ -910,11 +975,13 @@ public partial class HudScene : Node, IUiStageHost
         });
         nameTag.TombBar = tombBar;
         AddChild(damageText = new DamageText(assets, constants, window));                // UIDamageText
+        yield return null;
         WatchDamageNumbers();
         WatchMinimapPings();
         WatchPvp();
         WatchPvpTeam();
         WatchPvpGuildTeam();
+        yield return null;
         WatchStateObserver();
         WatchSeamlessChannel();
         WatchHideAndSeek();
@@ -923,72 +990,110 @@ public partial class HudScene : Node, IUiStageHost
         WatchMicrogame();
         WatchSurvey();
         WireObserving();                                   // OnRevival's StopObserving runs on every own revival
+        yield return null;
 
         HudModel();
+        yield return null;
         AddChild(epGauge = new PlayerEpGauge(assets, hudModel, nameTag, window));   // MyPC::vfunc_88's UIEpProgress, on the HUD's status events
         WatchOwnSkill();
         ScreenMask();
+        yield return null;
         NoticeTab(uiRoot, constants);
+        yield return null;
         PerformanceOnEntry();                                              // the open list's 0x4e7d (uiservice.cpp:744)
         IndividualDpsOnEntry();                                            // the open list's 0x4edf (uiservice.cpp:749)
         ChaosDpsOnEntry();                                                 // the open list's 0x4f23 (uiservice.cpp:751)
         PartyDpsOnEntry();                                                 // opt-in remember utility panel state
+        yield return null;
         QuestNavigationSlot(uiRoot);
         SmartPushStrip(uiRoot);
+        yield return null;
         Minimap(uiRoot);
+        yield return null;
         UpperHud(uiRoot);
+        yield return null;
         TargetHpBar(uiRoot);
+        yield return null;
         LapenshardShieldBarPane();      // under the target bar, fed by its hits
         DungeonReviveCounterPane(uiRoot);
         KillCounter(uiRoot);
+        yield return null;
         ActionTooltipPane(uiRoot, constants);
+        yield return null;
         GuildFlagTooltipPane(uiRoot);
+        yield return null;
         SystemTextLines(uiRoot);
+        yield return null;
         FameContentsNotify(uiRoot);
+        yield return null;
         CastingGauge(uiRoot);
+        yield return null;
         StanceGauge(uiRoot);
+        yield return null;
         GuideEventPane(uiRoot);
+        yield return null;
         ReconnectNotifySlot(uiRoot);
+        yield return null;
         Chat(uiRoot);
-        Quests(uiRoot);
+        yield return null;
+        foreach (var part in Quests(uiRoot)) yield return part;
         PlayerInfo(uiRoot);
-        GameMenu(uiRoot);
+        yield return null;
+        foreach (var part in GameMenu(uiRoot)) yield return part;
         EventWidgets(uiRoot);
+        yield return null;
         LearningQuest();
         WatchDailyMission();
+        EnterExtended();
+        yield return null;
         WatchMapleSurvival();
         if (unwatchCartoonBook == null) WatchCartoonBook();
         WatchWedding();
+        yield return null;
         if (unwatchPrestige == null) WatchPrestige();
         if (unwatchCouple == null) WatchCouple();
         CharacterAbility();
+        yield return null;
         if (unwatchMeso == null) WatchMeso();
         WatchGlobalPortal();
+        yield return null;
         WhisperNotify(uiRoot);
+        yield return null;
         RecallScrollNotify(uiRoot);
+        yield return null;
         WatchSystemMail();
         WatchDtAttend();
         WatchDtEvent();
+        yield return null;
         WatchStarShop();
         WatchSnowman();
         WatchStampEvent();
+        yield return null;
         HighlightMenu(uiRoot);
         WatchTaxiFound();
+        yield return null;
         Mastery();
+        yield return null;
         SystemMenuFacts();
+        yield return null;
         MassiveEventPane();
+        yield return null;
         if (unwatchTriggerTimer == null) WatchTriggerTimer();
         if (unwatchTypingGame == null) WatchTypingGame();
         if (unwatchPvpObserver == null) WatchPvpObserver();
         if (unwatchRoomTimer == null) RoomTimerPane();
+        yield return null;
         if (unwatchEventField == null) EventFieldPane();
         if (unwatchSidePopup == null) SidePopupPane();
         if (unwatchDuelBar == null) NpcDuelHpBarPane();
+        yield return null;
         if (unwatchPhotoStudio == null) WatchPhotoStudio();
         if (unwatchPhotoMode == null) WatchPhotoMode();
         MessageBoxLayer.Ensure(this);       // the client's one message box layer (CUIService::CreateAllDialogs)
+        yield return null;
         BindBoxAnswers();
         TooltipLayer.Ensure(this);          // and its one tooltip movie (GFxManager LoadTooltipMovie)
+        yield return null;
         MouseCursorLayer.Ensure(this);      // and the cursor movie (GFxManager LoadMouseCursorMovie)
 #if MS2_DEVTOOLS
         CreativeMenu.Install(this, assets, hudModel);   // the debug item browser, MS2_DEBUG=1 only (game/devtools)
@@ -3796,10 +3901,11 @@ public partial class HudScene : Node, IUiStageHost
     /// The quest tracker: its movie with UIQuestGuideDialog's C++ side, over the character's quest state (the quest log's
     /// source, with the shot's --questlog-state) and this field's missions. It is kept across a window relayout.
     /// </summary>
-    void Quests(Control ui)
+    IEnumerable<System.Threading.Tasks.Task> Quests(Control ui)
     {
+        yield return questTables;
         var log = QuestLogSource();
-        if (log == null) return;
+        if (log == null) yield break;
         if (questState != null)
         {
             var parts = questState.Split(':');
@@ -3813,6 +3919,7 @@ public partial class HudScene : Node, IUiStageHost
             perf?.Done();
         }
         catch (Exception e) { GD.PushWarning("field missions: " + e.Message); }
+        yield return null;
         var meta = fieldMeta;
         var constants = Ms2.Ui.FeatureElements.Constants(assets.Packs);
         questGuideInputs = QuestInputs();
@@ -3853,12 +3960,21 @@ public partial class HudScene : Node, IUiStageHost
         questGuideSide.StopTracking += id => RequestQuestTracking(questGuideSide.State, id, false);
         questGuideSide.OpenQuest += LinkOpenQuestLog;
         questGuideSide.OpenFieldMission += () => { if (WorldMapOpen) worldMapSide.SetFieldMissionMode(); else OpenWorldMap(fieldMission: true); };
+        yield return null;
         questGuideModel = NewModel();
         questGuide = NewQuestGuideWindow(questGuideSide);
         ui.AddChild(questGuide);
         WatchQuestGuide(questGuideSide);
         WaitQuestNavigation();
     }
+
+    /// <summary>The tables <see cref="Quests"/> takes, read on a worker: shared ones, which it then finds.</summary>
+    static System.Threading.Tasks.Task ReadQuestTables(Ms2.Formats.Pack.PackSet packs, string language) => System.Threading.Tasks.Task.Run(() =>
+    {
+        QuestMapGraph.SharedMeta(packs);
+        TextTables.Quests.Get(packs, language);
+        TextTables.Missions.Get(packs, language);
+    });
 
     Action unwatchQuestGuide;
     int questGuideCameraField = -1;
@@ -5839,34 +5955,42 @@ public partial class HudScene : Node, IUiStageHost
     /// entries' m_isEnabled (the jobchange entry's CanChangeJob) of the local player. Until then the slot keeps its place
     /// among the HUD's movies.
     /// </summary>
-    void GameMenu(Control ui)
+    IEnumerable<System.Threading.Tasks.Task> GameMenu(Control ui)
     {
         WatchAchieves();
         WatchAdPush();
         WatchMails();
         WatchTrades();
         WatchStorage();
+        yield return null;
         WatchBirthday();
         WatchMinigames();
         WatchItemBillboard();
         WatchInstrument();
+        yield return null;
         WatchAllianceQuest();
         WatchEnchantScroll();
         WatchBlackMarket();
         WatchShop();
+        yield return null;
         WatchBeauty();
         WatchFittingDoll();
         WatchTriggerEditor();
+        yield return null;
         WatchBuddies();
         WatchGuild();
         WatchChangeJob();
+        yield return null;
         WatchQuestPostBox();
         WatchGameMenuPopups();
         WatchAttend();
+        yield return null;
         WatchItemEventBox();
         WatchQuestEvents();
         WatchQuestDispatch();
         WatchVip();
+        yield return null;
+        yield return passes;         // the portrait's camera and the field's make them
         var slot = new Control { Name = "GameMenuSlot", MouseFilter = Control.MouseFilterEnum.Ignore };
         ui.AddChild(slot);
         HudOpen().Open(() =>
@@ -5876,6 +6000,85 @@ public partial class HudScene : Node, IUiStageHost
             slot.QueueFree();
         });
     }
+
+    System.Threading.Tasks.Task questTables, passes;
+    /// <summary><see cref="PortraitInFrames"/> is not done: the portrait's pipelines are still to come.</summary>
+    internal bool PortraitComes { get; private set; }
+    Node beforePortrait;            // the child it comes after, once the menu is open
+
+    /// <summary>The menu's portrait behind setup's cover, beside the rest of the build and the field's load: nothing waits for it (its
+    /// files and shaders took over two seconds, and the field's load stood still for them). The menu asks for its picture when it
+    /// draws it.</summary>
+    async void PortraitInFrames()
+    {
+        if (portrait != null) return;
+        PortraitComes = true;
+        var tree = GetTree();
+        PortraitView made = null;
+        async System.Threading.Tasks.Task<bool> Until(Func<bool> ready)
+        {
+            while (!ready())
+            {
+                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                if (!IsInstanceValid(this) || !IsInsideTree()) return false;
+            }
+            return true;
+        }
+        try
+        {
+            var (dresser, gear) = PortraitView.ReadAhead(assets.Packs, Settings.NifXml);
+            // what fails here is read again by Create, which goes on without a portrait
+            try
+            {
+                if (gear != null)
+                {
+                    if (!await Until(() => dresser.Advance(gear, false))) return;
+                    var shaders = PortraitView.ReadyShaders(gear);
+                    if (!await Until(() => shaders.IsCompleted)) return;
+                    dresser.Take(gear);
+                }
+            }
+            catch (Exception e) { GD.PushWarning("portrait: " + e.Message); gear = null; }
+            // its camera makes the passes; a build that failed never opens the menu
+            if (!await Until(() => passes.IsCompleted && (beforePortrait != null || !Building))) return;
+            made = PortraitView.Create(assets.Packs, Settings.NifXml);
+            if (gear != null) dresser.Release(gear);
+            if (made == null) return;
+            // drawn at once its new shaders would hold the frame until they are compiled: it enters the tree after that, and is
+            // drawn first when its pipelines are there
+            var compiled = Compiled(static () => PathTracer.ShadersCompiling);
+            if (!await Until(() => compiled.IsCompleted)) return;
+            made.HoldDraw();
+            made.ProcessMode = ProcessModeEnum.Disabled;
+            AddChild(made);
+            if (IsInstanceValid(beforePortrait) && beforePortrait.GetParent() == this) MoveChild(made, beforePortrait.GetIndex() + 1);
+            portrait = made;
+            compiled = Compiled(static () => PathTracer.PipelinesCompiling);
+            if (!await Until(() => compiled.IsCompleted)) return;
+            portrait.ProcessMode = ProcessModeEnum.Inherit;
+        }
+        catch (Exception e) { GD.PushWarning("portrait: " + e.Message); }
+        finally
+        {
+            PortraitComes = false;
+            if (made != null && IsInstanceValid(made) && !made.IsInsideTree()) made.QueueFree();
+        }
+    }
+
+    const int CompileWaitMs = 10000;
+    /// <summary>Ends when <paramref name="compiling"/> says no more, or after <see cref="CompileWaitMs"/>: then the frame waits.</summary>
+    static System.Threading.Tasks.Task Compiled(Func<bool> compiling) => System.Threading.Tasks.Task.Run(async () =>
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < CompileWaitMs && EngineCalls.Enter())
+        {
+            bool still;
+            try { still = compiling(); }
+            finally { EngineCalls.Leave(); }
+            if (!still) return;
+            await System.Threading.Tasks.Task.Delay(5);
+        }
+    });
 
     readonly RayQuery bagFloorRay = RayQuery.CastRay(Movement.MoveConfig.DownRayGroups);
 
@@ -5948,7 +6151,8 @@ public partial class HudScene : Node, IUiStageHost
         c.Button += GameMenuButton;   // OnContract (uigamemenudialog.cpp:2170-2183)
         Settings.MenuButtonLabelsChanged -= ApplyMenuButtonLabels;
         Settings.MenuButtonLabelsChanged += ApplyMenuButtonLabels;
-        if (portrait == null && (portrait = PortraitView.Create(assets.Packs, Settings.NifXml)) != null) AddChild(portrait);
+        if (PortraitComes) beforePortrait ??= GetChild(-1);
+        else if (portrait == null && (portrait = PortraitView.Create(assets.Packs, Settings.NifXml)) != null) AddChild(portrait);
         // AddChild, not slot.AddSibling: add_sibling moves the node after it is parented, undoing the layer insert (DialogLayerOrder.Added).
         slot.GetParent().AddChild(gameMenuMovie = NewGameMenuView(c));
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"game menu: opened, jobchange {(c.Listed.Contains(54) ? "listed" : "not listed")}");
@@ -5986,7 +6190,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.BeautyHair || def.Action == GameMenuActions.BeautySkin || def.Action == GameMenuActions.BeautyItem)
             BeautyGotoMenu(GameMenuGoto.BeautyMapType(def.Action));   // FUN_14193bf70 / bfa0 / bfd0 -> FUN_14193e2e0
         else if (def.Action == GameMenuActions.EpicRestart) EpicRestartMenu();   // FUN_14193c000, uigamemenudialog.cpp:1946
-        else if (def.Action == GameMenuActions.ToggleFieldRewards) ToggleFieldRewards();   // an extended server's entry "fieldrewards"
+        else if (ExtendedMenuAction(def)) { }
         else if (def.Action == GameMenuActions.SkyFortress) SkyFortressMenu();   // FUN_14193d030, uigamemenudialog.cpp:2100
     }
 
@@ -6156,7 +6360,7 @@ public partial class HudScene : Node, IUiStageHost
         };
         c.Button += name =>
         {
-            if (name == "onchangeprofile") Ugc().OpenProfileUpload();   // UIMyInfoDialog::OnChangeProfile
+            if (name.Equals("OnChangeProfile", StringComparison.OrdinalIgnoreCase)) Ugc().OpenProfileUpload();   // UIMyInfoDialog::OnChangeProfile
             else GD.Print($"character: {name} is not sent (display only)");
         };
         // GetProfileImagePath (@0x141336c90): FUN_141028be0(id, picture, 1)
@@ -7278,7 +7482,7 @@ public partial class HudScene : Node, IUiStageHost
             Gms2SurvivalField = Ms2.Ui.LobbyFeatures.LocaleOf(assets.Packs) == "NA" ? () => CurrentFieldMapType() is 15 or 16 : null,
             // the GMS2 client's tab list numbers its tabs as the GMS2 wire (@0x140d87010); the guide's inventoryTab values use them
             Gms2TabIds = Ms2.Ui.LobbyFeatures.LocaleOf(assets.Packs) == "NA",
-            ExtendedTabs = () => Ms2Godot.Net.LiveSession.ExtendedTabs,   // the extended server dialect's instrument and score tabs
+            ExtendedTabs = () => ExtendedHost.MoreTabs,
             AlignMode = () => Ms2Godot.Net.LiveSession.Instance?.InventoryAlignMode ?? 0,
             PlayingScoreUid = PlayingScoreUid,       // the destroy and trade checks (invenslot.cpp:1428, :1697)
         };
@@ -8412,7 +8616,7 @@ public partial class HudScene : Node, IUiStageHost
         TickIndividualDps();                                                 // UIIndividualDPSDialog::vfunc_72
         TickPerformance();                                                   // CMainSystem::OnTick's rate, UIPerformanceDialog::vfunc_72
         TickAdPush();                                                        // UIAdPushDialog::vfunc_72
-        TickFieldRewards();
+        TickExtended();
         TickDungeonRoom();                                                   // UIDungeonRoomDialog's list
         TickDungeonSearchSetting();                                          // UIDungeonSearchSettingDialog's list
         TickDungeonSearchSelect();                                           // UIDungeonSearchSelectDialog's list
@@ -8575,7 +8779,7 @@ public partial class HudScene : Node, IUiStageHost
             else GD.PushError($"{Flag.UIGEN_OPEN} {openShot}: no chapter book row with that id");
         }
         if (openShot == "fishingbook" && frames == 200) ToggleFishingBook();
-        if (openShot == "fieldrewards" && frames == 200) FieldRewardsShot();
+        if (frames == 200) ExtendedShot(openShot);
         if (openShot == "tokenpocket" && frames == 200) ToggleTokenPocket();
         if (openShot == "changejob" && frames == 200) ToggleChangeJob();
         if (openShot == "randomcoupon" && frames == 200) OpenRandomCoupon(1, 0, 1, "coupon");    // a pick with the first coupon
