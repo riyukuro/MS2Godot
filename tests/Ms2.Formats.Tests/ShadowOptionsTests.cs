@@ -53,10 +53,10 @@ public class ShadowOptionsTests
         Assert.That((ShadowOptions.Parse("ultra", out bool other), other), Is.EqualTo((ShadowOptions.High, false)));
     }
 
-    /// <summary>High is the client's map. Medium halves every map and still takes the double square on a small card; low has one square
+    /// <summary>High is the client's map. Medium halves every map, on a small card the one of the client's square; low has one square
     /// with one map for each view, never the fitted one, and is the only one whose fitted map (free camera) is a quarter. Every map is
     /// a power of two: the engine would round another up.</summary>
-    [TestCase(ShadowOptions.High, new[] { 2048, 4096, 4096 }, 2048), TestCase(ShadowOptions.Medium, new[] { 1024, 2048, 2048 }, 2048), TestCase(ShadowOptions.Low, new[] { 512, 512, 1024 }, 512)]
+    [TestCase(ShadowOptions.High, new[] { 2048, 4096, 4096 }, 2048), TestCase(ShadowOptions.Medium, new[] { 1024, 2048, 2048 }, 1024), TestCase(ShadowOptions.Low, new[] { 512, 512, 1024 }, 512)]
     public void TheQualitiesGiveTheirMaps(int quality, int[] sides, int turnedOnSmallCard)
     {
         var level = ShadowOptions.MapOf(quality);

@@ -23,9 +23,9 @@ public partial class SunLevelCostCheck : Node
     static readonly (string Name, SunMapLevel? Level, bool Small)[] Forms =
     {
         ("none", null, false), ("high", ShadowOptions.MapOf(ShadowOptions.High), false), ("high_small_card", ShadowOptions.MapOf(ShadowOptions.High), true),
-        ("medium", ShadowOptions.MapOf(ShadowOptions.Medium), false), ("low", ShadowOptions.MapOf(ShadowOptions.Low), false),
-        ("half_one_square", new(2048, 1024, 1), false), ("quarter_one_square", new(2048, 512, 2), false), ("square_3000_1024", new(1536, 1024, 1), false),
-        ("square_2000_512", new(1024, 512, 2), false), ("map_8192", new(8192, 8192, 0), false),
+        ("medium", ShadowOptions.MapOf(ShadowOptions.Medium), false), ("medium_small_card", ShadowOptions.MapOf(ShadowOptions.Medium), true),
+        ("low", ShadowOptions.MapOf(ShadowOptions.Low), false),
+        ("map_8192", new(8192, 8192, 0), false),
     };
 
     int frames, view, form = -1, round, rounds = 4;

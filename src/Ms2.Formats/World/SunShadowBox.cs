@@ -85,14 +85,14 @@ public static class SunShadowBox
     /// <paramref name="small"/> card, one in the processor or in a phone, keeps the client's square in place of the double one and has a
     /// soft border where that leaves something out: the double one costs it about all that the square saves. There is no size
     /// between: the engine rounds a map up to a power of two, whose texel would be finer than asked for, and the filter narrower.
-    /// A <paramref name="level"/> with one square for all views keeps to that, and one with smaller maps takes the double square on a
-    /// small card too: it is no dearer than the client's there.
+    /// A <paramref name="level"/> with one square for all views keeps to that; the others have the same square at every level, so that a
+    /// finer one never costs less than a coarser one.
     /// </summary>
     public static int SizeFor(in SeenArea seen, bool small, in SunMapLevel level = default)
     {
         if (level.Square > 0) return level.Square;
         float need = seen.Any ? MathF.Max(seen.Size.X, seen.Size.Y) + 2f * (Margin + Step) : 0f;
-        return need <= 2f * ClientHalf ? Atlas : need > 4f * ClientHalf ? Fitted : small && level.Full ? Atlas : 2 * Atlas;
+        return need <= 2f * ClientHalf ? Atlas : need > 4f * ClientHalf ? Fitted : small ? Atlas : 2 * Atlas;
     }
 
     /// <summary>Whether a square with this centre and half size holds what the view shows, its border off.</summary>
