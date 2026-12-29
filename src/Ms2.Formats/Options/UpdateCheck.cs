@@ -27,8 +27,9 @@ public static class UpdateCheck
     public const string CacheFileName = "update_check.json";
     public const long CacheTtlSeconds = 24 * 60 * 60;
     public const long CommitTimestampSlackSeconds = 60;
-    /// <summary>The cap of one page of the feed (<see cref="ReleasesPerPage"/> releases with their notes).</summary>
-    public const int MaxResponseBytes = 256 * 1024;
+    /// <summary>The cap of one page of the feed (<see cref="ReleasesPerPage"/> releases with their texts). A page over it ends the check without
+    /// a word, so it has much room: one had 185 KB before the players' notes were in it, and a release can have 45 KB.</summary>
+    public const int MaxResponseBytes = 1024 * 1024;
     /// <summary>The releases asked for per request (a page can hold fewer; the feed ends at an empty one).</summary>
     public const int ReleasesPerPage = 10;
     /// <summary>The most pages one check reads. The first page has a client release unless the engine and runtime releases

@@ -71,7 +71,7 @@ public class UpdateCheckTests
             long t0 = new DateTimeOffset(2026, 12, 15, 20, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
             long buildTime = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
 
-            // Oversized > 256 KB body is silently ignored
+            // A body over the cap is silently ignored
             string huge = "[{\"tag_name\":\"client-fedcba987\",\"draft\":false,\"prerelease\":true,\"published_at\":\"2026-12-15T18:00:00Z\",\"html_url\":\"https://github.com/org/repo/releases/tag/client-fedcba987\",\"body\":\""
                 + new string('A', UpdateCheck.MaxResponseBytes + 4096) + "\"}]";
             var handler = new FakeHandler { Body = huge };
@@ -259,6 +259,23 @@ public class UpdateCheckTests
         Assert.That(await UpdateCheck.FetchAsync(url, client, "org/repo"), Is.EqualTo(((UpdateNotice?)null, true)));
         feed.StatusOf = page => page == 2 ? HttpStatusCode.BadGateway : null;
         Assert.That(await UpdateCheck.FetchAsync(url, client, "org/repo"), Is.EqualTo(((UpdateNotice?)null, false)));
+    }
+
+    /// <summary>The most a release has: 100 changes, the players' notes, seven files with GitHub's own words about each.</summary>
+    [Test]
+    public async Task APageOfTheLongestReleasesIsRead()
+    {
+        string One(int i) => JsonSerializer.Serialize(new
+        {
+            tag_name = $"client-{i:x9}", html_url = $"https://github.com/org/repo/releases/tag/client-{i:x9}", published_at = $"2026-12-{10 + i}T18:00:00Z",
+            body = new string('x', 15_000) + "\n<!-- whats-new\n" + new string('n', 7_000) + "\n-->", assets = new string('a', 13_000),
+        });
+        string page = "[" + string.Join(",", Enumerable.Range(0, UpdateCheck.ReleasesPerPage).Select(One)) + "]";
+        Assert.That(page.Length, Is.GreaterThan(340_000));
+        using var client = new HttpClient(new FakeHandler { Body = page });
+        var (latest, _) = await UpdateCheck.FetchAsync(UpdateCheck.ReleasesApiUrl("org/repo"), client, "org/repo");
+        Assert.That(latest?.Tag, Is.EqualTo("client-000000009"));
+        Assert.That(latest?.Notes, Has.Length.EqualTo(7_000));
     }
 
     [Test]
