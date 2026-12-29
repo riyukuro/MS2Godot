@@ -41,8 +41,9 @@ sealed class AllianceStock : IQuestState, IQuestContext
         (officer, lines) = scripts.AllNpcs().Where(n => n.ByTag("limitFameGrade") != null || n.Select != null).Select(n => (Row: Row(npcs, n.Id, def.OfficerNpcKind), n)).FirstOrDefault(p => p.Row != null);
         if (passed && fame.GetSeason(Alliance) is { RequireQuest: not 0 } s) Put(s.RequireQuest, 2, false);
         var own = table.QuestIdsByAlliance(Alliance).Select(i => table.Quest((int)i)).Where(q => q != null).ToList();
-        // one of each rank first: every ground of a row is seen
-        var first = own.Where(q => q.Repeat is 2 or 3).GroupBy(q => q.Rank).Select(g => g.First().Id).ToHashSet();
+        // one of each rank first: every ground of a row is seen; one whose words carry marks before the others
+        bool Marked(QuestData q) => table.QuestDescFameUI(q.Id).Contains("<font");
+        var first = own.Where(q => q.Repeat is 2 or 3).GroupBy(q => q.Rank).Select(g => (g.FirstOrDefault(Marked) ?? g.First()).Id).ToHashSet();
         foreach (var q in own.Where(q => !first.Contains(q.Id))) shut.Add(q.Id);
         var ids = first.Order().ToList();
         if (ids.Count > 0) Put(ids[0], 1, true);

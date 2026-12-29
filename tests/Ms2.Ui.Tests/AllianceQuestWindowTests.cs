@@ -92,6 +92,18 @@ public class AllianceQuestWindowTests
         Assert.That(g.View.Lacks, Is.Empty);
     }
 
+    /// <summary>Some missions carry colour marks in their words. The window reads them; a sign it would take for a mark and lose
+    /// (a lone angle bracket or an ampersand) stands in no mission's words.</summary>
+    [GameData, Test]
+    public void TheWordsOfTheMissionsHoldOnlyColourMarks()
+    {
+        using var g = new Rig(false);
+        var texts = g.R.Names.Fame.Defs.SelectMany(d => g.R.Table.QuestIdsByAlliance(d.Alliance)).Distinct().Select(q => g.R.Table.QuestDescFameUI((int)q)).ToList();
+        Assert.That(texts.Count(t => t.Contains("<font")), Is.GreaterThan(0), "there are such missions");
+        foreach (string t in texts)
+            Assert.That(System.Text.RegularExpressions.Regex.Replace(t, "<font color=[\"'][^\"']*[\"']>|</font>|<br ?/?>", ""), Does.Not.Match("[<>&]"));
+    }
+
     [Test]
     public void NothingBehindTheWindowTakesTheMouse()
     {

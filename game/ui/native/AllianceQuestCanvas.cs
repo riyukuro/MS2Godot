@@ -162,7 +162,7 @@ public sealed partial class AllianceQuestCanvas : PlacedCanvas
         DrawPicture(v.Under, Mark(pics), Vector2.Zero);
         var name = Named(Only(pics, Row, Group), Group);
         DrawTextWithin(v.Under, name, r.Name, Vector2.Zero, name.Rect.Size.X - 4, middle: true);
-        DrawRich(v.Under, WordsOf(r), Plain(r.Text), Vector2.Zero, middle: true, shrinks: true, freely: true);      // the movie cuts what has no room
+        DrawRich(v.Under, WordsOf(r), r.Text, Vector2.Zero, middle: true, shrinks: true, freely: true);      // the movie cuts what has no room
         DrawRich(v.Under, Named(Only(pics, Row, Reward), Reward), r.Reward, Vector2.Zero);
         for (int k = 0; k < r.Items.Count; k++) RowSlot(v, At(AllianceQuestWindow.ItemAt(r, k), AllianceQuestWindow.ItemY), AllianceQuestWindow.ItemSize, view, r.Items[k]);
         if (r.HasExp) DrawPicture(v.Under, pics.Get(Exp, 0, ExpSize), At(AllianceQuestWindow.ItemAt(r, -1), AllianceQuestWindow.ItemY));
