@@ -88,7 +88,12 @@ public sealed partial class ModelBuilder
     /// <summary>Archives searched (in order) for a texture file name.</summary>
     public string[] TextureArchives = { TextureArchive };
 
-    public ModelBuilder(NifSpec spec, PackSet packs) { this.spec = spec; this.packs = packs; NativeMeshes.Start(); }
+    public ModelBuilder(NifSpec spec, PackSet packs)
+    {
+        this.spec = spec; this.packs = packs;
+        NativeMeshes.Start();
+        if (EngineCalls.OnMainThread) LoadShaderFiles();   // before any worker reads a model for this builder
+    }
 
     /// <summary>The day and night cycle runs on the field this builder builds: only then do lamp materials take their night
     /// glow parameter (<see cref="ModelMesh.NightGlow"/>).</summary>
@@ -2142,8 +2147,9 @@ public sealed partial class ModelBuilder
     static Shader LoadCharacterShader() => DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
     static string LoadGlowCode() => DrawTables.Code(GD.Load<Shader>("res://shaders/field_glow.gdshader").Code);
 
-    /// <summary>Loads the character and glow shader files now (main thread, once in a process): a worker that is first to
-    /// need them has the engine load them through the main thread, and hangs when that waits for the worker meanwhile.</summary>
+    /// <summary>Loads the character and glow shader files now (main thread, once in a process; every builder does): a worker that is
+    /// first to need them has the engine load them through the main thread, and hangs when that waits for the worker meanwhile, as the
+    /// quit does (<see cref="EngineCalls.Close"/>).</summary>
     internal static void LoadShaderFiles()
     {
         characterShader ??= LoadCharacterShader();
