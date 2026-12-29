@@ -68,6 +68,11 @@ public sealed partial class CutSceneLookCheck : Node
         yield return ("title", (c, f) => { if (f == 0) c.SetOpening("The Land of Darkness", true); if (f == 90) c.SetOpening("", true); }, new[] { 10, 30, 60, 85, 100, 115, 135 });
         yield return ("story", (c, f) => { if (f == 0) c.SetOpening("Long ago three stars fell into the sea.\nNobody saw where.", false); if (f == 90) c.SetOpening("", false); }, new[] { 10, 30, 60, 85, 100, 115, 135 });
         yield return ("intro", Once(c => c.SetIntro("Long ago three stars fell into the sea.\nNobody saw where.\n\nThe first one was found by a child.")), new[] { 10, 60, 240, 280, 320, 400, 620 });
+        // the client hands its texts over as they are: what the movie makes of the marks in them
+        yield return ("intro-marks", Once(c => c.SetIntro(Marked)), new[] { 60, 280, 400 });
+        yield return ("story-marks", Once(c => c.SetOpening(Marked, false)), new[] { 60, 85 });
+        yield return ("title-marks", Once(c => c.SetOpening("The <b>Land</b> of <font size='60'>Darkness</font>", true)), new[] { 60, 85 });
+        yield return ("direct-marks", Once(c => c.SetCinematic(3, "The <b>gate</b> <font color='#ffcc00'>opens</font>.")), new[] { 60 });
         foreach (var (name, text) in Letters)
         {
             yield return ("script-" + name, Once(c => c.SetScript("Neirin", text, "", 0)), new[] { 2, 12, 40 });
@@ -92,12 +97,17 @@ public sealed partial class CutSceneLookCheck : Node
         yield return ("prompt", (c, f) => { if (f == 0) c.SetSkip(true, "$s_cutscene_skip_key", "$s_cutscene_skip_scene", true); if (f == 40) c.SetSkip(false, "", "", false); }, new[] { 5, 12, 35, 45, 52 });
     }
 
+    const string Marked = "<b>Long ago</b> three stars\n<font size='60'>fell into</font> the sea.\nNobody <font color='#ffcc00'>saw</font> where.";
+
     /// <summary>What ours has otherwise than the movie, on purpose: those pictures are saved and not judged.</summary>
     static bool Otherwise(string name) =>
         // the words of a long line are all there, where the movie leaves a row out
         name is "direct-en-060" or "direct-ko-060" or "direct-de-060"
         // the prompt goes with its words, the movie's loses them first
         || name is "prompt-045" or "prompt-052";
+
+    /// <summary>How many times the pixels a case may have: a word of its own size inside a line stands a part of a pixel beside the movie's.</summary>
+    static int Loose(string name) => name switch { "script-marks" => 8, "title-marks" => 14, _ => 1 };
 
     static readonly Color Back = new(0.45f, 0.55f, 0.4f);
 
@@ -222,7 +232,7 @@ public sealed partial class CutSceneLookCheck : Node
                     if (sized && b.Size.X > a.Size.X && b.Size.X <= a.Size.X * 1.015f) { int half = (b.Size.X - a.Size.X) / 2; off[0] += half; off[2] -= half; }
                     if (!Otherwise(of) && (sized ? off.Any(o => Math.Abs(o) > 2) : Math.Max(Math.Abs(off[0]), Math.Abs(off[2])) > 4 || a.Position.Y > 0 && Math.Abs(off[1] - off[3]) > 4)) fails.Add($"{of}: its edges are off by {string.Join(" ", off)}");
                 }
-                else if (apart > (name == "script-marks" ? 8 * allow : allow) && !Otherwise(of)) fails.Add($"{of}: {apart} pixels differ");
+                else if (apart > allow * Loose(name) && !Otherwise(of)) fails.Add($"{of}: {apart} pixels differ");
             }
         }
         Say($"{count} pictures at {window}");

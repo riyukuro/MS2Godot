@@ -95,6 +95,9 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     protected override void Fill()
     {
         bool anew = part.TakeAnew();
+        // the words of a phone end where the prompt begins
+        FillPrompt(anew);
+        if (part.PhoneRoom != null && Asked != wordsAsked) (wordsAsked, anew) = (Asked, true);
         FillGround(anew);
         FillSpeaker();
         if (part.Speaker.Length + part.Script.Length > 0) scriptFilm ??= new NoticeFilm(this, pics, script, Script, ScriptRules);
@@ -112,14 +115,15 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
             if (anew) directFilm.Renew();
             directFilm.Show(part.DirectFrame);
             directFilm.Text("m_text/textField")?.Say(part.Direct);
-            directFilm.Write(writeRows ??= (w, _) => WriteRows(w, Plain(w.Text), middle: false));
+            directFilm.Write(writeRows ??= (w, _) => WriteRows(w, Plain(w.Text), PlaceIn("m_direct").Origin));
         }
         FillCaptions(anew);
-        FillPrompt(anew);
         part.Drawn();
     }
 
     Action<NoticeFilm.Words, Color?> writeScript, writeRows, writeStory;
+    float Asked => part.Asks ? PromptPlate.Position.X : float.PositiveInfinity;
+    float wordsAsked = float.PositiveInfinity;
 
     void FillGround(bool anew)
     {
@@ -160,7 +164,8 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         if (g.Story is not { } film) return;
         film.Show(part.BehindFrame);
         foreach (var w in film.Texts) w.Say(is_ == Ground.Intro || w.Name.StartsWith(Title) == part.IsTitle ? part.Story : "");
-        film.Write(writeStory ??= (w, _) => WriteRows(w, Plain(w.Text), middle: !w.Name.StartsWith(Title)));
+        // the movie reads the marks of a title and a story, and shows those of the lower line as they are written
+        film.Write(writeStory ??= (w, _) => WriteRows(w, w.Text, null, middle: !w.Name.StartsWith(Title)));
     }
 
     static void See(DrawLayer l, bool on) { if (l != null) RenderingServer.CanvasItemSetVisible(l.Id, on); }
@@ -179,18 +184,42 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     /// <summary>A square picture fills the place, any other one stands in its own size on the middle of its lower edge, as in the movie.</summary>
     protected override Rect2 OwnBox(Vector2 size) => size.X == size.Y ? new Rect2(0, 0, SpeakerSize, SpeakerSize) : new Rect2((SpeakerSize - size.X) / 2, SpeakerSize - size.Y, size);
 
-    /// <summary>All of a text: one that is longer than its field has the height for is smaller.</summary>
-    void WriteRows(NoticeFilm.Words w, string html, bool middle)
+    /// <summary>All of a text. One the movie shows whole has the movie's letters; only one that would lose rows there is smaller, until
+    /// all of it has room. <paramref name="from"/>: where the clip of a text stands that a phone gives more room.</summary>
+    void WriteRows(NoticeFilm.Words w, string html, Vector2? from, bool middle = false)
     {
         var field = Roomy(w.Field);
+        if (from is { } at) field = ForPhone(field, at, html);
         bool loses = LosesRows(field, html);
         DrawRich(w.Layer, field, html, Vector2.Zero, middle: middle, shrinks: loses, freely: loses);
     }
 
     void WriteScript(NoticeFilm.Words w, Color? color)
     {
-        if (w.Field.Style.Wrap) WriteRows(w, w.Text, middle: false);
-        else DrawRich(w.Layer, w.Field, Plain(w.Text), Vector2.Zero, shrinks: true);
+        if (w.Field.Style.Wrap) WriteRows(w, w.Text, PlaceIn("m_script").Origin);
+        else DrawRich(w.Layer, ForPhone(w.Field, PlaceIn("m_script").Origin, null), Plain(w.Text), Vector2.Zero, shrinks: true);
+    }
+
+    const float PhoneGap = 24;
+
+    /// <summary>A phone's field goes on to the prompt and to the lower edge of the screen, and has letters the eye can read there. The
+    /// few texts too long for that begin at the screen's left edge.</summary>
+    PictureText ForPhone(PictureText t, Vector2 at, string html)
+    {
+        if (part.PhoneRoom is not { } safe) return t;
+        var field = Larger(t, at, safe);
+        if (html == null || !LosesRows(field, html) || LaidOut(field, html, true, true).Size * StyleOf(field).Size * field.Scale.Y >= part.LeastLetter) return field;
+        float left = Math.Min(t.Rect.Position.X, (float)safe.X - at.X);
+        return Larger(t with { Rect = new Rect2(left, t.Rect.Position.Y, t.Rect.End.X - left, t.Rect.Size.Y) }, at, safe);
+    }
+
+    PictureText Larger(PictureText t, Vector2 at, RectD safe)
+    {
+        var (room, start) = (part.Room, at + t.Rect.Position);
+        float right = Math.Min((float)(safe.X + safe.W), Asked - PhoneGap), bottom = (float)Math.Min(room.Y + room.H, safe.Y + safe.H);
+        float larger = Math.Max(1, (float)part.LeastLetter / (StyleOf(t).Size * t.Scale.Y));
+        var size = t.Style.Wrap ? new Vector2(Math.Max(t.Rect.Size.X, right - start.X), Math.Max(t.Rect.Size.Y, bottom - start.Y)) : t.Rect.Size * larger;
+        return t with { Rect = new Rect2(t.Rect.Position, size), Scale = t.Scale * larger };
     }
 
     protected override bool GrowsByWrapping(PictureText t) => t.Style.Wrap;
@@ -307,13 +336,15 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         if (!part.PromptVisible) return;
         promptFilm.Show(part.PromptFrame);
         string key = assets.Str(part.Key), label = assets.Str(part.Label);
+        // for a finger the plate of the key is a button with the words on it
+        if (!part.KeyShown) (key, label) = (label, "");
         if (!anew && key == shownKey && label == shownLabel) return;
         (shownKey, shownLabel) = (key, label);
         var cap = promptFilm.Text(KeyText);
         var says = promptFilm.Text(KeyWords);
         if (cap == null || says == null) return;
         var style = (Key: cap.Field, Says: says.Field);
-        float keyWide = Words(style.Key, key) - FieldRim + KeyRoom, wordsAt = keyWide + WordsGap, wide = wordsAt + Words(style.Says, label) - FieldRim + WordsRim;
+        float keyWide = Words(style.Key, key) - FieldRim + KeyRoom, wordsAt = keyWide + WordsGap, wide = label == "" ? keyWide : wordsAt + Words(style.Says, label) - FieldRim + WordsRim;
         var hole = promptFilm.Hole(KeyCap);
         hole.Clear();
         Put(hole, Transform2D.Identity);     // the layout has it stretched to the size it has with one key
@@ -334,6 +365,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         if (part.PhoneRoom is { } safe) (right, bottom) = (Math.Min(right, safe.X + safe.W), Math.Min(bottom, safe.Y + safe.H));
         var at = new Vector2((float)(right - wide * size), (float)(bottom - KeyHigh * size));
         Put(prompt, new Transform2D(new Vector2((float)size, 0), new Vector2(0, (float)size), at));
+        PromptLetters = (float)size * (part.KeyShown ? Math.Min(style.Key.Style.Size * style.Key.Scale.Y, style.Says.Style.Size * style.Says.Scale.Y) : style.Key.Style.Size * style.Key.Scale.Y);
         PromptPlate = new Rect2(at, new Vector2((float)(wide * size), (float)(KeyHigh * size)));
         // a finger needs more than the letters' height, and as much where the window's edge cuts it
         double more = part.PhoneRoom == null ? 0 : KeyHigh * size, cut = more == 0 ? 0 : Math.Max(0, at.Y + KeyHigh * size + more - (window.Y + window.H));
@@ -348,14 +380,38 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     /// <summary>How much smaller than its size a speaker's text is drawn; and how much of the field's height it then takes.</summary>
     internal (float Size, float Filled) ScriptSize(string html)
     {
-        var field = Roomy(pics.Get(Script + "/typingText").Texts[0]);
+        var field = ForPhone(Roomy(pics.Get(Script + "/typingText").Texts[0]), PlaceIn("m_script").Origin, html);
         bool loses = LosesRows(field, html);
         var (block, size) = LaidOut(field, html, loses, loses);
         return (size, block.Height * size / (field.Rect.Size.Y / field.Scale.Y - 4));
     }
 
+    /// <summary>The height of that text's letters, in the movie's units.</summary>
+    internal float ScriptLetters(string html)
+    {
+        var field = ForPhone(Roomy(pics.Get(Script + "/typingText").Texts[0]), PlaceIn("m_script").Origin, html);
+        return ScriptSize(html).Size * StyleOf(field).Size * field.Scale.Y;
+    }
+
+    /// <summary>The height of a story's letters in the ground that shows, in the movie's units.</summary>
+    internal float StoryLetters(string html)
+    {
+        float least = float.MaxValue;
+        foreach (var w in grounds[part.Behind].Story.Texts)
+        {
+            if (w.Name.StartsWith(Title)) continue;
+            var field = Roomy(w.Field);
+            bool loses = LosesRows(field, html);
+            least = Math.Min(least, LaidOut(field, html, loses, loses).Size * StyleOf(field).Size * field.Scale.Y);
+        }
+        return least;
+    }
+
     /// <summary>The prompt as it stands, in the movie's space.</summary>
     internal Rect2 PromptPlate { get; private set; }
+
+    /// <summary>The height of its smallest letters.</summary>
+    internal float PromptLetters { get; private set; }
 
     /// <summary>The plates of the captions as they stand, in the movie's space.</summary>
     internal IEnumerable<(NativeCutScene.Caption Of, Rect2 Box)> Plates()

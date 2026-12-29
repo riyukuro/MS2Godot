@@ -75,15 +75,18 @@ public sealed class NativeCutScene : NativeHudPart
     public const double PromptLetter = 20, PromptPress = 135;
     /// <summary>How much larger the prompt is on a phone.</summary>
     public double PhoneSize => phoneSize;
-    double leastCaption;
+    double leastCaption, leastLetter;
+    /// <summary>The smallest letters a phone shows, in the movie's units; 0: no phone.</summary>
+    public double LeastLetter => leastLetter;
     public double SizeOf(Caption c) => Math.Max(c.Scale, leastCaption);
 
     /// <summary><paramref name="size"/>: how much larger than the movie's a finger and the eye need the prompt;
-    /// <paramref name="caption"/>: the least size of a caption, whose second line has the prompt's letters.</summary>
-    public void SetPhone(RectD? room, double size, double caption = 0)
+    /// <paramref name="caption"/>: the least size of a caption, whose second line has the prompt's letters;
+    /// <paramref name="letter"/>: the height of the smallest letters.</summary>
+    public void SetPhone(RectD? room, double size, double caption = 0, double letter = 0)
     {
-        if (phoneSize == size && leastCaption == caption && safe.HasValue == room.HasValue && Same(safe.GetValueOrDefault(), room.GetValueOrDefault())) return;
-        (safe, phoneSize, leastCaption) = (room, size, caption);
+        if (phoneSize == size && leastCaption == caption && leastLetter == letter && safe.HasValue == room.HasValue && Same(safe.GetValueOrDefault(), room.GetValueOrDefault())) return;
+        (safe, phoneSize, leastCaption, leastLetter) = (room, size, caption, letter);
         MarkAll();
     }
 
@@ -118,6 +121,14 @@ public sealed class NativeCutScene : NativeHudPart
     public bool PromptVisible { get; private set; } = true;
     public int PromptFrame { get; private set; } = PromptGone;
     public string Key { get; private set; } = "";
+    /// <summary>The prompt shows the key; not to a finger, which has none to press: its words are the button.</summary>
+    public bool KeyShown { get; private set; } = true;
+    public void ShowKey(bool on)
+    {
+        if (KeyShown == on) return;
+        KeyShown = on;
+        Mark();
+    }
     public string Label { get; private set; } = "";
 
     /// <summary>A caption that shows. The canvas keeps what it drew for it by the object.</summary>

@@ -64,9 +64,10 @@ public partial class HudScene
                 var metrics = PhoneUi.MetricsFor(GetWindow(), PhoneHouseWindow.LayoutWidth);
                 double unit = Math.Abs(m.View.GetGlobalTransformWithCanvas().Scale.X) * part.Scale;
                 double read = unit <= 0 ? 1 : LettersOverLeast * metrics.Least / (NativeCutScene.PromptLetter * unit), press = unit <= 0 ? 1 : metrics.Tap / (NativeCutScene.PromptPress * unit);
-                part.SetPhone(SafeRoomOf(m), Math.Max(1, Math.Ceiling(Math.Max(read, press) * 20) / 20), Math.Ceiling(read * 20) / 20);
+                part.SetPhone(SafeRoomOf(m), Math.Max(1, Math.Ceiling(Math.Max(read, press) * 20) / 20), Math.Ceiling(read * 20) / 20, unit <= 0 ? 0 : metrics.Least / unit);
             }
         }
+        part.ShowKey(!phone || !Ms2.Formats.World.TouchWords.On);
         part.Step();
     }
 }

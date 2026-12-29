@@ -25,6 +25,10 @@ public partial class PhoneNoticeDriver
         await Until(() => Call<NativeWindowArt>("CinematicArt") != null);
         int asked = 0;
         var cine = new CutSceneCinematic { Clock = () => (long)Time.GetTicksMsec(), Translate = s => s ?? "", TextFilter = s => s ?? "", SendTrigger = () => asked++, PlayerName = () => "Neirin" };
+        // as in the game: the scene is a sub scene of its own, which hides the field's windows
+        var before = Shown();
+        cine.Layers = MovieLayerHost.Layers;
+        cine.KeyModeChanged += on => { if (!on) Call<object>("CinematicSubScene", false); };
         cine.Apply(new CinematicPacket.KeyMode(true));
         Call<object>("OpenCinematicPane", cine);
         var pane = Field<CutSceneCinematicController>("cinematicPane");
@@ -45,6 +49,10 @@ public partial class PhoneNoticeDriver
             cine.Apply(new CinematicPacket.Caption(type, "Madria", small, align, 60000, 0, 0, 1));
         await Run(1.5);
         await Shot("cutscene");
+        var left = Shown();
+        GD.Print($"phone notice cut scene: {before.Count} parts of the HUD showed before; now {string.Join(", ", left)}");
+        // the original keeps the system lines over a scene; the bar of a loading field is empty now
+        Check(before.Contains("uiminimapdialog") && left.All(n => n == pane.Movie || n is "uisystemtext" or "uiloadingprogress"), $"besides the scene these show: {string.Join(", ", left)}");
 
         var canvas = Find<CutSceneCanvas>(Dialog().View);
         var to = canvas.GetGlobalTransformWithCanvas();
@@ -57,7 +65,7 @@ public partial class PhoneNoticeDriver
         Check(plates.Count == 3, $"{plates.Count} captions show");
         foreach (var (type, box) in plates) Check(safe.Grow(3).Encloses(box), $"the {type} {box} is inside {safe}");
         var press = to * new Rect2((float)part.PromptBox.X, (float)part.PromptBox.Y, (float)part.PromptBox.W, (float)part.PromptBox.H);
-        double letters = NativeCutScene.PromptLetter * part.PhoneSize * to.Y.Length();
+        double letters = canvas.PromptLetters * to.Y.Length();
         GD.Print($"phone notice cut scene: prompt {prompt}, press {press}, letters {letters:0.0} (least {metrics.Least:0.0}), tap {metrics.Tap:0.0}, captions {string.Join(" ", plates.Select(p => p.Box))}");
         if (phone)
         {
@@ -69,6 +77,44 @@ public partial class PhoneNoticeDriver
         }
         double longLetters = canvas.ScriptSize(words).Size;
         Check(longLetters > .6, $"two long texts are {longLetters:0.00} of their size");
+        Check(part.KeyShown == !phone, "the prompt names a key where there is one");
+        if (phone)
+        {
+            // every text a scene may say
+            int all = 0, small_ = 0;
+            (double Size, string Text) least = (double.MaxValue, "");
+            var used = SaidBy();
+            var stories = new List<string>();
+            var marks = new SortedSet<double>();
+            foreach (string raw in Field<Ms2.Ui.UiModel>("hudModel").Tables.TriggerStrings.Texts)
+            {
+                if (raw.Length == 0) continue;
+                // a story of its own has the whole screen
+                if (used.TryGetValue(raw, out var by) && by.All(a => a == "SetCinematicIntro")) { stories.Add(raw); continue; }
+                all++;
+                double high = canvas.ScriptLetters(raw) * to.Y.Length();
+                foreach (System.Text.RegularExpressions.Match m in SizeMark.Matches(raw)) marks.Add(double.Parse(m.Groups[1].Value));
+                if (high < metrics.Least - .1) small_++;
+                if (high < least.Size) least = (high, raw);
+            }
+            GD.Print($"phone notice cut scene: {all} texts, {small_} with letters under {metrics.Least:0.0} px, the smallest {least.Size:0.0}: {least.Text.Length} chars, {least.Text.Count(c => c == '\n')} breaks; the one shown {canvas.ScriptLetters(part.Script) * to.Y.Length():0.0}");
+            GD.Print($"phone notice cut scene: sizes named inside talk texts: {string.Join(" ", marks)}; inside stories: {string.Join(" ", stories.SelectMany(t => SizeMark.Matches(t)).Select(m => m.Groups[1].Value).Distinct())}");
+            Check(all > 0 && small_ == 0, $"{small_} of {all} texts have too small letters");
+            part.SetScript("Neirin", least.Text, "", 1);
+            await Run(.4);
+            await Shot("cutscene-longest");
+            part.SetScript("Neirin", words, "", 1);
+            await Run(.4);
+            part.SetIntro(stories.MaxBy(t => t.Length));
+            await Run(2);
+            foreach (string told in stories)
+                if (canvas.StoryLetters(told) * to.Y.Length() is var high && high < metrics.Least - .1) fails.Add($"a story of {told.Length} chars has letters of {high:0.0} px");
+            GD.Print($"phone notice cut scene: {stories.Count} stories, the longest has letters of {canvas.StoryLetters(stories.MaxBy(t => t.Length)) * to.Y.Length():0.0} px");
+            await Shot("cutscene-story");
+            part.SetCinematic(3, "");
+            part.SetScript("Neirin", words, "", 1);
+            await Run(.6);
+        }
 
         // the option changes while it runs, to and fro
         Choose(true);
@@ -90,10 +136,46 @@ public partial class PhoneNoticeDriver
         }
         Check(asked == 1, $"a press at {at} skips the scene ({asked})");
 
-        Call<object>("UnloadCinematicPane");
+        cine.Apply(new CinematicPacket.KeyMode(false));
         await Frames(3);
+        Check(new[] { "uiminimapdialog", "uimainplayerinfo", "uimessengerdialog" }.All(n => Shown().Contains(n) == before.Contains(n)), $"the HUD is back: {string.Join(", ", Shown())}");
         Check(Find<CutSceneCanvas>(hud) == null && Field<MovieDialog>("cinematicMovie") == null, "nothing is left of the scene");
         await Shot("cutscene-over");
         Choose(was);
+    }
+
+    /// <summary>The trigger texts, and the actions of the fields' scripts that say them.</summary>
+    Dictionary<string, SortedSet<string>> SaidBy()
+    {
+        var tables = Field<Ms2.Ui.UiModel>("hudModel").Tables;
+        var packs = Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir);
+        var all = new Dictionary<string, SortedSet<string>>();
+        foreach (string file in packs.List("Xml").Where(n => n.StartsWith("trigger/", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".xml")))
+            foreach (System.Text.RegularExpressions.Match m in SaidAction.Matches(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", file))))
+                foreach (System.Text.RegularExpressions.Match key in SaidKey.Matches(m.Value))
+                {
+                    if (tables.TriggerStrings.GetString(key.Value) is not { Length: > 0 } text) continue;
+                    if (!all.TryGetValue(text, out var by)) all[text] = by = new();
+                    by.Add(m.Groups[1].Value);
+                }
+        return all;
+    }
+
+    static readonly System.Text.RegularExpressions.Regex SaidAction = new(@"<action\s+name=""([^""]+)""[^>]*>"), SaidKey = new(@"\$[^$""]+\$"), SizeMark = new(@"size\s*=\s*['""]?(\d+)");
+
+    /// <summary>What shows of the interface: each window or part that is on, by its name.</summary>
+    List<string> Shown()
+    {
+        var all = new List<string>();
+        void Walk(Node n)
+        {
+            if (n is CanvasLayer { Visible: false } or CanvasItem { Visible: false } || n is CanvasItem { Modulate.A: 0 } or CanvasItem { SelfModulate.A: 0 }) return;
+            // a layer that is off hides the windows' views, not the windows
+            if (n is MovieDialog { View: not { Visible: true } }) return;
+            if (n is MovieDialog or NativeWindowCanvas or TouchView) { all.Add(n is MovieDialog d ? d.Host.Controller.Movie : n.Name); return; }
+            foreach (var c in n.GetChildren()) Walk(c);
+        }
+        Walk(hud);
+        return all;
     }
 }
