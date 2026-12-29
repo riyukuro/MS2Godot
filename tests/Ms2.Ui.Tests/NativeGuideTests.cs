@@ -192,6 +192,20 @@ public class NativeGuideTests
         Assert.That((n.Takes(Spot.Skip), c.IsTextTipShowing), Is.EqualTo((true, true)));
     }
 
+    /// <summary>As in the movie, where all of them begin anew when one is added.</summary>
+    [Test, GameData]
+    public void BalloonsSwingTogether()
+    {
+        var (c, n) = Open();
+        c.AddArrow(new GuideArrow(1, new(900, 500, 0), 0, 1, Balloon));
+        Run(c, 12);
+        Assert.That(n.Arrows[0].Frame, Is.GreaterThan(5));
+        c.AddArrow(new GuideArrow(2, new(600, 500, 0), 2, 1, Balloon));
+        Assert.That(n.Arrows.Select(static a => a.Frame), Is.EqualTo(new[] { 0, 0 }));
+        Run(c, 3);
+        Assert.That(n.Arrows[0].Frame, Is.EqualTo(n.Arrows[1].Frame).And.GreaterThan(0));
+    }
+
     [Test, GameData]
     public void NothingIsDoneAtRestAndNothingAllocatedWhileItMoves()
     {
