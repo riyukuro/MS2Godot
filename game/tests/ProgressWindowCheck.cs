@@ -383,8 +383,8 @@ public partial class ProgressDriver : Node
         if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
         if (Page == null && Movie.View.Native is PlacedCanvas canvas)
             foreach (int part in it.Labelled)
-                foreach (double free in canvas.FreeBeside(part))
-                    Check(free > 7.9, $"{name}: a long line leaves {free:0.#} units of button {part} free at each side");
+                foreach (var (free, wide) in canvas.FreeBeside(part))
+                    Check(free > Math.Max(4, wide * 0.06) - 0.1, $"{name}: a long line leaves {free:0.#} of the {wide:0} units of button {part} free at each side");
         if (walk != null)
         {
             walk[name] = [image, .. judged ? await Later(4) : []];

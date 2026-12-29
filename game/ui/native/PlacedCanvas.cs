@@ -19,10 +19,9 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     /// <summary>The room for the words on the lobby's yellow button of 218: its field goes from edge to edge.</summary>
     protected const double LobbyButtonRoom = 196;
     /// <summary>The most width of a button's line that keeps some of the button free at both sides (<see cref="Face.Most"/>); the symbol's field is as wide as the button.</summary>
-    protected static double LineIn(in Place p) => p.Width - 2 * Math.Max(ButtonEdge, p.Width * 0.06);
-    protected const double ButtonEdge = 8;
+    protected static double LineIn(in Place p, double edge = 4) => p.Width - 2 * Math.Max(edge, p.Width * 0.06);
     /// <summary>What the longest line leaves free at each side of the window's buttons of this kind, for a check.</summary>
-    public IEnumerable<double> FreeBeside(int part) => onWindow.Buttons.Where(b => b.Hit.Part == part && b.Line > 0).Select(b => (b.Size.X - b.Line) / 2.0);
+    public IEnumerable<(double Free, double Wide)> FreeBeside(int part) => onWindow.Buttons.Where(b => b.Hit.Part == part && b.Line > 0).Select(b => ((b.Size.X - b.Line) / 2.0, (double)b.Size.X));
 
     /// <summary>The picture of a place: a symbol with states and the text in it.</summary>
     protected readonly record struct Face(string Symbol, string Label = null)

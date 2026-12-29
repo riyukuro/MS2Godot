@@ -327,6 +327,8 @@ sealed class SurvivalResultCase : TableCase
             Open();
             await D.Seconds(3.5);
             await D.Look(name);
+            if (D.Movie.View.Native is Ui.Native.SurvivalResultCanvas own)
+                D.Check(own.GaugeFree > 7.9, $"{name}: the words on the level's gauge leave {own.GaugeFree:0.#} units free at each side");
         }
     }
 }

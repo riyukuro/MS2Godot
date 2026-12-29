@@ -18,7 +18,7 @@ public sealed partial class SurvivalResultCanvas : PlacedCanvas
     {
         Moved = [Gauge, Arrow, LevelUp], Holes = [Items, Flash, Leave], Without = [Watch, "m_eventBenefitsAdvExp", "m_eventBenefitsCharExp"],
     };
-    const double GaugeX = 5;
+    const double GaugeX = 5, GaugeEdge = 8;
     static readonly Vector2 panelAt = At(0, SurvivalResultWindow.PanelY);
     static readonly StringName NodeName = "SurvivalResultCanvas";
 
@@ -114,8 +114,18 @@ public sealed partial class SurvivalResultCanvas : PlacedCanvas
     void Write(NoticeFilm.Words w, Color? color)
     {
         if (w.Name is Headline or Rating) Lines(w.Layer, w.Field, w.Name == Headline ? Escape(w.Text) : w.Text, Vector2.Zero);
+        else if (w.Name == Exp)
+        {
+            // large letters leave some of the gauge free beside them
+            double room = w.Field.Rect.Size.X - 2 * GaugeEdge;
+            One(w.Layer, w.Field, w.Text, Vector2.Zero, room);
+            GaugeFree = (w.Field.Rect.Size.X - WidthOf(w.Field, w.Text, room)) / 2;
+        }
         else One(w.Layer, w.Field, w.Text, Vector2.Zero);
     }
+
+    /// <summary>What the words on the level's gauge leave free at each side, for a check.</summary>
+    public double GaugeFree { get; private set; }
 
     void ShowArrow()
     {
