@@ -223,8 +223,9 @@ public partial class WindowMovesDriver : Node
         {
             if (ChatOf(b) is not { } field) { Fail($"{what}: the chat is not drawn by the engine"); return false; }
             var (cx, cy) = At(b);
-            end = new Vector2((float)(cx + field.InputRect.X + Math.Min(field.InputRect.W / 2, 120)), (float)(cy + field.InputRect.Y + field.InputRect.H / 2)) * scale;
-            Mouse(end, true); await Frames(1); Mouse(end, false); await Frames(4);      // its cursor is in it
+            end = new Vector2((float)(cx + field.FieldRect.X + field.FieldRect.W / 2), (float)(cy + field.FieldRect.Y + field.FieldRect.H / 2)) * scale;
+            Mouse(end, true); await Frames(1); Mouse(end, false); await Frames(4);
+            if (field.Field?.Focused != true) { Fail($"{what}: the text field has no cursor"); return false; }
         }
         else
         {
@@ -242,6 +243,8 @@ public partial class WindowMovesDriver : Node
             {
                 var from = new Vector2((float)(box.X + box.W * share), (float)(box.Y + down)) * scale;
                 if (!a.View.HitsShapesAt(from)) continue;
+                // a message box over the window would take the press
+                if (MessageBoxQueue.Current() is { } asks) { GD.Print($"window moves: {what}: put away the box \"{asks.Msg}\""); MessageBoxQueue.Clear(1); await Frames(CloseFrames); }
                 var home = At(a);
                 Mouse(from); await Frames(2);
                 Mouse(from, true); await Frames(2);
@@ -263,7 +266,7 @@ public partial class WindowMovesDriver : Node
                 await Frames(2);
                 return true;
             }
-        Fail($"{what}: {a.Host.Controller.GetType().Name} is not taken along");
+        Fail($"{what}: {a.Host.Controller.GetType().Name} is not taken along{(MessageBoxQueue.Current() is { } over ? $", the box \"{over.Msg}\" is over it" : "")}");
         return false;
     }
 
