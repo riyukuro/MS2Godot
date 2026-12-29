@@ -159,6 +159,34 @@ public sealed partial class EffectPreload : Node
         foreach (var (buff, buffLevel) in skills.LevelAdditionals(id, lv)) AddBuff(buff, buffLevel, casterKind);
     }
 
+    /// <summary>Reads what <see cref="AddSkill"/> walks of a skill (its row, the skills it chains to and the additional effects they
+    /// give) into the shared tables: for a worker, before the main thread's walk. No list and no engine object is made.</summary>
+    public static void ReadChain(PackSet packs, SkillTable skills, int id, int level)
+    {
+        var buffs = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
+        var seen = new HashSet<(bool Buff, int Id, int Level)>();
+        void Buff(int buff, int lv)
+        {
+            lv = Math.Max(1, lv);
+            if (buff <= 0 || !seen.Add((true, buff, lv)) || buffs.GetLevel((uint)buff, (ushort)lv) is not { } data) return;
+            foreach (var (skill, skillLevel) in data.Skills) Skill((int)skill, skillLevel);
+            foreach (var (next, nextLevel) in data.Additionals) Buff((int)next, nextLevel);
+        }
+        void Skill(int skill, int lv)
+        {
+            lv = Math.Max(1, lv);
+            if (skill <= 0 || !seen.Add((false, skill, lv))) return;
+            for (int i = 0, n = skills.MotionCount(skill, lv); i < n; i++)
+            {
+                if (skills.Motion(skill, lv, i) is not { } mo) continue;
+                foreach (var (next, nextLevel) in mo.ActionSkills) Skill(next, nextLevel);
+                foreach (var (buff, buffLevel) in mo.ActionAdditionals) Buff(buff, buffLevel);
+            }
+            foreach (var (buff, buffLevel) in skills.LevelAdditionals(skill, lv)) Buff(buff, buffLevel);
+        }
+        Skill(id, level);
+    }
+
     public void AddFile(string xml, int casterKind)
     {
         if (string.IsNullOrEmpty(xml)) return;

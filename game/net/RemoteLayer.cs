@@ -1619,9 +1619,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             anim.AddAnimationLibrary(DefaultLib, body.lib);
         }
         SpawnCost.Leave();
-        SpawnCost.Enter(SpawnCost.Part.Casts);
         PrefetchCasts(u, gender, body.anims);   // its first cast's sequences, effects and sounds, on the worker paths
-        SpawnCost.Leave();
         SpawnCost.Enter(SpawnCost.Part.Ground);
         var at = SpawnPoint(G(u.Position));
         SpawnCost.Leave();
@@ -2490,6 +2488,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         float dt = (float)System.Math.Min(delta, MaxFrameDt);
         damageCarry?.Pump();   // the records that waited for the pick budget first, in order, before this frame's
         DrainFrame();
+        HandCasts();
         // PCBase::vfunc_53 for each PC, once per drawn frame with that frame's time (the local player's step)
         // and PC's update for each (pc.cpp:4468-4470): FUN_1416615f0, the invincible blink and end, then FUN_141661ac0, the
         // confirm count expiring at its end tick
