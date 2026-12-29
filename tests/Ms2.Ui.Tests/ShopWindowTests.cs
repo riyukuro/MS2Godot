@@ -282,10 +282,10 @@ public partial class ShopWindowTests
         Assert.That(new[] { s.At(Button(0)), s.At(Button(1)), s.At(Button(2)) }, Is.EqualTo(new[] { ShopPart.Cell, ShopPart.Preview, ShopPart.Cell }), "a recipe has no button, as in the movie");
         s.Take();
         s.Click(Button(1));
-        Assert.That(s.Take(), Is.EqualTo(new[] { "onClickPreview(serial 2)", "onUsePreview(serial 2)" }));
+        Assert.That(s.Take(), Is.EqualTo(new[] { "onClickPreview(serial 2)" }));
         s.Click(s.Buy(3));
         s.RightClick(s.Buy(3));
-        Assert.That(s.Take(), Is.Empty, "a new item is only shown");
+        Assert.That(s.Take(), Is.EqualTo(new[] { "onUsePreview(serial 4)", "onRightClick(serial 4)" }), "a new item is tried on, not bought");
         Assert.That(s.At(Shop.Mid(s.L.CellAt(5))), Is.EqualTo(ShopPart.Body), "no product, no cell");
     }
 
@@ -325,11 +325,12 @@ public partial class ShopWindowTests
         s.I.SetProducts([Shop.Row(1, ("showPreview", true)), new ShopRow(2, 2, 20000002, [("label", "new")])], true);
         Action[] all = [() => s.W.Buy(0), () => s.W.Use(0), () => s.W.Link(0), () => s.W.Preview(0), s.W.Search, s.W.ToggleUsable, s.W.Restock];
         foreach (var act in all) act();
-        Assert.That(s.Take(), Is.EqualTo(new[] { "onBuyItem(serial 1,0)", "onUsePreview(serial 1)", "onUseLink(serial 1)", "onClickPreview(serial 1)", "onUsePreview(serial 1)",
+        Assert.That(s.Take(), Is.EqualTo(new[] { "onBuyItem(serial 1,0)", "onUsePreview(serial 1)", "onUseLink(serial 1)", "onClickPreview(serial 1)",
             "onSearch()", "onCheckEnableItems(True)", "onResetList()" }));
-        foreach (int i in new[] { 1, 2, -1 }) { s.W.Buy(i); s.W.Use(i); s.W.Link(i); s.W.Preview(i); }
+        s.W.Buy(1); s.W.Preview(1);
+        foreach (int i in new[] { 2, -1 }) { s.W.Buy(i); s.W.Use(i); s.W.Link(i); s.W.Preview(i); }
         s.W.PickPose(1); s.W.UnequipAll(); s.W.ShowMyEquip(); s.W.ShowMainItems(); s.W.Unequip(0);
-        Assert.That(s.Take(), Is.Empty, "only shown, not in the list, or not in this shop");
+        Assert.That(s.Take(), Is.Empty, "not for sale, not in the list, or not in this shop");
         s.I.SetEnabled(false);
         foreach (var act in all) act();
         s.W.PickTab(1);
@@ -441,6 +442,8 @@ public partial class ShopWindowTests
         s.I.SetWorn(3, [("itemID", 5u), ("iconPath", "a.png")], null);
         s.I.SetWorn(4, [("itemID", 6u), ("iconPath", "b.png")], null);
         Assert.That(s.W.Worn.Select(w => w.Slot), Is.EqualTo(new[] { 4, 3 }), "the newest at the top");
+        var (wx, wy) = Shop.Mid(ShopLayout.Worn(1));
+        Assert.That(s.W.PressSound(wx, wy), Is.EqualTo(UiSound.ButtonClick), "a press on a worn item is heard, as in the movie");
         s.Click(Shop.Mid(ShopLayout.WornDelete(1)));
         Assert.That(s.Take(), Is.EqualTo(new[] { "onUnequip(3,worn 3)" }));
         s.I.RemoveWorn(3);

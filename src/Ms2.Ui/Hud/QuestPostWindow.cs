@@ -153,7 +153,7 @@ public sealed partial class QuestPostWindow : IDrawnWindow, IQuestPostWindow
     bool barTaken;
     public bool Pressing => Pressed.Part != QuestPostPart.None;
     public bool Counting => Scroll.Repeating;
-    public void Advance(double dt) => Scroll.Advance(dt, Hover == Pressed);
+    public void Advance(double dt) => Scroll.Advance(dt);
 
     void Look(QuestPostHit hover, QuestPostHit pressed)
     {

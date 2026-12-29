@@ -64,23 +64,23 @@ public class ListScrollTests
     }
 
     [Test]
-    public void ArrowStepsAtOnceThenRepeatsWhileTheMouseIsOverIt()
+    public void ArrowStepsAtOnceThenRepeatsUntilTheButtonIsLetGo()
     {
         var s = Bar(20);
         int moved = 0;
         s.Moved = () => moved++;
         s.Press(ScrollPart.Down, 650);
         Assert.That(s.First, Is.EqualTo(1));
-        s.Advance(0.49, true);
+        s.Advance(0.69);
         Assert.That(s.First, Is.EqualTo(1));
-        s.Advance(0.02, true);
+        s.Advance(0.02);
         Assert.That(s.First, Is.EqualTo(2));
-        s.Advance(0.4, false);
+        s.Advance(0.1);
         Assert.That(s.First, Is.EqualTo(2));
-        s.Advance(0.2, true);
+        s.Advance(0.2);
         Assert.That(s.First, Is.EqualTo(3));
         s.Release();
-        s.Advance(5, true);
+        s.Advance(5);
         Assert.That((s.First, moved, s.Repeating), Is.EqualTo((3, 3, false)));
     }
 

@@ -474,6 +474,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
 
     static bool In(double x, double y, (double X, double Y, double Width, double Height) b) => x >= b.X && y >= b.Y && x < b.X + b.Width && y < b.Y + b.Height;
 
+    /// <summary>The part at a place. Of a row only the item's picture answers, as in the movie: its name does nothing.</summary>
     public TradeHit HitTest(double x, double y)
     {
         if (!In(x, y, (0, 0, Width, Height))) return default;
@@ -482,19 +483,22 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
         if (y >= RowsY && y < RowsY + Slots * RowStep)
         {
             int row = (int)((y - RowsY) / RowStep);
-            if (y - RowsY - row * RowStep >= RowHeight) return new(TradeSpot.Body);
-            if (x >= PartnerX && x < PartnerX + RowWidth) return new(TradeSpot.Slot, row);
-            if (x >= MyX && x < MyX + RowWidth) return new(TradeSpot.Slot, MySlots + row);
+            if (y - RowsY - row * RowStep is < IconInset or >= IconInset + IconSize) return new(TradeSpot.Body);
+            if (OnIcon(x - PartnerX)) return new(TradeSpot.Slot, row);
+            if (OnIcon(x - MyX)) return new(TradeSpot.Slot, MySlots + row);
             return new(TradeSpot.Body);
         }
         for (var p = TradeSpot.Meso; p <= TradeSpot.Cancel; p++)
             if (In(x, y, Box(p))) return p == TradeSpot.Lock && Latched(true) ? new(TradeSpot.Body) : new(p);
         return new(TradeSpot.Body);
+
+        static bool OnIcon(double inRow) => inRow >= IconInset && inRow < IconInset + IconSize;
     }
 
     // ---- the mouse
 
     TradeHit hover, pressed;
+    bool strayed;   // the mouse has left the pressed part since the press
     double pressX, pressY;
     long pressedItem, rightItem;
     int rightPressed = -1;
@@ -502,6 +506,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
     public TradeHit Hover => hover;
     public TradeHit Pressed => pressed;
     public bool Pressing => pressed.Part != TradeSpot.None;
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Awaits;
     public void Advance(double dt) => PassTime(dt);
 
@@ -517,6 +522,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
     {
         if (to == hover) return;
         var from = hover;
+        strayed |= from == pressed;
         hover = to;
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
@@ -544,9 +550,16 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
         _ => true,
     };
 
+    /// <summary>How a button looks: held down only until the mouse leaves it, then it is lit like any other.</summary>
+    public string LookOf(TradeSpot part)
+    {
+        var h = new TradeHit(part);
+        return !Enabled(h) ? "disabled" : hover != h ? "up" : pressed == h && !strayed ? "down" : "over";
+    }
+
     public void MouseMove(double x, double y)
     {
-        if (Meso is { Dragging: true } f) { f.Drag(InNumber(x)); return; }
+        if (Meso is { Dragging: true } f) f.Drag(InNumber(x));   // the rows light up under it all the same
         if (pressed.Part == TradeSpot.Slot && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             int slot = pressed.Index;
@@ -576,6 +589,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
         // the press took the keys from my mesos, and the number was refused: its message is up now
         if (TakeRefused() && hover.Part is TradeSpot.Lock or TradeSpot.Confirm) return;
         SetPressed(hover);
+        strayed = false;
         (pressX, pressY) = (x, y);
         switch (hover.Part)
         {

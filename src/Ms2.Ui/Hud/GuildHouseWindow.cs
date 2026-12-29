@@ -114,7 +114,7 @@ public sealed partial class GuildHouseWindow : IDrawnWindow
     string pressedFor;
     public bool Pressing => Pressed.Part != GuildHousePart.None;
     public bool Counting => Scroll.Repeating;
-    public void Advance(double dt) => Scroll.Advance(dt, Hover == Pressed);
+    public void Advance(double dt) => Scroll.Advance(dt);
 
     void Look(GuildHouseHit hover, GuildHouseHit pressed)
     {

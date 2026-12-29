@@ -9,7 +9,7 @@ public sealed partial class OptionForm
     // whose own sliders stand wider keeps its own steps.
     const double FirstLine = 3, LineToCheck = 11, CheckPitch = 32, CheckToLine = 34, LineToLabel = 7, LabelToSlider = 23, SliderToLine = 23,
         LineToDrop = 12, DropToLabel = 6, DropPitch = 35, DropToLine = 42, DropGap = 12, HeadingToRow = 29, RowToNote = 27, DropToNote = 32,
-        NoteToRow = 29, NoteToLine = 31, NoteX = 46, LabelX = 16, CheckX = 20.35, CheckWidth = 451.9, LineX = 1.3, SliderX = 23, SliderWidth = 276, LabelHeight = 24;
+        NoteToRow = 29, NoteToLine = 31, NoteX = 46, LabelX = 16, CheckX = 20.35, CheckWidth = 451.9, LineX = 1.3, SliderX = 23, SliderWidth = 276, OwnTrack = 273, LongTrack = 274.8, LabelHeight = 24;
     public const double DropWidth = 210, ButtonWidth = 190, FieldWidth = 60, TabWidth = 487;
 
     static string HeadingName(int row) => "m_ownHeader" + row;
@@ -44,7 +44,7 @@ public sealed partial class OptionForm
             sheet.rows.Add(new OptionControl
             {
                 Kind = d.Kind, Name = d.Name ?? "", Label = d.Text ?? "", Def = d, X = d.X, Width = d.Width, Height = d.Height,
-                Min = d.Min, Max = d.Max, Step = d.Step, Value = d.Min, Group = d.Group, Tip = d.Tip, PictureTip = d.PictureTip,
+                Min = d.Min, Max = d.Max, Step = d.Step, Track = d.Track, Value = d.Min, Group = d.Group, Tip = d.Tip, PictureTip = d.PictureTip,
                 MaxChars = d.Kind == OptionKind.Input ? 4 : 0, Shown = d.Clip == null, Enabled = d.Name != "m_shimmer",
                 Items = Choices(d.Name), Index = Choices(d.Name).Count > 0 ? 0 : -1,      // a list the dialog fills has nothing chosen before
             });
@@ -94,7 +94,7 @@ public sealed partial class OptionForm
                     var slider = new OptionControl
                     {
                         Kind = OptionKind.Slider, Own = true, Row = r, Name = row.Name, X = SliderX, Width = SliderWidth, Height = OptionRows.RowHeight,
-                        Min = row.Min, Max = row.Max, Step = row.Step, Value = row.Min, Tip = tip,
+                        Min = row.Min, Max = row.Max, Step = row.Step, Track = sheet.Key is 1 or 2 ? LongTrack : OwnTrack, Value = row.Min, Tip = tip,
                     };
                     Label(slider);
                     sheet.rows.Add(slider);
