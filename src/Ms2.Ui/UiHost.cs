@@ -44,7 +44,7 @@ public sealed class UiHost
     /// <summary>Callback names no controller handled (the client returns 0 for these too).</summary>
     public readonly HashSet<string> Unhandled = new();
 
-    readonly Dictionary<string, List<(object Fn, object Scope)>> bindings = new();
+    readonly Dictionary<string, (object Fn, object Scope)> bindings = new();
 
     // In the client, every dialog shares main.gfx's single TooltipManager.ms_instance (GFxMovieMain::vfunc_4 ->
     // GFxMovieTooltip::vfunc_3, gfxmoviemain.cpp:130, gfxmovietooltip.cpp:54), so m_tooltipID increments globally.
@@ -445,7 +445,7 @@ public sealed class UiHost
         if (RT.GetClass("scaleform.clik.data.DataBinding") is { } db)
         {
             Static(db, "createBindingImpl", a => { Bind(Rt.ToString(a.ElementAtOrDefault(0)), a.ElementAtOrDefault(1), a.ElementAtOrDefault(2)); return null; });
-            Static(db, "deleteBindingImpl", a => { Unbind(Rt.ToString(a.ElementAtOrDefault(0)), a.ElementAtOrDefault(1)); return null; });
+            Static(db, "deleteBindingImpl", a => { Unbind(Rt.ToString(a.ElementAtOrDefault(0)), a.ElementAtOrDefault(2)); return null; });
         }
         if (RT.GetClass("com.scaleform.mmo.GameDataModel") is { } gm)
         {
@@ -536,50 +536,45 @@ public sealed class UiHost
 
     // ---- data bindings (DataBinding.createBinding(name, setter, scope)) ---------------------------------------
 
-    /// <summary>NotifyBinding: keeps the setter and pushes the current value (PushBinding, the BindData's vfunc_8).</summary>
+    /// <summary>NotifyBinding::CreateBindingImpl (@0x142301140, notifybinding.cpp:32): SetData(the scope), whose vfunc_9 runs before
+    /// SetTarget(the setter) and PushBinding. A name has one of each: the clip that binds it last takes it over, so the slots of a list
+    /// that is built anew (the inventory's, at each item lock window) do not keep the ones before them.</summary>
     void Bind(string name, object fn, object scope)
     {
         if (name == null || fn is not AsFunction) return;
-        if (!bindings.TryGetValue(name, out var l)) bindings[name] = l = new();
-        l.Add((fn, scope));
-        // CreateBindingImpl: SetData(the scope) runs the BindData's vfunc_9 before PushBinding
+        bindings[name] = (fn, scope);
         if (!Rt.IsNullish(scope)) RT.Guard("binding data " + name, () => Controller.OnBindData(name, scope));
-        // PushBinding pushes to the binding's target, the setter just bound; the ones bound before already hold the value
-        // (pushing them again made binding n slots under one name n*(n+1)/2 setter calls)
-        Push(name, fn, scope);
+        Call(name, fn, scope, ToAs(Controller.GetBinding(name)));
     }
 
-    void Unbind(string name, object fn)
+    /// <summary>NotifyBinding::DeleteBindingImpl (@0x142301210, notifybinding.cpp:47): only the clip that has the name, or a call without
+    /// one, clears it; the setter gets null first. A clip whose name another took over changes nothing.</summary>
+    void Unbind(string name, object scope)
     {
-        if (name != null && bindings.TryGetValue(name, out var l)) l.RemoveAll(b => ReferenceEquals(b.Fn, fn));
+        if (name == null || !bindings.TryGetValue(name, out var b) || !Rt.IsNullish(scope) && !ReferenceEquals(scope, b.Scope)) return;
+        ClearBinding(name);
     }
 
-    /// <summary>The first object a binding named <paramref name="name"/> was created with (a slot's display object); null when none.</summary>
-    public object BindingScope(string name) =>
-        bindings.TryGetValue(name, out var l) ? l.Select(b => b.Scope).FirstOrDefault(sc => !Rt.IsNullish(sc)) : null;
+    /// <summary>The object the binding named <paramref name="name"/> was created with (a slot's display object); null when none.</summary>
+    public object BindingScope(string name) => bindings.TryGetValue(name, out var b) && !Rt.IsNullish(b.Scope) ? b.Scope : null;
 
-    public IEnumerable<string> BindingNames => bindings.Where(b => b.Value.Count > 0).Select(b => b.Key);
+    public IEnumerable<string> BindingNames => bindings.Keys;
 
-    /// <summary>Calls every setter bound to <paramref name="name"/> with the controller's value (null clears the slot).</summary>
+    /// <summary>Calls the setter bound to <paramref name="name"/> with the controller's value (null clears the slot).</summary>
     public void Push(string name)
     {
-        if (!bindings.TryGetValue(name, out var l)) return;
-        var v = ToAs(Controller.GetBinding(name));
-        foreach (var (fn, scope) in l.ToArray()) Call(name, fn, scope, v);
+        if (bindings.TryGetValue(name, out var b)) Call(name, b.Fn, b.Scope, ToAs(Controller.GetBinding(name)));
     }
-
-    void Push(string name, object fn, object scope) => Call(name, fn, scope, ToAs(Controller.GetBinding(name)));
 
     /// <summary>
     /// Unk_NotifyContext::UnregisterBinding (notifycontext.cpp:190-197) of an unregistered item slot: BindData::ClearBinding
-    /// (:81-89) calls the setters bound to the name with null, so their slots drop the item, then the BindData goes with
-    /// its setter list (RemoveKey, :197). A setter of a clip the movie threw away without an unbind does not outlive the
-    /// name, and a name registered again starts from the clips that bind it anew.
+    /// (:81-89) calls the setter bound to the name with null, so its slot drops the item, then the BindData goes with
+    /// its setter (RemoveKey, :197): a name registered again starts from the clip that binds it anew.
     /// </summary>
     void ClearBinding(string name)
     {
-        if (Player == null || !bindings.TryGetValue(name, out var l)) return;
-        foreach (var (fn, scope) in l.ToArray()) Call(name, fn, scope, null);
+        if (Player == null || !bindings.TryGetValue(name, out var b)) return;
+        Call(name, b.Fn, b.Scope, null);
         bindings.Remove(name);
     }
 
