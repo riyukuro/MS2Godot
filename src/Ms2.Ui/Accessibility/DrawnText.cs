@@ -26,9 +26,14 @@ public static class DrawnText
             t.multiline, t.wordWrap, autoSize, input, t.name, t.Scope?.Key, lines);
         var (drawn, lineH) = t.SizeWithLetters(scale);
         if (!TextSizePolicy.ShouldAutoShrink(scale, t.multiline, t.wordWrap, autoSize, input, lines)) return drawn;
-        // a one-line box shrinks a line that no longer fits, by its width or by its height (a picture in the text makes it
-        // taller), its letters never below their 100 % size
-        double shrink = AsTextField.TextAutoSizeScale("shrink", drawn, lineH, t.Box.W - 4, t.Box.H - 4, 0);
-        return drawn * Math.Clamp(shrink, 1 / scale, 1);
+        return drawn * Shrink(scale, drawn, lineH, t.Box.W - 4, t.Box.H - 4);
     }
+
+    /// <summary>
+    /// What a one-line box (<see cref="TextSizePolicy.ShouldAutoShrink"/>) draws a line of letters enlarged by <paramref name="scale"/>
+    /// at, so that it fits the room: by its width or by its height (a picture in the text makes it taller), the letters never below
+    /// their 100 % size.
+    /// </summary>
+    public static double Shrink(float scale, double width, double height, double roomW, double roomH) =>
+        Math.Clamp(AsTextField.TextAutoSizeScale("shrink", width, height, roomW, roomH, 0), 1 / scale, 1);
 }

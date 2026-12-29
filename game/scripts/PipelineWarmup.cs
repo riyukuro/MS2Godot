@@ -26,8 +26,10 @@ public sealed partial class PipelineWarmup : Node
 {
     const string StampPath = "user://pipeline-warmup.txt";
     const string PlayScene = "res://ui/hud.tscn";
-    /// <summary>A field load that gets no further for this long ends the warm-up.</summary>
+    /// <summary>A field load, or a build of the windows before it, that gets no further for this long ends the warm-up.</summary>
     const double LoadCapMs = 60000;
+    /// <summary>The longest wait for the flush pipelines (<see cref="FlushState"/>).</summary>
+    const double FlushCapMs = 30000;
     /// <summary>A window that does not draw for this long after the load (minimized and left) ends the warm-up without a
     /// stamp: the next start warms up again.</summary>
     const double UndrawnCapMs = 60000;
@@ -43,7 +45,7 @@ public sealed partial class PipelineWarmup : Node
     const string SaveChunk = "rendering/rendering_device/pipeline_cache/save_chunk_size_mb";
     const double LeastSaveChunk = 0.000001;   // the setting's range starts here
     const int FlushPipelines = 6;
-    const double FlushGapMs = 100;
+    const int FlushGapMs = 100;
     // frames the cover is drawn before the play scene opens: its windows are made in one frame, and the frames still queued
     // for the screen at its start (the setup's) would stay up all that time. The field then loads in frames of its own
     // (Field.SetupCover), and the bar shows how much of it is built
@@ -53,14 +55,13 @@ public sealed partial class PipelineWarmup : Node
 
     readonly string next, key;
     readonly bool tracing;
-    long since, movedAt, settleSince, undrawnSince, labelAt;
+    long since, movedAt, settleSince, undrawnSince, labelAt, flushSince;
     double loadMs, built = -1;
     PipelineWait wait = new(SettleCapFrames, SettleCapMs);
     bool loaded, settled, finished, masterMuted, inputDisabled, lampPass;
-    int restarts, coverFrames, firstCompiling = -1;
+    int restarts, coverFrames, firstCompiling = -1, hudPieces = -1;
     ShaderFormWarm forms;
-    int flushed;
-    long flushAt;
+    System.Threading.Tasks.Task flushing;
     readonly uint flushSeed = (uint)System.Environment.TickCount64;
     readonly FlushState flush = new();
     Variant saveChunk;
@@ -76,15 +77,26 @@ public sealed partial class PipelineWarmup : Node
         ProcessMode = ProcessModeEnum.Always;
     }
 
+    static bool Runs
+    {
+        get
+        {
+#if MS2_TESTHOOKS
+            // automated runs keep their timings: the warm-up runs in a test build only when asked
+            if (TestHooks.Env(Hook.PIPELINE_WARMUP) != "1") return false;
+#endif
+            return DisplayServer.GetName() != "headless" && RenderingServer.GetRenderingDevice() != null;
+        }
+    }
+
+    /// <summary>What <see cref="Start"/> asks that takes time, read ahead on a worker: started before the setup's work, waited for with it.</summary>
+    internal static System.Threading.Tasks.Task ReadAhead() => Runs ? GpuDriver.Read() : System.Threading.Tasks.Task.CompletedTask;
+
     /// <summary>Starts the warm-up when it is due and returns true: it changes to <paramref name="next"/> when it ends.
     /// False when it is not due; the caller goes on itself.</summary>
     public static bool Start(SceneTree tree, string next)
     {
-#if MS2_TESTHOOKS
-        // automated runs keep their timings: the warm-up runs in a test build only when asked
-        if (TestHooks.Env(Hook.PIPELINE_WARMUP) != "1") return false;
-#endif
-        if (DisplayServer.GetName() == "headless" || RenderingServer.GetRenderingDevice() == null) return false;
+        if (!Runs) return false;
         GameOptions.Load();
         bool tracing = PathTracer.Active;
         string key = Key(tracing);
@@ -99,7 +111,7 @@ public sealed partial class PipelineWarmup : Node
     /// otherwise; a new engine build always does.</summary>
     static string Key(bool tracing) => string.Join(" | ",
         RenderingServer.GetVideoAdapterName(), RenderingServer.GetVideoAdapterVendor(), RenderingServer.GetVideoAdapterApiVersion(),
-        string.Join(" ", OS.GetVideoAdapterDriverInfo()), Engine.GetVersionInfo()["hash"].AsString(), "shaders " + ShaderHash,
+        GpuDriver.Text, Engine.GetVersionInfo()["hash"].AsString(), "shaders " + ShaderHash,
         "msaa " + GameOptions.Current.GraphicOption.MultisamplingIndex, "pt " + (tracing ? 1 : 0));
 
     /// <summary>The build's shader source hash (the game project's Ms2ShaderSourceHash target); "unknown" without it.</summary>
@@ -158,6 +170,7 @@ public sealed partial class PipelineWarmup : Node
     void FieldProgress(double part)
     {
         movedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (built < 0 && StallRecorder.Enabled) StallRecorder.Step = "warm-up: loading the field";
         built = part;
         backdrop.SetProgress(part);
     }
@@ -188,14 +201,26 @@ public sealed partial class PipelineWarmup : Node
         if (coverFrames < CoverFrames)
         {
             // the scene change loads the field's scene on the spot (ChangeSceneToFile), after the cover is on screen
-            if (++coverFrames == CoverFrames) GetTree().ChangeSceneToFile(PlayScene);
+            if (++coverFrames == CoverFrames)
+            {
+                if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: opening the windows";
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                GetTree().ChangeSceneToFile(PlayScene);
+                if (StallRecorder.Enabled) StallRecorder.Note($"ChangeSceneToFile {clock.Elapsed.TotalMilliseconds:0} ms");
+            }
             return;
         }
         if (!loaded)
         {
+            if (Ui.HudScene.Building && Ui.HudScene.PiecesBuilt != hudPieces)     // the windows come first; one that hangs meets the cap
+            {
+                hudPieces = Ui.HudScene.PiecesBuilt;
+                movedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
             if (Field.LoadComplete && GetTree().CurrentScene is Ui.HudScene)
             {
                 loaded = true;
+                if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: the field's graphics";
                 loadMs = System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds;
                 settleSince = System.Diagnostics.Stopwatch.GetTimestamp();
                 Field.SetupCover = null;
@@ -230,7 +255,7 @@ public sealed partial class PipelineWarmup : Node
             undrawnSince = 0;
             // the field shown at its load's end is drawn from the next frame on, and its compiles start there: the wait
             // reads at least PipelineWait.QuietFrames frames before a frame without a compile can end it
-            bool busy = PathTracer.PipelinesCompiling || tracing && !PathTracer.ShadersReady;
+            bool busy = PathTracer.PipelinesCompiling || GetTree().CurrentScene is Ui.HudScene { PortraitComes: true } || tracing && !PathTracer.ShadersReady;
             ShowTime(true);
             if (wait.StepFromFirstDraw(busy, System.Diagnostics.Stopwatch.GetElapsedTime(settleSince).TotalMilliseconds)) return;
             if (!lampPass && LampShadows.InTree)
@@ -250,21 +275,25 @@ public sealed partial class PipelineWarmup : Node
         }
         // then every form the data can ask for, whatever this field drew: none is left to compile in play. Not on a phone yet:
         // what the whole list costs there in time and memory is not measured
-        if (forms == null && !OS.HasFeature("mobile")) { forms = new ShaderFormWarm(); forms.Start(); labelAt = 0; }
+        if (forms == null && !OS.HasFeature("mobile"))
+        {
+            if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: shader forms";
+            forms = new ShaderFormWarm();
+            forms.Start();
+            labelAt = 0;
+        }
         if (forms is { Finished: false } && System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds < forms.SetupMs)
         {
             ShowForms();
             return;
         }
-        if (flushed < FlushPipelines)
+        if (flushing == null)
         {
-            if (flushed > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(flushAt).TotalMilliseconds < FlushGapMs) return;
-            flushAt = System.Diagnostics.Stopwatch.GetTimestamp();
-            uint k = flushSeed + (uint)flushed++;
-            var f = flush;
-            RenderingServer.CallOnRenderThread(Callable.From(() => f.Pipeline(k)));
-            return;
+            var (f, rd, seed) = (flush, RenderingServer.GetRenderingDevice(), flushSeed);
+            flushing = rd == null ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() => f.Make(rd, seed));
         }
+        if (flushSince == 0) flushSince = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (!flushing.IsCompleted && System.Diagnostics.Stopwatch.GetElapsedTime(flushSince).TotalMilliseconds < FlushCapMs) return;      // a driver that hangs does not keep the player here
         Finish(wait.Capped ? $"cap of {SettleCapFrames} frames / {SettleCapMs:0} ms reached with compiles still coming" : null);
     }
 
@@ -289,31 +318,45 @@ public sealed partial class PipelineWarmup : Node
             string.Format(System.Globalization.CultureInfo.InvariantCulture, Shown(FormsText), forms.Done, forms.Total));
     }
 
-    /// <summary>The flush pipelines' shader, used on the render thread only.</summary>
+    /// <summary>The flush pipelines and their shader. A worker makes them: on the render thread each waited for the compiles under way,
+    /// and the window with it, for up to 0.9 s.</summary>
     sealed class FlushState
     {
         RenderingDevice rd;
         Rid shader;
 
-        /// <summary>One compute pipeline the cache has not seen (its constant <paramref name="k"/>), made and freed: its
-        /// creation schedules a pipeline cache save when none runs.</summary>
-        public void Pipeline(uint k)
+        /// <summary>Compute pipelines the cache has not seen (their constant, from <paramref name="seed"/> on), made and freed: the
+        /// creation of each schedules a pipeline cache save when none runs. On a worker.</summary>
+        public void Make(RenderingDevice device, uint seed)
         {
-            rd ??= RenderingServer.GetRenderingDevice();
-            if (rd == null) return;
-            if (!shader.IsValid)
+            for (uint i = 0; i < FlushPipelines; i++)
             {
-                var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource { Language = RenderingDevice.ShaderLanguage.Glsl, SourceCompute = FlushCode });
-                if (!string.IsNullOrEmpty(spirv.CompileErrorCompute)) { GD.PushError("pipeline warm-up: " + spirv.CompileErrorCompute); return; }
-                shader = rd.ShaderCreateFromSpirV(spirv);
+                if (i > 0) System.Threading.Thread.Sleep(FlushGapMs);
+                if (!EngineCalls.Enter()) return;
+                try
+                {
+                    if (i == 0 && !Translate(device)) return;
+                    using var constant = new RDPipelineSpecializationConstant { ConstantId = 0, Value = seed + i };
+                    var constants = new Godot.Collections.Array<RDPipelineSpecializationConstant> { constant };   // perf-ok: on a worker, six in an install's life, disposed below
+                    var pipe = device.ComputePipelineCreate(shader, constants);
+                    ((Godot.Collections.Array)constants).Dispose();
+                    if (pipe.IsValid) RenderingServer.CallOnRenderThread(Callable.From(() => device.FreeRid(pipe)));
+                }
+                finally { EngineCalls.Leave(); }
             }
-            var pipe = rd.ComputePipelineCreate(shader, new Godot.Collections.Array<RDPipelineSpecializationConstant>
-            {
-                new() { ConstantId = 0, Value = k },
-            });
-            if (pipe.IsValid) rd.FreeRid(pipe);
         }
 
+        bool Translate(RenderingDevice device)
+        {
+            using var source = new RDShaderSource { Language = RenderingDevice.ShaderLanguage.Glsl, SourceCompute = FlushCode };
+            using var spirv = device.ShaderCompileSpirVFromSource(source);
+            if (!string.IsNullOrEmpty(spirv.CompileErrorCompute)) { EngineCalls.Warn("pipeline warm-up: " + spirv.CompileErrorCompute); return false; }
+            shader = device.ShaderCreateFromSpirV(spirv);
+            rd = device;
+            return shader.IsValid;
+        }
+
+        /// <summary>On the render thread, after <see cref="Make"/>.</summary>
         public void Free()
         {
             if (shader.IsValid) rd.FreeRid(shader);
@@ -332,6 +375,7 @@ public sealed partial class PipelineWarmup : Node
     void Finish(string note, bool stamp = true)
     {
         finished = true;
+        if (StallRecorder.Enabled) StallRecorder.Step = "after the warm-up";
         Field.SetupCover = null;
         // the lamp-shadow form back to the lamps' own (LampShadows sets it again from the lamps' strength next frame)
         LampShadows.Warm = false;
@@ -346,12 +390,13 @@ public sealed partial class PipelineWarmup : Node
         else if (stamp && forms is null or { Complete: true }) Stamp();
         else forms?.Stop();
         NativeHeap.TrimLater();
-        // after the last flush pipeline (calls on the render thread run in order)
+        // after the last flush pipeline is freed (calls on the render thread run in order)
         var state = flush;
+        bool made = flushing is null or { IsCompleted: true };
         var chunk = saveChunk;
         RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
-            state.Free();
+            if (made) state.Free();      // else a worker still uses it
             ProjectSettings.SetSetting(SaveChunk, chunk);
         }));
         GetTree().ChangeSceneToFile(next);

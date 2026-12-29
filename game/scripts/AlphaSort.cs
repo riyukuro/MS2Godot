@@ -49,7 +49,9 @@ public static class AlphaSort
         {
             // the entry's bound is the field's: the draw's own place and scale are taken out of it
             var at = Under(e.Node, space);
-            (e.GivenCenter, e.GivenRadius) = (at.AffineInverse() * e.Center, e.Radius / at.Basis.Scale.X);
+            if (Volume.Has(at)) (e.GivenCenter, e.GivenRadius) = (at.AffineInverse() * e.Center, e.Radius / at.Basis.Scale.X);
+            // scaled to nothing: the model's own bound, which is right again when it grows
+            else (e.GivenCenter, e.GivenRadius) = e.Bound is { } b ? (new Vector3(b[0], b[1], b[2]), b[3]) : (Vector3.Zero, 0f);
         }
         e.Given = true;
         NativeSort.Sphere(e.Node.GetInstance(), e.GivenCenter, e.GivenRadius);
@@ -264,12 +266,19 @@ public static class CharacterAlphaSort
         // a body that has given its place back is not drawn from it: what its meshes were given stays
         if (BakedPlayer.Owners.TryGetValue(mi, out var player) && (row = player.Row) == null) return;
         if (it.Given && !again && it.Row == row) return;
-        it.Given = true;
-        if (it.Row != null && it.Row != row) it.Row.Unsort(id);
-        it.Row = row;
+        if (it.Row != null && it.Row != row) { it.Row.Unsort(id); it.Row = null; }
         // a rigid mesh the engine does not move by a bone is drawn at its own node
         bool onBone = row != null && it.Bone >= 0;
-        var frame = it.Model == null && !onBone ? Transform3D.Identity : AlphaSort.Under(mi, it.Skel).AffineInverse() * (onBone ? Transform3D.Identity : it.ToSkel);
+        var frame = Transform3D.Identity;
+        if (it.Model != null || onBone)
+        {
+            var at = AlphaSort.Under(mi, it.Skel);
+            // scaled to nothing: not seen, and given its bound at the next change
+            if (!Volume.Has(at)) { it.Given = false; return; }
+            frame = at.AffineInverse() * (onBone ? Transform3D.Identity : it.ToSkel);
+        }
+        it.Given = true;
+        it.Row = row;
         if (row != null && it.Bones != null) row.Sort(id, it.Bones, SpheresOf(it.Model, null).OnBones, frame);
         else if (onBone)
         {
