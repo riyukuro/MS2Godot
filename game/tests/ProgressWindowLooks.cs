@@ -232,6 +232,7 @@ sealed class SalonCase : TableCase
     /// the random hair, whose last line the movie leaves out.</summary>
     public override IEnumerable<Rect2> OwnParts => now.Page == 2 && D.Window is BeautyWindow { PanelAt: var (x, y) } ? [clock, new Rect2((float)x + 95, (float)y + 95, 350, 50)] : [clock];
     static readonly Rect2 clock = new(0, 0, 640, 24);
+    public override IEnumerable<Rect2> Behind => [clock];
     SalonGuest guest;
     (int Page, int Kind) now = (1, 1);
 

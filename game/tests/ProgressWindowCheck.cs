@@ -78,6 +78,8 @@ public abstract class ProgressCase
     public virtual IEnumerable<Rect2> EarlyBreaks => Array.Empty<Rect2>();
     /// <summary>Places where the window tells what the movie leaves out at this moment: they are not compared.</summary>
     public virtual IEnumerable<Rect2> OwnParts => Array.Empty<Rect2>();
+    /// <summary>What shows through the window from behind it and moves by itself, in the window's units.</summary>
+    public virtual IEnumerable<Rect2> Behind => Array.Empty<Rect2>();
     /// <summary>The movie begins anew when it takes over from the window (a chosen level, an open box), so the two are compared as they open.</summary>
     public virtual bool Anew => false;
     /// <summary>A text every form of the window shows; without it in the data the version has no such window to compare. Null: not asked.</summary>
@@ -472,12 +474,14 @@ public partial class ProgressDriver : Node
         // (up to 5 in a square); a picture kept from the old size or a pixel's shift gives 19 and more
         const double Differs = 8;
         Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(w.Width, w.Height) - At(0, 0))) : new Rect2I(Page.Window.X, Page.Window.Y, Page.Window.W, Page.Window.H);
+        var behind = Window == null ? [] : it.Behind.Select(r => new Rect2(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y))).ToList();
         int other = 0, moving = 0, squares = 0;
         string first = "";
         for (int y = all.Position.Y; y + Side <= all.End.Y; y += Side)
             for (int x = all.Position.X; x + Side <= all.End.X; x += Side)
             {
                 var part = new Rect2I(x, y, Side, Side);
+                if (behind.Exists(r => r.Intersects(part))) continue;
                 squares++;
                 if (later.Exists(l => Off(l, now, part) > 0.5) || before.Exists(l => Off(l, was, part) > 0.5)) { moving++; continue; }
                 if (Off(was, now, part) <= Differs) continue;
