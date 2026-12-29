@@ -92,6 +92,8 @@ public sealed class NativeArt
     /// <summary>In a symbol's path: the first part without a name that is a clip with frames of its own. With a label behind it
     /// ("*blue") the one that stands in the frame of that label.</summary>
     public const string Running = "*";
+    /// <summary>The first clip on the stage of a movie that has no class of its own.</summary>
+    public const string OnStage = "#";
     /// <summary>In a symbol's path: the first part without a name that is a clip.</summary>
     public const string Unnamed = "~";
     /// <summary>In a symbol's path, with a depth and a frame behind it ("@8,30"): the part that stands there in that frame.</summary>
@@ -137,6 +139,8 @@ public sealed class NativeArt
 
     (UiScope, int)? FindHead(string movie, string head)
     {
+        if (head == OnStage)
+            return ScopesOf(movie) is [var own, ..] && own.Layout["root"]?["children"] is JsonArray { Count: > 0 } on && (int?)on[0]["id"] is { } first ? (own, first) : null;
         if (head.StartsWith('#')) return int.TryParse(head[1..], out int id) ? (ScopesOf(movie)[0], id) : null;
         return FindClass(movie, head);
     }

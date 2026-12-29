@@ -622,6 +622,25 @@ public sealed partial class NativePictures
     /// <summary>The symbol's own box, null when the data has no such symbol.</summary>
     public Rect2? BoundsOf(string symbol) => Read(symbol) is { } s ? NativeArt.Box(s.Bounds) : null;
 
+    /// <summary>The box of what the symbol has in its first frame, which is the size a movie finds as it comes: what is still
+    /// transparent counts, what comes later does not. Empty when it has nothing or there is no such symbol.</summary>
+    public Rect2 BoxAtFirst(string symbol) => Found(symbol) is { } f ? AtFirst(f.Scope, f.Id) : default;
+
+    static Rect2 AtFirst(UiScope scope, int id)
+    {
+        if (scope.Read(id) is not { } s) return default;
+        if (s.Children is not { Length: > 0 }) return NativeArt.Box(s.Bounds);
+        Rect2 all = default;
+        foreach (var k in s.Children)
+        {
+            if (k.First != 0 || k.Id < 0) continue;
+            var box = NativeArt.Matrix(k.Place) * AtFirst(scope, k.Id);
+            if (!box.HasArea()) continue;
+            all = all.HasArea() ? all.Merge(box) : box;
+        }
+        return all;
+    }
+
     /// <summary>The middle cell of the symbol's scale-9 grid, null without one.</summary>
     public Rect2? GridOf(string symbol) => NativeArt.Box(Read(symbol)?.Scale9) is var g && g.HasArea() ? g : null;
 

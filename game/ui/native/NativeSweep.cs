@@ -416,15 +416,18 @@ public sealed partial class NativePictures
         var s = new NativeSweep { Fps = art.Fps(movie, symbol) };
         if (Found(symbol) is not { } f || f.Scope.Read(f.Id) is not { } sym) { Fail("no symbol " + symbol); return s; }
         s.Frames = Math.Max(1, sym.Frames);
-        NativeSweep.Cover cover = null;
-        int over = -1, until = -1;
+        // the masks over the children that follow; those of one depth come one after the other in time
+        var over = new List<(LayoutSymbol.Child Of, NativeSweep.Cover Cover)>();
         foreach (var c in sym.Children)
         {
             if (c.Clip >= 0)                    // a mask shows nothing itself; the canvas clips
             {
-                (over, until, cover) = (c.Depth, c.Clip, null);
-                if (f.Scope.Read(c.Id) is { Paths.Length: 1, Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box && Area(Points(shape.Paths[0]), 0) > .98f * box.Area)
+                NativeSweep.Cover cover = null;
+                if (f.Scope.Read(c.Id) is { Paths: [{ To.Length: > 0 }] } moving) cover = Changing(moving, c, s.Frames);
+                else if (Plain(f.Scope, c.Id) is { Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box && (shape.Paths.Length == 0 || Area(Points(shape.Paths[0]), 0) > .98f * box.Area))
                     cover = new(box, Array.ConvertAll(FramesOf(c, s.Frames).Frames, static at => at.Item1));
+                over.RemoveAll(o => o.Of.Depth != c.Depth);
+                over.Add((c, cover));
                 continue;
             }
             NativePicture[] pictures = null;
@@ -437,9 +440,55 @@ public sealed partial class NativePictures
             }
             var (frames, adds) = FramesOf(c, s.Frames);
             s.Parts.Add(new NativeSweep.Part { Name = string.IsNullOrEmpty(c.Name) ? null : c.Name, Depth = c.Depth, Pictures = pictures, First = c.First, Add = c.Blend == 8, Multiplies = c.Blend == 3, Lights = LightsOf(c, frames.Length), Frames = frames, Adds = adds,
-                Behind = c.Depth > over && c.Depth <= until ? cover : null });
+                Behind = Over(c) });
         }
         return s;
+
+        NativeSweep.Cover Over(LayoutSymbol.Child c)
+        {
+            int at = over.FindIndex(o => o.Of.First <= c.First && c.First <= o.Of.Last);
+            if (at < 0) at = over.Count - 1;
+            return at >= 0 && c.Depth > over[at].Of.Depth && c.Depth <= over[at].Of.Clip ? over[at].Cover : null;
+        }
+    }
+
+    /// <summary>A mask that changes from one rectangle into another: the first one, moved and stretched as far as each frame has it.
+    /// Null for any other form.</summary>
+    static NativeSweep.Cover Changing(LayoutSymbol shape, LayoutSymbol.Child c, int count)
+    {
+        var path = shape.Paths[0];
+        if (Whole(path.Points) is not { } from || Whole(path.To) is not { } to) return null;
+        var frames = Array.ConvertAll(FramesOf(c, count).Frames, static at => at.Item1);
+        int ratio = c.Ratio, next = 0;
+        for (int i = 0; i < frames.Length; i++)
+        {
+            for (; next < c.Moves.Length && c.Moves[next].Frame <= i; next++) ratio = c.Moves[next].Ratio ?? ratio;
+            float way = ratio / 65535f;
+            var (at, size) = (from.Position.Lerp(to.Position, way), from.Size.Lerp(to.Size, way) / from.Size);
+            frames[i] *= new Transform2D(new Vector2(size.X, 0), new Vector2(0, size.Y), at - from.Position * size);
+        }
+        return new(from, frames);
+
+        static Rect2? Whole(float[] points)
+        {
+            if (points.Length < 8) return null;
+            var line = Points(new LayoutSymbol.Path(null, points, null));
+            var box = new Rect2(line[0], Vector2.Zero);
+            foreach (var p in line) box = box.Expand(p);
+            return box.HasArea() && Area(line, 0) > .98f * box.Area ? box : null;
+        }
+    }
+
+    /// <summary>The only shape of a mask, which may stand in a clip of its own, when it has one outline or is one picture; null for any other.</summary>
+    static LayoutSymbol Plain(UiScope scope, int id)
+    {
+        for (var s = scope.Read(id); s != null; s = scope.Read(s.Children[0].Id))
+        {
+            if (s.Kind == LayoutSymbol.Kinds.Shape) return s.Paths.Length + s.Fills.Length == 1 ? s : null;
+            if (s.Children.Length != 1 || s.Frames > 1 || s.Children[0].Clip >= 0) return null;
+            if (s.Children[0].Place is { } at && at != LayoutSymbol.Matrix.Identity) return null;
+        }
+        return null;
     }
 
     /// <summary>A mask of more paths than this is no frame and no outline but a lot of small shapes.</summary>

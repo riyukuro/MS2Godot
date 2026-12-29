@@ -168,16 +168,17 @@ public static partial class LayoutCodec
         LayoutSymbol.Path Path(ref int p)
         {
             string fill = null;
-            float[] points = [];
+            float[] points = [], to = null;
             if (Open(ref p, out int n))
                 while (n-- > 0)
                     switch (Key(ref p))
                     {
                         case "fill": fill = Text(ref p); break;
                         case "pts": points = Items(ref p, static (Reader r, ref int at) => r.F(ref at, 0)); break;
+                        case "to": to = Items(ref p, static (Reader r, ref int at) => r.F(ref at, 0)); break;
                         default: Skip(ref p); break;
                     }
-            return new(fill, points);
+            return new(fill, points, to);
         }
 
         LayoutSymbol.Fill Fill(ref int p)
@@ -246,6 +247,7 @@ public static partial class LayoutCodec
                         case "visible": c.Visible = Flag(ref p) != false; break;
                         case "blend": c.Blend = I(ref p, 0); break;
                         case "matrix": c.Place = Matrix(ref p) ?? LayoutSymbol.Matrix.Identity; break;
+                        case "ratio": c.Ratio = I(ref p, 0); break;
                         case "color": c.Color = Tint(ref p) ?? LayoutSymbol.Tint.None; break;
                         case "filters":
                             int same = p;
@@ -265,12 +267,13 @@ public static partial class LayoutCodec
             LayoutSymbol.Matrix? place = null;
             LayoutSymbol.Tint? color = null;
             bool? visible = null, grey = null;
-            int blend = -1;
+            int blend = -1, ratio = -1;
             if (Open(ref p, out int n))
                 while (n-- > 0)
                     switch (Key(ref p))
                     {
                         case "frame": frame = I(ref p, 0); break;
+                        case "ratio": ratio = I(ref p, -1); break;
                         case "hasMatrix": placed = Flag(ref p) == true; break;
                         case "matrix": place = Matrix(ref p); break;
                         case "color": color = Tint(ref p); break;
@@ -280,7 +283,7 @@ public static partial class LayoutCodec
                         default: Skip(ref p); break;
                     }
             // an identity matrix is written as null
-            return new(frame, placed ? place ?? LayoutSymbol.Matrix.Identity : null, color, visible, grey, blend < 0 ? null : blend);
+            return new(frame, placed ? place ?? LayoutSymbol.Matrix.Identity : null, color, visible, grey, blend < 0 ? null : blend, ratio < 0 ? null : ratio);
         }
 
         /// <summary>Whether a colour matrix is among the filters that gives red, green and blue the same; null when there are none.</summary>
