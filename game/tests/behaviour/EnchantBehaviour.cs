@@ -100,7 +100,7 @@ public sealed class EnchantBehaviour : BehaviourWindow
             yield return new(Win?.ButtonOn == false ? "resting button" : "button", -1, Box(EnchantWindow.ButtonX, EnchantWindow.ButtonY, EnchantWindow.ButtonWidth, EnchantWindow.ButtonHeight));
             yield return new("chosen", -1, Box(EnchantWindow.ChosenX, EnchantWindow.ChosenY, 60, 60));
             var canvas = Canvas<EnchantCanvas>();
-            for (int i = 0; canvas != null && i < Win.Rows.OptionCount; i++) if (canvas.LongOption(i) is { } box) yield return new("long value name", i, box.Grow(2));
+            for (int i = 0; canvas != null && i < Win.Rows.OptionCount; i++) if (canvas.OptionName(i) is { } name) yield return new(name.Long ? "long value name" : "value name", i, name.Box.Grow(2));
             yield return new("panel", -1, Box(EnchantWindow.PanelX, EnchantWindow.PanelY, EnchantWindow.PanelWidth, EnchantWindow.PanelHeight));
         }
     }

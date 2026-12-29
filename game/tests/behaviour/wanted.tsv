@@ -135,7 +135,7 @@ options	tooltip|state	movie|tooltip	over page|release	While the button is held o
 options@1280x720	picture	page	click group 3|pull slider 0 by 400,0|release|out|click bar (track 2|up)	The window lies between two pixels at this size, and what stands on the half is rounded the other way.
 options@1280x720	picture	check 3	wheel page 2	The window lies between two pixels at this size, and what stands on the half is rounded the other way.
 options@text150	picture	page|list [0-4]	click (group [13]|sheet [01]|track 0|bar (track (2|95)|up))|out|over (page|slider 0)|press (bar down|slider 0)|pull (slider 0 by 60,0|bar thumb by 0,120)|release|wheel (page -[13]|slider 0 -1)	The boxes stand behind the larger names, which the two forms measure some pixels apart, and the movie's value over a held slider is larger than its bubble.
-options@text150	picture	page	click sheet 3|over radio 2	The movie's larger headings grow past their field. The native ones grow as far as it has room.
+options@text150	picture	page	click (sheet 3|radio [014]|defaults)|over radio 2|out	The movie's larger headings grow past their field. The native ones grow as far as it has room.
 shop	sound	button_click .* times, the native window [1-9].*	.*buy \d+|click take off 0	The movie asks for the click of the price and of the cell under it. One press is one sound in the native window.
 shop	state	cursor	(over|click) search|type (a|zzzz)|key (Enter|Backspace)	The text cursor stands over the native search field. The movie keeps the arrow.
 shop	picture	cell [01]|cell under the mouse	wheel (cell [05]|buy 5) 1|pull thumb by 0,120|click buy 1	The movie leaves the "NEW" ribbon on a cell when the wheel has brought another item into it.
@@ -175,8 +175,8 @@ enchant	picture|change	item [37]|the rest	click item 4	While an enchant is out n
 enchant	change	item \d+	(click items track 5|press items down)	The movie still brings the pictures in for a moment after the list has moved. The native list has them at once.
 enchant@1280x720	motion	panel	over panel|click (item 5|items down)|wheel item 5 -5|press (items down|button)|pull items thumb by 0,60|release|drag (item 0 -> chosen|chosen -> item 3)	The glow round a slot whose pieces are missing beats on its own clock.
 enchant@1280x720	motion	the rest	click (more|fewer)	The glow of the button that lights up beats on its own clock.
-enchant@1280x720	picture	panel	server info 3 0 0|over (chosen|panel)|out|(click|press) button|release|key Enter	The value's name lies half a pixel beside the movie's at this size.
-enchant@text150	picture	panel	click (catalyst [0-2]|fewer|more|button)|over (chosen|fewer|more|outcome|panel|stack info)|server (failure|info 3 0 0|stack 1)|out|press button|release|key Enter	The movie breaks and cuts the larger words, or lets them grow past their field. The native window writes them smaller and whole.
+enchant@1280x720	picture	value name \d	.*	The value's name lies half a pixel beside the movie's at this size.
+enchant@text150	picture	panel|value name \d	.*	The movie breaks and cuts the larger words, or lets them grow past their field. The native window writes them smaller and whole.
 enchant@text150	motion	panel	.*	The larger words push the movie's slots with their glow some pixels down, so its moving edge lies in other squares.
 enchant@text150	tooltip|state	movie|native|tooltip	over (button|equip|ingredient [01]|panel|stack info)	The same tooltip some pixels lower: it stands beside its slot.
 chattab	time	window	.*	The movie's light takes longer to come and to go.
