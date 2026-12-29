@@ -37,6 +37,8 @@ en: Windows such as the Esc menu open in the middle of the screen again, also af
 ko: Esc \uBA54\uB274 \uAC19\uC740 \uCC3D\uC774 \uD574\uC0C1\uB3C4\uB97C \uBC14\uAFBC \uB4A4\uC5D0\uB3C4 \uB2E4\uC2DC \uD654\uBA74 \uAC00\uC6B4\uB370\uC5D0 \uC5F4\uB9BD\uB2C8\uB2E4.
 en: Fixed: hitting a monster with a hidden part could lose damage numbers and hit effects.
 ko: \uC218\uC815: \uC228\uACA8\uC9C4 \uBD80\uBD84\uC774 \uC788\uB294 \uBAAC\uC2A4\uD130\uB97C \uB54C\uB9AC\uBA74 \uD53C\uD574 \uC22B\uC790\uC640 \uD0C0\uACA9 \uD6A8\uACFC\uAC00 \uC0AC\uB77C\uC9C8 \uC218 \uC788\uC5C8\uC2B5\uB2C8\uB2E4.
+en: The What's new window is a page to read: larger letters and more notes at once. It grows with your screen, and Page Up and Page Down turn it.
+ko: \uC0C8\uB85C\uC6B4 \uC18C\uC2DD \uCC3D\uC774 \uCEE4\uC84C\uC2B5\uB2C8\uB2E4. \uAE00\uC790\uAC00 \uD06C\uACE0 \uD55C \uBC88\uC5D0 \uB354 \uB9CE\uC740 \uC18C\uC2DD\uC774 \uBCF4\uC774\uBA70, \uD654\uBA74 \uD06C\uAE30\uC5D0 \uB9DE\uCDB0 \uCEE4\uC9C0\uACE0 Page Up, Page Down \uD0A4\uB85C \uB118\uAE38 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 
 [2026-12-28]
 en: Bag and bank: the arrow keys choose a name in the search list, and Enter takes it.

@@ -10,8 +10,6 @@ namespace Ms2Godot.Ui.Native;
 /// </summary>
 public sealed partial class OwnWindow : CanvasLayer
 {
-    /// <summary>The parts' size in the window of the client's own size, and the smallest one.</summary>
-    const double DesktopScale = 0.25, SmallestScale = 0.22;
     const float OpenTime = 0.16f, CloseTime = 0.1f, OpenFrom = 0.95f;
 
     // the pictures of the last size stay: the next window of that size opens at once
@@ -27,6 +25,8 @@ public sealed partial class OwnWindow : CanvasLayer
     PhonePainter painter;
     PhoneInk ink;
     PhoneMetrics metrics;
+    /// <summary>The screen of a desktop the sizes are for, 0 on a phone.</summary>
+    Vector2I screen, nextScreen;
     PhoneArt pictures;
     StyleBoxFlat chosen, held;
     float oversampling = 1;
@@ -181,9 +181,10 @@ public sealed partial class OwnWindow : CanvasLayer
     PhoneMetrics MetricsNow()
     {
         var w = GetWindow();
+        nextScreen = default;
         if (PhoneUi.Chosen(w)) return PhoneUi.MetricsFor(w, view.ReferenceWidth);
-        Vector2 size = ScreenMode.PixelSize(w);
-        double k = Math.Max(SmallestScale, DesktopScale * UiScale.For(size));
+        var size = nextScreen = ScreenMode.PixelSize(w);
+        double k = view.Desktop.On(size.X, size.Y, UiScale.For(size), UiScale.ExtraScalePercent / 100.0);
         k = Math.Min(k, Math.Min((double)size.Y / PhoneMetrics.ReferenceHeight, size.X / (view.ReferenceWidth + 2.0 * PhoneMetrics.ReferenceEdge)));
         // a desktop's window has room beside it: the height alone gives the size
         return new PhoneMetrics(new PhoneScreen(1 << 20, (int)Math.Round(PhoneMetrics.ReferenceHeight * k), 96), view.ReferenceWidth, Settings.TextSize / 100.0);
@@ -213,7 +214,7 @@ public sealed partial class OwnWindow : CanvasLayer
         try { made = PhoneArt.Finish(waiting); }
         catch (Exception e) { GD.PushWarning($"window: drawn without the client's pictures ({e.Message})"); }
         waiting = null;
-        (pictures, metrics) = (made, next);
+        (pictures, metrics, screen) = (made, next, nextScreen);
         painter?.Dispose();
         painter = new PhonePainter(made, metrics);
         ink = new PhoneInk(NativeUi.Assets, Shape);
@@ -265,7 +266,7 @@ public sealed partial class OwnWindow : CanvasLayer
 
     void Draw()
     {
-        view.Lay(new PhoneKit(metrics, ink));
+        view.Lay(new PhoneKit(metrics, ink), screen.X, screen.Y);
         (pressed, over) = (null, null);
         Place();
         parts.Clear();
@@ -463,6 +464,13 @@ public sealed partial class OwnWindow : CanvasLayer
         l.Scroll.MoveTo(l.Scroll.Offset + lines * (l.Row > 0 ? 3 * l.Row : l.View.H / 4));
     }
 
+    /// <summary>Page Up and Page Down: the last line that was read stays in sight.</summary>
+    void Page(int way)
+    {
+        if (view.List is not { } l || l.Scroll.Max <= 0) return;
+        l.Scroll.MoveTo(l.Scroll.Offset + way * (l.View.H - metrics.Text(2 * SmallWindow.LabelSize)));
+    }
+
     void Step(int dx, int dy)
     {
         if (field != null && field.HasFocus()) field.ReleaseFocus();
@@ -492,6 +500,8 @@ public sealed partial class OwnWindow : CanvasLayer
                         break;
                     case Key.Up: Step(0, -1); break;
                     case Key.Down: Step(0, 1); break;
+                    case Key.Pageup when !typing: Page(-1); break;
+                    case Key.Pagedown when !typing: Page(1); break;
                     case Key.Left when !typing: Step(-1, 0); break;
                     case Key.Right when !typing: Step(1, 0); break;
                     default: if (typing) return; break;
