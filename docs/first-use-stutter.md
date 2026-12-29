@@ -219,7 +219,9 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    What stays: generics made from types only known at run time, from the per-install UI code, and from code outside the
    game's. Package cost: 33 MB more installed. The generics are in the game's own image alone: with a copy in
    each library's image it was 82 MB, and saved the main thread 10 ms over all those crowds and 11 ms over the first opens of 20 windows
-   (45 in place of 34 ms).
+   (45 in place of 34 ms). Tried again over whole sessions (login, field change, boss, drops, bag; two pairs): in four minutes of play the
+   main thread compiled for 21 and 26 ms in place of 47 and 39, at launch for 144 and 131 in place of 179 and 285, spread over 14 s; the
+   worst 50 ms of play held 1.6 and 5.1 ms of it in place of 8.3 and 6.0. For 52 MB more installed (16 MB in the package) that is still left out.
 4. **Pipelines for a target nothing draws into** (engine patch 0064). With `rendering/transparency/saturate_each_blend` the
    see-through draws go into an 8-bit target, but the engine also compiled each of them for the 16-bit target of the scene.
    Only the viewports with that setting off (glow, heat shimmer, HDR output) use those. The patch compiles them only for the
