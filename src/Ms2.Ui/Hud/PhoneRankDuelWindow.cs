@@ -36,7 +36,8 @@ public sealed class PhoneRankDuelWindow : PhoneProgressWindow
     {
         var c = ContentOf(side);
         int g = M.Gap, bottom = FootOf(side).Y;
-        side.Parts.Add(Kit.Button("act", FootOf(side), Word(View.Registered ? RankDuelView.CancelKey : RankDuelView.RegisterKey), View.Press, View.Registered ? PhoneLook.Grey : PhoneLook.Yellow, size: M.Big));
+        bool registered = View.Registered;      // a button drawn before the answer came does nothing else
+        side.Parts.Add(Kit.Button("act", FootOf(side), Word(registered ? RankDuelView.CancelKey : RankDuelView.RegisterKey), () => { if (View.Registered == registered) View.Press(); }, registered ? PhoneLook.Grey : PhoneLook.Yellow, size: M.Big));
         int y = bottom - g - M.Button;
         side.Parts.Add(Tick("observe", new PhoneRect(c.X, y, c.W, M.Button), RankDuelView.ObserveKey, View.Observes, View.PickObserve));
         y -= g + M.Button;

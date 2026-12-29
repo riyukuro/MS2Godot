@@ -146,3 +146,4 @@ rank_duel	picture|change	observe \d	click .*|out	The choice under the mouse is l
 play_helper	tooltip|state	native|tooltip	(over|right) (any )?bait|server gives \d	The bait explains itself, as in the bag. The movie never asks for it.
 survival_lobby	picture|change	take \d	.*	The button says all of its label. The movie wraps it and shows only the first word.
 survival_result	state	place	.*	The movie lies over the whole stage from 0,0; the native window begins where its parts are.
+survival_result	picture|change	bonus 0	server wins|reopen	The native window shows the arrow of a bonus with the result it belongs to. The movie places it only while it opens, so a second result in an open window lacks it.

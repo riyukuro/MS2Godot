@@ -23,8 +23,18 @@ public sealed class SurvivalLobbyBehaviour : PlacedBehaviour
     protected override Type Spots => typeof(LobbySpot);
     // the light around a reward that was gained goes round, and so does the sign of the search while a round is looked for
     protected override bool Turns(string part) => part == "reward";
-    static readonly Rect2 search = new(285, 340, 220, 115);
-    public override IEnumerable<WindowPart> Parts => survival?.State == 1 ? base.Parts.Prepend(new WindowPart("search", -1, search, Runs: true)) : base.Parts;
+    static readonly Rect2 search = new(285, 340, 220, 115), lights = new(40, 620, 250, 95);
+    public override IEnumerable<WindowPart> Parts
+    {
+        get
+        {
+            var parts = base.Parts;
+            if (survival?.State == 1) parts = parts.Prepend(new WindowPart("search", -1, search, Runs: true));
+            // the lights reach out over their slots
+            if (C?.Native is { Gained: true }) parts = parts.Append(new WindowPart("lights", -1, lights, Runs: true));
+            return parts;
+        }
+    }
 
     public override void Fresh()
     {

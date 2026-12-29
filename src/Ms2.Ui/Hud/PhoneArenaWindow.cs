@@ -8,7 +8,7 @@ public sealed class PhoneArenaWindow : PhoneProgressWindow
 {
     public const int LayoutWidth = 2200;
     const double ListWide = 760, CardHigh = 210, BannerShape = 162 / 500.0, BannerPart = 0.36;
-    const string Seal = "uiindividualpvpdialog#tab_pvparena/m_effect@69:all";
+    const string Seal = "uiindividualpvpdialog#tab_pvparena/m_effect@69:still";
     public static readonly string[] Pictures = [Seal];
 
     readonly PhoneArea list, chosen;

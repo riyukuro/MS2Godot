@@ -86,6 +86,8 @@ public abstract class ProgressCase
     public virtual Vector2 CoversFrom => Vector2.Zero;
     /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
     public virtual Rect2? Unlike => null;
+    /// <summary>Texts that the PC window shows whole and the movie cuts off.</summary>
+    public virtual IEnumerable<Rect2> CutTexts => [];
     /// <summary>How far one square of the picture may be off the movie's, and how many may be a little off.</summary>
     public virtual (double Far, int NearMost) Likeness => (20, 12);
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
@@ -742,6 +744,7 @@ public partial class ProgressDriver : Node
         var light = it.Light is { } l ? OnScreen(l) : default;
         List<Rect2> apart = aside.Select(OnScreen).ToList(), left = [.. apart, .. extra.Select(OnScreen)];
         if (it.Unlike is { } unlike) left.Add(OnScreen(unlike));
+        left.AddRange(it.CutTexts.Select(OnScreen));
         var worst = new List<(double Off, int X, int Y)>();
         for (int y = (int)from.Y + 1; y + Side < to.Y; y += Side)
             for (int x = (int)from.X + 1; x + Side < to.X; x += Side)

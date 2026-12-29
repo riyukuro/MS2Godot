@@ -125,6 +125,8 @@ sealed class ArenaCase : TableCase
 {
     public override string MovieField => "arenaMovie";
     public override string ControllerField => "arenaDialog";
+    // the global movie cuts an arena's lines and its description at their fields' ends
+    public override IEnumerable<Rect2> CutTexts => Model.Tables.Global ? [new(12, 46, 261, 150), new(280, 226, 500, 108)] : [];
     IndividualPvPDialogController C => (IndividualPvPDialogController)D.Controller;
     PvpManager pvp;
     IndividualPvPDialogController c;
