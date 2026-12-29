@@ -122,6 +122,9 @@ public static class RunFiles
     /// <summary>This client's arguments as they were given to it, without the program.</summary>
     internal static string[] OwnArguments() => OperatingSystem.IsWindows() ? System.Environment.GetCommandLineArgs().Skip(1).ToArray() : Arguments().ToArray();
 
+    /// <summary>Those the engine took for itself.</summary>
+    internal static System.Collections.Generic.List<string> EngineArguments() => Ms2.Formats.Update.UpdateArguments.OfTheEngine(OwnArguments(), OS.GetCmdlineArgs());
+
     /// <summary>This client's arguments without the program. The engine keeps those it understood itself (the display, the log's file) to
     /// itself, so they are asked from the system where it has them.</summary>
     static IEnumerable<string> Arguments()
