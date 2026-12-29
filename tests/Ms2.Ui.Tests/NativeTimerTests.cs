@@ -164,6 +164,7 @@ public class NativeTimerTests
         Assert.That(At(h), Is.EqualTo("300,240"), "a new start");
         ((TimerDialogController)h.Controller).Clock.Fixed = true;
         Assert.That(Drag(h, 300, 240, 600, 500), Is.EqualTo("300,240"), "a phone");
+        Assert.That(((AsContainer)h.Entity).VisibleBounds().IsEmpty, Is.True, "a phone's has no bar, so its size is the clock's own");
         ((TimerDialogController)h.Controller).Clock.Fixed = false;
         Assert.That(Drag(h, 300, 240, 600, 500), Is.EqualTo("600,500"));
     }
