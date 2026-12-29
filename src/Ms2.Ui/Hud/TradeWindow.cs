@@ -474,6 +474,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
 
     static bool In(double x, double y, (double X, double Y, double Width, double Height) b) => x >= b.X && y >= b.Y && x < b.X + b.Width && y < b.Y + b.Height;
 
+    /// <summary>The part at a place. Of a row only the item's picture answers, as in the movie: its name does nothing.</summary>
     public TradeHit HitTest(double x, double y)
     {
         if (!In(x, y, (0, 0, Width, Height))) return default;
@@ -482,14 +483,16 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
         if (y >= RowsY && y < RowsY + Slots * RowStep)
         {
             int row = (int)((y - RowsY) / RowStep);
-            if (y - RowsY - row * RowStep >= RowHeight) return new(TradeSpot.Body);
-            if (x >= PartnerX && x < PartnerX + RowWidth) return new(TradeSpot.Slot, row);
-            if (x >= MyX && x < MyX + RowWidth) return new(TradeSpot.Slot, MySlots + row);
+            if (y - RowsY - row * RowStep is < IconInset or >= IconInset + IconSize) return new(TradeSpot.Body);
+            if (OnIcon(x - PartnerX)) return new(TradeSpot.Slot, row);
+            if (OnIcon(x - MyX)) return new(TradeSpot.Slot, MySlots + row);
             return new(TradeSpot.Body);
         }
         for (var p = TradeSpot.Meso; p <= TradeSpot.Cancel; p++)
             if (In(x, y, Box(p))) return p == TradeSpot.Lock && Latched(true) ? new(TradeSpot.Body) : new(p);
         return new(TradeSpot.Body);
+
+        static bool OnIcon(double inRow) => inRow >= IconInset && inRow < IconInset + IconSize;
     }
 
     // ---- the mouse
