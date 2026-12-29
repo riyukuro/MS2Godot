@@ -77,7 +77,7 @@ public sealed partial class OptionForm
         if (all) return;
         ClientRows();
         for (int i = 0; i < clientRows.Count; i++)
-            if (clientParts[i].Sheet == sheet && OptionSearch.Matches(Query, clientRows[i].Label, clientRows[i].Note, clientRows[i].Section))
+            if (clientParts[i].Sheet == sheet && OptionSearch.RowMatches(Query, clientRows[i]))
                 foreach (var c in clientParts[i].Parts) c.Dimmed = false;
         if (sheet.ownRows is not { } rows) return;
         int heading = -1;

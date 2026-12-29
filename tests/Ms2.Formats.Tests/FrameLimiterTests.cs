@@ -168,16 +168,11 @@ public class FrameLimiterTests
         d.Call("OnTabInit", 6);
         Assert.That(host.T.Selected["m_frameRateLoss"], Is.True, "the packet loss in the frame rate line is on until switched off");
         host.T.Selected["m_frameRateLoss"] = false;
-        d.Call("OnCloseTab");
-
-        // Performance: frame_limit, bg_frame_limit_on, bg_frame_limit
-        GameOptionDialogTests.Show(d, OwnOptionTab.Performance);
         Assert.That(host.T.SelectedIndex["m_frameLimit"], Is.EqualTo(0));
-        Assert.That(host.T.SelectedIndex["m_bgFrameLimit"], Is.EqualTo(3)); // 30 FPS
-        Assert.That(host.T.Selected["m_bgFrameLimitOn"], Is.False);
+        Assert.That(host.T.SelectedIndex["m_bgFrameLimit"], Is.EqualTo(0), "Off: the old check box was not set");
+        Assert.That(host.T.Selected.ContainsKey("m_bgFrameLimitOn"), Is.False, "no check box of its own");
         host.T.SelectedIndex["m_frameLimit"] = FrameLimiter.CustomPresetIndex;
         host.T.Text["m_frameLimitCustom"] = "90";
-        host.T.Selected["m_bgFrameLimitOn"] = true;
         host.T.SelectedIndex["m_bgFrameLimit"] = 1; // 15 FPS
         d.Call("OnCloseTab");
 
@@ -197,7 +192,7 @@ public class FrameLimiterTests
         Assert.That(store.Bools["bg_frame_limit_on"], Is.True);
         Assert.That(store.Bools["frame_rate_loss"], Is.False);
 
-        // Reset all pages restores defaults on Graphics, Performance and Sound
+        // Reset all pages restores defaults on Graphics and Sound
 
         d.ResetPages(0);
         d.Call("OnSave");
@@ -239,9 +234,11 @@ public class FrameLimiterTests
         public void SetEnabled(string name, bool enabled) => Enabled[name] = enabled;
         public bool SetClipShown(string name, bool shown) => true;
         public bool SetResolutionRows(string name, IReadOnlyList<ResolutionRow> rows, int selected) => true;
-        public bool SetItemRows(string name, IReadOnlyList<(string Label, int Index)> rows) => true;
+        public readonly Dictionary<string, IReadOnlyList<(string Label, int Index)>> Items = new();
+        public bool SetItemRows(string name, IReadOnlyList<(string Label, int Index)> rows) { Items[name] = rows; return true; }
         public void SetMenuRowCount(string name, int rows) { }
-        public int? GetSelectedItemIndex(string name) => null;
+        public int? GetSelectedItemIndex(string name) =>
+            Items.TryGetValue(name, out var rows) && SelectedIndex.TryGetValue(name, out int at) && at >= 0 && at < rows.Count ? rows[at].Index : null;
         public bool SetKeyRows(int category, int tabType, IReadOnlyList<KeyRow> rows) => true;
         public int GetResolution(int tabType) => -1;
     }

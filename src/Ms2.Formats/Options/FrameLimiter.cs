@@ -16,11 +16,14 @@ public static class FrameLimiter
     /// <summary>Dropdown labels for the foreground frame limit control, matching <see cref="Presets"/> plus Custom.</summary>
     public static readonly string[] PresetLabels = { "Off", "30 FPS", "60 FPS", "120 FPS", "144 FPS", "165 FPS", "240 FPS", "Custom" };
 
-    /// <summary>Background frame rate dropdown presets in FPS.</summary>
-    public static readonly int[] BgPresets = { 10, 15, 20, 30, 60 };
+    /// <summary>The settings keys of the background limit: whether there is one, and its rate. One dropdown shows both.</summary>
+    public const string BgOnKey = "bg_frame_limit_on", BgKey = "bg_frame_limit";
+
+    /// <summary>Background frame rate dropdown presets in FPS; 0 = no limit (Off).</summary>
+    public static readonly int[] BgPresets = { 0, 15, 30, 60 };
 
     /// <summary>Dropdown labels for the background frame limit control, matching <see cref="BgPresets"/>.</summary>
-    public static readonly string[] BgPresetLabels = { "10 FPS", "15 FPS", "20 FPS", "30 FPS", "60 FPS" };
+    public static readonly string[] BgPresetLabels = { "Off", "15 FPS", "30 FPS", "60 FPS" };
 
     /// <summary>Default background cap rate when background limiting is turned on.</summary>
     public const int DefaultBgFps = 30;
@@ -95,23 +98,22 @@ public static class FrameLimiter
         return ClampForeground(fallbackCustom > 0 ? fallbackCustom : 60);
     }
 
-    /// <summary>The background dropdown index for <paramref name="fps"/> (nearest preset, defaulting to 30 FPS).</summary>
-    public static int BgPresetIndexOf(int fps)
+    /// <summary>The background dropdown's entries (label, rate). A stored rate that is none of the presets (an older version had 10
+    /// and 20, the settings file takes any) has an entry of its own, so it can stay.</summary>
+    public static IReadOnlyList<(string Label, int Index)> BgRows(int stored)
     {
-        int clamped = ClampBackground(fps);
-        int best = 3; // 30 FPS
-        int bestDiff = int.MaxValue;
+        int rate = ClampBackground(stored);
+        bool extra = Array.IndexOf(BgPresets, rate) < 0;
+        var rows = new (string, int)[BgPresets.Length + (extra ? 1 : 0)];
+        int n = 0;
         for (int i = 0; i < BgPresets.Length; i++)
         {
-            int diff = Math.Abs(BgPresets[i] - clamped);
-            if (diff < bestDiff) { bestDiff = diff; best = i; }
+            if (extra && BgPresets[i] > rate) { rows[n++] = ($"{rate} FPS", rate); extra = false; }
+            rows[n++] = (BgPresetLabels[i], BgPresets[i]);
         }
-        return best;
+        if (extra) rows[n] = ($"{rate} FPS", rate);
+        return rows;
     }
-
-    /// <summary>The background FPS for a dropdown <paramref name="index"/>.</summary>
-    public static int BgFromIndex(int index) =>
-        (uint)index < (uint)BgPresets.Length ? BgPresets[index] : DefaultBgFps;
 
     /// <summary>
     /// The Engine.MaxFps value in force now. A perf benchmark cap (<paramref name="perfOverride"/>) always wins so perf runs

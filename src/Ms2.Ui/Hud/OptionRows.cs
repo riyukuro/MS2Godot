@@ -82,6 +82,9 @@ public static class OptionRows
     static OptionRowDef ScreenChoice(string control, string words, string tip, double y) => Radio("screenMode", control, "", y) with
     { Text = OwnWords.Key(words) ?? words, Tip = OwnWords.Key(tip) ?? tip, Or = "m_screenMode" };
 
+    /// <summary>The client's HDR option in our words: it draws a glow, HDR on the monitor is a row of ours below it.</summary>
+    internal const string HdrGlow = "HDR glow";
+
     static OptionRowDef[] Camera() => new[]
     {
         Check("m_enableBgTransparency", "BgTransparency", 20.4, 14, 453.7),
@@ -206,7 +209,7 @@ public static class OptionRows
         Line(84, 1.3),
         Head("set_quality", 93),
         Slider("m_quality", 114.05, 0, 3, 1) with { Marked = true, Tip = S + "tooltip_quality" },
-        Check("m_hdr", "hdr", 20.35, 143.05, 451.9) with { PictureTip = true },
+        Check("m_hdr", "hdr", 20.35, 143.05, 451.9) with { Text = OwnWords.Key(HdrGlow) ?? HdrGlow, PictureTip = true },
         Check("m_shimmer", "shimmer", 20.35, 175.05, 451.9) with { PictureTip = true },
         Drop("m_shadow", 23, 206.55, 195.03),
         Drop("m_multisampling", 23, 243.8, 195.03),
@@ -217,8 +220,9 @@ public static class OptionRows
         ScreenChoice(GraphicOptionPage.ExclusiveScreenControl, ScreenModes.ExclusiveLabel, ScreenModes.ExclusiveTip, 388) with
         { Needs = "m_screenModeFullWindow", Clip = GraphicOptionPage.ExclusiveScreenControl, Adds = 32 },
         Line(389.95, 1.3),
-        Check("m_showFrameRate", "showFrameRate", 20.35, 401, 451.9) with { Tip = S + "tooltip_fps" },
-        Check("m_vsync", "vsync", 20.35, 429.7, 451.9) with { Tip = S + "tooltip_vsync" },
+        // the client has these two the other way round: Display FPS begins our frame rate rows, which stand below VSync
+        Check("m_vsync", "vsync", 20.35, 401, 451.9) with { Tip = S + "tooltip_vsync" },
+        Check("m_showFrameRate", "showFrameRate", 20.35, 429.7, 451.9) with { Tip = S + "tooltip_fps" },
         Line(460.9, 1.3),
         Head("effectStep", 471),
         Slider("m_effectStep", 494, 1, 3, 1, 277.8, track: 270) with { Marked = true, Tip = S + "tooltip_effect" },
