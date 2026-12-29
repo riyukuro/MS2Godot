@@ -116,6 +116,7 @@ public partial class NpcSpawnEffectsCheck : Node3D
         field.AddChild(new World.RegionSkills(packs, builder) { Name = "RegionSkills" });
         AddChild(pre = new EffectPreload(packs, builder, new NifCache.Lease()));
         layer = new RemoteLayer(field, builder, 1);
+        RemoteLayer.DressMs = double.PositiveInfinity;   // many of those frames are one of the engine: no share of its time
         layer.SetProcess(false);            // its frames are this check's (_Process), so the body's frame is seen as it ends
         npcs = (NpcLayer)typeof(RemoteLayer).GetField("npcs", Private).GetValue(layer);
         npcs.Preload = pre;

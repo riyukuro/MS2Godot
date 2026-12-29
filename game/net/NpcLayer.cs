@@ -127,6 +127,8 @@ public sealed partial class NpcLayer
         public bool PendingForce;
         /// <summary>When the npc's add came (timestamp and the layer's frame), for the wait's measure.</summary>
         public long PendingSince, PendingFrame;
+        /// <summary>When all its body needs was here and it began to wait for its turn (<see cref="ArrivedBodies"/>); 0 before.</summary>
+        public long TurnSince;
         /// <summary>When its model was ready and the body began to wait for its spawn effects (0: it did not).</summary>
         public long SpawnWaitSince, SpawnWaitFrame;
         /// <summary>The row's keep and create effects, started with the body rather than on the hidden stand-in.</summary>
@@ -213,6 +215,8 @@ public sealed partial class NpcLayer
         }
         /// <summary>A pet (FieldAddPet, a CPet): it also has StateSummonRevive (<see cref="Ms2.Net.Replay.NpcStates.BlockEntersPet"/>).</summary>
         public bool Pet;
+        /// <summary>Another player's pet (<see cref="Others"/>): its body waits for its turn however near it is.</summary>
+        public bool OthersPet;
         /// <summary>The pet's owner pc (FieldAddPet's owner id).</summary>
         public int PetOwner;
         /// <summary>CPet::GetKind (m_nKind): the object id of the pc taming the pet, 0 for none (<see cref="SetPetKind"/>).</summary>
@@ -617,6 +621,7 @@ public sealed partial class NpcLayer
     {
         playout?.Forget(e.Npc.ObjectId);   // a new npc on the id: the old one's waiting blocks are not its
         var n = e.Npc;
+        long add0 = System.Diagnostics.Stopwatch.GetTimestamp();
         // OnFieldAddNpc for a present object id: WorldService::OnObjectCreated only SetAt's the id maps over the old
         // object (@0x141718cf0); here the old npc is freed, so its id is dropped first like OnFieldRemoveNpc's
         // NotifyRemoveNpc, or a marker keyed by it outlives the npc
@@ -628,8 +633,7 @@ public sealed partial class NpcLayer
         // in play, a row no prep had (an npc the field's list does not name: a summon, a script's spawn) or whose workers
         // still run: the workers read and decode its model and the body comes when they are done (ArrivedBodies)
         Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame (its spawn's first, which the body waits for)
-        var pending = ArrivalPrep(row, kfm, Placed(n.Position));
-        long built0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var pending = ArrivalPrep(row, kfm, Placed(n.Position), Others(e.Pet));
         var model = pending == null ? ModelFor(row, kfm) : null;
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };
         float scaleAc = e.Pet?.ScaleAc(row.Scale) ?? row.Scale;
@@ -648,12 +652,11 @@ public sealed partial class NpcLayer
             if (idle != null) Play(i, idle.Id);
             // a player added this frame first processes in the next one: posed now, the body is never drawn in its rest pose
             if (i.Player.IsPlaying()) i.Player.Advance(0);
-            ArrivalTime.Add(built0);
         }
         else if (pending != null)
         {
             // an empty stand-in until the body comes: what attaches to the body meanwhile moves over to it
-            i.Placeholder = true; i.Pending = pending; i.PendingSince = System.Diagnostics.Stopwatch.GetTimestamp(); i.PendingFrame = frame; BodiesDeferred++;
+            i.Placeholder = true; i.Pending = pending; i.OthersPet = Others(e.Pet); i.PendingSince = System.Diagnostics.Stopwatch.GetTimestamp(); i.PendingFrame = frame; BodiesDeferred++;
             i.Visual = new Node3D { Name = "Pending" };
             root.AddChild(i.Visual);
             pendingBodies.Add((n.ObjectId, i));
@@ -744,6 +747,7 @@ public sealed partial class NpcLayer
         if (!n.Hidden) { if (i.Pending != null) i.PendingRowEffects = true; else StartRowEffects(i, row); }
         if (n.Hidden) Die(n.ObjectId, false);      // OnFieldAddNpc (scenestategame.cpp:3556-3558): vfunc_125(0)
         TargetBar?.Invoke()?.Spawned(n.ObjectId);  // CNpc init (unit_14108e1e0_npcactorandvibrate.cpp:578-580): a living tag-4 npc's bar
+        ArrivalTime.Add(add0);
     }
 
     // bodies on the skeleton route whose model's clip read, which finds the nif's own controllers, is not done yet
