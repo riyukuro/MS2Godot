@@ -7,12 +7,24 @@ namespace Ms2.Formats.Update;
 public class UpdateFiles
 {
     /// <summary>A file to a free name, or over another file: at no moment is there neither.</summary>
-    public virtual void Move(string from, string to) => File.Move(from, to, true);
+    public virtual void Move(string from, string to)
+    {
+        if (OperatingSystem.IsWindows() && File.Exists(to)) MayChange(new FileInfo(to));
+        File.Move(from, to, true);
+    }
+
+    /// <summary>Windows neither replaces nor deletes a file that is marked read-only.</summary>
+    static void MayChange(FileSystemInfo f) { if (f.Attributes.HasFlag(FileAttributes.ReadOnly)) f.Attributes &= ~FileAttributes.ReadOnly; }
 
     /// <summary>A folder to a free name of the same disk.</summary>
     public virtual void MoveFolder(string from, string to) => Directory.Move(from, to);
 
-    public virtual void DeleteFolder(string folder) => Directory.Delete(folder, true);     // a link in it goes, not what it leads to
+    public virtual void DeleteFolder(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+            foreach (var f in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })) MayChange(f);
+        Directory.Delete(folder, true);     // a link in it goes, not what it leads to
+    }
 
     public virtual void DeleteFile(string path) => File.Delete(path);
 
