@@ -130,6 +130,20 @@ public class PvpFieldDialogsTests
     }
 
     [Test]
+    public void TheGlobalRankRowLeavesTheOwnPvpInfoOfAnOpenResultAlone()
+    {
+        foreach (var gms2 in new[] { false, true })
+        {
+            var e = new Env();
+            e.D.Gms2 = gms2;
+            e.Result = new PvPResultDialogController(new PvpRankingList(), null) { OwnPvpMode = () => PvPResultDialogController.OnePunchMode };
+            e.D.OnRanking(new PvpRankRow(4, 10, 1, 0, 0), 3, 1);
+            Assert.That(e.Result.Mode, Is.EqualTo(gms2 ? PvPResultDialogController.DefaultMode : PvPResultDialogController.OnePunchMode),
+                gms2 ? "global: the own info is not read" : "Korean: the open result took the own info");
+        }
+    }
+
+    [Test]
     public void LastRankOpensTheResultAndSetsTheRank()
     {
         var e = new Env();

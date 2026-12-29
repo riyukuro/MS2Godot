@@ -43,7 +43,7 @@ public partial class LiveSession
     {
         var k = Constants();
         string tag = k?.String("NurturingQuestTag", "") ?? "";
-        bool termRunning = !string.IsNullOrEmpty(tag) && TermTagStore.Instance.Running(tag) != null;
+        bool termRunning = !string.IsNullOrEmpty(tag) && TagRuns(tag);   // HasTermTag, HasEventQuest on the global protocol
         bool ownHome = CubeMap.Owner == OwnAccountId;
         var tables = CaptionTables();
         bool hasFeed = NurturingState.HasUsableFeedItem(Items, tables.Items, CharacterId, ServerTime, OwnItemUsePc());

@@ -49,6 +49,7 @@ public partial class SystemMenuDriver : WindowDriver
     protected override async Task Walk()
     {
         bool native = !Settings.OriginalInventory;
+        await Middle(native);
         await Cost(() => Open(), () => Menu.CloseAtOnce());
         await LeavesNothing("Esc menu", () => { Open(); return Menu; }, () => Menu.Close());
         Open();
@@ -109,6 +110,45 @@ public partial class SystemMenuDriver : WindowDriver
         await Seconds(0.5);
         await Click(Line(SystemMenuEntry.Resume));
         Check(await Until(() => Menu == null), "the last line closes it");
+    }
+
+    /// <summary>The menu's middle is the window's at every size, also when it was opened, or is open, while the window had another one.
+    /// The original counts its hidden first line too: its shorter menu is told, not checked.</summary>
+    async Task Middle(bool native)
+    {
+        CharacterFolder.Shot = new CharacterFolder(1, 1);      // places are stored, and read by the next menu
+        var own = ScreenMode.PixelSize(GetWindow());
+        void Where(string how, bool leave)
+        {
+            var win = ScreenMode.PixelSize(GetWindow());
+            double height = native ? Window.Height : leave ? SystemMenuWindow.WholeHeight : SystemMenuWindow.WholeHeight - SystemMenuWindow.Pitch;
+            var off = At(Movie, SystemMenuWindow.Width / 2, height / 2) - win / 2;
+            GD.Print($"   middle: {win.X}x{win.Y} {(leave ? "7 lines" : "6 lines")}, {how}: {off.X:0.#},{off.Y:0.#} beside the window's");
+            if (native || leave) Check(Math.Abs(off.X) <= 1.5 && Math.Abs(off.Y) <= 1.5, $"{how} at {win.X}x{win.Y} the menu is {off} beside the middle");
+        }
+        foreach (bool leave in new[] { false, true })
+        {
+            foreach (var size in new[] { new Vector2I(1024, 768), new Vector2I(1440, 900), new Vector2I((int)own.X, (int)own.Y) })
+            {
+                if (size.X > own.X || size.Y > own.Y) continue;
+                if (Menu == null) Open(leave);
+                await Seconds(0.6);
+                ScreenMode.ApplyRequest(new Ms2.Formats.Options.WindowRequest(false, false, size.X, size.Y));
+                Check(await Until(() => ScreenMode.PixelSize(GetWindow()) is var now && (int)now.X == size.X && (int)now.Y == size.Y), $"the window did not become {size}");
+                await Seconds(0.8);
+                Where("open through the change", leave);
+                Menu.Close();
+                await Until(() => Menu == null);
+                await Seconds(0.3);
+                Open(leave);
+                await Seconds(0.8);
+                await Away();
+                Where("opened again", leave);
+                await Shot(leave ? "middle leave" : "middle");
+            }
+            Menu.CloseAtOnce();
+        }
+        CharacterFolder.Shot = null;
     }
 
     protected override async Task Looks()

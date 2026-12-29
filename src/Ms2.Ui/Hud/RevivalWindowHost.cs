@@ -46,6 +46,8 @@ public sealed partial class RevivalWindowHost : NativeWindowHost
     }
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes => (RevivalWindow.Width, Window.WholeHeight, 0, 0);
+    /// <summary>The whole dialog is the bar, in the movie too.</summary>
+    protected override bool HasTitleBar => true;
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y) == RevivalSpot.Body;
 

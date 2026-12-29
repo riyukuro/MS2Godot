@@ -150,10 +150,15 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     /// outfit (LiveSession.WearsAny, CQuestManager::FUN_1416d3af0 over CEquipment::CollectShownItems); null when no source is given.</summary>
     public Func<uint[], bool> EquipmentSource { get; init; }
     public bool? HasEquipment(uint[] items) => EquipmentSource?.Invoke(items);
+    /// <summary>The global client's schedule tag (CGameRule::GetEventQuest, gamerule.cpp:1428, which the quest rules ask in place of
+    /// GetTermTag, questdata.cpp:334, :547, :1866): set on a global session, it answers <see cref="TermTag"/> from the QuestTag game
+    /// events; null on a Korean one.</summary>
+    public Func<string, (bool Known, TermTag Tag)> EventTagSource { get; init; }
     /// <summary>CGameRule::GetTermTag (gamerule.cpp:1296-1328): the running tag the TermTag packet registered; once the login list arrived
     /// the set is known and a name nothing registered gives no tag, before it (or on a server that never sends it) the answer is unknown.</summary>
     public (bool Known, TermTag Tag) TermTag(string name) =>
-        !Ms2.Net.Packets.TermTagStore.Instance.Loaded ? (false, null)
+        EventTagSource != null ? EventTagSource(name)
+        : !Ms2.Net.Packets.TermTagStore.Instance.Loaded ? (false, null)
             : (true, Ms2.Net.Packets.TermTagStore.Instance.Running(name) is { } c ? new TermTag(c.Start, c.End, c.CheckCharacterTime) : null);
     /// <summary>The stamp check of a type 5 quest with eventMission 2 (questmanager_2.cpp:570-575): GetStampEvent(DAT_143ab2fc0), no event
     /// gives 0, else StampEventContext::HasStamp(questId). The session's answer (LiveSession.HasStamp), given as a function so the quest
