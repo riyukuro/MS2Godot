@@ -68,7 +68,7 @@ public class NativeArtSiteTests
         "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
         "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask",
-        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask", "AttendGiftCanvas.Ask", "MenuIcon.Ask" };
+        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask", "AttendGiftCanvas.Ask", "ClubCanvas.Ask", "MenuIcon.Ask" };
 
     [Test]
     public void EveryPartOfTheHudIsListed()

@@ -20,7 +20,7 @@ namespace Ms2.Ui.Hud;
 /// with the clicked tag (FUN_141a02d50, MessageBoxClubBuff's m_extra: the picked row's index + 1, the table id).
 /// <see cref="CanOpen"/> enforces vfunc_73's content-shutdown flag 0x31 (notice 0x2f7, uiclubdialog.cpp:151-158).</para>
 /// </summary>
-public sealed class ClubDialogController : UiController
+public sealed partial class ClubDialogController : UiController
 {
     public const int UiId = 0x4f25;
     /// <summary>UIClubDialog::vfunc_73 (@0x140e0ab80, uiclubdialog.cpp:151-158): content-shutdown flag 0x31 and notice 0x2f7.</summary>
@@ -98,6 +98,8 @@ public sealed class ClubDialogController : UiController
     {
         base.OnLoadComplete();
         if (NoMovie) return;
+        minute = Now() / 60;
+        if (Native != null) { FillNative(); return; }
         BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
         if (Book != null && Book.HasEstablishedClub) RefreshCategoryList();
     }
@@ -105,7 +107,9 @@ public sealed class ClubDialogController : UiController
     /// <summary>RefreshData (@0x140e0bc30): nothing while closed; the list again with an established club, else the data page hides.</summary>
     public void RefreshData()
     {
+        if (question != null && Book?.GetClub(questionClub) == null) DropQuestion();
         if (IsClosed || NoMovie) return;
+        if (Native != null) { FillNative(); return; }
         if (Book != null && Book.HasEstablishedClub) RefreshCategoryList();
         else Host.Invoke(Host.Entity, "showData", false);
     }
@@ -124,48 +128,11 @@ public sealed class ClubDialogController : UiController
             }
             return true;
         }
-        if (Is(callback, "onAddMember"))
-        {
-            long club = clubId;
-            var box = MessageBoxQueue.CreateWithCallback(Common(0x361), 10, (b, x) => InviteAnswer(club, b, x));
-            box.SetInput(2, "", InviteNameMax, 0, 0);
-            ShowBox(box);
-            return true;
-        }
-        if (Is(callback, "onWithdrawal"))
-        {
-            if (Book?.GetClub(clubId) is { } club)
-            {
-                var box = MessageBoxQueue.CreateWithCallback(
-                    ClientFormat.Format(Common(0x363), Ms2.Formats.Options.StreamerMode.ClubName(club.Name, IsStreamerMode)), 1, (b, x) => WithdrawAnswer(club.Id, b, x));
-                box.SetButtonPreset(2);
-                ShowBox(box);
-            }
-            return false;
-        }
-        if (Is(callback, "onSettingBuff"))
-        {
-            // uiclubdialog.cpp:205-209: GetFirstBuff's effect is the default (the exe reads it without a null test; an empty
-            // table opens no box here)
-            if (Book?.GetClub(clubId) is not { } club || BuffTable.First is not { } first) return true;
-            var (id, level) = (first.EffectId, first.EffectLevel);
-            var box = MessageBoxQueue.CreateWithCallback(CommonKey("s_club_ui_msg_buff_setting"), BuffBoxType, (b, x) => BuffAnswer(club.Id, b, x));
-            box.Extra = "clubbuff";
-            box.SetButtonPreset(2);
-            (id, level) = club.BuffId != 0 ? (club.BuffId, club.BuffLevel) : (id, level);
-            box.BuffId = id; box.BuffLevel = level; box.BuffDesc = BuffName(id, level);
-            ShowBox(box);
-            return false;
-        }
-        if (Is(callback, "onNameChange"))
-        {
-            string text = ClientFormat.Format(CommonKey("s_party_change_name"), NameLimit() / 2, NameLimit());
-            long club = clubId;
-            var box = MessageBoxQueue.CreateWithCallback(text, 10, (b, x) => RenameAnswer(club, b, x));
-            box.SetInput(2, "", NameLimit(), 0, 0);
-            ShowBox(box);
-            return false;
-        }
+        // DELIBERATE DEPARTURE: a press while a box of this window is open or the server's answer is out asks nothing
+        if (Is(callback, "onAddMember")) { Do(ClubDeed.Invite); return true; }
+        if (Is(callback, "onWithdrawal")) { Do(ClubDeed.Leave); return false; }
+        if (Is(callback, "onSettingBuff")) return !Do(ClubDeed.Buff);
+        if (Is(callback, "onNameChange")) { Do(ClubDeed.Rename); return false; }
         if (Is(callback, "OnClubMemberPopupMenu"))
         {
             if (args != null && args.Length > 2)
@@ -178,6 +145,42 @@ public sealed class ClubDialogController : UiController
         return false;
     }
 
+    /// <summary>What the four buttons do: each asks in a box first. Whether one was shown.</summary>
+    bool Do(ClubDeed deed)
+    {
+        long id = clubId;
+        if (Asking || asked.Out(AskOf(id, deed))) return false;
+        MessageBoxData box;
+        switch (deed)
+        {
+            case ClubDeed.Invite:
+                box = MessageBoxQueue.CreateWithCallback(Common(0x361), 10, (b, x) => InviteAnswer(id, b, x));
+                box.SetInput(2, "", InviteNameMax, 0, 0);
+                break;
+            case ClubDeed.Rename:
+                box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(CommonKey("s_party_change_name"), NameLimit() / 2, NameLimit()), 10, (b, x) => RenameAnswer(id, b, x));
+                box.SetInput(2, "", NameLimit(), 0, 0);
+                break;
+            case ClubDeed.Leave:
+                if (Book?.GetClub(id) is not { } left) return false;
+                box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Common(0x363), Ms2.Formats.Options.StreamerMode.ClubName(left.Name, IsStreamerMode)), 1, (b, x) => WithdrawAnswer(id, b, x));
+                box.SetButtonPreset(2);
+                break;
+            default:
+                // uiclubdialog.cpp:205-209: GetFirstBuff's effect is the default (the exe reads it without a null test; an empty
+                // table opens no box here)
+                if (Book?.GetClub(id) is not { } club || BuffTable.First is not { } first) return false;
+                box = MessageBoxQueue.CreateWithCallback(CommonKey("s_club_ui_msg_buff_setting"), BuffBoxType, (b, x) => BuffAnswer(id, b, x));
+                box.Extra = "clubbuff";
+                box.SetButtonPreset(2);
+                (box.BuffId, box.BuffLevel) = club.BuffId != 0 ? (club.BuffId, club.BuffLevel) : (first.EffectId, first.EffectLevel);
+                box.BuffDesc = BuffName(box.BuffId, box.BuffLevel);
+                break;
+        }
+        Ask(id, box);
+        return true;
+    }
+
     static bool Is(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     // DELIBERATE DEPARTURE: the client's answers read m_nClubId when the box is answered, so a club picked (or a list refilled)
@@ -187,18 +190,18 @@ public sealed class ClubDialogController : UiController
     /// open (false), else the invite (FUN_140b160c0).</summary>
     bool InviteAnswer(long club, int button, MessageBoxData box)
     {
-        if (button != 0) return true;
+        if (button != 0) { question = null; return true; }
         string name = (InputText(box) ?? "").Trim(',');
         if (name.Length == 0) return false;
-        Book?.Invite(club, name);
+        Once(box, club, ClubDeed.Invite, () => Book?.Invite(club, name) == true);
         return true;
     }
 
     /// <summary>@0x140e0bdb0: the first button leaves the club (WithdrawFromClub).</summary>
     bool WithdrawAnswer(long club, int button, MessageBoxData box)
     {
-        if (button != 0) return true;
-        Book?.Withdraw(club);
+        if (button != 0) { question = null; return true; }
+        Once(box, club, ClubDeed.Leave, () => Book?.Withdraw(club) == true);
         return true;
     }
 
@@ -207,8 +210,8 @@ public sealed class ClubDialogController : UiController
     /// club's buff (FUN_140b163c0).</summary>
     bool BuffAnswer(long club, int button, MessageBoxData box)
     {
-        if (button != 0) return true;
-        if (BuffTable.FindById(Wtoi(box?.ClickedTag)) is { } row) Book?.SetBuff(club, row.EffectId, row.EffectLevel);
+        if (button != 0) { question = null; return true; }
+        Once(box, club, ClubDeed.Buff, () => BuffTable.FindById(Wtoi(box?.ClickedTag)) is { } row && Book?.SetBuff(club, row.EffectId, row.EffectLevel) == true);
         return true;
     }
 
@@ -228,10 +231,10 @@ public sealed class ClubDialogController : UiController
     /// <summary>@0x140e0bef0: the new name, trimmed of commas, empty keeps the box open; else RenameClub.</summary>
     bool RenameAnswer(long club, int button, MessageBoxData box)
     {
-        if (button != 0) return true;
+        if (button != 0) { question = null; return true; }
         string name = (InputText(box) ?? "").Trim(',');
         if (name.Length == 0) return false;
-        Book?.Rename(club, name);
+        Once(box, club, ClubDeed.Rename, () => Book?.Rename(club, name) == true);
         return true;
     }
 
@@ -243,33 +246,29 @@ public sealed class ClubDialogController : UiController
     public void RefreshCategoryList()
     {
         if (NoMovie || Book == null) return;
-        var clubs = Book.EstablishedClubs.OrderBy(c => (ulong)c.Id).ToList();
+        var clubs = SortedClubs();
         if (Host.Child("m_category") is { } list)
         {
             long picked = clubId;
             Host.Set(list, "selectedIndex", -1);
             var dp = NewProvider();
             string me = MyName();
-            bool sm = IsStreamerMode;
-            foreach (var c in clubs)
+            foreach (var e in clubs.ConvertAll(c => EntryOf(c, me)))
             {
                 var row = new List<(string, object)>
                 {
-                    ("clubSN", c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                    ("master", c.IsLeaderName(me) ? 1 : 0),
-                    ("label", Ms2.Formats.Options.StreamerMode.ClubName(c.Name, sm)),
-                    ("memberCount", ClientFormat.Format(Common(0x367), c.MemberCount, ClubInfo.MaxMembers)),
+                    ("clubSN", e.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("master", e.Leads ? 1 : 0),
+                    ("label", e.Name), ("memberCount", e.Count),
                 };
-                if (BuffIcon(c.BuffId, c.BuffLevel) is { } icon) row.Add(("buffIcon", icon));
-                row.Add(("nameChange", Now() > c.NameChangeAvailableTime ? 1 : 0));    // SetRowNameChange (@0x140e0d230)
+                if (e.BuffIcon is { } icon) row.Add(("buffIcon", icon));
+                row.Add(("nameChange", e.Renames ? 1 : 0));    // SetRowNameChange (@0x140e0d230)
                 Host.Invoke(dp, "push", Host.Obj(row.ToArray()));
             }
             Host.Set(list, "dataProvider", dp);
             Host.Invoke(list, "invalidate");
             Host.Invoke(list, "validateNow");
-            int at = clubs.FindIndex(c => c.Id == picked);
-            if (at >= 0) category = at;
-            else if (category >= clubs.Count) category = 0;
+            clubId = picked;
+            KeepPick(clubs);
             Host.Set(list, "selectedIndex", category);
         }
         Host.Invoke(Host.Entity, "showData", true);
@@ -281,22 +280,45 @@ public sealed class ClubDialogController : UiController
         if (NoMovie || Book?.GetClub(id) is not { } club) return;
         if (Host.Child("m_clubData") is not { } data || Host.Child("m_items", data) is not { } list) return;
         var dp = NewProvider();
-        if (club.Leader is { } leader) Host.Invoke(dp, "push", Host.Obj(MemberRow(leader, true)));
-        foreach (var m in club.Members)
+        foreach (var (m, leads) in InOrder(club))
         {
-            if (club.IsLeaderName(m.Info.Name)) continue;
-            Host.Invoke(dp, "push", Host.Obj(MemberRow(m, false)));
+            var p = PersonOf(m, leads);
+            Host.Invoke(dp, "push", Host.Obj(new (string, object)[]
+            {
+                ("master", leads), ("name", p.Name), ("info", p.Info), ("location", p.Place), ("profileImage", p.Picture), ("offline", (int)m.Offline),
+            }));
         }
         Host.Set(list, "dataProvider", dp);
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
     }
 
+    List<ClubInfo> SortedClubs() => Book == null ? [] : Book.EstablishedClubs.OrderBy(static c => (ulong)c.Id).ToList();
+
+    /// <summary>The row of the picked club, wherever it stands now; the first when a shorter list has none at its row.</summary>
+    void KeepPick(List<ClubInfo> clubs)
+    {
+        int at = clubs.FindIndex(c => c.Id == clubId);
+        if (at >= 0) category = at;
+        else if (category >= clubs.Count) category = 0;
+    }
+
+    bool CanRename(ClubInfo c) => Now() > c.NameChangeAvailableTime;
+
+    ClubEntry EntryOf(ClubInfo c, string me) => new(c.Id, Ms2.Formats.Options.StreamerMode.ClubName(c.Name, IsStreamerMode),
+        ClientFormat.Format(Common(0x367), c.MemberCount, ClubInfo.MaxMembers), BuffIcon(c.BuffId, c.BuffLevel), c.IsLeaderName(me), CanRename(c));
+
+    static IEnumerable<(ClubMember Member, bool Leader)> InOrder(ClubInfo club)
+    {
+        if (club.Leader is { } leader) yield return (leader, true);
+        foreach (var m in club.Members) if (!club.IsLeaderName(m.Info.Name)) yield return (m, false);
+    }
+
     object NewProvider() => Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
 
     /// <summary>FUN_140e0ca20 (@0x140e0ca20): name, "level job", the location (the time since the last visit when offline, else the
     /// channel and map), the profile image and the offline flag.</summary>
-    (string, object)[] MemberRow(ClubMember m, bool master)
+    ClubPerson PersonOf(ClubMember m, bool leads)
     {
         var info = m.Info;
         bool sm = IsStreamerMode;
@@ -313,15 +335,8 @@ public sealed class ClubDialogController : UiController
         }
         else if (info.Channel == 0 || sm) location = MapName(info.MapId);
         else location = ClientFormat.Format(Common(0x3d8), info.Channel, MapName(info.MapId));
-        return new (string, object)[]
-        {
-            ("master", master),
-            ("name", ShownName(info.Name, isMe)),
-            ("info", ClientFormat.Format(Common(0x360), (ushort)info.Level, JobName(info.Job))),
-            ("location", location),
-            ("profileImage", ProfileImagePath(info.CharacterId, info.Picture)),
-            ("offline", (int)m.Offline),
-        };
+        return new(info.CharacterId, ShownName(info.Name, isMe), ClientFormat.Format(Common(0x360), (ushort)info.Level, JobName(info.Job)), location,
+            ProfileImagePath(info.CharacterId, info.Picture), leads, m.Offline != 0);
     }
 
     public override void OnStreamerModeChanged()

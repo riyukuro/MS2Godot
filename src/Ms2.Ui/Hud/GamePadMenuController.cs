@@ -168,7 +168,7 @@ public sealed class GamePadMenuController : UiController
         foreach (var child in node.Children)
             if (IsVisible(child) && IsMenuEnabled(child.Id) && Entry(child.Id) is { } e) rows.Add(new() { Name = e.Name, Caption = e.Caption });
         pages[pages.Count] = rows.Count;
-        Native.Add(new() { Name = top.Name, Column = node.Col, Caption = top.Caption, Rows = rows.ToArray() });
+        Native.Add(new() { Name = top.Name, Column = node.Col, Caption = top.Caption, Rows = [.. rows] });
     }
 
     /// <summary>The members of one entry object: at most six (row, col, name, layerName, tooltipName, child).</summary>

@@ -3,7 +3,7 @@ using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Ui;
 
-/// <summary>The attendance as the engine draws it: a window for the mouse, a page for fingers.</summary>
+/// <summary>The attendance and the clubs as the engine draws them: a window for the mouse, a page for fingers.</summary>
 public partial class HudScene
 {
     ProgressLook attendLook;
@@ -26,5 +26,22 @@ public partial class HudScene
                 c.Native = page.View;
                 return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
             });
+    }
+
+    ProgressLook clubLook;
+    ProgressLook ClubLook() => clubLook ??= new(ClubCanvas.Movie, ClubCanvas.Ask)
+    {
+        Shown = () => ClubOpen ? clubMovie : null, IsNative = () => club?.Native != null,
+        Again = () => { club.Keep(); clubMovie = OtherForm(clubMovie, NewClubView); },
+    };
+
+    MovieDialog NewClubView()
+    {
+        var c = club;
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(ClubLook(), c, PhoneClubWindow.LayoutWidth,
+            () => { var h = new ClubWindowHost(c); return (h, (art, image, missing) => new ClubCanvas(h, assets, art, image, missing)); },
+            kit => { var page = new PhoneClubWindow(kit); return (new PhoneClubHost(c, page), page); });
     }
 }

@@ -6248,6 +6248,7 @@ public partial class HudScene : Node, IUiStageHost
         meratMarket?.OnProfileImage(characterId, images.ProfileImagePath(key, true));
         myInfo?.OnProfileImage(characterId, key);
         pcInfo?.OnProfileImage(characterId, key);
+        club?.OnProfileImage(characterId);
     }
 
     /// <summary>
@@ -8402,6 +8403,7 @@ public partial class HudScene : Node, IUiStageHost
         if (ItemMultiOpenOpen) itemMultiOpen.Tick();                          // UIItemMultiOpenBoxDialog::vfunc_15
         if (itemBreak is { IsClosed: false }) itemBreak.Tick();               // UIItemBreakDialog::vfunc_15
         if (AttendGiftOpen) attendGift.Tick();                                // the attendance's day changes while it is open
+        if (ClubOpen) club.Tick();
         if (itemLock is { IsClosed: false }) itemLock.Tick();                 // UIItemLockDialog::vfunc_15 (uiitemlockdialog.cpp:333)
         TickPartySearch();                                                   // UIPartySearchDialog::vfunc_15
         TickPartyDps();                                                      // UIPartyDPSDialog::vfunc_72
