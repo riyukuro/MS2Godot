@@ -24,7 +24,7 @@ public sealed class PhoneSurvivalResultWindow : PhoneProgressWindow
         view.Moved = MarkAll;
     }
 
-    public override void Start() { SetTitle(Word("$s_maple_survival_result_bottom_title"), null); MarkAll(); }
+    public override void Start() { SetTitle(Word(SurvivalLobbyView.TitleKey), null); MarkAll(); }
 
     protected override void Build(PhoneArea area) { if (area == side) BuildSide(); else if (area == page) BuildPage(); }
 
@@ -66,7 +66,7 @@ public sealed class PhoneSurvivalResultWindow : PhoneProgressWindow
         {
             if (View.Items[i] is not { } item) continue;
             any = true;
-            page.Parts.Add(ItemAt("item " + Id(i), new PhoneRect(c.X + g + i * (slot + g), y, slot, slot), item, page));
+            page.Parts.Add(ItemAt("item " + Id(i), new PhoneRect(c.X + i * (slot + g), y, slot, slot), item, page));
         }
         if (any)
         {
@@ -74,20 +74,23 @@ public sealed class PhoneSurvivalResultWindow : PhoneProgressWindow
             page.Parts.Add(Kit.Text("items head", Word(SurvivalResultView.ItemsKey), size, Good, c.X + g, y + line / 2, width: c.W - 2 * g));
         }
         // what stands over the items shares the room that is left
-        int rows = 4 * line + bar + g, room = y - c.Y, step = Math.Max(0, (room - rows) / 5);
+        string told = View.Bonus && View.BonusTip() is { } tip && tip.TryGetValue("text", out var said) ? said as string : null;
+        int high = told == null ? line : M.Button + g, ends = c.W;
+        int rows = 3 * line + high + bar + g, room = y - c.Y, step = Math.Max(0, (room - rows) / 5);
         y = c.Y + step;
         Pair(page, "rating", SurvivalResultView.RatingKey, PhoneMarkup.Text(View.Rating ?? T(SurvivalResultView.UnrankedKey)), y, line, size, PhoneKit.Gold, PhoneKit.White, c);
         y += line + step;
         string level = PhoneMarkup.Text(View.Level);
         if (View.Rose) level = Word(SurvivalResultView.LevelUpKey) + "  " + level;
-        Pair(page, "level", SurvivalResultView.LevelKey, level, y, line, size, PhoneKit.Gold, View.Rose ? PhoneKit.Gold : PhoneKit.White, c);
-        if (View.Bonus && View.BonusTip() is { } tip && tip.TryGetValue("text", out var said) && said is string bonus)
+        if (told != null)
         {
-            // what the arrow behind the level tells under a mouse
-            int wide = Math.Max(M.S(110), M.Tap), x = c.X + c.W / 2 - wide / 2;
-            page.Parts.Add(Kit.Button("bonus", new PhoneRect(x, y + (line - M.Button) / 2, wide, M.Button), "", () => ShowBonus(bonus), icon: Arrow, iconHeight: M.S(40)));
+            // what the arrow behind the level tells under a mouse; it ends the line
+            int wide = Math.Max(M.S(110), M.Tap);
+            page.Parts.Add(Kit.Button("bonus", new PhoneRect(c.Right - wide, y, wide, M.Button), "", () => ShowBonus(told), icon: Arrow, iconHeight: M.S(40)));
+            ends -= wide;
         }
-        y += line;
+        Pair(page, "level", SurvivalResultView.LevelKey, level, y, told == null ? line : M.Button, size, PhoneKit.Gold, View.Rose ? PhoneKit.Gold : PhoneKit.White, c with { W = ends });
+        y += high;
         Gauge(page.Parts, "exp", new PhoneRect(c.X + g, y, c.W - 2 * g, bar), View.Share, PhoneMarkup.Text(View.Exp ?? T(SurvivalResultView.MostKey)));
         y += bar + g + step;
         Pair(page, "prestige", SurvivalResultView.PrestigeKey, View.Prestige, y, line, size, Good, PhoneKit.White, c);

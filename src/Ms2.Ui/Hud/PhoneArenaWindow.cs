@@ -49,7 +49,7 @@ public sealed class PhoneArenaWindow : PhoneProgressWindow
             int stamp = View.Signed == arena ? Math.Min(M.S(102), high / 2 + M.S(14)) : 0, seal = stamp * 46 / 36, room = box.W - 4 * g;
             Kit.Put(p, PhoneMarkup.Text(View.NameOf(arena)), M.S(46), shut ? PhoneKit.OffInk : PhoneKit.White, 2 * g, box.Y + high / 2 - M.S(38), room - seal);
             Kit.Put(p, PhoneMarkup.Text(View.WaitOf(arena)), M.S(38), shut ? PhoneKit.OffInk : Soft, 2 * g, box.Y + high / 2 + M.S(38), room);
-            if (stamp > 0) p.Icons.Add(new PhoneIcon(Seal, new PhoneRect(box.Right - g - seal, box.Y + g / 2, seal, stamp)));
+            if (stamp > 0) p.Icons.Add(new PhoneIcon(Seal, new PhoneRect(box.Right - 2 * g - seal, box.Y + g, seal, stamp)));
             l.Parts.Add(p);
         }
         Barred(list);

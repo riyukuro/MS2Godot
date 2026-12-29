@@ -63,7 +63,7 @@ public sealed class PhoneDuelResultWindow : PhoneProgressWindow
         if (face > 0)
         {
             var at = new PhoneRect(side == 0 ? box.X + 2 * g : box.Right - 2 * g - face, y, face, face);
-            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, at, 0x0a0e14));
+            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, at, 0x5a6472));
             if (s.Picture.Length > 0) p.Icons.Add(new PhoneIcon(s.Picture, at));
             int score = Math.Min(M.S(200), face);
             Kit.Put(p, Id(s.Score), score, color, side == 0 ? (at.Right + box.Right) / 2 : (at.X + box.X) / 2, y + face / 2, box.W / 3, align: PhoneAlign.Middle);
