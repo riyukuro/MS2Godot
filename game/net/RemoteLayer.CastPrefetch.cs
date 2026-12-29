@@ -137,6 +137,19 @@ public sealed partial class RemoteLayer
         castsPassed = 0;
         SpawnCost.Enter(SpawnCost.Part.Casts);
         long t0 = Stopwatch.GetTimestamp();
+        try { HandSome(ask, t0); }
+        catch (Exception ex)
+        {
+            // these casts play as they do without this; the player's frame and the players behind go on
+            if (castAsks.Count > 0 && castAsks.Peek() == ask) castAsks.Dequeue();
+            GD.PushWarning($"cast prefetch: {ex.Message}");
+        }
+        finally { SpawnCost.Leave(); ArrivalTime.Add(t0); }
+    }
+    int castsPassed;
+
+    void HandSome(CastAsk ask, long t0)
+    {
         do HandCast(ask, ask.Casts[ask.Next], ask.Next < ask.Normal);
         while (++ask.Next < ask.Casts.Count && (double.IsPositiveInfinity(DressMs) || Stopwatch.GetElapsedTime(t0).TotalMilliseconds < CastHandMs));
         if (ask.Next == ask.Casts.Count)
@@ -149,10 +162,7 @@ public sealed partial class RemoteLayer
             CastSeqsPrefetched += ask.Anims.Prefetch(ask.Seqs);
             if (npcs.Preload is { } preload && ask.Files.Count > 0) FieldAudio.Instance?.PredecodeEffectSounds(preload.Table, ask.Files, ask.Job);
         }
-        SpawnCost.Leave();
-        ArrivalTime.Add(t0);
     }
-    int castsPassed;
 
     void HandCast(CastAsk ask, (int Id, int Level) cast, bool normal)
     {

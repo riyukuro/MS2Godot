@@ -418,8 +418,16 @@ public sealed partial class RemoteLayer
         if (!ready && h.Body == null && !GearReady(h.Add)) GearForcedTakes++;
         takenBody = h.Body;
         try { Apply(h.Add); }
+        catch (Exception ex) { EventFault(nameof(UserAddedEvent), ex); }
         finally { takenBody = null; }
-        while (h.Pending.TryDequeue(out var ev)) Apply(ev);
+        while (h.Pending.TryDequeue(out var ev)) ApplyWaited(ev);
+    }
+
+    /// <summary>An event that waited: a throw stops its own handling only, as in <see cref="Drain"/>, so the ones behind it are not lost.</summary>
+    void ApplyWaited(ReplayEvent ev)
+    {
+        try { Apply(ev); }
+        catch (Exception ex) { EventFault(ev.GetType().Name, ex); }
     }
 
     void DropHeld(HeldUser h)

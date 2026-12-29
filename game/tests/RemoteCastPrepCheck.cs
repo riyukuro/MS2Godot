@@ -211,6 +211,21 @@ public partial class RemoteCastPrepCheck : Node3D
         Check(preload.NpcFiles.Count == listed && preload.Pending == 0,
             $"a second player of the same skills listed {preload.NpcFiles.Count - listed} files again ({preload.Pending} pending)");
         GD.Print($"remote cast prep: second player, files listed {preload.NpcFiles.Count - listed} more");
+
+        // a cast whose hand-over throws: the frames and the next player's casts go on
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+        layer.Tracker.AddUser(new UserAddedEvent(0, User(12, gender, best.Job, levelled), false));
+        until = Time.GetTicksMsec() + 5000;
+        while (layer.CastsWaiting == 0 && Time.GetTicksMsec() < until) await Frame();
+        var asks = (System.Collections.IEnumerable)typeof(RemoteLayer).GetField("castAsks", Any)!.GetValue(layer);
+        foreach (var ask in asks)
+        {
+            ask.GetType().GetField("Casts")!.SetValue(ask, new List<(int Id, int Level)> { (-7, 1) });   // no list was made for it
+            ask.GetType().GetField("Normal")!.SetValue(ask, 1);
+        }
+        Check(layer.CastsWaiting == 1, $"{layer.CastsWaiting} players' casts wait (1 expected)");
+        for (int i = 0; i < 10; i++) await Frame();
+        Check(layer.CastsWaiting == 0, "a cast whose hand-over throws is tried again each frame");
     }
 
     void Done()

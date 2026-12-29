@@ -2067,6 +2067,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         switch (ev)
         {
             case UserAddedEvent add:
+                var body = takenBody;   // what hears of the player it replaces below may take another held one
+                takenBody = null;
                 if (add.User.User.CharacterId == selfCharacter) break;
                 // a replaced or leaving PC: PCBase::vfunc_15 (pcbase.cpp:873) clears buffs while the PC is still in the map (worldservice_1.cpp:3216-3220);
                 // ~PC drops its m_spRandomTarget12c8 (pc.cpp:738), and the new PC's starts at 1 (randomtargeteffect.cpp:149)
@@ -2078,8 +2080,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 if (parts) { SpawnCost.On = true; SpawnCost.Reset(); }
                 try
                 {
-                    var body = takenBody ?? StartBody(add);
-                    takenBody = null;
+                    body ??= StartBody(add);
                     var gear = body.Gear;
                     Remote added;
                     SpawnCost.Enter(SpawnCost.Part.Hooks);

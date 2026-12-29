@@ -81,9 +81,10 @@ public sealed partial class RemoteLayer
         long t0 = Stopwatch.GetTimestamp();
         equip.Take(h.Prep);
         try { RideOn(h.User, h.Action); }
+        catch (Exception ex) { EventFault("a player's mount", ex); }
         finally { equip.Release(h.Prep); }
         ArrivalTime.Add(t0); steps++;
-        while (h.Pending.TryDequeue(out var ev)) Apply(ev);
+        while (h.Pending.TryDequeue(out var ev)) ApplyWaited(ev);
     }
 
     /// <summary>The rides whose model is read, each frame before the queue, as far as the frame's dressing time goes.</summary>

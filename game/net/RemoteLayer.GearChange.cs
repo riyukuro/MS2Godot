@@ -106,9 +106,10 @@ public sealed partial class RemoteLayer
             RedressNow(h.User, h.Forced.Count > 0 ? h.Forced[0] : null);
             for (int i = 1; i < h.Forced.Count; i++) RedressNow(h.User, h.Forced[i]);
         }
+        catch (Exception ex) { EventFault("a player's new gear", ex); }
         finally { if (h.Prep != null) equip.Release(h.Prep); }
         ArrivalTime.Add(t0); steps++;
         // the casts that waited for it; one of them may change the gear again
-        while (h.Pending?.TryDequeue(out var ev) == true) if (!HoldFor(ev)) Apply(ev);
+        while (h.Pending?.TryDequeue(out var ev) == true) if (!HoldFor(ev)) ApplyWaited(ev);
     }
 }

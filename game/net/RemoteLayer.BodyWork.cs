@@ -16,7 +16,7 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class RemoteLayer
 {
-    sealed class BodyWork
+    internal sealed class BodyWork
     {
         public EquipApplier.GearPrep Gear;
         public Ms2.Formats.Model.ModelData Model;
@@ -48,6 +48,11 @@ public sealed partial class RemoteLayer
     /// <summary>Checks: each body is made in one go, one a frame when the time is spent (the rule before the pieces).</summary>
     public static bool BodiesWhole;
 
+#if MS2_TESTHOOKS
+    /// <summary>Checks: called before each piece of a body; what it throws is the piece's fault.</summary>
+    internal Action<BodyWork> BodyStepping;
+#endif
+
     /// <summary>The body <see cref="TakeHeld"/> hands to its add.</summary>
     BodyWork takenBody;
     int steps;             // this frame's pieces
@@ -73,7 +78,13 @@ public sealed partial class RemoteLayer
         if (w.Built) return false;
         long t0 = Stopwatch.GetTimestamp();
         SpawnCost.Enter(SpawnCost.Part.Dress);
-        try { if (w.Steps.MoveNext()) { BodySteps++; return true; } }
+        try
+        {
+#if MS2_TESTHOOKS
+            BodyStepping?.Invoke(w);
+#endif
+            if (w.Steps.MoveNext()) { BodySteps++; return true; }
+        }
         finally
         {
             SpawnCost.Leave();
@@ -102,8 +113,10 @@ public sealed partial class RemoteLayer
     /// <summary>The body of an add that runs: the pieces missing are made now, and what the player's tab setting shows by now is on it.</summary>
     void FinishBody(BodyWork w, FieldAddUser u)
     {
-        if (!w.Built && w.Visual == null) { while (StepBody(w)) { } return; }
-        while (StepBody(w)) { }
+        bool begun = w.Built || w.Visual != null;
+        try { while (StepBody(w)) { } }
+        catch { DropBody(w); throw; }
+        if (!begun) return;
         var worn = WornOf(u).ToList();   // perf-ok: once per player who comes into view
         if (!worn.SequenceEqual(w.Worn)) equip.Reapply(w.Visual, worn);
     }
@@ -174,10 +187,11 @@ public sealed partial class RemoteLayer
             try { while (StepBody(h.Body) && BodiesWhole) { } }
             catch (Exception ex)
             {
-                heldUsers.Remove(h.Add.User.ObjectId);
+                // the player is shown all the same, dressed in one go, and its packets run
                 DropBody(h.Body);
+                h.Body = null;
                 EventFault("a player's body", ex);
-                return false;
+                return true;
             }
             finally { ArrivalTime.Add(t0); steps++; }
         }
