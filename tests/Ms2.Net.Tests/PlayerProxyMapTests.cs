@@ -25,6 +25,16 @@ public class PlayerProxyMapTests {
     }
 
     [Test]
+    public void APlayerIsFoundByTheAccount() {
+        var m = new PlayerProxyMap();
+        m.Add(new ProxyGameObj { Command = 3, ObjectId = 10, CharacterId = 5, AccountId = 70, Name = "Eve" });
+        m.Add(new ProxyGameObj { Command = 3, ObjectId = 11, CharacterId = 70, AccountId = 5, Name = "Ann" });
+        Assert.That((m.ByAccount(70)?.Name, m.ByAccount(5)?.Name, m.ByAccount(10), m.ByAccount(0)), Is.EqualTo(("Eve", "Ann", (ProxyGameObj)null, (ProxyGameObj)null)));
+        m.Remove(10);
+        Assert.That(m.ByAccount(70), Is.Null);
+    }
+
+    [Test]
     public void AnIdTakenByAnotherCharacterDropsTheFirst() {
         var m = new PlayerProxyMap();
         m.Add(P(10, 5, "Eve"));

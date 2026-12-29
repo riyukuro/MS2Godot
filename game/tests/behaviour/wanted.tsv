@@ -278,6 +278,29 @@ pets	picture	choice \d+	.*	The words of the chosen talents stand over their ligh
 pets	motion	the rest|title.*	server point	The same light goes over the pet in both; how often a square of it changes depends on when it began.
 pets	tooltip|state	movie|tooltip	click food 0	A click puts the tooltip away until the mouse moves, as over the pets. The movie leaves it over the food that only gets a frame.
 pets	picture|change	lock \d+	click lock \d+	The button under the resting mouse stays lit. The movie draws it anew and lights it with the next move.
+home_info	time	window	click balance	The movie's light takes longer to come and to go.
+home_info	sound	button_click	click (remove|any) \d+|click book|press any \d+|drag any \d+ -> any \d+	A button that lies inside another makes the movie ask for the click sound twice; one is heard.
+home_info	picture|change	remove \d+|the rest	wheel remove \d+ .*|wheel any \d+ .*	After the wheel the button that came under the mouse lights at once. The movie lights it with the next move of the mouse.
+home_info	picture|change	fold|title	click fold|out	The button under the resting mouse stays lit. The movie draws it anew and lights it with the next move.
+home_info	tooltip|state	movie|tooltip	over any \d+	While a button is held no tooltip shows. The movie shows the one of what the mouse passes.
+house_points	state	cursor	over take|click take	The reward that was taken already cannot be pressed, and the pointer says so.
+house_points	sound	button_click	click help	The question mark only explains: a press on it does nothing, and nothing is heard.
+house_points	time	window	.*	The movie's light takes longer to come and to go.
+cube_bill	time	window	open|reopen	The button to buy waits a moment after the opening, as in the market's bill: a second click meant for what lay there before buys nothing.
+cube_bill	sound	button_click	double buy	The second of two quick clicks buys nothing, and nothing is heard.
+home_menu	tooltip|state	native|tooltip	over tool 0|out|over any \d+|wheel any \d+ .*|click any \d+|right any \d+|server .*	The first tool explains itself too, with the text the game has for it. In the movie it shows none.
+home_menu	picture|change	tool \d+	press tool \d+|press any \d+	A tool that is held looks pressed. In the movie it only stays lit.
+home_menu	tooltip|state|picture|change	native|tooltip|tool \d+	server .*|right any \d+	The tools that come under the resting mouse light and explain themselves at once. The movie waits for the next move of the mouse.
+house_points	tooltip|state	movie|tooltip	click gift|drag any \d+ -> any \d+|press any \d+|click any \d+	A press puts the tooltip away until the mouse moves on. The movie leaves it.
+build_keys	picture|change	fold	right any \d+|press .*|out	A button that is held looks pressed also when the mouse comes back to it. In the movie it is only lit.
+palette	call	Send	click type \d+	The movie asks for the first piece twice, once from its list and once from the client. The native window asks once.
+palette	time	window	.*	The movie's light takes longer to come and to go.
+palette	tooltip|state	native|tooltip	wheel piece \d+ .*|wheel any \d+ .*|right any \d+	After the wheel the piece that came under the mouse explains itself at once. The movie waits for the next move of the mouse.
+palette	picture|change	piece \d+|the rest	wheel piece \d+ .*|wheel any \d+ .*|drag any \d+ -> any \d+	After the wheel the piece that came under the mouse lights at once, and an open choice shuts. In the movie the piece waits for the next move of the mouse and the choice stays open.
+palette	picture|change	piece \d+	press piece \d+|press any \d+|out|over any \d+|click title	The light of a piece goes with the mouse. The movie lets it fade, and a held piece has no frame before the button is let go.
+palette	picture|change	main|sub|order	click (main|sub|order|title)|click any \d+|over any \d+|over choice \d+|out	The button of an open choice stays lit. In the movie it goes dark while the choice is open.
+palette	picture|change	usable|owned	click (usable|owned)|server .*|out	The box under the resting mouse stays lit. The movie draws it anew and lights it with the next move.
+palette	picture|motion|change	search|magnifier|the rest	click search|type .*|click magnifier|key .*|out	A field that is written in has a steady frame. In the movie it pulses.
 premium_club	picture|change	card \d+	.*	The native window writes an item's name whole, and smaller when it has to. The movie cuts it off at the third line.
 premium_club	picture|change|motion	the rest	.*	The hand of the clock goes round in both. Where it stands depends on when the window was opened.
 premium_club	sound	button_click	(click|press) (any )?take \d+	The movie's button and the list under it both ask for the click. It is heard once in either.

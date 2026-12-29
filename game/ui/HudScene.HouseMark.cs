@@ -86,15 +86,19 @@ public partial class HudScene
             },
             PlaySound = UiSound.PlayName,
         };
-        var m = houseMarkMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        houseMarkMovie = NewHouseMarkDialog(c);
         c.Unloaded += () =>
         {
+            if (houseMark != c) return;
+            houseMark = null;
+            houseSigns?.Stop();
+            houseSigns = null;
+            if (houseMarkMovie is not { } m) return;
+            houseMarkMovie = null;
             m.Host.Unload();
             m.QueueFree();
-            if (houseMarkMovie == m) houseMarkMovie = null;
-            if (houseMark == c) houseMark = null;
         };
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(houseMarkMovie);
         return c;
     }
 

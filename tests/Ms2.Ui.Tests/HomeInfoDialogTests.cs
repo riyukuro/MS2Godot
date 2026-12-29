@@ -45,7 +45,7 @@ public class HomeInfoDialogTests
         public bool FeatureFlag(int id) => false;
         public bool BlueprintAvailable { get; set; }
         public readonly Dictionary<long, string> InField = new();
-        public string FieldCharacterName(long id) => InField.TryGetValue(id, out var n) ? n : null;
+        public string FieldPlayerName(long id) => InField.TryGetValue(id, out var n) ? n : null;
         public string AddressText { get; set; } = "Addr";
         public int CurrentChannel { get; set; } = 3;
         public HomeCooldowns Cooldowns { get; } = new();

@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// @0x140fadf60, the item event flush), the server's 0x27 (RefreshInfo, scenestategame.cpp:10560-10590) and the resize answers
 /// (vfunc_84).
 /// </summary>
-public class HousingPointDialogController : HomeResizeDialogController
+public partial class HousingPointDialogController : HomeResizeDialogController
 {
     public new const int UiId = 0x4f28;
     /// <summary>The mastery dialog the leisure button toggles, its housing main tab and sub type (SetMainTab(2, 8)).</summary>
@@ -68,7 +68,7 @@ public class HousingPointDialogController : HomeResizeDialogController
     /// RefreshList (then the item event listener, which the HUD's cube change hook stands for).</summary>
     protected override void AfterDialogLoad()
     {
-        if (Host?.Entity != null) BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
+        if (Host?.Entity != null && Native == null) BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
         RefreshFoldButton();
         RefreshInfo();
         Refresh();
@@ -78,9 +78,12 @@ public class HousingPointDialogController : HomeResizeDialogController
     /// <summary>vfunc_34 (@0x140fadf60): the three refreshes after a cube was added or removed.</summary>
     public void OnCubesChanged()
     {
+        (filled, later) = (false, true);
         RefreshInfo();
         Refresh();
         RefreshList();
+        later = false;
+        if (filled) FillNative();
     }
 
     /// <summary>vfunc_28 (@0x140fadfd0): UIHomeResizeDialog's four buttons first, then (_stricmp) OnRewardItem and
@@ -102,7 +105,8 @@ public class HousingPointDialogController : HomeResizeDialogController
     /// <summary>OnRewardItem (@0x140faefe0): while today's reward is not taken, RequestCube 0x28, then the guide trigger 0x1b 2.</summary>
     public void OnRewardItem()
     {
-        if (TakenToday()) return;
+        asked.Expire();
+        if (TakenToday() || !asked.Begin(0)) return;
         Send(new HousingRewardRequest());
         GuideTrigger(GuideTriggerType, 2);
     }
@@ -134,7 +138,8 @@ public class HousingPointDialogController : HomeResizeDialogController
     public void RefreshFoldButton()
     {
         if (!OwnsHouse() || Host?.Entity == null) return;
-        if (Host.Child("m_fold") is { } fold) Host.Set(fold, "selected", !InCubeMode());
+        if (Native != null) Native.Fold(!InCubeMode());
+        else if (Host.Child("m_fold") is { } fold) Host.Set(fold, "selected", !InCubeMode());
     }
 
     /// <summary>The "buildInteriorInfo" members (RefreshInfo @0x140fae1d0): interiorMaxExp only with the next grade's row,
@@ -170,8 +175,9 @@ public class HousingPointDialogController : HomeResizeDialogController
     public void RefreshInfo()
     {
         if (Host?.Entity is not { } e) return;
-        var m = InfoMembers();
-        Host.Invoke(e, "buildInteriorInfo", Host.Obj(m.ToArray()));
+        if (TakenToday()) asked.Clear();
+        if (Native != null) FillNative();
+        else Host.Invoke(e, "buildInteriorInfo", Host.Obj(InfoMembers().ToArray()));
         if (CanReceiveReward()) GuideTrigger(GuideTriggerType, 1);
         Changed?.Invoke();
     }
@@ -195,6 +201,7 @@ public class HousingPointDialogController : HomeResizeDialogController
     public void RefreshList()
     {
         if (!HasPlayer() || Host?.Entity is not { } e) return;
+        if (Native != null) { FillNative(); Changed?.Invoke(); return; }
         var list = ListRows().Select(r => (object)Host.Obj(("name", r.Name), ("count", r.Count), ("point", r.Point), ("active", r.Active))).ToList();
         Host.Invoke(e, "buildInteriorList", Host.Obj(("interiorList", list)));
         Changed?.Invoke();
@@ -242,7 +249,8 @@ public class HousingPointDialogController : HomeResizeDialogController
     public override void Refresh()
     {
         if (!HasPlayer() || Host?.Entity is not { } e) return;
-        Host.Invoke(e, "buildInteriorExtension", Host.Obj(
+        if (Native != null) FillNative();
+        else Host.Invoke(e, "buildInteriorExtension", Host.Obj(
             ("place", PlaceText()),
             ("extensionArea", K("s_home_info_area", Area())),
             ("extensionHeight", K("s_home_info_height", Height())),

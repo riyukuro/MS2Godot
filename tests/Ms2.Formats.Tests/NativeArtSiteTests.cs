@@ -55,6 +55,8 @@ public class NativeArtSiteTests
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["TamingSignArt.Ask"] = "in play: the gauge over a pet of the field, when the player begins to tame it",
+        ["HouseSignArt.Ask"] = "always shown: the signs over the plots of a map with houses",
+        ["BirdSignArt.Ask"] = "in play: the name over the guide who is followed",
         ["EmoteFilmArt.Ask"] = "a feeling over an npc's head in a talk: small, and the talk goes on before another one is shown",
         ["TombSignArt.Ask"] = "in play: the gauge over a tomb, there with the tomb; the own one is made with the HUD",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
@@ -72,6 +74,7 @@ public class NativeArtSiteTests
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
         "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask",
         "PetSystemCanvas.Ask", "ItemLockCanvas.Ask",
+        "HomeInfoCanvas.Ask", "HomeMenuCanvas.Ask", "HousingPointCanvas.Ask", "ConstructHelpCanvas.Ask", "CubePaletteCanvas.Ask", "CubeBillCanvas.Ask",
         "VipCanvas.Ask", "OfferCanvas.Ask", "SalonsCanvas.Ask", "ServiceBillCanvas.Ask", "SceneExitCanvas.Ask", "BeautyCanvas.Ask", "ClosetCanvas.Ask",
         "PlacedCanvas.Ask" };       // the parts for colours and shares, which their windows ask for
 

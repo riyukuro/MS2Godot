@@ -23,6 +23,8 @@ public partial class HudScene
         public bool Late;
         /// <summary>What the dialog reads its player and its tables from; null: the display's own.</summary>
         public Func<UiModel> Model;
+        /// <summary>A window with no page of its own whose place another page may take: whether it does now.</summary>
+        public Func<bool> Covered;
         /// <summary>A phone shows a page of its own for it; false: what is drawn here, only larger.</summary>
         public bool Paged = true;
         public PhoneWindow Page => Shown()?.View?.Native is Native.PhonePageCanvas c ? c.Page : null;
@@ -62,7 +64,7 @@ public partial class HudScene
     }
 
     /// <summary>The window opens as a page for fingers.</summary>
-    bool PagesFor(ProgressLook look) => look.Paged && !look.PhoneBroken && PhoneUi.Chosen(GetWindow());
+    bool PagesFor(ProgressLook look) => look.Paged && (look.Covered?.Invoke() ?? (!look.PhoneBroken && PhoneUi.Chosen(GetWindow())));
 
     /// <summary>A page draws nothing of the desktop's pictures: they are not made for it.</summary>
     void PrepareProgressArts(Action<DrawnLook> prepare) { foreach (var look in ProgressLooks) if (!PagesFor(look)) prepare(look); }
@@ -74,7 +76,7 @@ public partial class HudScene
         {
             if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(), VipLook(), OfferLook(), SalonsLook(), BeautyLook(), ClosetLook(), ServiceBillLook(), SceneExitLook(),
                 EmoteLook(), CoupleEmoteLook(), EmoticonLook(), SymbolLook(), SuperChatLook(), ChatTabLook(), LootLook(), PresetLook(), PetUseLook(), SkillPreviewLook(), SkillSetLook(),
-                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), .. ExtendedLooks()]);
+                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), HomeInfoLook(), HomeMenuLook(), BuildKeysLook(), HousingPointLook(), CubeBillLook(), PaletteLook(), .. ExtendedLooks()]);
             return progressLooks;
         }
     }
