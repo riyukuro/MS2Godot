@@ -124,8 +124,11 @@ public static class NifCache
     }
 
     /// <summary>A use of a model already taken (the client's Load on a cache hit): refreshes its last use and lowers its class
-    /// to the asked one; nothing when it is not kept.</summary>
-    public static void Touch(PackSet packs, string key, CacheClass cls) => Find(models, packs, key, cls);
+    /// to the asked one, held by the lease if there is one; nothing when it is not kept.</summary>
+    public static void Touch(PackSet packs, string key, CacheClass cls, Lease lease = null)
+    {
+        if (Find(models, packs, key, cls) is { } e) lease?.Hold(e);
+    }
 
     static Entry Find(Dictionary<(PackSet, string), Entry> d, PackSet packs, string key, CacheClass cls)
     {

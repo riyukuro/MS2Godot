@@ -2000,6 +2000,10 @@ public sealed partial class EquipApplier
             parent.AddChild(holder);
         }
         fx.Name = prefix + fx.Name;
+        // in use for as long as it hangs: a body shown again after a ride or a death plays it from what is kept
+        var worn = new NifCache.Lease();
+        fx.TreeEntered += () => Ui.EffectNif.Hold(packs, part.FilePath, worn);
+        fx.TreeExited += () => { Ui.EffectNif.Touch(packs, part.FilePath); worn.Dispose(); };
         if (holder is Ui.SeparateNode3D) holder.Name = prefix + "separate";
         fx.Visible = part.StartDelay <= 0;
         holder.AddChild(fx);
