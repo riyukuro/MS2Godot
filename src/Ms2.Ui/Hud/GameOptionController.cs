@@ -2326,10 +2326,13 @@ public sealed class GameOptionController : UiController, IOptionTab
         if (!Rt.ToBoolean(Host.Get(slider, "showSnapping")) || Host.Get(slider, "m_gaps") is not AsDisplayObject marks
             || Host.Get(slider, "track") is not AsDisplayObject track) return;
         int steps = (int)(range / Rt.ToNumber(Host.Get(slider, "snapInterval"))), was = Rt.ToInt32(Host.Get(marks, "numChildren"));
+        double left = Rt.ToNumber(Host.Get(slider, "offsetLeft"));
+        double room = Rt.ToNumber(Host.Get(track, "width")) - left - Rt.ToNumber(Host.Get(slider, "offsetRight"));
+        // one data set has a mark for each 1%: the whole units between them add up to more than the track, so each tenth has one
+        if (steps >= 20 && room / steps < 4) steps /= 10;
         if (steps <= 0 || was == 0 || was == steps + 1) return;
         string mark = Rt.ToString(Host.Get(slider, "snappingObject"));
-        double left = Rt.ToNumber(Host.Get(slider, "offsetLeft"));
-        double step = Math.Round((Rt.ToNumber(Host.Get(track, "width")) - left - Rt.ToNumber(Host.Get(slider, "offsetRight"))) / steps);
+        double step = Math.Round(room / steps);
         double y = Rt.ToNumber(Host.Get(track, "y")) + Rt.ToNumber(Host.Get(track, "height"));
         for (int i = was - 1; i >= 0; i--) Host.Invoke(marks, "removeChildAt", (double)i);
         for (int i = 0; i <= steps; i++)

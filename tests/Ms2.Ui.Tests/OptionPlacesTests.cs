@@ -118,6 +118,24 @@ public class OptionPlacesTests
         foreach (int tab in p.Tabs.Keys) Assert.That(Movie(tab), Is.EquivalentTo(first[tab]), $"page {tab}");
     }
 
+    /// <summary>The marks of the damage size slider end with its track, also where the data asks for one for each 1%.</summary>
+    [Test, GameData]
+    public void TheMarksOfTheDamageSizeFitTheTrack()
+    {
+        const string name = "m_damageTextScaleStep";
+        var p = OptionFormTests.Open();
+        p.Show(p.Movie.Dialog.MovieIndex(2));
+        var slider = p.Control(name);
+        foreach (double snap in new[] { Rt.ToNumber(p.H.Get(slider, "snapInterval")), 1.0 })
+        {
+            p.H.Set(slider, "snapInterval", snap);
+            p.Movie.Tab.SetRange(name, GameOption.Interface.MinDamageTextScaleStep, GameOption.Interface.MaxDamageTextScaleStep);
+            var marks = (AsDisplayObject)p.H.Get(slider, "m_gaps");
+            Assert.That(Rt.ToNumber(p.H.Get(marks, "numChildren")), Is.EqualTo(16), $"a mark each 10%, snap {snap}");
+            Assert.That(Rt.ToNumber(p.H.Get(marks, "width")), Is.LessThan(Rt.ToNumber(p.H.Get(p.H.Get(slider, "track"), "width"))));
+        }
+    }
+
     /// <summary>The names the merged rows had are still found, by the row that does their work now.</summary>
     [TestCase("limit frame rate in background", "m_bgFrameLimit")]
     [TestCase("damage text size", "m_damageTextScaleStep")]
