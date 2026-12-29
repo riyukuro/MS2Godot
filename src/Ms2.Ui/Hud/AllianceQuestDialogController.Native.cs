@@ -24,7 +24,9 @@ public sealed partial class AllianceQuestDialogController
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
     public override void Layout(double stageW, double stageH)
     {
-        if (Native is { } n) n.Layout(this, base.Layout, stageW, stageH); else base.Layout(stageW, stageH);
+        if (Native is not { } n) { base.Layout(stageW, stageH); return; }
+        n.Layout(this, base.Layout, stageW, stageH);
+        n.SetStage(stageH);
     }
 
     void FillNative()

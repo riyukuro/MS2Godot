@@ -100,6 +100,18 @@ public class AllianceQuestWindowTests
             Assert.That(w.HitTest(x, y).Part, Is.EqualTo((int)AllianceSpot.Body), $"{x}, {y}");
     }
 
+    [Test]
+    public void TheDarkEdgesLieOnTheScreensEdges()
+    {
+        var v = new AllianceQuestView();
+        v.SetStage(720);
+        Assert.That(v.Beyond, Is.Zero);
+        v.SetStage(1080);
+        Assert.That(v.Beyond, Is.Zero, "where the original has them");
+        v.SetStage(1440);
+        Assert.That(v.Beyond, Is.EqualTo(180));
+    }
+
     [GameData, Test]
     public void TheGroundAroundTheWindowIsNoPartOfItsSize()
     {

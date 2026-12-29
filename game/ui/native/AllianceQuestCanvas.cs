@@ -114,9 +114,9 @@ public sealed partial class AllianceQuestCanvas : PlacedCanvas
             DrawText(front, Named(Dark(pics), TextField), view.Lacks, at, middle: true);
         }
 
-        DrawPicture(front, pics.Get(UpperBand, 0, Upper), At(-Everywhere / 2, 0));
-        DrawPicture(front, pics.Get(LowerBand, 0, Lower), At(-Everywhere / 2, AllianceQuestWindow.H));
-        DrawIcon(officer, new Rect2(At(AllianceQuestWindow.OfficerX, AllianceQuestWindow.OfficerY), OwnSize), view.Picture);
+        DrawPicture(front, pics.Get(UpperBand, 0, Upper), At(-Everywhere / 2, -view.Beyond));
+        DrawPicture(front, pics.Get(LowerBand, 0, Lower), At(-Everywhere / 2, AllianceQuestWindow.H + view.Beyond));
+        DrawIcon(officer, new Rect2(At(AllianceQuestWindow.OfficerX, AllianceQuestWindow.OfficerY), OwnSize), view.Picture, ends: view.Beyond > 0 ? 130 : 0);     // the edge no longer hides where it is cut
         balloon.Renew();
         balloon.Text(Speaker)?.Say(view.Name);
         balloon.Text(Speech)?.Say(view.Says);
@@ -153,7 +153,7 @@ public sealed partial class AllianceQuestCanvas : PlacedCanvas
         DrawTextWithin(v.Under, name, r.Name, Vector2.Zero, name.Rect.Size.X - 4, middle: true);
         var words = Named(Only(pics, Row, Text), Text);
         words = words with { Rect = new Rect2(words.Rect.Position, new Vector2((float)AllianceQuestWindow.TextWide(r), words.Rect.Size.Y)) };
-        DrawRich(v.Under, words, Plain(r.Text), Vector2.Zero, middle: true);
+        DrawRich(v.Under, words, Plain(r.Text), Vector2.Zero, middle: true, shrinks: true, freely: true);      // the movie cuts what has no room
         DrawRich(v.Under, Named(Only(pics, Row, Reward), Reward), r.Reward, Vector2.Zero);
         for (int k = 0; k < r.Items.Count; k++) RowSlot(v, At(AllianceQuestWindow.ItemAt(r, k), AllianceQuestWindow.ItemY), AllianceQuestWindow.ItemSize, view, r.Items[k]);
         if (r.HasExp) DrawPicture(v.Under, pics.Get(Exp, 0, ExpSize), At(AllianceQuestWindow.ItemAt(r, -1), AllianceQuestWindow.ItemY));

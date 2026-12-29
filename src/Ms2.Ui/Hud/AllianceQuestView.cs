@@ -35,6 +35,17 @@ public sealed class AllianceQuestView : WindowView
         Moved(AllianceChange.Head);
     }
 
+    /// <summary>How far the stage goes on over and under the 1080 lines the window was made for, in its own units. Ours: the dark edges
+    /// of the original's stay on those, which on a taller screen are two bars across the picture.</summary>
+    public double Beyond { get; private set; }
+    public void SetStage(double height)
+    {
+        double beyond = CoversStage ? 0 : Math.Max(0, (height / Fit - AllianceQuestWindow.Lines) / 2);
+        if (beyond == Beyond) return;
+        Beyond = beyond;
+        Moved(AllianceChange.Head);
+    }
+
     public string Name { get; private set; } = "";
     public string Says { get; private set; } = "";
     public string Picture { get; private set; } = "";

@@ -12,7 +12,7 @@ public sealed class AllianceQuestWindow : PlacedWindow
 {
     /// <summary>The movie fills the screen with two dark bands; the window is what lies between them, with the movie's own middle in its middle.</summary>
     public const double OffX = 85.5, OffY = 119.825;
-    public const double W = 1829, H = 984.35;
+    public const double W = 1829, H = 984.35, Lines = 1080;
     public const double ListX = 942 - OffX, ListY = 359 - OffY, ListWidth = 733, ListHeight = 647, RowHigh = 162;
     public const double BarX = 1681 - OffX, BarY = 357 - OffY, BarWide = 22, Arrow = 22, BarTrack = 606;
     /// <summary>On a row: what it gives, from the right, and its two buttons.</summary>
