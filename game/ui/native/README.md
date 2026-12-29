@@ -47,10 +47,16 @@ also while playing. A part whose pictures are not in the player's files falls ba
 - The fight meters are one canvas (`DamageMeterCanvas`: the party's, the own and the global version's chaos meter), the bars under the boss's
   bar three (`ShieldBarCanvas`, `ScoreGaugeCanvas`, `DuelBarCanvas`). Numbers that change many times a second are `LiveText`: letters in a
   buffer of their own, drawn by `DrawLive` letter by letter, so that a fight makes no text objects. A bar's front and trail are a `SteadyFill`.
+- The pane of a cut scene is `CutSceneCanvas` (`NativeCutScene`: bars, fades, opening and intro texts, a speaker's words, captions, the skip
+  prompt). Its state follows the controller's calls, not the pictures: a scene that is skipped, ends with a warp or is followed by another leaves
+  no bar behind. A field's dark edge is `ScreenMaskCanvas`, one picture of the mask's own file over the whole window (`NativeArt.OnStage`: the
+  only clip on a movie's stage); it belongs to its field and goes with it.
+- The pointer is `PointerCanvas` (`CursorFace`): a move is one position in the same frame.
 - `tests/kill_cast_look.tscn` and `tests/target_bar_look.tscn` step a movie and its canvas by one clock and compare the pixels.
   `tests/main_bar_look.tscn` puts both forms into the same state and compares the pictures (`--only a,b`, `--out DIR`, `--allow N`).
   `tests/notice_look.tscn` does the same for the lines and notices, frame by frame.
   `tests/meter_look.tscn` and `tests/fight_bar_look.tscn` do it for the fight meters and bars, `--phone` shows the form of a phone.
+  `tests/cut_scene_look.tscn`, `tests/screen_mask_look.tscn` and `tests/pointer_look.tscn` do it for the cut scene, the mask and the pointer.
   `tests/main_bar_cost.tscn` counts what a change draws again, and the time and the memory of a frame.
 
 ## A window and the gamepad
@@ -229,6 +235,10 @@ numbers. The rule classes are the same for both ways; only what draws is swapped
 - **`SignSheet`**: the pieces and glyphs the signs use are copied into shared pages when they are first drawn, so signs of many actors are one
   draw as long as the page, the material and the blend stay the same. Who draws the quads of a picture on its own reads `NativePicture.Drawn`,
   not `Quads`, which may still name the atlas. A clip (`DrawLayer.Cut`) breaks the draw.
+- **A feeling over an npc** (`EmoteFilmArt`, the files `Emo_*`) is a small movie without a script: `NativePictures.Playing` reads its whole
+  timeline and the renderer plays it (`PopupInk`), so that it costs no frame time here.
+- **The gauge over a tomb** (`TombSigns`, `TombSteps`) shows its bar through a mask that changes its form along the frames. `Tracks` gives such
+  a mask as a box with a transform for every frame (`Part.Behind`), and the sign sets it as the clip of one item.
 - **Damage numbers** put plain and added light into one material: the colour goes out multiplied, a red below zero is light, a green below zero
   goes through the colour matrix of the critical numbers.
 
@@ -237,6 +247,10 @@ What the movies do and the signs follow:
 - A hidden clip holds its frame (`noInvisibleAdvance`); it goes on where it was when it shows again.
 - Turned bitmaps inside a nine-part grid are drawn through the grid; turned and masked pieces are flattened on the worker.
 - A layout's box can be empty for an image placed by its class only (`exp.png` of the global damage font): the box of the picture counts.
+- A movie that puts a loaded clip in place by its size takes the size of the first frame, with what is still transparent
+  (`NativePictures.BoxAtFirst`), and not where in the clip it begins.
+- A mask of the timeline counts only for the frames it stands in; several of one depth follow one another.
+- A nine-part grid counts only when its own clip is stretched, not when a box around it is.
 - A blend can change along the frames of a clip (`Part.Lights`); a picture's page sizes come from the layout, not from the loaded texture.
 
 ## Windows that are only places
@@ -288,3 +302,9 @@ The windows of the player's progress have no film and no frames to count: a list
 | Emote preview | `SkillPreviewView` | the right button turns the figure, the wheel brings it nearer |
 | Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
+| Home | `HomeInfoView` | the house's words, services and money; a visitor sees less, who may build sees the money and the helpers but changes neither |
+| Home tools | `HomeMenuView` | the row of tools over a house: which there are depends on the owner, the plan and the build mode; as wide as its tools |
+| House points | `HousingPointView` | points, reward, size and what the furniture adds; folds to its first part |
+| Building keys | `ConstructHelpView` | the keys of the build mode; folds to its title |
+| Furnishing list | `CubePaletteView` | thousands of pieces: only the rows in sight have places and pictures; a filter or the search fills the same rows again |
+| Furnishing bill | `CubeBillView` | what the pieces of a plan cost; "yes" buys them or nothing |

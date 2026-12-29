@@ -18,6 +18,7 @@ public class OptionPlacesTests
         ("m_cameraFovStep", new[] { "m_cameraFov", "m_cameraZoomMax" }),
         ("m_sliderUI", new[] { "m_uiScale" }),
         ("m_hdr", new[] { "m_hdrOutput" }),
+        ("m_shadow", new[] { "m_roundShadows" }),
         ("m_multisampling", new[] { "m_screenAa" }),
         ("m_vsync", new[] { "m_showFrameRate", "m_frameRateLoss", "m_frameLimit", "m_bgFrameLimit", "m_idleFrameCap" }),
         ("m_bPlayAll", new[] { "m_bgVolume" }),
@@ -123,7 +124,7 @@ public class OptionPlacesTests
         Assert.That(Rt.ToNumber(p.H.Get(words, "x")) + Accessibility.DrawnText.Width(p.H, words), Is.LessThanOrEqualTo(Num("m_monitor", "x")), "the name ends before its list");
         if (Accessibility.DrawnText.Percent() > 100) Assert.That(Rt.ToNumber(p.H.Get(words, "width")), Is.LessThan(100), "the name has only the room up to the list");
         Assert.That(Accessibility.DrawnText.Width(p.H, words), Is.LessThanOrEqualTo(Rt.ToNumber(p.H.Get(words, "width")) - 3.9), "the name is cut");
-        double step = p.Row("m_multisampling").Y - p.Row("m_shadow").Y;
+        const double step = 37.25;     // from one list of the client's to the next: the shadows and the anti-aliasing had nothing between them
         Assert.That(p.Row("m_screenAa").Y - p.Row("m_multisampling").Y, Is.EqualTo(step).Within(.5));
         Assert.That(Y(p.Control("m_screenAa"), p.H) - Y(p.Control("m_multisampling"), p.H), Is.EqualTo(step).Within(.5), "in the original window");
         string name = ExperimentalOptionPage.LabelName("m_screenAa");
@@ -131,6 +132,67 @@ public class OptionPlacesTests
         Assert.That(Rt.ToBoolean(p.H.Get(p.Control(name), "visible")), Is.False);
         Assert.That(p.Form.Read(p.Row(name).Label), Is.Not.Empty, "the search has its name");
         Assert.That(p.Form.Read(p.Row("m_screenAa").Items[0]), Does.Contain("SMAA"));
+    }
+
+    /// <summary>The shadow list has our four entries in both windows and the phone's page, and a hover text; the switch under it is a check box
+    /// of its own that is never grey. What is chosen reaches the client's shadowLevel and our quality with Apply.</summary>
+    [Test, GameData]
+    public void TheShadowListAndItsSwitchWorkInEveryWindow()
+    {
+        var store = new ShadowStore();
+        var p = OptionFormTests.Open(own: false, setup: h => { h.Opt.GraphicOption.ShadowLevel = 2; h.Dialog.AddOwnPages(store); });
+        p.Show(p.Movie.Dialog.MovieIndex(6));
+        var list = p.Row(ShadowOptions.List);
+        var round = p.Row(ShadowOptions.RoundControl);
+        Assert.That(list.Items, Is.EqualTo(ShadowOptions.Labels));
+        Assert.That((list.Items.Count, list.Index, round.Selected, round.Enabled, round.Label), Is.EqualTo((4, 3, true, true, ShadowOptions.RoundLabel)));
+        Assert.That(list.Tip, Is.EqualTo(ShadowOptions.ListTip));
+        var movie = p.Control(ShadowOptions.List);
+        var provider = p.H.Get(movie, "dataProvider");
+        Assert.That(Enumerable.Range(0, 4).Select(i => Rt.ToString(p.H.Get(p.H.Invoke(provider, "requestItemAt", (double)i), "label"))), Is.EqualTo(list.Items));
+        Assert.That((Rt.ToInt32(p.H.Get(movie, "selectedIndex")), p.Movie.Movie.IsSelected(ShadowOptions.RoundControl)), Is.EqualTo((3, true)));
+        Assert.That(Rt.ToString(p.H.Get(p.H.Get(movie, "_tooltipData"), "text")), Is.EqualTo(ShadowOptions.ListTip), "the hover text of the original window");
+        foreach (var (_, folder) in OwnTexts.Languages)
+        {
+            var own = OwnTexts.Of(folder);
+            foreach (string item in list.Items.Skip(1))
+            {
+                string word = own.GetValueOrDefault(OwnWords.Key(item));
+                Assert.That(word, Is.Not.Null.And.Not.Empty, $"{item} has a text in {folder}");
+                Assert.That(OptionFormTests.Width(p.H, word), Is.LessThan(list.Width - 40), $"{word} ({folder}) fits its list");
+            }
+        }
+        var packs = StringKeysTests.Packs();
+        string locale = LobbyFeatures.LocaleOf(packs);
+        foreach (string language in StringKeysTests.Languages(packs))      // the first entry is the client's: this form has no table of its own
+        {
+            string word = GameStrings.FlashTable(packs, language, locale).GetValueOrDefault(list.Items[0]);
+            Assert.That(word, Is.Not.Null.And.Not.Empty, language + " has the first entry's word");
+            Assert.That(OptionFormTests.Width(p.H, word), Is.LessThan(list.Width - 40), $"{word} ({language}) fits its list");
+        }
+
+        Assert.That(p.Form.Choose(list, 0), Is.True);
+        Assert.That((round.Enabled, round.Selected), Is.EqualTo((true, true)), "round shadows go without the sun's");
+        Assert.That(p.Form.Choose(list, ShadowOptions.Low), Is.True);
+        Assert.That(p.Form.Press(round), Is.True);
+        p.Form.Apply();
+        Assert.That((p.Native.Opt.GraphicOption.ShadowLevel, store.Quality), Is.EqualTo((3, ShadowOptions.Low)));
+        p.Movie.Movie.SetSelectedIndex(ShadowOptions.List, 0);
+        p.Movie.Dialog.Call("OnSave");
+        Assert.That((p.Movie.Opt.GraphicOption.ShadowLevel, store.Quality), Is.EqualTo((1, ShadowOptions.Low)), "in the original window");
+    }
+
+    sealed class ShadowStore : IExperimentalStore
+    {
+        public int Quality = ShadowOptions.High;
+        public bool Get(string key) => false;
+        public string Lock(string key) => null;
+        public void Save(IReadOnlyList<KeyValuePair<string, bool>> values) { }
+        public int GetChoice(string key) => key == ShadowOptions.Key ? Quality : 0;
+        public void SaveChoices(IReadOnlyList<KeyValuePair<string, int>> values)
+        {
+            foreach (var (k, v) in values) if (k == ShadowOptions.Key) Quality = v;
+        }
     }
 
     /// <summary>The two brightness sliders are there while the picture goes to an HDR screen: what is below moves down for them and

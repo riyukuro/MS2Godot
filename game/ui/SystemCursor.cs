@@ -6,9 +6,8 @@ using Ms2.Ui;
 namespace Ms2Godot.Ui;
 
 /// <summary>
-/// The system cursor option's shapes (<see cref="SystemCursorShapes"/>): a second copy of the cursor movie
-/// (CommonMouseCursor.gfx) in an offscreen viewport draws each cursor type once, at the screen scale the shown cursor movie
-/// has, and each drawing is read back into an image cut to its art (at most 256 pixels on a side) with the clip's origin, the
+/// The system cursor option's shapes (<see cref="SystemCursorShapes"/>): a second copy of the pointer (<see cref="Native.PointerCanvas"/>,
+/// or of the cursor movie where that shows it) in an offscreen viewport draws each cursor type once, at the screen scale the shown one has, and each drawing is read back into an image cut to its art (at most 256 pixels on a side) with the clip's origin, the
 /// point the movie puts at the mouse, as the hotspot. The copy is freed once the twelve images are read; the drawing runs
 /// again when the screen scale changes. The copy has its own controller, kept out of <see cref="UiHost.MouseCursor"/>.
 /// Each type is drawn as its frame shows after <see cref="SettleFrames"/> movie frames: the press's "down" and the animated
@@ -28,6 +27,8 @@ public partial class SystemCursor : SubViewport
     readonly UiAssets assets;
     readonly Vector2 window;
     readonly float screenScale, cursorScale;
+    readonly Native.NativeWindowArt art;
+    Native.PointerCanvas pointer;
     MouseCursorController copy;
     MovieDialog movie;
     int type, wait, tries;
@@ -45,8 +46,10 @@ public partial class SystemCursor : SubViewport
     /// <summary>Raised once when <see cref="Done"/>.</summary>
     public event System.Action Finished;
 
-    public SystemCursor(UiAssets assets, Vector2 window, float screenScale, float cursorScale = 1f)
+    /// <param name="art">The pictures of the pointer; null: the movie draws it.</param>
+    public SystemCursor(UiAssets assets, Vector2 window, float screenScale, float cursorScale = 1f, Native.NativeWindowArt art = null)
     {
+        this.art = art;
         this.assets = assets;
         this.window = window;
         this.screenScale = screenScale;
@@ -63,6 +66,13 @@ public partial class SystemCursor : SubViewport
 
     public override void _Ready()
     {
+        if (art != null)
+        {
+            pointer = new Native.PointerCanvas(art, assets) { Position = new Vector2(Hot, Hot), Scale = Vector2.One * (screenScale * cursorScale) };
+            AddChild(pointer);
+            Begin(0);
+            return;
+        }
         copy = new MouseCursorController { Scale = cursorScale };   // drawn at the shown clip's size, hotspot included
         movie = new MovieDialog(assets, copy, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), window) { OwnMovie = true };
         AddChild(movie);
@@ -79,6 +89,9 @@ public partial class SystemCursor : SubViewport
     void Begin(int t)
     {
         type = t;
+        wait = 2;
+        RenderTargetUpdateMode = UpdateMode.Once;
+        if (pointer != null) { pointer.Paint(t, CursorFace.Acts.Rest, 0, null, still: SettleFrames); return; }
         copy.ChangeType(t);
         movie.Step(SettleFrames);
         HideHint();
@@ -86,8 +99,6 @@ public partial class SystemCursor : SubViewport
         var at = movie.View.GetGlobalTransform() * new Vector2(Pad, Pad);
         movie.Position = new Vector2(Hot, Hot) - at;
         movie.View.Sync();
-        RenderTargetUpdateMode = UpdateMode.Once;
-        wait = 2;
     }
 
     /// <summary>The talk cursor's hint (m_talk's bg and textField) is the movie's, not the shape's.</summary>
@@ -103,7 +114,7 @@ public partial class SystemCursor : SubViewport
 
     public override void _Process(double delta)
     {
-        if (Done || movie == null || --wait > 0) return;
+        if (Done || --wait > 0) return;
         if (!Read() && ++tries < Tries) { Begin(type); return; }
         tries = 0;
         if (type + 1 < SystemCursorShapes.Count) Begin(type + 1);
@@ -117,6 +128,8 @@ public partial class SystemCursor : SubViewport
         RenderTargetUpdateMode = UpdateMode.Disabled;
         movie?.QueueFree();
         movie = null;
+        pointer?.QueueFree();
+        pointer = null;
         Finished?.Invoke();
     }
 

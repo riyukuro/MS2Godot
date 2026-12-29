@@ -975,6 +975,33 @@ public class GuideEventTests
         Assert.That(tip.Y - 420, Is.EqualTo(refTip.Y - 700).Within(0.5), "above its target, as the movie places it");
     }
 
+    /// <summary>A balloon that just has room swings inwards from there: it stays on its side through the whole swing.</summary>
+    [Test]
+    [GameData]
+    public void ABalloonThatJustFitsStaysOnItsSideWhileItSwings([Values(0, 1, 2, 3)] int direction)
+    {
+        Model();
+        var c = new GuideEventController { Strings = GuideStrings.Load(packs, "en") };
+        var h = Load(c);
+        double dx = 0, dy = 0, sw = h.ClientStageW, sh = h.ClientStageH;
+        c.ProjectWorld = o => (o.X + dx, o.Y + dy);
+        c.AddArrow(new GuideArrow(60, new System.Numerics.Vector3(960, 540, 0), direction, 1, 5));
+        c.Process();
+        var b = BalloonClip(h, 60);
+        var box = b.GetBounds(b.Parent);
+        const double Spare = 3;
+        (dx, dy) = direction switch { 0 => (0, sh - Spare - box.Y - box.H), 1 => (Spare - box.X, 0), 2 => (0, Spare - box.Y), _ => (sw - Spare - box.X - box.W, 0.0) };
+        double least = b.width + b.height, most = least;
+        for (int i = 0; i < 50; i++)
+        {
+            c.Process();
+            h.Player.Tick();
+            Assert.That(BalloonClip(h, 60), Is.SameAs(b), $"frame {i}: not built again");
+            (least, most) = (Math.Min(least, b.width + b.height), Math.Max(most, b.width + b.height));
+        }
+        Assert.That(most - least, Is.GreaterThan(Spare), "it swings by more than its spare room");
+    }
+
     [Test]
     [GameData]
     public void ABalloonAtACornerKeepsItsArrowOnTheTarget()

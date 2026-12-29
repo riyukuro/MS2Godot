@@ -94,6 +94,27 @@ public partial class UgcCubePaletteDialogTests
 
     static double Num(UiHost h, object o, string m) => Rt.ToNumber(h.Get(o, m));
 
+    /// <summary>The global client gives and reads the sub category as a text (uiugccubepalettedialog.cpp:1616 and 1168): with a number the
+    /// list's movie did not answer the choice.</summary>
+    [Test]
+    [GameData]
+    public void TheSubCategoryIsATextInTheGlobalVersion()
+    {
+        var r = Open();
+        bool global = Data().Item3.Global;
+        var rows = r.Host.Get(r.Host.Child("m_subCategory"), "dataProvider");
+        Assert.That(Num(r.Host, rows, "length"), Is.EqualTo(r.C.SubCategories.Count).And.GreaterThan(3));
+        for (int i = 0; i < r.C.SubCategories.Count; i++)
+        {
+            int id = r.C.SubCategories[i].Id;
+            var given = r.Host.Get(r.Host.Invoke(rows, "requestItemAt", i), "categorylist");
+            if (global) Assert.That(given, Is.EqualTo(id == 0 ? "" : id.ToString()));
+            else Assert.That(given, Is.Not.InstanceOf<string>());
+            r.C.OnCallback("onSubCategoryChange", [given]);
+            Assert.That(r.C.Filter.Tag, Is.EqualTo(id));
+        }
+    }
+
     [Test]
     [GameData]
     public void EscClosesTheShopThenLeavesTheBuildModeAndNeverClosesThePalette()
@@ -579,6 +600,20 @@ public partial class UgcCubePaletteDialogTests
         box.SetCheckbox0(box.Check0, true);
         Assert.That(box.Callback(0, box), Is.True);
         Assert.That((placed, saved.Single()), Is.EqualTo((2, serverNow)), "yes with the check keeps the server time");
+
+        // a price that went up while the box stood is asked about again, one that went down is paid
+        r.Boxes.Clear();
+        var (paid, before) = (r.Ctx.SalePrice, cube.SalePrice);
+        r.Ctx.SalePrice = _ => before + 5;
+        box.SetCheckbox0(box.Check0, true);
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That((placed, saved.Count), Is.EqualTo((2, 1)), "not at another price than the one that was agreed to");
+        Assert.That(r.Boxes.Single().Msg, Does.Contain($"pay{cube.PriceCount}:{before + 5}"));
+        r.Ctx.SalePrice = _ => before - 1;
+        Assert.That(r.Boxes.Single().Callback(0, r.Boxes[0]), Is.True);
+        Assert.That(placed, Is.EqualTo(3));
+        r.Ctx.SalePrice = paid;
+        placed = 2;
 
         // another box up: nothing
         r.Boxes.Clear();

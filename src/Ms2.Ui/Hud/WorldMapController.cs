@@ -47,12 +47,14 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         Host.Set(Host.Entity, "y", y);
     }
 
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
+
     /// <summary>A native window that is drawn smaller to fit the stage stays whole on it, also where the player left it.</summary>
     public override void Layout(double stageW, double stageH)
     {
         Native?.FitTo(stageW, stageH);
         base.Layout(stageW, stageH);
-        if (Native is not { Fit: < 1 } || Host.Entity == null) return;
+        if (Native is not { Fit: < 1 } || Host.Entity == null || KeepsPlace(stageW, stageH)) return;
         var (x, y) = Position();
         var (nx, ny) = Native.Inside(x, y, stageW, stageH);
         if (nx != x || ny != y) Place(nx, ny);

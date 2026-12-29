@@ -751,7 +751,7 @@ public sealed partial class GuideEventController : UiController, IGuideEventPane
                 SetTip(a, a.Direction is 0 or 2, 0);     // the movie's own place
                 continue;
             }
-            var box = new BalloonBox(clip.x + a.BoundsDX, clip.y + a.BoundsDY, clip.width, clip.height);
+            var box = new BalloonBox(clip.x + a.BoundsDX, clip.y + a.BoundsDY, a.BoundsW, a.BoundsH);
             bool edgeX = a.Direction is 0 or 2;      // an up or down arrow sits on the balloon's top or bottom edge
             if (!a.Flipped)
             {
@@ -764,7 +764,7 @@ public sealed partial class GuideEventController : UiController, IGuideEventPane
                 Flip(a);
                 clip = ClipOf(a);
                 if (clip == null || a.Tip == null || !clip.visible) continue;
-                box = new BalloonBox(clip.x + a.BoundsDX, clip.y + a.BoundsDY, clip.width, clip.height);
+                box = new BalloonBox(clip.x + a.BoundsDX, clip.y + a.BoundsDY, a.BoundsW, a.BoundsH);
             }
             double shift = GuideBalloonLayout.ShiftKeepingTip(
                 edgeX ? GuideBalloonLayout.ShiftIn(box.X, box.W, sw) : GuideBalloonLayout.ShiftIn(box.Y, box.H, sh),
@@ -838,6 +838,7 @@ public sealed partial class GuideEventController : UiController, IGuideEventPane
         var r = clip.GetBounds(clip.Parent);
         a.BoundsDX = r.IsEmpty ? 0 : r.X - clip.x;
         a.BoundsDY = r.IsEmpty ? 0 : r.Y - clip.y;
+        (a.BoundsW, a.BoundsH) = r.IsEmpty ? (clip.width, clip.height) : (r.W, r.H);
         return a.Clip = clip;
     }
 
@@ -1049,8 +1050,9 @@ public sealed partial class GuideEventController : UiController, IGuideEventPane
         public bool OffsetKnown;
         /// <summary>The balloon's arrow place in the balloon as setData left it, and the arrow's and body's sizes.</summary>
         public double TipX0, TipY0, TipW, TipH, BodyW, BodyH;
-        /// <summary>The clip's drawn box from its origin (an up or left arrow is drawn before it).</summary>
-        public double BoundsDX, BoundsDY;
+        /// <summary>The clip's drawn box from its origin (an up or left arrow is drawn before it) as setData left it: the balloon swings along
+        /// its arrow, so the size of a later frame does not belong to this place, and one near the edge would go to the other side.</summary>
+        public double BoundsDX, BoundsDY, BoundsW, BoundsH;
         /// <summary>The target place last pushed (the screen place the movie's update draws at).</summary>
         public double TargetX = -1, TargetY = -1;
         /// <summary>The balloon is on its target's other side (built with the mirrored direction); OwnOff / OwnLen are its

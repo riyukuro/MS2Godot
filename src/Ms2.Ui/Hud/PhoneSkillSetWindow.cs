@@ -23,6 +23,8 @@ public sealed class PhoneSkillSetWindow : PhoneProgressWindow
     /// <summary>What a button holds now, as a picture, and whether it can hold a set: not where the game gave the slot a skill of its own.</summary>
     public Func<int, string> QuickIcon = static _ => null;
     public Func<int, bool> QuickFree = static _ => true;
+    /// <summary>Whether a keyboard or a gamepad is joined to the phone, whose keys a set can take: without one it has no use for a key.</summary>
+    public Func<bool> HasKeys = static () => false;
 
     public PhoneSkillSetWindow(PhoneKit kit, SkillSetView view) : base(kit)
     {
@@ -82,12 +84,14 @@ public sealed class PhoneSkillSetWindow : PhoneProgressWindow
             l.Parts.Add(Kit.Button("rename", new PhoneRect(0, y, half, M.Tap), T(SkillSetView.RenameLabel), Then(() => View.Rename(View.CurrentIndex)), size: size));
             l.Parts.Add(Kit.Button("remove", new PhoneRect(half + g, y, content.W - half - g, M.Tap), T(SkillSetView.RemoveLabel), Then(() => View.Remove(View.CurrentIndex)), why: SkillSetView.CanRemove(open) ? null : "", size: size));
             y += M.Tap + g;
-            // a keyboard or a gamepad may be joined to the phone
-            var key = Kit.Button("key", new PhoneRect(0, y, content.W, M.Tap), View.Asking ? "..." : View.KeyName.Length > 0 ? T(SkillSetView.KeyLabel) + ": " + View.KeyName : T(SkillSetView.KeyLabel),
-                () => { if (View.Asking) View.LeaveKey(); else View.AskKey(); }, size: size);
-            key.Chosen = View.Asking;
-            l.Parts.Add(key);
-            y += M.Tap + g;
+            if (HasKeys())
+            {
+                var key = Kit.Button("key", new PhoneRect(0, y, content.W, M.Tap), View.Asking ? "..." : View.KeyName.Length > 0 ? T(SkillSetView.KeyLabel) + ": " + View.KeyName : T(SkillSetView.KeyLabel),
+                    () => { if (View.Asking) View.LeaveKey(); else View.AskKey(); }, size: size);
+                key.Chosen = View.Asking;
+                l.Parts.Add(key);
+                y += M.Tap + g;
+            }
             if (View.HasTouch)
             {
                 var touch = Kit.Button("touch", new PhoneRect(0, y, content.W, M.Tap), View.TouchPlace < 0 ? T(SkillSetView.TouchLabel) : PlaceName(View.TouchPlace), Then(PickPlace), size: size);

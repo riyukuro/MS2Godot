@@ -32,10 +32,6 @@ public sealed class CreateWindow : PlacedWindow
     public const double CustomX = -365, CustomY = -86, CustomWidth = 347, FilmX = 16, FilmY = 133, FilmWidth = 324, FilmHeight = 204, NameY = 360, OptionX = 40, OptionY = 400, OptionPitch = 48.5, OptionsTail = 14;
     /// <summary>The panel's ground without anything to change, and what each thing adds: its last line closes the options, and it fades out below.</summary>
     public const double CustomLeast = 536, SliderAdds = 46, PlacesAdd = 20;
-    public const double PlaceX = 16, PlaceY = 24, PlaceUp = 0.45, PlacePitchX = 54, PlacePitchY = 60, PlaceWidth = 54, PlaceHeight = 57;
-    public const int PlacesInRow = 5;
-    /// <summary>A slider from its label's corner: the middle of the knob goes from one end of the track to the other.</summary>
-    public const double TrackX = 17.8, TrackY = 27.7, TrackWidth = 246.4, ThumbX = 6.4, ThumbY = 22, ThumbWidth = 22, SliderRange = 247.4;
     const double LeastWidth = 1200, LeastHeight = 1010;
 
     static readonly PressSounds sounds = PressSounds.Of(
@@ -44,9 +40,12 @@ public sealed class CreateWindow : PlacedWindow
     public static PressSounds PartSounds => sounds;
 
     public CreateView View { get; }
+    /// <summary>The sliders and the places of the shown item's own panel.</summary>
+    public readonly CustomRows Options;
     public CreateWindow(CreateView view) : base(0)
     {
         View = view;
+        Options = new(() => View.Custom, OptionPitch, (int)CreateSpot.Slider, (int)CreateSpot.Position) { At = () => CustomAt is var (x, y) ? (x + OptionX, y + OptionY) : default };
         view.Moved = () => Relay(PlacedMarks.All);
         view.Slid = () => Mark(PlacedMarks.Own | PlacedMarks.States);
     }
@@ -72,15 +71,9 @@ public sealed class CreateWindow : PlacedWindow
 
     // ---- the shown item's own panel
 
-    /// <summary>The places to choose are the first ones; one more that no press takes tells that the hand can put the part anywhere.</summary>
-    int PlaceRows => View.Custom is { Positions.Count: > 0 and var n } ? n / PlacesInRow + 1 : 0;
-    public double OptionsHeight => View.Sliders * OptionPitch + (PlaceRows > 0 ? PlaceY + PlaceRows * PlacePitchY : 0);
-    public double CustomHeight => CustomLeast + View.Sliders * SliderAdds + (PlaceRows > 0 ? PlacesAdd + PlaceRows * PlacePitchY : 0);
+    public double CustomHeight => CustomLeast + Options.Sliders * SliderAdds + (Options.PlaceRows is > 0 and var rows ? PlacesAdd + rows * CustomRows.PlacePitchY : 0);
     /// <summary>The panel beside the open category; higher where what can be pressed would reach below the stage.</summary>
-    public (double X, double Y) CustomAt => (Opened.X + CustomX, Math.Min(Opened.Y + CustomY, Height - OptionY - OptionsHeight - OptionsTail));
-    public (double X, double Y) SliderAt(int slider) => (CustomAt.X + OptionX, CustomAt.Y + OptionY + slider * OptionPitch);
-    public (double X, double Y) PlacesAt => (CustomAt.X + OptionX, CustomAt.Y + OptionY + View.Sliders * OptionPitch);
-    public (double X, double Y) PositionAt(int i) => (PlacesAt.X + PlaceX + i % PlacesInRow * PlacePitchX, PlacesAt.Y + PlaceY - PlaceUp + i / PlacesInRow * PlacePitchY);
+    public (double X, double Y) CustomAt => (Opened.X + CustomX, Math.Min(Opened.Y + CustomY, Height - OptionY - Options.Height - OptionsTail));
     public (double X, double Y) GuideAt => (CornerX, Height - CornerBelow - CornerSize);
 
     protected override void Lay(PlaceList into)
@@ -101,19 +94,7 @@ public sealed class CreateWindow : PlacedWindow
                 into.Add((int)CreateSpot.Color, i, x, y, ColorWidth, ColorHeight, View.Colors[i], off);
             }
         }
-        if (View.Custom is { } custom)
-        {
-            for (int i = 0; i < View.Sliders; i++)
-            {
-                var (x, y) = SliderAt(i);
-                into.Add((int)CreateSpot.Slider, i, x + ThumbX - 4, y + ThumbY - 4, SliderRange + ThumbWidth + 8, 30, i, off);
-            }
-            for (int i = 0; i < custom.Positions.Count; i++)
-            {
-                var (x, y) = PositionAt(i);
-                into.Add((int)CreateSpot.Position, i, x, y, PlaceWidth, PlaceHeight, i, off);
-            }
-        }
+        Options.Lay(into, off);
         double left = PanelX, down = Down;
         into.Add((int)CreateSpot.Male, 0, left + MaleX, down + GenderY, GenderWidth, GenderHeight, 0, off);
         into.Add((int)CreateSpot.Female, 0, left + FemaleX, down + GenderY, GenderWidth, GenderHeight, 0, off);
@@ -131,7 +112,7 @@ public sealed class CreateWindow : PlacedWindow
             case CreateSpot.Category: View.Open(hit.Index); break;
             case CreateSpot.Item: View.Pick(hit.Index); break;
             case CreateSpot.Color: View.PickColor(hit.Index); break;
-            case CreateSpot.Position: View.Place(hit.Index); break;
+            case CreateSpot.Position: View.Custom?.Place(hit.Index); break;
             case CreateSpot.Male: View.PickGender(0); break;
             case CreateSpot.Female: View.PickGender(1); break;
             case CreateSpot.Random: View.Random(); break;
@@ -141,30 +122,8 @@ public sealed class CreateWindow : PlacedWindow
         }
     }
 
-    // ---- the sliders: the knob is held where it was taken, a press beside it brings it there
-
-    double heldAt;
-    protected override void Taken(PlaceHit part, double x, double y)
-    {
-        if ((CreateSpot)part.Part != CreateSpot.Slider) return;
-        double knob = SliderAt(part.Index).X + ThumbX + SliderRange * View.ShareOf(part.Index);
-        bool on = x >= knob && x < knob + ThumbWidth;
-        heldAt = on ? knob : x - ThumbWidth / 2;
-        if (!on) Slide(part.Index);
-    }
-
-    protected override void Dragged(PlaceHit part, double byX, double byY)
-    {
-        if ((CreateSpot)part.Part != CreateSpot.Slider || byX == 0) return;
-        heldAt += byX;
-        Slide(part.Index);
-    }
-
-    void Slide(int slider) => View.Slide(slider, (heldAt - SliderAt(slider).X - ThumbX) / SliderRange);
-
-    /// <summary>The steps of a slider for the pad's directions.</summary>
-    const int PadSteps = 20;
-    public void StepSlider(int slider, int by) => View.Slide(slider, (Math.Round(View.ShareOf(slider) * PadSteps) + by) / PadSteps);
+    protected override void Taken(PlaceHit part, double x, double y) => Options.Taken(part, x);
+    protected override void Dragged(PlaceHit part, double byX, double byY) => Options.Dragged(part, byX);
 
     public override string PadWord(PlaceHit hit) => (CreateSpot)hit.Part == CreateSpot.Slider ? null : base.PadWord(hit);
     public override (int Part, int Index) PadFirst => View.Chosen >= 0 && ItemRows > 0 ? ((int)CreateSpot.Item, View.Chosen) : ((int)CreateSpot.Category, Math.Max(0, View.Category));
@@ -220,7 +179,7 @@ public sealed class CreateWindowHost : PlacedWindowHost
     protected override bool PadAdjust(in PadPart place, int by)
     {
         if (!PadAdjusts(place)) return false;
-        Window.StepSlider(place.Index, by);
+        Window.Options.Step(place.Index, by);
         return true;     // at its end too: the focus does not leave a slider sideways
     }
 }
@@ -435,32 +394,9 @@ public sealed class PhoneCreateWindow : PhoneWindow
     {
         var l = options.List;
         Begin(l, options.Box);
-        int g = M.Gap, y = 0, width = l.View.W, size = M.Text(42), line = PhoneKit.LinePitch(size);
+        int g = M.Gap, y = 0, width = l.View.W, line = PhoneKit.LinePitch(M.Text(42));
         if (View.Custom is not { } c) { End(l, options.Box, 0, line); return; }
-        for (int i = 0; i < View.Sliders; i++)
-        {
-            int slider = i;
-            string name = Number(i);
-            l.Parts.Add(Kit.Text("label " + name, T(View.LabelOf(i)), size, PhoneKit.White, 0, y + line / 2, width: width));
-            Kit.Slider(l.Parts, name, new PhoneRect(0, y + line, width, M.Button), View.ShareOf(i), Off == null ? share => View.Slide(slider, share) : null);
-            y += line + M.Button + g;
-        }
-        if (c.Positions.Count > 0)
-        {
-            l.Parts.Add(Kit.Text("label places", T("$s_charcreate_position"), size, PhoneKit.White, 0, y + line / 2, width: width));
-            y += line + g / 2;
-            int columns = Math.Max(3, (width + g) / (M.Tap + M.S(20) + g)), cell = (width - (columns - 1) * g) / columns;
-            for (int i = 0; i < c.Positions.Count; i++)
-            {
-                int index = i;
-                bool on = i == c.Picked;
-                var box = new PhoneRect(i % columns * (cell + g), y + i / columns * (cell + g), cell, cell);
-                var p = new PhonePart { Name = "place " + Number(i), Kind = PhoneKind.Field, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = box, Clicks = true, Tap = () => View.Place(index), Chosen = on, Why = Off, Row = "places" };
-                if (!string.IsNullOrEmpty(c.Positions[i])) p.Icons.Add(new PhoneIcon(c.Positions[i], Inner(box, M.S(14))) { WhenRead = true });
-                l.Parts.Add(p);
-            }
-            y += (c.Positions.Count + columns - 1) / columns * (cell + g);
-        }
+        y = PhoneCustomRows.Build(Kit, l.Parts, c, y, width, T, Off);
         End(l, options.Box, y - g, line);
     }
 }

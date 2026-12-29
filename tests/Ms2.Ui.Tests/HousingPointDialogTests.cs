@@ -25,12 +25,12 @@ public class HousingPointDialogTests
 {
     static XDocument X(string s) => XDocument.Parse(s);
 
-    static CubeInteriorTable Interiors() => new(X(
+    internal static CubeInteriorTable Interiors() => new(X(
         "<ms2><list categoryIndex='7' housingBonusCount='3' housingBonusPoint='10'/>" +
         "<list categoryIndex='2' housingBonusCount='1' housingBonusPoint='5'/>" +
         "<list categoryIndex='4'/></ms2>"));
 
-    static MasteryInteriorTable Mastery() => new(
+    internal static MasteryInteriorTable Mastery() => new(
         X("<ms2><masteryUGCHousing><v grade='1' value='100'/><v grade='2' value='300'/></masteryUGCHousing></ms2>"),
         X("<ms2><v housingPoint='5' individualDropBoxId='901' icon='a.png' stringKey='s_a'/>" +
           "<v housingPoint='15' individualDropBoxId='902' icon='b.png' stringKey='s_b'/></ms2>"));

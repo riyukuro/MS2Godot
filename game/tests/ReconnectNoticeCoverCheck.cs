@@ -131,7 +131,7 @@ public partial class ReconnectNoticeCoverDriver : Node
             await Frames(20);
             Is(FieldContents.CoverUp, "the loading screen is up");
             Is(NoticeLayer > layer.Layer, $"the notice is drawn over it ({NoticeLayer} over {layer.Layer})");
-            Is(MouseCursorLayer.LayerMovie?.GetParent() is not CanvasLayer cursor || cursor.Layer > NoticeLayer, "the cursor is drawn over the notice");
+            Is(MouseCursorLayer.Instance is not { } cursor || cursor.Layer > NoticeLayer, "the cursor is drawn over the notice");
             Is(await Cancels(), "a click on Cancel answers under the loading screen");
 
             if (Notice == null) Call("ShowReconnectNotify", 2, 3);

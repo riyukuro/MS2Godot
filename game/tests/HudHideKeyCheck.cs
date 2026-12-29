@@ -234,12 +234,12 @@ public partial class HudHideKeyDriver : Node
 
         // 3. a field move with the HUD hidden and a sub scene current
         var tip = TooltipLayer.Instance;   // the hide holds the tooltip movie by its own layer (TooltipLayer.MoviesHiddenChanged)
-        var cursor = MouseCursorLayer.LayerMovie;
-        bool cursorDrawn = cursor?.Visible ?? false;
+        var cursor = MouseCursorLayer.Instance;
+        bool cursorDrawn = cursor?.PointerShown ?? false;
         await Tap(key);
         if (tip == null) Fail("move: no tooltip layer");
         else if (tip.Visible) Fail("move: the tooltip layer is drawn while the HUD is hidden");
-        if (cursorDrawn && cursor.Visible) Fail("move: the cursor movie is drawn while the HUD is hidden");
+        if (cursorDrawn && cursor.PointerShown) Fail("move: the pointer is drawn while the HUD is hidden");
         layers.EnterSubScene(SubSceneId.MiniGame);
         var left = FieldContents.Current;
         FieldContents.ServerMove(GetTree(), Route[0]);

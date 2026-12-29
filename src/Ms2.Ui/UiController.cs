@@ -188,13 +188,13 @@ public abstract class UiController
 
     /// <summary>The test of UIDialog::vfunc_43: placed from its settings file (m_78), not marked for re-alignment (m_60),
     /// with a drag bar (vfunc_52), and its title bar / close button on the stage.</summary>
-    protected bool KeepsPlace(double stageW, double stageH)
+    protected internal bool KeepsPlace(double stageW, double stageH)
     {
         if (realign || !placedFromFile || !HasDragBar) return false;
         var (x, y) = Position();
         var (ox, oy) = WindowDragOrigin();
-        var (w, h, title, below) = ClampShape();
-        return WindowDragPolicy.IsWithinBounds(x + ox, y + oy, stageW, stageH, w, h, title, below: below);
+        var (w, h, title, below, counted) = ClampShape();
+        return WindowDragPolicy.IsWithinBounds(x + ox, y + oy, stageW, stageH, w, h, title, below: below, counted: counted);
     }
 
     /// <summary>m_78: the dialog was placed from its settings file (LoadTransform), for a subclass's own vfunc_43.</summary>
@@ -729,8 +729,8 @@ public abstract class UiController
     (float X, float Y) ClampEntityPosition(float x, float y, double stageW, double stageH)
     {
         var (ox, oy) = WindowDragOrigin();
-        var (w, h, title, below) = ClampShape();
-        var (vx, vy) = WindowDragPolicy.ClampPosition(x + ox, y + oy, stageW, stageH, w, h, title, below);
+        var (w, h, title, below, counted) = ClampShape();
+        var (vx, vy) = WindowDragPolicy.ClampPosition(x + ox, y + oy, stageW, stageH, w, h, title, below, counted);
         return (vx - ox, vy - oy);
     }
 
@@ -816,8 +816,21 @@ public abstract class UiController
         static double Stage(float at, float rate, double now, double client) => at > 0 && rate > 0 ? Math.Round(at / (double)rate + now - client) : now;
     }
 
-    (float W, float H, float TitleH, float? Below) ClampShape() => DockedSize is { } s
-        ? (s.W, s.H, 0f, (float)DockPolicy.Below(Model)) : (WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight(), null);
+    /// <summary>Ours: a dialog its own layout has put at a corner's distance, taken on a larger stage, comes back to where it can be held.</summary>
+    protected void KeepInReach(double stageW, double stageH)
+    {
+        if (Host?.Entity == null || stageW <= 0 || stageH <= 0) return;
+        var (x, y) = Position();
+        var (cx, cy) = ClampEntityPosition(x, y, stageW, stageH);
+        if (MathF.Abs(cx - x) > 1e-3f || MathF.Abs(cy - y) > 1e-3f) SetPosition(cx, cy);
+    }
+
+    /// <summary>The height the original's window counts when it stops at the bottom, where ours is higher: it goes as low as that one, and
+    /// a place it was left at there is still one. Null: its own.</summary>
+    protected virtual float? CountedHeight => null;
+
+    (float W, float H, float TitleH, float? Below, float? Counted) ClampShape() => DockedSize is { } s
+        ? (s.W, s.H, 0f, (float)DockPolicy.Below(Model), null) : (WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight(), null, CountedHeight);
 
     /// <summary>Current dialog bounds in stage units for sibling edge snapping.</summary>
     public DialogRect DialogBounds()
@@ -948,6 +961,10 @@ public abstract class UiController
         Host.Folder.Write(TypeName + ".xml", s.ToString());
     }
 
+    /// <summary>Ours: a window the engine draws smaller where the stage is too small for it takes that size, so that a place read from its
+    /// file or carried over from another stage is measured against the size it will have.</summary>
+    protected virtual void FitTo(double stageW, double stageH) { }
+
     /// <summary>
     /// vfunc_5 / vfunc_54 (uidialog.cpp:279, :324), before the load's layout: a file with the type's root element marks the
     /// dialog placed from its file (m_78). With a drag bar it reads editAlign and the position; a saved rateX or rateY of 0
@@ -969,6 +986,7 @@ public abstract class UiController
         if (HasDragBar && Host.Entity != null)
         {
             s.Get("transform", "editAlign", ref EditAlign);
+            FitTo(Host.ClientStageW, Host.ClientStageH);
             var (x, y, rateOver1) = DialogTransform.Read(s, Host.ClientStageW, Host.ClientStageH);
             if (rateOver1) realign = true;
             else
@@ -1032,6 +1050,7 @@ public abstract class UiController
         else if (IsDialog && HasDragBar && !IsClosed)
         {
             if (Opening) Host.Invoke("stopOpenTweens");
+            FitTo(newW, newH);
             var (x, y) = Position();
             var (fx, fy) = DialogTransform.Rescale(x, y, oldW, oldH, newW, newH);
             (fx, fy) = ClampEntityPosition(fx, fy, newW, newH);
@@ -1052,6 +1071,7 @@ public abstract class UiController
     {
         if (KeepsGivenPlace) { PlaceGiven(newW, newH); return; }
         if (!IsDialog || !HasDragBar || IsClosed) return;
+        FitTo(newW, newH);
         var (x, y) = Position();
         var (fx, fy) = DialogTransform.Rescale(x, y, oldW, oldH, newW, newH);
         (fx, fy) = ClampEntityPosition(fx, fy, newW, newH);
@@ -1085,7 +1105,7 @@ public abstract class UiController
     /// <summary>Where the dialog was when the drag began.</summary>
     (float X, float Y) dragFrom;
     float dragW, dragH, dragTitleH, dragOriginX, dragOriginY, dragBottomHudMargin;
-    float? dragBelow;
+    float? dragBelow, dragCounted;
 
     /// <summary>Port extension, not in the client: true when the window's place is not the movie's now (a touch screen's large
     /// window), so its bar moves nothing in the movie.</summary>
@@ -1116,11 +1136,11 @@ public abstract class UiController
         if (Host.Player.DraggedSprite is not Ms2.Avm2.Flash.AsSprite dragged) return;
         draggedSprite = dragged;
         var (sw, sh) = StageSize();
-        (dragW, dragH, dragTitleH, dragBelow) = ClampShape();
+        (dragW, dragH, dragTitleH, dragBelow, dragCounted) = ClampShape();
         (dragOriginX, dragOriginY) = WindowDragOrigin();
         if (sw > 0 && sh > 0)
         {
-            var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, dragW, dragH, dragTitleH, dragBelow);
+            var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, dragW, dragH, dragTitleH, dragBelow, dragCounted);
             double gx0 = minX - dragOriginX, gy0 = minY - dragOriginY;
             double gx1 = maxX - dragOriginX, gy1 = maxY - dragOriginY;
             double lx0 = gx0, ly0 = gy0, lx1 = gx1, ly1 = gy1;
@@ -1191,7 +1211,7 @@ public abstract class UiController
         if (snap)
             (sx, sy) = WindowDragPolicy.SnapAndClamp(
                 sx, sy, dragW, dragH, dragTitleH,
-                sw, sh, dragBottomHudMargin, dragSnapSiblings, below: dragBelow);
+                sw, sh, dragBottomHudMargin, dragSnapSiblings, below: dragBelow, counted: dragCounted);
         float targetGx = sx - dragOriginX;
         float targetGy = sy - dragOriginY;
         if (MathF.Abs(targetGx - (float)gx) > 1e-3f || MathF.Abs(targetGy - (float)gy) > 1e-3f)

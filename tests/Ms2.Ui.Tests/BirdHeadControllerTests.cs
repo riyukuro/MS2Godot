@@ -75,4 +75,30 @@ public class BirdHeadControllerTests
         Assert.That(asked.Count, Is.EqualTo(before), "a hidden head is not placed");
         Assert.That(host.Get(host.Child("m_mainText"), "text"), Is.EqualTo("Interior"), "the texts stay for the next Show");
     }
+
+    /// <summary>The movie loaded again under a shown head writes the names again.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void AMovieThatTakesOverShowsTheNames(string set)
+    {
+        var (packs, src) = Data();
+        var c = new BirdHeadController { Project = _ => (300f, 200f) };
+        UiHost Movie()
+        {
+            var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+            p.StageW = 1280; p.StageH = 720;
+            var h = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
+            Assert.That(h.Load(), Is.True, string.Join("; ", rt.Errors));
+            p.Tick();
+            return h;
+        }
+        Movie();
+        c.SetData("Interior", "Wooden Chair");
+        c.Show();
+        c.Tick();
+        var next = Movie();
+        c.Tick();
+        Assert.That((next.Get(next.Child("m_mainText"), "text"), next.Get(next.Child("m_topText"), "text"), next.Get(next.Entity, "visible") is true),
+            Is.EqualTo(("Interior", "Wooden Chair", true)));
+    }
 }

@@ -265,6 +265,12 @@ public class OptionFormTests
             foreach (var c in rows)
             {
                 if (!c.Own || c.Kind is not (OptionKind.Check or OptionKind.Slider or OptionKind.Drop) || !c.Shown) continue;
+                if (c.Name == ShadowOptions.RoundControl)      // half of the client's own shadowLevel: free, only the list above it is held
+                {
+                    if (!c.Takes) bad.Add($"page {tab}: {c.Name} cannot be changed");
+                    if (!rows.Any(n => n.Name == ExperimentalOptionPage.NoteName(ShadowOptions.List) && n.Shown && n.Label == who)) bad.Add($"page {tab}: the shadow list does not say why");
+                    continue;
+                }
                 held++;
                 if (c.Takes) bad.Add($"page {tab}: {c.Name} can be changed");
                 if (p.Form.Press(c) || p.Form.Slide(c, c.Value == c.Min ? c.Max : c.Min) || p.Form.Choose(c, c.Index == 0 ? 1 : 0) || p.Form.Reset(c)) bad.Add($"page {tab}: {c.Name} changed");

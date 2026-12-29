@@ -45,6 +45,12 @@ public sealed class PlayerProxyMap {
     /// <summary>FindProxyObjectByOwner (:5211); null for none and for id 0.</summary>
     public ProxyGameObj ByCharacter(long characterId) => characterId != 0 ? byCharacter.GetValueOrDefault(characterId) : null;
 
+    /// <summary>The player of that account; null for none and for id 0.</summary>
+    public ProxyGameObj ByAccount(long accountId) {
+        if (accountId != 0) foreach (var p in byId.Values) if (p.AccountId == accountId) return p;
+        return null;
+    }
+
     /// <summary>FindProxyObjectByName (:5225): the exact name.</summary>
     public ProxyGameObj ByName(string name) {
         foreach (var p in byId.Values) if (p.Name == name) return p;

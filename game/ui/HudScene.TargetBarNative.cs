@@ -96,6 +96,8 @@ public partial class HudScene
         ShowGuideEvent();
         ShowEventWidgets();
         ShowChapterBookForm();
+        ShowCinematic();
+        ShowScreenMask();
         ShowNotice();
         ShowChat();
         ShowMinimap();
@@ -125,6 +127,7 @@ public partial class HudScene
         ShowEnchantWindow();
         ShowMarketWindow();
         World.NpcTalk.Current?.ShowPopupAnew();
+        ShowHouseSigns();
         HeadSigns.ShowAsChosen();
     }
 }

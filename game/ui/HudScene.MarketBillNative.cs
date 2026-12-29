@@ -12,9 +12,9 @@ public partial class HudScene
     {
         Shown = () => MarketBillOpen ? marketBillMovie : null,
         IsNative = () => marketBill?.Native != null,
+        Holds = () => !marketBill.CanShowAgain,
         Again = () =>
         {
-            if (!marketBill.CanShowAgain) return;
             var was = marketBill.Native?.Written ?? default;
             marketBillMovie = marketBillMovie.ReplacedBy(() => NewMarketBillView(marketBill));
             marketBill.Native?.Resume(was);

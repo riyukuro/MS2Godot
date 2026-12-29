@@ -447,12 +447,12 @@ public partial class HudScene
         if (touchView != null) touchView.Modulate = new Color(1f, 1f, 1f, Settings.TouchOpacity / 100f);
     }
 
-    /// <summary>The field is played now: no window mode, scene, photo mode, text input, message box or cover in front.</summary>
+    /// <summary>The field is played now: no window mode, scene, salon, photo mode, text input, message box or cover in front.</summary>
     bool TouchAllowed() =>
         hudModel?.Keys != null && hudModel.Tables != null && playerInfo != null && MoveInput.IsAppActive && !InputBlock.PhotoModeActive
         && !FieldMoveCover.Up && !GamePadMenuShown && !UiFocus.IsTyping && MessageBoxLayer.Instance is not { Drawn: true }
-        && InputBlock.ActionKeys && !observerActionKeysDisabled && !stateObserver.Active && MovieLayerHost.Layers.InFieldScene
-        && !MovieLayerHost.Layers.HudHidden && MovieLayerHost.Layers.CurrentSubScene != SubSceneId.UiHidden && IsInsideTree()
+        && InputBlock.ActionKeys && !observerActionKeysDisabled && !stateObserver.Active && MovieLayerHost.Layers.InFieldSubScene
+        && !MovieLayerHost.Layers.HudHidden && IsInsideTree()
         && TouchPlayerNow() != null;
 
     Player TouchPlayerNow()

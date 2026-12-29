@@ -7,7 +7,8 @@
 //   MS2_BA_WALK=s    seconds of walking and camera turning on each map of the three map changes (default 3)
 //   MS2_BA_SCENES=tria,plain,field,crowd,npcs,fight,bean,rook   the scenes to run (default all)
 //                    and, only when named: fieldcrowd (10 and 25 players in the field), gpu (the graphics card's time by pass,
-//                    alone in the first town, HUD shown and hidden in turn), options (the same with each graphics option)
+//                    alone in the first town, HUD shown and hidden in turn), options (the same with each graphics option),
+//                    shadows (the forms of the sun's shadow in turn: Queenstown, Tria and a fight; BeforeAfterShadows.cs)
 //   MS2_BA_LOGIN=0  no second login and no map changes
 // plain is play as it is most of the time: standing, then walking with the camera turning, alone and with 10 and 25 players.
 // At the end "ba total" counts the long frames of the whole run after the first login, the loading screens apart.
@@ -37,6 +38,7 @@ public sealed partial class BeforeAfter : Node
     /// <summary>The scene of the graphics options; its file (BeforeAfterOptions.cs) is not in every build.</summary>
     partial void OptionScene(ref IEnumerable<Func<bool>> scene);
     partial void HudScenes(ref IEnumerable<Func<bool>> scene);
+    partial void ShadowScenes(ref IEnumerable<Func<bool>> scene);
 
     static string Env(string k, string d = "") => System.Environment.GetEnvironmentVariable(k) is { Length: > 0 } v ? v : d;
     static readonly string Mode = Env("MS2_BA");
@@ -359,6 +361,12 @@ public sealed partial class BeforeAfter : Node
             OptionScene(ref list);
             if (list == null) Say("options not in this build");
             else foreach (var w in list) yield return w;
+        }
+        if (scenes.Contains("shadows"))
+        {
+            IEnumerable<Func<bool>> list = null;
+            ShadowScenes(ref list);
+            foreach (var w in list ?? Array.Empty<Func<bool>>()) yield return w;
         }
         if (scenes.Contains("hud"))
         {
@@ -683,7 +691,8 @@ public sealed partial class BeforeAfter : Node
         return got;
     }
 
-    IEnumerable<Func<bool>> NpcScene(string name, List<int> list, float step, float near, double arrive, double steady)
+    /// <summary>The npcs in a grid in front of the player, away from the camera; they stay until taken out again.</summary>
+    void PutNpcs(List<int> list, float step, float near)
     {
         var cam = GetViewport().GetCamera3D();
         var at = player.GlobalPosition;
@@ -691,7 +700,6 @@ public sealed partial class BeforeAfter : Node
         var right = fwd.Cross(Vector3.Up).Normalized();
         float yaw = Mathf.RadToDeg(Mathf.Atan2(-fwd.X, -fwd.Z));
         int cols = (int)Math.Ceiling(Math.Sqrt(list.Count));
-        Begin();
         for (int k = 0; k < list.Count; k++)
         {
             int oid = nextOid++;
@@ -708,14 +716,25 @@ public sealed partial class BeforeAfter : Node
             npcIds.Add(oid);
         }
         npcClock = 1.5; npcTurn = 0;
+    }
+
+    void TakeNpcs()
+    {
+        foreach (int id in npcIds) npcs.Remove(id, false);
+        npcIds.Clear(); npcAt.Clear();
+    }
+
+    IEnumerable<Func<bool>> NpcScene(string name, List<int> list, float step, float near, double arrive, double steady)
+    {
+        Begin();
+        PutNpcs(list, step, near);
         yield return For(arrive);
         End(name + "_appear");
         Begin();
         yield return For(steady);
         End(name + "_steady", $" npcs {npcIds.Count}");
         Shot(name);
-        foreach (int id in npcIds) npcs.Remove(id, false);
-        npcIds.Clear(); npcAt.Clear();
+        TakeNpcs();
         yield return For(1);
     }
 

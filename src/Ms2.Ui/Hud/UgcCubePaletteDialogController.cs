@@ -36,6 +36,11 @@ public interface INativeCubePalette
     int FirstRow { get; }
     bool SearchFocused { get; set; }
     string SearchText { get; }
+    /// <summary>The stage has a size: <paramref name="own"/> puts a window of the movie's size in the movie's place. One that counts in the
+    /// screen's pixels from the stage's corner stands by itself.</summary>
+    void Stand(Action<double, double> own, double stageW, double stageH) { }
+    /// <summary>The size it stands by.</summary>
+    (int Width, int Height) Size => default;
 }
 
 /// <summary>
@@ -190,8 +195,16 @@ public sealed class UgcCubePaletteDialogController : UiController
     /// <summary>vfunc_43 (@0x140eea720): bottom right, 5 in, above the bottom bar and the adventure bar.</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Native != null || Host?.Entity is not { } e) return;      // it counts in the screen's pixels from the stage's corner
-        Host.Align(e, 8, 5, -(StageMargins.BottomBar + StageMargins.AdventureBar(AdventureLevel())));
+        if (Host?.Entity is not { } e) return;
+        if (Native != null) Native.Stand(StandNative, stageW, stageH);
+        else Host.Align(e, 8, 5, UnderIt);
+    }
+
+    int UnderIt => -(StageMargins.BottomBar + StageMargins.AdventureBar(AdventureLevel()));
+    void StandNative(double stageW, double stageH)
+    {
+        var (w, h) = Native.Size;
+        Host.Align(Host.Entity, 8, 5, UnderIt, w, h);
     }
 
     /// <summary>vfunc_53 (@0x140eea350, uiugccubepalettedialog.cpp:754-768): a row for every id of the recent box.</summary>
@@ -763,7 +776,10 @@ public sealed class UgcCubePaletteDialogController : UiController
         if (Rt.IsNullish(dp)) return;
         if (subs.Count > 0) Filter.Tag = subs[0].Id;
         Host.Invoke(dp, "cleanUp");
-        foreach (var c in subs) Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = c.Label, ["categorylist"] = (uint)c.Id });
+        // the global version's category is a text, empty for the row of all (uiugccubepalettedialog.cpp:1616)
+        bool texts = Ctx.Tables.Global;
+        foreach (var c in subs)
+            Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = c.Label, ["categorylist"] = !texts ? (uint)c.Id : c.Id == 0 ? "" : c.Id.ToString(CultureInfo.InvariantCulture) });
         Host.Set(list, "menuRowCount", (uint)Math.Min(subs.Count, CategoryRows));
         Host.Set(list, "selectedIndex", 0);
         Invalidate(list);
@@ -1093,13 +1109,19 @@ public sealed class UgcCubePaletteDialogController : UiController
             Notice?.Invoke(0xcad);
             return false;
         }
-        long now = ServerTime?.Invoke() ?? 0, price = cube.SalePrice, origin = cube.OriginPrice;
-        if ((LastDontAskCubeBuy?.Invoke() ?? 0) + 0x15180 > now || price == 0)
+        long now = ServerTime?.Invoke() ?? 0;
+        if ((LastDontAskCubeBuy?.Invoke() ?? 0) + 0x15180 > now || cube.SalePrice == 0)
         {
             Install();
             return true;
         }
         if (NoBoxShown != null && !NoBoxShown()) return false;
+        return AskToBuy(cube);
+    }
+
+    bool AskToBuy(UgcCube cube)
+    {
+        long price = cube.SalePrice, origin = cube.OriginPrice;
         if (Ctx?.Tables?.Items is not { } items || Item.CreatePlain(items, cube.ItemId, 1) is not { } item) return false;
         SetLook(item, cube.Info?.Look);
         long look = cube.Info?.Look?.Uid ?? 0;
@@ -1113,6 +1135,12 @@ public sealed class UgcCubePaletteDialogController : UiController
         {
             // FUN_140eec410 (@0x140eec410, uiugccubepalettedialog.cpp:1303-1316): yes with IsCheckbox0Checked keeps the time, then places the cube
             if (btn != 0) return true;
+            // not in the original: a sale that ended while the box stood is asked about again, with the price of now
+            if (cube.SalePrice > price)
+            {
+                AskToBuy(cube);
+                return true;
+            }
             if (CheckboxChecked(b, 0)) SaveDontAskCubeBuy?.Invoke(ServerTime?.Invoke() ?? 0);
             // not in the original: another piece may be in hand by now, at another price than the one that was agreed to
             if (ActiveCraft is { RequestPending: false, Item: { } held } && held.ItemId == cube.ItemId && (held.Look?.Uid ?? 0) == look) Install();

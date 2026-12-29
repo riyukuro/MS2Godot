@@ -59,13 +59,13 @@ public partial class HudScene
         };
         c.GameExit += () => ShowGameExitBox(commonStrings);
         c.GameOption += () => OpenGameOption(0);
-        var m = constructHelpMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (constructHelpMovie == m) constructHelpMovie = null;
+            if (formChanges || constructHelp != c) return;
+            constructHelpMovie?.Host.Unload();
+            constructHelpMovie?.QueueFree();
+            constructHelpMovie = null;
         };
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(constructHelpMovie = NewConstructHelpView());
     }
 }

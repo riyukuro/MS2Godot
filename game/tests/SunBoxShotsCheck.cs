@@ -18,8 +18,8 @@ namespace Ms2Godot.Tests;
 /// Prints per view the grain on the shadow's edge (rms from the reference, 8 bit steps), the 8 x 8 pixel blocks whose shadow is lost
 /// or added against the reference, the pixels where the box differs from the wide one, and the pixels that change as the wide box
 /// moves. FAIL: the box is not on, more than <see cref="MaxLost"/> of the blocks lost, more than <see cref="MaxAdded"/> added, more
-/// than <see cref="MaxSwim"/> of the pixels changed, or the box still on with the free camera.
-/// --views a,b takes some of the views. --square original draws the box picture with the client's square instead of the field's, --square small with what a small card takes. --half and --fade draw the box picture with another half size and border than the field's. An engine without the box: "skipped", 0.
+/// than <see cref="MaxSwim"/> of the pixels changed, or the box still on with the free camera (at the quality low: not on).
+/// --views a,b takes some of the views. --square original draws the box picture with the client's square instead of the field's, --square small with what a small card takes. --quality low|medium takes that shadow quality. --half and --fade draw the box picture with another half size and border than the field's. An engine without the box: "skipped", 0.
 /// Files: VIEW_{none,finest,fit,box,wide}.png. Quits with 0, 1 when it fails, 2 when the field does not load.
 /// </summary>
 public partial class SunBoxShotsCheck : Node
@@ -46,7 +46,7 @@ public partial class SunBoxShotsCheck : Node
     Camera3D cam;
     DirectionalLight3D sun;
     Vector3 center;
-    int atlas;
+    int atlas, side;   // the square by its map at high quality, and the map it has
     bool original;
     float half, halfAsked, fade = Ms2.Formats.World.SunShadowBox.Fade;
     readonly byte[][] shots = new byte[Names.Length][];
@@ -65,6 +65,7 @@ public partial class SunBoxShotsCheck : Node
         var args = OS.GetCmdlineUserArgs();
         for (int i = 0; i + 1 < args.Length; i++)
             if (args[i] == "--dir") dir = args[i + 1];
+            else if (args[i] == "--quality") Settings.ShadowQuality = Ms2.Formats.Options.ShadowOptions.Parse(args[i + 1], out _);
             else if (args[i] == "--half") halfAsked = args[i + 1].ToFloat();
             else if (args[i] == "--square") { original = args[i + 1] == "original"; Field.SunSmallSquare = args[i + 1] == "small"; }
             else if (args[i] == "--fade") fade = args[i + 1].ToFloat();
@@ -100,8 +101,9 @@ public partial class SunBoxShotsCheck : Node
             if ((settle -= Math.Min(delta, 0.1)) > 0) return;
             if (freeAsked)
             {
-                if (f.SunBoxOn) Fail("the box is on with the free camera");
-                else GD.Print("sun box shots: free camera: fitted map ok");
+                bool low = Settings.ShadowQuality == Ms2.Formats.Options.ShadowOptions.Low;      // its one square stays in every camera
+                if (f.SunBoxOn != low) Fail(low ? "no box with the free camera at low" : "the box is on with the free camera");
+                else GD.Print($"sun box shots: free camera: {(low ? "the box" : "fitted map")} ok");
                 if (compared == 0) Fail("no view had a shadow");
                 GetTree().Quit(failed ? 1 : 0);
                 return;
@@ -144,15 +146,15 @@ public partial class SunBoxShotsCheck : Node
         // the square of the eye as it now stands, with its map at once
         f.CoverView(new(cam.GlobalTransform, target + raise, sun.GlobalBasis, cam.Fov, GetViewport().GetVisibleRect().Size.Aspect(), 0));
         center = Get<Vector3>(f, "sunBoxCenter");
-        atlas = f.SunBoxAtlas;
+        atlas = f.SunBoxAtlas; side = Field.SunMapNow;
         if (atlas == 0) { Fail("the view is too wide for the square"); GetTree().Quit(1); return; }
-        if (Field.SunSmallSquare) fade = Get<Ms2.Formats.World.SunSquare>(f, "sunSquare").Border;
+        if (Field.SunSmallSquare || Settings.ShadowQuality != Ms2.Formats.Options.ShadowOptions.High) fade = Get<Ms2.Formats.World.SunSquare>(f, "sunSquare").Border;
         if (original)
         {
             var at = target + raise; var d = -cam.GlobalBasis.Z;
             var c = Ms2.Formats.World.SunShadowBox.Center(new(at.X, at.Y, at.Z), new(d.X, d.Y, d.Z));
             center = new(c.X, c.Y, c.Z);
-            atlas = Ms2.Formats.World.SunShadowBox.Atlas;
+            atlas = side = Ms2.Formats.World.SunShadowBox.Atlas;
         }
         half = halfAsked > 0 ? halfAsked : Ms2.Formats.World.SunShadowBox.HalfOf(atlas);
         boxBlur = sun.ShadowBlur * (Ms2.Formats.World.SunShadowBox.HalfOf(atlas) / half);   // the same width in the world on another texel
@@ -185,7 +187,7 @@ public partial class SunBoxShotsCheck : Node
         else if (shot >= 3)
         {
             bool wide = shot >= 4;
-            Filter(true, 3, wide ? 2 * atlas : atlas);
+            Filter(true, 3, wide ? 2 * side : side);
             sun.ShadowBlur = boxBlur;
             Box(center + SlideStep * Math.Max(shot - Names.Length, 0), true, wide ? 2 * half : half, wide ? 0f : fade);
         }
@@ -194,7 +196,7 @@ public partial class SunBoxShotsCheck : Node
     void Restore()
     {
         sun.ShadowEnabled = true;
-        Filter(true, 3, atlas);
+        Filter(true, 3, side);
         sun.ShadowBlur = boxBlur * (half / Ms2.Formats.World.SunShadowBox.HalfOf(atlas));
         Box(center, true, Ms2.Formats.World.SunShadowBox.HalfOf(atlas), Ms2.Formats.World.SunShadowBox.Fade);
     }
@@ -238,7 +240,7 @@ public partial class SunBoxShotsCheck : Node
         int count = width * height;
         if (full == 0f) { GD.Print($"sun box shots: {Views[view].Name}: no shadow in the picture, nothing to compare"); return; }
         compared++;
-        var line = $"sun box shots: {Views[view].Name} eye {cam.GlobalPosition.DistanceTo(center):F0} from the box centre, map {atlas};";
+        var line = $"sun box shots: {Views[view].Name} eye {cam.GlobalPosition.DistanceTo(center):F0} from the box centre, map {side};";
         bool bad = false;
         for (int k = 2; k < 4; k++)
         {

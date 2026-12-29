@@ -62,6 +62,59 @@ public partial class OptionWindowTests
         return b;
     }
 
+    /// <summary>The row of the window in MovableParts.tsv: it is held where the movie's is, stops at the same edges and stays where it is
+    /// dropped.</summary>
+    [Test, GameData]
+    public void TheWindowIsDraggedAsItsMovieIs()
+    {
+        const int W = 1920, H = 1080;
+        var b = Open(W, H);
+        (double X, double Y) Of(UiHost h) => (Rt.ToNumber(h.Get(h.Entity, "x")), Rt.ToNumber(h.Get(h.Entity, "y")));
+        void Put(double x, double y) { foreach (var h in new[] { b.P.H, b.H }) { h.Set(h.Entity, "x", x); h.Set(h.Entity, "y", y); } }
+        void Drag(double x, double y, double dx, double dy) { b.Move(x, y); b.Button(true); b.Move(x + dx, y + dy); b.Button(false); }
+        var lost = new List<string>();
+        (double X, double Y)? grip = null;
+        for (int y = 4; y < 80; y += 8)
+            for (int x = 12; x < OptionWindow.Width - 44; x += 36)
+            {
+                Put(300, 200);
+                Drag(300 + x, 200 + y, 17, 11);
+                bool movie = Of(b.P.H) == (317.0, 211.0), ours = Of(b.H) == (317.0, 211.0);
+                if (movie && ours) grip ??= (x, y);
+                if (movie && !ours) lost.Add($"{x},{y}");
+                if (b.H.Controller.IsClosed || b.P.H.Controller.IsClosed) Assert.Fail($"closed by a press at {x},{y}");
+            }
+        Assert.That(grip, Is.Not.Null, "neither can be dragged");
+        Assert.That(lost, Is.Empty, "places the movie is held by and ours is not");
+        foreach (var (dx, dy) in new[] { (-3000, 0), (3000, 0), (0, -3000), (0, 3000), (133, 77) })
+        {
+            Put(300, 200);
+            Drag(300 + grip.Value.X, 200 + grip.Value.Y, dx, dy);
+            var (m, n) = (Of(b.P.H), Of(b.H));
+            Assert.That(n.X, Is.EqualTo(m.X).Within(26), $"{dx},{dy}: the movie at {m}, ours at {n}");
+            Assert.That(n.Y, Is.EqualTo(m.Y).Within(26), $"{dx},{dy}: the movie at {m}, ours at {n}");
+            if (dx == 133) Assert.That(n, Is.EqualTo((433.0, 277.0)));
+        }
+    }
+
+    [Test, GameData]
+    public void TheTitleBarAndTheCloseButtonStayInReachOnAnotherScreen([Values] bool smaller, [Values(-3000, 3000)] int side)
+    {
+        var (from, to) = smaller ? ((1920, 1080), (1280, 720)) : ((1280, 720), (1920, 1080));
+        var b = Open(from.Item1, from.Item2);
+        var (x, y) = b.Origin;
+        b.Move(x + 200, y + OptionWindow.DragY + 10); b.Button(true); b.Move(x + 200 + side, y + 3000); b.Button(false);
+        (b.H.Player.StageW, b.H.Player.StageH) = (b.H.ClientStageW, b.H.ClientStageH) = to;
+        b.H.Controller.Resize(from.Item1, from.Item2, to.Item1, to.Item2);
+        b.Ticks(2);
+        (x, y) = b.Origin;
+        Assert.That(x >= 0 && y >= 0 && x + OptionWindow.Width <= to.Item1 + 1 && y + OptionWindow.DragY + OptionWindow.DragHeight <= to.Item2, Is.True, $"at {x},{y}");
+        b.Move(x + 200, y + OptionWindow.DragY + 10); b.Button(true); b.Move(x + 200, y + OptionWindow.DragY - 30); b.Button(false);
+        Assert.That(b.Origin.Y, Is.EqualTo(y - 40).Within(1), "the bar takes the mouse");
+        b.ClickAt(OptionWindow.CloseBox.X + 13, OptionWindow.CloseBox.Y + 13, after: 60);
+        Assert.That(b.H.Controller.IsClosed, Is.True, "the close button takes the mouse");
+    }
+
     static string S(object o) => Rt.IsNullish(o) ? "" : Rt.ToString(o);
     static (double X, double Y) At(AsObject o) => ((AsDisplayObject)o).LocalToGlobal(0, 0);
 

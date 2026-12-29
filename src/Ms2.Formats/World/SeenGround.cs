@@ -75,6 +75,16 @@ public sealed class SeenGround
         return false;
     }
 
+    /// <summary>What a view looks at: the point where its middle first meets something, <paramref name="without"/> units away where it
+    /// meets nothing within <paramref name="far"/>. By the cells, so within half a cell.</summary>
+    public Vector3 LookedAt(Vector3 eye, Vector3 forward, float far, float without)
+    {
+        const float Pace = 100f;
+        for (float at = Pace; at <= far; at += Pace)
+            if (Holds(eye + forward * at, Pace / 2f)) return eye + forward * at;
+        return eye + forward * without;
+    }
+
     /// <summary>The box of the cell a point lies in (checks).</summary>
     public (Vector3 Min, Vector3 Max)? BoxAt(Vector3 p)
     {

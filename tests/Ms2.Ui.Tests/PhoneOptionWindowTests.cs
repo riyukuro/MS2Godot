@@ -115,6 +115,22 @@ public class PhoneOptionWindowTests
         if (phone) Assert.That((g.Width, g.Height, g.ScreenMode, g.ResolutionIndex), Is.EqualTo((3120, 1440, 2, 7)));
     }
 
+    /// <summary>A phone starts with the round shadows alone (shadow level 1): the page shows them on and the list at none, and
+    /// both can be set with a finger.</summary>
+    [Test, GameData]
+    public void TheShadowRowsTakeATap()
+    {
+        var w = new Win(graphic: g => g.ShadowLevel = 1);
+        w.Page(ShadowOptions.List);
+        Assert.That((w.Row(ShadowOptions.List).Index, w.Row(ShadowOptions.RoundControl).Selected), Is.EqualTo((0, true)));
+        w.Tap(ShadowOptions.RoundControl);
+        w.Tap(ShadowOptions.List);
+        w.Tap("choice " + ShadowOptions.Low);
+        Assert.That((w.Row(ShadowOptions.List).Index, w.Row(ShadowOptions.RoundControl).Selected), Is.EqualTo((ShadowOptions.Low, false)));
+        w.Form.Apply();
+        Assert.That(w.Game.Opt.GraphicOption.ShadowLevel, Is.EqualTo(3));
+    }
+
     [Test, GameData]
     public void OpensOnTheTouchControlsWithTheLargeChangesFirst()
     {

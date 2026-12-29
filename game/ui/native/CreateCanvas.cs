@@ -11,7 +11,7 @@ public sealed partial class CreateCanvas : PlacedCanvas
     const string Page = "UICharacterCreateDialog_fla.bg_customizing_2", Title = "UICharacterCreateDialog_fla.txt_title_CH_28", Row = "charcreate_btn_category", RowSwatch = Row + "/m_color", Content = "charcreate_comp_content",
         Custom = "bg_custom_opt_mo", Tile = "export_renderer_edititem", TileGround = Tile + "/m_bg", Swatch = "charcreate_renderer_color", PlaceTile = "charcreate_btn_custompos",
         MaleButton = "charcreate_btn_male", FemaleButton = "charcreate_btn_female", RandomButton = "charcreate_btn_random", BackButton = "charcreate_btn_prev", CreateButton = "export_btn_lobby_main",
-        CornerButton = "export_icon_btn_lobby", GuideSign = "charcreate_icon_guide", Label = "export_custom_label_slidertxt", Gauge = "export_slider_gauge", Track = "track", Fill = "m_statusBar", Knob = "export_btn_spread";
+        CornerButton = "export_icon_btn_lobby", GuideSign = "charcreate_icon_guide";
     /// <summary>The faint light that runs along the panel, over all that stands on it.</summary>
     const string PanelLight = Page + "/m_eff";
     static readonly StringName NodeName = "CreateCanvas";
@@ -22,19 +22,16 @@ public sealed partial class CreateCanvas : PlacedCanvas
         customSigns = static (n, _) => n is not ("m_bg" or "m_name");
     /// <summary>The depths of the open category's sheet and of the line at its top; of a tile's chosen ground and of its light.</summary>
     const int SheetDepth = 16, TopDepth = 24, ChosenDepth = 3, LightDepth = 11, SwatchFace = 2;
-    static readonly Vector2 titleAt = new(42, 96), lineAt = new(0, -5), cornerOff = new(-3, -2), signAt = new(24, 12), createOff = new(-1, 0), trackAt = new(16, 22), placeIcon = new(3, 3), swatchAt = new(353, 10);
-    static readonly Vector2 trackSize = new((float)CreateWindow.TrackWidth, 8.6f);
+    static readonly Vector2 titleAt = new(42, 96), lineAt = new(0, -5), cornerOff = new(-3, -2), signAt = new(24, 12), createOff = new(-1, 0), swatchAt = new(353, 10);
     static readonly Color faint = new(1, 1, 1, 0.75f);
     /// <summary>How far the sheet reaches up over the open row.</summary>
     const double SheetOver = 7.6;
-    /// <summary>The word on the free place against its text field, measured on the movie: 13 for 14.</summary>
-    const float FreeSize = 13f / 14;
-    const float ServerSize = 40, FilmRim = 2, PlaceIconWidth = 48, PlaceIconHeight = 48;
+    const float ServerSize = 40, FilmRim = 2;
 
     readonly CreateWindow win;
     readonly WindowFilm film;
-    readonly List<DrawLayer> places = [];
-    DrawLayer ground, custom, gauges, light, placeRoot;
+    readonly CustomArt options;
+    DrawLayer ground, custom, light;
     bool lit;
 
     public CreateCanvas(CreateWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
@@ -43,14 +40,15 @@ public sealed partial class CreateCanvas : PlacedCanvas
         Name = NodeName;
         win = host.Window;
         film = new WindowFilm(this, assets.Packs);
+        options = new CustomArt(this, win.Options, PlaceTile);
     }
 
     protected override void Make()
     {
-        ground = NewLayer(); custom = NewLayer(); gauges = NewLayer();
+        ground = NewLayer(); custom = NewLayer(); options.MakeTracks();
         base.Make();
         light = NewLayer(true);
-        placeRoot = NewLayer();     // the places' pictures lie on their buttons
+        options.MakeIcons();
     }
 
     static NativePicture Panel(NativePictures p) => p.Part(Page, "panel", panel, 0, Transform2D.Identity);
@@ -71,19 +69,18 @@ public sealed partial class CreateCanvas : PlacedCanvas
     static NativePicture GroundOf(NativePictures p, bool skin) => p.Get(TileGround, p.State(TileGround, skin ? "skin" : "normal").First);
     static NativePicture CustomSigns(NativePictures p) => p.Part(Custom, "signs", customSigns, 0, Transform2D.Identity);
     static NativePicture CustomName(NativePictures p) => p.Part(Custom, "name", customName, 0, Transform2D.Identity);
-    static NativePicture NoPlace(NativePictures p) => p.Get(PlaceTile, p.State(PlaceTile, "disabled").End);
 
     public static void Ask(NativePictures p)
     {
         Panel(p); ServerText(p); TitleText(p); Sheet(p); Top(p); Between(p); RowItem(p, false); RowItem(p, true); RowColor(p); RowColorSign(p); ColorGround(p); NoItem(p); NoColor(p); Gear(p); ChosenGround(p);
-        GroundOf(p, false); GroundOf(p, true); CustomSigns(p); CustomName(p); NoPlace(p);
+        GroundOf(p, false); GroundOf(p, true); CustomSigns(p); CustomName(p);
         p.Fitted(Custom, "m_bg", 0, new Vector2((float)CreateWindow.CustomWidth, (float)CreateWindow.CustomLeast));
-        p.Fitted(Gauge, Track, 0, trackSize);
-        p.Get(GuideSign); p.Get(Label); p.Sweep(PanelLight);
+        CustomArt.Ask(p, PlaceTile);
+        p.Get(GuideSign); p.Sweep(PanelLight);
         Rests(p, Row, f => p.Part(Row, "face", rowFace, f, Transform2D.Identity));
         Rests(p, Tile, f => p.Part(Tile, "face", any, f, Transform2D.Identity, from: LightDepth, to: LightDepth));
         Rests(p, Swatch, f => p.Part(Swatch, "face", any, f, Transform2D.Identity, from: SwatchFace));
-        foreach (string s in new[] { PlaceTile, MaleButton, FemaleButton, RandomButton, BackButton, CreateButton, CornerButton, Knob }) Rests(p, s);
+        foreach (string s in new[] { MaleButton, FemaleButton, RandomButton, BackButton, CreateButton, CornerButton }) Rests(p, s);
     }
 
     /// <summary>The film's player, null before it plays (checks).</summary>
@@ -189,46 +186,16 @@ public sealed partial class CreateCanvas : PlacedCanvas
         var c = win.View.Custom;
         var (x, y) = win.CustomAt;
         film.Show(custom, Box(x + CreateWindow.FilmX + FilmRim, y + CreateWindow.FilmY + FilmRim, CreateWindow.FilmWidth - 2 * FilmRim, CreateWindow.FilmHeight - 2 * FilmRim), c?.Movie ?? "");
-        int shown = c?.Positions.Count ?? 0;
-        while (places.Count < shown) places.Add(NewLayer(inside: placeRoot));
-        for (int i = 0; i < places.Count; i++)
-        {
-            var (placeX, placeY) = i < shown ? win.PositionAt(i) : default;
-            DrawIcon(places[i], i < shown ? Box(placeX + placeIcon.X, placeY + placeIcon.Y, PlaceIconWidth, PlaceIconHeight) : default, i < shown ? c.Positions[i] : null);
-        }
-        if (c == null) return;
+        if (c == null) { options.Draw(custom); return; }
         var at = At(x, y);
         DrawPicture(custom, pics.Fitted(Custom, "m_bg", 0, At(CreateWindow.CustomWidth, win.CustomHeight)), at);
         DrawPicture(custom, CustomSigns(pics), at);
         var name = Named(CustomName(pics), "m_name");
         DrawTextWithin(custom, name, c.Name, at, name.Rect.Size.X - 4);
-        var label = Named(pics.Get(Label), "textField");
-        for (int i = 0; i < win.View.Sliders; i++)
-        {
-            var (labelX, labelY) = win.SliderAt(i);
-            DrawText(custom, label, assets.Str(win.View.LabelOf(i)), At(labelX, labelY));
-        }
-        if (shown == 0) return;
-        DrawText(custom, label, assets.Str("$s_charcreate_position"), At(win.PlacesAt.X, win.PlacesAt.Y));
-        var (freeX, freeY) = win.PositionAt(shown);
-        var free = NoPlace(pics);
-        DrawPicture(custom, free, At(freeX, freeY));
-        var word = Named(free, "textField").Inside;
-        DrawRich(custom, word with { Scale = word.Scale * FreeSize }, assets.Str("$s_common_custom_btn_custom"), At(freeX, freeY), middle: true, shrinks: true);
+        options.Draw(custom);
     }
 
-    /// <summary>The filled part of every slider's track.</summary>
-    protected override void FillOwn(PlacedMarks own)
-    {
-        gauges.Clear();
-        for (int i = 0; i < win.View.Sliders; i++)
-        {
-            var (x, y) = win.SliderAt(i);
-            var at = At(x, y) + trackAt;
-            DrawPicture(gauges, pics.Fitted(Gauge, Track, 0, trackSize), at + At(1.8, 5.7));
-            DrawPicture(gauges, pics.Fitted(Gauge, Fill, 0, At(6.8 + CreateWindow.SliderRange * win.View.ShareOf(i), 6)), at + At(3, 7));
-        }
-    }
+    protected override void FillOwn(PlacedMarks own) => options.Fills();
 
     protected override Face? FaceOf(in Place p)
     {
@@ -238,11 +205,8 @@ public sealed partial class CreateCanvas : PlacedCanvas
             case CreateSpot.Category: return new(Row, CreateView.Names[p.Index]) { Part = rowFace, Selected = p.Index == view.Category };
             case CreateSpot.Item: return new(Tile) { From = LightDepth, To = LightDepth, Part = any, Selected = p.Index == view.Chosen };
             case CreateSpot.Color: return new(Swatch) { Part = any, From = SwatchFace, Selected = p.Index == view.ChosenColor };
-            case CreateSpot.Position: return new(PlaceTile) { Selected = p.Index == view.Custom?.Picked };
-            case CreateSpot.Slider:
-                // the place reaches past the track, so that the knob is easy to take at both ends
-                var (x, y) = win.SliderAt(p.Index);
-                return new(Knob) { Off = At(x + CreateWindow.ThumbX + CreateWindow.SliderRange * view.ShareOf(p.Index) - p.X, y + CreateWindow.ThumbY - p.Y) };
+            case CreateSpot.Position: return options.Position(p);
+            case CreateSpot.Slider: return options.Slider(p);
             case CreateSpot.Male: return new(MaleButton) { Selected = view.Gender == 0 };
             case CreateSpot.Female: return new(FemaleButton) { Selected = view.Gender == 1 };
             case CreateSpot.Random: return new(RandomButton, "$s_charcreate_random_select");
