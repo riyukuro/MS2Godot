@@ -28,7 +28,6 @@ public sealed class NativeFameNotify(UiHost host, AsDisplayObject clip, Func<uin
     /// <summary>The banner is over.</summary>
     internal Action Gone = static () => { };
 
-    protected override int TooltipId => -29;
 
     public static NativePartHost NewHost(FameContentsNotifyController c) => new(c, NativeSystemText.StageW, NativeSystemText.StageH);
 

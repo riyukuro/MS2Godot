@@ -503,7 +503,11 @@ public class AsDisplayObject : AsEventDispatcher
     }
     [As] public AsRectangle getRect(AsDisplayObject targetCoordinateSpace) => getBounds(targetCoordinateSpace);
 
-    RectD BoundsInParent() { var lb = LocalBounds(); return lb.IsEmpty ? lb : Matrix.Apply(lb); }
+    /// <summary>What <see cref="width"/> and <see cref="height"/> answer by, for an object of ours that takes the mouse outside of what
+    /// it shows too (a window whose ground goes on over the stage); null: its bounds, as for every object of a movie.</summary>
+    public RectD? SizeBounds;
+
+    RectD BoundsInParent() { var lb = SizeBounds ?? LocalBounds(); return lb.IsEmpty ? lb : Matrix.Apply(lb); }
 
     /// <summary>A size as Scaleform answers it: DisplayObjectBase::GetWidth / GetHeight (@0x1425f2a40 / @0x1425f1f60,
     /// sfr_gfx_06.cpp:634-638 / :466-470) take the float bounds in twips, floor their size and turn it into pixels; the AS3

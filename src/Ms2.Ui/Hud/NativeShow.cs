@@ -4,7 +4,7 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>A notice over the field that plays by the movie's own frames and takes no press (ours): the banners of an alliance, of a mass
 /// event, and what introduces a round. Its canvas draws <see cref="Frame"/>; while there is none (-1) nothing runs and nothing shows.</summary>
-public abstract class NativeShow : NativeHudPart
+public abstract class NativeShow : NativeShownPart
 {
     protected readonly Func<uint> Now;
     NoticeClock clock;
@@ -44,9 +44,4 @@ public abstract class NativeShow : NativeHudPart
     public override void MarkAll() { anew = true; Mark(); }
     /// <summary>What it says is to be written again (once).</summary>
     public bool TakeAnew() { bool was = anew; anew = false; return was; }
-
-    protected override void AddHits(AsGraphics g) { }
-    public override object At(double x, double y) => null;
-    public override AsTooltip TooltipOf(object hit) => null;
-    public override RectD PlaceOf(object hit) => default;
 }

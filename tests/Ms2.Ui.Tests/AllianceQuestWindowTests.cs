@@ -101,6 +101,16 @@ public class AllianceQuestWindowTests
     }
 
     [GameData, Test]
+    public void TheGroundAroundTheWindowIsNoPartOfItsSize()
+    {
+        using var g = new Rig(false);
+        var e = (Ms2.Avm2.Flash.AsMovieClip)g.C.Host.Entity;
+        var w = new AllianceQuestWindow(new AllianceQuestView());
+        Assert.That(e.width, Is.EqualTo(w.Width * e.scaleX).Within(.06));
+        Assert.That(e.height, Is.EqualTo(w.Height * e.scaleY).Within(.06));
+    }
+
+    [GameData, Test]
     public void AQuestIsAskedForOnceUntilTheServerAnswers([Values] bool phone)
     {
         using var g = new Rig(phone);

@@ -70,7 +70,7 @@ public sealed class NativeGamePadMenu : NativeHudPart
     /// <summary>The stage.</summary>
     public (double W, double H) Stage => (width, height);
 
-    protected override int TooltipId => -24;
+    protected override int TooltipId => -39;
 
     /// <summary>An entry was tapped; a group was.</summary>
     internal Action<string> Chosen = static _ => { };

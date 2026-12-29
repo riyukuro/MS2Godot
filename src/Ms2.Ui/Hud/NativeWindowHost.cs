@@ -241,6 +241,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         var (x, y, barX, barY) = Places;
         static void Set(AsSprite s, double x, double y, double w, double h) => (s.x, s.y, s.width, s.height) = (x, y, w, h);
         Set(panel, x - Around, y - Around, width + 2 * Around, height + 2 * Around);
+        if (Around > 0) Entity.SizeBounds = new RectD(x, y, width, height);
         Set(bar, barX, barY, barWidth, barHeight);
         bool has = HasTitleBar;
         bar.name = has ? DragBarName : "m_noDragBar";     // found by its name too

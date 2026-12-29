@@ -31,7 +31,6 @@ public sealed class NativeEventIntroduce(UiHost host, AsDisplayObject clip, Func
     public int DigitAge => Age - DigitFrame;
     public double Left => Clip == Round && Number > 9 ? -TwoDigits : 0;
 
-    protected override int TooltipId => -30;
 
     public static NativePartHost NewHost(EventIntroduceController c) => new(c, NativeSystemText.StageW, NativeSystemText.StageH);
 

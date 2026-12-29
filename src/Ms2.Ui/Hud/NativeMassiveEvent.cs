@@ -56,7 +56,6 @@ public sealed class NativeMassiveEvent(UiHost host, AsDisplayObject clip, Func<u
     public (double W, double H) Screen { get; private set; }
     public double Larger { get; private set; } = 1;
 
-    protected override int TooltipId => -31;
 
     public static NativePartHost NewHost(MassiveEventController c) => new(c, NativeSystemText.StageW, NativeSystemText.StageH);
 
