@@ -57,7 +57,7 @@ public sealed class WantedBoardWindow : PlacedWindow
         }
         if ((what & (WantedMarks.Cards | WantedMarks.Waiting)) != 0) { List.MarkAll(); Relay(PlacedMarks.All); return; }
         // a second went by: the notices with a field boss that comes, and the foot
-        for (int i = List.First; i < List.End; i++) if (View.Cards[i].Notice.BossSpawnSeconds > 0) { List.Mark(i); Mark(PlacedMarks.Scrolled); }
+        for (int i = List.First; i < List.End; i++) if (View.Ran(i)) { List.Mark(i); Mark(PlacedMarks.Scrolled); }
         Mark(Clock);
     }
 

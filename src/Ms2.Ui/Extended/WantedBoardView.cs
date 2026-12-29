@@ -38,6 +38,7 @@ public sealed class WantedBoardView : WindowView
     public Func<string, object[], string> Words = static (k, _) => k;
 
     readonly List<WantedCard> cards = new();
+    readonly List<(int Seconds, bool Ran)> spawns = new();      // each card's time as it was last written
     public IReadOnlyList<WantedCard> Cards => cards;
     public int Held { get; private set; }
     public int MostHeld { get; private set; }
@@ -48,6 +49,8 @@ public sealed class WantedBoardView : WindowView
     {
         cards.Clear();
         cards.AddRange(list);
+        spawns.Clear();
+        foreach (var c in cards) spawns.Add((SpawnOf(c), false));
         (Held, MostHeld) = (held, most);
         if (anew) Opened++;
         Moved(WantedMarks.Cards | WantedMarks.Waiting | WantedMarks.Clock);
@@ -99,9 +102,18 @@ public sealed class WantedBoardView : WindowView
     public void Tick()
     {
         int now = NextSeconds();
-        foreach (var c in cards) if (c.Notice.BossSpawnSeconds > 0) now = HashCode.Combine(now, SpawnSeconds(c.Notice));
-        if (now == second) return;
+        bool any = now != second;
         second = now;
-        Moved(WantedMarks.Clock);
+        for (int i = 0; i < cards.Count; i++)
+        {
+            int left = SpawnOf(cards[i]);
+            bool ran = left != spawns[i].Seconds;
+            spawns[i] = (left, ran);
+            any |= ran;
+        }
+        if (any) Moved(WantedMarks.Clock);
     }
+    int SpawnOf(WantedCard c) => c.Notice.BossSpawnSeconds > 0 ? SpawnSeconds(c.Notice) : 0;
+    /// <summary>The time until the card's boss comes went on with the last <see cref="WantedMarks.Clock"/>.</summary>
+    public bool Ran(int card) => spawns[card].Ran;
 }

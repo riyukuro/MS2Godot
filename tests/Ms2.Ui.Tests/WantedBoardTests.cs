@@ -423,6 +423,59 @@ public class WantedBoardTests
         Assert.That(r.C.IsClosed, Is.True);
     }
 
+    string Sheet(Rig r) => string.Join("\n", r.Hand.Parts(r.Hand.Page.Popup).SelectMany(static p => p.Texts).Select(static t => t.Text));
+
+    /// <summary>The sheet of a notice goes on with it: its progress, and the time until its boss comes.</summary>
+    [Test, GameData]
+    public void ASheetFollowsItsNotice()
+    {
+        var r = new Rig(true);
+        r.Hand.Tap("notice " + r.Ids[5]);
+        Assert.That(Sheet(r), Does.Contain("4 / 10"));
+        r.Notices[5] = r.Notices[5] with { Progress = 9 };
+        r.Set(5, WantedState.InProgress);
+        r.Hand.Run(0.6);       // a tap right after the first one on the same place would count as its second
+        Assert.That(Sheet(r), Does.Contain("9 / 10"));
+        r.Hand.Tap("sheet ok");
+        r.Hand.Run(1);
+        Assert.That(r.Hand.Page.PopupName, Is.Null);
+        r.Hand.Words["s_wanted_board_spawn"] = "in {0}";
+        r.Hand.Tap("notice " + r.Ids[7]);
+        string before = Sheet(r);
+        r.Book.Time += 2000;
+        r.Hand.Run(0.1);
+        Assert.That(before, Is.Not.EqualTo(Sheet(r)), "two seconds went by");
+    }
+
+    [Test, GameData]
+    public void AnItemsSheetStaysWhenANoticeChanges()
+    {
+        var r = new Rig(true);
+        int i = Enumerable.Range(0, 5).First(n => r.View.Cards[n].Items.Count > 0);
+        r.Hand.Tap("item " + r.Ids[i] + " 0");
+        Assert.That(r.Hand.Page.PopupName, Is.Not.Null);
+        r.Set(5, WantedState.Ready);
+        r.Hand.Run(0.5);
+        Assert.That(r.Hand.Page.PopupName, Is.Not.Null, "another notice went on");
+        r.Book.B.Apply(Open(r.Notices));
+        r.Hand.Run(0.5);
+        Assert.That(r.Hand.Page.PopupName, Is.Null, "the board was opened anew");
+    }
+
+    /// <summary>The phone's notices show no time, so a second that goes by leaves them as they are.</summary>
+    [Test, GameData]
+    public void ASecondWritesOnlyTheTimesOnThePhone()
+    {
+        var r = new Rig(true);
+        r.Hand.Words["s_wanted_board_next"] = "next {0}";
+        r.Later();
+        var (card, next) = (r.Hand.Part("notice " + r.Ids[0]), r.Hand.Part("next"));
+        r.Book.Time += 1000;
+        r.Hand.Run(0.1);
+        Assert.That(r.Hand.Part("next"), Is.Not.SameAs(next));
+        Assert.That(r.Hand.Part("notice " + r.Ids[0]), Is.SameAs(card));
+    }
+
     [Test, GameData]
     public void EveryPartOfThePhonesPageFits([Values(0, 1, 2)] int screen, [Values(1, 1.5)] double text, [Values(0, 3, 8)] int count)
     {
@@ -452,6 +505,24 @@ public class WantedBoardTests
         Assert.That(r.Pc.Dirty, Is.False);
         r.Book.Time += 1000; r.C.Tick();
         Assert.That(r.Pc.TakeMarks() & (PlacedMarks.Content | PlacedMarks.States | WantedBoardWindow.Clock), Is.EqualTo(WantedBoardWindow.Clock));
+    }
+
+    /// <summary>A poster is written each second while its boss is on the way, and once more when it is there.</summary>
+    [Test, GameData]
+    public void APosterWhoseBossIsThereRests()
+    {
+        var r = new Rig(false);
+        r.Pc.List.Bar.MoveTo((int)(4 * WantedBoardWindow.Step));
+        r.Notices[7] = r.Notices[7] with { BossSpawnSeconds = 2 };
+        r.Set(7, WantedState.Open);
+        r.C.Tick();
+        r.Pc.TakeMarks();
+        foreach (var (wait, writes) in new[] { (1000, true), (1000, true), (1000, false), (1000, false) })
+        {
+            r.Book.Time += wait; r.C.Tick();
+            var marks = r.Pc.TakeMarks();
+            Assert.That(((marks & PlacedMarks.Scrolled) != 0, (marks & WantedBoardWindow.Clock) != 0), Is.EqualTo((writes, true)), r.View.SpawnSeconds(r.Notices[7]).ToString());
+        }
     }
 
     [Test, GameData]

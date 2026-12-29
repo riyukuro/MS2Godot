@@ -36,16 +36,21 @@ public sealed class PhoneWantedBoardWindow : PhoneProgressWindow
 
     public override void Start() { SetTitle(T("$s_wanted_board_title"), TitlePicture); MarkAll(); }
 
-    int opened = -1, told;
+    int opened = -1, told;      // told: the notice the sheet tells of, 0 while none or an item's is open
+    protected override void PopupClosed() => told = 0;
+
     void Changes(WantedMarks what)
     {
         Mark(side);
-        bool runs = what == WantedMarks.Clock;
-        if (!runs || View.Cards.Any(c => c.Notice.BossSpawnSeconds > 0)) Mark(list);
-        if (runs) return;
-        // what the sheet tells of is another notice now, or gone
-        if (PopupName != null && (opened != View.Opened || View.IndexOf(told) < 0)) ClosePopup();
-        if (opened == View.Opened) return;
+        bool runs = what == WantedMarks.Clock, anew = opened != View.Opened;
+        if (!runs) Mark(list);      // its notices show no time
+        if (PopupName != null && anew) ClosePopup();
+        else if (told != 0)
+        {
+            if (View.IndexOf(told) is not (>= 0 and var i)) ClosePopup();
+            else if (!runs || View.Ran(i)) { FillSheet(View.Cards[i]); SheetOk(); Mark(Popup); }
+        }
+        if (!anew) return;
         opened = View.Opened;
         list.List.Scroll.Jump(0);
     }
@@ -136,7 +141,17 @@ public sealed class PhoneWantedBoardWindow : PhoneProgressWindow
     {
         if (View.IndexOf(quest) is not (>= 0 and var i)) return;
         var c = View.Cards[i];
+        FillSheet(c);
+        ShowSheet(list, p =>
+        {
+            if (c.Poster.Icon > 0) p.Icons.Add(new PhoneIcon(signs[c.Poster.Icon - 1], p.Box.Less(M.S(14))));
+            else if (c.Picture.Length > 0) p.Icons.Add(new PhoneIcon(c.Picture, p.Box.Less(M.S(6))) { WhenRead = true });
+        });
         told = quest;
+    }
+
+    void FillSheet(WantedCard c)
+    {
         Sheet.Clear();
         (Sheet.Slot, Sheet.Name, Sheet.Under, Sheet.UnderColor) = (0, PhoneMarkup.Text(c.Name), KindOf(c), Danger);
         Add(c.Objective, PhoneKit.White);
@@ -145,11 +160,6 @@ public sealed class PhoneWantedBoardWindow : PhoneProgressWindow
         Add(View.SpawnText(c), PhoneKit.Gold);
         Add(View.GainsText(c), Good);
         Add(c.Line, Soft);
-        ShowSheet(list, p =>
-        {
-            if (c.Poster.Icon > 0) p.Icons.Add(new PhoneIcon(signs[c.Poster.Icon - 1], p.Box.Less(M.S(14))));
-            else if (c.Picture.Length > 0) p.Icons.Add(new PhoneIcon(c.Picture, p.Box.Less(M.S(6))) { WhenRead = true });
-        });
 
         void Add(string text, uint color) { if (PhoneMarkup.Text(text ?? "") is { Length: > 0 } s) Sheet.Lines.Add(new PhoneLine(PhoneLineKind.Main, s, color)); }
     }
