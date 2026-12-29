@@ -2172,8 +2172,10 @@ public class GameOptionDialogTests
             "RtSunShadow.Far must return cached far without Godot interop");
 
         string field = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "Field.cs"));
-        Assert.That(field, Does.Contain("rtShadow?.SetFar(sunLight.DirectionalShadowMaxDistance);"),
-            "Field.ApplyViewDistance must push updated shadow distance to RtSunShadow");
+        Assert.That(field, Does.Contain("sunLight.DirectionalShadowMaxDistance = range; rtShadow?.SetFar(range);"),
+            "Field.SetSunRange must push the shadow distance it gives the sun to RtSunShadow");
+        Assert.That(System.Text.RegularExpressions.Regex.Matches(field, @"DirectionalShadowMaxDistance = ").Count, Is.EqualTo(2),
+            "the sun's shadow distance is set where the sun is made and in Field.SetSunRange, nowhere else");
 
         // MED-2: PT-off restore syncs ms2_sun_shadow and refits sun blur when raster shadows were enabled during PT
         string pt = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "Field.Pt.cs"));

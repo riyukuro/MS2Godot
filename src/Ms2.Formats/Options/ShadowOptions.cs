@@ -33,8 +33,11 @@ public static class ShadowOptions
     public static int LevelOf(bool sun, bool round, int stored) =>
         SunCasts(stored) == sun && Round(stored) == round ? stored : sun ? round ? 2 : 3 : round ? 1 : 0;
 
-    /// <summary>The side of the sun's map: <paramref name="full"/>, the client's, or a smaller one.</summary>
-    public static int MapSide(int quality, int full) => quality == Low ? full / 2 : full;
+    /// <summary>The side of the sun's map: <paramref name="full"/> with the client's texel, or half of it.</summary>
+    public static int MapSide(int quality, int full) => quality is Low or Medium ? full / 2 : full;
+    /// <summary>Whether the shadowed square grows to all ground in the picture. At low quality it keeps the client's size and fades out
+    /// at its border.</summary>
+    public static bool CoversView(int quality) => quality != Low;
 
     static int Clamp(int quality) => quality is Low or Medium ? quality : High;
 
