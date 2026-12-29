@@ -9,5 +9,7 @@ public partial class ConstructHelpDialogController
     public ConstructHelpView Native { get; set; }
 
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    /// <summary>Its place before the map says which corner it takes (<see cref="Placement"/>).</summary>
+    protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
     protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
 }
