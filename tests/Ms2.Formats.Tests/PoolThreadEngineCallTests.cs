@@ -301,13 +301,13 @@ public class PoolThreadEngineCallTests
             "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
         new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain: true, baked: false, FormUse.Copy))", null,
             "the shaders and pipelines of a portrait's models, before the portrait is made: ShaderStore makes them between " +
-            "EngineCalls.Enter and Leave, which the quit waits for; the HUD built over frames waits for the task"),
+            "EngineCalls.Enter and Leave, which the quit waits for; the portrait waits for the task"),
         new("scripts/ModelBuilder.cs", "ReadyDraws(draws);", null,
             "the pipelines a model draws first, beside the rest of its read (ReadyShadersBeside): ShaderStore makes them between " +
             "EngineCalls.Enter and Leave, which the quit waits for; a body that comes in play waits for the task"),
         new("scripts/ShaderStore.cs", "Task.Run(() => LetGoOnceSeen(rids, materials, from))", null,
-            "the stand-ins the glow and shimmer passes were shown, let go two drawn frames later: each look at the frame count and the " +
-            "frees are between EngineCalls.Enter and Leave, the wait between two looks is not; ends when the quit has closed the calls"),
+            "the stand-ins the glow and shimmer passes were shown, let go two drawn frames later: all of it is between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; it lets them go at once when the quit has closed the calls"),
         new("scripts/NativeHeap.cs", "MallocTrim(0)", null,
             "the C library's freed memory given back after setup: malloc_trim, no engine"),
         new("scripts/ShaderFormWarm.cs", "Work(self)", null,

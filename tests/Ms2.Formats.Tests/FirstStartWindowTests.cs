@@ -68,6 +68,16 @@ public class FirstStartWindowTests
     }
 
     [Test]
+    public void TheQuitWaitsForTheStandInsOfAShaderForm()
+    {
+        string store = Read("scripts/ShaderStore.cs"), seen = Method(store, "static async Task<bool> LetGoOnceSeen(");
+        Assert.That(seen, Does.Contain("|| EngineCalls.Closed)").And.Not.Contain("EngineCalls.Enter()"),
+            "an instance left to the renderer's own end has lost its material by then: errors, and a double free that kept the closed game running");
+        Assert.That(seen.IndexOf("EngineCalls.Leave()", StringComparison.Ordinal), Is.GreaterThan(seen.LastIndexOf("await ", StringComparison.Ordinal)));
+        Assert.That(Method(store, "internal static Task<bool> SeenOnLayer("), Does.Contain("if (EngineCalls.Enter()) return Task.Run(() => LetGoOnceSeen("));
+    }
+
+    [Test]
     public void ThePortraitsShadersAndPassesAreCompiledBeforeItIsMade()
     {
         string hud = Read("ui/HudScene.cs"), menu = Method(hud, "async void PortraitInFrames()");
