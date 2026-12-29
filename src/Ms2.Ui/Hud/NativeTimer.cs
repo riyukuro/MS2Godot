@@ -9,7 +9,7 @@ namespace Ms2.Ui.Hud;
 /// are the movies' own frames, 60 a second, measured on the running movies (the same in both versions).
 /// Two things the movies get wrong are not kept: a second that comes while a digit still turns is shown after the turn instead of
 /// being lost, and the last ten seconds beat also when the clock jumps past the tenth.
-/// The mouse drags it, as the movies' windows: they take it on a bar over their left part only, here all of the clock does.
+/// The mouse drags it on a bar over its left part, as the movies' windows; beside the bar it goes to what lies below.
 /// </summary>
 public sealed class NativeTimer : NativeShownPart
 {
@@ -29,6 +29,9 @@ public sealed class NativeTimer : NativeShownPart
     /// <summary>What the clock covers at rest, in its window's own space: the room timer's, and the trigger timer's.</summary>
     public static readonly RectD RoomFace = new(0, 5, 330.7, 98.8), TriggerFace = new(0, 5, 268.4, 79.4);
 
+    /// <summary>The bar the mouse takes them by, in the same space.</summary>
+    public static readonly RectD Bar = new(0, 5, 200, 54);
+
     readonly Digit[] digits = new Digit[Digits];
     /// <summary>The trigger timer's first time stands without a turn; the room timer is reset to its own.</summary>
     public readonly bool FirstStands;
@@ -36,14 +39,13 @@ public sealed class NativeTimer : NativeShownPart
     double time;
 
     readonly AsSprite window;
-    readonly RectD face;
     readonly AsPlainFunction up;
     bool fixedPlace, held;
 
     public NativeTimer(UiHost host, NativePartHost own, bool firstStands) : base(host, own.Entity)
     {
         FirstStands = firstStands;
-        (window, face) = (own.Entity, own.Area);
+        window = own.Entity;
         up = new AsPlainFunction(host.RT, new NativeMethod("clock release", (_, _) => { LetGo(); return Rt.Undef; }));
         Listen("mouseDown", Take);
         HitsChanged();
@@ -65,7 +67,7 @@ public sealed class NativeTimer : NativeShownPart
         }
     }
 
-    protected override void AddHits(AsGraphics g) { if (!fixedPlace) g.drawRect(face.X, face.Y, face.W, face.H); }
+    protected override void AddHits(AsGraphics g) { if (!fixedPlace) g.drawRect(Bar.X, Bar.Y, Bar.W, Bar.H); }
 
     void Take()
     {

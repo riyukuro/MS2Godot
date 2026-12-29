@@ -78,7 +78,7 @@ public class NativeTimerTests
     }
 
     /// <summary>A clock goes with the mouse as its movie does. Ours stops with all its width on the stage, where the movie goes half over
-    /// the edge, and is taken anywhere; the movie has a bar over its left part.</summary>
+    /// the edge.</summary>
     [Test]
     [GameData]
     public void AClockIsDraggedAsItsMovieIs([Values] bool trigger)
@@ -88,7 +88,7 @@ public class NativeTimerTests
         foreach (var (x, y) in new[] { (40, 20), (900, 500), (1500, 300), (600, -90) })
             Assert.That(Drag(drawn, 500, 400, x, y), Is.EqualTo(Drag(movie, 500, 400, x, y)), $"to {x},{y}");
         Assert.That(Drag(drawn, 500, 400, -40, 300), Is.EqualTo("0,300"));
-        Assert.That(Drag(drawn, 500, 400, 700, 450, 200), Is.EqualTo("700,450"), "by its right part");
+        foreach (var h in new[] { movie, drawn }) Assert.That(Drag(h, 500, 400, 700, 450, 230), Is.EqualTo("500,400"), "beside its bar");
     }
 
     /// <summary>The bar of the time stays where it is, as its movie.</summary>
@@ -135,7 +135,7 @@ public class NativeTimerTests
         static string At(UiHost h) { var e = (AsDisplayObject)h.Entity; return $"{e.x:0},{e.y:0}"; }
         var h = Open();
         Assert.That(At(h), Is.EqualTo("824,180"), "its first place");
-        Assert.That(Drag(h, 824, 180, 300, 240, 200), Is.EqualTo("300,240"));
+        Assert.That(Drag(h, 824, 180, 300, 240), Is.EqualTo("300,240"));
         h.Controller.Resize(1920, 1080, 1920, 1080);
         Assert.That(At(h), Is.EqualTo("300,240"), "another layout");
         h.Unload();
