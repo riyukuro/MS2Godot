@@ -378,6 +378,8 @@ public class PoolThreadEngineCallTests
             "the quit's check: a worker that asks for a shader on purpose while the quit waits for it, between EngineCalls.Enter and Leave"),
         new("tests/QuitShaderLoadCheck.cs", "Thread.Sleep(Most)", null,
             "the same check's watch: a sleep, then a console line and the end of the process when the quit hangs, no engine"),
+        new("tests/QuitSignPageCheck.cs", "Thread.Sleep(Most)", null,
+            "the same watch for the quit while a page of the signs is made"),
         new("scripts/CrowdTables.cs", "Task.Run(() => MakeForm(code))", null,
             "a character shader's form for the shared draw tables: its text rewritten (DrawTables.TableCode) and the shader made of it between " +
             "EngineCalls.Enter and Leave, which the quit waits for; the main thread gives it to materials only once the task completed"),

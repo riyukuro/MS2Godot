@@ -77,6 +77,14 @@ public class FileCacheWarmerTests
         Assert.That(d.Slept, Is.Zero);
     }
 
+    [TestCase(0.3, false)]      // an SSD: small files take their time to open there too
+    [TestCase(8, true)]
+    public void ManySmallFilesDoNotMakeAFastDriveSlow(double pieceMs, bool slow)
+    {
+        var small = Enumerable.Range(0, 300).Select(i => Make("small" + i, 100)).Concat(Large(32));
+        Assert.That(FileCacheWarmer.Read(small, new Drive(pieceMs).Manners()).Slow, Is.EqualTo(slow));
+    }
+
     [TestCase(1.1)]     // the outer tracks of a fast hard disk
     [TestCase(2.5)]
     [TestCase(10)]

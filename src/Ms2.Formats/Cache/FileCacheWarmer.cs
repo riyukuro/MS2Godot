@@ -18,6 +18,8 @@ public static class FileCacheWarmer
     const long Sample = 16 * MB;
     /// <summary>A sample at less than about 300 MB/s: between a hard disk (100 to 250) and an SSD (500 and more).</summary>
     const double SlowSampleMs = 53;
+    /// <summary>What a file's opening may take on top: an SSD needs a few tenths of a millisecond, a hard disk about ten.</summary>
+    const double OpenMs = 1;
     /// <summary>On a slow drive the reader pauses for this many times as long as it read.</summary>
     const int Rest = 3;
     /// <summary>The longest it reads, the pauses aside: what a drive has not given by then costs more than it saves.</summary>
@@ -82,12 +84,14 @@ public static class FileCacheWarmer
         var sleep = manners?.Sleep ?? Thread.Sleep;
         var piece = GC.AllocateUninitializedArray<byte>(Piece);
         long all = 0, sampled = 0;
+        int opened = 0;
         double spent = 0, sample = 0, longest = 0, owed = 0;
         bool slow = false;
         foreach (var path in files)
         {
             SafeFileHandle? h = null;
             double from = double.NaN;
+            opened++;
             try
             {
                 long at = 0;
@@ -121,8 +125,8 @@ public static class FileCacheWarmer
                     sample += took;
                     longest = Math.Max(longest, took);
                     if ((sampled += n) < Sample) continue;
-                    slow = sample - longest > SlowSampleMs;
-                    (sampled, sample, longest) = (0, 0, 0);
+                    slow = sample - longest > SlowSampleMs + opened * OpenMs;
+                    (sampled, sample, longest, opened) = (0, 0, 0, 0);
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
