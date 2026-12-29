@@ -53,7 +53,9 @@ public partial class HeldRecoveryCheck : Node3D
         pc.BoundsMin = new Vector3(-1e6f, -1e6f, -1e6f);
         pc.BoundsMax = new Vector3(1e6f, 1e6f, 1e6f);
         pc.ServerStateHold = () => hold;
-        step = (Action<double>)typeof(Player).GetMethod("Step", Private).CreateDelegate(typeof(Action<double>), pc);
+        var move = (Action<double>)typeof(Player).GetMethod("Step", Private).CreateDelegate(typeof(Action<double>), pc);
+        // the sequences run with the steps: a hit is over at the "end" key of its own, which the engine throws
+        step = dt => { if (anim.IsPlaying()) anim.Advance(dt); move(dt); };
     }
 
     public override void _PhysicsProcess(double delta)
