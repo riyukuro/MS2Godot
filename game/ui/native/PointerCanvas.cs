@@ -80,7 +80,7 @@ public sealed partial class PointerCanvas : Node2D
             if (SystemCursorShapes.KeepsMovie(type)) PaintTalk(still);
             else Put(act == CursorFace.Acts.Rest ? Rest(art.Pictures, type) : Pressed(art.Pictures, type, act, frame));
         }
-        if (!string.IsNullOrEmpty(hint)) PaintHint(hint);
+        if (Said(hint) is { Length: > 0 } said) PaintHint(said);
         TextPainter.End();
         art.Drawn();
     }
@@ -106,6 +106,9 @@ public sealed partial class PointerCanvas : Node2D
         }
         if (still < 0) RenderingServer.CanvasItemAddAnimationSlice(below.Id, 1, 0, 1);
     }
+
+    /// <summary>What a hint says: the talk pointer's is a key of the game's strings, which the movie's own translator would read.</summary>
+    string Said(string hint) => hint?.StartsWith('$') == true ? assets.Str(hint) : hint;
 
     void PaintHint(string hint)
     {

@@ -48,7 +48,7 @@ public sealed partial class PointerLookCheck : Node
             if (SystemCursorShapes.KeepsMovie(type))
             {
                 foreach (int frame in new[] { 2, 6, 7, 8, 9, 13, 14, 15, 20 }) yield return ($"{name}-loop{frame:00}", type, CursorFace.Acts.Rest, frame, "");
-                foreach (string hint in new[] { "A", "Talk", "Guard of the western gate, retired", "Ä 話 Ж" }) yield return ($"{name}-hint{hint.Length:00}", type, CursorFace.Acts.Rest, 3, hint);
+                foreach (string hint in new[] { "A", "Talk", "Guard of the western gate, retired", "$s_cursor_talk", "Ä 話 Ж" }) yield return ($"{name}-hint{hint.Length:00}", type, CursorFace.Acts.Rest, 3, hint);
                 continue;
             }
             yield return (name, type, CursorFace.Acts.Rest, 0, "");
