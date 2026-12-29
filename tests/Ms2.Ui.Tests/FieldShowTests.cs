@@ -262,6 +262,32 @@ public class FieldShowTests
         Assert.That(Alloc.Least(() => g.Go(60)), Is.Zero);
     }
 
+    /// <summary>Four pictures a second, or one: each show still ends by the clock, one picture late for each of its steps at most, and nothing of it stays.</summary>
+    [Test, GameData]
+    public void OnAVerySlowMachineEveryShowEndsInItsTime([Values(4, 1)] int perSecond)
+    {
+        double End(Action<Rig<MassiveEventController>> show)
+        {
+            var g = Banner();
+            show(g);
+            double begun = g.Now;
+            do { g.Now += 1000.0 / perSecond; g.Step(); } while (g.C.Native.Root.visible && g.Now < begun + 60_000);
+            Assert.That((g.C.Native.Frame, g.C.Native.CountFrame, g.C.Native.LinesAge, g.C.Native.Result), Is.EqualTo((-1, -1, -1, (string)null)));
+            return (g.Now - begun) / 1000;
+        }
+        double late = 7.0 / perSecond;
+        Assert.That(End(static g => g.C.ShowMessage(2, "Won", 2000)), Is.InRange(2, 3 + late));
+        Assert.That(End(static g => g.C.ShowMessage(6, "One\nTwo\nThree", 2000)), Is.InRange(2, 3 + late));
+        Assert.That(End(static g => g.C.ShowStepMessage("Next", 2, 12, 0)), Is.InRange(11, 13 + late), "a count");
+
+        var i = Introduction();
+        i.C.OnRound(5, 1500);
+        double from = i.Now;
+        do { i.Now += 1000.0 / perSecond; i.Step(); } while (i.C.Native.Root.visible && i.Now < from + 60_000);
+        Assert.That((i.Now - from) / 1000, Is.InRange(1.4, 2 + late));
+        Assert.That(i.C.Native.Frame, Is.EqualTo(-1));
+    }
+
     [Test, GameData]
     public void TheAlliancesBannersComeOneAfterTheOtherAndEachOnce()
     {
