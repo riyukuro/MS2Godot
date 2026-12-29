@@ -36,9 +36,13 @@ What it may bring:
 
 What it does not promise:
 
-- More frames per second. On Windows 10 and 11 a borderless window that covers the monitor usually gets the same direct path
-  ([Microsoft on full-screen optimizations](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/)),
-  and some drivers take the monitor for such a window by themselves. We have not measured a gain.
+- More frames per second. Windows can send the picture of a borderless window straight to the monitor too
+  ([Microsoft on full-screen optimizations](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/)). It asks
+  for a picture of the monitor's size and a window that covers the monitor
+  ([Microsoft on the flip model](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-model)),
+  and "Borderless full screen" has both. Whether a frame really goes that way is up to Windows and, with Vulkan, to the graphics
+  driver, and anything drawn over the game can end it. Some drivers take the monitor for such a window by themselves. We have not
+  measured a gain.
 - Easy switching. The screen can go black for a moment at Alt+Tab, and other programs' overlays may not show.
 - That the driver grants it. It may refuse at any time
   ([the extension's rules](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_full_screen_exclusive.html)).
@@ -81,6 +85,11 @@ screen" is the choice for a player who wants the monitor for the game.
 If the game hangs or the screen stays black, end it with the Task Manager and start it again: it starts borderless and says so.
 
 ## For the code
+
+On Windows the borderless window is made by `ScreenMode.CoverOnWindows`: a frameless window with exactly the monitor's rectangle and no
+window region. The engine calls that `WINDOW_MODE_EXCLUSIVE_FULLSCREEN`; that names the shape only, the engine
+does not ask for the monitor by it. Do not use the engine's `WINDOW_MODE_FULLSCREEN` there: it makes the window 2 pixels larger
+than the monitor and cuts them off with a region, so the picture no longer has the monitor's size.
 
 `ScreenMode` applies a mode, `ExclusiveScreen` asks the engine. The engine's part is three methods of `DisplayServer`:
 `window_is_exclusive_output_supported`, `window_is_exclusive_output_active` and `window_request_exclusive_output`. The game asks
