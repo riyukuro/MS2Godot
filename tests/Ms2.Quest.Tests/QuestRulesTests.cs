@@ -128,6 +128,35 @@ public class QuestRulesTests
     }
 
     [Test]
+    public void EventQuestTagsBoundTheQuestOnTheGlobalProtocol()
+    {
+        // questdata.cpp:547-557 (vfunc_o10_21), :334 (GetEndTime): the tag's end alone, no begin
+        var t = Table(Quest(1, @"eventTag=""ev"""));
+        var c = new Ctx { ServerTime = Noon };
+        var rules = new QuestRules(t, c);
+        Assert.That(rules.CanStart(1), Is.Null, "no word on the event quests yet");
+        c.Tags["ev"] = null;
+        Assert.That(rules.CanStart(1), Is.False, "no event quest of the tag");
+        c.Tags["ev"] = new TermTag(0, Noon + 10, false, EventQuest: true);
+        Assert.That(rules.CanStart(1), Is.True);
+        c.Tags["ev"] = new TermTag(0, Noon, false, EventQuest: true);
+        Assert.That(rules.CanStart(1), Is.True, "tNow > end refuses: the end second itself still goes");
+        c.Tags["ev"] = new TermTag(0, Noon - 1, false, EventQuest: true);
+        Assert.That(rules.CanStart(1), Is.False, "past the end");
+        c.Tags["ev"] = new TermTag(0, 0, false, EventQuest: true);
+        Assert.That(rules.CanStart(1), Is.True, "an end of 0 is no end");
+
+        // the end of a quest of the tag is the tag's end, whatever the quest's start was (the Korean rule asks the start inside the tag)
+        c.Tags["ev"] = new TermTag(0, Noon + 10, false, EventQuest: true);
+        Assert.That(rules.EndTime(t.Quest(1), Noon - 500), Is.EqualTo(Noon + 10));
+        Assert.That(rules.IsExpired(t.Quest(1), Noon - 500), Is.False);
+        c.ServerTime = Noon + 10;
+        Assert.That(rules.IsExpired(t.Quest(1), Noon - 500), Is.True);
+        c.Tags["ev"] = new TermTag(Noon - 10, Noon + 20, false);
+        Assert.That(rules.EndTime(t.Quest(1), Noon - 500), Is.EqualTo(0), "a Korean term tag does not hold a start before its begin: unchanged");
+    }
+
+    [Test]
     public void TermTagsBoundTheQuest()
     {
         var t = Table(Quest(1, @"eventTag=""ev"""));
