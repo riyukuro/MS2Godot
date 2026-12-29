@@ -24,6 +24,7 @@ public partial class LobbyFieldScene : Field
     public LobbyFieldScene() => turn = new() { SetCursor = t => MouseCursorLayer.Cursor?.ChangeType(t) };   // GetMouseCursor(6)->ChangeType
 
     protected override bool SpawnsLocalPlayer => false;
+    protected override bool FullPictures => true;
 
     /// <summary>The camera and the spawn point of a built lobby field.</summary>
     protected void PlaceLobby(FieldMap map)

@@ -73,7 +73,11 @@ public static class BackgroundMemory
         Purge,
     ];
 
-    static void Collect() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+    static void Collect()
+    {
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        LargeArrayHoles.GiveBack();
+    }
 
     /// <summary>Lets everything go that comes again without a load, part by part, and prints what that gave. A return ends it.</summary>
     static void Begin(string why)

@@ -545,9 +545,11 @@ public sealed partial class OffscreenAnimation : Node
         }
     }
 
-    /// <summary>The furthest point of the mesh from its own origin: its positions, a billboard's turn and a morph's targets.</summary>
+    /// <summary>The furthest point of the mesh from its own origin: its positions, a billboard's turn and a morph's targets.
+    /// Read once: every clip of the model asks.</summary>
     static double MeshExtent(ModelMesh m)
     {
+        if (!double.IsNaN(m.Extent)) return m.Extent;
         double v = 0;
         var p = m.Positions;
         if (p != null)
@@ -565,7 +567,8 @@ public sealed partial class OffscreenAnimation : Node
             double x = Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), y = Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y)), z = Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z));
             v = Math.Max(v, Math.Sqrt(x * x + y * y + z * z));
         }
-        return v;
+        m.DropCopies();
+        return m.Extent = v;
     }
 
 }

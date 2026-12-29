@@ -862,6 +862,11 @@ $s_ms2godot_opt_quality	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_3d_world_resolution_fsr_1	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_draws_the_3d_world_at_a_lower	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_off_raises_the_frame_rate_on	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_texture_detail	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_reduced_halves_the_width_and_height_of	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_default_full_saves_graphics_memory	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_full	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_reduced	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_anisotropic_filtering	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_keeps_ground_textures_sharp_at	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_4x_higher_costs_a_little_gpu	de es fr ja ko pt_BR zh_Hans

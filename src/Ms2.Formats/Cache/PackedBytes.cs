@@ -16,10 +16,11 @@ public sealed class PackedBytes
     {
         Length = bytes.Length;
         if (Length == 0) { block = []; return; }
-        var room = new byte[LZ4Codec.MaximumOutputSize(Length)];
+        var room = BlockBytes.Rooms.Rent(LZ4Codec.MaximumOutputSize(Length));
         int n = LZ4Codec.Encode(bytes, room, LZ4Level.L00_FAST);
         // what does not get smaller stays as it is
         block = n > 0 && n < Length ? room.AsSpan(0, n).ToArray() : bytes.ToArray();
+        BlockBytes.Rooms.Return(room);
     }
 
     /// <summary>The bytes, in an array of the caller's own.</summary>

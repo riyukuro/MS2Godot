@@ -25,7 +25,7 @@ public class RuntimeOpenAllocTests
         for (int i = 0; i < 20; i++) New();
         double ms = sw.Elapsed.TotalMilliseconds / 20;
         TestContext.WriteLine($"new runtime + flash classes: {bytes} B, {ms:F3} ms");
-        Assert.That(bytes, Is.LessThan(960_000));   // 920096 B (Release); 1052608 B while each subclass copied its base's binding arrays, more while each native global and constant copied every slot
+        Assert.That(bytes, Is.LessThan(340_000));   // 285776 B; 925752 B while each runtime described the classes again, 1052608 B while each subclass copied its base's binding arrays, more while each native global and constant copied every slot
     }
 
     [Test]
@@ -42,7 +42,7 @@ public class RuntimeOpenAllocTests
         for (int i = 0; i < 10; i++) Open();
         double ms = sw.Elapsed.TotalMilliseconds / 10;
         TestContext.WriteLine($"second open of uiquestdialog: {bytes} B, {ms:F3} ms");
-        Assert.That(bytes, Is.LessThan(1_850_000));   // 1747648 B (Release); 2589464 B while every loaded script's traits were bound at load
+        Assert.That(bytes, Is.LessThan(1_250_000));   // 1116208 B (Release); 1747648 B while each runtime described the flash classes again, 2589464 B while every loaded script's traits were bound at load
     }
 
     /// <summary>A dialog's movie and its imports load hundreds of scripts and run a few dozen: a script's traits are bound
@@ -82,6 +82,7 @@ public class RuntimeOpenAllocTests
         const string movie = "uirevivaldialog";
         Assert.That(Read(movie), Is.Not.Null, "both data sets have " + movie);
         var src = new MovieSource(Read);
+        Player.InstallFlash(new Runtime());       // the flash classes are described once per process, by the login's first movie
         System.Threading.Tasks.Task.Run(() => src.Warm(movie)).Wait();
         int warmed = reads;
         long first = GC.GetAllocatedBytesForCurrentThread();
@@ -91,7 +92,7 @@ public class RuntimeOpenAllocTests
         long second = Alloc.Least(() => src.Open(movie, r => r.Budget = 20_000_000));
         TestContext.WriteLine($"{movie}: {warmed - 1} movies read by the warm, first open {first} B, second open {second} B");
         Assert.That(afterOpen, Is.EqualTo(warmed), "the first open read a movie the warm left out");
-        Assert.That(first, Is.LessThan(second * 5 / 4), "the first open parsed what the warm should have");
+        Assert.That(first, Is.LessThan(second + 400_000), "the first open parsed what the warm should have");
     }
 
     /// <summary>The libraries a dialog imports (the name tags, the shared components) are read on a worker thread while the

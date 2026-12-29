@@ -67,9 +67,12 @@ public sealed class MagicPathTable
 
     public MagicPathTable(TableXml doc)
     {
+        // the levels of a skill mostly have the same moves, and a move is never changed: equal ones are one
+        var made = new HashSet<MagicPathMove>();
+        MagicPathMove Shared(MagicPathMove m) { if (made.TryGetValue(m, out var same)) return same; made.Add(m); return m; }
         foreach (var t in (doc?.Root ?? default).Elements("type"))
             types[Xml.Int(t, "id")] = t.Elements("move").ToList()
-                .Select(m => new MagicPathMove(Xml.Float(m, "delayTime"), Xml.Float(m, "spawnTime"), Xml.Float(m, "lifeTime"), Xml.Float(m, "destroyTime"),
+                .Select(m => Shared(new MagicPathMove(Xml.Float(m, "delayTime"), Xml.Float(m, "spawnTime"), Xml.Float(m, "lifeTime"), Xml.Float(m, "destroyTime"),
                     m["fireNode"] ?? "", Point3(m, "fireFixedPosition"),
                     Point3(m, "fireOffsetPosition"),
                     m.Has("rotation") ? Xml.Int(m, "rotation") : 1, Xml.Float(m, "dirRotZDegree"),
@@ -88,7 +91,7 @@ public sealed class MagicPathTable
                     PiercingAttackInterval = Xml.UInt(m, "piercingAttackInterval"),
                     PiercingAttackMaxTargetCount = Xml.Int(m, "piercingAttackMaxTargetCount"),
                     LookAtType = Xml.Int(m, "lookAtType"),
-                })
+                }))
                 .ToArray();
         types[0] = new[] { Zero };
     }

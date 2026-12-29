@@ -78,8 +78,8 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     /// <summary>Where the pets' actors are made (the field's actors and their parent).</summary>
     public FieldNpcs Spawner;
     public Node3D ActorParent;
-    /// <summary>CGameRule::HasTermTag (gamerule.cpp:1311).</summary>
-    public Func<string, bool> TermTagRunning = tag => TermTagStore.Instance.Running(tag) != null;
+    /// <summary>CGameRule::HasTermTag (gamerule.cpp:1311); the global client asks HasEventQuest (cubespawnobject.cpp:324).</summary>
+    public Func<string, bool> TermTagRunning = tag => Ms2Godot.Net.LiveSession.ScheduleTagRuns(tag);
     /// <summary>The field's npc balloons (the pets' balloons are spawn object balloons there).</summary>
     public Func<NpcEmoticons> Balloons = () => NpcEmoticons.Live;
     /// <summary>The field's name tags.</summary>

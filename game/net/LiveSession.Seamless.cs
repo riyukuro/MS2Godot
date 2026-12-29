@@ -2,6 +2,7 @@ using Godot;
 using Ms2.Formats.World;
 using Ms2.Net;
 using Ms2.Net.Packets;
+using Ms2.Ui;
 using Ms2Godot.World;
 
 namespace Ms2Godot.Net;
@@ -18,7 +19,7 @@ public partial class LiveSession
     readonly SeamlessChannelMove seamless = new();
     int keptMap;            // the GameToGame's map while its field stays on screen for the next server; 0: no such move
     Player channelBody;     // the own body from the swap until its own FieldAddUser binds it again
-    (string XBlock, IReadOnlyList<FieldEntity> Entities) attachedField;   // what the build attached the interact objects and portals to
+    (string XBlock, FieldAttachEntities Entities) attachedField;   // what the build attached the interact objects and portals to
     readonly List<Node> channelLayers = new();   // the children OnFieldBuilt gave the field: the server's part of it
 
     /// <summary>How long the old field stays without the next server's entry; then the loading screen comes.</summary>
@@ -161,7 +162,7 @@ public partial class LiveSession
         double left = clock.Elapsed.TotalMilliseconds;
         TakeEntry();
         FieldMoveStarted?.Invoke(entry.Field);
-        AttachPortals(xblock, entities);
+        AttachPortals(xblock, entities.Entities);
         AttachInteractObjects(xblock, entities);
         field.BindServerObjects();
         double entered = clock.Elapsed.TotalMilliseconds;

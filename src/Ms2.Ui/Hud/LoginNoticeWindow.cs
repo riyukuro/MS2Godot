@@ -98,7 +98,7 @@ public sealed class PhoneLoginNoticeWindow : PhoneWindow
         var picture = new PhonePart { Name = "picture", Kind = PhoneKind.Picture, Look = PhoneLook.None, Box = b };
         picture.Icons.Add(new PhoneIcon(Picture, b, PhoneKit.White));
         card.Parts.Add(picture);
-        int side = M.Button, wide = M.S(760), high = M.S(168);
+        int side = M.Button, wide = M.S(760), high = M.Hit(168);
         card.Parts.Add(Kit.Button("close", new PhoneRect(b.Right - side - M.Gap, b.Y + M.Gap, side, side), null, View.Leave, icon: CloseIcon, iconHeight: M.S(56), row: "head"));
         double foot = (LoginNoticeWindow.CreateY + LoginNoticeWindow.CreateHeight) / LoginNoticeWindow.PictureHeight;
         card.Parts.Add(Kit.Button("create", new PhoneRect(b.X + (b.W - wide) / 2, b.Y + (int)(foot * b.H) - high, wide, high), Translate(LoginNoticeWindow.CreateWord), View.Create, PhoneLook.Yellow, size: M.S(56), row: "foot"));

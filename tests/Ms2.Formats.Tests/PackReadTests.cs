@@ -122,8 +122,9 @@ public class PackReadTests
         var whole = packs.Read(Name, entry);
         var open = (System.Collections.IDictionary)typeof(PackSet).GetField("open", Fields)!.GetValue(packs)!;
         var archive = open[Name]!;
-        var heads = (Dictionary<string, PackIndex.Head>)archive.GetType().GetField("ByName", Fields)!.GetValue(archive)!;
-        var own = heads[entry];
+        var heads = (NameTable)archive.GetType().GetField("Names", Fields)!.GetValue(archive)!;
+        int row = heads.Find(entry);
+        var own = heads[row];
         // The length of the opened file: a data folder can hold links, and a link has a length of its own.
         long length;
         using (var file = File.OpenHandle(PackSet.ResolveFile(DataSets.Dir(), Name + ".m2d"))) length = RandomAccess.GetLength(file);
@@ -139,14 +140,14 @@ public class PackReadTests
         };
         foreach (var (what, head) in bad)
         {
-            heads[entry] = head;
+            heads[row] = head;
             long before = GC.GetAllocatedBytesForCurrentThread();
             Assert.Throws<InvalidDataException>(() => packs.Read(Name, entry), "Read: " + what);
             Assert.Throws<InvalidDataException>(() => packs.ReadRented(Name, entry, out _, out _), "ReadRented: " + what);
             Assert.Throws<InvalidDataException>(() => packs.OpenRead(Name, entry).Dispose(), "OpenRead: " + what);
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1 << 20), what);
         }
-        heads[entry] = own;
+        heads[row] = own;
         Assert.That(packs.Read(Name, entry), Is.EqualTo(whole));
     }
 

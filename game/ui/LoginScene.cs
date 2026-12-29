@@ -121,6 +121,8 @@ public partial class LoginScene : Control, ILanguageScene
         UiScale.Changed -= QueueRelayout;
         // the login backdrop and dialog art are not kept past the scene
         LoginPicture.KeepForNext(GetTree());
+        titleArt.LetGo();
+        dialogArt.LetGo();
         assets?.ReleaseKeptAtlases();
     }
 

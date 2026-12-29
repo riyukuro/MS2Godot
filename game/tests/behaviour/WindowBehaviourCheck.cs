@@ -563,13 +563,14 @@ public partial class WindowBehaviourDriver : Node
         const string beside = " beside ";
         int i = tip.LastIndexOf(beside, StringComparison.Ordinal);
         if (i < 0 || !Regex.IsMatch(tip[(i + beside.Length)..], @"^-?\d+(,-?\d+){3}$")) return (tip, null);
-        string words = Usual.Replace(tip[..i].Replace("text=\"null\"", "text=none"), "");
+        string words = tip[..i].Replace("text=\"null\"", "text=none");
         var p = tip[(i + beside.Length)..].Split(',').Select(int.Parse).ToArray();
         if (Regex.Match(words, @"\boffsetX=(-?\d+)") is { Success: true } shift && int.Parse(shift.Groups[1].Value) is not 0 and var by)
         {
             words = words.Replace(shift.Value, "offsetX=0");
             p[2] += 2 * by;
         }
+        words = Usual.Replace(words, "");      // after the shift: what is left of one is the usual 0
         if (words.Contains("tooltipAlign=1}")) p[3] = 0;
         return (words, string.Join(",", p));
     }

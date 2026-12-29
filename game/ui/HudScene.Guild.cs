@@ -93,7 +93,7 @@ public partial class HudScene
         book.FeatureEnabled = hudModel.IsFeatureEnabled;
         // The guild house enter's checks (CGuildManager::FUN_1413ba4b0): the own pc (dead, battle stance), the field and its
         // m_nHomeReturnable, and whether the field is a home (map type 3).
-        book.LocalPlayer = () => Ms2Godot.Net.LiveSession.Instance is { } s && hudModel.HasLocalPlayer ? (s.Me.Dead, s.SelfInBattle) : null;
+        book.LocalPlayer = () => Ms2Godot.Net.LiveSession.Instance is { } s && hudModel.HasLocalPlayer ? (s.OwnDeadOrKnockedOut, s.SelfInBattle) : null;
         book.FieldId = () => Ms2Godot.Net.LiveSession.Instance?.FieldId;
         book.FieldHomeReturnable = () => Ms2Godot.Net.LiveSession.Instance?.FieldId is int id
             ? Ms2.Formats.World.FieldData.FindById(assets.Packs, id)?.HomeReturnable ?? true : true;

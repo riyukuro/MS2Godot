@@ -281,9 +281,13 @@ public partial class LiveSession
 
     /// <summary>Binds the loaded field's xblock MS2InteractObject, MS2Breakable and MS2Liftable entities and applies any held
     /// 0x63, Breakable and Liftable messages.</summary>
-    public void AttachInteractObjects(string xblock, IReadOnlyList<FieldEntity> entities)
+    public void AttachInteractObjects(string xblock, IReadOnlyList<FieldEntity> entities) =>
+        AttachInteractObjects(xblock, new FieldAttachEntities(entities));
+
+    void AttachInteractObjects(string xblock, FieldAttachEntities field)
     {
-        attachedField = (xblock, entities);
+        attachedField = (xblock, field);
+        var entities = field.Entities;
         if (InteractObjects == null || InteractObjects.Attached) return;
         string want = null;
         try { want = FieldData.FindById(PackSet.Shared(Settings.DataDir), fieldEntry.Current?.MapId ?? 0)?.XBlock; } catch { }
@@ -300,7 +304,7 @@ public partial class LiveSession
         // the liftable target boxes loop (worldservice_1.cpp:6788-6801)
         LiftTargets.AttachField(same ? entities : null);
         TaxiAction.Attach(same ? entities : null);
-        AttachTreeWateringField(same ? entities : null);   // TreeWateringAction's FindEntityByName(tree name)
+        AttachTreeWateringField(same ? field : null);   // TreeWateringAction's FindEntityByName(tree name)
         AttachUgcBanners(same ? entities : null);          // WorldService::RebuildUgcBanners (0xc7f9dd65)
         AutoFindStationsAttached();
         GD.Print($"live: interact objects attached to xblock {xblock}{(same ? "" : $" (different xblock: no entities)")}: {InteractObjects.All.Count} registered, {Breakables.Count} breakables, {Liftables.Count} lifts, {LiftTargets.Count} lift targets, {LiftTargets.Guides.Count} target guides, {Vibrates.Count} vibrate objects");

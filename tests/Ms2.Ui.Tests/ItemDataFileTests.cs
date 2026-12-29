@@ -99,9 +99,9 @@ public class ItemDataFileTests
             <item id="5"><environment><basic originID="2"/></environment></item><item id="x"><environment/></item></ms2>
             """u8.ToArray());
         int made = 0;
-        var file = new LazyRows<ItemData>(doc.Root.Elements("item"), e => e.Element("environment"), (id, e) => { made++; return ItemData.Load(id, e); });
+        var file = new LazyRows<ItemData>(new Ms2.Formats.Text.PackedRows(doc, "item"), e => e.Element("environment"), (id, e) => { made++; return ItemData.Load(id, e); });
         Assert.That(made, Is.Zero, "a row is made when it is asked for");
-        Assert.That(file.Count, Is.EqualTo(1));
+        Assert.That(file.Ids, Is.EqualTo(new[] { 5 }));
         Assert.That(file.Get(5).OriginId, Is.EqualTo(1));
         Assert.That(file.Get(5), Is.SameAs(file.Get(5)));
         Assert.That(made, Is.EqualTo(1));

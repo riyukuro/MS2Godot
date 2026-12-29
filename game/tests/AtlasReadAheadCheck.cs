@@ -99,6 +99,8 @@ public partial class AtlasReadAheadCheck : Node
             $"{movie2}: a dropped read-ahead was taken or not read on the main thread ({reads2?.Files.Count} named, {taken2} taken)");
         Is(t2 != null && t2.GetImage().GetData().AsSpan().SequenceEqual(plain[f2]), $"{f2}: the main thread's read differs");
 
+        await Packed(assets, packs, picked[1].Files.Skip(1).ToList(), plain, Is);
+
         // MS2_UICACHE=off: no read-ahead (the archive is read as before)
         var was = System.Environment.GetEnvironmentVariable("MS2_UICACHE");
         System.Environment.SetEnvironmentVariable("MS2_UICACHE", "off");
@@ -172,6 +174,63 @@ public partial class AtlasReadAheadCheck : Node
         Finish(fails);
     }
 
+    /// <summary>On a phone: what waits is packed after a while, on a worker, and gives the same pixels at its take; one let go or taken while
+    /// it is packed, too.</summary>
+    async System.Threading.Tasks.Task Packed(UiAssets assets, PackSet packs, List<string> files, Dictionary<string, byte[]> plain, Action<bool, string> Is)
+    {
+        var (was, after) = (UiAssets.PacksWaiting, UiAssets.PackAfterMs);
+        (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (true, 60);
+        try
+        {
+            foreach (var f in files) assets.Atlas(f)?.Dispose();
+            assets.LetGoRecent();
+            var fresh = new UiAssets(PackSet.Shared(Settings.DataDir));
+            var reads = fresh.ReadAtlases(files, "packed");
+            Is(reads != null, "nothing to read ahead for the packed check");
+            if (reads == null) return;
+            UiAssets.WaitRead(reads);
+            long raw = reads.Files.Where(r => r.State == 2).Sum(r => (long)plain[r.File].Length), large = reads.Files.Count(r => r.State == 2 && plain[r.File].Length >= UiAssets.PackLeast);
+            Is(large > 0, "no large atlas waits");
+            for (int i = 0; i < 600 && reads.Files.Count(r => r.State == 2 && r.Pixels?.Packed != null) < large; i++) await ToSignal(GetTree().CreateTimer(0.01), SceneTreeTimer.SignalName.Timeout);
+            long held = reads.Snapshot().HeldBytes;
+            GD.Print($"atlas read-ahead: {raw / 1048576.0:F1} MB that wait are held in {held / 1048576.0:F1} MB");
+            Is(held < raw * 0.6, $"{held} bytes held for {raw} that wait");
+            int main = UiAssets.AtlasMainReads;
+            foreach (var r in reads.Files.ToList())
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var tex = fresh.Atlas(r.File);
+                GD.Print($"atlas read-ahead: {r.File} {plain[r.File].Length / 1048576.0:F1} MB taken in {sw.Elapsed.TotalMilliseconds:F1} ms");
+                Is(tex != null && tex.GetImage().GetData().AsSpan().SequenceEqual(plain[r.File]), $"{r.File}: packed and unpacked, its pixels differ");
+            }
+            Is(UiAssets.AtlasMainReads == main, "a packed atlas was read again on the main thread");
+
+            // a dialog that has none left to read: one is taken, the others are unpacked with it and packed again when no frame takes them
+            var few = files.Where(f => plain[f].Length >= UiAssets.PackLeast).Take(UiAssets.AtlasesWaiting - 1).ToList();
+            Is(few.Count > 1, $"{few.Count} large atlases for the check of the ones left");
+            assets.LetGoRecent();
+            fresh = new UiAssets(PackSet.Shared(Settings.DataDir));
+            foreach (var f in files) fresh.Atlas(f)?.Dispose();
+            fresh.LetGoRecent();
+            fresh = new UiAssets(PackSet.Shared(Settings.DataDir));
+            reads = fresh.ReadAtlases(few, "packed again");
+            if (reads == null) { Is(false, "nothing to read ahead for the check of the ones left"); return; }
+            int Raw() => reads.Files.Count(r => r.State == 1 || r.State == 2 && r.Pixels?.Packed == null);
+            async System.Threading.Tasks.Task Settle() { for (int i = 0; i < 300 && Raw() > 0; i++) await ToSignal(GetTree().CreateTimer(0.01), SceneTreeTimer.SignalName.Timeout); }
+            UiAssets.WaitRead(reads);
+            await Settle();
+            Is(Raw() == 0, $"{Raw()} of {few.Count} atlases not packed");
+            await ToSignal(GetTree().CreateTimer(0.2), SceneTreeTimer.SignalName.Timeout);      // the packing worker has ended
+            fresh.Atlas(few[0])?.Dispose();
+            await ToSignal(GetTree().CreateTimer(0.03), SceneTreeTimer.SignalName.Timeout);
+            await Settle();
+            GD.Print($"atlas read-ahead: {few.Count} atlases, one taken, {Raw()} of the others left unpacked");
+            Is(Raw() == 0, $"{Raw()} atlases stay unpacked after another of their dialog was taken");
+            foreach (var f in few) Is(fresh.Atlas(f)?.GetImage().GetData().AsSpan().SequenceEqual(plain[f]) == true, $"{f}: packed twice, its pixels differ");
+        }
+        finally { (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (was, after); }
+    }
+
     /// <summary>A movie shown at load with no game behind it (the real casting bar is hidden then); with
     /// <paramref name="hideAtLoad"/> hidden at the end of its load as the skill book's controller does until its tab packet.</summary>
     sealed class ShownMovie(string movie, string entityMethod, bool dialog, bool hideAtLoad = false) : Ms2.Ui.UiController
@@ -190,9 +249,9 @@ public partial class AtlasReadAheadCheck : Node
     internal static IEnumerable<string> Files(System.Text.Json.Nodes.JsonObject layout)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<System.Text.Json.Nodes.JsonNode> images = (layout["images"] as System.Text.Json.Nodes.JsonArray ?? new()).AsEnumerable();
+        IEnumerable<System.Text.Json.Nodes.JsonNode> images = (Ms2.Swf.LayoutPart.Of(layout["images"]) as System.Text.Json.Nodes.JsonArray ?? new()).AsEnumerable();
         if (layout["library"] is System.Text.Json.Nodes.JsonObject lib)
-            foreach (var (_, v) in lib) images = images.Concat(v?["images"] as System.Text.Json.Nodes.JsonArray ?? new());
+            foreach (var (_, v) in lib) images = images.Concat(Ms2.Swf.LayoutPart.Of(v?["images"]) as System.Text.Json.Nodes.JsonArray ?? new());
         foreach (var n in images)
             if (n?["file"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var f) && f.Length > 0 && seen.Add(f)) yield return f;
     }

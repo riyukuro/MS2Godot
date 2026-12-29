@@ -99,6 +99,29 @@ public static class CacheFile
         catch (UnauthorizedAccessException) { return -1; }
     }
 
+    /// <summary><see cref="Read(string, string)"/> into an array of <paramref name="pool"/>, which the caller gives back: the body
+    /// is its first <paramref name="length"/> bytes. Null, with nothing to give back, when there is no whole file.</summary>
+    public static byte[] Rent(string path, string key, System.Buffers.ArrayPool<byte> pool, out int length)
+    {
+        length = 0;
+        byte[] body = null;
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.SequentialScan);
+            if (Head(fs, key) is not { } h) return null;
+            body = pool.Rent(h.len);
+            fs.ReadExactly(body, 0, h.len);
+            if (Crc32C(body.AsSpan(0, h.len)) != h.crc) return null;
+            length = h.len;
+            var whole = body;
+            body = null;
+            return whole;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        finally { if (body != null) pool.Return(body); }
+    }
+
     /// <summary>The length of a reused buffer for <paramref name="len"/> bytes: whole MiB above 1 MiB (a little larger body
     /// than the last one fits), else a power of two.</summary>
     public static int BufferLength(int len) =>

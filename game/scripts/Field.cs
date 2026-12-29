@@ -279,6 +279,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             return;
         }
 
+        TextureDetail.FieldBegins(FullPictures);
         DeviceTextures.LoadBegins();
         GlowPass.Wanted = TestHooks.Env(Hook.NOGLOW) != "1";   // glow twins are built only for a field with the glow pass
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -919,7 +920,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     // field (UpdateDynamicEntities, ms2scenegraphservice.cpp:239); the old field's are freed with its scene.
 
     /// <summary>Main-thread time a field load takes per frame before it gives the frame back.</summary>
-    const long BudgetMs = 10;
+    static readonly long BudgetMs = OperatingSystem.IsAndroid() ? PhoneBudgetMs : 10;
+    /// <summary>The same on phones, whose frames wait for the display much longer than a PC's: with 10 ms of work in frames of
+    /// 33 ms a load mostly waits. At 60 frames a second the longer share costs no time (one frame in two is left out), below
+    /// that it halves the number of frames the build takes.</summary>
+    const long PhoneBudgetMs = 24;
     /// <summary>The same behind setup's own cover: nothing moves there but its bar and its cube, so the frames are longer
     /// and the load loses less time between them.</summary>
     const long SetupBudgetMs = 60;
@@ -1247,6 +1252,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     // exists, and a call once the field, environment and camera are in place.
     protected virtual string FieldNameFor(string defaultName) => defaultName;
     protected virtual bool SpawnsLocalPlayer => true;
+    /// <summary>The field shows its pictures at full size whatever the texture detail option says (the lobby).</summary>
+    protected virtual bool FullPictures => false;
     protected virtual void OnFieldBuilt(ModelBuilder builder, FieldMap map, string fieldName) { }
     /// <summary>Raised after the field is built (live mode adds its remote players and npcs here).</summary>
     public static event Action<Field, ModelBuilder> Built;

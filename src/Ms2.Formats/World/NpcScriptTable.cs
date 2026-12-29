@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
 using Ms2.Ui;
@@ -94,6 +95,9 @@ public sealed class NpcScriptTable
         /// client moves on to when a condition of its own holds after the last page; empty on every other script.</summary>
         public int[] GotoConditionTalkIds = Array.Empty<int>();
 
+        /// <summary>Whose script it is: who holds the script holds them all (<see cref="PackedScripts"/>).</summary>
+        internal Npc Of;
+
         /// <summary>GetTalkButtonSet's isLast (talkscript.cpp:872-874): the last page, and no gotoConditionTalkID after it.</summary>
         public bool IsLastPage(int page) => page == Contents.Count - 1 && GotoConditionTalkIds.Length == 0;
 
@@ -168,6 +172,11 @@ public sealed class NpcScriptTable
     {
         public int Id;
         public List<Script> Scripts = new();
+        /// <summary>From which script on the monologues count: s_npcAlt.SetAt per &lt;npc&gt;, when it has any (talkscript.cpp:714), so a
+        /// later file's npc replaces the list.</summary>
+        internal int MonologuesFrom;
+        List<Script> monologues;
+        internal List<Script> Monologues => monologues ??= Scripts.Skip(MonologuesFrom).Where(s => s.Kind == "monologue").ToList();
         public Script Select => Scripts.FirstOrDefault(s => s.Kind == "select");
         /// <summary>
         /// GetNpcPickTalk(npc, 0): the &lt;select&gt; talk as LoadNpcTalks keeps it (talkscript.cpp:735-778). A &lt;select&gt; with no page gets
@@ -181,12 +190,15 @@ public sealed class NpcScriptTable
         public Script ByTag(string tag) => Scripts.FirstOrDefault(s => InNpcTalks(s) && s.Tag == tag);
     }
 
-    readonly Dictionary<int, Npc> npcs = new();
-    readonly Dictionary<int, List<Script>> monologues = new();     // s_npcAlt
+    readonly Cache.PackedRecords<Npc> npcs;
+    // by the place of the npc: asked every frame, for npcs without either too
+    readonly bool[] talks, monologues;
     readonly ScriptStrings strings;
     public int Count => npcs.Count;
-    public IEnumerable<Npc> AllNpcs() => npcs.Values;
+    /// <summary>Every npc, by its id.</summary>
+    public IEnumerable<Npc> AllNpcs() => npcs.All();
     public int StringCount => strings.Count;
+    internal (long Held, long Whole) PackedSize => npcs.Size;
     /// <summary>The $script:N$ text of <paramref name="id"/>, "" without one.</summary>
     public string ScriptText(long id) => strings.TryGetValue(id, out var v) ? v : "";
     /// <summary>Every $script:N$ text.</summary>
@@ -235,9 +247,10 @@ public sealed class NpcScriptTable
                 read[i] = list;
             }
         });
+        var npcs = new Dictionary<int, Npc>();
         foreach (var file in read)
             if (file != null)
-                foreach (var (id, r) in file) AddNpc(id, r);
+                foreach (var (id, r) in file) AddNpc(npcs, id, r);
         // FUN_1408559b0 (talkscript.cpp:788-802): the load filter of the choices, with every file in. It walks s_npcTalks only, and
         // FUN_140856820 looks a goto up there too: so only the pages of the <script> elements are filtered, and only they are targets
         foreach (var npc in npcs.Values)
@@ -247,6 +260,9 @@ public sealed class NpcScriptTable
                 if (InNpcTalks(sc))
                     foreach (var c in sc.Contents) c.DropUnreachableChoices(own.Contains);
         }
+        this.npcs = PackedScripts.Of(npcs.Values);
+        talks = this.npcs.Ids.Select(id => npcs[id].Scripts.Exists(InNpcTalks)).ToArray();
+        monologues = this.npcs.Ids.Select(id => npcs[id].Monologues.Count > 0).ToArray();
         // the $script:N$ words: npc scripts' text in scriptnpc*.xml, quest scripts' (QuestScriptTable) in scriptquest_*.xml,
         // one id space (the ids are unique stamps, e.g. 0831180104000004 for quest 90000000's complete talk). The preferred
         // language's text wins, but a localisation marker it holds for a row it has no translation for (the en folder's
@@ -262,14 +278,13 @@ public sealed class NpcScriptTable
     /// <summary>
     /// The $script:N$ texts kept as one block of text with the ids in order beside it: no string object or table entry per
     /// text (about 60k of them, most read only when a talk shows them). The block is UTF-8 or UTF-16, whichever is smaller
-    /// for the data's language, so a text comes back exactly as loaded; it is made only when a page asks for it.
+    /// for the data's language, and packed (<see cref="Cache.BlockBytes"/>), so a text comes back exactly as loaded; it is made only when a page asks for it.
     /// </summary>
     internal sealed class ScriptStrings
     {
         readonly long[] ids;
-        readonly int[] starts;      // ids.Length + 1 offsets into text or utf8
-        readonly char[] text;
-        readonly byte[] utf8;
+        readonly int[] starts;      // ids.Length + 1 offsets into the bytes
+        readonly Cache.BlockBytes text;
 
         public ScriptStrings(Dictionary<long, string> all)
         {
@@ -282,21 +297,25 @@ public sealed class NpcScriptTable
                 bytes += v == null ? 0 : System.Text.Encoding.UTF8.GetByteCount(v);
             }
             starts = new int[ids.Length + 1];
-            bool wide = bytes > 2 * chars;
-            if (wide) text = new char[chars]; else utf8 = new byte[bytes];
+            Wide = bytes > 2 * chars;
+            var all8 = new byte[Wide ? 2 * chars : bytes];
             int at = 0;
             for (int i = 0; i < ids.Length; i++)
             {
                 starts[i] = at;
                 var v = all[ids[i]] ?? "";
-                if (wide) { v.CopyTo(text.AsSpan(at)); at += v.Length; }
-                else at += System.Text.Encoding.UTF8.GetBytes(v, utf8.AsSpan(at));
+                if (Wide) { MemoryMarshal.AsBytes(v.AsSpan()).CopyTo(all8.AsSpan(at)); at += 2 * v.Length; }
+                else at += System.Text.Encoding.UTF8.GetBytes(v, all8.AsSpan(at));
             }
             starts[ids.Length] = at;
+            text = Cache.BlockBytes.Of(all8);
         }
 
+        /// <summary>The bytes held for the texts, and those of the texts (tests).</summary>
+        internal (long Held, long Texts) Size => (text.Held, text.Length);
+
         public int Count => ids.Length;
-        internal bool Wide => text != null;
+        internal bool Wide { get; }
         /// <summary>Every text, in id order, each made as it is read.</summary>
         public IEnumerable<string> Values
         {
@@ -314,7 +333,14 @@ public sealed class NpcScriptTable
         string At(int i)
         {
             int a = starts[i], n = starts[i + 1] - a;
-            return text != null ? new string(text, a, n) : System.Text.Encoding.UTF8.GetString(utf8, a, n);
+            var part = System.Buffers.ArrayPool<byte>.Shared.Rent(n);
+            try
+            {
+                var bytes = part.AsSpan(0, n);
+                text.Read(a, bytes);
+                return Wide ? new string(MemoryMarshal.Cast<byte, char>(bytes)) : System.Text.Encoding.UTF8.GetString(bytes);
+            }
+            finally { System.Buffers.ArrayPool<byte>.Shared.Return(part); }
         }
     }
 
@@ -329,7 +355,8 @@ public sealed class NpcScriptTable
         var kept = new HashSet<int>();
         foreach (var kind in new[] { "select", "script", "job" })
             foreach (var e in FeatureElements.Collect(packs, n, kind, "id")) kept.Add(e.Index);
-        List<Script> all = new(), alt = new();
+        var all = new List<Script>();
+        bool said = false;
         foreach (var s in n.Elements())
         {
             string kind = s.Name;
@@ -342,22 +369,21 @@ public sealed class NpcScriptTable
                 // FUN_140859320: QueryIntAttribute only when the attribute is there
                 if (int.TryParse(s["popupProp"], out int prop)) sc.PopupProp = prop;
                 if (int.TryParse(s["popupState"], out int state)) sc.PopupState = state;
-                alt.Add(sc);
+                said = true;
             }
             foreach (var c in s.Elements("content")) sc.Contents.Add(Content.Parse(c));
             all.Add(sc);
         }
-        return new Read(all, alt);
+        return new Read(all, said);
     }
 
-    readonly record struct Read(List<Script> Scripts, List<Script> Monologues);
+    readonly record struct Read(List<Script> Scripts, bool Monologues);
 
-    void AddNpc(int id, Read read)
+    static void AddNpc(Dictionary<int, Npc> npcs, int id, Read read)
     {
         if (!npcs.TryGetValue(id, out var npc)) npcs[id] = npc = new Npc { Id = id };
+        if (read.Monologues) npc.MonologuesFrom = npc.Scripts.Count;
         npc.Scripts.AddRange(read.Scripts);
-        // s_npcAlt.SetAt per <npc>, when it has any (talkscript.cpp:714): a later file's npc replaces the list
-        if (read.Monologues.Count > 0) monologues[id] = read.Monologues;
     }
 
     /// <summary>
@@ -374,26 +400,20 @@ public sealed class NpcScriptTable
     static int[] Ints(TableXml.Node e, string a) => (e[a] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(x => int.TryParse(x, out int v) ? v : 0).Where(v => v != 0).ToArray();
 
-    public Npc Find(int npcId) => npcs.GetValueOrDefault(npcId);
+    public Npc Find(int npcId) => npcs.Get(npcId);
 
     /// <summary>
     /// HasNpcTalks (@0x140855d10, talkscript.cpp:345): GetNpcTalks(npc) is not null, that is the npc has a talk in s_npcTalks. Only its
     /// &lt;script&gt; talks are there (<see cref="InNpcTalks"/>): an npc whose file holds only a &lt;select&gt; or &lt;job&gt; element (the
     /// Wanted Boards) has an <see cref="Find"/> entry but no talks, and the talk key and the mouse pick offer it nothing.
     /// </summary>
-    public bool HasNpcTalks(int npcId)
-    {
-        if (!npcs.TryGetValue(npcId, out var n)) return false;
-        for (int i = 0; i < n.Scripts.Count; i++)      // no LINQ: this runs every frame near a friendly npc, and Any boxes the list's enumerator
-            if (InNpcTalks(n.Scripts[i])) return true;
-        return false;
-    }
+    public bool HasNpcTalks(int npcId) => npcs.IndexOf(npcId) is >= 0 and var i && talks[i];
 
     /// <summary>GetNpcMonologues (s_npcAlt): the npc's available &lt;monologue&gt; scripts, null when it has none.</summary>
-    public IReadOnlyList<Script> Monologues(int npcId) => monologues.GetValueOrDefault(npcId);
+    public IReadOnlyList<Script> Monologues(int npcId) => npcs.IndexOf(npcId) is >= 0 and var i && monologues[i] ? npcs.Get(npcId).Monologues : null;
 
     /// <summary>The npcs with &lt;monologue&gt; scripts (the s_npcAlt keys), for the data sweeps.</summary>
-    public IEnumerable<int> MonologueNpcIds => monologues.Keys;
+    public IEnumerable<int> MonologueNpcIds => npcs.Ids.Where((_, i) => monologues[i]);
 
     /// <summary>
     /// FUN_140856fa0 (talkscript.cpp:445): the npc's monologues of popup state <paramref name="state"/>, weighted by their

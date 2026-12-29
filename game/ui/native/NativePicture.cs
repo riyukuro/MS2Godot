@@ -135,6 +135,24 @@ public sealed class NativePicture
         return files;
     }
 
+    /// <summary>Takes the pieces of a walk, with no room for more: most pictures have one, and a list begins with room for four.</summary>
+    internal void Take(List<PictureQuad> pieces)
+    {
+        Quads.Capacity = Quads.Count + pieces.Count;
+        Quads.AddRange(pieces);
+        Texts.TrimExcess();
+    }
+
+    /// <summary>It shows what <paramref name="o"/> shows, both without textures yet. One that plays is taken for another.</summary>
+    internal bool Same(NativePicture o)
+    {
+        if (Loops != null || o.Loops != null || Ready || o.Ready || Quads.Count != o.Quads.Count || Texts.Count != o.Texts.Count || Left.Count + o.Left.Count > 0
+            || Cut != o.Cut || OnSheet != o.OnSheet || NeedsTexture != o.NeedsTexture || Took != o.Took) return false;
+        for (int i = 0; i < Quads.Count; i++) if (!Quads[i].Same(o.Quads[i])) return false;
+        for (int i = 0; i < Texts.Count; i++) if (!Texts[i].Equals(o.Texts[i])) return false;
+        return true;
+    }
+
     void Drop(int at)
     {
         if (Loops != null) foreach (var l in Loops) if (l.At > at) l.At--;
@@ -452,7 +470,7 @@ public sealed partial class NativePictures
             ask(this);
             ask(this);      // finds every picture made: a release build compiles the finding here too, not at the first open
         }
-        finally { preparing = false; }
+        finally { preparing = false; art.Assets.SymbolsRead(); }
     }
 
     /// <summary>The atlas files the pictures made so far lie in.</summary>
@@ -515,7 +533,7 @@ public sealed partial class NativePictures
         pieces.Clear();
         if (w.Nested != Walker.Plays || !w.Loop(scope, id, place, own ?? place, Colors.White, false, grid, null, 0))
             w.Symbol(scope, id, frame, place, own ?? place, Colors.White, false, grid, null, 0);
-        w.To.Quads.AddRange(pieces);
+        w.To.Take(pieces);
     }
 
     /// <summary>A picture that is one image of the packs.</summary>
@@ -524,7 +542,7 @@ public sealed partial class NativePictures
         Flattened++;
         pieces.Clear();
         w.Image(file, region);
-        w.To.Quads.AddRange(pieces);
+        w.To.Take(pieces);
     }
 
     LayoutSymbol Read(string symbol) => Found(symbol) is { } f ? f.Scope.Read(f.Id) : null;

@@ -51,7 +51,7 @@ public sealed class PhoneArt
     }
 
     /// <summary>Straight-alpha pixels, 4 bytes each.</summary>
-    sealed record Pixels(int W, int H, byte[] D)
+    internal sealed record Pixels(int W, int H, byte[] D)
     {
         public Pixels Crop(int x, int y, int w, int h)
         {
@@ -104,13 +104,79 @@ public sealed class PhoneArt
         public double Light(int i) => 0.299 * D[i] + 0.587 * D[i + 1] + 0.114 * D[i + 2];
     }
 
-    /// <summary>An icon as it is kept: the shapes are made twelve times as large, and all of them open were 52 MB.</summary>
-    sealed class Kept(Pixels p)
+    /// <summary>A white shape: how much of each pixel is covered, a byte each.</summary>
+    internal sealed record Cover(int W, int H, byte[] D)
     {
-        readonly Ms2.Formats.Cache.PackedBytes bytes = new(p.D);
-        public readonly int W = p.W, H = p.H;
-        public Pixels Open() => new(W, H, bytes.Open());
+        public Cover Turned()
+        {
+            var d = new byte[D.Length];
+            for (int r = 0; r < H; r++)
+                for (int c = 0; c < W; c++) d[c * H + H - 1 - r] = D[r * W + c];
+            return new Cover(H, W, d);
+        }
+
+        public Cover Trim(int seen)
+        {
+            int x0 = W, y0 = H, x1 = -1, y1 = -1;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    if (D[y * W + x] >= seen) { x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = y; }
+            if (x1 < 0 || (x0, y0, x1, y1) == (0, 0, W - 1, H - 1)) return this;
+            int w = x1 - x0 + 1, h = y1 - y0 + 1;
+            var d = new byte[w * h];
+            for (int y = 0; y < h; y++) D.AsSpan((y0 + y) * W + x0, w).CopyTo(d.AsSpan(y * w));
+            return new Cover(w, h, d);
+        }
+
+        public Cover Sized(int w, int h, Image.Interpolation how) => Gated(() =>
+        {
+            using var img = Image.CreateFromData(W, H, false, Image.Format.L8, D);
+            img.Resize(w, h, how);
+            return new Cover(w, h, img.GetData());
+        });
     }
+
+    /// <summary>An icon as it is kept: the shapes are made twelve times as large, and all of them open were 52 MB. Of a white shape only how
+    /// much of each pixel is covered.</summary>
+    internal sealed class Kept
+    {
+        readonly Ms2.Formats.Cache.PackedBytes bytes;
+        readonly bool shape;
+        public readonly int W, H;
+
+        public Kept(Pixels p)
+        {
+            (W, H) = (p.W, p.H);
+            shape = White(p.D);
+            if (!shape) { bytes = new(p.D); return; }
+            var covered = new byte[p.D.Length / 4];
+            for (int i = 0; i < covered.Length; i++) covered[i] = p.D[4 * i + 3];
+            bytes = new(covered);
+        }
+
+        public Kept(Cover c) => (W, H, shape, bytes) = (c.W, c.H, true, new(c.D));
+
+        static bool White(ReadOnlySpan<byte> d)
+        {
+            foreach (uint at in System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(d)) if ((at & 0xffffff) != 0xffffff) return false;
+            return true;
+        }
+
+        public int Held => bytes.Held;
+
+        public Pixels Open()
+        {
+            var d = bytes.Open();
+            if (!shape) return new(W, H, d);
+            var whole = new byte[d.Length * 4];
+            var to = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(whole.AsSpan());
+            for (int i = 0; i < d.Length; i++) to[i] = (uint)d[i] << 24 | 0xffffff;
+            return new(W, H, whole);
+        }
+    }
+
+    /// <summary>What the icons take, and how many there are (checks).</summary>
+    internal (int Count, long Held, long Open) IconBytes => (icons.Values.Count(k => k != null), icons.Values.Sum(k => (long)(k?.Held ?? 0)), icons.Values.Sum(k => k == null ? 0 : 4L * k.W * k.H));
 
     /// <summary>A frame as it is drawn: its texture and the edges that keep their size, or a line of one colour around a ground.</summary>
     public sealed class Stretched
@@ -140,7 +206,14 @@ public sealed class PhoneArt
     readonly NativeArt layouts;
     readonly PhoneMetrics m;
     readonly Dictionary<string, NativePictures> movies = new();
-    readonly Dictionary<string, Pixels> pages = new();
+    /// <summary>How many atlas pages are open at once. The names go by their movie, so a page is seldom read again; all of them stood at some hundred
+    /// MB beside a start, and what was made between them kept their room from being used again.</summary>
+    const int OpenPages = 6;
+    readonly List<(string File, Pixels Page)> pages = new();        // the last one asked for at the end
+    byte[] file;                                                    // the arrays of pages that were closed serve the next ones
+    void ClosePages() { pages.Clear(); file = null; }
+    /// <summary>How many pages were read (checks).</summary>
+    internal int PagesRead { get; private set; }
     readonly Dictionary<PhoneLook, Stretched> frames = new();
     readonly Dictionary<string, Kept> icons = new();       // by the name that a window gives; null = there is none
     readonly Dictionary<(string, int, int), Texture2D> drawn = new();
@@ -167,10 +240,21 @@ public sealed class PhoneArt
         frames[PhoneLook.CardOn] = new Stretched { Line = m.S(3), LineColor = Rgb(PhoneKit.Gold), Ground = Rgb(0x4a3d12) };
         icons[PhoneIcon.Fill] = new(new Pixels(1, 1, new byte[] { 255, 255, 255, 255 }));
         // the game's data may name fewer of a group than the movie has, so a member without a picture is no fault
-        foreach (var name in Names.Keys.Concat(names)) foreach (var n in Whole(name)) if (Master(n) == null && name.Contains('*')) Missing.Remove(n);
-        pages.Clear();
+        var had = Volatile.Read(ref finished);
+        foreach (var (n, grouped) in Names.Keys.Concat(names).SelectMany(a => Whole(a).Select(n => (n, a.Contains('*')))).OrderBy(o => MovieOf(o.n), StringComparer.Ordinal))
+            if (had?.Packs == assets.Packs && had.Icons.TryGetValue(n, out var there)) icons[n] = there;
+            else if (Master(n) == null && grouped) Missing.Remove(n);
+        ClosePages();
+        Volatile.Write(ref finished, new(assets.Packs, icons.Where(i => i.Value != null).ToDictionary()));
         movies.Clear();
     }
+
+    // the icons of the set made last: they are the archives' alone, so the set for a field takes those of the lobby's, and one for another
+    // screen those of the one before
+    sealed record Finished(Ms2.Formats.Pack.PackSet Packs, Dictionary<string, Kept> Icons);
+    static Finished finished;
+
+    static string MovieOf(string name) => Names.GetValueOrDefault(name, name) is var s && s.IndexOf('#') is > 0 and var at ? s[..at] : "component_v1";
 
     readonly List<string> groups = new();
 
@@ -319,29 +403,44 @@ public sealed class PhoneArt
         return new Pixels(w, h, d);
     }
 
-    /// <summary>An atlas page's pixels, read past the caches of the main thread.</summary>
-    Pixels Page(string file)
+    /// <summary>An atlas page's pixels, read past the caches of the main thread; its array may be longer than they are, and is another page's after
+    /// some more calls.</summary>
+    Pixels Page(string name)
     {
-        if (pages.TryGetValue(file, out var p)) return p;
-        var entry = assets.Packs.FindByFileName("Resource/Gfx", file);
+        int at = pages.FindIndex(o => o.File == name);
+        if (at >= 0)
+        {
+            var had = pages[at];
+            pages.RemoveAt(at);
+            pages.Add(had);
+            return had.Page;
+        }
+        byte[] room = null;
+        if (pages.Count == OpenPages) { room = pages[0].Page?.D; pages.RemoveAt(0); }
+        PagesRead++;
+        Pixels p = null;
+        var entry = assets.Packs.FindByFileName("Resource/Gfx", name);
         if (entry != null)
         {
-            var d = assets.Packs.Read("Resource/Gfx", entry);
+            int length = assets.Packs.Read("Resource/Gfx", entry, ref file);
+            var d = file.AsSpan(0, length);
             if (DdsPixels.IsBlockCompressed(d))
             {
+                var whole = d.ToArray();
                 p = Gated(() =>
                 {
                     using var img = new Image();
-                    if (img.LoadDdsFromBuffer(DdsPixels.ForGodotReader(d)) != Error.Ok) return null;
+                    if (img.LoadDdsFromBuffer(DdsPixels.ForGodotReader(whole)) != Error.Ok) return null;
                     img.ClearMipmaps();
                     if (img.IsCompressed()) img.Decompress();
                     img.Convert(Image.Format.Rgba8);
                     return new Pixels(img.GetWidth(), img.GetHeight(), img.GetData());
                 });
             }
-            else if (DdsPixels.ToRgba(d, out int w, out int h) is { } rgba) p = new Pixels(w, h, rgba);
+            else if (DdsPixels.ToRgba(d, ref room, out int w, out int h)) p = new Pixels(w, h, room);
         }
-        return pages[file] = p;
+        pages.Add((name, p));
+        return p;
     }
 
     // ---- frames
@@ -397,17 +496,17 @@ public sealed class PhoneArt
     // ---- icons
 
     /// <summary>An icon as large as it can be drawn from, without anything around it: its own colours, or its shape in white.</summary>
-    Kept Master(string name) => icons.TryGetValue(name, out var had) ? had : icons[name] = Made(name) is { } p ? new Kept(p) : null;
+    Kept Master(string name) => icons.TryGetValue(name, out var had) ? had : icons[name] = Made(name);
 
-    Pixels Made(string name)
+    Kept Made(string name)
     {
-        if (name == Eye) return EyeShape();
+        if (name == Eye) return new(EyeShape());
         string s = Names.GetValueOrDefault(name, name);
         if (string.IsNullOrEmpty(s) || !Owns(s)) return null;
         if (s.IndexOf('#') < 0)
         {
             // the texts name the shared pictures without their movie: one that is exported by itself, as a token's sign is, or a sprite
-            if (Exported("component_v1", s) is { } sign) return sign.Trim(64);
+            if (Exported("component_v1", s) is { } sign) return new(sign.Trim(64));
             s = "component_v1#" + s;
         }
         int turns = s.EndsWith("/down", StringComparison.Ordinal) ? 1 : s.EndsWith("/up", StringComparison.Ordinal) ? 3 : 0;
@@ -416,21 +515,28 @@ public sealed class PhoneArt
         string how = colon < 0 ? "" : s[(colon + 1)..];
         var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, "key" => Cut.Key, "face" => Cut.Face, _ => Cut.Alpha };
         var p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still", how == "top");
-        if (p != null) p = cut == Cut.Own ? p.Trim(64) : Shaped(p, cut).Trim(64);
-        for (int i = 0; i < turns; i++) p = p?.Turned();
-        return p;
+        if (p == null) return null;
+        if (cut != Cut.Own)
+        {
+            var shape = Shaped(p, cut).Trim(64);
+            for (int i = 0; i < turns; i++) shape = shape.Turned();
+            return new(shape);
+        }
+        p = p.Trim(64);
+        for (int i = 0; i < turns; i++) p = p.Turned();
+        return new(p);
     }
 
     /// <summary>The sign that shows a password, which the client has no picture of: an eye.</summary>
     public const string Eye = "eye";
 
-    static Pixels EyeShape()
+    static Cover EyeShape()
     {
         const int w = 384, h = 232;
         const double line = 26, ball = 52, light = 20;
         // the lids are two arcs through both corners: their circles stand under and over the middle
         const double half = w / 2.0, high = h / 2.0, arc = (half * half + high * high) / (2 * high);
-        var d = new byte[w * h * 4];
+        var d = new byte[w * h];
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
@@ -438,10 +544,9 @@ public sealed class PhoneArt
                 double inside = arc - Math.Max(Math.Sqrt(dx * dx + (dy - off) * (dy - off)), Math.Sqrt(dx * dx + (dy + off) * (dy + off)));
                 double lids = Math.Min(inside, line - inside), middle = Math.Sqrt(dx * dx + dy * dy);
                 double seen = Math.Max(lids, Math.Min(ball - middle, middle - light));
-                int i = (y * w + x) * 4;
-                (d[i], d[i + 1], d[i + 2], d[i + 3]) = (255, 255, 255, (byte)Math.Clamp(255 * (seen + 0.5), 0, 255));
+                d[y * w + x] = (byte)Math.Clamp(255 * (seen + 0.5), 0, 255);
             }
-        return new Pixels(w, h, d);
+        return new Cover(w, h, d);
     }
 
     /// <summary>An image of a movie by the name it is exported under; null = it exports none.</summary>
@@ -449,7 +554,7 @@ public sealed class PhoneArt
         assets.ExportedImageRegion(movie, "", name) is ({ } file, var at) && at.HasArea() && Page(file) is { } page
             ? page.Crop((int)at.Position.X, (int)at.Position.Y, (int)at.Size.X, (int)at.Size.Y) : null;
 
-    static Pixels Shaped(Pixels s, Cut cut)
+    static Cover Shaped(Pixels s, Cut cut)
     {
         if (cut == Cut.Key)
         {
@@ -479,15 +584,11 @@ public sealed class PhoneArt
             double span = Math.Max(1, hi - lo);
             for (int i = 0; i < s.D.Length; i += 4) { double v = s.Light(i); s.D[i + 3] = (byte)Math.Clamp(255 * (cut == Cut.Dark ? hi - v : v - lo) / span, 0, 255); }
         }
-        for (int i = 0; i < s.D.Length; i += 4) s.D[i] = s.D[i + 1] = s.D[i + 2] = s.D[i + 3];      // the size change blends the shape as a colour
-        for (int i = 3; i < s.D.Length; i += 4) s.D[i] = 255;
+        var small = new byte[s.W * s.H];
+        for (int i = 0; i < small.Length; i++) small[i] = s.D[4 * i + 3];
         // the shape's edge is drawn anew between its pixels, so it stays sharp when it is drawn larger
-        var big = s.Sized(s.W * 12, s.H * 12, Image.Interpolation.Cubic);
-        for (int i = 0; i < big.D.Length; i += 4)
-        {
-            byte a = (byte)Math.Clamp(255 * (big.D[i] - 100) / 56.0, 0, 255);
-            (big.D[i], big.D[i + 1], big.D[i + 2], big.D[i + 3]) = (255, 255, 255, a);
-        }
+        var big = new Cover(s.W, s.H, small).Sized(s.W * 12, s.H * 12, Image.Interpolation.Cubic);
+        for (int i = 0; i < big.D.Length; i++) big.D[i] = (byte)Math.Clamp(255 * (big.D[i] - 100) / 56.0, 0, 255);
         return big;
     }
 
@@ -499,7 +600,7 @@ public sealed class PhoneArt
         foreach (string g in groups) if (name.StartsWith(g, StringComparison.Ordinal)) return icons[name] = null;
         Late.Add(name);
         p = Master(name);
-        pages.Clear();
+        ClosePages();
         return p;
     }
 
