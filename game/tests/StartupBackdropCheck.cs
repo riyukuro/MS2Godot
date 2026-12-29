@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
@@ -150,7 +151,7 @@ public partial class StartupBackdropCheck : Control
     {
         Font font = label.GetThemeFont("font");
         int size = label.GetThemeFontSize("font_size");
-        int lines = 0;
+        int lines = 0, keys = Ms2.Formats.World.OwnTexts.English.Count(t => t.Key.StartsWith(Ms2.Formats.World.SetupTexts.Prefix, StringComparison.Ordinal));
         foreach (var (_, folder) in Ms2.Formats.World.OwnTexts.Languages)
             foreach (var (key, english) in Ms2.Formats.World.OwnTexts.English)
             {
@@ -163,7 +164,7 @@ public partial class StartupBackdropCheck : Control
                 float wide = font.GetStringSize(shown, HorizontalAlignment.Left, -1, size).X;
                 if (wide > 2 * 560) Fail($"{folder} {key}: {wide:0} wide");
             }
-        Check(lines == 8 * 13, $"status lines of the first start in eight languages ({lines})");
+        Check(keys >= 13 && lines == 8 * keys, $"status lines of the first start in eight languages ({lines} of 8 x {keys})");
     }
 
     /// <summary>The play scene opens under the warm-up's cover and lays out in window pixels: the cover's text and bar keep
