@@ -153,6 +153,13 @@ public abstract class MovablePartsTests
         var type = typeof(UiController).Assembly.GetTypes().Single(t => t.Name == name);
         if (type.GetMethod("NewHost", BindingFlags.Static | BindingFlags.Public) is { } made)
             return (INativeWindowHost)made.Invoke(null, made.GetParameters().Select((p, i) => i == 0 ? c : Any(p.ParameterType)).ToArray());
+        if (type == typeof(WatchWindowHost))    // one for two controllers
+        {
+            var watch = new WatchView("x", "x");
+            if (c is ObserveDialogController party) { party.Native = watch; return new WatchWindowHost(c.Movie, WatchWindow.OfParty(watch), static () => { }); }
+            ((SurvivalObserverDialogController)c).Native = watch;
+            return new WatchWindowHost(c.Movie, WatchWindow.OfSurvival(watch), static () => { });
+        }
         object view = null;
         var k = type.GetConstructors().First(k => k.GetParameters()[0].ParameterType.IsInstanceOfType(c));
         var host = (INativeWindowHost)k.Invoke(k.GetParameters().Select(p => p.HasDefaultValue ? p.DefaultValue
@@ -388,6 +395,7 @@ public abstract class MovablePartsTests
         p.Y >= bar && p.Y <= bar + 1                                // the bar's last line
         || row.Controller == "ItemGetOptionDialog" && p.X > 190     // in ours a row is its checkbox to its end
         || row.Controller == "ItemAutoUseOption" && p.X >= 99 && p.Y is > 90 and < 124   // a choice that is off keeps the mouse
+        || row.Controller == "IndividualPvPDialog" && p.Y > 46 && p.X < 273   // the first arena's button takes the mouse up to its edge
         || p.X > width - 44                                            // the close button and the frame's end, a few units apart
         || row.Controller == "RevivalDialog" && p.Y > 60            // its buttons stand by how many there are
         || row.Controller == "CommunityQuery" && p.Y is > 90 and < 101;   // the name's box is a little higher in ours

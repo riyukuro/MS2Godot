@@ -24,6 +24,9 @@ public sealed partial class IndividualPvPDialogController
         }
     }
 
+    /// <summary>The original's counts less than its frame.</summary>
+    protected override float? CountedHeight => Native is { } v ? (float)(573 * v.Fit) : null;
+
     ItemInfoSlot SlotOf(string binding) => binding.Length > 0 ? Model.ItemSlots.GetValueOrDefault(binding) : null;
 
     /// <summary>What the load does with the movie's buttons: the arenas' names, the arena of the last time, and the one that is being rebuilt.</summary>
@@ -47,6 +50,7 @@ public sealed partial class IndividualPvPDialogController
     public override Ms2.Avm2.AsObject FindEntity() => Native?.Open(Host) ?? base.FindEntity();
     public override bool CoversStage => Native is { CoversStage: true };
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
     public override void Layout(double stageW, double stageH)
     {
         if (Native is { } n) n.Layout(this, base.Layout, stageW, stageH); else base.Layout(stageW, stageH);

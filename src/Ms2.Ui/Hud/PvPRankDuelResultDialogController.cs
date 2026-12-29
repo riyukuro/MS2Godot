@@ -61,6 +61,7 @@ public sealed partial class PvPRankDuelResultDialogController : UiController
     }
 
     /// <summary>vfunc_43 (@0x140f90a60): UIDialog's, then align (0, 0, 0).</summary>
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
     public override void Layout(double stageW, double stageH)
     {
         if (Native is { } n) { n.Layout(this, base.Layout, stageW, stageH); return; }

@@ -64,6 +64,7 @@ public sealed class SurvivalLobbyWindow : PlacedWindow
 public sealed class SurvivalLobbyWindowHost : PlacedWindowHost
 {
     public readonly SurvivalLobbyWindow Window;
+    protected override bool Fits => true;
 
     public SurvivalLobbyWindowHost(MapleSurvivalDialogController c, SurvivalLobbyView view, Action released) : this(c, new SurvivalLobbyWindow(view), released) { }
     SurvivalLobbyWindowHost(MapleSurvivalDialogController c, SurvivalLobbyWindow window, Action released) : base(c.Movie, window)

@@ -65,6 +65,7 @@ public sealed partial class RankPvPDialogController
     public override Ms2.Avm2.AsObject FindEntity() => Native?.Open(Host) ?? FindMovieEntity();
     public override bool CoversStage => Native is { CoversStage: true };
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
     public override void Layout(double stageW, double stageH)
     {
         if (Native is { } n) n.Layout(this, base.Layout, stageW, stageH); else base.Layout(stageW, stageH);

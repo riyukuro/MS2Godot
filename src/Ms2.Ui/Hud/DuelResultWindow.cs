@@ -38,6 +38,7 @@ public sealed class DuelResultWindow : PlacedWindow
 public sealed class DuelResultWindowHost : PlacedWindowHost
 {
     public readonly DuelResultWindow Window;
+    protected override bool Fits => true;
 
     public DuelResultWindowHost(PvPRankDuelResultDialogController c, DuelResultView view, Action released) : this(c, new DuelResultWindow(view), released) { }
     DuelResultWindowHost(PvPRankDuelResultDialogController c, DuelResultWindow window, Action released) : base(c.Movie, window)

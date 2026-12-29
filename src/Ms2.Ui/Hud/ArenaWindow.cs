@@ -27,7 +27,7 @@ public sealed class ArenaWindow : PlacedWindow
 
     public override double Width => Wide;
     public override double Height => High;
-    public override double BarHeight => 44;
+    public override double BarHeight => 55;
     public override PressSounds Sounds => sounds;
 
     protected override void Lay(PlaceList into)
@@ -60,6 +60,7 @@ public sealed class ArenaWindow : PlacedWindow
 public sealed class ArenaWindowHost : PlacedWindowHost
 {
     public readonly ArenaWindow Window;
+    protected override bool Fits => true;
 
     public ArenaWindowHost(IndividualPvPDialogController c, ArenaView view, Action released) : this(c, new ArenaWindow(view), released) { }
     ArenaWindowHost(IndividualPvPDialogController c, ArenaWindow window, Action released) : base(c.Movie, window)

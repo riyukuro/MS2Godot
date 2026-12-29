@@ -70,6 +70,7 @@ public sealed class RankDuelWindow : PlacedWindow
 public sealed class RankDuelWindowHost : PlacedWindowHost
 {
     public readonly RankDuelWindow Window;
+    protected override bool Fits => true;
 
     public RankDuelWindowHost(RankPvPDialogController c, RankDuelView view, Action released) : this(c, new RankDuelWindow(view), released) { }
     RankDuelWindowHost(RankPvPDialogController c, RankDuelWindow window, Action released) : base(c.Movie, window)

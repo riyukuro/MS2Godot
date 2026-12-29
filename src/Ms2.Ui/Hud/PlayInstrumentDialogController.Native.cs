@@ -20,6 +20,7 @@ public sealed partial class PlayInstrumentDialogController
 
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     public override bool CoversStage => Native is { CoversStage: true };
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
     public override void Layout(double stageW, double stageH)
     {
         if (Native is { } n) n.Layout(this, base.Layout, stageW, stageH); else base.Layout(stageW, stageH);

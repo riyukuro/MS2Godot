@@ -78,6 +78,7 @@ public sealed class SurvivalResultWindow : PlacedWindow
 public sealed class SurvivalResultWindowHost : PlacedWindowHost
 {
     public readonly SurvivalResultWindow Window;
+    protected override bool Fits => true;
 
     public SurvivalResultWindowHost(SurvivalGameResultDialogController c, SurvivalResultView view, Action released) : this(c, new SurvivalResultWindow(view), released) { }
     SurvivalResultWindowHost(SurvivalGameResultDialogController c, SurvivalResultWindow window, Action released) : base(c.Movie, window)
