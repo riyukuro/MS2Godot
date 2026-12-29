@@ -128,7 +128,8 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
         return default;
     }
 
-    static bool GoesOn(in Link from, in Link to) => to.Url == from.Url && to.Line == from.Line + 1 && to.From <= 0;
+    /// <summary>A link that reaches its line's end goes on where the next line begins with the same one.</summary>
+    bool GoesOn(in Link from, in Link to) => to.Url == from.Url && to.Line == from.Line + 1 && to.From <= 0 && from.To >= Lines[from.Line].Shown - 0.5f;
 
     /// <summary>The parts of the link at a place of a left-aligned field, from the field's corner.</summary>
     public Ms2.Ui.Hud.LinkSpan FieldLinkSpanAt(double x, double y) => LinkSpanAt((float)x - TextPainter.Gutter, (float)y - TextPainter.Gutter);
@@ -141,13 +142,11 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
     public List<(string Url, Vector2 At)> LinkPoints()
     {
         var found = new List<(string, Vector2)>();
-        string last = null;
-        int line = 0;
-        foreach (var link in Links)
+        for (int i = 0; i < Links.Length; i++)
         {
-            bool goesOn = link.Url == last && link.Line == line + 1 && link.From <= 0;
-            (last, line) = (link.Url, link.Line);
-            if (goesOn) continue;
+            var link = Links[i];
+            int line = link.Line;
+            if (i > 0 && GoesOn(Links[i - 1], link)) continue;
             foreach (ref readonly var g in Lines[line].Glyphs.AsSpan())
             {
                 if (g.X < link.From) continue;
