@@ -409,7 +409,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             }
         }
         if (middle) t = Middle(t);
-        if (full)
+        if (full && style.Grown > 1)
         {
             // the painter makes a line the text size option grew smaller again towards the top of its field: it stays in the middle of the one it would have been
             float smaller = TextPainter.Shrink(style, text.WholeWidth(style, s, t.Scale.Y), t.Rect, t.Scale);
