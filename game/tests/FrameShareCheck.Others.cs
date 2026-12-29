@@ -75,14 +75,16 @@ public partial class FrameShareCheck
     /// <summary>The packets that are due, before the other nodes' callbacks, as the live session takes them.</summary>
     void PlayOthers()
     {
-        if (others == null || played == play.Count) return;
+        if (others == null) return;
         double at = Stopwatch.GetElapsedTime(playFrom).TotalSeconds;
+        Looks(at);
+        if (played == play.Count) return;
         while (played < play.Count && play[played].At <= at)
         {
             var p = play[played++].Packet;
             others.Tracker.Time = play[played - 1].At;
-            if (p.Opcode == others.Tracker.Profile.Number(Inbound.FieldAddUser)) joined++;
-            else if (p.Opcode == others.Tracker.Profile.Number(Inbound.FieldRemoveUser)) left++;
+            if (p.Opcode == others.Tracker.Profile.Number(Inbound.FieldAddUser)) { joined++; Came(BitConverter.ToInt32(p.Body, 0)); }
+            else if (p.Opcode == others.Tracker.Profile.Number(Inbound.FieldRemoveUser)) { left++; Went(BitConverter.ToInt32(p.Body, 0)); }
             try { others.Tracker.Inbound(p); }
             catch (Exception e) { if (refused++ < 5) GD.Print($"frame share: packet {p.Opcode:X} did not read: {e.Message}"); }
         }
@@ -92,6 +94,7 @@ public partial class FrameShareCheck
     void SayOthers()
     {
         if (others == null) return;
+        SayLooks();
         GD.Print($"frame share: {played} of {play.Count} packets played, {refused} did not read, {joined} players came, {left} left, "
             + $"{others.Tracker.Snapshot().Count()} actors at the end");
 #if MS2_TESTHOOKS

@@ -24,6 +24,7 @@ namespace Ms2Godot.Tests;
 /// --count: thousands of instructions in place of the milliseconds of the entries (Linux, our own code and the engine's, not the
 /// kernel's): they do not depend on what else the PC does. Reading the counter costs more than the time, so frames get longer.
 /// --recording FILE: the other players and npcs of a recorded town stay, see FrameShareCheck.Others.cs.
+/// --looks FILE: how each of those players looks at ten moments, see FrameShareCheck.Looks.cs.
 /// --out FILE: FILE.tsv holds the columns' names, FILE.bin one record a frame of 32-bit floats: part, round, end of the frame (s
 /// since the start), wall ms, main thread ms on a core, ms ready for one, physics steps, collections, their pause ms, bytes, the render thread's
 /// ms on a core and ready, the movie frames the windows played, the ms this thread compiled (an export has most of it done before); then the
@@ -107,6 +108,9 @@ public partial class FrameShareCheck : Node
             else if (args[i] == "--methods") compiledNames = new();
             else if (args[i] == "--scene") scene = v;
             else if (args[i] == "--recording") recording = v;
+            else if (args[i] == "--looks") looks = v;
+            else if (args[i] == "--shots") shots = v;
+            else if (args[i] == "--every") every = double.Parse(v, CultureInfo.InvariantCulture);
             else if (args[i] == "--out") outFile = v;
             else if (args[i] == "--rounds") rounds = int.Parse(v, CultureInfo.InvariantCulture);
             else if (args[i] == "--fps") cap = int.Parse(v, CultureInfo.InvariantCulture);
