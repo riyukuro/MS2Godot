@@ -140,7 +140,7 @@ public sealed class NativeArt
     (UiScope, int)? FindHead(string movie, string head)
     {
         if (head == OnStage)
-            return ScopesOf(movie) is [var own, ..] && own.Layout["root"]?["children"] is JsonArray { Count: > 0 } on && (int?)on[0]["id"] is { } first ? (own, first) : null;
+            return ScopesOf(movie) is [var own, ..] && LayoutPart.Of(own.Layout["root"])?["children"] is JsonArray { Count: > 0 } on && (int?)on[0]["id"] is { } first ? (own, first) : null;
         if (head.StartsWith('#')) return int.TryParse(head[1..], out int id) ? (ScopesOf(movie)[0], id) : null;
         return FindClass(movie, head);
     }
