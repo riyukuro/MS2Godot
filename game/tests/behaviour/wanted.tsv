@@ -92,6 +92,7 @@ trade@1280x720	picture	cancel	over cancel	The window lies between two pixels at 
 mail@1280x720	picture|change	the rest|page number	pull bar by 60,40|reopen	The moved window lies between two pixels, its boxes and the page number are rounded the other way.
 mail@1280x720	picture	row (4|13)	.*	The box of these rows lies between two pixels at this size and is rounded the other way.
 mail@1280x720	picture	letter	over slot 0	The light round the item lies between two pixels at this size. The movie draws its edge a little darker.
+mail@1280x720	change	letter	click act|server error 16	The letter's buttons rest until the server has answered. At this size their upper edge reaches out of their place.
 mail@1280x720	picture	the rest	pull bar by -1200,0	The moved window lies between two pixels.
 quest@text150	picture	detail|detail bar	click row 1|wheel detail -1|click detail down|pull detail thumb by 0,60|over reward 0|out|server progress	The movie cuts the larger text of a quest after three lines. The native window makes room for all of it.
 quest@text150	picture	head|the rest	click options|over option 0	The settings' larger words run out of their box in the movie. The native window keeps them inside.
