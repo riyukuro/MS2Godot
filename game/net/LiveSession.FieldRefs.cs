@@ -68,14 +68,17 @@ public partial class LiveSession
         if (!CastPrefetch.Casts(packs, Me.Equips, null).SequenceEqual(listedAttacks)) PrefetchOwnCasts(field);
     }
 
-    /// <summary>The ring of the own water idle, swim and swim dash (the worn swim gem's, else the one everybody has): a fight or a step
-    /// into water otherwise reads it in that frame.</summary>
+    /// <summary>The ring of the own water idle, swim and swim dash (the worn swim gem's, else the one everybody has) and the gem's own
+    /// sequences: a fight or a step into water otherwise reads them in that frame.</summary>
     void ListSwimRings(Field field)
     {
         var gem = OwnSwimGemWorn();
         for (int action = Ms2.Net.Replay.SwimEffects.IdleAction; action <= Ms2.Net.Replay.SwimEffects.DashAction; action++)
             field?.EffectPreloader?.AddFile(SwimGems.EffectName(action, gem, Me.User?.Gender ?? 0), Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+        if (gem != null && field != null && player != null && IsInstanceValid(player) && player.Anims is { } anims)
+            OwnCastSeqsPrefetched += anims.Prefetch(Enumerable.Range(Ms2.Net.Replay.SwimEffects.IdleAction, 3).Select(action => ownSwimSequences.Name(gem.Kf, action)));
     }
+    readonly Ms2.Net.Replay.SwimSequences ownSwimSequences = new();
 
     /// <summary>Own sequences queued by <see cref="PrefetchOwnCasts"/>.</summary>
     public int OwnCastSeqsPrefetched;

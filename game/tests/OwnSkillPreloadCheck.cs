@@ -17,7 +17,7 @@ namespace Ms2Godot.Tests;
 /// - every skill a cast of the book can turn into (the later parts of a combo, the skill an effect swaps in) is in the list;
 /// - once the list is worked off, no model of a listed effect is parsed by its caller any more, a swoosh's or ribbon's among them,
 ///   and no texture a strip draws is decoded on the main thread.
-/// - another weapon put on in the field brings its normal attack in, the worn swim gem its rings, before anybody knows more of the own PC
+/// - another weapon put on in the field brings its normal attack in, the worn swim gem its rings and sequences, before anybody knows more of the own PC
 ///   than its data; and a strip's nif listed for the own PC after somebody else's is kept as the own PC's.
 /// -- --job &lt;group&gt; for one job. Quits with 0 when all hold, else 1.
 /// </summary>
@@ -120,6 +120,7 @@ public partial class OwnSkillPreloadCheck : Node3D
         var field = new FieldStub(packs);
         typeof(Field).GetProperty("EffectPreloader", Any)!.SetValue(field, pre);
         var session = new LiveSession();
+        Player pc = null;
         try
         {
             typeof(LiveSession).GetField("triggerField", Any)!.SetValue(session, field);
@@ -139,11 +140,19 @@ public partial class OwnSkillPreloadCheck : Node3D
             var gems = Ms2.Ui.SwimGems.Load(packs);
             var gem = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/itemgemproperty_swim.xml")).Root!.Elements("swim").Select(e => gems.Find((int)e.Attribute("id"))).First(g => g is { IdleEffect.Length: > 0, RunEffect.Length: > 0 });
             session.Me.Gems = [new EquipItem { GemType = Ms2.Ui.SwimGems.GemType, GemId = gem.Id }];
+            var bodies = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+            bodies.TextureArchives = [ModelBuilder.ModelArchive, .. bodies.TextureArchives];
+            var (visual, anim, md, bodyDir) = Look.PlayerLook.Build(bodies, packs);
+            pc = Player.Create(visual, anim, new Movement.NxController.FaceGrids());
+            pc.Anims = Movement.ActionAnims.Load(packs, bodies, md, anim, bodyDir);
+            typeof(LiveSession).GetField("player", Any)!.SetValue(session, pc);
             Call("PrefetchOwnCasts", field);
+            int unread = pc.Anims.Prefetch(["SwimIdle_" + gem.Kf, "SwimRun_" + gem.Kf, "SwimDash_" + gem.Kf]);
+            Expect(unread == 0, $"{unread} sequences of the worn swim gem {gem.Id} are not read ahead");
             foreach (var ring in new[] { gem.IdleEffect, gem.RunEffect, gem.DashEffect }.Where(e => e.Length > 0))
                 Expect(pre.OwnFiles.Contains(ring, StringComparer.OrdinalIgnoreCase), $"the ring of the worn swim gem {gem.Id} is not listed: {ring}");
         }
-        finally { session.Free(); field.Free(); pre.Free(); }
+        finally { session.Free(); field.Free(); pre.Free(); pc?.Free(); }
     }
 
     /// <summary>A file of strips listed for another PC, worked off, then listed for the own one: its nif stays as long as the own PC's do.</summary>
