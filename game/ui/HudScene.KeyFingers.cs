@@ -66,6 +66,7 @@ public partial class HudScene
     {
         keyFingers = 0;
         keyWindow = null;
+        instrumentKeys.Clear();         // a press of this frame would begin a note that nothing ends
         if (InstrumentOpen) instrumentDialog.ReleaseNotes();
     }
 }

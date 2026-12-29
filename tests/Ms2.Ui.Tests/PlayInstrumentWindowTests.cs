@@ -285,6 +285,14 @@ public class PlayInstrumentWindowTests
         Assert.That(r.Sounding, Is.EqualTo(r.Notes(5)));
         r.Hand.Run(0.5);
         Assert.That(r.Sounding, Is.Empty, "a struck key ends by itself");
+        int Begun() => r.Sent.Count(p => p.Mode == 1 && (p.Value & 0xf0) == 0x90);
+        int before = Begun();
+        f.Act(PadAct.Confirm);
+        r.Hand.Run(0.1);
+        f.Act(PadAct.Confirm);
+        Assert.That(Begun() - before, Is.EqualTo(2), "struck again before it ended: a second note");
+        r.Hand.Run(0.5);
+        Assert.That(r.Sounding, Is.Empty);
         r.Tab(1);
         r.Put(0, 1, 2);
         r.Hand.PadReachesAll();

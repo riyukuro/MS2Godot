@@ -76,6 +76,7 @@ public partial class TouchHudDriver
         typeof(HudScene).GetMethod("HostFishingFloat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(hud, new object[] { c });
         yield return 20;
         var m = (MovieDialog)Get("fishingFloatMovie");
+        Ms2.Ui.Touch.KeyHold Key() => (Ms2.Ui.Touch.KeyHold)Get("fishingKey") ?? new();
         Shot("fishing");
         yield return 1;
         foreach (var at in new[] { new Vector2(layout.X(TouchButton.Slot1), layout.Y(TouchButton.Slot1)), new Vector2(layout.Width * .5f, layout.Height * .6f), new Vector2(layout.Width * .1f, layout.Height * .9f) })
@@ -83,10 +84,10 @@ public partial class TouchHudDriver
             if (c.IsClosed || !MovieDialog.IsViewShown(m)) { Check(false, "the fishing float is not up"); break; }
             Finger(0, at, true);
             yield return 3;
-            Check((bool)Get("keyFishingHeld"), $"a finger at {at.X:0},{at.Y:0} does not hold the fishing float's key");
+            Check(Key().Held, $"a finger at {at.X:0},{at.Y:0} does not hold the fishing float's key");
             Finger(0, at, false);
             yield return 3;
-            Check(!(bool)Get("keyFishingHeld"), $"the fishing float's key stays held after the finger at {at.X:0},{at.Y:0} went");
+            Check(!Key().Held, $"the fishing float's key stays held after the finger at {at.X:0},{at.Y:0} went");
         }
         c.CloseAtOnce();
         yield return 3;

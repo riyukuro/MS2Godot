@@ -176,7 +176,7 @@ public partial class HudScene
                 touchSpots[f] = TouchSpotAt(at);
                 break;
             case TouchOwner.Action:
-                if (touchActionFinger < 0) { touchActionFinger = f; HoldFishing(true); }
+                HoldFishing(f, true);
                 break;
             case TouchOwner.Scroll:
                 if (touchScrollFinger < 0) (touchScrollFinger, touchScrolling, touchScrollY, touchScrollMovie) = (f, false, at.Y, TouchChatAt(at));
@@ -261,7 +261,7 @@ public partial class HudScene
                 TouchMouseAway(vp);
                 break;
             case TouchOwner.Action:
-                if (f == touchActionFinger) { touchActionFinger = -1; HoldFishing(false); }
+                HoldFishing(f, false);
                 break;
             case TouchOwner.Scroll:
                 if (f != touchScrollFinger) break;
@@ -549,8 +549,7 @@ public partial class HudScene
         if (touchUiFinger >= 0 && !touchListTap && !touchUiList) SendTouchButton(vp, touchFrom[touchUiFinger], false, true);
         (touchUiFinger, touchListTap) = (-1, false);
         touchScrollFinger = -1;
-        if (touchActionFinger >= 0) HoldFishing(false);
-        touchActionFinger = -1;
+        for (int f = 0; f < Ms2.Ui.Touch.KeyHold.Fingers; f++) HoldFishing(f, false);
         touchDown = 0;
         touchMouseSeen = false;
     }

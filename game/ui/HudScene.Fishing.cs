@@ -16,7 +16,9 @@ public partial class HudScene
 {
     FishingFloatDialogController fishingFloat;
     MovieDialog fishingFloatMovie;
-    bool keyFishingHeld;
+    Ms2.Ui.Touch.KeyHold fishingKey;
+    /// <summary>The float game's action key, which the bound keys and the fingers hold together.</summary>
+    Ms2.Ui.Touch.KeyHold FishingKey => fishingKey ??= new() { Changed = down => { if (FishingFloatOpen) fishingFloat.ActionKeyEvent(down); } };
     readonly long[] fishingLoopHandles = new long[3];
     long fishingReelHandle;   // m_nReelSound
 
@@ -225,7 +227,8 @@ public partial class HudScene
             if (fishingFloat != c) return;
             fishingFloatMovie.Host.Unload();
             fishingFloatMovie.QueueFree();
-            (fishingFloatMovie, fishingFloat, keyFishingHeld) = (null, null, false);
+            (fishingFloatMovie, fishingFloat) = (null, null);
+            FishingKey.LetGo();
         };
         uiRoot.AddChild(fishingFloatMovie = FloatView.New(c));
     }
@@ -235,27 +238,25 @@ public partial class HudScene
     {
         if (!FishingFloatOpen || e is not InputEventKey { Echo: false } k) return;
         if (k.Pressed && (!Ms2Godot.Movement.MoveInput.IsAppActive || !ViewShown(fishingFloatMovie))) return;
+        int n = 0;
         foreach (int dik in hudModel.Keys.KeysOfAction(FishingAction))
-            if (EventIsKey(k, dik)) { keyFishingHeld = k.Pressed; fishingFloat.ActionKeyEvent(k.Pressed); return; }
+        {
+            if (EventIsKey(k, dik)) { FishingKey.Set(Ms2.Ui.Touch.KeyHold.Key(n), k.Pressed); return; }
+            n++;
+        }
     }
 
     bool FishingFloatShown => fishingFloatMovie != null && FishingFloatOpen && ViewShown(fishingFloatMovie);
 
     /// <summary>A finger of the touch controls as the float game's action key.</summary>
-    void HoldFishing(bool down)
+    void HoldFishing(int finger, bool down)
     {
-        if (down == keyFishingHeld || !FishingFloatOpen) return;
-        keyFishingHeld = down;
-        fishingFloat.ActionKeyEvent(down);
+        if (down && !FishingFloatOpen) return;
+        FishingKey.Set(Ms2.Ui.Touch.KeyHold.Finger(finger), down);
     }
 
     /// <summary>Releases a held fishing float key when the window loses focus (its key-up goes to the other window).</summary>
-    void ReleaseFishingKey()
-    {
-        if (!keyFishingHeld) return;
-        keyFishingHeld = false;
-        if (FishingFloatOpen) fishingFloat.ActionKeyEvent(false);
-    }
+    void ReleaseFishingKey() => FishingKey.LetGo();
 
     /// <summary>Scripted runs: the state of the float dialog, for the log.</summary>
     public string FishingFloatText() => !FishingFloatOpen ? "closed" : $"open size class {fishingFloat.SizeClass} rank {fishingFloat.Rank} load={fishingFloatMovie?.Loaded}";

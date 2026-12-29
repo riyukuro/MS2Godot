@@ -232,8 +232,8 @@ public partial class HudScene
             CloseAutoPlayPane = () => { if (SystemShopDialogOpen && systemShop.Mode == 5) systemShop.Close(); },
             KeyName = k => hudModel.Keys?.GetKeyName(k) ?? "",
             KeyDisplayName = k => hudModel.Keys?.GetKeyDisplayName(k) ?? "",
-            WasKeyPressed = InstrumentKeyPressed,
-            WasKeyReleased = InstrumentKeyReleased,
+            WasKeyPressed = instrumentKeys.Pressed,
+            WasKeyReleased = instrumentKeys.Released,
             IsTextFieldFocused = () => UiFocus.IsTyping || Ms2.Ui.InputBlock.TextFieldFocused(),
             SlotItemUid = key => inventory?.FindSlotItem(key)?.Uid ?? 0,
             InventoryClosed = () => !InventoryOpen,
@@ -254,10 +254,7 @@ public partial class HudScene
 
     void ShowInstrument(PlayInstrumentDialogController c)
     {
-        c.Unloaded += () =>
-        {
-            instrumentMovie?.Host.Unload(); instrumentMovie?.QueueFree(); instrumentMovie = null;
-        };
+        DropWhenClosed(c, () => instrumentDialog, () => instrumentMovie, () => instrumentMovie = null);
         if (instrumentMovie != null) { instrumentMovie.Host.Unload(); instrumentMovie.QueueFree(); instrumentMovie = null; }
         instrumentDialog = c;
         instrumentMovie = NewInstrumentView();
@@ -278,23 +275,14 @@ public partial class HudScene
         if (inventory is { IsClosed: false } inv && !inv.ShowTab(tab)) inv.View?.SelectTab(tab);
     }
 
-    readonly bool[] instrumentKeyPressed = new bool[KeyIdEnd];
-    readonly bool[] instrumentKeyReleased = new bool[KeyIdEnd];
-    bool instrumentKeysDirty;
-
-    bool InstrumentKeyPressed(int key) => (uint)key < (uint)instrumentKeyPressed.Length && instrumentKeyPressed[key];
-    bool InstrumentKeyReleased(int key) => (uint)key < (uint)instrumentKeyReleased.Length && instrumentKeyReleased[key];
+    readonly Ms2.Ui.Touch.KeyEdges instrumentKeys = new(KeyIdEnd);
 
     /// <summary>Records non-echo key press/release edges for UIPlayInstrumentDialog::vfunc_72's keyboard scan (0 allocations).</summary>
     void InstrumentKeyEvent(InputEvent e)
     {
         if (!InstrumentOpen || instrumentManager is not { Ensemble: true }) return;
         if (e is not InputEventKey { Echo: false } k) return;
-        int id = IdOfKey(k);
-        if ((uint)id >= (uint)instrumentKeyPressed.Length) return;
-        if (k.Pressed) instrumentKeyPressed[id] = true;
-        else instrumentKeyReleased[id] = true;
-        instrumentKeysDirty = true;
+        if (k.Pressed) instrumentKeys.Down(IdOfKey(k)); else instrumentKeys.Up(IdOfKey(k));
     }
 
     /// <summary>CInstrumentManager::Update (instrumentmanager.cpp:511) and UIPlayInstrumentDialog::vfunc_72, per frame.</summary>
@@ -302,12 +290,7 @@ public partial class HudScene
     {
         instrumentManager?.Update();
         if (InstrumentOpen) instrumentDialog.Update();
-        if (instrumentKeysDirty)
-        {
-            Array.Clear(instrumentKeyPressed);
-            Array.Clear(instrumentKeyReleased);
-            instrumentKeysDirty = false;
-        }
+        instrumentKeys.Clear();
     }
 
     // the live run's steps

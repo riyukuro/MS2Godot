@@ -452,7 +452,7 @@ public partial class HudScene : Node, IUiStageHost
         ClearWheelKey();
         Ms2Godot.Movement.MoveInput.WindowFocused = true;
         ClearHeldActionKeys();
-        keyFishingHeld = false;
+        ReleaseFishingKey();
         if (Ms2Godot.Movement.MoveInput.ActionKeyDown == moveActionKeyDown) Ms2Godot.Movement.MoveInput.ActionKeyDown = null;
         if (hudModel != null && KeyTable.Game == hudModel.Keys) KeyTable.Game = null;
         if (Ms2Godot.Movement.MoveInput.ActionKeyPressed == moveActionKeyPressed) Ms2Godot.Movement.MoveInput.ActionKeyPressed = null;

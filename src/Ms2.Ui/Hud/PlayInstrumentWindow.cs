@@ -16,7 +16,13 @@ public sealed class PlayInstrumentWindow : PlacedWindow
     // ---- a key that is struck: a pad's press has no end of its own
     const double StruckTime = 0.25;
     double struck;
-    public void Strike(int key) { View.Held.Set(HeldKeys.Finger(HeldKeys.Fingers - 1), key); struck = StruckTime; }
+    public void Strike(int key)
+    {
+        int by = HeldKeys.Finger(HeldKeys.Fingers - 1);
+        View.Held.Set(by, 0);       // the same key again before its end is a new note
+        View.Held.Set(by, key);
+        struck = StruckTime;
+    }
     protected override bool Runs => struck > 0;
     protected override void Run(double dt) { if ((struck -= dt) <= 0) View.Held.Set(HeldKeys.Finger(HeldKeys.Fingers - 1), 0); }
 

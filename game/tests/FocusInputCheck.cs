@@ -112,6 +112,9 @@ public partial class FocusInputDriver : Node
             trackPickup.Invoke(hud, new object[] { new InputEventKey { Keycode = pickupKey, PhysicalKeycode = pickupKey, Pressed = true } });
             trackPickup.Invoke(hud, new object[] { new InputEventKey { Keycode = attackKey, PhysicalKeycode = attackKey, Pressed = true } });
             trackFishing.Invoke(hud, new object[] { new InputEventKey { Keycode = fishKey, PhysicalKeycode = fishKey, Pressed = true } });
+            var fishHold = (Ms2.Ui.Touch.KeyHold)typeof(HudScene).GetProperty("FishingKey", Private).GetValue(hud);
+            fishHold.Set(Ms2.Ui.Touch.KeyHold.Key(0), true);
+            fishHold.Set(Ms2.Ui.Touch.KeyHold.Finger(1), true);
             Check(session.PickupKeyHeld, "PickupKeyHeld did not become true on press");
             Check(session.AttackKeyHeld, "AttackKeyHeld did not become true on press");
 
@@ -125,8 +128,7 @@ public partial class FocusInputDriver : Node
             Check(!(bool)keyIdDown.Invoke(null, new object[] { 0xca })!, "ApplicationFocusOut KeyIdDown(Middle mouse) stayed true");
             Check(!session.PickupKeyHeld, "ApplicationFocusOut left PickupKeyHeld stuck true");
             Check(!session.AttackKeyHeld, "ApplicationFocusOut left AttackKeyHeld stuck true");
-            var keyFishField = typeof(HudScene).GetField("keyFishingHeld", Private);
-            Check(keyFishField != null && keyFishField.GetValue(hud) is false, "ApplicationFocusOut did not clear keyFishingHeld");
+            Check(!fishHold.Held, "ApplicationFocusOut left the fishing key held");
 
             // Unfocused mouse-key press, modifier press, and pad cursor must all be gated while inactive
             var mouseKeyInput = typeof(HudScene).GetMethod("MouseKeyInput", Private)!;

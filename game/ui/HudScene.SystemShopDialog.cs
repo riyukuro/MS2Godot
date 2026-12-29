@@ -133,10 +133,7 @@ public partial class HudScene
             },
             CanPlayEnsemble = () => instrumentManager?.CanPlayEnsemble() ?? false,
         };
-        c.Unloaded += () =>
-        {
-            systemShopMovie?.Host.Unload(); systemShopMovie?.QueueFree(); systemShopMovie = null;
-        };
+        DropWhenClosed(c, () => systemShop, () => systemShopMovie, () => systemShopMovie = null);
         systemShop = c;
         BindBoxAnswers();
         systemShopMovie = NewSystemShopView();

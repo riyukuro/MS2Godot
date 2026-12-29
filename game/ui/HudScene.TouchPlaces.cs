@@ -936,7 +936,7 @@ public partial class HudScene
 
     // ---- the quests and the chat under a finger ----
 
-    int touchScrollFinger = -1, touchActionFinger = -1;
+    int touchScrollFinger = -1;
     bool touchScrolling;            // the finger moved: no tap any more
     float touchScrollY;
 
