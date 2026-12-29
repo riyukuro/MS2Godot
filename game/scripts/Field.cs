@@ -806,6 +806,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         LiftMarkers = new World.LiftTargetMarkers(Net.LiveSession.Instance?.LiftTargets, regionSkills);   // and the lift target markers
         // the skill effects of the npcs the field can spawn and of the own PC, built behind the loading screen (EffectPreload)
         AddChild(EffectPreloader = new Net.EffectPreload(packs, builder, models));
+        if (Ui.HudScene.GateTickMs == null) regionSkills.Preload = EffectPreloader;   // a replayed gate run plays every effect in the frame that asks
         EffectPreloader.AddFieldNpcs(map, World.FieldContents.Regions(packs), fd?.Id ?? 0);
         EffectPreloader.AddBook(Net.LiveSession.Instance?.SkillBook);
         if (Net.LiveSession.Instance != null)   // the level-up effects (a live session's packets play them)

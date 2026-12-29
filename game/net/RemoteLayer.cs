@@ -1790,7 +1790,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         pc.States.ViewerClickMoves = static () => Field.Active?.MouseMoving == true;   // StateClimb::FUN_1417be990 (state.cpp:1541-1567)
         pc.States.GlideEffect = fx =>
         {
-            int glideFx = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterSystem);
+            int glideFx = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterSystem, late: true);
             if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} glide effect {fx} -> {(glideFx != 0 ? glideFx.ToString() : "none")}");
             return glideFx;
         };

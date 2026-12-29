@@ -210,6 +210,33 @@ public sealed partial class EffectPreload : Node
         if (casterKind != Ms2.Audio.SoundMusicEffectState.CasterMyPc) npcFiles.Add(xml);
     }
 
+    /// <summary>Files an effect waits for (<see cref="Urgent"/>), in the order of their asks: their steps come before the list's.</summary>
+    readonly Queue<FilePrep> urgent = new();
+    /// <summary>The file whose steps began: it is worked to its end first (its end lets every staged pixel go, <see cref="ModelBuilder.DropStaged"/>).</summary>
+    FilePrep current;
+    /// <summary>Files never listed that need no step: every scene of theirs is kept (<see cref="Ready"/>).</summary>
+    readonly HashSet<string> played = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Lists a file whose effect waits for it, before the files listed so far.</summary>
+    public void Urgent(string xml, int casterKind)
+    {
+        AddFile(xml, casterKind);
+        if (listed.TryGetValue(xml, out var l) && !l.Prep.Done && !l.Prep.Urgent) { l.Prep.Urgent = true; urgent.Enqueue(l.Prep); }
+    }
+
+    /// <summary>Whether playing an effect file reads nothing: its steps all ran, or the process keeps its parts' list and every scene of it.</summary>
+    public bool Ready(string xml)
+    {
+        if (listed.TryGetValue(xml, out var l)) return l.Prep.Done;
+        if (played.Contains(xml)) return true;
+        if (!table.Known(xml, out var parts)) return false;
+        if (parts != null)
+            foreach (var part in parts)
+                if (EffectObjectKfm(part) != null || OverrideEntry(part) != null || NifEntry(part) is { } entry && !NifCache.HasModel(packs, CombatLayer.SceneKey(entry))) return false;
+        played.Add(xml);
+        return true;
+    }
+
     /// <summary>Records <paramref name="key"/> at <paramref name="casterKind"/>'s class: true when it was not listed or only
     /// at a weaker class (a walk to do).</summary>
     static bool Stronger(Dictionary<(int, int), NifCache.CacheClass> seen, (int, int) key, int casterKind)
@@ -451,8 +478,10 @@ public sealed partial class EffectPreload : Node
         /// <summary>The next part a step looks at, and whether the pixels went to the builder (<see cref="ModelBuilder.Stage"/>).</summary>
         public int Part;
         public bool Staged;
-        /// <summary>Its steps all ran (taken off the list).</summary>
+        /// <summary>Its steps all ran (taken off the list, or leaves it at the head).</summary>
         public bool Done;
+        /// <summary>An effect waits for it (<see cref="EffectPreload.Urgent"/>).</summary>
+        public bool Urgent;
     }
 
     /// <summary>How many files at the head of the list have their prep running ahead of their steps.</summary>
@@ -625,13 +654,21 @@ public sealed partial class EffectPreload : Node
     {
         if (queue.Count == 0) return false;
         int ahead = 0;
-        foreach (var q in queue)
+        foreach (var q in urgent)
         {
             if (++ahead > PrepAhead) break;
             Prepare(q, false);
         }
-        var f = queue.Peek();
+        ahead = 0;
+        foreach (var q in queue)
+        {
+            if (++ahead > PrepAhead) break;
+            if (!q.Done) Prepare(q, false);
+        }
+        // a file begun, else the first an effect waits for, else the list's head (also while the waited one's prep runs)
+        var f = current ?? (urgent.Count > 0 && Prepare(urgent.Peek(), wait) ? urgent.Peek() : queue.Peek());
         if (!Prepare(f, wait)) return false;
+        current = f;
         long t0 = Stopwatch.GetTimestamp();
         if (!f.Staged)
         {
@@ -691,7 +728,10 @@ public sealed partial class EffectPreload : Node
         DecodedInStep += mb.Decodes - decodes0;
         if (parts == null || f.Part >= parts.Count)
         {
-            queue.Dequeue().Done = true;
+            f.Done = true;
+            current = null;
+            while (urgent.Count > 0 && urgent.Peek().Done) urgent.Dequeue();
+            while (queue.Count > 0 && queue.Peek().Done) queue.Dequeue();   // one done before its turn leaves the list here
             Files++;
             mb.DropStaged();                           // the file's pixels no load took (the cache had their textures)
         }

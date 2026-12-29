@@ -125,6 +125,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
             ls.OwnPlayerBound -= OnOwnPlayerBound;
         }
         OneTime.Clear();
+        DropWaiting(null);
         invincibleHandle = 0;
         foreach (var l in lights) FieldLights.End(l.Light);
         lights.Clear();
@@ -147,6 +148,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
         uint tick = CurrentServerTick;
         if (Objects.Objects.Count > 0) Objects.Update(tick, this);
         if (projector != null) projector.Tick(delta, tick);
+        StartWaiting();
         if (Fog is { Count: > 0 }) Fog.Step((float)delta);
         for (int i = lights.Count - 1; i >= 0; i--)   // a start, an end and a following light's move touch the light data
         {
@@ -442,10 +444,14 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     /// (stateidle.cpp:720), which is not ported.
     /// <paramref name="points"/> is the request's point list (m_pIds): only with one are lightning parts made
     /// (<see cref="LightningEffect"/>).
-    /// Its light parts follow the node they hang under (<see cref="LightFollow"/>).</summary>
-    public int SpawnOn(string effect, Node3D actor, int casterKind, bool noCull = false, LightningPoints points = null, bool ownerHidden = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, RibbonPoints ribbon = null)
+    /// Its light parts follow the node they hang under (<see cref="LightFollow"/>).
+    /// <paramref name="late"/>: the effect may wait for its files whatever its kind.</summary>
+    public int SpawnOn(string effect, Node3D actor, int casterKind, bool noCull = false, LightningPoints points = null, bool ownerHidden = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, RibbonPoints ribbon = null, bool late = false)
     {
         if (actor == null || !IsInstanceValid(actor)) return 0;
+        // another player's effect no play has read yet starts when its files are read (RegionSkills.Late.cs); an enemy's at once
+        if ((late || casterKind == Ms2.Audio.SoundMusicEffectState.CasterOtherPc) && !danger && points == null && ribbon == null && Waits(effect, casterKind))
+            return Wait(effect, actor, casterKind, noCull, ownerHidden, opacityGroup);
         int h = nextHandle;
         var nodes = Play(effect, Identity, true, h, actor, casterKind, noCull: noCull, points: points, ownerHidden: ownerHidden, danger: danger, opacityGroup: opacityGroup, ribbon: ribbon);
         if (nodes == null) return 0;
@@ -527,6 +533,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     public bool IsKeptLive(int handle)
     {
         if (!kept.TryGetValue(handle, out var nodes)) return false;
+        if (nodes.Count == 0 && WaitingOf(handle) != null) return true;   // it starts yet
         for (int i = 0; i < nodes.Count; i++)
             if (IsInstanceValid(nodes[i]) && !nodes[i].IsQueuedForDeletion()) return true;
         return false;
@@ -548,6 +555,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     public void SetOpacityGroup(int handle, EffectOpacityGroup opacityGroup)
     {
         if (!kept.TryGetValue(handle, out var nodes)) return;
+        if (nodes.Count == 0 && WaitingOf(handle) is { } waits) waits.Group = opacityGroup;
         for (int i = 0; i < nodes.Count; i++)
         {
             var n = nodes[i];
@@ -579,6 +587,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     /// </summary>
     public void Release(int handle)
     {
+        if (LetGo(handle, Let.Released)) return;
         if (loopingScreen.Remove(handle) && kept.TryGetValue(handle, out var made))
             foreach (var n in made) screen.TakeBack(n);
         if (looping.Contains(handle)) { FadeOut(handle, 0); return; }
@@ -601,6 +610,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     /// </summary>
     public void ReleaseFromState(int handle)
     {
+        if (LetGo(handle, Let.ReleasedFromState)) return;
         if (IsLooping(handle)) { FadeOut(handle, 0); return; }
         if (onNode.Remove(handle, out var parts))
             foreach (var fx in parts)
@@ -616,6 +626,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     /// their dimmer or 0 (CLightEffect); sound parts have no vfunc_10 and play on.</summary>
     public void SetVisible(int handle, bool visible)
     {
+        if (waiting.Count > 0 && WaitingOf(handle) is { } waits) { waits.Hidden = !visible; return; }
         bool suppressOnGround = projector != null && IsProjectedHandle(handle);
         if (kept.TryGetValue(handle, out var nodes))
             foreach (var n in nodes)
@@ -644,6 +655,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     /// </summary>
     public void FadeOut(int handle, float seconds)
     {
+        if (LetGo(handle, Let.Stopped)) return;
         looping.Remove(handle);
         loopingScreen.Remove(handle);
         onNode.Remove(handle);
@@ -688,6 +700,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     /// all its parts, those it has in the world too (attach type 0, <c>notForceStop</c>). For a layer that leaves a field that stays.</summary>
     public void EndEffectsOn(Node layer)
     {
+        DropWaiting(layer);
         var ending = new List<int>();
         foreach (var (h, actor) in keptOn)
             if (!IsInstanceValid(actor) || actor == layer || layer.IsAncestorOf(actor)) ending.Add(h);
