@@ -534,7 +534,7 @@ public sealed class MessengerController : UiController
         stood = (Position(), DockedSize);
     }
 
-    /// <summary>Where <see cref="Layout"/> put the window for its align type and offsets: one that stands there still, as large, was not moved.</summary>
+    /// <summary>Where the window stands for its align type and offsets: one that is there still, as large, was not moved.</summary>
     ((float X, float Y) At, (float W, float H)? Size)? stood;
 
     /// <summary>One window of <see cref="MessengerBrowser.RestackWindows"/>: put at (x, y) from the bottom left corner
@@ -1780,5 +1780,6 @@ public sealed class MessengerController : UiController
         else if (x >= hw && y <= hh) { alignType = 6; offsetX = x + w - hw * 2f; offsetY = y; }
         else if (x <= hw && y >= hh) { alignType = 7; offsetX = x; offsetY = y + h - hh * 2f; }
         else if (x >= hw && y >= hh) { alignType = 8; offsetX = x + w - hw * 2f; offsetY = y + h - hh * 2f; }
+        stood = (Position(), DockedSize);
     }
 }
