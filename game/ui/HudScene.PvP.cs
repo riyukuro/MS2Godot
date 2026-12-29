@@ -206,7 +206,7 @@ public partial class HudScene
             HasOwnPc = () => live.OwnFieldCharacterId != null,
             HasPenaltyBuff = () => ownBuffs?.Buffs.Any(b => b.Id == IndividualPvPDialogController.PenaltyBuffId) == true,
             OwnLevel = () => live.Me.User?.Level ?? 0,
-            OwnDead = () => live.OwnFieldCharacterId != null ? live.Me.Dead : null,
+            OwnDead = () => live.OwnFieldCharacterId != null ? live.OwnDeadOrKnockedOut : null,
             FieldId = () => live.FieldId,
         };
         arenaMovie = HostPvpDialog(c, m => { if (arenaMovie == m) arenaMovie = null; });
@@ -230,7 +230,7 @@ public partial class HudScene
             HasOwnPc = () => live.OwnFieldCharacterId != null,
             HasPenaltyBuff = () => ownBuffs?.Buffs.Any(b => b.Id == IndividualPvPDialogController.PenaltyBuffId) == true,
             OwnLevel = () => live.Me.User?.Level ?? 0,
-            OwnDead = () => live.OwnFieldCharacterId != null ? live.Me.Dead : null,
+            OwnDead = () => live.OwnFieldCharacterId != null ? live.OwnDeadOrKnockedOut : null,
             FeatureEnabled = hudModel.IsFeatureEnabled,
             Locale = () => t.Locale,
             ObserveFlag = () => GameOptions.Etc.InformRankDuelMatchingObserve,

@@ -1130,6 +1130,10 @@ public partial class LiveSession : Node
     /// <summary>The wire profile of the game session (KMS until one is connected); the beauty readers differ by profile.</summary>
     public ProtocolProfile GameProfile => game?.Profile ?? ProtocolProfile.Kms2525;
 
+    /// <summary>PCBase::IsDead as the global client asks it of the own player (<see cref="Ms2.Ui.KnockedOut"/>): dead, or on the global
+    /// protocol in the knocked out state 0x42; the Korean client's answer is the dead flag alone.</summary>
+    public bool OwnDeadOrKnockedOut => Ms2.Ui.KnockedOut.IsDead(Me.Dead, GameProfile.IsGms2, OwnCurStateIdNow);
+
     /// <summary>Where the Korean client asks CGameRule::HasTermTag (the nurturing pet and cube checks, a quest's schedule tag), the global
     /// one asks HasEventQuest (cubespawnobject.cpp:324, functioncubeobject.cpp:2087, questdata.cpp:1866): the tag runs as a QuestTag event
     /// of the session on a global profile, as a running term tag on a Korean one.</summary>
