@@ -480,6 +480,8 @@ public partial class RemoteGearPrepCheck : Node3D
         Check(d102.SequenceEqual(d103), $"items with sequences: the second wearer does not wear the first one's meshes and clips: {d102.Except(d103).FirstOrDefault()} vs {d103.Except(d102).FirstOrDefault()}");
 
         await Reads();
+        await Turns(false);
+        await Turns(true);
 
         // a layer freed while its prep runs lets the prep go
         plain.Tracker.AddUser(new UserAddedEvent(0, User(70, 0, 40), false));

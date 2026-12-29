@@ -422,7 +422,7 @@ public sealed partial class NpcLayer
     /// client's reasons (root, name tag, simple shadow).</summary>
     public const int BodyLoadingHideReason = 30;
     /// <summary>The main thread time a frame gives the arrived bodies' builds (at least one a frame).</summary>
-    public const double ArrivalBodyMs = 4.0;
+    public const double ArrivalBodyMs = ArrivalTime.FrameMs;
     /// <summary>Npcs whose body waited for workers, those built, and the longest wait from the packet to the body (ms and
     /// layer frames; also logged per npc in a live check).</summary>
     public static int BodiesDeferred, BodiesArrived;
@@ -465,25 +465,18 @@ public sealed partial class NpcLayer
 
     /// <summary>Whether the bodies of npcs that come together are spread over frames; null or false: each is built in its add.</summary>
     public Func<bool> SpreadsBodies;
-    /// <summary>What this frame's drain gave to dressing players, in ms: they share the frame's time with the bodies.</summary>
+    /// <summary>Checks: more that takes from the frame's time, in ms, beside what <see cref="ArrivalTime"/> counts.</summary>
     public Func<double> DressedMs;
     /// <summary>How near to the own player a new npc has its body at once (world units, 12 blocks): what can be talked to, targeted
     /// or hit.</summary>
     public const float NearNpc = 1800;
     /// <summary>The longest a body waits for its turn while every frame's time goes to something else (dressing a crowd).</summary>
     public const double BodyTurnMs = 500;
-    double builtMs;            // the time of the frame builtIn that went to bodies, in the adds and in ArrivedBodies
-    ulong builtIn;
     /// <summary>Bodies that waited for their turn, and those built before it because the npc was named or fought (for logs and checks).</summary>
     public static int BodiesPutOff, BodiesAtOnce;
 
-    /// <summary>The time this frame gave to bodies and dresses so far.</summary>
-    double FrameMs()
-    {
-        ulong f = Engine.GetProcessFrames();
-        if (f != builtIn) { builtIn = f; builtMs = 0; }
-        return builtMs + (DressedMs?.Invoke() ?? 0);
-    }
+    /// <summary>The time this frame gave to bodies, dresses and all else that comes into play so far.</summary>
+    double FrameMs() => ArrivalTime.Ms + (DressedMs?.Invoke() ?? 0);
 
     /// <summary>Near the own player, or the pc the camera watches (the party spectate).</summary>
     bool Near(Vector3 at) => Viewer?.Invoke() is { } own && own.DistanceSquaredTo(at) <= NearNpc * NearNpc
@@ -559,7 +552,6 @@ public sealed partial class NpcLayer
     /// <summary>A pending npc's model, taken now, and its body (<see cref="BodyArrived"/>).</summary>
     void PendingBody(Inst i, NpcRow row)
     {
-        FrameMs();   // the frame's count starts anew
         long t0 = Stopwatch.GetTimestamp();
         var p = i.Pending;
         var m = models.TryGetValue(row.Id, out var have) ? have : p.Taken ? ModelFor(row) : TakePrep(p, false);
@@ -571,7 +563,7 @@ public sealed partial class NpcLayer
             else i.Kfm = row.Kfm;
         }
         BodyArrived(i, m, row);
-        builtMs += Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        ArrivalTime.Add(t0);
     }
 
     /// <summary>

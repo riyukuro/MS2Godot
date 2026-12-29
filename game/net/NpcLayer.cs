@@ -629,7 +629,6 @@ public sealed partial class NpcLayer
         // still run: the workers read and decode its model and the body comes when they are done (ArrivedBodies)
         Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame (its spawn's first, which the body waits for)
         var pending = ArrivalPrep(row, kfm, Placed(n.Position));
-        if (pending == null) FrameMs();            // the frame's count starts anew
         long built0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var model = pending == null ? ModelFor(row, kfm) : null;
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };
@@ -649,7 +648,7 @@ public sealed partial class NpcLayer
             if (idle != null) Play(i, idle.Id);
             // a player added this frame first processes in the next one: posed now, the body is never drawn in its rest pose
             if (i.Player.IsPlaying()) i.Player.Advance(0);
-            builtMs += System.Diagnostics.Stopwatch.GetElapsedTime(built0).TotalMilliseconds;
+            ArrivalTime.Add(built0);
         }
         else if (pending != null)
         {

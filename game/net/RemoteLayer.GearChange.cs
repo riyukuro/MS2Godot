@@ -89,7 +89,7 @@ public sealed partial class RemoteLayer
             for (int i = 1; i < h.Forced.Count; i++) RedressNow(h.User, h.Forced[i]);
         }
         finally { if (h.Prep != null) equip.Release(h.Prep); }
-        dressMs += Stopwatch.GetElapsedTime(t0).TotalMilliseconds; dressed++;
+        ArrivalTime.Add(t0); steps++;
         // the casts that waited for it; one of them may change the gear again
         while (h.Pending?.TryDequeue(out var ev) == true) if (!HoldFor(ev)) Apply(ev);
     }

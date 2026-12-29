@@ -82,7 +82,7 @@ public sealed partial class RemoteLayer
         equip.Take(h.Prep);
         try { RideOn(h.User, h.Action); }
         finally { equip.Release(h.Prep); }
-        dressMs += Stopwatch.GetElapsedTime(t0).TotalMilliseconds; dressed++;
+        ArrivalTime.Add(t0); steps++;
         while (h.Pending.TryDequeue(out var ev)) Apply(ev);
     }
 

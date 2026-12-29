@@ -42,24 +42,34 @@ public sealed partial class RemoteLayer
         public readonly Queue<ReplayEvent> Pending = new();
         /// <summary>Counts up with each hold: the players ready in one frame are dressed as they came.</summary>
         public readonly long Order;
+        /// <summary>Its body, once its first piece is made.</summary>
+        public BodyWork Body;
+        /// <summary>When its files were here, its place in the order (<see cref="SortReady"/>), and that its last piece waited a frame.</summary>
+        public long ReadySince;
+        public ulong ReadyFrame;
+        /// <summary>It wears nothing (null: not looked at).</summary>
+        public bool? Bare;
+        public int Rank;
+        public float Away;
+        public bool Waited;
         public HeldUser(UserAddedEvent add, long order) { Add = add; Order = order; }
     }
 
-    /// <summary>The time of one frame that goes to dressing players who came into view: past it the next ones wait for the next
-    /// frame, held as for their prep, so a crowd does not stop one frame. At least one is dressed a frame. A replayed gate run
-    /// dresses them all at once (its frames must not depend on the machine).</summary>
-    public static double DressMs = Ui.HudScene.GateTickMs == null ? 4 : double.PositiveInfinity;
-    /// <summary>The most players one frame dressed, and the players a frame left to the next (for logs and checks).</summary>
+    /// <summary>The time of one frame that goes to the bodies of players who came into view, with all else that comes into play
+    /// (<see cref="ArrivalTime"/>): past it the next piece waits for the next frame, so neither a crowd nor one richly dressed player
+    /// stops a frame. At least one piece is made a frame. A replayed gate run dresses them all at once (its frames must not
+    /// depend on the machine).</summary>
+    public static double DressMs = Ui.HudScene.GateTickMs == null ? ArrivalTime.FrameMs : double.PositiveInfinity;
+    /// <summary>The most players one frame showed, and the pieces a frame left to the next (for logs and checks).</summary>
     public static int DressedAtOnce, DressesPutOff;
-    double dressMs;        // this frame's dresses
-    int dressed;
+    int dressed;           // the players this frame showed
     bool inFrame;          // the frame's own drain: a packet that catches up to a player is not put off
     long holds;
 
     /// <summary>The frame has spent its dressing time (behind a loading cover nobody sees a long frame: no limit).</summary>
     bool DressLater()
     {
-        if (!inFrame || dressed == 0 || dressMs < DressMs || Ms2.Ui.FieldMoveCover.Up || World.FieldContents.CoverUp) return false;
+        if (!Spreads || steps == 0 || ArrivalTime.Ms < frameShare) return false;
         DressesPutOff++;
         return true;
     }
@@ -285,8 +295,9 @@ public sealed partial class RemoteLayer
             case UserAddedEvent add:
                 if (heldUsers.Remove(add.User.ObjectId, out var replaced)) DropHeld(replaced);
                 DropRide(add.User.ObjectId);
-                if (add.User.User.CharacterId == selfCharacter || GearReady(add) && !DressLater()) return false;
+                if (add.User.User.CharacterId == selfCharacter || GearReady(add) && !Spreads) return false;
                 heldUsers[add.User.ObjectId] = new HeldUser(add, ++holds);
+                readyInQueue = true;   // its files may be here: its body starts in this frame
                 return true;
             case UserRemovedEvent rem:
                 if (heldUsers.Remove(rem.ObjectId, out var gone)) DropHeld(gone);
@@ -356,43 +367,32 @@ public sealed partial class RemoteLayer
         TakeGearChangeOf(objectId);
     }
 
-    /// <summary>Dresses the held players whose prep is done, as they came, as far as the frame's time goes (each frame before
-    /// the queue).</summary>
-    void TakeReadyHeld()
-    {
-        try
-        {
-            foreach (var h in heldUsers.Values) if (GearReady(h.Add)) readyHeld.Add(h);
-            if (readyHeld.Count > 1) readyHeld.Sort(static (a, b) => a.Order.CompareTo(b.Order));
-            foreach (var h in readyHeld)
-            {
-                if (DressLater()) break;
-                TakeHeld(h, ready: true);
-            }
-        }
-        finally { readyHeld.Clear(); }
-    }
-
     /// <summary>Ends a hold: the add's dress (waiting for its workers when they are still on it), then its player's events.
     /// A hold another take ended already (a handler of an earlier dress in the same pass) is not dressed again.</summary>
     void TakeHeld(HeldUser h, bool ready = false)
     {
         if (!heldUsers.TryGetValue(h.Add.User.ObjectId, out var cur) || cur != h) return;
         heldUsers.Remove(h.Add.User.ObjectId);
-        if (!ready && !GearReady(h.Add)) GearForcedTakes++;
-        Apply(h.Add);
+        if (!ready && h.Body == null && !GearReady(h.Add)) GearForcedTakes++;
+        takenBody = h.Body;
+        try { Apply(h.Add); }
+        finally { takenBody = null; }
         while (h.Pending.TryDequeue(out var ev)) Apply(ev);
     }
 
     void DropHeld(HeldUser h)
     {
+        DropBody(h.Body);
         if (gearPreps.Remove(h.Add, out var p)) equip.Drop(p);
     }
 
     void DropGearPreps()
     {
         DropRides();
+        foreach (var h in heldUsers.Values) DropBody(h.Body);
         heldUsers.Clear();
+        ArrivalTime.PlayersWait = false;
+        equip.DropLoose();
         foreach (var p in gearPreps.Values) equip.Drop(p);
         gearPreps.Clear();
     }

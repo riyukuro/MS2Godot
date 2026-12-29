@@ -971,7 +971,6 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             BodiesOnWorkers = () => InPlay || LiveSession.Active,
             // a replayed gate run builds them all at once: its frames must not depend on the machine
             SpreadsBodies = () => !double.IsPositiveInfinity(DressMs),
-            DressedMs = () => dressMs,
         };
         npcTable = table;
         var effectTable = EffectTable.For(packs);
@@ -1584,20 +1583,16 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
 
     static readonly ActionAnims.Act[] FirstActs = { ActionAnims.Act.Idle, ActionAnims.Act.Run, ActionAnims.Act.Walk, ActionAnims.Act.JumpUp, ActionAnims.Act.JumpDown, ActionAnims.Act.JumpLand };
 
-    Remote Spawn(FieldAddUser u)
+    Remote Spawn(FieldAddUser u, BodyWork work)
     {
+        FinishBody(work, u);
         byte gender = u.User.Gender;
         string dir = BodyDir(gender);
         bodies.TryGetValue(gender, out var body);
-        List<(string Key, ModelBuilder.ClipKeys Keys)> clips = null;
-        var md = body.md ??= equip.BodyOf(dir, BodyNif(gender), out clips) ?? builder.LoadModel($"{dir}/{BodyNif(gender)}");
-        if (!bodyMeshes.TryGetValue(gender, out var meshes)) bodyMeshes[gender] = meshes = new BuilderMeshes();
-        var visual = builder.Build(md, gender == 0 ? "Male" : "Female", meshes.For(builder));
-        var rule = RuleOf(u, out var itemUse);
-        Func<Ms2.Net.Packets.EquipItem, bool> canUse = rule.Covers;
-        SpawnCost.Enter(SpawnCost.Part.Dress);
-        equip.Apply(visual, md, gender, WornOf(u), u.Skin.Primary, u.Skin.Secondary, rule: rule);
-        SpawnCost.Leave();
+        var md = body.md ??= work.Model;
+        var visual = work.Visual;
+        var itemUse = work.ItemUse;
+        Func<Ms2.Net.Packets.EquipItem, bool> canUse = work.Rule.Covers;
         SpawnCost.Enter(SpawnCost.Part.Anims);
         var anim = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
         if (body.anims == null)
@@ -1605,7 +1600,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             // the action sequences of table/pcactiondata.xml (PCBase::vfunc_123), each made once per body at its first play; what a
             // body in view plays within moments was read with its model, or is read by a worker from here
             body.anims = ActionAnims.Load(packs, builder, md, anim, dir, onPlay: true);
-            body.anims.Adopt(clips);
+            body.anims.Adopt(work.Clips);
             body.anims.Prefetch(FirstActs.Select(a => body.anims.Listed(a)));   // perf-ok: once per body
             body.lib = anim.GetAnimationLibrary("");
             bodies[gender] = body;
@@ -2033,6 +2028,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             try { if (!HoldFor(ev)) Apply(ev); }
             catch (Exception ex) { EventFault(ev.GetType().Name, ex); }
         }
+        if (readyInQueue) TakeReadyHeld();
     }
 
     /// <summary>The frame's <see cref="Drain"/>. What it makes is held to a share of the frame's time where it is made, not by
@@ -2040,9 +2036,21 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// far npcs never holds back another object's move or a hit's numbers.</summary>
     void DrainFrame()
     {
-        dressMs = 0; dressed = 0; inFrame = true;
-        try { Drain(); }
-        finally { inFrame = false; }
+        dressed = 0; steps = 0; inFrame = true;
+        StartShare(GetProcessDeltaTime() * 1000);
+        try
+        {
+            Drain();
+            // meshes of gear whose player is gone, when nobody waits
+            while (heldUsers.Count == 0 && ArrivalTime.Ms < DressMs / 2)
+            {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool made = equip.WarmLoose();
+                ArrivalTime.Add(t0);
+                if (!made) break;
+            }
+        }
+        finally { inFrame = false; ArrivalTime.PlayersWait = AnyReady(); }
         if (dressed > DressedAtOnce) DressedAtOnce = dressed;
     }
 
@@ -2069,13 +2077,15 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 if (parts) { SpawnCost.On = true; SpawnCost.Reset(); }
                 try
                 {
-                    var gear = TakeGear(add);
+                    var body = takenBody ?? StartBody(add);
+                    takenBody = null;
+                    var gear = body.Gear;
                     Remote added;
                     SpawnCost.Enter(SpawnCost.Part.Hooks);
                     // the worker's pixels wait until the mount is built too: its textures are in the same prep
                     try
                     {
-                        added = users[add.User.ObjectId] = Spawn(add.User);
+                        added = users[add.User.ObjectId] = Spawn(add.User, body);
                         UsersSpawned++; ArmCodi();
                         OptimizerAdded(add.User.ObjectId, added);   // PC::vfunc_10's ApplyModeToPlayer (pc.cpp:862)
                         added.PetObjectId = add.User.PetObjectId; added.PetItem = add.User.HasPet ? add.User.Pet : null;
@@ -2099,7 +2109,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 }
                 finally { if (parts) SpawnCost.On = false; }
                 double took = System.Diagnostics.Stopwatch.GetElapsedTime(dressAt).TotalMilliseconds;
-                dressMs += took; dressed++;
+                ArrivalTime.Add(dressAt); dressed++; steps++;
                 if (LiveSession.LiveCheck) GD.Print($"live: other player '{add.User.User.Name}' object {add.User.ObjectId} shown at {add.User.Position}, dressed in {took:0.0} ms" +
                     $" ({(parts ? SpawnCost.Longest() : "")}; collector {(GC.GetTotalPauseDuration() - paused).TotalMilliseconds:0.0} ms)" +
                     $" (main thread reads so far: {EquipApplier.TableMainReads} item tables, {EquipApplier.ItemDataMainReads} item data, {EquipApplier.GearMainReads} gear models, {Mount.ModelsRead} mounts)");

@@ -133,6 +133,8 @@ public sealed partial class RemoteLayer
             if (ask.Work.IsFaulted) GD.PushWarning($"cast prefetch: {ask.Work.Exception?.InnerException?.Message}");
             if (ask.Casts == null || ask.Casts.Count == 0) { castAsks.Dequeue(); return; }
         }
+        if (Seen && ArrivalTime.Ms >= DressMs && ++castsPassed < 5) return;   // the frame's time is used
+        castsPassed = 0;
         SpawnCost.Enter(SpawnCost.Part.Casts);
         long t0 = Stopwatch.GetTimestamp();
         do HandCast(ask, ask.Casts[ask.Next], ask.Next < ask.Normal);
@@ -148,7 +150,9 @@ public sealed partial class RemoteLayer
             if (npcs.Preload is { } preload && ask.Files.Count > 0) FieldAudio.Instance?.PredecodeEffectSounds(preload.Table, ask.Files, ask.Job);
         }
         SpawnCost.Leave();
+        ArrivalTime.Add(t0);
     }
+    int castsPassed;
 
     void HandCast(CastAsk ask, (int Id, int Level) cast, bool normal)
     {

@@ -17,7 +17,6 @@ public partial class RemoteGearPrepCheck
 {
     static readonly string[] ReadsAllowed =
     {
-        "item_face/",      // a face's flipbook frames: an own clock, read by workers and waited for (FaceTexture.FramesLoaded)
     };
 
     /// <summary>The items of a set the body has sequences for (its name in front of Idle_A), one per slot; none when the data has none.</summary>

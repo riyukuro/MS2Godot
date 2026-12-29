@@ -430,6 +430,18 @@ public sealed partial class ModelBuilder
         return own;
     }
 
+    /// <summary>One mesh of a model made ahead of the build or the dress that draws it, with its material and textures, in the table that
+    /// one takes (<paramref name="effectNif"/>: the effect entry <see cref="BuildEffect"/> gets); false when it is there.</summary>
+    internal bool MakeMesh(ModelMesh m, Dictionary<ModelMesh, ArrayMesh> meshes, string effectNif = null)
+    {
+        if (meshes.ContainsKey(m)) return false;
+        var was = effectNifDir;
+        if (effectNif != null) effectNifDir = EffectDir(effectNif);
+        try { meshes[m] = KeptMesh(m); }
+        finally { effectNifDir = was; }
+        return true;
+    }
+
     /// <summary>A mesh of one face with no size, with the material, the marks and the kinds of arrays of <see cref="SharedMesh"/>'s
     /// (<see cref="AnimBake.StandIns"/>).</summary>
     internal ArrayMesh StandInMesh(ModelMesh m)

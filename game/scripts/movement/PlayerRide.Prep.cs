@@ -42,6 +42,12 @@ public sealed partial class Mount
     public static bool Kept(PackSet packs, int rideId, int gender) =>
         modelKeys.GetOrCreateValue(packs).TryGetValue((rideId, gender), out var key) && NifCache.HasModel(packs, key);
 
+    /// <summary>A kept row's model and the table of its meshes; null when none is kept, or when it is posed (it has a form of its own).
+    /// Main thread.</summary>
+    internal static (ModelData Md, BuilderMeshes Meshes)? MeshesOf(PackSet packs, int rideId, int gender) =>
+        modelKeys.GetOrCreateValue(packs).TryGetValue((rideId, gender), out var key) && NifCache.Peek<Model>(packs, key) is { LiveAsked: true } m
+            && (m.Live == null || !NativePoses.On) ? (m.Md, m.Meshes) : null;
+
     /// <summary>The action table for <see cref="ReadOff"/>, parsed once.</summary>
     public static IReadOnlyDictionary<string, string> ActionTable(PackSet packs) => Actions(packs);
 

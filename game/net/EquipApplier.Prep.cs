@@ -103,6 +103,13 @@ public sealed partial class EquipApplier
         /// <summary>The workers on them.</summary>
         internal readonly List<Task> Morphs = new();
         internal readonly List<string> Warnings = new();
+        /// <summary>The models a take brought, whose meshes are made one at a time (<see cref="WarmStep"/>), and where that is.</summary>
+        internal readonly List<WarmModel> Warm = new();
+        internal int WarmAt, WarmMesh;
+        /// <summary>The self node of an item's nif, by its key: only that node's meshes are drawn.</summary>
+        internal readonly Dictionary<string, string> SelfNodes = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Its models and pixels are handed over (<see cref="Take"/>).</summary>
+        internal bool Taken;
         /// <summary>The textures whose pixels the take staged in the builder, let go (or handed back) after the dress.</summary>
         internal readonly List<GearTexture> Staged = new();
         internal bool Dropped;
@@ -289,7 +296,7 @@ public sealed partial class EquipApplier
                 bool attached = !string.IsNullOrEmpty((string)asset.Attribute("targetnode")) || (string)asset.Attribute("replace") == "1";
                 int had = p.Models.Count;
                 bool nif = name.TrimEnd().EndsWith(".nif", StringComparison.Ordinal);
-                if (nif) ListNif(p, name);
+                if (nif) { p.SelfNodes[NifKey(name).Key] = (string)asset.Attribute("selfnode"); ListNif(p, name); }
                 else if (attached) ListKfm(p, name);
                 if (item.Slot is EquipSlot.HR or EquipSlot.CP)
                     p.Morphed.Add((item, nif ? NifKey(name).Key : null, p.Models.Count > had ? p.Models[^1] : null));
@@ -638,7 +645,9 @@ public sealed partial class EquipApplier
     /// another player already handed over is in the builder's caches then.</summary>
     public void Take(GearPrep p)
     {
+        if (p.Taken) return;
         Advance(p, true);
+        p.Taken = true;
         foreach (var w in p.Warnings) GD.PushWarning(w);
         p.Warnings.Clear();
         foreach (var m in p.Models)
@@ -662,6 +671,7 @@ public sealed partial class EquipApplier
                     if (m.BodyClips != null) { bodyClips[m.Body] = m.BodyClips; m.BodyClips = null; }
                 }
             }
+            Warm(p, m);
             Unref(m);
         }
         p.Models.Clear();
@@ -699,11 +709,12 @@ public sealed partial class EquipApplier
     }
 
     /// <summary>A prep no dress takes (its player left, or the layer): the models and textures no other prep needs stop
-    /// and their pixels are let go.</summary>
+    /// and their pixels are let go. One taken already has its models in the cache: their meshes are still made (<see cref="WarmLoose"/>).</summary>
     public void Drop(GearPrep p)
     {
         if (p.Dropped) return;
         p.Dropped = true;
+        if (p.Taken) { loose.Enqueue(p); return; }
         foreach (var m in p.Models) Unref(m);
         p.Models.Clear();
         foreach (var t in p.Textures) Unref(t);

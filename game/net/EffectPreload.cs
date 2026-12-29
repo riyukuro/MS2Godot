@@ -789,6 +789,10 @@ public sealed partial class EffectPreload : Node
         GD.Print($"MS2Godot effect preload: made effects drawn with the camera and freed (frame {now})");
     }
 
+    /// <summary>The frames in a row that leave no time for a step before one makes it all the same.</summary>
+    const int PassedFrames = 5, PassedForPlayers = 30;
+    int passed;
+
     public override void _Process(double delta)
     {
         if (warming.Count > 0) Sweep();
@@ -799,12 +803,22 @@ public sealed partial class EffectPreload : Node
         // (FieldContents.CoverOpaque)
         bool covered = World.FieldContents.CoverOpaque;
         double budget = World.FieldContents.SettleHeldForPreload ? HeldBudgetMs : covered ? CoveredBudgetMs : FrameBudgetMs;
+        // in play the players and npcs who come share the frame's time with it: with none left it makes one step every few frames
+        bool shares = !covered && !World.FieldContents.SettleHeldForPreload && !World.FieldContents.CoverUp;
+        if (shares)
+        {
+            budget = ArrivalTime.PlayersWait ? 0 : Math.Min(budget, ArrivalTime.FrameMs - ArrivalTime.Ms);
+            if (budget <= 0 && ++passed < (ArrivalTime.PlayersWait ? PassedForPlayers : PassedFrames)) return;
+            budget = Math.Max(budget, 0.001);   // one step
+            passed = 0;
+        }
         while (Stopwatch.GetElapsedTime(t0).TotalMilliseconds < budget)
         {
             long s0 = Stopwatch.GetTimestamp();
             int files0 = Files;
             if (!Step(false)) break;       // the list is empty, or its head's prep still runs: the next frame goes on
             double ms = Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
+            if (shares) ArrivalTime.Add(s0);
             LateFiles += Files - files0;
             if (covered) LateCoveredMs += ms;
             else { LatePlayMs += ms; LatePlayMaxStepMs = Math.Max(LatePlayMaxStepMs, ms); }

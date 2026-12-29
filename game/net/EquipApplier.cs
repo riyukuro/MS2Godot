@@ -556,6 +556,15 @@ public sealed partial class EquipApplier
     public void Apply(Node3D visual, ModelData body, int gender, IEnumerable<EquipItem> items, Rgba? skinColor = null, Rgba? skinShade = null,
         EquipItem held = null, IReadOnlyList<EquipItem> tagged = null, Ms2.Ui.Hud.PcItemUse.WornRule rule = null)
     {
+        var steps = DressSteps(visual, body, gender, items, skinColor, skinShade, held, tagged, rule);
+        while (steps.MoveNext()) { }
+    }
+
+    /// <summary><see cref="Apply"/> one worn item at a time: each step leaves a body that takes the next one, and only the last a dressed
+    /// one, so it is run on a body nobody sees.</summary>
+    internal IEnumerator<bool> DressSteps(Node3D visual, ModelData body, int gender, IEnumerable<EquipItem> items, Rgba? skinColor, Rgba? skinShade,
+        EquipItem held, IReadOnlyList<EquipItem> tagged, Ms2.Ui.Hud.PcItemUse.WornRule rule)
+    {
         var skel = visual.GetNode<Skeleton3D>("Model/" + ModelBuilder.SkeletonName);
         // dressed before: the last look's models and glows come off first (as Reapply frees a changed slot's), and the body
         // meshes are the ones it kept, read as they were before it hid them; else each Apply leaves its parts beside the new ones
@@ -576,7 +585,8 @@ public sealed partial class EquipApplier
         var list = Drawn(items, look);
         look.Shown = list;
         (look.FoldCap, look.HairCap) = FoldCapOf(items, tagged, look);
-        foreach (var item in list) AddPart(look, item);
+        yield return true;
+        foreach (var item in list) { AddPart(look, item); yield return true; }
         Hide(look);
         WeightHair(look);   // before the cap pick: the hair model morphed when it loaded (CNifModel::vfunc_6)
         PlaceCap(look);
@@ -586,6 +596,7 @@ public sealed partial class EquipApplier
         SaveRig(visual, look);
         ApplySkinDecal(look, list);
         ApplyUgcLooks(look);
+        yield return true;
         SpawnCost.Enter(SpawnCost.Part.ItemEffects);
         PlayIdleEffects(visual, look, items);
         PlayEnchantGlows(visual, look, EnchantEffectShown());
