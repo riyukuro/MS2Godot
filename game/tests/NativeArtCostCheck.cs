@@ -94,6 +94,12 @@ public partial class NativeArtCostCheck : Node
         ("fishing book", FishingBookCanvas.Movie, FishingBookCanvas.Ask, 1500),
         ("pets", PetSystemCanvas.Movie, PetSystemCanvas.Ask, 2500),
         ("item lock", ItemLockCanvas.Movie, ItemLockCanvas.Ask, 740),
+        ("home", HomeInfoCanvas.Movie, HomeInfoCanvas.Ask, 400),
+        ("home tools", HomeMenuCanvas.Movie, HomeMenuCanvas.Ask, 250),
+        ("house points", HousingPointCanvas.Movie, HousingPointCanvas.Ask, 290),
+        ("building keys", ConstructHelpCanvas.Movie, ConstructHelpCanvas.Ask, 300),
+        ("furnishing list", CubePaletteCanvas.Movie, CubePaletteCanvas.Ask, 600),
+        ("furnishing bill", CubeBillCanvas.Movie, CubeBillCanvas.Ask, 190),
         ("options", OptionCanvas.Movie, OptionCanvas.Ask, 1120),
         ("friends", CommunityCanvas.Movie, CommunityCanvas.Ask, 1250),
         ("friends question", CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, 200),
@@ -179,6 +185,8 @@ public partial class NativeArtCostCheck : Node
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
         ("taming gauges", TamingSignArt.Movie, TamingSignArt.Ask, 100),
+        ("sale signs", HouseSignArt.Movie, HouseSignArt.Ask, 130),
+        ("a guide's name", BirdSignArt.Movie, BirdSignArt.Ask, 40),
     ];
 
     /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>

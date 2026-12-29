@@ -33,9 +33,14 @@ public sealed partial class ConstructHelpCanvas : PlacedCanvas
         foreach (string s in new[] { "selected_up", "selected_over", "selected_down" }) p.Get(Fold, p.State(Fold, s).End);
     }
 
+    NativePicture Shown => ListOf(pics, win.Folded ? Folded : win.View.Planning ? Planning : Building);
+
+    /// <summary>The lines that are wider than their fields: the original cuts them off, here they are drawn smaller. For the checks.</summary>
+    internal IEnumerable<Rect2> TooWide => Shown.Texts.Where(t => t.Rect.Size.Y <= OneLineHigh && TextWidth(Line(t), assets.Str(t.Initial)) > t.Rect.Size.X - 4).Select(t => t.Rect);
+
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {
-        var list = ListOf(pics, win.Folded ? Folded : win.View.Planning ? Planning : Building);
+        var list = Shown;
         DrawPicture(back, list, Vector2.Zero);
         foreach (var t in list.Texts)
             if (t.Rect.Size.Y > OneLineHigh) Lines(back, t, assets.Str(t.Initial), Vector2.Zero); else One(back, t, assets.Str(t.Initial), Vector2.Zero);

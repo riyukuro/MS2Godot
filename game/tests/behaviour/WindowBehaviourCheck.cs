@@ -71,6 +71,12 @@ public partial class WindowBehaviourDriver : Node
         ["item_lock"] = () => new LockBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
+        ["home_info"] = () => new HomeInfoBehaviour(),
+        ["home_menu"] = () => new HomeMenuBehaviour(),
+        ["house_points"] = () => new HousePointsBehaviour(),
+        ["build_keys"] = () => new BuildKeysBehaviour(),
+        ["cube_bill"] = () => new CubeBillBehaviour(),
+        ["palette"] = () => new PaletteBehaviour(),
     };
 
     /// <summary>What was seen after one step.</summary>

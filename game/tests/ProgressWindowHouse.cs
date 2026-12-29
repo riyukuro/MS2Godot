@@ -344,6 +344,8 @@ sealed class BuildKeysCase : HouseCase
     public override string MovieField => "constructHelpMovie";
     public override string ControllerField => "constructHelp";
     public override bool EscapeCloses => false;
+    /// <summary>A line too wide for its field, which the movie cuts off and the window shows whole.</summary>
+    public override IEnumerable<Rect2> OwnParts => (D.Canvas as Ui.Native.ConstructHelpCanvas)?.TooWide ?? [];
     int plot;
     public override void Open() { Cube("PlotMode", plot); D.Call("SetConstructHelp", true); }
     const double FoldY = 593, FoldedY = 45, PlanFoldY = 632;

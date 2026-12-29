@@ -54,6 +54,8 @@ public class NativeArtSiteTests
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["TamingSignArt.Ask"] = "in play: the gauge over a pet of the field, when the player begins to tame it",
+        ["HouseSignArt.Ask"] = "always shown: the signs over the plots of a map with houses",
+        ["BirdSignArt.Ask"] = "in play: the name over the guide who is followed",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
         ["RandomCouponCanvas.Ask"] = "in play: the film of a random coupon, when the market opens that can show it",
     };
@@ -68,7 +70,8 @@ public class NativeArtSiteTests
         "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
         "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask",
-        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask" };
+        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask",
+        "HomeInfoCanvas.Ask", "HomeMenuCanvas.Ask", "HousingPointCanvas.Ask", "ConstructHelpCanvas.Ask", "CubePaletteCanvas.Ask", "CubeBillCanvas.Ask" };
 
     [Test]
     public void EveryPartOfTheHudIsListed()

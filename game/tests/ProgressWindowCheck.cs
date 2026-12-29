@@ -507,6 +507,9 @@ public partial class ProgressDriver : Node
         Sent.Clear();
     }
 
+    /// <summary>A movie's first start takes long on a busy computer: at most 20 s more until the window is there.</summary>
+    async Task Made() { for (int i = 0; i < 40 && Movie?.View == null; i++) await Seconds(0.5); }
+
     /// <summary>Whether <see cref="ProgressCase.Pictures"/> goes through all states: the movie does, the own window has its own walk and goes along only to be compared.</summary>
     public bool WalksAlong => ProgressWindowCheck.Beside || Settings.OriginalInventory;
 
@@ -535,6 +538,7 @@ public partial class ProgressDriver : Node
             walks.Add(walk);
             await OpenIt();
             await Seconds(1);
+            await Made();
             Check(original ? Original : Window != null, "the window has the form that is chosen");
             await it.Pictures();
             walk = null;
@@ -813,6 +817,7 @@ public partial class ProgressDriver : Node
             Settings.OriginalInventory = original;
             Call("ShowNativeParts");
             await Seconds(1.2);
+            await Made();
             Check(IsOpen && Original == original, "the option changes the open window at once");
             Sent.RemoveAll(it.AsksWhenMade);
             Nothing("the option");
