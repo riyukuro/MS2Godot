@@ -451,6 +451,7 @@ public partial class LiveSession
             if (await live.BirthdayStep(step, hud, frames, until, Shot, Check)) continue;     // the birthday card and wedding billboard steps (LiveSession.BirthdayRuns.cs)
             if (await live.TalkUiStep(step, hud, frames, until, Shot, Check)) continue;     // an npc's talk ui (LiveSession.TalkUiRuns.cs)
             if (await live.ScoreStep(step, hud, frames, until, Shot, Check)) continue;     // a played score's checks (LiveSession.ScoreRuns.cs)
+            if (await live.PlayStep(step, hud, frames, until, Shot, Check)) continue;     // two players who play and fight (LiveSession.PlayRuns.cs)
             if (await live.CharacterStep(step, hud, frames, until, Shot, Check)) continue;    // the title step (LiveSession.CharacterRuns.cs)
             if (await live.LinkMagicStep(step, hud, frames, until, Shot, Check)) continue;    // the injected link magics (LiveSession.LinkMagicRuns.cs)
             if (await live.HomeCameraStep(step, hud, frames, until, Shot, Check)) continue;     // the home camera steps (LiveSession.HomeCameraRuns.cs)
@@ -3195,6 +3196,7 @@ public partial class LiveSession
                 await until(() => live.Fishing.FloatPosition != null && live.Fishing.Cubes.Count > 0, 60 * 10);
                 GD.Print($"live: combat {step}: float {live.Fishing.FloatPosition} cell {live.Fishing.FloatCell}, cubes {live.Fishing.Cubes.Count}, fish at the float {(live.Fishing.Cubes.TryGetValue(live.Fishing.FloatCell, out var fc) ? fc.FishId : 0)}");
                 Check($"{step}: the float and the fish cubes arrived", live.Fishing.FloatPosition != null && live.Fishing.Cubes.Count > 0);
+                if (Ms2Godot.Ui.PhoneUi.Chosen(live.GetWindow())) Check($"{step}: the bag's page left the field", !hud.InventoryOpenScripted);
                 Shot("fishing_float.png");
                 // the action key casts once the fish line's wait timer is over and a fish is at the float's cell
                 await until(() => live.PollFishingCast() && ffc.CurrentAction == Ms2.Ui.ActionKeyTarget.Fishing, 60 * 20);
@@ -3205,6 +3207,7 @@ public partial class LiveSession
                 int played = 0, inGoal = 0, holds = 0;
                 bool holding = false;
                 double wasY = 0;
+                ulong wasAt = 0;
                 void Hold(bool on)
                 {
                     if (on == holding) return;
@@ -3226,19 +3229,21 @@ public partial class LiveSession
                     {
                         last = f;
                         casts++;
-                        await PressActionKey(frames);       // FishingAction::vfunc_2: Fishing mode 9 with the float's cell
-                        GD.Print($"live: combat {step}: cast {casts} sent (bite end {live.Fishing.BiteEnd})");
+                        // FishingAction::vfunc_2: Fishing mode 9 with the float's cell. Every other cast of a finger's run is the key's: it puts the touch controls away.
+                        if (finger && casts % 2 == 1) await live.TapButton(hud, Ms2.Ui.Touch.TouchButton.Interact, frames); else await PressActionKey(frames);
+                        GD.Print($"live: combat {step}: cast {casts} by {(finger && casts % 2 == 1 ? "the finger" : "the key")} sent (bite end {live.Fishing.BiteEnd})");
                     }
                     if (hud.FishingFloatOpenScripted)
                     {
                         if (!shot) { shot = true; GD.Print($"live: combat {step}: float game {hud.FishingFloatText()}"); Shot("fishing_float_game.png"); }
                         if (hud.FloatGameScripted is { } game)      // held while the float is on its way under the goal's middle
                         {
-                            double speed = game.Y - wasY;
-                            wasY = game.Y;
+                            ulong at = Time.GetTicksMsec();
+                            double ahead = wasAt == 0 || at == wasAt ? 0 : (game.Y - wasY) / (at - wasAt) * 67;      // where it is in four of the game's steps
+                            (wasY, wasAt) = (game.Y, at);
                             played++;
                             if (game.InGoal) inGoal++;
-                            Hold(game.Y + 14.35 + speed * 4 > game.GoalY + game.GoalHeight / 2);
+                            Hold(game.Y + 14.35 + ahead > game.GoalY + game.GoalHeight / 2);
                         }
                         else if (f % 20 == 0) { hud.FishingFloatKeyScripted(true); await frames(8); hud.FishingFloatKeyScripted(false); }
                     }

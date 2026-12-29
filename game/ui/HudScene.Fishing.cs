@@ -117,6 +117,7 @@ public partial class HudScene
                 break;
             case FishingMessage.Prepare:
                 FieldAudio.Instance?.PlayUi("System_Fishing_Throw");   // FUN_140cdce70 :1311 (the session drops a rod the bag lacks first)
+                if (phoneBag != null && inventory is { IsClosed: false } bag) bag.Close();   // the rod was used from it, and it covers the field and the fishing button
                 if (!SystemShopDialogOpen) OpenSystemShopDialog(4);    // FUN_140cdce70 :1312-1319: a shown pane (FUN_141924630) keeps its mode
                 break;
             case FishingMessage.Stop:
