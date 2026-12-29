@@ -335,6 +335,8 @@ public partial class WindowBehaviourDriver : Node
         try
         {
             Open();
+            // the same form twice has no differences
+            if (window.Dialog != null && window.Drawn == original) throw new InvalidOperationException($"the {(original ? "movie" : "native window")} was asked for, and the other one is shown");
             await Look(seen, "open", first);
             foreach (var step in steps)
             {

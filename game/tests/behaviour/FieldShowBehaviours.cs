@@ -25,8 +25,18 @@ public abstract class FieldShowBehaviour : BehaviourWindow
 
     public override void Fresh() { }
 
+    /// <summary>What shows it: it stands from the start, so the option takes hold of it at once and not with the next open.</summary>
+    protected abstract UiController Shows { get; }
+    public override IEnumerable<object> Askers => new object[] { Shows };
+    public override bool Drawn => Shows.PartHost != null;
+    public override async Task Settle()
+    {
+        Call("ShowNativeParts");
+        await PassFirst();
+    }
+
     /// <summary>The first banner of a movie that was loaded just now stays unseen, all of it or while it comes up.</summary>
-    protected async Task PassFirst()
+    async Task PassFirst()
     {
         Open();
         Driver.Listen();
@@ -46,9 +56,8 @@ public sealed class FameBannerBehaviour : FieldShowBehaviour
     int[] alliances;
 
     protected override string MovieField => "fameNotifyMovie";
-    public override IEnumerable<object> Askers => new object[] { c };
+    protected override UiController Shows => c;
     public override ICollection<string> Ignored => new[] { "QuestAlliance", "QuestType", "TickMs", "LoadMovie", "UnloadMovie" };
-    public override Task Settle() => PassFirst();
 
     public override async Task Prepare()
     {
@@ -80,7 +89,6 @@ public sealed class FameBannerBehaviour : FieldShowBehaviour
     public override Rect2 Area => new(-420, -220, 840, 460);
     /// <summary>The movie puts the banner there itself, and stands at the corner of the stage.</summary>
     public override Vector2 Corner => new(-961, -411);
-    public override bool Drawn => c.PartHost != null;
     public override IEnumerable<(string, string)> State()
     {
         yield return ("waiting", string.Join(" ", c.Pending));
@@ -105,7 +113,7 @@ public sealed class IntroduceBehaviour : FieldShowBehaviour
     bool results;
 
     protected override string MovieField => "eventIntroduceMovie";
-    public override IEnumerable<object> Askers => new object[] { c };
+    protected override UiController Shows => c;
     public override ICollection<string> Ignored => new[] { "TickMs" };
 
     public override async Task Prepare()
@@ -117,7 +125,6 @@ public sealed class IntroduceBehaviour : FieldShowBehaviour
 
     public override void Open() => c.OnFight(Long);
     public override void CloseAtOnce() => c.OnFight(0);
-    public override Task Settle() => PassFirst();
 
     public override void Server(string what)
     {
@@ -156,7 +163,7 @@ public sealed class MassEventBehaviour : FieldShowBehaviour
     MassiveEventController c;
 
     protected override string MovieField => "massiveEventMovie";
-    public override IEnumerable<object> Askers => new object[] { c };
+    protected override UiController Shows => c;
     public override ICollection<string> Ignored => new[] { "NowMs", "ClientSize", "Text", "EventIntroduce" };
 
     public override async Task Prepare()
@@ -166,7 +173,6 @@ public sealed class MassEventBehaviour : FieldShowBehaviour
     }
 
     public override void Open() => c.ShowMessage(6, "The gate opens soon.", Long);
-    public override Task Settle() => PassFirst();
     public override void CloseAtOnce()
     {
         typeof(MassiveEventController).GetField("remain", Private)!.SetValue(c, 0);      // the seconds run on behind what hides them
