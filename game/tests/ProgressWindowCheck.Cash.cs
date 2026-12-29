@@ -20,8 +20,10 @@ sealed class CashCase : ProgressCase
     public override Type Page => typeof(PhoneCashShopWindow);
     /// <summary>The storage has all its thirty cells here; the movie leaves the empty ones out.</summary>
     public override Rect2? Unlike => new Rect2((float)CashShopWindow.StorageX, (float)CashShopWindow.StorageY, (float)(CashShopWindow.SlotX * CashShopWindow.SlotColumns), (float)(CashShopWindow.SlotY * CashShopWindow.SlotRows));
-    /// <summary>The button for more cash is grey, as in the movie of the last Korean version, which sold no more; an earlier version's data has a movie with it lit.</summary>
-    public override IEnumerable<Rect2> OwnParts => [new((float)CashShopWindow.ChargeX, (float)CashShopWindow.ChargeY, (float)CashShopWindow.ChargeWidth, (float)CashShopWindow.ChargeHeight)];
+    /// <summary>The button for more cash is grey on Korean data, as in the movie of the last Korean version, which sold no more. An earlier version's
+    /// movie has it lit, so only there it is left out: on the global data both are lit and are compared.</summary>
+    public override IEnumerable<Rect2> OwnParts => D.GlobalData ? []
+        : [new((float)CashShopWindow.ChargeX, (float)CashShopWindow.ChargeY, (float)CashShopWindow.ChargeWidth, (float)CashShopWindow.ChargeHeight)];
     /// <summary>Its place is rounded to the other pixel, and its texts have the lines the movie cuts off: looked at beside each other.</summary>
     public override (double Far, int NearMost) Likeness => (50, 80);
     CashShopDialogController C => (CashShopDialogController)D.Controller;
