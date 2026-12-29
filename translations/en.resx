@@ -5550,6 +5550,14 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>The program xz is needed to unpack the new version.</value>
     <comment>Notice on Linux: xz is the name of a program of the system.</comment>
   </data>
+  <data name="$s_ms2godot_say_no_update_players_file" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Your {0} has the name of a file of the new version. Move it to another folder, then press Update again.</value>
+    <comment>Notice: why the new version cannot be installed. {0} = the name of a file or folder the player put into the game folder. Update is the button (say_update_button).</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
+    <value>The version on the release page is not newer than this one.</value>
+    <comment>Notice: why the new version is not installed.</comment>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>The download failed. Try again later.</value>
     <comment>Notice: a new version could not be fetched.</comment>

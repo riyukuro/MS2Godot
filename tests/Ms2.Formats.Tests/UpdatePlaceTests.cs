@@ -218,7 +218,7 @@ public sealed class UpdatePlaceTests : IDisposable
         foreach (long time in new[] { 999, 1000 })
         {
             File.WriteAllText(list, ListOf(NewTag, NewFiles, time: time));
-            Assert.Throws<InvalidDataException>(() => place.Ready(PackageList.Read(place.New)));
+            Assert.IsNull(Assert.Throws<UpdateRefusedException>(() => place.Ready(PackageList.Read(place.New))).InTheWay);
         }
         File.WriteAllText(list, ListOf(NewTag, NewFiles, time: 1001));
         place.Ready(PackageList.Read(place.New));
@@ -385,14 +385,29 @@ public sealed class UpdatePlaceTests : IDisposable
         Assert.AreEqual("new", Starts(game, "free"));
     }
 
+    [TestCase("ADDED.txt", "ADDED.txt"), TestCase("extra", "extra"), TestCase("data_x/more", "data_x/more"), TestCase("ADDED.txt/x", "ADDED.txt"), TestCase("extra/a.txt", "extra/a.txt")]
+    public void APlayersFileInTheWayIsToldBeforeTheRestart(string mine, string told)
+    {
+        var (game, user) = Fresh();
+        Lay(game, new() { [mine] = "mine", ["extra2/b.txt"] = "mine too" });
+        Unpacked(game);
+        var place = new UpdatePlace(game, user);
+        Assert.AreEqual(told, Assert.Throws<UpdateRefusedException>(() => place.Ready(PackageList.Read(place.New))).InTheWay);
+        Assert.IsNull(place.Waiting);
+        File.Delete(Path.Combine(game, mine));
+        if (Directory.Exists(Path.Combine(game, told))) Directory.Delete(Path.Combine(game, told));
+        place.Ready(PackageList.Read(place.New));
+        place.Hold.Dispose();
+    }
+
     [Test]
     public void APlayersFileInTheWayStopsItBeforeAnythingIsTouched()
     {
         var (game, user) = Fresh();
-        File.WriteAllText(Path.Combine(game, "ADDED.txt"), "mine");
         Unpacked(game);
         var first = new UpdatePlace(game, user);
         first.Ready(PackageList.Read(first.New));
+        File.WriteAllText(Path.Combine(game, "ADDED.txt"), "mine");       // while it waits
         first.Hold.Dispose();
         var place = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user);
         place.Started();

@@ -124,8 +124,9 @@ What happens then (`src/Ms2.Formats/Update`, `game/scripts/GameUpdate.cs`):
    `MS2Godot.pck` comes last. A start at any point in between runs one whole version and goes on there. The next start deletes the rest.
 
 Only files on the list of the old or the new package are replaced or removed. Everything else in the folder (the Data folder,
-settings, screenshots, a denoiser built there) stays. When a file of the player's has the name of a new one, the new version keeps
-running from `.ms2-update/new`, and the log names the file.
+settings, screenshots, a denoiser built there) stays. When a file of the player's has the name of a new one, the banner names it before
+the restart and nothing is installed. If such a file comes only after that, the new version keeps running from `.ms2-update/new`, and the log
+names the file.
 
 There is no "Update" button, or pressing it says why it cannot: a build that is not of a release, a folder that cannot be written to or holds
 links, too little room, the game running twice. "Open release" is there in each case.

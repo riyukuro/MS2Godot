@@ -4133,6 +4133,12 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
     <value>Le programme xz est nécessaire pour décompresser la nouvelle version.</value>
   </data>
+  <data name="$s_ms2godot_say_no_update_players_file" xml:space="preserve">
+    <value>Votre fichier {0} porte le nom d'un fichier de la nouvelle version. Déplacez-le dans un autre dossier, puis appuyez de nouveau sur Mettre à jour.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
+    <value>La version de la page de publication n'est pas plus récente que celle-ci.</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>Le téléchargement a échoué. Réessayez plus tard.</value>
   </data>

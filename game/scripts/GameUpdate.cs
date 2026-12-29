@@ -48,6 +48,8 @@ public static class GameUpdate
     public static long All { get; private set; }
     /// <summary>The key of the text that says why not, after <see cref="UpdatePhase.Failed"/>.</summary>
     public static string Problem { get; private set; }
+    /// <summary>What stands for {0} in that text.</summary>
+    public static string ProblemWith { get; private set; } = "";
     static bool wentBack;
     /// <summary>Whether a new version did not run at the start before and is gone; said once.</summary>
     public static bool TakeWentBack() { bool b = wentBack; wentBack = false; return b; }
@@ -200,7 +202,7 @@ public static class GameUpdate
     public static void Get(string tag)
     {
         if (place == null || work is { IsCompleted: false } || Phase == UpdatePhase.Ready) return;
-        (Phase, Done, All, Problem) = (UpdatePhase.Loading, 0, 0, null);
+        (Phase, Done, All, Problem, ProblemWith) = (UpdatePhase.Loading, 0, 0, null, "");
         string repository = UpdateCheckHost.ResolveRepository(), loopback = null;
         if (TestHooks.Env(Hook.UPDATE_FEED_URL) is { Length: > 0 } feed && Uri.TryCreate(feed, UriKind.Absolute, out var u) && u.IsLoopback) loopback = u.GetLeftPart(UriPartial.Authority);
         stop = new CancellationTokenSource();
@@ -232,6 +234,8 @@ public static class GameUpdate
             EngineCalls.Print("update: " + tag + " is ready for the next start");
         }
         catch (OperationCanceledException) { Phase = UpdatePhase.None; Drop(); }
+        catch (UpdateRefusedException e) when (e.InTheWay is { } mine) { ProblemWith = mine; Fail("Your {0} has the name of a file of the new version. Move it to another folder, then press Update again.", e); }
+        catch (UpdateRefusedException e) { Fail("The version on the release page is not newer than this one.", e); }
         catch (NoRoomException) { Fail(Text(UpdateBar.NoRoom)); }
         catch (Exception e) when (e is HttpRequestException) { Fail("The download failed. Try again later.", e); }
         catch (Exception e) when (e is InvalidDataException or FileNotFoundException) { Fail("The download is damaged and was deleted.", e); }

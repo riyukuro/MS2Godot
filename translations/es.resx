@@ -4133,6 +4133,12 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
     <value>Se necesita el programa xz para descomprimir la nueva versión.</value>
   </data>
+  <data name="$s_ms2godot_say_no_update_players_file" xml:space="preserve">
+    <value>Tu archivo {0} tiene el nombre de un archivo de la nueva versión. Muévelo a otra carpeta y pulsa Actualizar de nuevo.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
+    <value>La versión de la página de publicación no es más reciente que esta.</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>La descarga ha fallado. Inténtalo de nuevo más tarde.</value>
   </data>

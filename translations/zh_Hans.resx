@@ -4131,6 +4131,12 @@
   <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
     <value>解压新版本需要 xz 程序。</value>
   </data>
+  <data name="$s_ms2godot_say_no_update_players_file" xml:space="preserve">
+    <value>您的文件 {0} 与新版本的文件同名。请将它移到其他文件夹，然后再次点击“更新”。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
+    <value>发布页面上的版本并不比当前版本新。</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>下载失败，请稍后再试。</value>
   </data>

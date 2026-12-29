@@ -3,7 +3,14 @@ using System.Text.Json;
 namespace Ms2.Formats.Update;
 
 /// <summary>Why a game folder takes no update (<see cref="UpdatePlace.Bar"/>).</summary>
-public enum UpdateBar { None, NotAPackage, NoWriting, NoRoom, OtherCopy, Link, PlayersFile, Refused, NoUnpacker, Sandbox }
+public enum UpdateBar { None, NotAPackage, NoWriting, NoRoom, OtherCopy, Link, Refused, NoUnpacker, Sandbox }
+
+/// <summary>Why a whole new version cannot take its place: the player has something of the name of one of its files, or it is no newer version.</summary>
+public sealed class UpdateRefusedException(string inTheWay) : Exception(inTheWay == null ? "the package is not newer than this one" : "in the way: " + inTheWay)
+{
+    /// <summary>The player's file or folder, as a path in the game folder; null for a version that is not newer.</summary>
+    public string InTheWay { get; } = inTheWay;
+}
 
 /// <summary>What a client does first when it starts (<see cref="UpdatePlace.AtStart"/>).</summary>
 public enum UpdateStart { AsAlways, GoToNew, WentBack }
@@ -251,7 +258,8 @@ public sealed class UpdatePlace
     public void Ready(PackageList list)
     {
         if (PackageList.Read(New)?.Tag != list.Tag) throw new InvalidDataException("no new version");
-        if (list.IsNoNewerThan(PackageList.Read(Game))) throw new InvalidDataException("the package is not newer than this one");
+        if (list.IsNoNewerThan(PackageList.Read(Game))) throw new UpdateRefusedException(null);
+        if (Blocks(list, PackageList.Read(Game)) is { } mine) throw new UpdateRefusedException(mine);      // told now, not when the new version runs already
         files.Settle(Work);
         Mark(list.Tag, "ready", 0);
     }
@@ -310,8 +318,7 @@ public sealed class UpdatePlace
     bool Prepare(PackageList list, CancellationToken stop)
     {
         var old = PackageList.Read(Game);
-        InTheWay = old == null ? null : list.Files.Select(f => f.Path).FirstOrDefault(p => !old.TryGet(p, out _) && Exists(PackageNames.In(Game, p)));
-        InTheWay ??= list.Top.FirstOrDefault(t => IsLink(Path.Combine(Game, t)));
+        InTheWay = Blocks(list, old);
         if (InTheWay != null) return false;
         string part = Put + ".tmp";
         if (Directory.Exists(part)) Do("clear part", () => files.DeleteFolder(part));
@@ -329,6 +336,19 @@ public sealed class UpdatePlace
         files.Settle(Work);
         Do("put", () => files.MoveFolder(part, Put));
         return true;
+    }
+
+    /// <summary>What of the player's has the name of a file of the new version, or of a folder it brings; null = nothing.</summary>
+    string Blocks(PackageList list, PackageList old)
+    {
+        if (old != null)
+            foreach (string path in list.Files.Select(f => f.Path))
+            {
+                for (int i = path.IndexOf('/'); i > 0; i = path.IndexOf('/', i + 1))
+                    if (!old.TryGet(path[..i], out _) && File.Exists(PackageNames.In(Game, path[..i]))) return path[..i];
+                if (!old.TryGet(path, out _) && Exists(PackageNames.In(Game, path))) return path;
+            }
+        return list.Top.FirstOrDefault(t => IsLink(Path.Combine(Game, t)));
     }
 
     static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);

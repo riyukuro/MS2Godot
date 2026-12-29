@@ -178,13 +178,14 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
     {
         told = GameUpdate.Phase;
         long mb = toldMb = GameUpdate.Done >> 20, all = GameUpdate.All >> 20;
-        string problem = GameUpdate.Problem;
+        string problem = GameUpdate.Problem, problemWith = GameUpdate.ProblemWith;
         bool waits = told == UpdatePhase.Ready || shown is { } n && GameUpdate.Waiting == n.Tag, can = shown is { } s && GameUpdate.CanUpdate(s.Tag);
 #if MS2_TESTHOOKS
         if (test != null)
         {
-            (told, mb, all, problem) = (test switch { "loading" => UpdatePhase.Loading, "unpacking" => UpdatePhase.Unpacking, "ready" => UpdatePhase.Ready, "failed" => UpdatePhase.Failed, _ => UpdatePhase.None },
+            (told, mb, all, problem) = (test switch { "loading" => UpdatePhase.Loading, "unpacking" => UpdatePhase.Unpacking, "ready" => UpdatePhase.Ready, "failed" or "file" => UpdatePhase.Failed, _ => UpdatePhase.None },
                 98, 141, "This version did not start on this PC. Get it from the release page.");
+            if (test == "file") (problem, problemWith) = ("Your {0} has the name of a file of the new version. Move it to another folder, then press Update again.", "data_MS2Godot_windows_x86_64/System.Linq.dll");
             (waits, can, wentBack) = (test == "ready", true, test == "back");
         }
 #endif
@@ -192,7 +193,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         textLabel.Text = waits ? OwnWords.Of("The new version is ready. It takes this one's place when the game starts again.")
             : told == UpdatePhase.Loading ? all > 0 ? OwnWords.Of("Downloading the new version: {0} of {1} MB", mb, all) : OwnWords.Of("Downloading the new version...")
             : told == UpdatePhase.Unpacking ? OwnWords.Of("Checking and unpacking the new version...")
-            : told == UpdatePhase.Failed ? OwnWords.Of(problem)
+            : told == UpdatePhase.Failed ? OwnWords.Of(problem, problemWith)
             : wentBack ? OwnWords.Of("The new version did not start. This is still the one before.")
             : OwnWords.Of("Update available: {0}", shown?.Tag ?? "");
         updateButton.Text = OwnWords.Of(waits ? "Restart now" : "Update");
@@ -214,7 +215,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
 
 #if MS2_TESTHOOKS
     string test;
-    public static readonly string[] TestStates = ["offer", "loading", "unpacking", "ready", "failed", "back"];
+    public static readonly string[] TestStates = ["offer", "loading", "unpacking", "ready", "failed", "file", "back"];
     /// <summary>The banner as it is in one of <see cref="TestStates"/>, null = as it is.</summary>
     public void ShowForTest(string state) { (test, wentBack) = (state, false); Tell(); }
     public string[] ButtonTexts => Array.ConvertAll(Array.FindAll(Buttons, b => b.Visible), b => b.Text);

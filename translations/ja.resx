@@ -4132,6 +4132,12 @@
   <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
     <value>新しいバージョンの展開には xz というプログラムが必要です。</value>
   </data>
+  <data name="$s_ms2godot_say_no_update_players_file" xml:space="preserve">
+    <value>あなたのファイル {0} は、新しいバージョンのファイルと同じ名前です。別のフォルダーに移してから、もう一度「更新」を押してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
+    <value>配布ページのバージョンは、このバージョンより新しくありません。</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>ダウンロードに失敗しました。あとでもう一度お試しください。</value>
   </data>
