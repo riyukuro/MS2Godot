@@ -17,7 +17,7 @@ public class DungeonSearchWindowTests
 {
     static readonly bool[] Forms = { false, true };
     static readonly PerDataSet<PackSet> packs = new();
-    static readonly DungeonSearchPlaces Wide = new(1420, 1030, 55, (1420.9, 1039), new(1381, 16, 26, 27),
+    internal static readonly DungeonSearchPlaces Wide = new(1420, 1030, 55, (1420.9, 1039), new(1381, 16, 26, 27),
         new(1420, 1030, 55, new(1381, 16, 26, 27), new(38.95, 391, 148, 38), 206.95, 281, true, new(178.95, 280, 22, 22)), 454);
     /// <summary>The global version's picture: no rewards.</summary>
     static readonly DungeonSearchPlaces Low = Wide with { Height = 851, Centred = (1420.9, 860), Reward = null, SubY = 275 };

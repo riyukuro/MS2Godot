@@ -67,6 +67,10 @@ The game puts Satori into its low latency mode when it starts (`GCSettings.Laten
 Satori treats both low latency modes the same). `MS2_GC_LATENCY=interactive` in the game's environment keeps Satori's
 default mode instead. The GC recorder header names the mode (`latency LowLatency`).
 
+On Linux Satori asks the kernel for huge pages over its whole heap. Where none is free, the thread that touches a fresh part of the heap
+first compacts memory in its page fault: 10 to 400 ms in one frame. Engine patch 0120 turns the request off (`DOTNET_gcTHP=0`,
+`DOTNET_gcDecommitCards=0`) unless `DOTNET_gcTHP` is set already. The kernel still gives the huge pages it has at hand.
+
 ## Compaction under the loading screen
 
 Low latency mode leaves the heap's free gaps where they are, so a long play holds more and more memory: 2 GB more in the

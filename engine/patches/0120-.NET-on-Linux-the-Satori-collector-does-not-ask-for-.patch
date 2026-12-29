@@ -1,0 +1,42 @@
+From 2f1beb4dd01c2806a827d9ba5afa3e64b9c45e89 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 05:54:21 -0600
+Subject: [PATCH] .NET on Linux: the Satori collector does not ask for huge
+ pages
+
+It asks for them over its whole heap. Where the kernel has none free, the thread that touches a fresh part of the heap first
+then compacts memory inside its page fault: 10 to 400 ms in one frame. The kernel still gives the huge pages it has at hand.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/mono/mono_gd/gd_mono.cpp | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/modules/mono/mono_gd/gd_mono.cpp b/modules/mono/mono_gd/gd_mono.cpp
+index d4dab194..89929037 100644
+--- a/modules/mono/mono_gd/gd_mono.cpp
++++ b/modules/mono/mono_gd/gd_mono.cpp
+@@ -720,6 +720,20 @@ void GDMono::initialize() {
+ 	}
+ #endif
+ 
++#ifdef LINUXBSD_ENABLED
++	// The Satori collector asks for huge pages over its whole heap (MADV_HUGEPAGE). Where the kernel has none free, it then
++	// compacts memory inside the page fault of the thread that touches a fresh part of the heap first: 10 to 400 ms in one
++	// frame. Without the request the kernel still gives huge pages it has at hand, if it is set to. The collector only reads
++	// these from the environment; the card setting keeps what it does with huge pages (off, it would decommit cards too).
++	// Other collectors do not know the names. Values set outside win.
++	if (!OS::get_singleton()->has_environment("DOTNET_gcTHP")) {
++		OS::get_singleton()->set_environment("DOTNET_gcTHP", "0");
++		if (!OS::get_singleton()->has_environment("DOTNET_gcDecommitCards")) {
++			OS::get_singleton()->set_environment("DOTNET_gcDecommitCards", "0");
++		}
++	}
++#endif
++
+ 	if (load_hostfxr(hostfxr_dll_handle)) {
+ 		godot_plugins_initialize = initialize_hostfxr_and_godot_plugins(runtime_initialized);
+ 		ERR_FAIL_NULL(godot_plugins_initialize);
+-- 
+2.56.1
+

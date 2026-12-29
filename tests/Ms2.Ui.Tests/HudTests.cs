@@ -139,6 +139,25 @@ public partial class HudTests
         Assert.That(((AsContainer)none.Entity).Children, Is.Empty);
     }
 
+    [Test, GameData]
+    public void ScreenMaskDrawnByTheEngineCoversTheStage()
+    {
+        var c = new ScreenMaskController("BG_mask_shadow.swf");
+        var h = new UiHost(NativeScreenMask.NewHost(c).Player, c, Model());
+        Assert.That(h.Load(), Is.True);
+        // each size of the window, one unit past the stage as the movie's loader; the same size again draws nothing anew
+        foreach (var (w, high) in new[] { (1920, 1080), (1920, 1440), (2560, 1080) })
+        {
+            c.Layout(w + 0.6, high + 0.6);
+            Assert.That((c.Native.Width, c.Native.Height), Is.EqualTo((w + 1.0, high + 1.0)));
+            Assert.That(c.Native.Dirty, Is.True);
+            c.Native.Drawn();
+            c.Layout(w, high);
+            Assert.That(c.Native.Dirty, Is.False);
+        }
+        Assert.That(c.Native.Root.visible, Is.True);
+    }
+
     [Test]
     [GameData("kms", "gms2")]
     public void ExpBarShowsPercentAndAnswersGetExp()

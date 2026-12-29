@@ -922,6 +922,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     int looseSeen;
 
     /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
+    /// <param name="box">One without a size: the picture stands as <see cref="OwnBox"/> says.</param>
     /// <param name="cut">A wide picture is cut to the box's shape instead of pressed into it: so much left of its middle, in boxes.</param>
     protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null)
     {
@@ -937,10 +938,14 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (image(path) is not { } icon) return;
         l.Pages.Add(icon);
         var size = icon.GetSize();
+        if (box.Size == Vector2.Zero) box = OwnBox(size);
         float wide = size.Y * box.Size.X / box.Size.Y;
         if (cut is { } left && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2(MathF.Max(0, (size.X - wide) / 2 - left * wide), 0, wide, size.Y));
         else RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
     }
+
+    /// <summary>Where a loose picture without a box stands: in its own size.</summary>
+    protected virtual Rect2 OwnBox(Vector2 size) => new(Vector2.Zero, size);
 
     void LookForLooseIcons()
     {

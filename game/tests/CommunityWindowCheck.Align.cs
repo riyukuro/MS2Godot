@@ -122,7 +122,7 @@ public partial class CommunityWindowDriver
 
     static IEnumerable<DrawnMark> QuestionMarks()
     {
-        var bar = CommunityQueryWindow.Bar;
+        var bar = new ChatRect(24, 14, 313, 30);     // the title's ground in the movie
         yield return new("title", Inset(bar, 0, 0, 4, 3), Middle: bar.X + bar.W / 2 - TitleLeft);
         foreach (var (name, r) in new[] { ("ok", QuestionOk), ("cancel", QuestionCancel) })
             yield return new("button " + name, Inset(r, 0, 0, 10, 9), Middle: r.X + r.W / 2, MiddleY: r.Y + r.H / 2 - Rim, Line: double.NaN);

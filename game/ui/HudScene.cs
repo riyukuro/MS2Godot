@@ -1120,7 +1120,7 @@ public partial class HudScene : Node, IUiStageHost
         screenMaskLayer = new CanvasLayer { Layer = UiCanvasOrder.ScreenMask, Offset = UiScale.MovieOrigin };
         MovieLayerHost.Bind(screenMaskLayer, Ms2.Ui.CommonDepth.ScreenMask);
         AddChild(screenMaskLayer);
-        screenMask = new MovieDialog(assets, new Ms2.Ui.Hud.ScreenMaskController(bgMask), hudModel, ScreenMode.PixelSize(GetWindow()));
+        screenMask = NewScreenMask(new Ms2.Ui.Hud.ScreenMaskController(bgMask));
         screenMaskLayer.AddChild(screenMask);
     }
 

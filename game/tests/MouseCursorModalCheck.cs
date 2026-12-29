@@ -34,11 +34,8 @@ public partial class MouseCursorModalCheck : Node
     static void Move(Vector2 p) =>
         Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = new Vector2(1, 1) });
 
-    static (double X, double Y) Mouse()
-    {
-        var pl = MouseCursorLayer.Instance?.Movie?.Player;
-        return pl == null ? (double.NaN, double.NaN) : (pl.MouseX, pl.MouseY);
-    }
+    static (double X, double Y) Mouse() =>
+        MouseCursorLayer.Instance is { } layer ? (layer.PointerAt.X, layer.PointerAt.Y) : (double.NaN, double.NaN);
 
     void Fail(string why) { failures++; GD.Print("mouse cursor modal: FAIL " + why); }
 

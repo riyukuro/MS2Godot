@@ -27,6 +27,8 @@ public sealed class KeyboardGuideDialogController : UiController
     public KeyboardGuideModel Native { get; set; }
     KeyTable followed;
 
+    /// <summary>The original counts only the bar of the sheet.</summary>
+    protected override float? CountedHeight => Native != null ? 40 : null;
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
 
     protected override bool AlignEntity(double stageW, double stageH)

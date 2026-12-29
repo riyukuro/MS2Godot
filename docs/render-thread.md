@@ -826,6 +826,16 @@ Three engine patches take waits and a limit away for every caller:
   an instance takes as much of it as its materials declare. It was a fixed 4 MB on the graphics card and 5 MB beside it.
   It ends at 128 MB (half a million instances of sixteen values): one log line, and the instances past it have no values.
 
+Patches 0117, 0121 and 0122 are about single slow frames:
+
+- 0117: a viewport without display colours compiled the pipeline of each transparent surface again at its first draw. The pipelines
+  compiled ahead now match its 8-bit target.
+- 0121: `rendering/rendering_device/vsync/frame_submission` (or the environment variable `GODOT_FRAME_SUBMISSION`) chooses how a frame is
+  handed to the graphics driver: 0, the default, as before, the drawing and the copy to the window in a submission each; 1, both in one
+  command buffer; 2, two command buffers in one submission (Vulkan with one window). The game leaves it at 0.
+- 0122: the log file is written by a thread of its own, so a log line does not wait for the disk. An error is still in the file before its call
+  returns, for the case that a crash follows.
+
 Patch 0110 is about the graphics card: with `directional_shadow/box_filter` the sun's shadow is read with four gathers
 instead of the 8 single reads of the soft medium filter, as the even ramp the client's own filter draws (`Field.FitSunBlur`).
 Patch 0111 lets the game place the sun's map: `light_directional_set_shadow_fixed_box` holds it to a square of the world in

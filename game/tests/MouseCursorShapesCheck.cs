@@ -86,6 +86,7 @@ public partial class MouseCursorShapesCheck : Node
     /// <summary>The movie's talk art (m_talk's children but bg and textField) is shown.</summary>
     bool TalkArtShown()
     {
+        if (layer.Pointer != null) return layer.FigureDrawn;
         if (layer.Movie?.Player?.Stage is not { } stage || MouseCursorLayer.Find(stage, "m_talk") is not Ms2.Avm2.Flash.AsContainer talk) return true;
         for (int i = 0; i < talk.numChildren; i++)
         {
@@ -117,9 +118,10 @@ public partial class MouseCursorShapesCheck : Node
                 Release();
                 step = 2; return;
             case 2:
+                if (layer.Pointer is { } && layer.PointerMoves) return;   // the release still plays: the hand is another size
                 Expect(c.GetCursorType() == MouseCursorController.Hand, $"release over nothing sets the hand (type {c.GetCursorType()})");
-                Expect(Input.MouseMode == Input.MouseModeEnum.Hidden && layer.Movie.Visible && layer.CustomType == -1,
-                    $"option off: drawn cursor (mouse mode {Input.MouseMode}, movie {layer.Movie.Visible}, os shape {layer.CustomType})");
+                Expect(Input.MouseMode == Input.MouseModeEnum.Hidden && layer.PointerShown && layer.CustomType == -1,
+                    $"option off: drawn cursor (mouse mode {Input.MouseMode}, pointer {layer.PointerShown}, os shape {layer.CustomType})");
                 Shot("screen_off.png");
                 shownSize = ShownCursorSize();
                 Settings.SystemCursor = true;
@@ -145,20 +147,20 @@ public partial class MouseCursorShapesCheck : Node
             case 4:
                 bool hint = SystemCursorShapes.KeepsMovie(type);
                 Expect(c.GetCursorType() == type && layer.CustomType == type && Input.MouseMode == Input.MouseModeEnum.Visible
-                    && layer.Movie.Visible == hint && TalkArtShown() == !hint,
-                    $"option on, {Names[type]}: os shape {layer.CustomType}, mouse mode {Input.MouseMode}, movie {layer.Movie.Visible}, talk art {TalkArtShown()}");
+                    && layer.PointerShown == hint && TalkArtShown() == !hint,
+                    $"option on, {Names[type]}: os shape {layer.CustomType}, mouse mode {Input.MouseMode}, pointer {layer.PointerShown}, talk art {TalkArtShown()}");
                 if (type == 0) Shot("screen_on.png");
                 if (++type < SystemCursorShapes.Count) { c.ChangeType(type); return; }
                 c.ChangeType(MouseCursorController.Hand);
                 layer._Notification((int)NotificationApplicationFocusOut);
                 step = 5; return;
             case 5:
-                Expect(layer.CustomType == -1 && Input.MouseMode == Input.MouseModeEnum.Visible && !layer.Movie.Visible,
-                    $"inactive: os arrow (os shape {layer.CustomType}, movie {layer.Movie.Visible})");
+                Expect(layer.CustomType == -1 && Input.MouseMode == Input.MouseModeEnum.Visible && !layer.PointerShown,
+                    $"inactive: os arrow (os shape {layer.CustomType}, pointer {layer.PointerShown})");
                 layer._Notification((int)NotificationApplicationFocusIn);
                 step = 6; return;
             case 6:
-                Expect(layer.CustomType == MouseCursorController.Hand && !layer.Movie.Visible, $"active again: the hand shape (os shape {layer.CustomType})");
+                Expect(layer.CustomType == MouseCursorController.Hand && !layer.PointerShown, $"active again: the hand shape (os shape {layer.CustomType})");
                 c.ChangeType(MouseCursorController.Interact);
                 step = 7; return;
             case 7:
@@ -167,8 +169,8 @@ public partial class MouseCursorShapesCheck : Node
                 layer.ApplySystemCursor();
                 step = 8; return;
             case 8:
-                Expect(layer.CustomType == -1 && Input.MouseMode == Input.MouseModeEnum.Hidden && layer.Movie.Visible && TalkArtShown(),
-                    $"option off again: drawn cursor with its art (os shape {layer.CustomType}, mouse mode {Input.MouseMode}, movie {layer.Movie.Visible}, art {TalkArtShown()})");
+                Expect(layer.CustomType == -1 && Input.MouseMode == Input.MouseModeEnum.Hidden && layer.PointerShown && TalkArtShown(),
+                    $"option off again: drawn cursor with its art (os shape {layer.CustomType}, mouse mode {Input.MouseMode}, pointer {layer.PointerShown}, art {TalkArtShown()})");
                 Finish(); return;
         }
     }
