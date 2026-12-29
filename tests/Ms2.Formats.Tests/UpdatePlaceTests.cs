@@ -405,6 +405,26 @@ public sealed class UpdatePlaceTests : IDisposable
         Assert.IsTrue(hold.TakeAlone());
     }
 
+    /// <summary>A program that is being started has the lock too for a moment, until it runs.</summary>
+    [Test]
+    public void AHoldGivenBackIsFreeWhileProgramsAreStarted()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (game, user) = Fresh();
+        using var hold = new GameFolderHold(user, game);
+        using var over = new CancellationTokenSource();
+        var starts = Task.Run(() => { while (!over.IsCancellationRequested) System.Diagnostics.Process.Start("true").Dispose(); });
+        int bad = 0;
+        for (var time = System.Diagnostics.Stopwatch.StartNew(); time.ElapsedMilliseconds < 1500;)
+        {
+            if (!hold.TakeAlone()) bad++;
+            hold.Dispose();
+        }
+        over.Cancel();
+        starts.Wait();
+        Assert.AreEqual(0, bad);
+    }
+
     /// <summary>Windows' rule: a file another program holds is neither renamed nor replaced, nor is a folder with it.</summary>
     sealed class Held(string part) : UpdateFiles
     {

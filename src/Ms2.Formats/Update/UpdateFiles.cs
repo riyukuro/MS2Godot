@@ -128,12 +128,12 @@ public sealed class GameFolderHold : IDisposable
     {
         held?.Dispose();
         held = null;
-        if (heldFolder >= 0) close(heldFolder);
+        if (heldFolder >= 0) { flock(heldFolder, GiveBack); close(heldFolder); }     // closing alone leaves it to a program that is just being started
         heldFolder = -1;
         Alone = false;
     }
 
-    const int CloseOnExec = 0x80000, Shared = 1, Exclusive = 2, DoNotWait = 4, WouldWait = 11;
+    const int CloseOnExec = 0x80000, Shared = 1, Exclusive = 2, DoNotWait = 4, GiveBack = 8, WouldWait = 11;
     [DllImport("libc", SetLastError = true)] static extern int flock(int at, int how);
     [DllImport("libc")] static extern int open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
     [DllImport("libc")] static extern int close(int at);
