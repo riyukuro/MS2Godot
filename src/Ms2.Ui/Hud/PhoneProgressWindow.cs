@@ -120,11 +120,17 @@ public abstract class PhoneProgressWindow : PhoneWindow
         ShowSheet(over, p => p.Shows = item);
     }
 
-    /// <summary>Opens the panel with what <see cref="Sheet"/> holds; <paramref name="slot"/> says what its slot shows.</summary>
-    protected void ShowSheet(PhoneArea over, Action<PhonePart> slot)
+    /// <summary>The sheet's button that shuts it, beside its own one if it has one.</summary>
+    protected void SheetOk()
     {
         var ok = new PhoneKit.Cell("sheet ok", T(OkLabel), ClosePopup, Look: Sheet.Main == null ? PhoneLook.Yellow : PhoneLook.Grey);
         if (Sheet.Main == null) Sheet.Main = ok; else Sheet.Small.Add(ok);
+    }
+
+    /// <summary>Opens the panel with what <see cref="Sheet"/> holds; <paramref name="slot"/> says what its slot shows.</summary>
+    protected void ShowSheet(PhoneArea over, Action<PhonePart> slot)
+    {
+        SheetOk();
         // over an area as wide as the page it is only as wide as its lines need
         int wide = Math.Min(over.Box.W, M.S(1400));
         OpenPopup(SheetPopup, over.Box, () =>

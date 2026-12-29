@@ -35,6 +35,10 @@ en: First start: the window stands still for shorter times while the game prepar
 ko: \uCCAB \uC2E4\uD589: \uAC8C\uC784 \uB370\uC774\uD130\uB97C \uC900\uBE44\uD558\uB294 \uB3D9\uC548 \uCC3D\uC774 \uBA48\uCD94\uB294 \uC2DC\uAC04\uC774 \uC904\uC5B4\uB4E4\uACE0, \uC9C4\uD589 \uB9C9\uB300\uAC00 \uB354 \uACE0\uB974\uAC8C \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
 en: More windows open in the middle of the screen, such as trading, daily missions, life skills and the adventure level. A window you moved stays where you put it.
 ko: \uAC70\uB798, \uC77C\uC77C \uBBF8\uC158, \uC0DD\uD65C \uAE30\uC220, \uBAA8\uD5D8 \uB808\uBCA8 \uAC19\uC740 \uCC3D\uB3C4 \uD654\uBA74 \uAC00\uC6B4\uB370\uC5D0 \uC5F4\uB9BD\uB2C8\uB2E4. \uC62E\uACA8 \uB454 \uCC3D\uC740 \uADF8 \uC790\uB9AC\uC5D0 \uADF8\uB300\uB85C \uC788\uC2B5\uB2C8\uB2E4.
+en: Fixed: the picture of clothes, blocks and mounts that take your own design (templates) no longer reaches past its small frame in the bag and other windows.
+ko: \uC218\uC815: \uB514\uC790\uC778\uC744 \uB123\uC744 \uC218 \uC788\uB294 \uC637, \uBE14\uB85D, \uD0C8\uAC83(\uD15C\uD50C\uB9BF)\uC758 \uADF8\uB9BC\uC774 \uAC00\uBC29 \uAC19\uC740 \uCC3D\uC5D0\uC11C \uC791\uC740 \uD14C\uB450\uB9AC \uBC16\uC73C\uB85C \uD280\uC5B4\uB098\uC624\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: Wanted Board: on servers that have one, its notices open in a window of their own, on phones as a full page with large buttons.
+ko: \uD604\uC0C1 \uC218\uBC30 \uAC8C\uC2DC\uD310: \uAC8C\uC2DC\uD310\uC774 \uC788\uB294 \uC11C\uBC84\uC5D0\uC11C\uB294 \uC758\uB8B0\uAC00 \uC804\uC6A9 \uCC3D\uC73C\uB85C \uC5F4\uB9AC\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD070 \uBC84\uD2BC\uC774 \uC788\uB294 \uC804\uCCB4 \uD654\uBA74\uC73C\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-29]
 en: Fixed: the picture could start in 4:3 with black bars, and a resolution chosen on the first start after an update was forgotten.

@@ -47,7 +47,7 @@ public partial class HudScene
            && LevelUpPackageController.HasOpenPackageQuest(pk.LevelUpPackage, QuestLogSource()?.State)
         || def.EnabledBy == "UIPaybackDialog::IsPaybackAvailable" && PaybackAvailable()
         || def.EnabledBy == "UITimeRunEventDialog::FUN_140ee3290" && TimeRunClaimable()
-        || def.EnabledBy == RewardDashboardDialogController.OfferedName && FieldRewardsOffered();
+        || def.EnabledBy == Ms2.Ui.Extended.ExtendedMenu.EnabledBy && ExtendedHost.MenuShows(def.Id);
 
     /// <summary>The sub job's start quest, for the menu's FUN_14193b4a0.</summary>
     int ChangeJobStartQuest() => hudModel.HasLocalPlayer ? ChangeJobs().GetStartQuestId(LocalJobs().SubJob) : 0;

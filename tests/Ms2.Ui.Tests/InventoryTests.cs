@@ -3011,18 +3011,18 @@ public partial class InventoryTests
         {
             d.FunctionArgs.Clear(); d.FunctionArgs.Add("6");     // one argument: the tabs at their maximum are named
             c.Gms2TabIds = true; c.ExtendedTabs = () => true;
-            Assert.That(Use(ItemBook.InstrumentTab, ItemBook.ScoreTab), Is.EqualTo((true, 0x11, Named(stock))), "both can still grow");
-            Assert.That(Use(ItemBook.InstrumentTab), Is.EqualTo((true, 0x11, Named([.. stock, ItemBook.ScoreTab]))));
-            Assert.That(Use(ItemBook.ScoreTab), Is.EqualTo((true, 0x11, Named([.. stock, ItemBook.InstrumentTab]))));
-            Assert.That(Use(stock), Is.EqualTo((true, 0x11, Named(ItemBook.InstrumentTab, ItemBook.ScoreTab))));
+            Assert.That(Use(Ms2.Net.Extended.ExtendedTabs.Instrument, Ms2.Net.Extended.ExtendedTabs.Score), Is.EqualTo((true, 0x11, Named(stock))), "both can still grow");
+            Assert.That(Use(Ms2.Net.Extended.ExtendedTabs.Instrument), Is.EqualTo((true, 0x11, Named([.. stock, Ms2.Net.Extended.ExtendedTabs.Score]))));
+            Assert.That(Use(Ms2.Net.Extended.ExtendedTabs.Score), Is.EqualTo((true, 0x11, Named([.. stock, Ms2.Net.Extended.ExtendedTabs.Instrument]))));
+            Assert.That(Use(stock), Is.EqualTo((true, 0x11, Named(Ms2.Net.Extended.ExtendedTabs.Instrument, Ms2.Net.Extended.ExtendedTabs.Score))));
             Assert.That(Use(), Is.EqualTo((false, 0, allMaxed)), "all 17 at their maximum");
-            Assert.That(InventoryController.InventoryTabName(model.Tables, ItemBook.InstrumentTab), Is.Not.Empty);
-            Assert.That(InventoryController.InventoryTabName(model.Tables, ItemBook.ScoreTab), Is.Not.Empty);
+            Assert.That(InventoryController.InventoryTabName(model.Tables, Ms2.Net.Extended.ExtendedTabs.Instrument), Is.Not.Empty);
+            Assert.That(InventoryController.InventoryTabName(model.Tables, Ms2.Net.Extended.ExtendedTabs.Score), Is.Not.Empty);
 
             foreach (var (gms2Ids, extended) in new (bool, Func<bool>)[] { (true, () => false), (true, null), (false, () => true), (false, null) })
             {
                 c.Gms2TabIds = gms2Ids; c.ExtendedTabs = extended;
-                Assert.That(Use(ItemBook.InstrumentTab, ItemBook.ScoreTab), Is.EqualTo((false, 0, allMaxed)), $"stock, gms2 ids {gms2Ids}: the 15 decide");
+                Assert.That(Use(Ms2.Net.Extended.ExtendedTabs.Instrument, Ms2.Net.Extended.ExtendedTabs.Score), Is.EqualTo((false, 0, allMaxed)), $"stock, gms2 ids {gms2Ids}: the 15 decide");
                 Assert.That(Use(), Is.EqualTo((false, 0, allMaxed)));
                 Assert.That(Use(stock), Is.EqualTo((true, 0x11, plain)), "the other two are not named");
             }

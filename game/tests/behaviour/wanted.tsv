@@ -315,3 +315,9 @@ wardrobe	time	put on|save|clear|window	click (any )?(put on|save|clear)	The pres
 wardrobe	tooltip|state	movie|native|tooltip	over (any )?key|click (any )?key|out	The hint of the key stands over the field like all other hints of the window. The movie leaves its place open.
 wardrobe	sound	button_click	(click|double|press|drag) any .*	The sign with the help does nothing when it is pressed, so it does not click. The movie's does.
 wardrobe	tooltip|state	native|tooltip	(over|click|double|press|right|drag) any .*	A button that is off says what it is for too. The movie explains it only while it can be used.
+wanted_board	picture|motion|change|time	.*	.*	The native window's layout is its own: posters of one height with their parts in line, the stamp straight under the picture, and the reason in words when no further notice can be taken. The movie's posters are as high as their words.
+wanted_board	state	place	.*	The movie counts the posters it hides as its width, so it opens left of the middle. The native window opens in the middle.
+wanted_board	tooltip	movie|native	over item .*|over any item .*	The same tooltip stands beside the item, and the native window stands elsewhere: The movie counts the posters it hides as its width, so it opens left of the middle. The native window opens in the middle.
+wanted_board	state	tooltip	over item .*|over any item .*	The same tooltip stands beside the item, and the native window stands elsewhere: The movie counts the posters it hides as its width, so it opens left of the middle. The native window opens in the middle.
+wanted_board	state	cursor	pull title by .*|click title|out|release|server .*|(click|press|over|double) any .*	The mouse over the title bar shows the cursor for moving, as over every native window.
+wanted_board	tooltip	movie	out	With the button of the mouse held down the movie still explains an item that the mouse goes over. A native window explains nothing until the button is let go.

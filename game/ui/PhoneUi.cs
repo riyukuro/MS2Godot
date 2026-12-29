@@ -140,7 +140,7 @@ static class PhoneUi
             (source, screen) = (assets, m.Screen);
         }
         if (!ready.ContainsKey(m.K) && !started.ContainsKey(m.K))
-            started[m.K] = PhoneArt.Start(assets, m, Windows.SelectMany(w => w.Pictures).Concat(LobbyArt.Has(assets) ? PhoneJobChoiceWindow.Portraits : []).Distinct());
+            started[m.K] = PhoneArt.Start(assets, m, Windows.SelectMany(w => w.Pictures).Concat(LobbyArt.Has(assets) ? PhoneJobChoiceWindow.Portraits : []).Concat(ExtendedHost.PhonePictures(assets)).Distinct());
     }
 
     /// <summary>Starts making what a window that opens soon is made of, on a worker.</summary>

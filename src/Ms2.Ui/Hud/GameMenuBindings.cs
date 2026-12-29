@@ -69,7 +69,7 @@ public static class GameMenuBindings
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
-    public static readonly IReadOnlySet<string> BoundActions = new HashSet<string>
+    public static readonly IReadOnlySet<string> BoundActions = new HashSet<string>(Extended.ExtendedMenu.Actions)
     {
         GameMenuActions.OpenLearningQuest, GameMenuActions.ToggleSystemShop, GameMenuActions.ToggleChangeJob,
         GameMenuActions.ToggleFamePointBoard, GameMenuActions.ToggleDungeonSearch, GameMenuActions.ToggleArena,
@@ -79,7 +79,6 @@ public static class GameMenuBindings
         GameMenuActions.OpenLongTermAttendGift, GameMenuActions.ToggleRps, GameMenuActions.ToggleGallery,
         GameMenuActions.ToggleVip, GameMenuActions.ToggleCashShop, GameMenuActions.ReturnHome, GameMenuActions.ToggleCoupleDance,
         GameMenuActions.BeautyHair, GameMenuActions.BeautySkin, GameMenuActions.BeautyItem, GameMenuActions.EpicRestart, GameMenuActions.SkyFortress,
-        GameMenuActions.ToggleFieldRewards,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>

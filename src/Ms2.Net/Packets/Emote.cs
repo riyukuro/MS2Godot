@@ -35,7 +35,7 @@ public abstract record EmoteMessage
     public static EmoteMessage Read(ByteReader r, ProtocolProfile profile)
     {
         byte mode = r.ReadByte();
-        if (profile.IsGms2) return ReadGms2(r, mode, profile.ExtendedValues);
+        if (profile.IsGms2) return ReadGms2(r, mode, Extended.ExtendedWire.LongEmoteEntries(profile));
         switch (mode)
         {
             case 0:
