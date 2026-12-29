@@ -112,7 +112,7 @@ public static class ActorPick
         LastBoxed = LastShared = false;
         if (!GodotObject.IsInstanceValid(root) || dir == N.Vector3.Zero || !root.IsInsideTree() || !root.IsVisibleInTree()) return pos;
         var rootGlobal = root.GlobalTransform;
-        if (!HasVolume(rootGlobal)) return pos;
+        if (!Volume.Has(rootGlobal)) return pos;
         var p = ToGodot(pos);
         var d = ToGodot(dir);
         var ray = N.Vector3.Normalize(d);
@@ -512,21 +512,13 @@ public static class ActorPick
         w.Poses = PosesOf(sk, bones, w.Now, w.Frame);
         w.InBone = false;
         // a body scaled to nothing has no surface to meet
-        w.Missed = !HasVolume(w.SkelGlobal);
+        w.Missed = !Volume.Has(w.SkelGlobal);
         if (!w.Missed && Cull && w.Baked is { PickReach: var body } && body.Size != Vector3.Zero)
         {
             var inv = w.SkelGlobal.AffineInverse();
             var d = inv.Basis * new Vector3(w.Dir.X, w.Dir.Y, w.Dir.Z);
             w.Missed = !RayBox(inv * new Vector3(w.Start.X, w.Start.Y, w.Start.Z), new Vector3(1f / d.X, 1f / d.Y, 1f / d.Z), body.Position, body.End);
         }
-    }
-
-    /// <summary>Whether <paramref name="t"/> can be inverted: a scale of 0 on an axis (a model that is not shown yet, a part a
-    /// clip hides by its bone's scale) leaves no volume a ray could meet, and Basis.Inverse throws on it.</summary>
-    static bool HasVolume(in Transform3D t)
-    {
-        float det = t.Basis.Determinant();
-        return det != 0f && float.IsFinite(det) && float.IsFinite(1f / det);
     }
 
     static bool IsEffect(Node3D c) =>
@@ -563,7 +555,7 @@ public static class ActorPick
         else if (w.InBone) world = BoneWorld(ref w, w.Bone) * w.Local;
         else world = mi.GlobalTransform;
         if (!part.HasBox) MeshBox(part, m);
-        if (part.BoxLo.X > part.BoxHi.X || !HasVolume(world)) return;   // e.g. a prop on a bone the clip scales to 0
+        if (part.BoxLo.X > part.BoxHi.X || !Volume.Has(world)) return;   // e.g. a prop on a bone the clip scales to 0
         Grow(world, part.BoxLo, part.BoxHi);
         // the ray in the mesh's space must meet the mesh's own box (grown by a hair) before its triangles are read
         var inv = world.AffineInverse();

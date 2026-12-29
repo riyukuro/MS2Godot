@@ -822,7 +822,9 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     void CreateMapTile(WorldMapTable.Tile t)
     {
         if (TileObject(t) is not { } o) return;
-        if (Native != null) Native.AddField(o); else Host.Invoke("createMap", o);
+        if (Native != null) { Native.AddField(o); return; }
+        Host.Invoke("createMap", o);
+        ShowLockedStars(t, o);
     }
 
     /// <summary>CreateMapTile's object (:1597-1624), null for a tile that is not shown.</summary>
@@ -858,17 +860,51 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         var ids = Missions?.QuestIds((int)fieldId);
         if (ids == null || ids.Count == 0) return;
         var tooltip = new System.Text.StringBuilder();
-        int clear = 0;
+        int clear = 0, locked = 0;
         foreach (int id in ids)
         {
             var r = MissionState?.Get(id);
+            if (Missions.Locked(id, PlayerLevel, r)) locked++;
             if (r != null && (r.State == 2 || r.Complete)) clear++;
             if (tooltip.Length != 0) tooltip.Append('\n');
             var q = Missions.Quest(id);
-            for (int j = 0; q != null && j < q.Conditions.Length; j++) tooltip.Append(Missions.ConditionText(id, j, r));
+            for (int j = 0; q != null && j < q.Conditions.Length; j++) tooltip.Append(Missions.GoalText(id, j, r, PlayerLevel));
         }
         o["missionMode"] = missionMode ? 1 : 0;
         o["fieldMission"] = new Dictionary<string, object> { ["total"] = (uint)ids.Count, ["clear"] = clear, ["tooltip"] = tooltip.ToString() };
+        if (locked > 0) ((Dictionary<string, object>)o["fieldMission"])["locked"] = locked;      // ours: the last stars, dim
+    }
+
+    /// <summary>The character's level changed: the exploration goals that need a level (<see cref="FieldMissions.Locked"/>) follow, on the
+    /// fields and in the open list.</summary>
+    public void OnChangeMyLevel(int level)
+    {
+        if (level == PlayerLevel) return;
+        PlayerLevel = level;
+        if (Missions == null || Host?.Entity == null || IsClosed || queue.Count != 0) return;    // a tile still to come reads the new level
+        foreach (var t in Table.WorldTiles(world))
+        {
+            if (!Missions.QuestIds((int)t.FieldId).Any(id => Missions.Quest(id) is { Level: > 0 }) || !TileShown(t)) continue;
+            var o = new Dictionary<string, object> { ["index"] = t.Index, ["fieldSN"] = t.FieldId };
+            FieldMissionMembers(t.FieldId, o);
+            if (Native != null) Native.UpdateStars(o); else ShowLockedStars(t, o, true);
+        }
+        if (goalsOf != 0 && Missions.QuestIds((int)goalsOf).Any(id => Missions.Quest(id) is { Level: > 0 })) SetFieldSearchInfo(goalsOf, true);
+    }
+
+    uint goalsOf;       // the field whose goals the list shows, 0 for another list
+
+    /// <summary>The movie's stars of a tile, "mission1" to "mission5" of its m_fieldMission: those of locked quests, the last ones,
+    /// dim. <paramref name="again"/>: the tooltip is set anew too.</summary>
+    void ShowLockedStars(WorldMapTable.Tile t, Dictionary<string, object> o, bool again = false)
+    {
+        if (!o.TryGetValue("fieldMission", out var v) || v is not Dictionary<string, object> m || (!again && !m.ContainsKey("locked"))) return;
+        if (Host.Get(Host.Entity, "m_iconmap") is not AsContainer icons || t.Index < 0 || t.Index >= icons.numChildren
+            || icons.getChildAt(t.Index) is not AsObject tile || Host.Get(tile, "m_fieldMission") is not AsContainer stars) return;
+        int total = (int)(uint)m["total"], locked = m.TryGetValue("locked", out var n) ? (int)n : 0;
+        for (int i = 0; i < Math.Min(5, total); i++)
+            if (stars.getChildByName("mission" + (i + 1)) is AsDisplayObject star) star.alpha = i >= total - locked ? QuestGuideController.LockedStar : 1;
+        if (again) Host.Invoke(stars, "setTooltipBasic", m["tooltip"]);
     }
 
     /// <summary>The party book whose online members the party icons list (CPartyManager::GetMembers).</summary>
@@ -1603,7 +1639,9 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     void SetFieldSearchInfo(uint id, bool mission)
     {
         var o = mission ? MissionSearch(id) : FieldDetails(id);
-        if (o != null) SetDetails(o);
+        if (o == null) return;
+        SetDetails(o);
+        goalsOf = mission ? id : 0;
     }
 
     /// <summary>The field chosen before the page was laid out anew is chosen again, with its details when they stood open. The player pressed
@@ -1617,6 +1655,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// <summary>What the list beside the map shows.</summary>
     void SetDetails(Dictionary<string, object> o)
     {
+        goalsOf = 0;
         if (Native != null) Native.SetDetails(o);
         else if (Host.Child("m_searchInfo") is { } info) Host.Invoke(info, "setData", o);
     }
@@ -1638,7 +1677,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
                 var record = MissionState?.Get(quest);
                 var q = Missions.Quest(quest);
                 for (int j = 0; q != null && j < q.Conditions.Length; j++)
-                    missions.Add(new Dictionary<string, object> { ["text"] = Missions.ConditionText(quest, j, record) });
+                    missions.Add(new Dictionary<string, object> { ["text"] = Missions.GoalText(quest, j, record, PlayerLevel) });
             }
         return new Dictionary<string, object>
         {

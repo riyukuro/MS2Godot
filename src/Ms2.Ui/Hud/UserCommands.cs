@@ -345,6 +345,10 @@ public sealed class UserCommands
                 : GmGated.Contains(n) ? (args, h) => h.GmLevel() < 50 ? 0 : h.Unported(n, args)
                 : (args, h) => h.Unported(n, args);
         }
+        // the names a server's newer game files give the two channel steps (table/chatcommand.xml); every other function its table
+        // names is the client's own or goes to the server (chat type 10)
+        commands["PrevChannel"] = commands["MovePrevChannel"];
+        commands["NextChannel"] = commands["MoveNextChannel"];
         commands[DebugInfo] = (_, h) => { h.CopyDebugInfo?.Invoke(); return 1; };
     }
 

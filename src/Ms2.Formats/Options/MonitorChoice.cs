@@ -53,7 +53,7 @@ public static class MonitorChoice
         return Math.Clamp(primaryScreen, 0, screenCount - 1);
     }
 
-    /// <summary>Dropdown rows for the options UI: Primary (Default) first, followed by each connected monitor.</summary>
+    /// <summary>Dropdown rows for the options UI: Primary (Default) first, followed by each connected monitor by its number; the list has its name beside it.</summary>
     public static List<(string Label, int Index)> BuildRows(IReadOnlyList<MonitorInfo> screens)
     {
         var rows = new List<(string, int)> { (OwnWords.Of("Primary (Default)"), Primary) };
@@ -62,7 +62,7 @@ public static class MonitorChoice
         {
             var m = screens[i];
             string size = $"{m.Width}x{m.Height}";
-            rows.Add((m.Primary ? OwnWords.Of("Monitor {0} ({1}, Primary)", m.Index + 1, size) : OwnWords.Of("Monitor {0} ({1})", m.Index + 1, size), m.Index));
+            rows.Add((m.Primary ? OwnWords.Of("{0} ({1}, Primary)", m.Index + 1, size) : OwnWords.Of("{0} ({1})", m.Index + 1, size), m.Index));
         }
         return rows;
     }

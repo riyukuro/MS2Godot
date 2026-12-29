@@ -337,7 +337,7 @@ public class BagWindowTests
         b.W.ScrollSpeed = () => UiScrollOptions.DefaultStep;
         b.W.MouseDown(BarX, 595);
         Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((1, true)));
-        b.W.Advance(0.49);
+        b.W.Advance(0.69);
         Assert.That(b.W.FirstRow, Is.EqualTo(1));
         b.W.Advance(0.02);
         Assert.That(b.W.FirstRow, Is.EqualTo(2));
@@ -345,14 +345,15 @@ public class BagWindowTests
         Assert.That(b.W.FirstRow, Is.EqualTo(3));
         b.W.MouseMove(300, 300);
         b.W.Advance(1);
-        Assert.That(b.W.FirstRow, Is.EqualTo(3), "the mouse is off the arrow");
+        int row = b.W.FirstRow;
+        Assert.That(row, Is.GreaterThan(3), "it goes on when the mouse has left the arrow, as in the movie");
         b.W.MouseUp(300, 300, false);
         b.W.Advance(1);
-        Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((3, false)));
+        Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((row, false)));
         b.W.MouseDown(BarX, 595);
         b.W.MouseGone();
         b.W.Advance(5);
-        Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((4, false)), "a window that is taken away stops too");
+        Assert.That((b.W.FirstRow, b.W.Counting), Is.EqualTo((row + 1, false)), "a window that is taken away stops too");
     }
 
     [Test]
@@ -487,7 +488,7 @@ public class BagWindowTests
     }
 
     [Test]
-    public void APetsFramesLeaveItsIconLessRoom()
+    public void APetsAndADesignsFramesLeaveTheIconLessRoom()
     {
         (double, double) Icon(params (string, object)[] more) => LookOf(more.Prepend(("iconPath", "a.png")).ToArray()) is var l ? (l.IconAt, l.IconSize) : default;
         Assert.Multiple(() =>
@@ -496,10 +497,16 @@ public class BagWindowTests
             Assert.That(Icon(("itemPet", true)), Is.EqualTo((0.0, 60.0)), "the paw alone takes no room");
             Assert.That(Icon(("itemPetRank", 3)), Is.EqualTo((2.0, 56.0)));
             Assert.That(Icon(("itemPetSkin", true)), Is.EqualTo((11.0, 38.0)));
+            for (int tag = 1; tag <= 3; tag++) Assert.That(Icon(("ugctag", tag)), Is.EqualTo((11.0, 38.0)), "inside the frame of a design");
+            Assert.That(Icon(("ugctag", 0)), Is.EqualTo((0.0, 60.0)));
+            Assert.That(Icon(("ugctag", 0), ("itemPetSkin", true)), Is.EqualTo((0.0, 60.0)), "BaseSlot::setItemSlotData asks the tag first");
         });
         var again = LookOf(("iconPath", "a.png"), ("itemPetRank", 3));
         again.Read(new() { ("iconPath", "b.png") });
         Assert.That((again.IconAt, again.IconSize), Is.EqualTo((0.0, 60.0)), "the slot's next item");
+        again.Read(new() { ("iconPath", "a.png"), ("ugctag", 1) });
+        again.Read(new() { ("iconPath", "b.png") });
+        Assert.That((again.IconAt, again.IconSize, again.Framed), Is.EqualTo((0.0, 60.0, false)), "the next item after a design");
     }
 
     /// <summary>A phone draws the step number in the upper left corner, so it has to know what the original puts there. The mark of a new

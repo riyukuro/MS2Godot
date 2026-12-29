@@ -303,12 +303,11 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// </summary>
     public bool Gms2TabIds;
 
-    /// <summary>The extended server dialect (with <see cref="Gms2TabIds"/>): its client's tab list hook (@0x180016fd0 of its client
-    /// DLL) adds "instrument" (wire 17) and "score" (wire 18) right after "life", or at the end without a life tab; the labels
-    /// $s_inventory_tab_instrument and $s_inventory_tab_score come from that server's string data. Null or false: the stock list.</summary>
+    /// <summary>The extended server dialect (with <see cref="Gms2TabIds"/>): its tabs (<see cref="Extended.ExtendedBag"/>) stand
+    /// right after "life". Null or false: the stock list.</summary>
     public Func<bool> ExtendedTabs;
 
-    /// <summary>The bag has the extended dialect's instrument and score tabs.</summary>
+    /// <summary>The bag has the extended dialect's own tabs.</summary>
     bool HasExtendedTabs => Gms2TabIds && ExtendedTabs?.Invoke() == true;
 
     /// <summary>GetSelectedTab (uiinventorydialog.cpp:1094, m_194) in the client's own tab numbers, the ones the guide's
@@ -334,7 +333,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         tabs.Add(("equip", 0)); tabs.Add(("skin", 1)); tabs.Add(("summon", 2)); tabs.Add(("material", 3));
         if (Feature(0xed)) tabs.Add(("piece", 14));
         tabs.Add(("mastery", 8)); tabs.Add(("life", 4));
-        if (HasExtendedTabs) { tabs.Add(("instrument", ItemBook.InstrumentTab)); tabs.Add(("score", ItemBook.ScoreTab)); }
+        if (HasExtendedTabs) tabs.AddRange(Extended.ExtendedBag.Buttons);
         tabs.Add(("quest", 5));
         if (Feature(0x2e)) tabs.Add(("gem", 6));
         if (Feature(0x8c)) tabs.Add(("pet", 9));
@@ -352,21 +351,18 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
 
     public IReadOnlyList<(string Name, int Tab)> Tabs => tabs;
 
-    static string PlainInstrumentLabel => Ms2.Formats.World.OwnWords.Of("Instruments");
-    static string PlainScoreLabel => Ms2.Formats.World.OwnWords.Of("Music Scores");
-
     /// <summary>FUN_14199ca90: m_tab's dataProvider, per tab {label "$s_inventory_tab_&lt;name&gt;", tooltipData {className
     /// export_common_tooltip_tooltipText, id "$s_tooltip_inven_&lt;name&gt;", align topLeft}, tabIndex}, and its
     /// clikIndexChange handler (ASButtonBar::AddIndexChangeHandler) OnTabChanged.</summary>
-    /// <summary>A tab's label: "$s_inventory_tab_&lt;name&gt;", which the movie translates. Only the extended dialect's server data has
-    /// the instrument and score keys; on other data (<paramref name="translate"/> leaves the key as it is, or gives nothing) those two
-    /// tabs take a plain label instead of showing the key.</summary>
+    /// <summary>A tab's label: "$s_inventory_tab_&lt;name&gt;", which the movie translates. Only an extended server's data has the
+    /// keys of its own tabs; on other data (<paramref name="translate"/> leaves the key as it is, or gives nothing) those
+    /// take a plain label instead of showing the key.</summary>
     internal static string TabLabel(string name, Func<string, string> translate)
     {
         string key = "$s_inventory_tab_" + name;
-        if (name is not ("instrument" or "score")) return key;
+        if (Extended.ExtendedBag.PlainLabel(name) is not { } plain) return key;
         string s = translate(key);
-        return string.IsNullOrEmpty(s) || s == key || s == key[1..] ? (name == "instrument" ? PlainInstrumentLabel : PlainScoreLabel) : key;
+        return string.IsNullOrEmpty(s) || s == key || s == key[1..] ? plain : key;
     }
 
     void BuildTabs()

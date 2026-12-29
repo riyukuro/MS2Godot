@@ -58,7 +58,7 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
 
     protected override void Filled(bool page)
     {
-        if (page) Focus = 0;   // another text hides the choices, the focus stays where it was
+        if (page) (Focus, clicked) = (0, default);   // another text hides the choices, the focus stays where it was
         Remeasure();
         scroll.MoveTo(0);
         MouseChanged();
@@ -147,7 +147,7 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
 
     public override void Advance(double dt)
     {
-        if (scroll.Repeating) scroll.Advance(dt, Hover == Pressed);
+        if (scroll.Repeating) scroll.Advance(dt);
         base.Advance(dt);
     }
 
@@ -185,7 +185,9 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
     {
         if (hit == Hover) return;
         var from = Hover;
+        strayed |= from == Pressed;
         Hover = hit;
+        clicked = default;
         Mark(TalkDirty.Hover);
         Hovered?.Invoke(from, hit);
     }
@@ -193,7 +195,7 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (scroll.Dragging) { scroll.Drag(y); return; }
+        if (scroll.Dragging) scroll.Drag(y);       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
     }
 
@@ -209,8 +211,17 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
     {
         if (hit == Pressed) return;
         Pressed = hit;
+        strayed = false;
         Mark(TalkDirty.Hover);
     }
+
+    bool strayed;       // the held button left the pressed part once
+    TalkHit clicked;    // a clicked choice, until the mouse comes anew
+
+    /// <summary>The frame of the part's picture. As in the movie a part the held button has left only lights up when it comes back; a
+    /// thumb stays down, and a clicked choice is without light, also when the keys take its focus away, until the mouse comes anew.</summary>
+    public string LookOf(TalkHit h) =>
+        Pressed == h && h.Part == TalkSpot.ScrollThumb ? "down" : Hover != h || clicked == h && Pressed != h ? "up" : Pressed == h && !strayed ? "down" : "over";
 
     static readonly PressSounds PartSounds = PressSounds.Of(
         (TalkSpot.None, "no part"), (TalkSpot.Panel, "the window's picture and its texts"), (TalkSpot.Item, "an item of the reward, which only explains itself"),
@@ -248,7 +259,7 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
         if (!Ready) return;
         switch (released.Part)
         {
-            case TalkSpot.Choice: FocusChoice(released.Index); Clicked?.Invoke(released.Index); break;
+            case TalkSpot.Choice: clicked = released; FocusChoice(released.Index); Clicked?.Invoke(released.Index); break;
             case TalkSpot.End: Report?.Invoke("onEnd", Array.Empty<object>()); break;
             // beside a list the button picks the choice with the focus
             case TalkSpot.Next when PickCount > 0: PickFocused(); break;
@@ -267,9 +278,10 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
     public void RightUp(double x, double y) { }
     public void PressedOutside() { }
 
+    /// <summary>The wheel scrolls over the text, the choices and their bar, not over the rest of the panel.</summary>
     public bool Wheel(double x, double y, int notches)
     {
-        if (!Ready || !HasScroll) return false;
+        if (!Ready || !HasScroll || !In(x, y, TextX, ViewY, ScrollX + ScrollWidth - TextX, ViewHeight)) return false;
         scroll.Wheel(notches);
         return true;
     }

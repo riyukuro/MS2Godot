@@ -87,7 +87,7 @@ public partial class ShopWindowDriver : Node
         if (o is AsContainer c) foreach (var child in c.Children.ToArray()) Dump(to, child, at, depth + 1);
     }
 
-    static ShopProduct[] Products(int type)
+    internal static ShopProduct[] Products(int type)
     {
         // more than one page, each item twice: the second round carries the requirements the player of this scene does not meet
         int[] items = { 11400003, 11400012, 11400014, 11500006, 11600002, 11700027, 15100002, 15100005, 15300005, 11500399, 11300009, 15500003,
@@ -386,7 +386,7 @@ public partial class ShopWindowDriver : Node
         Button(MouseButton.Left, false); await Frames(3);
     }
 
-    static void StarItems(ShopController c)
+    internal static void StarItems(ShopController c)
     {
         c.ReadMeratStart(3);
         c.ReadMeratItems(Enumerable.Range(0, 3).Select(i => new ShopMeratItem

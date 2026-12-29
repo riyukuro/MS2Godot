@@ -455,7 +455,7 @@ public sealed partial class BlackMarketWindow : BlackMarketWindowState, IDrawnWi
     }
 
     /// <summary>Lets <paramref name="dt"/> seconds pass for a held arrow.</summary>
-    public void Advance(double dt) { if (Counting) Scroll.Advance(dt, hover == pressed); }
+    public void Advance(double dt) { if (Counting) Scroll.Advance(dt); }
 
     // ---- tooltips
 

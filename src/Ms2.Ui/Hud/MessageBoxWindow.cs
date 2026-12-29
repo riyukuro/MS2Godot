@@ -456,7 +456,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
 
     public void Advance(double dt)
     {
-        if (scroll.Repeating) scroll.Advance(dt, Hover == Pressed);
+        if (scroll.Repeating) scroll.Advance(dt);
         if (deaf > 0) deaf -= dt;
         if (fresh > 0) fresh -= dt;
         Box?.Advance(dt);

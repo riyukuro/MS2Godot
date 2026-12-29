@@ -79,7 +79,7 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
     {
         List.Place(ListBarX, ListBarY, ListBarWidth, ListArrow, ListTrack);
         List.ScrollSpeed = Content.ScrollSpeed = () => ScrollSpeed?.Invoke() ?? Ms2.Formats.Options.UiScrollOptions.DefaultStep;
-        List.Moved = () => { MarkRows(AllRows); Mark(QuestDirty.ListBar); };
+        List.Moved = () => { if (kept.Part == QuestSpot.Row) Keep(QuestHit.None); if (keptBefore.Part == QuestSpot.Row) KeepBefore(QuestHit.None); MarkRows(AllRows); Mark(QuestDirty.ListBar); };
         Content.Moved = () => Mark(QuestDirty.DetailPlace);
         PlaceContent();
     }
@@ -330,6 +330,54 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
     public QuestHit Hover => hover;
     public QuestHit Pressed => pressed;
     public bool Pressing => pressed.Part != QuestSpot.None;
+
+    // the mouse left the held part since it was pressed; what the last click switched, dark until the mouse comes to it again; and the
+    // tab, sub tab or chapter pressed last, which when chosen stays lit with the mouse away until something else is pressed
+    bool strayed;
+    QuestHit changed = QuestHit.None, kept = QuestHit.None, keptBefore = QuestHit.None;
+
+    /// <summary>How a button, a tab, a row or a box looks: up, over, down or disabled, and with "selected_" the chosen ones.</summary>
+    public string LookOf(QuestHit h)
+    {
+        if (!Enabled(h)) return "disabled";
+        bool chosen = h.Part switch
+        {
+            QuestSpot.Tab => h.Index == Tab,
+            QuestSpot.SubTab => h.Index == SubTab,
+            QuestSpot.Filter => FilterOn,
+            QuestSpot.Row => h.Index == Selected,
+            QuestSpot.Check => Checked(Row(h.Index)),
+            QuestSpot.SettingBox => Setting(h.Index),
+            _ => false,
+        };
+        if (h.Part == QuestSpot.Filter && !FilterEnabled || h.Part == QuestSpot.Check && !CanCheck(Row(h.Index))) return chosen ? "selected_disabled" : "disabled";
+        // a row is lit under its box too
+        var on = h.Part == QuestSpot.Row && hover == new QuestHit(QuestSpot.Check, h.Index) ? hover : h;
+        string look;
+        if (chosen && (h.Part is QuestSpot.Tab or QuestSpot.SubTab || kept == h || keptBefore == h))
+            look = hover == on ? pressed == on ? "down" : "over" : kept == h || keptBefore == h ? "over" : "up";
+        else if (h.Part is QuestSpot.ListThumb or QuestSpot.DetailThumb) look = pressed == h ? "down" : hover == h ? "over" : "up";     // it is dragged away from
+        else look = hover != on ? "up" : pressed == on && !strayed ? "down" : on == changed ? "up" : "over";
+        return chosen ? "selected_" + look : look;
+    }
+
+    void Keep(QuestHit h)
+    {
+        if (h == kept) return;
+        MarkPart(kept);
+        MarkPart(h);
+        kept = h;
+    }
+
+    /// <summary>What was lit before the press stays so until the mouse button is let go.</summary>
+    void KeepBefore(QuestHit h)
+    {
+        if (h == keptBefore) return;
+        MarkPart(keptBefore);
+        MarkPart(h);
+        keptBefore = h;
+    }
+
     public bool Counting => List.Repeating || Content.Repeating;
 
     static QuestDirty PartDirty(QuestHit h) => h.Part switch
@@ -360,6 +408,8 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
         if (to == hover) return;
         var from = hover;
         hover = to;
+        strayed |= from == pressed;
+        changed = QuestHit.None;
         MarkPart(from);
         MarkPart(to);
         Hovered?.Invoke(from, to);
@@ -371,13 +421,14 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
         MarkPart(pressed);
         MarkPart(to);
         pressed = to;
+        (strayed, changed) = (false, QuestHit.None);
     }
 
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (List.Dragging) { List.Drag(y); return; }
-        if (Content.Dragging) { Content.Drag(y); return; }
+        if (List.Dragging) List.Drag(y);        // the rest lights up under it all the same
+        if (Content.Dragging) Content.Drag(y);
         SetHover(HitTest(x, y));
     }
 
@@ -445,6 +496,17 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
     {
         MouseMove(x, y);
         SetPressed(hover);
+        // a chapter keeps its light whatever is pressed, a tab while the press stays in its row of tabs
+        bool stays = kept.Part switch
+        {
+            QuestSpot.Row => true,
+            QuestSpot.Tab => In(x, y, TabX, TabY, ListBarX + ListBarWidth - TabX, TabHeight),
+            QuestSpot.SubTab => hover.Part == QuestSpot.SubTab,
+            _ => false,
+        };
+        QuestHit before = stays ? kept : QuestHit.None;
+        Keep(hover.Part is QuestSpot.Tab or QuestSpot.SubTab || hover.Part == QuestSpot.Row && IsChapter(hover.Index) ? hover : before);
+        KeepBefore(before);
         Meaning(pressed, out pressedId, out pressedChapter, out pressedCallback);
         switch (hover.Part)
         {
@@ -464,9 +526,13 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
     public void MouseUp(double x, double y, bool shift)
     {
         var from = pressed;
+        bool left = strayed;
+        var before = keptBefore;
         LetGo();
         MouseMove(x, y);
-        if (from.Part == QuestSpot.None || hover != from) return;
+        if (from.Part == QuestSpot.None || hover != from) { Keep(before.Part == QuestSpot.None ? kept : before); KeepBefore(QuestHit.None); return; }
+        KeepBefore(QuestHit.None);
+        if (left && from.Part == QuestSpot.Row && !IsChapter(from.Index)) return;     // a quest the held button left is not chosen any more
         Click(from, from.Part == QuestSpot.Link ? LinkUnderMouse(from.Index) : null);
     }
 
@@ -477,17 +543,20 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
             case QuestSpot.Close: CloseAsked?.Invoke(); break;
             case QuestSpot.WebGuide: GuideAsked?.Invoke(); break;
             case QuestSpot.Settings: ToggleSettings(); break;
-            case QuestSpot.SettingBox: PickSetting(from.Index); break;
+            case QuestSpot.SettingBox: PickSetting(from.Index); changed = from; break;
             case QuestSpot.SettingOk: SaveSettings(); break;
             case QuestSpot.Tab: PickTab(from.Index); break;
             case QuestSpot.SubTab: PickSubTab(from.Index); break;
-            case QuestSpot.Filter: PickFilter(); break;
+            case QuestSpot.Filter: PickFilter(); Keep(QuestHit.None); changed = from; break;
             case QuestSpot.SearchButton:
                 if (SearchText.Length > 0) ClearSearch();
                 SearchFocus?.Invoke(true);
                 break;
-            case QuestSpot.Row: PickRow(from.Index); break;
-            case QuestSpot.Check: PickCheck(from.Index); break;
+            case QuestSpot.Row:
+                PickRow(from.Index);
+                if (!IsChapter(from.Index)) changed = hover;
+                break;
+            case QuestSpot.Check: PickCheck(from.Index); changed = hover; break;
             case QuestSpot.Action: PickAction(from.Index); break;
             case QuestSpot.Link: if (link is { Length: > 0 }) LinkAsked?.Invoke(link); break;
         }
@@ -520,8 +589,8 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
     public void Advance(double dt)
     {
         if (!Counting) return;
-        List.Advance(dt, hover == pressed);
-        Content.Advance(dt, hover == pressed);
+        List.Advance(dt);
+        Content.Advance(dt);
     }
 
     // ---- tooltips

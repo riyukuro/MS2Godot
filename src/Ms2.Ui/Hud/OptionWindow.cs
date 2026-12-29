@@ -61,8 +61,10 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
     public const double FilterX = 6, FilterY = 10, FilterWidth = 447, FilterHeight = 26, ClearX = 459, ClearWidth = 26;
     public const double KeysX = 6, KeysY = 42, KeyHeight = 34, KeyWidth = 479, UnbindX = 452.4, UnbindWidth = 24.5;
     public const int KeysShown = 14;
-    public const double SliderLead = 8, SliderTrack = 273, SliderRange = SliderTrack - 16, ThumbX = -1.2, ThumbWidth = 22, SliderHeight = 23;
+    public const double SliderLead = 8, SliderEnds = 16, ThumbX = -1.2, ThumbWidth = 22, SliderHeight = 23;
     public const double MenuRowHeight = 26, MenuRim = 1, MenuBarWidth = 24, MenuArrow = 25;
+    /// <summary>A checkbox takes the mouse from this far over its row.</summary>
+    public const double CheckRise = 4;
     public const int HitsShown = 10;
     const double HitsWidth = 320, JumpRim = 70;
 
@@ -91,6 +93,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         form.KeepsScreen = false;
         BarWidth = barWidth;
         Scroll.Place(642, 97, 24, 25, 474);
+        Scroll.HalfThumb();
         Scroll.ScrollSpeed = menuBar.ScrollSpeed = () => ScrollSpeed?.Invoke() ?? UiScrollOptions.DefaultStep;
         Scroll.Moved = ScrollMoved;
         menuBar.Moved = () => { Mark(OptionDirty.Menu); MovedUnder(); };
@@ -224,8 +227,16 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
     OptionControl focused, held;
     /// <summary>The row the keys work on: the one pressed or searched last.</summary>
     public OptionControl Focused => focused;
-    /// <summary>The slider that is held: its bubble shows.</summary>
+    /// <summary>The slider that is held.</summary>
     public OptionControl Held => held;
+    /// <summary>The slider whose value shows in a bubble: the held one, else the one with the mouse on its thumb.</summary>
+    public OptionControl Bubbled => held ?? OnThumb;
+
+    bool padLit;     // the pad came to the row: all of it counts as its thumb
+
+    /// <summary>The slider whose thumb is under the mouse. Beside the thumb a slider does not light up.</summary>
+    OptionControl OnThumb => hover.Part == OptionSpot.Row && hover.Index < Rows.Count && Rows[hover.Index] is { Kind: OptionKind.Slider, Takes: true } c
+        && (padLit || mouseX - PageX - c.X - ThumbAt(c) is >= 0 and < ThumbWidth) ? c : null;
 
     void SetFocused(OptionControl c)
     {
@@ -281,10 +292,19 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         double x = PageX + c.X, y = PageY + c.Y - Offset;
         return c.Kind switch
         {
-            OptionKind.Check => new(x, y - 4, c.Width, c.Height),     // its box stands four under the row's top
+            OptionKind.Check => new(x, y - CheckRise, c.Width, c.Height),     // its box stands four under the row's top
             OptionKind.Slider => new(x, y, c.Width, SliderHeight),
             _ => new(x, y, c.Width, c.Height),
         };
+    }
+
+    /// <summary>Where a control takes the mouse: a slider's thumb stands out over the ends of its line.</summary>
+    OptionBox Reach(OptionControl c)
+    {
+        var box = BoxOf(c);
+        if (c.Kind != OptionKind.Slider) return box;
+        double left = Math.Min(0, ThumbAt(c));
+        return box with { X = box.X + left, Width = Math.Max(box.Width, ThumbAt(c) + ThumbWidth) - left };
     }
 
     public OptionHit HitTest(double x, double y)
@@ -314,7 +334,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         for (int i = rows.Count - 1; i >= 0; i--)
         {
             var c = rows[i];
-            if (!c.Shown || !BoxOf(c).Holds(x, y)) continue;
+            if (!c.Shown || !Reach(c).Holds(x, y)) continue;
             if (c.Kind is OptionKind.Check or OptionKind.Radio or OptionKind.Slider or OptionKind.Drop or OptionKind.Input or OptionKind.Button) return new(OptionSpot.Row, i);
             if (c.Owner != null) return new(OptionSpot.Name, i);
         }
@@ -350,16 +370,24 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
     // ---- a slider
 
     /// <summary>Where a slider's thumb begins in it.</summary>
-    public static double ThumbAt(OptionControl c) => ThumbX + SliderRange * Share(c);
+    public static double ThumbAt(OptionControl c) => ThumbX + RangeOf(c) * Share(c);
+    /// <summary>How far a slider's thumb goes.</summary>
+    public static double RangeOf(OptionControl c) => c.Track - SliderEnds;
+    /// <summary>Where the marks under a slider's steps stand, in whole units from the first; none for most sliders.</summary>
+    public static IEnumerable<double> MarksOf(OptionControl c)
+    {
+        int steps = c.Def is { Marked: true } && c.Step > 0 ? (int)Math.Round((c.Max - c.Min) / c.Step) : 0;
+        for (int i = 0; steps > 0 && i <= steps; i++) yield return FirstMark + Math.Round(MarksWidth / steps) * i;
+    }
+    const double FirstMark = 4.5, MarksWidth = 258;
     public static double Share(OptionControl c) => c.Max <= c.Min ? 0 : (c.Value - c.Min) / (double)(c.Max - c.Min);
 
-    double grab;
+    double grab;     // from the thumb's place to the mouse that holds it
 
-    void SlideTo(double x)
-    {
-        double at = x - PageX - held.X - grab - SliderLead;
-        Form.Slide(held, held.Min + Math.Clamp(at / SliderRange, 0, 1) * (held.Max - held.Min));
-    }
+    /// <summary>A held thumb counts from a place this much right of the one it stands on.</summary>
+    const double HeldLead = 1.8;
+
+    void SlideTo(OptionControl c, double at) => Form.Slide(c, c.Min + Math.Clamp(at / RangeOf(c), 0, 1) * (c.Max - c.Min));
 
     // ---- the open list
 
@@ -426,7 +454,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     OptionHit hover = OptionHit.None, pressed = OptionHit.None, rightPressed = OptionHit.None;
     OptionControl openedBefore;
-    bool hitsBefore, barTaken;
+    bool hitsBefore, barTaken, strayed;     // the held button left the pressed part once
+    OptionHit switched, litGroup, litSheet;
     double mouseX, mouseY;
     NativeTextField pressedField;
     public OptionHit Hover => hover;
@@ -451,6 +480,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
     {
         if (to == hover) return;
         var from = hover;
+        strayed |= from == pressed;
+        switched = default;
         hover = to;
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
@@ -461,16 +492,35 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         if (to == pressed) return;
         Mark(PartDirty(pressed) | PartDirty(to));
         pressed = to;
+        strayed = false;
+    }
+
+    /// <summary>The frame of the part's picture. As in the movie a part the held button has left only lights up when it comes back, a
+    /// thumb stays down, what a click has turned on, off or open stays without light until the mouse comes anew, and the group and the
+    /// page that were clicked stay lit while they are open.</summary>
+    public string LookOf(OptionHit h, bool selected = false)
+    {
+        bool down = pressed == h, list = h.Part == OptionSpot.Row && Rows[h.Index].Kind == OptionKind.Drop;
+        // the click that closes a list has closed it from its press on
+        string s = selected || list && down && openedBefore == Rows[h.Index] ? "selected_" : "";
+        if (!Enabled(h)) return s + "disabled";
+        if (down && (h.Part is OptionSpot.BarThumb or OptionSpot.MenuThumb || held != null)) return s + "down";
+        if (h.Part == OptionSpot.Row && Rows[h.Index] is { Kind: OptionKind.Slider } slider) return OnThumb == slider ? "over" : "up";
+        if (hover == h && !(switched == h && !down)) return s + (down && (!strayed || selected && h.Part is OptionSpot.Group or OptionSpot.Sheet) ? "down" : "over");
+        return s + (selected && (h == litGroup || h == litSheet) ? "over" : "up");
     }
 
     public void MouseMove(double x, double y)
     {
-        (mouseX, mouseY) = (x, y);
-        if (pressedField is { Dragging: true } f) { f.Drag(x - FieldLeft(f)); return; }
-        if (held != null) { SlideTo(x); return; }
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
-        if (menuBar.Dragging) { menuBar.Drag(y); return; }
+        var lit = OnThumb;
+        (mouseX, mouseY, padLit) = (x, y, false);
+        // the rest lights up under what is held all the same
+        if (pressedField is { Dragging: true } f) f.Drag(x - FieldLeft(f));
+        if (held != null) SlideTo(held, x - PageX - held.X - grab + HeldLead);
+        if (Scroll.Dragging) Scroll.Drag(y);
+        if (menuBar.Dragging) menuBar.Drag(y);
         SetHover(HitTest(x, y));
+        if (OnThumb != lit) Mark(OptionDirty.Rows);
     }
 
     void LetGo()
@@ -517,6 +567,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         if (h.Part < OptionSpot.Menu) CloseMenu();
         if (h.Part != OptionSpot.Cell) Form.LeaveCell();
         SetPressed(h);
+        if (h.Part == OptionSpot.Group ? Form.Groups[h.Index] == Form.CurrentGroup : h.Part == OptionSpot.Sheet && Form.CurrentGroup.Sheets[h.Index] == Page) Light(h);
         if (FieldAt(h) is { } field)
         {
             pressedField = field;
@@ -543,12 +594,19 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
                 var c = Rows[h.Index];
                 SetFocused(c);
                 if (c.Kind != OptionKind.Slider) break;
-                double thumb = PageX + c.X + ThumbAt(c);
-                (held, grab) = (c, x >= thumb && x < thumb + ThumbWidth ? x - PageX - c.X - SliderLead - SliderRange * Share(c) : 0);
-                if (grab == 0) SlideTo(x);
+                double along = x - PageX - c.X, thumb = ThumbAt(c);
+                // the thumb is held; a press beside it brings it to the mouse and holds nothing
+                if (along >= thumb && along < thumb + ThumbWidth) (held, grab) = (c, along - RangeOf(c) * Share(c));
+                else SlideTo(c, along - SliderLead);
                 Mark(OptionDirty.Rows);
                 break;
         }
+    }
+
+    void Light(OptionHit h)
+    {
+        if (h.Part == OptionSpot.Group) litGroup = h;
+        else if (h.Part == OptionSpot.Sheet) litSheet = h;
     }
 
     public void MouseUp(double x, double y, bool shift)
@@ -562,6 +620,9 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     void Click(OptionHit on)
     {
+        if (on.Part == OptionSpot.Group) litSheet = default;
+        Light(on);
+        if (on.Part == OptionSpot.Row && Rows[on.Index] is { Kind: OptionKind.Check or OptionKind.Drop } or { Kind: OptionKind.Radio, Selected: false }) switched = on;
         switch (on.Part)
         {
             case OptionSpot.Close: CloseAsked?.Invoke(); break;
@@ -625,8 +686,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     public void Advance(double dt)
     {
-        if (Scroll.Repeating) Scroll.Advance(dt, hover == pressed);
-        if (menuBar.Repeating) menuBar.Advance(dt, hover == pressed);
+        if (Scroll.Repeating) Scroll.Advance(dt);
+        if (menuBar.Repeating) menuBar.Advance(dt);
         if (Form.Cell != null) Form.Settle();
     }
 

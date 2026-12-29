@@ -37,6 +37,9 @@ public partial class SetupScreen : Control
     volatile System.Collections.Generic.Dictionary<string, string> uiWords;
     System.Collections.Generic.Dictionary<string, string> shownWords;
     double uiFrac = -1;   // below 0: the step cannot tell how much of it is done
+    // the client's packs once the worker has opened them, and again once it has read their loading tips
+    volatile Ms2.Formats.Pack.PackSet openedPacks, tipPacks;
+    System.Threading.Tasks.Task gpuDriver;   // read beside the build (PipelineWarmup.ReadAhead)
 
     public override void _Ready()
     {
@@ -339,19 +342,27 @@ public partial class SetupScreen : Control
         backdrop.ShowProgress(BuildingText, indeterminate: false);
         shownPhase = null;
         uiWords = shownWords = null;
-        Ms2.Formats.Pack.PackSet packs = null;
-        try { packs = Ms2.Formats.Pack.PackSet.Shared(data); DataCache.ReadTables(packs, GameOptions.StringLanguage); }
-        catch (System.Exception e) { GD.PushWarning("client files: " + e.Message); }
-        backdrop.SetTipPacks(packs);
-        // the worker makes no engine call: the per-install folder and the build folders are read here, its log lines go
-        // through EngineCalls
+        openedPacks = tipPacks = null;
+        gpuDriver = PipelineWarmup.ReadAhead();
+        RenderThreadFirst(true);
+        // nothing of the client is read here: the picture is not drawn yet, and a slow disk or a virus scanner takes seconds over
+        // the first files (4.5 s on a Windows machine of 4 processors). The worker makes no engine call: the per-install folder and
+        // the build folders are read here, its log lines go through EngineCalls
         _ = UiCode.RootPath;
         _ = Precompiled.AssemblyDirs();
         string language = GameOptions.StringLanguage;
         uiBuild = System.Threading.Tasks.Task.Run(() =>
         {
             void progress(string phase, double f) { uiPhase = phase; uiFrac = f; }
-            if (packs != null) uiWords = Ui.UiAssets.StringTable(packs, language);   // read here once for the whole UI, the status lines first
+            Ms2.Formats.Pack.PackSet packs = null;
+            try { openedPacks = packs = Ms2.Formats.Pack.PackSet.Shared(data); }
+            catch (System.Exception e) { EngineCalls.Warn("client files: " + e.Message); }
+            if (packs != null)
+            {
+                uiWords = Ui.UiAssets.StringTable(packs, language);   // read here once for the whole UI, the status lines first
+                World.FieldContents.ReadTips(packs, language);
+                tipPacks = packs;
+            }
             Ms2.Formats.Cache.CacheStore.CheckBodies = setup || !UiCode.Built(data);
             try
             {
@@ -381,6 +392,8 @@ public partial class SetupScreen : Control
             catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { EngineCalls.Warn("old animation and lamp files: " + e.Message); }
             try { UiCode.NoteUse(data, servers); }
             catch (System.Exception e) { EngineCalls.Warn("per-install files: the folder's use is not noted: " + e.GetType().Name); }
+            uiFrac = -1;       // a full bar would stand still while the code is loaded and the driver asked
+            UiCode.Bring(data);
             return r;
             }
             finally { Ms2.Formats.Cache.CacheStore.CheckBodies = false; }
@@ -388,10 +401,22 @@ public partial class SetupScreen : Control
         SetProcess(true);
     }
 
+    /// <summary>On Windows the engine's main thread goes before every other, but it waits for the render thread, which shares the
+    /// processors with the build's workers as one of them: while they are all busy it goes first too.</summary>
+    static void RenderThreadFirst(bool on)
+    {
+        if (!System.OperatingSystem.IsWindows() || RenderingServer.IsOnRenderThread()) return;
+        RenderingServer.CallOnRenderThread(Callable.From(() => System.Threading.Thread.CurrentThread.Priority =
+            on ? System.Threading.ThreadPriority.Highest : System.Threading.ThreadPriority.Normal));
+    }
+
     public override void _Process(double delta)
     {
         if (uiBuild == null) return;
-        if (!uiBuild.IsCompleted)
+        bool ended = uiBuild.IsCompleted && gpuDriver.IsCompleted;      // before what the worker hands over: none of it is missed
+        if (openedPacks is { } opened) { openedPacks = null; DataCache.ReadTables(opened, GameOptions.StringLanguage); }
+        if (tipPacks is { } packs) { tipPacks = null; backdrop.SetTipPacks(packs); }
+        if (!ended)
         {
             backdrop.SetProgress(uiFrac);
             string phase = uiPhase;
@@ -399,6 +424,7 @@ public partial class SetupScreen : Control
             if (!ReferenceEquals(phase, shownPhase) || !ReferenceEquals(words, shownWords))
             {
                 shownPhase = phase;
+                if (StallRecorder.Enabled) StallRecorder.Step = "setup: " + phase;
                 shownWords = words;
                 backdrop.SetPhase(phase == null ? Ms2.Formats.World.SetupTexts.Shown(BuildingText, words) : Ms2.Formats.World.SetupTexts.Shown(phase, words) + "...");
             }
@@ -406,6 +432,7 @@ public partial class SetupScreen : Control
         }
         var task = uiBuild;
         uiBuild = null;
+        RenderThreadFirst(false);
         if (task.IsFaulted) GD.PushWarning("UI code build failed: " + task.Exception?.GetBaseException().Message);
         else if (task.Result is { } r)
         {
@@ -414,8 +441,13 @@ public partial class SetupScreen : Control
                      FallbackText(r));
             foreach (var e in r.Errors) GD.PushWarning("UI code: " + e);
         }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (StallRecorder.Enabled) StallRecorder.Step = "setup: hand-over";
         UiCode.Load(Settings.DataDir);
-        if (!PipelineWarmup.Start(GetTree(), NextScene)) Continue();   // the pipelines of the first field, once per install
+        if (StallRecorder.Enabled) StallRecorder.Note($"UiCode.Load {clock.Elapsed.TotalMilliseconds:0} ms");
+        bool warms = PipelineWarmup.Start(GetTree(), NextScene);   // the pipelines of the first field, once per install
+        if (StallRecorder.Enabled) StallRecorder.Note($"PipelineWarmup.Start to {clock.Elapsed.TotalMilliseconds:0} ms");
+        if (!warms) Continue();
     }
 
     /// <summary>The bodies built as version 3, by reason, for the build line (once, when the UI build finishes).</summary>

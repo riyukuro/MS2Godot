@@ -227,7 +227,7 @@ public sealed partial class EnchantCanvas : NativeWindowCanvas
     static Vector2 SlotAt(int bagSlot)
     {
         bool catalysts = bagSlot >= EnchantWindow.ShownSlots;
-        var (x, y) = EnchantWindow.SlotPlace(catalysts, catalysts ? bagSlot - EnchantWindow.ShownSlots : bagSlot);
+        var (x, y) = EnchantWindow.PicturePlace(catalysts, catalysts ? bagSlot - EnchantWindow.ShownSlots : bagSlot);
         return new Vector2((float)x, (float)y);
     }
 
@@ -354,6 +354,13 @@ public sealed partial class EnchantCanvas : NativeWindowCanvas
             if (Field(row, "prevStat") is { } before) DrawText(listText, before, o.Before ?? "", at);
             if (Field(row, "afterStat") is { } after) DrawText(listText, after, o.After ?? "", at);
         }
+    }
+
+    /// <summary>Where the name of a value stands in the window, and whether it is wider than its field: then it is written smaller.</summary>
+    internal (Rect2 Box, bool Long)? OptionName(int n)
+    {
+        if (win.Shown is not { } i || n >= win.Rows.OptionCount || Field(pics.Get(Option), "textField") is not { } what) return null;
+        return (new Rect2(what.Rect.Position + At(EnchantWindow.ListX + 13, EnchantWindow.ListY + win.Rows.Options + n * win.Rows.OptionStep), what.Rect.Size), TextWidth(what, i.Options[n].Name ?? "") > what.Rect.Size.X - 4);
     }
 
     void DrawIngredients()
