@@ -32,10 +32,7 @@ public sealed partial class CommunityQueryWindowHost : NativeWindowHost
     }
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
-        (Window.Panel.W, Window.Panel.H, CommunityQueryWindow.Bar.W, CommunityQueryWindow.Bar.H);
-
-    protected override (double X, double Y, double BarX, double BarY) Places =>
-        (Window.Panel.X, Window.Panel.Y, CommunityQueryWindow.Bar.X, CommunityQueryWindow.Bar.Y);
+        (Window.Ground.W, Window.Ground.H, Window.Ground.W, Window.Ground.H);
 
     AsTextField name, memo;
 
@@ -100,7 +97,7 @@ public sealed partial class CommunityQueryWindowHost : NativeWindowHost
 
     protected override WindowLook? Finds(double x, double y) => Window.HitTest(x, y) switch
     {
-        CommunityQueryPart.None or CommunityQueryPart.Panel or CommunityQueryPart.Bar => new(FingerHit.None, FingerSpot.Plain, 0),
+        CommunityQueryPart.None or CommunityQueryPart.Bar => new(FingerHit.None, FingerSpot.Plain, 0),
         _ => new(FingerHit.Target, FingerSpot.Plain, 0),
     };
 

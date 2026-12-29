@@ -1,0 +1,253 @@
+From 7f4904dd9c78df30dcf9f03b4020b23d179362bd Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 03:22:05 -0600
+Subject: [PATCH] Rendering: a setting for how a frame is submitted
+
+A frame has two submissions: the drawing, and the copy to the window in a command
+buffer of its own. That was made (GH-99257) so that the graphics card can begin with
+the drawing before the window has an image for the copy. With Vulkan it does not do
+that: the image is acquired while the frame is recorded, so the wait for it is taken
+by the first submission, the drawing.
+
+NVIDIA's driver holds the submitting thread for one to two milliseconds each time a
+fixed number of submissions was made, so two of them per frame give twice the slow
+frames.
+
+rendering/rendering_device/vsync/frame_submission chooses, and the environment
+variable GODOT_FRAME_SUBMISSION before it:
+0, as until now and the default: two command buffers, two submissions.
+1: one command buffer, one submission.
+2: two command buffers in one submission. Only the one that copies waits for the
+window's image. Vulkan with one window; otherwise as 0.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/config/project_settings.cpp              |  1 +
+ doc/classes/ProjectSettings.xml               |  9 +++++
+ .../vulkan/rendering_device_driver_vulkan.cpp | 34 +++++++++++++++++--
+ .../vulkan/rendering_device_driver_vulkan.h   |  6 ++++
+ servers/rendering/rendering_device.cpp        | 28 ++++++++++++---
+ servers/rendering/rendering_device.h          | 15 +++++---
+ servers/rendering/rendering_device_driver.h   |  4 +++
+ 7 files changed, 87 insertions(+), 10 deletions(-)
+
+diff --git a/core/config/project_settings.cpp b/core/config/project_settings.cpp
+index 81be5baf..8f7b908f 100644
+--- a/core/config/project_settings.cpp
++++ b/core/config/project_settings.cpp
+@@ -1873,6 +1873,7 @@ ProjectSettings::ProjectSettings() {
+ 
+ #ifdef RD_ENABLED
+ 	GLOBAL_DEF_RST(PropertyInfo(Variant::INT, "rendering/rendering_device/vsync/frame_queue_size", PROPERTY_HINT_RANGE, "2,3,1"), 2);
++	GLOBAL_DEF_RST(PropertyInfo(Variant::INT, "rendering/rendering_device/vsync/frame_submission", PROPERTY_HINT_ENUM, "Separate Submits,Single Command Buffer,Single Submit"), 0);
+ 	GLOBAL_DEF_RST(PropertyInfo(Variant::INT, "rendering/rendering_device/vsync/swapchain_image_count", PROPERTY_HINT_RANGE, "2,4,1"), 3);
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/rendering_device/staging_buffer/block_size_kb", PROPERTY_HINT_RANGE, "4,2048,1,or_greater"), 256);
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/rendering_device/staging_buffer/max_size_mb", PROPERTY_HINT_RANGE, "1,1024,1,or_greater"), 128);
+diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
+index 070c0173..6eab4836 100644
+--- a/doc/classes/ProjectSettings.xml
++++ b/doc/classes/ProjectSettings.xml
+@@ -3574,6 +3574,15 @@
+ 			Try the [url=https://darksylinc.github.io/vsync_simulator/]V-Sync Simulator[/url], an interactive interface that simulates presentation to better understand how it is affected by different variables under various conditions.
+ 			[b]Note:[/b] This property is only read when the project starts. There is currently no way to change this value at run-time.
+ 		</member>
++		<member name="rendering/rendering_device/vsync/frame_submission" type="int" setter="" getter="" default="0">
++			How the commands of a frame are handed to the graphics driver.
++			- [b]Separate Submits[/b] ([code]0[/code]): The drawing and the copy to the window are two command buffers with a submission each.
++			- [b]Single Command Buffer[/b] ([code]1[/code]): One command buffer and one submission.
++			- [b]Single Submit[/b] ([code]2[/code]): Two command buffers in one submission. With Vulkan the drawing does not wait for the window's next image then, only the copy does. With other drivers, and with more than one window, this is the same as [code]0[/code].
++			Some drivers stall for a moment each time a fixed number of submissions was made, so fewer of them per frame can give steadier frame times.
++			The environment variable [code]GODOT_FRAME_SUBMISSION[/code] overrides this setting.
++			[b]Note:[/b] This property is only read when the project starts. There is currently no way to change this value at run-time.
++		</member>
+ 		<member name="rendering/rendering_device/vsync/swapchain_image_count" type="int" setter="" getter="" default="3">
+ 			The number of images the swapchain will consist of (back buffers + front buffer).
+ 			[code]2[/code] corresponds to double-buffering and [code]3[/code] to triple-buffering.
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index 993e8467..2d2e28b1 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -3466,7 +3466,21 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 			signal_semaphores.push_back(semaphore);
+ 		}
+ 
+-		VkSubmitInfo submit_info = {};
++		VkSubmitInfo submit_infos[2] = {};
++		uint32_t submit_count = 0;
++		if (command_queue->held_command_buffer != VK_NULL_HANDLE) {
++			VkSubmitInfo &held_info = submit_infos[submit_count++];
++			held_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
++			held_info.waitSemaphoreCount = command_queue->held_wait_semaphores.size();
++			held_info.pWaitSemaphores = command_queue->held_wait_semaphores.ptr();
++			held_info.pWaitDstStageMask = command_queue->held_wait_stages.ptr();
++			held_info.commandBufferCount = 1;
++			held_info.pCommandBuffers = &command_queue->held_command_buffer;
++			held_info.signalSemaphoreCount = 1;
++			held_info.pSignalSemaphores = &command_queue->held_signal_semaphore;
++		}
++
++		VkSubmitInfo &submit_info = submit_infos[submit_count++];
+ 		submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+ 		submit_info.waitSemaphoreCount = wait_semaphores.size();
+ 		submit_info.pWaitSemaphores = wait_semaphores.ptr();
+@@ -3477,8 +3491,9 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 		submit_info.pSignalSemaphores = signal_semaphores.ptr();
+ 
+ 		device_queue.submit_mutex.lock();
+-		err = vkQueueSubmit(device_queue.queue, 1, &submit_info, vk_fence);
++		err = vkQueueSubmit(device_queue.queue, submit_count, submit_infos, vk_fence);
+ 		device_queue.submit_mutex.unlock();
++		command_queue->held_command_buffer = VK_NULL_HANDLE;
+ 
+ 		if (err == VK_ERROR_DEVICE_LOST) {
+ 			print_lost_device_info();
+@@ -3586,6 +3601,21 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 	return OK;
+ }
+ 
++bool RenderingDeviceDriverVulkan::command_queue_execute_with_next(CommandQueueID p_cmd_queue, VectorView<SemaphoreID> p_wait_semaphores, CommandBufferID p_cmd_buffer, SemaphoreID p_cmd_semaphore) {
++	CommandQueue *command_queue = (CommandQueue *)(p_cmd_queue.id);
++	ERR_FAIL_COND_V(command_queue->held_command_buffer != VK_NULL_HANDLE, false);
++
++	command_queue->held_wait_semaphores.clear();
++	command_queue->held_wait_stages.clear();
++	for (uint32_t i = 0; i < p_wait_semaphores.size(); i++) {
++		command_queue->held_wait_semaphores.push_back(VkSemaphore(p_wait_semaphores[i].id));
++		command_queue->held_wait_stages.push_back(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
++	}
++	command_queue->held_command_buffer = ((const CommandBufferInfo *)(p_cmd_buffer.id))->vk_command_buffer;
++	command_queue->held_signal_semaphore = VkSemaphore(p_cmd_semaphore.id);
++	return true;
++}
++
+ void RenderingDeviceDriverVulkan::command_queue_free(CommandQueueID p_cmd_queue) {
+ 	DEV_ASSERT(p_cmd_queue);
+ 
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.h b/drivers/vulkan/rendering_device_driver_vulkan.h
+index 8b89f243..7151fe6e 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.h
++++ b/drivers/vulkan/rendering_device_driver_vulkan.h
+@@ -400,6 +400,11 @@ private:
+ 		LocalVector<uint32_t> pending_semaphores_for_fence;
+ 		LocalVector<uint32_t> free_image_semaphores;
+ 		LocalVector<Pair<Fence *, uint32_t>> image_semaphores_for_fences;
++		// The command buffer of command_queue_execute_with_next(), until the next submission takes it along.
++		VkCommandBuffer held_command_buffer = VK_NULL_HANDLE;
++		VkSemaphore held_signal_semaphore = VK_NULL_HANDLE;
++		LocalVector<VkSemaphore> held_wait_semaphores;
++		LocalVector<VkPipelineStageFlags> held_wait_stages;
+ 		uint32_t queue_family = 0;
+ 		uint32_t queue_index = 0;
+ 	};
+@@ -407,6 +412,7 @@ private:
+ public:
+ 	virtual CommandQueueID command_queue_create(CommandQueueFamilyID p_cmd_queue_family, bool p_identify_as_main_queue = false) override final;
+ 	virtual Error command_queue_execute_and_present(CommandQueueID p_cmd_queue, VectorView<SemaphoreID> p_wait_semaphores, VectorView<CommandBufferID> p_cmd_buffers, VectorView<SemaphoreID> p_cmd_semaphores, FenceID p_cmd_fence, VectorView<SwapChainID> p_swap_chains) override final;
++	virtual bool command_queue_execute_with_next(CommandQueueID p_cmd_queue, VectorView<SemaphoreID> p_wait_semaphores, CommandBufferID p_cmd_buffer, SemaphoreID p_cmd_semaphore) override final;
+ 	virtual void command_queue_free(CommandQueueID p_cmd_queue) override final;
+ 
+ private:
+diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
+index aaf64356..c0589755 100644
+--- a/servers/rendering/rendering_device.cpp
++++ b/servers/rendering/rendering_device.cpp
+@@ -6130,7 +6130,7 @@ RenderingDevice::DrawListID RenderingDevice::draw_list_begin_for_screen(DisplayS
+ 	clear_value.color = p_clear_color;
+ 
+ 	RDD::RenderPassID render_pass = driver->swap_chain_get_render_pass(sc_it->value);
+-	draw_graph.add_draw_list_begin(render_pass, fb_it->value, viewport, RDG::ATTACHMENT_OPERATION_CLEAR, clear_value, RDD::PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, RDD::BreadcrumbMarker::BLIT_PASS, split_swapchain_into_its_own_cmd_buffer);
++	draw_graph.add_draw_list_begin(render_pass, fb_it->value, viewport, RDG::ATTACHMENT_OPERATION_CLEAR, clear_value, RDD::PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, RDD::BreadcrumbMarker::BLIT_PASS, frame_submission != FRAME_SUBMISSION_SINGLE_CMD_BUFFER);
+ 
+ 	draw_graph.add_draw_list_set_viewport(viewport);
+ 	draw_graph.add_draw_list_set_scissor(viewport);
+@@ -8889,6 +8889,10 @@ void RenderingDevice::execute_chained_cmds(bool p_present_swap_chain, RenderingD
+ 	thread_local LocalVector<RDD::SemaphoreID> wait_semaphores;
+ 	wait_semaphores = frames[frame].semaphores_to_wait_on;
+ 
++	// Only when the second and last command buffer is known to be the one that draws to the one swap chain: that is the one that waits
++	// for the image then.
++	const bool single_submit = frame_submission == FRAME_SUBMISSION_SINGLE_SUBMIT && command_buffer_count == 2 && p_present_swap_chain && frames[frame].swap_chains_to_present.size() == 1;
++
+ 	for (uint32_t i = 0; i < command_buffer_count; i++) {
+ 		RDD::CommandBufferID command_buffer;
+ 		RDD::SemaphoreID signal_semaphore;
+@@ -8913,9 +8917,12 @@ void RenderingDevice::execute_chained_cmds(bool p_present_swap_chain, RenderingD
+ 			// Semaphores always need to be signaled if it's not the last command buffer.
+ 		}
+ 
+-		driver->command_queue_execute_and_present(main_queue, wait_semaphores, command_buffer,
+-				signal_semaphore ? signal_semaphore : VectorView<RDD::SemaphoreID>(), signal_fence,
+-				swap_chains);
++		const bool goes_with_next = single_submit && i == 0 && driver->command_queue_execute_with_next(main_queue, wait_semaphores, command_buffer, signal_semaphore);
++		if (!goes_with_next) {
++			driver->command_queue_execute_and_present(main_queue, wait_semaphores, command_buffer,
++					signal_semaphore ? signal_semaphore : VectorView<RDD::SemaphoreID>(), signal_fence,
++					swap_chains);
++		}
+ 
+ 		// Make the next command buffer wait on the semaphore signaled by this one.
+ 		wait_semaphores.resize(1);
+@@ -9109,6 +9116,19 @@ Error RenderingDevice::initialize(RenderingContextDriver *p_context, DisplayServ
+ 		frame_count = MAX(2U, uint32_t(GLOBAL_GET("rendering/rendering_device/vsync/frame_queue_size")));
+ 	}
+ 
++	if (is_main_instance) {
++		int64_t submission = GLOBAL_GET("rendering/rendering_device/vsync/frame_submission");
++		const String submission_override = OS::get_singleton()->get_environment("GODOT_FRAME_SUBMISSION");
++		if (!submission_override.is_empty()) {
++			submission = submission_override.to_int();
++		}
++		ERR_FAIL_INDEX_V_MSG(submission, FRAME_SUBMISSION_MAX, ERR_INVALID_PARAMETER, "The frame submission has to be 0, 1 or 2.");
++		frame_submission = FrameSubmission(submission);
++		if (frame_submission != FRAME_SUBMISSION_SEPARATE_SUBMITS) {
++			print_line(vformat("Frame submission: %s.", frame_submission == FRAME_SUBMISSION_SINGLE_SUBMIT ? "single submit" : "single command buffer"));
++		}
++	}
++
+ 	frame = 0;
+ 	max_timestamp_query_elements = GLOBAL_GET("debug/settings/profiler/max_timestamp_query_elements");
+ 
+diff --git a/servers/rendering/rendering_device.h b/servers/rendering/rendering_device.h
+index b0788340..2102c8a0 100644
+--- a/servers/rendering/rendering_device.h
++++ b/servers/rendering/rendering_device.h
+@@ -201,10 +201,17 @@ private:
+ 	void update_perf_report();
+ 	// Flag for batching descriptor sets.
+ 	bool descriptor_set_batching = true;
+-	// When true, the final draw call that copies our offscreen result into the Swapchain is put into its
+-	// own cmd buffer, so that the whole rendering can start early instead of having to wait for the
+-	// swapchain semaphore to be signaled (which causes bubbles).
+-	bool split_swapchain_into_its_own_cmd_buffer = true;
++	// How a frame goes to the graphics card. The final draw call that copies our offscreen result into the Swapchain can have
++	// its own cmd buffer, so that the whole rendering can start early instead of having to wait for the swapchain semaphore
++	// to be signaled (which causes bubbles). The driver decides which cmd buffer waits: with SEPARATE_SUBMITS that is Vulkan's
++	// first one, because the image is acquired before either is submitted, so only SINGLE_SUBMIT really starts early there.
++	enum FrameSubmission {
++		FRAME_SUBMISSION_SEPARATE_SUBMITS, // Two cmd buffers, each with a submit call of its own.
++		FRAME_SUBMISSION_SINGLE_CMD_BUFFER, // One cmd buffer, one submit call.
++		FRAME_SUBMISSION_SINGLE_SUBMIT, // Two cmd buffers in one submit call, only the last waits for the swapchain.
++		FRAME_SUBMISSION_MAX
++	};
++	FrameSubmission frame_submission = FRAME_SUBMISSION_SEPARATE_SUBMITS;
+ 	uint32_t gpu_copy_count = 0;
+ 	uint32_t direct_copy_count = 0;
+ 	uint32_t copy_bytes_count = 0;
+diff --git a/servers/rendering/rendering_device_driver.h b/servers/rendering/rendering_device_driver.h
+index ffec96f0..5aa19739 100644
+--- a/servers/rendering/rendering_device_driver.h
++++ b/servers/rendering/rendering_device_driver.h
+@@ -440,6 +440,10 @@ public:
+ 
+ 	virtual CommandQueueID command_queue_create(CommandQueueFamilyID p_cmd_queue_family, bool p_identify_as_main_queue = false) = 0;
+ 	virtual Error command_queue_execute_and_present(CommandQueueID p_cmd_queue, VectorView<SemaphoreID> p_wait_semaphores, VectorView<CommandBufferID> p_cmd_buffers, VectorView<SemaphoreID> p_cmd_semaphores, FenceID p_cmd_fence, VectorView<SwapChainID> p_swap_chains) = 0;
++	// Hands over a command buffer that goes to the device in the same call as the next command_queue_execute_and_present() of this queue
++	// that has command buffers, before those. What that one has to wait for (the images of the swap chains too) does not hold this one up.
++	// Returns false, with nothing done, when the driver has no such thing.
++	virtual bool command_queue_execute_with_next(CommandQueueID p_cmd_queue, VectorView<SemaphoreID> p_wait_semaphores, CommandBufferID p_cmd_buffer, SemaphoreID p_cmd_semaphore) { return false; }
+ 	virtual void command_queue_free(CommandQueueID p_cmd_queue) = 0;
+ 
+ 	// ----- POOL -----
+-- 
+2.56.1
+

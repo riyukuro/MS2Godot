@@ -299,6 +299,8 @@ public partial class NoticeLookDriver : Node
         || name == "emergency-ko"
         // it loses the lines after the third, which are all there and smaller here
         || name == "mass-more"
+        // and the last word of a button's caption that is wider than its field in English: ours makes such a caption smaller
+        || name == "side-weddings"
         // the sparks of the hot time go by the renderer's clock
         || name == "top-hot"
         || name.Contains("-long") || name.Contains("-text")

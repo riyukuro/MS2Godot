@@ -21,6 +21,7 @@ public sealed partial class AllianceQuestDialogController
 
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool CoversStage => Native is { CoversStage: true };
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
     public override void Layout(double stageW, double stageH)
     {
