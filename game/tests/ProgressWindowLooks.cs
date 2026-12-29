@@ -87,7 +87,6 @@ sealed class OfferCase : TableCase
     public override async Task Pictures()
     {
         for (int i = 0; i < 4; i++) await D.Look("t" + i);
-        if (D.Page != null) return;
         double down = D.Movie.View.Native != null ? OfferWindow.Over : 0;   // the original counts from the band's edge
         await D.On(130, 141 + down);
         await D.Seconds(0.3);

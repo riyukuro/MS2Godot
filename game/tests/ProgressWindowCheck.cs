@@ -464,13 +464,29 @@ public partial class ProgressDriver : Node
             {
                 Vector2 from = At(0, 0), to = At(w.Width, w.Height);
                 // the original's own place for the emotes, the couple emotes and the emoticons is a pixel outside
-                Check(it.OverEdge || from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
+                if (it.OverEdge) InReach(w, size, name);
+                else Check(from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
             }
             var later = await Later(4);
             Unchanged(resized, before, last, later, name);
             resized.Dispose();
             foreach (var image in before.Concat(later)) image.Dispose();
         }
+    }
+
+    /// <summary>The box of the window may end past the screen; what can be pressed in it may not.</summary>
+    void InReach(PlacedWindow w, Vector2I size, string step)
+    {
+        int seen = 0;
+        for (int i = 0; i < w.Places.Count; i++)
+        {
+            var p = w.Places[i];
+            if (p.Part is WindowPart.Body or WindowPart.Bar || p.List >= 0) continue;
+            seen++;
+            Vector2 from = At(p.X, p.Y), to = At(p.Right, p.Bottom);
+            Check(from.X >= -1 && from.Y >= -1 && to.X <= size.X + 1 && to.Y <= size.Y + 1, $"{step}: {p.Part}.{p.Index} stands at {from} to {to}, outside the screen");
+        }
+        Check(seen > 0, $"{step}: nothing of the window can be pressed");
     }
 
     /// <summary>Both pictures are the same but for what moves by itself. Only the window's own squares count.</summary>
