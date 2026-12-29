@@ -172,7 +172,7 @@ public sealed partial class EffectPreload : Node
             was.Prep.Kind = casterKind;
             if (was.Prep.Part > 0 && table.Get(xml) is { } parts)   // steps ran: a step to come touches its held parts itself
                 foreach (var part in parts)
-                    if (NifEntry(part) is { } entry && held.TryGetValue(entry, out var sc) && sc != null)
+                    if ((NifEntry(part) ?? StripEntry(part)) is { } entry && held.TryGetValue(entry, out var sc) && sc != null)
                         NifCache.Touch(packs, CombatLayer.SceneKey(entry), cls);
             return;
         }

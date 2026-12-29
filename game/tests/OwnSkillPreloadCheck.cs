@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// - once the list is worked off, no model of a listed effect is parsed by its caller any more, a swoosh's or ribbon's among them,
 ///   and no texture a strip draws is decoded on the main thread.
 /// - another weapon put on in the field brings its normal attack in, the worn swim gem its rings, before anybody knows more of the own PC
-///   than its data.
+///   than its data; and a strip's nif listed for the own PC after somebody else's is kept as the own PC's.
 /// -- --job &lt;group&gt; for one job. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class OwnSkillPreloadCheck : Node3D
@@ -32,7 +32,7 @@ public partial class OwnSkillPreloadCheck : Node3D
     {
         if (++frames != 3) return;
         SetProcess(false);
-        foreach (var part in new Action[] { Run, Worn })
+        foreach (var part in new Action[] { Run, Worn, Kept })
             try { part(); }
             catch (Exception e) { fails.Add(e.ToString()); }
         try { NifCache.Clear(); }
@@ -144,5 +144,34 @@ public partial class OwnSkillPreloadCheck : Node3D
                 Expect(pre.OwnFiles.Contains(ring, StringComparer.OrdinalIgnoreCase), $"the ring of the worn swim gem {gem.Id} is not listed: {ring}");
         }
         finally { session.Free(); field.Free(); pre.Free(); }
+    }
+
+    /// <summary>A file of strips listed for another PC, worked off, then listed for the own one: its nif stays as long as the own PC's do.</summary>
+    void Kept()
+    {
+        NifCache.Clear();
+        var packs = PackSet.Shared(Settings.DataDir);
+        var effects = EffectTable.For(packs);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        var lease = new NifCache.Lease();
+        var pre = new EffectPreload(packs, builder, lease);
+        var clock = NifCache.Clock;
+        double now = clock();
+        NifCache.Clock = () => now;
+        try
+        {
+            string file = packs.List("Xml").Where(e => e.StartsWith("effect/", StringComparison.OrdinalIgnoreCase) && e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).Select(e => e["effect/".Length..])
+                .First(f => effects.Get(f) is { Count: > 0 } parts && parts.All(p => p.Strip is { NifPath.Length: > 0 } && p.Type != "nif"));
+            string key = CombatLayer.SceneKey(effects.Get(file)[0].Strip.NifPath.Replace('\\', '/').ToLowerInvariant());
+            pre.AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+            while (pre.Step()) { }
+            Expect(NifCache.HasModel(packs, key), $"{file}: its nif is not there");
+            now += NifCache.LifetimeSec * 0.75;
+            pre.AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+            lease.Dispose();
+            NifCache.Sweep(now + NifCache.LifetimeSec * 0.5);
+            Expect(NifCache.HasModel(packs, key), $"{file}, listed for the own PC too, is let go as somebody else's");
+        }
+        finally { NifCache.Clock = clock; pre.Free(); }
     }
 }
