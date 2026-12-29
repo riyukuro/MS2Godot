@@ -51,6 +51,7 @@ public sealed class WantedBoardDialogController : UiController
             native = value;
             if (value == null) return;
             value.Waits = id => Book?.Waits(id) == true;
+            value.Busy = () => Book?.Busy == true;
             value.NextSeconds = () => Book?.NextSeconds ?? 0;
             value.SpawnSeconds = n => Book?.SpawnSeconds(n) ?? 0;
             value.Words = (key, values) => values.Length == 0 ? Localize(key) : ClientFormat.Format(Localize(key), values);
@@ -208,7 +209,7 @@ public sealed class WantedBoardDialogController : UiController
             case "OnTake" or "OnClaim":
                 if (Book == null || args is not [int or uint or double, ..]) return true;
                 int quest = Rt.ToInt32(args[0]);
-                if (name == "OnClaim") Book.Claim(quest); else if (Book.Held < (Posters?.MostHeld ?? 0) && Book.Take(quest)) asked.Add(quest);
+                if (name == "OnClaim") Book.Claim(quest); else if (Book.Held + Book.Notices.Count(n => n.State == WantedState.Open && Book.Waits(n.QuestId)) < (Posters?.MostHeld ?? 0) && Book.Take(quest)) asked.Add(quest);
                 return true;
             case "OnBoardError": return true;      // the movie's own complaint about what it was given
             default: return base.OnCallback(name, args);

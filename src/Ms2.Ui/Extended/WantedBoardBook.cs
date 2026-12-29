@@ -27,6 +27,7 @@ public sealed class WantedBoardBook
     WantedNotice[] notices = [];
     long receivedAt;
     int nextSeconds;
+    int last;                   // the notice asked about since the server's last word, 0: none
 
     public WantedBoardBook()
     {
@@ -64,7 +65,7 @@ public sealed class WantedBoardBook
         var now = Fit(m.Notices);
         if (opens) asked.Clear();
         else asked.Clear(id => id == Talk || Find(id)?.State != State(now, id));
-        (notices, nextSeconds, receivedAt, IsOpen) = (now, m.NextSeconds, Clock(), true);
+        (notices, nextSeconds, receivedAt, IsOpen, last) = (now, m.NextSeconds, Clock(), true, 0);
         Changed?.Invoke(opens ? WantedChange.Opened : WantedChange.Updated);
 
         static WantedState? State(WantedNotice[] list, int quest)
@@ -95,13 +96,16 @@ public sealed class WantedBoardBook
 
     /// <summary>An answer about the notice is still out.</summary>
     public bool Waits(int quest) => asked.Out(quest);
+    /// <summary>The server has said nothing since the last request: no other goes out, as the movie has it.</summary>
+    public bool Busy => last != 0 && asked.Out(last);
 
     public bool Take(int quest) => Ask(quest, WantedState.Open, WantedBoardRequest.Take);
     public bool Claim(int quest) => Ask(quest, WantedState.Ready, WantedBoardRequest.Claim);
 
     bool Ask(int quest, WantedState from, byte command)
     {
-        if (!IsOpen || Find(quest)?.State != from || !asked.Begin(quest)) return false;
+        if (!IsOpen || Busy || Find(quest)?.State != from || !asked.Begin(quest)) return false;
+        last = quest;
         Send(new WantedBoardRequest(command, quest));
         Changed?.Invoke(WantedChange.Waiting);
         return true;

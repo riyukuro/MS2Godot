@@ -30,6 +30,8 @@ public sealed class WantedBoardView : WindowView
     public Action<WantedMarks> Moved = static _ => { };
     /// <summary>An answer about the notice is still out.</summary>
     public Func<int, bool> Waits = static _ => false;
+    /// <summary>The server has said nothing since the last request: every button waits.</summary>
+    public Func<bool> Busy = static () => false;
     public Func<int> NextSeconds = static () => 0;
     public Func<WantedNotice, int> SpawnSeconds = static _ => 0;
     /// <summary>The text of a "$key" with its values.</summary>
@@ -54,13 +56,15 @@ public sealed class WantedBoardView : WindowView
     public int IndexOf(int quest) => cards.FindIndex(c => c.Quest == quest);
     /// <summary>No further notice can be taken.</summary>
     public bool Full => Held >= MostHeld;
+    /// <summary>A further notice may be asked for: those asked for already count, or the last place would be asked for twice.</summary>
+    public bool HasRoom => Held + cards.Count(c => c.State == WantedState.Open && Waits(c.Quest)) < MostHeld;
 
     /// <summary>What the notice's button does now, null for a notice without one.</summary>
     public string ActKey(WantedCard c) => c.State switch
     {
         WantedState.Open => "$s_wanted_board_take", WantedState.InProgress => "$s_wanted_board_in_progress", WantedState.Ready => "$s_wanted_board_claim", _ => null,
     };
-    public bool CanAct(WantedCard c) => !Waits(c.Quest) && (c.State == WantedState.Ready || c.State == WantedState.Open && !Full);
+    public bool CanAct(WantedCard c) => !Busy() && !Waits(c.Quest) && (c.State == WantedState.Ready || c.State == WantedState.Open && HasRoom);
     public void Act(int quest)
     {
         if (IndexOf(quest) is not (>= 0 and var i) || !CanAct(cards[i])) return;

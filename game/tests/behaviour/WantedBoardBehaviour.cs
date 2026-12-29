@@ -108,7 +108,7 @@ public sealed class WantedBoardBehaviour : PlacedBehaviour
 
     public override IEnumerable<(string, string)> State()
     {
-        yield return ("held", $"{Book.Held} of {Book.Notices.Count}, {Book.Notices.Count(n => Book.Waits(n.QuestId))} asked for");
+        yield return ("held", $"{Book.Held} of {Book.Notices.Count}");
         yield return ("book", Book.IsOpen ? "open" : "closed");
         if (Dialog == null) yield break;
         var native = Native as WantedBoardWindow;
@@ -118,6 +118,7 @@ public sealed class WantedBoardBehaviour : PlacedBehaviour
     public override string[] Script => new[]
     {
         "over act 0; over item 0; out; click act 0; click act 0; server takes 0; click act 0; over act 2; click act 2; click act 2; server claims 2; out",
+        "click act 0; click act 3; click act 2; server takes 0; server claims 2; click act 3; out",
         "server takes 0; click act 3; click act 2; server claims 2; click act 3; server takes 3; out",
         "press act 0; out; release; press act 0; server readies 0; release; click act 0; server claims 0; out",
         "click on; out; click on; click act 5; server takes 5; click back; click back; out; wheel act 0 -1; out; wheel act 0 1; click on; server empties; server opens; out",

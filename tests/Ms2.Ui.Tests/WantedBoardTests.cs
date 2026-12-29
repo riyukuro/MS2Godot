@@ -240,6 +240,24 @@ public class WantedBoardTests
 
     /// <summary>A press that began on Start and ends when the notice is ready does not claim it.</summary>
     [Test, GameData]
+    public void TheLastPlaceIsAskedForOnceAndSilenceGivesItBack([Values] bool phone)
+    {
+        var r = new Rig(phone);     // two of three are held
+        r.Press(0);
+        r.Press(1);
+        r.Press(6);
+        Assert.That((r.Book.Sent.Count, r.Lit(1), r.Lit(6)), Is.EqualTo((1, false, false)), "every button waits for the server's next word");
+        r.Set(5, WantedState.Ready);
+        Assert.That((r.Lit(0), r.Lit(1), r.Lit(6)), Is.EqualTo((false, false, true)), "it said something else: the last place is still asked for");
+        r.Book.Time += 6000; r.C.Tick(); r.Later();
+        Assert.That((r.Lit(0), r.Lit(1)), Is.EqualTo((true, true)));
+        r.Press(1);
+        Assert.That(r.Book.Sent, Is.EqualTo(new[] { "0 " + r.Ids[0], "0 " + r.Ids[1] }));
+        r.Set(1, WantedState.InProgress);
+        Assert.That((r.View.Full, r.Lit(0)), Is.EqualTo((true, false)));
+    }
+
+    [Test, GameData]
     public void APressThatBeganOnStartDoesNotClaim([Values] bool phone)
     {
         var r = new Rig(phone);

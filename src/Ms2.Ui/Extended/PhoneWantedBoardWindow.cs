@@ -129,7 +129,7 @@ public sealed class PhoneWantedBoardWindow : PhoneProgressWindow
     string KindOf(WantedCard c) => WantedBoardView.Stars(c) is { Length: > 0 } stars ? T(c.Kind ?? c.Head) + "  " + stars : T(c.Kind ?? c.Head);
 
     /// <summary>Why the button is off, null when it is not.</summary>
-    string WhyNot(WantedCard c) => View.CanAct(c) ? null : View.Waits(c.Quest) ? T(WaitLabel) : View.FullText;
+    string WhyNot(WantedCard c) => View.CanAct(c) ? null : View.Busy() || View.Waits(c.Quest) || !View.Full ? T(WaitLabel) : View.FullText;
 
     /// <summary>All of a notice in the sheet, with its line and where a field boss is.</summary>
     void Tell(int quest)
