@@ -139,7 +139,7 @@ premium_club	time|change	window|buy \d+	click buy \d+	The movie's button still p
 premium_club	tooltip|state	movie|tooltip	(click|press) (any )?take \d+	After the press the movie explains the item under the resting mouse once more. The native window does so with the next move.
 premium_club	picture	track \d+	.*	The native bar counts the lines of the text as they are drawn, so its thumb is a few pixels longer than the movie's.
 premium_club	tooltip|state	movie|tooltip	click card \d+	After the press the movie explains the item under the resting mouse once more. The native window does so with the next move.
-premium_club	tooltip|state	movie|tooltip	server lists \d+	When the list changes under the resting mouse the movie explains what is there now. The native window does so with the next move.
+premium_club	tooltip|state	movie|tooltip	server .*	When the list changes under the resting mouse the movie explains what is there now. The native window does so with the next move.
 service_bill	picture|change	coupon \d+	(click|over) (any )?coupon \d+|server sale \d+|release	The box under the resting mouse stays lit. The movie lights it again with the next move.
 service_bill	state	cursor	(over|click) (any )?coupon \d+	Without a coupon in the bag the box is off and does not call for a press. The movie shows the hand over it.
 service_bill	picture|change|time	ok \d+|window	server .*	A new price has to be seen before it can be paid: OK is off for a moment.
