@@ -903,6 +903,7 @@ public partial class ProgressDriver : Node
     {
         Sent.Clear();
         Image movie = null;
+        (double X, double Y) stands = default;
         foreach (bool original in new[] { true, false })
         {
             Settings.OriginalInventory = original;
@@ -924,14 +925,24 @@ public partial class ProgressDriver : Node
             {
                 (movie, last) = (last, null);
                 if (Controller.Host.Entity is { } e) GD.Print($"   the movie is centred as {Size(e, "width")} x {Size(e, "height")}");
+                if (Controller.Host.Entity is AsDisplayObject at) stands = (at.x + it.MovieCorner.X * at.scaleX, at.y + it.MovieCorner.Y * at.scaleY);
             }
         }
         double Size(Ms2.Avm2.AsObject e, string side) => Math.Round(Ms2.Avm2.Rt.ToNumber(Controller.Host.Get(e, side)), 2);
         if (Window != null && !ProgressWindowCheck.Phone)
         {
+            // some windows are centred by what shows, their movies by what they hide too: the pictures are compared at the movie's place
+            var own = Controller.Host.Entity as AsDisplayObject;
+            var (x, y) = own != null ? (own.x, own.y) : stands;
+            if (Math.Abs(x - stands.X) > 0.01 || Math.Abs(y - stands.Y) > 0.01)
+            {
+                (own.x, own.y) = stands;
+                await Look("at-the-movies-place");
+            }
             var later = await Later(8);
             Alike(movie, last, [], later, "the open window", it.EarlyBreaks, it.OwnParts);
             foreach (var image in later) image.Dispose();
+            if (own != null) (own.x, own.y) = (x, y);
         }
         movie.Dispose();
     }
