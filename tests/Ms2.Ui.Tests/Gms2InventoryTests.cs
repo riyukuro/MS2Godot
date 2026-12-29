@@ -111,7 +111,7 @@ public class Gms2InventoryTests
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
         var model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
-        var book = new ItemBook { TabOf = id => id switch { 34000001 => ItemBook.InstrumentTab, 35000001 => ItemBook.ScoreTab, _ => 7 }, BaseSlots = _ => 48 };
+        var book = new ItemBook { TabOf = id => id switch { 34000001 => Ms2.Net.Extended.ExtendedTabs.Instrument, 35000001 => Ms2.Net.Extended.ExtendedTabs.Score, _ => 7 }, BaseSlots = _ => 48 };
         book.Apply(new ItemMessage.Add(new EquipItem { Id = 34000001, Uid = 1, InventorySlot = 3, Amount = 1 }));
         book.Apply(new ItemMessage.Add(new EquipItem { Id = 35000001, Uid = 2, InventorySlot = 0, Amount = 1 }));
         var view = new InventoryView(book);
@@ -131,15 +131,15 @@ public class Gms2InventoryTests
         var names = c1.Tabs.Select(t => t.Name).ToList();
         int life = names.IndexOf("life");
         Assert.That(names.Skip(life).Take(3), Is.EqualTo(new[] { "life", "instrument", "score" }));
-        Assert.That(c1.Tabs[life + 1].Tab, Is.EqualTo(ItemBook.InstrumentTab));
-        Assert.That(c1.Tabs[life + 2].Tab, Is.EqualTo(ItemBook.ScoreTab));
-        Assert.That(view.TabButtons[ItemBook.InstrumentTab], Is.EqualTo(life + 1));
-        Assert.That(view.TabButtons[ItemBook.ScoreTab], Is.EqualTo(life + 2));
-        view.SelectTab(ItemBook.InstrumentTab);
+        Assert.That(c1.Tabs[life + 1].Tab, Is.EqualTo(Ms2.Net.Extended.ExtendedTabs.Instrument));
+        Assert.That(c1.Tabs[life + 2].Tab, Is.EqualTo(Ms2.Net.Extended.ExtendedTabs.Score));
+        Assert.That(view.TabButtons[Ms2.Net.Extended.ExtendedTabs.Instrument], Is.EqualTo(life + 1));
+        Assert.That(view.TabButtons[Ms2.Net.Extended.ExtendedTabs.Score], Is.EqualTo(life + 2));
+        view.SelectTab(Ms2.Net.Extended.ExtendedTabs.Instrument);
         Assert.That(c1.SelectedTab, Is.EqualTo(17), "the client's own number");
-        Assert.That(view.Cells(ItemBook.InstrumentTab)[3].Uid, Is.EqualTo(1L));
-        Assert.That(view.Cells(ItemBook.ScoreTab)[0].Uid, Is.EqualTo(2L));
-        Assert.That(view.Capacity(ItemBook.ScoreTab), Is.EqualTo(48));
+        Assert.That(view.Cells(Ms2.Net.Extended.ExtendedTabs.Instrument)[3].Uid, Is.EqualTo(1L));
+        Assert.That(view.Cells(Ms2.Net.Extended.ExtendedTabs.Score)[0].Uid, Is.EqualTo(2L));
+        Assert.That(view.Capacity(Ms2.Net.Extended.ExtendedTabs.Score), Is.EqualTo(48));
         view.SelectTab(0);
         c1.Close(); h1.Unload();
 
@@ -147,7 +147,7 @@ public class Gms2InventoryTests
         {
             var (h, c) = Open(gms2Ids, extended);
             Assert.That(c.Tabs.Select(t => t.Name), Is.EqualTo(names.Where(n => n is not ("instrument" or "score"))), $"gms2 ids {gms2Ids}");
-            Assert.That(view.TabButtons[ItemBook.InstrumentTab], Is.EqualTo(-1));
+            Assert.That(view.TabButtons[Ms2.Net.Extended.ExtendedTabs.Instrument], Is.EqualTo(-1));
             c.Close(); h.Unload();
         }
     }

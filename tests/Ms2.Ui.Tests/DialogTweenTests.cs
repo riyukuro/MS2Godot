@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Shop;
 using NUnit.Framework;
@@ -222,6 +223,7 @@ public class DialogTweenTests
         (typeof(ReportDialogController), true, "UIReportDialog ctor SetTweenEnabled(1) uireportdialog.cpp:71"),
         (typeof(RevivalDialogController), false, "UIRevivalDialog ctor uirevivaldialog.cpp:152: no SetTweenEnabled (UIDialog ctor m_c4 0)"),
         (typeof(RewardDashboardDialogController), false, "an extended server's window, made by UIBossRewardPreviewDialog's ctor uibossrewardpreviewdialog.cpp:178: no SetTweenEnabled (UIDialog ctor m_c4 0)"),
+        (typeof(WantedBoardDialogController), true, "an extended server's window with no class in the client: it eases in as the windows of the player's progress do"),
         (typeof(RouletteDialogController), false, "UIRouletteDialog ctor uirewardnotify.cpp:857: no SetTweenEnabled (UIDialog ctor m_c4 0)"),
         (typeof(RpsEventDialogController), true, "UIRpsEventDialog ctor SetTweenEnabled(1) uirpseventdialog.cpp:172"),
         (typeof(SelectItemBoxController), true, "UISelectItemBoxDialog ctor SetTweenEnabled(1) uiselectitemboxdialog.cpp:104"),

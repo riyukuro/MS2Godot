@@ -13,6 +13,7 @@ using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui;
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using Ms2Godot.Net;
 using Ms2Godot.Ui;
@@ -133,7 +134,7 @@ public partial class FieldRewardsDriver : Node
     {
         var menu = (GameMenuController)Get(hud, "gameMenu");
         menu.RefreshMenu();
-        return menu.Listed.Contains(GameMenuTable.FieldRewardsId);
+        return menu.Listed.Contains(ExtendedMenu.FieldRewardsId);
     }
 
     /// <summary>The bar queues every top entry the check of its definition lets through; the entry is in a group there, so its check is asked.</summary>
@@ -141,7 +142,7 @@ public partial class FieldRewardsDriver : Node
     {
         Call("OpenGamePadMenu");
         var pad = (GamePadMenuController)Get(hud, "gamePadMenu");
-        bool listed = pad.Table.Find(GameMenuTable.FieldRewardsId) is { } def && pad.EnabledBy(def);
+        bool listed = pad.Table.Find(ExtendedMenu.FieldRewardsId) is { } def && pad.EnabledBy(def);
         pad.Close();
         return listed;
     }
@@ -207,7 +208,7 @@ public partial class FieldRewardsDriver : Node
             Connect(profile);
             Is(!session.ExtendedServer && !InClassic() && !InGamePad() && !InNative(), $"{profile.Name}: no menu has the entry");
             Receive(Snapshot(1, 5400, 2, fields));
-            Is(session.FieldRewards.Fields.Count == 0, $"{profile.Name}: its 0xE004 fills nothing");
+            Is(session.Extended.FieldRewards.Fields.Count == 0, $"{profile.Name}: its 0xE004 fills nothing");
             Call("ToggleFieldRewards");
             Is(!Shown, $"{profile.Name}: the toggle opens nothing");
         }
@@ -229,7 +230,7 @@ public partial class FieldRewardsDriver : Node
         Is(session.ExtendedServer, "an extended server's connection");
         Is((InClassic(), InGamePad(), InNative()) == (data, data, data), "the menus have the entry where the data has it");
         Receive(Snapshot(1, 5400, 2, fields));
-        Is(session.FieldRewards.Fields.Count == fields.Length, "0xE004 fills the session's list");
+        Is(session.Extended.FieldRewards.Fields.Count == fields.Length, "0xE004 fills the session's list");
         Call("ToggleFieldRewards");
         Is(Shown == data, "the toggle opens the window where the data has it");
         if (data) await TheWindow(maps, ids, fields, Level);
@@ -238,9 +239,9 @@ public partial class FieldRewardsDriver : Node
         if (data && !Shown) Call("ToggleFieldRewards");
         GetTree().UnloadCurrentScene();
         await Frames(10);
-        Is(typeof(FieldRewardBook).GetField("Changed", Private)!.GetValue(session.FieldRewards) == null, "nothing listens to the list once the HUD is gone");
+        Is(typeof(FieldRewardBook).GetField("Changed", Private)!.GetValue(session.Extended.FieldRewards) == null, "nothing listens to the list once the HUD is gone");
         Receive(w => w.WriteByte(FieldRewardMessage.Clear));
-        Is(session.FieldRewards.Fields.Count == 0, "a clear with no HUD");
+        Is(session.Extended.FieldRewards.Fields.Count == 0, "a clear with no HUD");
         Finish();
     }
 

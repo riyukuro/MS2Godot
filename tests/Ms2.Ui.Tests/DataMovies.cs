@@ -13,7 +13,7 @@ static class DataMovies
     public static readonly string[] KmsOnly = { "uilongtermattendgiftdialog", "uirandomcoupon", "uistancebar" };
 
     /// <summary>The controllers' movies that come only with the data of a server with extensions; the KMS and the GMS2 data have none of them.</summary>
-    public static readonly string[] ExtendedOnly = { "uirewarddashboarddialog" };
+    public static readonly string[] ExtendedOnly = { "uirewarddashboarddialog", "uiwantedboarddialog" };
 
     /// <summary>Names of windows of ours that no data has a movie for: they are only ever drawn by the engine.</summary>
     public static readonly string[] Drawn = { Ms2.Ui.Hud.PhoneHouseController.MovieName };

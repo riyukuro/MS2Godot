@@ -89,7 +89,7 @@ public sealed class ItemKinds
     bool? pieceTabOn;
 
     /// <summary><see cref="TabOf(int, bool)"/> in the current server dialect (stock when no server is joined).</summary>
-    public int TabOf(int id) => TabOf(id, Ms2.Net.ServerDialects.Current == Ms2.Net.ServerDialect.Extended);
+    public int TabOf(int id) => TabOf(id, Ms2.Ui.Extended.ExtendedBag.MoreTabs(packs));
 
     /// <summary>The inventory tab of an item (CItemData::FUN_14053e530); for an unknown item, where the
     /// client says 7 (Unk_Inventory::FUN_140a61870), the likely one of its id (<see cref="ItemReader.UnlistedTab"/>).
@@ -97,7 +97,7 @@ public sealed class ItemKinds
     /// this client's tab numbers (<see cref="Gms2InventoryTab.FromWire"/>): its survival tab (wire 14, 44 items in the GMS2 data) is
     /// <see cref="ItemBook.SurvivalTab"/>; its pet equipment tab (wire 8, the file type 17, which no GMS2 item has) is -1. With
     /// <paramref name="extendedTabs"/> (the extended server dialect) that server's client rule on top
-    /// (<see cref="Ms2.Ui.Items.ItemData.Gms2ExtendedTab"/>), with its instrument and score tabs.</summary>
+    /// (<see cref="Ms2.Net.Extended.ExtendedTabs"/>), with its own tabs.</summary>
     public int TabOf(int id, bool extendedTabs)
     {
         if (Row(id) is not { } r) return ItemReader.UnlistedTab(id);

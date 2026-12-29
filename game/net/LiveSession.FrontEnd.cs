@@ -92,7 +92,7 @@ public partial class LiveSession
         leavingLogin = false;
         if (game is not { } g) return;
         game = null;
-        FieldRewards.Clear();
+        Extended.Clear();
         entry = null;
         gameGeneration++;   // its late events are not the next start's
         g.Dispose();
