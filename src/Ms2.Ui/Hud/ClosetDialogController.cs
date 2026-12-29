@@ -231,6 +231,8 @@ public sealed partial class ClosetDialogController : UiController
         if (Host?.Entity == null) return;
         var visible = Store.All.Where(t => t.HasInfo).ToList();
         var tab = (uint)row < (uint)visible.Count ? visible[row] : null;
+        // the key was asked for the look that was open; the movie's field loses the focus with a press on another tab
+        if (Native != null && WaitingForKey && pendingKeyTab.Index != tab?.Index) ClearPendingKey();
         Selected = tab?.Index ?? -1;
         changed.Clear();
         if (tab == null)

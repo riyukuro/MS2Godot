@@ -259,9 +259,7 @@ public class WardrobeWindowTests
     public void ALookTakesAKey([Values] bool phone)
     {
         var r = new Rig(phone);
-        var keys = r.Model.Keys = new KeyTable(ProgressData.Of.Packs, "en");
-        keys.LoadDefaultKeys();
-        keys.ClosetTabName = r.C.Store.NameOf;
+        var keys = KeysOf(r);
         int free = Enumerable.Range(2, 0xce).First(k => KeyTable.IsKeyRebindable(k) && keys.TryGetBinding(k, out var b) && b.Code == 0);
         r.Key();
         Assert.That((r.View.Asking, r.C.WaitingForKey), Is.EqualTo((true, true)));
@@ -278,6 +276,40 @@ public class WardrobeWindowTests
         r.C.Close();
         r.Hand.Close();
         Assert.That(r.C.OnKeyInput(free), Is.False, "a closed wardrobe takes no key");
+    }
+
+    static KeyTable KeysOf(Rig r)
+    {
+        var keys = r.Model.Keys = new KeyTable(ProgressData.Of.Packs, "en");
+        keys.LoadDefaultKeys();
+        keys.ClosetTabName = r.C.Store.NameOf;
+        return keys;
+    }
+
+    [Test, GameData]
+    public void TheNextLookByPadTakesNoKeyThatWasAskedForTheLastOne()
+    {
+        var r = new Rig(false);
+        var keys = KeysOf(r);
+        int free = Enumerable.Range(2, 0xce).First(k => KeyTable.IsKeyRebindable(k) && keys.TryGetBinding(k, out var b) && b.Code == 0);
+        r.Key();
+        Assert.That(r.Hand.Pc.StepTab(1), Is.True);
+        Assert.That((r.View.Current, r.View.Asking, r.C.WaitingForKey), Is.EqualTo((1, false, false)));
+        Assert.That((r.C.OnKeyInput(free), r.Sent.Count), Is.EqualTo((false, 0)), "the key does what it does in the game");
+        r.Hand.Close();
+    }
+
+    [Test, GameData]
+    public void ALookThatComesFromTheServerLeavesTheKeyFieldWaiting([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        KeysOf(r);
+        r.Key();
+        r.Save(r.Piece(Top, static d => d.EquipSubtype != 0x16));
+        Assert.That((r.View.Asking, r.C.WaitingForKey), Is.EqualTo((true, true)), "what is shown is what the next key does");
+        r.View.LeaveKey();
+        Assert.That((r.View.Asking, r.C.WaitingForKey), Is.EqualTo((false, false)));
+        r.Hand.Close();
     }
 
     // ---- all sizes

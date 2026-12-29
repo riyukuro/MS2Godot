@@ -56,10 +56,10 @@ public sealed class ClosetView : WindowView
     }
     public void SetLayers(int count) => Layers = count;
 
-    /// <summary>The open tab and what it holds.</summary>
+    /// <summary>The open tab and what it holds. Whether the key field waits is told by <see cref="SetAsking"/> alone.</summary>
     public void Show(int row, ClosetDialogController.ClosetCell[] all, int layer, bool empty, string keyName)
     {
-        (Current, Layer, CanLayer, CanClear, KeyName, Asking) = (row, layer, row >= 0 && empty, row >= 0 && !empty, keyName ?? "", false);
+        (Current, Layer, CanLayer, CanClear, KeyName) = (row, layer, row >= 0 && empty, row >= 0 && !empty, keyName ?? "");
         SetCells(all);
     }
     public void SetCells(ClosetDialogController.ClosetCell[] all)
