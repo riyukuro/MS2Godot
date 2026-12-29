@@ -1,0 +1,183 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 13:17:29 -0600
+Subject: [PATCH] WorkerThreadPool: a group asked for with no tasks still does
+ its elements
+
+With 0 for the number of tasks and at least one element, no task was posted: the
+elements were never done and whoever waited for the group never woke up. Scripts can
+ask for that. Such a group gets one task.
+
+The test beside it posts short groups from six threads and from tasks of the pool, with
+all numbers of elements around the number of threads. GODOT_POOL_STRESS_SECONDS runs it
+longer.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp            |   3 +-
+ .../core/threads/test_worker_thread_pool.cpp  | 137 ++++++++++++++++++
+ 2 files changed, 139 insertions(+), 1 deletion(-)
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index 1dcc8ea2..00e404f4 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -674,7 +674,8 @@ WorkerThreadPool::GroupID WorkerThreadPool::_add_group_task(const Callable &p_ca
+ 		p_tasks = MAX(1u, threads.size());
+ 	}
+ 	// A task takes elements until none is left. One more than there are elements only wakes a thread for nothing.
+-	p_tasks = MIN(p_tasks, p_elements);
++	// With none nobody would do the elements, and who waits for the group would never wake up.
++	p_tasks = MIN(MAX(p_tasks, 1), p_elements);
+ 
+ 	MutexLock<BinaryMutex> lock(task_mutex);
+ 
+diff --git a/tests/core/threads/test_worker_thread_pool.cpp b/tests/core/threads/test_worker_thread_pool.cpp
+index f5c74ffb..035245ab 100644
+--- a/tests/core/threads/test_worker_thread_pool.cpp
++++ b/tests/core/threads/test_worker_thread_pool.cpp
+@@ -304,4 +304,141 @@ TEST_CASE("[WorkerThreadPool] An empty group ends at once after the languages ar
+ 	memdelete(pool);
+ }
+ 
++// Short groups from many sides at once: from threads of their own and from tasks of the pool, with all numbers of elements around
++// the number of threads, both priorities, and a task that waits for each. GODOT_POOL_STRESS_SECONDS runs it longer.
++struct ManyGroups {
++	WorkerThreadPool *pool = nullptr;
++	int threads = 0;
++	SafeFlag stop;
++	SafeNumeric<uint64_t> groups, wrong;
++	SafeNumeric<int> waiting; // Threads of the pool that wait for a group: they do not take other tasks meanwhile.
++
++	struct One {
++		ManyGroups *self = nullptr;
++		SafeNumeric<uint32_t> seen[80];
++		int inner = 0; // The number of elements that post a group themselves.
++		uint32_t seed = 0;
++	};
++
++	static uint32_t next(uint32_t &r_seed) {
++		r_seed ^= r_seed << 13;
++		r_seed ^= r_seed >> 17;
++		r_seed ^= r_seed << 5;
++		return r_seed;
++	}
++
++	static void element(void *p_one, uint32_t p_index) {
++		One *one = (One *)p_one;
++		one->seen[p_index].increment();
++		if ((int)p_index < one->inner) {
++			// One thread always stays free for the inner groups.
++			if (one->self->waiting.increment() < one->self->threads) {
++				uint32_t seed = one->seed + p_index * 77 + 1;
++				one->self->group(seed, false);
++			}
++			one->self->waiting.decrement();
++		}
++	}
++
++	void group(uint32_t &r_seed, bool p_nest) {
++		One one;
++		one.self = this;
++		const int counts[] = { 0, 1, 1, 2, 3, threads - 1, threads, threads + 1, 70 };
++		const int elements = counts[next(r_seed) % 9];
++		const int tasks[] = { -1, -1, -1, 1, 2, threads * 3 };
++		one.inner = p_nest && next(r_seed) % 4 == 0 ? 2 : 0;
++		one.seed = next(r_seed);
++		// A task that waits for another works on other tasks meanwhile. A low priority one that got an element with an inner group
++		// would hold the place this group needs, so inner groups have high priority.
++		const bool high = one.inner > 0 || !p_nest || next(r_seed) % 3 != 0;
++		WorkerThreadPool::GroupID id = pool->add_native_group_task(&ManyGroups::element, &one, elements, tasks[next(r_seed) % 6], high);
++		pool->wait_for_group_task_completion(id);
++		for (int i = 0; i < 80; i++) {
++			if (one.seen[i].get() != (i < elements ? 1u : 0u)) {
++				wrong.increment();
++			}
++		}
++		groups.increment();
++	}
++
++	struct Poster {
++		ManyGroups *self = nullptr;
++		uint32_t seed = 0;
++		Thread thread;
++	};
++	static void small_task(void *p_count) {
++		((SafeNumeric<uint32_t> *)p_count)->increment();
++	}
++	static void awaiting_task(void *p_poster) {
++		Poster *poster = (Poster *)p_poster;
++		SafeNumeric<uint32_t> count;
++		WorkerThreadPool::TaskID task = poster->self->pool->add_native_task(&ManyGroups::small_task, &count, true);
++		poster->self->pool->wait_for_task_completion(task);
++		if (count.get() != 1) {
++			poster->self->wrong.increment();
++		}
++	}
++	static void post(void *p_poster) {
++		Poster *poster = (Poster *)p_poster;
++		while (!poster->self->stop.is_set()) {
++			poster->self->group(poster->seed, true);
++			const uint32_t what = next(poster->seed) % 16;
++			if (what < 4) {
++				WorkerThreadPool::TaskID task = poster->self->pool->add_native_task(&ManyGroups::awaiting_task, poster, what < 2);
++				poster->self->pool->wait_for_task_completion(task);
++			} else if (what == 4) {
++				OS::get_singleton()->delay_usec(200); // The threads go to sleep.
++			}
++		}
++	}
++};
++
++TEST_CASE("[WorkerThreadPool] Short groups from many sides all end") {
++	const double seconds = MAX(0.5, OS::get_singleton()->get_environment("GODOT_POOL_STRESS_SECONDS").to_float());
++	for (int threads : { 2, 3, 4, 8 }) {
++		ManyGroups m;
++		m.pool = memnew(WorkerThreadPool(false));
++		m.threads = threads;
++		m.pool->init(threads, 0.3);
++		ManyGroups::Poster posters[6];
++		for (int i = 0; i < 6; i++) {
++			posters[i].self = &m;
++			posters[i].seed = 1234567 * (i + 1) + threads;
++			posters[i].thread.start(&ManyGroups::post, &posters[i]);
++		}
++		uint64_t last = 0;
++		int still = 0;
++		for (int ms = 0; ms < seconds * 1000 && still < 200; ms += 50) {
++			OS::get_singleton()->delay_usec(50000);
++			const uint64_t groups = m.groups.get();
++			still = groups == last ? still + 1 : 0;
++			last = groups;
++		}
++		REQUIRE_MESSAGE(still < 200, "No group has ended for ten seconds.");
++		m.stop.set();
++		for (ManyGroups::Poster &poster : posters) {
++			poster.thread.wait_to_finish();
++		}
++		CHECK_MESSAGE(m.wrong.get() == 0, "Each element is done once.");
++		if (seconds > 0.5) {
++			MESSAGE(vformat("%d threads: %d groups", threads, (int64_t)m.groups.get()));
++		}
++		m.pool->finish();
++		memdelete(m.pool);
++	}
++}
++
++TEST_CASE("[WorkerThreadPool] A group of no tasks still does its elements") {
++	SafeNumeric<uint32_t> count;
++	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
++	WorkerThreadPool::GroupID group = pool->add_native_group_task([](void *p_count, uint32_t) { ((SafeNumeric<uint32_t> *)p_count)->increment(); }, &count, 3, 0, true);
++	for (int ms = 0; ms < 3000 && count.get() < 3; ms++) {
++		OS::get_singleton()->delay_usec(1000);
++	}
++	CHECK(count.get() == 3);
++	if (count.get() == 3) {
++		pool->wait_for_group_task_completion(group);
++	}
++}
++
+ } // namespace TestWorkerThreadPool
+-- 
+2.56.1
+
