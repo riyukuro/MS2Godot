@@ -37,7 +37,7 @@ public class ExtendedFeaturesTests
     public void WithoutAServerOnlyWhatCanBeLookedAtIsThere()
     {
         var f = Of(null, false);
-        Assert.That(all.Where(f.On), Is.EqualTo(new[] { ExtendedFeature.FieldRewards, ExtendedFeature.FishingBookEntry, ExtendedFeature.WantedBoard }));
+        Assert.That(all.Where(f.On), Is.EqualTo(new[] { ExtendedFeature.FieldRewards, ExtendedFeature.WantedBoard }));
     }
 
     /// <summary>Every answer follows the server at once: from an extended one to a stock one, no feature stays.</summary>
@@ -52,14 +52,16 @@ public class ExtendedFeaturesTests
         Assert.That(all.Where(f.On), Is.Empty);
     }
 
+    /// <summary>The fishing book's window is every client's own, so its entry follows the data alone, on every server.</summary>
     [Test]
     public void TheMenusHideTheServersEntriesOnAStockServer()
     {
         foreach (var e in ExtendedMenu.Entries)
         {
-            Assert.That(ExtendedMenu.Shown(e, Of(false, false)), Is.False, e.XmlName);
+            bool ofTheData = e.Def.Id == ExtendedMenu.FishingBookId;
+            Assert.That(ExtendedMenu.Shown(e, Of(false, false)), Is.EqualTo(ofTheData), e.XmlName);
             Assert.That(ExtendedMenu.Shown(e, Of(true, true)), Is.True, e.XmlName);
-            Assert.That(e.Def.EnabledBy, Is.EqualTo(ExtendedMenu.EnabledBy), "every menu asks for it");
+            Assert.That(e.Def.EnabledBy, Is.EqualTo(ofTheData ? null : ExtendedMenu.EnabledBy), "every menu asks for it");
             Assert.That((ExtendedMenu.Find(e.Def.Id), ExtendedMenu.Find(e.XmlName)), Is.EqualTo((e, e)));
         }
         Assert.That(ExtendedMenu.Shown(ExtendedMenu.Find("Guild"), Of(false, false)), Is.True, "an entry every client has");

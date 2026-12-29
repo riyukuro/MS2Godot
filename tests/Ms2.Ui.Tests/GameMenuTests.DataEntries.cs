@@ -83,7 +83,7 @@ public partial class GameMenuTests
         var classic = new GameMenuController { Table = table, EnabledBy = Enabled, FilterPasses = _ => true };
         SocialAndMenuGapTests.OpenMovie(classic, packs, NewModel());
         Assert.That(classic.Listed.Contains(ExtendedMenu.FieldRewardsId), Is.EqualTo(offered), "classic");
-        Assert.That(classic.Listed.Contains(ExtendedMenu.FishingBookId), Is.EqualTo(offered));
+        Assert.That(classic.Listed, Does.Contain(ExtendedMenu.FishingBookId), "its window is every client's: the data alone names it");
 
         long clock = 0;
         var pad = new GamePadMenuController { Table = table, EnabledBy = Enabled, FilterPasses = _ => true, Clock = () => clock };
@@ -91,7 +91,7 @@ public partial class GameMenuTests
         Assert.That(pad.PendingMenus.Contains(ExtendedMenu.FieldRewardsId), Is.EqualTo(offered), "gamepad, top");
         for (int i = 0; pad.PendingMenus.Count > 0 && i < 100; i++) pad.Tick(clock += GamePadMenuController.MoveMs);
         Assert.That(PadNames(h).Contains("fieldrewards"), Is.EqualTo(offered), "gamepad, movie");
-        Assert.That(PadNames(h).Contains("fishingbook"), Is.EqualTo(offered));
+        Assert.That(PadNames(h), Does.Contain("fishingbook"));
     }
 
     static List<string> PadNames(UiHost h)

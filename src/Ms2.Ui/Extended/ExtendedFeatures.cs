@@ -10,8 +10,6 @@ public enum ExtendedFeature
 {
     /// <summary>The field rewards window and its menu entry.</summary>
     FieldRewards,
-    /// <summary>The fishing book in the game menu; the window itself is the stock one.</summary>
-    FishingBookEntry,
     /// <summary>The bag's own tabs for instruments and music scores.</summary>
     BagTabs,
     /// <summary>Charges given back to a recharge skill.</summary>
@@ -40,7 +38,7 @@ public sealed class ExtendedFeatures
     public bool Server(ExtendedFeature feature) => feature switch
     {
         // a window or an entry of the data can be looked at without a server; a stock server has nothing to put in it
-        ExtendedFeature.FieldRewards or ExtendedFeature.FishingBookEntry or ExtendedFeature.WantedBoard => Connected() != false,
+        ExtendedFeature.FieldRewards or ExtendedFeature.WantedBoard => Connected() != false,
         // the bag is filed by the login's dialect: it is read before the first field and kept over a server move
         ExtendedFeature.BagTabs => LoggedIn(),
         _ => Connected() == true,
@@ -58,7 +56,6 @@ public static class ExtendedData
     {
         var has = new bool[Enum.GetValues<ExtendedFeature>().Length];
         has[(int)ExtendedFeature.FieldRewards] = packs.Exists("Resource/Gfx", RewardDashboardDialogController.MovieName + ".gfx");
-        has[(int)ExtendedFeature.FishingBookEntry] = true;      // the data's own menu table names it, or there is no entry
         has[(int)ExtendedFeature.BagTabs] = LobbyFeatures.LocaleOf(packs) == "NA";     // the item files that carry the global tab rule
         has[(int)ExtendedFeature.SkillCharges] = true;
         has[(int)ExtendedFeature.WantedBoard] = packs.Exists("Xml", WantedBoardTable.File) && packs.Exists("Resource/Gfx", WantedBoardDialogController.MovieName + ".gfx");
