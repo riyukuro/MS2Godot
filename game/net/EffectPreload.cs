@@ -313,10 +313,29 @@ public sealed partial class EffectPreload : Node
         var data = BuffLevel(id, lv);
         if (data == null) return;
         foreach (var f in BuffFiles(data)) AddFile(f, casterKind);
+        if (casterKind == Ms2.Audio.SoundMusicEffectState.CasterMyPc && data.Icon.Length > 0) ReadIcon(data.Icon);
         foreach (var (skill, skillLevel) in data.Skills) AddSkill((int)skill, skillLevel, casterKind);
         foreach (var (buff, buffLevel) in data.Additionals)
             if (buff != (uint)id) AddBuff((int)buff, buffLevel, casterKind);
     }
+
+    /// <summary>The icon a buff of the own PC's skills puts on its row, read once on a worker: the first cast otherwise waits for the
+    /// drive as the row draws it.</summary>
+    void ReadIcon(string icon)
+    {
+        if (!icons.Add(icon)) return;
+        string language = GameOptions.StringLanguage;
+        IconReads = IconReads.ContinueWith(_ =>
+        {
+            if (dropped) return;
+            try { if (Ui.UiAssets.TouchImage(packs, icon, language) is { } name) lock (IconsRead) IconsRead.Add(name); }
+            catch (Exception) { }   // the row's own read reports it
+        }, TaskScheduler.Default);
+    }
+    readonly HashSet<string> icons = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The icon files read ahead, and the end of the reads asked for so far (the test's view).</summary>
+    internal readonly List<string> IconsRead = new();
+    internal Task IconReads = Task.CompletedTask;
 
     /// <summary>The npcs a field can spawn: every npc spawn point's npc list (a trigger spawns some of them later), and the
     /// npcs the field's region spawn rows pick (FindSpawnResult, <see cref="RegionSpawnTable.Candidates"/>).</summary>

@@ -16,7 +16,7 @@ namespace Ms2Godot.Tests;
 /// (EffectPreload.AddBook), for the whole book of each job:
 /// - every skill a cast of the book can turn into (the later parts of a combo, the skill an effect swaps in) is in the list;
 /// - once the list is worked off, no model of a listed effect is parsed by its caller any more, a swoosh's or ribbon's among them,
-///   and no texture a strip draws is decoded on the main thread.
+///   and no texture a strip draws is decoded on the main thread; the icons of the buffs its skills put on are read ahead.
 /// - another weapon put on in the field brings its normal attack in, the worn swim gem its rings and sequences, before anybody knows more of the own PC
 ///   than its data; and a strip's nif listed for the own PC after somebody else's is kept as the own PC's.
 /// - the textures of a listed effect are still there when nothing has shown it for longer than the cache keeps a texture, and there again
@@ -50,7 +50,7 @@ public partial class OwnSkillPreloadCheck : Node3D
         var data = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Skills.Skills;
         var effects = EffectTable.For(packs);
         var args = OS.GetCmdlineUserArgs();
-        int only = Array.IndexOf(args, "--job") is var at and >= 0 ? int.Parse(args[at + 1]) : 0, follow = 0, strips = 0;
+        int only = Array.IndexOf(args, "--job") is var at and >= 0 ? int.Parse(args[at + 1]) : 0, follow = 0, strips = 0, icons = 0;
         foreach (var job in Ms2.Ui.Skills.JobTable.Load(packs).AllJobs)
         {
             if (only > 0 && (int)job.JobGroupId != only) continue;
@@ -76,6 +76,8 @@ public partial class OwnSkillPreloadCheck : Node3D
             Expect(missing.Count == 0, $"job {job.JobGroupId}: {missing.Count} skills a cast turns into are not listed: {string.Join(", ", missing.Take(10))}");
             follow += reached.Count(id => !ids.Contains(id));
 
+            pre.IconReads.Wait();
+            icons += ids.Count(id => pre.IconsRead.Any(i => i.EndsWith($"/{id}_buff.png", StringComparison.OrdinalIgnoreCase)));
             long from = Stopwatch.GetTimestamp();
             while (pre.Step()) { }
             double ms = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
@@ -107,6 +109,7 @@ public partial class OwnSkillPreloadCheck : Node3D
                 return scene;
             }
         }
+        Expect(only > 0 || icons > 0, "no icon of a skill's own buff was read ahead");
         Expect(only > 0 || follow > 0 && strips > 0, $"{follow} follow-ups, {strips} strips (the check sees nothing)");
     }
 
