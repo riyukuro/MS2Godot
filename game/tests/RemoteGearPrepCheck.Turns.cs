@@ -74,6 +74,41 @@ public partial class RemoteGearPrepCheck
         finally { RemoteLayer.PrepMs = was; stub.QueueFree(); await Frame(); }
     }
 
+    /// <summary>Ten players leave in one frame: gone and unseen at once, their bodies deleted one a frame where a frame has no time.</summary>
+    async System.Threading.Tasks.Task Leave()
+    {
+        double was = RemoteLayer.DressMs;
+        var l = Layer(out var stub, out _);
+        try
+        {
+            await Frame();
+            long orphans = Orphans();
+            for (int i = 0; i < 10; i++) l.Tracker.AddUser(new UserAddedEvent(0, User(560 + i, i % 2, 10 * (1 + i % 8)), false));
+            Check(await Until(() => l.HeldUsers == 0 && l.HasUser(569)), "ten players to leave were not shown");
+            await Settle(l);
+            var bodies = Enumerable.Range(560, 10).Select(i => (CharacterBody3D)l.NodeOf(i)).ToList();
+            int Here() => bodies.Count(static x => IsInstanceValid(x) && !x.IsQueuedForDeletion());
+            RemoteLayer.DressMs = 0;
+            for (int i = 0; i < 10; i++) l.Tracker.Events.Enqueue(new UserRemovedEvent(0, 560 + i));
+            // one of them comes back before its old body is deleted
+            l.Tracker.AddUser(new UserAddedEvent(0, User(569, 1, 20), false));
+            await Until(() => !l.HasUser(560));
+            int left = Here();
+            Check(left is 8 or 9, $"{left} of ten bodies left after the frame they left in (8 or 9 expected)");
+            Check(bodies.Where(IsInstanceValid).All(static x => !x.IsVisibleInTree() && x.CollisionLayer == 0 && !x.CanProcess()), "the body of a player who left is seen, met or moved");
+            for (int f = 1; f < 12; f++) { int before = Here(); await Frame(); Check(before - Here() <= 1, $"{before - Here()} bodies deleted in a frame without time"); }
+            Check(Here() == 0 && l.Leavers == 0, $"{Here()} bodies of players who left stay");
+            Check(await Until(() => l.HasUser(569)), "the player who came back was not shown");
+            // the field goes before a body is deleted
+            l.Tracker.Events.Enqueue(new UserRemovedEvent(0, 569));
+            await Until(() => !l.HasUser(569));
+            stub.QueueFree();
+            for (int i = 0; i < 10; i++) await Frame();
+            Check(Orphans() <= orphans, $"players who left leave {Orphans() - orphans} nodes");
+        }
+        finally { RemoteLayer.DressMs = was; if (IsInstanceValid(stub)) stub.QueueFree(); await Frame(); }
+    }
+
     async System.Threading.Tasks.Task Turns(bool native)
     {
         Settings.NativePlayerPoses = native;

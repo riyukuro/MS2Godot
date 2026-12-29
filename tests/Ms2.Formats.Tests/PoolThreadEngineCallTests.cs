@@ -359,7 +359,7 @@ public class PoolThreadEngineCallTests
             "the tables the first players ask in play: each behind its Lazy or its lock, PackSet reads, no engine but the warning " +
             "of a special ability table that does not read"),
         new("scripts/world/GroundEffects.cs", "steps.SoundsOfGrounds([ground]", null,
-            "a ground's step file and its effect files' sound names (Ms2.Audio's concurrent tables, PackSet reads, no engine); the " +
+            "a ground's step file and its effect files' sound names (Ms2.Audio's tables behind their lock, PackSet reads, no engine); the " +
             "main thread asks for the ground only once the task completed"),
         new("tests/QuitShaderLoadCheck.cs", "ModelBuilder.CharacterShaderOf(\"cull_disabled\", \"\")", null,
             "the quit's check: a worker that asks for a shader on purpose while the quit waits for it, between EngineCalls.Enter and Leave"),

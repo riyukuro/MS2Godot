@@ -2041,6 +2041,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         try
         {
             Drain();
+            FreeLeavers();
             // meshes of gear whose player is gone, when nobody waits
             while (heldUsers.Count == 0 && ArrivalTime.Ms < DressMs / 2)
             {
@@ -2069,7 +2070,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 if (add.User.User.CharacterId == selfCharacter) break;
                 // a replaced or leaving PC: PCBase::vfunc_15 (pcbase.cpp:873) clears buffs while the PC is still in the map (worldservice_1.cpp:3216-3220);
                 // ~PC drops its m_spRandomTarget12c8 (pc.cpp:738), and the new PC's starts at 1 (randomtargeteffect.cpp:149)
-                if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); ReleaseSetEffects(old); users.Remove(add.User.ObjectId); playerHide?.RemovePlayer(old.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); LiveSession.Instance?.RandomTargetPcGone(old.ObjectId); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); poses?.Remove(old.Baked); old.Pc.Free(); }
+                if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); ReleaseSetEffects(old); users.Remove(add.User.ObjectId); playerHide?.RemovePlayer(old.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); LiveSession.Instance?.RandomTargetPcGone(old.ObjectId); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); poses?.Remove(old.Baked); FreeBody(old.Pc); }
                 if (old != null) { DropMagicGuide(old); TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                 long dressAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 bool parts = LiveSession.LiveCheck && !SpawnCost.On;
@@ -2136,7 +2137,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                     DropMagicGuide(gone);
                     remoteMagics.Remove(rem.ObjectId);
                     hitEffects.Remove(rem.ObjectId);
-                    tags.Remove(gone.Root); bars.Remove(gone.Root); banners?.Remove(gone.ObjectId); gone.Death.Free(); FreeRidee(gone); gone.Pc.Free();
+                    tags.Remove(gone.Root); bars.Remove(gone.Root); banners?.Remove(gone.ObjectId); gone.Death.Free(); FreeRidee(gone); FreeBody(gone.Pc);
                     TargetBar()?.Untrack(gone.ObjectId);      // UIUpperHpBar::vfunc_o70_2: the shown PC's bar goes
                     PcLeft?.Invoke(gone.ObjectId);
                     PcDestroyed?.Invoke(gone.Name ?? "");
