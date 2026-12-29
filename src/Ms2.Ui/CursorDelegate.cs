@@ -39,14 +39,16 @@ public sealed class CursorDelegate
 
     /// <summary>The text field and UTF-16 range [Begin, End) of the clickable html "event:" link currently under the mouse,
     /// or (null, 0, 0) when none.</summary>
-    public static (AsTextField Field, int Begin, int End) HoveredLink { get; private set; }
+    public static (AsTextField Field, int Begin, int End) HoveredLink { get => hoveredLink; private set => hoveredLink = value; }
+    [System.ThreadStatic] static (AsTextField Field, int Begin, int End) hoveredLink;     // the thread's, as the cursor below
 
     /// <summary>Raised when <see cref="HoveredLink"/> changes so views can show or clear subtle hover underline feedback.</summary>
+    [field: System.ThreadStatic]
     public static event System.Action<AsTextField, int, int> LinkHoverChanged;
 
     /// <summary>Optional view-side zero-allocation glyph hit callback returning the UTF-16 character index at local point
     /// (lx, ly), -1 when the point is outside every glyph of a registered view field, or -2 when the field has no view.</summary>
-    public static System.Func<AsTextField, double, double, int> TextFieldGlyphAt;
+    [System.ThreadStatic] public static System.Func<AsTextField, double, double, int> TextFieldGlyphAt;
 
     static readonly object[] HandArgs = { Hand }, RotateArgs = { Rotate };
     [System.ThreadStatic] static CursorDelegate activeLinkOwner;
@@ -58,7 +60,8 @@ public sealed class CursorDelegate
     readonly System.Collections.Generic.List<(int Begin, int End)> watchedLinkSpans = new();
     bool overLink;
     bool rightDown;                 // m_rightDown
-    // m_currentCursor, shared by the movies' delegates as the client's one delegate's. It and the two below are the thread's: the game's
+    // m_currentCursor, shared by the movies' delegates as the client's one delegate's. It, the two below and the link under the
+    // mouse with those who ask for it are the thread's: the game's
     // interface runs on one, and tests that run beside each other have a mouse each
     [System.ThreadStatic] static uint? cursor;
     static uint current { get => cursor ?? Hand; set => cursor = value; }
