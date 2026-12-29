@@ -19,6 +19,9 @@ internal sealed class ShaderFormWarm
     int next = -1, done, running, working;
     // the shaders of the forms another pass draws, until no pipeline is being compiled (LetGoHeld)
     readonly System.Collections.Concurrent.ConcurrentBag<Shader> held = new();
+    // how many such forms are at the list's start and not done; the forms after them wait until their shaders are let go
+    int layered;
+    readonly ManualResetEventSlim letGo = new(false);
     volatile bool stop;
     volatile int keep = int.MaxValue;
     readonly ManualResetEventSlim go = new(true);
@@ -77,6 +80,8 @@ internal sealed class ShaderFormWarm
     {
         long since = System.Diagnostics.Stopwatch.GetTimestamp();
         running = working = workers;
+        layered = work.FindAll(static w => w.Layer != 0).Count;
+        if (layered == 0) letGo.Set();
         for (int i = 0; i < workers; i++)
         {
             int self = i;
@@ -90,7 +95,7 @@ internal sealed class ShaderFormWarm
     }
 
     /// <summary>Each worker ends after the form it is at.</summary>
-    internal void Stop() { stop = true; go.Set(); }
+    internal void Stop() { stop = true; go.Set(); letGo.Set(); }
 
     /// <summary>All but <paramref name="count"/> workers end after the form they are at.</summary>
     internal void Keep(int count) => keep = count;
@@ -102,7 +107,8 @@ internal sealed class ShaderFormWarm
         if (on) go.Set(); else go.Reset();
     }
 
-    /// <summary>The last worker lets the held shaders go, once no pipeline is being compiled. The renderer frees a shader after
+    /// <summary>Lets the held shaders go, once no pipeline is being compiled: after the last form of a pass of its own (all of them
+    /// held to the list's end were 0.3 GB), and the last worker what a stop left. The renderer frees a shader after
     /// the compiles of its pipelines and its frame waits for them, and nothing tells when those of a form another pass draws are
     /// done: let go at once, each held the window for up to a second. Also after <see cref="Stop"/>; the quit ends it.</summary>
     void LetGoHeld()
@@ -120,13 +126,21 @@ internal sealed class ShaderFormWarm
         }
     }
 
+    void LayeredDone(int i)
+    {
+        if (work[i].Layer == 0 || Interlocked.Decrement(ref layered) != 0) return;
+        LetGoHeld();
+        letGo.Set();
+    }
+
     void Work(int self)
     {
         while (true)
         {
             if (Volatile.Read(ref next) < work.Count - 1) go.Wait();   // with nothing left to take it ends, a field or not
             if (stop || self >= keep || Interlocked.Increment(ref next) is var i && i >= work.Count) return;
-            if (!EngineCalls.Enter()) return;
+            if (work[i].Layer == 0) letGo.Wait();
+            if (stop || !EngineCalls.Enter()) { LayeredDone(i); return; }
             long at = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
@@ -146,7 +160,11 @@ internal sealed class ShaderFormWarm
             }
             // a form that cannot be made counts as done: it would fail at every start
             catch (Exception e) { EngineCalls.Warn($"shader form {work[i].Name.Replace('\t', ' ')}: {e.Message}"); }
-            finally { EngineCalls.Leave(); }
+            finally
+            {
+                EngineCalls.Leave();
+                LayeredDone(i);
+            }
             Interlocked.Increment(ref done);
             if (times) EngineCalls.Print($"shader form {i} {System.Diagnostics.Stopwatch.GetElapsedTime(at).TotalMilliseconds:0.0} ms, {work[i].Formats.Length} formats: {work[i].Name.Replace('\t', ' ')}");
         }
