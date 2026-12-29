@@ -843,6 +843,14 @@ Patches 0117, 0121, 0122, 0123 and those after are about single slow frames and 
 - 0126: a physics step that is short does its contacts itself in place of waking the thread pool twice. The limit is a cost: a pair with
   nothing to test (all of the game's) counts 1, a pair of simple shapes 32, up to 256 together; a mesh or a soft body goes to the pool.
 - 0127: a group without elements can be posted while the engine ends. It read a null pointer once the languages were gone.
+- 0128: the smoothed frame times stay with the clock. The rate they are made from is a whole number and may be a few percent off: the rest
+  grew into a step of twice the length every few seconds (59.94 Hz), or, with frames faster than the rate, into a game that ran up to
+  5 % too fast for as long as that lasted (a screen with a variable refresh rate that settled at 138 FPS and then reached 144). The rest is
+  now paid in small parts. The smoothing also learns a slower screen (after about 1,000 frames of one steady rate), knows the rate from
+  before the last change at once (the limit for a window in the background), and leaves a first guess that two readings contradict.
+- 0129: a group of the thread pool asked for with no tasks gets one. Its elements were never done, and who waited for them never woke up.
+- 0130: tests only: a short physics step posts no task, a long one does, and both end in the same places to the last bit.
+- 0131: tests only: the tests of the log file wait for the thread that writes it (0122).
 
 Patch 0110 is about the graphics card: with `directional_shadow/box_filter` the sun's shadow is read with four gathers
 instead of the 8 single reads of the soft medium filter, as the even ramp the client's own filter draws (`Field.FitSunBlur`).
