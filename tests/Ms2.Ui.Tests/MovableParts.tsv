@@ -63,7 +63,7 @@ CoupleActionDialog	EmoteWindowHost	bar
 CoupleDanceEventDialog	movie	bar
 CubeBillDialog	movie	kept
 CubeUgcHead	movie	fixed
-CutSceneCinematic	movie	fixed
+CutSceneCinematic	NativeCutScene	fixed
 CutSceneMovie	movie	fixed
 DailyMission	DailyMissionWindowHost	bar
 DarkStreamResultDialog	movie	fixed
@@ -258,7 +258,7 @@ RouletteDialog	movie	fixed
 RpsEventDialog	movie	bar
 SceneGameBeautyShop	movie	fixed
 SceneLogin	SceneTitleHost	fixed
-ScreenMask	movie	fixed
+ScreenMask	NativeScreenMask	fixed
 SelectItemBox	SelectBoxWindowHost	bar
 SelectSuperWorldChat	SuperChatWindowHost	bar
 ServerListDialog	movie	fixed
@@ -319,6 +319,7 @@ UpperHud	NativeUpperHud	fixed
 VipDialog	movie	bar
 VipGoodsShopDialog	movie	bar
 VisitorsBookDialog	movie	bar
+WantedBoardDialog	WantedBoardWindowHost	bar
 WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar
 WebBrowserPopup	movie	bar
