@@ -28,6 +28,7 @@ public class WardrobeWindowTests
         public string Typed = "";
         public bool Fights;
         public int WornPieces = 3;
+        public bool Keyboard = true;
         long uid;
 
         public Rig(bool phone, PhoneScreen? screen = null, double text = 1, int looks = 3)
@@ -38,7 +39,7 @@ public class WardrobeWindowTests
             if (looks > 1) store.Receive(new WardrobeTab(1, 1, 0, "Party", []));
             if (looks > 2) store.Receive(new WardrobeTab(2, 0, 0, "Boss", [Piece(Right, Pair), Piece(Top, static d => d.EquipSubtype == 0x16)]));
             Hand = new(C, Model, phone, () => { var v = Take(); var h = new ClosetWindowHost(C, v, Gone); return (h, h.Window); },
-                kit => { var page = new PhoneClosetWindow(kit, Take()); return (page, new PhoneProgressHost(C, page, Gone)); }, screen, text);
+                kit => { var page = new PhoneClosetWindow(kit, Take()) { HasKeys = () => Keyboard }; return (page, new PhoneProgressHost(C, page, Gone)); }, screen, text);
             Hand.Run(0.2);
             Sent.Clear();
         }
@@ -243,6 +244,16 @@ public class WardrobeWindowTests
     }
 
     // ---- the key
+
+    [GameData]
+    [Test]
+    public void APhoneShowsTheKeyOnlyWithAKeyboard([Values] bool keyboard)
+    {
+        var r = new Rig(true) { Keyboard = keyboard };
+        r.Look(1);
+        r.Hand.Run(0.5);
+        Assert.That(((PhoneClosetWindow)r.Hand.Page).Tabs.List.Parts.Exists(p => p.Name == "key"), Is.EqualTo(keyboard));
+    }
 
     [Test, GameData]
     public void ALookTakesAKey([Values] bool phone)

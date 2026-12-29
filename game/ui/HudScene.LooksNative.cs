@@ -197,6 +197,6 @@ public partial class HudScene
                 var h = new ClosetWindowHost(c, view, released);
                 return (h, (art, image, missing) => new Native.ClosetCanvas(h, assets, art, image, missing));
             },
-            kit => new PhoneClosetWindow(kit, view));
+            kit => new PhoneClosetWindow(kit, view) { HasKeys = static () => SystemKeyboard.KeysAtHand });
     }
 }

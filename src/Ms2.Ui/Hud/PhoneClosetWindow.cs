@@ -17,6 +17,8 @@ public sealed class PhoneClosetWindow : PhoneProgressWindow
     public PhoneArea Look => look;
     public ClosetView View { get; }
     public override WindowView Shown => View;
+    /// <summary>Whether a keyboard is joined to the phone: without one a look has no use for a key.</summary>
+    public Func<bool> HasKeys = static () => false;
 
     public PhoneClosetWindow(PhoneKit kit, ClosetView view) : base(kit)
     {
@@ -67,13 +69,15 @@ public sealed class PhoneClosetWindow : PhoneProgressWindow
         {
             l.Parts.Add(Kit.Button("rename", new PhoneRect(0, y, content.W, M.Tap), T(ClosetView.RenameLabel), Then(() => View.Rename(View.Current)), size: size));
             y += M.Tap + g;
-            // a keyboard or a gamepad may be joined to the phone
-            string word = T(ClosetView.KeyLabel);
-            var key = Kit.Button("key", new PhoneRect(0, y, content.W, M.Tap), View.Asking ? "..." : View.KeyName.Length > 0 ? word + ": " + View.KeyName : word,
-                () => { if (View.Asking) View.LeaveKey(); else View.AskKey(); }, size: size);
-            key.Chosen = View.Asking;
-            l.Parts.Add(key);
-            y += M.Tap + g;
+            if (HasKeys())
+            {
+                string word = T(ClosetView.KeyLabel);
+                var key = Kit.Button("key", new PhoneRect(0, y, content.W, M.Tap), View.Asking ? "..." : View.KeyName.Length > 0 ? word + ": " + View.KeyName : word,
+                    () => { if (View.Asking) View.LeaveKey(); else View.AskKey(); }, size: size);
+                key.Chosen = View.Asking;
+                l.Parts.Add(key);
+                y += M.Tap + g;
+            }
         }
         (l.Content, l.Row) = (y - g, M.Tap + g);
         Barred(tabs);

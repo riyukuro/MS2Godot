@@ -38,7 +38,8 @@ public abstract class PhoneProgressWindow : PhoneWindow
     /// <summary>The words that wait for the translator.</summary>
     public abstract void Start();
     /// <summary>The window is gone from its stage.</summary>
-    public void Closed() => Rest();
+    public void Closed() { Gone = true; Rest(); }
+    protected bool Gone { get; private set; }
 
     protected string T(string key) => Translate(key);
     protected static string Number(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
