@@ -180,12 +180,12 @@ public sealed partial class CommunityWindow : IDrawnWindow
             CommunityPart.Cancel => ("$s_tooltip_community_btn_cancel_buddy", InRow(CancelRect)),
             CommunityPart.Accept => ("$s_tooltip_community_btn_admit_buddy", InRow(AcceptRect)),
             CommunityPart.Decline => ("$s_tooltip_community_btn_deny_buddy", InRow(DeclineRect)),
-            CommunityPart.Memo => ("$s_tooltip_community_edit_banmemo", InRow(MemoRect)),
+            CommunityPart.Memo or CommunityPart.Input => ("$s_tooltip_community_edit_banmemo", InRow(MemoRect)),
             CommunityPart.Party => ("$s_tooltip_community_party", InRow(PartyRect(h.Index - Scroll.First))),
             CommunityPart.Friend => ("$s_tooltip_community_buddy", InRow(FriendRect(h.Index - Scroll.First))),
             _ => null,
         };
-        return tip is var (key, at) ? (key, at, h.Part == CommunityPart.Memo ? BesideAlign : AboveAlign) : null;
+        return tip is var (key, at) ? (key, at, OnNote(h) ? BesideAlign : AboveAlign) : null;
     }
 
     // a tooltip begins over its button's left edge; the long one of the note stands right of it
@@ -271,8 +271,10 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public CommunityHit Pressed { get; private set; }
     public bool Pressing => Pressed.Part != CommunityPart.None || barTaken || Scroll.Dragging || Model.Field?.Dragging == true;
     /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it.</summary>
-    public bool TooltipWaits => Pressing && !strayed && Hover == Pressed && Pressed.Part != CommunityPart.Memo;
-    public bool KeepsTooltip => Hover.Part == CommunityPart.Memo;
+    public bool TooltipWaits => Pressing && !strayed && Hover == Pressed && !OnNote(Pressed);
+    public bool KeepsTooltip => OnNote(Hover);
+    /// <summary>On a person's note, also while it is typed: for the tooltip both are the same field.</summary>
+    public static bool OnNote(CommunityHit h) => h.Part is CommunityPart.Memo or CommunityPart.Input;
     public bool Counting => Scroll.Repeating || Model.Counting || trophiesWait is > 0 and <= TrophiesDelay;
 
     public void Advance(double dt)

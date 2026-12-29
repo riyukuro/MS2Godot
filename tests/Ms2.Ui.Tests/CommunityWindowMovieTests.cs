@@ -111,10 +111,12 @@ public partial class CommunityWindowMovieTests
             string Text() => !native ? Typed(f.Entity) : plan.Model.Editing != null ? plan.Model.Field.Text : plan.Model.Rows[0].Memo;
             string Look() => !native ? PartLooks.OfMovie(f.H, box) : plan.NoteLit(0) ? "over" : "none";
             bool Hinted(AsDisplayObject d) => d.IsVisible && (d.name == "m_textClick" && d.GetBounds(f.Entity) is var b && b.Y > box.Y - 5 && b.Y < box.Y + 20 || d is AsContainer c && c.Children.Any(Hinted));
+            var (ext, tip) = (f.P.External, false);
+            f.P.External = (what, args) => { if (what == "Tooltip") tip = args[0] is "createTooltip"; return ext(what, args); };
             void Note(string step, Action act)
             {
                 act(); f.Pass(30);
-                lines[native ? 1 : 0].Add($"{step}: '{Text()}' {Look()}{((native ? plan.NoteHinted(0) : Hinted(f.Entity)) ? " Click" : "")} sent {f.Sent.Count}");
+                lines[native ? 1 : 0].Add($"{step}: '{Text()}' {Look()}{((native ? plan.NoteHinted(0) : Hinted(f.Entity)) ? " Click" : "")}{(tip ? " explained" : "")} sent {f.Sent.Count}");
             }
             void Enter() => f.C.OnKey(true);
             Note("open", () => { });
@@ -137,6 +139,8 @@ public partial class CommunityWindowMovieTests
                 if (native) plan.Model.Field.Select(99, 99);    // without a canvas it does not know where its letters stand
                 f.P.TypeText("e");
             });
+            Note("off it while typed", () => f.Move(x, y - 50));
+            Note("back on what is typed", () => f.Move(x, y));
             Note("entered anew", Enter);
         }
         TestContext.Out.WriteLine(string.Join("\n", lines[0]));
