@@ -235,8 +235,26 @@ public sealed partial class NpcTalk : Node
     }
 
     /// <summary>A talk ui's close sent NpcTalk 0 (SendNpcTalkMode0): the talk is over (m_nTalking = 0) and ResetTalk hides the
-    /// talk window.</summary>
-    void OnTalkEndedByUi() { keepTalkingAfterTeardown = false; liveTalking = null; liveRequested = null; live.TalkNpcId = 0; Teardown(); }
+    /// talk window and closes the npc's talk ui (CNpc::CloseTalkUi): the ui that ended it is closing already, one that did not
+    /// (a quest's error ends the talk, questmanager_2.cpp:1205) goes with the talk.</summary>
+    void OnTalkEndedByUi()
+    {
+        int closeUi = liveTalking != null ? TalkUiOf(liveTalking) : 0;
+        keepTalkingAfterTeardown = false; liveTalking = null; liveRequested = null; live.TalkNpcId = 0;
+        Teardown();
+        if (closeUi != 0) live.RaiseTalkUiClose(closeUi);
+    }
+
+    /// <summary>SendNpcTalkMode0 from the talk's own side (uitalkcinematic.cpp:1439: Esc, the npc gone or too far, the own state
+    /// over): the packet, then ResetTalk, which closes the npc's talk ui as well (CNpc::CloseTalkUi @0x1410942c0). A dialog left
+    /// standing here had only dead buttons: the server's talk is over.</summary>
+    void EndLiveTalk()
+    {
+        int closeUi = liveTalking != null ? TalkUiOf(liveTalking) : 0;
+        liveTalking = null; liveRequested = null; live.TalkNpcId = 0;
+        if (!withoutNpc) live.SendTalk(new NpcTalkEndRequest());
+        if (closeUi != 0) live.RaiseTalkUiClose(closeUi);
+    }
 
     public override void _ExitTree()
     {
@@ -761,7 +779,7 @@ public sealed partial class NpcTalk : Node
             {
                 // FUN_141b213c0 is tested at the send (:1445, :1668): a mode 10 page makes this talk the client's own
                 side.SendNext += pick => { if (withoutNpc) NextPageWithoutNpc(); else live.SendTalk(new NpcTalkNextRequest(pick)); };
-                side.SendEnd += () => { liveTalking = null; if (!withoutNpc) live.SendTalk(new NpcTalkEndRequest()); };
+                side.SendEnd += EndLiveTalk;
                 // DELIBERATE DEPARTURE (TalkCinematicController.PredictNext): a plain next within the server's script shows its page
                 // before the answer; a talk turned the client's own (mode 10) pages itself
                 side.PredictNext = (sid, pg) => !withoutNpc && script is { } s && s.Id == sid && s.NextPageIsPlain(pg, flags, questId)
@@ -1237,7 +1255,7 @@ public sealed partial class NpcTalk : Node
         {
             GD.Print($"talk: type {flags} script {scriptId}: not in the client's scripts, the talk ends");
             if (side != null) side.EndTalk();
-            else { liveTalking = null; live.SendTalk(new NpcTalkEndRequest()); }
+            else EndLiveTalk();
             return;
         }
         if (page >= script.Contents.Count)
@@ -1251,9 +1269,7 @@ public sealed partial class NpcTalk : Node
             // mode 2 (FUN_141b204d0 @0x141b204d0, :1542-1560) shows the page in the window as it is: the take-boat page unloaded
             // it (UITalkCinematic::vfunc_3, m_nLoaded = 0), ShowPage returns 0 and the talk ends with NpcTalk 0, no window
             GD.Print($"talk: type {flags} script {scriptId} page {page}: the window is unloaded, the talk ends");
-            liveTalking = null;
-            live.TalkNpcId = 0;
-            live.SendTalk(new NpcTalkEndRequest());
+            EndLiveTalk();
             return;
         }
         side.Flags = flags;
@@ -1339,7 +1355,7 @@ public sealed partial class NpcTalk : Node
     /// <summary>The player ends the talk (Esc: NpcTalk mode 0 and ResetTalk).</summary>
     public void End()
     {
-        if (side == null && live != null && liveTalking != null) { liveTalking = null; live.SendTalk(new NpcTalkEndRequest()); return; }
+        if (side == null && live != null && liveTalking != null) { EndLiveTalk(); return; }
         if (side == null) return;
         if (side.Talking) side.Key(TalkCinematicController.TalkKey.End);
         if (side is { Talking: true }) side.EndTalk();       // before the movie is loaded the key does nothing
@@ -1567,6 +1583,6 @@ public sealed partial class NpcTalk : Node
         GD.Print($"talk: npc {npc.Row.Id} (object {npc.ObjectId}) {(now == null ? "is gone" : restricted ? "is held by the guide" : "is out of talk range")}, the talk ends");
         if (now != null && !restricted) GD.Print($"talk: npc {npc.Row.Id} is {distance:0.0} from the player, the limit {limit:0.0} plus the radius {now.Row.CapsuleRadius:0.0}");
         if (side != null && side.Talking) side.EndTalk();
-        else { liveTalking = null; talking = null; live.SendTalk(new NpcTalkEndRequest()); }
+        else { talking = null; EndLiveTalk(); }
     }
 }
