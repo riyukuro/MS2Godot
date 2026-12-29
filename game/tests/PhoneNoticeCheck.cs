@@ -226,6 +226,7 @@ public partial class PhoneNoticeDriver : Node
         string map = LongMapName();
         GD.Print($"phone notice map name ({map.Length}): {map}");
         if (MailWindowCheck.Arg("--part") == "switch") { await Switch(texts, phone); return; }
+        if (MailWindowCheck.Arg("--part") == "cinematic") { await CutScene(texts, phone); return; }
         if (MailWindowCheck.Arg("--part") == "bar") { await Caption(texts[0]); await Offers(); await TopBar(texts[0]); return; }
         foreach (var line in Lines) await One(line, line.Type == SystemTextController.FieldName ? [map] : texts, phone);
         if (!phone) return;

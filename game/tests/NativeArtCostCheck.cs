@@ -188,6 +188,11 @@ public partial class NativeArtCostCheck : Node
         ("taming gauges", TamingSignArt.Movie, TamingSignArt.Ask, 100),
         ("sale signs", HouseSignArt.Movie, HouseSignArt.Ask, 130),
         ("a guide's name", BirdSignArt.Movie, BirdSignArt.Ask, 40),
+        ("pointer", PointerCanvas.Movie, PointerCanvas.Ask, 600),
+        ("cut scene", CutSceneCanvas.Movie, CutSceneCanvas.Ask, 600),
+        ("a field's mask", "BG_mask_shadow", ScreenMaskCanvas.Ask, 1100),
+        ("a feeling over an npc", "Emo_angry", EmoteFilmArt.Ask, 600),
+        ("tomb gauges", TombSignArt.Movie, TombSignArt.Ask, 380),
     ];
 
     /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>
