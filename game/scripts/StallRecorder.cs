@@ -444,7 +444,7 @@ public sealed partial class StallRecorder : Node
                 // the count rows keep the stall rows' columns: frame_ms = the worst frame, input = frames, phys/gap/proc = over 50/100/250 ms,
                 // post = seconds, covered = of those over 50/100/250 ms, the ones under a loading screen
                 var c = r.Counts;
-                w.WriteLine(string.Format(ci, "{0}\t{1:F1}\t\t{2}\t{3:F1}\t{4}\t{5}\t{6}\t{7}\t{8:F1}" + new string('\t', 26) + "{9}\t{10}\t{11}/{12}/{13}",
+                w.WriteLine(string.Format(ci, "{0}\t{1:F1}\t\t{2}\t{3:F1}\t{4}\t{5}\t{6}\t{7}\t{8:F1}" + new string('\t', 26) + "{9}\t{10}\t{11}/{12}/{13}" + new string('\t', 8),
                     r.Kind, t, r.Step, c.Worst, c.Frames, c.Over50, c.Over100, c.Over250, (r.EndNs - r.StartNs) / 1e9, r.StartNs, r.EndNs, c.Covered50, c.Covered100, c.Covered250));
                 return;
             }
