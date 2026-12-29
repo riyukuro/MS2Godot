@@ -319,7 +319,6 @@ UpperHud	NativeUpperHud	fixed
 VipDialog	movie	bar
 VipGoodsShopDialog	movie	bar
 VisitorsBookDialog	movie	bar
-WantedBoardDialog	WantedBoardWindowHost	bar
 WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar
 WantedBoardDialog	WantedBoardWindowHost	bar
