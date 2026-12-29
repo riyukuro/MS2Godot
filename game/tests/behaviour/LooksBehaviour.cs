@@ -201,7 +201,7 @@ public sealed class ServiceBillBehaviour : PlacedBehaviour
             Data = new BillData
             {
                 Answer = (r, c) => said.Answer(r, c), Category = "Hair", ShopKind = kind, FeeType = 1, Price = 1200, CheckText = coupon ? "Use a hair coupon" : "", Checked = has, Warning = coupon ? "It is taken from the bag." : "",
-                Rows = Enumerable.Range(0, kind == 0 ? 3 : 1).Select(i => ("Red hair " + i, "400")).ToList(),
+                Rows = Enumerable.Range(0, kind == 0 ? 3 : 1).Select(i => ("- Red hair " + i + "\n", "400")).ToList(),
             },
             HasPlayer = static () => true, PlayerLevel = static () => 50, Wallet = static () => [100, 700, 5000, 0],
             ShopSale = (_, p, _) => price == 1200 ? (p, BeautyShopSales.NoSale) : (price, 1), PriceText = static (_, _, amount, _) => amount.ToString(),

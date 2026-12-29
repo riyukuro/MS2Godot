@@ -109,7 +109,8 @@ public sealed partial class ServiceBillCanvas : PlacedCanvas
                 // the price stands level with what it is for; the movie has it some pixels higher
                 var t = Beside(Named(words, "detail"), 0, win.RowHigh - PlainFoot);
                 float left = Price(words, at, price, win.RowHigh - PlainFoot);
-                DrawTextWithin(l, t, detail, at, Math.Min(t.Rect.Size.X - 4, left - Gap - (float)ServiceBillWindow.RowsX - t.Rect.Position.X - 2));
+                // the game's line ends with a break, which is no part of its width
+                DrawTextWithin(l, t, detail.TrimEnd('\n'), at, Math.Min(t.Rect.Size.X - 4, left - Gap - (float)ServiceBillWindow.RowsX - t.Rect.Position.X - 2));
             }
         }
 

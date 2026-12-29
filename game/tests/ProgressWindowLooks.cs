@@ -112,7 +112,7 @@ sealed class ServiceBillCase : TableCase
     BillData Bill(int kind, int rows = 1, int fee = 3, string coupon = "", bool has = true, uint price = 1200, string category = null) => new()
     {
         Answer = (r, c) => answers.Add((r, c)), Category = category ?? Model.Tables.Common("s_beauty_change_hair") ?? "Hair", ShopKind = kind,
-        Rows = Enumerable.Range(0, rows).Select(i => ("Bright red long hair with a ribbon" + (i == 0 ? "" : ", another " + i), "1,200")).ToList(),
+        Rows = Enumerable.Range(0, rows).Select(i => ("- Bright red long hair with a ribbon" + (i == 0 ? "" : ", another " + i) + "\n", "1,200")).ToList(),
         FeeType = fee, Price = price, CheckText = coupon, Checked = has, Warning = coupon.Length > 0 ? "The coupon is taken from the bag." : "",
     };
 

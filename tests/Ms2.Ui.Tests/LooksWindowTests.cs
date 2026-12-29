@@ -323,7 +323,7 @@ public class ServiceBillWindowTests
             {
                 Answer = (r, c) => Answers.Add((r, c)), Category = "Hair", ShopKind = kind, FeeType = fee, Price = 1000, CheckText = coupon, Checked = has,
                 Warning = coupon.Length > 0 && !has ? "There is no coupon in the bag." : "",
-                Rows = Enumerable.Range(0, rows).Select(i => ($"A new look number {i}", "1,000")).ToList(),
+                Rows = Enumerable.Range(0, rows).Select(i => ($"- A new look number {i}\n", "1,000")).ToList(),
             };
             C = new BillDialogController
             {
