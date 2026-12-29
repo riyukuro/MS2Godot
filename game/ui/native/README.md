@@ -100,6 +100,9 @@ the client's atlases and texts, made from the movie's layout. `NativeWindowArt` 
 - Work that nobody has begun when it is needed is done on the spot (`AheadTask`): a wait would sit behind the whole queue.
 - The canvas's `Ask` names every picture the window can need, so no open makes one on the main thread.
 - The atlases themselves are loaded at the first open.
+- A clip that plays is drawn with all its frames at once. Rectangles cost little there, but an outline drawn by itself gets buffers of its own
+  each time, on the render thread. `ClipShapes` makes one mesh of the outlines of a frame, on a worker, and `PopupInk` draws with them;
+  the last 16 clips nobody draws keep theirs. `res://tests/emoticon_shapes.tscn` counts what an opening lists.
 
 Pictures are flattened from the typed layout (`LayoutSymbol`), not from its JSON form, which cost five times the managed bytes.
 `res://tests/native_art_cost.tscn` holds a cap in managed bytes for each art; a new one gets a row there and in

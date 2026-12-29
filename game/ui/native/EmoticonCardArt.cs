@@ -54,6 +54,9 @@ public sealed class EmoticonCardArt : HeadSignArt
     static NativePicture Light(NativePictures pics, string card) =>
         pics.Part(card, "light", static (_, _) => true, LightFrame, Transform2D.Identity, from: LightDepth, nested: NativePictures.Plays);
 
+    /// <summary>For the checks: the light over the card of these pictures' movie.</summary>
+    internal static NativePicture LightOf(NativePictures pics) => Light(pics, Card(pics.Movie));
+
     internal double Fps { get; private set; }
     /// <summary>The last frame of the way the card comes and goes.</summary>
     internal int Last => motion.Frames.Length - 1;

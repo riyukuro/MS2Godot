@@ -437,6 +437,25 @@ public class PoolThreadEngineCallTests
             "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
             "rectangles, no engine call; the bytes it took are counted in a concurrent queue, the main thread takes the pictures from the " +
             "task and gives them their textures"),
+        new("ui/native/NativePictures.Later.cs", "ShapesOf(t.Result)", null,
+            "behind the task that lays the pictures out: the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
+            "thread takes them from the task"),
+        new("ui/native/NativePictures.Later.cs", "ShapesOf(pictures)", null,
+            "the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
+            "thread takes them from the task"),
+        new("ui/native/ClipShapes.cs", "Of(picture)", null,
+            "the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
+            "thread takes them from the task"),
+        new("tests/EmoticonShapesCheck.cs", "ClipShapes.Of(p)", null,
+            "the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the check " +
+            "waits for the task"),
+        new("tests/EmoticonShapesCheck.cs", "ClipShapes.Of(all[n])", null,
+            "the same check's case of a quit in the middle of it: four workers go on making them on purpose, each picture between " +
+            "EngineCalls.Enter and Leave, and make none once the quit has closed the calls"),
         new("ui/native/NativePictures.Later.cs", "UiAssets.WaitRead(r)", null,
             "waits for the atlases of those pictures, which the shared readers read (a wait on their gate), no engine call; the textures are " +
             "made on the main thread"),
