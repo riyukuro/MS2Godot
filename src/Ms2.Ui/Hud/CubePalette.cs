@@ -544,11 +544,14 @@ public sealed class CubePalette
     sealed class Lists
     {
         public readonly List<int> Sold = new();
-        public readonly HashSet<int> Named = new();
+        public readonly HashSet<int> Named;
 
         public Lists(GameTables tables)
         {
-            foreach (int id in tables.ItemNameIds())
+            var names = tables.ItemNameIds();
+            Named = new(names.Count);
+            var (housing, items) = (tables.Housing, tables.Items);
+            foreach (int id in names)
             {
                 if (id == 0) continue;
                 Named.Add(id);
@@ -589,7 +592,7 @@ public sealed class CubePalette
             }
             if (filter.UsableOnly && c.IsLocked) continue;
             if (!string.IsNullOrEmpty(filter.Text) && !TextMatches(filter.Text, c.Name)) continue;
-            if (filter.Tag != 0 && !c.HasCategoryTag(filter.Tag)) continue;
+            if (filter.Tag != 0 && !(named != null ? named.Overlaps(c.CategoryTags) : c.HasCategoryTag(filter.Tag))) continue;
             outList.Add(c);
         }
         Sort(outList, filter.EffectiveSort);

@@ -1227,10 +1227,14 @@ public sealed class ItemDataTable
         return perItemRows.GetOrAdd(id, d);
     }
 
+    /// <summary>Another table that takes its rows from the same per-item files (<see cref="Ms2.Formats.World.HousingTable.Keep"/>).</summary>
+    internal Action<int, TableXml.Node> EnvironmentRead;
+
     ItemData ReadPerItem(int id, string entry)
     {
         using var x = TableXml.Read(packs, "Xml", entry);
         if (FeatureElements.SelectEnvironment(packs, x.Root) is not { Exists: true } env) return null;
+        EnvironmentRead?.Invoke(id, env);
         var d = ItemData.Load(id, env, GlobalTransferType());
         d.LoadGms2Rules(env, GlobalTransferType(), GlobalTransferTypeNA());
         return d;

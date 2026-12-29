@@ -1898,7 +1898,13 @@ public sealed partial class GameTables
     HousingTable housing;
     /// <summary>CItemDataTable::GetHousing: the install items' housing rows (<see cref="HousingTable"/>), read on first use;
     /// null without packs.</summary>
-    public HousingTable Housing => Once(ref housing, () => packs == null ? null : new HousingTable(packs));
+    public HousingTable Housing => Once(ref housing, () =>
+    {
+        if (packs == null) return null;
+        var table = new HousingTable(packs);
+        if (Items != Ms2.Ui.Items.ItemDataTable.Empty) Items.EnvironmentRead = table.Keep;
+        return table;
+    });
     CubeInteriorTable cubeInteriors;
     /// <summary>UGCCubeCategoryTable's interiors (GetInterior(category)->m_nRequireLevel, <see cref="CubeInteriorTable"/>),
     /// read on first use; null without packs.</summary>

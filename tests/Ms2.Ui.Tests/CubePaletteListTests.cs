@@ -82,4 +82,39 @@ public class CubePaletteListTests
         Assert.That(again, Is.EqualTo(listed));
         Assert.That(took, Is.LessThan(2_500_000));
     }
+
+    /// <summary>The first palette of a session reads its tables in play: it holds no file whole and opens no item's file twice (it was 24 MB,
+    /// and 130 MB where every item has a file of its own).</summary>
+    [Test, GameData]
+    public void TheFirstPaletteReadsLittle()
+    {
+        var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int listed = new CubePalette(Context(tables)).Load(Furnishings(5)).Count;
+        long took = GC.GetAllocatedBytesForCurrentThread() - before;
+        TestContext.Out.WriteLine($"{listed} rows, {took / 1024} KB");
+        Assert.That(listed, Is.GreaterThan(1000));
+        Assert.That(took, Is.LessThan(DataSets.Name == "gms2" ? 30_000_000 : 15_000_000));
+    }
+
+    /// <summary>The housing row an item's file gives along with its item is the one the file gives alone.</summary>
+    [Test, GameData]
+    public void ARowReadWithItsItemIsTheSame()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var (tables, alone) = (new GameTables(packs, "en"), new HousingTable(packs));
+        int asked = 0;
+        foreach (int id in tables.ItemNameIds().Where(alone.IsSold).Where((_, i) => i % 10 == 0))
+        {
+            tables.Housing.HasPriceRow(1);
+            tables.Items.Get(id);
+            var (with, own) = (tables.Housing.Get(id), alone.Get(id));
+            Assert.That(with == null, Is.EqualTo(own == null), id.ToString());
+            if (own == null) continue;
+            asked++;
+            Assert.That(with with { CategoryTags = own.CategoryTags }, Is.EqualTo(own), id.ToString());
+            Assert.That(with.CategoryTags, Is.EqualTo(own.CategoryTags), id.ToString());
+        }
+        Assert.That(asked, Is.GreaterThan(50));
+    }
 }
