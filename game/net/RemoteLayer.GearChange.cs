@@ -65,11 +65,29 @@ public sealed partial class RemoteLayer
             foreach (var h in heldGear.Values) if (!GearPrepPaused && equip.Advance(h.Prep, false) || h.Prep.Ms >= GearHoldMs) readyGear.Add(h);
             foreach (var h in readyGear)
             {
-                if (DressLater()) break;
-                if (heldGear.TryGetValue(h.User.ObjectId, out var cur) && cur == h) TakeGearChange(h);
+                if (!heldGear.TryGetValue(h.User.ObjectId, out var cur) || cur != h) continue;
+                if (!WarmHeld(h.Prep) || DressLater()) break;
+                TakeGearChange(h);
             }
         }
         finally { readyGear.Clear(); }
+    }
+
+    /// <summary>Makes the new meshes of a gear change or a mount whose files are here, as far as the frame's time goes; false while one is
+    /// missing.</summary>
+    bool WarmHeld(EquipApplier.GearPrep p)
+    {
+        if (p == null || !Spreads) return true;
+        for (;;)
+        {
+            if (DressLater()) return false;
+            long t0 = Stopwatch.GetTimestamp();
+            equip.Take(p);
+            bool made = equip.WarmStep(p);
+            ArrivalTime.Add(t0);
+            if (!made) return true;
+            steps++; BodySteps++;
+        }
     }
 
     /// <summary>A player whose casts wait for its new gear changes before a packet that names it is handled.</summary>

@@ -160,6 +160,26 @@ public partial class RemoteGearChangeCheck : Node3D
         // taken off: at once
         Check(layer.PutOff(new ItemPutOff(20, 7001), _ => 0) && layer.HeldGearChanges == 0 && Built(layer, 20, EquipSlot.RH) == 0, "a put-off waited");
 
+        // with no time in a frame but for one piece: the new weapon's meshes come one a frame, and it is put on once all are here
+        if (!now)
+        {
+            double was = RemoteLayer.DressMs;
+            RemoteLayer.DressMs = 0;
+            PutOn(layer, 20, Weapon(50, 7004));
+            int most = 0, before = RemoteLayer.BodySteps, from = before, half = 0;
+            for (int i = 0; i < 2000 && layer.HeldGearChanges > 0; i++)
+            {
+                await Frame();
+                most = Math.Max(most, RemoteLayer.BodySteps - before); before = RemoteLayer.BodySteps;
+                if (layer.HeldGearChanges > 0 && Built(layer, 20, EquipSlot.RH) != 0) half++;
+            }
+            RemoteLayer.DressMs = was;
+            GD.Print($"remote gear change: a new weapon in {before - from} pieces, at most {most} a frame");
+            Check(most == 1 && half == 0 && layer.HeldGearChanges == 0, $"a new weapon made {most} pieces in a frame (1 expected), was seen {half} frames before it was whole");
+            Check(mb.StagedCount == 0, $"{mb.StagedCount} worker pixels left staged after the pieces");
+            layer.PutOff(new ItemPutOff(20, 7004), _ => 0);
+        }
+
         // two changes, the second before the first is drawn
         RemoteLayer.GearPrepPaused = true;
         var a = Weapon(30, 7002); var b = Weapon(40, 7003);
