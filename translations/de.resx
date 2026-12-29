@@ -2681,9 +2681,6 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
     <value>Schattenqualität</value>
   </data>
-  <data name="$s_ms2godot_opt_no_shadows" xml:space="preserve">
-    <value>Keine Schatten</value>
-  </data>
   <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
     <value>Schatten: Niedrig</value>
   </data>

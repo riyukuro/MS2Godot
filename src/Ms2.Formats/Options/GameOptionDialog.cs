@@ -2689,7 +2689,7 @@ public sealed class GraphicOptionPage : OptionPage
             var rows = new List<(string, int)>(ShadowOptions.Labels.Length);
             for (int i = 0; i < ShadowOptions.Labels.Length; i++)
                 if (i == 0 || !QualityLocked || i == quality)
-                    rows.Add((i == 0 && Host.CommonByKey("s_gameoption_shadow_none") is { Length: > 0 } none ? none : OwnWords.Of(ShadowOptions.Labels[i]), i));
+                    rows.Add((OwnWords.Of(ShadowOptions.Labels[i]), i));
             Tab.SetItemRows(ShadowOptions.List, rows);
             Tab.SetMenuRowCount(ShadowOptions.List, rows.Count);
             Tab.SetText(ExperimentalOptionPage.NoteName(ShadowOptions.List), Extras.LockOf(ShadowOptions.Key) ?? "");

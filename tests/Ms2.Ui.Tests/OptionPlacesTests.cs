@@ -144,7 +144,7 @@ public class OptionPlacesTests
         p.Show(p.Movie.Dialog.MovieIndex(6));
         var list = p.Row(ShadowOptions.List);
         var round = p.Row(ShadowOptions.RoundControl);
-        Assert.That(list.Items.Skip(1), Is.EqualTo(ShadowOptions.Labels.Skip(1)));
+        Assert.That(list.Items, Is.EqualTo(ShadowOptions.Labels));
         Assert.That((list.Items.Count, list.Index, round.Selected, round.Enabled, round.Label), Is.EqualTo((4, 3, true, true, ShadowOptions.RoundLabel)));
         Assert.That(list.Tip, Is.EqualTo(ShadowOptions.ListTip));
         var movie = p.Control(ShadowOptions.List);
@@ -152,8 +152,16 @@ public class OptionPlacesTests
         Assert.That(Enumerable.Range(0, 4).Select(i => Rt.ToString(p.H.Get(p.H.Invoke(provider, "requestItemAt", (double)i), "label"))), Is.EqualTo(list.Items));
         Assert.That((Rt.ToInt32(p.H.Get(movie, "selectedIndex")), p.Movie.Movie.IsSelected(ShadowOptions.RoundControl)), Is.EqualTo((3, true)));
         Assert.That(Rt.ToString(p.H.Get(p.H.Get(movie, "_tooltipData"), "text")), Is.EqualTo(ShadowOptions.ListTip), "the hover text of the original window");
-        foreach (string item in list.Items.Skip(1))      // the first is the client's own word
+        foreach (string item in list.Items.Skip(1))
             Assert.That(OptionFormTests.Width(p.H, p.Form.Read(item)), Is.LessThan(list.Width - 40), item + " fits its list");
+        var packs = StringKeysTests.Packs();
+        string locale = LobbyFeatures.LocaleOf(packs);
+        foreach (string language in StringKeysTests.Languages(packs))      // the first entry is the client's: this form has no table of its own
+        {
+            string word = GameStrings.FlashTable(packs, language, locale).GetValueOrDefault(list.Items[0]);
+            Assert.That(word, Is.Not.Null.And.Not.Empty, language + " has the first entry's word");
+            Assert.That(OptionFormTests.Width(p.H, word), Is.LessThan(list.Width - 40), $"{word} ({language}) fits its list");
+        }
 
         Assert.That(p.Form.Choose(list, 0), Is.True);
         Assert.That((round.Enabled, round.Selected), Is.EqualTo((true, true)), "round shadows go without the sun's");

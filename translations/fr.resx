@@ -2681,9 +2681,6 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
     <value>Qualité des ombres</value>
   </data>
-  <data name="$s_ms2godot_opt_no_shadows" xml:space="preserve">
-    <value>Aucune ombre</value>
-  </data>
   <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
     <value>Ombres : faibles</value>
   </data>

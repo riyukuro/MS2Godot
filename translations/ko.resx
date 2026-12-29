@@ -2679,9 +2679,6 @@
   <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
     <value>그림자 품질</value>
   </data>
-  <data name="$s_ms2godot_opt_no_shadows" xml:space="preserve">
-    <value>그림자 없음</value>
-  </data>
   <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
     <value>그림자: 낮음</value>
   </data>

@@ -876,7 +876,6 @@ $s_ms2godot_opt_anisotropic_filtering	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_keeps_ground_textures_sharp_at	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_4x_higher_costs_a_little_gpu	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_shadow_quality	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_opt_no_shadows	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_shadows_low	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_shadows_medium	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_shadows_high	de es fr ja ko pt_BR zh_Hans

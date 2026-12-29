@@ -3614,10 +3614,6 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Shadow quality</value>
     <comment>Options, page Graphics: what the search finds the list of shadows by. The list itself has no name beside it.</comment>
   </data>
-  <data name="$s_ms2godot_opt_no_shadows" xml:space="preserve">
-    <value>No shadows</value>
-    <comment>Options, page Graphics: first entry of the list of shadows, shown where the game data has no word of its own for it. Short: the list is narrow.</comment>
-  </data>
   <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
     <value>Shadows: Low</value>
     <comment>Options, page Graphics: an entry of the list of shadows, which has no name beside it. Short: the list is narrow.</comment>

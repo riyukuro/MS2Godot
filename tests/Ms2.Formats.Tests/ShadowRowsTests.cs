@@ -46,7 +46,7 @@ public class ShadowRowsTests
     {
         var (d, h, s) = Open(level);
         Assert.That(Shown(h), Is.EqualTo((entry, round)));
-        Assert.That(h.T.Items[List].Select(r => r.Label), Is.EqualTo(new[] { "s_gameoption_shadow_none", "Shadows: Low", "Shadows: Medium", "Shadows: High" }), "none is the client's word");
+        Assert.That(h.T.Items[List].Select(r => r.Label), Is.EqualTo(new[] { "$s_gameoption_shadow_none", "Shadows: Low", "Shadows: Medium", "Shadows: High" }), "none is the client's word");
         Assert.That(h.T.Enabled.GetValueOrDefault(Round, true), Is.True, "round shadows go without the sun's too");
         Assert.That(d.IsNoPageChanged(), Is.True);
         d.Call("OnSave");

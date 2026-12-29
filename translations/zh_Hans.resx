@@ -2679,9 +2679,6 @@
   <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
     <value>阴影质量</value>
   </data>
-  <data name="$s_ms2godot_opt_no_shadows" xml:space="preserve">
-    <value>无阴影</value>
-  </data>
   <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
     <value>阴影：低</value>
   </data>

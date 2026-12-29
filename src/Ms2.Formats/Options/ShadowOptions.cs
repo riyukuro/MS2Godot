@@ -29,8 +29,8 @@ public static class ShadowOptions
     /// <summary>The client's list, and the switch of the round shadows under it.</summary>
     public const string List = "m_shadow", RoundKey = "round_shadows", RoundControl = "m_roundShadows";
 
-    /// <summary>The list's entries: none, then the qualities by their number. The first is the client's word where its data has it.</summary>
-    public static readonly string[] Labels = { "No shadows", "Shadows: Low", "Shadows: Medium", "Shadows: High" };
+    /// <summary>The list's entries: none, then the qualities by their number. The first is the client's own entry.</summary>
+    public static readonly string[] Labels = { "$s_gameoption_shadow_none", "Shadows: Low", "Shadows: Medium", "Shadows: High" };
     public const string RoundLabel = "Simple round shadows under characters", Name = "Shadow quality";
 
     /// <summary>The hover text of the client's list, which had none.</summary>
