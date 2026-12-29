@@ -447,6 +447,12 @@ public sealed class UiHost
             Static(db, "createBindingImpl", a => { Bind(Rt.ToString(a.ElementAtOrDefault(0)), a.ElementAtOrDefault(1), a.ElementAtOrDefault(2)); return null; });
             Static(db, "deleteBindingImpl", a => { Unbind(Rt.ToString(a.ElementAtOrDefault(0)), a.ElementAtOrDefault(2)); return null; });
         }
+        // debugLoader.load writes down each picture's loader, and only an unload strikes it out: the pictures of a slot the movie throws
+        // away stayed with it, and by them the whole slot, as long as the movie was there. Only its report calls read the list, and
+        // nothing calls those.
+        if (RT.GetClass("scaleform.ms2.loader.debugLoader") is { Traits: { } traits } dl)
+            foreach (var b in traits.All)
+                if (b is { Local: "ms_logs", Kind: BindingKind.Slot }) { RT.SetProperty(dl, new Name(b.Local, [b.Ns]), new NoLog(RT)); break; }     // private: only its own namespace reaches it
         if (RT.GetClass("com.scaleform.mmo.GameDataModel") is { } gm)
         {
             foreach (var n in new[] { "notifySlotUse", "notifySlotShiftClick" })
@@ -529,6 +535,12 @@ public sealed class UiHost
         string text = a.Length > 1 ? Rt.ToString(a[1]) : "";
         RT.SetProperty(o, Name.Public("text"), f(text, NumberText.DefaultLanguage));
         return null;
+    }
+
+    /// <summary>A list that keeps nothing.</summary>
+    sealed class NoLog(Runtime rt) : AsArray(rt)
+    {
+        public override bool TrySetKey(object key, object v) => true;
     }
 
     void Static(AsClass cls, string name, Func<object[], object> f) =>
