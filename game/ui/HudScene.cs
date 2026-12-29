@@ -1045,9 +1045,15 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>The current field's CFieldData::m_nMapType; null when the field has no field data.</summary>
     int? CurrentFieldMapType()
     {
-        try { return FieldData.FindByXBlock(assets.Packs, xblock)?.MapType; }
-        catch (Exception ex) { GD.PushWarning("field data: " + ex.Message); return null; }
+        // windows of the survival mode ask in every frame, and looking the field up makes its path anew
+        if (fieldMapType.Of == xblock && xblock != null) return fieldMapType.Type;
+        int? type = null;
+        try { type = FieldData.FindByXBlock(assets.Packs, xblock)?.MapType; }
+        catch (Exception ex) { GD.PushWarning("field data: " + ex.Message); }
+        fieldMapType = (xblock, type);
+        return type;
     }
+    (string Of, int? Type) fieldMapType;
 
     void SystemMenuFacts()
     {
