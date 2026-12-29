@@ -118,6 +118,9 @@ public class StageMarginsTests
             p.MouseMove(gx, gy); p.Tick();
             p.MouseButton(true); p.Tick();
             for (int i = 1; i <= 8; i++) { p.MouseMove(gx + byX * i / 8, gy + byY * i / 8); p.Tick(); }
+            var held = (e.x, e.y);
+            p.Tick();
+            if (native && (e.x, e.y) != held) told.Add($"{what}: held at {held}, a frame later at {(e.x, e.y)}");
             // the movie looks at where the window was before the move
             if (again != 0) { p.MouseMove(gx + byX, gy + byY + again); p.Tick(); }
             p.MouseButton(false);

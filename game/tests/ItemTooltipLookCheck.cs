@@ -277,7 +277,7 @@ public partial class ItemTooltipLookCheck : Node
             UiHost.Tooltips?.Call("destroyTooltip", new object[] { id });
             if (up) break;
         }
-        if (same) { await Same(layer, only); return; }
+        if (same) { await Same(layer, only, outDir); return; }
         if (every != null) { await Every(layer, every, list, only, outDir); return; }
         foreach (var s in samples)
         {

@@ -62,7 +62,8 @@ public sealed partial class OptionWindow
     void PadKeys(PadParts into)
     {
         into.Begin();
-        PadBox(into, OptionSpot.Filter);
+        var filter = Box(new(OptionSpot.Filter));
+        into.Add(OptionSpot.Filter, 0, filter.X, filter.Y, Box(new(OptionSpot.FilterClear)).X - filter.X, filter.Height);
         PadBox(into, OptionSpot.FilterClear);
         into.Begin(Scroll.First > 0, Scroll.First < Scroll.Last);
         for (int i = Scroll.First; i < Math.Min(Page.KeyRows.Count, Scroll.First + KeysShown); i++)

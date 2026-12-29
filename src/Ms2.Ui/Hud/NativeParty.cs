@@ -99,6 +99,7 @@ public sealed partial class NativeParty : NativeDockPart
         shows.Updated += Update;
         shows.BelowChanged += Below;
         Below();
+        MovedBy(hit => ReferenceEquals(hit, bar));   // over a member and the vote the original keeps the plain pointer, though they take the frames along too
     }
 
     public override void Remove()

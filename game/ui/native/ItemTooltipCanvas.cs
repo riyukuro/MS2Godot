@@ -111,6 +111,8 @@ public sealed partial class ItemTooltipCanvas : Node2D, ITooltipParts
             pics.Part(K + "/m_nameAndRank", Unnamed, (n, c) => n == null && c != PcBang, pics.FrameOf(K + "/m_nameAndRank", "_" + grade), Transform2D.Identity);
             pics.Part(K + "/m_rankIcon", Unnamed, (n, c) => n == null && c != PcBang, rank, Transform2D.Identity);
         }
+        const string Frame = K + "/m_rankIcon/" + ItemTooltipLayout.DesignFrame;
+        for (int kind = 1; kind <= 3; kind++) pics.Get(Frame, pics.FrameOf(Frame, "_" + kind));
         pics.Sweep(K + "/m_eff", added: true);
         pics.Get(Close);
         pics.Get(GaugeGlow, SparksFrom);

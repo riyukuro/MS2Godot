@@ -52,8 +52,7 @@ public sealed partial class CharacterWindowHost : NativeWindowHost
     public override (double X, double Y, double Width)? GuidePlace(string name) =>
         name == "m_title" ? (CharacterWindow.TitleX, CharacterWindow.TitleY, Window.TitleButtonWidth) : null;
 
-    /// <summary>The movie's window is dragged by its bar without the move cursor.</summary>
-    protected override bool BarAt(double x, double y) => false;
+    protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == CharacterSpot.DragBar;
 
     protected override string SlotAt(double x, double y) =>
         Window.HitTest(x, y) is { Part: CharacterSpot.Slot or CharacterSpot.Config } h ? Window.Binding(h.Index) : null;

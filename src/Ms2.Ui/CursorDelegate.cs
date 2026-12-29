@@ -144,6 +144,18 @@ public sealed class CursorDelegate
         partCursor = Hand;
     }
 
+    /// <summary>Whether a type is there because of what lies under the mouse. A dragged item and a turned character have an end of their own.</summary>
+    public static bool OfWhatIsUnder(uint type) => type is not (Hand or Drag or Rotate);
+
+    /// <summary>What the player shows leaves the screen, closed or hidden with all of its layer, whoever draws it: no mouse event comes
+    /// from it any more that would put the hand back (<see cref="UiHost.PointerGone"/>).</summary>
+    public void ViewGone()
+    {
+        if (holder == id) holder = 0;
+        if (owner == id && OfWhatIsUnder(current)) Fire(Hand);
+        partCursor = Hand;
+    }
+
     /// <summary>A part that goes with the mouse was taken with the button down, or let go: its cursor from the first move of it on, also
     /// beside the window, then the hand.</summary>
     public void TakePart(bool taken)

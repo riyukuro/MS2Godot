@@ -67,8 +67,7 @@ public sealed partial class ShopWindowHost : NativeWindowHost
     public override (double X, double Y, double Width)? GuidePlace(string name) =>
         name == "m_resetList" && Window.ResetButtonShown && Window.Layout.Reset is var at ? (at.X, at.Y, at.Width) : null;
 
-    /// <summary>The title takes a drag under the plain pointer.</summary>
-    protected override bool BarAt(double x, double y) => false;
+    protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == ShopPart.DragBar;
 
     protected override WindowLook? Finds(double x, double y)
     {

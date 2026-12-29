@@ -209,6 +209,39 @@ public sealed class ScreenModes
     }
 
     /// <summary>
+    /// Where the first window of a run belongs when the monitors changed since its place was stored (one switched off, or set up at
+    /// another side of the primary one: every coordinate counts from the top left of them all): the engine then opens it partly
+    /// outside. A borderless one belongs over the <paramref name="target"/> screen; a framed one that is not whole on any of the
+    /// <paramref name="screens"/> goes where the start puts it too (<see cref="FramedPlace"/>), so it moves once and its title bar is on
+    /// the screen. Null when it stands right.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height)? FirstPlace((int X, int Y, int Width, int Height) window, bool borderless,
+        (int X, int Y, int Width, int Height) target, (int X, int Y, int Width, int Height) work, IReadOnlyList<(int X, int Y, int Width, int Height)> screens,
+        (int Left, int Top, int Width, int Height) frame = default)
+    {
+        if (borderless) return window == target ? null : target;
+        foreach (var s in screens)
+            if (window.X >= s.X && window.Y >= s.Y && window.X + window.Width <= s.X + s.Width && window.Y + window.Height <= s.Y + s.Height) return null;
+        return FramedPlace(window.Width, window.Height, target, work, frame);
+    }
+
+    /// <summary>
+    /// The client rectangle of a framed window of <paramref name="width"/> x <paramref name="height"/>: clamped to the
+    /// <paramref name="screen"/> (windowservice.cpp:337-374) and to its <paramref name="work"/> area less the frame
+    /// (<see cref="FitFramed"/>), centred with its frame on the screen, or on the work area when it had to be fitted to it.
+    /// <paramref name="frame"/>: what stands left of and above the client area, and the frame's whole width and height.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height) FramedPlace(int width, int height, (int X, int Y, int Width, int Height) screen,
+        (int X, int Y, int Width, int Height) work, (int Left, int Top, int Width, int Height) frame)
+    {
+        var first = WindowedPlacement(width, height, screen.Width, screen.Height, 0, 0);
+        var fit = FitFramed(first.Width, first.Height, work.Width, work.Height, frame.Width, frame.Height);
+        var area = fit == (first.Width, first.Height) ? screen : work;
+        var place = WindowedPlacement(fit.Width, fit.Height, area.Width, area.Height, frame.Width, frame.Height);
+        return (area.X + place.OuterX + frame.Left, area.Y + place.OuterY + frame.Top, fit.Width, fit.Height);
+    }
+
+    /// <summary>
     /// Not the client's, whose topmost full screen stays above the program the player goes to: a window that is to be topmost
     /// (<see cref="WindowPlan.TopMost"/>) is so only while the game has the focus. Without it (Alt+Tab, the Windows key, another
     /// program's message) it goes behind the program in front, or, when that is no ordinary window (<paramref name="ordinaryFront"/>:

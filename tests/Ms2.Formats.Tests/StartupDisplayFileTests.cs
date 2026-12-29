@@ -59,6 +59,56 @@ public class StartupDisplayFileTests
         Assert.That(Value(second, "window/size/always_on_top"), Is.EqualTo("false"), "not over the other monitor's windows");
     }
 
+    /// <summary>A stored place is wrong as soon as another monitor is switched off: the window then hung over the screen's right edge.</summary>
+    [Test]
+    public void OnWindowsNoPlaceIsStoredWhereTheEnginesCentringGivesTheSame()
+    {
+        Assert.That(StartupDisplayFile.CentresAt((1920, 0), (1920, 0)), Is.True, "task bar at the bottom, at the right or hidden");
+        Assert.That(StartupDisplayFile.CentresAt((0, 0), (48, 0)), Is.False, "task bar at the left");
+        var primary = StartupDisplayFile.Render(2, 1920, 1080, 0, true, 1920, 1080, windows: true, placed: (1920, 0, 1920, 1080), centred: true);
+        Assert.That(Value(primary, "window/size/initial_position_type"), Is.EqualTo("1"));
+        Assert.That(primary, Does.Not.Contain("initial_position="));
+        Assert.That((Value(primary, "window/size/window_width_override"), Value(primary, "window/size/window_height_override")), Is.EqualTo(("1920", "1080")));
+        var chosen = StartupDisplayFile.Render(2, 1920, 1080, 0, true, 1920, 1080, windows: true, initialScreen: 1, primary: false, placed: (1920, 0, 1920, 1080), centred: true);
+        Assert.That((Value(chosen, "window/size/initial_position_type"), Value(chosen, "window/size/initial_screen")), Is.EqualTo(("3", "1")));
+        Assert.That(chosen, Does.Not.Contain("initial_position="));
+    }
+
+    [Test]
+    public void AFirstWindowPartlyOutsideComesBackToTheScreen()
+    {
+        (int, int, int, int) one = (0, 0, 1920, 1080), work = (0, 0, 1920, 1032), left = (0, 0, 1920, 1080), right = (1920, 0, 1920, 1080);
+        // the primary monitor was the right one of two; now it is the only one, and the engine leaves a third of the window on it
+        Assert.That(ScreenModes.FirstPlace((1280, 0, 1920, 1080), true, one, work, [one]), Is.EqualTo(one));
+        Assert.That(ScreenModes.FirstPlace(one, true, one, work, [one]), Is.Null);
+        Assert.That(ScreenModes.FirstPlace((1280, 0, 2560, 1440), true, one, work, [one]), Is.EqualTo(one), "the size of the monitor that is gone");
+        Assert.That(ScreenModes.FirstPlace(left, true, right, (1920, 0, 1920, 1032), [left, right]), Is.EqualTo(right), "over the other monitor");
+        Assert.That(ScreenModes.FirstPlace((1400, 200, 1280, 720), false, one, work, [one]), Is.EqualTo((320, 180, 1280, 720)));
+        Assert.That(ScreenModes.FirstPlace((2000, 100, 1280, 720), false, one, work, [left, right]), Is.Null, "whole on another monitor");
+        Assert.That(ScreenModes.FirstPlace((0, 0, 1280, 720), false, one, work, [one]), Is.Null, "a place a run was given");
+    }
+
+    /// <summary>The monitor that is there may be smaller than the one the window was made on, and Windows adds the frame to its size.</summary>
+    [TestCase(1280, 720, 0, 0)]
+    [TestCase(1920, 1080, 0, 0)]
+    [TestCase(2544, 1361, 0, 0)]    // what a 2560 x 1440 monitor left of its size
+    [TestCase(3840, 2160, 0, 0)]
+    [TestCase(1904, 1001, 0, 48)]    // the task bar at the top
+    [TestCase(1904, 1001, 62, 0)]    // at the left
+    [TestCase(1904, 1001, -1920, 0)]
+    public void AFramedFirstWindowComesBackWholeWithItsFrame(int width, int height, int x, int y)
+    {
+        (int X, int Y, int Width, int Height) screen = (Math.Min(x, 0), 0, 1920, 1080);
+        var work = (X: x, Y: y, Width: screen.Width - (x - screen.X), Height: 1032);
+        var frame = (Left: 8, Top: 31, Width: 16, Height: 39);
+        var (px, py, pw, ph) = ScreenModes.FirstPlace((screen.X + 1500, 700, width, height), false, screen, work, [screen], frame)!.Value;
+        Assert.That((px - frame.Left, py - frame.Top), Is.EqualTo((Math.Max(px - frame.Left, screen.X), Math.Max(py - frame.Top, 0))), "title bar and left edge");
+        Assert.That(px - frame.Left + pw + frame.Width, Is.LessThanOrEqualTo(screen.X + screen.Width));
+        Assert.That(py - frame.Top + ph + frame.Height, Is.LessThanOrEqualTo(screen.Height));
+        Assert.That((px, py, pw, ph), Is.EqualTo(ScreenModes.FramedPlace(width, height, screen, work, frame)), "where the start puts it: it does not move again");
+        Assert.That(ScreenModes.FirstPlace((px, py, pw, ph), false, screen, work, [screen], frame), Is.Null);
+    }
+
     [Test]
     public void OnWindowsAFramedWindowStartsWhereTheGamePutsIt()
     {

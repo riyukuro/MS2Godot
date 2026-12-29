@@ -92,6 +92,36 @@ public static class SignSheet
         Edition++;
     }
 
+    static Task<Page> next;
+    /// <summary>For the checks: how many pages a drawing thread had to make itself, the first aside.</summary>
+    internal static int MadeInDraw { get; private set; }
+
+    /// <summary>A new page, and the one after it begun on a worker: making its texture waits for the graphics card's copy queue, which in
+    /// a crowd is as long as the frame that runs. One page (4 MB) lies ready.</summary>
+    static Page NextPage()
+    {
+        Page page = null;
+        if (next is { IsCompleted: true } made)
+        {
+            page = made.IsCompletedSuccessfully ? made.Result : null;
+            next = null;
+        }
+        if (page == null)
+        {
+            page = new Page();
+            if (pages.Count > 0) MadeInDraw++;
+        }
+        next ??= Task.Run(MakeAhead);
+        return page;
+    }
+
+    static Page MakeAhead()
+    {
+        if (!EngineCalls.Enter()) return null;
+        try { return new Page(); }
+        finally { EngineCalls.Leave(); }
+    }
+
     static (DrawableTexture2D Page, Vector2I At) Room(Vector2I size)
     {
         size += new Vector2I(2, 2);
@@ -102,7 +132,7 @@ public static class SignSheet
         {
             // full: start over. What is drawn keeps its page (DrawLayer.Pages) until it is drawn again
             if (pages.Count == MaxPages) Anew();
-            pages.Add(page = new Page());
+            pages.Add(page = NextPage());
             page.Place(size, out at);
         }
         if (copies.Count == 0) FlushCall.CallDeferred();

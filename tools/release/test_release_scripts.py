@@ -327,10 +327,11 @@ class PublishTest(Case):
     SCRIPTS = ("copy-game-files.bat", "copy-game-files.sh")
     GH = r"""#!/bin/bash
 case "$1 $2" in
-  "release view") [ -e "$LISTS/out" ] ;;
-  "release list") cat "$LISTS/$(case "$*" in *isPrerelease*) echo pre ;; *) echo all ;; esac)" ;;
-  "api repos/o/r/releases/latest") echo engine-4.8-stable-ms1 ;;
-  "api repos/o/r/commits/"*) grep -h "^${2##*/commits/client-}" "$LISTS/commits" ;;
+  "release view") cat "$LISTS/out" 2> /dev/null ;;
+  "release list") [[ " $* " = *" --exclude-drafts "* ]] || cat "$LISTS/drafts" 2> /dev/null; cat "$LISTS/$([ -e "$LISTS/calls" ] && echo after || echo all)" ;;
+  "api repos/o/r/commits/"*) echo x >> "$LISTS/asked"
+    if [ "$(wc -l < "$LISTS/asked")" -le "$(cat "$LISTS/offline" 2> /dev/null || echo 0)" ]; then echo "error connecting to api.github.com" >&2; exit 1; fi
+    grep -h "^${2##*/commits/client-}" "$LISTS/commits" || { echo "gh: No commit found for SHA (HTTP 422)" >&2; exit 1; } ;;
   "api "*) exit 1 ;;
   *) echo "gh $*" >> "$LISTS/calls" ;;
 esac
@@ -351,9 +352,10 @@ esac
         self.sha = self.git("rev-parse", "HEAD")
         self.name = f"MS2Godot-{self.sha[:9]}-"
         write(self.path("bin/gh"), self.GH, 0o755)
+        write(self.path("bin/sleep"), "#!/bin/bash\n", 0o755)
         write(self.path("all"), "")
         write(self.path("commits"), "")
-        write(self.path("pre"), "".join(f"client-{i}00000000\n" for i in range(1, 8)))
+        write(self.path("after"), "".join(f"client-{i}00000000\n" for i in range(1, 8)))
         for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
             write(self.path("dist", self.name + a), a)
 
@@ -366,7 +368,6 @@ esac
     def test_an_apk_is_published_beside_the_other_two(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")
         calls, notes, sums = self.publish()
-        self.assertIn(" --prerelease --latest=false ", calls[0])
         for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip", "android-arm64.apk"):
             self.assertIn(self.name + a, calls[0])
             self.assertIn(self.name + a, sums)
@@ -408,6 +409,13 @@ esac
         self.assertFalse(os.path.exists(self.path("calls")))
         return r.stdout + r.stderr
 
+    def next_commit(self):
+        """The build is one of a new commit."""
+        self.git("commit", "-q", "--allow-empty", "-m", "the newer one")
+        self.sha = self.git("rev-parse", "HEAD")
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
+            write(self.path("dist", f"MS2Godot-{self.sha[:9]}-{a}"), a)
+
     def out_already(self, *commits):
         """client-* releases of these commits, the newest first."""
         write(self.path("all"), "".join(f"client-{c[:9]}\n" for c in commits))
@@ -420,8 +428,48 @@ esac
         self.assertIn("is a build of a newer commit", self.publishes_nothing(0))
 
     def test_a_second_run_of_a_commit_publishes_nothing(self):
-        write(self.path("out"), "")
+        write(self.path("out"), "false\n")
         self.assertIn("is already published", self.publishes_nothing(0))
+
+    def test_a_newer_build_is_found_behind_an_older_one_too(self):
+        """The releases are listed by the date of their commit, and a commit made on another clock can be dated before its parent."""
+        first = self.sha
+        self.next_commit()
+        self.git("commit", "-q", "--allow-empty", "-m", "newer")
+        self.out_already(first, self.git("rev-parse", "HEAD"))
+        self.assertIn("is a build of a newer commit", self.publishes_nothing(0))
+
+    def test_nothing_is_published_while_it_is_not_known_what_is_out(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "newer")
+        self.out_already(self.git("rev-parse", "HEAD"))
+        write(self.path("offline"), "99")
+        said = self.publishes_nothing(1)
+        self.assertIn("cannot be read", said)
+        self.assertIn("error connecting", said)
+
+    def test_a_short_loss_of_the_connection_is_waited_out(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "newer")
+        self.out_already(self.git("rev-parse", "HEAD"))
+        write(self.path("offline"), "2")
+        self.assertIn("is a build of a newer commit", self.publishes_nothing(0))
+
+    def test_a_release_without_its_tag_holds_nothing_up(self):
+        write(self.path("all"), "client-123456789\n")
+        calls, notes, _ = self.publish()
+        self.assertIn("gh release create ", calls[0])
+        self.assertIn("The first client release", notes)
+
+    def test_a_draft_of_this_build_is_no_release(self):
+        """An upload that was broken off leaves one; the next run of the commit publishes."""
+        write(self.path("out"), "true\n")
+        calls, _, _ = self.publish()
+        self.assertEqual(f"gh release delete client-{self.sha[:9]} --repo o/r --yes", calls[0])
+        self.assertIn(f"gh release create client-{self.sha[:9]} ", calls[1])
+
+    def test_a_draft_does_not_count_among_the_five(self):
+        write(self.path("drafts"), "client-900000000\n")
+        calls, _, _ = self.publish()
+        self.assertEqual([f"client-{i}00000000" for i in (5, 6, 7)], [c.split()[3] for c in calls[1:]])
 
     def test_linux_and_windows_must_both_be_there(self):
         for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
@@ -431,14 +479,21 @@ esac
 
     def test_the_next_commit_is_published_with_the_changes_since_the_last_one(self):
         old = self.sha
-        self.git("commit", "-q", "--allow-empty", "-m", "the newer one")
-        self.sha = self.git("rev-parse", "HEAD")
-        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
-            write(self.path("dist", f"MS2Godot-{self.sha[:9]}-{a}"), a)
+        self.next_commit()
         self.out_already(old)
         calls, notes, _ = self.publish()
         self.assertIn(f"gh release create client-{self.sha[:9]} ", calls[0])
         self.assertIn(f"## Changes since client-{old[:9]} (1 commits)", notes)
+
+    def test_the_client_is_the_latest_release_and_no_engine_release_is(self):
+        """.../releases/latest is the page players are given; GitHub never leads it to a pre-release."""
+        calls, notes, _ = self.publish()
+        self.assertIn(" --prerelease=false --latest ", calls[0])
+        self.assertFalse([c for c in calls if "engine-" in c.split("--notes-file")[0]])
+        self.assertNotIn("pre-release", notes)
+        makes = read(REPO, ".github", "workflows", "engine.yml").split("gh release create ")
+        self.assertEqual(2, len(makes))
+        self.assertIn(" --latest=false ", makes[1])
 
     def test_the_newest_five_are_kept(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")

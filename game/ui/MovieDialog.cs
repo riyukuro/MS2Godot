@@ -352,6 +352,7 @@ public partial class MovieDialog : Node2D
     void ViewHidden()
     {
         native?.Reset();
+        Host?.PointerGone();
         Host?.DestroyOwnedTooltips();
     }
 
@@ -379,6 +380,7 @@ public partial class MovieDialog : Node2D
         stage = null;
         OffStageTextFocus.Remove(Host.Player);
         if (Host?.Controller is { } c) { Live.Remove(c); c.Unloaded -= ControllerUnloaded; }
+        Host?.PointerGone();
         Host?.DestroyOwnedTooltips();
         MovieLayerHost.Layers.Changed -= LayerChanged;
         view.Hidden -= ViewHidden;

@@ -333,6 +333,9 @@ public sealed class ItemTooltipLayout
         Add(new TipPiece(TipKind.Text, x + f.X, y + f.Y) { Symbol = N, Child = "textField", Frame = frame, Text = Str(d, "itemName"), W = f.W, H = f.H, Shrink = true });
     }
 
+    /// <summary>The frame on the icon of an item with a design or of its template, a look for each kind of item.</summary>
+    public const string DesignFrame = "m_designBorder";
+
     /// <summary>The names of the marks on the icon and the members that show them.</summary>
     static readonly (string Child, string Member)[] Marks =
     {
@@ -354,6 +357,12 @@ public sealed class ItemTooltipLayout
         {
             double at = small ? 11 : 0, size = small ? 38 : 60;
             Add(new TipPiece(TipKind.Image, x + at * sx, y + at * sy) { Text = path, W = size * sx, H = size * sy });
+        }
+        // the frame of a design's kind, around the small picture: clothes, blocks, mounts
+        if (Num(d, "ugctag") is var kind && kind > 0)
+        {
+            var (fx, fy) = parts.Place(I, DesignFrame);
+            Add(new TipPiece(TipKind.Part, x + fx * sx, y + fy * sy) { Symbol = I + "/" + DesignFrame, Frame = parts.Frame(I + "/" + DesignFrame, "_" + Text(kind)), ScaleX = sx, ScaleY = sy });
         }
         if (pet) Add(part with { Child = "m_petSkin" });
         foreach (var (child, member) in Marks)

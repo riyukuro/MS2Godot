@@ -195,7 +195,7 @@ public static class UpdateCheck
 
     /// <summary>
     /// Compares <paramref name="release"/> against the running build's informational version (<c>1.0.0+&lt;sha&gt;</c>)
-    /// and commit unix timestamp. Supports both <c>client-&lt;sha&gt;</c> pre-releases and semver tags (<c>vX.Y.Z</c>).
+    /// and commit unix timestamp. Supports both <c>client-&lt;sha&gt;</c> releases and semver tags (<c>vX.Y.Z</c>).
     /// </summary>
     public static bool IsNewer(UpdateNotice release, string informationalVersion, long buildCommitUnix = 0, string repoSlug = null)
     {
@@ -203,7 +203,7 @@ public static class UpdateCheck
 
         SplitInformationalVersion(informationalVersion, out string currentVerStr, out string currentSha);
 
-        // 1) client-<sha> pre-release tag (published by tools/release/publish.sh)
+        // 1) client-<sha> release tag (published by tools/release/publish.sh)
         var clientMatch = ClientTagRegex.Match(release.Tag);
         if (clientMatch.Success)
         {

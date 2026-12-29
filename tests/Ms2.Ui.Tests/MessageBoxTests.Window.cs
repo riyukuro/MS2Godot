@@ -196,13 +196,15 @@ public partial class MessageBoxTests
         Assert.That((s.Entity.x, s.Entity.y), Is.EqualTo((1280 - s.Window.Laid.Width, 720 - s.Window.Laid.Height)));
     }
 
-    /// <summary>The row of the boxes in MovableParts.tsv: the movie's box and ours are held by the same places and stop at the same edges.</summary>
+    /// <summary>The row of the boxes in MovableParts.tsv: the movie's box and ours are held by the same places, with the
+    /// same pointer, and stop at the same edges.</summary>
     [Test]
     [GameData]
     public void ABoxIsDraggedAsTheMoviesIs()
     {
         var s = Drawn();
         double boxW = 0, boxH = 0;     // ours is there only while it is the one that shows the question
+        Dictionary<bool, string> pointers = new() { [true] = "", [false] = "" };
         List<(int X, int Y, double Dx, double Dy)> Moves(bool native)
         {
             MessageBoxQueue.Clear(1);
@@ -213,13 +215,17 @@ public partial class MessageBoxTests
             object box = native ? s.Entity : Box(s.Movie);
             (double X, double Y) At() => (Rt.ToNumber(h.Get(box, "x")), Rt.ToNumber(h.Get(box, "y")));
             var home = At();
+            var pointer = new MoviePointer(h.Player);
             var all = new List<(int, int, double, double)>();
             void Drag(int x, int y, double dx, double dy)
             {
                 h.Player.MouseMove(home.X + x, home.Y + y);
+                s.Run(0.05);
+                uint over = pointer.Type;
                 h.Player.MouseButton(true);
                 h.Player.MouseMove(home.X + x + dx, home.Y + y + dy);
                 s.Run(0.05);
+                pointers[native] += $"{x},{y}: {over} {pointer.Type}\n";
                 h.Player.MouseButton(false);
                 s.Run(0.05);
                 var at = At();
@@ -240,6 +246,7 @@ public partial class MessageBoxTests
         var other = movie.Zip(ours).Where(p => Math.Abs(Math.Clamp(p.First.Dx, -side, side) - p.Second.Dx) > 2 || Math.Abs(p.First.Dy - p.Second.Dy) > 2
             || p.First is { Dx: 17, Dy: 11 } && p.Second is not { Dx: 17, Dy: 11 }).ToList();
         Assert.That(other, Is.Empty, "the movie's box, then ours: held at x, y, moved by dx, dy");
+        Assert.That(pointers[true], Is.EqualTo(pointers[false]), "the pointer over each place, and dragged from there");
     }
 
     /// <summary>A notice that comes while a question waits, and a question alone: the sheet and the place are the movie's.</summary>

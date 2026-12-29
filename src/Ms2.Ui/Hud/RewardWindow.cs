@@ -226,6 +226,9 @@ public abstract class RewardWindow : IDrawnWindow
     /// <summary>The window can be dragged by this part too, beside its bar.</summary>
     protected virtual bool Holds(RewardHit h) => false;
 
+    /// <summary>A press at this place takes the window along.</summary>
+    internal bool HeldAt(double x, double y) => HitTest(x, y) is var h && (h.Part == RewardPart.Bar || Holds(h));
+
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);

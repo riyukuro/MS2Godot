@@ -77,6 +77,9 @@ public class PoolThreadEngineCallTests
             "FieldData's shared index and FieldBgmSpec, Ms2.Formats PackSet reads, no engine), the sound library, the bank " +
             "open and the payload read (Ms2.Audio, as ReadAheadLoginBgm's); the voice, the playing cue and the read ahead's token are " +
             "taken on the main thread first; the log lines go through EngineCalls"),
+        new("ui/native/SignSheet.cs", "Task.Run(MakeAhead)", null,
+            "the page of the signs that comes after the one just begun: one DrawableTexture2D made and set up between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; the drawing thread takes it from the finished task"),
         new("scripts/CacheGroup.cs", "new System.Threading.Timer(static _ => Look()", null,
             "the cache groups' look every 5 s: reads /proc and sets the two threads' processors through the C library (sched_setaffinity), " +
             "CacheGroups is Ms2.Formats (no engine); its line goes through EngineCalls"),
@@ -316,6 +319,10 @@ public class PoolThreadEngineCallTests
             "EngineCalls.Enter and Leave, which the quit waits for; it lets them go at once when the quit has closed the calls"),
         new("scripts/NativeHeap.cs", "MallocTrim(0)", null,
             "the C library's freed memory given back after setup: malloc_trim, no engine"),
+        new("scripts/FileCacheStart.cs", "FileCacheWarmer.Run(Groups(dir), room", null,
+            "the read of the small files, at the start and at a field's load: file reads into a buffer of its own (Ms2.Formats, no " +
+            "engine; the memory is asked before it starts), the layouts' folder by UiCode.DllPath, which setup's worker asks too; its log " +
+            "line goes through EngineCalls, and it ends when the quit has closed them; nothing is handed over"),
         new("scripts/ShaderFormWarm.cs", "Work(self)", null,
             "setup's list of shader forms: each form's shader and pipelines are made between EngineCalls.Enter and Leave, which the " +
             "quit waits for (a form's time), none after it; the log lines go through EngineCalls. The last worker frees the shaders of the " +
@@ -371,6 +378,8 @@ public class PoolThreadEngineCallTests
             "the quit's check: a worker that asks for a shader on purpose while the quit waits for it, between EngineCalls.Enter and Leave"),
         new("tests/QuitShaderLoadCheck.cs", "Thread.Sleep(Most)", null,
             "the same check's watch: a sleep, then a console line and the end of the process when the quit hangs, no engine"),
+        new("tests/QuitSignPageCheck.cs", "Thread.Sleep(Most)", null,
+            "the same watch for the quit while a page of the signs is made"),
         new("scripts/CrowdTables.cs", "Task.Run(() => MakeForm(code))", null,
             "a character shader's form for the shared draw tables: its text rewritten (DrawTables.TableCode) and the shader made of it between " +
             "EngineCalls.Enter and Leave, which the quit waits for; the main thread gives it to materials only once the task completed"),
