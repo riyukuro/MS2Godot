@@ -63,6 +63,10 @@ en: Fixed: the quest and exploration goal lists move sideways again, and the par
 ko: \uC218\uC815: \uD018\uC2A4\uD2B8\uC640 \uD0D0\uD5D8 \uBAA9\uD45C \uBAA9\uB85D\uC744 \uB2E4\uC2DC \uC88C\uC6B0\uB85C \uC62E\uAE38 \uC218 \uC788\uACE0, \uB04C\uC5B4 \uC62E\uAE34 \uD654\uBA74 \uC694\uC18C\uB294 \uB2E4\uC2DC \uC2DC\uC791\uD574\uB3C4 \uC81C\uC790\uB9AC\uC5D0 \uC788\uC2B5\uB2C8\uB2E4.
 en: Fixed: the dungeon clocks can be dragged again, and the countdown is red as in the original, not orange.
 ko: \uC218\uC815: \uB358\uC804 \uC2DC\uACC4\uB97C \uB2E4\uC2DC \uB04C\uC5B4 \uC62E\uAE38 \uC218 \uC788\uACE0, \uCE74\uC6B4\uD2B8\uB2E4\uC6B4\uC774 \uC8FC\uD669\uC0C9\uC774 \uC544\uB2C8\uB77C \uC6D0\uB798\uB300\uB85C \uBE68\uAC04\uC0C9\uC73C\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: Windows: exclusive full screen is a third screen mode in the options and the quick setup, where the graphics driver can do it (#263).
+ko: Windows: \uADF8\uB798\uD53D \uB4DC\uB77C\uC774\uBC84\uAC00 \uC9C0\uC6D0\uD558\uBA74 \uC635\uC158\uACFC \uBE60\uB978 \uC124\uC815\uC5D0\uC11C \uB3C5\uC810 \uC804\uCCB4 \uD654\uBA74\uC744 \uC138 \uBC88\uC9F8 \uD654\uBA74 \uBAA8\uB4DC\uB85C \uACE0\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4(#263).
+en: Windows: "Window" and "Borderless full screen" ask the graphics driver not to take the monitor. The Start menu and Alt+Tab should open with no black screen.
+ko: Windows: "\uCC3D \uBAA8\uB4DC"\uC640 "\uD14C\uB450\uB9AC \uC5C6\uB294 \uC804\uCCB4 \uD654\uBA74"\uC5D0\uC11C \uADF8\uB798\uD53D \uB4DC\uB77C\uC774\uBC84\uAC00 \uBAA8\uB2C8\uD130\uB97C \uB3C5\uC810\uD558\uC9C0 \uC54A\uB3C4\uB85D \uC694\uCCAD\uD558\uC5EC, \uC2DC\uC791 \uBA54\uB274\uC640 Alt+Tab\uC774 \uAC80\uC740 \uD654\uBA74 \uC5C6\uC774 \uC791\uB3D9\uD558\uB3C4\uB85D \uD588\uC2B5\uB2C8\uB2E4.
 
 [2026-12-29]
 en: Fixed: the picture could start in 4:3 with black bars, and a resolution chosen on the first start after an update was forgotten.
