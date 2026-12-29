@@ -4475,7 +4475,9 @@ public partial class HudScene : Node, IUiStageHost
             session.WorldmapReceived += onWorldmap;
             Action<byte> onMoveEventField = MoveEventFieldPacket;
             session.MoveEventFieldReceived += onMoveEventField;
-            unwatchWorldMap = () => { session.WorldmapReceived -= onWorldmap; session.MoveEventFieldReceived -= onMoveEventField; };
+            Action<StatusEvent> level = e => { if (e == StatusEvent.Level) worldMapSide?.OnChangeMyLevel(PlayerLevel); };
+            hudModel.Changed += level;
+            unwatchWorldMap = () => { session.WorldmapReceived -= onWorldmap; session.MoveEventFieldReceived -= onMoveEventField; hudModel.Changed -= level; };
         }
         else
         {

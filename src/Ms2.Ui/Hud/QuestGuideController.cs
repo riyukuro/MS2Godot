@@ -481,7 +481,9 @@ public sealed class QuestGuideController : UiController
     /// </summary>
     void AddMission()
     {
-        if (MissionShown(out bool dungeon) is { } obj) Host.Invoke("addMission", obj, dungeon ? "dungeon" : "field");
+        if (MissionShown(out bool dungeon) is not { } obj) return;
+        Host.Invoke("addMission", obj, dungeon ? "dungeon" : "field");
+        DimLockedStars();
     }
 
     AsObject MissionShown(out bool dungeon)
@@ -492,7 +494,21 @@ public sealed class QuestGuideController : UiController
 
     void ShowMission(AsObject mission)
     {
-        if (Drawn) Frames?.SetMission(mission); else Host.Invoke("updateMission", mission);
+        if (Drawn) { Frames?.SetMission(mission); return; }
+        Host.Invoke("updateMission", mission);
+        DimLockedStars();
+    }
+
+    /// <summary>How strong the star of a goal is that the character is too low for (<see cref="FieldMissions.Locked"/>).</summary>
+    public const double LockedStar = 0.35;
+
+    /// <summary>The movie's stars, "mission1" to "mission5" of the panel, the goals at the right end (setData).</summary>
+    void DimLockedStars()
+    {
+        if (Stage() != null || Host.Get(Host.Entity, "m_topContainer") is not Ms2.Avm2.Flash.AsContainer { numChildren: > 0 } top || top.getChildAt(0) is not Ms2.Avm2.Flash.AsContainer panel) return;
+        var goals = Missions?.Goals(FieldId, ParentField, State, State?.PlayerLevel ?? 0);
+        for (int i = 0; i < goals?.Count; i++)
+            if (panel.getChildByName("mission" + (6 - goals.Count + i)) is Ms2.Avm2.Flash.AsDisplayObject star) star.alpha = FieldMissions.SaysLocked(goals[i].Text) ? LockedStar : 1;
     }
 
     /// <summary>
@@ -544,7 +560,7 @@ public sealed class QuestGuideController : UiController
     /// field has no missions.</summary>
     AsObject MissionObject()
     {
-        var goals = Missions?.Goals(FieldId, ParentField, State);
+        var goals = Missions?.Goals(FieldId, ParentField, State, State?.PlayerLevel ?? 0);
         if (goals == null || goals.Count == 0) return null;
         var conditions = goals.Select(g => (object)new Dictionary<string, object> { ["text"] = g.Text, ["satisfied"] = g.Satisfied ? 1 : 0 }).ToList();
         return Host.Obj(("conditions", conditions), ("toggle", missionToggle ? 1 : 0));
@@ -909,10 +925,12 @@ public sealed class QuestGuideController : UiController
 
     /// <summary>
     /// OnChangeMyLevel (@0x141aab760, uiquesteventlistener.cpp:692; registered :360): with the movie up and a recommended
-    /// quest listed, its entity again (the level line of its conditions), updateEntity.
+    /// quest listed, its entity again (the level line of its conditions), updateEntity. The field's missions too: a goal can need
+    /// a level (<see cref="FieldMissions.Locked"/>).
     /// </summary>
     public void OnChangeMyLevel()
     {
+        UpdateMission();
         if (!Loaded || recommendQuest == 0) return;
         if (RecommendedEntity(recommendQuest) is not { } o) return;
         if (Drawn) Frames?.Update(o); else Host.Invoke("updateEntity", o);
