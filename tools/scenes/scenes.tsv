@@ -40,7 +40,7 @@ scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPT
 reward_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 lapenshard_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
-quest_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,life	420
+quest_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,life,long	420
 community_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,reopen ;; --options-file @OPTS@ --part sounds	600
 guild_window	-		--options-file @OPTS@ --size 1280x720 --part align ;; --options-file @OPTS@ --size 1920x1080 --part house ;; --options-file @OPTS@ ;; --options-file @OPTS@ --window-ui=native --text 150 --old-guilds	900
 mail_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	420
@@ -123,6 +123,8 @@ display_keep	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 no_sequence_motion	-		--options-file @OPTS@
 pad_radial	-		--options-file @OPTS@
 pad_rebind_hold	-		--options-file @OPTS@
+# pad_ui_flow starts as the game does: on a large display it keeps the size that suits it.
+pad_ui_flow	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	
 pad_windows	-		--options-file @OPTS@ --size 1280x720 --part 1,2 ;; --options-file @OPTS@ --size 1280x720 --part 3,4 ;; --options-file @OPTS@ --size 1280x720 --part 5,6,7,12 ;; --options-file @OPTS@ --size 1280x720 --part 8,9,10,11	900
 shadow_option	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 effect_fight_cost	-	MS2_FIGHT_ROUNDS=1		600

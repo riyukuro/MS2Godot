@@ -23,6 +23,7 @@ public partial class MeterLookCheck : Node
     public override void _Ready()
     {
         bool phone = Phone;
+        Settings.UiScale = 100;     // not the size a run before this one kept
         var size = Arg("--size")?.Split('x') is [var w, var h] ? new Vector2I(int.Parse(w), int.Parse(h)) : phone ? new Vector2I(3120, 1440) : new Vector2I(1280, 720);
         if (phone)
         {
