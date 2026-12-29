@@ -219,6 +219,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, TamingSignArt.Movie, TamingSignArt.Ask, typeof(TamingSignArt));
         Walk(set, assets, PointerCanvas.Movie, PointerCanvas.Ask, typeof(PointerCanvas));
         Walk(set, assets, CutSceneCanvas.Movie, CutSceneCanvas.Ask, typeof(CutSceneCanvas));
+        foreach (string mask in new[] { "BG_mask_shadow", "BG_mask_shadow02" }) Walk(set, assets, mask, ScreenMaskCanvas.Ask, typeof(ScreenMaskCanvas));
     }
 
     /// <summary>The two white boxes over a row of the quest tracker: the movie keeps them hidden through everything that happens to a row
