@@ -109,7 +109,7 @@ public partial class OptionNativeDriver
         var search = OptionWindow.SearchText;
         if (win.SearchField.Empty && Ink("the hint of the search", new(search.X, search.Y + 5, search.Width, search.Height - 10), 30) is { } hint)
         {
-            Check(hint.End.X <= search.Width, FormattableString.Invariant($"{when} the hint of the search: ends at {hint.End.X:0.0} of {search.Width:0.0}"));
+            Check(hint.End.X <= search.Width - .5, FormattableString.Invariant($"{when} the hint of the search: ends at {hint.End.X:0.0} of {search.Width:0.0}"));
             Near("the hint of the search, down", hint.GetCenter().Y, (search.Height - 10) / 2, 3);
         }
 
