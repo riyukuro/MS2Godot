@@ -143,9 +143,9 @@ public sealed class SalonsBehaviour : PlacedBehaviour
 
     public override string Wander(Random r) => r.Next(6) switch
     {
-        0 or 1 => "over salon " + r.Next(3),
-        2 => Pick(r, "over close 0", "out"),
-        3 => "press salon " + r.Next(3),
+        0 or 1 => "over any salon " + r.Next(3),
+        2 => Pick(r, "over any close 0", "out"),
+        3 => "press any salon " + r.Next(3),
         4 => Pick(r, "server holds", "server frees"),
         _ => Pick(r, "reopen", "release"),
     };
@@ -232,9 +232,9 @@ public sealed class ServiceBillBehaviour : PlacedBehaviour
 
     public override string Wander(Random r) => r.Next(6) switch
     {
-        0 or 1 => "over " + Pick(r, "any coupon 0", "ok 0", "cancel 0"),
+        0 or 1 => "over " + Pick(r, "any coupon 0", "any ok 0", "any cancel 0"),
         2 => "click any coupon 0",
-        3 => Pick(r, "press ok 0", "press cancel 0", "release"),
+        3 => Pick(r, "press any ok 0", "press any cancel 0", "release"),
         4 => "out",
         _ => Pick(r, "reopen", "server sale 900", "server sale 1200"),
     };
@@ -316,12 +316,12 @@ public sealed class SalonBehaviour : PlacedBehaviour
     public override string Wander(Random r) => r.Next(8) switch
     {
         0 or 1 => "click any look " + r.Next(12),
-        2 => "over " + Pick(r, "any look 3", "save 0", "reset 0", "fee 0", "any swatch 4"),
+        2 => "over " + Pick(r, "any look 3", "any save 0", "any reset 0", "any fee 0", "any swatch 4"),
         3 => Pick(r, "click any basic 0", "click any own 0"),
         4 => Pick(r, "click any swatch 3", "click any swatch 9", "click any table 0", "click any shade 0", "click any channel 1"),
-        5 => Pick(r, "click reset 0", "click save 0"),
+        5 => Pick(r, "click any reset 0", "click any save 0"),
         6 => "out",
-        _ => Pick(r, "reopen", "press save 0", "release", "click any slider 0"),
+        _ => Pick(r, "reopen", "press any save 0", "release", "click any slider 0"),
     };
 }
 

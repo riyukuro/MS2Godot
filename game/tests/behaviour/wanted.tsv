@@ -135,15 +135,17 @@ premium_club	picture|change	card \d+	.*	The native window writes an item's name 
 premium_club	picture|change|motion	the rest	.*	The hand of the clock goes round in both. Where it stands depends on when the window was opened.
 premium_club	sound	button_click	(click|press) (any )?take \d+	The movie's button and the list under it both ask for the click. It is heard once in either.
 premium_club	picture|change|time	take \d+|card \d+|window	(click|press) (any )?take \d+|out|release|server gives \d+|over take \d+	What was asked for has its button off until the server's answer, so that it is asked for once. The movie's button stays on.
-premium_club	time	window	click buy \d+	The movie's button still plays its pressed frames after a quick click. The native one is lit again at once, as every native button.
+premium_club	time|change	window|buy \d+	click buy \d+	The movie's button still plays its pressed frames after a quick click. The native one is lit again at once, as every native button.
 premium_club	tooltip|state	movie|tooltip	(click|press) (any )?take \d+	After the press the movie explains the item under the resting mouse once more. The native window does so with the next move.
 premium_club	picture	track \d+	.*	The native bar counts the lines of the text as they are drawn, so its thumb is a few pixels longer than the movie's.
 premium_club	tooltip|state	movie|tooltip	click card \d+	After the press the movie explains the item under the resting mouse once more. The native window does so with the next move.
-service_bill	picture|change	coupon \d+	click coupon \d+	The box under the resting mouse stays lit. The movie lights it again with the next move.
-service_bill	state	cursor	(over|click) coupon \d+	Without a coupon in the bag the box is off and does not call for a press. The movie shows the hand over it.
+premium_club	tooltip|state	movie|tooltip	server lists \d+	When the list changes under the resting mouse the movie explains what is there now. The native window does so with the next move.
+service_bill	picture|change	coupon \d+	(click|over) (any )?coupon \d+|server sale \d+|release	The box under the resting mouse stays lit. The movie lights it again with the next move.
+service_bill	state	cursor	(over|click) (any )?coupon \d+	Without a coupon in the bag the box is off and does not call for a press. The movie shows the hand over it.
 service_bill	picture|change|time	ok \d+|window	server .*	A new price has to be seen before it can be paid: OK is off for a moment.
 salon	sound	button_click	click look 1|click any look \d+|click any (basic|own|channel|swatch) .*|double any .*	A press on what is chosen already clicks as any other press does. The movie is silent.
-salon	picture|change	own 0|basic 0|swatch \d+|channel \d+	click (any )?(own|basic|swatch|channel) \d+|over .*|click table 0|click save 0|out	What is under the mouse is lit after the press too. In the movie it lights again with the next move of the mouse.
+salon	picture|change	own 0|basic 0|swatch \d+|channel \d+	click .*|over .*|out|release	What is under the mouse is lit after the press too. In the movie it lights again with the next move of the mouse.
+salon	picture|change	the rest	release	What is under the mouse is lit after the press too, and the frame of a lit colour stands over its cell. In the movie it lights again with the next move of the mouse.
 salon	picture|change	reset 0	click (any )?reset 0|out	Under a resting mouse the button is lit again as soon as it can be used again. In the movie it stays plain until the mouse moves.
 salon	picture|change|motion|time	red 0|green 0|blue 0|window|the rest	click red 0|click green 0|type .*|key (Enter|Escape)|out	After Enter the movie's field looks left but still takes letters, and its frame pulses. The native one has really left it.
 salon	picture|change|tooltip|state	the rest|movie|tooltip|table 0|channel \d+	click table 0|out|click channel 1	The name of the mixed tone shows while the table is held. The movie leaves it standing after that.
@@ -156,11 +158,15 @@ salon	picture	slider \d+	click .*|over .*|out	A press beside the knob puts its m
 salon	call	SetColors	click .*|key .*|type .*	The movie asks for a mixed colour again when the mouse goes up and with a press on a number, though it is the same.
 salon	time	save 0|reset 0|window	click (any )?(save|reset) 0	The pressed button turns grey at once. The movie first plays its press to the end.
 salon	sound	button_click	click (any )?choice \d+	A button that lies inside another makes the movie ask for the click sound twice; one is heard.
+salons	time	window	over (any )?salon \d+	When the mouse comes back with its button still held, the native button goes down again as slowly as with a new press. The movie's is down at once.
+scene_exit	picture|change|time	exit 0|window	(click|press) exit 0|release	The movie's button stays in its pressed picture until the mouse has left it. The native one is lit again.
 wardrobe	state	cursor	over title|pull title by .*|click title	Over the title the pointer says that the window can be moved, as over every other title.
 wardrobe	sound|state|call	dialog_close|open|Send|NotifyKeyChanged	key Escape|out	Escape first closes what is open in the window: the list, the menu or the question for a key. The movie closes the window.
-wardrobe	picture|change|tooltip|state|call|sound	rename|the rest|layer|movie|native|tooltip|tab \d+|item \d+|button_click|ShowBox	right (any )?tab \d+|over rename|out|click title|click rename|click tab \d+|release	What can be done with a look opens as a list in the window itself. The movie opens the menu of the game, which stands beside it and is no part of it, so that its steps find nothing there.
-wardrobe	picture|change	layer|the rest	click (any )?layer|over layer row \d+|over .*|out	What is under the mouse is lit after the press too. In the movie it lights again with the next move of the mouse.
+wardrobe	picture|change|tooltip|state|call|sound	rename|the rest|layer|movie|native|tooltip|tab \d+|item \d+|button_click|ShowBox	right (any )?tab \d+|right any \d+|over rename|out|click title|click rename|click tab \d+|release	What can be done with a look opens as a list in the window itself. The movie opens the menu of the game, which stands beside it and is no part of it, so that its steps find nothing there.
+wardrobe	picture|change	layer|the rest	click (any )?layer|(click|double|press|drag) any .*|over .*|out|release	What is under the mouse is lit after the press too. In the movie it lights again with the next move of the mouse.
 wardrobe	picture|change|motion|time	key|the rest|window	click (any )?key|key .*|out|click .*	While the field waits for a key its frame comes and goes, as the movie's own picture for it has it. The movie never shows that picture.
 wardrobe	call	Send|NotifyKeyChanged	click (any )?key|key F10	A look's key can be changed again at once. The movie takes no second press on the field until something else was pressed.
 wardrobe	time	put on|save|clear|window	click (any )?(put on|save|clear)	The pressed button goes back at once. The movie first plays its press to the end.
 wardrobe	tooltip|state	movie|native|tooltip	over (any )?key|click (any )?key|out	The hint of the key stands over the field like all other hints of the window. The movie leaves its place open.
+wardrobe	sound	button_click	(click|double|press|drag) any .*	The sign with the help does nothing when it is pressed, so it does not click. The movie's does.
+wardrobe	tooltip|state	native|tooltip	(over|click|double|press|right|drag) any .*	A button that is off says what it is for too. The movie explains it only while it can be used.
