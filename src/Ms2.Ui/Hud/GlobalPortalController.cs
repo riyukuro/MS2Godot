@@ -101,10 +101,12 @@ public sealed class GlobalPortalController : UiController
         retryTime = NowMs() + (uint)RetryDelay();
     }
 
-    /// <summary>FUN_1412c3640 (:268): the event is cleared, and an open dialog is closed (vfunc_67).</summary>
+    /// <summary>FUN_1412c3640 (:268): the event is cleared, and an open dialog is closed (vfunc_67). DELIBERATE DEPARTURE: a notice that
+    /// waits for its time is given up too; the client shows it all the same, and its entries lead to no event.</summary>
     void EventOver()
     {
         eventId = 0;
+        retryTime = 0;
         if (IsOpen?.Invoke() == true) Close();
     }
 

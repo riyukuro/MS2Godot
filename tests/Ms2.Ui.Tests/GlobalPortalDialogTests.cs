@@ -109,6 +109,23 @@ public class GlobalPortalDialogTests
 
     [Test]
     [GameData]
+    public void AnEventThatEndsBeforeItsNoticeCameShowsNone()
+    {
+        var g = New();
+        g.C.OnPacket(Notice(5, 6, "s_massive_event_name_blood_mine", "", ""));
+        g.Now += 1000;
+        g.C.OnPacket(new GlobalPortalPacket.End());
+        g.Now += 20_000;
+        g.C.Update();
+        Assert.That((g.Opens, g.C.RetryTime), Is.EqualTo((0, 0u)));
+        g.C.OnPacket(Notice(5, 6, "s_massive_event_name_blood_mine", "", ""));
+        g.Now += 4000;
+        g.C.Update();
+        Assert.That(g.Opens, Is.EqualTo(1), "the next one comes as usual");
+    }
+
+    [Test]
+    [GameData]
     public void ALevelUnderTheMinimumDisarmsTheOpen()
     {
         var g = New();
