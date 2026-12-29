@@ -17,8 +17,7 @@ public sealed class PhoneDuelResultWindow : PhoneProgressWindow
     public PhoneDuelResultWindow(PhoneKit kit, DuelResultView view) : base(kit)
     {
         View = view;
-        int wide = Math.Min(Inside.W, M.S(PageWide));
-        page = AddArea("result", Inside.X + (Inside.W - wide) / 2, wide);
+        page = AddArea("result", Inside.X, Inside.W);
         Take(view);
         view.Moved = MarkAll;
     }
@@ -30,7 +29,7 @@ public sealed class PhoneDuelResultWindow : PhoneProgressWindow
         if (area != page) return;
         var c = ContentOf(page);
         var foot = FootOf(page);
-        int g = M.Gap, half = (c.W - g) / 2, icon = M.Button, bottom = foot.Y - g, leave = Math.Min(foot.W, M.S(700));
+        int g = M.Gap, half = (Math.Min(c.W, M.S(PageWide)) - g) / 2, left = c.X + c.W / 2 - half - g / 2, icon = M.Button, bottom = foot.Y - g, leave = Math.Min(foot.W, M.S(700));
         page.Parts.Add(Kit.Button("leave", foot with { X = foot.X + (foot.W - leave) / 2, W = leave }, PhoneMarkup.Text(T(DuelResultView.CloseKey)), () => View.Leave(), PhoneLook.Yellow, size: M.Big));
         if (View.Reward.Length > 0)
         {
@@ -48,7 +47,7 @@ public sealed class PhoneDuelResultWindow : PhoneProgressWindow
             bottom -= g;
         }
         int high = Math.Min(M.S(SideHigh), bottom - c.Y), top = c.Y + (bottom - c.Y - high) / 2;
-        for (int i = 0; i < 2; i++) if (View.Side(i) is { } s) BuildSide(i, s, new PhoneRect(c.X + i * (half + g), top, half, high));
+        for (int i = 0; i < 2; i++) if (View.Side(i) is { } s) BuildSide(i, s, new PhoneRect(left + i * (half + g), top, half, high));
     }
 
     void BuildSide(int side, DuelSideView s, PhoneRect box)
@@ -64,7 +63,7 @@ public sealed class PhoneDuelResultWindow : PhoneProgressWindow
         if (face > 0)
         {
             var at = new PhoneRect(side == 0 ? box.X + 2 * g : box.Right - 2 * g - face, y, face, face);
-            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, at, 0x202830));
+            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, at, 0x0a0e14));
             if (s.Picture.Length > 0) p.Icons.Add(new PhoneIcon(s.Picture, at));
             int score = Math.Min(M.S(200), face);
             Kit.Put(p, Id(s.Score), score, color, side == 0 ? (at.Right + box.Right) / 2 : (at.X + box.X) / 2, y + face / 2, box.W / 3, align: PhoneAlign.Middle);

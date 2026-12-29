@@ -839,9 +839,9 @@ public partial class ProgressDriver : Node
         await Look("reopened");
         await Press(Key.Escape);
         await Seconds(0.6);
-        if (Controller is { AlwaysOn: true })
+        if (Controller is { AlwaysOn: true } or { NotClosable: true })
         {
-            Check(IsOpen && Movie != null, "Escape leaves a window that is always on");
+            Check(IsOpen && Movie != null, "Escape leaves a window that is always on or closes by its button alone");
             Controller.CloseAtOnce();
         }
         else Check(!IsOpen && Movie == null, "Escape closes it");

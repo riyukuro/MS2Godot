@@ -102,7 +102,9 @@ sealed class SurvivalWatchCase : TableCase
     public override void Open()
     {
         D.Call("OpenSurvivalObserver");
-        (C.FieldId, C.Observing) = (() => 0, () => true);
+        // the question whether to leave is answered with yes at once, and the server ends the watching then
+        bool watches = true;
+        (C.FieldId, C.Observing, C.AskExit) = (() => 0, () => watches, (_, yes) => { yes(); watches = false; });
     }
 
     public override async Task Pictures()
@@ -180,7 +182,14 @@ sealed class DuelResultCase : TableCase
     PvPRankDuelResultDialogController C => (PvPRankDuelResultDialogController)D.Controller;
     PvPRankDuelResultDialogController c;
 
-    public override void Prepare() { c = PlayStock.DuelResult(Model); c.SetResult(PlayStock.Won); }
+    public override void Prepare()
+    {
+        // a session has read the items and their names long before a fight ends: its bag shows them
+        Item.Create(Model.Tables.Items, PvPRankDuelResultDialogController.RewardItem, 1);
+        Model.Tables.StringTableText(1, PvPRankDuelResultDialogController.RewardItem);
+        c = PlayStock.DuelResult(Model);
+        c.SetResult(PlayStock.Won);
+    }
     public override void Open() => D.Call("HostDuelResult", c);
 
     public override async Task Pictures()

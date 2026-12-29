@@ -97,7 +97,7 @@ public sealed class PhoneWatchWindow : PhoneCardWindow
     protected override int Shapes => 2;
     protected override (int W, int H) SizeOf(int shape)
     {
-        int g = M.Gap, line = Math.Clamp((int)Math.Ceiling(Kit.Width(Said, M.Text(38))) + g, M.S(LineWide) / 2, M.S(LineWide));
+        int g = M.Gap, line = Math.Clamp((int)Math.Ceiling(Kit.Width(Said, M.Text(38))) + 2 * g, M.S(LineWide) / 2, M.S(LineWide));
         return shape == 0 ? (line + Button + 3 * g, M.Button + 2 * g) : (Math.Max(line, Button) + 2 * g, 2 * M.Button + 3 * g);
     }
 
@@ -106,7 +106,7 @@ public sealed class PhoneWatchWindow : PhoneCardWindow
         int g = M.Gap;
         bool beside = Shape == 0;
         var line = new PhoneRect(box.X, box.Y, beside ? box.W - Button - g : box.W, M.Button);
-        Kit.Said(Area.Parts, "says", Said, M.Text(38), View.Message.Length > 0 ? PhoneKit.Gold : PhoneKit.White, line, line.W);
+        Kit.Said(Area.Parts, "says", Said, M.Text(38), View.Message.Length > 0 ? PhoneKit.Gold : PhoneKit.White, line, line.W - 2 * g);
         var at = beside ? new PhoneRect(box.Right - Button, box.Y, Button, M.Button) : new PhoneRect(box.X + (box.W - Button) / 2, box.Y + M.Button + g, Button, M.Button);
         Area.Parts.Add(Kit.Button("leave", at, PhoneMarkup.Text(T(View.LeaveKey).Trim()), () => View.Leave(), PhoneLook.Yellow, size: M.S(40)));
     }

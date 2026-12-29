@@ -9,7 +9,8 @@ public sealed class PhoneRankDuelWindow : PhoneProgressWindow
     public const int LayoutWidth = 2360;
     const double SideWide = 800, MarkShape = 278 / 318.0, RowHigh = 110;
     const string Movie = "uirankpvpdialog#PvpRankDialog/m_registerPage/", Mark = Movie + "m_rankMark@_", Jobs = "commonjobicon#export_job_icon_partysearch@_", Key = "$s_rank_pvp_";
-    public static readonly string[] Pictures = [.. Enumerable.Range(1, RankDuelView.Grades).Select(static n => Mark + Id(n) + ":all")];
+    public static readonly string[] Pictures = [.. Enumerable.Range(1, RankDuelView.Grades).Select(static n => Mark + Id(n) + ":all"),
+        .. RankPvPDialogController.HistoryKeys.Select(static group => Jobs + Id(group * 10))];
 
     readonly PhoneArea side, page;
     public RankDuelView View { get; }

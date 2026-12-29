@@ -43,8 +43,8 @@ public sealed class PhoneSystemShopWindow : PhoneCardWindow
         var said = new PhoneRect(box.X, box.Y, wide, M.Button);
         int size = M.Text(36);
         string text = PhoneMarkup.Text(View.Text);
-        while (size > M.Least && Kit.Wrap([new PhoneRun(text, PhoneKit.White)], size, wide - g).Count * PhoneKit.LinePitch(size) > said.H) size--;
-        Kit.Said(Area.Parts, "says", text, size, PhoneKit.White, said, wide - g);
+        while (size > M.Least && Kit.Wrap([new PhoneRun(text, PhoneKit.White)], size, wide - 2 * g).Count * PhoneKit.LinePitch(size) > said.H) size--;
+        Kit.Said(Area.Parts, "says", text, size, PhoneKit.White, said, wide - 2 * g);
         if (Shape != 0) x = box.X + (box.W - Row + g) / 2;
         for (int i = 0; i < 2; i++)
         {
