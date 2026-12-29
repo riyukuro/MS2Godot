@@ -104,7 +104,7 @@ sun_shadow_footprint	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900
 #   picture against a map fitted to the view. They say "skipped" on an engine without it.
 sun_box_filter	-		
 sun_box_state	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs	900
-sun_box_shots	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --dir @TMP@	900
+sun_box_shots	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --dir @TMP@ ;; --options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --dir @TMP@/low --quality low --views default,default_90,near ;; --options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --dir @TMP@/medium --quality medium --views default,middle	900
 # sun_cover: every piece of ground a view shows lies inside the area of the sun's map, from the highest places and at every zoom.
 sun_cover	-		--options-file @OPTS@ --field 02000001_tw_tria --no-npcs ;; --options-file @OPTS@ --field 02000043_ad --no-npcs ;; --options-file @OPTS@ --field 62000000_UGC --no-npcs --cubes 25	600
 # shadow_switch: a change of the shadow options in play shows no frame without shadows; the second run has monsters and a small card's square.

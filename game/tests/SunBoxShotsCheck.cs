@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// Prints per view the grain on the shadow's edge (rms from the reference, 8 bit steps), the 8 x 8 pixel blocks whose shadow is lost
 /// or added against the reference, the pixels where the box differs from the wide one, and the pixels that change as the wide box
 /// moves. FAIL: the box is not on, more than <see cref="MaxLost"/> of the blocks lost, more than <see cref="MaxAdded"/> added, more
-/// than <see cref="MaxSwim"/> of the pixels changed, or the box still on with the free camera.
+/// than <see cref="MaxSwim"/> of the pixels changed, or the box still on with the free camera (at the quality low: not on).
 /// --views a,b takes some of the views. --square original draws the box picture with the client's square instead of the field's, --square small with what a small card takes. --quality low|medium takes that shadow quality. --half and --fade draw the box picture with another half size and border than the field's. An engine without the box: "skipped", 0.
 /// Files: VIEW_{none,finest,fit,box,wide}.png. Quits with 0, 1 when it fails, 2 when the field does not load.
 /// </summary>
@@ -101,8 +101,9 @@ public partial class SunBoxShotsCheck : Node
             if ((settle -= Math.Min(delta, 0.1)) > 0) return;
             if (freeAsked)
             {
-                if (f.SunBoxOn) Fail("the box is on with the free camera");
-                else GD.Print("sun box shots: free camera: fitted map ok");
+                bool low = Settings.ShadowQuality == Ms2.Formats.Options.ShadowOptions.Low;      // its one square stays in every camera
+                if (f.SunBoxOn != low) Fail(low ? "no box with the free camera at low" : "the box is on with the free camera");
+                else GD.Print($"sun box shots: free camera: {(low ? "the box" : "fitted map")} ok");
                 if (compared == 0) Fail("no view had a shadow");
                 GetTree().Quit(failed ? 1 : 0);
                 return;
