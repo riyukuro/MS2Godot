@@ -648,6 +648,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         {
             case ShopPart.DragBar: barTaken = true; WindowDrag?.Invoke(); break;
             case ShopPart.Figure: Grip.Take(0, x, y); break;
+            case ShopPart.Preview: UiSound.Play(PreviewSound); break;
             // the whole box takes the cursor, also its edge around the text field
             case ShopPart.Search: if (!SearchFocused) SearchFocus?.Invoke(true); break;
             case ShopPart.ScrollUp or ShopPart.ScrollDown or ShopPart.Thumb or ShopPart.Track:
@@ -695,8 +696,14 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     public void TryOn(int product) { if (Listed(product) is { } row) Say("onRightClick", row); }
     /// <summary>Puts a product's link into the chat.</summary>
     public void Link(int product) { if (Listed(product) is { } row) Say("onUseLink", row); }
+    /// <summary>What the preview button plays on top of its click, when it goes down.</summary>
+    public const string PreviewSound = "PremiumShop_Recipe";
     /// <summary>Opens the preview of a product.</summary>
-    public void Preview(int product) => Preview(product, false);
+    public void Preview(int product)
+    {
+        if (Listed(product) is { } row && HasPreview(row)) UiSound.Play(PreviewSound);
+        Preview(product, false);
+    }
     void Preview(int product, bool link)
     {
         if (!Enabled || RowAt(new ShopHit(ShopPart.Preview, product)) is not { } row || !HasPreview(row)) return;
