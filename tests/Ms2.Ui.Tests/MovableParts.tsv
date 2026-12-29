@@ -213,7 +213,7 @@ PartySearchDialog	PartySearchWindowHost	bar
 PartySearchRegisterDialog	PartyRegisterWindowHost	bar
 PaybackDialog	movie	bar
 PcBangDialog	movie	bar
-PerformanceDialog	movie	bar
+PerformanceDialog	movie	part
 PetExtractionScrollDialog	ScrollWindowHost	bar
 PetSystemDialog	PetSystemWindowHost	bar
 PhoneHouse	movie	none
