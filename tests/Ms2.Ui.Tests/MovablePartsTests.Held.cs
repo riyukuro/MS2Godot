@@ -1,5 +1,6 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -106,4 +107,30 @@ public abstract partial class MovablePartsTests
             }
         return arrows;
     });
+
+    /// <summary>A window that forgets its place, closed while the mouse holds it, opens in its first place again. The controller is used
+    /// again: what the end of the drag noted on it would else stand for a place read from its file, and nothing would place it.</summary>
+    [Test, GameData]
+    public void AWindowClosedWhileItIsHeldOpensInItsFirstPlace([Values] bool held)
+    {
+        if (Part != 0) return;
+        var row = Rows.Single(r => r.Controller == "LearningQuest");
+        var g = Grip(() => Open(row, true), out _).Value;
+        var a = Open(row, true);
+        var home = a.At;
+        a.H.Player.MouseMove(home.X + g.X, home.Y + g.Y); a.Wait(1);
+        a.H.Player.MouseButton(true); a.Wait(1);
+        a.H.Player.MouseMove(home.X + g.X + 90, home.Y + g.Y + 70); a.Wait(1);
+        Assert.That(a.At, Is.Not.EqualTo(home), "it is dragged");
+        if (!held) { a.H.Player.MouseButton(false); a.Wait(1); }
+        a.C.CloseAtOnce();
+        a.H.Unload();
+        var host = Host(row.Host, a.C);
+        var player = host.Player;
+        (player.StageW, player.StageH) = (FullW, FullH);
+        var b = new Shown { Window = host as NativeWindowHost, H = new UiHost(player, a.C, a.H.Model) { Folder = a.H.Folder, ClientStageW = FullW, ClientStageH = FullH } };
+        b.H.Load();
+        b.Wait(30);
+        Assert.That(b.At, Is.EqualTo(home));
+    }
 }

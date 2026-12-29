@@ -1422,8 +1422,8 @@ public abstract class UiController
         if (!IsDialog) return;
         if (!closed)
         {
-            placedFromFile = false;
             StopDrag();
+            placedFromFile = false;    // after the drag, whose end sets it: a controller that opens again would else stay where nothing placed it
             LayerPlace = 0;            // FUN_141924190 (:378): RemoveFromLayer(this, m_e0)
             if (ListedType != 0) Model.UnlistOpenDialog(ListedType);   // (:384-388) s_openDialogs.RemoveAt(Find(vfunc_48()))
             Guide.GuideManager.Current?.QueueOccurrence(Guide.GuideOccurrence.Dialog, 0);   // FUN_141924190 (uidialog.cpp:380)
