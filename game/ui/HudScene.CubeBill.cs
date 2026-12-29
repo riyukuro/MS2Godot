@@ -28,6 +28,7 @@ public partial class HudScene
     void UnbindCubeBill(Net.LiveSession live)
     {
         var bill = live.Bill;
+        bill.Forget();
         bill.CloseBill = () => { };
         bill.CloseSaveSlots = () => { };
         bill.OpenBill = () => { };

@@ -26,8 +26,8 @@ public class CubeBillTests
     {
         var (b, _, _) = Make();
         b.CloseBill = () => b.Cost.Reset();   // the dialog's close: UIDialog's, then s_cost.Reset
-        b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (3, 40)));
-        b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (1, 5)));
+        b.RequestCubeBill(5); b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (3, 40)));
+        b.RequestCubeBill(5); b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (1, 5)));
         Assert.That(b.Cost.Amounts.Select(x => (x.Key, x.Value)), Is.EqualTo(new[] { (1, 5L) }));
     }
 
@@ -110,15 +110,95 @@ public class CubeBillTests
     [Test] public void BlueprintBillWithoutRowsBuysUnlessItIsAPreview()
     {
         var (b, sent, log) = Make();
-        b.Pending.Kind = 3; b.Pending.BlueprintUid = 77;
+        b.UseItem = (_, _) => 1;
+        b.OpenBlueprint(77);
         b.OnBill(Bill(ResponseCubeBill.ModeBlueprint, false));
         Assert.That(sent, Is.EqualTo(new IOutPacket[] { new BlueprintBuyRequest(77) }));
         sent.Clear(); log.Clear();
-        b.Pending.Kind = 3; b.Pending.BlueprintUid = 77;
         b.OnBill(Bill(ResponseCubeBill.ModeBlueprint, true));
         Assert.That(sent, Is.Empty);
         Assert.That(log, Does.Contain("openBill"));
         Assert.That((b.Cost.Kind, b.Cost.Preview), Is.EqualTo((3, true)));
+    }
+
+    /// <summary>The server refuses a purchase that costs more by now with the new bill, which nobody asked for: yes to it buys the same plan.</summary>
+    [Test] public void ANewBillAfterAPurchaseIsForTheSamePlan([Values] bool blueprint)
+    {
+        var (b, sent, log) = Make();
+        b.UseItem = (_, _) => 1;
+        b.CloseBill = () => b.Cost.Reset();
+        if (blueprint) b.OpenBlueprint(77); else b.RequestCubeBill(4);
+        byte mode = blueprint ? ResponseCubeBill.ModeBlueprint : ResponseCubeBill.ModeCube;
+        b.OnBill(Bill(mode, false, (1, 100)));
+        b.Pending.Reset();                          // the dialog's OnLoadComplete
+        b.Buy();
+        sent.Clear(); log.Clear();
+        b.OnBill(Bill(mode, false, (1, 150)));
+        Assert.That(log, Does.Contain("openBill"));
+        b.Buy();
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { blueprint ? new BlueprintBuyRequest(77) : new CubeBuyRequest(4) }));
+    }
+
+    [Test] public void ALateBillOfAnotherPlanIsNotShownAndNotPaid([Values] bool free)
+    {
+        var (b, sent, log) = Make();
+        b.RequestCubeBill(1);
+        b.RequestCubeBill(2);
+        sent.Clear(); log.Clear();
+        b.OnBill(free ? Bill(ResponseCubeBill.ModeCube, false) : Bill(ResponseCubeBill.ModeCube, false, (1, 100)));     // of plan 1
+        Assert.That(log, Does.Not.Contain("openBill"));
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new HomeDesignBillRequest(2) }), "it can be of either: the last one is asked for again");
+        sent.Clear();
+        b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (1, 900)));
+        Assert.That(log, Does.Contain("openBill"));
+        b.Buy();
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new CubeBuyRequest(2) }));
+        sent.Clear(); log.Clear();
+        b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (1, 900)));
+        Assert.That((sent.Count, log.Contains("openBill")), Is.EqualTo((0, false)), "the answer to the second ask, for what is bought already");
+    }
+
+    [Test] public void ABillOfTheFieldBeforeIsNotShownAndNotPaid([Values] bool free)
+    {
+        var (b, sent, log) = Make();
+        b.RequestCubeBill(1);
+        sent.Clear(); log.Clear();
+        b.Forget();
+        b.OnBill(free ? Bill(ResponseCubeBill.ModeCube, false) : Bill(ResponseCubeBill.ModeCube, false, (1, 500)));
+        Assert.That((sent.Count, log.Count), Is.EqualTo((0, 0)));
+    }
+
+    [Test] public void ABillNobodyAskedForIsNotShown()
+    {
+        var (b, sent, log) = Make();
+        b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (1, 100)));
+        b.OnBill(Bill(ResponseCubeBill.ModeCube, false));
+        b.OnBill(Bill(ResponseCubeBill.ModeBlueprint, false));
+        Assert.That((sent.Count, log.Count), Is.EqualTo((0, 0)));
+    }
+
+    [Test] public void ARefusedAskIsForgotten()
+    {
+        var (b, sent, log) = Make();
+        long now = 0;
+        b.Clock = () => now;
+        b.RequestCubeBill(1);                       // refused: no bill comes
+        now = 40_000;
+        b.RequestCubeBill(2);
+        sent.Clear();
+        b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (1, 100)));
+        Assert.That((sent.Count, b.Cost.CubeId, log.Contains("openBill")), Is.EqualTo((0, 2, true)));
+    }
+
+    /// <summary>Servers for the global version answer a used blueprint with the bill of a saved plan; the client buys that as place 0.</summary>
+    [Test] public void ABlueprintBilledAsASavedPlanIsPlaceNought()
+    {
+        var (b, sent, _) = Make();
+        b.UseItem = (_, _) => 1;
+        b.OpenBlueprint(77);
+        b.OnBill(Bill(ResponseCubeBill.ModeCube, false, (1, 100)));
+        b.Buy();
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new CubeBuyRequest(0) }));
     }
 
     [Test] public void BuyOfAPreviewSendsNothingAndCloses()

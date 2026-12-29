@@ -69,6 +69,7 @@ public sealed class CubeBill
         Pending.Reset();
         Pending.Kind = 1;
         Pending.CubeId = cubeId;
+        Expect(1, cubeId, false);
         Send(new HomeDesignBillRequest(cubeId));
     }
 
@@ -104,36 +105,89 @@ public sealed class CubeBill
         Pending.Reset();
         Pending.BlueprintUid = itemUid;
         Pending.Kind = 3;
+        Expect(3, itemUid, false);
     }
 
-    /// <summary>FUN_140ee8190 (ResponseCube 0x24) and FUN_140ee83f0 (0x43): the dialog closes, the cost is rebuilt from the pending cost and the
+    // ---- whose bill an answer is
+
+    /// <summary>What a bill can come for: a plan that was asked for, or bought (<paramref name="Bought"/>: the server answers a purchase that
+    /// costs more by now with the new bill). <paramref name="Done"/>: it was asked for twice and is bought already.</summary>
+    readonly record struct Awaited(int Kind, long Id, bool Bought, bool Done, long Until);
+    readonly List<Awaited> awaited = new();
+    /// <summary>No answer takes this long; a refused ask gets none.</summary>
+    const long LongestAnswer = 30_000;
+    /// <summary>The time in milliseconds.</summary>
+    public Func<long> Clock = static () => Environment.TickCount64;
+
+    void Expect(int kind, long id, bool bought)
+    {
+        if (bought)
+            for (int i = 0; i < awaited.Count; i++)
+                if (awaited[i].Kind == kind && awaited[i].Id == id) awaited[i] = awaited[i] with { Done = true };
+        awaited.Add(new(kind, id, bought, false, Clock() + LongestAnswer));
+    }
+
+    /// <summary>The field is left: a bill that is still on its way is neither shown nor, as one of nothing to pay, bought in the next one.</summary>
+    public void Forget() => awaited.Clear();
+
+    /// <summary>Finds out which plan a bill is for: the packet does not say. The client takes the last one asked for, so a late bill of one plan
+    /// stands for another, and a new bill after a purchase for the plan in place 0. Here a bill that can be of several plans is not shown, and the
+    /// last one is asked for again; a bill for nothing that was asked for is not shown either.</summary>
+    bool Whose(ResponseCubeBill m, out int kind, out long id)
+    {
+        bool blueprint = m.Mode == ResponseCubeBill.ModeBlueprint;
+        (kind, id) = (blueprint ? 3 : 1, 0);
+        if (blueprint && m.Preview) return true;                // an estimate buys nothing
+        long now = Clock();
+        awaited.RemoveAll(a => a.Until < now);
+        int first = blueprint ? awaited.FindIndex(static a => a.Kind == 3) : awaited.Count > 0 ? 0 : -1;
+        if (first < 0) return false;
+        var head = awaited[first];
+        var last = awaited.FindLast(a => !blueprint || a.Kind == 3);
+        awaited.RemoveAt(first);
+        if ((last.Kind, last.Id) != (head.Kind, head.Id))
+        {
+            if (last.Bought || last.Done) return false;
+            if (last.Kind == 1) RequestCubeBill((int)last.Id); else OpenBlueprint(last.Id);
+            return false;
+        }
+        // servers for the global version bill a used blueprint as the plan in place 0
+        if (head.Kind == kind) id = head.Id;
+        return !head.Done && !(head.Bought && m.Count == 0);
+    }
+
+    /// <summary>FUN_140ee8190 (ResponseCube 0x24) and FUN_140ee83f0 (0x43): the dialog closes, the cost is rebuilt from what was asked for (<see cref="Whose"/>) and the
     /// packet's rows, the save slot dialog closes, and the bill opens with rows, or (a cube with no rows, a blueprint with none and no preview) the buy
     /// goes out at once.</summary>
     public void OnBill(ResponseCubeBill m)
     {
+        if (!Whose(m, out int kind, out long id)) return;
         CloseBill();
         Cost.Reset();
-        Cost.Assign(Pending);
         bool blueprint = m.Mode == ResponseCubeBill.ModeBlueprint;
-        Cost.Kind = blueprint ? 3 : 1;
+        Cost.Kind = kind;
+        if (blueprint) Cost.BlueprintUid = id; else Cost.CubeId = (int)id;
         Cost.Amounts.Clear();
         Cost.Arg = m.Arg;
         foreach (var row in m.Amounts) Cost.Amounts[row.Key] = row.Value;
         if (blueprint) Cost.Preview = m.Preview;
         CloseSaveSlots();
         if (m.Count > 0 || (blueprint && m.Preview)) OpenBill();
-        else Send(blueprint ? new BlueprintBuyRequest(Cost.BlueprintUid) : new CubeBuyRequest(Cost.CubeId));
+        else SendBuy();
     }
 
     /// <summary>UIUGCCubeBillDialog::SendRequestCube (@0x140ee80a0): a bill that is no preview sends its purchase; the dialog closes either way.</summary>
     public void Buy()
     {
-        if (!Cost.Preview)
-        {
-            if (Cost.Kind == 1) Send(new CubeBuyRequest(Cost.CubeId));
-            else if (Cost.Kind == 3) Send(new BlueprintBuyRequest(Cost.BlueprintUid));
-        }
+        if (!Cost.Preview) SendBuy();
         CloseBill();
+    }
+
+    void SendBuy()
+    {
+        if (Cost.Kind is not (1 or 3)) return;
+        Expect(Cost.Kind, Cost.Kind == 1 ? Cost.CubeId : Cost.BlueprintUid, true);
+        Send(Cost.Kind == 1 ? new CubeBuyRequest(Cost.CubeId) : new BlueprintBuyRequest(Cost.BlueprintUid));
     }
 }
 
