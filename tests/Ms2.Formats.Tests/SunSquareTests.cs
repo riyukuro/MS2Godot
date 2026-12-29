@@ -209,6 +209,23 @@ public sealed class SunSquareTests
 
     /// <summary>A cut to another place has its shadows at once.</summary>
     [Test]
+    public void At_low_a_square_at_rest_or_after_a_slow_frame_does_not_start_with_a_leap([Values(17, 100, 5000)] int rest)
+    {
+        var q = new SunSquare();
+        q.CoverNear(new(0, 0), new(0, 0), false, 1000, Low);
+        var last = q.Center;
+        ulong now = 1000;
+        // the field does not ask while nothing changes: the first of these is not a frame
+        foreach (var (frame, counted) in new[] { (rest, 17), (17, 17), (17, 17), (400, 50), (17, 17) })
+        {
+            now += (ulong)frame;
+            q.CoverNear(new(1500, 0), q.Center, false, now, Low);
+            Assert.That(q.Center.X - last.X, Is.GreaterThan(20f).And.LessThanOrEqualTo(SunShadowBox.NearSpeed * counted / 1000f), $"{now - 1000} ms");
+            last = q.Center;
+        }
+    }
+
+    [Test]
     public void Low_is_there_at_once_after_a_cut()
     {
         var q = new SunSquare();

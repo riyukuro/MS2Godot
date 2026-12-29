@@ -80,7 +80,9 @@ public sealed class SunSquare
             Center = wanted;
             return true;
         }
-        float most = SunShadowBox.NearSpeed * System.Math.Min(now - moved, 100) / 1000f;
+        // a square at rest was not asked while the view stood still: that time is not one it was on its way in. After a slow frame
+        // it stays behind for longer, so that it does not go far at once
+        float most = SunShadowBox.NearSpeed * (behind ? System.Math.Min(now - moved, 50) : 1000f / 60) / 1000f;
         behind = most < way;
         if (most < texel) return false;
         moved = now;
