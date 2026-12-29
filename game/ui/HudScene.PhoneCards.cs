@@ -19,7 +19,12 @@ public partial class HudScene
     /// <summary>Per frame: a card is only placed anew when something moved.</summary>
     void TickPhoneCards()
     {
-        foreach (var look in progressLooks) if (look.Page is PhoneCardWindow card) PlacePhoneCard(card);
+        foreach (var look in progressLooks)
+        {
+            if (look.Page is not PhoneCardWindow card) continue;
+            look.Shown().Raise(Ms2.Ui.CommonDepth.Dialog - 1);     // under the pages: one that fills the screen covers it
+            PlacePhoneCard(card);
+        }
     }
 
     void PlacePhoneCard(PhoneCardWindow card)

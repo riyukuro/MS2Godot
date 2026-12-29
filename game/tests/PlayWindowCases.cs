@@ -65,6 +65,20 @@ sealed class PlayHelpCase : TableCase
         await Show("longer-no-bait", 4, true, 0, 0);
         await Show("plays", 5, true, 0, 0);
         await Show("plays-longer", 5, true, 5, 0);
+        if (!ProgressWindowCheck.Phone) return;
+        // a page that fills the screen opens before the card and after it: the card lies under it both times
+        D.Call("OpenAchieve");
+        await D.Seconds(0.5);
+        Under("a page opened over it");
+        D.Hud.CloseSystemShopDialog();
+        await D.Seconds(0.5);
+        Open();
+        await D.Seconds(0.5);
+        Under("it opened behind a page");
+        D.Field<UiController>("achieve").Close();
+        await D.Seconds(0.5);
+
+        void Under(string when) => D.Check(D.Field<MovieDialog>("achieveMovie") is { } page && D.Movie is { } card && card.GetIndex() < page.GetIndex(), $"the card lies over the page: {when}");
     }
 }
 
