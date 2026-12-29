@@ -179,6 +179,9 @@ public partial class OwnSkillPreloadCheck : Node3D
             Expect(NifCache.HasModel(packs, key), $"{file}: its nif is not there");
             now += NifCache.LifetimeSec * 0.75;
             pre.AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+            var listed = (System.Collections.IDictionary)typeof(EffectPreload).GetField("listed", Any)!.GetValue(pre)!;
+            object prep = listed[file]!.GetType().GetField("Item2")!.GetValue(listed[file])!;
+            Expect((bool)prep.GetType().GetField("Done", Any)!.GetValue(prep)!, $"{file}, made ready and then listed for the own PC too, counts as not ready again");
             lease.Dispose();
             NifCache.Sweep(now + NifCache.LifetimeSec * 0.5);
             Expect(NifCache.HasModel(packs, key), $"{file}, listed for the own PC too, is let go as somebody else's");
