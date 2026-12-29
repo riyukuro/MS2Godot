@@ -154,7 +154,7 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
         // the picture of the light came later than its frame
         void Lit()
         {
-            if (frame > EmoticonCardArt.LightFrame) Light();
+            if (frame >= EmoticonCardArt.LightFrame) Light();
         }
 
         void Light()
