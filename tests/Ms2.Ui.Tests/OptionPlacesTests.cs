@@ -81,8 +81,19 @@ public class OptionPlacesTests
 
     /// <summary>A list of ours right under one of the client's stands in its column and is as wide; under the anti-aliasing list, which
     /// has no name beside it, ours has none either and says in its entries what it is.</summary>
-    [Test, GameData]
-    public void AListStandsInTheColumnOfTheOneAboveIt()
+    [TestCase(100)]
+    [TestCase(150)]
+    [GameData]
+    [NonParallelizable]   // sets DrawnText.Percent, which every controller reads
+    public void AListStandsInTheColumnOfTheOneAboveIt(int percent)
+    {
+        var was = Accessibility.DrawnText.Percent;
+        Accessibility.DrawnText.Percent = () => percent;
+        try { ListsStandInTheColumn(); }
+        finally { Accessibility.DrawnText.Percent = was; }
+    }
+
+    static void ListsStandInTheColumn()
     {
         var p = OptionFormTests.Open(own: false, setup: h => h.Dialog.AddOwnPages(new GameOptionTests.MonitorStore()));
         p.Show(p.Movie.Dialog.MovieIndex(6));
@@ -93,6 +104,9 @@ public class OptionPlacesTests
             Assert.That(Num(ours, "x"), Is.EqualTo(Num(above, "x")).Within(.5), ours + " in the original window");
             Assert.That(Num(ours, "width"), Is.EqualTo(Num(above, "width")).Within(.5), ours + " in the original window");
         }
+        // larger letters take the room there is up to the list, no more
+        var words = p.Control(ExperimentalOptionPage.LabelName("m_monitor"));
+        Assert.That(Rt.ToNumber(p.H.Get(words, "x")) + Accessibility.DrawnText.Width(p.H, words), Is.LessThanOrEqualTo(Num("m_monitor", "x")), "the name ends before its list");
         double step = p.Row("m_multisampling").Y - p.Row("m_shadow").Y;
         Assert.That(p.Row("m_screenAa").Y - p.Row("m_multisampling").Y, Is.EqualTo(step).Within(.5));
         Assert.That(Y(p.Control("m_screenAa"), p.H) - Y(p.Control("m_multisampling"), p.H), Is.EqualTo(step).Within(.5), "in the original window");
