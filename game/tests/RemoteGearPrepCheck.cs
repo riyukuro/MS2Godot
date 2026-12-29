@@ -454,6 +454,31 @@ public partial class RemoteGearPrepCheck : Node3D
             Check(other && layer.HasUser(100), $"slow workers: the player in kept gear shown meanwhile {other}, the waiting one after them {layer.HasUser(100)}");
         }
 
+        // items with a skeleton and sequences of their own (sunglasses, a toy tube, a cannon): the first wearer's idle is read by
+        // the workers; the next wearer reads nothing, and wears the same meshes, materials and clips
+        FieldAddUser Moving(int id)
+        {
+            var u = User(id, 0, 10, false);
+            foreach (var (item, slot) in new[] { (11300558, EquipSlot.CP), (11050025, EquipSlot.FH), (15300001, EquipSlot.LH) })
+                u.Equips.Add(new EquipItem { Id = item, Slot = slot, Uid = id * 100 + (int)slot });
+            return u;
+        }
+        int main0 = WornClips.MainReads, built0 = WornClips.Built;
+        wReads0 = EquipApplier.GearWorkerReads; reads0 = EquipApplier.GearMainReads;
+        layer.Tracker.AddUser(new UserAddedEvent(0, Moving(102), false));
+        await Settle(layer);
+        int read102 = EquipApplier.GearWorkerReads - wReads0, built102 = WornClips.Built - built0;
+        var d102 = Moved(layer.NodeOf(102));
+        layer.Tracker.AddUser(new UserAddedEvent(0, Moving(103), false));
+        await Settle(layer);
+        var d103 = Moved(layer.NodeOf(103));
+        int read103 = EquipApplier.GearWorkerReads - wReads0 - read102, built103 = WornClips.Built - built0 - built102;
+        GD.Print($"remote gear prep: items with sequences: the first wearer {read102} model reads, {built102} clips, {d102.Count} parts; the second {read103} reads, {built103} clips; main thread {EquipApplier.GearMainReads - reads0} models, {WornClips.MainReads - main0} sequences");
+        Check(d102.Count > 0 && read102 >= 3 && built102 >= 2, $"items with sequences: the first wearer read {read102} models and made {built102} clips for {d102.Count} parts (some expected)");
+        Check(EquipApplier.GearMainReads == reads0 && WornClips.MainReads == main0, $"items with sequences: {EquipApplier.GearMainReads - reads0} models and {WornClips.MainReads - main0} sequences read on the main thread (0 expected)");
+        Check(read103 == 0 && built103 == 0, $"items with sequences: the second wearer read {read103} models and made {built103} clips again (0 expected)");
+        Check(d102.SequenceEqual(d103), $"items with sequences: the second wearer does not wear the first one's meshes and clips: {d102.Except(d103).FirstOrDefault()} vs {d103.Except(d102).FirstOrDefault()}");
+
         // a layer freed while its prep runs lets the prep go
         plain.Tracker.AddUser(new UserAddedEvent(0, User(70, 0, 40), false));
         plainField.QueueFree();
@@ -491,6 +516,22 @@ public partial class RemoteGearPrepCheck : Node3D
                         if (sm.GetShaderParameter((string)p["name"]).AsGodotObject() is Texture2D tx) sb.Append(' ').Append((string)p["name"]).Append('=').Append(tx.GetInstanceId());
             }
             list.Add(sb.ToString());
+        }
+        list.Sort(StringComparer.Ordinal);
+        return list;
+    }
+
+    /// <summary>The meshes and the playing clips of a body's items with a skeleton of their own, by node name and object.</summary>
+    static List<string> Moved(Node3D root)
+    {
+        var list = new List<string>();
+        foreach (var p in root?.FindChildren("AnimationPlayer", "AnimationPlayer", true, false).Cast<AnimationPlayer>() ?? Enumerable.Empty<AnimationPlayer>())
+        {
+            var item = p.GetParent()?.GetParent();
+            if (item == null || !item.Name.ToString().StartsWith("eq", StringComparison.Ordinal)) continue;
+            list.Add($"{item.Name} plays {(p.IsPlaying() ? p.GetAnimation(p.CurrentAnimation).GetInstanceId() : 0)}");
+            foreach (var n in item.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>())
+                if (n.Mesh is { } mesh && mesh.GetSurfaceCount() > 0) list.Add($"{item.Name}/{n.Name} {mesh.GetInstanceId()} {mesh.SurfaceGetMaterial(0)?.GetInstanceId()}");
         }
         list.Sort(StringComparer.Ordinal);
         return list;

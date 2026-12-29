@@ -2555,7 +2555,7 @@ public sealed partial class EquipApplier
         var dummy = DummyOf(asset, gender, target);
         var att = NewAttach(skel, $"eq{item.Id}_{item.Slot}_own_attach", bone);
         var (host, place) = StanceCarrier(att, item, target, bone, targetLocal * dummy, out hooks);
-        var root = mb.Build(md, $"eq{item.Id}_{item.Slot}_own");
+        var root = mb.Build(md, $"eq{item.Id}_{item.Slot}_own", meshes);   // the meshes and materials of the model's first wearer
         host.AddChild(root);
         // the built root draws its Model node at the file's Z-up turn times the root's local; on the body skeleton (file
         // space) the root is to sit at the attach node times the dummy times the root's local, so the turn is undone
@@ -2706,15 +2706,14 @@ public sealed partial class EquipApplier
         public int PlayingId = -1;
         readonly KfmFile kfm;
         public KfmFile Kfm => kfm;
-        readonly ModelData md;
-        readonly Func<KfmFile.Sequence, KfAnimation> load;
+        readonly Func<KfmFile.Sequence, WornClips.Made> load;
         readonly string what;
         readonly Func<string, bool> has;
-        Dictionary<string, (KfmFile.Sequence Seq, KfAnimation Kf)> names;
+        Dictionary<string, KfmFile.Sequence> names;
 
-        public KfmFollow(AnimationPlayer player, KfmFile kfm, ModelData md, Func<KfmFile.Sequence, KfAnimation> load, string what)
+        public KfmFollow(AnimationPlayer player, KfmFile kfm, Func<KfmFile.Sequence, WornClips.Made> load, string what)
         {
-            Player = player; this.kfm = kfm; this.md = md; this.load = load; this.what = what;
+            Player = player; this.kfm = kfm; this.load = load; this.what = what;
             has = n => names.ContainsKey(n);
             endHold = Callable.From(EndHold);
         }
@@ -2725,17 +2724,16 @@ public sealed partial class EquipApplier
             string seq = Ms2.Ui.SequenceResolve.Follow(weaponSequence, prefix, name, has);
             // the same target again is not restarted (CEquipItem::PlayAnimation passes bForce false)
             if (seq == null || seq == Playing) return;
-            var (s, kf) = names[seq];
+            var s = names[seq];
             var lib = Player.GetAnimationLibrary(DefaultLibrary);
             if (!lib.HasAnimation(seq))
             {
-                try { kf ??= load(s); }
-                catch (Exception ex) { GD.PushWarning($"{what} {seq}: {ex.Message}"); kf = null; }
+                WornClips.Made made = default;
+                try { made = load(s); }
+                catch (Exception ex) { GD.PushWarning($"{what} {seq}: {ex.Message}"); }
                 // a named row loads the kf's sequence of that name (NiActorManager.cpp:290-322): a kf without it adds none
-                if (kf == null || kf.Name != seq) { names.Remove(seq); return; }
-                var anim = ClipCache.Build(kf, md);
-                lib.AddAnimation(seq, anim);
-                names[seq] = (s, null);
+                if (made.Clip == null || made.Name != seq) { names.Remove(seq); return; }
+                lib.AddAnimation(seq, made.Clip);
             }
             // the kfm's transition from the sequence it plays (NiKFMTool::GetTransition, NiActorManager.cpp:624). A BLEND
             // starts the destination as TRANSDEST on its first frame while the source eases out (NiControllerSequence::
@@ -2784,16 +2782,16 @@ public sealed partial class EquipApplier
             Player.Seek(0, true);
         }
 
-        Dictionary<string, (KfmFile.Sequence, KfAnimation)> Names()
+        Dictionary<string, KfmFile.Sequence> Names()
         {
-            var d = new Dictionary<string, (KfmFile.Sequence, KfAnimation)>(StringComparer.Ordinal);
+            var d = new Dictionary<string, KfmFile.Sequence>(StringComparer.Ordinal);
             foreach (var s in kfm.Sequences)
             {
-                if (!string.IsNullOrEmpty(s.Name)) { d.TryAdd(s.Name, (s, null)); continue; }
-                KfAnimation kf = null;
-                try { kf = load(s); }
+                if (!string.IsNullOrEmpty(s.Name)) { d.TryAdd(s.Name, s); continue; }
+                string name = null;
+                try { name = load(s).Name; }
                 catch (Exception ex) { GD.PushWarning($"{what} kf {s.KfPath}: {ex.Message}"); }
-                if (!string.IsNullOrEmpty(kf?.Name)) d.TryAdd(kf.Name, (s, kf));
+                if (!string.IsNullOrEmpty(name)) d.TryAdd(name, s);
             }
             return d;
         }
@@ -3220,7 +3218,8 @@ public sealed partial class EquipApplier
         try
         {
             // the worker prep reads item-archive kfms only; other archives load here
-            var kfm = kfmSeqs = (kfmArchive == ItemArchive ? preppedKfms.GetValueOrDefault(kfmEntry) : null) ?? KfmFile.Load(packs, kfmArchive, kfmEntry);
+            var kfm = kfmSeqs = (kfmArchive == ItemArchive ? kfms.GetValueOrDefault(kfmEntry) : null) ?? KfmFile.Load(packs, kfmArchive, kfmEntry);
+            if (kfmArchive == ItemArchive) kfms[kfmEntry] = kfm;
             string nif = System.IO.Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant();
             nifEntry = kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)] + nif;
             md = Nif(nifPath = kfmArchive == ItemArchive ? nifEntry : "Data/" + kfmArchive + "/" + nifEntry);
@@ -3258,7 +3257,7 @@ public sealed partial class EquipApplier
         Node3D host = att;
         var place = targetLocal * dummy;
         if (!pony) (host, place) = StanceCarrier(att, item, target, bone, place, out hooks);
-        var root = mb.Build(md, $"eq{item.Id}_{tag}");
+        var root = mb.Build(md, $"eq{item.Id}_{tag}", meshes);
         // the body skeleton is in file space (Z-up), so the built model's own Z-up turn is undone
         root.Transform = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero).AffineInverse();
         host.AddChild(root);
@@ -3357,21 +3356,16 @@ public sealed partial class EquipApplier
         // 250 self nodes in the restore data (224 GMS2); the 113 (112) on weapons hang on the stance carrier, which takes the
         // dummy, and no other has a dummy or a body-mesh target, so every one plays at its client place (kfm_self_idle.tscn).
         string kfDir = kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)];
-        KfAnimation LoadKf(KfmFile.Sequence s)
-        {
-            string kfEntry = kfDir + System.IO.Path.GetFileName(s.KfPath.Replace('\\', '/')).ToLowerInvariant();
-            return packs.Exists(kfmArchive, kfEntry) ? KfAnimation.Read(mb.Spec, packs.Read(kfmArchive, kfEntry), s.Name).On(md, kfmSeqs.Root) : null;
-        }
+        WornClips.Made LoadKf(KfmFile.Sequence s) => WornClips.Get(packs, mb.Spec, kfmArchive, kfDir, kfmSeqs, s, md);
         var player = root.GetNode<AnimationPlayer>(ModelPlayerPath);
-        var follow = new KfmFollow(player, kfmSeqs, md, LoadKf, $"item {item.Id}");
+        var follow = new KfmFollow(player, kfmSeqs, LoadKf, $"item {item.Id}");
         FreeControllers.PlayOn(root, packs, mb.Spec, kfmArchive, kfDir.TrimEnd('/'), nifEntry, kfmSeqs, md);   // the christmas tail's bones
         if (kfmSeqs.ByName(Ms2.Ui.SequenceResolve.IdleSequence) is { } idle)
         {
             try
             {
-                if (LoadKf(idle) is { } kf)
+                if (LoadKf(idle).Clip is { } anim)
                 {
-                    var anim = ClipCache.Build(kf, md);
                     player.GetAnimationLibrary(DefaultLibrary).AddAnimation(Ms2.Ui.SequenceResolve.IdleSequence, anim);
                     player.Play(Ms2.Ui.SequenceResolve.IdleSequence);
                     follow.Playing = Ms2.Ui.SequenceResolve.IdleSequence; follow.PlayingId = idle.Id;
