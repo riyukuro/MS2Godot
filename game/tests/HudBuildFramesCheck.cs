@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 public partial class HudBuildFramesCheck : Node
 {
     const double LoadSeconds = 280;
-    const int LeastFrames = 2;       // a fast PC builds it in a few frames' time
+    const int LeastFrames = 1;       // frames that came while it was built: none in one go, how many over frames is the PC's speed
     const int SettleFrames = 60;     // the movies make their nodes in their first frames
     readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(), gap = new();
     List<string> whole, pieces;
