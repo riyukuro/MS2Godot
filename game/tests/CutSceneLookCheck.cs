@@ -94,8 +94,22 @@ public sealed partial class CutSceneLookCheck : Node
             yield return (type + "-large", Once(c => c.SetCaption(Caption(type, "Madria", "Seven of the dark one", "topRight", 2), "Madria", "Seven of the dark one")), new[] { 60 });
             yield return (type + "-wide", Once(c => c.SetCaption(Caption(type, "A town of iron and rain", "Where the last train of the night stands", "bottomRight"), "A town of iron and rain", "Where the last train of the night stands")), new[] { 60 });
         }
+        // what is up goes on when the scene does: three captions and a talk while the bars, a fade, an opening, an intro and the end come
+        foreach (var (then, what) in new (string, Action<CutSceneCinematicController>)[]
+        {
+            ("bars", c => c.SetCinematic(3, "The gate opens.")), ("fade", c => c.SetCinematic(4, "")), ("title", c => c.SetOpening("The Land of Darkness", true)),
+            ("intro", c => c.SetIntro("Long ago three stars fell into the sea.\nNobody saw where.\n\nThe first one was found by a child.")), ("close", c => c.Close()),
+        })
+            yield return ("over-" + then, (c, f) =>
+            {
+                if (f == 0) { c.SetCinematic(3, ""); c.SetScript("Neirin", "This way.", "", 0); }
+                if (f == 2) foreach (var (type, align) in Three) c.SetCaption(Caption(type, "Madria", "Seven of the dark one", align), "Madria", "Seven of the dark one");
+                if (f == 80) what(c);
+            }, new[] { 79, 95, 200, 330 });
         yield return ("prompt", (c, f) => { if (f == 0) c.SetSkip(true, "$s_cutscene_skip_key", "$s_cutscene_skip_scene", true); if (f == 40) c.SetSkip(false, "", "", false); }, new[] { 5, 12, 35, 45, 52 });
     }
+
+    static readonly (string Type, string Align)[] Three = { ("VerticalCaption", "topLeft"), ("NameCaption", "centerRight"), ("HorizonCaption", "topRight") };
 
     const string Marked = "<b>Long ago</b> three stars\n<font size='60'>fell into</font> the sea.\nNobody <font color='#ffcc00'>saw</font> where.";
 
@@ -106,8 +120,9 @@ public sealed partial class CutSceneLookCheck : Node
         // the prompt goes with its words, the movie's loses them first
         || name is "prompt-045" or "prompt-052";
 
-    /// <summary>How many times the pixels a case may have: a word of its own size inside a line stands a part of a pixel beside the movie's.</summary>
-    static int Loose(string name) => name switch { "script-marks" => 8, "title-marks" => 14, _ => 1 };
+    /// <summary>How many times the pixels a case may have: a word of its own size inside a line stands a part of a pixel beside the movie's, and
+    /// the captions at the right edge up to two pixels, as their own cases allow; one that is missing is more than twice as many.</summary>
+    static int Loose(string name) => name.StartsWith("over-") ? 150 : name switch { "script-marks" => 8, "title-marks" => 14, _ => 1 };
 
     static readonly Color Back = new(0.45f, 0.55f, 0.4f);
 
@@ -246,8 +261,8 @@ public sealed partial class CutSceneLookCheck : Node
         second.SetScript("A", "B", "", 0);
         Step(1);
         await Frames(3);
-        int all = 0, smaller = 0, cut = 0;
-        float least = 1;
+        int all = 0, smaller = 0, cut = 0, tiny = 0;
+        float least = 1, letters = float.MaxValue, px = Math.Abs(Canvas.GetGlobalTransformWithCanvas().Scale.X);
         string worst = "";
         foreach (string raw in model.Tables.TriggerStrings.Texts)
         {
@@ -256,11 +271,16 @@ public sealed partial class CutSceneLookCheck : Node
             var (size, filled) = Canvas.ScriptSize(raw);
             if (size < 1) smaller++;
             if (size < least) (least, worst) = (size, raw);
+            // what a mark in the text makes small is as small in the movie
+            float high = Canvas.ScriptLetters("A") * size;
+            letters = Math.Min(letters, high);
+            if (high < CutSceneCanvas.LeastOnPc) { tiny++; Say($"small: {high * px:0.0} px, {raw.Length} chars, {raw.Count(c => c == '\n')} breaks"); }
             if (filled > 1.01f) fails.Add($"text {raw}: {filled:0.00} of the field");
             if (Canvas.RowsLost(raw).Lost is > 0 and var lost && cut++ < 8) fails.Add($"text {raw}: {lost} rows are not on the screen");
         }
-        Say($"texts {assets.Language}: {all}, {smaller} are drawn smaller, {cut} lose rows, the least at {least:0.00}: {worst.Replace('\n', '|')}");
+        Say($"texts {assets.Language}: {all}, {smaller} are drawn smaller, {cut} lose rows, {tiny} have letters under {CutSceneCanvas.LeastOnPc * px:0.0} px (the smallest {letters * px:0.0}), the least at {least:0.00}: {worst.Replace('\n', '|')}");
         if (all == 0) fails.Add("no texts");
+        if (tiny > 0) fails.Add($"{tiny} texts are too small to read");
         if (Arg("--out") is not { } dir || worst == "") return;
         second.SetScript("Neirin", worst, "", 0);
         second.SetSkip(true, "$s_cutscene_skip_key", "$s_cutscene_skip_scene", true);

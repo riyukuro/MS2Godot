@@ -99,22 +99,21 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     protected override void Fill()
     {
         bool anew = part.TakeAnew();
-        // the words of a phone end where the prompt begins
+        // a phone's words, and long ones on every screen, end where the prompt begins
         FillPrompt(anew);
-        if (part.PhoneRoom != null && Asked != wordsAsked) (wordsAsked, anew) = (Asked, true);
+        if (Asked != wordsAsked) (wordsAsked, anew) = (Asked, true);
         FillGround(anew);
         FillSpeaker();
         if (part.Speaker.Length + part.Script.Length > 0) scriptFilm ??= new NoticeFilm(this, pics, script, Script, ScriptRules);
         if (scriptFilm != null)
         {
-            if (part.PhoneRoom != null && (anew || part.Script != asideOf))
+            if (anew || part.Script != asideOf)
             {
                 // a name stands over its text also where that begins further to the left
                 string html = asideOf = part.Script;
                 float to = html == "" ? 0 : Written(ref html).Field.Rect.Position.X - scriptFilm.Text("typingText/textField").Field.Rect.Position.X;
                 if (to != aside) (aside, anew) = (to, true);
             }
-            else if (part.PhoneRoom == null) (aside, asideOf) = (0, null);
             if (anew) scriptFilm.Renew();
             scriptFilm.Show(0, part.NameFrame);
             scriptFilm.Text("npcName/npcName/textField")?.Say(part.Speaker);
@@ -202,7 +201,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     void WriteRows(NoticeFilm.Words w, string html, Vector2? from, bool middle = false)
     {
         var field = Roomy(w.Field);
-        if (from is { } at) field = ForPhone(field, at, html = Readable(field, html));
+        if (from is { } at) field = FieldFor(field, at, ref html);
         bool loses = LosesRows(field, html);
         DrawRich(w.Layer, field, html, Vector2.Zero, middle: middle, shrinks: loses, freely: loses);
     }
@@ -210,25 +209,49 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     void WriteScript(NoticeFilm.Words w, Color? color)
     {
         if (w.Field.Style.Wrap) WriteRows(w, w.Text, PlaceOf("m_script", "typingText", w));
-        else DrawRich(w.Layer, ForPhone(w.Field, default, null), Plain(w.Text), new Vector2(aside, 0), shrinks: true);
+        else DrawRich(w.Layer, NameField(w.Field), Plain(w.Text), new Vector2(aside, 0), shrinks: true);
     }
 
-    const float PhoneGap = 24;
+    const float WordsEdge = 24;      // from the words to the prompt, and on a PC to the window's edges
 
     /// <summary>A field ends where the screen does: the movie's goes on under it, and the rows there are as lost as those it has no height for.</summary>
     static PictureText Seen(PictureText t, Vector2 at, float bottom) =>
         !t.Style.Wrap || at.Y + t.Rect.End.Y <= bottom ? t : t with { Rect = new Rect2(t.Rect.Position, new Vector2(t.Rect.Size.X, bottom - at.Y - t.Rect.Position.Y)) };
 
-    /// <summary>A phone's field goes on to the prompt and to the lower edge of the screen, and has letters the eye can read there. The
-    /// few texts too long for that begin at the screen's left edge.</summary>
-    PictureText ForPhone(PictureText t, Vector2 at, string html)
+    /// <summary>The smallest letters of a text on a PC, as long as there is room: 13 pixels of a window of 1280 x 720.</summary>
+    internal const float LeastOnPc = 19.5f;
+
+    /// <summary>Where a speaker's text and the lower line are written. On a phone the field goes on to the prompt and to the lower edge of
+    /// the screen, and has letters the eye can read there; on a PC only that of a text which loses rows in the movie's. The few texts still
+    /// too long begin at the screen's left edge, and then lose the breaks within a paragraph.</summary>
+    PictureText FieldFor(PictureText t, Vector2 at, ref string html)
     {
-        if (part.PhoneRoom is not { } safe) return Seen(t, at, (float)(part.Room.Y + part.Room.H));
+        html = Readable(t, html);
+        bool phone = part.PhoneRoom != null;
+        var own = Seen(t, at, (float)(part.Room.Y + part.Room.H));
+        if (!phone && !LosesRows(own, html)) return own;
+        var safe = part.PhoneRoom ?? new RectD(part.Room.X + WordsEdge, part.Room.Y, part.Room.W - 2 * WordsEdge, part.Room.H);
         var field = Larger(t, at, safe);
-        if (html == null || !LosesRows(field, html) || LaidOut(field, html, true, true).Size * StyleOf(field).Size * field.Scale.Y >= part.LeastLetter) return field;
+        if (Reads(field, html)) return field;
         float left = Math.Min(t.Rect.Position.X, (float)safe.X - at.X);
-        return Larger(t with { Rect = new Rect2(left, t.Rect.Position.Y, t.Rect.End.X - left, t.Rect.Size.Y) }, at, safe);
+        field = Larger(t with { Rect = new Rect2(left, t.Rect.Position.Y, t.Rect.End.X - left, t.Rect.Size.Y) }, at, safe);
+        if (!Reads(field, html)) html = Joined(html);
+        return field;
+
+        bool Reads(PictureText f, string words) =>
+            !LosesRows(f, words) || LaidOut(f, words, true, true).Size * StyleOf(f).Size * f.Scale.Y >= (phone ? part.LeastLetter : LeastOnPc);
     }
+
+    static readonly System.Text.RegularExpressions.Regex Breaks = new(@"(?<before>[^\s<>]?)(?<tags>(?:<(?!br\b)[^>]*>)*)[ \t]*(?<breaks>(?:\r?\n|<br\s*/?>)(?:\s|<br\s*/?>)*)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>A text broken into so many short lines that its letters would be too small: the lines of a paragraph go on in one row, and
+    /// a paragraph begins a row of its own without an empty one. Languages that write without spaces get none.</summary>
+    internal static string Joined(string html) => Breaks.Replace(html, static m =>
+        m.Groups["before"].Value + m.Groups["tags"].Value
+        + (m.Groups["breaks"].Value.Replace("\r", "").Replace("<br", "\n", StringComparison.OrdinalIgnoreCase).AsSpan().Count('\n') > 1 ? "\n"
+            : m.Groups["before"].Value is [>= '\u2E80' and not (>= '\uAC00' and <= '\uD7A3')] ? "" : " "));
+
+    PictureText NameField(PictureText t) => part.PhoneRoom is { } safe ? Larger(t, default, safe) : t;
 
     static readonly System.Text.RegularExpressions.Regex SizeMark = new(@"(<font\b[^>]*?\bsize\s*=\s*['""]?)(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
@@ -243,7 +266,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     PictureText Larger(PictureText t, Vector2 at, RectD safe)
     {
         var (room, start) = (part.Room, at + t.Rect.Position);
-        float right = Math.Min((float)(safe.X + safe.W), Asked - PhoneGap), bottom = (float)Math.Min(room.Y + room.H, safe.Y + safe.H);
+        float right = Math.Min((float)(safe.X + safe.W), Asked - WordsEdge), bottom = (float)Math.Min(room.Y + room.H, safe.Y + safe.H);
         float larger = Math.Max(1, (float)part.LeastLetter / (StyleOf(t).Size * t.Scale.Y));
         var size = t.Style.Wrap ? new Vector2(Math.Max(t.Rect.Size.X, right - start.X), bottom - start.Y) : t.Rect.Size * larger;
         return t with { Rect = new Rect2(t.Rect.Position, size), Scale = t.Scale * larger };
@@ -423,7 +446,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     {
         var w = lower ? directFilm.Text("m_text/textField") : scriptFilm.Text("typingText/textField");
         var field = Roomy(w.Field);
-        field = ForPhone(field, lower ? PlaceOf("m_direct", "m_text", w) : PlaceOf("m_script", "typingText", w), html = Readable(field, html));
+        field = FieldFor(field, lower ? PlaceOf("m_direct", "m_text", w) : PlaceOf("m_script", "typingText", w), ref html);
         bool loses = LosesRows(field, html);
         var (block, size) = LaidOut(field, html, loses, loses);
         return (block, size, field);
