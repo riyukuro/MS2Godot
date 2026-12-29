@@ -60,6 +60,7 @@ public partial class HudScene
         // The HUD model is made after BuildHud watches the session: the strings are looked up when a mode needs one.
         var d = pvpDialogs = new PvpFieldDialogs(live.PvpManager)
         {
+            Gms2 = live.GameProfile.IsGms2,
             Common = id => hudModel?.Tables?.Common(id) ?? "",
             CommonByKey = key => hudModel?.Tables?.Common(key) ?? "",
             ChatLine = (text, kind) => { if (!string.IsNullOrEmpty(text)) ChatLog.AddSystemLine(text, kind); },
