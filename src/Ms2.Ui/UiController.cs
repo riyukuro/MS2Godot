@@ -514,8 +514,6 @@ public abstract class UiController
     {
         if (unloadRan) return;
         unloadRan = true;
-        DetachDragSnap();
-        dragSnapFn = null;
         draggedSprite = null;
         dragSnapSiblings?.Clear();
         mainMotionState = default;
@@ -1095,8 +1093,9 @@ public abstract class UiController
         return false;
     }
 
-    AsFunction dragSnapFn;
-    Ms2.Avm2.Flash.AsStage dragSnapStage;
+    Func<double, double, (double X, double Y)> dragPlace;
+    double dragRestX, dragRestY;
+    bool dragMoved;
     Ms2.Avm2.Flash.AsSprite draggedSprite;
     List<DialogRect> dragSnapSiblings;
     /// <summary>Where a dialog was when a drag of it began while the touch controls have it at a place of their own: such a drag moves
@@ -1164,44 +1163,24 @@ public abstract class UiController
             Model.GatherSiblingDialogs(this, dragSnapSiblings);
             dragBottomHudMargin = dragBelow == null ? Model.EffectiveBottomHudMargin() : 0;
         }
-        AttachDragSnap();
+        (dragRestX, dragRestY, dragMoved) = (dragged.Matrix.Tx, dragged.Matrix.Ty, false);
+        Host.Player.DragPlace = dragPlace ??= DragPlace;
     }
 
-    void AttachDragSnap()
+    /// <summary>Where the window stands when the mouse takes it to a place of its parent's space: at the edges that draw it, and with the
+    /// option for windows that snap at those of the screen and of the other windows, unless Alt is held. The player asks before it moves
+    /// the window (<see cref="Player.DragPlace"/>), at every mouse move and every frame.</summary>
+    (double X, double Y) DragPlace(double x, double y)
     {
-        if (Host?.Player?.Stage == null || !Model.IsWindowEdgeSnap && dragBelow == null) return;
-        if (dragSnapStage == Host.Player.Stage) return;
-        DetachDragSnap();
-        dragSnapFn ??= new AsPlainFunction(Host.RT,
-            new NativeMethod("window drag snap", (_, _) => { ApplyDragSnap(); return null; }, (_, _) => { ApplyDragSnap(); return null; }));
-        dragSnapStage = Host.Player.Stage;
-        dragSnapStage.addEventListener("mouseMove", dragSnapFn, false, 0, true);
-    }
-
-    void DetachDragSnap()
-    {
-        if (dragSnapStage != null && dragSnapFn != null)
-            dragSnapStage.removeEventListener("mouseMove", dragSnapFn);
-        dragSnapStage = null;
-    }
-
-    internal void ApplyDragSnap()
-    {
-        if (Host?.Player?.DraggedSprite is not Ms2.Avm2.Flash.AsSprite target) return;
-        ApplyDragSnapTo(target);
-    }
-
-    void ApplyDragSnapTo(Ms2.Avm2.Flash.AsSprite target)
-    {
-        if (!dragging || target == null || Host?.Entity == null || Host.Player == null) return;
-        bool snap = Model.IsWindowEdgeSnap && !Host.Player.AltKeyDown;
-        if (!snap && dragBelow == null) return;
+        if (!dragging || Host?.Entity == null || Host.Player is not { DraggedSprite: { } target } player) return (x, y);
+        bool snap = Model.IsWindowEdgeSnap && !player.AltKeyDown;
+        if (!snap && dragBelow == null) return (x, y);
+        if (!dragMoved && Math.Abs(x - dragRestX) < 1e-3 && Math.Abs(y - dragRestY) < 1e-3) return (x, y);     // a press alone moves nothing
+        dragMoved = true;
         var (sw, sh) = StageSize();
-        if (sw <= 0 || sh <= 0) return;
-        double gx = target.Matrix.Tx, gy = target.Matrix.Ty;
-        if (target.Parent != null) (gx, gy) = target.Parent.LocalToGlobal(gx, gy);
-        float vx = (float)gx + dragOriginX;
-        float vy = (float)gy + dragOriginY;
+        if (sw <= 0 || sh <= 0) return (x, y);
+        var (gx, gy) = target.Parent?.LocalToGlobal(x, y) ?? (x, y);
+        float vx = (float)gx + dragOriginX, vy = (float)gy + dragOriginY;
         var (sx, sy) = (vx, vy);
         if (dragBelow is { } below)
         {
@@ -1212,18 +1191,9 @@ public abstract class UiController
             (sx, sy) = WindowDragPolicy.SnapAndClamp(
                 sx, sy, dragW, dragH, dragTitleH,
                 sw, sh, dragBottomHudMargin, dragSnapSiblings, below: dragBelow, counted: dragCounted);
-        float targetGx = sx - dragOriginX;
-        float targetGy = sy - dragOriginY;
-        if (MathF.Abs(targetGx - (float)gx) > 1e-3f || MathF.Abs(targetGy - (float)gy) > 1e-3f)
-        {
-            double lx = targetGx, ly = targetGy;
-            if (target.Parent != null) (lx, ly) = target.Parent.GlobalToLocal(targetGx, targetGy);
-            var m = target.Matrix;
-            m.Tx = lx;
-            m.Ty = ly;
-            target.Matrix = m;
-            target.ScriptMoved();
-        }
+        if (MathF.Abs(sx - vx) <= 1e-3f && MathF.Abs(sy - vy) <= 1e-3f) return (x, y);
+        double tx = sx - dragOriginX, ty = sy - dragOriginY;
+        return target.Parent?.GlobalToLocal(tx, ty) ?? (tx, ty);
     }
 
     /// <summary>vfunc_77 (uidialog.cpp:794): a drag that ends marks the dialog moved (m_74) and saves the file.</summary>
@@ -1239,8 +1209,6 @@ public abstract class UiController
         }
         var sprite = draggedSprite;
         draggedSprite = null;
-        if (sprite != null) ApplyDragSnapTo(sprite);
-        DetachDragSnap();
         Host.Invoke("stopDrag");
         dragging = false;
         if (sprite != null && Host?.Entity != null)
