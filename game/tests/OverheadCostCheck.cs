@@ -123,6 +123,19 @@ public partial class OverheadCostCheck : Node
         using var held = slot.Page.GetImage();
         var to = slot.Shift + new Vector2(3 * OnAPage + 10, 10);
         if (!held.GetPixelv((Vector2I)to).IsEqualApprox(picture.GetPixel(3 * OnAPage + 10, 10))) fails.Add($"pages: the last page holds {held.GetPixelv((Vector2I)to)} where {picture.GetPixel(3 * OnAPage + 10, 10)} was copied");
+
+        // more in one frame than lies ready, and the pages begun anew while a worker makes one: none is handed out twice, and the last is whole
+        for (int round = 0; round < 3; round++)
+        {
+            Ui.Native.SignSheet.Anew();
+            var had = new HashSet<Texture2D>();
+            for (int i = 0; i < 4 * OnAPage; i++) had.Add((slot = Ui.Native.SignSheet.Take(source, new Rect2(i, 0, Side, Side))).Page);
+            if (had.Count != 4) fails.Add($"pages: {had.Count} for what fills four, in one frame");
+        }
+        for (int i = 0; i < 3; i++) await Frame();
+        using var last = slot.Page.GetImage();
+        to = slot.Shift + new Vector2(4 * OnAPage - 1 + 10, 10);
+        if (!last.GetPixelv((Vector2I)to).IsEqualApprox(picture.GetPixel(4 * OnAPage - 1 + 10, 10))) fails.Add("pages: the last of four filled in one frame does not hold what was copied");
         Ui.Native.SignSheet.Anew();
     }
 
