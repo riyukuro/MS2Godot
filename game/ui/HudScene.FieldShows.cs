@@ -96,7 +96,7 @@ public partial class HudScene
     void TickMassiveEvent()
     {
         if (massiveEvent?.Native is not { } part || massiveEventMovie is not { Released: false } m) return;
-        part.Tick(!Flow.GameFlow.IsLoading && m.IsVisibleInTree());
+        part.Tick(!Flow.GameFlow.IsLoading && ViewShown(m));
         if (part.Root.visible) part.SetLarger(ShowAsLarge(m, ref massiveEventFit, NativeMassiveEvent.Letters, NativeMassiveEvent.Down, NativeMassiveEvent.Reach));
     }
 
@@ -110,7 +110,7 @@ public partial class HudScene
     void TickFameNotify()
     {
         if (FameNotify?.Native is not { } part || fameNotifyMovie is not { Released: false } m) { fameFit = default; return; }
-        part.Step(m.IsVisibleInTree());
+        part.Step(ViewShown(m));
         if (fameNotifyMovie != m) return;       // that was its last frame
         ShowAsLarge(m, ref fameFit, NativeFameNotify.Letters, NativeFameNotify.Down, NativeFameNotify.Lowest);
     }
