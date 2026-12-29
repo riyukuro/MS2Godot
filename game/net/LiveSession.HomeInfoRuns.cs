@@ -578,7 +578,9 @@ public partial class LiveSession
                     bool asked = SendCraftModeEnter();
                     await until(() => CubeCraft.InCubeMode && hud.CubePaletteReadyScripted, 60 * 10);
                     await frames(90);
-                    foreach (string w in HouseWindows) check($"home stay: {w} is open", hud.WindowOpenScripted(w));
+                    // the points window is the owner's
+                    foreach (string w in HouseWindows)
+                        check($"home stay: {w} is {(OwnsHome || w != "housingpoint" ? "open" : "shut")}", hud.WindowOpenScripted(w) == (OwnsHome || w != "housingpoint"));
                     check("home stay: the build mode and its list", asked && hud.CubePaletteReadyScripted);
                     shot("home_stay.png");
                     return true;

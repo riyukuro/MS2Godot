@@ -532,6 +532,7 @@ public partial class ProgressDriver : Node
         {
             bool original = round < 3;
             Settings.OriginalInventory = original;
+            Call("ShowNativeParts");        // a window another one's walk left open
             shot = 0;
             judged = round >= 2;
             walk = new();
