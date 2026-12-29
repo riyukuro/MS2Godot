@@ -175,7 +175,7 @@ public partial class DungeonWindowsDriver : Node
         yield return new("gauge", "timerGaugeMovie", () => Room(RoomTimerMessage.TimerDialog + 1, 900), () => Room(0, 0), Shown: true);
         yield return new("trigger", "triggerTimerMovie", () =>
         {
-            fieldTimer.Set(0, 754_000, 0);
+            fieldTimer.Set(tick, 754_000, 0);
             Call("OpenTriggerTimer", fieldTimer);
             Field<TriggerTimerDialogController>("triggerTimer").ServerTick = () => tick;
         }, () => Call("CloseTriggerTimer"), Shown: true);
@@ -321,10 +321,11 @@ public partial class DungeonWindowsDriver : Node
             await Seconds(0.8);
             return;
         }
+        // from now on, so that the time passes the tenth second: a movie whose clock jumps past it does not turn red, ours does
         void Set(int seconds)
         {
-            if (c.Name == "clock") Field<TimerDialogController>("timerDialog").SetTime(0, (uint)seconds * 1000, 0);
-            else fieldTimer.Set(0, seconds * 1000, 0);
+            if (c.Name == "clock") Field<TimerDialogController>("timerDialog").SetTime((uint)tick, (uint)seconds * 1000, 0);
+            else fieldTimer.Set(tick, seconds * 1000, 0);
         }
         if (c.Name == "clock")
         {
