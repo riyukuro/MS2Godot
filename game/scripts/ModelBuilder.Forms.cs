@@ -20,7 +20,8 @@ public sealed partial class ModelBuilder
     /// <param name="baked">the forms posed from a pose texture (<see cref="BakedForm"/>)</param>
     internal static void CharacterFormsOf(ModelMesh m, bool plain, bool baked, FormUse use, Action<Shader, ulong> take)
     {
-        if (m.Shimmer || m.Lines) return;
+        if (m.Lines) return;
+        if (m.Shimmer) { ShimmerFormsOf(m, use, take); return; }
         bool uv2 = DetailOnUv2(m);
         void One(Shader s, bool bones)
         {
@@ -42,6 +43,8 @@ public sealed partial class ModelBuilder
         var own = CharacterShader(m);
         if (seqDriven) own = InstanceForm(own);
         var glow = HasGlowTwin(m) ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, GlowModes(m), NightGlowTwin(m)) : null;
+        Shader ChaosTwin() => GlowPass.Wanted && glow == null && Net.ChaosLightEffect.TakesLayer(m)
+            ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, false, GlowModes(m)) : null;
         switch (use)
         {
             case FormUse.First:
@@ -61,6 +64,8 @@ public sealed partial class ModelBuilder
                     Both(SeqUvForm(glow));
                     if (Fades(m)) Fading(SeqUvForm(glow));
                 }
+                // the build names the fade of the twin a chaos light layer would make (Attached)
+                if (ChaosTwin() is { } named && Fades(m)) Fading(named);
                 break;
             case FormUse.Copy:
                 Both(InstanceForm(own));
@@ -71,15 +76,27 @@ public sealed partial class ModelBuilder
                     if (Fades(m)) Both(SeqUvForm(InstanceForm(FadeForm(m, own))));
                 }
                 // the glow twin a chaos light layer makes for a mesh without one (ChaosLayers)
-                if (GlowPass.Wanted && glow == null && Net.ChaosLightEffect.TakesLayer(m))
+                if (ChaosTwin() is { } chaos)
                 {
-                    var chaos = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, false, GlowModes(m));
                     Both(chaos);
                     Both(InstanceForm(chaos));
                     if (Fades(m)) Fading(chaos);
                 }
                 break;
         }
+    }
+
+    /// <summary>The forms a body's shimmer mesh draws in (<see cref="ShimmerMesh"/>, the same however the body is posed): the field
+    /// shader's, whose translation is the longest there is, and its glow twin's; its lamp shadow's form when night comes.</summary>
+    static void ShimmerFormsOf(ModelMesh m, FormUse use, Action<Shader, ulong> take)
+    {
+        ulong format = FieldFormOf(m, false) | (ulong)Mesh.ArrayFormat.FormatColor;
+        if (use == FormUse.First)
+        {
+            take(FieldShader(m), format);
+            if (HasGlowTwin(m)) take(GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, m.HasAlphaController || HasSeqFlip(m), GlowModes(m)), format);
+        }
+        else if (use == FormUse.Later && lampTwin.TryGetValue(FieldShader(m), out var other)) take(other, format);
     }
 
     /// <summary>The forms field mesh <paramref name="m"/> can draw in, with their vertex formats: its own, its glow twin's, its
@@ -132,7 +149,7 @@ public sealed partial class ModelBuilder
         if (characterForms.TryGetValue(s, out var c)) return ("character", c.Modes, c.Defines);
         if (glowDefines.TryGetValue(s, out var g)) return ("glow", "", g);
         if (fieldForms.TryGetValue(s, out var f))
-            return ("field", "", f + (fieldCull[s] is { } cull ? $"#define {cull}\n" : "") + (lampForms.Contains(s) ? "#define LAMP_SHADOW\n" : ""));
+            return ("field", "", f + (fieldCull[s] is { } cull ? $"#define {cull}\n" : "") + (lampForms.ContainsKey(s) ? "#define LAMP_SHADOW\n" : ""));
         return null;
     }
 
@@ -141,7 +158,7 @@ public sealed partial class ModelBuilder
     /// <summary>The field shader's text with a form's defines, as <see cref="NameOfForm"/> gives them.</summary>
     internal static string FieldFormCode(string defines)
     {
-        fieldCode ??= GD.Load<Shader>("res://shaders/field_lit.gdshader").Code;
+        fieldCode ??= LoadFieldCode();
         return defines.Length == 0 ? fieldCode : fieldCode.Insert(fieldCode.IndexOf('\n', fieldCode.IndexOf("shader_type")) + 1, defines);
     }
 }

@@ -180,6 +180,8 @@ public partial class NpcBodyTurnsCheck : Node3D
         var rows = new List<int>();
         for (int id = 61000001; id < 61000200 && rows.Count < 10; id++) if (table.Find(id) is { Kfm.Length: > 0 }) rows.Add(id);
         Check(rows.Count > 2, $"{rows.Count} pets in this data");
+        rows.Add(21430201);   // its model has a heat shimmer mesh, whose shader is another one
+        Check(table.Find(21430201) is { Kfm.Length: > 0 }, "no npc 21430201 in this data");
         layer.SelfObjectId = () => Self;
         own = Vector3.Zero;
         await Frame();

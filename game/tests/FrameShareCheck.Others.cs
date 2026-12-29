@@ -62,6 +62,11 @@ public partial class FrameShareCheck
         others.Tracker.Profile = profile;
         others.Tracker.Entered(bestSelf);
         packetsEntry = Entry("packets");
+        Net.PlayShaders.Finish();   // as a live session's load does
+#if MS2_TESTHOOKS
+        ShaderStore.MainMade.Clear();
+        Movement.ActionAnims.MainRead.Clear();
+#endif
         playFrom = Stopwatch.GetTimestamp();
         if (longMs > 0) GD.Print($"frame share: play from {playFrom}");
         GD.Print($"frame share: map {enter.MapId}, {bestUsers} players enter, {play.Count} packets in {(play.Count > 0 ? play[^1].At : 0):0} s");
@@ -89,6 +94,10 @@ public partial class FrameShareCheck
         if (others == null) return;
         GD.Print($"frame share: {played} of {play.Count} packets played, {refused} did not read, {joined} players came, {left} left, "
             + $"{others.Tracker.Snapshot().Count()} actors at the end");
+#if MS2_TESTHOOKS
+        GD.Print($"frame share: the main thread put {ShaderStore.MainMade.Count} shader forms together: {string.Join("; ", ShaderStore.MainMade).Replace("#define ", "").Replace("\n", " ")}");
+        GD.Print($"frame share: the main thread read {Movement.ActionAnims.MainRead.Count} body kfs: {string.Join(' ', Movement.ActionAnims.MainRead)}");
+#endif
     }
 
     static T Under<T>(Node n) where T : Node

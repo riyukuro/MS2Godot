@@ -1405,45 +1405,46 @@ public sealed partial class ModelBuilder
     }
 
     static string fieldCode;
-    static readonly Dictionary<string, Shader> fieldShaders = new();
-    static readonly Dictionary<Shader, string> fieldCull = new();
+    static readonly ShaderStore fieldShaders = new();
+    // what a form was made from: written by the thread that makes it, a worker too (a body's shimmer mesh, CharacterFormsOf)
+    static readonly ConcurrentDictionary<Shader, string> fieldCull = new();
 
     /// <summary>The field shader compiled with <paramref name="forms"/> (BLEND, ADD, SHELL, FADE defines) and a cull define,
     /// in the lamp-shadow form while <see cref="LampShadowForm"/> holds.</summary>
     static Shader FieldVariant(string forms, string cull)
     {
-        var key = forms + "|" + cull;
-        if (!fieldShaders.TryGetValue(key, out var sh))
+        var sh = fieldShaders.Of(forms + "|" + cull, (forms, cull), static form =>
         {
-            fieldShaders[key] = sh = NewFieldShader(forms, cull, false);
+            var made = NewFieldShader(form.forms, form.cull, false);
             // the casters' form and the own-lights form run no light(), so they have no lamp-shadow twin
-            if (!forms.Contains("CASTER") && !forms.Contains("OWN_LIGHTS"))
+            if (!form.forms.Contains("CASTER") && !form.forms.Contains("OWN_LIGHTS"))
             {
-                var lamp = NewFieldShader(forms, cull, true);
-                lampTwin[sh] = lamp;
-                lampTwin[lamp] = sh;
+                var lamp = NewFieldShader(form.forms, form.cull, true);
+                lampTwin[made] = lamp;
+                lampTwin[lamp] = made;
             }
-        }
+            return made;
+        });
         return lampShadowForm && lampTwin.TryGetValue(sh, out var twin) ? twin : sh;
     }
 
     static Shader NewFieldShader(string forms, string cull, bool lampShadow)
     {
-        fieldCode ??= GD.Load<Shader>("res://shaders/field_lit.gdshader").Code;
+        fieldCode ??= LoadFieldCode();
         int nl = fieldCode.IndexOf('\n', fieldCode.IndexOf("shader_type")) + 1;
         var defines = forms + (cull != null ? $"#define {cull}\n" : "") + (lampShadow ? "#define LAMP_SHADOW\n" : "");
         var sh = new Shader { Code = defines.Length == 0 ? fieldCode : fieldCode.Insert(nl, defines) };
         if (forms.Contains("SHIMMER")) ShaderStore.OnLayer(sh, Field.ShimmerLayer);
         fieldCull[sh] = cull;
         fieldForms[sh] = forms;
-        if (lampShadow) lampForms.Add(sh);
+        if (lampShadow) lampForms[sh] = true;
         return sh;
     }
 
     static bool lampShadowForm;
     /// <summary>Each field form and its lamp-shadow form, both ways.</summary>
-    static readonly Dictionary<Shader, Shader> lampTwin = new();
-    static readonly HashSet<Shader> lampForms = new();
+    static readonly ConcurrentDictionary<Shader, Shader> lampTwin = new();
+    static readonly ConcurrentDictionary<Shader, bool> lampForms = new();
     /// <summary>The materials made in a field form (<see cref="TrackFieldMaterial"/>), which <see cref="LampShadowForm"/>
     /// moves between the two forms. Weak references, not instance ids: the last reference of a material can go on the
     /// finalizer or the render thread, the engine still finds its id while it is being destroyed there, and
@@ -1486,7 +1487,7 @@ public sealed partial class ModelBuilder
         while (formCursor < fieldMaterials.Count && budget > 0)
         {
             if (FieldMaterialAlive(fieldMaterials[formCursor++], out var sm) && sm.Shader is { } sh
-                && lampForms.Contains(sh) != lampShadowForm && lampTwin.TryGetValue(sh, out var twin))
+                && lampForms.ContainsKey(sh) != lampShadowForm && lampTwin.TryGetValue(sh, out var twin))
             {
                 sm.Shader = twin;
                 budget--;
@@ -1515,7 +1516,7 @@ public sealed partial class ModelBuilder
     static bool FieldMaterialAlive(WeakReference<ShaderMaterial> entry, out ShaderMaterial sm) =>
         entry.TryGetTarget(out sm) && GodotObject.IsInstanceValid(sm);
 
-    static readonly Dictionary<Shader, string> fieldForms = new();
+    static readonly ConcurrentDictionary<Shader, string> fieldForms = new();
 
     /// <summary>
     /// Whether a mesh material draws the height fog: NiStandardMaterial::GenerateDescriptor sets HEIGHTFOG only when the mesh's
@@ -2145,15 +2146,17 @@ public sealed partial class ModelBuilder
     static Shader CharacterShaderOf((string Modes, string Defines) form) => CharacterShaderOf(form.Modes, form.Defines);
 
     static Shader LoadCharacterShader() => DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
+    static string LoadFieldCode() => GD.Load<Shader>("res://shaders/field_lit.gdshader").Code;
     static string LoadGlowCode() => DrawTables.Code(GD.Load<Shader>("res://shaders/field_glow.gdshader").Code);
 
-    /// <summary>Loads the character and glow shader files now (main thread, once in a process; every builder does): a worker that is
+    /// <summary>Loads the character, glow and field shader files now (main thread, once in a process; every builder does): a worker that is
     /// first to need them has the engine load them through the main thread, and hangs when that waits for the worker meanwhile, as the
     /// quit does (<see cref="EngineCalls.Close"/>).</summary>
     internal static void LoadShaderFiles()
     {
         characterShader ??= LoadCharacterShader();
         glowCode ??= LoadGlowCode();
+        fieldCode ??= LoadFieldCode();
     }
 
     internal static Shader CharacterShaderOf(string modes, string defines)

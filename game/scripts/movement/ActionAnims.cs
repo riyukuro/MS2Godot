@@ -422,6 +422,8 @@ public sealed class ActionAnims
 
     /// <summary>Reads the action table and loads each movement sequence the body has (female/&lt;name&gt;.kf).</summary>
 #if MS2_TESTHOOKS
+    /// <summary>The body kfs the main thread read itself (checks).</summary>
+    internal static readonly List<string> MainRead = new();
     /// <summary>Test seam (tests/action_kf_fault.tscn): the exception a kf read of the entry throws instead of reading it,
     /// or null to read it.</summary>
     internal static Func<string, Exception> KfReadFault;
@@ -509,6 +511,9 @@ public sealed class ActionAnims
         try { kf = builder.LoadKf(entry, seq); }
         catch (Exception) { return null; }
         Interlocked.Increment(ref KfRead);
+#if MS2_TESTHOOKS
+        if (EngineCalls.OnMainThread) lock (MainRead) MainRead.Add(entry);
+#endif
         if (xmlKeys.TryGetValue(key, out var extra)) kf.TextKeys.AddRange(extra);
         return kfs.Put(entry, kf);
     }
