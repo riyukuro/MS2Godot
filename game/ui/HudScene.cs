@@ -3097,6 +3097,7 @@ public partial class HudScene : Node, IUiStageHost
         LeaveCubeBeautyScene();             // UISceneGameBeautyShop::vfunc_56 -> vfunc_49 (uiscenegame.cpp:481-485): a cube's scene has no dialog to close it
         UnloadFieldHudOverlays();
         massiveEvent?.FieldReloaded();      // FUN_141adad20 / FUN_141ada6f0: the pane's unload and reload, its root shown again
+        eventIntroduce?.FieldReloaded();    // the same two: 0x4f06
         if (MovieLayerHost.Layers.ResetToField())
             Ms2Godot.Net.LiveSession.Instance?.EndTalkMode0();   // UISceneGame::vfunc_56 (@0x141ac78f0, uiscenegame.cpp:303-306)
         if (screenMask != null) { screenMask.Host.Unload(); screenMaskLayer.QueueFree(); }

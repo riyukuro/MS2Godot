@@ -31,7 +31,6 @@ public sealed class NativeEventIntroduce(UiHost host, AsDisplayObject clip, Func
     public int DigitAge => Age - DigitFrame;
     public double Left => Clip == Round && Number > 9 ? -TwoDigits : 0;
 
-
     public static NativePartHost NewHost(EventIntroduceController c) => new(c, NativeSystemText.StageW, NativeSystemText.StageH);
 
     /// <summary>Shows what a call of the movie says for so many milliseconds.</summary>
@@ -49,6 +48,15 @@ public sealed class NativeEventIntroduce(UiHost host, AsDisplayObject clip, Func
         until = Now() + (uint)Math.Max(0, ms);
         Shows(true);
         Begin();
+    }
+
+    /// <summary>It is gone at once.</summary>
+    internal void Reset()
+    {
+        if (Frame < 0) return;
+        Frame = -1;
+        Shows(false);
+        MarkAll();
     }
 
     protected override void Turn()

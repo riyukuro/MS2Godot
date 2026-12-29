@@ -62,6 +62,22 @@ public sealed class EventIntroduceController : UiController
     /// 10) and keeps it for <paramref name="ms"/>.</summary>
     public void OnRound(int round, int ms) => Call("onRound", ms, round);
 
+    /// <summary>The field was left: the client unloads the pane and loads it again with the next one (CUIService::FUN_141adad20), so what
+    /// introduced a round there does not stand over the field after it.</summary>
+    public void FieldReloaded()
+    {
+        if (LastCall == null) return;
+        LastCall = null;
+        if (Native != null) Native.Reset();
+        else if (unchecked((int)(until + WayOut - TickMs())) > 0) ReloadMovie?.Invoke();
+    }
+
+    /// <summary>The longest any of them takes to go, in milliseconds.</summary>
+    const uint WayOut = 1000;
+
+    /// <summary>Makes the movie anew, which is the only way to end what it plays; set by the owner.</summary>
+    public Action ReloadMovie;
+
     /// <summary>The last intro method called on the movie, for checks.</summary>
     public string LastCall { get; private set; }
     int round;

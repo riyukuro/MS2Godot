@@ -81,6 +81,21 @@ public class FieldShowTests
         Assert.That(g.C.Native.Frame, Is.EqualTo(-1));
     }
 
+    [Test, GameData]
+    public void AnIntroductionDoesNotFollowThePlayerIntoTheNextField()
+    {
+        var g = Introduction();
+        g.C.OnRound(3, 60000);
+        g.Go(40);
+        g.C.FieldReloaded();
+        Assert.That((g.C.Native.Frame, g.C.Native.Root.visible), Is.EqualTo((-1, false)));
+        g.Go(10);
+        Load(g.C, NativeEventIntroduce.NewHost(g.C));
+        Assert.That(g.C.Native.Frame, Is.EqualTo(-1), "nor does its other form begin it again");
+        g.C.OnFight(500);
+        Assert.That((g.C.Native.Clip, g.C.Native.Frame, g.C.Native.Root.visible), Is.EqualTo((NativeEventIntroduce.Fight, 0, true)), "the next field's own shows");
+    }
+
     static Rig<MassiveEventController> Banner(double w = 1920, double h = 1080)
     {
         var g = new Rig<MassiveEventController> { C = new() };

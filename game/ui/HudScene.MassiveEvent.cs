@@ -46,7 +46,11 @@ public partial class HudScene
         AddChild(massiveEventLayer);
         massiveEventMovie = NewMassiveEvent();
         massiveEventLayer.AddChild(massiveEventMovie);
-        eventIntroduce = new EventIntroduceController { TickMs = () => (uint)Time.GetTicksMsec() };
+        eventIntroduce = new EventIntroduceController
+        {
+            TickMs = () => (uint)Time.GetTicksMsec(),
+            ReloadMovie = () => { if (eventIntroduceMovie is { } m && IsInstanceValid(m)) eventIntroduceMovie = m.ReplacedBy(NewEventIntroduce); },
+        };
         eventIntroduceMovie = NewEventIntroduce();
         massiveEventLayer.AddChild(eventIntroduceMovie);
         if (Net.LiveSession.Instance is { } live)
