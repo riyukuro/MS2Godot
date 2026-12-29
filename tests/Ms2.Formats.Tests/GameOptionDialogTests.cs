@@ -1691,8 +1691,9 @@ public class GameOptionDialogTests
             Assert.That((h.Opt.GraphicOption.ScreenMode, h.Windows.Count), Is.EqualTo((mode, 0)), "nothing chosen, nothing changed");
             for (int row = 0; row < 3; row++)
             {
-                h.Opt.GraphicOption.ScreenMode = 1;
-                d.Call("OnTabInit", 6);
+                h.T.Index[GraphicOptionPage.ScreenModeList] = 2;       // from the window each time
+                d.Call("OnSave");
+                Assert.That(h.Opt.GraphicOption.ScreenMode, Is.EqualTo(1));
                 h.T.Index[GraphicOptionPage.ScreenModeList] = row;
                 d.Call("OnSave");
                 Assert.That(h.Opt.GraphicOption.ScreenMode, Is.EqualTo(modeOfRow[row]), $"row {row}");
