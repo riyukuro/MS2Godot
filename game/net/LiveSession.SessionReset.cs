@@ -154,6 +154,7 @@ public partial class LiveSession
         r.Register(nameof(KeyTable), () => KeyTable.Reset());
         r.Register(nameof(SkillPoints), () => SkillPoints.Clear());
         r.Register(nameof(SkillBook), () => SkillBook = null);
+        r.Register(nameof(listedAttacks), listedAttacks.Clear);
         r.Register(nameof(CompactConfigs), () => CompactConfigs = Array.Empty<SkillMacroTab>());
         r.Register(nameof(Emotions), () => Emotions.Clear());
         r.Register(nameof(chatEmoticons), () => chatEmoticons = null);

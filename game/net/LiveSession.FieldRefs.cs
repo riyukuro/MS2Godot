@@ -1,4 +1,6 @@
+using System.Linq;
 using Godot;
+using Ms2.Ui;
 using Ms2Godot.World;
 
 namespace Ms2Godot.Net;
@@ -40,11 +42,11 @@ public partial class LiveSession
     {
         if (field?.Packs is not { } packs) return;
         var casts = CastPrefetch.Casts(packs, Me.Equips, null);   // the normal attacks, ahead of the book's skills
+        listedAttacks.Clear();
+        listedAttacks.AddRange(casts);
         CastPrefetch.AddFollowUps(packs, casts);
         foreach (var (id, level) in casts) field.EffectPreloader?.AddSkill(id, level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
-        // the ring of the own water idle, swim and swim dash: a fight or a step into water otherwise reads it in that frame
-        for (int action = Ms2.Net.Replay.SwimEffects.IdleAction; action <= Ms2.Net.Replay.SwimEffects.DashAction; action++)
-            field.EffectPreloader?.AddFile(SwimEffectName(action), Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+        ListSwimRings(field);
         if (SkillBook != null)
         {
             foreach (var s in SkillBook.Skills)
@@ -53,6 +55,26 @@ public partial class LiveSession
         }
         if (player != null && IsInstanceValid(player) && player.Anims is { } anims)
             OwnCastSeqsPrefetched += anims.Prefetch(CastPrefetch.Sequences(Ms2.Formats.World.SkillTable.For(packs), casts));
+    }
+
+    // the normal attacks of the weapons in hand at the last listing
+    readonly List<(int Id, int Level)> listedAttacks = new();
+
+    /// <summary>The worn items changed: another weapon's normal attack is made ready as the ones of the field's load were, over the next
+    /// frames.</summary>
+    void ListOwnWeapons()
+    {
+        if (triggerFieldOf(this) is not { Packs: { } packs } field || listedAttacks.Count == 0) return;   // the field's own listing is still to come
+        if (!CastPrefetch.Casts(packs, Me.Equips, null).SequenceEqual(listedAttacks)) PrefetchOwnCasts(field);
+    }
+
+    /// <summary>The ring of the own water idle, swim and swim dash (the worn swim gem's, else the one everybody has): a fight or a step
+    /// into water otherwise reads it in that frame.</summary>
+    void ListSwimRings(Field field)
+    {
+        var gem = OwnSwimGemWorn();
+        for (int action = Ms2.Net.Replay.SwimEffects.IdleAction; action <= Ms2.Net.Replay.SwimEffects.DashAction; action++)
+            field?.EffectPreloader?.AddFile(SwimGems.EffectName(action, gem, Me.User?.Gender ?? 0), Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
     /// <summary>Own sequences queued by <see cref="PrefetchOwnCasts"/>.</summary>

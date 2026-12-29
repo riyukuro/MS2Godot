@@ -141,6 +141,8 @@ public partial class EffectPreloadCheck : Node
         var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
         var common = EffectPreload.OwnCommonEffectKeys.Select(tables.CommonResource).ToList();
         Check(common.All(x => !string.IsNullOrEmpty(x) && table.Get(x) is { Count: > 0 }), $"an own common effect names no effect file: {string.Join(", ", common)}");
+        foreach (var ride in new[] { LiveSession.RideOnEffectKey, LiveSession.RideOffEffectKey })
+            Check(common.Contains(tables.CommonResource(ride)), $"the effect of {ride} is read in the frame the own PC mounts or gets off");
         mine = mine.Union(common, StringComparer.OrdinalIgnoreCase).ToList();
         // the steps, jumps and landings on two grounds, every action's
         var footsteps = new Ms2.Audio.GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch (Exception) { return null; } });

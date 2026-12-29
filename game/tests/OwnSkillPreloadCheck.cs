@@ -17,6 +17,8 @@ namespace Ms2Godot.Tests;
 /// - every skill a cast of the book can turn into (the later parts of a combo, the skill an effect swaps in) is in the list;
 /// - once the list is worked off, no model of a listed effect is parsed by its caller any more, a swoosh's or ribbon's among them,
 ///   and no texture a strip draws is decoded on the main thread.
+/// - another weapon put on in the field brings its normal attack in, the worn swim gem its rings, before anybody knows more of the own PC
+///   than its data.
 /// -- --job &lt;group&gt; for one job. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class OwnSkillPreloadCheck : Node3D
@@ -30,8 +32,9 @@ public partial class OwnSkillPreloadCheck : Node3D
     {
         if (++frames != 3) return;
         SetProcess(false);
-        try { Run(); }
-        catch (Exception e) { fails.Add(e.ToString()); }
+        foreach (var part in new Action[] { Run, Worn })
+            try { part(); }
+            catch (Exception e) { fails.Add(e.ToString()); }
         try { NifCache.Clear(); }
         catch (Exception e) { fails.Add(e.ToString()); }
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
@@ -103,5 +106,43 @@ public partial class OwnSkillPreloadCheck : Node3D
             }
         }
         Expect(only > 0 || follow > 0 && strips > 0, $"{follow} follow-ups, {strips} strips (the check sees nothing)");
+    }
+
+    const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+
+    /// <summary>What the own PC wears, changed in a field: a session without a server, its field's list never worked off.</summary>
+    void Worn()
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        using var lease = new NifCache.Lease();
+        var pre = new EffectPreload(packs, builder, lease);
+        var field = new FieldStub(packs);
+        typeof(Field).GetProperty("EffectPreloader", Any)!.SetValue(field, pre);
+        var session = new LiveSession();
+        try
+        {
+            typeof(LiveSession).GetField("triggerField", Any)!.SetValue(session, field);
+            List<EquipItem> Starter(int job) => Look.StarterLook.Build(packs, 0, job, new Dictionary<string, int>(), 0).Item1;
+            void Call(string name, params object[] args) => typeof(LiveSession).GetMethod(name, Any)!.Invoke(session, args);
+            List<int> Attacks() => CastPrefetch.Casts(packs, session.Me.Equips, null).Select(c => c.Id).ToList();
+
+            session.Me.Equips = Starter(10);
+            var first = Attacks();
+            Call("PrefetchOwnCasts", field);
+            session.Me.Equips = Starter(30);
+            var then = Attacks().Except(first).ToList();
+            Expect(then.Count > 0 && !pre.OwnSkills.Any(s => then.Contains(s.Skill)), "another weapon has another normal attack, not listed yet (the check sees nothing)");
+            Call("RedressOwn", new object[] { null });
+            Expect(then.All(id => pre.OwnSkills.Any(s => s.Skill == id)), $"the normal attack of a weapon put on in the field is not listed: {string.Join(", ", then)}");
+
+            var gems = Ms2.Ui.SwimGems.Load(packs);
+            var gem = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/itemgemproperty_swim.xml")).Root!.Elements("swim").Select(e => gems.Find((int)e.Attribute("id"))).First(g => g is { IdleEffect.Length: > 0, RunEffect.Length: > 0 });
+            session.Me.Gems = [new EquipItem { GemType = Ms2.Ui.SwimGems.GemType, GemId = gem.Id }];
+            Call("PrefetchOwnCasts", field);
+            foreach (var ring in new[] { gem.IdleEffect, gem.RunEffect, gem.DashEffect }.Where(e => e.Length > 0))
+                Expect(pre.OwnFiles.Contains(ring, StringComparer.OrdinalIgnoreCase), $"the ring of the worn swim gem {gem.Id} is not listed: {ring}");
+        }
+        finally { session.Free(); field.Free(); pre.Free(); }
     }
 }

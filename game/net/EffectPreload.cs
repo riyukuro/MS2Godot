@@ -334,7 +334,8 @@ public sealed partial class EffectPreload : Node
     /// packet mode 2's (<see cref="LiveSession.JobChangeEffectKey"/>, which otherwise reads and builds EFF_ChangeJobs.xml in
     /// the frame the job changes), and the exp orb's flight and arrival (<see cref="ExpOrbLayer"/>: the first kill's frame).</summary>
     public static readonly string[] OwnCommonEffectKeys = { LiveSession.LevelUpEffectKey, LiveSession.AdventureLevelUpEffectKey, LiveSession.JobChangeEffectKey,
-        LiveSession.GetExpEffectKey, LiveSession.GetExpEndEffectKey, LiveSession.DeathEffectInPlaceKey, LiveSession.DeathEffectKey, LiveSession.RevivalPenaltyEndKey };
+        LiveSession.GetExpEffectKey, LiveSession.GetExpEndEffectKey, LiveSession.DeathEffectInPlaceKey, LiveSession.DeathEffectKey, LiveSession.RevivalPenaltyEndKey,
+        LiveSession.RideOnEffectKey, LiveSession.RideOffEffectKey };
 
     /// <summary>The own PC's common effects (<see cref="OwnCommonEffectKeys"/>, their paths from
     /// <paramref name="commonResource"/>), as the own PC's: a level-up plays the effect in the frame its packet comes, which
