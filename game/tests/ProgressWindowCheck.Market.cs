@@ -24,6 +24,8 @@ sealed class MarketCase : ProgressCase
     public override Type Page => typeof(PhoneMeratMarketWindow);
     /// <summary>The news line runs from another moment on, and the tabs show their whole names: looked at beside each other.</summary>
     public override (double Far, int NearMost) Likeness => (36, 60);
+    /// <summary>The figure moves: the two stand in another moment of it.</summary>
+    public override IEnumerable<Rect2> OwnParts => [new((float)MeratMarketWindow.TurnX, (float)MeratMarketWindow.TurnY, (float)MeratMarketWindow.TurnWidth, (float)MeratMarketWindow.TurnHeight)];
     MeratMarketDialogController C => (MeratMarketDialogController)D.Controller;
     MeratMarketView View => C.Native;
     LiveSession session;
