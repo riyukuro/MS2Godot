@@ -12,8 +12,11 @@ namespace Ms2.Ui.Extended;
 public sealed class ExtendedSession
 {
     public readonly FieldRewardBook FieldRewards = new();
+    public readonly WantedBoardBook WantedBoard = new();
     /// <summary>Charges given back to a skill.</summary>
     public Action<RechargeRefund> GiveBack = static _ => { };
+    /// <summary>Where the features' requests go: the game connection.</summary>
+    public Action<Ms2.Net.Wire.IOutPacket> Send { set => WantedBoard.Send = value; }
     /// <summary>A line for the log, once for each kind of malformed packet.</summary>
     public Action<string> Log = static _ => { };
     readonly HashSet<ushort> malformed = new();
@@ -31,6 +34,9 @@ public sealed class ExtendedSession
             case DialectExtension.FieldRewardsOp:
                 if (read = FieldRewardMessage.TryRead(body, out var rewards)) FieldRewards.Apply(rewards);
                 break;
+            case DialectExtension.WantedBoardOp:
+                if (read = WantedBoardMessage.TryRead(body, out var board)) WantedBoard.Apply(board);
+                break;
             default: return false;
         }
         if (!read && malformed.Add(opcode)) Log($"packet 0x{opcode:X4} of {body.Length} bytes is malformed, ignored");
@@ -40,6 +46,7 @@ public sealed class ExtendedSession
     public void Clear()
     {
         FieldRewards.Clear();
+        WantedBoard.Clear();
         malformed.Clear();
     }
 }

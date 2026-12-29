@@ -34,10 +34,10 @@ public class ExtendedFeaturesTests
     }
 
     [Test]
-    public void WithoutAServerOnlyTheDatasOwnEntriesAreThere()
+    public void WithoutAServerOnlyWhatCanBeLookedAtIsThere()
     {
         var f = Of(null, false);
-        Assert.That(all.Where(f.On), Is.EqualTo(new[] { ExtendedFeature.FieldRewards, ExtendedFeature.FishingBookEntry }));
+        Assert.That(all.Where(f.On), Is.EqualTo(new[] { ExtendedFeature.FieldRewards, ExtendedFeature.FishingBookEntry, ExtendedFeature.WantedBoard }));
     }
 
     /// <summary>Every answer follows the server at once: from an extended one to a stock one, no feature stays.</summary>

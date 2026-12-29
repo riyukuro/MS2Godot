@@ -632,6 +632,9 @@ src/Ms2.Ui/UiModel.cs	name	-	game data
 src/Ms2.Ui/UiSound.cs	name	-	game data
 src/Ms2.Ui/Extended/PhoneFieldRewardsWindow.cs	Model.Name	-	game data
 src/Ms2.Ui/Extended/PhoneFieldRewardsWindow.cs	name	1	not drawn: a part's own name
+src/Ms2.Ui/Extended/PhoneWantedBoardWindow.cs	c.Name	-	game data
+src/Ms2.Ui/Extended/WantedBoardDialogController.cs	Name	-	game data
+src/Ms2.Ui/Extended/WantedBoardDialogController.cs	c.Name	-	game data
 src/Ms2.Ui/Shop/MeratMarketDialogController.Native.cs	target	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	r.Name	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	name	-	game data
