@@ -194,7 +194,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
 
     const float SpeakerSize = 819;
     /// <summary>A square picture fills the place, any other one stands in its own size on the middle of its lower edge, as in the movie.</summary>
-    protected override Rect2 OwnBox(Vector2 size) => size.X == size.Y ? new Rect2(0, 0, SpeakerSize, SpeakerSize) : new Rect2((SpeakerSize - size.X) / 2, SpeakerSize - size.Y, size);
+    protected override Rect2 OwnBox(Vector2 at, Vector2 size) => size.X == size.Y ? new Rect2(0, 0, SpeakerSize, SpeakerSize) : new Rect2((SpeakerSize - size.X) / 2, SpeakerSize - size.Y, size);
 
     /// <summary>All of a text. One the movie shows whole has the movie's letters; only one that would lose rows there is smaller, until
     /// all of it has room. <paramref name="from"/>: where the clip of a text stands that a phone gives more room.</summary>

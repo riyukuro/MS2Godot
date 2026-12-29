@@ -146,7 +146,6 @@ src/Ms2.Ui/Hud/ChatTabView.cs	name	1	free text a player wrote: the name of a cha
 src/Ms2.Ui/Hud/ChatWindow.cs	name	3	not drawn: the name of a callback, and of the tab that was dragged
 src/Ms2.Ui/Hud/ClosetDialogController.cs	t.Name	-	game data
 src/Ms2.Ui/Hud/ClosetDialogController.cs	target	-	game data
-src/Ms2.Ui/Hud/ClubDialogController.cs	MemberRow(leader, true)	1	not drawn: the member row, which puts the label on it
 src/Ms2.Ui/Hud/CollectItemGroupEventDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/CommunityController.cs	target	3	stays real: the request needs the real name
 src/Ms2.Ui/Hud/CommunityController.cs	b.Name	1	masked where it is drawn: the question puts ShownName on it
@@ -640,6 +639,8 @@ src/Ms2.Ui/Extended/PhoneFieldRewardsWindow.cs	name	1	not drawn: a part's own na
 src/Ms2.Ui/Extended/PhoneWantedBoardWindow.cs	c.Name	-	game data
 src/Ms2.Ui/Extended/WantedBoardDialogController.cs	Name	-	game data
 src/Ms2.Ui/Extended/WantedBoardDialogController.cs	c.Name	-	game data
+src/Ms2.Ui/Hud/AllianceQuestDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/AllianceQuestDialogController.cs	r.Name	-	game data
 src/Ms2.Ui/Shop/MeratMarketDialogController.Native.cs	target	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	r.Name	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	name	-	game data
@@ -651,6 +652,12 @@ src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/PhoneCashShopWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/CashShopView.cs	s.Name	-	game data
 src/Ms2.Ui/Hud/CashShopDialogController.cs	r.Name	-	game data
+src/Ms2.Ui/Hud/ClubDialogController.cs	new (string, object)[] { ("master", leads), ("name", p.Name), ("info", p.Info), ("location", p.Place), ("profileImage", p.Picture), ("offline", (int)m.Offline), }	1	masked where the member's row is made (PersonOf)
+src/Ms2.Ui/Hud/ClubDialogController.cs	e.Name	1	masked where the club's row is made (EntryOf)
+src/Ms2.Ui/Hud/ClubDialogController.cs	p.Name	1	masked where the member's row is made (PersonOf)
+src/Ms2.Ui/Hud/GamePadMenuController.cs	e.Name	-	game data
+src/Ms2.Ui/Hud/PhoneAllianceQuestWindow.cs	View.Name	-	game data
+src/Ms2.Ui/Hud/PhoneAllianceQuestWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/PhoneCubeBillWindow.cs	T(line.Name)	-	game data
 src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	BillField.Name	1	not a name: the field the receiver of a gift is written in
 src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	View.Name	1	the name the user typed: the receiver of the gift, in its own field

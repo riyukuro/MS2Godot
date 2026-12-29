@@ -29,6 +29,8 @@ public abstract class BehaviourWindow
     public abstract void Fresh();
     public abstract void Open();
     public abstract void CloseAtOnce();
+    /// <summary>After <see cref="Fresh"/>, before what is recorded: what a movie needs that was loaded just now.</summary>
+    public virtual Task Settle() => Task.CompletedTask;
     /// <summary>The open window, null when it is closed.</summary>
     public abstract MovieDialog Dialog { get; }
     /// <summary>The objects whose calls are written down: the controller, what sends its packets.</summary>
@@ -40,6 +42,8 @@ public abstract class BehaviourWindow
 
     /// <summary>Where the movie's own point lies in the native window, which begins further out when something stands out of it.</summary>
     public virtual Vector2 Corner => Vector2.Zero;
+    /// <summary>What is open is the native window, not the movie.</summary>
+    public virtual bool Drawn => Dialog.View.Native != null;
     /// <summary>What is compared, in the window's units.</summary>
     public abstract Rect2 Area { get; }
     /// <summary>The first part that holds a point names it.</summary>

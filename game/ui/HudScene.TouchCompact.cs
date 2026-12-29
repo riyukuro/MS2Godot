@@ -158,7 +158,8 @@ public partial class HudScene
         FoldTouchMovie(individualDpsMovie, map || noticeOver);
         FoldTouchMovie(partyMovie, map || PopupsCoverQuests || noticeOver || TouchAway(TouchHudPart.Party));
         FoldTouchMovie(questGuide, map || phoneChatOpen || PopupsCoverQuests || noticeOver || TouchAway(TouchHudPart.Quests));
-        FoldTouchMovie(globalPortalMovie, phoneChatOpen || windowOver);       // the event's entrance stands over a left-handed chat's line
+        // the event's entrance stands over a left-handed chat's line, a phone's card where the map and the menu open
+        FoldTouchMovie(globalPortalMovie, globalPortal?.Native is { Phone: true } ? popupAway : phoneChatOpen || windowOver);
         FoldTouchMovie(groupMessenger, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.GroupChat));
         foreach (var m in messengers) FoldTouchMovie(m.Movie, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.Chat));
     }

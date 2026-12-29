@@ -27,10 +27,13 @@ public partial class TouchHudDriver
         GiveList(mission: false);
         yield return Settle();
         Check(Get("compactOn") is true, "the quests and the party are no panel");
-        foreach (bool left in new[] { false, true })
+        var windows = Settings.TouchWindows;
+        // as a phone has it, and once with a computer's windows beside the buttons: this computer has no touch screen
+        foreach (var (left, phone) in new[] { (false, true), (true, true), (false, false) })
         {
             Settings.TouchLeftHanded = left;
-            string hand = left ? "left" : "right";
+            Settings.TouchWindows = phone ? TouchOptions.Mode.On : TouchOptions.Mode.Off;
+            string hand = left ? "left" : phone ? "right" : "window";
             Panel?.OpenList(false);
             yield return Settle(6000);      // no news is left on the strip
             foreach (int buttons in new[] { 1, 2, 3 })
@@ -38,8 +41,8 @@ public partial class TouchHudDriver
                 string when = $"{hand}-entrance{buttons}";
                 var portal = (GlobalPortalController)Call("GlobalPortal");
                 portal.RetryDelay = () => 0;
-                portal.OnPacket(new GlobalPortalPacket.Notice(++fieldEvents, 1, "s_massive_event_message", "", "s_massive_event_portal_name",
-                    buttons > 1 ? "s_massive_event_portal_name" : "", buttons > 2 ? "s_massive_event_portal_name" : ""));
+                portal.OnPacket(new GlobalPortalPacket.Notice(++fieldEvents, 1, "s_massive_event_name_oxquiz", "", "s_massive_event_name_oxquiz",
+                    buttons > 1 ? "s_massive_event_name_oxquiz" : "", buttons > 2 ? "s_massive_event_name_oxquiz" : ""));
                 // from its first frame: it may not stand over a button while it opens. The movie's opening springs past its own box
                 // for a few frames, a tenth of a second
                 bool seen = false;
@@ -56,13 +59,19 @@ public partial class TouchHudDriver
                 }
                 Check(seen, $"{when}: the entrance does not show");
                 Check(crossed == null, $"{when}: while it opens the entrance lies on {crossed}");
-                if (Shows("globalPortalMovie") is { } box) Clear(when, box);
+                if (Shows("globalPortalMovie") is { } box)
+                {
+                    Clear(when, box);
+                    if (phone && !Settings.OriginalInventory)
+                        Check(Get("portalBox") is RectD { W: > 0 } card && box.Position.DistanceTo(new((float)card.X, (float)card.Y)) < 2f && Mathf.Abs(box.Size.Y - (float)card.H) < 2f, $"{when}: the phone's card is at {box}, not where {Get("portalBox")} says");
+                }
                 Shot("field-event-" + when);
                 yield return 1;
                 portal.OnPacket(new GlobalPortalPacket.End());
                 yield return Settle(800);
                 Check(Shows("globalPortalMovie") == null, $"{when}: the entrance stays");
             }
+            if (phone)
             {
                 string when = $"{hand}-sidetalk";
                 Say($"{when}: places popup {PlaceBox(TouchHudPart.SidePopup)}, quests {PlaceBox(TouchHudPart.QuestStrip)}, menu {MenuBox}");
@@ -93,6 +102,7 @@ public partial class TouchHudDriver
                 yield return Settle(6000);
             }
         }
+        Settings.TouchWindows = windows;
     }
 
     /// <summary>The npc's words at the side, drawn without a movie: the boxes they take on a phone. None while the movie shows them.</summary>

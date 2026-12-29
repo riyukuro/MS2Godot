@@ -12,12 +12,12 @@ AdPushLimitedDialog	movie	fixed
 AdventureLevel	AdventureLevelWindowHost	bar
 AdventureLevelExpBar	NativeExpBar	fixed
 AdventureLevelOld	AdventureLevelWindowHost	bar
-AllianceQuestDialog	movie	fixed
+AllianceQuestDialog	AllianceQuestWindowHost	fixed
 ApartmentDialog	movie	forgets
 ArcadeLifeBar	movie	fixed
 ArcadeMainDialog	movie	bar
 ArcadeTextEffectDialog	movie	fixed
-AttendGiftDialog	movie	kept
+AttendGiftDialog	AttendGiftWindowHost	kept
 AutoReviveCountDown	AutoReviveHost	fixed
 Banner	movie	fixed
 BannerAdvertisingDialog	BannerHost	fixed
@@ -53,7 +53,7 @@ CharacterList	CharacterListWindowHost	fixed
 ChatBalloon	movie	fixed
 ChatEmoticonDialog	EmoticonWindowHost	bar
 ClosetDialog	ClosetWindowHost	bar
-ClubDialog	movie	bar
+ClubDialog	ClubWindowHost	bar
 CollectItemGroupEventDialog	movie	bar
 Community	CommunityWindowHost	bar
 CommunityPopup	NativeCommunityPopup	fixed
@@ -87,9 +87,9 @@ EnchantScrollDialog	ScrollWindowHost	bar
 EnchantSelectDialog	movie	kept
 EnterEventFieldDialog	movie	bar
 EpProgress	movie	fixed
-EventIntroduce	movie	fixed
+EventIntroduce	NativeEventIntroduce	fixed
 ExpBar	NativeExpBar	fixed
-FameContentsNotify	movie	fixed
+FameContentsNotify	NativeFameNotify	fixed
 FamePointBoard	movie	kept
 FishingBook	FishingBookWindowHost	bar
 FishingFloatDialog	movie	fixed
@@ -100,10 +100,10 @@ GameDictionary	GameDictionaryWindowHost	bar
 GameMakerMainDialog	movie	fixed
 GameMenu	GameMenuHost	fixed
 GameOption	OptionWindowHost	bar
-GamePadMenu	movie	fixed
+GamePadMenu	NativeGamePadMenu	fixed
 GameRankingDialog	movie	bar
 GemSettingDialog	movie	bar
-GlobalPortal	movie	fixed
+GlobalPortal	NativeGlobalPortal	fixed
 GroupMessenger	GroupChatWindowHost	bar
 GroupMessengerBrowser	GroupChatBarHost	bar
 GuideEvent	NativeGuide	fixed
@@ -186,7 +186,7 @@ MapleSurvivalDialog	movie	bar
 MapleSurvivalPassDialog	movie	bar
 MapleSurvivalSkinDialog	movie	bar
 MarketBillDialog	MarketBillWindowHost	bar
-MassiveEvent	movie	fixed
+MassiveEvent	NativeMassiveEvent	fixed
 Mastery	MasteryWindowHost	kept
 MasteryObjectMark	movie	fixed
 MentoringDialog	movie	bar

@@ -24,10 +24,26 @@ public sealed class EventIntroduceController : UiController
     public override int LoadLayer => CommonDepth.MassiveEvent;   // m_2c = 0x1e (the ctor, @0x140f40ce0)
     public override string TypeName => Name;                      // GetTypeName (@0x140f40d70)
 
+    /// <summary>What it shows drawn by the engine; null while the movie shows it.</summary>
+    public NativeEventIntroduce Native { get; private set; }
+    /// <summary>The clock of <see cref="Native"/>, in milliseconds.</summary>
+    public Func<uint> TickMs = () => 0;
+
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        Native = PartHost == null ? null : new NativeEventIntroduce(Host, PartHost.Entity, () => TickMs());
+        // it goes on in its other form
+        if (LastCall != null && unchecked((int)(until - TickMs())) is > 0 and var left) Send(LastCall, round, left);
+    }
+
     /// <summary>vfunc_43 (@0x140f40e50): the entity's vfunc_25, Invoke("alignment"), which centres it on the stage.</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "alignment");
+        if (Host?.Entity == null) return;
+        if (PartHost == null) { Host.Invoke(Host.Entity, "alignment"); return; }
+        PartHost.Entity.x = stageW / 2;
+        PartHost.Entity.y = stageH / 2;
     }
 
     /// <summary>OnWin (@0x140f40ef0): "onWin"(ms), the win result.</summary>
@@ -44,15 +60,40 @@ public sealed class EventIntroduceController : UiController
     public void OnFinalRound(int ms) => Call("onFinalRound", ms);
     /// <summary>OnRound (@0x140f41190): "onRound"(round, ms). The movie draws the round number in two digits (one when below
     /// 10) and keeps it for <paramref name="ms"/>.</summary>
-    public void OnRound(int round, int ms) => Call("onRound", round, ms);
+    public void OnRound(int round, int ms) => Call("onRound", ms, round);
+
+    /// <summary>The field was left: the client unloads the pane and loads it again with the next one (CUIService::FUN_141adad20), so what
+    /// introduced a round there does not stand over the field after it.</summary>
+    public void FieldReloaded()
+    {
+        if (LastCall == null) return;
+        LastCall = null;
+        if (Native != null) Native.Reset();
+        else if (unchecked((int)(until + WayOut - TickMs())) > 0) ReloadMovie?.Invoke();
+    }
+
+    /// <summary>The longest any of them takes to go, in milliseconds.</summary>
+    const uint WayOut = 1000;
+
+    /// <summary>Makes the movie anew, which is the only way to end what it plays; set by the owner.</summary>
+    public Action ReloadMovie;
 
     /// <summary>The last intro method called on the movie, for checks.</summary>
     public string LastCall { get; private set; }
+    int round;
+    uint until;
 
-    void Call(string method, params object[] args)
+    void Call(string method, int ms, int round = 0)
     {
         if (Host?.Entity == null) return;
-        LastCall = method;
-        Host.Invoke(Host.Entity, method, args);
+        (LastCall, this.round, until) = (method, round, TickMs() + (uint)Math.Max(0, ms));
+        Send(method, round, ms);
+    }
+
+    void Send(string method, int round, int ms)
+    {
+        if (Native != null) Native.Show(method, round, ms);
+        else if (method == "onRound") Host.Invoke(Host.Entity, method, round, ms);
+        else Host.Invoke(Host.Entity, method, ms);
     }
 }

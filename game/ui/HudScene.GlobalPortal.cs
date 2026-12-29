@@ -51,8 +51,15 @@ public partial class HudScene
     /// <summary>FUN_141924680: the dialog's open, the movie loaded under the HUD.</summary>
     void OpenGlobalPortal()
     {
-        if (globalPortalMovie != null) return;
-        var m = new MovieDialog(assets, globalPortal, hudModel, ScreenMode.PixelSize(GetWindow()));
+        if (globalPortalMovie is { } closing)
+        {
+            if (!globalPortal.IsClosed) return;
+            // the notice before it is still on its way out
+            globalPortalMovie = null;
+            closing.Host.Unload();
+            closing.QueueFree();
+        }
+        var m = NewGlobalPortal();
         globalPortalMovie = m;
         GD.Print($"global portal: load={m.Loaded}");
         uiRoot.AddChild(m);

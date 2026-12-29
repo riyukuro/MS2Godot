@@ -731,6 +731,9 @@ public sealed partial class NativePictures
 
     public bool Has(string symbol) => Found(symbol) != null;
 
+    /// <summary>The shortest name of what a path leads to: whatever shows it has the same pictures.</summary>
+    public string Short(string path) => Found(path) is { } f && f.Scope == art.OwnScope(movie) ? "#" + f.Id : path;
+
     /// <summary>The movie a symbol is defined in: an IMG tag's name in its texts is looked up there first.</summary>
     public string MovieOf(string symbol) => Found(symbol)?.Scope.MovieKey ?? movie;
 
@@ -910,6 +913,9 @@ public sealed partial class NativePictures
         if (!states.TryGetValue(symbol, out var spans)) states[symbol] = spans = new();
         spans[state] = new(0, Math.Max(0, Timeline(symbol).Frames - 1));
     }
+
+    /// <summary>A clip without code on its frames: nothing stops it.</summary>
+    public bool PlaysOn(string symbol) => Read(symbol) is { Frames: > 1, Stops: false };
 
     readonly Dictionary<string, (Dictionary<string, int> Labels, int Frames)> timelines = new();
     public (Dictionary<string, int> Labels, int Frames) Timeline(string symbol)

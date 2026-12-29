@@ -214,6 +214,11 @@ character to turn. A window says where its parts are and what a click does. `Rew
 | tutorial line, panel, tip, arrows | `NativeGuide` | `GuideCanvas` |
 | box of finished quests | `QuestPostWindow` | `QuestPostCanvas` |
 | an event's small widget | `NativeEventWidget` | `EventWidgetCanvas` |
+| entrance of a mass event | `NativeGlobalPortal` | `GlobalPortalCanvas` |
+| the pad's menu bar | `NativeGamePadMenu` | `GamePadMenuCanvas` |
+| an alliance's banner | `NativeFameNotify` | `FameNotifyCanvas` |
+| what introduces a round, and its result | `NativeEventIntroduce` | `EventIntroduceCanvas` |
+| a mass event's banner, count and row of rounds | `NativeMassiveEvent` | `MassiveEventCanvas` |
 
 - The controller keeps the times, the order, the sounds and what is sent; it is the same for both forms. The state class says what shows
   now and answers a press; with nothing on the screen it neither runs nor draws.
@@ -305,6 +310,9 @@ The windows of the player's progress have no film and no frames to count: a list
 | Emote preview | `SkillPreviewView` | the right button turns the figure, the wheel brings it nearer |
 | Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
+| Attendance | `AttendGiftView` | the days of up to three events; early participation asks first, and one press is one request; a new day shows while it is open |
+| Clubs | `ClubView` | the clubs and the members of the chosen one; what a leader has beyond "leave" is off for a member (not there on phones); each deed asks first and is sent once; what others do shows at once |
+| Alliance quests | `AllianceQuestView` | the officer with a line, the fame and the quests by rank; each quest is asked for once until the server answers, tickets and "all" ask first; what is taken, done or rewarded shows at once (the movie shows it at the next opening) |
 | Home | `HomeInfoView` | the house's words, services and money; a visitor sees less, who may build sees the money and the helpers but changes neither |
 | Home tools | `HomeMenuView` | the row of tools over a house: which there are depends on the owner, the plan and the build mode; as wide as its tools |
 | House points | `HousingPointView` | points, reward, size and what the furniture adds; folds to its first part |

@@ -763,6 +763,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         var t = Named(own || face.Letters ? pic : face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, Transform2D.Identity, from: face.From, to: face.To) : pics.Get(part.Symbol, part.Frame), TextField);
         if (face.Wraps)
         {
+            if (face.Room is { } whole) t = t with { Rect = whole };
             var stretch = new Vector2((float)by, (float)byHeight);
             Lines(part.Layer, t with { Rect = t.Rect with { Size = t.Rect.Size * stretch } }, Words(face.Label), at + t.Rect.Position * (stretch - Vector2.One), face.Middle);
             return;

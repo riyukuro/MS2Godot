@@ -357,6 +357,19 @@ public sealed class PhoneKit
         return y;
     }
 
+    /// <summary>The least width at which a text has as many lines as it needs in a room: they are about as long as each other, and none
+    /// is one word that was left over.</summary>
+    public double EvenWidth(string say, int size, double width)
+    {
+        int Lines(double w) => Wrap(new[] { new PhoneRun(say, White) }, size, w).Count;
+        int lines = Lines(width);
+        if (lines < 2) return width;
+        double least = 0;
+        foreach (string word in say.Split(' ')) least = Math.Max(least, Advance(word, size));
+        for (double w = width - size / 2.0; w > least && Lines(w) == lines; w -= size / 2.0) width = w;
+        return width;
+    }
+
     /// <summary>What is said in the middle of an empty place, in as many lines as it needs.</summary>
     public void Said(List<PhonePart> into, string name, string say, int size, uint color, PhoneRect room, double width)
     {

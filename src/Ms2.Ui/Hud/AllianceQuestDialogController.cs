@@ -21,7 +21,7 @@ namespace Ms2.Ui.Hud;
 /// notice kind when it is one of the collected accept-all / complete-all ids (<see cref="IsAcceptableQuest"/>); that quest class is
 /// not ported.
 /// </summary>
-public sealed class AllianceQuestDialogController : UiController
+public sealed partial class AllianceQuestDialogController : UiController
 {
     public override string TypeName => "AllianceQuestDialog";      // GetTypeName (@0x140bf6290)
     public override string Movie => "uialliancequestdialog";
@@ -102,6 +102,7 @@ public sealed class AllianceQuestDialogController : UiController
         RefreshList();
         SetNpc();
         SetFameHeader();
+        if (Native != null) return;
         if (Host.Child("m_acceptAll") is { } a) Host.Set(a, "enabled", CanAcceptAllQuests());
         if (Host.Child("m_completeAll") is { } c) Host.Set(c, "enabled", CanCompleteAllQuests());
     }
@@ -118,8 +119,8 @@ public sealed class AllianceQuestDialogController : UiController
             if (args is { Length: > 0 })
             {
                 int q = (int)Rt.ToUint32(args[0]);
-                if (IsQuestComplete(q)) Send(new NpcTalkAllianceQuestRequest(q, 2));
-                else if (CanStart(q)) Send(new NpcTalkAllianceQuestRequest(q, 0));
+                bool done = IsQuestComplete(q);
+                if ((done || CanStart(q)) && Begin(q)) Send(new NpcTalkAllianceQuestRequest(q, (short)(done ? 2 : 0)));
             }
             return true;
         }
@@ -131,21 +132,26 @@ public sealed class AllianceQuestDialogController : UiController
         }
         else if (name.Equals("onAcceptAll", StringComparison.OrdinalIgnoreCase))
         {
-            if (CanAcceptAllQuests())
-                Confirm("s_quest_alliance_accept_all_confirm", () => { Send(new QuestAllianceAcceptAllRequest()); CollectAcceptableQuests(); });
+            if (CanAcceptAllQuests() && !asked.Out(TakeAll))
+                Confirm(Str("s_quest_alliance_accept_all_confirm"), () => { if (!Begin(TakeAll)) return; Send(new QuestAllianceAcceptAllRequest()); CollectAcceptableQuests(); });
         }
-        else if (name.Equals("onCompleteAll", StringComparison.OrdinalIgnoreCase) && CanCompleteAllQuests())
-            Confirm("s_quest_alliance_complete_all_confirm", () => { Send(new QuestAllianceCompleteAllRequest()); CollectCompletableQuests(); });
+        else if (name.Equals("onCompleteAll", StringComparison.OrdinalIgnoreCase) && CanCompleteAllQuests() && !asked.Out(EndAll))
+            Confirm(Str("s_quest_alliance_complete_all_confirm"), () => { if (!Begin(EndAll)) return; Send(new QuestAllianceCompleteAllRequest()); CollectCompletableQuests(); });
         return base.OnCallback(name, args);
     }
 
     /// <summary>FUN_140d74090: a type 1 box of the common text; yes (button 0) runs the answer (SendQuestMode34 / 35).</summary>
-    void Confirm(string key, Action yes) =>
-        ShowBox(MessageBoxQueue.CreateWithCallback(Str(key), 1, (button, _) =>
+    void Confirm(string text, Action yes)
+    {
+        if (Question.Open) return;
+        MessageBoxData box = null;
+        box = MessageBoxQueue.CreateWithCallback(text, 1, (button, _) =>
         {
-            if (button == 0) yes();
+            if (Question.Answered(box) && button == 0) yes();
             return true;
-        }));
+        });
+        Question.Ask(box, ShowBox);
+    }
 
     /// <summary>vfunc_o178_2 (@0x140bf6a90), a quest rewarded: a type 9 quest closes the window.</summary>
     public void OnQuestRewarded(int questId)
@@ -165,9 +171,10 @@ public sealed class AllianceQuestDialogController : UiController
         if (Host?.Entity == null) return;
         int a = Alliance;
         var (current, max, text) = Fame.Progress(a);
+        string grade = Fmt("s_alliance_quest_current_fame_grade", Fame.GradeName(a)), name = Fmt("s_alliance_quest_daily_mission", Fame.AllianceName(a));
+        if (Native != null) { Native.SetHead(name, grade, text, max > 0 ? (double)current / max : 0, Fame.AllianceSymbol(a) ?? ""); return; }
         Host.Invoke("setData", Host.Obj(
-            ("fameStr", Fmt("s_alliance_quest_current_fame_grade", Fame.GradeName(a))),
-            ("allianceStr", Fmt("s_alliance_quest_daily_mission", Fame.AllianceName(a))),
+            ("fameStr", grade), ("allianceStr", name),
             ("currentFame", current), ("maxFame", max), ("famePoint", text),
             ("alliance", Fame.AllianceSymbol(a) ?? "")));
     }
@@ -207,10 +214,9 @@ public sealed class AllianceQuestDialogController : UiController
                     Model.HasLocalPlayer ? Model.Player.Gender : null);
             if (voice && !string.IsNullOrEmpty(page.VoiceId) && Model.HasLocalPlayer) PlayVoice?.Invoke(page.VoiceId);
         }
-        Host.Invoke("setNpc", Host.Obj(
-            ("imgPath", IllustPath(NpcIllust(NpcId))),
-            ("npcName", Model.Tables?.NpcNameWithTitle(NpcId) ?? ""),
-            ("npcScript", text)));
+        string picture = IllustPath(NpcIllust(NpcId)), npc = Model.Tables?.NpcNameWithTitle(NpcId) ?? "";
+        if (Native != null) { Native.SetOfficer(npc, text, picture); return; }
+        Host.Invoke("setNpc", Host.Obj(("imgPath", picture), ("npcName", npc), ("npcScript", text)));
     }
 
     /// <summary>FUN_140cc2c70 (commonresource.cpp:57): "" for no name, else ILLUST_PATH + name + ".dds".</summary>
@@ -227,6 +233,7 @@ public sealed class AllianceQuestDialogController : UiController
     /// </summary>
     public void RefreshList()
     {
+        if (Native != null) { FillNative(); return; }
         if (Host?.Entity == null || Host.Child("m_list") is not { } list) return;
         var shown = ListQuests();
         var dp = Host.Get(list, "dataProvider");
@@ -300,6 +307,25 @@ public sealed class AllianceQuestDialogController : UiController
     /// </summary>
     public List<(string, object)> Row(QuestData d, string limit)
     {
+        var r = RowOf(d, limit);
+        var row = new List<(string, object)>
+        {
+            ("id", (uint)r.Id), ("group", r.Name), ("desc", r.Text), ("grade", r.Grade),
+            ("exp", r.Reward), ("expIcon", r.HasExp),
+        };
+        for (int i = 0; i < r.Items.Count; i++) row.Add(("bind" + (i + 1).ToString(CultureInfo.InvariantCulture), r.Items[i]));
+        if (r.Ticket != null) row.Add(("ticketStr", r.Ticket));
+        if (r.Cover != null) row.Add(("complete", r.Cover));
+        row.Add(("enabled", r.Enabled ? 1 : 0));
+        row.Add(("buttonStr", r.Button));
+        return row;
+    }
+
+    /// <summary>A quest's row before it is the movie's; <see cref="Items"/> are the names of the item slots, <see cref="Ticket"/> and <see cref="Cover"/> are null without one.</summary>
+    sealed record RowData(int Id, string Name, string Text, string Grade, string Reward, bool HasExp, List<string> Items, string Ticket, string Cover, bool Enabled, string Button);
+
+    RowData RowOf(QuestData d, string limit)
+    {
         int q = d.Id;
         int fame = Quests.Rewards.FamePoint(d);
         long exp = Quests.Rewards.Exp(d, new QuestRewards.Context(Pc.Level, 0));
@@ -310,43 +336,26 @@ public sealed class AllianceQuestDialogController : UiController
             if (reward.Length != 0) reward += "\n";
             reward += Fmt("s_alliance_quest_reward_exp", NumberText.Group(exp.ToString(CultureInfo.InvariantCulture)));
         }
-        string grade = d.Special ? "Special" : GradeLetter(d.Rank);
-        var row = new List<(string, object)>
-        {
-            ("id", (uint)q), ("group", Quests.QuestName(q)), ("desc", Quests.QuestDescFameUI(q)), ("grade", grade),
-            ("exp", reward), ("expIcon", exp != 0),
-        };
+        var items = new List<string>();
         var choices = d.Complete.ChoiceRewards;
-        if (choices.Count > 0) row.Add(("bind1", Binder.BindNewItem(choices[0].ItemId, choices[0].Rank, choices[0].Count)));
-        if (choices.Count > 1) row.Add(("bind2", Binder.BindNewItem(choices[1].ItemId, choices[1].Rank, choices[1].Count)));
-        if (CanUseCompletionTicket(q))
-        {
-            int cost = QuestRewards.LuaFameCompletionTicketCount(d.Alliance, d.Rank);
-            if (cost > 0) row.Add(("ticketStr", Fmt("s_alliance_quest_completion_ticket_count", cost)));
-        }
+        for (int i = 0; i < Math.Min(2, choices.Count); i++) items.Add(Binder.BindNewItem(choices[i].ItemId, choices[i].Rank, choices[i].Count));
+        string ticket = null;
+        if (CanUseCompletionTicket(q) && QuestRewards.LuaFameCompletionTicketCount(d.Alliance, d.Rank) is > 0 and var cost) ticket = Fmt("s_alliance_quest_completion_ticket_count", cost);
         bool canStart = CanStart(q);
-        if (limit.Length != 0) row.Add(("complete", limit));
+        string cover = null;
+        if (limit.Length != 0) cover = limit;
         else if (!canStart)
         {
-            if (IsRewarded(q)) row.Add(("complete", ResetTimeText(q)));
+            if (IsRewarded(q)) cover = ResetTimeText(q);
             else if (Record(q) == null)
             {
                 int prev = ShownQuest(q);
-                if (IsRewarded(prev)) row.Add(("complete", ResetTimeText(q)));
-                else if (IsActive(prev)) row.Add(("complete", Str("s_alliance_quest_rumble_warn")));
+                if (IsRewarded(prev)) cover = ResetTimeText(q);
+                else if (IsActive(prev)) cover = Str("s_alliance_quest_rumble_warn");
             }
         }
-        if (canStart)
-        {
-            row.Add(("enabled", 1));
-            row.Add(("buttonStr", Str("s_alliance_quest_accept")));
-        }
-        else
-        {
-            row.Add(("enabled", IsQuestComplete(q) ? 1 : 0));
-            row.Add(("buttonStr", Str("s_alliance_quest_complete")));
-        }
-        return row;
+        return new(q, Quests.QuestName(q), Quests.QuestDescFameUI(q), d.Special ? "Special" : GradeLetter(d.Rank), reward, exp != 0, items, ticket, cover,
+            canStart || IsQuestComplete(q), Str(canStart ? "s_alliance_quest_accept" : "s_alliance_quest_complete"));
     }
 
     /// <summary>Name_14021aa20 (commonenum.cpp:821): the rank's letter, "" past D.</summary>
@@ -492,7 +501,7 @@ public sealed class AllianceQuestDialogController : UiController
     /// </summary>
     public void UseTicket(int q)
     {
-        if (!CanUseCompletionTicket(q) || Quests.Quest(q) is not { } d) return;
+        if (!CanUseCompletionTicket(q) || Quests.Quest(q) is not { } d || asked.Out(q) || Question.Open) return;
         int cost = QuestRewards.LuaFameCompletionTicketCount(d.Alliance, d.Rank);
         if (cost == 0) return;
         int count = ItemCountByTag(TicketTag);
@@ -502,11 +511,7 @@ public sealed class AllianceQuestDialogController : UiController
             OpenMeretMarket?.Invoke(Fmt("s_alliance_quest_completion_ticket_lack", itemName), itemName);
             return;
         }
-        ShowBox(MessageBoxQueue.CreateWithCallback(Fmt("s_alliance_quest_completion_ticket_use", itemName, cost), 1, (button, _) =>
-        {
-            if (button == 0) Send(new QuestAllianceTicketRequest(q));      // SendQuestMode33 (@0x140bf9110)
-            return true;
-        }));
+        Confirm(Fmt("s_alliance_quest_completion_ticket_use", itemName, cost), () => { if (Begin(q)) Send(new QuestAllianceTicketRequest(q)); });      // SendQuestMode33 (@0x140bf9110)
     }
 
     // ---- the quest manager ----

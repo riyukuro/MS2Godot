@@ -368,7 +368,9 @@ public sealed class PhoneMeasure
             cap = ink.Cap(t.Size);
             if (t.Text.Contains("$s_") || t.Text.Contains("</") || t.Text.Contains("{0}")) Fault(a, NameOf(p), $"\"{t.Text}\" is a key or markup, not a text");
             if (t.Size < m.Least) Fault(a, NameOf(p), $"text of {t.Size} is too small to read");
-            var seen = Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color);
+            // an outlined number stands over a bar that may end at its last letter: its ground is the one before it
+            int? before = t.Outline > 0 ? Math.Max(0, (int)Math.Floor(e.Position.X) - t.Outline - 2) : null;
+            var seen = Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color, from: before);
             // the faint end of a word is lost before a word of another colour that touches it (a place and its comma)
             double end = e.End.X - s.Dx;
             bool touched = p.Texts.Any(o => o.Y == t.Y && o.Color != t.Color && o.X > t.X && o.X - end < Room);
@@ -377,7 +379,7 @@ public sealed class PhoneMeasure
             if (seen is not { } d) Fault(a, NameOf(p), $"\"{t.Text}\" is not drawn");
             else
             {
-                if (Beside(d) && !(Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color, faint: true) is { } f && !Beside(f)))
+                if (Beside(d) && !(Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color, faint: true, from: before) is { } f && !Beside(f)))
                     Fault(a, NameOf(p), $"\"{t.Text}\" is drawn at {d}, not at ({e.Position.X:0.0}, {e.Position.Y:0.0}, {e.End.X:0.0}, {e.End.Y:0.0})");
                 Hold(e.Position.X, middle - cap / 2, e.End.X, middle + cap / 2, d.X, d.Right);
             }
