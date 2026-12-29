@@ -102,7 +102,6 @@ public partial class HudHideKeyDriver : Node
         if (!await Until(() => !IsInstanceValid(d) || d.Released, 600)) { Fail($"{step}: the window was not released"); return; }
         for (int f = 0; f < 2; f++)
         {
-            if (f > 0 && (!IsInstanceValid(d) || !d.IsInsideTree())) return;   // a window drawn by the engine has few nodes: they go in one frame
             if (!IsInstanceValid(d) || !d.IsInsideTree()) { Fail($"{step}: the released window left the tree at frame {f}, nothing checked"); return; }
             bool viewInTree = d.View is { } v && IsInstanceValid(v) && v.IsVisibleInTree();
             if (Drawn(d) || DrawnNow().Contains(d)) Fail($"{step}: the released window counts as drawn at frame {f}");
@@ -204,8 +203,11 @@ public partial class HudHideKeyDriver : Node
             await Tap(key);
             if (!Drawn(opened)) Fail("open while hidden, key again: the character window is not drawn");
             GD.Print($"hud hide key: open while hidden: drawn after the second press {Drawn(opened)}");
+            double share = SpreadFree.FrameShareMs;
+            SpreadFree.FrameShareMs = 0;   // a fast machine frees a small window in one frame's share: spread out, the second frame can be looked at
             Call(hud, "ToggleMyInfo");
             await ReleasedNotDrawn("open while hidden, close", opened);
+            SpreadFree.FrameShareMs = share;
             await Frames(10);
         }
         if (layers.HudHidden) await Tap(key);
