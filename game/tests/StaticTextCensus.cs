@@ -38,6 +38,7 @@ static class StaticTextCensus
         ["Ms2.Ui.GameTables.Empty"] = "no rows",
         ["Ms2.Ui.Items.ItemDescriptionTable.Empty"] = "no rows",
         ["Ms2.Ui.VipTable.Empty"] = "no rows",
+        ["Ms2.Ui.Hud.CubePaletteView.none"] = "no rows",
         ["Ms2Godot.Ui.FrontEndPadLayer.instance"] = "the pad's keys and the on-screen keyboard, no text of the tables",
         ["Ms2Godot.Ui.UiAssets.genderWords"] = "made without a table, only for the gender in a file's name",
         ["Ms2Godot.GameTts.LoggingTtsBackend.SyntheticVoices"] = "the voice list of the logging speech backend",
