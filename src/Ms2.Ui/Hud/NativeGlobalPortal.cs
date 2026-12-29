@@ -40,7 +40,7 @@ public sealed class NativeGlobalPortal : NativeHudPart
     /// <summary>The frame of the movie it shows.</summary>
     public int Frame { get; private set; }
 
-    protected override int TooltipId => -38;
+    protected override int TooltipId => -40;
 
     /// <summary>An entry was pressed, counted from 0.</summary>
     internal Action<int> Enter = static _ => { };
