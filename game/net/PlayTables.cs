@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Ms2.Audio;
 using Ms2.Formats.Pack;
@@ -16,7 +15,7 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed class PlayTables
 {
-    static readonly ConditionalWeakTable<PackSet, PlayTables> all = new();
+    static readonly PackCache<PlayTables> all = new();
     public static PlayTables Of(PackSet packs) => all.GetValue(packs, static p => new PlayTables(p));
 
     readonly PackSet packs;
