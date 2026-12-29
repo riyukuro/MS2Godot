@@ -42,6 +42,9 @@ public partial class LiveSession
         var casts = CastPrefetch.Casts(packs, Me.Equips, null);   // the normal attacks, ahead of the book's skills
         CastPrefetch.AddFollowUps(packs, casts);
         foreach (var (id, level) in casts) field.EffectPreloader?.AddSkill(id, level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+        // the ring of the own water idle, swim and swim dash: a fight or a step into water otherwise reads it in that frame
+        for (int action = Ms2.Net.Replay.SwimEffects.IdleAction; action <= Ms2.Net.Replay.SwimEffects.DashAction; action++)
+            field.EffectPreloader?.AddFile(SwimEffectName(action), Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         if (SkillBook != null)
         {
             foreach (var s in SkillBook.Skills)
