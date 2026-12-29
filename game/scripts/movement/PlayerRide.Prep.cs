@@ -51,7 +51,7 @@ public sealed partial class Mount
     /// (a worker runs it). Throws what the load would.</summary>
     public static Ahead ReadOff(ModelBuilder mb, PackSet packs, IReadOnlyDictionary<string, string> actions, int rideId, int gender)
     {
-        var (archive, kfmEntry, nifEntry) = FilesOf(packs, RideData.Load(packs, rideId), gender);
+        var (archive, kfmEntry, nifEntry) = FilesOf(packs, RideData.Of(packs, rideId), gender);
         var a = new Ahead { Key = ModelKey(archive, kfmEntry, nifEntry) };
         var kfm = kfmEntry == null ? null : KfmFile.Load(packs, archive, kfmEntry);
         var md = mb.ReadModelOff(archive, kfm == null ? nifEntry : KfmNif(kfmEntry, kfm), a.Warnings);

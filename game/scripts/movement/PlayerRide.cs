@@ -208,7 +208,7 @@ public sealed partial class Mount
     /// </summary>
     public static Mount Load(PackSet packs, ModelBuilder mb, int rideId, int gender = 1)
     {
-        var d = RideData.Load(packs, rideId);
+        var d = RideData.Of(packs, rideId);
         var m = new Mount { Data = d, packs = packs, mb = mb };
         var (nifArchive, kfmEntry, nifEntry) = FilesOf(packs, d, gender);
         if (kfmEntry != null)

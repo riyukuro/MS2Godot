@@ -497,10 +497,15 @@ public sealed class ActionAnims
     /// thread.</summary>
     KfAnimation SharedKf(string key, string seq) => SharedKf(kfs, builder, bodyDir, xmlKeys, key, seq);
 
+    /// <summary>The bytes of a body kf the share holds, null when it holds none of them: the engine's poses read the clip from the
+    /// file the library's sequence was read from (<see cref="Net.RemotePoses"/>). Any thread.</summary>
+    internal static byte[] SharedFile(PackSet packs, string entry) => perPacks.GetValue(packs, _ => new PackData()).Kfs.Get(entry)?.Source?.File;
+
     static KfAnimation SharedKf(KfShare kfs, ModelBuilder builder, string bodyDir, Dictionary<string, List<(double time, string text)>> xmlKeys, string key, string seq)
     {
         string entry = BodySequences.Entry(bodyDir, key);
         if (kfs.Get(entry) is { } kf) return kf;
+        if (!builder.HasKf(entry)) return null;   // most sets and weapons have a few sequences of their own: no throw for each of the others
         try { kf = builder.LoadKf(entry, seq); }
         catch (Exception) { return null; }
         Interlocked.Increment(ref KfRead);

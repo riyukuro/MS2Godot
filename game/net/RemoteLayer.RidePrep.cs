@@ -53,7 +53,7 @@ public sealed partial class RemoteLayer
     {
         if (!bodies.TryGetValue(gender, out var body)) return null;
         RiderSequences s;
-        try { s = RideData.Load(packs, rideId).Rider; }
+        try { s = RideData.Of(packs, rideId).Rider; }
         catch (Exception) { return null; }   // the ride on warns
         var seqs = new List<string>();
         foreach (var seq in new[] { s.Pc, s.Idle, s.Run, s.Jump, s.SpIdle, s.SpRun, s.SpJump })
