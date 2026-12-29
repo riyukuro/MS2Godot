@@ -55,6 +55,7 @@ public class NativeArtSiteTests
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["TamingSignArt.Ask"] = "in play: the gauge over a pet of the field, when the player begins to tame it",
+        ["EmoteFilmArt.Ask"] = "a feeling over an npc's head in a talk: small, and the talk goes on before another one is shown",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
         ["RandomCouponCanvas.Ask"] = "in play: the film of a random coupon, when the market opens that can show it",
     };
