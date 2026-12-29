@@ -96,7 +96,7 @@ public sealed class PhoneRankDuelWindow : PhoneProgressWindow
         page.Parts.Add(Kit.Text("job head", Word(Key + "histroy_opponent_job"), size, Soft, room.X + 2 * g, y + line / 2, width: room.W * 4 / 10));
         page.Parts.Add(Kit.Text("win head", Word(Key + "histroy_win_count"), size, Soft, wins, y + line / 2, PhoneAlign.Right, room.W * 2 / 10));
         page.Parts.Add(Kit.Text("rate head", Word(Key + "histroy_win_rate"), size, Soft, rate, y + line / 2, PhoneAlign.Right, room.W * 2 / 10));
-        y += line + g / 2;
+        y += line + g;
         var l = page.List;
         int high = Rows(l, new PhoneRect(room.X, y, room.W, room.Bottom - y), Math.Max(M.S(RowHigh), line + g), View.History.Count), sign = Math.Min(high - g, M.S(64));
         for (int i = 0; i < View.History.Count; i++)

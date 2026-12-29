@@ -106,7 +106,9 @@ public sealed class PhoneWatchWindow : PhoneCardWindow
         int g = M.Gap;
         bool beside = Shape == 0;
         var line = new PhoneRect(box.X, box.Y, beside ? box.W - Button - g : box.W, M.Button);
-        Kit.Said(Area.Parts, "says", Said, M.Text(38), View.Message.Length > 0 ? PhoneKit.Gold : PhoneKit.White, line, line.W - 2 * g);
+        // a long one gets smaller instead of running out of the card
+        var (lines, size) = Kit.Fit(Said, M.Text(38), line.W - 2 * g, line.H, 3);
+        Kit.Said(Area.Parts, "says", string.Join('\n', lines), size, View.Message.Length > 0 ? PhoneKit.Gold : PhoneKit.White, line, line.W - 2 * g);
         var at = beside ? new PhoneRect(box.Right - Button, box.Y, Button, M.Button) : new PhoneRect(box.X + (box.W - Button) / 2, box.Y + M.Button + g, Button, M.Button);
         Area.Parts.Add(Kit.Button("leave", at, PhoneMarkup.Text(T(View.LeaveKey).Trim()), () => View.Leave(), PhoneLook.Yellow, size: M.S(40)));
     }
