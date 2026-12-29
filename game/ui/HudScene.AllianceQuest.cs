@@ -28,11 +28,14 @@ public partial class HudScene
         live.TalkUiOpen += talkOpen;
         live.TalkUiClose += talkClose;
         live.Quests.Rewarded += rewarded;
+        Action<int> refused = _ => { if (AllianceQuestOpen) allianceQuest.OnRefused(); };
+        live.Quests.ErrorReceived += refused;
         unwatchAllianceQuest = () =>
         {
             live.TalkUiOpen -= talkOpen;
             live.TalkUiClose -= talkClose;
             live.Quests.Rewarded -= rewarded;
+            live.Quests.ErrorReceived -= refused;
             allianceQuestWatched = false;
         };
     }

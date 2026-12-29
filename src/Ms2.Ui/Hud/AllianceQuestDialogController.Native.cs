@@ -104,6 +104,14 @@ public sealed partial class AllianceQuestDialogController
         stale = true;
     }
 
+    /// <summary>The server refused a quest; it does not say which, so whatever was asked can be asked again.</summary>
+    public void OnRefused()
+    {
+        if (!asked.Any) return;
+        asked.Clear();
+        stale = true;
+    }
+
     /// <summary>Each frame of an open window: many quests that move on at once are shown once, and the time to the reset runs.</summary>
     public void Tick()
     {

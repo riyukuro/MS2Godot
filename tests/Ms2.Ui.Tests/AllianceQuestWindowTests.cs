@@ -154,6 +154,20 @@ public class AllianceQuestWindowTests
     }
 
     [GameData, Test]
+    public void ARefusalFreesTheButtonAtOnce([Values] bool phone)
+    {
+        using var g = new Rig(phone);
+        int id = g.Free;
+        g.Press(AllianceSpot.Accept, id);
+        Assert.That(g.View.Rows[g.RowOf(id)].Waits, Is.True);
+        g.C.OnRefused();
+        g.Hand.Run(0.1);
+        Assert.That(g.View.Rows[g.RowOf(id)] is { Waits: false, CanPress: true }, Is.True);
+        g.Press(AllianceSpot.Accept, id);
+        Assert.That(g.Sent, Has.Count.EqualTo(2));
+    }
+
+    [GameData, Test]
     public void AllAskFirstAndOnlyOnce([Values] bool phone)
     {
         using var g = new Rig(phone);
