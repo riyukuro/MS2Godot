@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Godot;
+using Ms2.Avm2.Flash;
 using Ms2.Net;
 using Ms2.Net.Extended;
 using Ms2.Net.Packets;
@@ -205,5 +206,58 @@ public partial class WantedBoardDriver : Node
         Is(!Shown && !book.IsOpen && sent.SequenceEqual([new WantedBoardRequest(WantedBoardRequest.Close)]), $"Escape closes it and the server is told once ({sent.Count})");
         Receive(WantedBoardFixture.Write(WantedBoardMessage.Open, 100, notices));
         await Opens();
+        if (Window.Native == null) await TheMoviesButton(book, notices, sent);
+    }
+
+    /// <summary>The mouse presses the first poster's button of the original's window: it waits, and without an answer it can be pressed again.</summary>
+    async Task TheMoviesButton(WantedBoardBook book, WantedNotice[] notices, List<WantedBoardRequest> sent)
+    {
+        notices[0] = notices[0] with { State = WantedState.Open };
+        Receive(Update(notices));
+        await Frames(60);
+        sent.Clear();
+        long ahead = 0;
+        var clock = book.Clock;
+        book.Clock = () => clock() + ahead;
+        await Press();
+        await Press();
+        Is(sent.Count == 1, $"two presses of the movie's button ask once ({sent.Count})");
+        ahead = 6000;
+        await Frames(10);
+        await Press();
+        Is(sent.Count == 2, $"no answer came: the movie's button can be pressed again ({sent.Count})");
+        book.Clock = clock;
+
+        async Task Press()
+        {
+            if (Button() is not { } at) { Is(false, "the movie has a button on its first poster"); return; }
+            Pointer(at);
+            await Frames(3);
+            foreach (bool down in new[] { true, false })
+            {
+                GetViewport().PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 }, true);
+                await Frames(3);
+            }
+        }
+    }
+
+    /// <summary>The middle of the leftmost button that takes a notice, on the screen.</summary>
+    Vector2? Button()
+    {
+        string take = Movie.Host.Player.Translate?.Invoke("$s_wanted_board_take");
+        var window = (AsDisplayObject)Movie.Host.Entity;
+        (double X, double Y)? best = null;
+        var open = new Stack<AsDisplayObject>([window]);
+        while (open.TryPop(out var o))
+        {
+            if (!o.IsVisible) continue;
+            if (o is AsTextField t && t.Text?.Trim() == take)
+            {
+                var b = t.GetBounds(window);
+                if (best is not { } was || b.X + b.W / 2 < was.X) best = (b.X + b.W / 2, b.Y + b.H / 2);
+            }
+            if (o is AsContainer c) foreach (var child in c.Children) open.Push(child);
+        }
+        return best is { } p ? Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(window.x + p.X * window.scaleX), (float)(window.y + p.Y * window.scaleY)) : null;
     }
 }

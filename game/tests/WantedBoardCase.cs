@@ -24,10 +24,11 @@ sealed class WantedBoardCase : TableCase
 
     // the movie counts the posters it hides as its width and opens left of the middle: no square of the two lies on the same place
     public override (double Far, int NearMost) Likeness => (256, int.MaxValue);
-    public override void HoldTimes(bool hold)
+    public override bool HoldTimes(bool hold)
     {
         if (hold) { long now = Book.Clock(); (running, Book.Clock) = (Book.Clock, () => now); }
         else Book.Clock = running;
+        return true;
     }
     System.Func<long> running;
 
