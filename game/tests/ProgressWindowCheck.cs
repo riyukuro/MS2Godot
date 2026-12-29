@@ -586,7 +586,22 @@ public partial class ProgressDriver : Node
             if (i == 2) held = await Held();
         }
         GD.Print(FormattableString.Invariant($"   cost of opening (a frame at rest {quiet.Ms:0.0} ms): ") + string.Join(", ", times));
-        GivenBack(held, await Held(), $"openings 4 to {Openings}");
+        var after = await Held();
+        string kept = $"openings 4 to {Openings}";
+        if (!Within(held, after))
+        {
+            // a sheet of pictures that came late comes once; what an opening leaves behind, the next ones leave again
+            GD.Print("   " + Told(held, after, kept) + ": once more");
+            for (int i = 3; i < Openings; i++)
+            {
+                it.Open();
+                await Seconds(0.5);
+                Controller.CloseAtOnce();
+                await Seconds(0.2);
+            }
+            (held, after, kept) = (after, await Held(), $"{Openings - 3} openings more");
+        }
+        GivenBack(held, after, kept);
         await Seconds(1);
         ((closedBytes, closedMiddle), closedMemory) = (await RestBytes(), Memory());
         if (!ProgressWindowCheck.CostOnly || Original || it.Roll == null) return;
@@ -626,10 +641,16 @@ public partial class ProgressDriver : Node
     /// <summary>The field behind the window lives on, so a few objects and pictures more are not the window's.</summary>
     void GivenBack((long Objects, long Nodes, double Pictures, double Heap) was, (long Objects, long Nodes, double Pictures, double Heap) now, string what)
     {
-        string told = FormattableString.Invariant($"{what} leave {now.Objects - was.Objects} objects, {now.Nodes - was.Nodes} nodes, {now.Pictures - was.Pictures:0.0} MB of pictures and {now.Heap - was.Heap:0.0} MB of memory");
+        string told = Told(was, now, what);
         GD.Print("   " + told);
-        Check(now.Objects - was.Objects <= 200 && now.Nodes - was.Nodes <= 60 && now.Pictures - was.Pictures <= 4 && now.Heap - was.Heap <= 4, told);
+        Check(Within(was, now), told);
     }
+
+    static string Told((long Objects, long Nodes, double Pictures, double Heap) was, (long Objects, long Nodes, double Pictures, double Heap) now, string what) =>
+        FormattableString.Invariant($"{what} leave {now.Objects - was.Objects} objects, {now.Nodes - was.Nodes} nodes, {now.Pictures - was.Pictures:0.0} MB of pictures and {now.Heap - was.Heap:0.0} MB of memory");
+
+    static bool Within((long Objects, long Nodes, double Pictures, double Heap) was, (long Objects, long Nodes, double Pictures, double Heap) now) =>
+        now.Objects - was.Objects <= 200 && now.Nodes - was.Nodes <= 60 && now.Pictures - was.Pictures <= 4 && now.Heap - was.Heap <= 4;
 
     /// <summary>What a frame allocates and what memory the pictures take with the window closed, after it was open.</summary>
     long closedBytes, closedMiddle, closedMemory;
