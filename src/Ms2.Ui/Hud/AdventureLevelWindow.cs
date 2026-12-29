@@ -34,7 +34,7 @@ public sealed class AdventureLevelWindow : PlacedWindow
     public AdventureLevelWindow(AdventureLevelView view) : base(2)
     {
         View = view;
-        view.CentredSize = (789.15, 963.9);
+        view.CentredSize = (W, H);     // what shows: the movie counts what it hides too
         view.Moved = Moved;
         Path.Place(PathX, PathY, PathWidth, PathLook.High);
         Missions.Sideways = true;

@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 
 namespace Ms2Godot;
 
@@ -109,6 +110,8 @@ public partial class BlobShadow : MeshInstance3D
     RayCast3D ray;
     Vector3 lastPos = new(float.NaN, 0, 0);
     float idleTime;
+    readonly float place = KeepsItsPlace.Next(ref made);
+    static int made;
     const float RecastEvery = 1.5f;       // seconds (90 frames at 60 fps) a still owner keeps its last cast
     const float MovedSq = 1f;
 
@@ -156,8 +159,11 @@ public partial class BlobShadow : MeshInstance3D
     {
         if (off || disabled) return;
         var pos = owner.GlobalPosition;
-        if (pos.DistanceSquaredTo(lastPos) < MovedSq && (idleTime += (float)delta) < RecastEvery) return;
-        idleTime = 0;
+        bool still = pos.DistanceSquaredTo(lastPos) < MovedSq;
+        if (still && (idleTime += (float)delta) < RecastEvery) return;
+        // each shadow at its own point of the interval, never later than RecastEvery: all of a field's cast in its first frame
+        // and would cast together again every time
+        idleTime = still ? (float)KeepsItsPlace.After(idleTime, RecastEvery) : place * RecastEvery;
         lastPos = pos;
         var from = pos + Vector3.Up * 60;
         if (ray == null)

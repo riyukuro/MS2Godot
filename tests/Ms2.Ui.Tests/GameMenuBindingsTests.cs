@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -162,6 +163,9 @@ public class GameMenuBindingsTests
             "the ids FieldShortcutKey answers itself against FieldKeyBound");
         var names = Regex.Matches(Body("game/ui/HudScene.cs", "void GameMenuAction(Ms2.Ui.Hud.GameMenuDef def)"), @"def\.Action == GameMenuActions\.(\w+)")
             .Select(m => (string)typeof(GameMenuActions).GetField(m.Groups[1].Value).GetValue(null)).ToHashSet();
+        // the entries of an extended server go to that section's own hook
+        names.UnionWith(Regex.Matches(Body("game/ui/Extended/HudScene.Extended.cs", "bool ExtendedMenuAction(GameMenuDef def)"), @"def\.Action [!=]= ExtendedMenu\.(\w+)")
+            .Select(m => (string)typeof(ExtendedMenu).GetField(m.Groups[1].Value).GetValue(null)));
         Assert.That(names.Order(), Is.EqualTo(GameMenuBindings.BoundActions.Order()), "GameMenuAction's handlers against BoundActions");
     }
 

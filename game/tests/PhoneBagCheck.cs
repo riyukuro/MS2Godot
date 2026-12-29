@@ -182,6 +182,9 @@ public partial class PhoneBagDriver : Node
         Add("expiring", Gear, 2, e => e.ExpiryTime = now + 3600);
         Add("pet", d => d.IsPetItem, 4);
         Add("badge", d => d.GemSubtype > 0, 3);
+        // what takes a player's design, as its empty template: the picture fills the small frame in the slot's middle
+        foreach (var (kind, which) in new (string, Func<ItemData, bool>)[] { ("template clothes", d => d.Id / 100000 == 114), ("template block", d => d.IsInstallItem), ("template mount", d => d.IsRideItem) })
+            Add(kind, d => d.HasCubeTextureMesh && which(d), 3, e => { e.HasUgc = true; e.Ugc = new UgcLook { Uid = 1, Url = $"item/ms2/01/{e.Id}/1.m2u", Flag30 = 1, ItemName = "a" }; });
         Add("outfit", d => d.HasSkinType && !d.IsCashItem);
         Add("gemstone", d => d.IsGemstone, 4);
         Add("lapenshard", d => d.IsLapenshard, 3);

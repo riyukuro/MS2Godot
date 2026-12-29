@@ -469,7 +469,8 @@ public class SelfActingWindowTests
         return Math.Abs(own.X - e.x) > .01 || Math.Abs(own.Y - e.y) > .01 ? $"{name}: {own} instead of {e.x}, {e.y}; the movie is {movie.Get(e, "width")} x {movie.Get(e, "height")}" : null;
     }
 
-    /// <summary>The window stands in the middle of the screen as the movie does.</summary>
+    /// <summary>The window stands in the middle of the screen as the movie does. The presets are in the middle by the buttons there are
+    /// (<see cref="NativeWindowPlaceTests.TheSkillPresetsOpenInTheMiddleWithAnyNumberOfThem"/>).</summary>
     [Test, GameData]
     public void EachStandsWhereItsMovieDoes()
     {
@@ -478,7 +479,6 @@ public class SelfActingWindowTests
         void Same(string name, ProgressHand hand, UiController c, WindowView view) { if (Astray(name, hand, c, view, model) is { } one) wrong.Add(one); }
         var loot = new Loot(false);
         Same("loot", loot.Hand, loot.C, loot.View);
-        foreach (int n in new[] { 1, 2, 3 }) { var presets = new Presets(false, n); Same(n + " presets", presets.Hand, presets.C, presets.C.Native); }
         var pet = new Pet(false);
         Same("pet", pet.Hand, pet.C, pet.View);
         var sets = new Sets(false, names: ["Boss"]);

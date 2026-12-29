@@ -602,7 +602,7 @@ public partial class FieldFade : Node
     /// <summary>Any triangle of the mesh at <paramref name="xf"/>, either side, ahead of the origin.</summary>
     bool HitsFaces(Mesh mesh, Transform3D xf, Vector3 from, Vector3 dir)
     {
-        if (mesh == null) return false;
+        if (mesh == null || !Volume.Has(xf)) return false;
         var inv = xf.AffineInverse();
         var o = inv * from;
         var v = inv.Basis * dir;
