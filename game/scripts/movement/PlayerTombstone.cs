@@ -171,6 +171,51 @@ public sealed partial class PlayerTombstone : Node3D
     public static ulong? OwnerOf(ulong colliderId) =>
         GodotObject.InstanceFromId(colliderId) is StaticBody3D b && b.HasMeta(OwnerMeta) ? (ulong)(long)b.GetMeta(OwnerMeta) : null;
 
+    /// <summary>What a tomb of the flat <paramref name="flatName"/> (with the gem row's <paramref name="attr"/>, null for the plain one) reads
+    /// when it is built and plays: each file read here once, on the caller's worker. A death otherwise waits for the drive in its frame.
+    /// The model's textures and the effects of its states are added to <paramref name="textures"/> and <paramref name="effects"/>, the
+    /// files read to <paramref name="read"/>.</summary>
+    internal static void ReadAhead(PackSet packs, ModelBuilder builder, string flatName, Ms2.Ui.TombGems.Attr attr,
+        List<(string Archive, string Entry)> read, List<(string Archive, string Entry)> textures, List<string> effects)
+    {
+        var flat = new FlatLibrary(packs).Get(flatName);
+        if (flat == null || !flat.Props.TryGetValue("KfmAsset", out var llid)) return;
+        string P(string k) => flat.Props.TryGetValue(k, out var v) ? v : null;
+        string archive = null, entry = null, folder = null, nif = null;
+        KfmFile kfm = null;
+        if (attr != null && GemKfm(packs, attr.Kfm) is { Archive: not null } gem) (archive, entry) = gem;
+        if (archive != null) (kfm, folder, nif) = Model(packs, archive, entry);
+        if (nif == null)                                    // no gem, or one without a model: the plain tomb
+        {
+            attr = null;
+            (archive, entry) = AssetIndex.For(packs).Resolve(llid);
+            if (archive == null || entry == null || !packs.Exists(archive, entry)) return;
+            (kfm, folder, nif) = Model(packs, archive, entry);
+            if (nif == null) return;
+        }
+        read.Add((archive, entry));
+        read.Add((archive, nif));
+        string[] archives = FieldBuilder.FieldTextureArchives.Contains(archive) ? FieldBuilder.FieldTextureArchives : [.. FieldBuilder.FieldTextureArchives, archive];
+        foreach (var mesh in builder.ReadModelOff(archive, nif, new List<string>()).Meshes)
+            foreach (var name in mesh.Textures.Values)
+                if (!string.IsNullOrEmpty(name) && ModelBuilder.FindTexture(packs, archives, name) is { Entry: not null } at && !textures.Contains(at)) textures.Add(at);
+        var state = attr != null
+            ? Tombstone.ForGem(P("InitialSequence"), P("reactionSequenceName"), attr)
+            : new Tombstone(P("SpawnAnimation"), P("HitAnimation"), P("InitialSequence"), P("reactionSequenceName"), reactionEffect: P("reactionEffectXml"));
+        var companion = Companion(packs, archive, entry);
+        foreach (var name in state.Sequences)
+        {
+            if (kfm.ByName(name) is not { } seq) continue;
+            string kf = $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
+            if (!packs.Exists(archive, kf) || read.Contains((archive, kf))) continue;
+            read.Add((archive, kf));
+            foreach (var (_, text) in KfCompanionKeys.Join(KfAnimation.Read(builder.Spec, packs.Read(archive, kf), seq.Name).TextKeys, seq.KfPath, companion))
+                if (BackgroundEffectKey.File(text) is { } file) EffectTable.For(packs).Get(file);     // its parts' list, for the shake (TakeKeys)
+        }
+        foreach (var file in state.StateEffects)
+            if (!effects.Contains(file)) effects.Add(file);
+    }
+
     /// <summary>The kfm, its folder and its nif (null when the nif is not next to the kfm).</summary>
     static (KfmFile Kfm, string Folder, string Nif) Model(PackSet packs, string archive, string entry)
     {

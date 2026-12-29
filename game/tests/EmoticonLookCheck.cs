@@ -59,7 +59,16 @@ public sealed partial class EmoticonLookCheck : Node
         var back = new CanvasLayer { Layer = -5 };
         back.AddChild(new ColorRect { Color = new Color(0.32f, 0.45f, 0.36f), Size = new Vector2(8000, 5000) });
         AddChild(back);
-        for (int card = 0; card < 3; card++) for (var art = EmoticonCardArt.Of(assets, MicroGameRpsState.MovieOf(card)); !art.Read;) await Frames(1);
+        // a card runs through all its frames in one moment here: what it asks for ahead of its light has to be there before
+        for (int card = 0; card < 3; card++)
+        {
+            var art = EmoticonCardArt.Of(assets, MicroGameRpsState.MovieOf(card));
+            while (!art.Read) await Frames(1);
+            if (!art.Usable) continue;
+            art.Opened();
+            art.Came += static () => { };
+            while (!art.LightReady) await Frames(1);
+        }
         foreach (string feeling in Feelings) for (var art = EmoteFilmArt.Of(assets, "Emo_" + feeling + ".swf"); !art.Read;) await Frames(1);
         foreach (string s in (Arg("--sizes") ?? "1280x720,1920x1080").Split(','))
         {

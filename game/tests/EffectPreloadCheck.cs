@@ -142,6 +142,8 @@ public partial class EffectPreloadCheck : Node
         var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
         var common = EffectPreload.OwnCommonEffectKeys.Select(tables.CommonResource).ToList();
         Check(common.All(x => !string.IsNullOrEmpty(x) && table.Get(x) is { Count: > 0 }), $"an own common effect names no effect file: {string.Join(", ", common)}");
+        foreach (var ride in new[] { LiveSession.RideOnEffectKey, LiveSession.RideOffEffectKey })
+            Check(common.Contains(tables.CommonResource(ride)), $"the effect of {ride} is read in the frame the own PC mounts or gets off");
         mine = mine.Union(common, StringComparer.OrdinalIgnoreCase).ToList();
         // the steps, jumps and landings on two grounds, every action's
         var footsteps = new Ms2.Audio.GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch (Exception) { return null; } });
@@ -285,7 +287,9 @@ public partial class EffectPreloadCheck : Node
         // each effect draws a mesh with its own material: the mesh needs none, and none of its draws may lack one
         Check(withMaterial == 0, $"{withMaterial} of {meshes} effect meshes were given a character material nothing draws");
         int heldN = (Held?.GetValue(lease) as System.Collections.ICollection)?.Count ?? -1;
-        Check(heldN == scenes, $"the lease holds {heldN} entries for {scenes} scenes");
+        int looks = mine.Concat(theirs).SelectMany(x => table.Get(x) ?? new List<EffectPart>()).Where(p => p.Strip is { NifPath.Length: > 0 })
+            .Select(p => p.Strip.NifPath.Replace('\\', '/').ToLowerInvariant()).Distinct().Count(n => !nifs.Contains(n) && NifCache.HasModel(packs, CombatLayer.SceneKey(n)));
+        Check(heldN == scenes + looks, $"the lease holds {heldN} entries for {scenes} scenes and {looks} looks of strips");
 
         // the first play through the field's effect layer: no parse, no mesh build
         parent = new Node3D();

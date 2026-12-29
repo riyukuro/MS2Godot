@@ -49,9 +49,6 @@ public sealed class EmoticonSignArt : HeadSignArt
         foreach (string kind in new[] { Quest, Npc }) foreach (string name in layouts.ClassesOf(Movie, kind)) yield return name;
     }
 
-    /// <summary>The picture of an emoticon is there now.</summary>
-    internal event Action Came { add => Art.Pictures.Came += value; remove => Art.Pictures.Came -= value; }
-
     internal LayerTrack Build(LayerTree tree, out DrawLayer holder) => tree.Track(holder = tree.Add(tree.Root), swing);
 
     /// <summary>Draws the emoticon of the name, whose middle stands over the point; where it stands, or null when nothing is drawn: there is

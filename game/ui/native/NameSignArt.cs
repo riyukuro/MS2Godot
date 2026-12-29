@@ -128,9 +128,6 @@ public sealed class NameSignArt : HeadSignArt
         }
     }
 
-    /// <summary>A symbol or background a sign waits for is there (<see cref="NameSign.Waits"/>).</summary>
-    internal event Action Came { add => Art.Pictures.Came += value; remove => Art.Pictures.Came -= value; }
-
     void Show(NativePicture picture, DrawLayer layer, DrawLayer lights, Vector2 at, double start)
     {
         double fps = Art.Pictures.Rate;

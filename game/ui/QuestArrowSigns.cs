@@ -20,8 +20,17 @@ public sealed class QuestArrowSigns : GaugeSigns
     internal override string Gap => art.Gap;
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
-    protected override void OpenArt() => art.Opened();
-    protected override void CloseArt() => art.Closed();
+    protected override void OpenArt()
+    {
+        art.Opened();
+        art.Came += LookAgain;
+    }
+
+    protected override void CloseArt()
+    {
+        art.Came -= LookAgain;
+        art.Closed();
+    }
 
     /// <param name="kind">"pc", "target" or "portal".</param>
     public QuestArrowSign New(string kind) => Take(new QuestArrowSign(this, kind));
@@ -35,7 +44,7 @@ public sealed class QuestArrowSign : GaugeSign, INavigationSign
     readonly string kind;
     PopupInk ink;
     DrawLayer words;
-    bool shown;
+    bool shown, waits;
     string distance;
 
     internal QuestArrowSign(QuestArrowSigns on, string kind) : base(on)
@@ -56,7 +65,13 @@ public sealed class QuestArrowSign : GaugeSign, INavigationSign
             words = on.Art.Words(Tree);
             PaintWords();
         }
-        else on.Art.Paint(ink = new PopupInk(Tree.Root, on.Art.Fps, Time.GetTicksMsec() / 1000.0), kind == "portal");
+        else if (!(waits = !on.Art.Ready(kind == "portal")))
+            on.Art.Paint(ink = new PopupInk(Tree.Root, on.Art.Fps, Time.GetTicksMsec() / 1000.0), kind == "portal");
+    }
+
+    internal override void LookAgain()
+    {
+        if (waits) Refresh();
     }
 
     void PaintWords() => on.Art.Paint(words, on.Host, on.Scale, distance);
