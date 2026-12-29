@@ -83,6 +83,7 @@ public class HomeInfoTap : DispatchProxy
 /// <summary>The house's words, services and money, for the owner, a visitor, a helper and in the build mode.</summary>
 sealed class HomeInfoCase : HouseCase
 {
+    public override float PastRight => 1;
     public override string MovieField => "homeInfoMovie";
     public override string ControllerField => "homeInfo";
     static readonly string[] names = ["Maple", "Orange", "Birch", "Willow", "Hazelnut", "Rosewood", "Elm", "Cherry"];
@@ -341,6 +342,7 @@ sealed class HousingPointCase : HouseCase
 
 sealed class BuildKeysCase : HouseCase
 {
+    public override float PastRight => 1;
     public override string MovieField => "constructHelpMovie";
     public override string ControllerField => "constructHelp";
     public override bool EscapeCloses => false;

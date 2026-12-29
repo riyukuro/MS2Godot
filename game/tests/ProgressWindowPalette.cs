@@ -18,6 +18,7 @@ sealed class PaletteCase : HouseCase
     public override string MovieField => "cubePaletteMovie";
     public override string ControllerField => "cubePalette";
     public override bool EscapeCloses => false;
+    public override float PastRight => 4;
     UgcCubePaletteDialogController C => (UgcCubePaletteDialogController)D.Controller;
     bool helps;
 

@@ -90,6 +90,8 @@ public abstract class ProgressCase
     public virtual bool Remembers => true;
     /// <summary>The Esc key passes a window of the display by.</summary>
     public virtual bool EscapeCloses => true;
+    /// <summary>How far the original's own place takes the window's frame past the right edge of the screen.</summary>
+    public virtual float PastRight => 0;
 }
 
 public partial class ProgressDriver : Node
@@ -454,8 +456,8 @@ public partial class ProgressDriver : Node
             if (Window is { } w)
             {
                 Vector2 from = At(0, 0), to = At(w.Width, w.Height);
-                // the original's own place for the emotes, the couple emotes and the emoticons is a pixel outside
-                Check(from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
+                // the original's own place for the emotes, the couple emotes, the emoticons and the house window is a pixel outside
+                Check(from.X >= -1 && from.Y >= -1 && to.X <= size.X + it.PastRight && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
             }
             var later = await Later(4);
             Unchanged(resized, before, last, later, name);
