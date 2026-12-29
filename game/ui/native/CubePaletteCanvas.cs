@@ -111,12 +111,19 @@ public sealed partial class CubePaletteCanvas : PlacedCanvas
                 int at = win.ChosenOf(spot);
                 return new(DropDown, (uint)at < (uint)choices.Count ? choices[at].Label : "") { Wide = DropDownWide, Selected = win.Dropped == spot };
             case CubePaletteSpot.Choice: return Choice(p, win.ChoicesOf(win.Dropped)[i].Label, i == win.ChosenOf(win.Dropped));
-            case CubePaletteSpot.Usable: return new(Check, "$s_ugc_cube_palette_dialog_useable") { Wide = CheckWide, Selected = view.UsableOnly };
-            case CubePaletteSpot.Owned: return new(Check, "$s_ugc_cube_palette_dialog_ownership") { Wide = CheckWide, Selected = view.CanAskOwned && view.OwnedOnly };
+            case CubePaletteSpot.Usable: return new(Check, "$s_ugc_cube_palette_dialog_useable") { Wide = CheckWide, Selected = view.UsableOnly, Room = CheckRoom(CubePaletteWindow.OwnedX - CubePaletteWindow.UsableX) };
+            case CubePaletteSpot.Owned: return new(Check, "$s_ugc_cube_palette_dialog_ownership") { Wide = CheckWide, Selected = view.CanAskOwned && view.OwnedOnly, Room = CheckRoom(CubePaletteWindow.SearchX - CubePaletteWindow.OwnedX) };
             case CubePaletteSpot.Magnifier: return new(Magnifier);
             case CubePaletteSpot.Destroy: return new(Cross);
             default: return null;
         }
+    }
+
+    /// <summary>The words of a check may run on up to what follows it, <paramref name="next"/> from its left edge.</summary>
+    Rect2 CheckRoom(double next)
+    {
+        var words = Named(pics.Get(Check), TextField).Rect;
+        return words with { Size = new Vector2((float)next - 6 - words.Position.X, words.Size.Y) };
     }
 
     protected override void DrawBox(DrawLayer back, DrawLayer front)
