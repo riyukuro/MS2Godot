@@ -157,6 +157,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     readonly ModelBuilder builder;
     readonly EquipApplier equip;
     readonly NpcLayer npcs;
+    /// <summary>The npcs' bodies come as in a live session, for a replay that measures one.</summary>
+    public bool InPlay;
     /// <summary>The field's COptimizer update switch (one per field: COptimizer::Reset at the field change, worldservice_1.cpp:9990):
     /// the boss npcs' suppressors and the field's showHitEffect (<see cref="Ms2.Ui.Hud.OptimizerUpdate"/>).</summary>
     public Ms2.Ui.Hud.OptimizerUpdate Optimizer { get; } = new();
@@ -966,7 +968,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             CastKeySink = this,
             GateOf = () => field.GetNodeOrNull<World.FieldContents>(FieldContentsPath)?.Animations,
             // in a live session an npc no prep had (a summon, a script's spawn) waits for its model's workers, not the frame
-            BodiesOnWorkers = () => LiveSession.Active,
+            BodiesOnWorkers = () => InPlay || LiveSession.Active,
             // a replayed gate run builds them all at once: its frames must not depend on the machine
             SpreadsBodies = () => !double.IsPositiveInfinity(DressMs),
             DressedMs = () => dressMs,

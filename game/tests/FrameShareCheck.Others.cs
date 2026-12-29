@@ -55,6 +55,7 @@ public partial class FrameShareCheck
         others = new Net.RemoteLayer(f, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), f.Packs), -1)
         {
             ItemExists = static _ => true,
+            InPlay = true,
             Viewer = () => own != null && IsInstanceValid(own) ? own.GlobalPosition : null,
             OwnPlayer = () => own != null && IsInstanceValid(own) ? own : null,
         };
