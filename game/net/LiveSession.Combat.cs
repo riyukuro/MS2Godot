@@ -3153,11 +3153,12 @@ public partial class LiveSession
                 await frames(60);
                 continue;
             }
-            if (step.StartsWith("fish:"))      // fish:<rod item id>[:<secs>]: the rod given when missing, the pc faced to each side in turn and the rod used from the bag until the server prepares the cast (Fishing 0), the float and its cubes, the action key's cast (Fishing 9) once the fish line allows it, the bite, the float game (the action key tapped), the result (Fishing 8 sent, the result packet)
+            if (step.StartsWith("fish:"))      // fish:<rod item id>[:<secs>[:touch]]: the rod given when missing, the pc faced to each side in turn and the rod used from the bag until the server prepares the cast (Fishing 0), the float and its cubes, the action key's cast (Fishing 9) once the fish line allows it, the bite, the float game played by what is seen (the action key, or with touch a finger on the field), the result (Fishing 8 sent, the result packet)
             {
                 var fp = step[5..].Split(':');
                 int rodId = int.Parse(fp[0]);
                 int fishSecs = fp.Length > 1 ? int.Parse(fp[1]) : 120;
+                bool finger = fp.Length > 2 && fp[2] == "touch";
                 var me = live.player;
                 var ffc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 if (!GodotObject.IsInstanceValid(me) || ffc == null) { Check($"{step}: the player and the field", false); continue; }
@@ -3201,6 +3202,17 @@ public partial class LiveSession
                 Shot("fishing_cast_tooltip.png");
                 bool shot = false;
                 int casts = 0, misses = 0;
+                int played = 0, inGoal = 0, holds = 0;
+                bool holding = false;
+                double wasY = 0;
+                void Hold(bool on)
+                {
+                    if (on == holding) return;
+                    holding = on;
+                    if (on) holds++;
+                    if (finger) live.FightFinger(0, live.GetViewport().GetVisibleRect().Size * new Vector2(0.6f, 0.4f), on);
+                    else Input.ParseInputEvent(new InputEventKey { Keycode = Key.Space, PhysicalKeycode = Key.Space, Pressed = on });
+                }
                 for (int f = 0, last = -9999; f < 60 * fishSecs && !(shot && got != null); f++)
                 {
                     await frames(1);
@@ -3220,9 +3232,20 @@ public partial class LiveSession
                     if (hud.FishingFloatOpenScripted)
                     {
                         if (!shot) { shot = true; GD.Print($"live: combat {step}: float game {hud.FishingFloatText()}"); Shot("fishing_float_game.png"); }
-                        if (f % 20 == 0) { hud.FishingFloatKeyScripted(true); await frames(8); hud.FishingFloatKeyScripted(false); }
+                        if (hud.FloatGameScripted is { } game)      // held while the float is on its way under the goal's middle
+                        {
+                            double speed = game.Y - wasY;
+                            wasY = game.Y;
+                            played++;
+                            if (game.InGoal) inGoal++;
+                            Hold(game.Y + 14.35 + speed * 4 > game.GoalY + game.GoalHeight / 2);
+                        }
+                        else if (f % 20 == 0) { hud.FishingFloatKeyScripted(true); await frames(8); hud.FishingFloatKeyScripted(false); }
                     }
+                    else Hold(false);
                 }
+                Hold(false);
+                if (played > 0) Check($"{step}: the float was held in the goal ({inGoal} of {played} pictures, {holds} presses{(finger ? " of a finger" : "")})", inGoal * 2 > played);
                 Check($"{step}: the float game opened on a bite ({casts} casts, {misses} plain bites)", shot);
                 await until(() => got != null, 60 * 10);
                 Check($"{step}: the result arrived ({(got == null ? "none" : $"fish {got.FishId} size {got.Size} success {got.Success}")})", got != null);

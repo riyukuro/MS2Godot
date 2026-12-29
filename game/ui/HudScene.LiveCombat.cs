@@ -632,6 +632,9 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>Harness: the float game's rule while the engine draws it, null otherwise.</summary>
+    public Ms2.Ui.Hud.FloatGame FloatGameScripted => FishingFloatOpen ? fishingFloat.Float?.Game : null;
+
     /// <summary>Harness: whether the dark stream score dialog (0x4ee4) is open, and the result window's words.</summary>
     public bool DarkStreamScoreOpenScripted => ScoreDialogOpen;
     public string DarkStreamResultScripted => DarkStreamResultText();

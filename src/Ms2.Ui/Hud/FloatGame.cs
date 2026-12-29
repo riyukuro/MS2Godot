@@ -18,6 +18,8 @@ public sealed class FloatGame
     static readonly double[] SinkMore = { 2, 6, 10, 14 };
     /// <summary>A display that stood still longer than this goes on where it stopped: nobody can play what is not shown.</summary>
     public const double LongestStep = .25;
+    /// <summary>The same before the first frame: the picture that makes the window is a long one, and a large fish leaves less than a second.</summary>
+    public const double FirstStep = .05;
     public const int MostSize = 3, MostRank = 4;
     const double GoalTop = 70, GoalHigh = 56, GoalPerRank = 5, FloatMiddle = 14.35;
 
@@ -70,7 +72,8 @@ public sealed class FloatGame
     public void Advance(double now)
     {
         if (double.IsNaN(start)) (start, last) = (now, now);
-        if (now - last > LongestStep) start += now - last - LongestStep;
+        double most = frames == 0 ? FirstStep : LongestStep;
+        if (now - last > most) start += now - last - most;
         last = Math.Max(last, now);
         int due = (int)Math.Floor((now - start) * FramesPerSecond + 1e-6);
         while (frames < due && !Lost) Frame();

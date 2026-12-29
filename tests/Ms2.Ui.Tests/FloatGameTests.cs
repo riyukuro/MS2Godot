@@ -105,10 +105,59 @@ public class FloatGameTests
     {
         var g = new FloatGame(3, 0);
         g.Advance(100);
-        g.Advance(100.1);
+        g.Advance(100.05);
         g.Advance(160);
         Assert.That(g.Lost, Is.False);
-        Assert.That(g.Frames, Is.EqualTo(6 + (int)(FloatGame.LongestStep * 60)));
+        Assert.That(g.Frames, Is.EqualTo(3 + (int)(FloatGame.LongestStep * 60)));
+    }
+
+    [Test]
+    public void TheSlowPictureThatOpensTheWindowTakesNoTimeFromTheGame()
+    {
+        var g = new FloatGame(FloatGame.MostSize, 0);
+        g.Advance(100);
+        g.Advance(100.4);
+        Assert.That(g.Frames, Is.EqualTo(3));
+        g.Advance(100.5);
+        Assert.That(g.Frames, Is.EqualTo(9), "from then on it goes by the clock");
+    }
+
+    /// <summary>A player who answers what is seen a while later: sees where the float is and how fast it goes, and holds the key while it is on
+    /// its way under the goal's middle. The part of the five seconds it is in the goal, 0 for a lost game.</summary>
+    static double Fisher(int size, int rank, double fps, double answers)
+    {
+        var g = new FloatGame(size, rank);
+        var seen = new List<(double At, double Y)>();
+        var plans = new Queue<(double At, bool Hold)>();
+        bool down = false;
+        int inGoal = 0, pictures = (int)(5 * fps);
+        g.Advance(0);
+        for (int i = 1; i <= pictures; i++)
+        {
+            double now = i / fps;
+            g.Advance(now);
+            seen.Add((now, g.Y));
+            var from = seen.FindLast(p => now - p.At >= .05 - 1e-9);
+            double speed = from.At > 0 ? (g.Y - from.Y) / (now - from.At) : 0;
+            plans.Enqueue((now + answers, g.Y + 14.35 + speed * answers > g.GoalY + g.GoalHeight / 2));
+            while (plans.Count > 0 && plans.Peek().At <= now + 1e-9)
+            {
+                bool hold = plans.Dequeue().Hold;
+                if (hold == down) continue;
+                down = hold;
+                if (down) g.Press(now); else g.Release(now);
+            }
+            if (g.InGoal) inGoal++;
+        }
+        return g.Lost ? 0 : (double)inGoal / pictures;
+    }
+
+    /// <summary>A slow display or a late hand (a fifth of a second) does not take the fish away.</summary>
+    [Test]
+    public void EveryFishCanBeCaughtAt30PicturesASecond([Values(0, 1, 2, 3)] int size, [Values(0, 1, 2, 3, 4)] int rank)
+    {
+        double slow = Fisher(size, rank, 30, .2), quick = Fisher(size, rank, 144, .2);
+        Assert.That(slow, Is.GreaterThan(.35).And.GreaterThan(quick - .2), $"{slow:F2} of the time in the goal, {quick:F2} at 144");
     }
 
     [Test]
