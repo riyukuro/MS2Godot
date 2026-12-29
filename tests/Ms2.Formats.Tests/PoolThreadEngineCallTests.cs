@@ -437,7 +437,11 @@ public class PoolThreadEngineCallTests
             "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
             "rectangles, no engine call; the bytes it took are counted in a concurrent queue, the main thread takes the pictures from the " +
             "task and gives them their textures"),
-        new("ui/native/NativePictures.Later.cs", "Select(ClipShapes.Of)", null,
+        new("ui/native/NativePictures.Later.cs", "ShapesOf(t.Result)", null,
+            "behind the task that lays the pictures out: the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
+            "thread takes them from the task"),
+        new("ui/native/NativePictures.Later.cs", "ShapesOf(pictures)", null,
             "the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
             "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
             "thread takes them from the task"),

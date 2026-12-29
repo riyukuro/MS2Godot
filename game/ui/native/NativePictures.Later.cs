@@ -83,20 +83,24 @@ public sealed partial class NativePictures
         var reads = new List<UiAssets.AtlasReads>();
         var held = new List<Texture2D>();       // atlases there already: not to go before the sign draws from them
         Task<NativePicture[]> work = null;
-        Task<ClipShapes[]> shaping = null;
-        if (!l.Made) made = work = made.ContinueWith(_ => (maker ??= new NativePictures(new NativeArt(art.Assets), movie)).Alone(name, make), TaskScheduler.Default);
+        Task<ClipShapes[]> shaping;
+        // the meshes right behind, not after the main thread has seen the pictures: that would show them a frame later
+        if (l.Made) shaping = Shaping(l.Pictures);
+        else
+        {
+            made = work = made.ContinueWith(_ => (maker ??= new NativePictures(new NativeArt(art.Assets), movie)).Alone(name, make), TaskScheduler.Default);
+            shaping = work.ContinueWith(static t => t.IsCompletedSuccessfully && !t.Result.Any(static p => p.NeedsTexture) ? ShapesOf(t.Result) : [], TaskScheduler.Default);
+        }
         await Task.Yield();         // never back into the caller, who is drawing, however fast the rest is
         try
         {
             if (work != null)
             {
                 var got = await work;
-                if (got.Any(static p => p.NeedsTexture)) got = make(this);     // a whole image: only its texture tells the size
+                if (got.Any(static p => p.NeedsTexture)) shaping = Shaping(got = make(this));      // a whole image: only its texture tells the size
                 foreach (var p in got) p.OnSheet = onSheet;
                 (l.Pictures, l.Made) = (got, true);
             }
-            // beside the reads
-            shaping = Task.Run(() => l.Pictures.Where(static p => p.LacksShapes).Select(ClipShapes.Of).ToArray());
             var files = l.Pictures.Where(static p => !p.Ready).SelectMany(static p => p.FilesToTake()).Distinct().ToList();
             while (files.Count > 0)
             {
@@ -122,7 +126,7 @@ public sealed partial class NativePictures
             l.Made = true;
             GD.PushWarning($"{movie}: {name} is not shown: {e.Message}");
         }
-        var shapes = shaping == null ? [] : await shaping;
+        var shapes = await shaping;
         // many may be read in the same moment: a frame makes the textures of a few
         while (frame == Engine.GetProcessFrames() && spent >= FrameMs) await Task.Delay(4);
         if (frame != Engine.GetProcessFrames()) (frame, spent) = (Engine.GetProcessFrames(), 0);
@@ -140,6 +144,9 @@ public sealed partial class NativePictures
         foreach (var r in reads) UiAssets.DropAtlasReads(r);
         GC.KeepAlive(held);
     }
+
+    static Task<ClipShapes[]> Shaping(NativePicture[] pictures) => Task.Run(() => ShapesOf(pictures));
+    static ClipShapes[] ShapesOf(NativePicture[] pictures) => pictures.Where(static p => p.LacksShapes).Select(ClipShapes.Of).ToArray();
 
     // pictures only the caller knows: the main thread gives them textures while this goes on with the next
     NativePicture[] Alone(string name, Func<NativePictures, NativePicture[]> make)
