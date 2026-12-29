@@ -253,7 +253,6 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         DrawPicture(p.Layer, pic, at);
         // one line, made smaller when it is too long: a second one has no room in the row
         var t = Named(pic, Text);
-        t = t with { Rect = new Rect2(t.Rect.Position.X, 0, t.Rect.Size.X, (float)OptionWindow.SheetHeight) };
         DrawTextWithin(p.Layer, t, assets.Str(g.Sheets[p.Index].Label), at, t.Rect.Size.X - 4, middle: true);
     }
 
@@ -421,7 +420,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
                 DrawLabelled(p, c, at, 29);
                 break;
             case OptionKind.Radio:
-                DrawLabelled(p, c, at, 24);
+                DrawLabelled(p, c, at, 27);
                 break;
             case OptionKind.Slider:
                 DrawSlider(p, c, at);
