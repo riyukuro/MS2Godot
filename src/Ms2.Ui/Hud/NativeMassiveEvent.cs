@@ -126,7 +126,7 @@ public sealed class NativeMassiveEvent(UiHost host, AsDisplayObject clip, Func<u
     int next = -1;
     bool fresh;
     /// <summary>The next second of the count; one of more than one figure is not shown.</summary>
-    internal void Count(int seconds)
+    internal void ShowSecond(int seconds)
     {
         (next, fresh) = (seconds is >= 0 and < 10 ? seconds : -1, true);
     }

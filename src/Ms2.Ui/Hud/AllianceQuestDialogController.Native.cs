@@ -41,13 +41,19 @@ public sealed partial class AllianceQuestDialogController
             foreach (var q in ListQuests())
             {
                 var r = RowOf(q, limit);
-                rows.Add(new(r.Id, r.Name, r.Text, r.Grade, r.Reward, r.HasExp, [.. r.Items.Select(SlotOf).Where(static i => i != null)], r.Ticket ?? "", r.Cover ?? "", r.Enabled, r.Button, asked.Out(r.Id)));
+                rows.Add(new(r.Id, r.Name, r.Text, r.Grade, r.Reward, r.HasExp, SlotsOf(r.Items), r.Ticket ?? "", r.Cover ?? "", r.Enabled, r.Button, asked.Out(r.Id)));
             }
         }
         Native.SetRows(rows, require, CanAcceptAllQuests() && !asked.Out(TakeAll), CanCompleteAllQuests() && !asked.Out(EndAll));
     }
 
-    ItemInfoSlot SlotOf(string binding) => Model.ItemSlots.TryGetValue(binding, out var slot) ? slot as ItemInfoSlot : null;
+    List<ItemInfoSlot> SlotsOf(List<string> bindings)
+    {
+        var slots = new List<ItemInfoSlot>(bindings.Count);
+        foreach (string b in bindings)
+            if (Model.ItemSlots.TryGetValue(b, out var slot) && slot is ItemInfoSlot s) slots.Add(s);
+        return slots;
+    }
 
     // ---- the window in its other form
 

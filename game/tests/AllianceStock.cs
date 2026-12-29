@@ -27,11 +27,12 @@ sealed class AllianceStock : IQuestState, IQuestContext
     readonly GameTables tables;
     readonly FameBook book = new();
     readonly NpcRow officer;
+    readonly NpcScriptTable scripts;
     readonly NpcScriptTable.Npc lines;
 
     public AllianceStock(GameTables tables, QuestTable table, NpcTable npcs, NpcScriptTable scripts, bool passed = true)
     {
-        (this.table, this.tables) = (table, tables);
+        (this.table, this.tables, this.scripts) = (table, tables, scripts);
         var fame = tables.Fame;
         var def = fame.Defs.OrderByDescending(d => fame.GetLimit(d.Alliance) == null ? table.QuestIdsByAlliance(d.Alliance).Count() : 0).First();
         Alliance = def.Alliance;
@@ -62,6 +63,7 @@ sealed class AllianceStock : IQuestState, IQuestContext
             Quests = table, State = this, Context = this, Rules = new QuestRules(table, this),
             Fame = new FameTexts { Table = tables.Fame, Book = book, CommonByKey = tables.Common },
             NpcId = officer?.Id ?? 0, NpcKind = tables.Fame.Defs.First(d => d.Alliance == Alliance).OfficerNpcKind, NpcScripts = lines,
+            ScriptText = s => scripts.Resolve(s, "Maple"),
             NpcIllust = _ => officer?.Illust ?? "",
             ItemCountByTag = _ => Tickets,
             Send = Sent.Add, EndTalk = () => Ends++,

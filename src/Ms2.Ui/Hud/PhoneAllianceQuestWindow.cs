@@ -89,7 +89,10 @@ public sealed class PhoneAllianceQuestWindow : PhoneProgressWindow
             Barred(quests);
             return;
         }
-        int high = Rows(l, content, Math.Max(M.S(RowHigh), 2 * M.Tap + 3 * g), View.Rows.Count), buttons = M.S(ButtonsWidth), slot = Math.Max(M.S(130), M.Tap);
+        // two buttons over each other need their height; without a ticket more quests are seen
+        bool tickets = false;
+        foreach (var r in View.Rows) tickets |= r.Ticket.Length > 0;
+        int high = Rows(l, content, Math.Max(M.S(RowHigh), tickets ? 2 * M.Tap + 3 * g : M.Tap + 2 * g), View.Rows.Count), buttons = M.S(ButtonsWidth), slot = Math.Max(M.S(130), M.Tap);
         for (int i = 0; i < View.Rows.Count; i++)
         {
             int row = i;

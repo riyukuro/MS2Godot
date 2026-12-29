@@ -279,7 +279,7 @@ public sealed class MassiveEventController : UiController
 
     void SendDigit()
     {
-        if (Native != null) { Native.Count(remain); return; }
+        if (Native != null) { Native.ShowSecond(remain); return; }
         if ((uint)remain > LastDigit) return;
         int digit = LastDigit - remain + 1;
         if (time != null)
