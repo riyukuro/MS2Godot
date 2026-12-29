@@ -502,7 +502,9 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected Face? SlotFace(in Place p) => StateOf(p.Hit) is "over" or "down" ? new(SlotOver) { Wide = SlotSize, High = SlotSize, State = "over" } : null;
 
     /// <summary>An item in a row, over the row's icons and under its buttons.</summary>
-    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item, bool bare = false) => PutSlot(r.Slots, at, size, Holds(view, item), bare ? null : EmptySlot, of: item);
+    /// <param name="ownSigns">The signs on the item do not grow with its slot.</param>
+    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item, bool bare = false, bool ownSigns = false) =>
+        PutSlot(r.Slots, at, size, Holds(view, item), bare ? null : EmptySlot, of: item, ownSigns: ownSigns);
     /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
     /// <param name="bare">Nothing is under the item.</param>
     /// <param name="ground">What is under the item, null for the ground of the slots.</param>
@@ -526,7 +528,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     NativePicture EmptySlot => Only(pics, "export_slot", "m_defaultSlotBg");
 
     // the item is in members; ground: what is under it, null for nothing; of: the item's own slot, for one the mouse can take
-    void PutSlot(SlotGroup g, Vector2 at, double size, bool item, NativePicture ground, PlaceHit hit = default, ItemInfoSlot of = null)
+    void PutSlot(SlotGroup g, Vector2 at, double size, bool item, NativePicture ground, PlaceHit hit = default, ItemInfoSlot of = null, bool ownSigns = false)
     {
         if (g.Used == g.Slots.Count)
         {
@@ -543,6 +545,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         s.Ground.Clear();
         if (ground != null) DrawPicture(s.Ground, ground, Vector2.Zero);
         s.Look.Read(item ? members : null);
+        s.Look.Size = ownSigns ? size : SlotSize;
         DrawSlot(i);
         s.Remain = s.Look.Total > 0 ? s.Look.Remain : 0;
         ShowClock(s);

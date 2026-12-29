@@ -94,7 +94,7 @@ public sealed partial class VipCanvas : PlacedCanvas
         for (int i = index * VipWindow.InRow; i < Math.Min(view.Rows.Count, (index + 1) * VipWindow.InRow); i++)
         {
             var at = At(i % VipWindow.InRow * VipWindow.CardStep, 0);
-            RowSlot(v, at + (pics.PlaceOf(Card, "m_icon") ?? At(40, 17)), ItemSize, view, view.Rows[i].Item, bare: true);
+            RowSlot(v, at + (pics.PlaceOf(Card, "m_icon") ?? At(40, 17)), ItemSize, view, view.Rows[i].Item, bare: true, ownSigns: true);
             var name = Named(Only(pics, Card, ItemName), ItemName);
             DrawRich(v.Over, name with { Rect = name.Rect.GrowIndividual(0, 0, 0, OverButton) }, view.Rows[i].Name, at, shrinks: true, freely: true);
         }
