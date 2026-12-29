@@ -34,6 +34,9 @@ sealed class AllianceCase : TableCase
         GD.Print($"alliance: {stock.Alliance}, npc {C.NpcId}, rows {string.Join(' ', C.ListQuests().Select(q => q.Id + ":" + q.Rank))}, entity {C.Host.Get(C.Host.Entity, "width")} x {C.Host.Get(C.Host.Entity, "height")} at {C.Host.Get(C.Host.Entity, "x")},{C.Host.Get(C.Host.Entity, "y")}");
     }
 
+    /// <summary>A long caption on the ticket's button: the movie widens the button over what the quest gives, ours has two lines.</summary>
+    public override System.Collections.Generic.IEnumerable<Rect2> OwnParts => D.Window is AllianceQuestWindow w && V != null
+        ? Enumerable.Range(0, V.Rows.Count).Where(i => V.Rows[i].Ticket.Length > 12).Select(i => new Rect2((float)(AllianceQuestWindow.ListX + AllianceQuestWindow.TicketX), (float)(w.List.YOf(i) + AllianceQuestWindow.ButtonY), 270, (float)AllianceQuestWindow.ButtonHigh)) : [];
     public override async Task Pictures() => await D.Look("open");
 
     void Only<T>(string what) { D.Check(stock.Sent.Count == 1 && stock.Sent[0] is T, $"{what}: sent {string.Join("; ", stock.Sent)}"); stock.Sent.Clear(); }
@@ -60,7 +63,7 @@ sealed class AllianceCase : TableCase
         int count = V.Rows.Count, done = Row(static r => r.CanPress && r.Ticket.Length == 0), paid = Row(static r => r.CanPay);
         D.Check(count > 1 && done == 0, $"a quest that is done stands first: {done} of {count}");
         if (D.Canvas is Ui.Native.AllianceQuestCanvas own)
-            D.Check(V.Rows.All(r => own.WordsOf(r).Rect.End.Y - 2 <= AllianceQuestWindow.ButtonY + .01), "the words of a row end above its buttons");
+            D.Check(V.Rows.All(r => own.WordsOf(r).Rect.End.Y - 2 <= AllianceQuestWindow.ButtonY - AllianceQuestWindow.AboveButton + .01), "the words of a row end above its buttons");
         int id = V.Rows[0].Id;
         await press(AllianceSpot.Accept, 0, 2);
         await D.Seconds(0.3);

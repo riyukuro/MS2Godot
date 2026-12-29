@@ -131,11 +131,14 @@ public sealed partial class AllianceQuestCanvas : PlacedCanvas
         else DrawRich(w.Layer, w.Field, w.Text, w.At, shrinks: true);
     }
 
+    /// <summary>Beside the ticket on its button. The movie widens the button for a long caption, over what the quest gives; here it takes two lines.</summary>
+    static readonly Rect2 CouponLines = new(39, 1, 102, 31);
+
     protected override Face? FaceOf(in Place p) => (AllianceSpot)p.Part switch
     {
         AllianceSpot.Close => new(Exit),
         AllianceSpot.Accept => new(RowButton, view.Rows[p.Index].Button),
-        AllianceSpot.Ticket => new(Coupon, view.Rows[p.Index].Ticket),
+        AllianceSpot.Ticket => new(Coupon, view.Rows[p.Index].Ticket) { Broken = CouponLines, Least = .8f },
         AllianceSpot.TakeAll => new(AllButton, AllianceQuestView.TakeAllLabel),
         AllianceSpot.EndAll => new(AllButton, AllianceQuestView.EndAllLabel),
         AllianceSpot.Shop => new(ShopButton, AllianceQuestView.ShopLabel),
