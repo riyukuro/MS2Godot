@@ -141,8 +141,7 @@ public sealed class MassiveEventController : UiController
         if (deadline <= now)
         {
             remain = 0;
-            if (Native != null) Native.EndCount();
-            else Host.Invoke("endCount");
+            EndCount();
             return;
         }
         int sec = (int)((deadline - now) / 1000) + 1;
@@ -151,6 +150,12 @@ public sealed class MassiveEventController : UiController
             remain = sec;
             ShowDigit();
         }
+    }
+
+    void EndCount()
+    {
+        if (Native != null) Native.EndCount();
+        else Host.Invoke("endCount");
     }
 
     /// <summary>The MassiveEvent packet (FUN_1419f5e90 @0x1419f5e90, :183), by its kind.</summary>
@@ -257,9 +262,16 @@ public sealed class MassiveEventController : UiController
         Host.Invoke("clearAndSetPanel");
     }
 
-    /// <summary>StartCountdown (@0x1419f5ae0): m_nRemain and its deadline, then the first digit.</summary>
+    /// <summary>StartCountdown (@0x1419f5ae0): m_nRemain and its deadline, then the first digit. DELIBERATE DEPARTURE: a count of no
+    /// seconds ends at once; the client takes its 0 for "none runs" and leaves the banner on the screen until the next one.</summary>
     void StartCountdown(int seconds)
     {
+        if (seconds <= 0)
+        {
+            remain = 0;
+            EndCount();
+            return;
+        }
         remain = seconds;
         deadline = NowMs() + (uint)(remain * 1000);
         ShowDigit();

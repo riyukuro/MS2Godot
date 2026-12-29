@@ -184,6 +184,15 @@ public class FieldShowTests
     }
 
     [Test, GameData]
+    public void ACountOfNoSecondsDoesNotStayOnTheScreen([Values(0, -3)] int seconds)
+    {
+        var g = Banner();
+        g.C.ShowStepMessage("Next", 2, seconds, 1);
+        g.Go(120);
+        Assert.That((g.C.Native.Frame, g.C.Native.CountFrame, g.C.Native.LinesAge, g.C.Native.Root.visible), Is.EqualTo((-1, -1, -1, false)));
+    }
+
+    [Test, GameData]
     public void WhatComesNextTakesThePlaceOfWhatStands()
     {
         var g = Banner();
