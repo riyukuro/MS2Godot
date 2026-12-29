@@ -78,6 +78,8 @@ public sealed partial class ItemLockDialogController : UiController, IDragSlotOw
 
     public ItemLockDialogController() { Unloaded += () => InventoryButtons?.Invoke(); }
 
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
+
     /// <summary>UIItemLockDialog::vfunc_43 (@0x140f57ab0, uiitemlockdialog.cpp:307-330): with the inventory open, sits left of it
     /// (its x minus this width, its y); else UIDialog's.</summary>
     public override void Layout(double stageW, double stageH)

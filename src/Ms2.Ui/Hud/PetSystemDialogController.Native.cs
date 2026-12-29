@@ -26,6 +26,8 @@ public partial class PetSystemDialogController
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool CoversStage => Native is { CoversStage: true };
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
+
     public override void Layout(double stageW, double stageH)
     {
         if (Native is { } n) n.Layout(this, base.Layout, stageW, stageH); else base.Layout(stageW, stageH);

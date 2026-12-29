@@ -20,8 +20,11 @@ public sealed partial class NativeQuestGuide : NativeDockPart
     const double FrameMs = 1000.0 / 60, GlideMs = 300;
     const double RowGap = 5, ButtonGap = 5, ButtonStep = 125, ButtonMiddle = 147, GoalWidth = 270, ListGap = 34;
     const double MissionHead = 37, MissionFoot = 12, PeriodHeight = 22;
-    /// <summary>What stays on the screen while it is moved: this much, and the rows of the list with this gap.</summary>
-    const double KeptRoom = 19, KeptGap = 3;
+    /// <summary>What stays on the screen while it is moved: this much of its height, and the rows of the list with this gap.</summary>
+    const double KeptRoom = 1, KeptGap = 3;
+    /// <summary>How wide it is while it is moved. With no quest on the list the original's keeps one pixel and can be lost beside
+    /// the screen; ours stays whole.</summary>
+    internal const double KeptWide = 296;
 
     static readonly RectD CloseBox = new(269, 4, 22, 23), TraceBox = new(0.3, 93, 122, 28), ButtonBox = new(0, 0, ButtonWidth, 31),
         FoldBox = new(267, 6, 22, 23);
@@ -128,7 +131,9 @@ public sealed partial class NativeQuestGuide : NativeDockPart
     public double ListY { get; private set; }
 
     protected override int TooltipId => -9;
-    protected override double KeptHeight
+    protected override double KeptHeight => ListHeight;
+    /// <summary>What of the tracker stays on the stage: as high as its list.</summary>
+    internal double ListHeight
     {
         get
         {
@@ -137,7 +142,7 @@ public sealed partial class NativeQuestGuide : NativeDockPart
             return room;
         }
     }
-    protected override double SideX => Host.Player.Stage.stageWidth - 296;
+    protected override double KeptWidth => KeptWide;
 
     /// <summary>The tracker without its movie: an empty clip where the movie has its own.</summary>
     public static NativePartHost NewHost(QuestGuideController guide)

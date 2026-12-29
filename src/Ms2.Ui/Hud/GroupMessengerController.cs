@@ -259,6 +259,7 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     {
         if (View is not { Placed: true }) return;
         Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        KeepInReach(stageW, stageH);
         (alignType, offsetX, offsetY) = GroupMessengerBrowserController.AlignFromPlace(Host, alignType, offsetX, offsetY);
     }
 

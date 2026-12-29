@@ -52,7 +52,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
     readonly Part[] rows = new Part[MailWindowState.PageRows], marks = new Part[MailWindowState.PageRows];
     readonly DrawLayer[] slots = new DrawLayer[MailWindowState.SlotCount], grounds = new DrawLayer[MailWindowState.SlotCount];
     readonly BagSlotLook[] looks = new BagSlotLook[MailWindowState.SlotCount];
-    DrawLayer back, light, lightSweep, front, pageNumber, page, band, head, view, moved, content, track, note;
+    DrawLayer back, light, lightSweep, front, pageNumber, page, band, head, view, moved, content, link, track, note;
     Part markAll, up, down, thumb, act, remove;
 
     public MailCanvas(MailWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
@@ -62,6 +62,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         Name = NodeName;
         win.TextHeight = html => html.Length == 0 ? 0 : BlockOf(ContentField, html).Height + 4;
         win.LinkAt = (x, y) => win.Letter == null ? null : BlockOf(ContentField, win.Letter.Content).FieldLinkAt(x, y);
+        win.LinkSpanAt = (x, y) => win.Letter == null ? default : BlockOf(ContentField, win.Letter.Content).FieldLinkSpanAt(x, y);
         win.TitleCut = row => RowTitleField(win.Rows[row]) is var t && LayOut(t, win.Rows[row].Title).Width > t.Rect.Size.X - 4;
     }
 
@@ -161,6 +162,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         view = NewLayer();
         moved = NewLayer(false, view);
         content = NewLayer(false, moved);
+        link = NewLayer(false, moved);
         track = NewLayer();
         up = NewPart(BarUp, 0, p => DrawPicture(p.Layer, pics.Get(BarUp, p.Frame), At(win.Text.X, win.Text.Y)));
         down = NewPart(BarDown, 0, p => DrawPicture(p.Layer, pics.Get(BarDown, p.Frame), At(win.Text.X, win.Text.Y + win.Text.Arrow + win.Text.Track)));
@@ -185,6 +187,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         if ((d & MailDirty.Letter) != 0) DrawLetter();
         else if ((d & MailDirty.Slots) != 0)
             for (int i = 0; i < slots.Length; i++) DrawSlot(i);
+        if ((d & (MailDirty.Letter | MailDirty.Link)) != 0) DrawLink();
         if ((d & (MailDirty.Letter | MailDirty.LetterPlace)) != 0) PlaceText();
         if ((d & (MailDirty.Letter | MailDirty.Actions)) != 0) DrawPageButtons();
         if ((d & (MailDirty.Letter | MailDirty.Motion)) != 0)
@@ -367,8 +370,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         if (l.Wedding != null) DrawCard(l);
         else if (l.Content.Length > 0)
         {
-            var screen = GetGlobalTransformWithCanvas();
-            DrawBlock(content, ContentField, BlockOf(ContentField, l.Content), Vector2.Zero, (screen * At(0, MailWindow.PageY + win.TextPlace.Y - win.Text.First)).Y);
+            DrawBlock(content, ContentField, BlockOf(ContentField, l.Content), Vector2.Zero, TextTop);
         }
         DrawAmounts();
         for (int i = 0; i < slots.Length; i++)
@@ -441,6 +443,17 @@ public sealed partial class MailCanvas : NativeWindowCanvas
     }
 
     /// <summary>The letter's edges, how far its text is scrolled, and its bar.</summary>
+    // where the letter's text starts on the screen
+    float TextTop => (GetGlobalTransformWithCanvas() * At(0, MailWindow.PageY + win.TextPlace.Y - win.Text.First)).Y;
+
+    // the line under the link the mouse is on
+    void DrawLink()
+    {
+        link.Clear();
+        if (win.Link.Any && win.Letter is { Wedding: null, Content.Length: > 0 } l)
+            DrawUnderline(link, ContentField, BlockOf(ContentField, l.Content), win.Link, Vector2.Zero, TextTop);
+    }
+
     void PlaceText()
     {
         track.Clear();

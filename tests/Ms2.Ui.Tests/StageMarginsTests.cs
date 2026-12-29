@@ -86,6 +86,67 @@ public class StageMarginsTests
         Assert.That(y + height, Is.EqualTo(p.StageH - margin).Within(0.01), "the window's bottom edge sits on the reserved area");
     }
 
+    /// <summary>The chat window in one of its two forms, dragged by its log to places at and past every edge, and made larger and smaller
+    /// by its handle.</summary>
+    static string[] Drags(bool native, bool adventureLevel, int high, bool snap = false)
+    {
+        var m = Model(adventureLevel);
+        m.WindowEdgeSnap = () => snap;
+        m.BottomHudMargin = () => 78f;
+        var log = new MessengerBrowser { Model = m };
+        var c = new MessengerController(m.Tables.DefaultMessengers[0], "messengerdialog0.xml", true, log);
+        Player p;
+        if (native)
+        {
+            var own = new ChatWindowHost(c);
+            own.Window.Log.Lay = html => new LaidLine(html);
+            p = own.Player;
+        }
+        else p = src.Open(c.Movie, r => { r.Budget = 20_000_000; r.FixedWallClock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc); }).Item2;
+        (p.StageW, p.StageH) = (high * 16 / 9, high);
+        var h = new UiHost(p, c, m);
+        Assert.That(h.Load(), Is.True);
+        for (int i = 0; i < 30; i++) p.Tick();
+        var e = (AsDisplayObject)h.Entity;
+        double w = p.StageW, far = w - 408, low = high - 270;
+        var told = new List<string>();
+        void Drag(string what, double fromX, double fromY, double holdX, double holdY, double byX, double byY, double again = 0)
+        {
+            (e.x, e.y) = (fromX, fromY);
+            for (int i = 0; i < 3; i++) p.Tick();
+            var (gx, gy) = e.LocalToGlobal(holdX, holdY);
+            p.MouseMove(gx, gy); p.Tick();
+            p.MouseButton(true); p.Tick();
+            for (int i = 1; i <= 8; i++) { p.MouseMove(gx + byX * i / 8, gy + byY * i / 8); p.Tick(); }
+            // the movie looks at where the window was before the move
+            if (again != 0) { p.MouseMove(gx + byX, gy + byY + again); p.Tick(); }
+            p.MouseButton(false);
+            for (int i = 0; i < 10; i++) p.Tick();
+            told.Add($"{what}: {e.x:0},{e.y:0}");
+        }
+        double nearX = w / 30, nearY = high / 30.0, foot = low - (adventureLevel ? 38 : 18);
+        foreach (var (x, y) in new[]
+        {
+            (-90.0, 100.0), (9, 100), (nearX - 4, 100), (nearX + 4, 100), (far - nearX - 4, 100), (far - nearX + 4, 100), (far + 200, 100),
+            (300, -80), (300, 9), (300, nearY - 4), (300, nearY + 4), (300, foot - nearY - 4), (300, foot - nearY + 4), (300, foot + 9), (300, low + 100), (300, low + 400),
+            (-50, low + 400), (far + 90, low + 400),
+        })
+            Drag($"to {x:0},{y:0}", 400, 200, 150, 100, x - 400, y - 200, .1);
+        foreach (var (x, y) in new[] { (60.0, -80.0), (-200, 200), (2000, -2000) })
+            Drag($"sized by {x:0},{y:0}", 0, low - 40, 408 - 9, 34, x, y);
+        return told.ToArray();
+    }
+
+    /// <summary>The chat window drawn natively is dragged as the movie's: each edge draws it to itself, it goes past none and stops above the
+    /// exp bars. The players' own option for windows that snap changes none of it.</summary>
+    [Test, GameData]
+    public void TheNativeChatWindowIsDraggedAsTheMovieIs([Values] bool adventureLevel, [Values(1080, 720)] int high, [Values] bool snap)
+    {
+        string[] movie = Drags(false, adventureLevel, high, snap), native = Drags(true, adventureLevel, high, snap);
+        for (int i = 0; i < movie.Length; i++) TestContext.Out.WriteLine($"{movie[i]} | {native[i]}");
+        Assert.That(native, Is.EqualTo(movie));
+    }
+
     [Test]
     [GameData]
     public void TheMoviesAreToldTheGamePlaySceneMargin()

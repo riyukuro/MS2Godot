@@ -549,6 +549,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         text.Draw(l.Id, style, block, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, style.Color, l.Pages, null, size, (1 - size) / 2 * block.Height, top: top);
     }
 
+    /// <summary>The line under a link of a text that <see cref="DrawBlock(DrawLayer, PictureText, RichText, Vector2, float, float)"/> drew.</summary>
+    protected void DrawUnderline(DrawLayer l, PictureText t, RichText block, Ms2.Ui.Hud.LinkSpan link, Vector2 at, float top)
+    {
+        var style = StyleOf(t);
+        text.Underline(l.Id, style, block, link, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, style.Color, l.Pages, top);
+    }
+
     /// <summary>A text with markup as a picture's field lays it out at the text size of now. <paramref name="image"/> gives an IMG tag's picture.</summary>
     protected RichText Laid(PictureText t, string html, Func<HtmlImage, TextNode.ImageBox> image) => text.Rich(StyleOf(t), html, t.Rect.Size.X, image);
 

@@ -33,6 +33,9 @@ public class PartyDpsController : UiController
     /// <summary>UIPartyDPSDialog's ctor (@0x141a7b050, uipartydialog.cpp:1198) has no SetTweenEnabled: m_c4 stays 0, so CloseDialog
     /// unloads at once (FUN_141924330, uidialog.cpp:393) and a following OpenDialog loads it again.</summary>
     protected override bool TweenEnabled => false;
+    protected override bool HasDragBar => PartHost != null || base.HasDragBar;
+    protected override bool KeepsGivenPlace => PartHost != null;
+    protected override bool MovedWithoutMark => true;
 
     readonly PartyBook party;
     readonly BattleRecordManager records;
@@ -156,6 +159,7 @@ public class PartyDpsController : UiController
     public override void ReloadAfterImport()
     {
         LoadTransform();
+        LayoutAgain();
         if (Host?.Entity == null) return;
         OnTextToggle();
         RebuildRanking();

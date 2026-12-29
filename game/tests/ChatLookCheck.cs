@@ -12,7 +12,7 @@ namespace Ms2Godot.Tests;
 /// The chat window drawn natively beside the movie's (res://tests/chat_look.tscn): the offline HUD's first chat window gets the same
 /// lines, tabs, mouse and typed text in both modes. <c>-- --out DIR</c> gets a picture per case (the movie's, ours, the difference),
 /// <c>--only a,b</c> runs those cases, <c>--allow N</c> is how many pixels of a case may differ clearly, <c>--dump</c> prints the
-/// movie's objects and both sides' text lines, <c>--groupchat-fixture</c> adds the group chats' windows and bar. Without
+/// movie's objects and both sides' text lines, <c>--text 150</c> sets the text size, <c>--groupchat-fixture</c> adds the group chats' windows and bar. Without
 /// <c>--allow</c> the bar has to be the same and a window full of text may differ in 1100 pixels: the movie puts every glyph on
 /// its own fraction of a pixel, ours a line's glyphs on the painter's, so edges are up to half a pixel apart. Quits
 /// with 1 when more differ, when a switch of the mode loses the window's tabs or lines, or when the native window was refused.
@@ -22,6 +22,7 @@ public partial class ChatLookCheck : Node
     public override void _Ready()
     {
         GetTree().Root.Size = new Vector2I(1280, 720);
+        if (OS.GetCmdlineUserArgs().SkipWhile(a => a != "--text").Skip(1).FirstOrDefault() is { } text) Settings.TextSize = int.Parse(text);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new ChatLookDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
     }
@@ -212,6 +213,59 @@ public partial class ChatLookDriver : Node
         foreach (var i in seen) i.Dispose();
     }
 
+    /// <summary>What the mouse over a link changes in the picture: the line under it, in the same place and colour in both modes, and
+    /// nothing once the mouse is elsewhere.</summary>
+    async Task Link()
+    {
+        if (!Asked("link")) return;
+        First.Side.AppendLine("<font size='13'>Look: <a href='event:itemTooltip,100'>[A linked thing]</a> there</font>", MessengerController.Social);
+        var lines = new List<(Rect2I At, Color Ink, Image Picture)>();
+        foreach (bool classic in new[] { true, false })
+        {
+            await Mode(classic);
+            At(-300, -300);
+            await Seconds(0.6);
+            using var without = await Drawn(classic);
+            bool Over() => classic ? CursorDelegate.HoveredLink.Field != null : First.Side.Native is ChatWindow { Link.Any: true };
+            for (double y = height - 40; y > 30 && !Over(); y -= 3) { At(110, y); await Frames(2); }
+            if (!Over()) { Fail($"link: no link found (original {classic})"); return; }
+            await Seconds(0.3);
+            var with = await Drawn(classic);
+            var (at, ink) = Changed(without, with);
+            lines.Add((at, ink, with));
+            GD.Print($"chat look: link original {classic}: line at {at.Position} {at.Size.X}x{at.Size.Y}, colour {ink.R8} {ink.G8} {ink.B8}");
+            At(-300, -300);
+            await Seconds(0.3);
+            using var after = await Drawn(classic);
+            if (Changed(without, after).At.Area > 0) Fail($"link: the line stays (original {classic})");
+        }
+        var (a, b) = (lines[0], lines[1]);
+        if ((a.At.Position - b.At.Position).Abs() is var off && Math.Max(off.X, off.Y) > 1 || Math.Abs(a.At.Size.X - b.At.Size.X) > 2 || Math.Abs(a.At.Size.Y - b.At.Size.Y) > 1)
+            Fail($"link: ours is at {b.At}, the original's at {a.At}");
+        if (Math.Abs(a.Ink.R - b.Ink.R) + Math.Abs(a.Ink.G - b.Ink.G) + Math.Abs(a.Ink.B - b.Ink.B) > 0.2f) Fail($"link: ours is {b.Ink}, the original's {a.Ink}");
+        var (_, picture) = Compare(a.Picture, b.Picture);
+        if (Arg("--out") is { } dir) picture.SavePng($"{dir}/link.png");
+        picture.Dispose();
+        a.Picture.Dispose();
+        b.Picture.Dispose();
+    }
+
+    /// <summary>Where two pictures differ, and the second one's colour there.</summary>
+    static (Rect2I At, Color Ink) Changed(Image a, Image b)
+    {
+        int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1, n = 0;
+        float r = 0, g = 0, l = 0;
+        for (int y = 0; y < a.GetHeight(); y++)
+            for (int x = 0; x < a.GetWidth(); x++)
+            {
+                Color p = a.GetPixel(x, y), q = b.GetPixel(x, y);
+                if (Math.Abs(p.R - q.R) + Math.Abs(p.G - q.G) + Math.Abs(p.B - q.B) < 0.12f) continue;
+                (x0, y0, x1, y1) = (Math.Min(x0, x), Math.Min(y0, y), Math.Max(x1, x), Math.Max(y1, y));
+                (r, g, l, n) = (r + q.R, g + q.G, l + q.B, n + 1);
+            }
+        return n == 0 ? default : (new Rect2I(x0, y0, x1 - x0 + 1, y1 - y0 + 1), new Color(r / n, g / n, l / n));
+    }
+
     /// <summary>Where the log's lines stand in the window's units, in the movie's label and in ours.</summary>
     void Lines(string name, bool classic)
     {
@@ -316,6 +370,7 @@ public partial class ChatLookDriver : Node
         }, async () => { await Click(200, 100); await Click(28 + 30, 12); });
         await Case("over-subject", async () => { At(70, h - 18); await Frames(3); });
         await Case("over-emotion", async () => { At(w - 16, h - 18); await Frames(3); });
+        await Link();
         await GroupCases();
         await Mode(true);
     }

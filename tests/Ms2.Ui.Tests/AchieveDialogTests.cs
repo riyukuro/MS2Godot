@@ -13,7 +13,7 @@ public class AchieveDialogTests
     static AchieveData D(int id, int type, string categoryTag = "", int maxGrade = 2) =>
         new(id, type, (id / 1000000) % 10, 1, new Dictionary<int, int> { [1] = 41, [2] = 41 }) { MaxGrade = maxGrade, CategoryTag = categoryTag };
 
-    static (AchieveBook Book, AchieveController Dialog) Make(params AchieveData[] data)
+    internal static (AchieveBook Book, AchieveController Dialog) Make(params AchieveData[] data)
     {
         var table = data.ToDictionary(d => d.Id);
         var book = new AchieveBook(table, data);
