@@ -25,7 +25,6 @@ public partial class SunLevelCostCheck : Node
         ("none", null, false), ("high", ShadowOptions.MapOf(ShadowOptions.High), false), ("high_small_card", ShadowOptions.MapOf(ShadowOptions.High), true),
         ("medium", ShadowOptions.MapOf(ShadowOptions.Medium), false), ("medium_small_card", ShadowOptions.MapOf(ShadowOptions.Medium), true),
         ("low", ShadowOptions.MapOf(ShadowOptions.Low), false),
-        ("map_8192", new(8192, 8192, 0), false),
     };
 
     int frames, view, form = -1, round, rounds = 4;

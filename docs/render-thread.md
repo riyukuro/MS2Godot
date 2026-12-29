@@ -860,8 +860,10 @@ gives a light's RID to `Light3D.get_base()`, which was empty.
 that swim as the square moves. `tests/sun_box_cost.tscn` measures the graphics card's time in each form. On an engine without the
 two patches these four say "skipped".
 The player chooses how fine the sun's shadows are (`ShadowOptions`, `[render] shadow_quality`). High is all of the above.
-Medium has the same squares on a map of half the side, with a wider filter. Low has one square of 3000 units for every view,
-on a map of 512, with a long soft border. No shader is built for a change: only the map's side and the filter's width differ.
+Medium has the same squares on a map of half the side, with a wider filter. Low has one square of 3000 units,
+on a map of 512, with a long soft border that lies in the picture. So that no shadow comes or goes at once there, it has the square in every
+camera (one without a target has it round the ground in the middle of the picture), places it by the target alone, keeps the target's own
+shadow 200 units clear of the border, and moves it at 2500 units a second at most; only a cut to another view sets it at once. No shader is built for a change: only the map's side and the filter's width differ.
 `tests/sun_level_cost.tscn` measures each in several views, and `tests/shadow_switch.tscn` changes them in play and reads every
 frame after it.
 At 1080p the whole view took this long on a small AMD graphics unit (RADV, 5 forms in turn, 4 rounds, medians): in Tria 23.9 ms

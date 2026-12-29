@@ -53,18 +53,41 @@ public class ShadowOptionsTests
         Assert.That((ShadowOptions.Parse("ultra", out bool other), other), Is.EqualTo((ShadowOptions.High, false)));
     }
 
-    /// <summary>High is the client's map. Medium halves every map, on a small card the one of the client's square; low has one square
-    /// with one map for each view, never the fitted one, and is the only one whose fitted map (free camera) is a quarter. Every map is
-    /// a power of two: the engine would round another up.</summary>
-    [TestCase(ShadowOptions.High, new[] { 2048, 4096, 4096 }, 2048), TestCase(ShadowOptions.Medium, new[] { 1024, 2048, 2048 }, 1024), TestCase(ShadowOptions.Low, new[] { 512, 512, 1024 }, 512)]
-    public void TheQualitiesGiveTheirMaps(int quality, int[] sides, int turnedOnSmallCard)
+    /// <summary>High is the client's map. Medium halves every map, on a small card the one of the client's square. Low has one square with
+    /// one map for each view and card. Only the lobby's and the path tracer's fit is not covered by that: a quarter there. Every map
+    /// is a power of two: the engine would round another up.</summary>
+    [TestCase(ShadowOptions.High, new[] { 2048, 4096, 4096 }, new[] { 2048, 2048, 4096 }, 4096), TestCase(ShadowOptions.Medium, new[] { 1024, 2048, 2048 }, new[] { 1024, 1024, 2048 }, 2048)]
+    [TestCase(ShadowOptions.Low, new[] { 512, 512, 512 }, new[] { 512, 512, 512 }, 1024)]
+    public void TheQualitiesGiveTheirMaps(int quality, int[] large, int[] small, int fit)
+    {
+        float[] widths = { 3000, 6000, 9000 };      // the client's square, more than it, more than twice
+        Assert.That(widths.Select(w => Side(quality, w, false)), Is.EqualTo(large));
+        Assert.That(widths.Select(w => Side(quality, w, true)), Is.EqualTo(small));
+        Assert.That(ShadowOptions.MapOf(quality).MapSide(4096), Is.EqualTo(fit));
+        foreach (int side in large.Concat(small).Append(fit)) Assert.That(System.Numerics.BitOperations.IsPow2(side), Is.True);
+    }
+
+    /// <summary>However wide the view, no quality has a larger map than the one above it, and High has the one it had before there were
+    /// others: 2048 or 4096, on a small card 2048 up to the views that get the fitted map on every card.</summary>
+    [Test]
+    public void ALowerQualityNeverHasALargerMap([Values] bool small)
+    {
+        for (float width = 100; width < 20000; width += 25)
+        {
+            int high = Side(ShadowOptions.High, width, small), medium = Side(ShadowOptions.Medium, width, small), low = Side(ShadowOptions.Low, width, small);
+            Assert.That(medium, Is.LessThan(high), $"{width}");
+            Assert.That(low, Is.LessThan(medium), $"{width}");
+            float need = width + 2f * (SunShadowBox.Margin + SunShadowBox.Step);
+            Assert.That(high, Is.EqualTo(need <= 4000 || small && need <= 8000 ? 2048 : 4096), $"{width}");
+        }
+    }
+
+    static int Side(int quality, float width, bool small)
     {
         var level = ShadowOptions.MapOf(quality);
-        static SeenArea Wide(float width) { var a = SeenArea.None; a.Add(new System.Numerics.Vector2(0, 0)); a.Add(new System.Numerics.Vector2(width, 100)); return a; }
-        int Side(float width, bool small) => SunShadowBox.SizeFor(Wide(width), small, level) is var size && size == SunShadowBox.Fitted ? level.MapSide(4096) : level.MapSide(size);
-        Assert.That(new[] { Side(3000, false), Side(6000, false), level.MapSide(4096) }, Is.EqualTo(sides));
-        Assert.That(Side(6000, true), Is.EqualTo(turnedOnSmallCard));
-        Assert.That(SunShadowBox.SizeFor(Wide(9000), false, level) == SunShadowBox.Fitted, Is.EqualTo(quality != ShadowOptions.Low));
-        foreach (int side in sides) Assert.That(System.Numerics.BitOperations.IsPow2(side), Is.True);
+        if (level.Square > 0) return level.MapSide(level.Square);
+        var seen = SeenArea.None;
+        seen.Add(new System.Numerics.Vector2(0, 0)); seen.Add(new System.Numerics.Vector2(width, 100));
+        return SunShadowBox.SizeFor(seen, small) is var size && size == SunShadowBox.Fitted ? level.MapSide(4096) : level.MapSide(size);
     }
 }
