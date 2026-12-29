@@ -42,7 +42,7 @@ public sealed partial class Mount
     public static bool Kept(PackSet packs, int rideId, int gender) =>
         modelKeys.GetOrCreateValue(packs).TryGetValue((rideId, gender), out var key) && NifCache.HasModel(packs, key);
 
-    /// <summary>The action table for <see cref="ReadOff"/>, parsed once (main thread).</summary>
+    /// <summary>The action table for <see cref="ReadOff"/>, parsed once.</summary>
     public static IReadOnlyDictionary<string, string> ActionTable(PackSet packs) => Actions(packs);
 
     static string ModelKey(string archive, string kfmEntry, string nifEntry) => "mount:" + archive.ToLowerInvariant() + "/" + (kfmEntry ?? nifEntry);

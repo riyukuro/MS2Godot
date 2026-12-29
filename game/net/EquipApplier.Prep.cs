@@ -61,6 +61,8 @@ public sealed partial class EquipApplier
         public string Body;
         public Movement.ActionAnims.Act[] BodyActs;
         public List<(string Key, ModelBuilder.ClipKeys Keys)> BodyClips;
+        /// <summary>No model: the texture of a makeup item's decal (<see cref="ListDecal"/>).</summary>
+        public bool Decal;
         /// <summary>The read ran to its end (a model the read never reached, its batch failing, is left to the dress).</summary>
         public volatile bool Read;
     }
@@ -249,7 +251,8 @@ public sealed partial class EquipApplier
         bool glows = EnchantGlow && EnchantEffectShown();
         foreach (var item in look.Shown)
         {
-            if (item.Slot == EquipSlot.SK || item.Slot == EquipSlot.FD || p.Only?.Contains(item.Slot) == false) continue;
+            if (item.Slot == EquipSlot.SK || p.Only?.Contains(item.Slot) == false) continue;
+            if (item.Slot == EquipSlot.FD) { ListDecal(p, item); continue; }
             var im = FindItem(item.Id);
             if (im == null) continue;
             if (IdleNamesOf(item.Id, out var idle))
@@ -277,6 +280,19 @@ public sealed partial class EquipApplier
                     if (a != asset && (string)a.Attribute("pony") == "1" && ForGender(a, gender)) ListKfm(p, (string)a.Attribute("name") ?? "");
             }
         }
+    }
+
+    /// <summary>A makeup item's texture, which its decal on the face draws (<see cref="ApplySkinDecal"/>); it has no model.</summary>
+    void ListDecal(GearPrep p, EquipItem item)
+    {
+        if (Ms2.Ui.Items.CharacterDecal.Of(FindItem(item.Id)) is not { } decal || Ms2.Ui.Items.CharacterDecal.Transform(item.Appearance) == null) return;
+        string archive = Ms2.Ui.Items.CharacterDecal.Archive, entry = Ms2.Ui.Items.CharacterDecal.Entry(decal.Texture);
+        if (string.IsNullOrEmpty(entry) || !packs.Exists(archive, entry)) return;
+        string tex = mb.TextureKey(archive, entry), key = "decal:" + tex;
+        if (NifCache.HasTexture(packs, tex) || !p.Listed.Add(key)) return;
+        if (!gearModels.TryGetValue(key, out var m))
+            gearModels[key] = m = new GearModel { Key = key, Decal = true, Textures = new() { (tex, archive, entry) }, Read = true };
+        Ref(p, m);
     }
 
     void ListNif(GearPrep p, string name)
@@ -443,7 +459,7 @@ public sealed partial class EquipApplier
                     // the models no worker reads yet are this prep's batch
                     p.Stage = 1;
                     List<GearModel> batch = null;
-                    foreach (var m in p.Models) if (m.Work == null) (batch ??= new()).Add(m);
+                    foreach (var m in p.Models) if (m.Work == null && !m.Decal) (batch ??= new()).Add(m);
                     if (batch == null) continue;
                     var read = Task.Run(() => ReadGear(batch));
                     foreach (var m in batch) m.Work = read;
@@ -617,7 +633,7 @@ public sealed partial class EquipApplier
             // (which warns)
             if (m.Fx != null) { if (!Ui.EffectNif.Kept(packs, m.FxEntry)) { Ui.EffectNif.Adopt(packs, m.FxEntry, m.Fx); GearFxReadOff++; } }
             else if (m.Mount != null) { if (!Mount.Kept(packs, m.RideId, m.MountGender)) Mount.Adopt(packs, m.RideId, m.MountGender, m.Mount); }
-            else if (m.Read && m.Error == null && m.Key != null && m.FxXml == null && m.RideId == 0)
+            else if (m.Read && m.Error == null && m.Key != null && m.FxXml == null && m.RideId == 0 && !m.Decal)
             {
                 if (m.Kfm != null) kfms[m.KfmEntry] = m.Kfm;
                 if (!nifs.ContainsKey(m.Key))

@@ -80,22 +80,19 @@ public sealed partial class Mount
     }
     Node3D model;
     public string Current = "";
-    Dictionary<string, string> actions = NoActions;
+    IReadOnlyDictionary<string, string> actions = NoActions;
     static readonly Dictionary<string, string> NoActions = new();
-    static PackSet actionsPacks;
-    static Dictionary<string, string> actionsCache;
 
     /// <summary>pcactiondata.xml groups 0 and 1001 (the same for every mount), parsed once per pack set.</summary>
-    static Dictionary<string, string> Actions(PackSet packs)
+    static IReadOnlyDictionary<string, string> Actions(PackSet packs) => Ms2Godot.Net.PlayTables.Of(packs).MountActions;
+    internal static IReadOnlyDictionary<string, string> ReadActions(PackSet packs)
     {
-        if (actionsCache != null && ReferenceEquals(actionsPacks, packs)) return actionsCache;
         var a = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var x = PackXml.Parse(packs.Read("Xml", "table/pcactiondata.xml"));
         foreach (var gid in new[] { "0", "1001" })
             foreach (var v in x.Root?.Elements("group").FirstOrDefault(g => (string)g.Attribute("groupID") == gid)?.Elements("v") ?? Enumerable.Empty<XElement>())
                 a[(string)v.Attribute("type")] = ((string)v.Attribute("names") ?? "").Split(',')[0].Trim();
-        actionsPacks = packs;
-        return actionsCache = a;
+        return a;
     }
     KfmFile kfm;
     string folder, kfmEntry, archive = NpcArchive;

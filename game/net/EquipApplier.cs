@@ -60,7 +60,6 @@ public sealed partial class EquipApplier
         public readonly HashSet<int> Glows = new();                                    // items that can carry the enchant glow
         public readonly HashSet<int> Skins = new();                                    // items with a skinType (outfit layer)
         public Ms2.Formats.World.EnchantEffectTable Enchants;                          // table/itemdata.xml enchant rows
-        public Ms2.Ui.Skills.WeaponActionTable WeaponActions;                          // table/weaponaction.xml
         public readonly HashSet<int> RowsRead = new();                                 // the items whose row was read
         public readonly Dictionary<int, string> UccMeshes = new();                     // item -> its <ucc mesh> (cubeTextureName)
         /// <summary>The reads a gear prep gave to the workers and nobody took yet, by the file they read (main thread): the
@@ -239,7 +238,7 @@ public sealed partial class EquipApplier
         return st;
     }
 
-    Ms2.Ui.Skills.WeaponActionTable WeaponActions => shared.WeaponActions ??= Ms2.Ui.Skills.WeaponActionTable.Load(packs);
+    Ms2.Ui.Skills.WeaponActionTable WeaponActions => CastPrefetch.Actions(packs);
 
     /// <summary>The ItemModel an item wears (its row's tool itemPreset redirect followed), null when it has none.</summary>
     public XElement WornModel(int itemId) => FindItem(itemId);

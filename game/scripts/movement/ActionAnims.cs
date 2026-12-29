@@ -104,7 +104,7 @@ public sealed class ActionAnims
     string ResolveWithSet(Act a, string prefix, string setName)
     {
         if (!names.TryGetValue(a, out var baseKey)) return null;
-        string asked = Ms2.Ui.SequenceResolve.Asked(baseKey, setName.ToLowerInvariant(), s => Sequence(s) != null);
+        string asked = Ms2.Ui.SequenceResolve.Asked(baseKey, setName.ToLowerInvariant(), hasKf ??= HasSequence);
         return ResolveName(asked, prefix);
     }
 

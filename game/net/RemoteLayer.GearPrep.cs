@@ -167,6 +167,13 @@ public sealed partial class RemoteLayer
         return t;
     }
 
+    /// <summary>The worker's read of the levels of the buffs the player comes with (<see cref="AddUserBuffs"/>).</summary>
+    Task BuffsOf(FieldAddUser u)
+    {
+        var of = levelOf ??= Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional.GetLevel;
+        return Task.Run(() => { foreach (var b in u.Buffs) of(unchecked((uint)b.SkillId), unchecked((ushort)b.Level)); });
+    }
+
     /// <summary>The items the add's dress wears (<see cref="Spawn"/>'s look).</summary>
     IEnumerable<EquipItem> WornOf(FieldAddUser u) => WornEquips.Look(u.Equips, u.Outfit2, OutfitShown(u.SkinTabStart, u.SkinTabEnd));
 
@@ -180,6 +187,7 @@ public sealed partial class RemoteLayer
         bool dressed = worn.Exists(i => i.Slot != EquipSlot.SK);
         var also = dressed ? TablesOf(worn, gender) : null;
         if (e.User.Ride != null && ReadRider(gender, e.User.Ride.RideId) is { } rider) also = also == null ? rider : System.Threading.Tasks.Task.WhenAll(also, rider);
+        if (e.User.Buffs.Count > 0) also = also == null ? BuffsOf(e.User) : System.Threading.Tasks.Task.WhenAll(also, BuffsOf(e.User));
         gearPreps[e] = equip.Prepare(worn, gender, RuleOf(e.User, out _), e.User.InBattle, e.User.Ride?.RideId ?? 0,
             !dressed || bodies.ContainsKey(gender) ? default : (BodyDir(gender), BodyNif(gender), FirstActs), also);
         SpawnCost.Leave();

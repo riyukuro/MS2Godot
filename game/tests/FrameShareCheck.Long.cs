@@ -45,6 +45,8 @@ public partial class FrameShareCheck
     /// <summary>The entries the main thread reads from the packages, with their time (nested reads count in the outer one).</summary>
     sealed class MainReads(List<string> reads) : Ms2.Formats.Pack.PackSet.IReadWatch
     {
+        /// <summary>MS2_READ_STACKS=1: every read with its callers (written beside the long frames).</summary>
+        public readonly List<string> Stacks = System.Environment.GetEnvironmentVariable("MS2_READ_STACKS") == "1" ? new() : null;
         readonly int main = Environment.CurrentManagedThreadId;
         string reading;
         long from;
@@ -59,6 +61,12 @@ public partial class FrameShareCheck
         {
             if (Environment.CurrentManagedThreadId != main || --depth > 0) return;
             SpawnCost.Leave();
+            if (Stacks != null)
+            {
+                var way = string.Join(" < ", new StackTrace(2, false).GetFrames().Select(static f => f.GetMethod()).Where(static m => m?.DeclaringType != null)
+                    .Select(static m => $"{m.DeclaringType.Name}.{m.Name}").Where(static n => !n.StartsWith("PackSet.", StringComparison.Ordinal)).Distinct().Take(16));
+                Stacks.Add(string.Create(CultureInfo.InvariantCulture, $"{Stopwatch.GetElapsedTime(from).TotalMilliseconds:0.0}\t{reading}\t{way}"));
+            }
             reads.Add(string.Create(CultureInfo.InvariantCulture, $"{reading} {Stopwatch.GetElapsedTime(from).TotalMilliseconds:0.0}"));
         }
     }
@@ -90,6 +98,7 @@ public partial class FrameShareCheck
     {
         if (longMs <= 0 || outFile == null) return;
         SpawnCost.On = false;
+        if (Ms2.Formats.Pack.PackSet.Watch is MainReads { Stacks: { } stacks }) File.WriteAllLines(outFile + ".reads.txt", stacks);
         Ms2.Formats.Pack.PackSet.Watch = null;
         if (compiledNames != null) System.Threading.Thread.Sleep(1500);   // the stream runs behind
         using var w = new StreamWriter(outFile + ".long.txt");

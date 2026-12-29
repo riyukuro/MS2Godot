@@ -205,7 +205,6 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     internal Node3D VisualOf(int objectId) => users.TryGetValue(objectId, out var r) ? r.Visual : null;
 #endif
     float gravity;
-    GroundEffectTable groundTable;
     readonly List<string> groundFiles = new();
     World.GroundEffects groundFx;
     readonly Random groundRng = new();
@@ -1493,10 +1492,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     static string BodyDir(byte gender) => gender == 0 ? "male" : "female";
     static string BodyNif(byte gender) => gender == 0 ? "m_body.nif" : "f_body.nif";
 
-    /// <summary>StateEffectMgr's table (Table/StateEffectPC.xml), read at the first state that asks for it.</summary>
-    Ms2.Ui.StateEffectPcTable stateEffects;
     /// <summary>StateEffectMgr's one table, shared by the other PCs' states and the own PC's.</summary>
-    public Ms2.Ui.StateEffectPcTable StateEffects => packs == null ? null : stateEffects ??= Ms2.Ui.StateEffectPcTable.Load(packs);
+    public Ms2.Ui.StateEffectPcTable StateEffects => packs == null ? null : PlayTables.Of(packs).StateEffects;
     readonly int[] defaultFace = { -1, -1 };   // a worker may read one first (StartGearPrep)
 
     /// <summary>PC::vfunc_69 (pc.cpp:3094-3108) and CEmotionManager::GetGroup: the worn face item when its model has parts,
@@ -1923,7 +1920,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// </summary>
     void PlayGroundEffects(string action, string ground, Vector3 at, float yaw)
     {
-        groundTable ??= new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
+        var groundTable = PlayTables.Of(packs).Grounds;
         if (groundFx == null) AddChild(groundFx = new World.GroundEffects(packs, builder) { CasterKind = 3, Lease = combat.Lease });   // another PC's
         groundTable.PickFiles(ground, action, groundRng, groundFiles);   // into a kept list: a step allocates nothing
         foreach (var f in groundFiles)
@@ -1939,10 +1936,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     World.RegionSkills RegionFx => GetParent()?.GetNodeOrNull<World.RegionSkills>(RegionSkillsName);
     /// <summary>The field's effect service (<see cref="RegionFx"/>) for the PCs' tails.</summary>
     internal World.RegionSkills EffectService => RegionFx;
-    Ms2.Ui.Skills.TailEffectTable tailTable;
     /// <summary>A PC's tails on this field's effect service, at the tail requests' kind (<see cref="PcTails.Kind"/>);
-    /// Table/tailEffect.xml is read on the first.</summary>
-    public PcTails NewTails() => new(this, tailTable ??= Ms2.Ui.Skills.TailEffectTable.Load(packs));
+    /// Table/tailEffect.xml is read behind the loading screen.</summary>
+    public PcTails NewTails() => new(this, PlayTables.Of(packs).Tails);
     Ms2.Ui.Skills.CostumeSetTable costumeSets;
     Ms2.Ui.Items.ItemDataTable costumeItems;
     internal Ms2.Ui.Skills.CostumeSetTable CostumeSets() => costumeSets ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).CostumeSets;

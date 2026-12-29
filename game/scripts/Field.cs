@@ -728,6 +728,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         packs.Prefetch("Resource/Exported", "Resource/Model/Map", "Resource/Model/Effect", "Resource/Model/Npc", "Resource/Model/Textures", "Resource/Image", "Resource/Model/Character", "Resource/Model/Item");   // every field's build opens these; their indexes open side by side
         World.FieldContents.Prefetch(packs);   // the npc and region spawn tables
         Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).PrefetchSkillDamage(Flow.Session.Chosen?.User?.JobCode ?? 0);   // the own job's skills; any other one is read at its first lookup, a field's npcs' and the skill book's behind the loading screen (EffectPreload)
+        Net.PlayTables.Of(packs).Warm(Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage));   // what the arrivals and steps in play ask
         World.NpcTalk.PrefetchScripts(packs);   // the first talk check reads it
         // shared UI movie parses overlap the field build; then the level-up notice and the revival dialog, which open on their own in play
         Ui.UiAssets.Prefetch(packs, new[] { "gfxfontlib", "commonNameTag", "component_v1" }, "uirewardnotify", "uirevivaldialog");

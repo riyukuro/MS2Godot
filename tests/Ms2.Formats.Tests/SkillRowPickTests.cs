@@ -50,8 +50,6 @@ public class SkillRowPickTests
     {
         var t = Table(Row(1, 2), Row(2, 2), Row(3, 2));
         t.Motion(7, 2, 1);
-        long from = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) { t.MotionCount(7, 2); t.Motion(7, 2, 1); }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - from, Is.LessThan(1000));
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) { t.MotionCount(7, 2); t.Motion(7, 2, 1); } }), Is.LessThan(1000));
     }
 }

@@ -53,6 +53,8 @@ public sealed partial class RemoteLayer
     }
 
     readonly Queue<CastAsk> castAsks = new();
+    /// <summary>The jobs of the field's players whose skills a worker was asked to read.</summary>
+    readonly HashSet<int> jobsAhead = new();
     /// <summary>Each cast listed once per field, however many players can make it (filled by the workers).</summary>
     readonly ConcurrentDictionary<(int Id, int Level), CastList> castLists = new();
     /// <summary>The main thread's time a frame gives to handing listed casts on (at least one cast a frame).</summary>
@@ -83,6 +85,12 @@ public sealed partial class RemoteLayer
         var ask = new CastAsk { Gender = gender, Job = u.User.JobCode, Equips = u.Equips, Anims = anims, Skills = new(u.Skills.Count) };
         foreach (var s in u.Skills) if (s.Level > 0 && s.Id > 0) ask.Skills.Add((s.Id, s.Level));
         castAsks.Enqueue(ask);
+        // the first player of a job: its skills' rows, which their hits and casts ask, are read beside the frames
+        if (jobsAhead.Add(ask.Job))
+        {
+            var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+            Task.Run(() => tables.ReadJobAhead(ask.Job));
+        }
         // a replayed gate run hands them on here (its frames must not depend on the workers' time)
         if (double.IsPositiveInfinity(DressMs)) { ListCasts(ask); while (castAsks.Count > 0) HandCasts(); }
     }

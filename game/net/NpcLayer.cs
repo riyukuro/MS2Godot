@@ -282,7 +282,6 @@ public sealed partial class NpcLayer
     public float Now;
 
     readonly PackSet packs; readonly ModelBuilder mb; readonly NpcTable table; readonly Node3D parent;
-    EmotionTable emotions;                  // CEmotionManager::GetNpcTable (CNpc::vfunc_70), read on the first body
     Dictionary<string, string[]> actions;   // table/pcactiondata.xml group 0 (an npc's vfunc_57), read on the first talk
     readonly Dictionary<int, Model> models = new();
     readonly Dictionary<(int, string), Model> changedModels = new();   // NpcNotice mode 2's kfm models, by row id and kfm
@@ -826,10 +825,9 @@ public sealed partial class NpcLayer
         // PCBase::vfunc_10 (pcbase.cpp:919) from CNpc::vfunc_10 (unit_14108e1e0_npcactorandvibrate.cpp:526): the face's group is
         // the Npc library's group of the row's emotion id. An npc is no MyPC, so its frames wait for their textures
         // (CTextureAnimation state 1). A rebuilt body (NpcNotice mode 2) gets a new face on the new body.
-        emotions ??= new EmotionTable(packs, EmotionTable.Npc);
         i.FaceTex = new Ms2Godot.Look.FaceTexture(i.Visual, mb);
         i.Face = new Ms2.Ui.FaceEmotion(i.FaceTex, own: false);
-        i.Face.UseGroup(emotions.Group((uint)row.EmotionGroupId));
+        i.Face.UseGroup(PlayTables.Of(packs).NpcEmotions.Group((uint)row.EmotionGroupId));   // CEmotionManager::GetNpcTable (CNpc::vfunc_70)
     }
 
     /// <summary>
