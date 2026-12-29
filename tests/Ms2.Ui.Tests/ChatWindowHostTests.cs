@@ -242,4 +242,30 @@ public class ChatWindowHostTests
         Assert.That(w.LinkAt(x, log.Y + log.H + 10), Is.Null, "below the log");
         Assert.That(CursorAt(log.X + 10, log.Y + log.H + 10), Is.Not.EqualTo(CursorDelegate.Interact), "beside the log");
     }
+
+    /// <summary>The link under the mouse is underlined in both forms, until the mouse leaves it.</summary>
+    [Test]
+    [GameData]
+    public void TheLinkUnderTheMouseIsUnderlined([Values] bool ours)
+    {
+        var h = Open(ours);
+        try
+        {
+            Assert.That(chat.AppendLine("<font size='13'><a href='event:itemTooltip,100'>[A linked item with a long name]</a></font>", MessengerController.Social), Is.True);
+            chat.Process();
+            var (e, p) = ((AsDisplayObject)h.Entity, h.Player);
+            bool Lined() => ours ? drawn.Window.Link.Any : CursorDelegate.HoveredLink.Field != null;
+            void To(double x, double y) { var (gx, gy) = e.LocalToGlobal(x, y); p.MouseMove(gx, gy); p.Tick(); }
+            for (int i = 0; i < 5; i++) p.Tick();
+            To(-40, -40);
+            Assert.That(Lined(), Is.False);
+            bool found = false;
+            for (double x = 20; x < 200 && !found; x += 40)
+                for (double y = 28; y < e.height && !found; y += 3) { To(x, y); found = Lined(); }
+            Assert.That(found, Is.True, "over the link");
+            To(-40, -40);
+            Assert.That(Lined(), Is.False, "beside the window");
+        }
+        finally { CursorDelegate.ClearLinkHover(onlyPlayer: h.Player); }
+    }
 }

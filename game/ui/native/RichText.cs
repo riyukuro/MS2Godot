@@ -113,6 +113,26 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
         return null;
     }
 
+    /// <summary>The parts of the link under a point; one that goes on in the next line has a part there.</summary>
+    public Ms2.Ui.Hud.LinkSpan LinkSpanAt(float x, float y)
+    {
+        for (int i = 0; i < Links.Length; i++)
+        {
+            var line = Lines[Links[i].Line];
+            if (x < Links[i].From || x >= Links[i].To || y < line.Top || y >= line.Top + line.Height) continue;
+            int first = i, end = i + 1;
+            while (first > 0 && GoesOn(Links[first - 1], Links[first])) first--;
+            while (end < Links.Length && GoesOn(Links[end - 1], Links[end])) end++;
+            return new(first, end);
+        }
+        return default;
+    }
+
+    static bool GoesOn(in Link from, in Link to) => to.Url == from.Url && to.Line == from.Line + 1 && to.From <= 0;
+
+    /// <summary>The parts of the link at a place of a left-aligned field, from the field's corner.</summary>
+    public Ms2.Ui.Hud.LinkSpan FieldLinkSpanAt(double x, double y) => LinkSpanAt((float)x - TextPainter.Gutter, (float)y - TextPainter.Gutter);
+
     /// <summary>The address of the link at a place of a left-aligned field, from the field's corner; null for none.</summary>
     public string FieldLinkAt(double x, double y) => LinkAt((float)x - TextPainter.Gutter, (float)y - TextPainter.Gutter);
 
@@ -446,6 +466,26 @@ public sealed partial class TextPainter
         };
     }
 
+    Ms2.Ui.Hud.LinkSpan underlined;     // only the lines under these parts of a block are drawn
+
+    /// <summary>Draws the line under a link of a block that <see cref="Draw(Rid, PaintStyle, RichText, Rect2, Vector2, Color, List{Texture2D}, HorizontalAlignment?, float, float, Vector2?, float, bool, float, int)"/>
+    /// put at the same place, in the colour of its letters.</summary>
+    public void Underline(Rid ci, PaintStyle style, RichText block, Ms2.Ui.Hud.LinkSpan link, Rect2 field, Vector2 start, Color color, List<Texture2D> pages,
+        float top = 0, bool partOfMore = false, int rows = int.MaxValue)
+    {
+        if (!link.Any || link.End > block.Links.Length) return;
+        underlined = link;
+        Draw(ci, style, block, field, start, color, pages, top: top, partOfMore: partOfMore, rows: rows);
+        underlined = default;
+    }
+
+    static bool Under(RichText block, RichText.Line line, Ms2.Ui.Hud.LinkSpan link, in RichText.Glyph g)
+    {
+        for (int i = link.First; i < link.End; i++)
+            if (block.Lines[block.Links[i].Line] == line && g.X + g.Advance / 2 is var x && x >= block.Links[i].From && x < block.Links[i].To) return true;
+        return false;
+    }
+
     /// <summary>Draws a block into its field. <paramref name="start"/> is the field's corner in its own units, <paramref name="align"/>
     /// the field's own alignment when not given. <paramref name="shrink"/> makes the laid out lines smaller towards the corner of
     /// the text's room, <paramref name="lower"/> moves them down; <paramref name="stretch"/> is the field's own scale, which
@@ -481,7 +521,7 @@ public sealed partial class TextPainter
         float Start(RichText.Line line) => whole ? 0 : Slack(line, to, inner, exact ? 0 : k, twips);
         var ts = TextServerManager.GetPrimaryInterface();
         var shown = block.Lines.AsSpan(0, Math.Min(rows, block.Lines.Length));
-        if (shadow)
+        if (shadow && !underlined.Any)
         {
             foreach (var line in shown)
                 Pass(ts, at, block, line, style, Start(line), style.ShadowColor, true);
@@ -545,8 +585,11 @@ public sealed partial class TextPainter
         void Units(float units) => RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(new Vector2(units * size.X, 0), new Vector2(0, units * size.Y), corner));
         foreach (ref readonly var g in line.Glyphs.AsSpan())
         {
-            if (g.Image is { } image)
+            // a link's picture has its line too
+            bool link = underlined.Any && !g.Underline && Under(block, line, underlined, g);
+            if (g.Image is { } image && !link)
             {
+                if (underlined.Any) continue;
                 if (shadow || image.Tex == null) continue;
                 Units(1);
                 set = 0;
@@ -555,7 +598,7 @@ public sealed partial class TextPainter
             }
             var ink = shadow || OneColor ? color : g.Color ?? color;
             if (Fade != 1) ink.A *= Fade;
-            if (g.Underline && !shadow)
+            if (link || g.Underline && !shadow && !underlined.Any)
             {
                 Units(1);
                 set = 0;
@@ -563,7 +606,7 @@ public sealed partial class TextPainter
                 float under = (MathF.Floor(to.Top + (corner.Y + (y + descent / 2) * size.Y) * Scale) - to.Top) / Scale;
                 RenderingServer.CanvasItemAddRect(ci, new Rect2(x + g.X, (under - corner.Y) / size.Y, g.Advance, one), ink);
             }
-            if (g.Index == 0) continue;
+            if (g.Index == 0 || underlined.Any) continue;
             if (set != g.K) Units(set = g.K);
             // the row too: a sum that is a hair under one counts as that one
             var at = new Vector2(OnGrid((x + g.X + g.OffsetX) / g.K), OnGrid((y + g.OffsetY) / g.K));

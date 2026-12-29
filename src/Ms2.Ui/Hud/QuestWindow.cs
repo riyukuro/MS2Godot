@@ -65,6 +65,8 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
     public Func<bool, string, double> TextHeight = static (_, text) => text.Length == 0 ? 0 : 19;
     /// <summary>The address of the link at a place of a text's field (-1 the story, else the goal), null for none.</summary>
     public Func<int, double, double, string> LinkAt;
+    /// <summary>The parts of the link at a place of a text, as <see cref="LinkAt"/>. The canvas sets it.</summary>
+    public Func<int, double, double, LinkSpan> LinkSpanAt;
     /// <summary>The part under the mouse changed: from, to. The host shows and takes down the tooltip.</summary>
     public Action<QuestHit, QuestHit> Hovered;
     public Action WindowDrag, WindowDrop;
@@ -355,8 +357,26 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
 
     protected override void Moved() { if (hover.Part != QuestSpot.None) SetHover(HitTest(mouseX, mouseY)); }
 
+    /// <summary>The link under the mouse, which is underlined: the text it stands in (-1 the story, else a goal) and its parts.</summary>
+    public HoverLink Link { get; private set; }
+
+    void HoverLinkOf(QuestHit h)
+    {
+        HoverLink link = default;
+        if (h.Part == QuestSpot.Link && LinkSpanAt != null)
+        {
+            double x = mouseX - ContentX, y = mouseY - ContentY + Content.First;
+            var (left, top) = h.Index < 0 ? (0, 0) : GoalsCorner;
+            link = new(h.Index, LinkSpanAt(h.Index, x - left, y - top - (h.Index < 0 ? 0 : goalPlaces[h.Index].Y)));
+        }
+        if (link.Equals(Link)) return;
+        Link = link;
+        Mark(QuestDirty.Link);
+    }
+
     void SetHover(QuestHit to)
     {
+        HoverLinkOf(to);
         if (to == hover) return;
         var from = hover;
         hover = to;

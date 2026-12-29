@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 public enum QuestDirty
 {
     None = 0, Back = 1, Buttons = 2, Tabs = 4, SubTabs = 8, Filter = 16, ListBar = 32, Paper = 64, Head = 128, Detail = 256, DetailPlace = 512,
-    Actions = 1024, Panel = 2048, Motion = 4096, Search = 8192, All = 16383,
+    Actions = 1024, Panel = 2048, Motion = 4096, Search = 8192, Link = 16384, All = 32767,
 }
 
 /// <summary>One goal of the shown quest: its text (html), and the binding of its item's slot or an empty text.</summary>

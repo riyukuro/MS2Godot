@@ -44,6 +44,8 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     public Func<string, double> TextHeight = static text => text.Length == 0 ? 0 : 19;
     /// <summary>The address of the link at a place of the letter's text, null for none.</summary>
     public Func<double, double, string> LinkAt;
+    /// <summary>The parts of the link at a place of the letter's text, as <see cref="LinkAt"/>. The canvas sets it.</summary>
+    public Func<double, double, LinkSpan> LinkSpanAt;
     /// <summary>The part under the mouse changed: from, to. The host shows and takes down the tooltip.</summary>
     public Action<MailHit, MailHit> Hovered;
     /// <summary>A place of the window on the stage.</summary>
@@ -237,8 +239,20 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
 
     void Moved() { if (hover.Part != MailSpot.None) SetHover(HitTest(mouseX, mouseY)); }
 
+    /// <summary>The link of the letter under the mouse, which is underlined.</summary>
+    public LinkSpan Link { get; private set; }
+
+    void HoverLinkOf(MailHit h)
+    {
+        var link = h.Part == MailSpot.Link && LinkSpanAt != null ? LinkSpanAt(mouseX - PageX - TextX, mouseY - PageY - TextPlace.Y + Text.First) : default;
+        if (link.First == Link.First && link.End == Link.End) return;
+        Link = link;
+        Mark(MailDirty.Link);
+    }
+
     void SetHover(MailHit to)
     {
+        HoverLinkOf(to);
         if (to == hover) return;
         var from = hover;
         hover = to;

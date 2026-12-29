@@ -48,6 +48,7 @@ public class QuestWindowTests
             W.WindowDrop = () => Sent.Add("bar up");
             W.TextHeight = (story, _) => story ? 400 : 19;
             W.LinkAt = (text, x, y) => text == -1 && x < 50 && y < 20 ? "event:quest,5" : null;
+            W.LinkSpanAt = (text, x, y) => W.LinkAt(text, x, y) != null ? new LinkSpan(0, 1) : default;
             W.Changed = () => Wakes++;
             W.SetGuide(true);
             W.SetList(Root(Chapter(1, true, Enumerable.Range(1, quests).Select(i => Quest((uint)i)).ToArray()), Chapter(2, false, Quest(100))));
@@ -146,6 +147,20 @@ public class QuestWindowTests
         Assert.That(c.Take(), Is.EqualTo("close guide bar down bar up link event:quest,5 onGiveUpQuest(7) onGotoNpc(7) onGotoDungeon(7)"));
         c.W.MouseDown(1017, 29); c.W.MouseUp(900, 400, false);
         Assert.That(c.Take(), Is.Empty, "let go beside the button");
+    }
+
+    [Test]
+    public void TheLinkUnderTheMouseIsUnderlined()
+    {
+        var c = new Win();
+        c.W.SetDetail(Detail(7, goals: 1));
+        c.Drawn();
+        c.W.MouseMove(QuestWindow.ContentX + 5, QuestWindow.ContentY + 5);
+        Assert.That((c.W.Link.Entry, c.W.Link.Any, c.Drawn().Parts), Is.EqualTo((-1, true, QuestDirty.Link)));
+        c.W.MouseMove(QuestWindow.ContentX + 9, QuestWindow.ContentY + 5);
+        Assert.That(c.Drawn().Parts, Is.EqualTo(QuestDirty.None));
+        c.W.MouseMove(QuestWindow.ContentX + 60, QuestWindow.ContentY + 5);
+        Assert.That((c.W.Link.Any, c.Drawn().Parts), Is.EqualTo((false, QuestDirty.Link)));
     }
 
     [Test]

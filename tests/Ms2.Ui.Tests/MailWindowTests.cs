@@ -85,6 +85,34 @@ public partial class MailWindowTests
     }
 
     [Test, GameData]
+    public void TheLinkUnderTheMouseIsUnderlined()
+    {
+        if (phone) return;
+        var b = new Box(false, M(101, 1, 5, read: 1));
+        b.Pick(1);
+        var w = ((MailWindowHost)b.Native).Window;
+        // two links side by side
+        int LinkOf(double x, double y) => y is >= 0 and < 20 && x is >= 0 and < 80 ? (int)(x / 40) : -1;
+        w.LinkAt = (x, y) => LinkOf(x, y) is >= 0 and var i ? "event:" + i : null;
+        w.LinkSpanAt = (x, y) => LinkOf(x, y) is >= 0 and var i ? new LinkSpan(i, i + 1) : default;
+        w.TextHeight = _ => 200;
+        w.MarkAll();
+        w.TakeDirty();
+        double x = MailWindow.PageX + MailWindow.TextX + 10, y = MailWindow.PageY + w.TextPlace.Y + 5;
+        w.MouseMove(x, y);
+        Assert.That((w.Link, w.TakeDirty()), Is.EqualTo((new LinkSpan(0, 1), MailDirty.Link)));
+        w.MouseMove(x + 5, y);
+        Assert.That(w.TakeDirty(), Is.EqualTo(MailDirty.None));
+        w.MouseMove(x + 40, y);
+        Assert.That((w.Link, w.TakeDirty()), Is.EqualTo((new LinkSpan(1, 2), MailDirty.Link)), "the next link");
+        w.MouseMove(x + 100, y);
+        Assert.That((w.Link.Any, w.TakeDirty()), Is.EqualTo((false, MailDirty.Link)));
+        w.MouseMove(x, y);
+        w.MouseGone();
+        Assert.That(w.Link.Any, Is.False);
+    }
+
+    [Test, GameData]
     public void TakingAsksOnceAndShowsNothingAsTakenBeforeTheAnswer()
     {
         var b = new Box(phone, With(M(101, 1, 5, read: 1, meso: 50), 0, 2));
