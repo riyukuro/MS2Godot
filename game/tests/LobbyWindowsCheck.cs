@@ -109,6 +109,11 @@ public partial class LobbyWindowsDriver : WindowDriver
     /// <summary>What is asked of them in place of the columns: every press stands inside the safe screen and none over another.</summary>
     void Presses(string name, PhoneWindow page)
     {
+        foreach (var f in PressFaults(page)) Check(false, $"{name}: {f}");
+    }
+
+    public static IEnumerable<string> PressFaults(PhoneWindow page)
+    {
         var m = page.Kit.M;
         var all = new List<(PhoneArea Area, PhonePart Part, PhoneRect Box)>();
         foreach (var a in page.Areas.Where(a => !a.Hidden))
@@ -116,12 +121,12 @@ public partial class LobbyWindowsDriver : WindowDriver
             {
                 var box = p.Box;
                 if (a.List is { } l && l.Parts.Contains(p)) continue;
-                Check(box.X >= m.SafeLeft && box.Right <= m.SafeRight && box.Y >= m.SafeTop && box.Bottom <= m.SafeBottom, $"{name}: {p.Name} stands inside the safe screen ({box})");
-                Check(Math.Min(box.W, box.H) >= m.Tap, $"{name}: {p.Name} is large enough for a finger ({box.W} x {box.H}, {m.Tap})");
-                foreach (var (_, q, other) in all) Check(box.X >= other.Right || other.X >= box.Right || box.Y >= other.Bottom || other.Y >= box.Bottom, $"{name}: {p.Name} and {q.Name} stand apart");
+                if (box.X < m.SafeLeft || box.Right > m.SafeRight || box.Y < m.SafeTop || box.Bottom > m.SafeBottom) yield return $"{p.Name} stands outside the safe screen ({box})";
+                if (Math.Min(box.W, box.H) < m.Tap) yield return $"{p.Name} is too small for a finger ({box.W} x {box.H}, {m.Tap})";
+                foreach (var (_, q, other) in all) if (box.X < other.Right && other.X < box.Right && box.Y < other.Bottom && other.Y < box.Bottom) yield return $"{p.Name} and {q.Name} lie over each other";
                 all.Add((a, p, box));
             }
-        Check(all.Count > 0, $"{name}: something can be pressed");
+        if (all.Count == 0) yield return "nothing can be pressed";
     }
 
     async Task See(string name, MovieDialog m)

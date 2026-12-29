@@ -95,6 +95,37 @@ public partial class HudScene
             });
     }
 
+    // ---- the salon itself: the hair, the make-up, the face and the skin
+
+    ProgressLook beautyLook;
+    ProgressLook BeautyLook() => beautyLook ??= new(Native.BeautyCanvas.Movie, Native.BeautyCanvas.Ask)
+    {
+        Shown = () => beautyMovie,
+        IsNative = () => Beauty?.Native != null,
+        // the looks, the tried one and its colours are the controller's: another drawing of them is a new window of the same salon
+        Again = () => { if (Beauty is { CanShowAgain: true } c) { beautyMovie = beautyMovie.ReplacedBy(() => NewBeautyView(c)); ShowSceneExit(); } },
+    };
+    BeautyShopDialogController Beauty => beautyMovie?.Host.Controller as BeautyShopDialogController;
+
+    MovieDialog NewBeautyView(BeautyShopDialogController c)
+    {
+        c.Native = null;
+        _ = ProgressLooks;
+        beautyGuideVideo = null;
+        var m = NewProgressView(beautyLook, c, PhoneBeautyWindow.LayoutWidth,
+            () => { var h = new BeautyWindowHost(c); return (h, (art, image, missing) => new Native.BeautyCanvas(h, assets, art, image, missing)); },
+            kit => { var page = new PhoneBeautyWindow(kit); return (new PhoneBeautyHost(c, page), page); });
+        // the bill is modal (UIModalDialog vfunc_8 @0x141a55380): no mouse reaches the shop, and its move and attack channels of s_keyInput are
+        // held (BillDialogController is a ModalDialogController); after a buy the root's input stays off until the answer (:1860)
+        m.View.Blocked = () => BillOpen || c.InputOff && c.Native == null;    // the own window can be left while the answer is on its way
+        if (c.Native != null) { c.Native.Pixels = () => m.View.PixelsPerUnit; return m; }
+        // BeautyShopDialog.initData -> m_movieGuideDialog.initData(guideCategory, guideMoviePath) puts a looped VideoPlayer (m_moviePlayer,
+        // 320x200) in m_movie and plays the path (Common/Customize_Hair.usm, Customize_MakeUp.usm); the host draws its picture. close
+        // stops and nulls the player (the host stops with it), and the video is the movie's child: it goes with the dialog.
+        m.AddChild(beautyGuideVideo = new MovieVideo(m, assets.Packs, () => m.Host.Child("m_movieGuideDialog") is { } g ? m.Host.Get(g, "m_moviePlayer") : null));
+        return m;
+    }
+
     // ---- the bill of the salons, the dye workshop and the wedding hall
 
     ProgressLook serviceBillLook;
@@ -132,6 +163,11 @@ public partial class HudScene
         IsNative = () => SceneExit?.Native != null,
         Again = () => beautySceneMovie = beautySceneMovie.ReplacedBy(() => NewSceneExitView(SceneExit)),
     };
+    /// <summary>The salon's page of a phone has a cross of its own, which leaves the scene as the button does: one of them shows.</summary>
+    void ShowSceneExit()
+    {
+        if (beautySceneMovie != null) beautySceneMovie.Visible = beautyMovie?.View?.Native is not Native.PhonePageCanvas;
+    }
     SceneGameBeautyShopController SceneExit => beautySceneMovie?.Host.Controller as SceneGameBeautyShopController;
 
     MovieDialog NewSceneExitView(SceneGameBeautyShopController c)
@@ -140,5 +176,27 @@ public partial class HudScene
         _ = ProgressLooks;
         SceneExitRoom? room = PhoneUi.Chosen(GetWindow()) ? SceneExitRoom.Of(PhoneUi.MetricsFor(GetWindow(), PhoneServiceBillWindow.LayoutWidth)) : null;
         return NewProgressView(sceneExitLook, c, 0, () => { var h = new SceneExitHost(c, room); return (h, (art, image, missing) => new Native.SceneExitCanvas(h, assets, art, image, missing)); }, null);
+    }
+
+    // ---- the wardrobe
+
+    ProgressLook closetLook;
+    ProgressLook ClosetLook() => closetLook ??= new(Native.ClosetCanvas.Movie, Native.ClosetCanvas.Ask)
+    {
+        Shown = () => ClosetOpen ? closetMovie : null,
+        IsNative = () => closet?.Native != null,
+        Again = () => { closet.ShowAgain(); closetMovie = closetMovie.ReplacedBy(() => NewClosetView(closet)); },
+    };
+
+    MovieDialog NewClosetView(ClosetDialogController c)
+    {
+        var view = new ClosetView();
+        return NewViewOf(ClosetLook(), c, view, v => c.Native = v, () => c.Native, PhoneClosetWindow.LayoutWidth,
+            released =>
+            {
+                var h = new ClosetWindowHost(c, view, released);
+                return (h, (art, image, missing) => new Native.ClosetCanvas(h, assets, art, image, missing));
+            },
+            kit => new PhoneClosetWindow(kit, view));
     }
 }

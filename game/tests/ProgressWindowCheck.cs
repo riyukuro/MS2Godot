@@ -84,6 +84,8 @@ public abstract class ProgressCase
     public virtual Action<double> Roll => null;
     /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
     public virtual Rect2? Unlike => null;
+    /// <summary>What the measure of a phone's page asks of windows made of columns, and this one, panels beside the character, does otherwise.</summary>
+    public virtual System.Text.RegularExpressions.Regex Beside => null;
     /// <summary>How far one square of the picture may be off the movie's, and how many may be a little off.</summary>
     public virtual (double Far, int NearMost) Likeness => (20, 12);
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
@@ -330,7 +332,8 @@ public partial class ProgressDriver : Node
         var set = ((PhonePageCanvas)Movie.View.Native).Set;
         var c = PhoneMeasure.Of(page, set.Ink, set.Art, image);
         GD.Print($"   {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
-        foreach (var f in c.Faults.Where(f => page.Note.Hidden || !f.Contains("something of it shows")).Take(12)) Check(false, $"{name}: {f}");
+        foreach (var f in c.Faults.Where(f => (page.Note.Hidden || !f.Contains("something of it shows")) && it.Beside?.IsMatch(f) != true).Take(12)) Check(false, $"{name}: {f}");
+        if (it.Beside != null) foreach (var f in LobbyWindowsDriver.PressFaults(page)) Check(false, $"{name}: {f}");
     }
 
     // ---- the run

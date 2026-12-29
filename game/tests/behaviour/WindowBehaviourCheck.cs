@@ -73,6 +73,8 @@ public partial class WindowBehaviourDriver : Node
         ["offer"] = () => new OfferBehaviour(),
         ["scene_exit"] = () => new SceneExitBehaviour(),
         ["salons"] = () => new SalonsBehaviour(),
+        ["salon"] = () => new SalonBehaviour(),
+        ["wardrobe"] = () => new WardrobeBehaviour(),
         ["service_bill"] = () => new ServiceBillBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),

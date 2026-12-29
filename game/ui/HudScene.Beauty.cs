@@ -372,6 +372,7 @@ public partial class HudScene
         CloseBeautySceneMovie();
         beautySceneMovie = NewSceneExitView(new SceneGameBeautyShopController { Scene = beautyScene });
         uiRoot.AddChild(beautySceneMovie);
+        ShowSceneExit();
     }
 
     /// <summary>vfunc_49: ASScene::Leave, then the swf goes (FUN_1422dc080).</summary>
@@ -388,15 +389,20 @@ public partial class HudScene
     void ShowBeauty(BeautyShopDialogController c)
     {
         if (beautyMovie != null) { beautyMovie.Host.Unload(); beautyMovie.QueueFree(); beautyMovie = null; beautyGuideVideo = null; }
-        var m = beautyMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        m.View.Blocked = () => BillOpen || c.InputOff;   // the bill is modal (UIModalDialog vfunc_8 @0x141a55380): no mouse reaches the shop, and its move and attack channels of s_keyInput are held (BillDialogController is a ModalDialogController); after a buy the root's input stays off until the answer (:1860)
-        // BeautyShopDialog.initData -> m_movieGuideDialog.initData(guideCategory, guideMoviePath) puts a looped VideoPlayer (m_moviePlayer,
-        // 320x200) in m_movie and plays the path (Common/Customize_Hair.usm, Customize_MakeUp.usm); the host draws its picture. close
-        // stops and nulls the player (the host stops with it), and the video is the movie's child: it goes with the dialog.
-        m.AddChild(beautyGuideVideo = new MovieVideo(m, assets.Packs, () => m.Host.Child("m_movieGuideDialog") is { } g ? m.Host.Get(g, "m_moviePlayer") : null));
-        c.Unloaded += () => { m.Host.Unload(); m.QueueFree(); if (beautyMovie == m) { beautyMovie = null; beautyGuideVideo = null; } };
+        var m = beautyMovie = NewBeautyView(c);
+        c.Unloaded += () =>
+        {
+            // another drawing of the open salon keeps the controller: the one shown now goes
+            if (Beauty != c || beautyMovie is not { } shown) return;
+            shown.Host.Unload();
+            shown.QueueFree();
+            beautyMovie = null;
+            beautyGuideVideo = null;
+            ShowSceneExit();
+        };
         GD.Print($"beauty shop: load={m.Loaded}");
         uiRoot.AddChild(m);
+        ShowSceneExit();
     }
 
     /// <summary>WriteItemInfo (@0x140f324f0, charactercustomizepayloadwriters.cpp:128-146) shared by BeautyShopDialog and BeautyStyleDialog.</summary>

@@ -15,6 +15,8 @@ public sealed class BagSlotLook
     /// <summary>The icon's left and top, and its size: a pet's rank frame and its skin frame leave it less room.</summary>
     public double IconAt, IconSize = 60;
     public bool Empty = true, NoDrag;
+    /// <summary>The item takes no part of its own: the second slot of one that is worn in two.</summary>
+    public bool Dark;
     /// <summary>The colour of the glow around the icon (0xRRGGBB), null = none.</summary>
     public uint? Glow;
     /// <summary>The sign over the slot's upper left corner (worn, called, event), null = none.</summary>
@@ -26,7 +28,7 @@ public sealed class BagSlotLook
     public void Clear()
     {
         Under.Clear(); Over.Clear();
-        Icon = null; IconAt = 0; IconSize = 60; Glow = null; Ribbon = null; Empty = true; NoDrag = false; Remain = Total = 0;
+        Icon = null; IconAt = 0; IconSize = 60; Glow = null; Ribbon = null; Empty = true; NoDrag = Dark = false; Remain = Total = 0;
     }
 
     static readonly string[] Grades = { null, null, "export_slot_rank_02", "export_slot_rank_03", "export_slot_rank_04", "export_slot_rank_05", "export_slot_rank_06" };
@@ -87,6 +89,7 @@ public sealed class BagSlotLook
         Icon = Find(members, "iconPath", out var icon) ? icon as string : null;
         Glow = !On(members, "dropShadowDisable") && Find(members, "itemColor", out var colour) && colour is not (null or string) ? Convert.ToUInt32(colour) & 0xffffff : null;
         NoDrag = On(members, "disableDrag");
+        Dark = On(members, "grayColor");
         if (On(members, "itemPetSkin")) (IconAt, IconSize) = (11, 38);
         else if (pet > 0) (IconAt, IconSize) = (2, 56);
 

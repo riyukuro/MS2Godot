@@ -173,47 +173,76 @@ sealed class SalonExitCase : TableCase
     }
 }
 
-/// <summary>The hair salon, the make-up and the surgery, with a player of the check's own.</summary>
+/// <summary>A salon with a player of the check's own in it, and what it sells.</summary>
+sealed class SalonGuest(UiModel model, Func<string, object[], object> call, BeautyShopFlow flow, Action<Ms2.Net.Wire.IOutPacket> send)
+{
+    public readonly Ms2Godot.Net.LiveSession Live = new();
+    static readonly EquipColor Red = new(new Rgba(60, 40, 200, 255), new Rgba(30, 30, 120, 255), new Rgba(20, 20, 90, 255), 0, 0);
+
+    List<int> Of(EquipSlot slot, int many) => model.Tables.ItemNameIds().Order().Where(i => model.Tables.Items.Get(i) is { } d && d.IsGenderAllowed(0)
+        && model.Tables.ItemModels.ForItem(d)?.FirstSlotType == (int)slot && d.IconPath?.Length > 0).Take(many).ToList();
+
+    /// <summary>The player as they came in.</summary>
+    public void Dress()
+    {
+        Live.Me.User = new UserBlock { Name = "Player", Level = 60, Gender = 0, JobCode = 10, Job = 10 };
+        Live.Me.Equips = new[] { EquipSlot.HR, EquipSlot.FA, EquipSlot.FD }.Select((s, i) => new EquipItem { Id = Of(s, 1)[0], Uid = 100 + i, Slot = s, Rarity = 1, Color = Red, Appearance = new float[13] }).ToList();
+        Live.Me.Outfit2 = [];
+    }
+
+    public void Enter(int page, int kind)
+    {
+        flow.CreateController = () => { var c = (BeautyShopDialogController)call("CreateBeauty", [Live]); c.Send = send; return c; };
+        flow.CreateCustomize = () =>
+        {
+            var c = (BeautyCustomize)call("CreateBeautyCustomize", [Live]);
+            ((BeautyItemSlots)c.NewItem.Target).Rng = new Random(7);    // both windows get the same colours and sizes
+            return c;
+        };
+        flow.Show = c => call("ShowBeauty", [c]);
+        Ms2Godot.Ui.MovieLayerHost.Layers.EnterSubScene(SubSceneId.BeautyShop);     // the bars of the field go
+        flow.Open();
+        var price = new BeautyPayment(3, 0, 1200, "");
+        flow.OnPacket(new BeautyShopPacket(0)
+        {
+            Kind = page, SlotCount = 30, SavedStyles = 2,
+            Shop = new BeautyShopData(504, kind, 0, false, 0, 0, false, price, new BeautyPayment(3, 0, 170, "")),
+            Items = Of((EquipSlot)BeautyStyleDialogController.SlotOfKind(kind), 30).Skip(1).Select((id, i) => new BeautyShopItem(id, i == 1 ? 1 : i == 2 ? 2 : 0, i == 3 ? 90 : 0, 0, 0, i % 4 == 3 ? new BeautyPayment(0, 0, 500000, "") : price)).ToArray(),
+        });
+    }
+}
+
+/// <summary>The hair salon, the make-up and the surgery.</summary>
 sealed class SalonCase : TableCase
 {
     public override string MovieField => "beautyMovie";
     public override string ControllerField => null;
     public override UiController Controller => Flow?.Current;
     BeautyShopFlow Flow => D.Field<BeautyShopFlow>("beautyFlow");
-    Ms2Godot.Net.LiveSession live;
-    (int Page, int Kind, EquipSlot Slot) now = (1, 1, EquipSlot.HR);
-
-    List<int> Of(EquipSlot slot, int many) => Model.Tables.ItemNameIds().Order().Where(i => Model.Tables.Items.Get(i) is { } d && d.IsGenderAllowed(0)
-        && Model.Tables.ItemModels.ForItem(d)?.FirstSlotType == (int)slot && d.IconPath?.Length > 0).Take(many).ToList();
-    static readonly EquipColor Red = new(new Rgba(60, 40, 200, 255), new Rgba(30, 30, 120, 255), new Rgba(20, 20, 90, 255), 0, 0);
+    // the panels stand round the character; a list ends in the middle of a row where more follows; the signs lie on the tiles' pictures
+    static readonly string beside = string.Join('|', "/ area: ", "content / (basic .*margins|list: something|.* from its area's edge|.*: cut by its list)",
+        @"content / (look|choice) \d+: its (fill|picture gear|picture lock) is drawn at ", "options / .* from its area's edge", "change / film: its fill is drawn at ");
+    /// <summary>The panel goes on under the cut-out at the right edge, its parts end before it: that much is no uneven margin.</summary>
+    public override System.Text.RegularExpressions.Regex Beside => D.Page is { } page ? new($@"{beside}|panel / .*: margins of \d+ left and {page.M.SafeLeft} right$") : new(beside);
+    /// <summary>The window lies over the whole screen: the clock of the HUD's top line goes on between the two pictures. And the sentence over
+    /// the random hair, whose last line the movie leaves out.</summary>
+    public override IEnumerable<Rect2> OwnParts => now.Page == 2 && D.Window is BeautyWindow { PanelAt: var (x, y) } ? [clock, new Rect2((float)x + 95, (float)y + 95, 350, 50)] : [clock];
+    static readonly Rect2 clock = new(0, 0, 640, 24);
+    SalonGuest guest;
+    (int Page, int Kind) now = (1, 1);
 
     public override void Prepare()
     {
-        if (live != null) return;
-        live = new Ms2Godot.Net.LiveSession();
-        live.Me.User = new UserBlock { Name = "Player", Level = 60, Gender = 0, JobCode = 10, Job = 10 };
-        live.Me.Equips = new[] { EquipSlot.HR, EquipSlot.FA, EquipSlot.FD }.Select((s, i) => new EquipItem { Id = Of(s, 1)[0], Uid = 100 + i, Slot = s, Rarity = 1, Color = Red, Appearance = new float[13] }).ToList();
-        live.Me.Outfit2 = [];
-        Flow.CreateController = () => { var c = (BeautyShopDialogController)D.Call("CreateBeauty", live); c.Send = D.Sent.Add; return c; };
-        Flow.CreateCustomize = () => (IBeautyCustomize)D.Call("CreateBeautyCustomize", live);
-        Flow.Show = c => D.Call("ShowBeauty", c);
+        if (guest != null) return;
+        guest = new SalonGuest(Model, (name, args) => D.Call(name, args), Flow, D.Sent.Add);
+        guest.Dress();
     }
 
-    public override void Open()
-    {
-        Flow.Open();
-        var price = new BeautyPayment(3, 0, 1200, "");
-        Flow.OnPacket(new BeautyShopPacket(0)
-        {
-            Kind = now.Page, SlotCount = 30, SavedStyles = 2,
-            Shop = new BeautyShopData(504, now.Kind, 0, false, 0, 0, false, price, new BeautyPayment(3, 0, 170, "")),
-            Items = Of(now.Slot, 30).Skip(1).Select((id, i) => new BeautyShopItem(id, i == 1 ? 1 : i == 2 ? 2 : 0, i == 3 ? 90 : 0, 0, 0, i % 4 == 3 ? new BeautyPayment(1, 0, 500000, "") : price)).ToArray(),
-        });
-    }
+    public override void Open() => guest.Enter(now.Page, now.Kind);
 
-    async Task Now(string name, int page, int kind, EquipSlot slot)
+    async Task Now(string name, int page, int kind)
     {
-        now = (page, kind, slot);
+        now = (page, kind);
         Flow.Current?.CloseAtOnce();
         await D.Frames(3);
         Open();
@@ -223,57 +252,87 @@ sealed class SalonCase : TableCase
 
     public override async Task Pictures()
     {
-        await Now("hair", 1, 1, EquipSlot.HR);
-        await Now("special", 2, 1, EquipSlot.HR);
-        await Now("makeup", 1, 2, EquipSlot.FD);
-        await Now("face", 1, 3, EquipSlot.FA);
-        await Now("skin", 3, 4, EquipSlot.FA);
-        await Now("dye", 4, 1, EquipSlot.HR);
+        await Now("hair", 1, 1);
+        await Now("special", 2, 1);
+        await Now("makeup", 1, 2);
+        await Now("face", 1, 3);
+        await Now("skin", 3, 4);
+        await Now("dye", 4, 1);
     }
 }
 
-/// <summary>The wardrobe with looks whose things are held, gone, two-handed and none.</summary>
+/// <summary>Saved looks for the wardrobe's checks: one whose things are partly gone, an empty one, and one with a two-handed weapon, a suit, a hat
+/// whose time is over and gloves of another job.</summary>
+sealed class WardrobeLooks
+{
+    public readonly ClosetTabStore Store = new();
+    public readonly Dictionary<long, Item> Held = new();
+    readonly UiModel model;
+    long uid = 1;
+
+    public WardrobeLooks(UiModel model)
+    {
+        this.model = model;
+        Store.Limit = model.Tables.MaxClosetMaxCount;
+        var plain = new List<WardrobeSlot>();
+        foreach (var s in new[] { EquipSlot.RH, EquipSlot.CP, EquipSlot.CL, EquipSlot.PA, EquipSlot.MT, EquipSlot.EY, EquipSlot.EA, EquipSlot.BE, EquipSlot.GL, EquipSlot.SH })
+            if (First(s, d => !Pair(d) && d.EquipSubtype != 0x16) is { } d) Put(plain, s, d, uid % 3 != 0);
+        Store.Receive(new WardrobeTab(0, 0, 0, "Hunting", plain));
+        Store.Receive(new WardrobeTab(1, 1, 0, "Party", []));
+        var odd = new List<WardrobeSlot>();
+        if (First(EquipSlot.RH, Pair) is { } bow) Put(odd, EquipSlot.RH, bow, true);
+        if (First(EquipSlot.CL, d => d.EquipSubtype == 0x16) is { } suit) Put(odd, EquipSlot.CL, suit, true);
+        if (First(EquipSlot.CP, static _ => true) is { } hat && Put(odd, EquipSlot.CP, hat, true) is { } old) old.ExpiryTime = 1;
+        if (First(EquipSlot.GL, d => d.JobLimit.Count > 0 && !d.IsJobAllowed(Ms2.Ui.PlayerState.JobGroupOfSubJob(model.Player.SubJob))) is { } gloves) Put(odd, EquipSlot.GL, gloves, true);
+        Store.Receive(new WardrobeTab(2, 0, 0, "Boss", odd));
+    }
+
+    bool Pair(ItemData d) => WornEquipment.IsTwoHanded(d, model.Tables.ItemModels);
+    ItemData First(EquipSlot slot, Func<ItemData, bool> where) => model.Tables.ItemNameIds().Order().Select(i => model.Tables.Items.Get(i))
+        .FirstOrDefault(d => d?.IconPath?.Length > 0 && model.Tables.ItemModels.ForItem(d)?.FirstSlotType == (int)slot && where(d));
+    Item Put(List<WardrobeSlot> into, EquipSlot slot, ItemData d, bool held)
+    {
+        int grade = 1 + (int)uid % 5;
+        into.Add(new WardrobeSlot(uid, d.Id, (int)slot - 1, grade));
+        var item = Item.Create(model.Tables.Items, d.Id, grade);
+        if (held) Held[uid] = item;
+        uid++;
+        return item;
+    }
+
+    public void Give(ClosetDialogController c, Action<Ms2.Net.Wire.IOutPacket> send)
+    {
+        (c.Store, c.Send, c.FindOwnedItem) = (Store, send, u => Held.GetValueOrDefault(u));
+        c.OnTabReceived(0);
+    }
+}
+
+/// <summary>The wardrobe with the <see cref="WardrobeLooks"/>.</summary>
 sealed class WardrobeCase : TableCase
 {
     public override string MovieField => "closetMovie";
     public override string ControllerField => "closet";
     ClosetDialogController C => (ClosetDialogController)D.Controller;
-    readonly ClosetTabStore store = new();
-    readonly Dictionary<long, Item> held = new();
-    List<int> Of(EquipSlot slot, int many) => Model.Tables.ItemNameIds().Order().Where(i => Model.Tables.Items.Get(i) is { } d
-        && Model.Tables.ItemModels.ForItem(d)?.FirstSlotType == (int)slot && d.IconPath?.Length > 0).Take(many).ToList();
+    WardrobeLooks looks;
 
-    public override void Prepare()
-    {
-        if (store.Count > 0) return;
-        store.Limit = Model.Tables.MaxClosetMaxCount;
-        var slots = new List<WardrobeSlot>();
-        long uid = 1;
-        foreach (var s in new[] { EquipSlot.RH, EquipSlot.CP, EquipSlot.CL, EquipSlot.PA, EquipSlot.MT, EquipSlot.EY, EquipSlot.EA, EquipSlot.BE, EquipSlot.GL, EquipSlot.SH })
-            foreach (int id in Of(s, 1))
-            {
-                slots.Add(new WardrobeSlot(uid, id, (int)s - 1, 1 + (int)uid % 5));
-                if (uid % 3 != 0) held[uid] = Item.Create(Model.Tables.Items, id, 1 + (int)uid % 5);
-                uid++;
-            }
-        store.Receive(new WardrobeTab(0, 0, 0, "Hunting", slots));
-        store.Receive(new WardrobeTab(1, 1, 0, "Party", []));
-    }
+    public override void Prepare() => looks ??= new WardrobeLooks(Model);
     public override void Open()
     {
         D.Call("ToggleCloset");
-        if (C == null) return;
-        (C.Store, C.Send, C.FindOwnedItem) = (store, D.Sent.Add, u => held.GetValueOrDefault(u));
-        C.OnTabReceived(0);
+        if (C != null) looks.Give(C, D.Sent.Add);
     }
     public override async Task Pictures()
     {
         await D.Look("first");
-        await D.On(130, 65, true);
-        await D.Seconds(0.8);
+        await Turn(1);
         await D.Look("empty");
-        await D.On(60, 210, true);
+        await Turn(2);
+        await D.Look("odd");
+    }
+    async Task Turn(int look)
+    {
+        if (D.Page is PhoneClosetWindow w) await D.Tap(w.Tabs, "look " + look);
+        else await D.On(ClosetWindow.XOfTab(look) + 60, 65, true);
         await D.Seconds(0.8);
-        await D.Look("kinds");
     }
 }

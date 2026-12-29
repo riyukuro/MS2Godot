@@ -97,6 +97,8 @@ public partial class NativeArtCostCheck : Node
         ("premium club", VipCanvas.Movie, VipCanvas.Ask, 1000),
         ("offer", OfferCanvas.Movie, OfferCanvas.Ask, 1000),
         ("scene exit", SceneExitCanvas.Movie, SceneExitCanvas.Ask, 1000),
+        ("salon", BeautyCanvas.Movie, BeautyCanvas.Ask, 1500),
+        ("wardrobe", ClosetCanvas.Movie, ClosetCanvas.Ask, 400),
         ("salons", SalonsCanvas.Movie, SalonsCanvas.Ask, 1000),
         ("the salons' bill", ServiceBillCanvas.Movie, ServiceBillCanvas.Ask, 1000),
         ("options", OptionCanvas.Movie, OptionCanvas.Ask, 1120),
