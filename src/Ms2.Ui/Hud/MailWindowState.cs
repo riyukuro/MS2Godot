@@ -6,7 +6,7 @@ namespace Ms2.Ui.Hud;
 [Flags]
 public enum MailDirty
 {
-    None = 0, Back = 1, Buttons = 2, Tabs = 4, List = 8, Page = 16, Letter = 32, LetterPlace = 64, Actions = 128, Motion = 256, Slots = 512, All = 1023,
+    None = 0, Back = 1, Buttons = 2, Tabs = 4, List = 8, Page = 16, Letter = 32, LetterPlace = 64, Actions = 128, Motion = 256, Slots = 512, Link = 1024, All = 2047,
 }
 
 /// <summary>What the open letter's first button does.</summary>

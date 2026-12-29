@@ -36,7 +36,7 @@ public sealed partial class ChatCanvas : NativeWindowCanvas
     readonly ChatWindow win;
     readonly Func<HtmlImage, TextNode.ImageBox> box;
 
-    DrawLayer panel, log, scroll, tabs, blink, input, subject, effect, buttons, preview, previewImage, targets, menu, held;
+    DrawLayer panel, log, link, scroll, tabs, blink, input, subject, effect, buttons, preview, previewImage, targets, menu, held;
     readonly Part[] menuRows = new Part[ChatWindow.MenuRows];
     Part grip;
     NativeFieldView field;
@@ -101,6 +101,7 @@ public sealed partial class ChatCanvas : NativeWindowCanvas
 
         panel = NewLayer();
         log = NewLayer();
+        link = NewLayer();
         scroll = NewLayer();
         grip = NewPart(Resize, 0, p => DrawPicture(p.Layer, pics.Get(Resize, p.Frame), At(win.ResizeRect)));
         tabs = NewLayer();
@@ -144,6 +145,7 @@ public sealed partial class ChatCanvas : NativeWindowCanvas
         if ((dirty & ChatDirty.Alpha) != 0) RenderingServer.CanvasItemSetModulate(panel.Id, new Color(1, 1, 1, (float)win.Alpha));
         if ((dirty & ChatDirty.Tabs) != 0) DrawTabs();
         if ((dirty & ChatDirty.Log) != 0) DrawLog();
+        if ((dirty & (ChatDirty.Log | ChatDirty.Link)) != 0) DrawLink();
         if ((dirty & ChatDirty.Scroll) != 0) DrawScroll();
         if ((dirty & ChatDirty.Buttons) != 0) { DrawInput(); DrawButtons(); }
         if ((dirty & (ChatDirty.Targets | ChatDirty.Buttons)) != 0) DrawSubject();
@@ -239,6 +241,19 @@ public sealed partial class ChatCanvas : NativeWindowCanvas
             text.Draw(cut, logStyle, block, new Rect2((float)r.X, (float)(r.Y + y), (float)r.W, block.Height + 4), Vector2.Zero, logStyle.Color, log.Pages, partOfMore: true);
             y += block.Advance;
         }
+    }
+
+    // the line under the link the mouse is on: the lines themselves stay as they are drawn
+    void DrawLink()
+    {
+        link.Clear();
+        var (list, over) = (win.Log, win.Link);
+        if (!over.Any || logStyle == null || over.Entry >= list.Count || list[over.Entry] is not RichText block) return;
+        var r = win.LogRect;
+        double y = list.FirstOffset;
+        for (int i = list.FirstEntry; i < over.Entry; i++) y += list[i]?.Advance ?? 0;
+        var cut = link.Cut(R(r with { H = Math.Min(r.H, list.RowsEnd + 4) }));
+        text.Underline(cut, logStyle, block, over.Parts, new Rect2((float)r.X, (float)(r.Y + y), (float)r.W, block.Height + 4), Vector2.Zero, logStyle.Color, link.Pages, partOfMore: true);
     }
 
     void DrawScroll()

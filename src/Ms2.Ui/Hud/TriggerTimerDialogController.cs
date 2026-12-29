@@ -26,6 +26,8 @@ public sealed class TriggerTimerDialogController : UiController
     /// <summary>UITriggerTimerDialog's ctor (@0x141b330c0, uitriggertimerdialog.cpp:43) has no SetTweenEnabled: m_c4 stays 0, so CloseDialog
     /// unloads at once (FUN_141924330, uidialog.cpp:393) and a following OpenDialog loads it again.</summary>
     protected override bool TweenEnabled => false;
+    protected override bool HasDragBar => PartHost != null || base.HasDragBar;
+    protected override bool KeepsGivenPlace => PartHost != null;
     public override bool AlwaysOn => true;                         // ctor SetFlag(0, 1)
 
     /// <summary>The field timer it reads (WorldService's).</summary>
@@ -57,7 +59,7 @@ public sealed class TriggerTimerDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Clock = PartHost == null ? null : new NativeTimer(Host, PartHost.Entity, firstStands: true);
+        Clock = PartHost == null ? null : new NativeTimer(Host, PartHost, firstStands: true);
     }
 
     protected override bool AlignEntity(double stageW, double stageH) => PartHost == null && base.AlignEntity(stageW, stageH);

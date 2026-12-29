@@ -51,6 +51,42 @@ public class NativeEventWidgetTests
         return (c, c.Native, p);
     }
 
+    /// <summary>The widget goes where its movie goes: an edge draws it to itself, and it stops above the exp bars.</summary>
+    [Test, GameData]
+    public void TheWidgetIsDraggedAsTheMovieIs([Values(1080, 720)] int high)
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        double wide = high * 16 / 9;
+        string[] Drags(bool native)
+        {
+            var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
+            var c = new Event(model, 0) { Current = 3, Clock = () => tick };
+            Player p;
+            if (native) { NativeEventWidget.NewHost(c); p = c.PartHost.Player; } else p = TestData.Movies(packs).Open(c.Movie, r => r.Budget = 40_000_000, c.Libraries).Item2;
+            (p.StageW, p.StageH) = (wide, high);
+            var h = new UiHost(p, c, model);
+            Assert.That(h.Load(), Is.True);
+            c.LayoutAndClear(wide, high);
+            var e = (AsDisplayObject)h.Entity;
+            void Frames(int n) { for (int i = 0; i < n; i++) p.Tick(); }
+            return new[] { (-90.0, 200.0), (9, 200), (30, 200), (40, 200), (700, 200), (wide - 68 - 40, 200), (wide - 68 - 30, 200), (wide, 200), (500, -90), (500, high / 30 - 4), (500, 60), (500, high - 170), (500, high - 155), (500, high) }.Select(d =>
+            {
+                var (x, y) = d;
+                (e.x, e.y) = (400, 220);
+                Frames(3);
+                p.MouseMove(410, 230); Frames(3);
+                p.MouseButton(true); Frames(2);
+                for (int i = 1; i <= 8; i++) { p.MouseMove(410 + (x - 400) * i / 8, 230 + (y - 220) * i / 8); Frames(1); }
+                p.MouseMove(x + 10, y + 10.1); Frames(1);       // the movie looks at where it was before the move
+                p.MouseButton(false); Frames(10);
+                return $"to {x:0},{y:0}: {e.x:0},{e.y:0}";
+            }).ToArray();
+        }
+        string[] movie = Drags(false), drawn = Drags(true);
+        for (int i = 0; i < movie.Length; i++) TestContext.Out.WriteLine($"{movie[i]} | {drawn[i]}");
+        Assert.That(drawn, Is.EqualTo(movie));
+    }
+
     static (double X, double Y) Middle(NativeEventWidget w, Spot spot)
     {
         var b = spot == Spot.Ground ? new RectD(0, 0, 4, 20) : w.PlaceOf(spot);
