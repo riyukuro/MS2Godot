@@ -307,4 +307,20 @@ public class FieldRewardsWindowTests
         Assert.That(b.Find("about 0 0"), Is.Not.Null);
         Assert.That((b.Model.StepBack(), b.C.IsClosed), Is.EqualTo((true, false)), "Back closes the words first");
     }
+
+    /// <summary>On a phone the field's texts, the button and the squares begin at one left edge, with a row of squares that is full too.</summary>
+    [Test, GameData]
+    public void ThePhonesFieldHasOneLeftEdge()
+    {
+        foreach (int items in new[] { 0, 20 })
+            foreach (double text in new[] { 1, 1.5 })
+            {
+                var b = Open(true, text, items: items);
+                b.Phone.Translate = Words;
+                Pick(b, Mid);
+                Pick(b, Low);
+                foreach (string part in new[] { "level", "drops", "guide", "possible", "item 0" })
+                    Assert.That(b.Find(part)?.Box.X, Is.EqualTo(b.Find("name")!.Value.Box.X), $"{part}, {items} items, text {text}");
+            }
+    }
 }

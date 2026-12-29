@@ -78,7 +78,7 @@ public sealed class PhoneFieldRewardsWindow : PhonePlainWindow<FieldRewardsModel
         }
         Line("possible", T("$s_reward_dashboard_possible"), size, PhoneKit.White, w);
         int end = WholeOf(area).Bottom;
-        Items(area, new PhoneRect(c.X, y + M.Gap, c.W, end - y - M.Gap), Model.Slots, static i => "item " + i);
+        Items(area, new PhoneRect(x, y + M.Gap, w, end - y - M.Gap), Model.Slots, static i => "item " + i, left: true);
 
         void Line(string name, string s, int of, uint color, int room)
         {
