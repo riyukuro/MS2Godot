@@ -101,6 +101,8 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     protected virtual bool HasTitleBar => Sizes is { BarWidth: > 0, BarHeight: > 0 };
     /// <summary>Where the window and its title bar begin: a panel may reach above or left of the point the window is placed by.</summary>
     protected virtual (double X, double Y, double BarX, double BarY) Places => default;
+    /// <summary>The window takes the mouse this far around it too: its ground goes on over the whole stage.</summary>
+    protected virtual double Around => 0;
     /// <summary>The size the window gives when it is put beside another one or kept on the stage, for a window that counts more than
     /// its panel; null: the panel's.</summary>
     protected virtual (double Width, double Height)? OuterSize => null;
@@ -189,10 +191,11 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         ((AsContainer)Player.Root).addChild(e);
         // a window that has no size yet still gets boxes: one drawn 0 wide could never be made wider
         var (width, height, barWidth, barHeight) = Sizes;
-        panel = Box(e, "m_panel", Math.Max(width, 1), Math.Max(height, 1));
+        panel = Box(e, "m_panel", Math.Max(width + 2 * Around, 1), Math.Max(height + 2 * Around, 1));
         bar = Box(e, DragBarName, Math.Max(barWidth, 1), Math.Max(barHeight, 1));
         bar.mouseEnabled = false;
         (panel.x, panel.y, bar.x, bar.y) = Places;
+        (panel.x, panel.y) = (panel.x - Around, panel.y - Around);
         if (OuterSize == null) e.SetDynamic("m_panel", panel);
         else
         {
@@ -237,7 +240,8 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         var (width, height, barWidth, barHeight) = Sizes;
         var (x, y, barX, barY) = Places;
         static void Set(AsSprite s, double x, double y, double w, double h) => (s.x, s.y, s.width, s.height) = (x, y, w, h);
-        Set(panel, x, y, width, height);
+        Set(panel, x - Around, y - Around, width + 2 * Around, height + 2 * Around);
+        if (Around > 0) Entity.SizeBounds = new RectD(x, y, width, height);
         Set(bar, barX, barY, barWidth, barHeight);
         bool has = HasTitleBar;
         bar.name = has ? DragBarName : "m_noDragBar";     // found by its name too

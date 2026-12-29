@@ -171,8 +171,10 @@ public class ClubDialogTests
         Assert.That(r.C.OnCallback("onWithdrawal", Array.Empty<object>()), Is.False);
         var box = r.Only();
         Assert.That(box.InvokeCallback(1, null), Is.True);
-        Assert.That(r.Sent, Is.Empty, "no leaves it");
         box.InvokeCallback(0, null);
+        Assert.That(r.Sent, Is.Empty, "no leaves it, and an answered box answers nothing more");
+        r.C.OnCallback("onWithdrawal", Array.Empty<object>());
+        r.Boxes[1].InvokeCallback(0, null);
         Assert.That(r.Sent.Single(), Is.EqualTo(new ClubLeaveRequest(5)));
     }
 

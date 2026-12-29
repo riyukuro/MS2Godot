@@ -90,9 +90,9 @@ public sealed class AttendGiftState
     }
 
     /// <summary>FUN_14102d610 (:308): a changed attended-days value refreshes a loaded window.</summary>
-    void OnAttendedDaysChanged(GameEventVariable _) { if (IsLoaded()) RefreshAll(); }
+    void OnAttendedDaysChanged(GameEventVariable _) { Answered(); if (IsLoaded()) RefreshAll(); }
     /// <summary>FUN_14102d650 (:310): a changed points value updates the use-point button of a loaded window.</summary>
-    void OnPointsChanged(GameEventVariable _) { if (IsLoaded()) UpdateUsePointButton(); }
+    void OnPointsChanged(GameEventVariable _) { Answered(); if (IsLoaded()) UpdateUsePointButton(); }
 
     /// <summary>The character's own time of an event (CMyCharacter::HasTime).</summary>
     public bool HasTime(int id) => attend.TryGetTime(id, out _);
@@ -105,6 +105,7 @@ public sealed class AttendGiftState
     /// </summary>
     public void OnAttendance(AttendanceMessage m)
     {
+        if (m is AttendanceMessage.RefreshAll or AttendanceMessage.SelectEvent or AttendanceMessage.Error) Answered();
         switch (m)
         {
             case AttendanceMessage.RefreshAll: RefreshAll(); break;
@@ -116,6 +117,7 @@ public sealed class AttendGiftState
                 else Open();
                 break;
             case AttendanceMessage.Error e:
+                if (IsLoaded()) RefreshAll();
                 if (ErrorKey(e.Result) is { } key)
                 {
                     if (ReferenceEquals(SystemNotice, NoOpNotice)) (pendingNotices ??= new List<string>()).Add(key);
@@ -146,6 +148,8 @@ public sealed class AttendGiftState
     /// <summary>FUN_141924630 (the window is loaded and open); set by the window.</summary>
     public Func<bool> IsOpen = () => false;
     public Action RefreshAll = () => { };
+    /// <summary>The server answered what the window asked it: told before the window is refreshed.</summary>
+    public Action Answered = () => { };
     public Action UpdateEventButtons = () => { };
     /// <summary>vfunc_67: close the window.</summary>
     public Action Close = () => { };
@@ -292,6 +296,9 @@ public sealed class AttendGiftState
         if (end == 0) return false;
         return Day(serverTime()) <= Day(end);
     }
+
+    /// <summary>The server's day.</summary>
+    public long Today => Day(serverTime());
 
     /// <summary>The CMsTime truncation to a local day (the zone offset applied).</summary>
     static long Day(long t) => (long)Math.Floor((t - Net.MsTime.CalcZoneOffset) / 86400.0);

@@ -295,6 +295,17 @@ play_helper	tooltip|state	native|tooltip	(over|right) (any )?bait|server gives \
 survival_lobby	picture|change	take \d	.*	The button says all of its label. The movie wraps it and shows only the first word.
 survival_result	state	place	.*	The movie lies over the whole stage from 0,0; the native window begins where its parts are.
 survival_result	picture|change	bonus 0	server wins|reopen	The native window shows the arrow of a bonus with the result it belongs to. The movie places it only while it opens, so a second result in an open window lacks it.
+attend	picture	event 2	.*	The native window writes a long name whole and smaller where the movie cuts it off.
+attend	tooltip|state	movie|tooltip	out	A held button hides what the mouse passes; the movie explains it all the same.
+club	picture|change|motion|time	deed 1|the rest|.*deed 1.*	key Enter|server refuses|out	After a yes "leave" stays off until the server has answered, so that one yes is one request. The movie lets it be pressed again.
+club	sound	button_click	out|over .*|click .*	A press on a club that is slid away clicks in the movie though no club is picked. The native window is still.
+entrance	call	Send\(GlobalPortalEnter.*	(double-)?click entry.*|release	Within a second of a press on an entry the native notice asks nothing more: the field changes, or a notice says why not. The movie asks at each press.
+pad_menu	time	window	server (up|down|left|right)	The light round an entry with news begins at any of its places in the native bar, so that it costs nothing from frame to frame.
+alliance	sound	button_click	(click|press) .*(accept|ticket) \d+|release	A button that lies inside another makes the movie ask for the click sound twice; one is heard.
+alliance	picture|change|motion	accept \d+	(click|press) .*accept \d+|release	A pressed button is off until the server answers: a press asks once.
+alliance	time	window	(click|press) .*|release	Under the box that asks, the original's button still goes through its light. Ours stands still.
+alliance	picture|change|motion	.*	server .*	The original's list stays as it was until the window is opened again. Ours shows what the server answered.
+fame_banner	time	window	server enters	The last light fades slowly: which frame counts as the last one depends on when the banner began.
 home_info	time	window	click balance	The movie's light takes longer to come and to go.
 home_info	sound	button_click	click (remove|any) \d+|click book|press any \d+|drag any \d+ -> any \d+	A button that lies inside another makes the movie ask for the click sound twice; one is heard.
 home_info	picture|change	remove \d+|the rest	wheel remove \d+ .*|wheel any \d+ .*	After the wheel the button that came under the mouse lights at once. The movie lights it with the next move of the mouse.

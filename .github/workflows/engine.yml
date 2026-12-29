@@ -305,6 +305,6 @@ jobs:
           Check the downloads against SHA256SUMS.txt. The three symbols archives are not needed to run anything: they turn
           the addresses of a crash report into function names (engine/crash-names.py).
           EOF
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
             --title "Godot 4.8-stable engine for MS2Godot ($TAG)" --notes-file notes.md \
             dist/godot-4.8-stable-ms2-*.tar.xz dist/godot-4.8-stable-ms2-*.zip dist/SHA256SUMS.txt

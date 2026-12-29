@@ -101,6 +101,7 @@ public class AttendGiftDialogTests
             IsPreviewHudOn = () => r.HudOn,
             PreviewItem = it => r.Previews.Add(it.Data.Id.ToString()),
             ShowDetail = r.Details.Add,
+            QuestionStands = _ => true,
         };
         r.C = c;
         before?.Invoke(r);
@@ -282,9 +283,19 @@ public class AttendGiftDialogTests
         Assert.That(box.Check0Enabled, Is.True);
         Assert.That(box.Callback(1, box), Is.True, "no: handled");
         Assert.That(r.Sent, Is.Empty, "no sends nothing");
+        MessageBoxData Again() { r.Boxes.Clear(); r.Click("m_payAttendButton"); return r.Boxes.Single(); }
+        box = Again();
+        r.Click("m_payAttendButton");
+        Assert.That(r.Boxes, Has.Count.EqualTo(1), "one question at a time");
         Assert.That(box.Callback(0, box), Is.True);
+        Assert.That(box.Callback(0, box), Is.True, "a second answer to the same question sends nothing");
         Assert.That(r.Sent.Select(r.Bytes).Select(Convert.ToHexString), Is.EqualTo(new[] { "043A9802000807060504030201" }));
         r.Sent.Clear();
+        r.Boxes.Clear();
+        r.C.OnPay();
+        Assert.That(r.Boxes, Is.Empty, "nothing is asked while the server has not answered");
+        r.State.OnAttendance(new AttendanceMessage.Error(1));
+        box = Again();
         box.Check0Selected = false;
         box.Callback(0, box);
         Assert.That(r.Sent.Select(r.Bytes).Select(Convert.ToHexString), Is.EqualTo(new[] { "043A9802000000000000000000" }), "the box's checkbox off: coupon 0");

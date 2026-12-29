@@ -87,6 +87,14 @@ public partial class WindowBehaviourDriver : Node
         ["duel_result"] = () => new DuelResultBehaviour(),
         ["survival_lobby"] = () => new SurvivalLobbyBehaviour(),
         ["survival_result"] = () => new SurvivalResultBehaviour(),
+        ["attend"] = () => new AttendBehaviour(),
+        ["club"] = () => new ClubBehaviour(),
+        ["alliance"] = () => new AllianceBehaviour(),
+        ["entrance"] = () => new EntranceBehaviour(),
+        ["pad_menu"] = () => new PadMenuBehaviour(),
+        ["fame_banner"] = () => new FameBannerBehaviour(),
+        ["introduce"] = () => new IntroduceBehaviour(),
+        ["mass_event"] = () => new MassEventBehaviour(),
         ["premium_club"] = () => new VipBehaviour(),
         ["offer"] = () => new OfferBehaviour(),
         ["scene_exit"] = () => new SceneExitBehaviour(),
@@ -321,6 +329,7 @@ public partial class WindowBehaviourDriver : Node
         window.Fresh();
         nextPlace = opened = 0;
         if (keeping) stood.Clear();
+        await window.Settle();
         mouse = new Vector2(-1, -1);
         Move(new Vector2(5, 5));
         await Frames(2);
@@ -334,6 +343,8 @@ public partial class WindowBehaviourDriver : Node
         try
         {
             Open();
+            // the same form twice has no differences
+            if (window.Dialog != null && window.Drawn == original) throw new InvalidOperationException($"the {(original ? "movie" : "native window")} was asked for, and the other one is shown");
             await Look(seen, "open", first);
             foreach (var step in steps)
             {
@@ -366,15 +377,21 @@ public partial class WindowBehaviourDriver : Node
     void StandTheSame()
     {
         if (window.Dialog?.Host?.Controller is not { } controller) return;
-        if (window.Dialog.View.Native != null) stood.Add(controller.OpenPosition());
+        if (window.Drawn) stood.Add(controller.OpenPosition());
         else if (opened < stood.Count) controller.TakePlace(stood[opened++]);
+    }
+
+    /// <summary>Notes what the window asks the game for from now on.</summary>
+    public void Listen()
+    {
+        foreach (var o in window.Askers) { FrameClock.Give(o); recorder.Listen(o, window.Done, window.Ignored); }
     }
 
     void Open()
     {
         window.Open();
         if (window.OwnMiddle) StandTheSame();
-        foreach (var o in window.Askers) { FrameClock.Give(o); recorder.Listen(o, window.Done, window.Ignored); }
+        Listen();
         shown.Clear();
         var player = window.Dialog.Host.Player;
         var to = player.External;
@@ -491,7 +508,7 @@ public partial class WindowBehaviourDriver : Node
         if (window.Dialog is { } dialog)
         {
             var entity = (Ms2.Avm2.Flash.AsDisplayObject)dialog.Host.Entity;
-            var own = dialog.View.Native != null ? window.Corner : default;
+            var own = window.Drawn ? window.Corner : default;
             state.Add(("place", $"{Math.Round(entity.x + own.X)},{Math.Round(entity.y + own.Y)}"));
             state.Add(("typing", dialog.Host.Player.Focus is Ms2.Avm2.Flash.AsTextField { type: "input" } f ? $"\"{f.text}\"" : "no"));
             state.Add(("cursor", CursorDelegate.Current.ToString()));
@@ -670,10 +687,9 @@ public partial class WindowBehaviourDriver : Node
         if (window.Dialog is { Host.Entity: Ms2.Avm2.Flash.AsDisplayObject e } d)
         {
             stage = d.View.GetGlobalTransformWithCanvas();
-            bool covers = window.MovieCovers && d.View.Native == null;
-            if (!covers) corner = new Vector2((float)e.x, (float)e.y);      // else the native window's, which has played before
             scale = new Vector2((float)e.scaleX, (float)e.scaleY);      // the native map is drawn smaller on a small stage
-            if (d.View.Native == null) corner -= window.Corner * scale;
+            // a movie over the whole stage: the native window's corner, which has played before
+            if (window.Drawn || !window.MovieCovers) corner = new Vector2((float)e.x, (float)e.y) - (window.Drawn ? default : window.Corner * scale);
         }
         return stage * (corner + new Vector2((float)x, (float)y) * scale);
     }

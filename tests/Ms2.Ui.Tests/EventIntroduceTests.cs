@@ -116,6 +116,26 @@ public class EventIntroduceTests
             Is.EqualTo(new[] { "UIEventIntroduce_movie_round", "UIEventIntroduce_movie_fight", "UIEventIntroduce_movie_final_round" }));
     }
 
+    /// <summary>The field is left: a movie that still plays is made anew, one that is over is left alone.</summary>
+    [Test, GameData]
+    public void TheFieldsEndMakesAMovieThatStillPlaysAnew()
+    {
+        var e = Open();
+        uint now = 5000;
+        int made = 0;
+        (e.C.TickMs, e.C.ReloadMovie) = (() => now, () => made++);
+        e.C.FieldReloaded();
+        Assert.That(made, Is.Zero, "nothing was shown");
+        e.C.OnRound(1, 3000);
+        now += 2000;
+        e.C.FieldReloaded();
+        Assert.That((made, e.C.LastCall), Is.EqualTo((1, (string)null)));
+        e.C.OnFight(500);
+        now += 5000;
+        e.C.FieldReloaded();
+        Assert.That(made, Is.EqualTo(1));
+    }
+
     /// <summary>Before the load (m_30 empty) a call does nothing.</summary>
     [Test]
     public void ACallBeforeTheLoadDoesNothing()

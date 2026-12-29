@@ -292,6 +292,7 @@ public partial class HudScene
         }
         if (part == TouchHudPart.EventEntrance)
         {
+            if (globalPortal.Native is { Phone: true }) return;        // a phone's card finds its own place
             // the settled dialog's too: it opens from nothing
             var at = touchHomes[(int)part] = new Vector2(touchLayout.Width - touchLayout.HudSide - EntranceW * unit, touchLayout.Height - (float)(globalPortal.BottomInset + EntranceBottom) * unit - EntranceH * unit);
             touchPlaces.Set(part, at.X, at.Y, EntranceW * unit, EntranceH * unit);

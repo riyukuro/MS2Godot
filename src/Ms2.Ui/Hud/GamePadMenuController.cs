@@ -45,6 +45,10 @@ public sealed class GamePadMenuController : UiController
     public event Action<GameMenuDef> MenuAction;
     public event Action<int> ToggleDialog;
 
+    /// <summary>Ours: the entries name the keys of the keyboard only while one is in use, for a pad and a finger press none.</summary>
+    public Func<bool> NamesKeys = static () => true;
+    internal static string WithKey(string caption, string key) => key.Length > 0 ? caption + " [" + key + "]" : caption;
+
     readonly List<GameMenuItem> menus = new();                 // m_menus: the top items not yet handed to the movie
     readonly Dictionary<int, int> enable = new();              // m_enable (SetMenuEnable)
     readonly Dictionary<int, int> pages = new();               // m_pages: page -> the child count
@@ -56,6 +60,8 @@ public sealed class GamePadMenuController : UiController
     public IReadOnlyList<int> PendingMenus => menus.ConvertAll(m => m.Id);
     public int Page => page;
     public int Item => item;
+    /// <summary>The bar drawn without its movie; null while the movie shows it.</summary>
+    public NativeGamePadMenu Native { get; private set; }
     public IReadOnlyDictionary<int, int> Pages => pages;
 
     /// <summary>OnLoadComplete (@0x140c1af40): UIDialog's, the root's mouse off (FUN_1412761e0(m_30, 0): the pad navigates by key
@@ -63,7 +69,11 @@ public sealed class GamePadMenuController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        if (Host.Player.Root != null)
+        pages.Clear();      // the bar that shows is built again when who draws it changes; a new one has none
+        Native = PartHost is { } own
+            ? new NativeGamePadMenu(Host, own.Entity, () => (uint)Clock()) { Chosen = name => OnCallback(name, []), MoveTo = MoveTo, NamesKeys = NamesKeys() }
+            : null;
+        if (Native == null && Host.Player.Root != null)
         {
             Host.Set(Host.Player.Root, "mouseChildren", false);
             Host.Set(Host.Player.Root, "mouseEnabled", false);
@@ -87,7 +97,8 @@ public sealed class GamePadMenuController : UiController
         if (Host?.Entity == null || Table == null) return;
         CollectMenus();
         if (menus.Count == 0) return;
-        Host.Invoke("updateAlignment", menus.Count);
+        if (Native != null) Native.Begin(menus.Count);
+        else Host.Invoke("updateAlignment", menus.Count);
         timerEnd = Clock() + MoveMs;
     }
 
@@ -108,6 +119,7 @@ public sealed class GamePadMenuController : UiController
     /// empty the cursor is put on the last row of the first page (m_nItem = its count - 1, moveMenu), else the timer runs on.</summary>
     public void Tick(long nowMs)
     {
+        if (Native != null) Native.NamesKeys = NamesKeys();
         if (timerEnd < 0 || nowMs < timerEnd) return;
         timerEnd = -1;
         if (menus.Count == 0) return;
@@ -117,7 +129,8 @@ public sealed class GamePadMenuController : UiController
         {
             item = pages.TryGetValue(page, out int n) ? n : item;
             item -= 1;
-            Host.Invoke("moveMenu", page, item);
+            if (Native != null && page >= pages.Count) { page = 0; item = pages.GetValueOrDefault(0) - 1; }      // it was closed on a group that is gone
+            ShowCursor();
         }
         else timerEnd = nowMs + MoveMs;
     }
@@ -128,6 +141,7 @@ public sealed class GamePadMenuController : UiController
     void AddFirstMenu()
     {
         var node = menus[0];
+        if (Native != null) { AddNative(node); return; }
         var obj = new Members();
         obj.Add("row", node.Row);
         obj.Add("col", node.Col);
@@ -151,6 +165,17 @@ public sealed class GamePadMenuController : UiController
         Host.Invoke("addMenuEntity", Host.Obj(obj.Done()));
     }
 
+    /// <summary><see cref="AddFirstMenu"/> for the bar drawn without its movie.</summary>
+    void AddNative(GameMenuItem node)
+    {
+        if (!IsVisible(node) || Entry(node.Id) is not { } top || !IsMenuEnabled(node.Id)) return;
+        var rows = new List<NativeGamePadMenu.Row>();
+        foreach (var child in node.Children)
+            if (IsVisible(child) && IsMenuEnabled(child.Id) && Entry(child.Id) is { } e) rows.Add(new() { Name = e.Name, Caption = e.Caption, Key = e.Key });
+        pages[pages.Count] = rows.Count;
+        Native.Add(new() { Name = top.Name, Column = node.Col, Caption = top.Caption, Rows = [.. rows] });
+    }
+
     /// <summary>The members of one entry object: at most six (row, col, name, layerName, tooltipName, child).</summary>
     sealed class Members
     {
@@ -172,21 +197,23 @@ public sealed class GamePadMenuController : UiController
     /// (or with our "Show button labels" option off, UiModel.MenuLabelsShown).</summary>
     bool Fields(int id, Members obj, bool child)
     {
+        if (Table.Find(id) == null) return true;
+        if (Entry(id) is not { } e) return false;
+        obj.Add("name", e.Name);
+        obj.Add("layerName", e.Name);
+        obj.Add("tooltipName", NamesKeys() ? WithKey(e.Caption, e.Key) : e.Caption);
+        return true;
+    }
+
+    /// <summary>An entry's name, its caption and its key; null for one that is off or has no definition.</summary>
+    (string Name, string Caption, string Key)? Entry(int id)
+    {
         var def = Table.Find(id);
-        if (def == null) return true;
-        if (def.EnabledBy != null && !EnabledBy(def)) return false;
+        if (def == null || def.EnabledBy != null && !EnabledBy(def)) return null;
         string tip = Host.Player.Translate?.Invoke(def.Label) ?? def.Label;
         bool isChild = Table.IsChild(id, MenuSet);
-        if (isChild && def.KeyBind != 0)
-        {
-            string key = Model.Keys.GetKeyName(Model.Keys.FindKeyByActionAndPriority(def.KeyBind, 0));
-            if (key.Length > 0) tip += " [" + key + "]";
-        }
-        string name = def.NewBy != null && NewBy(def) ? def.Name + "_event" : def.Name;
-        obj.Add("name", name);
-        obj.Add("layerName", name);
-        obj.Add("tooltipName", !Model.MenuLabelsShown() && !isChild ? "" : tip);
-        return true;
+        string key = isChild && def.KeyBind != 0 ? Model.Keys.GetKeyName(Model.Keys.FindKeyByActionAndPriority(def.KeyBind, 0)) : "";
+        return (def.NewBy != null && NewBy(def) ? def.Name + "_event" : def.Name, !Model.MenuLabelsShown() && !isChild ? "" : tip, key);
     }
 
     /// <summary>IsMenuEnabled (@0x140c1bf90): the kept enable state, 1 when none.</summary>
@@ -200,7 +227,11 @@ public sealed class GamePadMenuController : UiController
     public void SetMenuEnable(int id, int state)
     {
         int top = Table?.FindTopId(id, MenuSet) ?? 0;
-        if (MenuButton(Table?.Find(top)?.Name ?? "") is { } b) Host.Invoke(b, "setMenuEnable", Table.Find(id)?.Name ?? "", state);
+        if (Native != null)
+        {
+            if (!Native.SetEnabled(Table?.Find(top)?.Name ?? "", Table?.Find(id)?.Name ?? "", state != 0)) enable[id] = state;
+        }
+        else if (MenuButton(Table?.Find(top)?.Name ?? "") is { } b) Host.Invoke(b, "setMenuEnable", Table.Find(id)?.Name ?? "", state);
         else enable[id] = state;
     }
 
@@ -243,7 +274,8 @@ public sealed class GamePadMenuController : UiController
         if (IsClosed || Host?.Entity == null) return false;
         if (key is >= GamePadKeys.DpadUp and <= GamePadKeys.DpadRight) { MoveCursor(key); return true; }
         if (!Host.Model.Keys.IsKeyBoundToAction(key, ConfirmAction)) return false;
-        Host.Invoke("menuClick");
+        if (Native == null) Host.Invoke("menuClick");
+        else if (Native.Current is { } name) OnCallback(name, []);
         return true;
     }
 
@@ -265,6 +297,20 @@ public sealed class GamePadMenuController : UiController
         else if (page >= count) page = 0;
         else if (item < 0) item = sub - 1;
         else if (item >= sub) item = 0;
-        Host.Invoke("moveMenu", page, item);
+        // the client counts the rows before it goes round: past an end of the bar no row is chosen. Ours chooses the last one, as everywhere.
+        if (Native != null && key is 0x94 or 0x95) item = pages.GetValueOrDefault(page) - 1;
+        ShowCursor();
+    }
+
+    void ShowCursor()
+    {
+        if (Native != null) Native.Move(page, item);
+        else Host.Invoke("moveMenu", page, item);
+    }
+
+    void MoveTo(int toPage, int toItem)
+    {
+        (page, item) = (toPage, toItem);
+        ShowCursor();
     }
 }
