@@ -68,6 +68,7 @@ public sealed class RewardDashboardDialogController : PlainController<FieldRewar
         if (Native is FieldRewardsModel window)
         {
             window.SecondsLeft = () => Book?.SecondsLeft ?? 0;
+            window.Refill = () => Book is { } b ? (b.NextRefillSeconds, b.Refills, b.Refilled) : (0, 1, 1);
             window.Picked = ShowField;
         }
         Watch(Book);
