@@ -19,6 +19,8 @@ namespace Ms2Godot.Tests;
 ///   and no texture a strip draws is decoded on the main thread.
 /// - another weapon put on in the field brings its normal attack in, the worn swim gem its rings and sequences, before anybody knows more of the own PC
 ///   than its data; and a strip's nif listed for the own PC after somebody else's is kept as the own PC's.
+/// - the textures of a listed effect are still there when nothing has shown it for longer than the cache keeps a texture, and there again
+///   in the next field, which finds the scene in the cache but not the textures.
 /// -- --job &lt;group&gt; for one job. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class OwnSkillPreloadCheck : Node3D
@@ -32,7 +34,7 @@ public partial class OwnSkillPreloadCheck : Node3D
     {
         if (++frames != 3) return;
         SetProcess(false);
-        foreach (var part in new Action[] { Run, Worn, Kept })
+        foreach (var part in new Action[] { Run, Worn, Kept, Held })
             try { part(); }
             catch (Exception e) { fails.Add(e.ToString()); }
         try { NifCache.Clear(); }
@@ -182,5 +184,55 @@ public partial class OwnSkillPreloadCheck : Node3D
             Expect(NifCache.HasModel(packs, key), $"{file}, listed for the own PC too, is let go as somebody else's");
         }
         finally { NifCache.Clock = clock; pre.Free(); }
+    }
+
+    /// <summary>An own effect made ready and not shown for a long time: its textures stay while the field does, and the next field has them
+    /// again though its scene never left the cache.</summary>
+    void Held()
+    {
+        NifCache.Clear();
+        var packs = PackSet.Shared(Settings.DataDir);
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        var clock = NifCache.Clock;
+        double now = clock();
+        NifCache.Clock = () => now;
+        const string file = "ch/common/eff_resurrection_cast.xml";
+        var textures = new HashSet<string>();
+        try
+        {
+            var first = Field();
+            foreach (var part in EffectTable.For(packs).Get(file))
+                if (part.Type == "nif" && NifCache.Peek<EffectScene>(packs, CombatLayer.SceneKey(part.FilePath.Replace('\\', '/').ToLowerInvariant())) is { } scene)
+                    EffectPreload.TextureNames(scene, textures);
+            textures = textures.Select(builder.FindQuiet).Where(t => t.Entry != null).Select(t => builder.TextureKey(t.Archive, t.Entry)).ToHashSet();
+            Expect(textures.Count > 0 && Gone() == 0, $"{file}: {Gone()} of {textures.Count} textures are not made ready");
+            Later();
+            Expect(Gone() == 0, $"{file}: {Gone()} of {textures.Count} textures are gone while the field still stands");
+            first.Free();
+            Later();
+            Expect(Gone() > 0, $"{file}: its textures stay for good (the check sees nothing)");
+            var next = Field();
+            Expect(Gone() == 0, $"{file}: {Gone()} of {textures.Count} textures are not there in the next field");
+            next.Free();
+        }
+        finally { NifCache.Clock = clock; }
+
+        int Gone() => textures.Count(key => !NifCache.HasTexture(packs, key));
+        void Later()
+        {
+            for (int i = 0; i < 2; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+            now += NifCache.LifetimeSec * 2;
+            NifCache.Sweep(now);
+        }
+        // the list of one field, worked off; what it built is let go, as after its first frame
+        EffectPreload Field()
+        {
+            var pre = new EffectPreload(packs, builder, new NifCache.Lease());
+            AddChild(pre);
+            pre.AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+            while (pre.Step()) { }
+            foreach (var made in pre.GetChildren()) made.Free();
+            return pre;
+        }
     }
 }

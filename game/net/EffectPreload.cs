@@ -174,6 +174,12 @@ public sealed partial class EffectPreload : Node
                 foreach (var part in parts)
                     if ((NifEntry(part) ?? StripEntry(part)) is { } entry && held.TryGetValue(entry, out var sc) && sc != null)
                         NifCache.Touch(packs, CombatLayer.SceneKey(entry), cls);
+            if (was.Prep.Stage > 0 && cls == NifCache.CacheClass.MySkill)   // once more through the steps, for its textures (Hold)
+            {
+                var again = new FilePrep(xml, casterKind);
+                listed[xml] = (cls, again);
+                queue.Enqueue(again);
+            }
             return;
         }
         var prep = new FilePrep(xml, casterKind);
@@ -181,6 +187,18 @@ public sealed partial class EffectPreload : Node
         queue.Enqueue(prep);
         if (casterKind != Ms2.Audio.SoundMusicEffectState.CasterMyPc) npcFiles.Add(xml);
     }
+
+    /// <summary>Textures of the own PC that no effect names (a face's frames), made ready and held as its effects' are.</summary>
+    public void AddTextures(IEnumerable<(string Archive, string Entry)> files)
+    {
+        var textures = new List<(string, string, string)>();
+        foreach (var (archive, entry) in files)
+            if (mb.TextureKey(archive, entry) is var key && looseListed.Add(key) && packs.Exists(archive, entry)) textures.Add((key, archive, entry));
+        if (textures.Count > 0) queue.Enqueue(new FilePrep(textures));
+    }
+    readonly HashSet<string> looseListed = new();
+    /// <summary>The nifs whose textures an own file has made ready and held (the first one that lists it).</summary>
+    readonly HashSet<string> textured = new();
 
     /// <summary>Records <paramref name="key"/> at <paramref name="casterKind"/>'s class: true when it was not listed or only
     /// at a weaker class (a walk to do).</summary>
@@ -361,9 +379,10 @@ public sealed partial class EffectPreload : Node
     /// The own PC's effects that the text keys of its body's sequences play (PCBase::TextKeyEvent, pcbase.cpp:1009-1039, as
     /// Player.BodyTextKeys hands them on), as the own PC's: an emo_ key's emotion effect files in <paramref name="group"/>
     /// (the face item's group, <see cref="Ms2.Ui.FaceEmotion.TextKey"/> then Play) and an effect_ or ani_eff_ key's file
-    /// (<see cref="Ms2.Net.Replay.PcEffectKeys"/>). The field lists its idle bore's keys (ActionAnims.ActTextKeys): the first
-    /// bore otherwise reads, builds and voices Bore_A's emotion effect in its frame (the voice from the Emotion bank). Only
-    /// the own body's group: no other emotion group is listed.
+    /// (<see cref="Ms2.Net.Replay.PcEffectKeys"/>). The field lists its idle bore's, its death's and its revival's keys
+    /// (ActionAnims.ActTextKeys, Field.OwnKeyActs): the first bore otherwise reads, builds and voices Bore_A's emotion effect in its
+    /// frame (the voice from the Emotion bank). The frames the face shows for an emotion are made ready with it. Only the own body's
+    /// group: no other emotion group is listed.
     /// </summary>
     public void AddOwnBodyKeys(IEnumerable<string> keys, EmotionGroup group)
     {
@@ -373,8 +392,11 @@ public sealed partial class EffectPreload : Node
             if (string.IsNullOrEmpty(key)) continue;
             if (key.Length > 4 && key.StartsWith("emo_", StringComparison.Ordinal))
             {
-                if (group?.Find(key[4..]) is { } emotion)
-                    foreach (var file in emotion.Effects) AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+                if (group?.Find(key[4..]) is not { } emotion) continue;
+                foreach (var file in emotion.Effects) AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+                if (emotion.Texture is { } face)
+                    AddTextures(face.Frames.SelectMany(f => new[] { f.BaseEntry(group.ItemCode ?? ""), f.ControlEntry(group.ItemCode ?? "") })
+                        .Where(static e => e.Length > 0).Select(static e => (EmotionTextureFrame.Archive, e)));
             }
             else AddKeyEffect(key, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         }
@@ -416,21 +438,31 @@ public sealed partial class EffectPreload : Node
         /// <summary>The caster kind of the strongest class the file was listed at (a later listing may lower it).</summary>
         public int Kind;
         public FilePrep(string xml, int kind) { Xml = xml; Kind = kind; }
+        /// <summary>Textures alone, without an effect file.</summary>
+        public FilePrep(List<(string, string, string)> textures) : this("", Ms2.Audio.SoundMusicEffectState.CasterMyPc) { Parts = []; Textures = textures; Stage = 2; }
         /// <summary>0 nothing started, 1 the parts' list, 2 the scenes, 3 the pixels; the stage's work runs in Work.</summary>
         public int Stage;
         public Task Work;
         public List<EffectPart> Parts;
         public List<string> Entries;
+        /// <summary>The own PC's scenes that are there already though no own effect of this field had them: their textures may be gone.</summary>
+        public List<EffectScene> Known;
+        /// <summary>The cache keys of the textures <see cref="Known"/>'s effects can load.</summary>
+        public HashSet<string> KnownKeys;
         public Dictionary<string, EffectScene> Parsed;
         public List<(string Key, string Archive, string Entry)> Textures, ToDecode;
         public List<(string Key, Image Img)> Images;
         /// <summary>The next part a step looks at, and whether the pixels went to the builder (<see cref="ModelBuilder.Stage"/>).</summary>
         public int Part;
+        /// <summary>The next of its textures a step holds, once its parts are done.</summary>
+        public int Texture;
         public bool Staged;
         /// <summary>Its steps all ran (taken off the list).</summary>
         public bool Done;
     }
 
+    /// <summary>How many textures a step makes that no effect made (the effect was drawn once in an earlier field).</summary>
+    const int TexturesPerStep = 8;
     /// <summary>How many files at the head of the list have their prep running ahead of their steps.</summary>
     const int PrepAhead = 6;
     /// <summary>The field left: a worker lets its decoded pixels go (read under <see cref="EngineCalls.Gate"/>).</summary>
@@ -470,8 +502,15 @@ public sealed partial class EffectPreload : Node
                         if ((NifEntry(part) ?? StripEntry(part)) is { } entry && !held.ContainsKey(entry) && !entries.Contains(entry)
                             && !NifCache.HasModel(packs, CombatLayer.SceneKey(entry)))
                             entries.Add(entry);
-                    if (entries.Count == 0 && !f.Parts.Exists(static part => LooseTextures(part).Count > 0)) continue;
+                    var known = new List<EffectScene>();
+                    if (CombatLayer.ClassOf(f.Kind) == NifCache.CacheClass.MySkill)
+                        foreach (var part in f.Parts)
+                            if (NifEntry(part) is { } entry && textured.Add(entry) && !entries.Contains(entry)
+                                && NifCache.Peek<EffectScene>(packs, CombatLayer.SceneKey(entry)) is { } there)
+                                known.Add(there);
+                    if (entries.Count == 0 && known.Count == 0 && !f.Parts.Exists(static part => LooseTextures(part).Count > 0)) continue;
                     f.Entries = entries;
+                    f.Known = known;
                     f.Work = Task.Run(() => ParseScenes(f));
                     break;
                 case 2:
@@ -521,10 +560,11 @@ public sealed partial class EffectPreload : Node
     static readonly List<(string Archive, string Entry)> NoTextures = [];
     /// <summary>How many textureoverride and strip parts' textures the steps made.</summary>
     public int Overrides;
-    /// <summary>The textureoverride and strip textures the steps made, held while the field is in the tree: no material holds one
-    /// before its cast, so the cache's sweep would drop it after its lifetime (NifCache.LifetimeSec, the texture's
-    /// DependTime class) or at the next field load, and a cast after that decoded it in its frame again. The Godot array
-    /// holds a reference the sweep sees (a managed list does not); let go in <see cref="_ExitTree"/>.</summary>
+    /// <summary>The textures the steps made for the own PC's effects, and any file's textureoverride and strip textures, held while the
+    /// field is in the tree: no material holds one between two casts, so the cache's sweep would drop it after its lifetime
+    /// (NifCache.LifetimeSec, the texture's DependTime class) or at the next field load, and a cast after that decoded it in its frame
+    /// again. In the client a kept nif holds its textures, and the own PC's nifs stay (MySkill). The Godot array holds a reference the
+    /// sweep sees (a managed list does not); let go in <see cref="_ExitTree"/>.</summary>
     readonly Godot.Collections.Array<Texture2D> overrideTextures = new();
     readonly HashSet<string> overrideKeys = new();
     /// <summary>The maps of its nif's mesh a swoosh or ribbon draws (<see cref="SwooshEffect.MultiMap"/>).</summary>
@@ -534,7 +574,7 @@ public sealed partial class EffectPreload : Node
     {
         if (mb.TextureEntry(archive, entry) is { } tex && overrideKeys.Add(mb.TextureKey(archive, entry))) overrideTextures.Add(tex);
     }
-    /// <summary>The cache keys of the textureoverride textures held (the test's view).</summary>
+    /// <summary>The cache keys of the textures held (the test's view).</summary>
     public IReadOnlyCollection<string> OverrideKeys => overrideKeys;
 
     /// <summary>The lower-case entry of a part's nif (null for another kind of part).</summary>
@@ -559,6 +599,15 @@ public sealed partial class EffectPreload : Node
             EffectInstance.ReadyShaders(sc, casts: f.Parts.Exists(static p => p.UseShadow));
         }
         var textures = new List<(string, string, string)>();
+        var known = new HashSet<string>();
+        if (f.Known.Count > 0)
+        {
+            var again = new HashSet<string>();
+            foreach (var sc in f.Known) TextureNames(sc, again);
+            foreach (var n in again)
+                if (mb.FindQuiet(n) is { Entry: not null } at) known.Add(mb.TextureKey(at.Archive, at.Entry));
+            names.UnionWith(again);
+        }
         var keys = new HashSet<string>();
         foreach (var n in names)
             if (mb.FindQuiet(n) is { Entry: not null } at && keys.Add(mb.TextureKey(at.Archive, at.Entry)))
@@ -567,6 +616,7 @@ public sealed partial class EffectPreload : Node
             foreach (var (archive, file) in LooseTextures(part))
                 if (keys.Add(mb.TextureKey(archive, file))) textures.Add((mb.TextureKey(archive, file), archive, file));
         f.Parsed = parsed;
+        f.KnownKeys = known;
         f.Textures = textures;
     }
 
@@ -700,8 +750,22 @@ public sealed partial class EffectPreload : Node
             Built++;
             break;                                     // one effect a step: the next part takes the next step
         }
+        bool ended = parts == null || f.Part >= parts.Count;
+        if (ended && f.Textures != null && cls == NifCache.CacheClass.MySkill)
+            for (int made = 0; f.Texture < f.Textures.Count && made < TexturesPerStep; f.Texture++)
+            {
+                var (key, archive, entry) = f.Textures[f.Texture];
+                // what its effects loaded; one made in an earlier field is not built again, and a face's frame by nothing before it shows
+                if (!NifCache.HasTexture(packs, key))
+                {
+                    if (f.KnownKeys?.Contains(key) == false) continue;
+                    made++;
+                }
+                Hold(archive, entry);
+            }
+        ended &= f.Textures == null || cls != NifCache.CacheClass.MySkill || f.Texture >= f.Textures.Count;
         DecodedInStep += mb.Decodes - decodes0;
-        if (parts == null || f.Part >= parts.Count)
+        if (ended)
         {
             queue.Dequeue().Done = true;
             Files++;
