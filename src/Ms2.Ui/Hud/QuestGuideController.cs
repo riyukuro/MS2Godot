@@ -133,8 +133,25 @@ public sealed class QuestGuideController : UiController
     long navigationLast;
     readonly TraceResult navigationResult = new();
 
+    /// <summary>m_alignment, CAlignmentInfo(6, 0, 330) (uiquesteventlistener.cpp:339).</summary>
+    readonly KeptCorner corner = new(6, 0, TopOffset);
+    bool laidOut;
+
+    /// <summary>What the guide takes of the stage's width.</summary>
+    const double GuideWidth = NativeQuestGuide.Width + 4;
+
+    void TakeCorner()
+    {
+        if (laidOut && Host?.Entity != null) corner.Take(Host, Position(), GuideWidth);
+    }
+
+    /// <summary>Ours: also without a settings file the guide stays where it was let go.</summary>
+    protected override void OnAfterStopDrag() => TakeCorner();
+
+    /// <summary>vfunc_54 (@0x141aab180): after UIDialog's, the saved corner, else the one of the place the file has.</summary>
     protected override void LoadSettings(DialogSettings s)
     {
+        if (Host?.Entity != null) corner.Load(s, Host, Position(), GuideWidth);
         if (!RememberState) return;
         bool mission = missionToggle;
         bool collapsed = Collapsed;
@@ -148,8 +165,11 @@ public sealed class QuestGuideController : UiController
         if (page >= 0 && !Pages.ContainsKey(id)) Pages[id] = page;
     }
 
+    /// <summary>vfunc_53 (@0x141aaafc0): after UIDialog's, the corner of where the guide is.</summary>
     protected override void SaveSettings(DialogSettings s)
     {
+        TakeCorner();
+        corner.Save(s);
         if (!RememberState) return;
         int page = Host?.Entity != null ? ClientPage(ShownPage) : SavedPageIndex;
         Pages[ResolveCharacterId()] = page;
@@ -431,14 +451,16 @@ public sealed class QuestGuideController : UiController
         }
     }
 
-    /// <summary>vfunc_43 (uiquesteventlistener.cpp:381): UIDialog's, then ApplyAlignment (:1073) with CAlignmentInfo(6, 0, 330):
-    /// top right, <see cref="TopOffset"/> down, by the dialog's size. The native part goes by its room: the box of a mission's goals
-    /// reaches 2 px past it, and the part would stand elsewhere after a new layout than when the interface opened.</summary>
+    /// <summary>vfunc_43 (uiquesteventlistener.cpp:381): UIDialog's, then ApplyAlignment (:1073) by the corner the player moved it to,
+    /// at first top right, <see cref="TopOffset"/> down.</summary>
     public override void Layout(double stageW, double stageH)
     {
         base.Layout(stageW, stageH);
-        if (PartHost is { } part) Host.Align(Host.Entity, 6, 0, TopOffset, (int)part.Area.W, (int)part.Area.H);
-        else Host.Align(Host.Entity, 6, 0, TopOffset);
+        if (Host?.Entity == null) return;
+        if (RealignMarked) corner.Reset();
+        laidOut = true;
+        var (x, y) = corner.Place(Host, GuideWidth, 1);
+        SetPositionInt((int)x, (int)y);
     }
 
     /// <summary>CAlignmentInfo(6, 0, 330) (uiquesteventlistener.cpp:1073): how far down the stage the guide's top sits.</summary>

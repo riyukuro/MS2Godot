@@ -913,7 +913,10 @@ public sealed partial class MinimapController : UiController, Ms2.Ui.Skills.ISto
     /// <see cref="RememberState"/> is enabled.</summary>
     protected override void SaveSettings(DialogSettings s)
     {
-        if (!RememberState || !uiInitialized || InHomeField) return;
+        if (!uiInitialized || InHomeField) return;
+        TakeCorner();
+        corner.Save(s);
+        if (!RememberState) return;
         float zoom = SavedScale;
         int width = SavedWidth, height = SavedHeight, bgAlpha = SavedBgAlpha, mapAlpha = SavedMapAlpha;
         bool fullmap = FullMap, minimize = Minimize;
@@ -950,7 +953,12 @@ public sealed partial class MinimapController : UiController, Ms2.Ui.Skills.ISto
     /// scale, size, alpha, and iconCheck filters before <see cref="BuildUIData"/> passes them to initData.</summary>
     protected override void LoadSettings(DialogSettings s)
     {
-        if (!RememberState) return;
+        if (RememberState) LoadWindow(s);
+        if (Host?.Entity != null) corner.Load(s, Host, Position(), WindowWide());
+    }
+
+    void LoadWindow(DialogSettings s)
+    {
         bool fullmap = FullMap, minimize = Minimize;
         float zoom = SavedScale;
         int width = SavedWidth, height = SavedHeight, bgAlpha = SavedBgAlpha, mapAlpha = SavedMapAlpha;

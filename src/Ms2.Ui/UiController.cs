@@ -1109,6 +1109,7 @@ public abstract class UiController
         }
         EditAlign = 1;
         SaveTransform();
+        placedFromFile = true;      // ours: the client has it so only from the next opening on, and a change of the stage's size takes the first drag back
         OnAfterStopDrag();
     }
 

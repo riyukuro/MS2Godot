@@ -27,6 +27,7 @@ public sealed class IndividualDpsController : UiController
     /// <summary>GetTypeName (@0x140f4ac70).</summary>
     public override string TypeName => "IndividualDPSDialog";
     protected override bool TweenEnabled => false;
+    protected override bool HasDragBar => PartHost != null || base.HasDragBar;
     public override bool AlwaysOn => true;
     /// <summary>FUN_141ad9e50 reopens it after a field move (0x4edf, with the individual meter on).</summary>
     public override bool ReopenedAtFieldEnter => true;
