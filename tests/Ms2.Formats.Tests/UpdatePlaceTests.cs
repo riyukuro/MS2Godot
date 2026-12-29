@@ -1,0 +1,334 @@
+using System.Security.Cryptography;
+using System.Text;
+using Ms2.Formats.Update;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>An update of a game folder, cut off after every single change it makes.</summary>
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+public sealed class UpdatePlaceTests : IDisposable
+{
+    const string Repo = "someone/game", OldTag = "client-0000000a1", NewTag = "client-0000000b2";
+    readonly string root = Directory.CreateTempSubdirectory("ms2-update-").FullName;
+    int runs;
+
+    public void Dispose() => Directory.Delete(root, true);
+
+    static readonly Dictionary<string, string> OldFiles = new()
+    {
+        ["MS2Godot.x86_64"] = "exe old", ["MS2Godot.pck"] = "pack old", ["MS2Godot.update.pck"] = "switch old", ["README.txt"] = "read old", ["GONE.txt"] = "gone",
+        ["data_x/MS2Godot.dll"] = "dll old", ["data_x/same.dll"] = "same", ["data_x/gone.dll"] = "gone", ["data_x/sub/gone2.dll"] = "gone2",
+        ["nifxml/nif.xml"] = "nif", ["dropped/tool.sh"] = "tool", ["dropped/changed.txt"] = "as shipped",
+    };
+    static readonly Dictionary<string, string> NewFiles = new()
+    {
+        ["MS2Godot.x86_64"] = "exe new", ["MS2Godot.pck"] = "pack new", ["MS2Godot.update.pck"] = "switch new", ["README.txt"] = "read new", ["ADDED.txt"] = "added",
+        ["data_x/MS2Godot.dll"] = "dll new", ["data_x/same.dll"] = "same", ["data_x/more/added.dll"] = "added", ["nifxml/nif.xml"] = "nif", ["extra/a.txt"] = "a",
+    };
+    static readonly Dictionary<string, string> Players = new()
+    {
+        ["Data/Xml.m2d"] = "game data", ["notes.txt"] = "mine", ["data_x/my.txt"] = "mine too", ["data_x/sub/mine.txt"] = "deep", ["denoiser/pt_denoiser.so"] = "plugin",
+        ["dropped/own/x.txt"] = "own", ["dropped/changed.txt"] = "changed by hand", ["MS2_DATA.txt"] = "path",
+    };
+
+    static void Lay(string dir, Dictionary<string, string> files)
+    {
+        foreach (var (name, text) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dir, name)));
+            File.WriteAllText(Path.Combine(dir, name), text);
+        }
+    }
+
+    static string ListOf(string tag, Dictionary<string, string> files, string repository = Repo) =>
+        $"# x\ntag {tag}\n" + (repository == null ? "" : $"repository {repository}\n") + string.Concat(files.Select(f =>
+            $"file {Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value))).ToLowerInvariant()} {f.Value.Length} - {f.Key}\n"));
+
+    (string Game, string User) Fresh(bool list = true)
+    {
+        string game = Path.Combine(root, "run" + ++runs, "game"), user = Path.Combine(root, "run" + runs, "user");
+        Lay(game, OldFiles);
+        Lay(game, Players);
+        if (list) File.WriteAllText(Path.Combine(game, PackageList.FileName), ListOf(OldTag, OldFiles));
+        return (game, user);
+    }
+
+    static void Unpacked(string game)
+    {
+        string to = Path.Combine(game, UpdatePlace.Folder, "new");
+        Lay(to, NewFiles);
+        File.WriteAllText(Path.Combine(to, PackageList.FileName), ListOf(NewTag, NewFiles));
+    }
+
+    static bool Has(string dir, Dictionary<string, string> files) => files.All(f => File.Exists(Path.Combine(dir, f.Key)) && File.ReadAllText(Path.Combine(dir, f.Key)) == f.Value);
+
+    /// <summary>What a start from the game folder runs: "old", "new", "switch" (the new one from its folder); fails when it is not whole.</summary>
+    static string Starts(string game, string when)
+    {
+        Assert.IsTrue(File.Exists(Path.Combine(game, "MS2Godot.x86_64")), when + ": no program");
+        string pack = File.ReadAllText(Path.Combine(game, "MS2Godot.pck"));
+        foreach (var (name, text) in Players)
+            if (!name.StartsWith("data_x/") && !name.StartsWith("dropped/")) Assert.IsTrue(File.ReadAllText(Path.Combine(game, name)) == text, when + ": " + name);
+        switch (pack)
+        {
+            case "pack old":
+                Assert.IsTrue(Has(game, OldFiles.Where(f => f.Key != "dropped/changed.txt").ToDictionary()), when + ": the old version is not whole");
+                return "old";
+            case "switch new":
+                Assert.IsTrue(Has(Path.Combine(game, UpdatePlace.Folder, "new"), NewFiles), when + ": the switch leads to a version that is not whole");
+                return "switch";
+            case "pack new":
+                Assert.IsTrue(Has(game, NewFiles), when + ": the new version is not whole");
+                return "new";
+            default: throw new AssertionException(when + ": pack " + pack);
+        }
+    }
+
+    sealed class Cut : Exception;
+
+    sealed class Cutter(int at)
+    {
+        public int Count;
+        public int Again;
+        public string Last = "";
+        /// <summary>Cut before the new version's first page was noted: such a version is taken for broken.</summary>
+        public bool Unproven, First;
+        public void Before(string step)
+        {
+            Last = step;
+            if (++Count != at && Count != Again) return;
+            Unproven |= First;
+            throw new Cut();
+        }
+    }
+
+    /// <summary>Clients start one after the other until the folder is still, the first of them with the cutter.</summary>
+    static void Play(string game, string user, Cutter cut, Func<UpdateFiles> files, bool newWorks = true)
+    {
+        bool sent = false;
+        var now = DateTime.UtcNow;
+        for (int start = 0; start < 12; start++)
+        {
+            now += TimeSpan.FromMinutes(5);
+            string which = sent ? "switch" : Starts(game, $"start {start} after {cut.Last}");
+            sent = false;
+            string from = which == "switch" ? Path.Combine(game, UpdatePlace.Folder, "new") : game;
+            var place = new UpdatePlace(from, user, files()) { Before = cut.Before };
+            try
+            {
+                var first = place.AtStart(1, now);
+                if (first == UpdateStart.GoToNew) { sent = true; continue; }
+                if (which == "switch")
+                {
+                    if (!newWorks) continue;        // it dies before its first page
+                    cut.First = true;
+                    place.Started();
+                    cut.First = false;
+                    Assert.AreEqual(UpdateSwap.Done, place.Swap());
+                }
+                else if (!Directory.Exists(Path.Combine(game, UpdatePlace.Folder))) return;
+            }
+            catch (Cut) { cut.First = false; }
+            finally { place.Hold.Dispose(); }
+        }
+        Assert.Fail("the folder does not come to rest after " + cut.Last);
+    }
+
+    sealed class NoLinks : UpdateFiles { public override bool Link(string from, string to) => false; }
+
+    static void AssertUpdated(string game, Cutter cut)
+    {
+        if (cut.Unproven)
+        {
+            Assert.AreEqual("old", Starts(game, "end"));
+            Assert.IsTrue(Has(game, OldFiles.Where(f => f.Key != "dropped/changed.txt").Concat(Players).ToDictionary()));
+            Assert.IsFalse(Directory.Exists(Path.Combine(game, UpdatePlace.Folder)));
+            return;
+        }
+        Assert.AreEqual("new", Starts(game, "end"));
+        Assert.IsTrue(Has(game, Players));
+        var expected = NewFiles.Keys.Concat(Players.Keys).Append(PackageList.FileName).Order(StringComparer.Ordinal);
+        var there = Directory.GetFiles(game, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(game, f).Replace('\\', '/')).Order(StringComparer.Ordinal);
+        Assert.AreEqual(expected, there);
+    }
+
+    [TestCase(false), TestCase(true)]
+    public void CutOffAfterEveryChangeItEndsWhole(bool copies)
+    {
+        UpdateFiles Files() => copies ? new NoLinks() : new UpdateFiles();
+        int all = 0;
+        for (int at = 0; at <= all; at++)
+        {
+            var (game, user) = Fresh();
+            Unpacked(game);
+            var first = new UpdatePlace(game, user, Files());
+            first.Ready(PackageList.Read(first.New));
+            first.Hold.Dispose();
+            var cut = new Cutter(at);
+            Play(game, user, cut, Files);
+            AssertUpdated(game, cut);
+            if (at == 0) all = cut.Count;
+        }
+        Assert.That(all, Is.InRange(30, 200));
+    }
+
+    [Test]
+    public void CutOffTwiceItEndsWholeToo()
+    {
+        for (int at = 1; at <= 60; at += 3)
+            for (int second = 1; second <= 12; second += 2)
+            {
+                var (game, user) = Fresh();
+                Unpacked(game);
+                var first = new UpdatePlace(game, user);
+                first.Ready(PackageList.Read(first.New));
+                first.Hold.Dispose();
+                var cut = new Cutter(at) { Again = at + second };
+                Play(game, user, cut, () => new UpdateFiles());
+                AssertUpdated(game, cut);
+            }
+    }
+
+    [Test]
+    public void AVersionThatDoesNotStartIsTakenAwayAndNotTakenAgain()
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        Play(game, user, new Cutter(0), () => new UpdateFiles(), newWorks: false);
+        Assert.AreEqual("old", Starts(game, "end"));
+        Assert.IsTrue(Has(game, Players));
+        var after = new UpdatePlace(game, user);
+        Assert.AreEqual(UpdateBar.Refused, after.Bar(NewTag, Repo, 0));
+        Assert.AreEqual(UpdateBar.None, after.Bar("client-0000000c3", Repo, 0));
+    }
+
+    [Test]
+    public void WhileAnotherClientRunsNothingIsReplaced()
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        using var other = new GameFolderHold(user, game);
+        Assert.IsTrue(other.Share());
+        var place = new UpdatePlace(game, user);
+        Assert.AreEqual(UpdateBar.OtherCopy, place.Bar(NewTag, Repo, 0));
+        place.Ready(PackageList.Read(place.New));
+        Assert.AreEqual(UpdateStart.AsAlways, place.AtStart(1, DateTime.UtcNow));      // the old version runs a second time
+        place.Hold.Dispose();
+        var next = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user);
+        next.Started();
+        Assert.AreEqual(UpdateSwap.OtherCopy, next.Swap());
+        Assert.AreEqual("old", Starts(game, "held"));
+        other.Dispose();
+        Assert.AreEqual(UpdateSwap.Done, next.Swap());
+        Assert.AreEqual("new", Starts(game, "free"));
+    }
+
+    /// <summary>Windows' rule: a file another program holds is neither renamed nor replaced, nor is a folder with it.</summary>
+    sealed class Held(string part) : UpdateFiles
+    {
+        public bool Free;
+        void Look(string path) { if (!Free && (path.EndsWith(part) || Directory.Exists(path) && Directory.GetFiles(path, "*", SearchOption.AllDirectories).Any(f => f.EndsWith(part)))) throw new IOException("held"); }
+        public override void Move(string from, string to) { Look(from); if (File.Exists(to)) Look(to); base.Move(from, to); }
+        public override void MoveFolder(string from, string to) { Look(from); base.MoveFolder(from, to); }
+    }
+
+    [TestCase("game/MS2Godot.pck", "old"), TestCase("same.dll", "old"), TestCase("game/README.txt", "switch"), TestCase("my.txt", "switch"), TestCase("game/MS2Godot.x86_64", "switch")]
+    public void AFileThatIsHeldIsLeftForLater(string part, string runs)
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        var files = new Held(part.Replace('/', Path.DirectorySeparatorChar));
+        var place = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user, files);
+        place.Started();
+        Assert.AreEqual(UpdateSwap.Later, place.Swap());
+        Assert.AreEqual(runs, Starts(game, "held"));
+        files.Free = true;
+        Assert.AreEqual(UpdateSwap.Done, place.Swap());
+        place.Hold.Dispose();
+        Assert.AreEqual("new", Starts(game, "free"));
+    }
+
+    [Test]
+    public void APlayersFileInTheWayStopsItBeforeAnythingIsTouched()
+    {
+        var (game, user) = Fresh();
+        File.WriteAllText(Path.Combine(game, "ADDED.txt"), "mine");
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        var place = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user);
+        place.Started();
+        Assert.AreEqual(UpdateSwap.Barred, place.Swap());
+        Assert.AreEqual("ADDED.txt", place.InTheWay);
+        Assert.AreEqual("old", Starts(game, "barred"));
+        Assert.AreEqual("mine", File.ReadAllText(Path.Combine(game, "ADDED.txt")));
+    }
+
+    [Test]
+    public void WithoutAListNothingIsOfferedAndNothingOfUnknownOriginGoes()
+    {
+        var (game, user) = Fresh(list: false);
+        Assert.AreEqual(UpdateBar.NotAPackage, new UpdatePlace(game, user).Bar(NewTag, Repo, 0));
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        Play(game, user, new Cutter(0), () => new UpdateFiles());
+        Assert.AreEqual("new", Starts(game, "end"));
+        Assert.IsTrue(Has(game, Players));
+        Assert.IsTrue(Has(game, OldFiles.Where(f => !NewFiles.ContainsKey(f.Key) && f.Key != "dropped/changed.txt").ToDictionary()));
+    }
+
+    [Test]
+    public void APackageOfAnotherMakerIsNotUpdated()
+    {
+        var (game, user) = Fresh();
+        var place = new UpdatePlace(game, user);
+        Assert.AreEqual(UpdateBar.None, place.Bar(NewTag, Repo, 0));
+        Assert.AreEqual(UpdateBar.NotAPackage, place.Bar(NewTag, "other/game", 0));
+        Assert.AreEqual(UpdateBar.NoRoom, place.Bar(NewTag, Repo, long.MaxValue));
+        File.WriteAllText(Path.Combine(game, PackageList.FileName), ListOf(OldTag, OldFiles, repository: null));
+        Assert.AreEqual(UpdateBar.NotAPackage, place.Bar(NewTag, Repo, 0));
+    }
+
+    [Test]
+    public void AStartWithATicketRunsAsItIs()
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var place = new UpdatePlace(game, user);
+        place.Ready(PackageList.Read(place.New));
+        Assert.AreEqual(UpdateStart.AsAlways, place.AtStart(1, DateTime.UtcNow, mayGo: false));
+        Assert.AreEqual(NewTag, place.Waiting);
+        Assert.AreEqual(UpdateStart.GoToNew, place.AtStart(1, DateTime.UtcNow));
+        Assert.AreEqual(UpdateStart.AsAlways, place.AtStart(1, DateTime.UtcNow));      // it may still be on its way
+        Assert.AreEqual(UpdateStart.WentBack, place.AtStart(1, DateTime.UtcNow.AddMinutes(2)));
+    }
+
+    [Test]
+    public void ALinkedProgramFolderIsLeftAlone()
+    {
+        if (OperatingSystem.IsWindows()) return;     // links need a right there
+        var (game, user) = Fresh();
+        Directory.Move(Path.Combine(game, "data_x"), Path.Combine(root, "elsewhere"));
+        Directory.CreateSymbolicLink(Path.Combine(game, "data_x"), Path.Combine(root, "elsewhere"));
+        Assert.AreEqual(UpdateBar.Link, new UpdatePlace(game, user).Bar(NewTag, Repo, 0));
+    }
+
+    [Test]
+    public void TheGameFolderOfANewVersionIsTheOneItGoesTo()
+    {
+        string game = Path.Combine(root, "g");
+        Assert.AreEqual(game, UpdatePlace.GameFolderOf(game));
+        Assert.AreEqual(game, UpdatePlace.GameFolderOf(Path.Combine(game, UpdatePlace.Folder, "new")));
+        Assert.AreEqual(Path.Combine(game, "new"), UpdatePlace.GameFolderOf(Path.Combine(game, "new")));
+    }
+}

@@ -1,0 +1,92 @@
+using System.Runtime.InteropServices;
+
+namespace Ms2.Formats.Update;
+
+/// <summary>What an update does to the disk, one call a change, so that the tests can stop between two of them and stand in for a system
+/// that holds a file.</summary>
+public class UpdateFiles
+{
+    /// <summary>A file to a free name, or over another file: at no moment is there neither.</summary>
+    public virtual void Move(string from, string to) => File.Move(from, to, true);
+
+    /// <summary>A folder to a free name of the same disk.</summary>
+    public virtual void MoveFolder(string from, string to) => Directory.Move(from, to);
+
+    public virtual void DeleteFolder(string folder) => Directory.Delete(folder, true);     // a link in it goes, not what it leads to
+
+    public virtual void DeleteFile(string path) => File.Delete(path);
+
+    /// <summary>A second name for a file; false when the disk has no such thing.</summary>
+    public virtual bool Link(string from, string to) =>
+        OperatingSystem.IsWindows() ? CreateHardLinkW(to, from, IntPtr.Zero) : link(from, to) == 0;
+
+    /// <summary>Waits until the renames so far are on the disk. Windows' own file system writes them in their order by itself.</summary>
+    public virtual void Settle(string folder)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        int at = open(folder, 0);
+        if (at < 0) return;
+        syncfs(at);
+        close(at);
+    }
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool CreateHardLinkW(string name, string existing, IntPtr security);
+    [DllImport("libc")] static extern int link([MarshalAs(UnmanagedType.LPUTF8Str)] string from, [MarshalAs(UnmanagedType.LPUTF8Str)] string to);
+    [DllImport("libc")] static extern int open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+    [DllImport("libc")] static extern int syncfs(int at);
+    [DllImport("libc")] static extern int close(int at);
+}
+
+/// <summary>
+/// Which clients run from a game folder: each holds a small file of the user folder together with the others, and the one that changes the
+/// folder holds it alone. The system lets go of it when a client ends, however it ends.
+/// </summary>
+public sealed class GameFolderHold : IDisposable
+{
+    readonly string path;
+    FileStream held;
+
+    public GameFolderHold(string userFolder, string gameFolder)
+    {
+        path = Path.Combine(userFolder, "update", "running-" + Key(gameFolder));
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+    }
+
+    internal static string Key(string gameFolder)
+    {
+        string name = Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameFolder));
+        if (OperatingSystem.IsWindows()) name = name.ToUpperInvariant();
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)))[..16].ToLowerInvariant();
+    }
+
+    public bool Alone { get; private set; }
+
+    /// <summary>Holds it with the others; false while one changes the folder.</summary>
+    public bool Share() => Take(false);
+
+    /// <summary>Holds it alone; false, and as before, when another client runs from the folder.</summary>
+    public bool TakeAlone()
+    {
+        if (Alone) return true;
+        bool had = held != null;
+        if (Take(true)) return true;
+        if (had) Take(false);
+        return false;
+    }
+
+    bool Take(bool alone)
+    {
+        Dispose();
+        try
+        {
+            held = new FileStream(path, FileMode.OpenOrCreate, alone ? FileAccess.ReadWrite : FileAccess.Read, alone ? FileShare.None : FileShare.Read, 0);
+            Alone = alone;
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    public void Dispose() { held?.Dispose(); held = null; Alone = false; }
+}
