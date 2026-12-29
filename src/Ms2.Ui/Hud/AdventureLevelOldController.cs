@@ -15,4 +15,5 @@ public sealed class AdventureLevelOldController : AdventureLevelController
     public override string Movie => "uiadventurelevelolddialog";
     protected override bool TweenEnabled => true;   // UIAdventureLevelOldDialog ctor: SetTweenEnabled(1) (uiadventurelevelolddialog.cpp:197)
     protected override bool HasMissions => false;
+    protected override float? CountedHeight => Native is { } v ? (float)(603 * v.Fit) : null;
 }

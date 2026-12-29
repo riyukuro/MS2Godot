@@ -27,7 +27,7 @@ public sealed class NativeEventWidget : NativeHudPart
     readonly AsSprite clip;
     readonly NativePartHost own;
     readonly Func<uint> now;
-    readonly AsPlainFunction up;
+    readonly AsPlainFunction up, move;
     readonly List<(string, object)> members = new();
     Spot? over, down, pressed;
     bool dragging;
@@ -48,6 +48,7 @@ public sealed class NativeEventWidget : NativeHudPart
     {
         (this.own, clip, this.now) = (own, own.Entity, now);
         up = new AsPlainFunction(host.RT, new NativeMethod("widget release", (_, _) => { LetGo(true); return Rt.Undef; }));
+        move = new AsPlainFunction(host.RT, new NativeMethod("widget drag", (_, _) => { Drag(); return Rt.Undef; }));
         Listen("mouseDown", Down);
         HitsChanged();
     }
@@ -143,11 +144,22 @@ public sealed class NativeEventWidget : NativeHudPart
         if (spot == Spot.Ground && !Phone)
         {
             dragging = true;
-            clip.startDrag();
+            (grabX, grabY) = (clip.x - Host.Player.MouseX, clip.y - Host.Player.MouseY);
+            Host.Player.Stage.addEventListener("mouseMove", move);
             Tell("OnStartDrag");
         }
         Tell("OnTopMostLayer");
         Mark();
+    }
+
+    double grabX, grabY;
+
+    void Drag()
+    {
+        // places given by the touch layout are not the player's to move
+        if (Host.Player.HostLoader is { } shift && (shift.Matrix.Tx != 0.0 || shift.Matrix.Ty != 0.0)) return;
+        var stage = Host.Player.Stage;
+        (clip.x, clip.y) = DockPolicy.Place(grabX + Host.Player.MouseX, grabY + Host.Player.MouseY, Width, Height, stage.stageWidth, stage.stageHeight, DockPolicy.Below(Host.Model));
     }
 
     void LetGo(bool tell)
@@ -159,8 +171,8 @@ public sealed class NativeEventWidget : NativeHudPart
         dragging = false;
         if (dragged)
         {
+            Host.Player.Stage.removeEventListener("mouseMove", move);
             if (tell) Tell("OnStopDrag");
-            else clip.stopDrag();
         }
         Mark();
     }

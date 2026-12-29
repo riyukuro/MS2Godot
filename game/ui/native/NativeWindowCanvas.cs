@@ -550,6 +550,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         text.Draw(l.Id, style, block, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, style.Color, l.Pages, null, size, (1 - size) / 2 * block.Height, top: top);
     }
 
+    /// <summary>The line under a link of a text that <see cref="DrawBlock(DrawLayer, PictureText, RichText, Vector2, float, float)"/> drew.</summary>
+    protected void DrawUnderline(DrawLayer l, PictureText t, RichText block, Ms2.Ui.Hud.LinkSpan link, Vector2 at, float top)
+    {
+        var style = StyleOf(t);
+        text.Underline(l.Id, style, block, link, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, style.Color, l.Pages, top);
+    }
+
     /// <summary>A text with markup as a picture's field lays it out at the text size of now. <paramref name="image"/> gives an IMG tag's picture.</summary>
     protected RichText Laid(PictureText t, string html, Func<HtmlImage, TextNode.ImageBox> image) => text.Rich(StyleOf(t), html, t.Rect.Size.X, image);
 
@@ -915,6 +922,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     int looseSeen;
 
     /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
+    /// <param name="box">One without a size: the picture stands as <see cref="OwnBox"/> says.</param>
     /// <param name="cut">A wide picture is cut to the box's shape instead of pressed into it: so much left of its middle, in boxes.</param>
     protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null)
     {
@@ -930,10 +938,14 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (image(path) is not { } icon) return;
         l.Pages.Add(icon);
         var size = icon.GetSize();
+        if (box.Size == Vector2.Zero) box = OwnBox(size);
         float wide = size.Y * box.Size.X / box.Size.Y;
         if (cut is { } left && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2(MathF.Max(0, (size.X - wide) / 2 - left * wide), 0, wide, size.Y));
         else RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
     }
+
+    /// <summary>Where a loose picture without a box stands: in its own size.</summary>
+    protected virtual Rect2 OwnBox(Vector2 size) => new(Vector2.Zero, size);
 
     void LookForLooseIcons()
     {

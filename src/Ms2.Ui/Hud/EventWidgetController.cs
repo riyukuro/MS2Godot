@@ -53,6 +53,8 @@ public abstract class EventWidgetController : UiController
     /// <summary>The widget without its movie (ours), null while the movie shows it.</summary>
     public NativeEventWidget Native { get; private set; }
     protected override bool HasDragBar => PartHost != null || base.HasDragBar;
+    protected override bool KeepsGivenPlace => PartHost != null;
+    protected override (float W, float H)? DockedSize => PartHost != null ? ((float)NativeEventWidget.Width, (float)NativeEventWidget.Height) : null;
 
     /// <summary>OnLoadComplete (@0x140c58f90): UIDialog's, then UpdateData.</summary>
     public override void OnLoadComplete()

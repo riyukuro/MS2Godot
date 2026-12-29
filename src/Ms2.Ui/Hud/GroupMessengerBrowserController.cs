@@ -13,8 +13,7 @@ namespace Ms2.Ui.Hud;
 /// <see cref="IGroupMessengerUi"/>, which <see cref="GroupChatBook"/> calls). The movie's GroupMessengerBrowser draws the
 /// window buttons and the insert button; the windows are <see cref="GroupMessengerController"/>s (at most 3, by slot), and
 /// the browser keeps each chat's lines (m_logs), the items they link (m_items) and the lines that came in this frame.
-/// STILL-OPEN: its settings file (vfunc_53 / vfunc_54: offsetX, offsetY, alignType) is not read or written; the place is the
-/// ctor's.
+/// Its settings file keeps the bar's place by the corner it is nearest to (vfunc_53 / vfunc_54).
 /// </summary>
 public sealed class GroupMessengerBrowserController : UiController, IGroupMessengerUi, IMessageBoxListener, IMessageBoxGroupListener
 {
@@ -120,24 +119,53 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     public IReadOnlyCollection<GroupMessengerController> Windows => windows.Values;
 
     /// <summary>
-    /// OnLoadInit (:1504), before the load's layout (and here in place of the settings file, which is this class's own
-    /// vfunc_54 :1490 and not read): the joined chats' windows (OpenJoinedChatWindows) and the window list.
+    /// The settings file, and OnLoadInit (:1504), before the load's layout: the joined chats' windows (OpenJoinedChatWindows)
+    /// and the window list.
     /// </summary>
     public override void LoadTransform()
     {
+        LoadPlace();
         OpenJoinedChatWindows();
         RefreshWindowList();
     }
 
+    void LoadPlace() { if (Opening == null) base.LoadTransform(); }
+
     /// <summary>
     /// vfunc_43 (:1513): placed by its align type and offsets (ASDisplayObject::vfunc_2), which are then taken back from
-    /// the place (UIDialog::FUN_141926620). m_60 (a saved rate above 1) does not occur without the file.
+    /// the place (UIDialog::FUN_141926620); with m_60 (a saved rate above 1) the ctor's place again.
     /// </summary>
     public override void Layout(double stageW, double stageH)
     {
         if (Opening != null) return;      // the phone's chat covers the stage, its places come from the screen
+        if (RealignMarked) (alignType, offsetX, offsetY) = (7, 0, -300f);
         Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        KeepInReach(stageW, stageH);
         (alignType, offsetX, offsetY) = AlignFromPlace(Host, alignType, offsetX, offsetY);
+    }
+
+    /// <summary>vfunc_53 (@0x141950b70, :1475): the record, taken from where the bar is.</summary>
+    protected override void SaveSettings(DialogSettings s)
+    {
+        if (Opening == null && Host?.Entity != null) (alignType, offsetX, offsetY) = AlignFromPlace(Host, alignType, offsetX, offsetY);
+        s.SetAttr("offsetX", DialogSettings.FormatG(offsetX));
+        s.SetAttr("offsetY", DialogSettings.FormatG(offsetY));
+        s.SetAttr("alignType", alignType);
+    }
+
+    /// <summary>vfunc_54 (@0x141950c60, :1490): what is missing in the file stays as it is.</summary>
+    protected override void LoadSettings(DialogSettings s)
+    {
+        if (float.TryParse(s.GetAttrText("offsetX"), NumberStyles.Float, CultureInfo.InvariantCulture, out float x)) offsetX = x;
+        if (float.TryParse(s.GetAttrText("offsetY"), NumberStyles.Float, CultureInfo.InvariantCulture, out float y)) offsetY = y;
+        if (int.TryParse(s.GetAttrText("alignType"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int a)) alignType = a;
+    }
+
+    /// <summary>The bar goes to the place of a file that was read while it is up.</summary>
+    public override void ReloadAfterImport()
+    {
+        LoadPlace();
+        LayoutAgain();
     }
 
     /// <summary>The bar's place is kept for the one that is drawn after it (the movie or <see cref="GroupChatBarHost"/>).</summary>

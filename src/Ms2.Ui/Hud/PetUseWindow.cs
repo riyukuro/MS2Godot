@@ -32,7 +32,8 @@ public sealed class PetUseWindow : PlacedWindow
 
     public override double Width => Wide;
     public override double Height => High;
-    public override double BarHeight => 39;
+    /// <summary>The movie's title bar is nearly the whole window.</summary>
+    public override double BarHeight => 260;
     public override PressSounds Sounds => sounds;
     public double ListY(int row) => WhenY + row * Step + ListDown;
 

@@ -12,6 +12,7 @@ internal sealed class LaidLine(string html) : ILaidText
     public float HeightOf(int line) => 50;
     public int FirstChar(int line) => 0;
     public int LineAt(float y) => y is < 0 or >= 50 ? -1 : 0;
+    public LinkSpan LinkSpanAt(float x, float y) => html.Contains("event:", StringComparison.Ordinal) ? new(0, 1) : default;
     public string LinkAt(float x, float y) =>
         html.IndexOf("event:", StringComparison.Ordinal) is var at and >= 0 ? html[at..html.IndexOf('\'', at)] : null;
 }

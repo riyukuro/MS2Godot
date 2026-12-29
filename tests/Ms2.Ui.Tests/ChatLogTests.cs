@@ -15,6 +15,7 @@ public class ChatLogTests
         public float HeightOf(int line) => 18;
         public int FirstChar(int line) => html.Split('|')[..line].Sum(s => s.Length);
         public int LineAt(float y) => y < 0 || y >= Advance ? -1 : (int)(y / 20);
+        public LinkSpan LinkSpanAt(float x, float y) => LinkAt(x, y) != null ? new(0, 1) : default;
         public string LinkAt(float x, float y) => x < 50 && html.StartsWith('@') ? "event:" + Text : null;
     }
 

@@ -218,14 +218,17 @@ public sealed partial class NativeMinimap
     /// <summary>A slider keeps its tooltip while it is moved.</summary>
     static bool IsSlider(object hit) => hit == (object)MapSlider || hit == (object)BackSlider;
 
+    /// <summary>What of the window stays on the stage: all of it.</summary>
+    internal double KeptHeight => Minimized ? TitleHeight : PanelBottom;
+
     void Drag()
     {
         var (x, y) = Mouse();
         switch (drag)
         {
             case DragOf.Window:
-                Entity.x = Math.Clamp(Entity.x + x - grabX, 0, Math.Max(0, Host.Player.StageW - Width));
-                Entity.y = Math.Clamp(Entity.y + y - grabY, 0, Math.Max(0, Host.Player.StageH - (Minimized ? TitleHeight : PanelBottom) - BelowWindow));
+                (Entity.x, Entity.y) = DockPolicy.Place(Entity.x + x - grabX, Entity.y + y - grabY, Width, KeptHeight,
+                    Host.Player.StageW, Host.Player.StageH, DockPolicy.Below(Host.Model));
                 break;
             case DragOf.Grip:
                 double height = Math.Clamp(y - grabY - PanelTop, BaseHeight, MaxHeight);
@@ -238,9 +241,6 @@ public sealed partial class NativeMinimap
             case DragOf.Scroll: Channels.Drag(y); break;
         }
     }
-
-    /// <summary>The window keeps this much free under it when it is dragged.</summary>
-    const double BelowWindow = 18;
 
     double ValueAt(Part slider, double y) => 100 * (1 - Math.Clamp((y - grabY - PlaceOf(slider).Y) / SliderWay, 0, 1));
 

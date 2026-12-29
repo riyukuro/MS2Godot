@@ -297,6 +297,8 @@ public partial class NoticeLookDriver : Node
         || name is "note-boss-font" or "note-boss-ko" or "note-boss-de" || name == "note-three" && frame == 120
         // the movie loses this line's last word: it breaks there, and the band has room for one line only
         || name == "emergency-ko"
+        // and the last word of a button's caption that is wider than its field in English: ours makes such a caption smaller
+        || name == "side-weddings"
         // the sparks of the hot time go by the renderer's clock
         || name == "top-hot"
         || name.Contains("-long") || name.Contains("-text")

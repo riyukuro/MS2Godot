@@ -20,6 +20,7 @@ public class NativeArtSiteTests
         ["StanceBarCanvas.Ask"] = "its dialog is made with the HUD, and the first stance shows it at once",
         ["CastBarCanvas.Ask"] = "its dialog is made with the HUD, and the first cast shows it at once",
         ["ActionTooltipCanvas.Ask"] = "its dialog is made with the HUD, and an npc beside the place the character enters at shows it at once",
+        ["PointerCanvas.Ask"] = "always shown: the pointer",
         ["UpperHudCanvas.Ask"] = "always shown: clock, money and buttons",
         ["SystemTextCanvas.Ask"] = "the field's name comes up with the first frames of a field",
         ["NoticeDialogCanvas.Ask"] = "the tab's handle stands at the edge from the first frame of a field",
@@ -54,6 +55,8 @@ public class NativeArtSiteTests
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["TamingSignArt.Ask"] = "in play: the gauge over a pet of the field, when the player begins to tame it",
+        ["EmoteFilmArt.Ask"] = "a feeling over an npc's head in a talk: small, and the talk goes on before another one is shown",
+        ["TombSignArt.Ask"] = "in play: the gauge over a tomb, there with the tomb; the own one is made with the HUD",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
         ["RandomCouponCanvas.Ask"] = "in play: the film of a random coupon, when the market opens that can show it",
     };

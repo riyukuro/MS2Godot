@@ -8,9 +8,9 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Field check (res://tests/sun_box_state.tscn) of when the sun's map is held to the client's square (Field.PlaceSunBox, engine
 /// patches 0110 and 0111). It opens field.tscn (args after `--`: --field XBLOCK --spawn x,y,z) and goes through the cameras, each for
-/// some frames: the follow camera (square, 2048 map), a later time of day (the square still lies 45 degrees round from the
+/// some frames: the follow camera (square, 2048 map or larger where the view shows more), a later time of day (the square still lies 45 degrees round from the
 /// light entity's own axes), a lock camera (the fit, 4096 map) and back, the home camera (square), the free camera (fit), the widest zoom range at its
-/// farthest zoom (fit) and back, a larger view distance (fit) and back, the shadows off and on, the follow camera again, and last a lobby scene, which has no
+/// farthest zoom (fit) and back, a larger view distance (either) and back, a view turned round on a card that keeps the small square and on one that does not, the shadows off and on, the follow camera again, and last a lobby scene, which has no
 /// target: its fit gets the 4096 map back. Prints each step with how long its longest frame was; quits with 0, 1 when a step
 /// fails, 2 when the field does not load. An engine without the box: "skipped", 0.
 /// </summary>
@@ -20,11 +20,11 @@ public partial class SunBoxStateCheck : Node
     partial class Lobby : LobbyFieldScene { public override void _Ready() { } }
 
     const int LoadFrames = 60 * 300;
-    const double StepSeconds = 1.0;
+    const double StepSeconds = 2.5;   // longer than a larger map is kept (SunShadowBox.SmallerAfterMs)
     int frames, step = -1;
     double left = 3, longest;
     bool failed;
-    readonly List<(string Name, Action Do, bool Square, bool Turned)> steps = new();
+    readonly List<(string Name, Action Do, bool? Square, bool Turned)> steps = new();
     Lobby lobby;
 
     static System.Reflection.FieldInfo Member(string name) => typeof(Field).GetField(name, System.Reflection.BindingFlags.NonPublic
@@ -55,18 +55,20 @@ public partial class SunBoxStateCheck : Node
     void Steps(Field f)
     {
         float zoom = f.CameraDistance;
-        int range = Settings.CameraZoomMax, distance = Settings.ViewDistance;
-        void Add(string name, bool square, Action act, bool turned = true) => steps.Add((name, act, square, turned));
+        int range = Settings.CameraZoomMax, distance = Settings.ViewDistance, lens = Settings.CameraFovOffset;
+        void Add(string name, bool? square, Action act, bool turned = true) => steps.Add((name, act, square, turned));
         Add("follow", true, () => { });
         Add("evening", true, () => f.ForceDayNightTime(0.7));
         Add("lock", false, () => { f.TriggerCamera.SetSetting(f.TriggerCamera.Current); f.TriggerCamera.SetMode(World.TriggerCamera.Lock, false); });
         Add("follow again", true, () => f.TriggerCamera.SetMode(World.TriggerCamera.Target, false));
         Add("free", false, () => f.SetFreeCamera(true));
         Add("after free", true, () => f.SetFreeCamera(false));
-        Add("wide zoom", false, () => { Settings.CameraZoomMax = 250; f.ApplyExperimentalCamera(); f.SetCameraView(9999, null, 0); });
-        Add("own zoom", true, () => { Settings.CameraZoomMax = range; f.ApplyExperimentalCamera(); f.SetCameraView(zoom, null, 0); });
-        Add("view distance", false, () => { Settings.ViewDistance = 200; f.ApplyViewDistance(); });
+        Add("wide zoom and lens", false, () => { Settings.CameraZoomMax = 250; Settings.CameraFovOffset = 100; f.ApplyExperimentalCamera(); f.SetCameraView(9999, null, 0); });
+        Add("own zoom", true, () => { Settings.CameraZoomMax = range; Settings.CameraFovOffset = lens; f.ApplyExperimentalCamera(); f.SetCameraView(zoom, null, 0); });
+        Add("view distance", null, () => { Settings.ViewDistance = 200; f.ApplyViewDistance(); });
         Add("own view distance", true, () => { Settings.ViewDistance = distance; f.ApplyViewDistance(); });
+        Add("small card turned", true, () => { Field.SunSmallSquare = true; f.SetCameraView(9999, null, 180); });
+        Add("larger card turned", true, () => { Field.SunSmallSquare = false; f.SetCameraView(9999, null, 0.5f); });
         Add("shadows off and on", true, () => { f.ApplyShadowLevel(0); f.ApplyShadowLevel(3); });
         Add("home", true, () => f.ApplyHomeCamera(new(0, -1, 1), new(0, 0, 1)));
         Add("follow after home", true, () => f.ResetTriggerCamera(0));
@@ -107,7 +109,7 @@ public partial class SunBoxStateCheck : Node
         steps[step].Do();
     }
 
-    void Look(string name, Field f, bool square, bool turned)
+    void Look(string name, Field f, bool? square, bool turned)
     {
         var sun = (DirectionalLight3D)Member("sunLight").GetValue(f);
         int atlas = (int)Member("sunAtlasSet").GetValue(null);
@@ -115,7 +117,7 @@ public partial class SunBoxStateCheck : Node
         var b = sun.GlobalBasis;
         var across = b.Z.Cross(Member("sunUp")?.GetValue(f) is Vector3 up ? up : Vector3.Up);
         float turn = across.LengthSquared() < 1e-4f ? 45 : Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(Mathf.Abs(across.Normalized().Dot(b.X)), 0, 1)));
-        bool ok = f.SunBoxOn == square && atlas == (square ? 2048 : 4096) && (!turned || f == lobby || Mathf.Abs(turn - 45) < 1);
+        bool ok = (square ?? f.SunBoxOn) == f.SunBoxOn && (f.SunBoxOn ? atlas == f.SunBoxAtlas && (name == "small card turned" ? atlas == 2048 : atlas is 2048 or 4096) : atlas == 4096) && (!turned || f == lobby || Mathf.Abs(turn - 45) < 1);
         if (!ok) failed = true;
         GD.Print($"sun box state: {name}: square {f.SunBoxOn} (wanted {square}), map {atlas}, turned {turn:F1}, blur {sun.ShadowBlur:F2}, longest frame {longest * 1000:F1} ms{(ok ? "" : " FAIL")}");
     }

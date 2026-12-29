@@ -33,6 +33,9 @@ public sealed class AlignmentInfo
     /// <summary>FUN_141901cd0 (@0x141901cd0): back to the defaults.</summary>
     public void Reset() { Align = defaultAlign; X = defaultX; Y = defaultY; }
 
+    /// <summary>The place is the one it was made with.</summary>
+    public bool AtDefault => Align == defaultAlign && X == defaultX && Y == defaultY;
+
     /// <summary>FUN_1419015e0 (@0x1419015e0): offsetX, offsetY and alignType on the settings file's root element.</summary>
     public void Save(DialogSettings s)
     {

@@ -203,7 +203,7 @@ public class LayoutCodecTests
             d = Say(at + "order", order, k.Order) ?? Say(at + "name", (string)c["name"], k.Name) ?? Say(at + "class", (string)c["class"], k.Class)
                 ?? Say(at + "id", (int?)c["id"] ?? -1, k.Id) ?? Say(at + "depth", (int?)c["depth"] ?? 0, k.Depth) ?? Say(at + "first", (int?)c["first"] ?? 0, k.First)
                 ?? Say(at + "last", (int?)c["last"] ?? int.MaxValue, k.Last) ?? Say(at + "clip", (int?)c["clipDepth"] ?? -1, k.Clip)
-                ?? Say(at + "visible", (bool?)c["visible"] != false, k.Visible) ?? Say(at + "blend", (int?)c["blend"] ?? 0, k.Blend)
+                ?? Say(at + "visible", (bool?)c["visible"] != false, k.Visible) ?? Say(at + "blend", (int?)c["blend"] ?? 0, k.Blend) ?? Say(at + "ratio", (int?)c["ratio"] ?? 0, k.Ratio)
                 ?? Say(at + "matrix", MatrixOf(c["matrix"]), k.Place) ?? Say(at + "color", TintOf(c["color"]) ?? LayoutSymbol.Tint.None, k.Color)
                 ?? Same(at + "filters", c["filters"], k.Filters)
                 ?? Say(at + "grey", Greys(c["filters"]) == true, k.Grey);
@@ -213,7 +213,7 @@ public class LayoutCodecTests
             for (int m = 0; m < moves.Length; m++)
             {
                 var v = moves[m];
-                var want = new LayoutSymbol.Move((int)v["frame"], (bool?)v["hasMatrix"] == true ? MatrixOf(v["matrix"]) : null, TintOf(v["color"]), (bool?)v["visible"], Greys(v["filters"]), (int?)v["blend"]);
+                var want = new LayoutSymbol.Move((int)v["frame"], (bool?)v["hasMatrix"] == true ? MatrixOf(v["matrix"]) : null, TintOf(v["color"]), (bool?)v["visible"], Greys(v["filters"]), (int?)v["blend"], (int?)v["ratio"]);
                 if (Say($"{at}move {m}", want, k.Moves[m]) is { } md) return md;
             }
         }
@@ -224,6 +224,7 @@ public class LayoutCodecTests
         {
             if (Say($"path {i} fill", (string)paths[i]["fill"], s.Paths[i].Fill) is { } pd) return pd;
             if (!List(paths[i]["pts"]).Select(v => Num(v, 0)).SequenceEqual(s.Paths[i].Points)) return $"path {i} points";
+            if (!(paths[i]["to"] is { } to ? List(to).Select(v => Num(v, 0)).SequenceEqual(s.Paths[i].To ?? []) : s.Paths[i].To == null)) return $"path {i} end points";
         }
         var fills = List(j["bitmaps"]);
         if (fills.Length != s.Fills.Length) return "bitmap count";

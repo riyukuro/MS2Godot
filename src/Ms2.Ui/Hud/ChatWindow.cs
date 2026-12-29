@@ -19,7 +19,7 @@ public readonly record struct ChatHit(ChatPart Part, int Index = 0)
 
 /// <summary>What of the window has to be drawn again.</summary>
 [Flags]
-public enum ChatDirty { None = 0, Frame = 1, Tabs = 2, Log = 4, Scroll = 8, Buttons = 16, Targets = 32, Menu = 64, Preview = 128, Alpha = 256, Effect = 512, All = 1023 }
+public enum ChatDirty { None = 0, Frame = 1, Tabs = 2, Log = 4, Scroll = 8, Buttons = 16, Targets = 32, Menu = 64, Preview = 128, Alpha = 256, Effect = 512, Link = 1024, All = 2047 }
 
 /// <summary>A rectangle of the window, in its own units.</summary>
 public readonly record struct ChatRect(double X, double Y, double W, double H)
@@ -193,7 +193,14 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
     // ---- drawing again
 
     public bool Dirty => dirty != 0;
-    public ChatDirty TakeDirty() { var d = dirty; dirty = 0; return d; }
+    public ChatDirty TakeDirty()
+    {
+        // the lines moved under a mouse that stands still
+        if ((dirty & ChatDirty.Log) != 0) HoverLinkOf(Hover);
+        var d = dirty;
+        dirty = 0;
+        return d;
+    }
     public void MarkAll() => Mark(ChatDirty.All);
 
     void Mark(ChatDirty what)
@@ -419,8 +426,20 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
         _ => 0,
     };
 
+    /// <summary>The link of the log under the mouse, which is underlined.</summary>
+    public HoverLink Link { get; private set; }
+
+    void HoverLinkOf(ChatHit h)
+    {
+        var link = h.Part == ChatPart.Log ? Log.HoverAt(mouseX - LogRect.X - 2, mouseY - LogRect.Y - 2) : default;
+        if (link.Equals(Link)) return;
+        Link = link;
+        Mark(ChatDirty.Link);
+    }
+
     void SetHover(ChatHit h)
     {
+        HoverLinkOf(h);
         if (h == Hover) return;
         var old = Hover;
         Hover = h;

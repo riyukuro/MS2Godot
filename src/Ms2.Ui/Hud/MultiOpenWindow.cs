@@ -34,6 +34,8 @@ public sealed class MultiOpenWindow : RewardWindow, IRewardWindow<MultiOpenBoard
     protected override RewardHit PartAt(double x, double y) => Button.Has(x, y) ? new(RewardPart.Button) : Slot.Has(x, y) ? new(RewardPart.Slot) : default;
     public override string BindingOf(RewardHit h) => h.Part == RewardPart.Slot ? Board.Binding : null;
     protected override void Use(RewardHit h) => Cancel();
+    /// <summary>The box lies in the movie's title bar and lets the mouse through to it.</summary>
+    protected override bool Holds(RewardHit h) => h.Part == RewardPart.Slot;
 
     internal override void PadPlaces(PadParts into)
     {

@@ -187,6 +187,11 @@ public partial class NativeArtCostCheck : Node
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
         ("taming gauges", TamingSignArt.Movie, TamingSignArt.Ask, 100),
+        ("pointer", PointerCanvas.Movie, PointerCanvas.Ask, 600),
+        ("cut scene", CutSceneCanvas.Movie, CutSceneCanvas.Ask, 600),
+        ("a field's mask", "BG_mask_shadow", ScreenMaskCanvas.Ask, 1100),
+        ("a feeling over an npc", "Emo_angry", EmoteFilmArt.Ask, 600),
+        ("tomb gauges", TombSignArt.Movie, TombSignArt.Ask, 380),
     ];
 
     /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>

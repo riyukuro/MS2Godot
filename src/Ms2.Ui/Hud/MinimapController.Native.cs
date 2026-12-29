@@ -66,7 +66,7 @@ public sealed partial class MinimapController
     {
         if (native != null)
         {
-            native.Align(Host.Player.StageW);
+            native.Align();
             NativeMade?.Invoke(native);
             native.FieldLoaded();
         }
@@ -116,11 +116,41 @@ public sealed partial class MinimapController
     /// <summary>The player opened the channel list.</summary>
     internal void ChannelListShown() => ChannelListOpened?.Invoke();
 
-    /// <summary>In the stage's upper right corner, as the movie's alignment puts it.</summary>
+    /// <summary>m_alignment, CAlignmentInfo(6, 0, 0) (uiminimapentity.cpp:1083).</summary>
+    readonly KeptCorner corner = new(6, 0, 0);
+
+    /// <summary>GetWindowSize (:2498): how wide the small window is; before there is one the width it will have.</summary>
+    double WindowWide()
+    {
+        if (native != null) return native.Width;
+        double wide = PartHost == null && Host?.Entity != null ? Num(Host.Get(Host.Entity, "m_windowWidth")) : 0;
+        return wide > 0 ? wide : SavedWidth > 0 || PartHost == null ? SavedWidth : NativeMinimap.BaseWidth;
+    }
+
+    /// <summary>Where the small window is now; the large one, and what a view from outside shows, are not where the player put it.</summary>
+    void TakeCorner()
+    {
+        if (Host?.Entity == null || tabHeld || native is { Large: true } or { View: not null } || WindowWide() is not > 0) return;
+        corner.Take(Host, Position(), WindowWide());
+    }
+
+    /// <summary>Ours: also without a settings file the window stays where it was let go.</summary>
+    protected override void OnAfterStopDrag() => TakeCorner();
+
+    internal (int X, int Y) CornerPlace() => corner.Place(Host, WindowWide(), native?.KeptHeight ?? NativeMinimap.TitleHeight);
+
+    /// <summary>ApplyAlignment (:2243): in the stage's upper right corner, or where the player moved it.</summary>
     protected override bool AlignEntity(double stageW, double stageH)
     {
-        if (native == null) return PartHost == null && base.AlignEntity(stageW, stageH);
-        native.Align(stageW);
+        if (RealignMarked) corner.Reset();
+        if (native != null) native.Align();
+        else if (PartHost != null) return false;
+        else if (WindowWide() is > 0)
+        {
+            var (x, y) = CornerPlace();
+            SetPositionInt(x, y);
+        }
+        else return base.AlignEntity(stageW, stageH);
         return true;
     }
 }

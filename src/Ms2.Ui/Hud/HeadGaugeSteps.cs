@@ -116,3 +116,34 @@ public sealed class TamingSteps
 
     public void SetWidth(int width) => Bar = width;
 }
+
+/// <summary>What the gauge over a tomb shows from frame to frame when no movie runs it: it comes, and at each hit it lights up and gets
+/// shorter. Frames count from 0 and are those of the movie's symbol, which the picture is drawn from.</summary>
+public sealed class TombSteps
+{
+    /// <summary>The stages a hit leads to, from the last but one (4) to the empty bar (0).</summary>
+    public const int Stages = 5;
+    /// <summary>The frame it stands at once it has come, the first one of the first hit, how many each hit has, and the last of all.</summary>
+    public const int Rest = 8, FirstHit = 18, HitRun = 15, Last = FirstHit + Stages * HitRun - 1;
+
+    int end;
+
+    public static int FirstOf(int stage) => FirstHit + (Stages - 1 - stage) * HitRun;
+
+    public int Frame { get; private set; }
+    /// <summary>Whether another step changes anything.</summary>
+    public bool Running => Frame < end;
+
+    public void Start() => (Frame, end) = (0, Rest);
+
+    /// <summary>A stage the movie has no frames for changes nothing.</summary>
+    public void Hit(int stage)
+    {
+        if (stage is < 0 or >= Stages) return;
+        Frame = FirstOf(stage);
+        end = Frame + HitRun - 1;
+    }
+
+    /// <summary>One frame of the movie's time.</summary>
+    public void Step() { if (Running) Frame++; }
+}
