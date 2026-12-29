@@ -13,7 +13,7 @@ public sealed class FieldRewardsWindow : PlainWindow<FieldRewardsModel>
     public const double TabX = 12, TabY = 60, TabStep = 171, TabWidth = 170, TabHeight = 32;
     public const double ListX = 18, ListY = 98, RowWidth = 176, RowHeight = 31, ListHeight = 403;
     public const double BarX = 200, BarY = 102, BarWidth = 10, BarTrack = 395, ThumbLeast = 10, ThumbMost = 30;
-    public const double SlotX = 254, SlotY = 196, SlotStepX = 80, SlotStepY = 82, SlotSize = 60, InfoSize = 20;
+    public const double SlotX = 254, SlotY = 196, SlotStepX = 80, SlotStepY = 82, SlotSize = 60, InfoSize = 22;
     public const int Columns = 6, Slots = 18, Tabs = 3;
 
     static readonly PressSounds sounds = PressSounds.Of(
