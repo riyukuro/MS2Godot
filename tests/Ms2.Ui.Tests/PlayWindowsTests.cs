@@ -136,6 +136,16 @@ public class PlayWindowsTests
         hand.Close();
     }
 
+    /// <summary>The engine's window has none of the movie's functions: one that is asked for all the same is told as a warning each time.</summary>
+    [Test, GameData]
+    public void NothingOfTheMovieIsAskedFor([Values] Shown what, [Values] bool phone)
+    {
+        var hand = Open(what, phone);
+        hand.Run(3);
+        Assert.That(hand.Errors, Is.Empty);
+        hand.Close();
+    }
+
     [Test, GameData]
     public void APadReachesEverything([Values] Shown what)
     {

@@ -209,13 +209,13 @@ public sealed partial class IndividualPvPDialogController : UiController
         if (detailText != null) Host.Set(detailText, "htmlText", ArenaText(row.DetailId));
         UpdateButtons();
         BannerPath = row.BannerPath ?? "";
-        Host.Invoke(Host.Entity, "setBanner", BannerDir, BannerPath);
         RewardBindings = (BindRewardIcon(row.RewardItemId1), BindRewardIcon(row.RewardItemId2));
         if (Native is { } n)
         {
             n.ShowArena(arena, ArenaText(row.NameId), ArenaText(row.DetailId), BannerPath.Length == 0 ? "" : BannerDir + BannerPath, SlotOf(RewardBindings.Reward1), SlotOf(RewardBindings.Reward2));
             return;
         }
+        Host.Invoke(Host.Entity, "setBanner", BannerDir, BannerPath);
         Host.Invoke(Host.Entity, "setRewardItem", Host.Obj(
             ("reward1", Host.Obj(("binding", RewardBindings.Reward1))),
             ("reward2", Host.Obj(("binding", RewardBindings.Reward2)))));
