@@ -112,9 +112,10 @@ def main():
     log = os.path.join(os.path.dirname(folder), "update-run.log")
     start = time.monotonic()
     with open(log, "w", encoding="utf-8") as out:
-        subprocess.Popen([os.path.join(folder, "MS2Godot.exe" if WINDOWS else "MS2Godot.x86_64"), *game], env=env, stdout=out, stderr=subprocess.STDOUT)
+        first = subprocess.Popen([os.path.join(folder, "MS2Godot.exe" if WINDOWS else "MS2Godot.x86_64"), *game], env=env, stdout=out, stderr=subprocess.STDOUT)
     said, empty = 0, None
     while time.monotonic() - start < o.limit:
+        first.poll()        # an ended client nobody asks for still counts as running to the next one
         time.sleep(0.001 if o.kill_at else 0.02)
         if o.kill_at and os.path.lexists(os.path.join(folder, ".ms2-update", o.kill_at)):
             time.sleep(o.after)

@@ -31,7 +31,7 @@ public partial class UpdateCheckScene : Node
         if (MailWindowCheck.Arg("--size")?.Split('x') is [var w, var h])
         {
             size = new Vector2I(int.Parse(w), int.Parse(h));
-            Settings.TouchMode = TouchOptions.Mode.On;
+            Settings.TouchMode = Settings.TouchWindows = TouchOptions.Mode.On;
             TouchDisplay.TestDevice = true;
             Settings.TextSize = int.Parse(MailWindowCheck.Arg("--text") ?? "100");
         }
@@ -67,6 +67,7 @@ public partial class UpdateCheckDriver : Node
             if (args[i] is "--out" or "--shot-dir") shotDir = args[i + 1];
 
         string shellLog = TestHooks.Env(Hook.SHELL_OPEN_LOG);
+        if ((MailWindowCheck.Arg("--size") != null) != PhoneUi.Chosen(GetWindow())) Fail("a phone's screen is asked for with --size, and only then");
         if (string.IsNullOrEmpty(shellLog)) { Done("MS2_SHELL_OPEN_LOG not set"); return; }
         if (File.Exists(shellLog)) File.Delete(shellLog);
 
@@ -127,6 +128,7 @@ public partial class UpdateCheckDriver : Node
             Shot($"c_update_{state}.png");
         }
         banner.ShowForTest(null);
+        await Frames(3);
         // Browser must NOT open before user clicks
         if (File.Exists(shellLog) && File.ReadAllText(shellLog).Trim().Length > 0)
             Fail("browser opened before click");

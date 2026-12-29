@@ -93,6 +93,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         SetProcess(false);
         Fit();
         GetTree().Root.SizeChanged += Fit;
+        UiScale.Changed += Fit;
 
 #if MS2_TESTHOOKS
         if (TestHooks.Env(Hook.UPDATE_RUN) is { Length: > 0 } run) AddChild(new Ms2Godot.Tests.UpdateRun(this, run));
@@ -110,15 +111,21 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
     {
         UpdateCheckHost.CheckCompleted -= OnCheckCompleted;
         GetTree().Root.SizeChanged -= Fit;
+        UiScale.Changed -= Fit;
         if (instance == this) instance = null;
     }
 
     /// <summary>The sizes of a PC's window, or a phone's. The corners of the window under it stay free there: its cross is in one of them.</summary>
     void Fit()
     {
-        int text = 14, label = 13, left = 14, right = 10, high = 6, between = 10, corner = 6, wide = 0, tall = 0, top = 14;
-        float around = 0f;
+        // letters and room as in our windows, which grow with the screen (DesktopSize)
         bool phone = PhoneUi.Chosen(GetWindow());
+        var pixels = ScreenMode.PixelSize(GetWindow());
+        double k = phone ? 1 : new Ms2.Ui.Phone.DesktopSize(0.345, 0.29).On(pixels.X, pixels.Y, UiScale.For(pixels), UiScale.ExtraScalePercent / 100.0);
+        int S(double reference) => (int)Math.Round(reference * k);
+        double letters = Settings.TextSize / 100.0;
+        int text = S(50 * letters), label = S(47 * letters), left = S(48), right = S(34), high = S(20), between = S(34), corner = S(20), wide = 0, tall = 0, top = S(48);
+        float around = 0f;
         if (phone)
         {
             var m = PhoneUi.MetricsFor(GetWindow(), PhonePartySearchWindow.LayoutWidth);
