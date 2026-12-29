@@ -48,6 +48,7 @@ sealed class DailyCase : TableCase
 {
     public override string MovieField => "dailyMissionMovie";
     public override string ControllerField => "dailyMission";
+    public override bool OwnMiddle => true;
     public override string OwnWord => "$s_dailymission_title";
     // both versions' tables have the window switched off
     public override void Prepare()
@@ -111,6 +112,7 @@ sealed class AdventureCase : TableCase
 {
     public override string MovieField => "adventureLevelMovie";
     public override string ControllerField => "adventureLevel";
+    public override bool OwnMiddle => true;
     public override void Prepare()
     {
         var p = Model.Player;
@@ -194,6 +196,7 @@ sealed class AbilityCase : TableCase
 {
     public override string MovieField => "characterAbilityMovie";
     public override string ControllerField => "characterAbility";
+    public override bool OwnMiddle => true;
     public override void Prepare()
     {
         Model.Player.Level = 60;
@@ -293,6 +296,7 @@ sealed class MasteryCase : TableCase
 {
     public override string MovieField => "masteryMovie";
     public override string ControllerField => "mastery";
+    public override bool OwnMiddle => true;
     public override void Prepare()
     {
         Model.Player.Level = 60;
@@ -392,6 +396,7 @@ sealed class GuideCase : TableCase
     public override bool Anew => true;
     public override string MovieField => "levelUpGuideMovie";
     public override string ControllerField => "levelUpGuide";
+    public override bool OwnMiddle => true;
     public override void Prepare() => Guides(40, 60);
     public override void Open() => D.Call("OpenLevelUpGuide");
     public override Type Page => typeof(PhoneLevelUpGuideWindow);

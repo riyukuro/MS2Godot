@@ -39,7 +39,7 @@ public partial class ProgressWindowCheck : Node
         var size = Phone ? new Vector2I(3120, 1440) : new Vector2I(1280, 900);
         if (Arg("--size")?.Split('x') is [var w, var h]) size = new Vector2I(int.Parse(w), int.Parse(h));
         Settings.TextSize = int.Parse(Arg("--text") ?? "100");
-        if (Arg("--scale") is { } scale) Settings.UiScale = int.Parse(scale);
+        Settings.UiScale = int.Parse(Arg("--scale") ?? "100");     // not the size a run before this one kept
         // the option "interface size", 80 to 120: the less, the larger the windows
         if (Arg("--interface") is { } option) UiScale.SetOptionScale(int.Parse(option) / 100f);
         Ui.Native.LetterLine.AsTheMovies = !Phone;   // the windows are compared with the movies, which lower a line with a letter of another font
@@ -131,6 +131,8 @@ public partial class ProgressDriver : Node
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     public Vector2I Wanted;
+    /// <summary>The files are the global version's.</summary>
+    public bool GlobalData => Field<UiModel>("hudModel").Tables.DungeonRooms.RoomList.Any(static r => r.IsGlobal);
     public readonly List<object> Sent = new();
     readonly List<string> fails = new();
     string shotDir;
@@ -919,10 +921,16 @@ public partial class ProgressDriver : Node
     }
 
     (double X, double Y)? movieStood;
-    /// <summary>A window that opens in the middle where its movie does not (<see cref="ProgressCase.OwnMiddle"/>) is put where the movie stood, to be compared with it.</summary>
+    /// <summary>A window that opens in the middle where its movie does not (<see cref="ProgressCase.OwnMiddle"/>) is put where the movie stood, to be compared with it,
+    /// after a look whether it really is in the middle. Every other window has to open where its movie does.</summary>
     void StandAsTheMovie(bool original)
     {
         if (!it.OwnMiddle || ProgressWindowCheck.Phone || Controller?.Host?.Entity is not AsDisplayObject e) return;
+        if (!original && Window != null)
+        {
+            Vector2 middle = (At(0, 0) + At(Covered.X, Covered.Y)) / 2, screen = GetViewport().GetVisibleRect().Size / 2;
+            Check((middle - screen).Abs() is { X: <= 2, Y: <= 2 }, $"the window's middle is at {middle}, the screen's at {screen}");
+        }
         if (original) movieStood = (e.x, e.y);
         else if (movieStood is var (x, y)) { Controller.Host.Set(e, "x", x); Controller.Host.Set(e, "y", y); }
     }
@@ -944,7 +952,6 @@ public partial class ProgressDriver : Node
     {
         Sent.Clear();
         Image movie = null;
-        (double X, double Y) stands = default;
         foreach (bool original in new[] { true, false })
         {
             Settings.OriginalInventory = original;
@@ -961,30 +968,21 @@ public partial class ProgressDriver : Node
                 Controller.CloseAtOnce();
                 it.Open();
                 await Seconds(1.2);
+                StandAsTheMovie(original);
                 await Look("anew");
             }
             if (original)
             {
                 (movie, last) = (last, null);
                 if (Controller.Host.Entity is { } e) GD.Print($"   the movie is centred as {Size(e, "width")} x {Size(e, "height")}");
-                if (Controller.Host.Entity is AsDisplayObject at) stands = (at.x + it.MovieCorner.X * at.scaleX, at.y + it.MovieCorner.Y * at.scaleY);
             }
         }
         double Size(Ms2.Avm2.AsObject e, string side) => Math.Round(Ms2.Avm2.Rt.ToNumber(Controller.Host.Get(e, side)), 2);
         if (Window != null && !ProgressWindowCheck.Phone)
         {
-            // some windows are centred by what shows, their movies by what they hide too: the pictures are compared at the movie's place
-            var own = Controller.Host.Entity as AsDisplayObject;
-            var (x, y) = own != null ? (own.x, own.y) : stands;
-            if (Math.Abs(x - stands.X) > 0.01 || Math.Abs(y - stands.Y) > 0.01)
-            {
-                (own.x, own.y) = stands;
-                await Look("at-the-movies-place");
-            }
             var later = await Later(8);
             Alike(movie, last, [], later, "the open window", it.EarlyBreaks, it.OwnParts);
             foreach (var image in later) image.Dispose();
-            if (own != null) (own.x, own.y) = (x, y);
         }
         movie.Dispose();
     }
