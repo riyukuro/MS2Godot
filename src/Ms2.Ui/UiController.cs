@@ -193,8 +193,8 @@ public abstract class UiController
         if (realign || !placedFromFile || !HasDragBar) return false;
         var (x, y) = Position();
         var (ox, oy) = WindowDragOrigin();
-        var (w, h, title, below) = ClampShape();
-        return WindowDragPolicy.IsWithinBounds(x + ox, y + oy, stageW, stageH, w, h, title, below: below);
+        var (w, h, title, below, counted) = ClampShape();
+        return WindowDragPolicy.IsWithinBounds(x + ox, y + oy, stageW, stageH, w, h, title, below: below, counted: counted);
     }
 
     /// <summary>m_78: the dialog was placed from its settings file (LoadTransform), for a subclass's own vfunc_43.</summary>
@@ -729,8 +729,8 @@ public abstract class UiController
     (float X, float Y) ClampEntityPosition(float x, float y, double stageW, double stageH)
     {
         var (ox, oy) = WindowDragOrigin();
-        var (w, h, title, below) = ClampShape();
-        var (vx, vy) = WindowDragPolicy.ClampPosition(x + ox, y + oy, stageW, stageH, w, h, title, below);
+        var (w, h, title, below, counted) = ClampShape();
+        var (vx, vy) = WindowDragPolicy.ClampPosition(x + ox, y + oy, stageW, stageH, w, h, title, below, counted);
         return (vx - ox, vy - oy);
     }
 
@@ -816,8 +816,12 @@ public abstract class UiController
         static double Stage(float at, float rate, double now, double client) => at > 0 && rate > 0 ? Math.Round(at / (double)rate + now - client) : now;
     }
 
-    (float W, float H, float TitleH, float? Below) ClampShape() => DockedSize is { } s
-        ? (s.W, s.H, 0f, (float)DockPolicy.Below(Model)) : (WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight(), null);
+    /// <summary>The height the original's window counts when it stops at the bottom, where ours is higher: it goes as low as that one, and
+    /// a place it was left at there is still one. Null: its own.</summary>
+    protected virtual float? CountedHeight => null;
+
+    (float W, float H, float TitleH, float? Below, float? Counted) ClampShape() => DockedSize is { } s
+        ? (s.W, s.H, 0f, (float)DockPolicy.Below(Model), null) : (WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight(), null, CountedHeight);
 
     /// <summary>Current dialog bounds in stage units for sibling edge snapping.</summary>
     public DialogRect DialogBounds()
@@ -1092,7 +1096,7 @@ public abstract class UiController
     /// <summary>Where the dialog was when the drag began.</summary>
     (float X, float Y) dragFrom;
     float dragW, dragH, dragTitleH, dragOriginX, dragOriginY, dragBottomHudMargin;
-    float? dragBelow;
+    float? dragBelow, dragCounted;
 
     /// <summary>Port extension, not in the client: true when the window's place is not the movie's now (a touch screen's large
     /// window), so its bar moves nothing in the movie.</summary>
@@ -1123,11 +1127,11 @@ public abstract class UiController
         if (Host.Player.DraggedSprite is not Ms2.Avm2.Flash.AsSprite dragged) return;
         draggedSprite = dragged;
         var (sw, sh) = StageSize();
-        (dragW, dragH, dragTitleH, dragBelow) = ClampShape();
+        (dragW, dragH, dragTitleH, dragBelow, dragCounted) = ClampShape();
         (dragOriginX, dragOriginY) = WindowDragOrigin();
         if (sw > 0 && sh > 0)
         {
-            var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, dragW, dragH, dragTitleH, dragBelow);
+            var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, dragW, dragH, dragTitleH, dragBelow, dragCounted);
             double gx0 = minX - dragOriginX, gy0 = minY - dragOriginY;
             double gx1 = maxX - dragOriginX, gy1 = maxY - dragOriginY;
             double lx0 = gx0, ly0 = gy0, lx1 = gx1, ly1 = gy1;
@@ -1198,7 +1202,7 @@ public abstract class UiController
         if (snap)
             (sx, sy) = WindowDragPolicy.SnapAndClamp(
                 sx, sy, dragW, dragH, dragTitleH,
-                sw, sh, dragBottomHudMargin, dragSnapSiblings, below: dragBelow);
+                sw, sh, dragBottomHudMargin, dragSnapSiblings, below: dragBelow, counted: dragCounted);
         float targetGx = sx - dragOriginX;
         float targetGy = sy - dragOriginY;
         if (MathF.Abs(targetGx - (float)gx) > 1e-3f || MathF.Abs(targetGy - (float)gy) > 1e-3f)
