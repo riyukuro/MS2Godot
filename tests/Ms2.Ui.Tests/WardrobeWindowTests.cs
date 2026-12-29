@@ -300,6 +300,22 @@ public class WardrobeWindowTests
     }
 
     [Test, GameData]
+    public void AQuestionAboutAKeyLeavesTheFieldOfTheNextLookFree()
+    {
+        var r = new Rig(false);
+        var keys = KeysOf(r);
+        int taken = Enumerable.Range(2, 0xce).First(k => KeyTable.IsKeyRebindable(k) && keys.TryGetBinding(k, out var b) && b.Code != 0
+            && !keys.IsKeyUnassigned(k) && !keys.IsListedInCategory12(keys.GetKeyAction(k)));
+        r.Key();
+        Assert.That((r.C.OnKeyInput(taken), r.View.Asking, r.C.WaitingForKey), Is.EqualTo((true, true, false)), "the key is another action's: it is asked first");
+        Assert.That(r.Hand.Pc.StepTab(1), Is.True);
+        Assert.That((r.View.Current, r.View.Asking), Is.EqualTo((1, false)));
+        r.Key();
+        Assert.That((r.View.Asking, r.C.WaitingForKey), Is.EqualTo((true, true)), "one press asks for the key of this look");
+        r.Hand.Close();
+    }
+
+    [Test, GameData]
     public void ALookThatComesFromTheServerLeavesTheKeyFieldWaiting([Values] bool phone)
     {
         var r = new Rig(phone);

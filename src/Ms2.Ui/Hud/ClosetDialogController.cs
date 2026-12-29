@@ -232,7 +232,11 @@ public sealed partial class ClosetDialogController : UiController
         var visible = Store.All.Where(t => t.HasInfo).ToList();
         var tab = (uint)row < (uint)visible.Count ? visible[row] : null;
         // the key was asked for the look that was open; the movie's field loses the focus with a press on another tab
-        if (Native != null && WaitingForKey && pendingKeyTab.Index != tab?.Index) ClearPendingKey();
+        if (Native != null && pendingKeyTab != null && pendingKeyTab.Index != tab?.Index)
+        {
+            if (pendingKeyBusy) Native.SetAsking(false);   // the question about the pressed key knows its own look
+            else ClearPendingKey();
+        }
         Selected = tab?.Index ?? -1;
         changed.Clear();
         if (tab == null)
