@@ -21,6 +21,7 @@ public sealed class SurvivalLobbyBehaviour : PlacedBehaviour
     public override ICollection<string> Ignored => new[] { "Unloaded" };
     public override ICollection<string> Done => new[] { "OpenRanking" };
     protected override Type Spots => typeof(LobbySpot);
+    public override bool OwnMiddle => true;
     // the light around a reward that was gained goes round, and so does the sign of the search while a round is looked for
     protected override bool Turns(string part) => part == "reward";
     static readonly Rect2 search = new(285, 340, 220, 115), lights = new(40, 620, 250, 95);

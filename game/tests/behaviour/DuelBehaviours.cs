@@ -77,6 +77,7 @@ public sealed class RankDuelBehaviour : PlacedBehaviour
     public override ICollection<string> Ignored => new[] { "Unloaded" };
     public override ICollection<string> Done => new[] { "SetObserveFlag" };
     protected override Type Spots => typeof(DuelSpot);
+    public override bool OwnMiddle => true;
 
     public override void Fresh()
     {

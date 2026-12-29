@@ -319,7 +319,8 @@ public partial class WindowBehaviourDriver : Node
         Settings.OriginalInventory = original;
         GetParent().MoveChild(this, -1);     // the last one hears of the mouse first
         window.Fresh();
-        nextPlace = 0;
+        nextPlace = opened = 0;
+        if (keeping) stood.Clear();
         mouse = new Vector2(-1, -1);
         Move(new Vector2(5, 5));
         await Frames(2);
@@ -357,9 +358,22 @@ public partial class WindowBehaviourDriver : Node
         return seen;
     }
 
+    readonly List<(float X, float Y)> stood = new();      // the native form's place at each open of a play
+    int opened;
+
+    /// <summary>The movie opens where the native window did (<see cref="BehaviourWindow.OwnMiddle"/>): all else is compared at the same
+    /// places. The opening motion ends where it began, so the place is given before it runs.</summary>
+    void StandTheSame()
+    {
+        if (window.Dialog?.Host?.Controller is not { } controller) return;
+        if (window.Dialog.View.Native != null) stood.Add(controller.OpenPosition());
+        else if (opened < stood.Count) controller.TakePlace(stood[opened++]);
+    }
+
     void Open()
     {
         window.Open();
+        if (window.OwnMiddle) StandTheSame();
         foreach (var o in window.Askers) { FrameClock.Give(o); recorder.Listen(o, window.Done, window.Ignored); }
         shown.Clear();
         var player = window.Dialog.Host.Player;
