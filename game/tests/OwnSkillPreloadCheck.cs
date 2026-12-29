@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2Godot.Net;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/own_skill_preload.tscn, game data) of what the own PC's skill book has made ready in a field
+/// (EffectPreload.AddBook), for the whole book of each job:
+/// - every skill a cast of the book can turn into (the later parts of a combo, the skill an effect swaps in) is in the list;
+/// - once the list is worked off, no model of a listed effect is parsed by its caller any more, a swoosh's or ribbon's among them,
+///   and no texture a strip draws is decoded on the main thread.
+/// -- --job &lt;group&gt; for one job. Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class OwnSkillPreloadCheck : Node3D
+{
+    readonly List<string> fails = new();
+    int frames;
+
+    void Expect(bool ok, string what) { if (!ok) fails.Add(what); }
+
+    public override void _Process(double delta)
+    {
+        if (++frames != 3) return;
+        SetProcess(false);
+        try { Run(); }
+        catch (Exception e) { fails.Add(e.ToString()); }
+        try { NifCache.Clear(); }
+        catch (Exception e) { fails.Add(e.ToString()); }
+        foreach (var f in fails) GD.PrintErr("FAIL " + f);
+        GD.Print(fails.Count == 0 ? "own skill preload: ok" : $"own skill preload: {fails.Count} FAILED");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    void Run()
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var data = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Skills.Skills;
+        var effects = EffectTable.For(packs);
+        var args = OS.GetCmdlineUserArgs();
+        int only = Array.IndexOf(args, "--job") is var at and >= 0 ? int.Parse(args[at + 1]) : 0, follow = 0, strips = 0;
+        foreach (var job in Ms2.Ui.Skills.JobTable.Load(packs).AllJobs)
+        {
+            if (only > 0 && (int)job.JobGroupId != only) continue;
+            var ids = job.Skills.Select(s => s.SkillId).Concat(job.Skills.SelectMany(s => s.SubSkillIds)).Distinct().ToList();
+            var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+            using var lease = new NifCache.Lease();
+            var pre = new EffectPreload(packs, builder, lease);
+            pre.AddBook(new SkillBook { JobGroup = (int)job.JobGroupId, Skills = ids.Select(id => new BookSkill((int)id, 1, false, true, false)).ToList() });
+
+            var reached = new HashSet<uint>();
+            foreach (uint id in ids) Reach(id);
+            void Reach(uint id)
+            {
+                if (id == 0 || !reached.Add(id) || data.GetSkillData(id) is not { } s) return;
+                foreach (var level in s.Levels)
+                {
+                    Reach(level.Combo.OutputSkill);
+                    foreach (uint to in level.Change.ChangeSkillId) Reach(to);
+                }
+            }
+            var listed = pre.OwnSkills.Select(s => (uint)s.Skill).ToHashSet();
+            var missing = reached.Where(id => !listed.Contains(id)).ToList();
+            Expect(missing.Count == 0, $"job {job.JobGroupId}: {missing.Count} skills a cast turns into are not listed: {string.Join(", ", missing.Take(10))}");
+            follow += reached.Count(id => !ids.Contains(id));
+
+            long from = Stopwatch.GetTimestamp();
+            while (pre.Step()) { }
+            double ms = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+            int parses = CombatLayer.CallerParses, decodes = builder.Decodes, models = 0, own = 0;
+            foreach (var part in pre.OwnFiles.SelectMany(f => effects.Get(f) ?? []))
+            {
+                if (part.Type == "nif" && part.FilePath is { } file && file.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)) { Scene(file); models++; }
+                if (part.Strip is not { } strip) continue;
+                own++;
+                if (strip.NifPath.Length == 0)
+                    foreach (var name in strip.TexturesA.Concat(strip.TexturesB).Concat(strip.TexturesC).Append(strip.TexturePath))
+                        builder.TextureEntry(CombatLayer.EffectArchive, EffectStripParam.TextureEntry(name));
+                else if (Scene(strip.NifPath)?.WalkedMesh is { } look)
+                    foreach (string map in new[] { "base", "detail", "glow" })
+                        if (look.Textures.TryGetValue(map, out var name) && !string.IsNullOrEmpty(name)) builder.Texture(name);
+            }
+            strips += own;
+            GD.Print($"own skill preload: job {job.JobGroupId}, {ids.Count} skills in the book, {listed.Count} listed, {pre.OwnFiles.Count} files, {models} model parts, {own} strips, worked off in {ms:0} ms");
+            Expect(CombatLayer.CallerParses == parses, $"job {job.JobGroupId}: {CombatLayer.CallerParses - parses} models were parsed by their caller");
+            Expect(builder.Decodes == decodes, $"job {job.JobGroupId}: {builder.Decodes - decodes} textures of strips were decoded on the main thread");
+            pre.Free();
+
+            EffectScene Scene(string file)
+            {
+                string entry = file.Replace('\\', '/').ToLowerInvariant();
+                int before = CombatLayer.CallerParses;
+                var scene = CombatLayer.SharedScene(packs, builder, entry, NifCache.CacheClass.DependTime, lease, "effect scene");
+                if (CombatLayer.CallerParses > before) GD.Print($"parsed by its caller: {entry}");
+                return scene;
+            }
+        }
+        Expect(only > 0 || follow > 0 && strips > 0, $"{follow} follow-ups, {strips} strips (the check sees nothing)");
+    }
+}

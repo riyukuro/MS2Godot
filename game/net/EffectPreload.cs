@@ -466,10 +466,10 @@ public sealed partial class EffectPreload : Node
                     if (f.Parts == null) continue;
                     var entries = new List<string>();
                     foreach (var part in f.Parts)
-                        if (NifEntry(part) is { } entry && !held.ContainsKey(entry) && !entries.Contains(entry)
+                        if ((NifEntry(part) ?? StripEntry(part)) is { } entry && !held.ContainsKey(entry) && !entries.Contains(entry)
                             && !NifCache.HasModel(packs, CombatLayer.SceneKey(entry)))
                             entries.Add(entry);
-                    if (entries.Count == 0 && !f.Parts.Exists(part => OverrideEntry(part) != null)) continue;
+                    if (entries.Count == 0 && !f.Parts.Exists(static part => LooseTextures(part).Count > 0)) continue;
                     f.Entries = entries;
                     f.Work = Task.Run(() => ParseScenes(f));
                     break;
@@ -498,18 +498,41 @@ public sealed partial class EffectPreload : Node
     /// <summary>How many effect object models the preload built.</summary>
     public int ObjectModels;
 
-    /// <summary>The texture of a textureoverride part that makes an effect on an owner (<see cref="EffectTextureOverride.Makes"/>,
-    /// <see cref="EffectTextureOverride.Resolve"/>), else null: the one texture of an effect file that is no nif's.</summary>
-    static (string Archive, string Entry)? OverrideEntry(EffectPart part) =>
-        EffectTextureOverride.Makes(part, true) ? EffectTextureOverride.Resolve(part.OverrideTexture) : null;
-    /// <summary>How many textureoverride parts' textures the steps made.</summary>
+    /// <summary>The textures of an effect file part that are no nif's: a textureoverride part's that makes an effect on an owner
+    /// (<see cref="EffectTextureOverride.Makes"/>, <see cref="EffectTextureOverride.Resolve"/>), and those a strip (swoosh, ribbon,
+    /// lightning, beam) names itself. None for any other part.</summary>
+    static List<(string Archive, string Entry)> LooseTextures(EffectPart part)
+    {
+        bool made = EffectTextureOverride.Makes(part, true);
+        if (!made && part.Strip is not { NifPath: "" }) return NoTextures;
+        var list = new List<(string, string)>();
+        if (made) { if (EffectTextureOverride.Resolve(part.OverrideTexture) is { } ov) list.Add(ov); }
+        else if (part.Strip is { NifPath: "" } strip)
+        {
+            void Add(string name) { if (EffectStripParam.TextureEntry(name) is { } entry) list.Add((CombatLayer.EffectArchive, entry)); }
+            Add(strip.TexturePath);
+            foreach (var n in strip.TexturesA) Add(n);
+            foreach (var n in strip.TexturesB) Add(n);
+            foreach (var n in strip.TexturesC) Add(n);
+        }
+        return list;
+    }
+    static readonly List<(string Archive, string Entry)> NoTextures = [];
+    /// <summary>How many textureoverride and strip parts' textures the steps made.</summary>
     public int Overrides;
-    /// <summary>The textureoverride textures the steps made, held while the field is in the tree: no material holds one
+    /// <summary>The textureoverride and strip textures the steps made, held while the field is in the tree: no material holds one
     /// before its cast, so the cache's sweep would drop it after its lifetime (NifCache.LifetimeSec, the texture's
     /// DependTime class) or at the next field load, and a cast after that decoded it in its frame again. The Godot array
     /// holds a reference the sweep sees (a managed list does not); let go in <see cref="_ExitTree"/>.</summary>
     readonly Godot.Collections.Array<Texture2D> overrideTextures = new();
     readonly HashSet<string> overrideKeys = new();
+    /// <summary>The maps of its nif's mesh a swoosh or ribbon draws (<see cref="SwooshEffect.MultiMap"/>).</summary>
+    static readonly string[] StripMaps = { "base", "detail", "glow" };
+    /// <summary>Makes a texture and holds it for the field.</summary>
+    void Hold(string archive, string entry)
+    {
+        if (mb.TextureEntry(archive, entry) is { } tex && overrideKeys.Add(mb.TextureKey(archive, entry))) overrideTextures.Add(tex);
+    }
     /// <summary>The cache keys of the textureoverride textures held (the test's view).</summary>
     public IReadOnlyCollection<string> OverrideKeys => overrideKeys;
 
@@ -517,6 +540,10 @@ public sealed partial class EffectPreload : Node
     static string NifEntry(EffectPart part) =>
         part.Type != "nif" || string.IsNullOrEmpty(part.FilePath) || !part.FilePath.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)
             ? null : part.FilePath.Replace('\\', '/').ToLowerInvariant();
+
+    /// <summary>The nif a swoosh or ribbon part takes its strip's look from; null for any other part.</summary>
+    static string StripEntry(EffectPart part) =>
+        part.Strip?.NifPath is { Length: > 0 } nif && nif.EndsWith(".nif", StringComparison.OrdinalIgnoreCase) ? nif.Replace('\\', '/').ToLowerInvariant() : null;
 
     /// <summary>The worker's scenes: read and parsed, their texture names looked up and their shaders translated.</summary>
     void ParseScenes(FilePrep f)
@@ -536,8 +563,8 @@ public sealed partial class EffectPreload : Node
             if (mb.FindQuiet(n) is { Entry: not null } at && keys.Add(mb.TextureKey(at.Archive, at.Entry)))
                 textures.Add((mb.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
         foreach (var part in f.Parts)
-            if (OverrideEntry(part) is { } ov && keys.Add(mb.TextureKey(ov.Archive, ov.Entry)))
-                textures.Add((mb.TextureKey(ov.Archive, ov.Entry), ov.Archive, ov.Entry));
+            foreach (var (archive, file) in LooseTextures(part))
+                if (keys.Add(mb.TextureKey(archive, file))) textures.Add((mb.TextureKey(archive, file), archive, file));
         f.Parsed = parsed;
         f.Textures = textures;
     }
@@ -630,16 +657,16 @@ public sealed partial class EffectPreload : Node
                 if (NifEntry(part) != null) f.Part--;
                 break;                                 // one model a step
             }
-            // a textureoverride part: its texture made from the worker's pixels (TextureOverrideEffect.Make takes it from the
-            // cache at the cast), held for the field (overrideTextures)
-            if (OverrideEntry(part) is { } ov)
+            // a textureoverride part's or a strip's own textures, made from the worker's pixels (TextureOverrideEffect.Make and the strips
+            // take them from the cache at the cast), held for the field (overrideTextures)
+            if (LooseTextures(part) is { Count: > 0 } loose)
             {
-                if (mb.TextureEntry(ov.Archive, ov.Entry) is { } ovTex && overrideKeys.Add(mb.TextureKey(ov.Archive, ov.Entry)))
-                    overrideTextures.Add(ovTex);
+                foreach (var (archive, file) in loose) Hold(archive, file);
                 Overrides++;
                 continue;
             }
-            if (NifEntry(part) is not { } entry) continue;
+            string strip = NifEntry(part) == null ? StripEntry(part) : null;
+            if ((strip ?? NifEntry(part)) is not { } entry) continue;
             if (!held.TryGetValue(entry, out var sc))
             {
                 if (f.Parsed != null && f.Parsed.TryGetValue(entry, out var parsed))
@@ -654,6 +681,15 @@ public sealed partial class EffectPreload : Node
                 if (sc != null) Scenes++;
             }
             else if (sc != null) NifCache.Touch(packs, CombatLayer.SceneKey(entry), cls);   // another file's part: this one's class too
+            if (strip != null)
+            {
+                // a strip draws no mesh of the nif, only the maps of its first one on a strip of its own: held for the field
+                if (sc?.WalkedMesh is { } look)
+                    foreach (string map in StripMaps)
+                        if (look.Textures.TryGetValue(map, out var name) && !string.IsNullOrEmpty(name) && mb.FindQuiet(name) is { Entry: not null } at)
+                            Hold(at.Archive, at.Entry);
+                continue;
+            }
             if (sc == null || built.TryGetValue(sc, out _)) continue;
             built.Add(sc, null);
             var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0)

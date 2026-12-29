@@ -273,7 +273,9 @@ public partial class EffectPreloadCheck : Node
         Check(scenes > 0, "no scene preloaded");
         Check(unbuilt == 0, $"{unbuilt} of {meshes} drawn meshes not built by the preload");
         int heldN = (Held?.GetValue(lease) as System.Collections.ICollection)?.Count ?? -1;
-        Check(heldN == scenes, $"the lease holds {heldN} entries for {scenes} scenes");
+        int looks = mine.Concat(theirs).SelectMany(x => table.Get(x) ?? new List<EffectPart>()).Where(p => p.Strip is { NifPath.Length: > 0 })
+            .Select(p => p.Strip.NifPath.Replace('\\', '/').ToLowerInvariant()).Distinct().Count(n => !nifs.Contains(n) && NifCache.HasModel(packs, CombatLayer.SceneKey(n)));
+        Check(heldN == scenes + looks, $"the lease holds {heldN} entries for {scenes} scenes and {looks} looks of strips");
 
         // the first play through the field's effect layer: no parse, no mesh build
         parent = new Node3D();
