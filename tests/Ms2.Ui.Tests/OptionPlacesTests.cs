@@ -118,6 +118,26 @@ public class OptionPlacesTests
         foreach (int tab in p.Tabs.Keys) Assert.That(Movie(tab), Is.EquivalentTo(first[tab]), $"page {tab}");
     }
 
+    /// <summary>What a page does not show stays away when the page is left and opened again, and when its button is pressed once more:
+    /// the data of one server shows every row of the Graphics page each time it puts the page up.</summary>
+    [Test, GameData]
+    public void WhatIsHiddenStaysHidden()
+    {
+        var p = OptionFormTests.Open();
+        int graphics = p.Movie.Dialog.MovieIndexOf(p.Movie.Dialog.PageOf(OwnOptionTab.Graphics));
+        List<string> Seen() => ((AsContainer)p.H.Invoke(p.H.Entity, "getTabComponent", graphics)).Children
+            .Where(c => Rt.ToBoolean(p.H.Get(c, "visible"))).Select(c => Rt.ToString(p.H.Get(c, "name"))).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        p.Show(graphics);
+        var first = Seen();
+        Assert.That(first, Does.Contain("m_hdrOutput").And.Not.Contain("m_hdrPeakNits").And.Not.Contain("m_frameLimitCustom"));
+        p.Show(p.Tabs.Keys.First(t => t != graphics));
+        p.Show(graphics);
+        Assert.That(Seen(), Is.EqualTo(first), "opened again");
+        p.H.Invoke(p.H.Entity, "updateTab");
+        p.Settle();
+        Assert.That(Seen(), Is.EqualTo(first), "its button pressed again");
+    }
+
     /// <summary>Opening a page is no change: Apply stays off until the player does something, also on the page whose number fields say
     /// "changed" when they are first drawn.</summary>
     [Test, GameData]
