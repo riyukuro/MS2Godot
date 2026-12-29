@@ -54,7 +54,7 @@ public partial class RemoteEffectLateCheck : Node3D
         var nifs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("effect/ch/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
-            if (loops.Count >= 9 && shots.Count >= 5 && stays.Count >= 1 && rest.Count >= 26) break;
+            if (loops.Count >= 9 && shots.Count >= 5 && stays.Count >= 1 && rest.Count >= 27) break;
             var xml = entry["effect/".Length..];
             if (seen.Get(xml) is not { Count: 1 } parts || parts[0] is not { Type: "nif" } p || string.IsNullOrEmpty(p.FilePath) || !string.IsNullOrEmpty(p.EffectObjectKfm)
                 || p.AttachKind != 1 || p.StartDelay > 0 || p.SkippedFor(EffectOwners.Of(Other, null)) || p.SkippedFor(EffectOwners.Of(Own, null)) || p.LodSkipLevel > 0 || !packs.Exists("Resource/Model/Effect", p.FilePath.Replace('\\', '/').ToLowerInvariant()) || !nifs.Add(p.FilePath)) continue;
@@ -62,9 +62,9 @@ public partial class RemoteEffectLateCheck : Node3D
             if (list == loops && loops.Count >= 9 || list == shots && shots.Count >= 5) list = rest;
             list.Add(xml);
         }
-        Want(loops.Count >= 9 && shots.Count >= 5 && rest.Count >= 26, $"the effects: {loops.Count} loops, {shots.Count} shots, {stays.Count} staying, {rest.Count} others");
+        Want(loops.Count >= 9 && shots.Count >= 5 && rest.Count >= 27, $"the effects: {loops.Count} loops, {shots.Count} shots, {stays.Count} staying, {rest.Count} others");
         if (fails > 0) return;
-        var spare = rest.GetRange(20, 6);   // for the hits: none of them listed
+        var spare = rest.GetRange(20, 7);   // for the hits and the crowd: none of them listed
         rest.RemoveRange(20, rest.Count - 20);
 
         var fx = new RegionSkills(packs, mb);
@@ -106,6 +106,8 @@ public partial class RemoteEffectLateCheck : Node3D
             fx.FadeOut(h, 0); fx.FadeOut(again, 0);
             Want(Living(actor) == 0 && !fx.IsKept(h), "stopped as any other");
         }
+
+        await Crowd(fx, pre, mb, loops.Count > 9 ? loops[9] : spare[^1], Actor());
 
         // the own player's and an enemy's
         foreach (var (file, kind, danger) in new[] { (loops[2], Own, false), (loops[3], Other, true) })
@@ -178,6 +180,31 @@ public partial class RemoteEffectLateCheck : Node3D
         RemoveChild(fx);
         Want(fx.LateWaiting == 0, "the field's end drops it");
         fx.Free(); pre.Free();
+    }
+
+    /// <summary>An effect asked while a crowd waits for its bodies: every frame works on its file, and the end of a file leaves the
+    /// pixels a half made body still needs.</summary>
+    async Task Crowd(RegionSkills fx, EffectPreload pre, ModelBuilder mb, string file, Node3D actor)
+    {
+        const string Body = "a half made body's pixels";
+        mb.Stage(Body, Image.CreateEmpty(4, 4, false, Image.Format.Rgba8));
+        int steps0 = pre.Steps, files0 = pre.Files, frames = 0, idle = 0;
+        fx.SpawnOn(file, actor, Other);
+        Want(fx.LateWaiting == 1, "the crowd's effect waits for its file");
+        while (fx.LateWaiting > 0 && frames++ < 20000)
+        {
+            int before = pre.Steps;
+            ArrivalTime.PlayersWait = true;
+            await Frame();
+            if (before > steps0 && pre.Steps == before) idle++;
+        }
+        ArrivalTime.PlayersWait = false;
+        int steps = pre.Steps - steps0;
+        GD.Print($"remote effect late: behind a crowd {steps} steps, {idle} frames without one between them");
+        Want(steps > 1 && idle <= 2, $"while players wait for their bodies {idle} frames did not work on the file of an effect ({steps} steps)");
+        Want(pre.Files > files0, "the file of an effect was not done");
+        using var kept = mb.Unstage(Body);
+        Want(kept != null, "the end of an effect file let go of a half made body's pixels");
     }
 
     /// <summary>The hits and projectile ends (CombatLayer.Late.cs): files no play has read, at a place and on an actor.</summary>

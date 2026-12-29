@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Godot;
@@ -213,8 +214,6 @@ public sealed partial class EffectPreload : Node
 
     /// <summary>Files an effect waits for (<see cref="Urgent"/>), in the order of their asks: their steps come before the list's.</summary>
     readonly Queue<FilePrep> urgent = new();
-    /// <summary>The file whose steps began: it is worked to its end first (its end lets every staged pixel go, <see cref="ModelBuilder.DropStaged"/>).</summary>
-    FilePrep current;
     /// <summary>Files never listed that need no step: every scene of theirs is kept (<see cref="Ready"/>).</summary>
     readonly HashSet<string> played = new(StringComparer.OrdinalIgnoreCase);
 
@@ -222,7 +221,32 @@ public sealed partial class EffectPreload : Node
     public void Urgent(string xml, int casterKind)
     {
         AddFile(xml, casterKind);
-        if (listed.TryGetValue(xml, out var l) && !l.Prep.Done && !l.Prep.Urgent) { l.Prep.Urgent = true; urgent.Enqueue(l.Prep); }
+        if (listed.TryGetValue(xml, out var l)) Hurry(l.Prep);
+    }
+
+    void Hurry(FilePrep f)
+    {
+        if (f.Done || f.Urgent) return;
+        f.Urgent = true;
+        urgent.Enqueue(f);
+    }
+
+    /// <summary>An npc in play waits for the effects its spawn plays (<see cref="SpawnReady"/>): their files come before the list's.</summary>
+    public void UrgentSpawn(int npcId)
+    {
+        if (spawnFiles.TryGetValue(npcId, out var files)) foreach (var f in files) Hurry(f);
+    }
+
+    /// <summary>The first file an effect waits for whose workers are done; null when there is none.</summary>
+    FilePrep UrgentHere(bool wait)
+    {
+        int ahead = 0;
+        foreach (var q in urgent)
+        {
+            if (++ahead > PrepAhead) break;
+            if (!q.Done && Prepare(q, wait)) return q;
+        }
+        return null;
     }
 
     /// <summary>Whether playing an effect file reads nothing: its steps all ran, or the process keeps its parts' list and every scene of it.</summary>
@@ -666,7 +690,7 @@ public sealed partial class EffectPreload : Node
         foreach (var q in urgent)
         {
             if (++ahead > PrepAhead) break;
-            Prepare(q, false);
+            if (!q.Done) Prepare(q, false);
         }
         ahead = 0;
         foreach (var q in queue)
@@ -674,10 +698,9 @@ public sealed partial class EffectPreload : Node
             if (++ahead > PrepAhead) break;
             if (!q.Done) Prepare(q, false);
         }
-        // a file begun, else the first an effect waits for, else the list's head (also while the waited one's prep runs)
-        var f = current ?? (urgent.Count > 0 && Prepare(urgent.Peek(), wait) ? urgent.Peek() : queue.Peek());
+        // the first an effect waits for, else the list's head (also while the waited one's prep runs); a file begun goes on after it
+        var f = UrgentHere(wait) ?? queue.Peek();
         if (!Prepare(f, wait)) return false;
-        current = f;
         long t0 = Stopwatch.GetTimestamp();
         if (!f.Staged)
         {
@@ -756,11 +779,11 @@ public sealed partial class EffectPreload : Node
         if (parts == null || f.Part >= parts.Count)
         {
             f.Done = true;
-            current = null;
             while (urgent.Count > 0 && urgent.Peek().Done) urgent.Dequeue();
             while (queue.Count > 0 && queue.Peek().Done) queue.Dequeue();   // one done before its turn leaves the list here
             Files++;
-            mb.DropStaged();                           // the file's pixels no load took (the cache had their textures)
+            // the file's own pixels no load took (the cache had their textures): the others are a half made body's, or another file's
+            if (f.ToDecode != null) mb.DropStaged(f.ToDecode.Select(static t => t.Key));
         }
         Took(t0);
         return true;
@@ -799,6 +822,9 @@ public sealed partial class EffectPreload : Node
     /// <summary>The frames in a row that leave no time for a step before one makes it all the same.</summary>
     const int PassedFrames = 5, PassedForPlayers = 30;
     int passed;
+    /// <summary>The time every frame of play gives while something in play waits for a file (<see cref="urgent"/>: another player's hit,
+    /// which is not played when it comes too late, or an npc that is not shown before its spawn effects are here), whatever else came.</summary>
+    const double UrgentMs = 1;
 
     public override void _Process(double delta)
     {
@@ -814,7 +840,8 @@ public sealed partial class EffectPreload : Node
         bool shares = !covered && !World.FieldContents.SettleHeldForPreload && !World.FieldContents.CoverUp;
         if (shares)
         {
-            budget = ArrivalTime.PlayersWait ? 0 : Math.Min(budget, ArrivalTime.FrameMs - ArrivalTime.Ms);
+            if (urgent.Count > 0) { budget = Math.Max(UrgentMs, Math.Min(budget, ArrivalTime.FrameMs - ArrivalTime.Ms)); passed = 0; }
+            else budget = ArrivalTime.PlayersWait ? 0 : Math.Min(budget, ArrivalTime.FrameMs - ArrivalTime.Ms);
             if (budget <= 0 && ++passed < (ArrivalTime.PlayersWait ? PassedForPlayers : PassedFrames)) return;
             budget = Math.Max(budget, 0.001);   // one step
             passed = 0;
