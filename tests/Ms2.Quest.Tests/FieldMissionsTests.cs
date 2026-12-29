@@ -183,4 +183,31 @@ public class FieldMissionsTests
         Assert.That(m.Quest(9202).Conditions.Select(c => c.Type), Is.EqualTo(new[] { "swim" }));
         Assert.That(m.QuestIds(500), Is.EqualTo(new[] { 9201, 9202 }));
     }
+
+    /// <summary>A goal with a level (require/@level, only in a server's newer game files): grey behind the level it needs until the
+    /// character has it, plain from then on; a goal without one, or a character whose level is not known, is as it was.</summary>
+    [Test]
+    public void AGoalTheCharacterIsTooLowForIsGreyWithItsLevel()
+    {
+        var m = new FieldMissions("KR", _ => true);
+        m.AddQuests(XDocument.Parse(@"<ms2><environment><quest>
+            <basic questID=""9301"" questType=""4"" /><require level=""0"" /><progressMap progressMap=""600"" /><condition type=""run"" value=""1"" /></quest>
+            <quest><basic questID=""9302"" questType=""4"" /><require level=""35"" /><progressMap progressMap=""600"" /><condition type=""swim"" value=""2"" /></quest></environment></ms2>"));
+        m.BuildIndex();
+        m.AddDescriptions(XDocument.Parse(@"<ms2><quest questID=""9301"" manual=""Run"" count=""1"" /><quest questID=""9302"" manual=""Swim"" count=""1"" /></ms2>"));
+        m.CountFormat = "{0} ({1}/{2})";
+        m.LevelFormat = "Level {0}+";
+        const string Grey = "<font color=\"#999999\">[Level 35+] Swim (0/2)</font>";
+        string[] At(int level, IQuestState state = null) => m.Goals(600, null, state, level).Select(g => g.Text).ToArray();
+        Assert.That((m.Quest(9301).Level, m.Quest(9302).Level), Is.EqualTo((0, 35)));
+        Assert.That(At(34), Is.EqualTo(new[] { "Run (0/1)", Grey }));
+        Assert.That(At(35), Is.EqualTo(new[] { "Run (0/1)", "Swim (0/2)" }), "the level is reached");
+        Assert.That(At(0), Is.EqualTo(new[] { "Run (0/1)", "Swim (0/2)" }), "no level known");
+        Assert.That(m.Goals(600, null, null, 34).Select(g => FieldMissions.SaysLocked(g.Text)), Is.EqualTo(new[] { false, true }));
+        var s = new RecordState();
+        s.Map[9302] = new(9302, 2, 0, 0, 0, false, false, null);
+        Assert.That(At(34, s)[1], Is.EqualTo("Swim (2/2)"), "a done one is done");
+        m.LevelFormat = null;
+        Assert.That(At(34)[1], Is.EqualTo("<font color=\"#999999\">Swim (0/2)</font>"), "files without the text");
+    }
 }

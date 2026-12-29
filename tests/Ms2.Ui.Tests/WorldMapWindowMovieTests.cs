@@ -153,7 +153,7 @@ public partial class WorldMapTests
         public List<string> Lines()
         {
             if (W != null)
-                return W.Rows.Skip(W.List.First).Take(WorldMapWindow.ShownRows).Select((r, i) => $"{i} {(r.Line == MapLine.Fishing ? ChatPlainText.Read(r.Text).Text : r.Text).Trim()}").ToList();
+                return W.Rows.Skip(W.List.First).Take(WorldMapWindow.ShownRows).Select((r, i) => $"{i} {(r.Line == MapLine.Fishing ? ChatPlainText.Read(r.Text).Text : FieldMissions.SaysLocked(r.Text) ? ChatPlainText.Read(r.Text).Text : r.Text).Trim()}").ToList();
             var info = (AsDisplayObject)H.Child("m_searchInfo");
             double top = On(0, WorldMapWindow.ListY).Y;
             return Texts(info).Select(t => (Row: (int)Math.Floor((t.LocalToGlobal(0, 0).Item2 - top) / WorldMapWindow.RowHeight), t.Text))
@@ -1390,5 +1390,38 @@ public partial class WorldMapTests
         string wanted = Pull(movie);
         TestContext.Out.WriteLine(wanted);
         Assert.That(Pull(window), Is.EqualTo(wanted));
+    }
+
+    /// <summary>A field whose second goal needs a level the character lacks (only in a server's newer files): its star is dim and the list
+    /// says the level, in both forms; at the level up both turn plain with the list open.</summary>
+    [Test, GameData]
+    public void AGoalWithALevelIsLockedOnTheMapUntilTheLevelIsReached()
+    {
+        var m = new FieldMissions("KR", _ => true) { CountFormat = "{0} ({1}/{2})", LevelFormat = "Level {0}+" };
+        m.AddQuests(System.Xml.Linq.XDocument.Parse($@"<ms2><environment>
+            <quest><basic questID=""9001"" questType=""4"" /><progressMap progressMap=""{Tria}"" /><condition type=""run"" value=""3"" /></quest>
+            <quest><basic questID=""9002"" questType=""4"" /><require level=""46"" /><progressMap progressMap=""{Tria}"" /><condition type=""swim"" value=""1"" /></quest></environment></ms2>"));
+        m.BuildIndex();
+        m.AddDescriptions(System.Xml.Linq.XDocument.Parse(@"<ms2><quest questID=""9001"" manual=""Run"" count=""1"" /><quest questID=""9002"" manual=""Swim"" count=""1"" /></ms2>"));
+        foreach (bool native in new[] { false, true })
+        {
+            var a = Atlas.Open(native, c => c.Missions = m);
+            string Stars()
+            {
+                if (a.W != null) { var f = a.W.Fields.First(f => f.Stars > 0); return $"{f.Stars} {f.StarsOpen} {ChatPlainText.Read(f.StarsTip).Text}"; }
+                var clip = ((AsContainer)a.H.Get(a.Entity, "m_iconmap")).Children.OfType<AsContainer>().Select(t => a.H.Get(t, "m_fieldMission") as AsContainer).First(s => s != null && Atlas.Find(s, "mission1") != null);
+                return string.Join(" ", new[] { "mission1", "mission2" }.Select(n => Math.Round(Atlas.Find(clip, n).alpha, 2)));
+            }
+            Assert.That(a.C.OnCallback("onCllckFieldMission", new object[] { Tria, true }), Is.True);
+            a.Pass(5);
+            Assert.That(a.Lines(), Has.Some.Contains("[Level 46+] Swim (0/1)"), native ? "window" : "movie");
+            Assert.That(a.Lines(), Has.None.Contains("<font").And.Some.Contains("Run (0/3)"));
+            Assert.That(Stars(), Does.StartWith(native ? "2 1 " : "1 0.35"));
+            a.C.OnChangeMyLevel(46);
+            a.Pass(5);
+            Assert.That(a.Lines(), Has.None.Contains("Level 46"), native ? "window" : "movie");
+            Assert.That(a.Lines(), Has.Some.Contains("Swim (0/1)"));
+            Assert.That(Stars(), Does.StartWith(native ? "2 2 " : "1 1"));
+        }
     }
 }
