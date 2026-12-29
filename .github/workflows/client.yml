@@ -137,6 +137,8 @@ jobs:
         env:
           MS2_GC: ${{ steps.satori.outputs.gc }}
           MS2_WEBHOST: ${{ steps.webhost.outputs.path }}
+          # whose release the package's own list names: a build with it looks for a new version once a day and can install one
+          MS2_RELEASE_REPOSITORY: ${{ github.repository }}
         run: |
           python -I tools/release/package.py ${{ matrix.platform }} "$RUNNER_TEMP/export" dist "${SHA:0:9}"
           echo "${{ steps.satori.outputs.gc }}" > "dist/gc-${{ matrix.platform }}.txt"
@@ -219,6 +221,8 @@ jobs:
         run: tools/release/export.sh android "$RUNNER_TEMP/engine" "$RUNNER_TEMP/export" "$RUNNER_TEMP/export-logs"
       - name: Package
         if: steps.template.outputs.made == 'true'
+        env:
+          MS2_RELEASE_REPOSITORY: ${{ github.repository }}
         run: python -I tools/release/package.py android "$RUNNER_TEMP/export" dist "${SHA:0:9}"
       # the sign job takes the file with this hash and no other
       - name: Package check
