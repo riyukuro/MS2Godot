@@ -189,7 +189,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     void WriteRows(NoticeFilm.Words w, string html, Vector2? from, bool middle = false)
     {
         var field = Roomy(w.Field);
-        if (from is { } at) field = ForPhone(field, at, html);
+        if (from is { } at) field = ForPhone(field, at, html = Readable(field, html));
         bool loses = LosesRows(field, html);
         DrawRich(w.Layer, field, html, Vector2.Zero, middle: middle, shrinks: loses, freely: loses);
     }
@@ -211,6 +211,16 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         if (html == null || !LosesRows(field, html) || LaidOut(field, html, true, true).Size * StyleOf(field).Size * field.Scale.Y >= part.LeastLetter) return field;
         float left = Math.Min(t.Rect.Position.X, (float)safe.X - at.X);
         return Larger(t with { Rect = new Rect2(left, t.Rect.Position.Y, t.Rect.End.X - left, t.Rect.Size.Y) }, at, safe);
+    }
+
+    static readonly System.Text.RegularExpressions.Regex SizeMark = new(@"(<font\b[^>]*?\bsize\s*=\s*['""]?)(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>A phone's text whose marks ask for letters too small to read there: those have the size of the text itself.</summary>
+    string Readable(PictureText t, string html)
+    {
+        if (part.PhoneRoom == null || html == null || !html.Contains("size", StringComparison.OrdinalIgnoreCase)) return html;
+        float high = Math.Max(StyleOf(t).Size * t.Scale.Y, (float)part.LeastLetter), own = t.Style.Size;
+        return SizeMark.Replace(html, m => float.Parse(m.Groups[2].Value) is var n && n < own && high * n / own < part.LeastLetter ? m.Groups[1].Value + (int)MathF.Ceiling(own) : m.Value);
     }
 
     PictureText Larger(PictureText t, Vector2 at, RectD safe)
@@ -380,17 +390,21 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     /// <summary>How much smaller than its size a speaker's text is drawn; and how much of the field's height it then takes.</summary>
     internal (float Size, float Filled) ScriptSize(string html)
     {
-        var field = ForPhone(Roomy(pics.Get(Script + "/typingText").Texts[0]), PlaceIn("m_script").Origin, html);
+        var field = Roomy(pics.Get(Script + "/typingText").Texts[0]);
+        field = ForPhone(field, PlaceIn("m_script").Origin, html = Readable(field, html));
         bool loses = LosesRows(field, html);
         var (block, size) = LaidOut(field, html, loses, loses);
         return (size, block.Height * size / (field.Rect.Size.Y / field.Scale.Y - 4));
     }
 
-    /// <summary>The height of that text's letters, in the movie's units.</summary>
+    /// <summary>The height of that text's letters, in the movie's units: of its smallest where marks name sizes.</summary>
     internal float ScriptLetters(string html)
     {
-        var field = ForPhone(Roomy(pics.Get(Script + "/typingText").Texts[0]), PlaceIn("m_script").Origin, html);
-        return ScriptSize(html).Size * StyleOf(field).Size * field.Scale.Y;
+        var field = Roomy(pics.Get(Script + "/typingText").Texts[0]);
+        field = ForPhone(field, PlaceIn("m_script").Origin, html = Readable(field, html));
+        float smallest = field.Style.Size;
+        foreach (System.Text.RegularExpressions.Match m in SizeMark.Matches(html)) smallest = Math.Min(smallest, float.Parse(m.Groups[2].Value));
+        return ScriptSize(html).Size * StyleOf(field).Size * field.Scale.Y * smallest / field.Style.Size;
     }
 
     /// <summary>The height of a story's letters in the ground that shows, in the movie's units.</summary>

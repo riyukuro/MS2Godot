@@ -139,7 +139,10 @@ public partial class PhoneNoticeDriver
         cine.Apply(new CinematicPacket.KeyMode(false));
         await Frames(3);
         Check(new[] { "uiminimapdialog", "uimainplayerinfo", "uimessengerdialog" }.All(n => Shown().Contains(n) == before.Contains(n)), $"the HUD is back: {string.Join(", ", Shown())}");
-        Check(Find<CutSceneCanvas>(hud) == null && Field<MovieDialog>("cinematicMovie") == null, "nothing is left of the scene");
+        Check(Field<MovieDialog>("cinematicMovie") == null && !Shown().Contains("uicutscenecinematic"), "the scene's window is closed");
+        // a closed window's nodes go a share of each frame at a time
+        await Frames(Ms2Godot.Ui.SpreadFree.MaxFrames + 2);
+        Check(Find<CutSceneCanvas>(hud) == null, "nothing is left of the scene");
         await Shot("cutscene-over");
         Choose(was);
     }
