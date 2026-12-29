@@ -63,6 +63,7 @@ public partial class FrameShareCheck
         others.Tracker.Entered(bestSelf);
         packetsEntry = Entry("packets");
         playFrom = Stopwatch.GetTimestamp();
+        if (longMs > 0) GD.Print($"frame share: play from {playFrom}");
         GD.Print($"frame share: map {enter.MapId}, {bestUsers} players enter, {play.Count} packets in {(play.Count > 0 ? play[^1].At : 0):0} s");
     }
 

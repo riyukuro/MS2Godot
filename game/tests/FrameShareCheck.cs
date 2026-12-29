@@ -102,6 +102,7 @@ public partial class FrameShareCheck : Node
             string v = i + 1 < args.Length ? args[i + 1] : null;
             if (args[i].StartsWith("--off=")) off = args[i][6..].Split(';');
             else if (args[i] == "--count") count = true;
+            else if (args[i] == "--whole") Net.RemoteLayer.BodiesWhole = v == "1";
             else if (args[i] == "--long") longMs = double.Parse(v, CultureInfo.InvariantCulture);
             else if (args[i] == "--methods") compiledNames = new();
             else if (args[i] == "--scene") scene = v;
@@ -142,8 +143,10 @@ public partial class FrameShareCheck : Node
     {
         long b = GC.GetAllocatedBytesForCurrentThread(), now = Clock();
         if (measuring) { ms[entry] += now - last; bytes[entry] += b - lastBytes; }
+        if (entry == 0) { restFrom = last; restTo = now; }
         last = now; lastBytes = b;
     }
+    long restFrom, restTo;     // the last "before the frame's first step", for a sampler's stacks (--long)
 
     /// <summary>The first callback of a _Process pass: the frame before it ends here.</summary>
     void FrameEnd()

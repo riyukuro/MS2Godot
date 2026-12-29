@@ -87,7 +87,7 @@ public partial class FrameShareCheck
                 .Select(static p => string.Create(CultureInfo.InvariantCulture, $"{(SpawnCost.Part)p} {SpawnCost.Ms((SpawnCost.Part)p):0.0}/{SpawnCost.Bytes[p] / 1024}K/{SpawnCost.Calls[p]}")));
             double at = Stopwatch.GetElapsedTime(playFrom).TotalSeconds;
             longFrames.Add((at, string.Create(CultureInfo.InvariantCulture,
-                $"{at:0.000}\twall {(now - longFrom) / 1e4:0.0}\tcore {core:0.0}\twaited {(longReady - wasReady) / 1e6:0.0}\tcompiled {(jit - longJit).TotalMilliseconds:0.0}/{jits - longJits}\tcollector {(held - longPause).TotalMilliseconds:0.0}\tbytes {(b - longBytes) / 1024}K\tdressed {SpawnCost.Calls[(int)SpawnCost.Part.Skeleton]}\t{parts}\t{string.Join("; ", longReads.Take(12))}"), longFrom, now));
+                $"{at:0.000}\twall {(now - longFrom) / 1e4:0.0}\tcore {core:0.0}\twaited {(longReady - wasReady) / 1e6:0.0}\tcompiled {(jit - longJit).TotalMilliseconds:0.0}/{jits - longJits}\tcollector {(held - longPause).TotalMilliseconds:0.0}\tbytes {(b - longBytes) / 1024}K\tdressed {SpawnCost.Calls[(int)SpawnCost.Part.Skeleton]}\t{parts}\t{string.Join("; ", longReads.Take(12))}\trest {restFrom} {restTo}"), longFrom, now));
         }
         longReads.Clear();
         longFrom = now; longBytes = GC.GetAllocatedBytesForCurrentThread(); longJit = jit; longJits = jits; longPause = held;
@@ -102,6 +102,7 @@ public partial class FrameShareCheck
         Ms2.Formats.Pack.PackSet.Watch = null;
         if (compiledNames != null) System.Threading.Thread.Sleep(1500);   // the stream runs behind
         using var w = new StreamWriter(outFile + ".long.txt");
+        File.WriteAllLines(outFile + ".turns.txt", Net.RemoteLayer.Turns.Select(t => string.Create(CultureInfo.InvariantCulture, $"{t.Frames}\t{t.Ms:0.0}\t{(t.Since - playFrom) / 1e6:0.0}\t{t.ObjectId}")));
         foreach (var (_, text, from, to) in longFrames)
         {
             w.WriteLine(text);
