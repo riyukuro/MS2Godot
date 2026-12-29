@@ -42,6 +42,8 @@ public abstract class MovablePartsTests
     static readonly string[] Apart =
     {
         "CreateWindowHost",   // the boxes of the character creation, which stand where they are in the movie too
+        "NativePartHost",     // carries a screen part, which has the row
+        "NativeMainInfo", "NativeBarControls", "BuffStrip",   // on the main bar, which has the row
     };
 
     [Test]
@@ -53,7 +55,8 @@ public abstract class MovablePartsTests
         var missing = DialogDepthLayerTests.Controllers().Select(Short).Where(c => !controllers.Contains(c)).ToList();
         missing.AddRange(typeof(UiController).Assembly.GetTypes().Where(Counts).Select(t => t.Name).Where(n => !hosts.Contains(n)));
         missing.AddRange(typeof(UiController).Assembly.GetTypes().Where(t => t.GetMethod("NewHost", BindingFlags.Static | BindingFlags.Public) != null).Select(t => t.Name).Where(n => !hosts.Contains(n)));
-        Assert.That(missing, Is.Empty, "a row in MovableParts.tsv says how each of these moves in the original");
+        missing.AddRange(typeof(UiController).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(NativeHudPart).IsAssignableFrom(t)).Select(t => t.Name).Where(n => !hosts.Contains(n)));
+        Assert.That(missing.Distinct(), Is.Empty, "a row in MovableParts.tsv says how each of these moves in the original");
         var names = DialogDepthLayerTests.Controllers().Select(Short).ToHashSet();
         Assert.That(Rows.Where(r => !names.Contains(r.Controller)), Is.Empty, "a row whose controller is gone");
         Assert.That(Rows.GroupBy(r => (r.Controller, r.Host)).Where(g => g.Count() > 1).Select(g => g.Key), Is.Empty);

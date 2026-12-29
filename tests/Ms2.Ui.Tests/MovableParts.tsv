@@ -196,7 +196,7 @@ Messenger	ChatWindowHost	part
 MicroGameCoupleDance	movie	fixed
 MicroGameCoupleDanceMessage	movie	fixed
 MicroGameRps	movie	fixed
-Minimap	NativePartHost	part
+Minimap	NativeMinimap	part
 MouseCursor	movie	fixed
 MusicConcertDialog	movie	forgets
 MyInfo	CharacterWindowHost	bar
