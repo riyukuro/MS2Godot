@@ -2964,6 +2964,9 @@ public sealed partial class ModelBuilder
         staged[key] = img;
     }
 
+    /// <summary>Makes the texture of staged pixels now, before the model or effect that asks for it (main thread); nothing without pixels.</summary>
+    internal void MakeStaged(string archive, string entry) { if (staged.ContainsKey(TextureKey(archive, entry))) Dds(archive, entry); }
+
     /// <summary>Takes back the staged pixels of <paramref name="key"/> no load took (null when one took them).</summary>
     internal Image Unstage(string key) => staged.Remove(key, out var img) ? img : null;
 

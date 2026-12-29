@@ -192,14 +192,14 @@ public partial class EffectPreloadCheck : Node
         // the queued count the field's loading screen waits on (FieldContents' settle): every listed file until its step
         Check(QueuedAll() == files, $"{QueuedAll()} files counted queued for {files} listed");
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        // a step makes at most one effect, after workers read and parsed its file's new scenes and decoded their textures:
+        // a step makes at most one effect, one mesh or one texture, after workers read and parsed its file's new scenes and decoded their textures:
         // the steps neither parse a scene nor decode a texture themselves (the model and texture caches were cleared above)
-        int steps = 0, most = 0;
+        int steps = 0, most = 0, mostMeshes = 0, mostTextures = 0, withEffect = 0;
         double longest = 0;
         var slow = new List<string>();
         for (;;)
         {
-            int made0 = pre.Built;
+            int made0 = pre.Built, meshes0 = BuiltCount(), textures0 = NifCache.Count.Textures;
             var s0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!pre.Step()) break;
             double sm = System.Diagnostics.Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
@@ -207,10 +207,14 @@ public partial class EffectPreloadCheck : Node
             if (sm > 16) slow.Add($"{steps}:{sm:0}");
             steps++;
             most = Math.Max(most, pre.Built - made0);
+            int meshesNow = BuiltCount() - meshes0, texturesNow = NifCache.Count.Textures - textures0;
+            mostMeshes = Math.Max(mostMeshes, meshesNow); mostTextures = Math.Max(mostTextures, texturesNow);
+            if (pre.Built > made0) withEffect = Math.Max(withEffect, meshesNow + texturesNow);
         }
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         GD.Print($"effect preload: steps over 16 ms (step:ms): {string.Join(' ', slow)}");
         Check(most <= 1, $"a step made {most} effects (one a step)");
+        Check(mostMeshes <= 1 && mostTextures <= 1 && withEffect == 0, $"a step built {mostMeshes} meshes or {mostTextures} textures, the step of an effect {withEffect} (one a step, the effect's own step none)");
         GD.Print($"effect preload: {files} files in {steps} steps, {pre.Built} effects made, {ms:0} ms (longest step {longest:0} ms); " +
                  $"workers parsed {pre.ParsedOff} scenes and decoded {pre.DecodedOff} textures, the steps {pre.ParsedInStep} and {pre.DecodedInStep}");
         Check(pre.Files == files && steps >= files, $"{pre.Files} files worked through in {steps} steps for {files} effect files");

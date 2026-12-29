@@ -79,6 +79,7 @@ public sealed partial class EffectPreload : Node
     /// still read and decoded itself in its frame (a worker's prep that failed, or a texture the cache dropped since).</summary>
     public int ParsedOff, DecodedOff, ParsedInStep, DecodedInStep;
     public double Ms, MaxStepMs;
+    public int Steps;
     public int Pending => queue.Count;
     /// <summary>The files and time the frames after the field's load worked through (<see cref="_Process"/>): while the
     /// loading screen covered the field, and in frames of play, with the longest step of play.</summary>
@@ -478,6 +479,9 @@ public sealed partial class EffectPreload : Node
         /// <summary>The next part a step looks at, and whether the pixels went to the builder (<see cref="ModelBuilder.Stage"/>).</summary>
         public int Part;
         public bool Staged;
+        /// <summary>The next texture a step makes from the staged pixels, and the next mesh of the scene whose effect comes next.</summary>
+        public int Texture = int.MaxValue, Mesh;
+        public EffectScene Meshing;
         /// <summary>Its steps all ran (taken off the list, or leaves it at the head).</summary>
         public bool Done;
         /// <summary>An effect waits for it (<see cref="EffectPreload.Urgent"/>).</summary>
@@ -673,8 +677,16 @@ public sealed partial class EffectPreload : Node
         if (!f.Staged)
         {
             f.Staged = true;
-            if (f.Images != null) { foreach (var (key, img) in f.Images) mb.Stage(key, img); f.Images = null; DecodedOff += f.ToDecode.Count; }
+            if (f.Images != null) { foreach (var (key, img) in f.Images) mb.Stage(key, img); f.Images = null; DecodedOff += f.ToDecode.Count; f.Texture = 0; }
             if (f.Parsed != null) ParsedOff += f.Parsed.Count;
+        }
+        // one texture a step, before the effect that would make them all in one
+        if (f.Texture < (f.ToDecode?.Count ?? 0))
+        {
+            var (_, archive, texture) = f.ToDecode[f.Texture++];
+            mb.MakeStaged(archive, texture);
+            Took(t0);
+            return true;
         }
         var parts = f.Parts ?? table.Get(f.Xml);   // a prep that failed read no list
         var cls = CombatLayer.ClassOf(f.Kind);
@@ -684,13 +696,19 @@ public sealed partial class EffectPreload : Node
             var part = parts[f.Part++];
             // an effect object part: its kfm model, every sequence and the meshes, so the cast builds none; a part with a nif
             // file of its own comes again on the next step for that
-            if (EffectObjectKfm(part) is { } kfm && objectModels.Add(kfm) && EffectObjectModel.Get(packs, mb, kfm) is { } model)
+            if (EffectObjectKfm(part) is { } kfm && !objectModels.Contains(kfm))
             {
-                model.BuildAll(packs, mb);
-                mb.Build(model.Data, "EffectObjectWarm", model.Meshes).Free();
-                ObjectModels++;
+                var model = EffectObjectModel.Get(packs, mb, kfm);
+                if (model != null)
+                {
+                    if (model.BuildNext(packs, mb)) { f.Part--; break; }   // one sequence a step, then the meshes
+                    mb.Build(model.Data, "EffectObjectWarm", model.Meshes).Free();
+                    ObjectModels++;
+                }
+                objectModels.Add(kfm);
                 if (NifEntry(part) != null) f.Part--;
-                break;                                 // one model a step
+                if (model != null) break;
+                continue;
             }
             // a textureoverride part: its texture made from the worker's pixels (TextureOverrideEffect.Make takes it from the
             // cache at the cast), held for the field (overrideTextures)
@@ -717,6 +735,8 @@ public sealed partial class EffectPreload : Node
             }
             else if (sc != null) NifCache.Touch(packs, CombatLayer.SceneKey(entry), cls);   // another file's part: this one's class too
             if (sc == null || built.TryGetValue(sc, out _)) continue;
+            if (sc != f.Meshing) { f.Meshing = sc; f.Mesh = 0; }
+            if (EffectInstance.BuildNextMesh(sc, mb, ref f.Mesh)) { f.Part--; break; }   // one mesh a step, then the effect
             built.Add(sc, null);
             var inst = new EffectInstance(sc, mb, 1f, 0, part.UseLighting, true, part.Duration <= 0)
                 { Visible = false, ProcessMode = ProcessModeEnum.Disabled };
@@ -735,10 +755,16 @@ public sealed partial class EffectPreload : Node
             Files++;
             mb.DropStaged();                           // the file's pixels no load took (the cache had their textures)
         }
+        Took(t0);
+        return true;
+    }
+
+    void Took(long t0)
+    {
         double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        Steps++;
         Ms += ms;
         MaxStepMs = Math.Max(MaxStepMs, ms);
-        return true;
     }
 
     /// <summary>Effects still waiting for their frame (<see cref="warming"/>).</summary>
