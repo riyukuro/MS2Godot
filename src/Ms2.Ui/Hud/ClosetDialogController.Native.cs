@@ -13,9 +13,17 @@ public sealed partial class ClosetDialogController
         {
             native = value;
             if (value == null) return;
-            (value.Model, value.SlotTip) = (Host?.Model, g => GetTooltip(["slot", g]));
-            (value.TabPicked, value.LayerPicked, value.AddAsked, value.RenameAsked) = (SelectTab, OnEquipLayer, OnTabAdd, OnTabMenu);
-            (value.ClearAsked, value.PutOnAsked, value.SaveAsked, value.KeyAsked, value.KeyLeft) = (OnClear, OnPutOn, OnSave, OnInputKey, OnInputEnd);
+            value.Model = Host?.Model;
+            value.SlotTip = g => GetTooltip(["slot", g]);
+            value.TabPicked = SelectTab;
+            value.LayerPicked = OnEquipLayer;
+            value.AddAsked = OnTabAdd;
+            value.RenameAsked = OnTabMenu;
+            value.ClearAsked = OnClear;
+            value.PutOnAsked = OnPutOn;
+            value.SaveAsked = OnSave;
+            value.KeyAsked = OnInputKey;
+            value.KeyLeft = OnInputEnd;
         }
     }
     ClosetView native;
