@@ -118,6 +118,9 @@ public static class UiCode
             Of("physical"), Ms2.Ui.LoadMemory.FreeRam(Of("free"), ProcMemInfo()), OS.HasFeature("mobile"));
     }
 
+    /// <summary>The RAM programs could still take (<see cref="Ms2.Ui.LoadMemory.FreeRam"/>); 0 when it is not known.</summary>
+    internal static long AvailableMemory() => MemoryNow().Available;
+
     /// <summary>The text of /proc/meminfo; null on a system without one, empty where it may not be read.</summary>
     static string ProcMemInfo()
     {

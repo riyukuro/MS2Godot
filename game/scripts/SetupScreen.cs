@@ -445,6 +445,7 @@ public partial class SetupScreen : Control
         if (StallRecorder.Enabled) StallRecorder.Step = "setup: hand-over";
         UiCode.Load(Settings.DataDir);
         if (StallRecorder.Enabled) StallRecorder.Note($"UiCode.Load {clock.Elapsed.TotalMilliseconds:0} ms");
+        FileCacheStart.Begin(Settings.DataDir);
         bool warms = PipelineWarmup.Start(GetTree(), NextScene);   // the pipelines of the first field, once per install
         if (StallRecorder.Enabled) StallRecorder.Note($"PipelineWarmup.Start to {clock.Elapsed.TotalMilliseconds:0} ms");
         if (!warms) Continue();
