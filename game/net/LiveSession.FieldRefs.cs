@@ -76,9 +76,11 @@ public partial class LiveSession
         for (int action = Ms2.Net.Replay.SwimEffects.IdleAction; action <= Ms2.Net.Replay.SwimEffects.DashAction; action++)
             field?.EffectPreloader?.AddFile(SwimGems.EffectName(action, gem, Me.User?.Gender ?? 0), Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         if (gem != null && field != null && player != null && IsInstanceValid(player) && player.Anims is { } anims)
-            OwnCastSeqsPrefetched += anims.Prefetch(Enumerable.Range(Ms2.Net.Replay.SwimEffects.IdleAction, 3).Select(action => ownSwimSequences.Name(gem.Kf, action)));
+        {
+            var names = new Ms2.Net.Replay.SwimSequences();
+            OwnCastSeqsPrefetched += anims.Prefetch(Enumerable.Range(Ms2.Net.Replay.SwimEffects.IdleAction, 3).Select(action => names.Name(gem.Kf, action)));
+        }
     }
-    readonly Ms2.Net.Replay.SwimSequences ownSwimSequences = new();
 
     /// <summary>Own sequences queued by <see cref="PrefetchOwnCasts"/>.</summary>
     public int OwnCastSeqsPrefetched;
