@@ -17,6 +17,9 @@ public abstract class NativeDockPart : NativeHudPart
     const double LongMs = 500;
     /// <summary>One slow frame counts for no more than this: its length says nothing about the finger, whose lift waits behind it.</summary>
     const double LongStepMs = 100;
+    /// <summary>The mouse goes this far before what it holds is dragged. The movies move the part from the first step on, and take the
+    /// end of a short drag for a click too.</summary>
+    const double DragFrom = 4;
     bool pressed, moved, wasMoved, rested, swiped;
     double heldMs;
     object let;
@@ -113,7 +116,7 @@ public abstract class NativeDockPart : NativeHudPart
     {
         // places given by the touch layout are not the player's to move
         if (!pressed || Host.Player.HostLoader is { } shift && (shift.Matrix.Tx != 0.0 || shift.Matrix.Ty != 0.0)) return;
-        if (!moved && Host.Player.MouseY == grabbedY && Host.Player.MouseX == grabbedX) return;
+        if (!moved && Math.Abs(Host.Player.MouseY - grabbedY) < DragFrom && Math.Abs(Host.Player.MouseX - grabbedX) < DragFrom) return;
         moved = true;
         var stage = Host.Player.Stage;
         var (x, y) = DockPolicy.Place(clipX + Host.Player.MouseX - grabbedX, clipY + Host.Player.MouseY - grabbedY,
