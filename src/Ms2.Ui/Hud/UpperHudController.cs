@@ -324,6 +324,19 @@ public sealed class UpperHudController : UiController
 
     public bool VersionShown => Native?.HasVersion ?? Host.Child("m_version") is AsDisplayObject { visible: true };
 
+    /// <summary>From where on the row of the bar is free, on the stage; NaN without a bar, and for a bar with buttons for a finger,
+    /// which stands elsewhere.</summary>
+    public double FreeX
+    {
+        get
+        {
+            if (Host?.Entity == null) return double.NaN;
+            if (Native != null) return Native.Finger ? double.NaN : Native.FreeX;
+            if (Host.Child("m_version") is AsDisplayObject { visible: true } v) return v.x + Rt.ToNumber(Host.Get(v, "textWidth")) + 4;
+            return Host.Child("m_searchButton") is AsDisplayObject last ? last.x + last.width : double.NaN;
+        }
+    }
+
     void Listen(object target, string type, Action a)
     {
         Func<object[], object> f = _ => { a(); return null; };

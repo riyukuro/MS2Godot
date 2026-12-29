@@ -595,6 +595,9 @@ public abstract class UiController
     protected internal (float X, float Y) Position() =>
         ((float)Rt.ToNumber(Host.Get(Host.Entity, "x")), (float)Rt.ToNumber(Host.Get(Host.Entity, "y")));
 
+    /// <summary>The dialog's own x on its stage now.</summary>
+    public float EntityX => Host?.Entity == null ? 0f : Position().X;
+
     /// <summary>The dialog's own y on its stage now.</summary>
     public float EntityY => Host?.Entity == null ? 0f : Position().Y;
 
