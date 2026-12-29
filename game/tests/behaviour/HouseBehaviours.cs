@@ -232,6 +232,7 @@ public sealed class PaletteBehaviour : HouseBehaviour
         HouseStock.Give(House.Session.Housing, "<OwnerId>k__BackingField", 0L);
         House.Build(true);
         Call("TickCubePalette", 0.0);
+        FrameClock.Give(C);     // the list starts the picture's timer, which else began by the PC's clock and ended by the frames
         House.Stock(C.Holder, 0, 0);
         C.RefreshCubeList(true);
     }
