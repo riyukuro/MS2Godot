@@ -19,6 +19,7 @@ bag	tooltip	movie|native	release|over slot .*	The movie explains the slot an ite
 bag	state	tooltip	release|over slot .*|drag slot .*	The movie explains the slot an item is dropped on at the release, before the mouse has moved. The native window explains it with the next move.
 bag	time	window	drag slot .*	The server's answer draws every slot anew: in the movie the light of the slot under the mouse goes out and comes in again. In the native window it stays.
 bag@KR	picture|change	slot \d+	release|press tab .*|over slot .*|out	The older movie lights the slot an item is dropped on at the release. The native window lights it with the next move of the mouse.
+bag@KR	picture|change	slot \d+	click tab .*	The slot an item was dropped on goes out when the mouse leaves it for a tab. The older movie had not lit it.
 bag@KR	time	window	wheel slot .*	After the wheel the slot that came under the mouse is lit at once, as in the newer movie. The older movie waits for the next move.
 bag@text150	picture	search	over found .*|click found .*|click title|out|type .*|key .*	The typed word follows the text size the player chose, as every text of the native window. The movie keeps it small.
 world_map	picture|motion|change	long name	.*	The native window writes a long name whole and smaller where the movie cuts it off.
