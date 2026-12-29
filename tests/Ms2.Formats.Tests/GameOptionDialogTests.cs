@@ -1673,6 +1673,33 @@ public class GameOptionDialogTests
         Assert.That(h.Opt.GraphicOption.ScreenMode, Is.EqualTo(2));
     }
 
+    /// <summary>A page with one list for the screen mode (full screen, full window, window) shows the stored mode there and stores the
+    /// chosen row; the full screen where it is no choice is the borderless one, and a stored one is kept.</summary>
+    [TestCase(true, new[] { 0, 2, 1 }, new[] { 0, 2, 1 })]
+    [TestCase(false, new[] { 1, 2, 1 }, new[] { 2, 2, 1 })]
+    public void TheListOfScreenModesShowsAndStoresTheMode(bool offered, int[] rowOfMode, int[] modeOfRow)
+    {
+        for (int mode = 0; mode < 3; mode++)
+        {
+            var h = new FakeHost { ExclusiveScreenOffered = offered };
+            h.T.Index[GraphicOptionPage.ScreenModeList] = 0;
+            h.Opt.GraphicOption.ScreenMode = mode;
+            var (d, _) = Open(h);
+            ShowGraphics(d);
+            Assert.That(h.T.Index[GraphicOptionPage.ScreenModeList], Is.EqualTo(rowOfMode[mode]), $"mode {mode}");
+            d.Call("OnSave");
+            Assert.That((h.Opt.GraphicOption.ScreenMode, h.Windows.Count), Is.EqualTo((mode, 0)), "nothing chosen, nothing changed");
+            for (int row = 0; row < 3; row++)
+            {
+                h.Opt.GraphicOption.ScreenMode = 1;
+                d.Call("OnTabInit", 6);
+                h.T.Index[GraphicOptionPage.ScreenModeList] = row;
+                d.Call("OnSave");
+                Assert.That(h.Opt.GraphicOption.ScreenMode, Is.EqualTo(modeOfRow[row]), $"row {row}");
+            }
+        }
+    }
+
     /// <summary>With the exclusive full screen as a choice every mode is marked as itself, and each can be chosen from each.</summary>
     [Test]
     public void TheThreeScreenModesAreChosenAndKept()

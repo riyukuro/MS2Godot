@@ -2668,6 +2668,10 @@ public sealed class GraphicOptionPage : OptionPage
     public const string ExclusiveScreenControl = "m_screenModeExclusive";
     bool HasExclusiveRow => Host.ExclusiveScreenOffered && Tab.IsSelected(ExclusiveScreenControl) != null;
 
+    /// <summary>The one list some data has in place of the two round buttons: full screen, full window, window.</summary>
+    public const string ScreenModeList = "m_screenMode";
+    static readonly int[] ListedModes = { 0, 2, 1 };
+
     /// <summary>@0x14124aff0.</summary>
     public override void FillControls()
     {
@@ -2679,6 +2683,8 @@ public sealed class GraphicOptionPage : OptionPage
         Tab.SetSelected("m_screenModeWindow", shown == 1);
         Tab.SetSelected("m_screenModeFullWindow", shown == 2);
         if (HasExclusiveRow) Tab.SetSelected(ExclusiveScreenControl, shown == 0);
+        if (Tab.GetSelectedIndex(ScreenModeList) != null)
+            Tab.SetSelectedIndex(ScreenModeList, Array.IndexOf(ListedModes, ScreenModes.Shown(State.ScreenMode, Host.ExclusiveScreenOffered)));
         Tab.SetSelected("m_showFrameRate", State.ShowFrameRate);
         Tab.SetValue("m_effectStep", State.EffectStep);
         Tab.SetValue("m_quality", State.Quality);
@@ -2713,7 +2719,9 @@ public sealed class GraphicOptionPage : OptionPage
             State.ResolutionIndex = res;
             GetModeSize(res, ref State.Width, ref State.Height);
         }
-        if (HasExclusiveRow && Tab.IsSelected(ExclusiveScreenControl) == true) State.ScreenMode = 0;
+        if (Tab.GetSelectedIndex(ScreenModeList) is >= 0 and < 3 and int listed)
+            State.ScreenMode = ScreenModes.Stored(ScreenModes.Shown(ListedModes[listed], Host.ExclusiveScreenOffered), State.ScreenMode, Host.ExclusiveScreenOffered);
+        else if (HasExclusiveRow && Tab.IsSelected(ExclusiveScreenControl) == true) State.ScreenMode = 0;
         else if (Tab.IsSelected("m_screenModeFullWindow") == true) State.ScreenMode = ScreenModes.Stored(2, State.ScreenMode, HasExclusiveRow);
         else if (Tab.IsSelected("m_screenModeWindow") == true) State.ScreenMode = 1;
         if (Tab.IsSelected("m_showFrameRate") is bool fr) State.ShowFrameRate = fr;
