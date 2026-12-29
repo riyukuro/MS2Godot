@@ -1820,13 +1820,7 @@ void fragment() {
         {
             // a master particle's meshes are drawn only as the particles' clones (EffectMesh.Master, DrawClones)
             if (em.Master) continue;
-            // a skin with a moving bone, or a bone posed away from the held place, is drawn on a skeleton of its bones
-            // (FollowBones); a skin whose bones all keep the file's pose and give the held place stays a mesh there
-            bool moving = em.SkinNodes != null && Dyn(em.SkinRoot);
-            if (em.SkinNodes != null)
-                foreach (int n in em.SkinNodes)
-                    if (moving |= Dyn(n)) break;
-            bool follow = moving || (em.SkinNodes != null && em.SkinPosed);
+            bool follow = FollowsBones(em, Dyn, out bool moving);
             var ms = BuildMeshState(em, null, follow);
             KeyOf(ms, false);
             ms.Static = !Dyn(em.Node) && !moving;
@@ -2095,6 +2089,41 @@ void fragment() {
         SetAlpha(ms, a);
     }
 
+    /// <summary>Whether a mesh is drawn on a skeleton of its bones (FollowBones): a skin with a moving bone, or a bone posed away from
+    /// the held place; a skin whose bones all keep the file's pose and give the held place stays a mesh there.</summary>
+    static bool FollowsBones(EffectMesh em, Func<int, bool> dyn, out bool moving)
+    {
+        moving = false;
+        if (em.SkinNodes == null) return false;
+        moving = dyn(em.SkinRoot);
+        foreach (int n in em.SkinNodes)
+            if (moving |= dyn(n)) break;
+        return moving || em.SkinPosed;
+    }
+
+    /// <summary>The mesh every effect of the scene draws <paramref name="em"/> with (<see cref="builtMeshes"/>, <see cref="builtSkinMeshes"/>).
+    /// It has no material: each effect draws it with its own (MaterialOverride), and the character material a mesh gets by
+    /// default took most of its build.</summary>
+    static ArrayMesh SharedMesh(ModelBuilder mb, EffectMesh em, bool skin, MorphAnim morph) =>
+        (skin ? builtSkinMeshes : builtMeshes).GetValue(em, e => mb.BuildMesh(e.Mesh, skin, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph, material: false));
+
+    /// <summary>Builds the scene's next shared mesh (from <paramref name="next"/> on) that an effect of it would build, for the
+    /// preload, which gives each a step of its own; false when none is left.</summary>
+    internal static bool BuildNextMesh(EffectScene scene, ModelBuilder mb, ref int next)
+    {
+        bool Dyn(int i) { for (; i >= 0; i = scene.Nodes[i].Parent) if (scene.Nodes[i].Anim != null || scene.Nodes[i].Billboard) return true; return false; }
+        while (next < scene.Meshes.Count)
+        {
+            var em = scene.Meshes[next++];
+            if (em.Master) continue;
+            bool skin = FollowsBones(em, Dyn, out _);
+            if ((skin ? builtSkinMeshes : builtMeshes).TryGetValue(em, out _)) continue;
+            SharedMesh(mb, em, skin, MorphTargetsOf(em) > 0 ? em.Morph.Anim : null);
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>A mesh's drawn state: its material with the shader parameters at time 0 and its MeshInstance3D (not yet in the
     /// tree, visible): for a mesh in the effect's graph, and for each clone of a master mesh (DrawClones). With
     /// <paramref name="shared"/> the mesh draws through that material and sets nothing on it (a master mesh no controller
@@ -2111,7 +2140,7 @@ void fragment() {
             // a clone of a master mesh nothing animates draws through the material its first clone made (SharedMat)
             ms.Mat = shared; ms.Add = add; ms.Ho = em.Ho;
             if (em.Ho == null) { ms.LastAlpha = (float)em.Opacity(0, false); ms.ClearAtZero = ClearsAtZero(em); }   // one that shows nothing is not drawn, as the first
-            ms.Node = Own(new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = shared, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            ms.Node = Own(new MeshInstance3D { Mesh = SharedMesh(mb, em, false, null), MaterialOverride = shared, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (m.Shimmer) WatchShimmer(ms.Node);
             return ms;
         }
@@ -2204,9 +2233,7 @@ void fragment() {
         // SetShadowEnabled, @0x141bd30f0), and the shadow pass draws a flagged mesh solid whatever its blend
         // (NiDirectionalShadowWriteMaterial.cpp:405-409); here the field's blended meshes cast none (FieldBuilder).
         if (ms.Morph != null) SetMorphWeights(ms, 0, true);
-        var morph = ms.Morph?.Anim;
-        var built = skin ? builtSkinMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, true, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph))
-                         : builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph));
+        var built = SharedMesh(mb, em, skin, ms.Morph?.Anim);
         ms.Node = Own(new MeshInstance3D { Mesh = built, MaterialOverride = mat, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         // a shimmer mesh (MeshShader's shimmer form) draws only on the shimmer layer, which only ShimmerPass draws
         if (m.Shimmer) WatchShimmer(ms.Node);
@@ -4166,7 +4193,7 @@ void fragment() {
         else
         {
             ms = each.Start.Another();
-            ms.Node = Own(new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = ms.Mat, Name = NodeName(em.Mesh.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            ms.Node = Own(new MeshInstance3D { Mesh = SharedMesh(mb, em, false, null), MaterialOverride = ms.Mat, Name = NodeName(em.Mesh.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (em.Mesh.Shimmer) WatchShimmer(ms.Node);
         }
         ms.At3D = ms.Node.GetInstance();

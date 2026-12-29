@@ -687,7 +687,8 @@ public sealed partial class ModelBuilder
     /// <param name="fieldColor">with instanceColor: this colour as every vertex's COLOR (<see cref="WithFieldColor"/>), for a
     /// field mesh drawn as no MultiMesh instance</param>
     /// <param name="shared">a character mesh that may lie in buffers it shares with others (<see cref="DrawTables"/>)</param>
-    public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null, bool shared = false)
+    /// <param name="material">false: no material of its own (an effect's mesh: every draw of it has its MaterialOverride)</param>
+    public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null, bool shared = false, bool material = true)
     {
         // the character form of a mesh the engine read itself is made there, with no array of it here
         var mesh = instanceColor || vertexColor || effectMorph != null ? null
@@ -699,9 +700,12 @@ public sealed partial class ModelBuilder
             mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
         }
-        SpawnCost.Enter(SpawnCost.Part.Material);
-        mesh.SurfaceSetMaterial(0, BuildMaterial(m, instanceColor));
-        SpawnCost.Leave();
+        if (material)
+        {
+            SpawnCost.Enter(SpawnCost.Part.Material);
+            mesh.SurfaceSetMaterial(0, BuildMaterial(m, instanceColor));
+            SpawnCost.Leave();
+        }
         TagMaterialType(mesh, m);
         bool ownUv2 = !uv2 || DetailOnUv2(m);
         if (instanceColor && m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
