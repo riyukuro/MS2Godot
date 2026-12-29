@@ -21,6 +21,8 @@ namespace Ms2Godot.Tests.Behaviour;
 /// --apart N (how far a square's colour may lie off, 32 when not given: a short text a few pixels off its place shows from about 16 on);
 /// --steps "a; b; c" (only these); --form movie|native (only looks at one form twice, for the noise of the check itself);
 /// --out DIR (report.txt and a picture pair for each difference). Quits with 0 when only wanted differences are left.</para>
+/// <para>Run it with the data of the suites (the Korean version with English texts) or the Global data, --fixed-fps 60 before the scene, and an
+/// XDG_DATA_HOME and --options-file of its own: README.md says why, and what the wanted board needs. The merge check does not run it.</para>
 /// </summary>
 public partial class WindowBehaviourCheck : Node
 {
@@ -440,7 +442,7 @@ public partial class WindowBehaviourDriver : Node
     {
         // the game's own time (the run has a fixed frame rate): a busy PC changes nothing
         ulong start = Engine.GetProcessFrames();
-        long least = step == "open" || step == "reopen" ? 700 : step.StartsWith("over") ? 600 : 400, last = 0;
+        long least = step == "open" || step == "reopen" ? 700 : step.StartsWith("over") ? 600 : 400, last = 0, unready = -250;
         // what ends late in one form (a button's rest) is waited for in the other too
         if (first?.Count > seen.Count) least = Math.Max(least, Math.Min(first[seen.Count].Took, Longest));
         WindowLook look = null;
@@ -475,7 +477,8 @@ public partial class WindowBehaviourDriver : Node
             (last, moved) = (0, -1);
             for (int i = 0; i < next.Count; i++) if (!free[i] && turns[i] < MovesByItself && turned[i] > last) (last, moved) = (turned[i], i);
             look = next;
-            if (now >= least && now - last >= 250 && window.Ready || now > Longest * (window.Ready ? 1 : 10))
+            if (!window.Ready) unready = now;       // what it waited for is seen some pictures later
+            if (now >= least && now - Math.Max(last, unready) >= 250 || now > Longest * (window.Ready ? 1 : 10))
             {
                 if (outDir != null) picture = screen.GetRegion(Region(screen));
                 break;

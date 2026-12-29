@@ -6,6 +6,22 @@ never read: nothing here, in a report or in a test may come from its ActionScrip
 
     godot-mono --fixed-fps 60 --path game res://tests/window_behaviour.tscn -- --window bag --out <dir>
 
+No gate runs it: the merge check has only the test suites and the shaders. The row `window_behaviour` of `tools/scenes/scenes.tsv` has
+part of the windows, for data that is set as below; whoever changes a window plays it here, also when it is not in that row.
+
+What has to be right before a difference means anything:
+
+- `MS2_DATA` (or `--data`) is the data of the suites, the Korean version with English texts, and once more the Global data. On the
+  Korean texts letters fall on other pixels and a line can break a word later, and that version's character movie has more lines in
+  its stat list: there a difference is looked at, but the list in `wanted.tsv` is not made for it.
+- `--fixed-fps 60` before the scene, and `--resolution`/`--size` as in the decided differences (1920x1080 when not said).
+- A settings folder and options file of its own for each run: `XDG_DATA_HOME=<dir>` and `--options-file <new file>` after the `--`. An own
+  options file, or windows that were left somewhere else, change what is compared. `--window options` refuses to run without both.
+- A display of its own. Two games on one display share its pointer: the cursor and tooltip of one of them is then now and then the
+  other's.
+- `--window wanted_board` needs the data of an extended server, and says so without it.
+- A long window (`palette`, `world_map`, `pets`) can be split with `--part K/N`.
+
 | Argument | Meaning |
 | --- | --- |
 | `--window NAME` | which window (`Windows` in `WindowBehaviourCheck.cs`) |

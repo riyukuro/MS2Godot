@@ -27,7 +27,7 @@ public partial class DynamicActionDialogController : IQuickSkillOwner
 
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool CoversStage => Native is { CoversStage: true };
-    protected override float? CountedHeight => Native is { } v ? (float)(410 * v.Fit) : null;
+    protected override float? CountedHeight => Native is { } v ? EmoteWindow.CountedHeight(false, v) : null;
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
 
     /// <summary>The emotes of a list as <see cref="Build"/> makes it for the movie, without its empty places.</summary>

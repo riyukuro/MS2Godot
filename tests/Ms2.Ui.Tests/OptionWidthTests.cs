@@ -16,6 +16,18 @@ public class OptionWidthTests
     [TearDown]
     public void English() => OwnWords.Tables = null;
 
+    /// <summary>The button in the search field says the same in both forms of the window, in every language.</summary>
+    [Test, GameData]
+    public void TheSearchButtonSaysTheSameInBothForms([Values("en", "de", "es", "pt", "fr", "jp", "cn", "kr")] string language)
+    {
+        var words = OwnTexts.Of(language);
+        OwnWords.Tables = words.GetValueOrDefault;
+        var b = OptionWindowTests.Open(features: true);
+        var button = b.P.H.Invoke(b.P.H.Entity, "getChildByName", "m_optionSearchGo");
+        string movie = Rt.ToString(b.P.H.Get(b.P.H.Get(button, "_tooltipData"), "text")), ours = b.W.TipOf(new(OptionSpot.SearchGo));
+        Assert.That(movie, Is.Not.Empty.And.EqualTo(OwnWords.Row(ours)));
+    }
+
     [Test, GameData]
     public void OurRowsFitInEveryLanguage([Values("en", "de", "es", "pt", "fr", "jp", "cn", "kr")] string language, [Values(100, 125, 150)] int percent)
     {
