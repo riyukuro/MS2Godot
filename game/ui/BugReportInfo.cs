@@ -47,7 +47,7 @@ public static class BugReportInfo
             Engine = (string)Engine.GetVersionInfo()["string"],
             Os = OS.GetName() + " " + OS.GetVersionAlias(),
             Renderer = RenderingServer.GetVideoAdapterName(),
-            GpuDriver = string.Join(" ", OS.GetVideoAdapterDriverInfo()),
+            GpuDriver = GpuDriver.Text,
             RenderPath = $"{RenderingServer.GetCurrentRenderingMethod()}, {RenderingServer.GetCurrentRenderingDriverName()}"
                 + (PathTracer.Active ? ", path tracing" : ""),
             DataSet = DebugInfoText.DataSetName(locale, patch != null),

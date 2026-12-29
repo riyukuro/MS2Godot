@@ -2570,20 +2570,20 @@ public sealed partial class ModelBuilder
     internal static System.Threading.Tasks.Task ReadyShaders(ModelData md, bool plain, bool baked)
     {
         // what draws first, then what may draw later: the body waits for the first alone
-        var draws = ReadyShaders(md, plain, baked, late: false);
+        var draws = ReadyShaders(md, plain, baked, FormUse.First);
         if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
         ReadyDraws(draws);
         return ReadyLater(md, plain, baked);
     }
 
     static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) =>
-        System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, late: true)));
+        System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later)));
 
     /// <summary><see cref="ReadyShaders(ModelData, bool, bool)"/> with the compiles on a worker of their own: the shaders are
     /// translated on return, and the task ends when the driver has what the body draws first.</summary>
     internal static System.Threading.Tasks.Task ReadyShadersBeside(ModelData md, bool plain, bool baked)
     {
-        var draws = ReadyShaders(md, plain, baked, late: false);
+        var draws = ReadyShaders(md, plain, baked, FormUse.First);
         if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
         return System.Threading.Tasks.Task.Run(() =>
         {
@@ -2591,6 +2591,13 @@ public sealed partial class ModelBuilder
             ReadyLater(md, plain, baked);
         });
     }
+
+    /// <summary>The shaders of a copy lit on its own (a portrait: <see cref="FormUse.Copy"/>) of each model, made ready on a worker:
+    /// made with the copy, the frame after waits until they are compiled.</summary>
+    internal static System.Threading.Tasks.Task ReadyCopyShaders(List<ModelData> models) => System.Threading.Tasks.Task.Run(() =>
+    {
+        foreach (var md in models) ReadyDraws(ReadyShaders(md, plain: true, baked: false, FormUse.Copy));
+    });
 
     /// <summary><see cref="ShaderStore.Draws"/> as engine work of a worker.</summary>
     internal static void ReadyDraws(List<(Shader, ulong)> draws)
@@ -2601,14 +2608,14 @@ public sealed partial class ModelBuilder
     }
 
     // the forms translated, with the vertex formats they draw; null when the quit has begun
-    static List<(Shader, ulong)> ReadyShaders(ModelData md, bool plain, bool baked, bool late)
+    static List<(Shader, ulong)> ReadyShaders(ModelData md, bool plain, bool baked, FormUse use)
     {
         if (!EngineCalls.Enter()) return null;
         var draws = new List<(Shader, ulong)>();
         try
         {
             foreach (var m in md.Meshes)
-                CharacterFormsOf(m, plain, baked, late ? FormUse.Later : FormUse.First, (s, format) =>
+                CharacterFormsOf(m, plain, baked, use, (s, format) =>
                 {
                     ShaderStore.Ready(s);
                     if (!draws.Contains((s, format))) draws.Add((s, format));

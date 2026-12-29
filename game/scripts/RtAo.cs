@@ -147,7 +147,9 @@ public partial class RtAmbientOcclusion : Node
         b.Shown = b.Model.IsVisibleInTree();
         if (!b.Shown) return;
         if (!b.Model.IsInsideTree() || b.Model.GetViewport() != GetViewport()) return;
-        var inv = b.Model.GlobalTransform.AffineInverse();
+        var at = b.Model.GlobalTransform;
+        if (!Volume.Has(at)) return;   // scaled to nothing: it darkens nothing
+        var inv = at.AffineInverse();
         var lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
         var hi = -lo;
         bool any = false;
