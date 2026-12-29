@@ -26,8 +26,10 @@ public sealed partial class PipelineWarmup : Node
 {
     const string StampPath = "user://pipeline-warmup.txt";
     const string PlayScene = "res://ui/hud.tscn";
-    /// <summary>A field load that gets no further for this long ends the warm-up.</summary>
+    /// <summary>A field load, or a build of the windows before it, that gets no further for this long ends the warm-up.</summary>
     const double LoadCapMs = 60000;
+    /// <summary>The longest wait for the flush pipelines (<see cref="FlushState"/>).</summary>
+    const double FlushCapMs = 30000;
     /// <summary>A window that does not draw for this long after the load (minimized and left) ends the warm-up without a
     /// stamp: the next start warms up again.</summary>
     const double UndrawnCapMs = 60000;
@@ -53,11 +55,11 @@ public sealed partial class PipelineWarmup : Node
 
     readonly string next, key;
     readonly bool tracing;
-    long since, movedAt, settleSince, undrawnSince, labelAt;
+    long since, movedAt, settleSince, undrawnSince, labelAt, flushSince;
     double loadMs, built = -1;
     PipelineWait wait = new(SettleCapFrames, SettleCapMs);
     bool loaded, settled, finished, masterMuted, inputDisabled, lampPass;
-    int restarts, coverFrames, firstCompiling = -1;
+    int restarts, coverFrames, firstCompiling = -1, hudPieces = -1;
     ShaderFormWarm forms;
     System.Threading.Tasks.Task flushing;
     readonly uint flushSeed = (uint)System.Environment.TickCount64;
@@ -210,7 +212,11 @@ public sealed partial class PipelineWarmup : Node
         }
         if (!loaded)
         {
-            if (Ui.HudScene.Building) movedAt = System.Diagnostics.Stopwatch.GetTimestamp();     // the windows come first
+            if (Ui.HudScene.Building && Ui.HudScene.PiecesBuilt != hudPieces)     // the windows come first; one that hangs meets the cap
+            {
+                hudPieces = Ui.HudScene.PiecesBuilt;
+                movedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
             if (Field.LoadComplete && GetTree().CurrentScene is Ui.HudScene)
             {
                 loaded = true;
@@ -286,7 +292,8 @@ public sealed partial class PipelineWarmup : Node
             var (f, rd, seed) = (flush, RenderingServer.GetRenderingDevice(), flushSeed);
             flushing = rd == null ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() => f.Make(rd, seed));
         }
-        if (!flushing.IsCompleted) return;
+        if (flushSince == 0) flushSince = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (!flushing.IsCompleted && System.Diagnostics.Stopwatch.GetElapsedTime(flushSince).TotalMilliseconds < FlushCapMs) return;      // a driver that hangs does not keep the player here
         Finish(wait.Capped ? $"cap of {SettleCapFrames} frames / {SettleCapMs:0} ms reached with compiles still coming" : null);
     }
 
@@ -385,10 +392,11 @@ public sealed partial class PipelineWarmup : Node
         NativeHeap.TrimLater();
         // after the last flush pipeline is freed (calls on the render thread run in order)
         var state = flush;
+        bool made = flushing is null or { IsCompleted: true };
         var chunk = saveChunk;
         RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
-            state.Free();
+            if (made) state.Free();      // else a worker still uses it
             ProjectSettings.SetSetting(SaveChunk, chunk);
         }));
         GetTree().ChangeSceneToFile(next);

@@ -77,6 +77,25 @@ public class FirstStartWindowTests
             "else the frame that shows it compiles them (0.4 s on the render thread, over a second without a graphics card)");
     }
 
+    [Test]
+    public void ABuildThatHangsOrIsClosedDoesNotKeepTheSetupWaiting()
+    {
+        string hud = Read("ui/HudScene.cs"), warm = Read("scripts/PipelineWarmup.cs");
+        Assert.That(Method(warm, "public override void _Process("), Does.Match(@"if \(Ui\.HudScene\.Building && Ui\.HudScene\.PiecesBuilt != hudPieces\)\s*\{[^}]*movedAt ="),
+            "the cap of the load holds for the windows too: only a piece more counts as getting further");
+        Assert.That(Method(hud, "async void BuildInFrames()"), Does.Contain("if (reads == null) PiecesBuilt++;"));
+        Assert.That(Method(hud, "public override void _ExitTree()"), Does.Match(@"if \(inPieces\) Building ="), "the next scene's field would wait for a build that does not go on");
+        Assert.That(Method(warm, "public override void _Process("), Does.Contain("< FlushCapMs) return;"));
+    }
+
+    [Test]
+    public void HalfAHudIsNotLaidOut()
+    {
+        string hud = Read("ui/HudScene.cs");
+        Assert.That(Method(hud, "void QueueRelayout()"), Does.Match(@"^void QueueRelayout\(\)\s*\{\s*if \(inPieces\) \{ relayoutAfterBuild = true; return; \}"));
+        Assert.That(Method(hud, "async void BuildInFrames()"), Does.Match(@"inPieces = false;[\s\S]*if \(relayoutAfterBuild\) QueueRelayout\(\);"));
+    }
+
     static string GameDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)

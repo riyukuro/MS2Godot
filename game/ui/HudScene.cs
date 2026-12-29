@@ -204,7 +204,7 @@ public partial class HudScene : Node, IUiStageHost
         xblockFieldId = XblockFieldId();
         worldMapTrail.Entered(xblockFieldId, null);
         ApplyPlayerScale();          // before the field's load builds its loading screen
-        Building = Field.SetupCover != null;     // before the field's load begins: it looks at this
+        inPieces = Building = Field.SetupCover != null;     // before the field's load begins: it looks at this
         AddChild(fieldScene = GD.Load<PackedScene>("res://field.tscn").Instantiate());      // the field scene, untouched
         if (Building) BuildInFrames();
         else foreach (var _ in BuildScene()) { }
@@ -213,6 +213,9 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>Setup's cover is up and the HUD is being built behind it, a share a frame: the field's load waits for it
     /// (<see cref="Field.SetupCover"/>), as it does when the HUD is built in one go.</summary>
     internal static bool Building { get; private set; }
+    /// <summary>The pieces built so far in this process: a build that hangs is one whose count stands still.</summary>
+    internal static int PiecesBuilt { get; private set; }
+    bool inPieces, relayoutAfterBuild;
     /// <summary>The build's main-thread time in a frame, behind setup's cover.</summary>
     const long BuildBudgetMs = 30;
 
@@ -229,6 +232,7 @@ public partial class HudScene : Node, IUiStageHost
             var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var reads in BuildScene())
             {
+                if (reads == null) PiecesBuilt++;      // a piece that asks again for its reads gets no further
                 while (reads is { IsCompleted: false } || clock.ElapsedMilliseconds >= BuildBudgetMs)
                 {
                     await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -236,14 +240,16 @@ public partial class HudScene : Node, IUiStageHost
                     clock.Restart();
                 }
             }
-            if (ScreenMode.PixelSize(GetWindow()) != window) QueueRelayout();
+            relayoutAfterBuild |= ScreenMode.PixelSize(GetWindow()) != window;
         }
         catch (Exception e) { GD.PushError("HUD: " + e); }
         finally
         {
             Building = false;
+            inPieces = false;
             if (IsInstanceValid(this)) ProcessMode = mode;
         }
+        if (relayoutAfterBuild) QueueRelayout();
     }
 
     /// <summary>The HUD and what it watches, in pieces as <see cref="BuildHud"/>.</summary>
@@ -419,6 +425,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     public override void _ExitTree()
     {
+        if (inPieces) Building = inPieces = false;      // its build does not go on: nothing may wait for it
         MouseCursorLayer.ClearPlaying(playGate);
         EndMinimapPins();
         Settings.PadPromptStyleChanged -= OnPadPromptStyleChanged;
@@ -718,6 +725,7 @@ public partial class HudScene : Node, IUiStageHost
 
     void QueueRelayout()
     {
+        if (inPieces) { relayoutAfterBuild = true; return; }      // half a HUD is not laid out: the build's end does it
         if (relayoutQueued) return;
         relayoutQueued = true;
         CallDeferred(MethodName.Relayout);
@@ -5974,11 +5982,17 @@ public partial class HudScene : Node, IUiStageHost
         if (Building && portrait == null)
         {
             var (dresser, gear) = PortraitView.ReadAhead(assets.Packs, Settings.NifXml);
-            while (gear != null && !dresser.Advance(gear, false)) yield return System.Threading.Tasks.Task.Delay(1);
+            // what fails here is read again by Create, which goes on without a portrait: the rest of the HUD is built either way
+            bool Try(Func<bool> step)
+            {
+                try { return step(); }
+                catch (Exception e) { GD.PushWarning("portrait: " + e.Message); gear = null; return true; }
+            }
+            while (gear != null && !Try(() => dresser.Advance(gear, false))) yield return System.Threading.Tasks.Task.Delay(1);
             if (gear != null)
             {
                 yield return PortraitView.ReadyShaders(gear);
-                dresser.Take(gear);
+                Try(() => { dresser.Take(gear); return true; });
             }
             yield return null;
             yield return passes;         // its camera makes them
