@@ -12,6 +12,9 @@ namespace Ms2Godot.Tests;
 /// that keeps the client's square, --fault one frame without the sun's shadow after each change, which must fail, --dir FOLDER for the pictures of a failed step), stops the clock and goes through the
 /// choices as Apply sets them. Of every change it reads the next frames one by one: each part of each frame must look like it did before
 /// or like it does after, so a frame that is black, or has no shadow where both have one, shows; and the new look must be there by the second frame.
+/// While the field loads the quality changes in every frame. After the choices it makes changes that follow each other at once, changes in
+/// a lock camera, and goes to that camera and back at the quality Low, where the square may move but no part of the picture may
+/// change at once; and the texture memory after High, Low and High must be the same as before, and less at Low.
 /// Prints a line for each change; quits with 0, 1 when one fails, 2 when the field does not load.
 /// </summary>
 public partial class ShadowSwitchCheck : Node
@@ -24,6 +27,8 @@ public partial class ShadowSwitchCheck : Node
     float turn;
     string dir, mobs;
     bool running, failed, fault;
+    int whileLoading;
+    static readonly int[] Order = { ShadowOptions.Low, ShadowOptions.Medium, ShadowOptions.High };
 
     static readonly (int Level, int Quality)[] Steps =
     {
@@ -46,6 +51,7 @@ public partial class ShadowSwitchCheck : Node
             else if (args[i] == "--mobs") mobs = args[i + 1];
         GameOptions.Current.GraphicOption.ShadowLevel = start;
         GameOptions.Current.GraphicOption.DisplayHdr = false;
+        Field.SetupCover = _ => { };      // the load gives its frames back, as behind the loading screen
         CallDeferred(MethodName.Move);
     }
 
@@ -63,10 +69,21 @@ public partial class ShadowSwitchCheck : Node
         frames++;
         if (GetTree().CurrentScene is not Field f || !Field.LoadComplete)
         {
+            // an option changed while a map loads: the last one counts
+            if (GetTree().CurrentScene is Field loading)
+            {
+                Settings.ShadowQuality = Order[frames % Order.Length];
+                try { loading.ApplyShadowQuality(); whileLoading++; }
+                catch (Exception e) { failed = true; GD.Print("shadow switch: FAIL while loading: " + e); }
+            }
             if (frames > LoadFrames) { GD.Print("shadow switch: FAIL the field did not load"); GetTree().Quit(2); }
             return;
         }
         running = true;
+        Settings.ShadowQuality = ShadowOptions.High;
+        f.ApplyShadowQuality();
+        Field.SetupCover = null;
+        Say($"{whileLoading} changes while the field loaded", whileLoading > 0);
         Run(f);
     }
 
@@ -126,11 +143,120 @@ public partial class ShadowSwitchCheck : Node
                     + $"blocks in no frame before or after: {bright} too light, {dark} too dark{(ok ? "" : " FAIL")}");
                 before = after;
             }
+            await Quick(f);
+            await Lock(f);
+            await Memory(f);
         }
         catch (Exception e) { failed = true; GD.Print("shadow switch: FAIL " + e); }
         Engine.TimeScale = 1;
         GD.Print(failed ? "shadow switch: FAIL" : "shadow switch: ok");
         GetTree().Quit(failed ? 1 : 0);
+    }
+
+    static void Set(Field f, int quality) { Settings.ShadowQuality = quality; f.ApplyShadowQuality(); }
+
+    void Say(string what, bool ok)
+    {
+        if (!ok) failed = true;
+        GD.Print($"shadow switch: {what}{(ok ? "" : " FAIL")}");
+    }
+
+    /// <summary>Changes one, two and three frames after each other: every frame looks like one of the three qualities, and the last one stays.</summary>
+    async System.Threading.Tasks.Task Quick(Field f)
+    {
+        var looks = new Dictionary<int, Image>();
+        foreach (int quality in Order) { Set(f, quality); await Frames(SettleFrames); looks[quality] = await Picture(); }
+        int[] order = { ShadowOptions.Low, ShadowOptions.High, ShadowOptions.Medium, ShadowOptions.Low, ShadowOptions.Medium, ShadowOptions.High };
+        for (int gap = 0; gap <= 3; gap++)
+        {
+            int bright = 0, dark = 0;
+            async System.Threading.Tasks.Task Watch()
+            {
+                Outside(await Picture(), looks.Values, out int up, out int down);
+                bright = Math.Max(bright, up); dark = Math.Max(dark, down);
+            }
+            foreach (int quality in order) { Set(f, quality); for (int i = 0; i < gap; i++) await Watch(); }
+            for (int i = 0; i < Watched; i++) await Watch();
+            Outside(await Picture(), new[] { looks[ShadowOptions.High] }, out int lighter, out int darker);
+            Say($"six changes, {gap} frames apart: {bright} blocks too light, {dark} too dark, at the end {lighter + darker} not as high", Math.Max(bright, dark) <= MaxBlocks && lighter + darker <= MaxBlocks);
+        }
+    }
+
+    /// <summary>Changes in a lock camera, and the way there and back at Low.</summary>
+    async System.Threading.Tasks.Task Lock(Field f)
+    {
+        void Mode(int mode) { if (mode == World.TriggerCamera.Lock) f.TriggerCamera.SetSetting(f.TriggerCamera.Current); f.TriggerCamera.SetMode(mode, false); }
+        const int Jump = 45;     // of 255 between two frames: a shadow that is there at once is 60 and more
+        async System.Threading.Tasks.Task Steady(string what, Action change)
+        {
+            var last = await Picture();
+            var first = last;
+            float jump = 0;
+            change();
+            for (int i = 0; i < SettleFrames; i++)
+            {
+                var next = await Picture();
+                jump = Math.Max(jump, Math.Max(Worst(next, last, last, out _, out _), Worst(last, next, next, out _, out _)));
+                last = next;
+            }
+            float all = Math.Max(Worst(last, first, first, out _, out _), Worst(first, last, last, out _, out _));
+            Say($"{what} at low: a block changes by {jump:F1} at most between two frames, by {all:F1} in all, square {f.SunBoxOn}, map {Field.SunMapNow}", jump < Jump && f.SunBoxOn);
+        }
+        Set(f, ShadowOptions.Low);
+        await Frames(SettleFrames);
+        await Steady("to the lock camera", () => Mode(World.TriggerCamera.Lock));
+        foreach (int quality in new[] { ShadowOptions.High, ShadowOptions.Low, ShadowOptions.Medium, ShadowOptions.Low })
+        {
+            var before = await Picture();
+            Set(f, quality);
+            var seen = new List<Image>();
+            for (int i = 0; i < Watched; i++) seen.Add(await Picture());
+            await Frames(SettleFrames);
+            var both = new[] { before, await Picture() };
+            int most = 0;
+            foreach (var image in seen) { Outside(image, both, out int up, out int down); most = Math.Max(most, up + down); }
+            Say($"to {ShadowOptions.ConfigName(quality)} in the lock camera: {most} blocks as neither before nor after, square {f.SunBoxOn}, map {Field.SunMapNow}", most <= MaxBlocks);
+        }
+        await Steady("back to the follow camera", () => Mode(World.TriggerCamera.Target));
+    }
+
+    async System.Threading.Tasks.Task Memory(Field f)
+    {
+        async System.Threading.Tasks.Task<double> Used(int quality)
+        {
+            Set(f, quality);
+            await Frames(12);      // the engine keeps what it gives back for a few frames
+            return RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) / 1048576.0;
+        }
+        double high = await Used(ShadowOptions.High), low = await Used(ShadowOptions.Low), again = 0;
+        for (int i = 0; i < 5; i++) { await Used(ShadowOptions.Low); await Used(ShadowOptions.Medium); again = await Used(ShadowOptions.High); }
+        Say($"textures {high:F1} MB at high, {low:F1} at low, {again:F1} at high after 15 more changes", low < high && Math.Abs(again - high) < 1);
+    }
+
+    /// <summary>How many blocks of a picture are lighter or darker than in every one of the others.</summary>
+    static void Outside(Image picture, IEnumerable<Image> others, out int lighter, out int darker)
+    {
+        byte[] p = picture.GetData();
+        var all = new List<byte[]>();
+        foreach (var o in others) all.Add(o.GetData());
+        int w = picture.GetWidth(), h = picture.GetHeight();
+        lighter = darker = 0;
+        for (int y = 0; y + Block <= h; y += Block)
+            for (int x = 0; x + Block <= w; x += Block)
+            {
+                float s = Mean(p, x, y, w), min = float.MaxValue, max = 0;
+                foreach (var o in all) { float m = Mean(o, x, y, w); min = Math.Min(min, m); max = Math.Max(max, m); }
+                if (s > max + Off) lighter++;
+                if (s < min - Off) darker++;
+            }
+    }
+
+    static float Mean(byte[] p, int x, int y, int w)
+    {
+        int s = 0;
+        for (int j = 0; j < Block; j++)
+            for (int i = (y + j) * w + x, end = i + Block; i < end; i++) s += p[i];
+        return s / (float)(Block * Block);
     }
 
     async System.Threading.Tasks.Task Frames(int n)
