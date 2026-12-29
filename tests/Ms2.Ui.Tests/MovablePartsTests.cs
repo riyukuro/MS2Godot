@@ -157,6 +157,7 @@ public abstract class MovablePartsTests
         var k = type.GetConstructors().First(k => k.GetParameters()[0].ParameterType.IsInstanceOfType(c));
         var host = (INativeWindowHost)k.Invoke(k.GetParameters().Select(p => p.HasDefaultValue ? p.DefaultValue
             : p.ParameterType.IsInstanceOfType(c) ? c
+            : p.ParameterType == typeof(EmoteView) ? view = new EmoteView(c is CoupleActionDialogController, DataSets.Var == "MS2_GMS2_DATA")
             : typeof(WindowView).IsAssignableFrom(p.ParameterType) ? view = New(p.ParameterType) : Any(p.ParameterType)).ToArray());
         if (view != null) c.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).First(p => p.CanWrite && p.PropertyType == view.GetType()).SetValue(c, view);
         return host;
@@ -609,6 +610,7 @@ public abstract class MovablePartsTests
         // how far, and that it stays where it is dropped
         var grip = First(own.Grips, w);
         var edges = WindowDragPolicy.ClampBounds(FullW, FullH, (float)w, (float)h, (float)bar, counted: Counted(s.C));
+        if (Counted(s.C) is { } counted && low > 0 && edges.MaxY > low + 1) bad.Add($"the original's goes down to {low:0.#}, ours to {edges.MaxY:0.#}: the CountedHeight {counted:0.#} is not the original's");
         if (edges.MaxY < low - 1) bad.Add($"the original's goes down to {low:0.#}, ours to {edges.MaxY:0.#}: a place it was left at there is lost (CountedHeight)");
         Same("the left edge", s.MoveTo(grip, -3000, 200), (0, 200));
         Same("the top edge", s.MoveTo(grip, 100, -3000), (100, 0));
