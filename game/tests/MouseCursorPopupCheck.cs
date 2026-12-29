@@ -32,9 +32,9 @@ public partial class MouseCursorPopupCheck : Node
     {
         checks++;
         var mode = Input.MouseMode;
-        bool movieShown = MouseCursorLayer.Instance?.Movie?.Visible == true;
-        bool ok = soft ? mode == Input.MouseModeEnum.Hidden && movieShown : mode == Input.MouseModeEnum.Visible && !movieShown;
-        GD.Print($"mouse cursor popup: {what}: mouse mode {mode}, cursor movie shown {movieShown} -> {(ok ? "ok" : "FAIL")}");
+        bool pointerShown = MouseCursorLayer.Instance?.PointerShown == true;
+        bool ok = soft ? mode == Input.MouseModeEnum.Hidden && pointerShown : mode == Input.MouseModeEnum.Visible && !pointerShown;
+        GD.Print($"mouse cursor popup: {what}: mouse mode {mode}, pointer shown {pointerShown} -> {(ok ? "ok" : "FAIL")}");
         if (!ok) failures++;
     }
 

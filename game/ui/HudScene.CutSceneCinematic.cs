@@ -6,7 +6,7 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// UICutSceneCinematic (0x4e52, movie uicutscenecinematic, uicutscenecinematic.cpp): the pane of the Cinematic packet (0x68). The
-/// model (<see cref="CutSceneCinematic"/>, the session's) holds the state and timed lists; the movie runs on the generated route
+/// model (<see cref="CutSceneCinematic"/>, the session's) holds the state and timed lists; the pane is drawn by the engine or by the movie
 /// (<see cref="CutSceneCinematicController"/>), made on the first Cinematic packet. The environment is the HUD's: the trigger
 /// strings, the npc names, the voice, the skip box, the sends, and the field's chat balloons for the balloon talks.
 /// Key group gating hides the field sub-scene (<see cref="MovieLayerHost.Layers"/>), blocking field shortcut keys and
@@ -32,12 +32,12 @@ public partial class HudScene
         // the cinematic sub scene, by a packet or without one (the telescope): CUIService FUN_141add040(0x4e52), the pane's LoadSwf
         if (cinematicPane == null && cine.Wanted && uiRoot != null) OpenCinematicPane(cine);
         if (cine.Packets > 0) cine.Update();
+        TickNativeCinematic();
     }
 
     void OpenCinematicPane(CutSceneCinematic cine)
     {
         var c = new CutSceneCinematicController(cine);
-        var size = ScreenMode.PixelSize(GetWindow());
         c.ClientSize = () => UiScale.ClientSize(GetWindow());
         c.Unloaded += () =>
         {
@@ -45,7 +45,8 @@ public partial class HudScene
             if (cinematicPane == c) { cinematicPane = null; if (cine.Pane == c) cine.Pane = null; }
         };
         cinematicPane = c;
-        cinematicMovie = new MovieDialog(assets, c, hudModel, size) { Visible = cine.KeyMode };
+        cinematicMovie = NewCinematic(c);
+        cinematicMovie.Visible = cine.KeyMode;
         uiRoot.AddChild(cinematicMovie);
     }
 

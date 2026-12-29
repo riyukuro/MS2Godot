@@ -96,6 +96,8 @@ public partial class HudScene
         ShowGuideEvent();
         ShowEventWidgets();
         ShowChapterBookForm();
+        ShowCinematic();
+        ShowScreenMask();
         ShowNotice();
         ShowChat();
         ShowMinimap();

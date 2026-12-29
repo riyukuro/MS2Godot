@@ -282,6 +282,31 @@ public class CursorDelegateTests
         Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), "the pointer is over B's plain area");
     }
 
+    /// <summary>Tests that run beside each other have a mouse each: the link under one is not seen, nor cleared, by the other.</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    public void TheLinkUnderTheMouseIsTheThreads(string env)
+    {
+        Cursor(env);
+        var (_, rt, p) = Load(env, new HomePasswordDialogController());
+        var tf = (AsTextField)rt.GetClass("flash.text.TextField").Construct();
+        (tf.width, tf.height) = (300, 40);
+        rt.SetProperty(tf, Name.Public("htmlText"), "Plain <a href=\"event:itemTooltip,100\">[Sword]</a> tail");
+        p.Stage.addChild(tf);
+        tf.addEventListener("link", new AsPlainFunction(rt, new NativeMethod("noop", (_, _) => Rt.Undef)));
+        var link = tf.getCharBoundaries(7);
+        Fire(rt, tf, "mouseOver", localX: link.x + 1, localY: link.y + 1);
+        Assert.That(CursorDelegate.HoveredLink.Field, Is.SameAs(tf));
+
+        AsTextField seen = tf;
+        var other = new Thread(() => { seen = CursorDelegate.HoveredLink.Field; CursorDelegate.ClearLinkHover(); });
+        other.Start();
+        other.Join();
+        Assert.That(seen, Is.Null, "the link under this thread's mouse is seen by another");
+        Assert.That(CursorDelegate.HoveredLink.Field, Is.SameAs(tf), "another thread's mouse cleared it");
+        Fire(rt, tf, "mouseOut");
+    }
+
     /// <summary>
     /// Hovering a clickable &lt;a href="event:..."&gt; link inside a dynamic TextField (chat, quests, guides) switches the
     /// cursor to Interact and reports the link's UTF-16 span via HoveredLink/LinkHoverChanged; plain text in the same

@@ -39,7 +39,7 @@ public sealed class LearningQuestWindow : PlacedWindow
     public RowList List => Lists[0];
     public override double Width => W;
     public override double Height => H;
-    public override double BarHeight => 90;
+    public override double BarHeight => 98;
     public override PressSounds Sounds => sounds;
 
     bool placed;

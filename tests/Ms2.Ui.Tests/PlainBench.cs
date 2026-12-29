@@ -95,7 +95,7 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
     }
 
     /// <summary>On every stage, those of a small screen and of a large interface too, the whole window is seen, with what stands out
-    /// above it, also where the player left it at an edge; its parts take the mouse where they are drawn, and a stage with room for it has
+    /// above it, also when it is at an edge; its parts take the mouse where they are drawn, and a stage with room for it has
     /// it in its own size.</summary>
     public void StaysWhole()
     {
@@ -137,7 +137,7 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
                 if (Model.Fit < 1) Whole("left at an edge");
             }
         }
-        // where the player left it on a large stage, opened on a small one: more than half of it on the stage is a place the client keeps
+        // where the player left it: that place is kept, as the client does, whose windows go below the stage by up to their lower half
         var saved = new DialogSettings(C.TypeName);
         DialogTransform.Write(saved, 500, 340, false, 1280, 720);
         C.Host.Folder = new OneFile(saved.ToString());
@@ -145,7 +145,11 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
         (C.Host.ClientStageW, C.Host.ClientStageH) = (1280, 720);
         C.LoadTransform();
         C.Layout(1280, 720);
-        if (Model.Fit < 1) Whole("opened at its saved place");
+        if (Model.Fit < 1)
+        {
+            Assert.That(Host.Entity.x, Is.EqualTo(Math.Min(500, 1280 - w * Model.Fit)).Within(1), "opened at its saved place");
+            Assert.That(Host.Entity.y, Is.EqualTo(Math.Min(340, 720 - h * Model.Fit / 2)).Within(1), "opened at its saved place");
+        }
         Settle();
         Under(cx, cy);
         p.MouseButton(true); p.MouseButton(false);

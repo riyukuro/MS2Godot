@@ -44,7 +44,7 @@ public partial class MouseCursorRescaleCheck : Node
     {
         var movies = new List<MovieDialog>();
         HudScene.AddRootLayers(movies);
-        Expect(movies.Contains(layer.Movie), $"the HUD restores the cursor movie with the root's layers ({movies.Count} movies)");
+        Expect(layer.Movie == null || movies.Contains(layer.Movie), $"the HUD restores the cursor movie with the root's layers ({movies.Count} movies)");
         MovieDialog.Restore(movies, ScreenMode.PixelSize(GetWindow()));
     }
 

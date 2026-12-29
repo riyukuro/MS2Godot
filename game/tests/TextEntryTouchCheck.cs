@@ -203,7 +203,7 @@ public partial class TextEntryTouchDriver : Node
         int Max(AsTextField f) => f.maxChars > 0 ? f.maxChars : -1;
         Quiet("the login page", 0);
         await Until(() => MouseCursorLayer.Cursor != null, "the cursor's clip", 30);
-        Check(MouseCursorLayer.Instance.Movie is { Visible: false }, "the drawn hand stands on the page before a finger or a mouse was used");
+        Check(!MouseCursorLayer.Instance.PointerShown, "the drawn hand stands on the page before a finger or a mouse was used");
         // the engine's form for a phone waits for the finger; it stands above the keyboard with both lines, so it stays from one to the other
         bool phone = login.PhoneForm != null;
         Check(phone != (ReferenceEquals(id.stage?.focus, id) || ReferenceEquals(password.stage?.focus, password)), phone ? "a phone's form has a line with the focus before a tap" : "the login page gave no field the focus");
