@@ -120,4 +120,60 @@ public partial class HudTests
         Assert.That(Of(back), Is.EqualTo(Of(put)).Within(1), "the old size again");
         if (again != null) Assert.That(Of(again), Is.EqualTo(Of(put)).Within(1), "a new start");
     }
+
+    /// <summary>The file as earlier versions wrote it: the place, and with a bar to drag what share of the screen it is.</summary>
+    static string OldFile(string type, double x, double y, bool bar, double w = 1920, double h = 1080, string corner = "")
+    {
+        static string N(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return $"<{type} {corner}><transform x=\"{N(x)}\" y=\"{N(y)}\"" + (bar ? $" editAlign=\"1\" rateX=\"{N(x / w)}\" rateY=\"{N(y / h)}\"" : "") + $" /></{type}>";
+    }
+
+    /// <summary>A file of an earlier version has no corner: a part the player moved is as far from its corner as on the screen the file is
+    /// from, one that was never moved is in its first place.</summary>
+    [Test, GameData]
+    public void DockedPart_StandsWhereAnEarlierVersionLeftIt([Values] bool native, [Values(1280, 1920)] double wide)
+    {
+        double high = wide * 9 / 16;
+        DockRig Tracker(string saved) => new(new TrackerRig(native, saved).H, null, 0, 0);
+        DockRig Map(string saved) => new(new MapRig(native, saved: saved).H, null, 0, 0);
+        static double[] At(DockRig r) => r.Place.Split(',').Select(double.Parse).ToArray();
+        foreach (var (x, y) in new[] { (200, 90), (wide - 500, 200.0), (300, high - 330) })
+        {
+            var want = new[] { x < 400 ? x : x + 1920 - wide, y < 300 ? y : y + 1080 - high };
+            Assert.That(At(Tracker(OldFile("QuestGuideDialog", x, y, true, wide, high))), Is.EqualTo(want).Within(2), $"tracker {x},{y}");
+            Assert.That(At(Map(OldFile("MinimapDialog", x, y, true, wide, high))), Is.EqualTo(want).Within(2), $"minimap {x},{y}");
+        }
+        Assert.That(Map(OldFile("MinimapDialog", wide - 296, 0, false)).Place, Is.EqualTo(Map(null).Place));
+    }
+
+    /// <summary>A file of the client's own has the corner; a lower one it measures from the part's bottom, and its place counts.</summary>
+    [Test, GameData]
+    public void DockedPart_TakesTheCornerOfTheClientsFile([Values] bool native)
+    {
+        string upper = "offsetX=\"-100\" offsetY=\"200\" alignType=\"6\"", lower = "offsetX=\"300\" offsetY=\"-40\" alignType=\"7\"";
+        string Tracker(string corner, double x, double y) => new DockRig(new TrackerRig(native, OldFile("QuestGuideDialog", x, y, true, corner: corner)).H, null, 0, 0).Place;
+        string Map(string corner, double x, double y) => new DockRig(new MapRig(native, saved: OldFile("MinimapDialog", x, y, true, corner: corner)).H, null, 0, 0).Place;
+        Assert.That((Tracker(upper, 1524, 200), Tracker(lower, 300, 700), Map(lower, 300, 700)), Is.EqualTo(("1522,200", "300,700", "300,700")));
+        Assert.That(Map(upper, 1500, 200), Does.EndWith(",200"));
+    }
+
+    /// <summary>A new start on a screen of another size: the part is as far from its corner as before, also from a lower one.</summary>
+    [Test, GameData]
+    public void DockedPart_KeepsItsCornerInTheFile([Values(700, 200)] double y, [Values(100, 1500)] double x)
+    {
+        var map = new MapRig(true);
+        var r = new DockRig(map.H, map.Run, 100, 10);
+        r.Drag(x, y);
+        double right = 1920 - r.E.x, down = 1080 - r.E.y;
+        map.C.SaveTransform();
+        var small = new MapRig(true, stageW: 1280, stageH: 720, saved: map.Files.Read("MinimapDialog.xml"));
+        var e = (AsDisplayObject)small.H.Entity;
+        // the corner is kept in whole numbers
+        Assert.That(new[] { x < 900 ? e.x : 1280 - e.x, y < 540 ? e.y : 720 - e.y }, Is.EqualTo(new[] { x < 900 ? x : right, y < 540 ? y : down }).Within(1));
+    }
+
+    /// <summary>The party's frames were kept before too: with the share of the screen they have.</summary>
+    [Test, GameData]
+    public void DockedPart_ThePartyStandsWhereAnEarlierVersionLeftIt([Values] bool native) =>
+        Assert.That(new DockRig(new PartyRig(native, saved: OldFile("PartyDialog", 100, 300, true, 1280, 720)).H, null, 0, 0).Place, Is.EqualTo("150,450"));
 }

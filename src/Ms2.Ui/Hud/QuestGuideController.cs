@@ -148,7 +148,7 @@ public sealed class QuestGuideController : UiController
     /// <summary>Ours: also without a settings file the guide stays where it was let go.</summary>
     protected override void OnAfterStopDrag() => TakeCorner();
 
-    /// <summary>vfunc_54 (@0x141aab180): after UIDialog's, the saved corner, else the one of the place the file has.</summary>
+    /// <summary>vfunc_54 (@0x141aab180): after UIDialog's, the saved corner.</summary>
     protected override void LoadSettings(DialogSettings s)
     {
         if (Host?.Entity != null) corner.Load(s, Host, GuideWidth);

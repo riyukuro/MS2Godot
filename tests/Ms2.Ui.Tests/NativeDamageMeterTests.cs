@@ -40,10 +40,14 @@ public class NativeDamageMeterTests
 
         readonly string kind;
 
+        /// <summary>A place of an earlier version, which every new opening finds in its file.</summary>
+        public string saved;
+
         /// <summary>Opens the meter in one of its views, or gives the open one the other view.</summary>
         public void Show(bool native)
         {
             H?.Unload();
+            if (saved != null) files.Write(C.TypeName + ".xml", $"<{C.TypeName}><transform {saved} /></{C.TypeName}>");
             C.PartHost = null;
             var packs = TestData.Packs(DataSets.Dir());
             var model = new UiModel(GameTables.Shared(packs, "en"));
@@ -148,6 +152,23 @@ public class NativeDamageMeterTests
         (movie, drawn) = (movie[..^2], drawn[..^2]);
         for (int i = 0; i < movie.Length; i++) TestContext.Out.WriteLine($"METER {kind} {movie[i]} | {drawn[i]}");
         Assert.That(drawn, Is.EqualTo(movie));
+    }
+
+    /// <summary>A version that drew the meters without a bar to drag them by wrote only where they stood; with the share of the screen it
+    /// is a file of the original's window.</summary>
+    [Test]
+    [GameData]
+    public void TheMeterStandsWhereAnEarlierVersionLeftIt([Values("party", "chaos", "own")] string kind, [Values] bool native)
+    {
+        var r = new Rig(kind, native, 1);
+        string At(string place)
+        {
+            r.saved = place;
+            r.Show(native);
+            var e = (AsDisplayObject)r.H.Entity;
+            return $"{e.x:0},{e.y:0}";
+        }
+        Assert.That((At("x=\"700\" y=\"500\""), At("x=\"4\" y=\"400\""), At("x=\"640\" y=\"360\" rateX=\"0.5\" rateY=\"0.5\"")), Is.EqualTo(("700,500", "4,400", "960,540")));
     }
 
     [Test]

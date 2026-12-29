@@ -17,8 +17,9 @@ public partial class HudTests
         readonly Folder folder = new();
         long now = 1000;
 
-        public TrackerRig(bool native)
+        public TrackerRig(bool native, string saved = null)
         {
+            if (saved != null) folder.Write("QuestGuideDialog.xml", saved);
             Native = native;
             C = new QuestGuideController { Table = new Ms2.Quest.QuestTable("KR", _ => true), State = new ChangingQuests(), Clock = () => now };
             Open();
