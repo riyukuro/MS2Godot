@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 11:15:40 -0600
+Subject: [PATCH] WorkerThreadPool: an empty group can be posted after the
+ languages have ended
+
+A group with no elements has no tasks, so there is no first task to ask whether it runs
+script code. Posted after the languages have ended, at quit, it read a null pointer.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp             |  2 +-
+ tests/core/threads/test_worker_thread_pool.cpp | 13 +++++++++++++
+ 2 files changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index f5ead4f..1dcc8ea 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -245,7 +245,7 @@ void WorkerThreadPool::_post_tasks(Task **p_tasks, uint32_t p_count, bool p_high
+ 	// A task that may run script code must not start once the languages are going. All others can: this
+ 	// runlevel lasts until the pool itself ends, while the renderer is still taken down and still posts
+ 	// and awaits tasks, some of them with a mutex held that the awaited ones need.
+-	while (runlevel == RUNLEVEL_EXIT_LANGUAGES && p_tasks[0]->callable.is_valid()) {
++	while (runlevel == RUNLEVEL_EXIT_LANGUAGES && p_count > 0 && p_tasks[0]->callable.is_valid()) {
+ 		control_cond_var.wait(p_lock);
+ 	}
+ 
+diff --git a/tests/core/threads/test_worker_thread_pool.cpp b/tests/core/threads/test_worker_thread_pool.cpp
+index 3938b46..f5c74ff 100644
+--- a/tests/core/threads/test_worker_thread_pool.cpp
++++ b/tests/core/threads/test_worker_thread_pool.cpp
+@@ -291,4 +291,17 @@ TEST_CASE("[WorkerThreadPool] Native tasks still run after the languages are gon
+ 	memdelete(late.pool);
+ }
+ 
++TEST_CASE("[WorkerThreadPool] An empty group ends at once after the languages are gone") {
++	WorkerThreadPool *pool = memnew(WorkerThreadPool(false));
++	pool->init(3, 0.4);
++	pool->exit_languages_threads();
++
++	WorkerThreadPool::GroupID group = pool->add_native_group_task([](void *, uint32_t) {}, nullptr, 0, -1, true, "Late and empty");
++	CHECK_MESSAGE(pool->is_group_task_completed(group), "It has nothing to wait for.");
++	pool->wait_for_group_task_completion(group);
++
++	pool->finish();
++	memdelete(pool);
++}
++
+ } // namespace TestWorkerThreadPool
+-- 
+2.56.1
+

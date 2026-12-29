@@ -1,0 +1,270 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 10:51:45 -0600
+Subject: [PATCH] Godot Physics 3D: a short step does its contacts itself
+
+Each step gave the set-up of its pairs and the solving of its islands to the thread
+pool and waited for both, also with a single pair and with islands that had nothing
+left to solve. Waking the pool took longer than the work.
+
+The step does them itself when they are short. The limit is a cost, not a number of
+pairs: a pair of simple shapes counts more than one that has nothing to test, and a
+pair with a mesh, a height map, a convex polygon or a soft body goes to the pool unless
+it is the only one. A single pair, or a single island with something to solve, was the
+work of one thread before, too. Longer steps use the pool as before.
+
+The set-up of a pair writes only to that pair, and islands share no moving body, so
+the results are the same.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../godot_physics_3d/godot_area_pair_3d.cpp   | 14 +++++
+ modules/godot_physics_3d/godot_area_pair_3d.h |  2 +
+ .../godot_physics_3d/godot_body_pair_3d.cpp   |  8 +++
+ modules/godot_physics_3d/godot_body_pair_3d.h |  2 +
+ .../godot_collision_solver_3d.h               |  6 ++
+ .../godot_physics_3d/godot_constraint_3d.h    | 11 ++++
+ modules/godot_physics_3d/godot_step_3d.cpp    | 62 +++++++++++++++++--
+ modules/godot_physics_3d/godot_step_3d.h      |  2 +
+ 8 files changed, 103 insertions(+), 4 deletions(-)
+
+diff --git a/modules/godot_physics_3d/godot_area_pair_3d.cpp b/modules/godot_physics_3d/godot_area_pair_3d.cpp
+index d177375..66e2dea 100644
+--- a/modules/godot_physics_3d/godot_area_pair_3d.cpp
++++ b/modules/godot_physics_3d/godot_area_pair_3d.cpp
+@@ -32,6 +32,13 @@
+ 
+ #include "godot_collision_solver_3d.h"
+ 
++int GodotAreaPair3D::get_setup_cost() const {
++	if (!area->collides_with(body)) {
++		return SETUP_COST_CHECK;
++	}
++	return GodotCollisionSolver3D::is_simple_pair(body->get_shape(body_shape), area->get_shape(area_shape)) ? SETUP_COST_SHAPES : SETUP_COST_UNBOUNDED;
++}
++
+ bool GodotAreaPair3D::setup(real_t p_step) {
+ 	bool result = false;
+ 	if (area->collides_with(body) && GodotCollisionSolver3D::solve_static(body->get_shape(body_shape), body->get_transform() * body->get_shape_transform(body_shape), area->get_shape(area_shape), area->get_transform() * area->get_shape_transform(area_shape), nullptr, this)) {
+@@ -120,6 +127,13 @@ GodotAreaPair3D::~GodotAreaPair3D() {
+ 
+ ////////////////////////////////////////////////////
+ 
++int GodotArea2Pair3D::get_setup_cost() const {
++	if (!area_a->collides_with(area_b) && !area_b->collides_with(area_a)) {
++		return SETUP_COST_CHECK;
++	}
++	return GodotCollisionSolver3D::is_simple_pair(area_a->get_shape(shape_a), area_b->get_shape(shape_b)) ? SETUP_COST_SHAPES : SETUP_COST_UNBOUNDED;
++}
++
+ bool GodotArea2Pair3D::setup(real_t p_step) {
+ 	bool result_a = area_a->collides_with(area_b);
+ 	bool result_b = area_b->collides_with(area_a);
+diff --git a/modules/godot_physics_3d/godot_area_pair_3d.h b/modules/godot_physics_3d/godot_area_pair_3d.h
+index f5be4c6..9caa4c4 100644
+--- a/modules/godot_physics_3d/godot_area_pair_3d.h
++++ b/modules/godot_physics_3d/godot_area_pair_3d.h
+@@ -46,6 +46,7 @@ class GodotAreaPair3D : public GodotConstraint3D {
+ 	bool body_has_attached_area = false;
+ 
+ public:
++	virtual int get_setup_cost() const override;
+ 	virtual bool setup(real_t p_step) override;
+ 	virtual bool pre_solve(real_t p_step) override;
+ 	virtual void solve(real_t p_step) override;
+@@ -67,6 +68,7 @@ class GodotArea2Pair3D : public GodotConstraint3D {
+ 	bool area_b_monitorable;
+ 
+ public:
++	virtual int get_setup_cost() const override;
+ 	virtual bool setup(real_t p_step) override;
+ 	virtual bool pre_solve(real_t p_step) override;
+ 	virtual void solve(real_t p_step) override;
+diff --git a/modules/godot_physics_3d/godot_body_pair_3d.cpp b/modules/godot_physics_3d/godot_body_pair_3d.cpp
+index 8a0481c..b4084dd 100644
+--- a/modules/godot_physics_3d/godot_body_pair_3d.cpp
++++ b/modules/godot_physics_3d/godot_body_pair_3d.cpp
+@@ -260,6 +260,14 @@ real_t combine_friction(GodotBody3D *A, GodotBody3D *B) {
+ 	return Math::abs(MIN(A->get_friction(), B->get_friction()));
+ }
+ 
++int GodotBodyPair3D::get_setup_cost() const {
++	// Two bodies that are not moved by contacts and do not report them: setup() returns before it looks at the shapes.
++	if (A->get_mode() <= PS3DE::BODY_MODE_KINEMATIC && B->get_mode() <= PS3DE::BODY_MODE_KINEMATIC && A->get_max_contacts_reported() == 0 && B->get_max_contacts_reported() == 0) {
++		return SETUP_COST_CHECK;
++	}
++	return GodotCollisionSolver3D::is_simple_pair(A->get_shape(shape_A), B->get_shape(shape_B)) ? SETUP_COST_SHAPES : SETUP_COST_UNBOUNDED;
++}
++
+ bool GodotBodyPair3D::setup(real_t p_step) {
+ 	check_ccd = false;
+ 
+diff --git a/modules/godot_physics_3d/godot_body_pair_3d.h b/modules/godot_physics_3d/godot_body_pair_3d.h
+index 10e02ac..12fb0a6 100644
+--- a/modules/godot_physics_3d/godot_body_pair_3d.h
++++ b/modules/godot_physics_3d/godot_body_pair_3d.h
+@@ -104,6 +104,7 @@ class GodotBodyPair3D : public GodotBodyContact3D {
+ 	bool _test_ccd(real_t p_step, GodotBody3D *p_A, int p_shape_A, const Transform3D &p_xform_A, GodotBody3D *p_B, int p_shape_B, const Transform3D &p_xform_B);
+ 
+ public:
++	virtual int get_setup_cost() const override;
+ 	virtual bool setup(real_t p_step) override;
+ 	virtual bool pre_solve(real_t p_step) override;
+ 	virtual void solve(real_t p_step) override;
+@@ -132,6 +133,7 @@ class GodotBodySoftBodyPair3D : public GodotBodyContact3D {
+ 	void validate_contacts();
+ 
+ public:
++	virtual int get_solve_cost() const override { return contacts.size(); }
+ 	virtual bool setup(real_t p_step) override;
+ 	virtual bool pre_solve(real_t p_step) override;
+ 	virtual void solve(real_t p_step) override;
+diff --git a/modules/godot_physics_3d/godot_collision_solver_3d.h b/modules/godot_physics_3d/godot_collision_solver_3d.h
+index 13b097c..5b5cb7a 100644
+--- a/modules/godot_physics_3d/godot_collision_solver_3d.h
++++ b/modules/godot_physics_3d/godot_collision_solver_3d.h
+@@ -49,6 +49,12 @@ private:
+ 	static bool solve_distance_world_boundary(const GodotShape3D *p_shape_A, const Transform3D &p_transform_A, const GodotShape3D *p_shape_B, const Transform3D &p_transform_B, Vector3 &r_point_A, Vector3 &r_point_B);
+ 
+ public:
++	// Both shapes are simple ones: solve_static() takes a few microseconds, whatever their size. A convex polygon can have
++	// any number of faces, a mesh, a height map or a soft body any number of parts to test.
++	static bool is_simple_pair(const GodotShape3D *p_shape_A, const GodotShape3D *p_shape_B) {
++		return p_shape_A->get_type() < PS3DE::SHAPE_CONVEX_POLYGON && p_shape_B->get_type() < PS3DE::SHAPE_CONVEX_POLYGON;
++	}
++
+ 	static bool solve_static(const GodotShape3D *p_shape_A, const Transform3D &p_transform_A, const GodotShape3D *p_shape_B, const Transform3D &p_transform_B, CallbackResult p_result_callback, void *p_userdata, Vector3 *r_sep_axis = nullptr, real_t p_margin_A = 0, real_t p_margin_B = 0);
+ 	static bool solve_distance(const GodotShape3D *p_shape_A, const Transform3D &p_transform_A, const GodotShape3D *p_shape_B, const Transform3D &p_transform_B, Vector3 &r_point_A, Vector3 &r_point_B, const AABB &p_concave_hint, Vector3 *r_sep_axis = nullptr);
+ };
+diff --git a/modules/godot_physics_3d/godot_constraint_3d.h b/modules/godot_physics_3d/godot_constraint_3d.h
+index 8928d49..385bca2 100644
+--- a/modules/godot_physics_3d/godot_constraint_3d.h
++++ b/modules/godot_physics_3d/godot_constraint_3d.h
+@@ -73,6 +73,17 @@ public:
+ 	_FORCE_INLINE_ void disable_collisions_between_bodies(const bool p_disabled) { disabled_collisions_between_bodies = p_disabled; }
+ 	_FORCE_INLINE_ bool is_disabled_collisions_between_bodies() const { return disabled_collisions_between_bodies; }
+ 
++	// What setup() and one round of solve() take, roughly, for GodotStep3D to tell whether the work is worth waking the
++	// thread pool. Setup: SETUP_COST_CHECK when it only finds that there is nothing to test, SETUP_COST_SHAPES for a pair of
++	// simple shapes, SETUP_COST_UNBOUNDED when it can be anything. Solve: the number of contacts.
++	enum {
++		SETUP_COST_CHECK = 1,
++		SETUP_COST_SHAPES = 32,
++		SETUP_COST_UNBOUNDED = 1 << 16,
++	};
++	virtual int get_setup_cost() const { return SETUP_COST_UNBOUNDED; }
++	virtual int get_solve_cost() const { return 4; }
++
+ 	virtual bool setup(real_t p_step) = 0;
+ 	virtual bool pre_solve(real_t p_step) = 0;
+ 	virtual void solve(real_t p_step) = 0;
+diff --git a/modules/godot_physics_3d/godot_step_3d.cpp b/modules/godot_physics_3d/godot_step_3d.cpp
+index f270a18..b413225 100644
+--- a/modules/godot_physics_3d/godot_step_3d.cpp
++++ b/modules/godot_physics_3d/godot_step_3d.cpp
+@@ -41,6 +41,11 @@
+ #define ISLAND_SIZE_RESERVE 512
+ #define CONSTRAINT_COUNT_RESERVE 1024
+ 
++// Up to here the step does the work itself: 8 pairs of simple shapes or 256 pairs with nothing to test, and 8 pairs with 4
++// contacts each in 16 iterations. Waking the thread pool and waiting for it takes as long or longer.
++#define SHORT_SETUP_COST (8 * GodotConstraint3D::SETUP_COST_SHAPES)
++#define SHORT_SOLVE_COST (8 * 4 * 16)
++
+ void GodotStep3D::_populate_island(GodotBody3D *p_body, LocalVector<GodotBody3D *> &p_body_island, LocalVector<GodotConstraint3D *> &p_constraint_island) {
+ 	p_body->set_island_step(_step);
+ 
+@@ -112,6 +117,43 @@ void GodotStep3D::_populate_island_soft_body(GodotSoftBody3D *p_soft_body, Local
+ 	}
+ }
+ 
++bool GodotStep3D::_is_setup_short() const {
++	// A single one is not ready sooner on another thread, whatever it takes: the step waits for it.
++	if (all_constraints.size() <= 1) {
++		return true;
++	}
++	int cost = 0;
++	for (const GodotConstraint3D *constraint : all_constraints) {
++		cost += constraint->get_setup_cost();
++		if (cost > SHORT_SETUP_COST) {
++			return false;
++		}
++	}
++	return true;
++}
++
++bool GodotStep3D::_is_solve_short(uint32_t p_island_count) const {
++	// An island is solved by one thread. With only one that has anything to solve no other thread can help.
++	uint32_t used_islands = 0;
++	int64_t cost = 0;
++	for (uint32_t island_index = 0; island_index < p_island_count; ++island_index) {
++		const LocalVector<GodotConstraint3D *> &constraint_island = constraint_islands[island_index];
++		if (constraint_island.is_empty()) {
++			continue;
++		}
++		++used_islands;
++		for (uint32_t constraint_index = 0; constraint_index < constraint_island.size() && cost <= SHORT_SOLVE_COST; ++constraint_index) {
++			const GodotConstraint3D *constraint = constraint_island[constraint_index];
++			// All iterations are done again for each level of priority.
++			cost += (int64_t)constraint->get_solve_cost() * iterations * MAX(1, constraint->get_priority());
++		}
++		if (used_islands > 1 && cost > SHORT_SOLVE_COST) {
++			return false;
++		}
++	}
++	return true;
++}
++
+ void GodotStep3D::_setup_constraint(uint32_t p_constraint_index, void *p_userdata) {
+ 	GodotConstraint3D *constraint = all_constraints[p_constraint_index];
+ 	constraint->setup(delta);
+@@ -344,8 +386,14 @@ void GodotStep3D::step(GodotSpace3D *p_space, real_t p_delta) {
+ 	/* SETUP CONSTRAINTS / PROCESS COLLISIONS */
+ 
+ 	uint32_t total_constraint_count = all_constraints.size();
+-	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep3D::_setup_constraint, nullptr, total_constraint_count, -1, true, SNAME("Physics3DConstraintSetup"));
+-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
++	if (_is_setup_short()) {
++		for (uint32_t constraint_index = 0; constraint_index < total_constraint_count; ++constraint_index) {
++			_setup_constraint(constraint_index);
++		}
++	} else {
++		WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep3D::_setup_constraint, nullptr, total_constraint_count, -1, true, SNAME("Physics3DConstraintSetup"));
++		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
++	}
+ 
+ 	{ //profile
+ 		profile_endtime = OS::get_singleton()->get_ticks_usec();
+@@ -364,8 +412,14 @@ void GodotStep3D::step(GodotSpace3D *p_space, real_t p_delta) {
+ 
+ 	// WARNING: `_solve_island` modifies the constraint islands for optimization purpose,
+ 	// their content is not reliable after these calls and shouldn't be used anymore.
+-	group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep3D::_solve_island, nullptr, island_count, -1, true, SNAME("Physics3DConstraintSolveIslands"));
+-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
++	if (_is_solve_short(island_count)) {
++		for (uint32_t island_index = 0; island_index < island_count; ++island_index) {
++			_solve_island(island_index);
++		}
++	} else {
++		WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &GodotStep3D::_solve_island, nullptr, island_count, -1, true, SNAME("Physics3DConstraintSolveIslands"));
++		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
++	}
+ 
+ 	{ //profile
+ 		profile_endtime = OS::get_singleton()->get_ticks_usec();
+diff --git a/modules/godot_physics_3d/godot_step_3d.h b/modules/godot_physics_3d/godot_step_3d.h
+index 4cafeb9..99cb221 100644
+--- a/modules/godot_physics_3d/godot_step_3d.h
++++ b/modules/godot_physics_3d/godot_step_3d.h
+@@ -46,6 +46,8 @@ class GodotStep3D {
+ 
+ 	void _populate_island(GodotBody3D *p_body, LocalVector<GodotBody3D *> &p_body_island, LocalVector<GodotConstraint3D *> &p_constraint_island);
+ 	void _populate_island_soft_body(GodotSoftBody3D *p_soft_body, LocalVector<GodotBody3D *> &p_body_island, LocalVector<GodotConstraint3D *> &p_constraint_island);
++	bool _is_setup_short() const;
++	bool _is_solve_short(uint32_t p_island_count) const;
+ 	void _setup_constraint(uint32_t p_constraint_index, void *p_userdata = nullptr);
+ 	void _pre_solve_island(LocalVector<GodotConstraint3D *> &p_constraint_island) const;
+ 	void _solve_island(uint32_t p_island_index, void *p_userdata = nullptr);
+-- 
+2.56.1
+

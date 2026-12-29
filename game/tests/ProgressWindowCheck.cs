@@ -143,6 +143,9 @@ public partial class ProgressDriver : Node
         "pets" => new PetCase(),
         "otherpet" => new OtherPetCase(),
         "lock" => new LockCase(),
+        "attend" => new AttendCase(),
+        "club" => new ClubCase(),
+        "alliance" => new AllianceCase(),
         "market" => new MarketCase(),
         "bill" => new BillCase(),
         "cash" => new CashCase(),
@@ -349,6 +352,7 @@ public partial class ProgressDriver : Node
     public async Task Look(string name, bool measure = true, bool aside = true)
     {
         if (aside) await Aside();
+        if (Page != null && MouseCursorLayer.Instance is { } pointer) pointer.Visible = false;      // fingers have none
         await Seconds(0.4);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var image = GetViewport().GetTexture().GetImage();

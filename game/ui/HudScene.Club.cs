@@ -57,11 +57,11 @@ public partial class HudScene
                 Now = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(), // GetServerTime
             };
             c.MemberPopupRequested += (x, y, member) => EnsurePopupMenu().OpenForClubMember(x, y, member);   // PopUpMenuFromClubMember
-            c.Unloaded += () => { clubMovie?.Host.Unload(); clubMovie?.QueueFree(); clubMovie = null; };
+            c.Unloaded += () => { if (formChanges) return; clubMovie?.Host.Unload(); clubMovie?.QueueFree(); clubMovie = null; };
             club = c;
         }
         if (!club.CanOpen()) return;
-        clubMovie = new MovieDialog(assets, club, hudModel, ScreenMode.PixelSize(GetWindow()));
+        clubMovie = NewClubView();
         GD.Print($"club: load={clubMovie.Loaded} (established {book.HasEstablishedClub})");
         uiRoot.AddChild(clubMovie);
     }

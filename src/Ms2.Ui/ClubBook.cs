@@ -68,6 +68,8 @@ public sealed class ClubBook
     public event Action<string, int> ChatLine;
     /// <summary>UIClubDialog::RefreshData of the open dialog (FindClubDialog(0x4f25)).</summary>
     public event Action Refresh;
+    /// <summary>A packet was taken: the window that asked for something waits for it.</summary>
+    public event Action<ClubPacket> Applied;
     /// <summary>A message box with a 20 second timer (modes 2 and 7): its text and the callback the button's result goes to
     /// (0 is the first button, which the client takes as a yes).</summary>
     public event Action<string, Action<int>> Box;
@@ -140,11 +142,18 @@ public sealed class ClubBook
     public bool Apply(ClubPacket m)
     {
         if (m == null || !FeatureEnabled()) return false;
+        Take(m);
+        Applied?.Invoke(m);
+        return true;
+    }
+
+    void Take(ClubPacket m)
+    {
         var club = m.Mode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8 or 12 or 13 or 16 or 29 or 30 ? null : GetClub(m.ClubId);
         switch (m.Mode)
         {
             case 0:     // OnClubAdded (@0x140b16520): nothing at the limit
-                if (IsLimitReached) return true;
+                if (IsLimitReached) return;
                 AddClub(m.Club);
                 Dirty();
                 break;
@@ -170,7 +179,7 @@ public sealed class ClubBook
                 break;
             case 7:     // FUN_140b16d20: nothing at the limit or for an invite already held
             {
-                if (IsLimitReached || FindInvite(m.Invite.InviteId) != null) return true;
+                if (IsLimitReached || FindInvite(m.Invite.InviteId) != null) return;
                 var inv = m.Invite;
                 AddInvite(inv);
                 Box?.Invoke(F(0x348, ShownName(inv.LeaderName), ShownGroup(inv.ClubName)), result => SendInviteAnswer(inv.InviteId, result == 0));
@@ -256,12 +265,10 @@ public sealed class ClubBook
                 if (club == null || club.FindMember(m.Name) == null || club.FindMember(m.OtherName) is not { } next) break;
                 club.SetLeaderInfo(next.Info.AccountId, next.Info.CharacterId, next.Info.Name);
                 club.Leader = next;
-                if (string.Equals(m.Name, LocalName(), StringComparison.OrdinalIgnoreCase))
-                {
-                    Dirty();
-                    if (m.Flag == 0) Chat(F(0x356, ShownGroup(club.Name)));
-                }
-                else Chat(F(0x355, ShownGroup(club.Name), ShownName(m.OtherName)));
+                // DELIBERATE DEPARTURE: the client refreshes its window for the old leader only; the new one's buttons stayed off until it was opened again
+                Dirty();
+                if (!string.Equals(m.Name, LocalName(), StringComparison.OrdinalIgnoreCase)) Chat(F(0x355, ShownGroup(club.Name), ShownName(m.OtherName)));
+                else if (m.Flag == 0) Chat(F(0x356, ShownGroup(club.Name)));
                 break;
             }
             case 22:    // CClubCli::OnPacketClubBuff
@@ -305,7 +312,6 @@ public sealed class ClubBook
                 Error(m.Result);
                 break;
         }
-        return true;
     }
 
     /// <summary>SendClubMode3 (@0x140b15f40): only for a staged club (state 1).</summary>

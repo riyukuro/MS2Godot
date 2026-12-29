@@ -25,6 +25,8 @@ public abstract class PlacedWindow : IDrawnWindow
     // ---- what a window says about itself
 
     public abstract double Width { get; }
+    /// <summary>How far around it the window keeps the mouse from what lies behind.</summary>
+    public virtual double Around => 0;
     public abstract double Height { get; }
     /// <summary>How far down the window is dragged by.</summary>
     public virtual double BarHeight => 60;
@@ -109,7 +111,7 @@ public abstract class PlacedWindow : IDrawnWindow
         // the bar of a list in the box over the window lies over all of the window
         if (BarOf(true, x, y) is { Any: true } over) return over;
         if (all.At(x, y, Lists) is >= 0 and var i && !(all[i].Off && HeldByOff && HeldAt(x, y))) return all[i].Hit;
-        if (x < 0 || y < 0 || x >= Width || y >= Height) return default;
+        if (x < 0 || y < 0 || x >= Width || y >= Height) return Around > 0 ? new(WindowPart.Body) : default;
         if (all.Alone) return new(WindowPart.Body);
         if (BarOf(false, x, y) is { Any: true } bar) return bar;
         return new(HeldAt(x, y) ? WindowPart.Bar : WindowPart.Body);

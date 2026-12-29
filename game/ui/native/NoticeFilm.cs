@@ -21,6 +21,8 @@ sealed class NoticeFilm
     {
         /// <summary>Clips that go round; an empty name is every clip without one, <c>@19</c> the one at that depth.</summary>
         public string[] Loops = [];
+        /// <summary>So does every clip that has no code on its frames, as in the movie.</summary>
+        public bool GoesOn;
         /// <summary>The clips that go round do so on the renderer's own clock, which costs nothing from frame to frame but starts at any of their frames.</summary>
         public bool Free;
         /// <summary>Children the canvas draws itself (<see cref="Hole"/>).</summary>
@@ -29,12 +31,16 @@ sealed class NoticeFilm
         public string[] Moved = [];
         /// <summary>Children that are not there; <c>@19</c> is the one without a name at that depth.</summary>
         public string[] Without = [];
+        /// <summary>Clips that begin again at a frame of the one they are in.</summary>
+        public (string Name, int At)[] Begins = [];
         /// <summary>Looks: a clip that has one of these labels stands at it.</summary>
         public string[] Looks = [];
         /// <summary>The clips of the movie that have a look in them, as far as they were asked for: the layout does not change.</summary>
         internal readonly ConcurrentDictionary<string, bool> Stands = new();
         /// <summary>The clip's own masks cut what lies behind them, where they are rectangles.</summary>
         public bool Cuts;
+        /// <summary>They cut as well where they are other shapes.</summary>
+        public bool CutsShapes;
         /// <summary>Clips that stand in one of their labelled states: <see cref="Pose"/> says in which. One without a name goes by the
         /// name of the clip it is in.</summary>
         public string[] States = [];
@@ -89,6 +95,8 @@ sealed class NoticeFilm
     sealed class Child
     {
         public NativeSweep.Part Part;
+        /// <summary>How it stands on the clip itself, also when a mask is in between.</summary>
+        public NativeSweep.Part Own;
         public DrawLayer Layer;
         public LayerTrack Track;
         public SweepSteps Lights;
@@ -96,7 +104,7 @@ sealed class NoticeFilm
         public Words Words;
         public int FirstText, Texts;        // the texts of its picture
         public string Grid, Book;
-        public int Page = -1;
+        public int Page = -1, Begins;
         public bool Loops, Adds;
         public (Vector2 X, Vector2 Y) Stretched;
     }
@@ -137,18 +145,19 @@ sealed class NoticeFilm
         frames = Math.Max(1, pics.Timeline(symbol).Frames);
         runs = frames > 1;
         look = LookOf(pics, symbol, rules);
-        foreach (var part in Children(pics, symbol))
+        foreach (var part in Children(pics, symbol, rules.CutsShapes && way.Length == 0))
         {
             if (!Within(part, look)) continue;
-            string path = PathOf(symbol, part), name = NameOf(way, part);
+            string path = PathOf(pics, symbol, part), name = NameOf(way, part);
             if (Out(rules, way, part, name)) continue;
             bool added = add || part.Add;
             var around = under;
             if (part.Name != null && Array.IndexOf(rules.Moved, name) >= 0) holes[name] = around = canvas.NewLayer(under);
             var moves = part;
-            if (rules.Cuts && way.Length == 0 && part.Behind is { } mask) (around, moves) = Covered(mask, part, around);
-            var child = new Child { Part = moves, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Turns(rules, way, part, name) };
+            if ((rules.Cuts || rules.CutsShapes) && way.Length == 0 && part.Behind is { } mask && (mask.Id < 0 || rules.CutsShapes)) (around, moves) = Covered(mask, part, around);
+            var child = new Child { Part = moves, Own = part, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Turns(rules, way, part, name) || rules.GoesOn && part.Name == null && pics.PlaysOn(path) };
             if (Material(part, added) is { } tint) RenderingServer.CanvasItemSetMaterial(child.Layer.Id, tint.GetRid());
+            foreach (var (clip, start) in rules.Begins) if (part.Name != null && clip == name) child.Begins = start;
             var kind = KindOf(pics, part, path, name, rules, look);
             if (kind != Kind.Grid) child.Track = new LayerTrack(child.Layer, moves);
             switch (kind)
@@ -186,14 +195,30 @@ sealed class NoticeFilm
         if (cover != mask)
         {
             (cover, covered) = (mask, canvas.NewLayer(under));
-            RenderingServer.CanvasItemSetCustomRect(covered.Id, true, mask.Box);
-            RenderingServer.CanvasItemSetClip(covered.Id, true);
+            if (mask.Shape != null) NativeSweep.FillStencil(covered, mask.Shape);
+            else
+            {
+                RenderingServer.CanvasItemSetCustomRect(covered.Id, true, mask.Box);
+                RenderingServer.CanvasItemSetClip(covered.Id, true);
+            }
             covers.Add(new LayerTrack(covered, new NativeSweep.Part { Frames = Array.ConvertAll(mask.Frames, static xf => (xf, Colors.White)) }));
         }
         var inside = new (Transform2D, Color)[part.Frames.Length];
         for (int i = 0; i < inside.Length; i++) inside[i] = (i < mask.Frames.Length ? mask.Frames[i].AffineInverse() * part.Frames[i].Xf : part.Frames[i].Xf, part.Frames[i].Mul);
         return (covered, new NativeSweep.Part { Name = part.Name, Depth = part.Depth, First = part.First, Add = part.Add, Frames = inside });
     }
+
+    /// <summary>The clip's mask is so large, in its own units: the movie's code changes it.</summary>
+    public void Cut(Rect2 box)
+    {
+        if (covered == null || box == cut) return;
+        cut = box;
+        if (cover.Shape == null) { RenderingServer.CanvasItemSetCustomRect(covered.Id, true, box); return; }
+        Vector2 a = box.Position, b = a + new Vector2(box.Size.X, 0), c = box.End, d = a + new Vector2(0, box.Size.Y);
+        covered.Clear();
+        NativeSweep.FillStencil(covered, [a, b, c, a, c, d]);
+    }
+    Rect2 cut;
 
     readonly List<ShaderMaterial> tints = new();
 
@@ -269,7 +294,7 @@ sealed class NoticeFilm
     {
         if (rules.Looks.Length == 0 || pics.IsShape(path) || pics.IsText(path)) return false;
         if (rules.Stands.TryGetValue(path, out bool stands)) return stands;
-        return rules.Stands[path] = LookOf(pics, path, rules) >= 0 || Children(pics, path).Any(part => Stands(pics, PathOf(path, part), rules));
+        return rules.Stands[path] = LookOf(pics, path, rules) >= 0 || Children(pics, path).Any(part => Stands(pics, PathOf(pics, path, part), rules));
     }
 
     static bool Within(NativeSweep.Part part, int look) => look < 0 || part.First <= look && look < part.Frames.Length && part.Frames[look].Mul.A > 0;
@@ -281,10 +306,10 @@ sealed class NoticeFilm
     {
         pics.Timeline(symbol);
         int look = LookOf(pics, symbol, rules);
-        foreach (var part in Children(pics, symbol))
+        foreach (var part in Children(pics, symbol, rules.CutsShapes && way.Length == 0))
         {
             if (!Within(part, look)) continue;
-            string path = PathOf(symbol, part), name = NameOf(way, part);
+            string path = PathOf(pics, symbol, part), name = NameOf(way, part);
             if (Out(rules, way, part, name)) continue;
             switch (KindOf(pics, part, path, name, rules, look))
             {
@@ -303,9 +328,9 @@ sealed class NoticeFilm
         }
     }
 
-    static IEnumerable<NativeSweep.Part> Children(NativePictures pics, string symbol) => pics.Tracks(symbol).Parts.OrderBy(static p => p.Depth).ThenBy(static p => p.First);
+    static IEnumerable<NativeSweep.Part> Children(NativePictures pics, string symbol, bool stencils = false) => pics.Tracks(symbol, stencils).Parts.OrderBy(static p => p.Depth).ThenBy(static p => p.First);
 
-    static string PathOf(string symbol, NativeSweep.Part part) => $"{symbol}/@{part.Depth},{part.First}";
+    static string PathOf(NativePictures pics, string symbol, NativeSweep.Part part) => pics.Short($"{symbol}/@{part.Depth},{part.First}");
     static string NameOf(string way, NativeSweep.Part part) => part.Name == null ? way : Join(way, part.Name);
     /// <summary>What has no name of its own goes by the name of the clip it is in.</summary>
     static string Join(string way, string name) => string.IsNullOrEmpty(name) ? way : way.Length == 0 ? name : way + "/" + name;
@@ -328,7 +353,7 @@ sealed class NoticeFilm
         if (rules.Free && (part.First == 0 || look >= 0) && Turns(rules, name, part, name) && pics.Timeline(path).Frames > 1 && (pics.IsBook(path) || Flat(pics, path))) return Kind.Spin;
         if (pics.IsBook(path)) return Kind.Book;
         // the shared lights are clips of their own movie; a mask cuts what the sweep shows
-        if (pics.MovieOf(path) != pics.Movie || pics.HasMask(path)) return Kind.Lights;
+        if (pics.MovieOf(path) != pics.Movie || pics.HasMask(path) && (name.Length == 0 || !Below(name, rules))) return Kind.Lights;
         return pics.IsShape(path) ? Kind.Still : Kind.Clip;
     }
 
@@ -337,14 +362,14 @@ sealed class NoticeFilm
     {
         if (pics.IsShape(path)) return true;
         if (pics.HasMask(path) || pics.Timeline(path).Frames > 1) return false;
-        foreach (var part in Children(pics, path)) if (part.Name != null || part.Pictures == null || !One(pics, PathOf(path, part))) return false;
+        foreach (var part in Children(pics, path)) if (part.Name != null || part.Pictures == null || !One(pics, PathOf(pics, path, part))) return false;
         return true;
     }
 
     /// <summary>A clip whose own children are pictures, whatever their names are.</summary>
     static bool Flat(NativePictures pics, string path)
     {
-        foreach (var part in Children(pics, path)) if (!One(pics, PathOf(path, part))) return false;
+        foreach (var part in Children(pics, path)) if (!One(pics, PathOf(pics, path, part))) return false;
         return true;
     }
 
@@ -427,7 +452,11 @@ sealed class NoticeFilm
     /// <summary>Shows a frame the clip stands on while the clips in it go on: they are <paramref name="clock"/> frames old.</summary>
     public void Show(int frame, int clock) => Show(frame, clock, clock, 1);
 
-    void Show(int frame, int clock, int ran, float size)
+    /// <summary>The same for a clip that stood and now goes: what comes in with the frame <paramref name="goes"/> or later is as old as the
+    /// clip's own frames say.</summary>
+    public void Show(int frame, int clock, int goes) => Show(frame, clock, clock, 1, goes);
+
+    void Show(int frame, int clock, int ran, float size, int goes = int.MaxValue)
     {
         if (look >= 0) frame = look;
         if (frame == shown && size == shownSize && (clock == shownClock && ran == shownRan || !runs)) return;
@@ -438,9 +467,10 @@ sealed class NoticeFilm
             if (c.Grid != null) { Stretch(c, frame); continue; }
             c.Track.Show(frame);
             if (c.Lights == null && c.Film == null && c.Words == null && c.Book == null || !c.Track.Seen(frame)) continue;
-            float large = size * c.Part.Frames[frame].Xf.Y.Length();
+            float large = size * c.Own.Frames[frame].Xf.Y.Length();
             if (c.Words != null) { c.Words.Magnify(large); continue; }
-            int first = look >= 0 ? 0 : c.Part.First, at = Math.Max(0, (first == 0 ? ran : clock) - first + (first > 1 ? 1 : 0));
+            int first = look >= 0 ? 0 : c.Part.First, at = Math.Max(0, (first == 0 ? ran : first >= goes ? frame : clock) - first + (first > 1 ? 1 : 0));
+            if (c.Begins > 0 && at >= c.Begins) at -= c.Begins;
             int all = c.Book != null ? pics.Timeline(c.Book).Frames : c.Lights?.Frames ?? c.Film.frames, own = c.Loops ? at % all : Math.Min(at, all - 1);
             if (c.Lights != null) c.Lights.Show(own);
             else if (c.Film != null) c.Film.Show(own, c.Loops ? own : at, at, large);

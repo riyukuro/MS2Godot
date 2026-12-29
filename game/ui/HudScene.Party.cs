@@ -102,11 +102,13 @@ public partial class HudScene
         void Chat(string text, int channel) => ChatLog.AddSystemLine(text, channel);       // the channel is the log kind: 0xf is the notice "club" switch, 0x14 SystemNotice
         void Box(string text, Action<int> answer) => MessageBoxQueue.Show(ClubAnswerBox.Create(text, answer));
         Action refresh = () => { if (ClubOpen) club.RefreshData(); };
+        Action<Ms2.Net.Packets.ClubPacket> applied = m => club?.OnApplied(m);
         book.Refresh += refresh;
+        book.Applied += applied;
         book.Notice += Notice;
         book.ChatLine += Chat;
         book.Box += Box;
-        unwatchClubs = () => { book.Refresh -= refresh; book.Notice -= Notice; book.ChatLine -= Chat; book.Box -= Box; clubsWatched = false; };
+        unwatchClubs = () => { book.Refresh -= refresh; book.Applied -= applied; book.Notice -= Notice; book.ChatLine -= Chat; book.Box -= Box; clubsWatched = false; };
     }
 
     void WatchParty()

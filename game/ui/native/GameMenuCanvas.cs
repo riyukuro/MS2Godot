@@ -18,8 +18,6 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
     public const string Ring = "red_circle";
     const string Up = "m_notifyUp", CountMark = "m_notifyCount", Circle = "m_notifyRedCircle", New = "m_notifyNew", Face = "m_layerBtn", Shine = "m_layerEffect",
         Icon = "m_icon", Split = "m_splitLine", Text = "textField";
-    /// <summary>The pictures of the entries lie in the shared library, by the entry's name.</summary>
-    const string Faces = "export_common_menu_";
     /// <summary>The list comes up in front of every entry, its own button too.</summary>
     const int ListOrder = 1000;
     /// <summary>Where the loader's portrait lies (UIGameMenuDialog's m_renderTarget).</summary>
@@ -48,7 +46,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
     sealed class Look
     {
         public DrawLayer Root, Marks, Caption;
-        public IconLook Icon, Shine;
+        public MenuIcon Icon, Shine;
         public Part Button;
         public GameMenuEntry Entry;
         public EntryKey Key;
@@ -57,17 +55,10 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
         public bool Off;
     }
 
-    /// <summary>An entry's picture, which may move on its own: drawn when it is another one, else only its place changes.</summary>
-    sealed class IconLook
-    {
-        public DrawLayer Place, Plain, Added;
-        public string Face;
-    }
-
     sealed class RowLook
     {
         public DrawLayer Root, Marks;
-        public IconLook Icon;
+        public MenuIcon Icon;
         public Part Part;
         public GameMenuEntry Entry;
     }
@@ -113,7 +104,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
         Only(p, Root, "m_deco");
         Under(p);
         Over(p);
-        foreach (var def in GameMenuTable.Defs) if (p.Has(Faces + def.Name)) p.Film(Faces + def.Name);
+        MenuIcon.Ask(p);
         foreach (var (part, symbol) in Buttons)
             if (part == GameMenuPart.Quest) Rests(p, symbol, f => { QuestFace(p, f); QuestDown(p, f); });
             else Rests(p, symbol);
@@ -195,8 +186,6 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
     }
 
     static readonly Vector2 DecoAt = new((float)GameMenuWindow.GroundX, (float)GameMenuWindow.GroundY);
-
-    static void Order(DrawLayer l, int n) => RenderingServer.CanvasItemSetDrawIndex(l.Id, n);
 
     // ---- the character's picture
 
@@ -295,7 +284,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
         while (looks.Count < entries.Count)
         {
             var root = NewLayer(menus);
-            var look = new Look { Root = root, Button = NewPart(Plain, looks.Count, DrawEntry, NewLayer(root)), Icon = NewIcon(root), Shine = NewIcon(root, true) };
+            var look = new Look { Root = root, Button = NewPart(Plain, looks.Count, DrawEntry, NewLayer(root)), Icon = new(this, root), Shine = new(this, root, true) };
             look.Marks = NewLayer(root);
             look.Caption = NewLayer(root);
             looks.Add(look);
@@ -309,8 +298,8 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
                 if (look.Entry == null) continue;
                 (look.Entry, look.Key, look.Caption0) = (null, default, null);
                 Hide(look.Button);
-                ShowIcon(look.Icon, null);
-                ShowIcon(look.Shine, null);
+                look.Icon.Show(pics, null);
+                look.Shine.Show(pics, null);
                 look.Marks.Clear();
                 look.Caption.Clear();
                 continue;
@@ -327,8 +316,8 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
                 Hide(look.Button);
                 look.Button.Symbol = e.Rows != null ? Group : Plain;
             }
-            ShowIcon(look.Icon, e.Face);
-            ShowIcon(look.Shine, e.Rows == null ? e.Face : null);
+            look.Icon.Show(pics, e.Face);
+            look.Shine.Show(pics, e.Rows == null ? e.Face : null);
             Show(look.Button, key.State);
             look.Marks.Clear();
             DrawMarks(look.Marks, look.Button.Symbol, e, 0, ButtonOf(e));
@@ -358,26 +347,6 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
         Put(look.Icon.Place, Moved(pics.PlaceAt(p.Symbol, Face, p.Frame), at));
     }
 
-    /// <summary>With <paramref name="added"/> the whole picture is added to what lies under it.</summary>
-    IconLook NewIcon(DrawLayer under, bool added = false)
-    {
-        var place = NewLayer(under);
-        return new IconLook { Place = place, Plain = NewLayer(place, additive: added), Added = NewLayer(place, additive: true) };
-    }
-
-    /// <summary>The picture of an entry's name; nothing for one the library has none of, as in the movie.</summary>
-    void ShowIcon(IconLook icon, string face)
-    {
-        if (icon.Face == face) return;
-        icon.Face = face;
-        icon.Plain.Clear();
-        icon.Added.Clear();
-        if (face == null || !pics.Has(Faces + face)) return;
-        var film = pics.Film(Faces + face);
-        film.Draw(icon.Plain);
-        if (film.Adds) film.Draw(icon.Added, add: true);
-    }
-
     static (Transform2D, float)? Moved((Transform2D At, float Alpha)? place, Vector2 by) => place is { } p ? (p.At.Translated(by), p.Alpha) : null;
 
     // ---- the captions, all at one size
@@ -404,21 +373,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
         if (!LargeText || open == null) return;
         var t = Named(RowText(pics, 0), Text);
         t = t with { Style = t.Style.Wrapped() };
-        var room = t.Rect.Size / t.Scale - new Vector2(4, 3);
-        bool Fits(string caption)
-        {
-            foreach (var word in WordWrapRules.Unbreakable(caption))
-                if (TextWidth(t, word) > room.X) return false;
-            return BlockOf(t, Plain(caption)).Height <= room.Y;
-        }
-        for (int percent = TextPercent; percent > 100; percent -= 5)
-        {
-            RowGrown = percent / 100f;
-            bool all = true;
-            foreach (var row in open.Rows) if (!Fits(row.Caption ?? "")) { all = false; break; }
-            if (all) return;
-        }
-        RowGrown = 1;
+        RowGrown = LargestFor(t, open.Rows.Count, i => open.Rows[i].Caption, grown => RowGrown = grown);
     }
 
     /// <summary>The largest size, as a part of the field's own, at which every word of every caption fits its line.</summary>
@@ -501,7 +456,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
                 r.Entry = null;
                 Hide(r.Part);
                 r.Marks.Clear();
-                ShowIcon(r.Icon, null);
+                r.Icon.Show(pics, null);
             }
             listGround.Clear();
             if (open != null) DrawPicture(listGround, pics.Fitted(List, "bg", 0, new Vector2((float)GameMenuWindow.ListWidth, (float)GameMenuWindow.ListHeight(open.Rows.Count))), Vector2.Zero);
@@ -514,7 +469,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
             var root = NewLayer(list);
             // a row's tag reaches over the row above it
             Order(root, 1000 - rows.Count);
-            rows.Add(new RowLook { Root = root, Part = NewPart(Row, rows.Count, DrawRow, NewLayer(root)), Icon = NewIcon(root), Marks = NewLayer(root) });
+            rows.Add(new RowLook { Root = root, Part = NewPart(Row, rows.Count, DrawRow, NewLayer(root)), Icon = new(this, root), Marks = NewLayer(root) });
         }
         int count = open.Rows.Count;
         for (int i = 0; i < count; i++)
@@ -522,7 +477,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
             var r = rows[i];
             r.Entry = open.Rows[i];
             Put(r.Root, new Transform2D(0, new Vector2((float)GameMenuWindow.ListLeft, (float)(GameMenuWindow.ListRim + GameMenuWindow.ListRow * (count - 1 - i)))));
-            ShowIcon(r.Icon, r.Entry.Face);
+            r.Icon.Show(pics, r.Entry.Face);
             Show(r.Part, menu.StateOf(r.Entry));
         }
     }

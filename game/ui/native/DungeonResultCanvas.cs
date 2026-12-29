@@ -18,9 +18,8 @@ public sealed partial class DungeonResultCanvas : PlacedCanvas
         ClearStage = Category + "/m_clearStage", ItemList = Fla + "mainreward_itemlist_31", SparkMovie = Fla + "bonus_effect_35", Mission = Window + "_MissionLabel",
         Button = "export_btn_type_b_168_54", InfoMark = "export_btn_info", ScrollBar = "export_scroll_dark", JobIcon = "export_job_icon_main",
         NewRecord = "newrecord_02", SaEffect = "export_effect_particle2", SEffect = "UiFireWorks_B", SparkBurst = "export_effect_particle1";
-    static readonly string[] rounds = ["dungeon_reward_numLeft", "dungeon_reward_numCenter", "dungeon_reward_numRight"], roundLooks = ["deselect", "select", "disable"];
+    static readonly RoundRow Rounds = new("dungeon_reward_num", "dungeon_reward_bg", 50, 5, 20);
     /// <summary>The ground behind the round boxes and the digits in them, which the client takes from the massive event's movie.</summary>
-    const string RoundGround = "dungeon_reward_bg", Digits = "uimassiveevent:massive_common_fontimage";
     const string LeaveWord = "$s_dungeonReward_party_leave", Dark = Window + "/m_bg", Title = Window + "/m_title", Flash = Avatar + "/m_eff", Strip = Window + "/@3,44", Header = Window + "/@5,44";
     public const int AvatarWidth = 407, AvatarHeight = 596;
     /// <summary>Where the movie's timelines rest and where their closing begins and ends.</summary>
@@ -90,8 +89,7 @@ public sealed partial class DungeonResultCanvas : PlacedCanvas
         foreach (int f in p.Timeline(JobIcon).Labels.Values) JobOf(p, f);
         foreach (string s in pageParts) ChildAt(p, Category, s, 0);
         HeadingOf(p); BonusOf(p); StageOf(p);
-        foreach (string s in rounds) foreach (string look in roundLooks) p.Get(s, p.FrameOf(s, look));
-        for (int d = 0; d < 10; d++) p.Get(Digits, d);
+        Rounds.Ask(p);
         RankGroundOf(p); GaugeFrameOf(p); p.Get(GaugeFill); p.Get(Mission); if (p.Has(NewRecord)) p.Get(NewRecord); p.MaskOf(RankMovie); p.Get(RankMovie + "/*");
         foreach (int f in p.Timeline(RankIcon).Labels.Values) p.Get(RankIcon, f);
         foreach (string s in new[] { SaEffect, SEffect, SparkBurst }) for (int f = p.Timeline(s).Frames - 1; f >= 0; f--) p.Get(s, f);
@@ -452,21 +450,8 @@ public sealed partial class DungeonResultCanvas : PlacedCanvas
     {
         DrawAll(page, StageOf(pics), lay);
         if (view.Stages <= 0) return;
-        const double wide = 50, rim = 5, top = 40, digitWide = 20, digitHigh = 28, fieldWide = 42, fieldHigh = 30;
         // the movie's script moves m_round there: its row in the middle of 500, 10 above the place it has in the clip
-        var at = StageAt(pics) * At((500 - view.Stages * wide) / 2, top);
-        DrawPicture(page, pics.Stretch(RoundGround, (float)(view.Stages * wide + 2 * rim), (float)wide), at);
-        for (int i = 0; i < view.Stages; i++)
-        {
-            string box = rounds[i == 0 ? 0 : i == view.Stages - 1 ? 2 : 1];
-            int look = Math.Sign(i + 1 - view.Round) + 1;
-            var place = at + At(rim + i * wide, rim);
-            DrawPicture(page, pics.Get(box, pics.FrameOf(box, roundLooks[look])), place);
-            string number = (i + 1).ToString(CultureInfo.InvariantCulture);
-            var digits = place + (pics.TransformOf(box, "num")?.Origin ?? Vector2.Zero) + At((fieldWide - number.Length * digitWide) / 2.0, (fieldHigh - digitHigh) / 2.0);
-            for (int d = 0; d < number.Length; d++)
-                pics.Get(Digits, number[d] - '0').Draw(page.Id, digits + At(d * digitWide, 0), new Color(1, 1, 1, look == 2 ? 0.5f : 1));
-        }
+        Rounds.Draw(page, pics, StageAt(pics) * At((510 - RoundRow.WidthOf(view.Stages)) / 2, 40), 1, view.Stages, view.Round);
     }
 
     /// <summary>A phone's objectives: a long one takes more lines, as its letters would be too small to read in one. Only a list that does not fit

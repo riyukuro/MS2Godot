@@ -40,6 +40,8 @@ public abstract class PlacedWindowHost : NativeWindowHost
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes => (window.Width, window.Height, window.Width, window.BarHeight);
 
+    protected override double Around => window.Around;
+
     // ---- a window that is drawn smaller to fit the stage
 
     /// <summary>The controller lays the window out by its view (<see cref="WindowView.Layout"/>), which makes it smaller on a small stage.</summary>

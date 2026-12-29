@@ -93,6 +93,11 @@ public partial class HudScene
         ShowWhisperNotify();
         ShowRewardNotify();
         ShowSidePopup();
+        ShowGlobalPortal();
+        ShowFameNotify();
+        ShowEventIntroduce();
+        ShowMassiveEvent();
+        ShowGamePadMenu();
         ShowGuideEvent();
         ShowEventWidgets();
         ShowChapterBookForm();

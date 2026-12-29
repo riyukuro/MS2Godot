@@ -948,34 +948,45 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     // icons outside the slots that the readers have not finished
-    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, float? Cut)> looseWaits = new();
+    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, float? Cut, float Ends)> looseWaits = new();
     int looseSeen;
+    protected static readonly Vector2 OwnSize = -Vector2.One;
 
     /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
-    /// <param name="box">One without a size: the picture stands as <see cref="OwnBox"/> says.</param>
     /// <param name="cut">A wide picture is cut to the box's shape instead of pressed into it: so much left of its middle, in boxes.</param>
-    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null)
+    /// <param name="box">One of <see cref="OwnSize"/> is the corner of a picture that keeps its own; one without a size: it stands as <see cref="OwnBox"/> says.</param>
+    /// <param name="ends">So much of its lower end fades out.</param>
+    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null, float ends = 0)
     {
         l.Clear();
         for (int i = looseWaits.Count - 1; i >= 0; i--) if (looseWaits[i].Layer == l) looseWaits.RemoveAt(i);
         if (string.IsNullOrEmpty(path)) return;
         if (!assets.ImageReady(As3View.PackImage(path)))
         {
-            looseWaits.Add((l, box, path, cut));
+            looseWaits.Add((l, box, path, cut, ends));
             Wake();
             return;
         }
         if (image(path) is not { } icon) return;
         l.Pages.Add(icon);
         var size = icon.GetSize();
-        if (box.Size == Vector2.Zero) box = OwnBox(size);
+        if (box.Size == OwnSize) box = new Rect2(box.Position, size);
+        else if (box.Size == Vector2.Zero) box = OwnBox(box.Position, size);
         float wide = size.Y * box.Size.X / box.Size.Y;
         if (cut is { } left && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2(MathF.Max(0, (size.X - wide) / 2 - left * wide), 0, wide, size.Y));
+        else if (ends > 0)
+        {
+            float full = 1 - ends / box.Size.Y, y = box.Position.Y + full * box.Size.Y;
+            RenderingServer.CanvasItemAddTextureRectRegion(l.Id, new Rect2(box.Position, box.Size.X, y - box.Position.Y), icon.GetRid(), new Rect2(0, 0, size.X, full * size.Y));
+            RenderingServer.CanvasItemAddPolygon(l.Id, new[] { new Vector2(box.Position.X, y), new Vector2(box.End.X, y), box.End, new Vector2(box.Position.X, box.End.Y) },
+                new[] { Colors.White, Colors.White, new Color(1, 1, 1, 0), new Color(1, 1, 1, 0) },
+                new[] { new Vector2(0, full), new Vector2(1, full), Vector2.One, Vector2.Down }, icon.GetRid());
+        }
         else RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
     }
 
-    /// <summary>Where a loose picture without a box stands: in its own size.</summary>
-    protected virtual Rect2 OwnBox(Vector2 size) => new(Vector2.Zero, size);
+    /// <summary>Where a loose picture without a box stands: in its own size, its middle at the place.</summary>
+    protected virtual Rect2 OwnBox(Vector2 at, Vector2 size) => new(at - size / 2, size);
 
     void LookForLooseIcons()
     {
@@ -983,8 +994,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         looseSeen = assets.ImagesRead;      // before they ask, as with the slots
         for (int i = looseWaits.Count - 1; i >= 0; i--)
         {
-            var (l, box, path, cut) = looseWaits[i];
-            if (assets.ImageReady(As3View.PackImage(path))) DrawIcon(l, box, path, cut);
+            var (l, box, path, cut, ends) = looseWaits[i];
+            if (assets.ImageReady(As3View.PackImage(path))) DrawIcon(l, box, path, cut, ends);
         }
     }
 

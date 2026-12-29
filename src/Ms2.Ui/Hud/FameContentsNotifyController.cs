@@ -31,6 +31,15 @@ public sealed class FameContentsNotifyController : UiController
     /// <summary>After each addNotify, with its object (for the tests and the live run's log).</summary>
     public event Action<Dictionary<string, object>> Notified;
 
+    /// <summary>The banner drawn by the engine; null while the movie shows it.</summary>
+    public NativeFameNotify Native { get; private set; }
+    /// <summary>The clock of <see cref="Native"/>, in milliseconds.</summary>
+    public Func<uint> TickMs = () => 0;
+    int from;
+
+    /// <summary>The banner goes on in its other form, which is loaded next, where it is.</summary>
+    public void KeepBanner() => from = Math.Max(0, Native?.Frame ?? 0);
+
     readonly LinkedList<(int Alliance, bool Opening)> list = new();     // m_list
     /// <summary>The queued banners, head first.</summary>
     public IEnumerable<(int Alliance, bool Opening)> Pending => list;
@@ -72,14 +81,22 @@ public sealed class FameContentsNotifyController : UiController
         if (QuestAlliance(questId) is not int alliance) return;
         if (list.Contains((alliance, opening))) return;
         list.AddLast((alliance, opening));
-        if (!Loaded) LoadMovie?.Invoke();
+        if (!Loaded) Load();
+    }
+
+    /// <summary>The movie loads. A queue that its loading emptied (<see cref="SendHead"/> drops a banner without a clip) unloads
+    /// it here: the host cannot do that in <see cref="OnLoadComplete"/>, as it holds the movie only once it is loaded.</summary>
+    void Load()
+    {
+        LoadMovie?.Invoke();
+        if (list.Count == 0) Hide();
     }
 
     /// <summary>OnFadeInComplete (@0x141ac2790, NotifyFadeInComplete): the movie loads (vfunc_2) when the queue is not
     /// empty.</summary>
     public void OnFadeInComplete()
     {
-        if (list.Count != 0 && !Loaded) LoadMovie?.Invoke();
+        if (list.Count != 0 && !Loaded) Load();
     }
 
     /// <summary>vfunc_3 (@0x141ac2450, uirewardnotify.cpp:710): unload the movie on field leave (CUIService::FUN_141adad20,
@@ -93,6 +110,7 @@ public sealed class FameContentsNotifyController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = PartHost == null ? null : new NativeFameNotify(Host, PartHost.Entity, () => TickMs()) { Gone = () => OnCallback("onHideComplete", []) };
         if (!SendHead()) UnloadMovie?.Invoke();
     }
 
@@ -108,16 +126,27 @@ public sealed class FameContentsNotifyController : UiController
     /// <summary>vfunc_18 (@0x141ac24b0): onUpdatePosition, which centres the banner (x = width / 2, y = height * 0.38).</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Loaded) Host.Invoke(Host.Entity, "onUpdatePosition");
+        if (!Loaded) return;
+        if (PartHost == null) { Host.Invoke(Host.Entity, "onUpdatePosition"); return; }
+        PartHost.Entity.x = stageW / 2;
+        PartHost.Entity.y = stageH * NativeFameNotify.Down;
     }
 
     /// <summary>FUN_141ac27d0 (@0x141ac27d0): false with an empty queue; else the head's addNotify and true.</summary>
     bool SendHead()
     {
+        // the movie has no clip for the newest alliance: it stands still on it for good, and no banner comes after (ours goes on)
+        while (Native != null && list.Count != 0 && !NativeFameNotify.Has(FameTable.AllianceName(list.First.Value.Alliance))) list.RemoveFirst();
         if (list.Count == 0) return false;
         if (!Loaded) return true;
         var notice = Notice(list.First.Value.Alliance, list.First.Value.Opening);
-        Host.Invoke(Host.Entity, "addNotify", notice);
+        if (Native != null)
+        {
+            var (current, max) = (Convert.ToDouble(notice["current"]), Convert.ToDouble(notice["max"]));
+            Native.Show((string)notice["alliance"], (string)notice["msg"], (string)notice["point"], max > 0 ? current / max : 0, from);
+            from = 0;
+        }
+        else Host.Invoke(Host.Entity, "addNotify", notice);
         Notified?.Invoke(notice);
         return true;
     }
