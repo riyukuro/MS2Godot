@@ -366,7 +366,7 @@ public sealed partial class CharacterCreateController : UiController, IItemDragE
     void IItemDragListener.OnPartDragStarted(int itemId)
     {
         if (!PartIsEdited(itemId)) return;
-        if (Native is { } n) n.Freed();
+        if (Native is { } n) n.Custom?.Freed();
         else Host.Invoke(Host.Entity, "startChangeCutomPosition");
     }
 
@@ -375,7 +375,7 @@ public sealed partial class CharacterCreateController : UiController, IItemDragE
     {
         if (!PartIsEdited(itemId)) return;
         var c = Look.Customize(itemId);
-        if (Native is { } n) { n.Sized(index, c.RangeAt(index).Display(value)); return; }
+        if (Native is { } n) { n.Custom?.Sized(index, c.RangeAt(index).Display(value)); return; }
         Host.Invoke(Host.Entity, "changeCustomSize", (double)c.RangeAt(index).Display(value), Math.Max(0, c.SliderCount - index - 1));
     }
 
@@ -388,7 +388,7 @@ public sealed partial class CharacterCreateController : UiController, IItemDragE
         if (d < 0) d += 360;
         if (Native is { } n)
         {
-            n.Turned(d % 360);
+            n.Custom?.Turned(d % 360);
             OnChangeDegree(d % 360);
             return;
         }

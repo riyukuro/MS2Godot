@@ -57,13 +57,14 @@ public sealed class PhoneMarketBillWindow : PhoneProgressWindow
     PhoneLook LookOf(PhoneLook look) => View.Waits ? PhoneLook.Off : look;
 
     /// <summary>What a press on a buying button is for: the prices that show, on a button that is on. When they change under the finger, it does nothing.</summary>
+    // while it waits every press reaches the bill, also a quick one: each keeps the buttons off until the hand rests
     string Priced => (View.Waits ? "late " : "") + string.Join(' ', View.Rows.Select(static r => FormattableString.Invariant($"{r.SerialId}:{r.Option}:{r.PayType}:{r.Price}")));
 
     protected override void BuildOwn(PhoneRect box)
     {
         if (!View.Gifting) return;
         var give = Kit.Button("give", box, T("$s_marketbill_btn_gift"), View.PickGive, LookOf(PhoneLook.Yellow), null, M.Big, row: "title bar");
-        give.Key = Priced;
+        (give.Key, give.Again) = (Priced, View.Waits);
         Bar.Parts.Add(give);
     }
 
@@ -185,7 +186,7 @@ public sealed class PhoneMarketBillWindow : PhoneProgressWindow
         var view = new PhoneRect(c.X, top, c.W, FootTop - g - top);
         l.View = view;
         l.Rim = M.Rim;
-        int y = 0, size = M.S(42), pitch = Math.Max(PhoneKit.LinePitch(size), M.S(60)), right = view.W - g;
+        int y = 0, size = PhonePrice.SumSize(Kit), pitch = PhonePrice.SumPitch(Kit);
         if (View.Kind != 4)
         {
             if (View.Count.Length > 0) { l.Parts.Add(Kit.Text("count", PhoneMarkup.Text(View.Count), size, PhoneKit.Gold, g, y + pitch / 2, width: view.W - 2 * g)); y += pitch + g / 2; }
@@ -205,31 +206,7 @@ public sealed class PhoneMarketBillWindow : PhoneProgressWindow
             foreach (var line in PhoneMarkup.Paragraphs(html, color)) y = Kit.Paragraph(l.Parts, name, line, letters, g, y, view.W - 2 * g);
         }
 
-        // each amount in one line with what it is an amount of
-        int Sums(string name, string names, string amounts, int from)
-        {
-            var (what, much) = (PhoneMarkup.Paragraphs(names, PhoneKit.OnCell), PhoneMarkup.Paragraphs(amounts, PhoneKit.White));
-            int lines = Math.Max(what.Count, much.Count);
-            for (int i = 0; i < lines; i++)
-            {
-                if (i >= much.Count && (i >= what.Count || what[i].All(static r => r.Icon == null && r.Text.Trim().Length == 0))) continue;
-                var p = new PhonePart { Name = name + " " + Id(i), Kind = PhoneKind.Picture, Look = PhoneLook.None, Box = new PhoneRect(0, from, view.W, pitch) };
-                // the client's own dotted line between amounts
-                if (i < much.Count && much[i].Any(static r => r.Icon != null && r.Icon.Contains("dotline", StringComparison.Ordinal)) || i < what.Count && what[i].Any(static r => r.Icon != null && r.Icon.Contains("dotline", StringComparison.Ordinal)))
-                {
-                    p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(g, from + g / 2, right - g, Math.Max(2, M.S(3))), PhoneKit.Quiet));
-                    p.Box = new PhoneRect(0, from, view.W, g + 2);
-                    l.Parts.Add(p);
-                    from += p.Box.H;
-                    continue;
-                }
-                int middle = from + pitch / 2, begins = i < much.Count ? PhonePrice.Put(Kit, p, much[i], M.S(46), PhoneKit.White, right, middle, view.W * 0.5) : right;
-                if (i < what.Count) Kit.Put(p, string.Concat(what[i].Select(static r => r.Text)), size, PhoneKit.OnCell, g, middle, begins - 2 * g);
-                l.Parts.Add(p);
-                from += pitch;
-            }
-            return from;
-        }
+        int Sums(string name, string names, string amounts, int from) => PhonePrice.Sums(Kit, l.Parts, name, names, amounts, from, view.W);
     }
 
     void BuildButtons()
@@ -238,10 +215,10 @@ public sealed class PhoneMarketBillWindow : PhoneProgressWindow
         if (View.Gifting) cells.Add(new("back", T("$s_marketbill_title_buy"), () => View.LeaveGift()));
         else
         {
-            if (View.CanGift) cells.Add(new("gift", T("$s_marketbill_btn_gift"), View.PickGift, Look: LookOf(PhoneLook.Grey), Key: View.Waits ? "late" : null));
+            if (View.CanGift) cells.Add(new("gift", T("$s_marketbill_btn_gift"), View.PickGift, Look: LookOf(PhoneLook.Grey), Key: View.Waits ? "late" : null, Again: View.Waits));
             var (coin, text) = View.Rows.Count == 1 && View.Kind != 4 ? PhonePrice.Of(View.PriceOf(View.Rows[0].PayType, View.Rows[0].Price), Kit) : (null, "");
             string buy = T(View.Kind == 4 ? "$s_marketbill_btn_basket" : "$s_marketbill_btn_buy");
-            cells.Add(new("buy", text.Length > 0 ? buy + "  " + text : buy, View.PickBuy, Icon: coin, Look: LookOf(PhoneLook.Yellow), Key: Priced));
+            cells.Add(new("buy", text.Length > 0 ? buy + "  " + text : buy, View.PickBuy, Icon: coin, Look: LookOf(PhoneLook.Yellow), Key: Priced, Again: View.Waits));
         }
         Kit.ButtonRow(side.Parts, "buttons", FootOf(side), cells, M.Big);
     }

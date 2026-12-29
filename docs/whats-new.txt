@@ -19,6 +19,10 @@ en: Field Rewards says when the next refill comes and how refills work, on phone
 ko: \uD544\uB4DC \uBCF4\uC0C1: \uB2E4\uC74C \uBCF4\uCDA9 \uC2DC\uAC04\uACFC \uBCF4\uCDA9 \uC124\uBA85\uC774 \uB098\uC635\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB3C4 \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC77C\uC77C \uBBF8\uC158\uC740 \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uC815\uD574\uC9C4 \uB808\uBCA8\uBD80\uD130 \uC5F4\uB9BD\uB2C8\uB2E4.
 en: Maps whose files bring a night sky of their own show it at night. Chat that costs nothing no longer asks about the price.
 ko: \uC804\uC6A9 \uBC24\uD558\uB298 \uADF8\uB9BC\uC774 \uC788\uB294 \uB9F5\uC740 \uBC24\uC5D0 \uADF8 \uADF8\uB9BC\uC744 \uBCF4\uC5EC \uC90D\uB2C8\uB2E4. \uBB34\uB8CC \uCC44\uD305\uC740 \uAC00\uACA9\uC744 \uBB3B\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: The beauty shops with their bill, the wardrobe, the Premium Club and the pop-up offer are drawn anew and open at once, with forms for phones.
+ko: \uBDF0\uD2F0 \uC0C1\uC810\uACFC \uACC4\uC0B0\uC11C, \uC637\uC7A5, \uD504\uB9AC\uBBF8\uC5C4 \uD074\uB7FD, \uCD94\uCC9C \uC0C1\uD488 \uC54C\uB9BC \uCC3D\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uBC14\uB85C \uC5F4\uB9AC\uBA70 \uD734\uB300\uD3F0\uC5D0 \uB9DE\uB294 \uD654\uBA74\uB3C4 \uC788\uC2B5\uB2C8\uB2E4.
+en: Wardrobe: a right click on a saved look renames it.
+ko: \uC637\uC7A5: \uC800\uC7A5\uD55C \uC637\uCC28\uB9BC\uC744 \uC624\uB978\uCABD \uD074\uB9AD\uD558\uBA74 \uC774\uB984\uC744 \uBC14\uAFC0 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: The What's new window is a page to read: larger letters and more notes at once. It grows with your screen, and Page Up and Page Down turn it.
 ko: \uC0C8\uB85C\uC6B4 \uC18C\uC2DD \uCC3D\uC774 \uCEE4\uC84C\uC2B5\uB2C8\uB2E4. \uAE00\uC790\uAC00 \uD06C\uACE0 \uD55C \uBC88\uC5D0 \uB354 \uB9CE\uC740 \uC18C\uC2DD\uC774 \uBCF4\uC774\uBA70, \uD654\uBA74 \uD06C\uAE30\uC5D0 \uB9DE\uCDB0 \uCEE4\uC9C0\uACE0 Page Up, Page Down \uD0A4\uB85C \uB118\uAE38 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: Shop: the tab of new items keeps their order, explains them, lets you try them on with a right click, and the window takes clicks again after it.

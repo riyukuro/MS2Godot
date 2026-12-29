@@ -228,6 +228,7 @@ public class SelfActingWindowTests
         public readonly List<IReadOnlyList<SkillMacroTab>> Saved = new();
         public readonly List<bool> Capture = new();
         public readonly List<MessageBoxData> Boxes = new();
+        public bool Keys = true;
         public Sets(bool phone, PhoneScreen? screen = null, double text = 1, params string[] names)
         {
             var packs = ProgressData.Of.Packs;
@@ -240,7 +241,7 @@ public class SelfActingWindowTests
             C.RequestTabs += () => Requests++;
             C.Save += Saved.Add;
             C.HotKeyCapture += Capture.Add;
-            Hand = HandOf(C, Model, phone, () => new SkillSetView(), v => C.Native = View = v, (v, gone) => { var h = new SkillSetWindowHost(C, v, gone); return (h, h.Window); }, (kit, v) => new PhoneSkillSetWindow(kit, v), screen, text);
+            Hand = HandOf(C, Model, phone, () => new SkillSetView(), v => C.Native = View = v, (v, gone) => { var h = new SkillSetWindowHost(C, v, gone); return (h, h.Window); }, (kit, v) => new PhoneSkillSetWindow(kit, v) { HasKeys = () => Keys }, screen, text);
             Assert.That(Requests, Is.EqualTo(1));
             C.OnSkillMacro(new SkillMacroPacket { Mode = 0, Tabs = names.Select(n => new SkillMacroTab(n, 0, [])).ToArray() });
         }
@@ -256,6 +257,19 @@ public class SelfActingWindowTests
         public void Rename(int tab) { if (Phone) { Set(tab); Hand.Tap("rename"); return; } Menu(tab); Hand.Click(SkillSetSpot.Rename); }
         public void Remove(int tab) { if (Phone) { Set(tab); Hand.Tap("remove"); return; } Menu(tab); Hand.Click(SkillSetSpot.Remove); }
         public SortedSet<uint> In(string name) => C.FindTab(name).Skills;
+    }
+
+    [Test, GameData]
+    public void APhoneShowsTheKeyOfASetOnlyWithKeysJoined()
+    {
+        var r = new Sets(true, names: ["one", "two"]);
+        bool Shown() => ((PhoneSkillSetWindow)r.Hand.Page).Sets.List.Parts.Exists(p => p.Name == "key");
+        r.Set(0);
+        Assert.That(Shown(), Is.True);
+        r.Keys = false;
+        r.Set(1);
+        Assert.That(Shown(), Is.False);
+        r.Hand.Close();
     }
 
     [Test, GameData]
