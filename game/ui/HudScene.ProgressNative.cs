@@ -68,7 +68,7 @@ public partial class HudScene
         {
             if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(),
                 EmoteLook(), CoupleEmoteLook(), EmoticonLook(), SymbolLook(), SuperChatLook(), ChatTabLook(), LootLook(), PresetLook(), PetUseLook(), SkillPreviewLook(), SkillSetLook(),
-                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), AttendLook(), ClubLook(), AllianceLook(), .. FieldRewardsThere ? [FieldRewardsLook()] : Array.Empty<ProgressLook>(), .. ExtendedLooks()]);
+                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), AttendLook(), ClubLook(), AllianceLook(), .. ExtendedLooks()]);
             return progressLooks;
         }
     }
