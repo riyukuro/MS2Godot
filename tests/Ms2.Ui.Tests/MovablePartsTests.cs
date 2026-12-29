@@ -369,12 +369,13 @@ public abstract class MovablePartsTests
         var (at, shut) = (s.At, s.C.IsClosed);
         var closes = new List<(int X, int Y)>();
         HashSet<(int, int)> grips = new(), pressed = new();
+        int by = at.X + width + 17 > FullW ? -17 : 17;      // a window at the right edge goes only away from it
         for (int y = (int)from; y < height; y += y < 60 ? 8 : 36)
             for (int x = 12; x < width; x += 36)
             {
                 double sx = at.X + x, sy = at.Y + y;
                 if (sx < 0 || sy < 0 || sx >= FullW || sy >= FullH || closes.Any(q => Math.Abs(q.X - x) < 40 && Math.Abs(q.Y - y) < 40)) continue;
-                try { s.Drag(sx, sy, 17, 11); } catch (Exception) { }
+                try { s.Drag(sx, sy, by, 11); } catch (Exception) { }
                 bool gone = s.Gone || s.C.IsClosed && !shut;
                 if (gone)
                 {
@@ -384,7 +385,7 @@ public abstract class MovablePartsTests
                     continue;
                 }
                 pressed.Add((x, y));
-                if (any ? s.At != at : Math.Abs(s.At.X - at.X - 17) < 1.5 && Math.Abs(s.At.Y - at.Y - 11) < 1.5) grips.Add((x, y));
+                if (any ? s.At != at : Math.Abs(s.At.X - at.X - by) < 1.5 && Math.Abs(s.At.Y - at.Y - 11) < 1.5) grips.Add((x, y));
                 if (s.At != at) s.PutAt(at);
             }
         return (grips, pressed);
@@ -398,6 +399,7 @@ public abstract class MovablePartsTests
         || row.Controller == "IndividualPvPDialog" && p.Y > 46 && p.X < 273   // the first arena's button takes the mouse up to its edge
         || p.X > width - 44                                            // the close button and the frame's end, a few units apart
         || row.Controller == "RevivalDialog" && p.Y > 60            // its buttons stand by how many there are
+        || row.Controller == "HousingPointDialog" && p.Y is > 83 and < 107      // the sign that explains stands after the title, as wide as it is drawn
         || row.Controller == "CommunityQuery" && p.Y is > 90 and < 101;   // the name's box is a little higher in ours
 
     [Test, GameData]
@@ -539,6 +541,32 @@ public abstract class MovablePartsTests
         first.C.CloseAtOnce();
         var less = Open(row, true, other, with: Fewer);
         Assert.That(less.At.Y, Is.EqualTo(full.Y).Within(1), "higher than its own lowest: it stays");
+    }
+
+    /// <summary>The house's info stands in a corner whose edges hold it: it goes along only when it is pulled away far enough, goes back to
+    /// an edge it comes near to, and stands in its first place when it is opened again. The same pulls on the movie give the same places.</summary>
+    [Test, GameData]
+    public void TheHouseInfoDocksAsItsMovie()
+    {
+        if (Part != 0) return;
+        var row = Rows.First(r => r.Host == "HomeInfoWindowHost");
+        foreach (var (dx, dy, x, y) in new[] { (-40.0, 20.0, 1622.0, 0.0), (-300, 20, 1322, 0), (-40, 200, 1622, 200), (-300, 200, 1322, 200), (-1590, 200, 0, 200), (-3000, -300, 0, 0) })
+            foreach (bool native in new[] { false, true })
+            {
+                using var folder = new Folder();
+                var s = Open(row, native, folder);
+                Assert.That(s.At, Is.EqualTo((1622.0, 0.0)), "its first place");
+                s.Drag(s.At.X + 12, 3, dx, dy, 60, true);     // above the channel's box
+                string what = $"{(native ? "ours" : "the original's")} pulled by {dx},{dy}: at {s.At.X:0.#},{s.At.Y:0.#}, wanted {x},{y}";
+                // the movie begins to go a few units late
+                Assert.That(Math.Abs(s.At.X - x), Is.LessThan(native ? 1 : 30), what);
+                Assert.That(Math.Abs(s.At.Y - y), Is.LessThan(native ? 1 : 30), what);
+                s.C.CloseAtOnce();
+                Assert.That(Open(row, native, folder).At, Is.EqualTo((1622.0, 0.0)), "opened again");
+            }
+        var low = Open(row, true);
+        low.Drag(low.At.X + 12, 3, -300, 3000, 60, true);
+        Assert.That(low.At.Y, Is.EqualTo(FullH - DockPolicy.Below(low.H.Model) - low.C.WindowClampHeight()).Within(1), "all of it stays over the exp bars");
     }
 
     void Sweep(Func<Row, bool> which, int least, Func<Row, List<string>, bool> check)

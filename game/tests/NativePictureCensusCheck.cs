@@ -119,6 +119,12 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, KillLogCanvas.Movie, KillLogCanvas.Ask, typeof(KillLogCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         foreach (var look in new[] { WatchCanvas.Party, WatchCanvas.Survival })
             Walk(set, assets, look.Movie, p => WatchCanvas.Ask(p, look), typeof(WatchCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, HomeInfoCanvas.Movie, HomeInfoCanvas.Ask, typeof(HomeInfoCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, HomeMenuCanvas.Movie, HomeMenuCanvas.Ask, typeof(HomeMenuCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, HousingPointCanvas.Movie, HousingPointCanvas.Ask, typeof(HousingPointCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, ConstructHelpCanvas.Movie, ConstructHelpCanvas.Ask, typeof(ConstructHelpCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CubePaletteCanvas.Movie, CubePaletteCanvas.Ask, typeof(CubePaletteCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CubeBillCanvas.Movie, CubeBillCanvas.Ask, typeof(CubeBillCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, VipCanvas.Movie, VipCanvas.Ask, typeof(VipCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, OfferCanvas.Movie, OfferCanvas.Ask, typeof(OfferCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SalonsCanvas.Movie, SalonsCanvas.Ask, typeof(SalonsCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
@@ -238,6 +244,8 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));
         Walk(set, assets, EpSignArt.Movie, EpSignArt.Ask, typeof(EpSignArt));
         Walk(set, assets, TamingSignArt.Movie, TamingSignArt.Ask, typeof(TamingSignArt));
+        Walk(set, assets, HouseSignArt.Movie, HouseSignArt.Ask, typeof(HouseSignArt));
+        Walk(set, assets, BirdSignArt.Movie, BirdSignArt.Ask, typeof(BirdSignArt));
         Walk(set, assets, PointerCanvas.Movie, PointerCanvas.Ask, typeof(PointerCanvas));
         Walk(set, assets, CutSceneCanvas.Movie, CutSceneCanvas.Ask, typeof(CutSceneCanvas));
         foreach (string mask in new[] { "BG_mask_shadow", "BG_mask_shadow02" }) Walk(set, assets, mask, ScreenMaskCanvas.Ask, typeof(ScreenMaskCanvas));
@@ -281,6 +289,9 @@ public partial class NativePictureCensusCheck : Node
     static bool BetweenRests(NativePictures pics, string movie, string symbol, int frame, string what) => movie == DungeonSearchCanvas.Movie
         && symbol.StartsWith("UIDungeonSearchSubButton", StringComparison.Ordinal) && what == "colour offset at depth 3"
         && pics.Timeline(symbol).Labels.Keys.All(l => pics.State(symbol, l).End != frame);
+
+    /// <summary>The clock over a plot whose sale waits: <see cref="HouseSignArt"/> cuts its full part itself, where the movie turns a mask.</summary>
+    static bool WaitingClock(string movie, string what) => movie == HouseSignArt.Movie && what == "mask";
 
     /// <summary>Whether the symbol is a slot's cooldown clock or the gauge of its charges, or has one somewhere inside.</summary>
     static bool HoldsClock(NativeArt layouts, string movie, string symbol)
@@ -360,7 +371,7 @@ public partial class NativePictureCensusCheck : Node
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
                     frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
-                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !Lit(movie, what) && !TooFaint(movie, what) && !OnlyKorean(movie, what) && !BetweenRests(p, movie, symbol, f, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || SlidesIn(movie, symbol) || HoldsClock(layouts, movie, symbol))))
+                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !Lit(movie, what) && !TooFaint(movie, what) && !OnlyKorean(movie, what) && !WaitingClock(movie, what) && !BetweenRests(p, movie, symbol, f, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || SlidesIn(movie, symbol) || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
                 }
                 if (found.Scope.Symbol(found.Id)?["timeline"]?["children"] is JsonArray children)

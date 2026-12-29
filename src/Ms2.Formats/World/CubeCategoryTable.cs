@@ -74,6 +74,9 @@ public sealed class CubeCategoryTable
         return null;
     }
 
+    /// <summary>m_tabCategories (GetTabCategories, GMS2 @0x1404a7d60).</summary>
+    public IReadOnlyCollection<int> FieldTabs => tabCategories;
+
     /// <summary>HasAnyField (@0x140886a40): any of the tags is in m_tabCategories.</summary>
     public bool HasAnyField(IReadOnlyList<int> fields)
     {

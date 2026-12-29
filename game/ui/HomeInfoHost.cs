@@ -27,7 +27,7 @@ sealed class HomeInfoHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Fun
     /// <summary>FUN_14036d710 (feature 0x61): the red merat feature and its own flag, as the cube bill reads it.</summary>
     public bool FeatureFlag(int id) => feature(Ms2.Ui.Feature.RedMerat) && feature(id);
     public bool BlueprintAvailable => feature(0xe9);
-    public string FieldCharacterName(long characterId) => live.FieldUsers().FirstOrDefault(u => u.CharacterId == characterId)?.Name;
+    public string FieldPlayerName(long accountId) => live.PlayerOfAccount(accountId)?.Name;
     /// <summary>GetAddressText (<see cref="Ms2.Ui.AddressTable.HomeInfoAddress"/>): the map name is CAddressTable::GetText.</summary>
     public string AddressText => Ms2.Ui.AddressTable.HomeInfoAddress(HasLocalPlayer, live.Home, live.CubeMap, live.UgcMaps(), mapName, apartment);
     public int CurrentChannel => live.CurrentChannel;

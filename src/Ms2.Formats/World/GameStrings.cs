@@ -58,7 +58,7 @@ public sealed class GameStrings
         RowFiles(prefix, element, available).SelectMany(f => f);
 
     /// <summary>The rows of <see cref="Rows"/> one list per table file (preferred language first), for the loaders that fold
-    /// each file's rows by id (FUN_14028faa0, <see cref="FeatureElements.Collect{T}"/>).</summary>
+    /// each file's rows by id (FUN_14028faa0, <see cref="FeatureElements.Collect{T, TKey}"/>).</summary>
     public IEnumerable<List<XElement>> RowFiles(string prefix, string element = "key", bool available = false)
     {
         foreach (var lang in Languages)
@@ -432,7 +432,7 @@ public sealed class GameStrings
 
     /// <summary>
     /// CItemDataTable::LoadItemNameIds (@0x1405594b0, itemdatatable.cpp:927): the "id" of the &lt;key&gt; rows of itemName.xml in
-    /// the string folder (FUN_14071ae20) that FUN_14028faa0(root, "key", "id") keeps (<see cref="FeatureElements.Collect{T}"/>:
+    /// the string folder (FUN_14071ae20) that FUN_14028faa0(root, "key", "id") keeps (<see cref="FeatureElements.Collect{T, TKey}"/>:
     /// the available rows, one per id, a repeat folded by its feature and locale), in the kept rows' order. The folder is the first
     /// language that has the file; a data set that splits the table into numbered parts reads them after it, in part order, as one
     /// table.
@@ -446,27 +446,44 @@ public sealed class GameStrings
             var split = Parts(lang, "itemname");
             bool own = packs.Exists("Xml", entry);
             if (!own && split.Count == 0) continue;
-            var rows = new List<KeyRow>();
+            var rows = new List<KeyRow>(40000);
             if (own) KeyRows(entry, rows);
             foreach (var part in split) KeyRows(part, rows);
-            foreach (var r in FeatureElements.Collect(packs, rows, r => r.Id, r => r.Feature, r => r.Locale))
-                if (uint.TryParse(r.Id, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint n))
-                    ids.Add((int)n);
+            var kept = FeatureElements.Collect(packs, rows, static r => r.Id, static r => r.Feature, static r => r.Locale);
+            ids.Capacity = kept.Count;
+            foreach (var r in kept) ids.Add(r.Id);
             break;
         }
         return ids;
     }
 
     /// <summary>An itemName.xml &lt;key&gt; row's id, feature and locale ("" when missing).</summary>
-    sealed record KeyRow(string Id, string Feature, string Locale);
+    readonly record struct KeyRow(int Id, string Feature, string Locale);
 
     void KeyRows(string entry, List<KeyRow> rows)
     {
+        int before = rows.Count;
+        KeyRow last = new(0, "", "");
+        void Add(TableXml.Node r)
+        {
+            if (r.Is("key") && r.TryGet("id", out var id)
+                && uint.TryParse(id, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint n))
+                rows.Add(last = new KeyRow((int)n, Same(r, "feature", last.Feature), Same(r, "locale", last.Locale)));
+        }
+        using (var file = TableXml.Rows(packs, "Xml", entry))
+        {
+            while (file.Next()) Add(file.Row);
+            if (!file.NotPlain) return;
+        }
+        rows.RemoveRange(before, rows.Count - before);
         using var table = TableXml.Read(packs, "Xml", entry);
-        for (int i = 0; i < table.ItemCount; i++)
-            if (table.At(i) is var r && r.Is("key") && r["id"] is { } id)
-                rows.Add(new KeyRow(id, r["feature"] ?? "", r["locale"] ?? ""));
+        foreach (var r in table.Root.Elements()) Add(r);
     }
+
+    /// <summary>The attribute's text ("" when missing): the row's before it, where it is the same.</summary>
+    static string Same(TableXml.Node r, string name, string last) =>
+        !r.TryGet(name, out var v) || v.IsEmpty ? "" : System.Text.Ascii.Equals(v, last) ? last : r[name];
+
 
     Dictionary<string, List<(long N, string Entry)>> parts;   // "lang/name" (lower case) -> its parts, built on first use
 

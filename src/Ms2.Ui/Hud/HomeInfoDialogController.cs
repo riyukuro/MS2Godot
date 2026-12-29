@@ -31,8 +31,8 @@ public interface IHomeInfoHost
     bool FeatureFlag(int id);
     /// <summary>FUN_141902580(false) (uicommon.cpp:1956): content shutdown 0x65 is off and feature 0xe9 is on.</summary>
     bool BlueprintAvailable { get; }
-    /// <summary>WorldService::FUN_141bd1640(character id)'s vfunc_77: the name of that character when it is in the field, else null.</summary>
-    string FieldCharacterName(long characterId);
+    /// <summary>WorldService::FUN_141bd1640(account id)'s vfunc_77: the name of that account's character when it is in the field, else null.</summary>
+    string FieldPlayerName(long accountId);
     /// <summary>GetAddressText (@0x1412c7140): the home's name, or with a local player that has a plot (MyPC::FUN_141527ed0)
     /// CAddressTable::FormatChecked (<see cref="AddressTable.HomeInfoAddress"/>).</summary>
     string AddressText { get; }
@@ -75,7 +75,7 @@ public interface IHomeInfoHost
 /// ResponseCube 0x35, the cooldowns from the times the server sent); the budget box only checks the typed amounts against the own
 /// wallet before it sends, and a refusal sends nothing and changes nothing.
 /// </summary>
-public class HomeInfoDialogController : UiController
+public partial class HomeInfoDialogController : UiController
 {
     public const int UiId = 0x4ed8;
     public const int EditUiId = 0x4f79;
@@ -115,7 +115,7 @@ public class HomeInfoDialogController : UiController
     void Call(string name, params object[] args)
     {
         if (CallMovie != null) CallMovie(name, args);
-        else Host.Invoke(Host.Entity, name, args);
+        else if (Native == null) Host.Invoke(Host.Entity, name, args);
     }
 
     /// <summary>vfunc_55: the dialog is closed.</summary>
@@ -144,8 +144,10 @@ public class HomeInfoDialogController : UiController
     /// <summary>vfunc_43 (@0x1412c4fc0): the dialog is placed top right (vfunc_2(6, 0, 0)).</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Host?.Entity is { } e) Host.Align(e, 6, 0, 0);
+        if (Native != null) Native.Layout(this, AlignRight, stageW, stageH); else AlignRight(stageW, stageH);
     }
+
+    void AlignRight(double stageW, double stageH) { if (Host?.Entity is { } e) Host.Align(e, 6, 0, 0); }
 
     /// <summary>vfunc_28 (@0x1412c5030, :243-301): UIDialog's first, then the movie's calls compared without case. OnRecommend and
     /// OnReport answer with their own result; an unknown name is not handled.</summary>
@@ -187,6 +189,7 @@ public class HomeInfoDialogController : UiController
             return false;
         }
         bool craft = host.InCubeMode;
+        PanelMinimized = false;                      // setMyHome shows the whole panel again: the next press folds it
         Call("setMyHome", Owns, craft, host.CubeMap?.PlotMode ?? 0);
         if (!craft)
         {
@@ -205,6 +208,7 @@ public class HomeInfoDialogController : UiController
         UpdateHelpers();
         SetItemInfo("", "");
         if (Owns) UpdateCooldowns();
+        FillNative();
         Changed?.Invoke();
         return true;
     }
@@ -214,6 +218,7 @@ public class HomeInfoDialogController : UiController
     {
         PanelMinimized = !PanelMinimized;
         Call("setMinimize", PanelMinimized);
+        Native?.Fold(PanelMinimized);
     }
 
     /// <summary>OnConstruct (@0x1412c7710): with a pc, the craft mode on outside it, else the craft mode off.</summary>
@@ -316,6 +321,12 @@ public class HomeInfoDialogController : UiController
         if (!Owns || !host.HasLocalPlayer || ClosedNow) return;
         long now = host.ServerTime;
         var c = host.Cooldowns;
+        if (Native != null)
+        {
+            StartBankCooldown(c.BankRemainingMs(now));
+            StartDoctorCooldown(c.DoctorRemainingMs(now));
+            return;
+        }
         Cooldown("m_bank", c.BankRemainingMs(now), c.BankCooltimeMs);
         Cooldown("m_doctor", c.DoctorRemainingMs(now), c.DoctorCooltimeMs);
     }
@@ -337,7 +348,9 @@ public class HomeInfoDialogController : UiController
 
     void StartCooldown(string name, uint remainMs, int cooltimeMs)
     {
-        if (ClosedNow || PanelChild(name) is not { } button) return;
+        if (ClosedNow) return;
+        if (Native != null) { WaitNative(name, remainMs, cooltimeMs); Changed?.Invoke(); return; }
+        if (PanelChild(name) is not { } button) return;
         // float seconds, as the client's FUN_140e5bf20 call
         Host.Invoke(button, "onCooldownStart", (double)(remainMs * 0.001f), (double)((uint)cooltimeMs * 0.001f));
         Changed?.Invoke();
@@ -349,6 +362,7 @@ public class HomeInfoDialogController : UiController
     {
         if (ClosedNow) return;
         if (PanelChild("m_notice") is { } t) Host.Set(t, "text", NoticeText());
+        FillNative();
         Changed?.Invoke();
     }
 
@@ -364,6 +378,7 @@ public class HomeInfoDialogController : UiController
     {
         if (ClosedNow) return;
         if (PanelChild("m_recommend") is { } b) Host.Set(b, "enabled", !host.VoteDoneToday);
+        FillNative();
         Changed?.Invoke();
     }
 
@@ -373,6 +388,7 @@ public class HomeInfoDialogController : UiController
     {
         if (ClosedNow) return;
         if (PanelChild("m_address") is { } t) Host.Set(t, "text", AddressLine);
+        FillNative();
         Changed?.Invoke();
     }
 
@@ -381,7 +397,7 @@ public class HomeInfoDialogController : UiController
     public void UpdateScore()
     {
         if (ClosedNow) return;
-        UpdateRecommendButton();
+        UpdateRecommendButton();                     // it fills the other forms too
         if (PanelChild("m_constructScore") is not { } t) return;
         Host.Set(t, "text", ScoreLine);
     }
@@ -393,6 +409,7 @@ public class HomeInfoDialogController : UiController
         if (ClosedNow) return;
         var m = host.CubeMap;
         if (m == null) return;
+        if (Native != null) { FillNative(); Changed?.Invoke(); return; }
         if (Convenient is not { } conv) return;
         Host.Invoke(conv, "setMeratIcon", host.FeatureFlag(0x61));
         if (Host.Child("m_balance", conv) is { } b)
@@ -415,6 +432,7 @@ public class HomeInfoDialogController : UiController
         if (ClosedNow) return;
         var m = host.CubeMap;
         if (m == null) return;
+        if (Native != null) { FillNative(); Changed?.Invoke(); return; }
         if (Convenient is not { } conv) return;
         if (Host.Child("m_scrollingList", conv) is not { } list) return;
         var dp = Host.Get(list, "dataProvider");
@@ -425,7 +443,7 @@ public class HomeInfoDialogController : UiController
             Host.SetVisible(conv, true);
             bool owner = Owns;
             foreach (long id in m.Helpers)
-                if (host.FieldCharacterName(id) is { } name && !Rt.IsNullish(dp))
+                if (host.FieldPlayerName(id) is { } name && !Rt.IsNullish(dp))
                     Host.Invoke(dp, "push", Host.Obj(("charName", ShownName(name)), ("myHome", owner)));
         }
         Host.Invoke(list, "invalidate");
@@ -439,7 +457,7 @@ public class HomeInfoDialogController : UiController
         var rows = new List<string>();
         if (host.CubeMap is { } m)
             foreach (long id in m.Helpers)
-                if (host.FieldCharacterName(id) is { } name) rows.Add(name);
+                if (host.FieldPlayerName(id) is { } name) rows.Add(name);
         return rows;
     }
 
@@ -467,6 +485,7 @@ public class HomeInfoDialogController : UiController
         if (PanelChild("m_creator") is { } c) Host.Set(c, "text", ShownName(creator));
         if (PanelChild("m_extensionArea") is { } a) Host.Set(a, "text", ClientFormat.Format(Str("s_home_info_title_area"), m.Area));
         if (PanelChild("m_extensionHeight") is { } h) Host.Set(h, "text", ClientFormat.Format(Str("s_home_info_title_height"), m.Height));
+        FillNative();
         Changed?.Invoke();
     }
 

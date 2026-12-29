@@ -302,3 +302,9 @@ The windows of the player's progress have no film and no frames to count: a list
 | Emote preview | `SkillPreviewView` | the right button turns the figure, the wheel brings it nearer |
 | Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
+| Home | `HomeInfoView` | the house's words, services and money; a visitor sees less, who may build sees the money and the helpers but changes neither |
+| Home tools | `HomeMenuView` | the row of tools over a house: which there are depends on the owner, the plan and the build mode; as wide as its tools |
+| House points | `HousingPointView` | points, reward, size and what the furniture adds; folds to its first part |
+| Building keys | `ConstructHelpView` | the keys of the build mode; folds to its title |
+| Furnishing list | `CubePaletteView` | thousands of pieces: only the rows in sight have places and pictures; a filter or the search fills the same rows again |
+| Furnishing bill | `CubeBillView` | what the pieces of a plan cost; "yes" buys them or nothing |

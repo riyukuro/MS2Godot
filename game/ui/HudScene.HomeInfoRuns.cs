@@ -48,6 +48,17 @@ public partial class HudScene
 
     internal bool HomeMenuIsOpen => HomeMenuOpen;
 
+    internal bool HomeInfoHasHelper(string name) => HomeInfoOpen && (homeInfo.Native?.Helpers ?? homeInfo.HelperRows()).Contains(name);
+
+    internal bool CubeBillIsOpen => CubeBillOpen;
+
+    /// <summary>A press on the bill's button, by the window's own rule; true when it bought.</summary>
+    internal bool CubeBillBuyScripted()
+    {
+        if (cubeBillDialog?.Native is CubeBillView { Waits: false } view) view.Buy();
+        return !CubeBillOpen;
+    }
+
     internal string HomeSaveSlotState => HomeSaveSlotOpen ? $"open mode {homeSaveSlot.SaveMode} loaded {homeSaveSlotMovie?.Loaded}" : "closed";
 
     internal void HomeSaveSlotCloseScripted() { if (HomeSaveSlotOpen) homeSaveSlot.Close(); }

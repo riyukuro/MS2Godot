@@ -256,7 +256,10 @@ public partial class PhoneFurnitureDriver : Node
         var c = PhoneMeasure.Of(w, Canvas.Set.Ink, Canvas.Set.Art, image);
         GD.Print($"phone furniture {tag}{name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
         // the strip lies where there is room, not from edge to edge
-        foreach (var f in c.Faults.Where(f => !f.Contains("strip / area: begins at") && !f.Contains("strip / area: ends at"))) Check(false, $"{name}: {f}");
+        // where the controls leave it no more it has its pictures only: the name is what a held finger says then
+        bool pictures = !w.Strip.Hidden && w.Strip.Find("in hand") is { Shows: not null } && w.Strip.Find("list") != null && w.Strip.Find("hand") is { Hold: not null, Texts.Count: 0 } hand
+            && hand.Box.W == hand.Box.H;
+        foreach (var f in c.Faults.Where(f => !f.Contains("strip / area: begins at") && !f.Contains("strip / area: ends at") && !(pictures && f == "window: nothing to measure"))) Check(false, $"{name}: {f}");
         double least = (Wanted.Y * 25.4 / w.M.Screen.Dpi < 60 ? 6.4 : 7) / 25.4 * w.M.Screen.Dpi - 1;
         foreach (var a in w.Areas.Where(a => !a.Hidden))
             foreach (var p in a.Parts.Concat(a.List?.Parts ?? []).Where(p => p.Tap != null))

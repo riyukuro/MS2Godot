@@ -66,10 +66,19 @@ public sealed partial class PlaceSignLookCheck : Node
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
+            if (Arg("--only") is { } only)
+            {
+                foreach (string p in only.Split(','))
+                    await Both(s + "-" + p, window, p switch { "sales" => (l, w, e) => SalePage(l, w, e, false), "apartments" => (l, w, e) => SalePage(l, w, e, true), "guides" => GuidePage, "marks" => MarkPage, "boxes" => BootyPage, "labels" => LabelPage, _ => ArrowPage });
+                continue;
+            }
             await Both(s + "-labels", window, LabelPage);
             await Both(s + "-boxes", window, BootyPage);
             await Both(s + "-marks", window, MarkPage);
             await Both(s + "-arrows", window, ArrowPage);
+            await Both(s + "-sales", window, (l, w, e) => SalePage(l, w, e, false));
+            await Both(s + "-apartments", window, (l, w, e) => SalePage(l, w, e, true));
+            await Both(s + "-guides", window, GuidePage);
         }
     }
 
@@ -85,6 +94,14 @@ public sealed partial class PlaceSignLookCheck : Node
             AddChild(layer);
             foreach (int frames in page(layer, window, form == 1)) await Frames(frames);
             pictures[form] = await Drawn();
+            // the lights of the apartments blink in the time of the machine here, the movie's in the frames it is given: the moment that fits counts
+            for (int i = 0; i < 60 && form == 1 && name.EndsWith("apartments") && Beyond(pictures[0], pictures[1]) is var least and > 300; i++)
+            {
+                await Frames(1);
+                var next = await Drawn();
+                if (Beyond(pictures[0], next) < least) (pictures[1], next) = (next, pictures[1]);
+                next.Dispose();
+            }
             if (turnMarks != null)
             {
                 turnMarks(true);
@@ -307,6 +324,97 @@ public sealed partial class PlaceSignLookCheck : Node
         if (signs == null) yield break;
         // behind the camera a mark goes with its box and its line, and comes back with them
         turnMarks = to => { behind = to; c.Process(); };
+    }
+
+    // sale signs in every state: those with a box come one after the other, stand or go; those above have none, some with the gauge
+    IEnumerable<int> SalePage(CanvasLayer layer, Vector2 window, bool engine, bool apartments)
+    {
+        float u = UiScale.For(window);
+        var stage = window / u;
+        int columns = (int)(stage.X / 310), boxes = apartments ? 0 : 2 * columns, small = apartments ? 2 * (int)(stage.X / 110) : (int)(stage.X / 60);
+        int tick = 0;
+        var names = new[] { "Tria", "A map with a name wider than the box", "Lith Harbor" };
+        var c = new HouseMarkController
+        {
+            TickMs = static () => 0, ServerTime = static () => 0, SaleWaitingTime = static () => 1000, PcPosition = static () => new(0, 0, -900), Project = static at => ((float)at.X, (float)at.Y), ShowDistance = 1e6f,
+            IconState = i => (i % 4, apartments ? 2 : 0),
+            SaleState = i => (4, -1000 + i / 4 % 7 * 160),
+            SoldForMerets = apartments ? static i => i % 2 == 1 : null,
+            Address = i => new HouseMarkController.AddressArgs(i % 4, names[i / 4 % 3], i % 3 == 0 ? "A rather long name" : "Somebody",
+                i % 5 == 4 ? "3" : "1,234,567", i % 5 == 4 ? "Room Voucher" : "", i % 8 == 0 ? "On sale" : "Not sold, <font color='#ff0000'>come back</font>"),
+            PlaySound = static _ => { },
+        };
+        for (int i = 0; i < boxes; i++) c.Add(i, new(160 + i % columns * 306.35f, 350 + i / columns * 330.15f, 0), true);
+        for (int i = 0; i < small; i++)
+            c.Add(100 + i, apartments ? new(60 + i % (small / 2) * 108.35f, 240 + i / (small / 2) * 240.15f, 0) : new(35 + i * 58.35f, 70, 0), !apartments || i % 5 != 0);
+        MovieDialog movie = null;
+        HouseSigns signs = null;
+        if (engine)
+        {
+            movie = new MovieDialog(assets, c, new UiModel(tables) { HasLocalPlayer = true }, window, native: new NativePartHost(c, 1280, 720));
+            layer.AddChild(movie);
+            signs = new HouseSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
+            signs.Rescale(u * 0.7f);
+            signs.Start();
+            if (!signs.Drawn) fails.Add("the engine's way is not taken");
+        }
+        else
+        {
+            movie = new MovieDialog(assets, c, new UiModel(tables) { HasLocalPlayer = true }, window) { FrameSpeed = 0 };
+            layer.AddChild(movie);
+            while (c.Host?.Entity == null) yield return 1;
+        }
+        while (c.PendingCount > 0) c.Tick();
+        if (apartments && engine) for (int i = 0; i < 300 && signs.Waits; i++) yield return 1;
+        for (; tick < 70; tick++)
+        {
+            if (tick == 45) signs?.Rescale(u);
+            c.Tick();
+            for (int i = 0; i < boxes; i++)
+            {
+                if (tick == (i % 3 == 0 ? 5 : 67 - i * 2)) c.OpenPopup(c.Marks[i]);
+                if (i % 3 == 0 && tick == 69 - i * 2) c.ClosePopup(c.Marks[i]);
+            }
+            if (!engine) movie.Step(1);
+            signs?.Advance(1 / 60.0 + 1e-9);
+        }
+        if (signs?.Gap is { } gap) fails.Add("sale signs: " + gap);
+        yield return 45;
+    }
+
+    IEnumerable<int> GuidePage(CanvasLayer layer, Vector2 window, bool engine)
+    {
+        float u = UiScale.For(window);
+        var stage = window / u;
+        var all = Enumerable.Range(0, 16).Select(i =>
+        {
+            var c = new BirdHeadController { Project = at => ((float)at.X, (float)at.Y) };
+            c.SetData(Texts[i % Texts.Length].Split('\n')[0], i % 5 == 0 ? "" : Texts[(i * 3 + 1) % Texts.Length].Split('\n')[0]);
+            c.SetAdditionalText("Below " + i);
+            c.SetAt(new(stage.X * (0.25f + i % 2 * 0.5f), 70 + i / 2 * 80.35f, 0));
+            c.Show();
+            return c;
+        }).ToArray();
+        BirdSigns signs = null;
+        if (engine)
+        {
+            signs = new BirdSigns(layer, assets, native => { foreach (var c in all) c.Draw(native ? signs.New() : null); });
+            signs.Start();
+            signs.Rescale(u);
+            if (!signs.Drawn) fails.Add("the engine's way is not taken");
+        }
+        foreach (var c in all)
+        {
+            layer.AddChild(new MovieDialog(assets, c, new UiModel(tables), window, native: engine ? new NativePartHost(c, 1280, 720) : null));
+            while (c.Host?.Entity == null) yield return 1;
+        }
+        for (int tick = 0; tick < 3; tick++)
+        {
+            for (int i = 0; i < all.Length; i++) { all[i].Tick(); if (tick == 1 && i % 3 == 0) all[i].ToggleAdditionalText(); }
+            yield return 1;
+        }
+        if (signs?.Gap is { } gap) fails.Add("guides: " + gap);
+        yield return 45;
     }
 
     // the quest guide: the distance over the player, arrows in full and at half, one over another, and the portal

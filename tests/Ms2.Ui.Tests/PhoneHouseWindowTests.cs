@@ -285,6 +285,32 @@ public class PhoneHouseWindowTests
             if (t.Radius(b) is > 0f and var radius) Assert.That(Clear(t.X(b), t.Y(b), radius), Is.True, b.ToString());
     }
 
+    /// <summary>Where not every tool shows at once, whole rows do, down to the page's margin: none is cut at rest, wherever the list is left.</summary>
+    [Test, GameData]
+    public void NoToolIsCutAtTheEndOfThePage([ValueSource(nameof(Screens))] PhoneScreen s, [Values(1, 1.5)] double text, [Values(.8, .85, 1)] double foot)
+    {
+        var t = new TouchLayout();
+        t.Resolve(s.Width, s.Height, (float)s.Dpi, 100, false, s.Left, s.Top, s.Right, s.Bottom, compact: true);
+        for (int i = 0; i < TouchLayout.Buttons; i++) t.Show((TouchButton)i, true);
+        var w = Window(text, s);
+        var room = PhoneHouseRoom.Page(t, w.M, (int)(s.Height * foot));
+        w.Follow(MenuOf(HostOf("default")), null, null);
+        w.Place(new PhoneRect(w.M.SafeLeft, w.M.Gap, w.M.SafeRight - w.M.SafeLeft, w.M.SafeBottom - w.M.Gap), [], room);
+        w.OpenPage(true);
+        w.Settle();
+        var list = w.Page.List;
+        Assert.That(Tools(w), Has.Length.GreaterThan(6));
+        void Whole(string when)
+        {
+            var seen = new PhoneRect(0, list.Scroll.Offset, list.View.W, list.View.H);
+            foreach (var p in list.Parts.Where(p => p.Box.Meets(seen))) Assert.That(seen.Has(p.Box), Is.True, $"{when}: {p.Name} {p.Box} in {seen}");
+        }
+        Whole("opened");
+        foreach (var p in list.Parts.ToArray()) { list.Show(p); Whole("at " + p.Name); }
+        Assert.That(list.Parts.Where(p => p.Tap != null).Min(p => p.Box.H), Is.GreaterThanOrEqualTo(w.M.Button));
+        Assert.That(w.Page.Box.Bottom - PhoneHouseRoom.Edge(w.M) - list.View.Bottom, Is.InRange(0, list.View.H / w.M.Button), "the rows end at the margin");
+    }
+
     /// <summary>A 4:3 phone with large texts: the quests leave no strip as wide as three keys. The row lies over them then, and over
     /// nothing else; without it nobody could furnish.</summary>
     [Test, GameData]

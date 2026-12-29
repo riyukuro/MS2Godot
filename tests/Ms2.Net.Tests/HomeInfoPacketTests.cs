@@ -64,8 +64,8 @@ public class HomeInfoPacketTests {
         Assert.That(ResponseCubeHomeHelper.Read(R(w => { w.WriteByte(0); w.WriteLong(55); }), 0x39), Is.EqualTo(new ResponseCubeHomeHelper(0x39, 0, 55)));
         Assert.That(ResponseCubeHomeHelper.Read(R(w => w.WriteByte(2)), 0x3a), Is.EqualTo(new ResponseCubeHomeHelper(0x3a, 2, 0)));
         var list = ResponseCubeHomeHelpers.Read(R(w => { w.WriteInt(2); w.WriteLong(5); w.WriteLong(6); }));
-        Assert.That(list.CharacterIds, Is.EqualTo(new long[] { 5, 6 }));
-        Assert.That(ResponseCubeHomeHelpers.Read(R(w => w.WriteInt(-1))).CharacterIds, Is.Empty);
+        Assert.That(list.AccountIds, Is.EqualTo(new long[] { 5, 6 }));
+        Assert.That(ResponseCubeHomeHelpers.Read(R(w => w.WriteInt(-1))).AccountIds, Is.Empty);
         Assert.That(HomeServiceUsed.Read(R(w => w.WriteLong(1700000123))).Time, Is.EqualTo(1700000123));
     }
 
