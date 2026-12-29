@@ -165,8 +165,8 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
         InstrumentSpot.White or InstrumentSpot.Black => new((InstrumentSpot)p.Part == InstrumentSpot.White ? White : Black, view.KeyNames[p.Index - 1]) { State = view.Down(p.Index) ? "down" : null },
         InstrumentSpot.Kind => new(Radio, PlayInstrumentView.KindLabel(p.Index)) { Selected = p.Index == view.Kind, Room = radioRoom },
         InstrumentSpot.Help => new(Info),
-        InstrumentSpot.Play => new(PlayButton, view.PlayLabel),
-        InstrumentSpot.Stop => new(StopButton, view.StopLabel),
+        InstrumentSpot.Play => new(PlayButton, view.PlayLabel) { Most = LineIn(p) },
+        InstrumentSpot.Stop => new(StopButton, view.StopLabel) { Most = LineIn(p) },
         InstrumentSpot.Slot => SlotFace(p),
         _ => null,
     };

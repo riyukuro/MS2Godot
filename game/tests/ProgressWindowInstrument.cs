@@ -13,6 +13,7 @@ namespace Ms2Godot.Tests;
 /// <summary>The instrument: its keys with the mouse and with several fingers at once, no note that goes on, and the scores.</summary>
 sealed class InstrumentCase : TableCase
 {
+    public override IEnumerable<int> Labelled => [(int)InstrumentSpot.Play, (int)InstrumentSpot.Stop];
     public override string MovieField => "instrumentMovie";
     public override string ControllerField => "instrumentDialog";
     public override Type Page => typeof(PhoneInstrumentWindow);

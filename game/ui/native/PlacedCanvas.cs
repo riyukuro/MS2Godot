@@ -18,6 +18,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected const double EntryWide = 90, DropDownWide = 90, ListRowWide = 171, CheckBoxWide = 120, ListGroundSize = 20;
     /// <summary>The room for the words on the lobby's yellow button of 218: its field goes from edge to edge.</summary>
     protected const double LobbyButtonRoom = 196;
+    /// <summary>The most width of a button's line that keeps some of the button free at both sides (<see cref="Face.Most"/>); the symbol's field is as wide as the button.</summary>
+    protected static double LineIn(in Place p) => p.Width - 2 * Math.Max(ButtonEdge, p.Width * 0.06);
+    protected const double ButtonEdge = 8;
+    /// <summary>What the longest line leaves free at each side of the window's buttons of this kind, for a check.</summary>
+    public IEnumerable<double> FreeBeside(int part) => onWindow.Buttons.Where(b => b.Hit.Part == part && b.Line > 0).Select(b => (b.Size.X - b.Line) / 2.0);
 
     /// <summary>The picture of a place: a symbol with states and the text in it.</summary>
     protected readonly record struct Face(string Symbol, string Label = null)
@@ -90,6 +95,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public Face Face;
         public Vector2 At, Size;
         public bool Used, Fresh;
+        /// <summary>The most width its line was given when it was drawn.</summary>
+        public float Line;
         /// <summary>Its place among those that show, from the back to the front.</summary>
         public int Order = -1;
     }
@@ -786,6 +793,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         float wide = t.Rect.Size.X - 4;
         if (face.Html) { DrawLaid(part.Layer, t, LayOut(t, s), at, shrink: true); return; }
         if (face.Most > 0) wide = Math.Min(wide, (float)face.Most);
+        b.Line = wide;
         bool middle = face.Middle || LargeText || !face.Top && TextWidth(t, s) > wide;
         if (face.Lower != 0)
         {

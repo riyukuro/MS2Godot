@@ -57,7 +57,7 @@ public sealed partial class SystemShopCanvas : PlacedCanvas
 
     protected override Face? FaceOf(in Place p) => (PlayHelpSpot)p.Part switch
     {
-        PlayHelpSpot.Button => new(p.Index == SystemShopView.Shop ? First : Second, view.Label(p.Index)) { Wide = ButtonOwn },
+        PlayHelpSpot.Button => new(p.Index == SystemShopView.Shop ? First : Second, view.Label(p.Index)) { Wide = ButtonOwn, Most = LineIn(p) },
         PlayHelpSpot.Bait => SlotFace(p),
         _ => null,
     };

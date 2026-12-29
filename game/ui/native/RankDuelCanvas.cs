@@ -97,11 +97,11 @@ public sealed partial class RankDuelCanvas : PlacedCanvas
     {
         DuelSpot.Close => new(Exit),
         DuelSpot.Tab => new(TabButton, RankDuelView.TabKey(p.Index)) { Wide = TabOwn, Lower = 5.5f },
-        DuelSpot.Shop => new(Shop, RankDuelView.ShopKey),
-        DuelSpot.Act => view.Registered ? new(Unregister, RankDuelView.CancelKey) : new(Register, RankDuelView.RegisterKey),
+        DuelSpot.Shop => new(Shop, RankDuelView.ShopKey) { Most = LineIn(p) },
+        DuelSpot.Act => new(view.Registered ? Unregister : Register, view.Registered ? RankDuelView.CancelKey : RankDuelView.RegisterKey) { Most = LineIn(p) },
         DuelSpot.Observe => new(Check, RankDuelView.ObserveKey) { Selected = view.Observes, Room = Box(28.7, 2, RankDuelWindow.CheckWide - 28.7, 22) },
         DuelSpot.ObserveInfo or DuelSpot.GradeInfo => new(Info),
-        DuelSpot.Grades => new(GradesButton, RankDuelView.GradesKey) { Wide = GradesOwn },
+        DuelSpot.Grades => new(GradesButton, RankDuelView.GradesKey) { Wide = GradesOwn, Most = LineIn(p) },
         _ => null,
     };
 }

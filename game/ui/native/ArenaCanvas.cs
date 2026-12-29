@@ -107,7 +107,7 @@ public sealed partial class ArenaCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (ArenaSpot)p.Part switch
     {
         ArenaSpot.Close => new(Exit),
-        ArenaSpot.Act => new(SymbolOf(view.Act), ArenaView.LabelOf(view.Act)),
+        ArenaSpot.Act => new(SymbolOf(view.Act), ArenaView.LabelOf(view.Act)) { Most = LineIn(p) },
         ArenaSpot.Reward => SlotFace(p),
         _ => null,
     };

@@ -92,6 +92,8 @@ public abstract class ProgressCase
     public virtual Vector2 CoversFrom => Vector2.Zero;
     /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
     public virtual Rect2? Unlike => null;
+    /// <summary>The PC window's buttons with a text of their own language: the longest line leaves some of them free at both sides.</summary>
+    public virtual IEnumerable<int> Labelled => [];
     /// <summary>Texts that the PC window shows whole and the movie cuts off.</summary>
     public virtual IEnumerable<Rect2> CutTexts => [];
 
@@ -379,6 +381,10 @@ public partial class ProgressDriver : Node
             GD.Print($"   {name}: the {(Original ? "movie" : "own window")} stands at {e.x:0.##}, {e.y:0.##} by {e.scaleX:0.####} and is {e.width:0.##} x {e.height:0.##}");
         }
         if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
+        if (Page == null && Movie.View.Native is PlacedCanvas canvas)
+            foreach (int part in it.Labelled)
+                foreach (double free in canvas.FreeBeside(part))
+                    Check(free > 7.9, $"{name}: a long line leaves {free:0.#} units of button {part} free at each side");
         if (walk != null)
         {
             walk[name] = [image, .. judged ? await Later(4) : []];

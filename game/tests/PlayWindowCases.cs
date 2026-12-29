@@ -17,6 +17,7 @@ namespace Ms2Godot.Tests;
 /// <summary>The small window beside someone who fishes or plays: its bait, its shop, and the time that is made longer by itself.</summary>
 sealed class PlayHelpCase : TableCase
 {
+    public override IEnumerable<int> Labelled => [(int)PlayHelpSpot.Button];
     public override string MovieField => "systemShopMovie";
     public override string ControllerField => "systemShop";
     SystemShopController C => (SystemShopController)D.Controller;
@@ -139,6 +140,7 @@ sealed class SurvivalWatchCase : TableCase
 /// <summary>The arenas for one player: the choice, the wait and the match.</summary>
 sealed class ArenaCase : TableCase
 {
+    public override IEnumerable<int> Labelled => [(int)ArenaSpot.Act];
     public override string MovieField => "arenaMovie";
     public override string ControllerField => "arenaDialog";
     // the global movie cuts an arena's lines and its description at their fields' ends
@@ -190,6 +192,7 @@ sealed class ArenaCase : TableCase
 /// <summary>The ranked fights between two players: both pages.</summary>
 sealed class RankDuelCase : TableCase
 {
+    public override IEnumerable<int> Labelled => [(int)DuelSpot.Shop, (int)DuelSpot.Act, (int)DuelSpot.Grades];
     public override string MovieField => "rankDuelMovie";
     public override bool OwnMiddle => true;
     public override string ControllerField => "rankDuelDialog";
@@ -243,6 +246,7 @@ sealed class DuelResultCase : TableCase
 /// <summary>The lobby of the survival round: the season, the own level, its reward, and the wait for a round.</summary>
 sealed class SurvivalLobbyCase : TableCase
 {
+    public override IEnumerable<int> Labelled => [(int)LobbySpot.Act, (int)LobbySpot.Info, (int)LobbySpot.Ranking, (int)LobbySpot.Take];
     public override string MovieField => "mapleSurvivalMovie";
     public override bool OwnMiddle => true;
     // the movie's button shows only the first word of its label
@@ -284,6 +288,7 @@ sealed class SurvivalLobbyCase : TableCase
 /// <summary>The end of a survival round: the record above, what it brought below.</summary>
 sealed class SurvivalResultCase : TableCase
 {
+    public override IEnumerable<int> Labelled => [(int)SurvivalResultSpot.Watch, (int)SurvivalResultSpot.Leave];
     public override string MovieField => "survivalResultMovie";
     // the record stands under the upper edge of the screen
     public override Vector2 CoversFrom => new((float)(SurvivalResultWindow.Wide - SurvivalResultWindow.TopWide) / 2, -4000);
