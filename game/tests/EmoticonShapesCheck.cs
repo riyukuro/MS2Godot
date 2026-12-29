@@ -18,7 +18,9 @@ namespace Ms2Godot.Tests;
 /// the meshes and without, for the emoticons and every other picture with such clips that is drawn in the same way.
 /// Arguments: --all compares every frame of the clips at 100, 150 and 200 %, not a few at 100 %; --times prints what the first and the later
 /// openings take with meshes and without; --memory prints what the meshes of all emoticons take. The last two judge nothing.
-/// --leave quits while workers make the meshes of all emoticons: the run has to end by itself with 0.
+/// --leave quits while workers make the meshes of all emoticons, --leave-asked while signs wait for them (--after=milliseconds the main thread
+/// does nothing before it): the run has to end by itself with 0, and the engine tells of no mesh that is left.
+/// --motion=seconds and --fields=times make these parts longer; --pipelines prints what the first drawing with a mesh takes.
 /// </summary>
 public sealed partial class EmoticonShapesCheck : Node
 {
@@ -55,13 +57,19 @@ public sealed partial class EmoticonShapesCheck : Node
         art.Opened();
         art.Came += Nothing;            // the pictures are only taken while a sign listens
         if (Has("--leave")) { Leave(); return; }
+        if (Has("--leave-asked")) { await LeaveAsked(); return; }
+        if (Has("--pipelines")) await Pipelines();
         if (Has("--times")) await Times();
         await Counts();
         if (Has("--memory")) await Memory();
         await Pixels();
+        foreach (int rate in new[] { 60, 144 }) await Motion(rate, Number("--motion", 1));
+        await Asked();
+        await Fields(Number("--fields", 3));
         art.Came -= Nothing;
         art.Closed();
-        if (ClipShapes.Idle != 0) fails.Add($"{ClipShapes.Idle} meshes are left when the art is closed");
+        await Gone("the art is closed");
+        if (ClipShapes.Idle != 0 || ClipShapes.Live != 0) fails.Add($"{ClipShapes.Live} meshes are left when the art is closed, {ClipShapes.Idle} of them kept");
         root.Free();
         await Frames(3);
     }
@@ -78,23 +86,38 @@ public sealed partial class EmoticonShapesCheck : Node
             Task.Run(() => { for (int n = from; n < all.Count; n += 4) { ClipShapes.Of(all[n]); System.Threading.Interlocked.Increment(ref made); } });
         }
         root.Free();
-        System.Threading.Thread.Sleep(3);
+        System.Threading.Thread.Sleep(Number("--after", 3));      // the main thread does nothing else meanwhile
         GD.Print($"emoticon shapes: quits with {System.Threading.Volatile.Read(ref made)} of {all.Count} made");
+    }
+
+    // as in play: signs wait for theirs when the game is closed, the main thread busy or not
+    async Task LeaveAsked()
+    {
+        foreach (string name in names) { var ink = new PopupInk(root, art.Fps, 0); art.Paint(ink, name, out _); ink.Free(); }
+        await Frames(Number("--frames", 1));
+        root.Free();
+        System.Threading.Thread.Sleep(Number("--after", 3));
+        GD.Print($"emoticon shapes: quits with {ClipShapes.Live} meshes made for emoticons somebody waits for");
     }
 
     // an emoticon opens: the first time it comes from a worker
     async Task<PopupInk> Open(string name)
     {
         PopupInk ink = null;
+        int asked = 0;
         await Until(() =>
         {
+            asked++;
             ink = new PopupInk(root, art.Fps, 0);
             art.Paint(ink, name, out bool waits);
             if (waits) ink.Free();
             return !waits;
         }, name);
+        if (asked > 1) soonest = Math.Min(soonest, asked - 1);
         return ink;
     }
+
+    int soonest = int.MaxValue;     // the fewest frames one that was not there took to come
 
     static ulong Buffers() { RenderingServer.ForceSync(); return RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed); }
 
@@ -123,6 +146,10 @@ public sealed partial class EmoticonShapesCheck : Node
         GD.Print($"emoticon shapes: at most {most} pieces are listed for an opening, {plains} of all are plain rectangles; {meshes} meshes for all, {ClipShapes.Idle} are kept");
         if (ClipShapes.Idle > ClipShapes.MaxIdle) fails.Add($"{ClipShapes.Idle} meshes are kept, not {ClipShapes.MaxIdle}");
 
+        // the pictures alone take two frames; the meshes are made behind them, not a frame later
+        GD.Print($"emoticon shapes: a new one is there after {soonest} frames at the soonest");
+        if (soonest > 2) fails.Add($"no emoticon is there before frame {soonest}");
+
         // one that is drawn keeps its meshes, however many come after it
         var held = await Open(names[0]);
         var shapes = Picture(names[0]).Shapes;
@@ -149,6 +176,7 @@ public sealed partial class EmoticonShapesCheck : Node
             + $"{(with - buffers) / 1048576.0:0.0} MB of buffers, {((double)OS.GetStaticMemoryUsage() - engine) / 1048576:0.0} MB in the engine, {(GC.GetTotalMemory(true) - managed) / 1048576.0:0.0} MB managed, "
             + $"{(System.Environment.WorkingSet - resident) / 1048576.0:0.0} MB resident");
         foreach (var s in all) { s.LetGo(); s.Release(); }
+        await Gone("the meshes of all");
         await Frames(10);
         GD.Print($"emoticon shapes: given back: {((double)Buffers() - buffers) / 1048576:0.0} MB of buffers, {((double)OS.GetStaticMemoryUsage() - engine) / 1048576:0.0} MB in the engine left");
     }
@@ -238,14 +266,18 @@ public sealed partial class EmoticonShapesCheck : Node
             worker.Add(took);
             RenderingServer.ForceSync();
             await Frames(1);
-            RenderingServer.ForceSync();
-            long from = Stopwatch.GetTimestamp();
             shapes.LetGo();
-            RenderingServer.ForceSync();
-            back.Add(Ms(from));
+            while (ClipShapes.Going > 0)
+            {
+                RenderingServer.ForceSync();
+                long from = Stopwatch.GetTimestamp();
+                ClipShapes.GoOn(ClipShapes.GoPerFrame);
+                RenderingServer.ForceSync();
+                back.Add(Ms(from));
+            }
         }
         Say("making the meshes, on a worker", worker);
-        Say("giving them back, both threads", back);
+        Say("a frame's share given back, both", back);
     }
 
     static double Median(IEnumerable<double> of) { var a = of.Order().ToArray(); return a[a.Length / 2]; }
@@ -257,15 +289,8 @@ public sealed partial class EmoticonShapesCheck : Node
 
     async Task Pixels()
     {
-        // every other picture whose clips have outlines and that is drawn with a PopupInk
         var pictures = names.Select(n => (Name: n, Picture: EmoticonSignArt.Of(plain, n))).ToList();
-        foreach (string movie in new[] { HouseSignArt.Movie, QuestArrowSignArt.Movie })
-        {
-            var layouts = new NativeArt(assets);
-            var pics = new NativePictures(layouts, movie);
-            foreach (string name in layouts.ClassesOf(movie, "").Distinct().OrderBy(static n => n, StringComparer.Ordinal))
-                if (pics.Playing(name, Transform2D.Identity) is { LacksShapes: true } p) pictures.Add((name, p));
-        }
+        pictures.AddRange(Others());
         var shapes = pictures.Select(static p => ClipShapes.Of(p.Picture)).ToList();
         int last = pictures.Max(static p => p.Picture.Loops.Max(static l => l.Frames));
         foreach (float scale in Has("--all") ? new[] { 1f, 1.5f, 2f } : [1f])
@@ -288,7 +313,7 @@ public sealed partial class EmoticonShapesCheck : Node
                     for (int i = 0; i < pictures.Count; i++)
                     {
                         var p = pictures[i].Picture;
-                        var box = p.Loops.SelectMany(static l => l.Runs).SelectMany(static r => r.Quads).Where(static q => !q.Turned).Select(static q => q.Dst).Aggregate(static (a, b) => a.Merge(b));
+                        var box = BoxOf(p);
                         var at = new Vector2(i % columns * wide + wide / 2 + 0.35f, i / columns * high + high / 2 + 0.15f) - box.GetCenter();
                         for (int light = 0; light < 2; light++)
                         {

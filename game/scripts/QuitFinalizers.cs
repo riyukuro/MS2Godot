@@ -57,6 +57,7 @@ public partial class QuitFinalizers : Node
         GameTts.Stop();
         DiscordPresence.Shutdown();
         EngineCalls.Close();
+        Ui.Native.ClipShapes.End();
         // the UI views' shared gamma conversion (Ms2Bloom.GammaOut) frees its device ids on the render thread; wait for it
         // here, while the C# side the queued call runs in is still up
         Ms2Bloom.ReleaseGammaOut();
