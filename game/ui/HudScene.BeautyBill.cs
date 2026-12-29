@@ -21,7 +21,17 @@ public partial class HudScene
         BillDialogController.ResolveShopSale(shopKind, price, level,
             itemColoringFlow.Current, beautyFlow.Current, beautyStyleFlow.Current, WeddingResvOpen ? weddingResv : null);
 
-    void ShowBill(Ms2Godot.Net.LiveSession live, BillData data)
+    void ShowBill(Ms2Godot.Net.LiveSession live, BillData data) => OpenServiceBill(new BillDialogController
+    {
+        Data = data,
+        PlayerLevel = () => live.Me.User?.Level ?? 0,
+        HasPlayer = () => live.Me.User != null,
+        ShopSale = BeautyBillSale,
+        PriceText = (type, item, price, icon) => ColoringShop(live).PriceText(type, item, price, icon),   // FUN_141349f30
+    });
+
+    /// <summary>The bill of a controller that knows its prices.</summary>
+    void OpenServiceBill(BillDialogController c)
     {
         if (billMovie != null)
         {
@@ -29,24 +39,16 @@ public partial class HudScene
             billMovie.QueueFree();
             billMovie = null;
         }
-        var c = billDialog = new BillDialogController
-        {
-            Data = data,
-            PlayerLevel = () => live.Me.User?.Level ?? 0,
-            HasPlayer = () => live.Me.User != null,
-            ShopSale = BeautyBillSale,
-            PriceText = (type, item, price, icon) => ColoringShop(live).PriceText(type, item, price, icon),   // FUN_141349f30
-        };
-        var m = billMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        // AS3 Modal.popUp -> PopUpManager.showModal moves UIBillDialog to DEPTH_LAYER_POPUPMODAL (34),
-        // keeping it visible while SubSceneId.BeautyShop hides CommonDepth.Dialog (25).
-        m.DepthLayer = Ms2.Ui.CommonDepth.PopupModal;
+        billDialog = c;
+        billMovie = NewServiceBillView(c);
+        // the bill may have taken another form since, which has another dialog
         c.Unloaded += () =>
         {
+            if (billDialog != c || billMovie is not { } m) return;
             m.Host.Unload();
             m.QueueFree();
-            if (billMovie == m) billMovie = null;
+            billMovie = null;
         };
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(billMovie);
     }
 }

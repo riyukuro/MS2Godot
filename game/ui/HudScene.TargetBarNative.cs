@@ -132,6 +132,7 @@ public partial class HudScene
         ShowEnchantWindow();
         ShowMarketWindow();
         World.NpcTalk.Current?.ShowPopupAnew();
+        ShowHouseSigns();
         HeadSigns.ShowAsChosen();
     }
 }

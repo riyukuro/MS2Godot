@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public class StringKeysTests
 {
-    static PackSet Packs()
+    internal static PackSet Packs()
     {
         var d = DataSets.Dir();
         return new PackSet(d);
@@ -139,7 +139,7 @@ public class StringKeysTests
         Assert.That(wrong, Is.Empty);
     }
 
-    static List<string> Languages(PackSet packs) => packs.List("Xml").Where(e => e.StartsWith("string/") && e.EndsWith("/korflash.xml"))
+    internal static List<string> Languages(PackSet packs) => packs.List("Xml").Where(e => e.StartsWith("string/") && e.EndsWith("/korflash.xml"))
         .Select(e => e.Split('/')[1]).Distinct().OrderBy(x => x).ToList();
 
     /// <summary>The source's key literals: (key without "$", whether the lookup is the Flash one) -> where.</summary>

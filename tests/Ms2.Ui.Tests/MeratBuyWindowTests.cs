@@ -179,7 +179,7 @@ public partial class MeratBuyWindowTests
     {
         var r = new Rig(phone);
         r.Price(0);
-        for (int i = 0; i < 6; i++) { r.BuyAtOnce(); r.Bill.Run(0.1); }
+        for (int i = 0; i < 14; i++) { r.BuyAtOnce(); r.Bill.Run(i < 6 ? 0.1 : 0.15); }
         Assert.That((r.Sent.Count, r.B.IsClosed), Is.EqualTo((0, false)));
         r.Buy();
         Assert.That(r.Sent.Count, Is.EqualTo(1));

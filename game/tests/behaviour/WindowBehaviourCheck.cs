@@ -88,8 +88,21 @@ public partial class WindowBehaviourDriver : Node
         ["fame_banner"] = () => new FameBannerBehaviour(),
         ["introduce"] = () => new IntroduceBehaviour(),
         ["mass_event"] = () => new MassEventBehaviour(),
+        ["premium_club"] = () => new VipBehaviour(),
+        ["offer"] = () => new OfferBehaviour(),
+        ["scene_exit"] = () => new SceneExitBehaviour(),
+        ["salons"] = () => new SalonsBehaviour(),
+        ["salon"] = () => new SalonBehaviour(),
+        ["wardrobe"] = () => new WardrobeBehaviour(),
+        ["service_bill"] = () => new ServiceBillBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
+        ["home_info"] = () => new HomeInfoBehaviour(),
+        ["home_menu"] = () => new HomeMenuBehaviour(),
+        ["house_points"] = () => new HousePointsBehaviour(),
+        ["build_keys"] = () => new BuildKeysBehaviour(),
+        ["cube_bill"] = () => new CubeBillBehaviour(),
+        ["palette"] = () => new PaletteBehaviour(),
         ["wanted_board"] = () => new WantedBoardBehaviour(),
     };
 
@@ -472,8 +485,8 @@ public partial class WindowBehaviourDriver : Node
         if (window.Dialog is { } dialog)
         {
             var entity = (Ms2.Avm2.Flash.AsDisplayObject)dialog.Host.Entity;
-            var corner = CornerOf(dialog, entity);
-            state.Add(("place", $"{Math.Round(corner.X)},{Math.Round(corner.Y)}"));
+            var own = window.Drawn ? window.Corner : default;
+            state.Add(("place", $"{Math.Round(entity.x + own.X)},{Math.Round(entity.y + own.Y)}"));
             state.Add(("typing", dialog.Host.Player.Focus is Ms2.Avm2.Flash.AsTextField { type: "input" } f ? $"\"{f.text}\"" : "no"));
             state.Add(("cursor", CursorDelegate.Current.ToString()));
             state.Add(("tooltip", string.Join(" and ", shown.Values.OrderBy(t => t, StringComparer.Ordinal))));
@@ -645,10 +658,6 @@ public partial class WindowBehaviourDriver : Node
 
     // ---- the hands
 
-    /// <summary>Where the window's corner stands on the stage.</summary>
-    Vector2 CornerOf(MovieDialog d, Ms2.Avm2.Flash.AsDisplayObject e) => new Vector2((float)e.x, (float)e.y)
-        + (d.View.Native == null ? window.OnMovie * new Vector2((float)e.scaleX, (float)e.scaleY) : Vector2.Zero);
-
     /// <summary>A point of the window on the screen; of a closed one, where it was.</summary>
     Vector2 At(double x, double y)
     {
@@ -656,7 +665,8 @@ public partial class WindowBehaviourDriver : Node
         {
             stage = d.View.GetGlobalTransformWithCanvas();
             scale = new Vector2((float)e.scaleX, (float)e.scaleY);      // the native map is drawn smaller on a small stage
-            corner = CornerOf(d, e);
+            corner = new Vector2((float)e.x, (float)e.y);
+            if (!window.Drawn) corner -= window.Corner * scale;
         }
         return stage * (corner + new Vector2((float)x, (float)y) * scale);
     }

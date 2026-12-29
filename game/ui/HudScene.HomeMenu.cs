@@ -89,13 +89,13 @@ public partial class HudScene
                 }
             }, SystemNoticeText, SetHomeSaveSlotMode, SetCameraModeHelp, OpenMeratMarketCategory, () => TakeGameScreenshot());
         var c = homeMenu = new HomeMenuDialogController(host) { SystemNotice = SystemNoticeText };
-        var m = homeMenuMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (homeMenuMovie == m) homeMenuMovie = null;
+            if (formChanges || homeMenu != c) return;
+            homeMenuMovie?.Host.Unload();
+            homeMenuMovie?.QueueFree();
+            homeMenuMovie = null;
         };
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(homeMenuMovie = NewHomeMenuView());
     }
 }

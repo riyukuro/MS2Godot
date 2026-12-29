@@ -134,6 +134,8 @@ public static class OptionTooltips
         ["fsr_sharpness"] = "Sharpening for FSR 1: 0.0 is sharpest, 2.0 is softest.\n\n<FONT color='#FFD200' >Default: 0.2.</FONT>",
         [TextureDetailOptions.Key] = "Reduced halves the width and height of the pictures on maps, characters and items. Faces, the interface and pictures made by players stay sharp.\n\n<FONT color='#FFD200' >Default: Full. Saves graphics memory. Takes effect on the next map.</FONT>",
         ["anisotropic"] = "Keeps ground textures sharp at shallow angles.\n\n<FONT color='#FFD200' >Default: 4x. Higher costs a little GPU time.</FONT>",
+        [ShadowOptions.Key] = "How sharp the shadows on the ground are and how far they reach. Medium has softer edges. Low has blurred shadows near your character only; it helps weak graphics cards.\n\n<FONT color='#FFD200' >Default: High (the original's shadows).</FONT>",
+        [ShadowOptions.RoundKey] = "Players, npcs and monsters have a simple round shadow under their feet in place of one in their own shape.\n\n<FONT color='#FFD200' >Default: as the graphic quality sets it.</FONT>",
         ["screen_aa"] = "Smooths jagged edges of the 3D view. SMAA is sharper, FXAA is cheaper.\n\n<FONT color='#FFD200' >Default: Off.</FONT>",
         ["view_distance"] = "How far away effects, name tags and shadows are drawn.\n\n<FONT color='#FFD200' >Default: 100% (the original's distance). Further costs GPU time.</FONT>",
         ["day_night"] = "Towns and fields change with the time of day.\n\n<FONT color='#FFD200' >Default: Off. Takes effect on the next map.</FONT>",

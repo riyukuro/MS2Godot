@@ -765,6 +765,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "boss_hp_format" => (int)Settings.BossHpFormat,
         "damage_number_format" => (int)Settings.DamageNumberFormat,
         ReadabilityOptions.DamageTextScaleKey => Settings.DamageTextScale,
+        ShadowOptions.Key => Settings.ShadowQuality,
         "colour_blind" => (int)Settings.ColourBlind,
         CombatOptions.CooldownReadyAlertKey => CombatOptions.CooldownReadyToIndex(Settings.CooldownReadyAlertSeconds),
         "party_effect_opacity" => EffectOpacityOptions.OpacityToIndex(Settings.PartyEffectOpacity),
@@ -828,6 +829,13 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 cfg.SetValue("readability", key, ReadabilityOptions.DamageTextScaleName(step));
                 Settings.DamageTextScale = step;
                 GD.Print($"options: experimental {key} {ReadabilityOptions.DamageTextScaleName(step)}");
+            }
+            else if (key == ShadowOptions.Key)
+            {
+                cfg.SetValue("render", key, ShadowOptions.ConfigName(index));
+                Settings.ShadowQuality = index;
+                Field.Active?.ApplyShadowQuality();
+                GD.Print($"options: experimental {key} {ShadowOptions.ConfigName(index)}");
             }
             else if (key == "colour_blind")
             {

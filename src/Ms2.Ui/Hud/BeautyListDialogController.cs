@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// STILL-OPEN: <see cref="CanMoveFromHere"/> is the host's: FUN_1418fe060 reads the account's session state (DAT_143ab2878, set by the
 /// character list packet at scenestategame.cpp:2341) and the client country (DAT_143ab0248), which this client does not keep.
 /// </summary>
-public sealed class BeautyListDialogController : UiController
+public sealed partial class BeautyListDialogController : UiController
 {
     public const int UiId = 0x4efe;
     /// <summary>The kinds of the three buttons (vfunc_28's nType).</summary>
@@ -58,7 +58,7 @@ public sealed class BeautyListDialogController : UiController
     public override bool OnCallback(string name, object[] args)
     {
         int kind = KindOf(name);
-        if (kind == 0) return false;
+        if (kind == 0 || IsClosed || CloseAsked) return false;               // a second press while it goes asks nothing
         if (!HasPlayer()) return false;                         // pPlayer == 0: return 0, the dialog stays
         bool salon = IsSalonMap(Model.Tables, FieldId());
         if (!CanMoveFromHere() && !salon)

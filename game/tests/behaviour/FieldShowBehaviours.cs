@@ -79,7 +79,8 @@ public sealed class FameBannerBehaviour : FieldShowBehaviour
 
     public override Rect2 Area => new(-420, -220, 840, 460);
     /// <summary>The movie puts the banner there itself, and stands at the corner of the stage.</summary>
-    public override Vector2 OnMovie => c.PartHost == null ? new(961, 411) : Vector2.Zero;
+    public override Vector2 Corner => new(-961, -411);
+    public override bool Drawn => c.PartHost != null;
     public override IEnumerable<(string, string)> State()
     {
         yield return ("waiting", string.Join(" ", c.Pending));

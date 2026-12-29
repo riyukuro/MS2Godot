@@ -20,7 +20,7 @@ public sealed class AllianceBehaviour : PlacedBehaviour
     public override ICollection<string> Ignored => new[] { "Unloaded", "Language", "NpcIllust", "ScriptText", "ItemCountByTag", "Clock" };
     // a new question takes no Enter for a moment, by the clock of the PC
     public override bool Ready => MessageBoxQueue.Layer is not { InputGuarded: true };
-    public override Vector2 OnMovie => new((float)AllianceQuestWindow.OffX, (float)AllianceQuestWindow.OffY);
+    public override Vector2 Corner => -new Vector2((float)AllianceQuestWindow.OffX, (float)AllianceQuestWindow.OffY);
     protected override Type Spots => typeof(AllianceSpot);
 
     public override void Fresh() => stock = AllianceCase.Stock(Hud, Field<UiModel>("hudModel"), Quests, Field<UiAssets>("assets"));
@@ -50,8 +50,8 @@ public sealed class AllianceBehaviour : PlacedBehaviour
     }
 
     /// <summary>The light that goes over the star and along the two edges under it.</summary>
-    public override IEnumerable<WindowPart> Parts => base.Parts.Prepend(new("head", -1, new Rect2(new Vector2(1100, 136) - OnMovie, new Vector2(440, 90)), Runs: true))
-        .Prepend(new("edge", -1, new Rect2(new Vector2(890, 268) - OnMovie, new Vector2(840, 26)), Runs: true));
+    public override IEnumerable<WindowPart> Parts => base.Parts.Prepend(new("head", -1, new Rect2(new Vector2(1100, 136) + Corner, new Vector2(440, 90)), Runs: true))
+        .Prepend(new("edge", -1, new Rect2(new Vector2(890, 268) + Corner, new Vector2(840, 26)), Runs: true));
 
     bool Tickets => Field<UiModel>("hudModel").IsFeatureEnabled(AllianceQuestDialogController.TicketFeature);
 

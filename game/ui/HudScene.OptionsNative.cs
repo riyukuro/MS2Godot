@@ -128,6 +128,7 @@ public partial class HudScene
                 return new PhoneSkillSetWindow(kit, view)
                 {
                     TouchPages = (touchLayout.PagePlaces, touchLayout.PageCount), QuickIcon = QuickLook, QuickFree = i => playerInfo?.IsFixedOrBound(i) != true,
+                    HasKeys = static () => SystemKeyboard.KeysAtHand || GameOptions.GamePad.Use && Input.GetConnectedJoypads().Count > 0,
                 };
             });
     }

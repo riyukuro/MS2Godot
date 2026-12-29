@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// Port extension, not in the client: the build mode's palette on a phone (<see cref="PhoneFurnitureWindow"/>), in place of the palette's
-/// movie. A PC, a tablet and "Original windows" keep the movie.
+/// movie. A PC and a tablet have the original's look (<see cref="CubePaletteWindow"/>), "Original windows" the movie.
 /// </summary>
 public partial class HudScene
 {
@@ -23,12 +23,37 @@ public partial class HudScene
     /// <summary>The palette for fingers while the build mode is on.</summary>
     PhoneFurnitureWindow PhoneFurniture => CubePaletteOpen && cubePaletteMovie?.View?.Native is PhoneFurnitureCanvas c ? c.Window : null;
 
-    /// <summary>The palette's view: the phone's window where it is the one to open now, else the movie.</summary>
+    ProgressLook paletteLook;
+    ProgressLook PaletteLook() => paletteLook ??= new(CubePaletteCanvas.Movie, CubePaletteCanvas.Ask)
+    {
+        Covered = () => !paletteOnDesk && !furniturePhoneBroken && PhoneUi.Chosen(GetWindow()),
+        Shown = () => CubePaletteOpen && PhoneFurniture == null ? cubePaletteMovie : null,
+        IsNative = () => cubePalette?.Native != null,
+        Again = ReplaceCubePalette,
+    };
+    bool paletteOnDesk;      // the window for a mouse is being made, on a phone too when its own cannot be
+
+    MovieDialog NewCubePaletteDesk(UgcCubePaletteDialogController c)
+    {
+        _ = ProgressLooks;
+        paletteOnDesk = true;
+        try
+        {
+            return NewProgressView(PaletteLook(), c, 0, () =>
+            {
+                var h = new CubePaletteWindowHost(c);
+                return (h, (art, image, missing) => new CubePaletteCanvas(h, assets, art, image, missing));
+            }, null);
+        }
+        finally { paletteOnDesk = false; }
+    }
+
+    /// <summary>The palette's view: the phone's window where it is the one to open now, else the one for a mouse.</summary>
     MovieDialog NewCubePaletteView(UgcCubePaletteDialogController c)
     {
         var window = ScreenMode.PixelSize(GetWindow());
         if (furniturePhoneBroken || !PhoneUi.Chosen(GetWindow()) || PhoneUi.For(assets, GetWindow(), PhoneFurnitureWindow.LayoutWidth) is not { } set)
-            return new MovieDialog(assets, c, hudModel, window);
+            return NewCubePaletteDesk(c);
         furnitureText = Settings.TextSize;
         furnitureRoom = default;
         var stage = UiScale.MovieStage(window);

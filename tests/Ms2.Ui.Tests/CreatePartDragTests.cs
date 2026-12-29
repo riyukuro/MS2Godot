@@ -160,17 +160,17 @@ public class CreatePartDragTests
                 if (custom.Positions.Count > 1)
                 {
                     int at = custom.Picked == 1 ? 0 : 1;
-                    v.Place(at);
+                    custom.Place(at);
                     Told("onChangePosition", (double)at);
                 }
                 for (int s = 0; s < custom.Sizes.Count; s++)
                 {
-                    v.Size(s, 0.25);
+                    custom.Slide(s, 0.25);
                     Told("onChangeSize", (double)custom.Sizes[s].Id, custom.Sizes[s].Current);
                 }
                 if (custom.Degree != null)
                 {
-                    v.Turn(0.4);
+                    custom.Slide(custom.Sliders - 1, 0.4);
                     Told("onChangeDegree", (double)custom.Degree);
                 }
             }

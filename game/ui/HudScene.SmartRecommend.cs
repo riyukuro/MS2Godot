@@ -75,16 +75,17 @@ public partial class HudScene
             CloseDelayMs = () => delayMs,
         };
         c.SetItem(item);
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            if (smartRecommendNotify != c || smartRecommendNotifyMovie is not { } m) return;
             m.Host.Unload();
             m.QueueFree();
-            if (smartRecommendNotifyMovie == m) { smartRecommendNotifyMovie = null; smartRecommendNotify = null; }
+            smartRecommendNotifyMovie = null;
+            smartRecommendNotify = null;
         };
         smartRecommendNotify = c;
-        smartRecommendNotifyMovie = m;
-        uiRoot.AddChild(m);
+        smartRecommendNotifyMovie = NewOfferView();
+        uiRoot.AddChild(smartRecommendNotifyMovie);
     }
 
     public void OpenSmartRecommendBilling(SmartRecommendItem item)
@@ -119,6 +120,8 @@ public partial class HudScene
 
     void SmartRecommendTick()
     {
-        if (SmartRecommendNotifyOpen) smartRecommendNotify.Tick();
+        if (!SmartRecommendNotifyOpen) return;
+        PlacePhoneOffer();
+        smartRecommendNotify.Tick();
     }
 }

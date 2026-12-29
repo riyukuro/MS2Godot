@@ -139,16 +139,16 @@ public sealed class CubeMapInfo
     public long BalanceMeso { get; private set; }
     /// <summary>f428 (FUN_1410d5750 sets, FUN_1410d5780 reads; :1127-1129): the meret balance.</summary>
     public long BalanceMerat { get; private set; }
-    // f430 (std::set<u64>): the build helpers' character ids, in key order
+    // f430 (std::set<u64>): the build helpers' account ids, in key order
     readonly SortedSet<long> helpers = new();
     /// <summary>f430 copied out (FUN_1410d5930, :1229): the helpers in id order.</summary>
     public IReadOnlyCollection<long> Helpers => helpers;
     /// <summary>FUN_1410d58c0 (:1222).</summary>
-    public bool IsHelper(long characterId) => helpers.Contains(characterId);
+    public bool IsHelper(long accountId) => helpers.Contains(accountId);
     /// <summary>FUN_1410d57a0 (:1208): ResponseCube 0x39 and each id of 0x3b (scenestategame.cpp:10768, :10813).</summary>
-    public void AddHelper(long characterId) => helpers.Add(characterId);
+    public void AddHelper(long accountId) => helpers.Add(accountId);
     /// <summary>FUN_1410d5830 (:1215): ResponseCube 0x3a (scenestategame.cpp:10783).</summary>
-    public void RemoveHelper(long characterId) => helpers.Remove(characterId);
+    public void RemoveHelper(long accountId) => helpers.Remove(accountId);
     /// <summary>FUN_1410d5700 / FUN_1410d5750 together, as 0x35 and 0x38 call them.</summary>
     public void SetBalance(long meso, long merat) { BalanceMeso = meso; BalanceMerat = merat; }
     /// <summary>FUN_1410c3220 (:1500): ResponseCube 0x15 for the house's owner (scenestategame.cpp:10257).</summary>

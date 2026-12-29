@@ -310,3 +310,9 @@ The windows of the player's progress have no film and no frames to count: a list
 | Attendance | `AttendGiftView` | the days of up to three events; early participation asks first, and one press is one request; a new day shows while it is open |
 | Clubs | `ClubView` | the clubs and the members of the chosen one; what a leader has beyond "leave" is off for a member (not there on phones); each deed asks first and is sent once; what others do shows at once |
 | Alliance quests | `AllianceQuestView` | the officer with a line, the fame and the quests by rank; each quest is asked for once until the server answers, tickets and "all" ask first; what is taken, done or rewarded shows at once (the movie shows it at the next opening) |
+| Home | `HomeInfoView` | the house's words, services and money; a visitor sees less, who may build sees the money and the helpers but changes neither |
+| Home tools | `HomeMenuView` | the row of tools over a house: which there are depends on the owner, the plan and the build mode; as wide as its tools |
+| House points | `HousingPointView` | points, reward, size and what the furniture adds; folds to its first part |
+| Building keys | `ConstructHelpView` | the keys of the build mode; folds to its title |
+| Furnishing list | `CubePaletteView` | thousands of pieces: only the rows in sight have places and pictures; a filter or the search fills the same rows again |
+| Furnishing bill | `CubeBillView` | what the pieces of a plan cost; "yes" buys them or nothing |

@@ -40,6 +40,10 @@ public abstract class BehaviourWindow
     /// <summary>Delegates that are no request (logs, the port's own bookkeeping).</summary>
     public virtual ICollection<string> Ignored => Array.Empty<string>();
 
+    /// <summary>Where the movie's own point lies in the native window, which begins further out when something stands out of it.</summary>
+    public virtual Vector2 Corner => Vector2.Zero;
+    /// <summary>What is open is the native window, not the movie.</summary>
+    public virtual bool Drawn => Dialog.View.Native != null;
     /// <summary>What is compared, in the window's units.</summary>
     public abstract Rect2 Area { get; }
     /// <summary>The first part that holds a point names it.</summary>
@@ -55,8 +59,6 @@ public abstract class BehaviourWindow
     }
     /// <summary>The place of a part by its name, in the window's units: where a person would put the mouse.</summary>
     public abstract Vector2 Place(string kind, int index);
-    /// <summary>Where the native window's corner lies on the movie, when the movie is larger than the window in it.</summary>
-    public virtual Vector2 OnMovie => Vector2.Zero;
     /// <summary>A place depends on what the window shows at that step: it is asked of the native window, and the movie is played with
     /// the same places.</summary>
     public virtual bool PlacesMove => false;

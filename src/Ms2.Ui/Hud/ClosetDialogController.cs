@@ -39,7 +39,7 @@ namespace Ms2.Ui.Hud;
 /// the own emotion battle state the host gives as <see cref="InBattle"/>.
 /// </para>
 /// </summary>
-public sealed class ClosetDialogController : UiController
+public sealed partial class ClosetDialogController : UiController
 {
     public override string Movie => "uiclosetdialog";
     protected override bool TweenEnabled => true;   // UIClosetDialog ctor: SetTweenEnabled(1) (uiclosetdialog.cpp:400)
@@ -119,6 +119,7 @@ public sealed class ClosetDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) { Begin(); return; }
         save = Host.Child("m_save"); clear = Host.Child("m_clear"); putOn = Host.Child("m_putOn"); inputKey = Host.Child("m_inputKey");
         tabBar = Host.Child("m_tab"); tabAdd = Host.Child("m_tabAdd"); equipLayer = Host.Child("m_equipLayer"); symbol = Host.Child("m_symbol");
         if (save == null || clear == null || putOn == null || inputKey == null || tabBar == null || tabAdd == null || equipLayer == null || symbol == null) return;
@@ -128,13 +129,20 @@ public sealed class ClosetDialogController : UiController
         Listen(tabBar, "clikIndexChange", _ => SelectTab(Rt.ToInt32(Host.Get(tabBar, "selectedIndex"))));
         Listen(tabBar, "listIndexChange", _ => OnTabMenu());
         Listen(equipLayer, "listIndexChange", _ => OnEquipLayer(Rt.ToInt32(Host.Get(equipLayer, "selectedIndex"))));
+        Begin();
+    }
+
+    /// <summary>initData, and the first tab opens.</summary>
+    void Begin()
+    {
         MaxTabs = Math.Max(1, Model.Tables.MaxClosetMaxCount);
         MaxNameLength = Math.Max(1, Model.Tables.MaxClosetTabNameLength);
         Store.Limit = MaxTabs;   // the tabs given before the load, at the real limit
         EnsureDefaultTab();
-        Host.Invoke("initData", Host.Obj(("dpTab", TabRows()), ("dpEquipLayer", LayerRows()), ("maxTabCount", MaxTabs)));
-        Host.Set(tabBar, "selectedIndex", 0);
-        SelectTab(0);
+        PushTabs(true);
+        int row = TabAt(again) is { HasInfo: true } ? RowOf(again) : 0;
+        MarkTab(row);
+        SelectTab(row);
     }
 
     void Click(object button, Action action) => Listen(button, "buttonClick", _ => action());
@@ -206,9 +214,9 @@ public sealed class ClosetDialogController : UiController
     /// <summary>The part of ReceiveTab after the store: an open closet shows the rows again and selects the tab.</summary>
     public void OnTabReceived(int index)
     {
-        if (Host?.Entity == null || IsClosed || tabBar == null || TabAt(index) == null) return;
-        Host.Invoke("initData", Host.Obj(("dpTab", TabRows()), ("maxTabCount", MaxTabs)));
-        Host.Set(tabBar, "selectedIndex", RowOf(index));
+        if (!Shows || TabAt(index) == null) return;
+        PushTabs(false);
+        MarkTab(RowOf(index));
         SelectTab(RowOf(index));
     }
 
@@ -223,24 +231,23 @@ public sealed class ClosetDialogController : UiController
         if (Host?.Entity == null) return;
         var visible = Store.All.Where(t => t.HasInfo).ToList();
         var tab = (uint)row < (uint)visible.Count ? visible[row] : null;
+        // the key was asked for the look that was open; the movie's field loses the focus with a press on another tab
+        if (Native != null && pendingKeyTab != null && pendingKeyTab.Index != tab?.Index)
+        {
+            if (pendingKeyBusy) Native.SetAsking(false);   // the question about the pressed key knows its own look
+            else ClearPendingKey();
+        }
         Selected = tab?.Index ?? -1;
         changed.Clear();
         if (tab == null)
         {
             cells = new ClosetCell[Groups.Length];
-            Host.Invoke("updateData", Host.Obj());
+            PushTab(row, null);
             return;
         }
         Layer = tab.Layer;
         cells = Populate(tab);
-        var list = new List<object>();
-        for (int g = 0; g < cells.Length; g++) list.Add(SlotObject(g, cells[g]));
-        Host.Invoke("updateData", Host.Obj(
-            ("dataSlot", Host.Obj(("list", list))),
-            ("selectedEquipLayerTabIndex", Layer),
-            ("enableEquipLayer", tab.ItemsEmpty),
-            ("enableClear", !tab.ItemsEmpty),
-            ("shortCutKeyName", KeyName(KeyOf(tab)))));
+        PushTab(row, tab);
     }
 
     /// <summary>TabIdentifier: the tab's key id, else the first free id of the ten.</summary>
@@ -281,6 +288,7 @@ public sealed class ClosetDialogController : UiController
         ClearPendingKey();
         var tab = TabAt(Selected);
         if (tab == null) return;
+        Native?.SetAsking(true);
         pendingKeyTab = tab;
         int layout = KeyLayout();
         int oldKey = Model?.Keys?.FindKeyByActionAndPriority(KeyOf(tab), layout) ?? 0;
@@ -297,7 +305,7 @@ public sealed class ClosetDialogController : UiController
         if (pendingKeyTab != null && !pendingKeyBusy) ClearPendingKey();
     }
 
-    void ClearPendingKey() { pendingKeyTab = null; pendingKey = 0; pendingKeyBusy = false; }
+    void ClearPendingKey() { pendingKeyTab = null; pendingKey = 0; pendingKeyBusy = false; Native?.SetAsking(false); }
 
     /// <summary>UIClosetDialog::vfunc_13 (@0x140bdb1e0, uiclosetdialog.cpp:540-615): handles a keyboard key press while
     /// waiting for a closet shortcut assignment. Returns true when consumed.</summary>
@@ -378,6 +386,7 @@ public sealed class ClosetDialogController : UiController
     void OnEquipLayer(int index)
     {
         Layer = index is >= 0 and <= 2 ? index : 3;
+        if (Native != null) { Native.SetLayer(Layer); return; }
         Host.Invoke(symbol, "gotoAndStop", Layer switch { 0 => "_game", 1 => "_skin", 2 => "_codi", _ => "_empty" });
     }
 
@@ -463,10 +472,8 @@ public sealed class ClosetDialogController : UiController
         var tab = TabAt(Selected);
         if (tab == null) { changed.Clear(); return; }
         cells = Populate(tab);
-        var list = new List<object>();
-        foreach (int g in changed.OrderBy(x => x)) list.Add(SlotObject(g, cells[g]));
+        PushChanged();
         changed.Clear();
-        Host.Invoke("updateSlotItems", list);
     }
 
     // ---- buttons ----
@@ -560,8 +567,8 @@ public sealed class ClosetDialogController : UiController
             var t = new ClosetTab { Index = i, Name = name, HasInfo = true };
             Store.Put(t);
             Send(WardrobeRequest.RenameTab(i, name));
-            Host.Invoke("initData", Host.Obj(("dpTab", TabRows()), ("maxTabCount", MaxTabs)));
-            Host.Invoke(tabBar, "set_selectedIndex", RowOf(i));
+            PushTabs(false);
+            if (Native == null) Host.Invoke(tabBar, "set_selectedIndex", RowOf(i));
             SelectTab(RowOf(i));
             return true;
         };
@@ -590,8 +597,8 @@ public sealed class ClosetDialogController : UiController
             {
                 t.Name = name;
                 Send(WardrobeRequest.RenameTab(t.Index, name));
-                Host.Invoke("initData", Host.Obj(("dpTab", TabRows()), ("maxTabCount", MaxTabs)));
-                Host.Set(tabBar, "selectedIndex", RowOf(t.Index));
+                PushTabs(false);
+                MarkTab(RowOf(t.Index));
             }
             return true;
         };

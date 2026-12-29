@@ -111,7 +111,7 @@ public abstract class PlacedHudBehaviour : BehaviourWindow
             case "body": return At(w.Width / 2, w.Height - 6);
             case "up arrow": return At(list.Bar.X + list.Bar.Width / 2, list.Bar.Y + list.Bar.Arrow / 2);
             case "down arrow": return At(list.Bar.X + list.Bar.Width / 2, list.Bar.Y + list.Bar.Arrow * 1.5 + list.Bar.Track);
-            case "thumb": return At(list.Bar.X + list.Bar.Width / 2, list.Bar.Y + list.Bar.Arrow + 12);         // while the first row is shown
+            case "thumb": return At(list.Bar.X + list.Bar.Width / 2, list.Bar.Y + list.Bar.Arrow + Math.Min(12, list.Bar.ThumbHeight / 2));         // while the first row is shown
             case "track": return At(list.Bar.X + list.Bar.Width / 2, list.Bar.Y + list.Bar.Arrow + list.Bar.Track - 12);
         }
         var all = w.Places;

@@ -387,9 +387,10 @@ public sealed class PhoneHouseWindow : PhoneWindow
         var list = page.List;
         list.Rim = M.Rim;
         var into = new Column(this, list.Parts, right - left);
+        int row = 0, room = Math.Max(1, b.Bottom - Edge - top);
         switch (Shown)
         {
-            case Tab.Tools: AddTools(ref into); break;
+            case Tab.Tools: row = AddTools(ref into, room); break;
             case Tab.House: AddHouse(ref into); break;
             default: AddPoints(ref into); break;
         }
@@ -399,7 +400,8 @@ public sealed class PhoneHouseWindow : PhoneWindow
         if (tabs.Count == 1) b = b with { H = Math.Min(b.H, top + list.Content + Edge - b.Y) };
         page.Box = ground.Box = b;
         list.View = new PhoneRect(left, top, right - left, Math.Max(1, b.Bottom - Edge - top));
-        list.Row = 0;
+        if (row > 0) list.View = list.View with { H = Math.Min(list.View.H, (list.View.H + g) / row * row - g) };
+        list.Row = row;
         list.Sized();
         list.Bar = list.Content > list.View.H ? new PhoneRect(b.Right - M.S(20), list.View.Y, M.S(6), list.View.H) : default;
     }
@@ -441,11 +443,12 @@ public sealed class PhoneHouseWindow : PhoneWindow
         }
 
         /// <summary>Buttons with a picture and a name, in as many columns as have room; all names have one size and begin at one place.</summary>
-        public void Cells(string row, List<PhoneKit.Cell> cells)
+        public void Cells(string row, List<PhoneKit.Cell> cells, int high = 0)
         {
             if (cells.Count == 0) return;
             var of = w;
-            int g = w.M.Gap, high = w.M.Button, columns = PhoneHouseRoom.Columns(w.M, wide), each = (wide - (columns - 1) * g) / columns, first = into.Count, widest = cells.Max(c => of.IconWide(c.Icon));
+            if (high == 0) high = w.M.Button;
+            int g = w.M.Gap, columns = PhoneHouseRoom.Columns(w.M, wide), each = (wide - (columns - 1) * g) / columns, first = into.Count, widest = cells.Max(c => of.IconWide(c.Icon));
             foreach (string icon in of.Shown == Tab.House ? HousePictures : []) widest = Math.Max(widest, of.IconWide(icon));
             for (int round = 0, least = w.M.S(42), seen = least; round < 2; round++)
             {
@@ -488,7 +491,9 @@ public sealed class PhoneHouseWindow : PhoneWindow
         else Call(of, call);
     }
 
-    void AddTools(ref Column into)
+    /// <param name="room">The height they have to themselves: where not all of them show at once, the rows that do share it, and the list rests at whole rows.</param>
+    /// <returns>From one row to the next, 0 where the list rests anywhere.</returns>
+    int AddTools(ref Column into, int room = 0)
     {
         var cells = new List<PhoneKit.Cell>();
         if (menu is { } m)
@@ -499,7 +504,11 @@ public sealed class PhoneHouseWindow : PhoneWindow
                 var t = tool;
                 cells.Add(Cell(tool.Button, First(NameOf(tool, on)), ToolPicture(tool, on, off), tool.TextKey, () => Use(m, t.Button, t.Call, on), off ? Tip(tool.TextKey) : null, on ? PhoneLook.CellOn : PhoneLook.Cell));
             }
-        into.Cells("tools", cells);
+        int g = M.Gap, columns = PhoneHouseRoom.Columns(M, into.Wide), rows = (cells.Count + columns - 1) / columns, shown = (room + g) / (M.Button + g);
+        bool share = shown > 0 && rows > shown;
+        int high = share ? (room + g) / shown - g : M.Button;
+        into.Cells("tools", cells, high);
+        return share ? high + g : 0;
     }
 
     /// <summary>The two modes say what the tap does now; the client has those words from its older house window.</summary>

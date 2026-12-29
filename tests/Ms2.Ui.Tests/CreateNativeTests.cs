@@ -146,22 +146,22 @@ public class CreateNativeTests
         var v = r.C.View;
         r.Press("item 1", CreateSpot.Item, 1);
         Assert.That(v.Custom, Is.Not.Null);
-        Assert.That(v.Sliders, Is.EqualTo(3));
+        Assert.That(v.Custom!.Sliders, Is.EqualTo(3));
         for (int i = 1; i < v.Custom!.Positions.Count; i++)
         {
             r.C.Told.Clear();
             r.Press("place " + i, CreateSpot.Position, i);
-            Assert.That(r.C.Told, Is.EqualTo(new[] { CreateView.PositionCall + " " + i }));
+            Assert.That(r.C.Told, Is.EqualTo(new[] { CreateCustom.PositionCall + " " + i }));
         }
-        for (int i = 0; i < v.Sliders; i++)
+        for (int i = 0; i < v.Custom!.Sliders; i++)
         {
             r.C.Told.Clear();
-            v.Slide(i, 0);
-            v.Slide(i, 0);
+            v.Custom!.Slide(i, 0);
+            v.Custom!.Slide(i, 0);
             Assert.That(r.C.Told, Has.Count.EqualTo(1), "the same value is not told again");
-            Assert.That(v.ShareOf(i), Is.Zero);
-            v.Slide(i, 1);
-            Assert.That(v.ShareOf(i), Is.EqualTo(1));
+            Assert.That(v.Custom!.ShareOf(i), Is.Zero);
+            v.Custom!.Slide(i, 1);
+            Assert.That(v.Custom!.ShareOf(i), Is.EqualTo(1));
         }
         r.Press("item 2", CreateSpot.Item, 2);
         Assert.That(v.Custom, Is.Null, "an item without anything to change closes the panel");
