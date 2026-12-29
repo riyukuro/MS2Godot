@@ -83,7 +83,7 @@ public partial class MailWindowMovieTests
         {
             var w = Mails.Open(native, letter);
             w.C.SenderMenuRequested += (name, x, y) => said.Add($"{name} {x - w.Entity.x:0.#} {y - w.Entity.y:0.#}");
-            w.Click(MailWindow.TabX + MailWindow.TabWidth * 1.5, MailWindow.TabY + 15);
+            w.Click(MailWindow.TabX + MailWindow.TabStep + MailWindow.TabWidth / 2, MailWindow.TabY + 15);
             w.Move(MailWindow.ListX + inRow, MailWindow.ListY + 17);
             w.P.MouseButton(true, Player.RightButton); w.Pass(2);
             w.P.MouseButton(false, Player.RightButton); w.Pass(2);
