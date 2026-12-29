@@ -131,7 +131,9 @@ public sealed partial class NativeQuestGuide : NativeDockPart
     public double ListY { get; private set; }
 
     protected override int TooltipId => -9;
-    protected override double KeptHeight
+    protected override double KeptHeight => ListHeight;
+    /// <summary>What of the tracker stays on the stage: as high as its list.</summary>
+    internal double ListHeight
     {
         get
         {

@@ -176,6 +176,46 @@ public class ChatWindowHostTests
         if (before == after) Assert.That(folder.Files["messengerdialog0.xml"], Is.EqualTo(file));
     }
 
+    /// <summary>A window let go half below the screen by an earlier version shows whole. A stage that is too small for a place does not cost
+    /// it, also when the window is saved there; one that is moved or made larger there has its new place.</summary>
+    [TestCase(1300, 820)]
+    [TestCase(200, 990)]
+    [TestCase(1000, 300)]
+    [GameData]
+    public void ASmallStageShowsTheWindowAndDoesNotCostItsPlace(int x, int y)
+    {
+        var host = Open(true);
+        var e = (AsDisplayObject)host.Entity;
+        void Size(double w, double h)
+        {
+            var (ow, oh) = (host.Player.StageW, host.Player.StageH);
+            (host.Player.StageW, host.Player.StageH) = (w, h);
+            host.Controller.Resize(ow, oh, w, h);
+        }
+        void Whole(string when)
+        {
+            Assert.That(e.x, Is.InRange(0, host.Player.StageW - drawn.Window.Width), when);
+            Assert.That(e.y, Is.InRange(0, host.Player.StageH - DockPolicy.Below(model) - drawn.Window.Height), when);
+        }
+        Size(1920, 1080);
+        (e.x, e.y) = (x, y);
+        chat.SaveTransform();
+        host.Controller.LayoutAndClear(1920, 1080);
+        Whole("on the same stage");
+        var (px, py) = (e.x, e.y);
+        chat.SaveTransform();
+        Size(900, 640);
+        Whole("on a small one");
+        chat.SaveTransform();
+        Size(1920, 1080);
+        Assert.That((e.x, e.y), Is.EqualTo((px, py)), "the old size again");
+        Size(900, 640);
+        (e.x, e.y) = (40, 50);
+        chat.SaveTransform();
+        Size(1920, 1080);
+        Assert.That((e.x, e.y), Is.EqualTo((40.0, 50.0)), "moved on the small one");
+    }
+
     [Test]
     [GameData]
     public void ReleaseGivesTheControllerBackToTheMovie()

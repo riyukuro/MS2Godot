@@ -124,7 +124,7 @@ public sealed partial class MinimapController
     {
         if (native != null) return native.Width;
         double wide = PartHost == null && Host?.Entity != null ? Num(Host.Get(Host.Entity, "m_windowWidth")) : 0;
-        return wide > 0 ? wide : SavedWidth;
+        return wide > 0 ? wide : SavedWidth > 0 || PartHost == null ? SavedWidth : NativeMinimap.BaseWidth;
     }
 
     /// <summary>Where the small window is now; the large one, and what a view from outside shows, are not where the player put it.</summary>
@@ -137,7 +137,7 @@ public sealed partial class MinimapController
     /// <summary>Ours: also without a settings file the window stays where it was let go.</summary>
     protected override void OnAfterStopDrag() => TakeCorner();
 
-    internal (double X, double Y) CornerPlace() => corner.Place(Host, WindowWide(), NativeMinimap.TitleHeight);
+    internal (int X, int Y) CornerPlace() => corner.Place(Host, WindowWide(), native?.KeptHeight ?? NativeMinimap.TitleHeight);
 
     /// <summary>ApplyAlignment (:2243): in the stage's upper right corner, or where the player moved it.</summary>
     protected override bool AlignEntity(double stageW, double stageH)
@@ -148,7 +148,7 @@ public sealed partial class MinimapController
         else if (WindowWide() is > 0)
         {
             var (x, y) = CornerPlace();
-            SetPositionInt((int)x, (int)y);
+            SetPositionInt(x, y);
         }
         else return base.AlignEntity(stageW, stageH);
         return true;

@@ -151,7 +151,7 @@ public sealed class QuestGuideController : UiController
     /// <summary>vfunc_54 (@0x141aab180): after UIDialog's, the saved corner, else the one of the place the file has.</summary>
     protected override void LoadSettings(DialogSettings s)
     {
-        if (Host?.Entity != null) corner.Load(s, Host, Position(), GuideWidth);
+        if (Host?.Entity != null) corner.Load(s, Host, GuideWidth);
         if (!RememberState) return;
         bool mission = missionToggle;
         bool collapsed = Collapsed;
@@ -183,6 +183,7 @@ public sealed class QuestGuideController : UiController
     {
         if (RememberState && Host?.Folder?.Read(TypeName + ".xml") != null) Pages.Remove(ResolveCharacterId());     // the file's page, not this run's
         LoadTransform();
+        LayoutAgain();
         if (!RememberState || !Loaded) return;
         ShownPage = MoviePage(SavedPageIndex);
         ApplyCollapsedVisibility();
@@ -348,6 +349,7 @@ public sealed class QuestGuideController : UiController
         if (navigation && !Drawn) Host.Set(Host.Entity, "m_funcGetNavigation", (Func<object[], object>)GetNavigation);
         loadedBarsY = Drawn ? null : BarsY();
         BuildAll();
+        if (laidOut) PlaceAtCorner();       // now that its list is there
     }
 
     /// <summary>
@@ -459,8 +461,15 @@ public sealed class QuestGuideController : UiController
         if (Host?.Entity == null) return;
         if (RealignMarked) corner.Reset();
         laidOut = true;
-        var (x, y) = corner.Place(Host, GuideWidth, 1);
-        SetPositionInt((int)x, (int)y);
+        PlaceAtCorner();
+    }
+
+    /// <summary>Where the player put it all of its list shows, as while the mouse moves it; where it stands by itself a long list goes on
+    /// below the screen, as in the client.</summary>
+    void PlaceAtCorner()
+    {
+        var (x, y) = corner.Place(Host, GuideWidth, corner.Moved ? Part?.ListHeight ?? 1 : 1);
+        SetPositionInt(x, y);
     }
 
     /// <summary>CAlignmentInfo(6, 0, 330) (uiquesteventlistener.cpp:1073): how far down the stage the guide's top sits.</summary>

@@ -242,7 +242,7 @@ public sealed class MessengerController : UiController
     void TakePlace()
     {
         if (!view.Placed) return;
-        UpdateAlignAndOffset();
+        if (stood is not { } s || s.At != Position() || s.Size != DockedSize) UpdateAlignAndOffset();
         fileWidth = (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "width")));
         fileHeight = (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "height")));
     }
@@ -523,8 +523,19 @@ public sealed class MessengerController : UiController
     /// <summary>vfunc_43 (:799): with m_60 clear the window is placed by its align type and offsets (ASDisplayObject::vfunc_2).</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (view?.Placed != false) Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        if (view?.Placed == false) return;
+        Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        if (DockedSize is not var (w, h) || stageW <= 0 || stageH <= 0) return;
+        // ours: all of the window shows, also on a stage that is too small for its place, which stays the window's; earlier versions let it go
+        // with its lower half below the screen, input line and all
+        var (x, y) = Position();
+        const float Over = 8;                                // what the frame may stand over an edge
+        if (x < -Over || y < -Over || x + w > stageW + Over || y + h > stageH + Over) ClampToStage(stageW, stageH);
+        stood = (Position(), DockedSize);
     }
+
+    /// <summary>Where <see cref="Layout"/> put the window for its align type and offsets: one that stands there still, as large, was not moved.</summary>
+    ((float X, float Y) At, (float W, float H)? Size)? stood;
 
     /// <summary>One window of <see cref="MessengerBrowser.RestackWindows"/>: put at (x, y) from the bottom left corner
     /// (ASDisplayObject::vfunc_2 with align type 7), its align type and offsets taken from there; gives its height, rounded up.</summary>

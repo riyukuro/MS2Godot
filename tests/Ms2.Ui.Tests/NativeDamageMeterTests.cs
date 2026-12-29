@@ -143,6 +143,9 @@ public class NativeDamageMeterTests
             return told.ToArray();
         }
         string[] movie = Of(false), drawn = Of(true);
+        // the movie does not come back from the small stage it had to be moved on
+        Assert.That(drawn[^2..], Is.EqualTo(new[] { "back: 1500,700", "new start: 1500,700" }));
+        (movie, drawn) = (movie[..^2], drawn[..^2]);
         for (int i = 0; i < movie.Length; i++) TestContext.Out.WriteLine($"METER {kind} {movie[i]} | {drawn[i]}");
         Assert.That(drawn, Is.EqualTo(movie));
     }

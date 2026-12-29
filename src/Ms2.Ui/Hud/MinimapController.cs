@@ -913,9 +913,9 @@ public sealed partial class MinimapController : UiController, Ms2.Ui.Skills.ISto
     /// <see cref="RememberState"/> is enabled.</summary>
     protected override void SaveSettings(DialogSettings s)
     {
-        if (!uiInitialized || InHomeField) return;
-        TakeCorner();
+        if (uiInitialized && !InHomeField) TakeCorner();
         corner.Save(s);
+        if (!uiInitialized || InHomeField) return;
         if (!RememberState) return;
         float zoom = SavedScale;
         int width = SavedWidth, height = SavedHeight, bgAlpha = SavedBgAlpha, mapAlpha = SavedMapAlpha;
@@ -954,7 +954,7 @@ public sealed partial class MinimapController : UiController, Ms2.Ui.Skills.ISto
     protected override void LoadSettings(DialogSettings s)
     {
         if (RememberState) LoadWindow(s);
-        if (Host?.Entity != null) corner.Load(s, Host, Position(), WindowWide());
+        if (Host?.Entity != null) corner.Load(s, Host, WindowWide());
     }
 
     void LoadWindow(DialogSettings s)
@@ -997,6 +997,7 @@ public sealed partial class MinimapController : UiController, Ms2.Ui.Skills.ISto
         LoadTransform();
         saveDirty = false;      // a zoom waiting to be saved is the replaced file's
         if (RememberState && uiInitialized && Host?.Entity != null) BuildUIData();
+        LayoutAgain();
         if (QuestDisplay == null) return;
         questStamp++;
         RefreshQuestIconChecks(QuestDisplay());

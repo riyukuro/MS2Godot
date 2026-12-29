@@ -27,6 +27,7 @@ public sealed class TriggerTimerDialogController : UiController
     /// unloads at once (FUN_141924330, uidialog.cpp:393) and a following OpenDialog loads it again.</summary>
     protected override bool TweenEnabled => false;
     protected override bool HasDragBar => PartHost != null || base.HasDragBar;
+    protected override bool KeepsGivenPlace => PartHost != null;
     public override bool AlwaysOn => true;                         // ctor SetFlag(0, 1)
 
     /// <summary>The field timer it reads (WorldService's).</summary>

@@ -218,13 +218,16 @@ public sealed partial class NativeMinimap
     /// <summary>A slider keeps its tooltip while it is moved.</summary>
     static bool IsSlider(object hit) => hit == (object)MapSlider || hit == (object)BackSlider;
 
+    /// <summary>What of the window stays on the stage: all of it.</summary>
+    internal double KeptHeight => Minimized ? TitleHeight : PanelBottom;
+
     void Drag()
     {
         var (x, y) = Mouse();
         switch (drag)
         {
             case DragOf.Window:
-                (Entity.x, Entity.y) = DockPolicy.Place(Entity.x + x - grabX, Entity.y + y - grabY, Width, Minimized ? TitleHeight : PanelBottom,
+                (Entity.x, Entity.y) = DockPolicy.Place(Entity.x + x - grabX, Entity.y + y - grabY, Width, KeptHeight,
                     Host.Player.StageW, Host.Player.StageH, DockPolicy.Below(Host.Model));
                 break;
             case DragOf.Grip:
