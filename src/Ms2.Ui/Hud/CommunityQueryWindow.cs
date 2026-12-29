@@ -1,6 +1,6 @@
 namespace Ms2.Ui.Hud;
 
-public enum CommunityQueryPart { None, Panel, Bar, Name, Memo, Ok, Cancel }
+public enum CommunityQueryPart { None, Bar, Name, Memo, Ok, Cancel }
 
 /// <summary>
 /// The small friend window drawn without its movie, in the original's layout (symbol buddy_dialog_msgbox): what stands where and what
@@ -10,7 +10,7 @@ public sealed partial class CommunityQueryWindow : IDrawnWindow
 {
     /// <summary>The place the window takes on the stage, without the shade of its frame.</summary>
     const double Width = 356, Height = 226;
-    public static readonly ChatRect Bar = new(24, 14, 313, 30), NameBox = new(21, 66, 318, 34);
+    public static readonly ChatRect NameBox = new(21, 66, 318, 34);
     public const double MemoHeight = 52, MemoLines = 38;
 
     /// <summary>How much higher the second box is for two lines of a larger text.</summary>
@@ -21,7 +21,6 @@ public sealed partial class CommunityQueryWindow : IDrawnWindow
     double Drop => Extra + (Warning > 0 ? Warning + 1 : 0);
 
     public ChatRect MemoBox => new(21, 104, 318, MemoHeight + Extra);
-    public ChatRect Panel => new(24, 14, 313, 206 + Drop);
     public ChatRect Ok => new(73, 176 + Drop, 106, 42);
     public ChatRect Cancel => new(179, 176 + Drop, 106, 42);
     /// <summary>The window's ground, and the lighter one inside it.</summary>
@@ -79,8 +78,7 @@ public sealed partial class CommunityQueryWindow : IDrawnWindow
         : Cancel.Has(x, y) ? CommunityQueryPart.Cancel
         : NameBox.Has(x, y) ? CommunityQueryPart.Name
         : MemoBox.Has(x, y) ? CommunityQueryPart.Memo
-        : Bar.Has(x, y) ? CommunityQueryPart.Bar
-        : Panel.Has(x, y) ? CommunityQueryPart.Panel : CommunityQueryPart.None;
+        : Ground.Has(x, y) ? CommunityQueryPart.Bar : CommunityQueryPart.None;   // the movie's title bar lies under all of the window
 
     /// <summary>A button's look: 0 up, 1 over, 2 down, 3 resting.</summary>
     public int StateOf(CommunityQueryPart p) =>
@@ -107,7 +105,7 @@ public sealed partial class CommunityQueryWindow : IDrawnWindow
     }
 
     static readonly PressSounds PartSounds = PressSounds.Of(
-        (CommunityQueryPart.None, "no part"), (CommunityQueryPart.Panel, "the window's picture"), (CommunityQueryPart.Bar, "the title bar"),
+        (CommunityQueryPart.None, "no part"), (CommunityQueryPart.Bar, "the title bar"),
         (CommunityQueryPart.Name, "a text field"), (CommunityQueryPart.Memo, "a text field"));
     public PressSounds Sounds => PartSounds;
     public string PressSound(double x, double y) =>

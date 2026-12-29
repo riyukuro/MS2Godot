@@ -37,6 +37,7 @@ public sealed class CharacterAbilityWindow : PlacedWindow
 
     public override double Width => W;
     public override double Height => H;
+    public override double BarHeight => 70;
     public override PressSounds Sounds => sounds;
 
     void Put(PlaceList into, TraitSpot part, int index, double x, double y, double w, double h, long thing = 0, bool off = false) =>

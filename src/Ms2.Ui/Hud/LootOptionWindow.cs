@@ -29,7 +29,8 @@ public sealed class LootOptionWindow : PlacedWindow
 
     public override double Width => Wide;
     public override double Height => Whole - (LootOptionView.Count - View.Shown.Count) * Step;
-    public override double BarHeight => 40;
+    /// <summary>The movie's title bar is most of the window, down to its buttons.</summary>
+    public override double BarHeight => Height - 90;
     public override PressSounds Sounds => sounds;
 
     protected override void Lay(PlaceList into)
