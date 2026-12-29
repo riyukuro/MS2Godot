@@ -10,7 +10,8 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/updates_apart.tscn) that jobs done once an interval do not meet on one frame: 40 far figures'
 /// poses (<see cref="OffscreenAnimation"/>, every 0.2 s) and 40 standing owners' shadows (<see cref="BlobShadow"/>, every
 /// 1.5 s), all begun on one frame, at 400 frames a second, with a frame of a third of a second in between. After it no frame
-/// may update more than <see cref="Most"/> of them, and each is still updated as often as its interval says.
+/// may update more than <see cref="Most"/> of them, and each is still updated as often as its interval says. At 30
+/// and 20 frames a second none waits longer than its interval.
 /// Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class UpdatesApartCheck : Node3D
@@ -52,6 +53,26 @@ public partial class UpdatesApartCheck : Node3D
         if (Math.Abs(all - want) > Owners) fails.Add($"{what}: {all} in {seconds} s, want {want:0}");
     }
 
+    /// <summary>At 30 and 20 frames a second no owner waits more frames than the interval fills, so none is updated less often than
+    /// when each began its interval anew. <paramref name="ran"/> tells what the last frame did, by owner.</summary>
+    void Slow(string what, double interval, bool[] ran, Func<double, int> frame)
+    {
+        foreach (int fps in new[] { 30, 20 })
+        {
+            double dt = 1.0 / fps;
+            var last = new int[Owners];
+            int longest = 0, limit = (int)Math.Ceiling(interval * fps - 1e-6) + 1;   // one more: the sum of the frames' lengths rounds
+            for (int f = 1; f <= fps * 10; f++)
+            {
+                frame(dt);
+                for (int i = 0; i < Owners; i++) if (ran[i]) { longest = Math.Max(longest, f - last[i]); last[i] = f; }
+            }
+            for (int i = 0; i < Owners; i++) longest = Math.Max(longest, fps * 10 - last[i]);
+            GD.Print($"updates apart: {what} at {fps} fps: the longest wait {longest} frames (at most {limit})");
+            if (longest > limit) fails.Add($"{what} at {fps} fps: one waited {longest} frames, want at most {limit}");
+        }
+    }
+
     void Poses()
     {
         var gate = new OffscreenAnimation { Focus = () => new Vector3(100000, 0, 0) };
@@ -77,17 +98,21 @@ public partial class UpdatesApartCheck : Node3D
             players[i].Play("Idle");
             gate.Add(players[i], model, 10);
         }
-        Measure("poses", gate.SkipInterval, 2, dt =>
+        var ran = new bool[Owners];
+        int Frame(double dt)
         {
             gate._Process(dt);
             int n = 0;
             for (int i = 0; i < Owners; i++)
             {
                 double p = players[i].CurrentAnimationPosition;
-                if (p != at[i]) { at[i] = p; n++; }
+                ran[i] = p != at[i];
+                if (ran[i]) { at[i] = p; n++; }
             }
             return n;
-        });
+        }
+        Measure("poses", gate.SkipInterval, 2, Frame);
+        Slow("poses", gate.SkipInterval, ran, Frame);
         if (gate.FarCount != Owners) fails.Add($"poses: {gate.FarCount} far figures, want {Owners}");
     }
 
@@ -102,16 +127,20 @@ public partial class UpdatesApartCheck : Node3D
             if (shadows[i] == null) { fails.Add("no shadow (texture missing?)"); return; }
             shadows[i].SetProcess(false);
         }
-        Measure("shadows", 1.5, 6, dt =>
+        var ran = new bool[Owners];
+        int Frame(double dt)
         {
             int n = 0;
-            foreach (var s in shadows)
+            for (int i = 0; i < Owners; i++)
             {
-                s.Visible = false;      // a cast that finds the floor shows it
-                s._Process(dt);
-                if (s.Visible) n++;
+                shadows[i].Visible = false;      // a cast that finds the floor shows it
+                shadows[i]._Process(dt);
+                ran[i] = shadows[i].Visible;
+                if (ran[i]) n++;
             }
             return n;
-        });
+        }
+        Measure("shadows", 1.5, 6, Frame);
+        Slow("shadows", 1.5, ran, Frame);
     }
 }
