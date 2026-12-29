@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Godot;
@@ -785,7 +784,7 @@ public sealed partial class EffectPreload : Node
             while (queue.Count > 0 && queue.Peek().Done) queue.Dequeue();   // one done before its turn leaves the list here
             Files++;
             // the file's own pixels no load took (the cache had their textures): the others are a half made body's, or another file's
-            if (f.ToDecode != null) mb.DropStaged(f.ToDecode.Select(static t => t.Key));
+            for (int i = 0; i < (f.ToDecode?.Count ?? 0); i++) mb.DropStaged(f.ToDecode[i].Key);
         }
         Took(t0);
         return true;

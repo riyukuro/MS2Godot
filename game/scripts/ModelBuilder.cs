@@ -3021,6 +3021,14 @@ public sealed partial class ModelBuilder
         staged.Clear();
     }
 
+    /// <summary>Lets go of the staged pixels of <paramref name="key"/> when no load took them.</summary>
+    internal bool DropStaged(string key)
+    {
+        if (!staged.Remove(key, out var img)) return false;
+        img.Dispose();
+        return true;
+    }
+
     /// <summary>Lets go of the staged pixels of <paramref name="keys"/> no load took (the others stay for their own owner); the
     /// count let go.</summary>
     internal int DropStaged(IEnumerable<string> keys)
