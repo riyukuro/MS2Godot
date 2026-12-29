@@ -232,6 +232,35 @@ public sealed class UpdatePlaceTests : IDisposable
     }
 
     [Test]
+    public void AVersionThatEndsByItselfBeforeItsFirstPageGetsThreeStarts()
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        Assert.IsTrue(first.Send(7));       // the button
+        first.Hold.Dispose();
+        for (int i = 0; i < 3; i++)
+        {
+            if (i > 0)
+            {
+                var old = new UpdatePlace(game, user);
+                Assert.AreEqual(UpdateStart.GoToNew, old.AtStart(1, DateTime.UtcNow));
+                old.Hold.Dispose();
+            }
+            var next = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user);
+            next.AtStart(1, DateTime.UtcNow);
+            next.NotYet();
+            next.Hold.Dispose();
+        }
+        var after = new UpdatePlace(game, user);
+        Assert.AreEqual(UpdateStart.WentBack, after.AtStart(1, DateTime.UtcNow));
+        Assert.IsTrue(after.IsRefused(NewTag));
+        Assert.AreEqual("old", Starts(game, "after three"));
+        after.Hold.Dispose();
+    }
+
+    [Test]
     public void WhileAnotherClientRunsNothingIsReplaced()
     {
         var (game, user) = Fresh();

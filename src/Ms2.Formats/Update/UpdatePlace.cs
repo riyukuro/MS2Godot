@@ -35,6 +35,7 @@ public sealed class UpdatePlace
     public const string SwitchPack = "MS2Godot.update.pck";
     /// <summary>A client that was sent to the new version this short a time ago may still be on its way.</summary>
     static readonly TimeSpan OnItsWay = TimeSpan.FromSeconds(30);
+    const int MostQuits = 3;
     static readonly int[] Waits = [50, 100, 200, 400, 800];
 
     readonly UpdateFiles files;
@@ -74,7 +75,8 @@ public sealed class UpdatePlace
 
     // ---- how far it is
 
-    sealed record State(string Tag, string Step, int From, DateTime Utc);
+    /// <param name="Quits">How often the new version ended by itself before its first page.</param>
+    sealed record State(string Tag, string Step, int From, DateTime Utc, int Quits = 0);
 
     State Read()
     {
@@ -82,9 +84,9 @@ public sealed class UpdatePlace
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    void Mark(string tag, string step, int from)
+    void Mark(string tag, string step, int from, int quits = 0)
     {
-        Do("mark " + step, () => Options.AtomicFile.Write(StateFile, JsonSerializer.Serialize(new State(tag, step, from, DateTime.UtcNow))));
+        Do("mark " + step, () => Options.AtomicFile.Write(StateFile, JsonSerializer.Serialize(new State(tag, step, from, DateTime.UtcNow, quits))));
         files.Settle(Work);
     }
 
@@ -120,12 +122,12 @@ public sealed class UpdatePlace
                 if (state.Step == "tried" && utc - state.Utc is var age)
                 {
                     if (age < OnItsWay && age > -OnItsWay) return UpdateStart.AsAlways;
-                    Do("refuse", () => Options.AtomicFile.Write(refused, state.Tag));
-                    Clear();
+                    Refuse(state.Tag);
                     return UpdateStart.WentBack;
                 }
+                if (state is { Step: "ready", Quits: >= MostQuits }) { Refuse(state.Tag); return UpdateStart.WentBack; }
                 if (!mayGo) return UpdateStart.AsAlways;
-                Mark(state.Tag, state.Step == "ready" ? "tried" : state.Step, process);
+                Mark(state.Tag, state.Step == "ready" ? "tried" : state.Step, process, state.Quits);
                 return UpdateStart.GoToNew;
             }
             Clear();
@@ -141,10 +143,17 @@ public sealed class UpdatePlace
         if (FromNew && Read() is { Step: "ready" or "tried" } s) Mark(s.Tag, "started", s.From);
     }
 
-    /// <summary>The player ended the new version before its first page: that is no fault of the version.</summary>
+    /// <summary>The new version ended by itself before its first page. The player may have closed it, so it gets another start; one that does so
+    /// each time would be sent to for ever, so not more than <see cref="MostQuits"/>.</summary>
     public void NotYet()
     {
-        if (FromNew && Read() is { Step: "tried" } s) Mark(s.Tag, "ready", 0);
+        if (FromNew && Read() is { Step: "tried" } s) Mark(s.Tag, "ready", 0, s.Quits + 1);
+    }
+
+    void Refuse(string tag)
+    {
+        Do("refuse", () => Options.AtomicFile.Write(refused, tag));
+        Clear();
     }
 
     /// <summary>Takes the update's folder away. The player's files among the replaced ones go to their place first.</summary>
@@ -207,11 +216,11 @@ public sealed class UpdatePlace
         Mark(list.Tag, "ready", 0);
     }
 
-    /// <summary>The player starts the new version now: the client that is about to end sends the next one.</summary>
+    /// <summary>The client that ends starts the new version, right after this.</summary>
     public bool Send(int process)
     {
         if (FromNew || Read() is not { Step: "ready" } s) return false;
-        Mark(s.Tag, "tried", process);
+        Mark(s.Tag, "tried", process, s.Quits);
         return true;
     }
 

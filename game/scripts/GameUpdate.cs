@@ -121,7 +121,8 @@ public static class GameUpdate
         try
         {
             if (!started) place.NotYet();
-            if (next is { } n) Start(n.Program, n.Arguments);
+            // noted only now: a client that dies between the button and here has not tried the new version
+            if (next is { } n && (place.FromNew || place.Send(System.Environment.ProcessId))) Start(n.Program, n.Arguments);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception) { GD.PushWarning("update: the next start failed: " + e.GetType().Name); }
         place.Hold.Dispose();
@@ -274,9 +275,7 @@ public static class GameUpdate
     /// <summary>Ends the game and starts the new version.</summary>
     public static bool Restart(SceneTree tree)
     {
-        if (Phase != UpdatePhase.Ready && Waiting == null) return false;
-        try { if (!place.Send(System.Environment.ProcessId)) return false; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        if (Waiting == null) return false;
         next = (Path.Combine(place.New, Path.GetFileName(program)), UpdateArguments.Kept(arguments));
         RunFiles.Quit(tree);
         return true;
