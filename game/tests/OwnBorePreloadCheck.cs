@@ -91,6 +91,14 @@ public partial class OwnBorePreloadCheck : Node3D
                     bodyKeys.Key(text, bore);
                 }
             }
+            // and the rest face of a fight, as the first stance change shows it
+            if (pc.FaceEmotion?.Group.Find("defaultBattle")?.Texture is { } fight)
+            {
+                now += 60_000;
+                pc.FaceEmotion.Play("default", false, now, effects: false);
+                pc.FaceEmotion.SetBattle(true, now);
+                for (int f = 0, at = 0; f < fight.Frames.Count; at += fight.Frames[f++].Delay) pc.FaceEmotion.Tick(now + at + 1);
+            }
             GD.Print($"own bore preload: {bodyDir}, {bores.Count} sequences, {task.Result.Count} keys, {reads} kf reads, {played.Count} played, {listed.Count} listed: {string.Join(", ", listed)}");
             Expect(played.Count > 0 && emotions > 0, $"{bodyDir}: the sequences play {played.Count} effects and {emotions} emotions (the check sees nothing)");
             Expect(builder.Decodes == decodes, $"{bodyDir}: {builder.Decodes - decodes} textures of the face were decoded as it showed them");

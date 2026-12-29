@@ -150,8 +150,12 @@ public partial class OwnSkillPreloadCheck : Node3D
             var (visual, anim, md, bodyDir) = Look.PlayerLook.Build(bodies, packs);
             pc = Player.Create(visual, anim, new Movement.NxController.FaceGrids());
             pc.Anims = Movement.ActionAnims.Load(packs, bodies, md, anim, bodyDir);
+            pc.Weapons = EquipApplier.RigOf(visual);
             typeof(LiveSession).GetField("player", Any)!.SetValue(session, pc);
             Call("PrefetchOwnCasts", field);
+            string weapon = pc.Weapons?.Prefix ?? "";
+            int leap = pc.Anims.Prefetch([weapon + "Jump_Fall_A", weapon + "Jump_Land_A"]);
+            Expect(weapon.Length > 0 && leap == 0, $"{leap} sequences of a leap's end with the weapon in hand ({weapon}) are not read ahead");
             int unread = pc.Anims.Prefetch(["SwimIdle_" + gem.Kf, "SwimRun_" + gem.Kf, "SwimDash_" + gem.Kf]);
             Expect(unread == 0, $"{unread} sequences of the worn swim gem {gem.Id} are not read ahead");
             foreach (var ring in new[] { gem.IdleEffect, gem.RunEffect, gem.DashEffect }.Where(e => e.Length > 0))

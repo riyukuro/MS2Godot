@@ -402,7 +402,7 @@ public sealed partial class EffectPreload : Node
     public void AddOwnBodyKeys(IEnumerable<string> keys, EmotionGroup group)
     {
         if (keys == null) return;
-        foreach (var key in keys)
+        foreach (var key in keys.Append("emo_defaultBattle"))   // the rest face of a fight (FaceEmotion.SetBattle), which no key plays
         {
             if (string.IsNullOrEmpty(key)) continue;
             if (key.Length > 4 && key.StartsWith("emo_", StringComparison.Ordinal))
