@@ -44,10 +44,10 @@ public partial class HudScene
         massiveEventLayer = new CanvasLayer { Layer = UiCanvasOrder.MassiveEvent, Offset = UiScale.MovieOrigin };
         MovieLayerHost.Bind(massiveEventLayer, Ms2.Ui.CommonDepth.MassiveEvent);
         AddChild(massiveEventLayer);
-        massiveEventMovie = new MovieDialog(assets, massiveEvent, hudModel, ScreenMode.PixelSize(GetWindow()));
+        massiveEventMovie = NewMassiveEvent();
         massiveEventLayer.AddChild(massiveEventMovie);
-        eventIntroduce = new EventIntroduceController();
-        eventIntroduceMovie = new MovieDialog(assets, eventIntroduce, hudModel, ScreenMode.PixelSize(GetWindow()));
+        eventIntroduce = new EventIntroduceController { TickMs = () => (uint)Time.GetTicksMsec() };
+        eventIntroduceMovie = NewEventIntroduce();
         massiveEventLayer.AddChild(eventIntroduceMovie);
         if (Net.LiveSession.Instance is { } live)
         {
@@ -58,7 +58,12 @@ public partial class HudScene
     }
 
     /// <summary>UIMassiveEvent::vfunc_15 (@0x1419f5a30): the step countdown.</summary>
-    void MassiveEventTick() => massiveEvent?.Tick();
+    void MassiveEventTick()
+    {
+        massiveEvent?.Tick();
+        TickMassiveEvent();
+        eventIntroduce?.Native?.Step();
+    }
 
     void MassiveEventUnwatch()
     {

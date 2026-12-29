@@ -63,10 +63,44 @@ public sealed class MassiveEventController : UiController
     /// <summary>FUN_1422dc2d0: the movie is loaded.</summary>
     public bool Loaded => Host?.Entity != null;
 
+    /// <summary>The banner drawn by the engine; null while the movie shows it.</summary>
+    public NativeMassiveEvent Native { get; private set; }
+
+    /// <summary>What was last shown, for the change to the other form.</summary>
+    (int Type, string Text, int Duration, int Step, uint At) shown = (-1, null, 0, 0, 0);
+    (int Number, int A, int B, int C) stages;
+
+    /// <summary>What stands on the screen goes on in the form that was loaded now.</summary>
+    void GoOn()
+    {
+        if (stages != default) SendStage();
+        if (shown.Type < 0) return;
+        if (shown.Type == StepType)
+        {
+            if (remain == 0) return;
+            SendStep(shown.Text, shown.Step);
+            SendDigit();
+            return;
+        }
+        int left = shown.Duration - (int)(NowMs() - shown.At);
+        if (left > 0) SendPanel(shown.Type, shown.Text, left);
+    }
+
+    (double W, double H) screen;
+
     /// <summary>OnLoadComplete (@0x1419f5800): UIObject's, then m_counter and its "time" clip.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = PartHost == null ? null : new NativeMassiveEvent(Host, PartHost.Entity, () => NowMs());
+        (counter, time) = (null, null);
+        if (Native == null) FindCounter();
+        else Native.SetScreen(screen.W, screen.H);
+        GoOn();
+    }
+
+    void FindCounter()
+    {
         counter = Host.Child("m_counter");
         time = counter != null ? Host.Child("time", counter) : null;
     }
@@ -75,6 +109,14 @@ public sealed class MassiveEventController : UiController
     public override void Layout(double stageW, double stageH)
     {
         if (Host.Entity == null) return;
+        if (PartHost != null)
+        {
+            var (_, high, by) = ClientSize();
+            screen = (stageW, Math.Truncate(high * by));    // it stands by the client's height in whole units, not by the stage's
+            Native?.SetScreen(screen.W, screen.H);  // the first time it is not there yet
+            Host.SetVisible(Host.Entity, true);
+            return;
+        }
         Host.Align(Host.Entity, 5, 0, 0);
         var (w, h, scale) = ClientSize();
         Host.Invoke("setStageSize", w, h, scale);
@@ -99,7 +141,8 @@ public sealed class MassiveEventController : UiController
         if (deadline <= now)
         {
             remain = 0;
-            Host.Invoke("endCount");
+            if (Native != null) Native.EndCount();
+            else Host.Invoke("endCount");
             return;
         }
         int sec = (int)((deadline - now) / 1000) + 1;
@@ -173,8 +216,15 @@ public sealed class MassiveEventController : UiController
     public void SetPanel(int type, string text, int duration)
     {
         if (Host?.Entity == null) return;
+        shown = (type, (text ?? "").Replace("\\n", "\n"), duration, 0, NowMs());
+        SendPanel(type, shown.Text, duration);
+    }
+
+    void SendPanel(int type, string text, int duration)
+    {
+        if (Native != null) { Native.Show(type, text, duration); return; }
         Host.Set(Host.Entity, "m_subType", type);
-        Host.Set(Host.Entity, "m_text", (text ?? "").Replace("\\n", "\n"));
+        Host.Set(Host.Entity, "m_text", text);
         Host.Set(Host.Entity, "m_duration", duration);
         Host.Invoke("clearAndSetPanel");
     }
@@ -187,13 +237,24 @@ public sealed class MassiveEventController : UiController
     {
         if (Host?.Entity == null) return;
         soundType = type;
-        Host.Set(Host.Entity, "m_subType", 8);
-        Host.Set(Host.Entity, "m_text", (text ?? "").Replace("\\n", "\n"));
+        shown = (StepType, (text ?? "").Replace("\\n", "\n"), duration, step, NowMs());
+        SendStep(shown.Text, step);
+        StartCountdown(duration);
+    }
+
+    /// <summary>The m_subType of a step message.</summary>
+    const int StepType = 8;
+
+    void SendStep(string text, int step)
+    {
+        string number = ClientFormat.Format(Model.Tables.Common(StepNumberKey) ?? "", step);
+        if (Native != null) { Native.Show(StepType, text, -1, step > 0 ? number : ""); return; }
+        Host.Set(Host.Entity, "m_subType", StepType);
+        Host.Set(Host.Entity, "m_text", text);
         Host.Set(Host.Entity, "m_stepNum", step);
-        Host.Set(Host.Entity, "m_strStepNum", ClientFormat.Format(Model.Tables.Common(StepNumberKey) ?? "", step));
+        Host.Set(Host.Entity, "m_strStepNum", number);
         Host.Set(Host.Entity, "m_centerAlign", false);
         Host.Invoke("clearAndSetPanel");
-        StartCountdown(duration);
     }
 
     /// <summary>StartCountdown (@0x1419f5ae0): m_nRemain and its deadline, then the first digit.</summary>
@@ -210,16 +271,23 @@ public sealed class MassiveEventController : UiController
     /// </summary>
     void ShowDigit()
     {
-        const int max = 9;
-        if ((uint)remain > max) return;
-        int digit = max - remain + 1;
+        SendDigit();
+        if ((uint)remain <= LastDigit) PlayCountSound();
+    }
+
+    const int LastDigit = 9;
+
+    void SendDigit()
+    {
+        if (Native != null) { Native.Count(remain); return; }
+        if ((uint)remain > LastDigit) return;
+        int digit = LastDigit - remain + 1;
         if (time != null)
         {
             if (Host.Child("m_number", time) is { } n) Host.Invoke(n, "gotoAndStop", digit);
             if (Host.Child("m_numberOutline", time) is { } o) Host.Invoke(o, "gotoAndStop", digit);
             Host.Invoke(time, "gotoAndPlay", 1);
         }
-        PlayCountSound();
     }
 
     /// <summary>PlayCountSound (@0x1419f5c80): type 1 the voice of the second ("Count0" + the second) and the effect, type 2 the effect.</summary>
@@ -241,8 +309,16 @@ public sealed class MassiveEventController : UiController
     public void SetStage(int number, int a, int b, int c)
     {
         if (Host?.Entity == null) return;
-        Host.Invoke("setStage", number, a, b, c);
+        stages = (number, a, b, c);
+        SendStage();
         stage = a != 0;
+    }
+
+    void SendStage()
+    {
+        var (number, a, b, c) = stages;
+        if (Native != null) Native.SetRounds(number, a, b, c);
+        else Host.Invoke("setStage", number, a, b, c);
     }
 
     /// <summary>ClearStage (@0x1419f5ab0): SetStage(0, 0, 0, 0); the game scene's exit runs it.</summary>
@@ -262,12 +338,21 @@ public sealed class MassiveEventController : UiController
     /// again: a hide the result window left (its close restores only while a stage is set, and the unload clears the stage first)
     /// does not outlive the field.
     /// </summary>
-    public void FieldReloaded() => SetShown(true);
+    public void FieldReloaded()
+    {
+        SetShown(true);
+        if (Native == null) return;
+        // what the unloaded pane showed is gone with it
+        (shown.Type, remain) = (-1, 0);
+        Native.Reset();
+    }
 
     /// <summary>HidePanel (@0x1419f6eb0): onHidePanel.</summary>
     public void HidePanel()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke("onHidePanel");
+        if (shown.Type != StepType) shown.Type = -1;
+        if (Native != null) Native.Hide();
+        else Host.Invoke("onHidePanel");
     }
 }

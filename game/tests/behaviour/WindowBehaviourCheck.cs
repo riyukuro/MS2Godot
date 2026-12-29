@@ -74,6 +74,9 @@ public partial class WindowBehaviourDriver : Node
         ["alliance"] = () => new AllianceBehaviour(),
         ["entrance"] = () => new EntranceBehaviour(),
         ["pad_menu"] = () => new PadMenuBehaviour(),
+        ["fame_banner"] = () => new FameBannerBehaviour(),
+        ["introduce"] = () => new IntroduceBehaviour(),
+        ["mass_event"] = () => new MassEventBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
     };

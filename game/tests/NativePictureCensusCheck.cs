@@ -169,6 +169,9 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, EventWidgetCanvas.Movie, EventWidgetCanvas.Ask, typeof(EventWidgetCanvas));
         Walk(set, assets, GlobalPortalCanvas.Movie, GlobalPortalCanvas.Ask, typeof(GlobalPortalCanvas));
         Walk(set, assets, GamePadMenuCanvas.Movie, GamePadMenuCanvas.Ask, typeof(GamePadMenuCanvas));
+        Walk(set, assets, FameNotifyCanvas.Movie, FameNotifyCanvas.Ask, typeof(FameNotifyCanvas));
+        Walk(set, assets, EventIntroduceCanvas.Movie, EventIntroduceCanvas.Ask, typeof(EventIntroduceCanvas), typeof(CountDigit));
+        Walk(set, assets, MassiveEventCanvas.Movie, MassiveEventCanvas.Ask, typeof(MassiveEventCanvas), typeof(CountDigit), typeof(RoundRow));
         Walk(set, assets, MinimapCanvas.Movie, MinimapCanvas.Ask, typeof(MinimapCanvas));
         Walk(set, assets, BuffStripCanvas.Movie, BuffStripCanvas.Ask, typeof(BuffStripCanvas));
         Walk(set, assets, MainInfoCanvas.Movie, MainBarCanvas.AskBar, typeof(MainInfoCanvas), typeof(SlotRow), typeof(MainBarCanvas), typeof(PadCanvas), typeof(BagSlotLook));

@@ -22,6 +22,9 @@ public partial class HudScene
                 started = Native.NativeWindowArt.Start(assets, movie, ask);
         }
 
+        /// <summary>Drawn by the engine, as far as is known before its pictures are there.</summary>
+        public bool Chosen => !Settings.OriginalInventory && !broken;
+
         /// <summary>Null when the movie's window is to open.</summary>
         public Native.NativeWindowArt Finish(UiAssets assets)
         {

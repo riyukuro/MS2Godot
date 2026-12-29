@@ -8435,6 +8435,7 @@ public partial class HudScene : Node, IUiStageHost
         TickNativeSmartPush();
         TickNativeUpperHud();
         TickNativeGlobalPortal();
+        TickFameNotify();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72

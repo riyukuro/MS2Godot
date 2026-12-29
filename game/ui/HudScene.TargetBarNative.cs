@@ -94,6 +94,9 @@ public partial class HudScene
         ShowRewardNotify();
         ShowSidePopup();
         ShowGlobalPortal();
+        ShowFameNotify();
+        ShowEventIntroduce();
+        ShowMassiveEvent();
         ShowGamePadMenu();
         ShowGuideEvent();
         ShowEventWidgets();

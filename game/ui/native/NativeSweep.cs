@@ -430,9 +430,12 @@ public sealed partial class NativePictures
             if (c.Clip >= 0)                    // a mask shows nothing itself; the canvas clips
             {
                 (over, until, cover) = (c.Depth, c.Clip, null);
-                if (f.Scope.Read(c.Id) is { Paths.Length: > 0, Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box)
+                int id = c.Id;
+                // one the movie's code changes is a clip of its own round its shape
+                if (f.Scope.Read(id) is { Paths.Length: 0, Children: [{ Id: >= 0 } only] } && only.Place == LayoutSymbol.Matrix.Identity) id = only.Id;
+                if (f.Scope.Read(id) is { Paths.Length: > 0, Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box)
                     cover = new(box, Array.ConvertAll(FramesOf(c, s.Frames).Frames, static at => at.Item1),
-                        shape.Paths.Length == 1 && Area(Points(shape.Paths[0]), 0) > .98f * box.Area ? -1 : c.Id);
+                        shape.Paths.Length == 1 && Area(Points(shape.Paths[0]), 0) > .98f * box.Area ? -1 : id);
                 continue;
             }
             NativePicture[] pictures = null;
