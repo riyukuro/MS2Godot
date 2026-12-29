@@ -4100,8 +4100,10 @@ public partial class HudScene : Node, IUiStageHost
         return Ms2.Ui.Items.ItemTooltip.QuestItemLinks(questTable, MakeItemQuestState(live), item);
     }
 
+    /// <summary>FUN_14074b210: a quest's schedule tag runs (HasTermTag; the global client asks its event quests, questdata.cpp:1866).</summary>
     static bool HasRunningTermTag(string name) =>
-        Ms2.Net.Packets.TermTagStore.Instance.Loaded && Ms2.Net.Packets.TermTagStore.Instance.Running(name) != null;
+        Ms2Godot.Net.LiveSession.Instance is { } live && live.GameProfile.IsGms2 ? live.EventQuests.Loaded && live.TagRuns(name)
+            : Ms2.Net.Packets.TermTagStore.Instance.Loaded && Ms2.Net.Packets.TermTagStore.Instance.Running(name) != null;
     static int? LiveQuestStateCode(int id) =>
         Ms2Godot.Net.LiveSession.Instance?.Quests.Get(id)?.State;
     static readonly Func<int, int?> LiveQuestStateReader = LiveQuestStateCode;

@@ -215,6 +215,7 @@ public partial class LiveSession
         r.Register(nameof(CharacterCount), () => CharacterCount.Clear());
         r.Register(nameof(TrafficOptimizer), () => TrafficOptimizer.Clear());
         r.Register(nameof(ConstructShowItems), () => ConstructShowItems.Clear());
+        r.Register(nameof(EventQuests), () => EventQuests.Clear());
         r.Register(nameof(Vip), () => Vip.Reset());
         r.Register(nameof(PcBang), () => PcBang.ResetSession());
         r.Register(nameof(CashMarket), () => CashMarket.Reset());

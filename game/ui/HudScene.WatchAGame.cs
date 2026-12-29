@@ -105,6 +105,7 @@ public partial class HudScene
         if (watchAGame != null) return watchAGame;
         var c = new WatchAGameDialogController
         {
+            Gms2 = live.GameProfile.IsGms2,
             CameraObjects = () => (IReadOnlyList<int>)(field ?? FindField(this))?.Triggers?.CameraObjectIds() ?? Array.Empty<int>(),
             QueueCameraStep = (id, start) => (field ?? FindField(this))?.Triggers?.QueueCameraStep(id, start),
             OwnPc = () => player is { } me && live.OwnFieldCharacterId != null
@@ -139,7 +140,7 @@ public partial class HudScene
         }
         c.SetValue(w.Value);
         c.SetCharId(w.ObjectId);
-        c.SetFlag(w.Flag);
+        if (!c.Gms2) c.SetFlag(w.Flag);   // the global scene sets no flag (scenestategame.cpp:5931-5934)
         if (Net.LiveSession.LiveCheck) GD.Print($"live: watch a game open value {w.Value} flag {w.Flag}");
         if (WatchAGameDialog != null) return;
         if (GuideRefusesOpen(c.TypeName)) return;
