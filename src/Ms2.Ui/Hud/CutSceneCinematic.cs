@@ -175,6 +175,7 @@ public sealed class CutSceneCinematic
                 break;
             case CinematicPacket.Close:
                 IsShowing = false;
+                closedMode = Pane is not { Loaded: true } ? 0 : Mode != 0 ? Mode : closedMode;
                 Mode = 0;          // a closed cinematic is not replayed when the pane loads later
                 Pane?.Close();
                 break;
@@ -196,6 +197,7 @@ public sealed class CutSceneCinematic
                 if (Pane is not { Loaded: true }) break;        // OnPacketSetCaption returns without the movie's entity (:~735)
                 var caption = Stripped(c.Text2);
                 Pane.SetCaption(c, Translate(c.Text1), Translate(c.Text2));
+                KeepCaption(c);
                 if (caption.Length != 0) PlayVoice(caption);
                 break;
             case CinematicPacket.Opening o:
@@ -297,6 +299,8 @@ public sealed class CutSceneCinematic
         Id = 0; IsOpening = false; Text = ""; skipped = false;
         Mode = 0;
         IsShowing = false;
+        captions.Clear();
+        closedMode = 0;
     }
 
     /// <summary>The field's unload in the cinematic sub scene: WorldService::FUN_141bbc580 calls the scene's vfunc_54
@@ -305,6 +309,41 @@ public sealed class CutSceneCinematic
     public void FieldUnloaded()
     {
         if (KeyMode) ChangeSubScene(false);
+    }
+
+    // ---- captions (ours: only for a pane that takes another one's place) ----------------------------------------------
+
+    readonly List<(CinematicPacket.Caption Of, long From, long Until, bool Up)> captions = new();
+
+    void KeepCaption(CinematicPacket.Caption c)
+    {
+        long now = Clock();
+        EndCaptions(now);
+        captions.Add((c, now, c.Duration > 0 ? now + c.Duration : long.MaxValue, true));
+    }
+
+    /// <summary>A caption whose time is over ends all that are up, as in the movie.</summary>
+    void EndCaptions(long now)
+    {
+        long over = long.MinValue;
+        foreach (var c in captions) if (c.Until <= now) over = Math.Max(over, c.Until);
+        if (over == long.MinValue) return;
+        captions.RemoveAll(c => c.Until <= now);
+        for (int i = captions.Count - 1; i >= 0; i--)
+        {
+            if (captions[i].From > over) continue;
+            if (captions[i].Until == long.MaxValue) captions.RemoveAt(i);
+            else captions[i] = captions[i] with { Up = false };      // its time goes on and ends those that came later
+        }
+    }
+
+    void ReplayCaptions()
+    {
+        long now = Clock(), next = long.MaxValue;
+        EndCaptions(now);
+        foreach (var c in captions) next = Math.Min(next, c.Until);
+        foreach (var c in captions)
+            if (c.Up) Pane.SetCaption(c.Of with { Duration = next == long.MaxValue ? 0 : (int)(next - now) }, Translate(c.Of.Text1), Translate(c.Of.Text2));
     }
 
     // ---- skip ---------------------------------------------------------------------------------------------------------
@@ -337,16 +376,22 @@ public sealed class CutSceneCinematic
     public void Replay()
     {
         if (Pane == null) return;
-        switch (Mode)
+        // ours: what a closed scene leaves over the picture is there in the pane that takes the old one's place too, without its line
+        switch (Mode != 0 ? Mode : closedMode)
         {
-            case 1: if (Text != null) Pane.SetCinematic(Id, Text); break;
+            case 1: if (Text != null) Pane.SetCinematic(Id, Mode != 0 ? Text : ""); break;
             case 2: Pane.SetOpening(Text ?? "", IsOpening); break;
             case 3: Pane.SetIntro(Text ?? ""); break;
         }
-        // ours: a pane that takes another one's place in the middle of a scene goes on with the words it had
+        // ours: a pane that takes another one's place in the middle of a scene goes on with the words and captions it had
         if (CurrentTalk is { } t) ShowTalk(t);
+        ReplayCaptions();
         Pane.SetSkip(SkipState != 0, skipKey.Length != 0 ? skipKey : SkipKey, skipLabel, SkipState != 0);
+        if (skipped) Pane.SetSkipVisible(false);
     }
+
+    /// <summary>The mode of a scene that was closed in a loaded pane: its ground still covers the picture.</summary>
+    int closedMode;
 
     /// <summary>RequestSkip (:450): nothing without a prompt or once skipped; a message asks first (OnSkipMsgBox skips on yes).</summary>
     public void RequestSkip()
