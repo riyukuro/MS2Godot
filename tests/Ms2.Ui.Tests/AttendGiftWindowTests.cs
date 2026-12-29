@@ -70,6 +70,17 @@ public class AttendGiftWindowTests
 
     [GameData]
     [Test]
+    public void APayInMeratsIsToldToTheServerBeforeItsQuestionAndAPayInMesosIsNot([Values] bool phone, [Values(1, 2)] byte pay)
+    {
+        var r = new Rig(phone, events: [Event(3, pay, 14)]);
+        r.Pay(); r.Pay();
+        Assert.That((r.Boxes.Count, r.Count<AttendanceMeratPay>(), r.Count<AttendanceEarlyParticipation>()), Is.EqualTo((1, pay == 2 ? 1 : 0, 0)));
+        r.Answer(0, 0);
+        Assert.That((r.Count<AttendanceMeratPay>(), r.Count<AttendanceEarlyParticipation>()), Is.EqualTo((pay == 2 ? 1 : 0, 1)));
+    }
+
+    [GameData]
+    [Test]
     public void OneYesSendsOneRequestHoweverOftenItIsPressed([Values] bool phone)
     {
         var r = new Rig(phone);
