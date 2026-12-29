@@ -222,6 +222,7 @@ public partial class NativePictureCensusCheck : Node
         foreach (string mask in new[] { "BG_mask_shadow", "BG_mask_shadow02" }) Walk(set, assets, mask, ScreenMaskCanvas.Ask, typeof(ScreenMaskCanvas));
         foreach (string feeling in new[] { "angry", "breakdown", "enjoy", "exclamation", "feelbad", "lovely", "panic", "question" })
             Walk(set, assets, "Emo_" + feeling, EmoteFilmArt.Ask, typeof(EmoteFilmArt));
+        Walk(set, assets, TombSignArt.Movie, TombSignArt.Ask, typeof(TombSignArt));
     }
 
     /// <summary>The two white boxes over a row of the quest tracker: the movie keeps them hidden through everything that happens to a row
