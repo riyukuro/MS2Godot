@@ -86,14 +86,17 @@ public abstract class MovablePartsTests
         if (Part != 0) return;
         var row = Rows.First(r => r.Host == "LootOptionWindowHost");
         Row[] With(params Row[] more) => Rows.Where(r => r != row).Concat(more).ToArray();
+        // what is missing in the list now is said by the test above
+        var known = Problems(Rows).ToHashSet();
+        List<string> New(Row[] rows) => Problems(rows).Where(p => !known.Contains(p)).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(Problems(With()), Has.Count.EqualTo(2).And.Some.StartsWith("ItemGetOptionDialogController has no row in tests/").And.Some.StartsWith("LootOptionWindowHost has no row in tests/"));
-            Assert.That(Problems(With(row with { Host = "movie" })), Has.Count.EqualTo(1).And.Some.StartsWith("LootOptionWindowHost has no row"));
-            Assert.That(Problems(With(row, new("GoneDialog", "movie", "bar"))), Has.Count.EqualTo(1).And.Some.Contains("no GoneDialogController any more"));
-            Assert.That(Problems(With(row, new("ItemGetOptionDialog", "OldWindowHost", "bar"))), Has.Count.EqualTo(1).And.Some.Contains("names OldWindowHost, which draws no window any more"));
-            Assert.That(Problems(With(row with { Moves = "moves" })), Has.Count.EqualTo(1).And.Some.Contains("There are: bar, kept"));
-            Assert.That(Problems(With(row, row)), Has.Count.EqualTo(1).And.Some.Contains("2 times"));
+            Assert.That(New(With()), Has.Count.EqualTo(2).And.Some.StartsWith("ItemGetOptionDialogController has no row in tests/").And.Some.StartsWith("LootOptionWindowHost has no row in tests/"));
+            Assert.That(New(With(row with { Host = "movie" })), Has.Count.EqualTo(1).And.Some.StartsWith("LootOptionWindowHost has no row"));
+            Assert.That(New(With(row, new("GoneDialog", "movie", "bar"))), Has.Count.EqualTo(1).And.Some.Contains("no GoneDialogController any more"));
+            Assert.That(New(With(row, new("ItemGetOptionDialog", "OldWindowHost", "bar"))), Has.Count.EqualTo(1).And.Some.Contains("names OldWindowHost, which draws no window any more"));
+            Assert.That(New(With(row with { Moves = "moves" })), Has.Count.EqualTo(1).And.Some.Contains("There are: bar, kept"));
+            Assert.That(New(With(row, row)), Has.Count.EqualTo(1).And.Some.Contains("2 times"));
         });
     }
 

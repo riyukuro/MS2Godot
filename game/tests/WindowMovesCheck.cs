@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// go and come back there. One the original does not let the player move has to stay in its place. What can be moved is measured
 /// against the movies by the unit suite's MovablePartsTests; this is the same through the real window, its scale and its input.
 /// <para>Args after `--`: --size WxH (1920x1080); --part K/N, every Nth route from the Kth; --only NAME, a part of a route's or
-/// controller's name; --window-ui=native|classic. Runs with --fixed-fps 60: its waits count frames.</para>
+/// controller's name, or "letgo" for the last step alone; --window-ui=native|classic. Runs with --fixed-fps 60: its waits count frames.</para>
 /// </summary>
 public partial class WindowMovesCheck : Node
 {
@@ -139,7 +139,7 @@ public partial class WindowMovesDriver : Node
         var part = (Arg("--part") ?? "1/1").Split('/').Select(int.Parse).ToArray();
         string only = Arg("--only");
         int n = 0;
-        foreach (var (name, open) in Routes())
+        foreach (var (name, open) in only == "letgo" ? [] : Routes())
         {
             if (n++ % part[1] != part[0] - 1) continue;
             CloseAll();
@@ -161,7 +161,117 @@ public partial class WindowMovesDriver : Node
         }
         CloseAll();
         await Frames(CloseFrames);
+        if (part[0] == 1 && only is null or "letgo") await LetGoOverOthers();
     }
+
+    // ---- let go over another window
+
+    /// <summary>A window let go while another one lies over the mouse stays there: each kind over each kind, both ways, the chat's
+    /// text field with its cursor in it too.</summary>
+    async Task LetGoOverOthers()
+    {
+        MovieDialog Chat() => ((System.Collections.IList)typeof(HudScene).GetField("messengers", Any)!.GetValue(hud))![0] is { } c ? (MovieDialog)c.GetType().GetField("Item1")!.GetValue(c) : null;
+        int tried = 0;
+        foreach (var (what, first, second) in new[]
+                 {
+                     ("one the engine draws over one the engine draws", typeof(AchieveController), typeof(InventoryController)),
+                     ("the bag over the trophies", typeof(InventoryController), typeof(AchieveController)),
+                     ("one the engine draws over a movie", typeof(InventoryController), null),
+                     ("a movie over one the engine draws", null, typeof(InventoryController)),
+                     ("a window over the chat's text field", typeof(InventoryController), typeof(MessengerController)),
+                     ("a movie over the chat's text field", null, typeof(MessengerController)),
+                     ("the chat over a window", typeof(MessengerController), typeof(InventoryController)),
+                 })
+        {
+            CloseAll();
+            await Frames(4);
+            async Task<MovieDialog> Get(Type type)
+            {
+                if (type == typeof(MessengerController)) return Chat();
+                var names = type == null ? MovieRoutes : new[] { type == typeof(AchieveController) ? "OpenAchieve" : "OpenInventory" };
+                foreach (var (_, open) in names.Select(n => Routes().FirstOrDefault(r => r.Name == n)).Where(r => r.Open != null))
+                {
+                    var before = Shown();
+                    try { open(); } catch (Exception) { }
+                    await Frames(2);
+                    var got = Shown().Except(before).ToList();
+                    if (got.FirstOrDefault(m => type == null ? !Drawn(m) && m.Host.Controller.IsDraggable : m.Host.Controller.GetType() == type) is { } found) { await Frames(OpenFrames); return found; }
+                    foreach (var m in got) try { m.Host.Controller.CloseAtOnce(); } catch (Exception) { }
+                }
+                return null;
+            }
+            var a = await Get(first);
+            var b = await Get(second);
+            if (a?.Host?.Entity == null || b?.Host?.Entity == null) { Fail($"{what}: no window to try it with ({first?.Name ?? "a movie"}, {second?.Name ?? "a movie"})"); continue; }
+            if (await LetGoOver(what, a, b)) tried++;
+        }
+        CloseAll();
+        GD.Print($"window moves: let go over another window: {tried} of 7");
+    }
+
+    async Task<bool> LetGoOver(string what, MovieDialog a, MovieDialog b)
+    {
+        double sw = a.Player.StageW, sh = a.Player.StageH;
+        if (a.Host.Controller is not MessengerController) { a.Host.Set(a.Host.Entity, "x", sw * .55); a.Host.Set(a.Host.Entity, "y", 60.0); }
+        // beside the chat, whose bar it would cover
+        bool aside = a.Host.Controller is MessengerController;
+        if (b.Host.Controller is not MessengerController) { b.Host.Set(b.Host.Entity, "x", aside ? sw * .5 : 20.0); b.Host.Set(b.Host.Entity, "y", 60.0); }
+        await Frames(4);
+        var scale = GetViewport().GetVisibleRect().Size / new Vector2((float)sw, (float)sh);
+        Vector2 end = default;
+        if (b.Host.Controller is MessengerController)
+        {
+            if (ChatOf(b) is not { } field) { Fail($"{what}: the chat is not drawn by the engine"); return false; }
+            var (cx, cy) = At(b);
+            end = new Vector2((float)(cx + field.InputRect.X + Math.Min(field.InputRect.W / 2, 120)), (float)(cy + field.InputRect.Y + field.InputRect.H / 2)) * scale;
+            Mouse(end, true); await Frames(1); Mouse(end, false); await Frames(4);      // its cursor is in it
+        }
+        else
+        {
+            var size = GetViewport().GetVisibleRect().Size;
+            for (float y = size.Y * .3f; y < size.Y && end == default; y += 20)
+                for (float x = aside ? size.X * .5f : 60; x < size.X * (aside ? 1 : .4f) && end == default; x += 20)
+                    if (b.View.HitsShapesAt(new(x, y)) && b.View.HitsShapesAt(new(x + 30, y + 30))) end = new(x + 15, y + 15);
+        }
+        if (end == default || !b.View.HitsShapesAt(end)) { Fail($"{what}: the other window is not under the mouse"); return false; }
+        // where the first is taken: along its bar, or for one without a bar along its top and its lower edge
+        var box = (a.Host.Child("m_dragBar") as AsDisplayObject ?? (AsDisplayObject)a.Host.Entity).GetBounds(null);
+        if (ChatOf(a) is { } chat) { var (cx, cy) = At(a); box = new(cx + chat.BarRect.X, cy + chat.BarRect.Y, chat.BarRect.W, chat.BarRect.H); }
+        foreach (double down in new[] { Math.Min(box.H / 2, 20), 6, 14, box.H - 6 })
+            foreach (double share in new[] { 0.5, 0.35, 0.65, 0.2, 0.8, 0.95 })
+            {
+                var from = new Vector2((float)(box.X + box.W * share), (float)(box.Y + down)) * scale;
+                if (!a.View.HitsShapesAt(from)) continue;
+                var home = At(a);
+                Mouse(from); await Frames(2);
+                Mouse(from, true); await Frames(2);
+                Mouse(from + new Vector2(6, 6)); await Frames(4);
+                b.Host.Player.External.Invoke(b.Host.Id, new object[] { "OnTopMostLayer" });      // the press has lifted the first; the other one comes over it
+                await Frames(2);
+                if (!(bool)typeof(As3View).GetMethod("DrawnOver", Any)!.Invoke(b.View, new object[] { a.View })!) { Mouse(from, false); Fail($"{what}: the other window does not come over it"); return false; }
+                for (int i = 1; i <= 6; i++) { Mouse(from.Lerp(end, i / 6f)); await Frames(2); }
+                await Frames(6);
+                if (At(a) == home) { Mouse(end, false); await Frames(2); continue; }
+                Mouse(end, false);
+                await Frames(8);
+                var left = At(a);
+                foreach (var on in new[] { new Vector2(.5f, .5f), new Vector2(.7f, .3f) }) { Mouse(GetViewport().GetVisibleRect().Size * on); await Frames(8); }
+                var now = At(a);
+                GD.Print($"window moves: {what}: {a.Host.Controller.GetType().Name} {home.X:0},{home.Y:0} -> {left.X:0},{left.Y:0} over {b.Host.Controller.GetType().Name}, then {now.X:0},{now.Y:0}");
+                if (now != left) Fail($"{what}: let go at {left.X:0},{left.Y:0}, it still follows the mouse to {now.X:0},{now.Y:0}");
+                Mouse(GetViewport().GetVisibleRect().Size * .5f, false);
+                await Frames(2);
+                return true;
+            }
+        Fail($"{what}: {a.Host.Controller.GetType().Name} is not taken along");
+        return false;
+    }
+
+    static ChatWindow ChatOf(MovieDialog m) => (m.Host.Controller as MessengerController)?.Native as ChatWindow;
+
+    /// <summary>Windows only their movies draw, for what is tried with one.</summary>
+    static readonly string[] MovieRoutes = { "ToggleCloset", "OpenVip", "OpenMentoring", "OpenGameRanking", "OpenStampEvent" };
+    static bool Drawn(MovieDialog m) => m.View.Native != null;
 
     void CloseAll()
     {
@@ -183,7 +293,7 @@ public partial class WindowMovesDriver : Node
 
         string rule = rules.GetValueOrDefault(c.GetType().Name.Replace("Controller", "")) ?? "no row";
         if (rule == "part") return;      // docks, by rules of its own: DockedPartsTests
-        if ((rule is "bar" or "forgets") != c.IsDraggable) Fail($"{name}: MovableParts.tsv says {rule}, the window {(c.IsDraggable ? "can" : "cannot")} be dragged");
+        if ((rule is "bar" or "kept" or "forgets") != c.IsDraggable) Fail($"{name}: MovableParts.tsv says {rule}, the window {(c.IsDraggable ? "can" : "cannot")} be dragged");
         var home = At(m);
         if (!c.IsDraggable || m.Host.Child("m_dragBar") is not AsDisplayObject bar)
         {
@@ -213,7 +323,8 @@ public partial class WindowMovesDriver : Node
         async Task To(double x, double y) { var at = At(m); await Drag(m, at.X + g.X, at.Y + g.Y, x - at.X, y - at.Y); }
         double sw = m.Player.StageW, sh = m.Player.StageH;
         var box = c.DialogBounds();
-        var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, (float)box.Width, (float)box.Height, (float)typeof(UiController).GetMethod("WindowTitleBarHeight", Any)!.Invoke(c, null)!);
+        var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, (float)box.Width, (float)box.Height, (float)typeof(UiController).GetMethod("WindowTitleBarHeight", Any)!.Invoke(c, null)!,
+            counted: (float?)typeof(UiController).GetProperty("CountedHeight", Any)!.GetValue(c));
         (double, double) Held(double x, double y) => (Math.Clamp(x, minX, maxX), Math.Clamp(y, minY, maxY));
         await To(Held(80, 60).Item1, Held(80, 60).Item2); Same("a free place", Held(80, 60));
         await To(-sw, 60); Same("the left edge", Held(-sw, 60));
