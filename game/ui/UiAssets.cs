@@ -1579,6 +1579,17 @@ public sealed class UiAssets
     /// </summary>
     string ImageName(string entry) => ImageName(entry, ImageRegion, Language);
 
+    /// <summary>Reads the file of an image entry once on the calling thread, a worker: a first <see cref="ImageFile"/> of it waits for the
+    /// drive, a later one does not. Nothing is kept. Returns its archive entry, null when there is none.</summary>
+    internal static string TouchImage(PackSet packs, string entry, string language)
+    {
+        const string images = "Resource/Image";
+        string region = TablePath.Region(e => packs.Exists("Xml", e));
+        string name = TablePath.ImageEntry(e => packs.Exists(images, e), e => packs.FindByFileName(images, e), entry, region, language);
+        if (name != null) packs.Read(images, name);
+        return name;
+    }
+
     string ImageName(string entry, string region, string language) =>
         TablePath.ImageEntry(e => Packs.Exists("Resource/Image", e), e => Packs.FindByFileName("Resource/Image", e), entry, region, language);
 

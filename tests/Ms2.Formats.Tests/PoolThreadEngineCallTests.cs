@@ -220,6 +220,8 @@ public class PoolThreadEngineCallTests
             "KfCompanionKeys (Ms2.Formats, no engine), under the lock of its PackSet's data as every other ReadBody"),
         new("net/EffectPreload.cs", "Task.Run(() => f.Parts = table.Get(f.Xml))", null,
             "an effect file's parts ahead of its preload steps: EffectTable.Get (Ms2.Formats under its own lock, no engine)"),
+        new("net/EffectPreload.cs", ".ContinueWith(_ =>\n        {\n            if (dropped) return;", null,
+            "the own buffs' icon files read once: UiAssets.TouchImage (TablePath and PackSet, no engine), under the lock of the list of names"),
         new("net/EffectPreload.cs", "Task.Run(() => ParseScenes(f))", null,
             "an effect file's new scenes ahead of its preload steps: CombatLayer.ParseScene (PackSet, NifFile, EffectScene: no " +
             "engine; its warning goes through EngineCalls) and ModelBuilder.FindQuiet (PackSet lookups, no warning); the shaders " +

@@ -54,8 +54,16 @@ public partial class LiveSession
             CastPrefetch.AddFollowUps(packs, casts);
         }
         if (player != null && IsInstanceValid(player) && player.Anims is { } anims)
+        {
+            // the stance and the jumps with the weapon in hand: the first skill that leaps falls and lands with them
+            if (player.Weapons?.Prefix is { Length: > 0 } weapon)
+                OwnCastSeqsPrefetched += anims.Prefetch(ArmedActs.SelectMany(a => Enumerable.Range(0, anims.Count(a)).Select(i => anims.EntryName(a, i))).Where(static n => n != null).Select(n => weapon + n));
             OwnCastSeqsPrefetched += anims.Prefetch(CastPrefetch.Sequences(Ms2.Formats.World.SkillTable.For(packs), casts));
+        }
     }
+
+    static readonly Movement.ActionAnims.Act[] ArmedActs =
+        [Movement.ActionAnims.Act.BattleIdle, Movement.ActionAnims.Act.JumpUp, Movement.ActionAnims.Act.JumpDown, Movement.ActionAnims.Act.JumpFall, Movement.ActionAnims.Act.JumpLand];
 
     // the normal attacks of the weapons in hand at the last listing
     readonly List<(int Id, int Level)> listedAttacks = new();

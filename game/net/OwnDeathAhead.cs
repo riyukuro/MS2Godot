@@ -35,19 +35,12 @@ public sealed class OwnDeathAhead
         ahead.Try(() =>
         {
             var table = GameTables.Shared(packs, language).Additional;
-            string region = TablePath.Region(e => packs.Exists("Xml", e));
             foreach (int id in Buffs)
-            {
-                if (table.GetLevel((uint)id, 1) is not { Icon.Length: > 0 } level) continue;
-                string icon = TablePath.ImageEntry(e => packs.Exists(Images, e), e => packs.FindByFileName(Images, e), level.Icon, region, language);
-                if (icon == null) continue;
-                packs.Read(Images, icon);
-                ahead.Read.Add((Images, icon));
-            }
+                if (table.GetLevel((uint)id, 1) is { Icon.Length: > 0 } level && Ui.UiAssets.TouchImage(packs, level.Icon, language) is { } icon)
+                    ahead.Read.Add(("Resource/Image", icon));
         });
         return ahead;
     }
-    const string Images = "Resource/Image";
 
     void Try(Action read)
     {
