@@ -24,9 +24,6 @@ public sealed partial class IndividualPvPDialogController
         }
     }
 
-    /// <summary>The original's counts less than its frame.</summary>
-    protected override float? CountedHeight => Native is { } v ? (float)(573 * v.Fit) : null;
-
     ItemInfoSlot SlotOf(string binding) => binding.Length > 0 ? Model.ItemSlots.GetValueOrDefault(binding) : null;
 
     /// <summary>What the load does with the movie's buttons: the arenas' names, the arena of the last time, and the one that is being rebuilt.</summary>

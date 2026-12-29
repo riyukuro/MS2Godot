@@ -7,7 +7,7 @@ public enum LobbySpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Act, Inf
 /// <summary>The lobby of the survival round, for a mouse, in the places of the original's.</summary>
 public sealed class SurvivalLobbyWindow : PlacedWindow
 {
-    public const double Wide = 760, High = 799, PageX = 28, PageY = 80, RewardX = PageX + 14.5, RewardY = PageY + 527, SlotX = RewardX + 13.8, SlotY = RewardY + 32.3, SlotStep = 71, SlotSize = 60,
+    public const double Wide = 760, High = 785, PageX = 28, PageY = 80, RewardX = PageX + 14.5, RewardY = PageY + 527, SlotX = RewardX + 13.8, SlotY = RewardY + 32.3, SlotStep = 71, SlotSize = 60,
         ActX = PageX + 16, ActY = PageY + 278, ActWide = 258, ActHigh = 86, InfoX = PageX + 17, InfoY = PageY + 219, InfoWide = 156, InfoHigh = 42,
         RankingX = PageX + 616, RankingY = PageY + 398, RankingWide = 70, RankingHigh = 31, GradeX = PageX + 590, GradeY = PageY + 402, GradeSize = 22,
         TakeX = RewardX + 254, TakeY = RewardY + 41, TakeWide = 106, TakeHigh = 42;
@@ -25,7 +25,7 @@ public sealed class SurvivalLobbyWindow : PlacedWindow
     }
 
     public override double Width => Wide;
-    public override double Height => 772;
+    public override double Height => High;
     public override double BarHeight => 60;
     public override PressSounds Sounds => sounds;
 

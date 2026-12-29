@@ -14,6 +14,8 @@ public sealed partial class SurvivalLobbyCanvas : PlacedCanvas
         InfoButton = "export_btn_type_a_156", RankingButton = "export_btn_type_d_a", TakeButton = "export_btn_type_b", Sign = "export_btn_info";
     const int SearchGround = 4, SearchRadar = 5, ShineGround = 1, ShineLight = 2;
     const double GaugeWide = 360, GaugeHigh = 30;
+    /// <summary>What a long label leaves free at each end of the small button.</summary>
+    const double TakeEdge = 9;
     static readonly Vector2 pageAt = At(SurvivalLobbyWindow.PageX, SurvivalLobbyWindow.PageY), gaugeAt = pageAt + At(22, 436), markAt = pageAt + At(441, 421), mostAt = pageAt + At(30, 497),
         rewardAt = At(SurvivalLobbyWindow.RewardX, SurvivalLobbyWindow.RewardY), shineAt = rewardAt + At(-2.5, 15.8), searchAt = pageAt + At(311, 257), foundAt = searchAt + At(20, 24), foundTextAt = At(-181, 60);
     static readonly StringName NodeName = "SurvivalLobbyCanvas";
@@ -116,7 +118,7 @@ public sealed partial class SurvivalLobbyCanvas : PlacedCanvas
         LobbySpot.Info => new(InfoButton, SurvivalLobbyView.InfoKey),
         LobbySpot.Ranking => new(RankingButton, SurvivalLobbyView.RankingKey),
         LobbySpot.GradeInfo => new(Sign),
-        LobbySpot.Take => new(TakeButton, SurvivalLobbyView.TakeKey),
+        LobbySpot.Take => new(TakeButton, SurvivalLobbyView.TakeKey) { Most = SurvivalLobbyWindow.TakeWide - 2 * TakeEdge },
         LobbySpot.Reward => SlotFace(p),
         _ => null,
     };

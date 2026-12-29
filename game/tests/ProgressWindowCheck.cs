@@ -118,6 +118,8 @@ public abstract class ProgressCase
     public virtual bool EscapeCloses => true;
     /// <summary>Where the window's left upper corner lies in the movie, if that is as large as the whole stage.</summary>
     public virtual Vector2 MovieCorner => Vector2.Zero;
+    /// <summary>It opens in the middle by what it shows. The movie counts parts it hides, and opens beside it.</summary>
+    public virtual bool OwnMiddle => false;
     /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
     public virtual bool OverEdge => false;
 }
@@ -612,6 +614,7 @@ public partial class ProgressDriver : Node
             await Seconds(1);
             await Made();
             Check(original ? Original : Window != null, "the window has the form that is chosen");
+            StandAsTheMovie(original);
             await it.Pictures();
             walk = null;
             if (!original) break;
@@ -905,6 +908,15 @@ public partial class ProgressDriver : Node
         }
     }
 
+    (double X, double Y)? movieStood;
+    /// <summary>A window that opens in the middle where its movie does not (<see cref="ProgressCase.OwnMiddle"/>) is put where the movie stood, to be compared with it.</summary>
+    void StandAsTheMovie(bool original)
+    {
+        if (!it.OwnMiddle || ProgressWindowCheck.Phone || Controller?.Host?.Entity is not AsDisplayObject e) return;
+        if (original) movieStood = (e.x, e.y);
+        else if (movieStood is var (x, y)) { Controller.Host.Set(e, "x", x); Controller.Host.Set(e, "y", y); }
+    }
+
     /// <summary>Some more pictures of the same state.</summary>
     async Task<List<Image>> Later(int looks)
     {
@@ -931,6 +943,7 @@ public partial class ProgressDriver : Node
             Check(IsOpen && Original == original, "the option changes the open window at once");
             Sent.RemoveAll(it.AsksWhenMade);
             Nothing("the option");
+            StandAsTheMovie(original);
             await Look(original ? "switched" : "switched-back");
             if (it.Anew && !ProgressWindowCheck.Phone)
             {

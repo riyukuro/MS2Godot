@@ -7,7 +7,7 @@ public enum DuelSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Tab, Shop
 /// <summary>The window of the ranked fights between two players, for a mouse, in the places of the original's.</summary>
 public sealed class RankDuelWindow : PlacedWindow
 {
-    public const double Wide = 928, High = 788, PageX = 199, PageY = 80, ListX = 206, ListY = 88, TabX = 14, TabY = 75, TabStep = 31, TabWide = 167, TabHigh = 31, ShopX = 19, ShopY = 726, ShopWide = 156, ShopHigh = 42,
+    public const double Wide = 928, High = 785, PageX = 199, PageY = 80, ListX = 206, ListY = 88, TabX = 14, TabY = 75, TabStep = 31, TabWide = 167, TabHigh = 31, ShopX = 19, ShopY = 726, ShopWide = 156, ShopHigh = 42,
         ActX = PageX + 427, ActY = PageY + 278, ActWide = 258, ActHigh = 92, CheckX = PageX + 433, CheckY = PageY + 249, CheckWide = 218, CheckHigh = 26, InfoSize = 22,
         GradesX = PageX + 489, GradesY = PageY + 638, GradesWide = 127, GradesHigh = 31;
 
@@ -19,7 +19,7 @@ public sealed class RankDuelWindow : PlacedWindow
     public RankDuelWindow(RankDuelView view)
     {
         View = view;
-        view.CentredSize = (931, 797);
+        view.CentredSize = (Wide, High);
         view.Moved = () => Relay(PlacedMarks.All);
     }
 

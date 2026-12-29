@@ -7,7 +7,7 @@ public enum ArenaSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Arena, R
 /// <summary>The window of the arenas for one player, for a mouse, in the places of the original's. An arena's place has the arena's number.</summary>
 public sealed class ArenaWindow : PlacedWindow
 {
-    public const double Wide = 784, High = 600, ArenaX = 7, ArenaWide = 266, ArenaHigh = 74, RewardX = 292, RewardY = 421, RewardStep = 64, RewardSize = 60,
+    public const double Wide = 784, High = 573, ArenaX = 7, ArenaWide = 266, ArenaHigh = 74, RewardX = 292, RewardY = 421, RewardStep = 64, RewardSize = 60,
         ActX = 432, ActY = 498, ActWide = 189, ActHigh = 60;
     /// <summary>The third arena stands between the first and the second.</summary>
     static readonly double[] tops = [46, 196, 121];
@@ -20,7 +20,7 @@ public sealed class ArenaWindow : PlacedWindow
     public ArenaWindow(ArenaView view)
     {
         View = view;
-        view.CentredSize = (783.95, 572.95);
+        view.CentredSize = (Wide, High);
         view.Moved = () => Relay(PlacedMarks.All);
         view.Sealed = () => Mark(PlacedMarks.Own);
     }

@@ -191,6 +191,7 @@ sealed class ArenaCase : TableCase
 sealed class RankDuelCase : TableCase
 {
     public override string MovieField => "rankDuelMovie";
+    public override bool OwnMiddle => true;
     public override string ControllerField => "rankDuelDialog";
     RankPvPDialogController C => (RankPvPDialogController)D.Controller;
     PvpManager pvp;
@@ -243,6 +244,7 @@ sealed class DuelResultCase : TableCase
 sealed class SurvivalLobbyCase : TableCase
 {
     public override string MovieField => "mapleSurvivalMovie";
+    public override bool OwnMiddle => true;
     // the movie's button shows only the first word of its label
     public override Rect2? Unlike => new((float)SurvivalLobbyWindow.TakeX, (float)SurvivalLobbyWindow.TakeY, (float)SurvivalLobbyWindow.TakeWide, (float)SurvivalLobbyWindow.TakeHigh);
     public override string ControllerField => "mapleSurvivalLobby";
