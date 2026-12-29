@@ -89,9 +89,9 @@ public class CubePaletteListTests
     public void TheFirstPaletteReadsLittle()
     {
         var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
-        long before = GC.GetAllocatedBytesForCurrentThread();
+        long before = GC.GetAllocatedBytesForCurrentThread();    // alloc-window: the first read counts, a second one finds the packs' lists made
         int listed = new CubePalette(Context(tables)).Load(Furnishings(5)).Count;
-        long took = GC.GetAllocatedBytesForCurrentThread() - before;
+        long took = GC.GetAllocatedBytesForCurrentThread() - before;    // alloc-window: as above
         TestContext.Out.WriteLine($"{listed} rows, {took / 1024} KB");
         Assert.That(listed, Is.GreaterThan(1000));
         Assert.That(took, Is.LessThan(DataSets.Name == "gms2" ? 30_000_000 : 15_000_000));
