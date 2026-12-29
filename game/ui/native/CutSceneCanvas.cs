@@ -92,6 +92,10 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
 
     Transform2D PlaceIn(string child) => pics.TransformOf(Root, child) ?? Transform2D.Identity;
 
+    /// <summary>Where a text's field counts from, in the movie's space: the clip of a line and the clip of its words in that.</summary>
+    Vector2 PlaceOf(string line, string words, NoticeFilm.Words w) =>
+        PlaceIn(line).Origin + (pics.TransformOf(Root + "/" + line, words) ?? Transform2D.Identity).Origin + w.At;
+
     protected override void Fill()
     {
         bool anew = part.TakeAnew();
@@ -103,6 +107,14 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         if (part.Speaker.Length + part.Script.Length > 0) scriptFilm ??= new NoticeFilm(this, pics, script, Script, ScriptRules);
         if (scriptFilm != null)
         {
+            if (part.PhoneRoom != null && (anew || part.Script != asideOf))
+            {
+                // a name stands over its text also where that begins further to the left
+                string html = asideOf = part.Script;
+                float to = html == "" ? 0 : Written(ref html).Field.Rect.Position.X - scriptFilm.Text("typingText/textField").Field.Rect.Position.X;
+                if (to != aside) (aside, anew) = (to, true);
+            }
+            else if (part.PhoneRoom == null) (aside, asideOf) = (0, null);
             if (anew) scriptFilm.Renew();
             scriptFilm.Show(0, part.NameFrame);
             scriptFilm.Text("npcName/npcName/textField")?.Say(part.Speaker);
@@ -115,7 +127,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
             if (anew) directFilm.Renew();
             directFilm.Show(part.DirectFrame);
             directFilm.Text("m_text/textField")?.Say(part.Direct);
-            directFilm.Write(writeRows ??= (w, _) => WriteRows(w, Plain(w.Text), PlaceIn("m_direct").Origin));
+            directFilm.Write(writeRows ??= (w, _) => WriteRows(w, Plain(w.Text), PlaceOf("m_direct", "m_text", w)));
         }
         FillCaptions(anew);
         part.Drawn();
@@ -123,7 +135,8 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
 
     Action<NoticeFilm.Words, Color?> writeScript, writeRows, writeStory;
     float Asked => part.Asks ? PromptPlate.Position.X : float.PositiveInfinity;
-    float wordsAsked = float.PositiveInfinity;
+    float wordsAsked = float.PositiveInfinity, aside;
+    string asideOf;
 
     void FillGround(bool anew)
     {
@@ -196,17 +209,21 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
 
     void WriteScript(NoticeFilm.Words w, Color? color)
     {
-        if (w.Field.Style.Wrap) WriteRows(w, w.Text, PlaceIn("m_script").Origin);
-        else DrawRich(w.Layer, ForPhone(w.Field, PlaceIn("m_script").Origin, null), Plain(w.Text), Vector2.Zero, shrinks: true);
+        if (w.Field.Style.Wrap) WriteRows(w, w.Text, PlaceOf("m_script", "typingText", w));
+        else DrawRich(w.Layer, ForPhone(w.Field, default, null), Plain(w.Text), new Vector2(aside, 0), shrinks: true);
     }
 
     const float PhoneGap = 24;
+
+    /// <summary>A field ends where the screen does: the movie's goes on under it, and the rows there are as lost as those it has no height for.</summary>
+    static PictureText Seen(PictureText t, Vector2 at, float bottom) =>
+        !t.Style.Wrap || at.Y + t.Rect.End.Y <= bottom ? t : t with { Rect = new Rect2(t.Rect.Position, new Vector2(t.Rect.Size.X, bottom - at.Y - t.Rect.Position.Y)) };
 
     /// <summary>A phone's field goes on to the prompt and to the lower edge of the screen, and has letters the eye can read there. The
     /// few texts too long for that begin at the screen's left edge.</summary>
     PictureText ForPhone(PictureText t, Vector2 at, string html)
     {
-        if (part.PhoneRoom is not { } safe) return t;
+        if (part.PhoneRoom is not { } safe) return Seen(t, at, (float)(part.Room.Y + part.Room.H));
         var field = Larger(t, at, safe);
         if (html == null || !LosesRows(field, html) || LaidOut(field, html, true, true).Size * StyleOf(field).Size * field.Scale.Y >= part.LeastLetter) return field;
         float left = Math.Min(t.Rect.Position.X, (float)safe.X - at.X);
@@ -228,7 +245,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         var (room, start) = (part.Room, at + t.Rect.Position);
         float right = Math.Min((float)(safe.X + safe.W), Asked - PhoneGap), bottom = (float)Math.Min(room.Y + room.H, safe.Y + safe.H);
         float larger = Math.Max(1, (float)part.LeastLetter / (StyleOf(t).Size * t.Scale.Y));
-        var size = t.Style.Wrap ? new Vector2(Math.Max(t.Rect.Size.X, right - start.X), Math.Max(t.Rect.Size.Y, bottom - start.Y)) : t.Rect.Size * larger;
+        var size = t.Style.Wrap ? new Vector2(Math.Max(t.Rect.Size.X, right - start.X), bottom - start.Y) : t.Rect.Size * larger;
         return t with { Rect = new Rect2(t.Rect.Position, size), Scale = t.Scale * larger };
     }
 
@@ -401,26 +418,46 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
 
     float HomeOf(string child) => pics.TransformOf(Prompt + "/" + Exit, child[(Exit.Length + 1)..])?.Origin.X ?? 0;
 
+    /// <summary>A speaker's text (or the lower line) in its field, as it is written.</summary>
+    (RichText Block, float Size, PictureText Field) Written(ref string html, bool lower = false)
+    {
+        var w = lower ? directFilm.Text("m_text/textField") : scriptFilm.Text("typingText/textField");
+        var field = Roomy(w.Field);
+        field = ForPhone(field, lower ? PlaceOf("m_direct", "m_text", w) : PlaceOf("m_script", "typingText", w), html = Readable(field, html));
+        bool loses = LosesRows(field, html);
+        var (block, size) = LaidOut(field, html, loses, loses);
+        return (block, size, field);
+    }
+
     // ---- for the checks
 
     /// <summary>How much smaller than its size a speaker's text is drawn; and how much of the field's height it then takes.</summary>
     internal (float Size, float Filled) ScriptSize(string html)
     {
-        var field = Roomy(pics.Get(Script + "/typingText").Texts[0]);
-        field = ForPhone(field, PlaceIn("m_script").Origin, html = Readable(field, html));
-        bool loses = LosesRows(field, html);
-        var (block, size) = LaidOut(field, html, loses, loses);
+        var (block, size, field) = Written(ref html);
         return (size, block.Height * size / (field.Rect.Size.Y / field.Scale.Y - 4));
     }
 
-    /// <summary>The height of that text's letters, in the movie's units: of its smallest where marks name sizes.</summary>
-    internal float ScriptLetters(string html)
+    /// <summary>How many of a text's rows do not show where its clip stands now, and how far above the screen's lower edge the last one
+    /// ends, in the movie's units.</summary>
+    internal (int Lost, float Over) RowsLost(string html, bool lower = false)
     {
-        var field = Roomy(pics.Get(Script + "/typingText").Texts[0]);
-        field = ForPhone(field, PlaceIn("m_script").Origin, html = Readable(field, html));
+        var (block, size, field) = Written(ref html, lower);
+        var film = lower ? directFilm : scriptFilm;
+        float stands = PlaceIn(lower ? "m_direct" : "m_script").Origin.Y + film.PlaceOf(film.Text(lower ? "m_text/textField" : "typingText/textField")).Value.Xf.Origin.Y;
+        float top = stands + field.Rect.Position.Y + 2 * field.Scale.Y, bottom = (float)(part.Room.Y + part.Room.H);
+        int whole = 0;
+        foreach (var line in block.Lines) if (top + line.Bottom * size * field.Scale.Y <= bottom + 1) whole++;
+        return (block.Count - Math.Min(whole, block.WholeLines((field.Rect.Size.Y / field.Scale.Y - 4) / size)), bottom - top - block.Height * size * field.Scale.Y);
+    }
+
+    /// <summary>The height of that text's letters, in the movie's units: of its smallest where marks name sizes.</summary>
+    internal float ScriptLetters(string html, bool lower = false)
+    {
+        var (_, size, field) = Written(ref html, lower);
         float smallest = field.Style.Size;
         foreach (System.Text.RegularExpressions.Match m in SizeMark.Matches(html)) smallest = Math.Min(smallest, float.Parse(m.Groups[2].Value));
-        return ScriptSize(html).Size * StyleOf(field).Size * field.Scale.Y * smallest / field.Style.Size;
+        return size * StyleOf(field).Size * field.Scale.Y * smallest / field.Style.Size;
     }
 
     /// <summary>The height of a story's letters in the ground that shows, in the movie's units.</summary>

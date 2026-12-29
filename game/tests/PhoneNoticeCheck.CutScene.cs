@@ -91,7 +91,8 @@ public partial class PhoneNoticeDriver
         if (phone)
         {
             // every text a scene may say
-            int all = 0, small_ = 0;
+            int all = 0, small_ = 0, cut = 0;
+            float over = float.MaxValue;
             (double Size, string Text) least = (double.MaxValue, "");
             string longest = "";
             var used = SaidBy();
@@ -106,11 +107,28 @@ public partial class PhoneNoticeDriver
                 double high = canvas.ScriptLetters(raw) * to.Y.Length();
                 foreach (System.Text.RegularExpressions.Match m in SizeMark.Matches(raw)) marks.Add(double.Parse(m.Groups[1].Value));
                 if (high < metrics.Least - .1) small_++;
+                var (lost, free) = canvas.RowsLost(raw);
+                over = Math.Min(over, free);
+                if (lost > 0 && cut++ < 4) fails.Add($"{lost} rows of a text of {raw.Length} chars are not on the screen");
                 if (high < least.Size) least = (high, raw);
                 if (raw.Length > longest.Length) longest = raw;
             }
             GD.Print($"phone notice cut scene: {all} texts, {small_} with letters under {metrics.Least:0.0} px, the smallest {least.Size:0.0}: {least.Text.Length} chars, {least.Text.Count(c => c == '\n')} breaks; the one shown {canvas.ScriptLetters(part.Script) * to.Y.Length():0.0}");
             GD.Print($"phone notice cut scene: sizes named inside talk texts: {string.Join(" ", marks)}; inside stories: {string.Join(" ", stories.SelectMany(t => SizeMark.Matches(t)).Select(m => m.Groups[1].Value).Distinct())}");
+            // those of the lower line, which stands in another place
+            part.SetCinematic(3, words);
+            await Run(.6);
+            var lower = used.Where(u => u.Value.Contains("SetCinematicUI") || u.Value.Contains(KoreanCinematicUi)).Select(u => u.Key).ToList();
+            foreach (string raw in lower)
+            {
+                if (canvas.ScriptLetters(raw, true) * to.Y.Length() is var high && high < metrics.Least - .1) fails.Add($"a lower line of {raw.Length} chars has letters of {high:0.0} px");
+                var (lost, free) = canvas.RowsLost(raw, true);
+                over = Math.Min(over, free);
+                if (lost > 0 && cut++ < 4) fails.Add($"{lost} rows of a lower line of {raw.Length} chars are not on the screen");
+            }
+            Check(lower.Count > 0, "the game's scripts have lower lines");
+            part.SetCinematic(3, "");
+            GD.Print($"phone notice cut scene: {lower.Count} lower lines; {cut} texts with rows under the screen's edge, the lowest row ends {over * to.Y.Length():0.0} px over it");
             Check(all > 0 && small_ == 0, $"{small_} of {all} texts have too small letters");
             part.SetScript("Neirin", longest, "", 1);
             await Run(.4);
@@ -194,6 +212,8 @@ public partial class PhoneNoticeDriver
         return all.Values.ToList();
     }
 
+    /// <summary>The name SetCinematicUI has in the Korean scripts.</summary>
+    const string KoreanCinematicUi = "\uC5F0\uCD9CUI\uB97C\uC124\uC815\uD55C\uB2E4";
     static readonly System.Text.RegularExpressions.Regex SaidAction = new(@"<action\s+name=""([^""]+)""[^>]*>"), SaidKey = new(@"\$[^$""]+\$"), SizeMark = new(@"size\s*=\s*['""]?(\d+)");
 
     /// <summary>What shows of the interface: each window or part that is on, by its name.</summary>

@@ -246,7 +246,7 @@ public sealed partial class CutSceneLookCheck : Node
         second.SetScript("A", "B", "", 0);
         Step(1);
         await Frames(3);
-        int all = 0, smaller = 0;
+        int all = 0, smaller = 0, cut = 0;
         float least = 1;
         string worst = "";
         foreach (string raw in model.Tables.TriggerStrings.Texts)
@@ -257,8 +257,9 @@ public sealed partial class CutSceneLookCheck : Node
             if (size < 1) smaller++;
             if (size < least) (least, worst) = (size, raw);
             if (filled > 1.01f) fails.Add($"text {raw}: {filled:0.00} of the field");
+            if (Canvas.RowsLost(raw).Lost is > 0 and var lost && cut++ < 8) fails.Add($"text {raw}: {lost} rows are not on the screen");
         }
-        Say($"texts {assets.Language}: {all}, {smaller} are drawn smaller, the least at {least:0.00}: {worst.Replace('\n', '|')}");
+        Say($"texts {assets.Language}: {all}, {smaller} are drawn smaller, {cut} lose rows, the least at {least:0.00}: {worst.Replace('\n', '|')}");
         if (all == 0) fails.Add("no texts");
         if (Arg("--out") is not { } dir || worst == "") return;
         second.SetScript("Neirin", worst, "", 0);
