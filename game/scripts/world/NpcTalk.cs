@@ -1016,6 +1016,7 @@ public sealed partial class NpcTalk : Node
     {
         if (liveTalking != null) return false;
         if (liveRequested != null && Time.GetTicksMsec() - liveRequestedAt < 3000) return false;
+        if (Ms2Godot.Ui.ExtendedHost.Talks(npc.Row.Id, npc.ObjectId)) return true;
         liveRequested = npc; liveRequestedAt = Time.GetTicksMsec();
         live.SendTalk(new NpcTalkBeginRequest(npc.ObjectId));
         live.HoldNpcForTalk(npc.ObjectId);   // the walk it would make before the server's answer is the one that carried it out of range

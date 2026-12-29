@@ -149,9 +149,12 @@ public sealed partial class NpcLayer
         public Rid PushBody;                      // m_pD60: the death push's box while it flies (NpcDeathPush), released once it rests
         public bool Pushed;                       // m_pD60 set: the body follows its push box, not the moves, until it goes
         public float PushHalfHeight;              // half the collision height: the box centre is that far over the npc's point
-        public long PushMade, PushSlowSince = -1; // the throw's time and the time it went slow (ms, NowMs)
+        public int PushSteps;                     // the physics steps since the throw: its own clock, whatever the frame rate
+        public long PushSlowSince = -1;           // the time on it the body went slow (ms)
         public float PushGravity;                 // the field's gravity down at the throw (units/s²)
         public bool PushBouncy;                   // the push box's bounce is on (it may close on a contact at the bounce threshold)
+        public Ms2.Ui.StepBlend PushDraw;         // the push box drawn between its last two physics steps
+        public Godot.Vector3 PushAt;              // the npc's point under the box at the last physics step
         public PhysicsDirectBodyState3D PushState;   // the push box's direct state, read each frame it flies
         public string DeadAnim;                   // StateDeadNPC m_strAnim: the death sequence the dead state plays
         public bool DeadPassing;                  // the death sequence plays and its first pass is not over
@@ -2610,6 +2613,8 @@ public sealed partial class NpcLayer
         PhysicsServer3D.BodySetSpace(body, space);
         i.PushBody = body;
         i.Pushed = true;
+        i.PushAt = new Godot.Vector3(c.X, c.Z - l.HalfExtents.Z, -c.Y);
+        i.PushDraw = new(Engine.GetPhysicsFrames(), P(i.PushAt), System.Numerics.Quaternion.Identity);
         // the npc's controller stays where it died: FUN_141097a30 (:1807) places the npc by GameObject::vfunc_19, not
         // PCBase::vfunc_19's controller sync (FUN_14166d260), so other boxes meet it there. The box starts inside it (the
         // controller's proxy capsule, 0.8 of its size); how PhysX 2.8 parts that start overlap is not read, so this one pair
@@ -2620,7 +2625,7 @@ public sealed partial class NpcLayer
             PhysicsServer3D.BodyAddCollisionException(body, i.Capsule.GetRid());
         }
         i.PushHalfHeight = l.HalfExtents.Z;
-        i.PushMade = NowMs;
+        i.PushSteps = 0;
         i.PushSlowSince = -1;
         i.PushGravity = -gravity;
         i.PushBouncy = bouncy;
@@ -2631,9 +2636,11 @@ public sealed partial class NpcLayer
     /// <summary>
     /// FUN_141097a30 (@0x141097a30, :1807) each frame while the box flies: the npc's point is the box centre less half the
     /// collision height (the box keeps its turn). The box goes once it rests (<see cref="Ms2.Ui.Skills.NpcDeathPush.Landed"/>);
-    /// the npc stays at the last point and the moves do not place it again (<see cref="Inst.Pushed"/>).
+    /// the npc stays at the last point and the moves do not place it again (<see cref="Inst.Pushed"/>). While it flies the npc is
+    /// drawn between the box's last two physics steps (<see cref="Ms2.Ui.StepBlend"/>); whether it rests is asked once a step, on
+    /// the clock of the steps, so it comes to rest at the same step and place at every frame rate.
     /// </summary>
-    Godot.Vector3 PushStep(Inst i, long nowMs, float dt)
+    Godot.Vector3 PushStep(Inst i)
     {
         // the body's direct state reads the transform without a Variant (BodyGetState's Transform3D Variant is a managed
         // disposer per call: 147 B per body per frame)
@@ -2646,21 +2653,34 @@ public sealed partial class NpcLayer
             Ms2.Ui.PhysXScene.GravityGain(i.PushGravity, Engine.MaxPhysicsStepsPerFrame, Engine.PhysicsTicksPerSecond));
         if (bouncy != i.PushBouncy) PhysicsServer3D.BodySetParam(i.PushBody, PhysicsServer3D.BodyParameter.Bounce, bouncy ? PushBounce : 0f);
         i.PushBouncy = bouncy;
-        // the speed is the frame's move, not the body's velocity. With the [physics] values (skin width 2.5 units) a settled
-        // box moves at most 0.11 units a step (6.4 units/s, under the sleep speed), but in the two or three steps after it hits
-        // the floor the solver lifts it out of the skin at up to 118 units/s (measured on the death push scene's floor); a
-        // vertical move within 2 g dt² a step (133 units/s at 60 Hz) is that lift, not a flight
-        var moved = dt > 0f ? (at - i.Root.Position) / dt : Godot.Vector3.Zero;
+        int steps = i.PushDraw.Read(pushSteps, P(at), System.Numerics.Quaternion.Identity);
+        if (steps == 0) return G(i.PushDraw.Position(pushPart));
+        // the speed is the move of the steps since the last read, not the body's velocity. With the [physics] values (skin
+        // width 2.5 units) a settled box moves at most 0.11 units a step (6.4 units/s, under the sleep speed), but in the two
+        // or three steps after it hits the floor the solver lifts it out of the skin at up to 118 units/s (measured on the
+        // death push scene's floor); a vertical move within 2 g dt² a step (133 units/s at 60 Hz) is that lift, not a flight
+        float dt = steps / (float)Engine.PhysicsTicksPerSecond;
+        var moved = (at - i.PushAt) / dt;
+        i.PushAt = at;
+        i.PushSteps += steps;
+        long flown = i.PushSteps * 1000L / Engine.PhysicsTicksPerSecond;
         if (Mathf.Abs(moved.Y) <= 2f * i.PushGravity * dt) moved.Y = 0f;
-        if (Ms2.Ui.Skills.NpcDeathPush.Landed(new System.Numerics.Vector3(moved.X, -moved.Z, moved.Y), nowMs, i.PushMade, ref i.PushSlowSince))
+        if (Ms2.Ui.Skills.NpcDeathPush.Landed(new System.Numerics.Vector3(moved.X, -moved.Z, moved.Y), flown, 0, ref i.PushSlowSince))
         {
             ReleasePushBody(i);
             if (LiveSession.LiveCheck)
-                GD.Print($"live: npc {i.Talk?.ObjectId ?? 0} death push landed at {at.X:0},{at.Y:0},{at.Z:0} after {nowMs - i.PushMade} ms, "
+                GD.Print($"live: npc {i.Talk?.ObjectId ?? 0} death push landed at {at.X:0},{at.Y:0},{at.Z:0} after {flown} ms, "
                     + $"{at.DistanceTo(i.Target):0} from the server's point {i.Target.X:0},{i.Target.Y:0},{i.Target.Z:0}");
+            return at;
         }
-        return at;
+        return G(i.PushDraw.Position(pushPart));
     }
+
+    /// <summary>The physics steps a thrown npc's box flew (or has flown so far); 0 for one that was not thrown.</summary>
+    public int PushStepsOf(int objectId) => inst.TryGetValue(objectId, out var i) ? i.PushSteps : 0;
+
+    ulong pushSteps;    // the physics' step count and the part of a step gone since the last one, read once a frame while a box flies
+    double pushPart;
 
     /// <summary>The push box's restitution against the map's shapes while it may bounce (PhysX's average of 0 and 0.5).</summary>
     const float PushBounce = 0.25f;
@@ -3947,6 +3967,7 @@ public sealed partial class NpcLayer
         long nowMs = NowMs;
         Vector3? me = null; bool viewerRead = false;
         if (leaving.Count > 0) Leave();
+        if (PushBodies > 0) { pushSteps = Engine.GetPhysicsFrames(); pushPart = Engine.GetPhysicsInterpolationFraction(); }
         foreach (var i in inst.Values)
             // StateStun left for another state since the last frame (vfunc_5, statestun.cpp:116-120), or a body made or played
             // in the pause: from this frame's start, before its sequence is stepped
@@ -3984,7 +4005,7 @@ public sealed partial class NpcLayer
             Godot.Vector3 next;
             if (i.Pushed)                                     // CNpc::vfunc_53 (:2360-2373): no move of its own, the push box places it
             {
-                next = i.PushBody.IsValid ? PushStep(i, nowMs, dt) : pos;
+                next = i.PushBody.IsValid ? PushStep(i) : pos;
                 i.Lifted = 0f;
             }
             else if (i.Eases)

@@ -45,7 +45,10 @@ public partial class HudScene
         phoneTops[(int)part] = 0f;
         phoneTimers[(int)part] = default;
         if (m is not { Released: false } || c?.PartHost?.Entity is not { } at) return;
-        if (PhoneWindows.Form != WindowForm.Phone)
+        bool phone = PhoneWindows.Form == WindowForm.Phone;
+        if ((c as TimerDialogController)?.Clock is { } clock) clock.Fixed = phone;
+        else if ((c as TriggerTimerDialogController)?.Clock is { } trigger) trigger.Fixed = phone;
+        if (!phone)
         {
             m.FitTo(null);
             return;

@@ -35,11 +35,11 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
     static int[] CategoryFramesOf()
     {
         var f = Enumerable.Repeat(-1, ItemBook.Tabs).ToArray();
-        foreach (var (tab, frame) in new[]
-                 {
+        foreach (var (tab, frame) in (ReadOnlySpan<(int, int)>)
+                 [
                      (0, 0), (1, 570), (2, 450), (3, 210), (4, 460), (5, 30), (6, 130), (7, 420), (8, 319), (9, 170), (10, 60), (11, 540), (12, 500), (13, 590),
-                     (14, 580), (ItemBook.InstrumentTab, 460), (ItemBook.ScoreTab, 299), (ItemBook.SurvivalTab, 200),
-                 })
+                     (14, 580), (ItemBook.SurvivalTab, 200), .. Extended.ExtendedBag.Pictures,
+                 ])
             if (tab >= 0 && tab < f.Length) f[tab] = frame;
         return f;
     }

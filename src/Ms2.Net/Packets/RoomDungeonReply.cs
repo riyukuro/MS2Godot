@@ -190,7 +190,7 @@ public sealed record RoomDungeonReply(
             {
                 byte res = r.ReadByte();
                 int count = r.ReadInt();
-                bool wide = profile.ExtendedValues;   // ServerDialect.Extended: the value is an i64, 24-byte entries
+                bool wide = Extended.ExtendedWire.WideClosingPhoto(profile);
                 if (count < 0 || count > r.Available / (wide ? 24 : 20)) throw new InvalidDataException($"RoomDungeon closing photo count {count}");
                 var list = new List<ClosingPhotoEntry>(count);
                 for (int i = 0; i < count; i++) list.Add(new ClosingPhotoEntry(r.ReadLong(), r.ReadInt(), r.ReadInt(), wide ? r.ReadLong() : r.ReadInt()));

@@ -40,10 +40,14 @@ public class NativeDamageMeterTests
 
         readonly string kind;
 
+        /// <summary>A place of an earlier version, which every new opening finds in its file.</summary>
+        public string saved;
+
         /// <summary>Opens the meter in one of its views, or gives the open one the other view.</summary>
         public void Show(bool native)
         {
             H?.Unload();
+            if (saved != null) files.Write(C.TypeName + ".xml", $"<{C.TypeName}><transform {saved} /></{C.TypeName}>");
             C.PartHost = null;
             var packs = TestData.Packs(DataSets.Dir());
             var model = new UiModel(GameTables.Shared(packs, "en"));
@@ -58,7 +62,17 @@ public class NativeDamageMeterTests
                 (p.StageW, p.StageH) = (1920, 1080);
                 H = new UiHost(p, C, model);
             }
+            (H.Folder, H.ClientStageW, H.ClientStageH) = (files, 1920, 1080);
             H.Load();
+            C.LayoutAndClear(1920, 1080);
+        }
+
+        readonly Files files = new();
+        sealed class Files : ICharacterFolder
+        {
+            readonly Dictionary<string, string> all = new();
+            public string Read(string file) => all.GetValueOrDefault(file);
+            public void Write(string file, string text) => all[file] = text;
         }
 
         public void Party(int members) => Book.Apply(new PartyInfo(false, 7, 1, Enumerable.Range(1, members).Select(i => new PartyInfoMember(false,
@@ -92,6 +106,69 @@ public class NativeDamageMeterTests
             to.Add("time " + ((AsTextField)Clip(Clip(H.Entity, "m_timer"), "m_timerText")).text);
             return to;
         }
+    }
+
+    /// <summary>The meter goes where its movie goes, up to its corner; a smaller stage still shows it, and it is there again on the old one
+    /// and after a new start.</summary>
+    [Test]
+    [GameData]
+    public void TheMeterIsDraggedAsTheMovieAndStaysThere([Values("party", "chaos", "own")] string kind)
+    {
+        string[] Of(bool native)
+        {
+            var r = new Rig(kind, native, 1);
+            r.Frames(20);
+            var told = new List<string>();
+            string Place() { var e = (AsDisplayObject)r.H.Entity; return $"{e.x:0},{e.y:0}"; }
+            foreach (var (x, y) in new[] { (-50.0, 300.0), (30, 300), (1500, 900), (1900, 300), (2500, 300), (600, -90), (600, 20), (600, 1050), (600, 1500), (1500, 700) })
+            {
+                var e = (AsDisplayObject)r.H.Entity;
+                (e.x, e.y) = (500, 400);
+                r.Frames(2);
+                var p = r.H.Player;
+                // the title shows once the mouse is on the rows
+                p.MouseMove(560, 470); r.Frames(2);
+                p.MouseMove(560, 418); r.Frames(2);
+                p.MouseButton(true); r.Frames(2);
+                for (int i = 1; i <= 8; i++) { p.MouseMove(560 + (x - 500) * i / 8, 418 + (y - 400) * i / 8); r.Frames(1); }
+                p.MouseMove(60 + x, 18 + y + .1); r.Frames(1);
+                p.MouseButton(false); r.Frames(3);
+                told.Add($"to {x},{y}: {Place()}");
+            }
+            void Size(double ow, double oh, double w, double h)
+            {
+                (r.H.Player.StageW, r.H.Player.StageH, r.H.ClientStageW, r.H.ClientStageH) = (w, h, w, h);
+                r.C.Resize(ow, oh, w, h);
+                r.Frames(3);
+            }
+            Size(1920, 1080, 1280, 720); told.Add("smaller: " + Place());
+            Size(1280, 720, 1920, 1080); told.Add("back: " + Place());
+            r.Show(native); r.Frames(3); told.Add("new start: " + Place());
+            return told.ToArray();
+        }
+        string[] movie = Of(false), drawn = Of(true);
+        // the movie does not come back from the small stage it had to be moved on
+        Assert.That(drawn[^2..], Is.EqualTo(new[] { "back: 1500,700", "new start: 1500,700" }));
+        (movie, drawn) = (movie[..^2], drawn[..^2]);
+        for (int i = 0; i < movie.Length; i++) TestContext.Out.WriteLine($"METER {kind} {movie[i]} | {drawn[i]}");
+        Assert.That(drawn, Is.EqualTo(movie));
+    }
+
+    /// <summary>A version that drew the meters without a bar to drag them by wrote only where they stood; with the share of the screen it
+    /// is a file of the original's window.</summary>
+    [Test]
+    [GameData]
+    public void TheMeterStandsWhereAnEarlierVersionLeftIt([Values("party", "chaos", "own")] string kind, [Values] bool native)
+    {
+        var r = new Rig(kind, native, 1);
+        string At(string place)
+        {
+            r.saved = place;
+            r.Show(native);
+            var e = (AsDisplayObject)r.H.Entity;
+            return $"{e.x:0},{e.y:0}";
+        }
+        Assert.That((At("x=\"700\" y=\"500\""), At("x=\"4\" y=\"400\""), At("x=\"640\" y=\"360\" rateX=\"0.5\" rateY=\"0.5\"")), Is.EqualTo(("700,500", "4,400", "960,540")));
     }
 
     [Test]

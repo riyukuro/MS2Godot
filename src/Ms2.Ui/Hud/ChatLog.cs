@@ -16,6 +16,23 @@ public interface ILaidText
     int LineAt(float y);
     /// <summary>The link under a point as the markup has it, null beside every link.</summary>
     string LinkAt(float x, float y);
+    /// <summary>Which of the text's link parts belong to the link under a point: a link over two rows has two. Empty beside every link.</summary>
+    LinkSpan LinkSpanAt(float x, float y);
+}
+
+/// <summary>The parts of one link in a laid out text, from the first to the one before <see cref="End"/>.</summary>
+public readonly record struct LinkSpan(int First, int End)
+{
+    public bool Any => End > First;
+}
+
+/// <summary>The link the mouse is on: the log's entry it stands in and its parts there.</summary>
+public readonly record struct HoverLink(int Entry, LinkSpan Parts)
+{
+    public bool Any => Parts.Any;
+    // the record's own go through the comparers of its parts
+    public bool Equals(HoverLink o) => Entry == o.Entry && Parts.First == o.Parts.First && Parts.End == o.Parts.End;
+    public override int GetHashCode() => (Entry * 397 ^ Parts.First) * 397 ^ Parts.End;
 }
 
 /// <summary>
@@ -375,6 +392,10 @@ public sealed class ChatLog
 
     public string LinkAt(double x, double y) =>
         At(y) is var (entry, top) && entry >= 0 ? entries[entry].Laid.LinkAt((float)x, (float)(y - top)) : null;
+
+    /// <summary>The link under a point as it is drawn, none beside every link.</summary>
+    public HoverLink HoverAt(double x, double y) =>
+        At(y) is var (entry, top) && entry >= 0 && entries[entry].Laid.LinkSpanAt((float)x, (float)(y - top)) is { Any: true } span ? new(entry, span) : default;
 
     /// <summary>The whole paragraph a point is on, null under the last line.</summary>
     public string ParagraphAt(double y)

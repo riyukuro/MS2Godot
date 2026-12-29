@@ -267,6 +267,37 @@ public class ChatWindowTests
     }
 
     [Test]
+    public void TheLinkUnderTheMouseIsUnderlined()
+    {
+        w.Log.Lay = html => new LaidLine(html);
+        w.ShowLines([new("plain", 0), new("<a href='event:item,1'>[Sword]</a>", 0)], 12, true);
+        w.TakeDirty();
+        double x = w.LogRect.X + 10, y = w.LogRect.Y + 10;
+        w.MouseMove(x, y);
+        Assert.That(w.Link.Any, Is.False, "a plain line");
+        w.TakeDirty();
+        w.MouseMove(x, y + 50);
+        Assert.That((w.Link.Entry, w.Link.Parts, w.TakeDirty()), Is.EqualTo((1, new LinkSpan(0, 1), ChatDirty.Link)), "only the line under the link is drawn");
+        w.MouseMove(x + 5, y + 50);
+        Assert.That(w.TakeDirty(), Is.EqualTo(ChatDirty.None), "along the link nothing is drawn");
+        w.MouseMove(x, y);
+        Assert.That((w.Link.Any, w.TakeDirty()), Is.EqualTo((false, ChatDirty.Link)));
+        w.MouseMove(x, y + 50);
+        w.MouseGone();
+        Assert.That(w.Link.Any, Is.False, "the mouse left the window");
+
+        w.MouseMove(x, y + 50);
+        Assert.That(w.Link.Any, Is.True);
+        w.ShowLines([.. Enumerable.Range(0, 20).Select(i => new ChatViewLine("line" + i, 0))], 12, false);
+        w.TakeDirty();
+        Assert.That(w.Link.Any, Is.False, "the line went on under a mouse that stands still");
+        w.ShowLines([new("<a href='event:item,1'>[Sword]</a>", 0), new("plain", 0)], 12, true);
+        w.TakeDirty();
+        Assert.That(w.Link.Any, Is.False);
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 200; i++) { w.MouseMove(x, y); w.MouseMove(x, y + 50); } }), Is.Zero);
+    }
+
+    [Test]
     public void AButtonHasAPressSound() =>
         Assert.That(w.PressSound(w.EmotionRect.X + 5, w.EmotionRect.Y + 5), Is.Not.Null);
 
