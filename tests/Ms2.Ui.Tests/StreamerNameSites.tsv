@@ -52,6 +52,8 @@ game/ui/native/CommunityCanvas.cs	look.Name	1	not a name of a player: the text s
 game/ui/native/CommunityCanvas.cs	row.Name	1	masked before: the row holds what ShownName gave
 game/ui/native/GuildCanvas.Pages.cs	win.MasterName	1	masked before: the controller gives the window the shown name and finds the real one for the request
 game/ui/native/LabelSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
+game/ui/native/MailCanvas.cs	l.Sender	1	masked where it is made: the letter carries the shown name of a player
+game/ui/native/MailCanvas.cs	sender	1	not a name: the field of the page the sender is written in
 game/ui/native/MapPainter.cs	f.Name	-	game data
 game/ui/native/MarkSignArt.cs	First(title, nameBlock, Plain(name))	-	game data
 game/ui/native/NGameMenu.cs	name	-	game data

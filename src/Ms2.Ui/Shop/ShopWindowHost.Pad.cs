@@ -23,7 +23,7 @@ public sealed partial class ShopWindowHost
     protected override string PadWord(in PadPart p) => (ShopPart)p.Kind switch
     {
         ShopPart.Cell => Window.RowAt(HitOf(p)) is not { } row ? null
-            : ShopWindow.ShowsOnly(row) ? Window.HasPreview(row) ? Localize(InventoryController.OfferKey + "preview") : null
+            : ShopWindow.ShowsOnly(row) ? Localize(InventoryController.OfferKey + "preview")
             : Window.IsSoldOut(row) ? null : Common("s_word_buy", "ok"),
         ShopPart.Search => PadOwn("type"),
         ShopPart.Close => PadOwn("close"),
@@ -38,7 +38,7 @@ public sealed partial class ShopWindowHost
         switch (hit.Part)
         {
             case ShopPart.Cell when Window.RowAt(hit) is { } row:
-                if (ShopWindow.ShowsOnly(row)) { Window.Preview(hit.Index); return; }
+                if (ShopWindow.ShowsOnly(row)) { if (Window.HasPreview(row)) Window.Preview(hit.Index); else Window.Use(hit.Index); return; }
                 void Buy() { if (Window.RowAt(hit) is { } now && now.Kind == row.Kind && now.Serial == row.Serial) Window.PadClick(new(ShopPart.Buy, hit.Index)); }
                 if (controller.BuyQuestion(row) is { } question) menu.Ask(question, Common("s_word_no", "no"), Common("s_word_buy", "ok"), Buy);
                 else Buy();
@@ -52,7 +52,7 @@ public sealed partial class ShopWindowHost
         }
     }
 
-    protected override bool PadHasLines(in PadPart p) => (ShopPart)p.Kind == ShopPart.Cell && Window.RowAt(HitOf(p)) is { } row && !ShopWindow.ShowsOnly(row);
+    protected override bool PadHasLines(in PadPart p) => (ShopPart)p.Kind == ShopPart.Cell && Window.RowAt(HitOf(p)) != null;
     protected override void PadLines(in PadPart p, PadMenu menu)
     {
         if (!PadHasLines(p)) return;
@@ -61,7 +61,7 @@ public sealed partial class ShopWindowHost
         var place = p;
         Action For(Action<int> act) => () => { if (Window.RowAt(hit) is { } now && now.Kind == row.Kind && now.Serial == row.Serial) act(hit.Index); };
         menu.Title = Host.Model.Tables.ItemName((int)row.ItemId) ?? "";
-        if (!Window.IsSoldOut(row)) menu.Add(Common("s_word_buy", "ok"), For(_ => PadPress(place, menu)));
+        if (!ShopWindow.ShowsOnly(row) && !Window.IsSoldOut(row)) menu.Add(Common("s_word_buy", "ok"), For(_ => PadPress(place, menu)));
         menu.Add(Localize(InventoryController.OfferKey + "preview"), For(Window.HasPreview(row) ? Window.Preview : Window.Use));
         menu.Add(Localize(InventoryController.OfferKey + "link"), For(Window.Link));
     }

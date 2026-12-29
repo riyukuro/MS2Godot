@@ -666,7 +666,11 @@ public sealed partial class ModelBuilder
             Attached(mi, m, skel, b => b, this, AddGlowTwin(mi, m, skin));
         }
 
-        var player = new AnimationPlayer { Name = "AnimationPlayer" };
+        // the end of a clip that does not loop (a bore, an attack) keeps the track caches: by default the engine throws them away
+        // there, and the next motion's first step made them again for every track of every clip the body has. A mesh put in the
+        // place of another under a kept cache is driven only once a clip is added: no pc sequence drives a mesh, whose gear
+        // changes on the body, and an npc's change of model makes a new body (tests/ClipEndCachesCheck)
+        var player = new AnimationPlayer { Name = "AnimationPlayer", ClearCacheOnStop = false };
         model.AddChild(player);
         player.RootNode = "..";
         player.AddAnimationLibrary("", new AnimationLibrary());

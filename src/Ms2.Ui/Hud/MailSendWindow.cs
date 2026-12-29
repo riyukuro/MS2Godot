@@ -430,5 +430,5 @@ public sealed partial class MailSendWindow : MailSendState, IDrawnWindow
         return true;
     }
 
-    public void Advance(double dt) { if (Counting) Text.Advance(dt, hover == pressed); }
+    public void Advance(double dt) { if (Counting) Text.Advance(dt); }
 }

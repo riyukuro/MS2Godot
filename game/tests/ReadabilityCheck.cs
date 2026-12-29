@@ -318,7 +318,7 @@ public partial class ReadabilityCheck : Node3D
         var exp = new ExperimentalOptions();
         exp.SaveChoices(new[]
         {
-            new KeyValuePair<string, int>("damage_text_scale", 4), // 200%
+            new KeyValuePair<string, int>("damage_text_scale", 200),
             new KeyValuePair<string, int>("colour_blind", (int)ReadabilityOptions.ColourBlindMode.Protanopia),
         });
         var cfg = new ConfigFile();

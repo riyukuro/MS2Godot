@@ -44,6 +44,10 @@ public sealed partial class TradeWindowHost : NativeWindowHost
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == TradeSpot.DragBar;
 
+    /// <summary>My mesos are a text field, but not while they are locked.</summary>
+    protected override uint CursorAt(double x, double y) =>
+        Window.HitTest(x, y) is { Part: TradeSpot.Meso } h && Window.Enabled(h) ? CursorDelegate.Text : base.CursorAt(x, y);
+
     protected override string SlotAt(double x, double y) => Window.HitTest(x, y) is { Part: TradeSpot.Slot } h ? TradeState.BindingOf(h.Index) : null;
 
     protected override long ItemIn(string binding) => controller.TradeSlotItem(binding)?.Uid ?? 0;
@@ -74,7 +78,7 @@ public sealed partial class TradeWindowHost : NativeWindowHost
         long item = name != null ? ItemIn(name) : 0;
         if (!NextTooltip(from == to, item) || item == 0 || controller.GetSlotTooltip(name) is not { Count: > 0 } tip) return;
         var (x, y) = TradeWindow.RowPlace(to.Index);
-        Tooltip(Host.ToAs(tip), x + TradeWindow.IconInset, y + TradeWindow.IconInset, TradeWindow.IconSize, TradeWindow.IconSize);
+        Tooltip(Host.ToAs(tip), x, y, TradeWindow.RowWidth, TradeWindow.RowHeight);   // beside the whole row
     }
 
     /// <summary>The closed window's controller may be kept: without the window it holds neither its player nor its view.</summary>

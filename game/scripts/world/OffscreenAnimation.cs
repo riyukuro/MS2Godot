@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Godot;
 using Ms2.Formats.Model;
+using Ms2.Formats.World;
 
 namespace Ms2Godot.World;
 
@@ -28,6 +29,7 @@ namespace Ms2Godot.World;
 /// update is: a live npc's test (MayStop) still holds it running every frame, so its keys and ends come on time.
 /// Unlike the client, the players' updates are spread over the interval (<see cref="Entry.Phase"/>): the client updates every
 /// far object that turned far on the same frame on one frame together, every 0.2 s, and that frame carries the whole cost.
+/// An update keeps what it came too late by (<see cref="KeepsItsPlace"/>), so players a long frame made due together part again.
 ///
 /// "Can be seen" is conservative:
 /// - a sphere around the model that holds every vertex at every pose of its sequence (<see cref="Reach"/>), not the rest pose;
@@ -103,7 +105,7 @@ public sealed partial class OffscreenAnimation : Node
 
     /// <summary>The next registered player's phase: the golden ratio's multiples spread any run of players evenly over the
     /// interval (12 players at 5 per second and 60 frames: at most 2 update on one frame).</summary>
-    float NextPhase() { double v = added++ * 0.6180339887498949; return (float)(v - Math.Floor(v)); }
+    float NextPhase() => KeepsItsPlace.Next(ref added);
 
     // the frame times summed in Since fall short of the interval by rounding (twelve 1/60 s steps below 0.2f)
     const double Eps = 1e-6;
@@ -376,7 +378,7 @@ public sealed partial class OffscreenAnimation : Node
                     double owed = e.Owed;
                     e.Owed = 0;
                     e.Started = false;
-                    e.Since = e.Far ? 0 : e.Phase * SkipInterval;
+                    e.Since = e.Far ? KeepsItsPlace.After(e.Since, SkipInterval) : e.Phase * SkipInterval;
                     e.Player.Advance(owed);
                 }
                 e.Far = true;

@@ -213,9 +213,6 @@ public interface IGameOptionDialogHost
     /// usable, a rule written for the client's own buttons; our pages hold graphics and reading settings, so they stay
     /// usable there.</summary>
     void EnableOwnTab() { }
-    /// <summary>True when the Experimental Combat readability damage_text_scale override (user://settings.cfg) is active,
-    /// so the retail Interface slider (50..150%) is disabled to maintain a single active source of truth.</summary>
-    bool IsDamageTextScaleOverridden => false;
     /// <summary>FUN_140651390, the locale passed to initData.</summary>
     string Locale { get; }
     /// <summary>GFxSceneService::GetSceneId.</summary>
@@ -802,6 +799,7 @@ public sealed class GameOptionDialog
                 if (pages.TryGetValue((int)tab, out var target) && !IsOwnPage(target) && target.Extras == null)
                     target.Extras = new OwnOptionSlice(tab, own.Store, ActionAvailable);
             }
+            if (own.Id == (int)OwnOptionTab.Performance && ExtrasOf(OwnOptionTab.Graphics) is { } graphics) graphics.Presets = own.Extras;
         }
     }
 
@@ -1079,12 +1077,18 @@ public sealed class GameOptionDialog
         foreach (var p in pages.Values.ToList()) p.DropChanges();
     }
 
-    /// <summary>UIGameOptionDialog::FUN_141944030 (@0x141944030): reset this page (n != 0) or all pages.</summary>
+    /// <summary>UIGameOptionDialog::FUN_141944030 (@0x141944030): reset this page (n != 0) or all pages. Our own pages go first:
+    /// one of them has the handheld preset, which a default on the client's Graphics page depends on.</summary>
     public void ResetPages(int n)
     {
         resetScope = n;
         if (n != 0) GetPageByIndex(Tab)?.ResetToDefaults();
-        else foreach (var p in pages.Values.ToList()) p.ResetToDefaults();
+        else
+        {
+            var all = pages.Values.ToList();
+            foreach (var p in all) if (IsOwnPage(p)) p.ResetToDefaults();
+            foreach (var p in all) if (!IsOwnPage(p)) p.ResetToDefaults();
+        }
     }
 
     /// <summary>@0x141944150: 0x84b is s_gameoption_modified_warning.</summary>
@@ -1399,6 +1403,33 @@ public sealed class InterfaceOptionPage : OptionPage
         else Tab.SetValue("m_sliderUI", at.Value);
     }
 
+    /// <summary>The damage text slider's position as FillControls showed it (NaN before).</summary>
+    float shownDamageText = float.NaN;
+
+    /// <summary>One slider for the damage text size: the client's option up to its 150%, ours above it
+    /// (<see cref="ReadabilityOptions.DamageTextScaleKey"/>). Grey when something outside the dialog sets ours.</summary>
+    void FillDamageTextScale()
+    {
+        const string Slider = ExperimentalOptionPage.DamageTextSlider;
+        int own = RowResetRun ? 0 : Extras?.DamageTextScale ?? 0;
+        if (Extras != null) Tab.SetRange(Slider, GameOption.Interface.MinDamageTextScaleStep, GameOption.Interface.MaxDamageTextScaleStep);
+        Tab.SetEnabled(Slider, Extras?.LockOf(ReadabilityOptions.DamageTextScaleKey) == null);
+        Tab.SetValue(Slider, own > 0 ? own : State.DamageTextScaleStep);
+        if (!RowResetRun) shownDamageText = Tab.GetValue(Slider) is float shown ? shown : float.NaN;
+    }
+
+    void ReadDamageTextScale()
+    {
+        // untouched: both stored values stay, also one the slider's steps of 10 do not have
+        if (Tab.GetValue(ExperimentalOptionPage.DamageTextSlider) is not float at || at == shownDamageText
+            || Extras?.LockOf(ReadabilityOptions.DamageTextScaleKey) != null) return;
+        shownDamageText = at;
+        int size = Math.Clamp((int)at, GameOption.Interface.MinDamageTextScaleStep, GameOption.Interface.MaxDamageTextScaleStep);
+        bool above = Extras != null && size > GameOption.Interface.ClientMaxDamageTextScaleStep;
+        if (Extras != null) Extras.DamageTextScale = above ? size : 0;
+        if (!above) State.DamageTextScaleStep = Math.Min(size, GameOption.Interface.ClientMaxDamageTextScaleStep);
+    }
+
     /// <summary>@0x141255c10. The UI scale slider runs 80..120 the other way round (200 - scale * 100).</summary>
     public override void FillControls()
     {
@@ -1413,8 +1444,7 @@ public sealed class InterfaceOptionPage : OptionPage
         SetScaleRange();
         Tab.SetValue("m_sliderUI", 200.0f - State.UIScale * 100.0f);
         shownSlider = Tab.GetValue("m_sliderUI") is float shown ? shown : float.NaN;
-        Tab.SetEnabled("m_damageTextScaleStep", !Host.IsDamageTextScaleOverridden);
-        Tab.SetValue("m_damageTextScaleStep", State.DamageTextScaleStep);
+        FillDamageTextScale();
         Tab.SetValue("m_damageEffectAlphaStep", State.DamageEffectAlpha);
         if (Active) Extras?.FillControls(Tab);
     }
@@ -1431,8 +1461,7 @@ public sealed class InterfaceOptionPage : OptionPage
         // an untouched slider keeps the stored option: a value outside the slider's range (0.5 chosen on a wide window, read
         // on a narrower one) is cut by the movie, and reading the cut value back would replace it
         if (Tab.GetValue("m_sliderUI") is float s && s != shownSlider) State.UIScale = (200 - (int)s) / 100.0f;
-        if (!Host.IsDamageTextScaleOverridden && Tab.GetValue("m_damageTextScaleStep") is float ds)
-            State.DamageTextScaleStep = Math.Clamp((int)ds, GameOption.Interface.MinDamageTextScaleStep, GameOption.Interface.ClientMaxDamageTextScaleStep);
+        ReadDamageTextScale();
         if (Tab.GetValue("m_damageEffectAlphaStep") is float da) State.DamageEffectAlpha = (int)da;
         Extras?.ReadControls(Tab);
     }
@@ -2639,6 +2668,10 @@ public sealed class GraphicOptionPage : OptionPage
     public const string ExclusiveScreenControl = "m_screenModeExclusive";
     bool HasExclusiveRow => Host.ExclusiveScreenOffered && Tab.IsSelected(ExclusiveScreenControl) != null;
 
+    /// <summary>The one list some data has in place of the two round buttons: full screen, full window, window.</summary>
+    public const string ScreenModeList = "m_screenMode";
+    static readonly int[] ListedModes = { 0, 2, 1 };
+
     /// <summary>@0x14124aff0.</summary>
     public override void FillControls()
     {
@@ -2650,6 +2683,8 @@ public sealed class GraphicOptionPage : OptionPage
         Tab.SetSelected("m_screenModeWindow", shown == 1);
         Tab.SetSelected("m_screenModeFullWindow", shown == 2);
         if (HasExclusiveRow) Tab.SetSelected(ExclusiveScreenControl, shown == 0);
+        if (Tab.GetSelectedIndex(ScreenModeList) != null)
+            Tab.SetSelectedIndex(ScreenModeList, Array.IndexOf(ListedModes, ScreenModes.Shown(State.ScreenMode, Host.ExclusiveScreenOffered)));
         Tab.SetSelected("m_showFrameRate", State.ShowFrameRate);
         Tab.SetValue("m_effectStep", State.EffectStep);
         Tab.SetValue("m_quality", State.Quality);
@@ -2684,7 +2719,9 @@ public sealed class GraphicOptionPage : OptionPage
             State.ResolutionIndex = res;
             GetModeSize(res, ref State.Width, ref State.Height);
         }
-        if (HasExclusiveRow && Tab.IsSelected(ExclusiveScreenControl) == true) State.ScreenMode = 0;
+        if (Tab.GetSelectedIndex(ScreenModeList) is >= 0 and < 3 and int listed)
+            State.ScreenMode = ScreenModes.Stored(ScreenModes.Shown(ListedModes[listed], Host.ExclusiveScreenOffered), State.ScreenMode, Host.ExclusiveScreenOffered);
+        else if (HasExclusiveRow && Tab.IsSelected(ExclusiveScreenControl) == true) State.ScreenMode = 0;
         else if (Tab.IsSelected("m_screenModeFullWindow") == true) State.ScreenMode = ScreenModes.Stored(2, State.ScreenMode, HasExclusiveRow);
         else if (Tab.IsSelected("m_screenModeWindow") == true) State.ScreenMode = 1;
         if (Tab.IsSelected("m_showFrameRate") is bool fr) State.ShowFrameRate = fr;

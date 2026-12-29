@@ -44,6 +44,15 @@ public abstract class BehaviourWindow
     public abstract Rect2 Area { get; }
     /// <summary>The first part that holds a point names it.</summary>
     public abstract IEnumerable<WindowPart> Parts { get; }
+
+    /// <summary>The canvas of the native window, null while the movie is shown.</summary>
+    protected T Canvas<T>() where T : Node => Dialog is { } d ? Under<T>(d) : null;
+
+    static T Under<T>(Node n) where T : Node
+    {
+        foreach (var child in n.GetChildren()) if ((child as T ?? Under<T>(child)) is { } found) return found;
+        return null;
+    }
     /// <summary>The place of a part by its name, in the window's units: where a person would put the mouse.</summary>
     public abstract Vector2 Place(string kind, int index);
     /// <summary>A place depends on what the window shows at that step: it is asked of the native window, and the movie is played with

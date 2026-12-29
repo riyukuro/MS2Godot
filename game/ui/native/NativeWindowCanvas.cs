@@ -30,8 +30,11 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         public bool Runs;
         /// <summary>It comes in with its film each time it shows; the others are there at once and play only from state to state.</summary>
         public bool Enters;
-        /// <summary>For a button whose press plays to its end (<see cref="ShowPress"/>), else null.</summary>
+        /// <summary>For a button whose press plays to its end (<see cref="PlaysPress"/>), else null.</summary>
         public PressPlay Press;
+        /// <summary>Whether the picture <see cref="PlaysOf"/> is such a button's.</summary>
+        public bool Plays;
+        public string PlaysOf;
         /// <summary>Whose pictures it shows, null for the canvas's own.</summary>
         public NativePictures Of;
     }
@@ -308,9 +311,29 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     // ---- states
 
     /// <summary>Shows a part in a state: the state's animation from its start when the state is new (from its end when the window
-    /// is filled the first time), and the part drawn again in any case.</summary>
+    /// is filled the first time), and the part drawn again in any case. A button whose press plays to its end does so.</summary>
+    protected internal void Show(Part p, string state)
+    {
+        if (p.PlaysOf != p.Symbol) (p.PlaysOf, p.Plays, p.Press) = (p.Symbol, PlaysPress(p), null);     // a row's picture changes with what it shows
+        if (p.Plays) ShowPress(p, state); else Begin(p, state);
+    }
+
+    const int UsualFilm = 10;       // frames of a button's state
+
+    /// <summary>A button (none that stays chosen) whose picture lets "down" run on into "release", or has a long "down" and no "release".</summary>
+    bool PlaysPress(Part p)
+    {
+        var from = p.Of ?? pics;
+        var labels = from.Timeline(p.Symbol).Labels;
+        if (!labels.ContainsKey("down")) return false;
+        foreach (string label in labels.Keys) if (label.StartsWith("selected_", StringComparison.Ordinal)) return false;
+        var down = from.State(p.Symbol, "down");
+        return labels.ContainsKey("release") ? down.End + 1 == from.State(p.Symbol, "release").First : down.End - down.First >= UsualFilm;
+    }
+
+    /// <summary>The state itself, without a press that still plays.</summary>
     /// <param name="through">The state whose animation it runs on into, null for none.</param>
-    protected internal void Show(Part p, string state, string through = null)
+    protected void Begin(Part p, string state, string through = null)
     {
         if (p.State != state)
         {
@@ -326,13 +349,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         p.Draw(p);
     }
 
-    /// <summary><see cref="Show"/> for a button whose picture lets "down" run on into "release".</summary>
-    protected internal void ShowPress(Part p, string state)
+    void ShowPress(Part p, string state)
     {
         p.Press ??= new PressPlay();
-        if (p.Press.Ask(state, p.Runs && p.State == "down") is not { } next) { Show(p, p.State ?? state); return; }
+        if (p.Press.Ask(state, p.Runs && p.State == "down") is not { } next) { Begin(p, p.State ?? state); return; }
         if (next == "down" && p.State == "down") p.State = "";   // pressed again while it plays: from its start
-        Show(p, next, next == "down" ? "release" : null);
+        Begin(p, next, next == "down" && (p.Of ?? pics).Timeline(p.Symbol).Labels.ContainsKey("release") ? "release" : null);
     }
 
     protected internal static void Hide(Part p) { p.Layer.Clear(); p.State = null; p.Rest = p.Frame; p.Press = null; }
@@ -349,7 +371,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             if (f < p.Rest && p.State != null) continue;
             p.Runs = false;
             running.RemoveAt(i);
-            if (p.State != null && p.Press?.Ended() is { } next) { Show(p, next); drew = true; }
+            if (p.State != null && p.Press?.Ended() is { } next) { Begin(p, next); drew = true; }
         }
         if (glowFrame >= 0)
         {
