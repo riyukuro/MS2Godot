@@ -12,14 +12,14 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
         White = "playInstrument_btn_mkey_w", Black = "playInstrument_btn_mkey_b", LowerButton = "playInstrument_btn_musicstep_a", UpperButton = "playInstrument_btn_musicstep_b",
         FoldButton = "playInstrument_btn_fold", UnfoldButton = "playInstrument_btn_unfold", MarkOf = "UIPlayInstrumentDialog_fla.musicstep_19",
         TabButton = "export_btn_tab", Radio = "export_radio", PlayButton = "export_btn_type_b_186", StopButton = "export_btn_type_bb_186", Info = "export_btn_info",
-        Sparks = "export_effect_particle3", Gauge = "m_musicExpGauge";
+        Active = Slot + "/activeEffect", Gauge = "m_musicExpGauge";
     const double TabWide = 72, GaugeX = 150, GaugeWidth = 430;
     static readonly StringName NodeName = "PlayInstrumentCanvas";
     static readonly Func<string, string, bool> words = static (n, _) => n is null or TextField;
 
     readonly PlayInstrumentWindow win;
     readonly PlayInstrumentView view;
-    DrawLayer marks, gauge, light, time;
+    DrawLayer marks, gauge, active, time;
 
     public PlayInstrumentCanvas(PlayInstrumentWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, host, host.Window, assets, art, image, missing)
@@ -39,6 +39,8 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
     static NativePicture Ground(NativePictures p, bool folded) => Only(p, Dialog, folded ? "m_foldBG" : "m_unfoldBG");
     static NativePicture Page(NativePictures p, string page) => p.Part(page, "frame", static (n, _) => n is null, 0, Transform2D.Identity);
     static NativePicture Keys(NativePictures p) => p.Part(KeyPage, "frame", static (n, _) => n is null, 0, new Transform2D(new Vector2((float)PlayInstrumentWindow.KeysBy, 0), new Vector2(0, 1), Vector2.Zero));
+    const int ActiveFrame = 1, ActiveLight = 2;
+    static NativePicture ActiveOf(NativePictures p, int depth) => p.Part(Active, depth == ActiveFrame ? "frame" : "light", static (_, _) => true, 0, Transform2D.Identity, from: depth, to: depth, nested: depth == ActiveLight ? NativePictures.Plays : 0);
     static NativePicture Detail(NativePictures p) => Only(p, ScorePage, "m_detail1");
 
     public static void Ask(NativePictures p)
@@ -53,7 +55,7 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
         Only(p, Slot, "m_slotIndex");
         Keys(p); Page(p, ScorePage); Detail(p); Frame(p, Slot); Only(p, ScorePage, Gauge);
         foreach (string s in new[] { White, Black, LowerButton, UpperButton, FoldButton, UnfoldButton, Radio, PlayButton, StopButton, Info }) Rests(p, s);
-        p.Sweep(Sparks);
+        ActiveOf(p, ActiveFrame); ActiveOf(p, ActiveLight);
     }
 
     protected override void Make()
@@ -62,8 +64,13 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
         marks = NewLayer(Over);
         time = NewLayer(Over);
         gauge = NewLayer(Back);
-        light = NewLayer(Over, additive: true);
+        active = NewLayer(Over);
+        DrawPicture(active, ActiveOf(pics, ActiveFrame), Vector2.Zero);
+        ActiveOf(pics, ActiveLight).Play(NewLayer(true, active).Id, Vector2.Zero, pics.Rate, FrameRateClock.RenderTime, add: true);
+        activeAt = pics.PlaceOf(Slot, "activeEffect") ?? At(17, 0);
     }
+
+    Vector2 activeAt;
 
     static readonly Vector2 page = At(PlayInstrumentWindow.PageX, PlayInstrumentWindow.PageY);
     PictureText Text(string symbol, string child) => Named(Only(pics, symbol, child), child);
@@ -74,7 +81,7 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
         DrawPicture(back, Ground(pics, view.Folded), Vector2.Zero);
         DrawPicture(back, Icon(pics), Vector2.Zero);
         DrawText(back, Text(Dialog, TextField), assets.Str(PlayInstrumentView.TitleKey), Vector2.Zero);
-        light.Clear();
+        RenderingServer.CanvasItemSetVisible(active.Id, false);
         if (view.Folded) return;
         DrawText(back, Text(Dialog, "m_currentInstrument"), view.Instrument, Vector2.Zero);
         bool keys = view.Tab == PlayInstrumentView.Keyboard;
@@ -94,16 +101,20 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
             DrawPicture(back, Frame(pics, Slot), at);
             DrawText(back, Text(Slot, "m_slotIndex"), Digit(i), at);
             GroundSlot(at + At(PlayInstrumentWindow.SlotInX, PlayInstrumentWindow.SlotInY), PlayInstrumentWindow.SlotSize, view, score?.Slot);
-            if (view.Playing == i) pics.Sweep(Sparks).Draw(light, at + (pics.PlaceOf(Slot, "activeEffect") ?? At(17, 0)) + At(-13, -13));
+            if (view.Playing == i)
+            {
+                RenderingServer.CanvasItemSetTransform(active.Id, new Transform2D(0, at + activeAt));
+                RenderingServer.CanvasItemSetVisible(active.Id, true);
+            }
             var (dx, dy) = PlayInstrumentWindow.DetailAt(i);
             var line = At(dx, dy) - (pics.PlaceOf(ScorePage, "m_detail1") ?? Vector2.Zero);
             var detail = Detail(pics);
             DrawPicture(back, detail, line);
-            // the fields have the colour of an empty line; a score's is that of its time
-            Color? ink = score != null ? StyleOf(Named(detail, "m_playTimeText")).Color : null;
+            // the fields have the colour of an empty line; a score's is that of its time, and black while it is played
+            Color? ink = score != null && view.Playing == i ? Colors.Black : score != null ? StyleOf(Named(detail, "m_playTimeText")).Color : null;
             DrawText(back, Named(detail, "m_indexText"), Digit(i), line, ink);
             DrawText(back, Named(detail, "m_titleText"), score?.Title ?? assets.Str(PlayInstrumentView.EmptyKey), line + At(0, 1), ink);
-            if (score != null) DrawText(back, Named(detail, "m_playTimeText"), score.Time, line);
+            if (score != null) DrawText(back, Named(detail, "m_playTimeText"), score.Time, line, ink);
         }
     }
 

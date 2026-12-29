@@ -144,8 +144,8 @@ public sealed partial class SurvivalResultCanvas : PlacedCanvas
 
     protected override Face? FaceOf(in Place p) => (SurvivalResultSpot)p.Part switch
     {
-        SurvivalResultSpot.Watch => new(WatchButton, SurvivalResultView.WatchKey) { Presses = true },
-        SurvivalResultSpot.Leave => new(LeaveButton, SurvivalResultView.LeaveKey) { Presses = true },
+        SurvivalResultSpot.Watch => new(WatchButton, SurvivalResultView.WatchKey),
+        SurvivalResultSpot.Leave => new(LeaveButton, SurvivalResultView.LeaveKey),
         SurvivalResultSpot.Item => SlotFace(p),
         _ => null,
     };

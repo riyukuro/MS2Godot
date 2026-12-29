@@ -12,10 +12,10 @@ public sealed class SurvivalResultWindow : PlacedWindow
     public const double Wide = 780, PanelHigh = 331, PanelY = 50, FromBottom = 391, TopWide = 866, ButtonWide = 168, ButtonHigh = 54, WatchX = 152, LeaveX = 462,
         BonusX = 41, BonusY = 103.6, BonusWide = 27, BonusHigh = 26, ItemY = 247, ItemSize = 60;
     public static readonly double[] ItemsX = [414, 482, 549, 616, 683];
-    /// <summary>The file's frames a second, the last one of each part's way in, and the way out of both.</summary>
+    /// <summary>The file's frames a second, the last one of each part's way in, and the way out of both: the window is left when the lower part is gone.</summary>
     public const double Rate = 60;
-    public const int TopOpened = 147, PanelOpened = 35, TopCloses = 148, TopClosed = 189, PanelCloses = 49, PanelClosed = 66, FlashRests = 65;
-    const double OpenTime = TopOpened / Rate, CloseTime = (TopClosed - TopCloses) / Rate;
+    public const int TopOpened = 147, PanelOpened = 35, TopCloses = 148, PanelCloses = 49, PanelClosed = 66, FlashRests = 65;
+    const double OpenTime = TopOpened / Rate, CloseTime = (PanelClosed - PanelCloses) / Rate;
 
     static readonly PressSounds sounds = PressSounds.Of((SurvivalResultSpot.None, "nothing"), (SurvivalResultSpot.Body, "the panel"), (SurvivalResultSpot.Bar, "it has no title bar"),
         (SurvivalResultSpot.Bonus, "it only explains"), (SurvivalResultSpot.Item, "it only explains"));
@@ -36,7 +36,7 @@ public sealed class SurvivalResultWindow : PlacedWindow
     public override PressSounds Sounds => sounds;
 
     /// <summary>The frame of the record, and that of the part below.</summary>
-    public int TopFrame => View.Leaving ? Math.Min(TopCloses + (int)(closing * Rate), TopClosed) : Math.Min((int)(open * Rate), TopOpened);
+    public int TopFrame => View.Leaving ? TopCloses + (int)(Math.Min(closing, CloseTime) * Rate) : Math.Min((int)(open * Rate), TopOpened);
     public int PanelFrame => View.Leaving ? Math.Min(PanelCloses + (int)(closing * Rate), PanelClosed) : Math.Min((int)(open * Rate), PanelOpened);
     /// <summary>How many frames old the part below is: the clip of a new level in it goes on when the part itself stands.</summary>
     public int PanelClock => (int)(open * Rate);

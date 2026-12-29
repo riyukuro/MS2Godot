@@ -19,6 +19,9 @@ public sealed class InstrumentBehaviour : PlacedBehaviour
     protected override Type Spots => typeof(InstrumentSpot);
     protected override bool Turns(string part) => part.StartsWith("slot") && C is { Mode: 3 };
 
+    // the light around the score that is played
+    protected override IEnumerable<Godot.Rect2> Holders() => C is { Mode: 3 } ? Shown().Where(static p => p.Name == "slot").Select(static p => p.Box) : [];
+
     public override void Fresh() => stock = new InstrumentStock(Tables, 8, static _ => { });
     public override void Open() => Call("ShowInstrument", stock.Window());
     public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }

@@ -136,7 +136,7 @@ instrument	picture|change	(white|black) \d+	out|release	A key that the mouse lef
 instrument	call	Send	out|release|reopen	A key that the mouse left with its button down ends there. In the movie it stays down and sounds on for ever.
 instrument	picture|change	kind \d|the rest	click (any )?kind \d	The choice under the mouse is lit. In the movie it is plain after the click, until the mouse comes back.
 instrument	time	window	click play	A play without a score only lifts its button again. The movie takes a longer time for it.
-instrument	tooltip|state	native|tooltip	over (any )?slot \d|right (any )?slot \d|click (any )?slot \d	A score in a slot explains itself, as the controller of the original has it. The movie never asks for it.
+instrument	tooltip|state	native|tooltip	over (any )?slot \d|right (any )?slot \d|click (any )?slot \d|server ends	A score in a slot explains itself, as the controller of the original has it. The movie never asks for it.
 instrument	tooltip|state	movie|native|tooltip	out	The mouse leaves with its button held. Which of the parts it passes on its way explains itself is chance, in both.
 arena	state	cursor	pull title by .*|click title|server .*|out|press close	The mouse over the title bar shows the cursor for moving, as over every native window.
 arena	picture|change	arena \d	.*	The native window writes a long wait whole and smaller where the movie cuts it off.

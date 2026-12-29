@@ -199,7 +199,7 @@ public sealed class PlayInstrumentWindowHost : PlacedWindowHost, IFingerKeys
             if (at.Thing != 0 && controller.GetTooltip([at.Thing.ToString(System.Globalization.CultureInfo.InvariantCulture)]) is { Count: > 0 } tip)
                 Tooltip(Host.ToAs(tip), at.X, at.Y, at.Width, at.Height);
         }
-        else if (HintOf((InstrumentSpot)at.Part, at.Index, Window.View.Folded) is { } hint)
+        else if (!at.Off && HintOf((InstrumentSpot)at.Part, at.Index, Window.View.Folded) is { } hint)
             TextTooltip(Localize(hint), at.X, at.Y, at.Width, at.Height, (InstrumentSpot)at.Part == InstrumentSpot.Fold && !Window.View.Folded ? 6 : 5, onDelay: (InstrumentSpot)at.Part == InstrumentSpot.Fold && !Window.View.Folded ? 100 : 300);
     }
 
