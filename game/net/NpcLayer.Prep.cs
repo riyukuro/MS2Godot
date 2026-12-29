@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
+using Ms2.Formats.Options;
 using Ms2.Formats.World;
 
 namespace Ms2Godot.Net;
@@ -423,6 +424,8 @@ public sealed partial class NpcLayer
     public const int BodyLoadingHideReason = 30;
     /// <summary>The main thread time a frame gives the arrived bodies' builds (at least one a frame).</summary>
     public const double ArrivalBodyMs = ArrivalTime.FrameMs;
+    /// <summary>The same for the npcs to fight (at least one of them a frame, whatever else the frame gave its time to).</summary>
+    public const double FoeBodyMs = 4.0;
     /// <summary>Npcs whose body waited for workers, those built, and the longest wait from the packet to the body (ms and
     /// layer frames; also logged per npc in a live check).</summary>
     public static int BodiesDeferred, BodiesArrived;
@@ -495,7 +498,7 @@ public sealed partial class NpcLayer
     /// </summary>
     ModelPrep BodyLater(NpcRow row, Vector3 at, bool others)
     {
-        if (SpreadsBodies?.Invoke() != true || !others && (FrameMs() < ArrivalBodyMs || Near(at))) return null;
+        if (SpreadsBodies?.Invoke() != true || !others && (FrameMs() < (ReadabilityOptions.IsHostileNpc(row.Friendly, others) ? FoeBodyMs : ArrivalBodyMs) || Near(at))) return null;
         BodiesPutOff++;
         return new ModelPrep(row) { Stage = 3, Taken = true, Turn = true };
     }
@@ -552,7 +555,7 @@ public sealed partial class NpcLayer
     {
         if (pendingBodies.Count == 0) return;
         long t0 = Stopwatch.GetTimestamp();
-        bool any = false, spreads = SpreadsBodies?.Invoke() == true;
+        bool any = false, foe = false, spreads = SpreadsBodies?.Invoke() == true;
         for (int k = 0; k < pendingBodies.Count; k++)
         {
             var (id, i) = pendingBodies[k];
@@ -563,12 +566,18 @@ public sealed partial class NpcLayer
                 if (!models.ContainsKey(row.Id) && !p.Taken && !Prepare(p, false)) continue;   // its workers still run
                 if (Preload != null && !Preload.SpawnReady(row.Id))
                 {
-                    if (i.SpawnWaitSince == 0) { i.SpawnWaitSince = Stopwatch.GetTimestamp(); i.SpawnWaitFrame = frame; SpawnWaits++; }
+                    if (i.SpawnWaitSince == 0) { i.SpawnWaitSince = Stopwatch.GetTimestamp(); i.SpawnWaitFrame = frame; SpawnWaits++; Preload.UrgentSpawn(row.Id); }
                     if (Stopwatch.GetElapsedTime(i.SpawnWaitSince).TotalMilliseconds < SpawnEffectWaitMs) continue;   // its spawn effects still build
                     SpawnWaitCapped++;
                 }
                 bool near = !i.OthersPet && Near(i.Root.Position);
-                if (spreads && !near)
+                if (spreads && !near && IsHostileNpc(i))
+                {
+                    // one to fight waits for nobody who comes to look at: at least one a frame, whole
+                    if (foe && Stopwatch.GetElapsedTime(t0).TotalMilliseconds >= FoeBodyMs) continue;
+                    foe = true;
+                }
+                else if (spreads && !near)
                 {
                     // its turn: while the frame has time (the adds and dresses of this frame count too), or, waiting too long, as the
                     // one step of a frame without
