@@ -66,9 +66,11 @@ public sealed class ProtocolProfile {
     public static ProtocolProfile Default => Kms2525;
 
     public ushort Number(Inbound op) => inbound.TryGet(op, out var n) ? n : throw new KeyNotFoundException($"{Name}: no inbound number for {op}");
-    public ushort Number(Outbound op) => outbound.TryGet(op, out var n) ? n : throw new KeyNotFoundException($"{Name}: no outbound number for {op}");
+    public ushort Number(Outbound op) => TryOutbound(op, out var n) ? n : throw new KeyNotFoundException($"{Name}: no outbound number for {op}");
     /// <summary>True when the profile has a number for the outbound op (Number throws otherwise).</summary>
-    public bool Has(Outbound op) => outbound.TryGet(op, out _);
+    public bool Has(Outbound op) => TryOutbound(op, out _);
+    // what only a server of the extended dialect takes carries its own number, which no stock profile has
+    bool TryOutbound(Outbound op, out ushort number) => outbound.TryGet(op, out number) || Extended.ExtendedWire.Carries(this, op, out number);
     public bool TryInbound(ushort number, out Inbound op) => inboundByNumber.TryGet(number, out op);
     public bool Is(ushort number, Inbound op) => inbound.TryGet(op, out var n) && n == number;
 }

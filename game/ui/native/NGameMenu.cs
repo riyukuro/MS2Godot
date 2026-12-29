@@ -55,21 +55,28 @@ public partial class NGameMenu : Control
         ["PssbShop"] = ("pssbshop", "$s_gamemenu_btn_pssbshop"), ["CollectItemGroupEvent"] = ("collectitemgroupevent", "$s_gamemenu_btn_collectitemgroupevent"),
         ["BingoEvent"] = ("bingoevent", "$s_gamemenu_btn_bingoevent"), ["Payback"] = ("payback", "$s_gamemenu_btn_payback"),
         ["Wedding"] = ("wedding", "$s_gamemenu_btn_wedding"), ["LongTermAttendGift"] = ("longtermattendgift", "$s_gamemenu_popup_longtermattendgift"),
-        ["FieldRewards"] = ("fieldrewards", "$s_gamemenu_btn_fieldrewards"), ["FishingBook"] = ("fishingbook", "$s_fishingbook_title"),
         ["MarketGroup"] = ("marketgroup", "$s_gamemenu_btn_market_group"), ["CharacterGroup"] = ("charactergroup", "$s_gamemenu_btn_character_group"),
         ["ContentsGroup"] = ("contentsgroup", "$s_gamemenu_btn_contents_group"), ["GameGroup"] = ("gamegroup", "$s_gamemenu_btn_game_group"),
         ["CommunityGroup"] = ("communitygroup", "$s_gamemenu_btn_community_group"),
     };
 
+    static bool Known(XElement e, out (string Name, string Caption) def)
+    {
+        string id = (string)e.Attribute("id") ?? "";
+        if (Defs.TryGetValue(id, out def)) return true;
+        if (Ms2.Ui.Extended.ExtendedMenu.Find(id) is not { } own) return false;
+        def = (own.Def.Name, own.Def.Label);
+        return true;
+    }
+
     public sealed record Entry(string Id, string Name, string Caption, int Col, int Row, List<(string Name, string Caption)> Children);
 
-    /// <summary>Whether the field rewards entry is there (<see cref="HudScene.FieldRewardsOffered"/> with the data's movie).</summary>
-    public System.Func<bool> FieldRewards = () => HudScene.FieldRewardsOffered()
-        && Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir).Exists("Resource/Gfx", Ms2.Ui.Hud.RewardDashboardDialogController.MovieName + ".gfx");
+    /// <summary>Whether an entry only an extended server's data has is shown; true for every other one.</summary>
+    public System.Func<string, bool> Extended = ExtendedHost.MenuShows;
 
     bool Allowed(XElement e)
     {
-        if ((string)e.Attribute("id") == "FieldRewards" && !FieldRewards()) return false;
+        if (!Extended((string)e.Attribute("id"))) return false;
         var loc = (string)e.Attribute("locale");
         if (loc != null && !string.Equals(loc, Locale, StringComparison.OrdinalIgnoreCase)) return false;
         var feature = (string)e.Attribute("feature");
@@ -83,13 +90,13 @@ public partial class NGameMenu : Control
         var set = table?.Root?.Elements("menuSet").FirstOrDefault(s => (string)s.Attribute("type") == "game");
         foreach (var m in set?.Elements("menu") ?? Enumerable.Empty<XElement>())
         {
-            if (!Allowed(m) || !Defs.TryGetValue((string)m.Attribute("id") ?? "", out var def)) continue;
+            if (!Allowed(m) || !Known(m, out var def)) continue;
             List<(string, string)> kids = null;
             if (m.Elements("child").Any())
             {
                 kids = new();
                 foreach (var c in m.Elements("child"))
-                    if (Allowed(c) && Defs.TryGetValue((string)c.Attribute("id") ?? "", out var cd)) kids.Add((cd.Name, cd.Caption));
+                    if (Allowed(c) && Known(c, out var cd)) kids.Add((cd.Name, cd.Caption));
             }
             list.Add(new Entry((string)m.Attribute("id"), def.Name, def.Caption, (int?)m.Attribute("col") ?? 0, (int?)m.Attribute("row") ?? 0, kids));
         }

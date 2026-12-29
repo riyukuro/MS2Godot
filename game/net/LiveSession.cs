@@ -1144,7 +1144,7 @@ public partial class LiveSession : Node
         Instance is { } s ? s.TagRuns(tag) : tag != null && Ms2.Net.Packets.TermTagStore.Instance.Running(tag) != null;
     /// <summary>The game connection is to a server of the extended dialect; false on any other server and with no game connection. Between
     /// two servers (<see cref="Migrating"/>) it is the left one's answer, so a menu made again in that time keeps its entry.</summary>
-    public bool ExtendedServer => game is { } g ? g.Profile.ExtendedValues : Migrating && leftExtendedServer;
+    public bool ExtendedServer => game is { } g ? Ms2.Net.Extended.ExtendedWire.OwnPackets(g.Profile) : Migrating && leftExtendedServer;
     /// <summary>The adventure data the client keeps in globals (DAT_143ab2958..3318): session-lived, so a field change keeps
     /// the exp, the filled level, the claimed levels and the missions.</summary>
     public readonly Ms2.Ui.AdventureData Adventure = new();
@@ -1335,8 +1335,9 @@ public partial class LiveSession : Node
     /// <summary>The fishing book's catch records (the Fishing packets, 0xC4, modes 7 and 8; scenestategame.cpp, FUN_140cd9840);
     /// session-lived, so a field change keeps them.</summary>
     public readonly Ms2.Ui.FishingBookData FishingBook = new();
-    /// <summary>The fields with extra drops of an extended server (0xE004), for the field rewards window; gone with the game connection.</summary>
-    public readonly Ms2.Ui.Hud.FieldRewardBook FieldRewards = new();
+    /// <summary>What an extended server sends beyond the stock packets; gone with the game connection.</summary>
+    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= new() { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s), Send = Send };
+    Ms2.Ui.Extended.ExtendedSession extended;
     /// <summary>The breakable objects' and liftable cubes' server states (RecvOp Breakable 0x4F, Liftable 0x73).</summary>
     public readonly Ms2.Ui.BreakableObjects Breakables = new();
     public readonly Ms2.Ui.LiftableObjects Liftables = new();
@@ -2767,10 +2768,6 @@ public partial class LiveSession : Node
     }
 
     static ItemKinds kinds;
-    /// <summary>The extended server dialect's inventory: its tab rule and its instrument and score tabs (the login server's dialect,
-    /// <see cref="Ms2.Net.ServerDialects.Current"/>); the stock dialect keeps the stock tabs.</summary>
-    public static bool ExtendedTabs => Ms2.Net.ServerDialects.Current == Ms2.Net.ServerDialect.Extended;
-
     static ItemKinds Kinds() => kinds ??= new ItemKinds(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), SharedItemTable());
 
     static Ms2.Quest.QuestKinds.Background questKinds;
@@ -2853,7 +2850,7 @@ public partial class LiveSession : Node
             ItemReader.ExtraOf ??= id => { try { return Kinds().ExtraOf(id); } catch (Exception e) { GD.Print($"live: item kinds unavailable ({e.Message})"); return null; } };
             ItemReader.UgcMode ??= () => ProfileImageService.Images.Mode;      // CUgcManager::GetMode, set by UgcSetMode
             ItemReader.Known ??= id => { try { return Kinds().Known(id); } catch { return true; } };   // data unavailable: read every id
-            Items.TabOf = id => { try { return Kinds().TabOf(id, ExtendedTabs); } catch { return 7; } };
+            Items.TabOf = id => { try { return Kinds().TabOf(id); } catch { return 7; } };
             ItemReader.NamedUnlisted ??= id => { try { SharedItemTable().NoteFromServer(id); } catch (Exception e) { GD.Print($"live: item data unavailable ({e.Message})"); } };
             Items.Unlisted = ItemReader.Unlisted;
             Items.BaseSlots ??= BaseSlotTable();
@@ -4175,7 +4172,7 @@ public partial class LiveSession : Node
         inGame ??= () => player != null && player.Live && channelBody == null;   // IReconnectHost.InGame: the field was entered
         if (game.InGame != inGame) game.InGame = inGame;
         // the read loop queues its last packet and then closes: with one left (or the warning of one that did not read), it is handled in the next frame and the close after it
-        if (game.IsDrained) { StopCombatEffects(); autoInteraction?.Cancel(); InteractObjects?.CancelCast(); ReleasePc.Clear(); FieldRewards.Clear(); ResetHomemadeOnLeave(); ResetNurturingOnLeave(); ResetBannerAction(); mentoring?.ClearRoles(); GameLinkLost?.Invoke(); GD.PushWarning("live: game connection closed" + (game.Failure != null ? ": " + game.Failure.Message : "")); int lost = game.ReconnectEnded ? 0 : Ms2.Ui.FrontEndConnection.CodeOf(game.Failure); game.Dispose(); game = null; if (player != null) { player.Live = false; player.DeadFlag = false; } OnGameConnectionLost(lost); }   // offline fall-return emulation comes back
+        if (game.IsDrained) { StopCombatEffects(); autoInteraction?.Cancel(); InteractObjects?.CancelCast(); ReleasePc.Clear(); Extended.Clear(); ResetHomemadeOnLeave(); ResetNurturingOnLeave(); ResetBannerAction(); mentoring?.ClearRoles(); GameLinkLost?.Invoke(); GD.PushWarning("live: game connection closed" + (game.Failure != null ? ": " + game.Failure.Message : "")); int lost = game.ReconnectEnded ? 0 : Ms2.Ui.FrontEndConnection.CodeOf(game.Failure); game.Dispose(); game = null; if (player != null) { player.Live = false; player.DeadFlag = false; } OnGameConnectionLost(lost); }   // offline fall-return emulation comes back
     }
 
     /// <summary>One game server packet: the read loop's, and at the entry the ones that came before the field enter
@@ -5655,15 +5652,7 @@ public partial class LiveSession : Node
             if (first) DataCache.SetQuestRates(Factors.QuestRates);   // QuestDataTable::FUN_14074ee30: the quests' exp and meso
             GD.Print($"live: global factor {(first ? "applied" : "ignored (already taken)")}");
         }
-        else if (p.Opcode == Ms2.Net.Packets.DialectExtension.RechargeRefundOp && game.Profile.ExtendedValues)
-        {
-            // the extended dialect's recharge refund; a malformed body is ignored (the other 0xE000-0xE00E packets fall to the quiet branch below)
-            if (Ms2.Net.Packets.RechargeRefund.TryRead(p.Body, out var refund)) Cooltimes.Refund(refund);
-        }
-        else if (p.Opcode == Ms2.Net.Packets.DialectExtension.FieldRewardsOp && game.Profile.ExtendedValues)
-        {
-            if (Ms2.Net.Packets.FieldRewardMessage.TryRead(p.Body, out var rewards)) FieldRewards.Apply(rewards);
-        }
+        else if (Extended.Handle(game.Profile, p.Opcode, p.Body)) { }   // an extended server's own packets
         else return false;
         return true;
     }

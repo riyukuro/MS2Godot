@@ -672,7 +672,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchChangeJob = null;
         unwatchFishingBook?.Invoke();
         unwatchFishingBook = null;
-        fieldRewards?.Unwatch();
+        LeaveExtended();
         unwatchMeso?.Invoke();
         unwatchMeso = null;
         unwatchGlobalPortal?.Invoke();
@@ -1044,6 +1044,7 @@ public partial class HudScene : Node, IUiStageHost
         yield return null;
         LearningQuest();
         WatchDailyMission();
+        EnterExtended();
         yield return null;
         WatchMapleSurvival();
         if (unwatchCartoonBook == null) WatchCartoonBook();
@@ -6189,7 +6190,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.BeautyHair || def.Action == GameMenuActions.BeautySkin || def.Action == GameMenuActions.BeautyItem)
             BeautyGotoMenu(GameMenuGoto.BeautyMapType(def.Action));   // FUN_14193bf70 / bfa0 / bfd0 -> FUN_14193e2e0
         else if (def.Action == GameMenuActions.EpicRestart) EpicRestartMenu();   // FUN_14193c000, uigamemenudialog.cpp:1946
-        else if (def.Action == GameMenuActions.ToggleFieldRewards) ToggleFieldRewards();   // an extended server's entry "fieldrewards"
+        else if (ExtendedMenuAction(def)) { }
         else if (def.Action == GameMenuActions.SkyFortress) SkyFortressMenu();   // FUN_14193d030, uigamemenudialog.cpp:2100
     }
 
@@ -7481,7 +7482,7 @@ public partial class HudScene : Node, IUiStageHost
             Gms2SurvivalField = Ms2.Ui.LobbyFeatures.LocaleOf(assets.Packs) == "NA" ? () => CurrentFieldMapType() is 15 or 16 : null,
             // the GMS2 client's tab list numbers its tabs as the GMS2 wire (@0x140d87010); the guide's inventoryTab values use them
             Gms2TabIds = Ms2.Ui.LobbyFeatures.LocaleOf(assets.Packs) == "NA",
-            ExtendedTabs = () => Ms2Godot.Net.LiveSession.ExtendedTabs,   // the extended server dialect's instrument and score tabs
+            ExtendedTabs = () => ExtendedHost.MoreTabs,
             AlignMode = () => Ms2Godot.Net.LiveSession.Instance?.InventoryAlignMode ?? 0,
             PlayingScoreUid = PlayingScoreUid,       // the destroy and trade checks (invenslot.cpp:1428, :1697)
         };
@@ -8615,7 +8616,7 @@ public partial class HudScene : Node, IUiStageHost
         TickIndividualDps();                                                 // UIIndividualDPSDialog::vfunc_72
         TickPerformance();                                                   // CMainSystem::OnTick's rate, UIPerformanceDialog::vfunc_72
         TickAdPush();                                                        // UIAdPushDialog::vfunc_72
-        TickFieldRewards();
+        TickExtended();
         TickDungeonRoom();                                                   // UIDungeonRoomDialog's list
         TickDungeonSearchSetting();                                          // UIDungeonSearchSettingDialog's list
         TickDungeonSearchSelect();                                           // UIDungeonSearchSelectDialog's list
@@ -8778,7 +8779,7 @@ public partial class HudScene : Node, IUiStageHost
             else GD.PushError($"{Flag.UIGEN_OPEN} {openShot}: no chapter book row with that id");
         }
         if (openShot == "fishingbook" && frames == 200) ToggleFishingBook();
-        if (openShot == "fieldrewards" && frames == 200) FieldRewardsShot();
+        if (frames == 200) ExtendedShot(openShot);
         if (openShot == "tokenpocket" && frames == 200) ToggleTokenPocket();
         if (openShot == "changejob" && frames == 200) ToggleChangeJob();
         if (openShot == "randomcoupon" && frames == 200) OpenRandomCoupon(1, 0, 1, "coupon");    // a pick with the first coupon
