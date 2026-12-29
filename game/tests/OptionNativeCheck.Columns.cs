@@ -6,6 +6,7 @@ using Godot;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
@@ -59,6 +60,14 @@ public partial class OptionNativeDriver
                         }
                         if (c.Kind == OptionKind.Drop)
                         {
+                            // the original window cuts an entry that is too long; this machine's screens are not the longest names
+                            if (c.Name == "m_monitor" && Settings.TextSize == 100)
+                                foreach (string item in MonitorChoice.BuildRows([new(0, 3840, 2160, true), new(1, 3840, 2160, false)]).Select(r => r.Label).Append(OwnWords.Of("{0} (Disconnected)", 3)))
+                                {
+                                    double w = width(item);
+                                    GD.Print(FormattableString.Invariant($"option native columns: monitor \"{item}\" {w:0} wide, room for {c.Width - 34:0}"));
+                                    Check(w <= c.Width - 34, FormattableString.Invariant($"{what} entry \"{item}\": {w:0} wide, room for {c.Width - 34:0}"));
+                                }
                             foreach (string item in c.Items)
                             {
                                 texts++;
@@ -121,6 +130,8 @@ public partial class OptionNativeDriver
                     {
                         double end = Rt.ToNumber(h.Get(label, "x")) + Ms2.Ui.Accessibility.DrawnText.Width(h, label);
                         Check(!Rt.ToBoolean(h.Get(label, "visible")) || !RowIsList(o, h) || end <= Rt.ToNumber(h.Get(o, "x")), FormattableString.Invariant($"page{n} {name}: its name ends at {end:0}, the list begins at {Rt.ToNumber(h.Get(o, "x")):0}"));
+                        double letters = Ms2.Ui.Accessibility.DrawnText.Width(h, label), field = Rt.ToNumber(h.Get(label, "width"));
+                        Check(!Rt.ToBoolean(h.Get(label, "visible")) || !RowIsList(o, h) || letters <= field - 3.9, FormattableString.Invariant($"page{n} {name}: its name is cut, {letters:0.0} wide in a field of {field:0.0} (multiline {h.Get(label, "multiline")}, wrap {h.Get(label, "wordWrap")})"));
                         dx = 0;
                     }
                     if (!other) Check(Math.Abs(dy) < 3 && Math.Abs(dx) < 4, FormattableString.Invariant($"page{n} {name}: {dx:0.0} right and {dy:0.0} below its place in the native window"));

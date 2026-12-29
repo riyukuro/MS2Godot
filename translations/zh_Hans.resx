@@ -3553,7 +3553,7 @@
     <value>{0}（{1}）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
-    <value>{0}（{1}，主显示器）</value>
+    <value>{0}（{1}，主屏）</value>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
     <value>{0}（未安装）</value>
