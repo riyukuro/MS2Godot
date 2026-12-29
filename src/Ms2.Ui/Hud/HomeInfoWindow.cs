@@ -105,7 +105,7 @@ public sealed class HomeInfoWindow : PlacedWindow
         Relay(PlacedMarks.States);
     }
 
-    void Put(PlaceList into, HomeInfoSpot part, double x, double y, double w, double h, int index = 0, bool off = false) => into.Add((int)part, index, x, y, w, h, 0, off);
+    void Put(PlaceList into, HomeInfoSpot part, double x, double y, double w, double h, int index = 0, bool off = false, long thing = 0) => into.Add((int)part, index, x, y, w, h, thing, off);
 
     protected override void Lay(PlaceList into)
     {
@@ -139,7 +139,7 @@ public sealed class HomeInfoWindow : PlacedWindow
             for (int i = Helpers.First; i < Helpers.End; i++)
             {
                 into.In(i);
-                Put(into, HomeInfoSpot.Remove, ListX + RemoveX, Helpers.YOf(i) + RemoveY, RemoveWidth, RemoveHeight, i);
+                Put(into, HomeInfoSpot.Remove, ListX + RemoveX, Helpers.YOf(i) + RemoveY, RemoveWidth, RemoveHeight, i, thing: View.Helpers[i].GetHashCode());
             }
     }
 

@@ -92,6 +92,19 @@ public class HomeInfoWindowTests
         Assert.That(r.Pc.View.Helpers, Is.EqualTo(new[] { "Helper1", "Helper3" }));
     }
 
+    /// <summary>A helper leaves while the button is held: the row under the mouse is another helper's, who keeps the right to build.</summary>
+    [GameData]
+    [Test]
+    public void AHeldPressTakesTheRightFromNobodyElse()
+    {
+        var r = new Rig(helpers: 3);
+        r.Hand.HoldWhile(null, HomeInfoSpot.Remove, 1, () => { r.Env.CubeMap.RemoveHelper(1); r.C.UpdateHelpers(); r.Hand.Run(0.05); });
+        Assert.That(r.Pc.View.Helpers, Is.EqualTo(new[] { "Helper2", "Helper3" }));
+        Assert.That(r.Env.Sent, Is.Empty);
+        r.Hand.HoldWhile(null, HomeInfoSpot.Remove, 1, () => r.Hand.Run(0.05));
+        Assert.That(((HomeHelperRemoveRequest)r.Env.Sent.Single()).ToString(), Does.Contain("Helper3"));
+    }
+
     [GameData]
     [Test]
     public void AVisitorVotesOnceADayAndReports()
