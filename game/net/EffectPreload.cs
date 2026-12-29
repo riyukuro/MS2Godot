@@ -318,12 +318,15 @@ public sealed partial class EffectPreload : Node
         }
     }
 
-    /// <summary>The own PC's learned skills at their levels.</summary>
+    /// <summary>The own PC's learned skills at their levels, and those their casts turn into (<see cref="CastPrefetch.AddFollowUps"/>).</summary>
     public void AddBook(SkillBook book)
     {
         if (book == null) return;
+        var casts = new List<(int Id, int Level)>();
         foreach (var s in book.Skills)
-            if (s.Level > 0) AddSkill(s.SkillId, s.Level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+            if (s.Level > 0) casts.Add((s.SkillId, s.Level));
+        CastPrefetch.AddFollowUps(packs, casts);
+        foreach (var (id, level) in casts) AddSkill(id, level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
     /// <summary>The commonResource.xml keys of the effects the own PC plays without a skill: OnLevelUp's and OnPrestige kind
