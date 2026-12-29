@@ -7,6 +7,7 @@ using Ms2.Formats.Pack;
 // As3Run: runs UI movies' own ActionScript 3 headless (Ms2.Avm2 interpreter + flash.* runtime).
 //   As3Run run <movie> [--frames N] [--trace] [--tree]   one movie: errors, missing APIs, display tree
 //   As3Run drive [--frames N] [--after N] [--max-objects N] [--out FILE] [--only SUBSTR]  every movie driven by input: pointer, text, keys
+//   As3Run labels [--controllers] [--out FILE] [--only SUBSTR]  every kind of button: where a label too long for its field stands, measured
 //   As3Run scan [--frames N] [--out FILE] [--only SUBSTR] every movie: construct the document class, run N frames, coverage report
 //   As3Run disabled [--frames N] [--out FILE] [--only SUBSTR] [--controllers]  every movie: does a click reach an object after enabled=false?
 string data = Environment.GetEnvironmentVariable("MS2_DATA");
@@ -592,6 +593,70 @@ switch (pos[0])
         if (outFile != null) File.WriteAllText(outFile, rep.ToString());
         Console.Error.WriteLine();
         Console.WriteLine(rep.ToString().Split('\n').Take(60).Aggregate(new StringBuilder(), (sb2, l) => sb2.AppendLine(l)));
+        return 0;
+    }
+    case "labels":
+    {
+        // Every kind of button of every movie (a symbol class with a label and a text field), on the stage as the movie opens or made by its
+        // class as the lists do: it is given a label too long for its field, then a short one. Per kind: whether the movie makes the letters
+        // smaller, how much, and where the line then stands in its field ("top", "middle", or its distance), and where the short one stands.
+        var rows = new StringBuilder("movie\tclass\tfrom\tfield\tshrinks\tlines\tscale\tplace\tshort\tfree px\n");
+        var sw = Stopwatch.StartNew(); int found = 0;
+        foreach (var k in byKey.Keys.Where(k => only == null || k.Contains(only)).OrderBy(k => k))
+        {
+            Runtime rt; Player p; bool ok;
+            try { (rt, p, ok) = RunMovie(k, null); }
+            catch (Exception) { continue; }
+            if (!ok) continue;
+            var seen = new HashSet<string>();
+            object Of(AsObject o, string name) { object v = null; rt.Guard("labels", () => v = rt.GetProperty(o, Name.Public(name))); return v; }
+            void Say(AsDisplayObject o, string label) { rt.Guard("labels", () => rt.SetProperty(o, Name.Public("label"), label)); for (int f = 0; f < 3; f++) p.Tick(); Write(o, label); }
+            // a box of choices shows the chosen one and keeps no other label: the field is written to
+            void Write(AsDisplayObject o, string label) { if (Of(o, "textField") is AsTextField t && t.Text != label) rt.Guard("labels", () => rt.SetProperty(t, Name.Public("text"), label)); }
+            void Measure(AsDisplayObject o, string from)
+            {
+                if (o?.Class == null || o.Class.InstanceTraits?.FindPublic("label")?.Setter == null || !seen.Add(o.Class.Name)) return;
+                if (Of(o, "textField") is not AsTextField) return;
+                Say(o, "Wj");
+                if (Of(o, "textField") is not AsTextField t || t.Text != "Wj") { rows.AppendLine($"{k}\t{o.Class.Name}\t{from}\t-\tshows no label"); return; }
+                // most kinds make their letters smaller only where their window asks for it
+                bool asked = t.TextAutoSize == "none" && o.Class.InstanceTraits.FindPublic("textShrink") is { } b && (b.Setter != null || b.Kind == BindingKind.Slot);
+                if (asked) { rt.Guard("labels", () => rt.SetProperty(o, Name.Public("textShrink"), true)); Say(o, "Wj "); Say(o, "Wj"); if (Of(o, "textField") is AsTextField again) t = again; }
+                double high = TextMeasure.LineHeight(t.FontClass, t.FontSize, 0), one = t.textWidth, room = t.Box.W - 4, brief = t.FirstLineTop(1) - t.Box.Y - 2;
+                Say(o, string.Join(t.wordWrap ? " " : "", Enumerable.Repeat("Wj", Math.Max(2, (int)Math.Ceiling(1.35 * room / Math.Max(1, one))))));
+                if (Of(o, "textField") is not AsTextField l) return;
+                found++;
+                string how = l.TextAutoSize;
+                l.TextAutoSize = "none"; double wide = l.textWidth, all = l.textHeight; int lines = l.numLines; l.TextAutoSize = how;
+                double scale = AsTextField.TextAutoSizeScale(how, wide, all, l.Box.W - 4, l.Box.H - 4, high), free = l.Box.H - 4 - all * scale;
+                string Place(double at, double f) => f < 0.5 ? "no room" : Math.Abs(at) < 0.1 ? "top" : Math.Abs(at - f / 2) < 0.1 ? "middle" : at.ToString("0.##");
+                rows.AppendLine($"{k}\t{o.Class.Name}\t{from}\t{l.Box.W:0.#}x{l.Box.H:0.#}{(l.multiline ? " multiline" : "")}{(l.wordWrap ? " wraps" : "")}\t{how}{(asked ? " asked" : "")}\t{lines}\t{scale:0.00}\t{Place(l.FirstLineTop(lines, scale) - l.Box.Y - 2, free)}\t{Place(brief, l.Box.H - 4 - high)}\t{free:0.#}");
+            }
+            void Walk(AsDisplayObject o) { if (o is not AsContainer c) return; foreach (var ch in c.Children.ToArray()) { Measure(ch, "stage"); Walk(ch); } }
+            Walk(p.Stage);
+            AsContainer holder = null;   // not the stage itself: a button takes its room from what it stands in
+            var scopes = new List<System.Text.Json.Nodes.JsonNode> { p.Layout["symbols"] };
+            if (p.Layout["library"] is System.Text.Json.Nodes.JsonObject lib) scopes.AddRange(lib.Select(l => l.Value?["symbols"]));
+            foreach (var syms in scopes)
+                foreach (var name in Ms2.Swf.LayoutSymbols.Of(syms)?.Named.Select(n => n.Class).Distinct().ToArray() ?? [])
+                {
+                    if (seen.Contains(name) || rt.GetClass(name) is not { } c || c.InstanceTraits?.FindPublic("label")?.Setter == null) continue;
+                    AsDisplayObject made = null;
+                    rt.Guard("labels", () => made = rt.Construct(c, []) as AsDisplayObject);
+                    if (made == null) continue;
+                    // as large as its picture, as a list makes its rows (without a size its field has none either)
+                    var art = RectD.None;
+                    if (made is AsContainer parts) foreach (var ch in parts.Children) if (ch is not AsTextField) art = art.Union(ch.Matrix.Apply(ch.LocalBounds()));
+                    double w = art.W is > 40 and < 1000 ? art.W : 240, h = art.H is > 12 and < 200 ? art.H : 30;
+                    rt.Guard("labels", () => { holder ??= rt.Construct(rt.GetClass("flash.display.Sprite"), []) as AsContainer; if (holder.Parent == null) p.Stage.addChild(holder); holder.addChild(made); });
+                    rt.Guard("labels", () => { rt.SetProperty(made, Name.Public("width"), w); rt.SetProperty(made, Name.Public("height"), h); });
+                    for (int f = 0; f < 3; f++) p.Tick();
+                    Measure(made, "class");
+                    rt.Guard("labels", () => { if (made.Parent != null) made.Parent.removeChild(made); });
+                }
+        }
+        if (outFile != null) File.WriteAllText(outFile, rows.ToString()); else Console.Write(rows);
+        Console.Error.WriteLine($"{found} kinds measured in {sw.Elapsed.TotalSeconds:0} s");
         return 0;
     }
     case "scan":

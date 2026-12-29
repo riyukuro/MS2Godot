@@ -286,7 +286,7 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
         float room = t.Rect.Size.X - 4;
         var style = StyleOf(t);
         float line = assets.LineRatios(style.FontClass).Height * t.Scale.Y;
-        bool over = TextWidth(t, s) > room;
+        bool over = TextWidth(t, s) > room && !StaysAtTop(t);
         if (over) at.Y += 2 * t.Scale.Y + line * t.Style.Size / 2 - t.Rect.Size.Y / 2;
         else if (style.Grown > 1) at.Y -= line * (style.Size - t.Style.Size) / 2;
         DrawTextWithin(l, t, s, at, room, middle: over);
