@@ -37,8 +37,10 @@ sealed class PaletteCase : HouseCase
         D.Call("TickCubePalette", 0.0);
         var c = C;
         c.Send = D.Sent.Add;
-        // the build mode opens it again every frame: closed by the check it stays closed
-        c.Unloaded += () => { if (D.Controller == null || D.Controller == c) Session.CubeCraft.Set(0, 0, null, false); };
+        // the build mode opens it again every frame: closed by the check it stays closed. Told after the call, as the option
+        // closes it only to open it in the other form at once
+        var house = Session;
+        c.Unloaded += () => Callable.From(() => { if (Session == house && (D.Controller == null || D.Controller == c)) house.CubeCraft.Set(0, 0, null, false); }).CallDeferred();
     }
 
     /// <summary>What the server answers to the cube that was asked for.</summary>
