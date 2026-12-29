@@ -37,7 +37,7 @@ public sealed class MarketBillView : WindowView
         (Kind, Rows, CanGift, Count, Extra) = (p.Type, p.Rows, p.Type == 1 && p.Gift, count, p.Extra);
         (this.notice, this.giftNotice) = (notice, giftNotice);
         Gifting = false;
-        seen.Come();
+        press.Shown();
         Moved(BillChange.All);
     }
 
@@ -71,8 +71,7 @@ public sealed class MarketBillView : WindowView
     public void PickPack(int row, int pack)
     {
         if ((uint)row >= (uint)Rows.Count || (uint)pack >= (uint)Rows[row].Options.Count || PackOf(Rows[row]) == pack) return;
-        if (seen.Unseen) { Meant(); return; }
-        seen.Rest();
+        if (!press.Picked()) return;
         Chose(row, pack);
         Moved(BillChange.Buttons);
     }
@@ -88,14 +87,14 @@ public sealed class MarketBillView : WindowView
 
     // ---- a press belongs to what shows, and is not the second of a quick two, the first of which opened the page or picked the pack
 
-    readonly SeenFirst seen = new();
-    /// <summary>The buttons are off: the page or its price has just come, or the last press on them was too early.</summary>
-    public bool Waits => seen.Waits;
+    readonly RestedPress press = new();
+    /// <inheritdoc cref="RestedPress.Waits"/>
+    public bool Waits => press.Waits;
     /// <summary>Something hides the whole page, as the film of a drawn coupon does whose bill opens under it: no time passes for the page.</summary>
     public Func<bool> Hidden = static () => false;
     /// <summary>Lets time pass while <see cref="Waits"/>.</summary>
-    public void Run(double dt) { if (Waits && !Hidden() && seen.Pass(dt)) Moved(BillChange.Buttons); }
-    bool Meant() => seen.Meant();
+    public void Run(double dt) { if (Waits && !Hidden() && press.Run(dt)) Moved(BillChange.Buttons); }
+    bool Meant() => press.Meant();
 
     public void PickBuy() { if (!Gifting && Meant()) Tell("onClickBuy"); }
     public void PickGift() { if (CanGift && !Gifting && Meant()) Turn(true); }
@@ -112,7 +111,7 @@ public sealed class MarketBillView : WindowView
     {
         Leave();
         Gifting = gift;
-        seen.Come();
+        press.Shown();
         // the window has its height before the controller asks whether it stands on the stage
         Moved(BillChange.All);
         Tell("onChangeMode", gift);

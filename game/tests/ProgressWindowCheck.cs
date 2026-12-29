@@ -29,6 +29,8 @@ public partial class ProgressWindowCheck : Node
     public static bool CostOnly => OS.GetCmdlineUserArgs().Contains("--cost");
     public static bool Beside => OS.GetCmdlineUserArgs().Contains("--beside");
     public static bool Sizes => OS.GetCmdlineUserArgs().Contains("--sizes");
+    /// <summary>Only the states and the presses, for one more language or size: what the window costs, that it rests and the change of its form are another run's.</summary>
+    public static bool Looks => OS.GetCmdlineUserArgs().Contains("--looks");
     public static bool Phone => OS.GetCmdlineUserArgs().Contains("--phone");
     public static string Arg(string name) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault();
 
@@ -54,7 +56,9 @@ public abstract class ProgressCase
     /// <summary>The HudScene's fields of its dialog and its controller.</summary>
     public abstract string MovieField { get; }
     public abstract string ControllerField { get; }
+    public virtual UiController Controller => D.Field<UiController>(ControllerField);
     public abstract Type Page { get; }
+    public virtual bool IsOpen => Controller is { IsClosed: false };
     /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
     public abstract void Prepare();
     public abstract void Open();
@@ -74,6 +78,8 @@ public abstract class ProgressCase
     public virtual IEnumerable<Rect2> EarlyBreaks => Array.Empty<Rect2>();
     /// <summary>Places where the window tells what the movie leaves out at this moment: they are not compared.</summary>
     public virtual IEnumerable<Rect2> OwnParts => Array.Empty<Rect2>();
+    /// <summary>What shows through the window from behind it and moves by itself, in the window's units.</summary>
+    public virtual IEnumerable<Rect2> Behind => Array.Empty<Rect2>();
     /// <summary>The movie begins anew when it takes over from the window (a chosen level, an open box), so the two are compared as they open.</summary>
     public virtual bool Anew => false;
     /// <summary>A text every form of the window shows; without it in the data the version has no such window to compare. Null: not asked.</summary>
@@ -82,19 +88,31 @@ public abstract class ProgressCase
     public virtual Action<double> Roll => null;
     /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
     public virtual Rect2? Unlike => null;
+    /// <summary>What the measure of a phone's page asks of windows made of columns, and this one, panels beside the character, does otherwise.</summary>
+    public virtual System.Text.RegularExpressions.Regex Beside => null;
     /// <summary>How far one square of the picture may be off the movie's, and how many may be a little off.</summary>
     public virtual (double Far, int NearMost) Likeness => (20, 12);
     /// <summary>Holds the times of the window that run by themselves, and lets them go on: what still draws while they stand works for nothing.
     /// False for a window without such times.</summary>
     public virtual bool HoldTimes(bool hold) => false;
+    /// <summary>Lets the window wait for an answer, or no longer: meanwhile it keeps its form. False for a window that never waits so.</summary>
+    public virtual bool Waits(bool on) => false;
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
     public virtual bool AsksWhenMade(object sent) => false;
     /// <summary>The window opens as its last walk left it, so the compared walks need others before them.</summary>
     public virtual bool Remembers => true;
-    /// <summary>The Esc key passes a window of the display by.</summary>
-    public virtual bool EscapeCloses => true;
     /// <summary>How far the original's own place takes the window's frame past the right edge of the screen.</summary>
     public virtual float PastRight => 0;
+    /// <summary>Where the mouse rests beside the window, as parts of the screen, when the lower right corner shows a tooltip over it.</summary>
+    public virtual Vector2 Rest => Vector2.One;
+    /// <summary>Off: a phone has no page for it, only the window's own drawing, larger than the movie's.</summary>
+    public virtual bool Paged => true;
+    /// <summary>Off: Escape passes it by, as a window of the display or one that stays until its time is over.</summary>
+    public virtual bool EscapeCloses => true;
+    /// <summary>Where the window's left upper corner lies in the movie, if that is as large as the whole stage.</summary>
+    public virtual Vector2 MovieCorner => Vector2.Zero;
+    /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
+    public virtual bool OverEdge => false;
 }
 
 public partial class ProgressDriver : Node
@@ -134,6 +152,13 @@ public partial class ProgressDriver : Node
         "buildkeys" => new BuildKeysCase(),
         "cubebill" => new CubeBillCase(),
         "palette" => new PaletteCase(),
+        "vip" => new VipCase(),
+        "salons" => new SalonsCase(),
+        "offer" => new OfferCase(),
+        "service" => new ServiceBillCase(),
+        "exit" => new SalonExitCase(),
+        "salon" => new SalonCase(),
+        "wardrobe" => new WardrobeCase(),
         "emotes" => new EmotesAloneCase(),
         "couple" => new EmotesForTwoCase(),
         "emoticon" => new EmoticonCase(),
@@ -165,7 +190,7 @@ public partial class ProgressDriver : Node
     public object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
 
     public MovieDialog Movie => Field<MovieDialog>(it.MovieField);
-    public UiController Controller => Field<UiController>(it.ControllerField);
+    public UiController Controller => it.Controller;
     public Node Canvas => Movie?.View?.Native as Node;
     public PlacedWindow Window => (Movie?.View?.Native as PlacedCanvas)?.Drawn;
     public PhoneWindow Page => (Movie?.View?.Native as PhonePageCanvas)?.Page;
@@ -190,7 +215,8 @@ public partial class ProgressDriver : Node
     public Vector2 At(double x, double y)
     {
         var e = (AsDisplayObject)Movie.Host.Entity;
-        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x * e.scaleX), (float)(e.y + y * e.scaleY));
+        var corner = Original ? it.MovieCorner : default;
+        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + (corner.X + x) * e.scaleX), (float)(e.y + (corner.Y + y) * e.scaleY));
     }
     /// <summary>The movie at a place of the window, whose parts stand where the own window has them.</summary>
     public async Task On(double x, double y, bool press = false)
@@ -215,7 +241,7 @@ public partial class ProgressDriver : Node
     {
         var end = GetViewport().GetVisibleRect().End;
         // beside a phone's panel, which stands over the experience bar and its tooltip
-        return Move(Page != null ? new Vector2(1, end.Y * 0.3f) : end - Vector2.One);
+        return Move(Page != null ? new Vector2(1, end.Y * 0.3f) : end * it.Rest - Vector2.One);
     }
 
     /// <summary>The brightest a part of the window is on the screen, 0 to 1.</summary>
@@ -344,7 +370,8 @@ public partial class ProgressDriver : Node
         var set = ((PhonePageCanvas)Movie.View.Native).Set;
         var c = PhoneMeasure.Of(page, set.Ink, set.Art, image);
         GD.Print($"   {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
-        foreach (var f in c.Faults.Where(f => page.Note.Hidden || !f.Contains("something of it shows")).Take(12)) Check(false, $"{name}: {f}");
+        foreach (var f in c.Faults.Where(f => (page.Note.Hidden || !f.Contains("something of it shows")) && it.Beside?.IsMatch(f) != true).Take(12)) Check(false, $"{name}: {f}");
+        if (it.Beside != null) foreach (var f in LobbyWindowsDriver.PressFaults(page)) Check(false, $"{name}: {f}");
     }
 
     // ---- the run
@@ -410,21 +437,23 @@ public partial class ProgressDriver : Node
             return;
         }
         if (ProgressWindowCheck.Sizes) { await OtherSizes(); return; }
-        await Cost();
+        if (ProgressWindowCheck.Looks) it.Prepare(); else await Cost();
         if (ProgressWindowCheck.CostOnly) return;
         await OpenIt();
         await Seconds(1);
-        Check(ProgressWindowCheck.Phone ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
+        Check(ProgressWindowCheck.Phone && it.Paged ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
         if (Page != null) foreach (var name in ((PhonePageCanvas)Movie.View.Native).Set.Art.Missing) Check(false, "no picture for " + name);
         await it.Pictures();
         if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);
         if (Settings.OriginalInventory) return;
         if (Page != null) await it.Fingers(Page); else await it.Mouse(Window);
+        if (ProgressWindowCheck.Looks) return;
         await Resting();
         if (Movie.View.Native is PhonePageCanvas drawn)
             foreach (string name in drawn.Set.Art.Late.Where(n => n.Contains('#'))) Check(false, $"the picture {name} is made while the window is drawn");
         if (Page == null && it.Light is { } light) await Shines(light);
         await Switch();
+        await SwitchLate();
         await SameFrame();
         await Given();
     }
@@ -461,13 +490,29 @@ public partial class ProgressDriver : Node
             {
                 Vector2 from = At(0, 0), to = At(w.Width, w.Height);
                 // the original's own place for the emotes, the couple emotes, the emoticons and the house window is a pixel outside
-                Check(from.X >= -1 && from.Y >= -1 && to.X <= size.X + it.PastRight && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
+                if (it.OverEdge) InReach(w, size, name);
+                else Check(from.X >= -1 && from.Y >= -1 && to.X <= size.X + it.PastRight && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
             }
             var later = await Later(4);
             Unchanged(resized, before, last, later, name);
             resized.Dispose();
             foreach (var image in before.Concat(later)) image.Dispose();
         }
+    }
+
+    /// <summary>The box of the window may end past the screen; what can be pressed in it may not.</summary>
+    void InReach(PlacedWindow w, Vector2I size, string step)
+    {
+        int seen = 0;
+        for (int i = 0; i < w.Places.Count; i++)
+        {
+            var p = w.Places[i];
+            if (p.Part is WindowPart.Body or WindowPart.Bar || p.List >= 0) continue;
+            seen++;
+            Vector2 from = At(p.X, p.Y), to = At(p.Right, p.Bottom);
+            Check(from.X >= -1 && from.Y >= -1 && to.X <= size.X + 1 && to.Y <= size.Y + 1, $"{step}: {p.Part}.{p.Index} stands at {from} to {to}, outside the screen");
+        }
+        Check(seen > 0, $"{step}: nothing of the window can be pressed");
     }
 
     /// <summary>Both pictures are the same but for what moves by itself. Only the window's own squares count.</summary>
@@ -478,12 +523,14 @@ public partial class ProgressDriver : Node
         // (up to 5 in a square); a picture kept from the old size or a pixel's shift gives 19 and more
         const double Differs = 8;
         Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(w.Width, w.Height) - At(0, 0))) : new Rect2I(Page.Window.X, Page.Window.Y, Page.Window.W, Page.Window.H);
+        var behind = Window == null ? [] : it.Behind.Select(r => new Rect2(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y))).ToList();
         int other = 0, moving = 0, squares = 0;
         string first = "";
         for (int y = all.Position.Y; y + Side <= all.End.Y; y += Side)
             for (int x = all.Position.X; x + Side <= all.End.X; x += Side)
             {
                 var part = new Rect2I(x, y, Side, Side);
+                if (behind.Exists(r => r.Intersects(part))) continue;
                 squares++;
                 if (later.Exists(l => Off(l, now, part) > 0.5) || before.Exists(l => Off(l, was, part) > 0.5)) { moving++; continue; }
                 if (Off(was, now, part) <= Differs) continue;
@@ -503,7 +550,7 @@ public partial class ProgressDriver : Node
         }
     }
 
-    public bool IsOpen => Controller is { IsClosed: false };
+    public bool IsOpen => it.IsOpen;
     public async Task OpenIt()
     {
         it.Open();
@@ -589,7 +636,22 @@ public partial class ProgressDriver : Node
             if (i == 2) held = await Held();
         }
         GD.Print(FormattableString.Invariant($"   cost of opening (a frame at rest {quiet.Ms:0.0} ms): ") + string.Join(", ", times));
-        GivenBack(held, await Held(), $"openings 4 to {Openings}");
+        var after = await Held();
+        string kept = $"openings 4 to {Openings}";
+        if (!Within(held, after))
+        {
+            // a sheet of pictures that came late comes once; what an opening leaves behind, the next ones leave again
+            GD.Print("   " + Told(held, after, kept) + ": once more");
+            for (int i = 3; i < Openings; i++)
+            {
+                it.Open();
+                await Seconds(0.5);
+                Controller.CloseAtOnce();
+                await Seconds(0.2);
+            }
+            (held, after, kept) = (after, await Held(), $"{Openings - 3} openings more");
+        }
+        GivenBack(held, after, kept);
         await Seconds(1);
         ((closedBytes, closedMiddle), closedMemory) = (await RestBytes(), Memory());
         if (!ProgressWindowCheck.CostOnly || Original || it.Roll == null) return;
@@ -629,10 +691,16 @@ public partial class ProgressDriver : Node
     /// <summary>The field behind the window lives on, so a few objects and pictures more are not the window's.</summary>
     void GivenBack((long Objects, long Nodes, double Pictures, double Heap) was, (long Objects, long Nodes, double Pictures, double Heap) now, string what)
     {
-        string told = FormattableString.Invariant($"{what} leave {now.Objects - was.Objects} objects, {now.Nodes - was.Nodes} nodes, {now.Pictures - was.Pictures:0.0} MB of pictures and {now.Heap - was.Heap:0.0} MB of memory");
+        string told = Told(was, now, what);
         GD.Print("   " + told);
-        Check(now.Objects - was.Objects <= 200 && now.Nodes - was.Nodes <= 60 && now.Pictures - was.Pictures <= 4 && now.Heap - was.Heap <= 4, told);
+        Check(Within(was, now), told);
     }
+
+    static string Told((long Objects, long Nodes, double Pictures, double Heap) was, (long Objects, long Nodes, double Pictures, double Heap) now, string what) =>
+        FormattableString.Invariant($"{what} leave {now.Objects - was.Objects} objects, {now.Nodes - was.Nodes} nodes, {now.Pictures - was.Pictures:0.0} MB of pictures and {now.Heap - was.Heap:0.0} MB of memory");
+
+    static bool Within((long Objects, long Nodes, double Pictures, double Heap) was, (long Objects, long Nodes, double Pictures, double Heap) now) =>
+        now.Objects - was.Objects <= 200 && now.Nodes - was.Nodes <= 60 && now.Pictures - was.Pictures <= 4 && now.Heap - was.Heap <= 4;
 
     /// <summary>What a frame allocates and what memory the pictures take with the window closed, after it was open.</summary>
     long closedBytes, closedMiddle, closedMemory;
@@ -852,15 +920,38 @@ public partial class ProgressDriver : Node
                 await Seconds(1.2);
                 await Look("anew");
             }
-            if (original) (movie, last) = (last, null);
+            if (original)
+            {
+                (movie, last) = (last, null);
+                if (Controller.Host.Entity is { } e) GD.Print($"   the movie is centred as {Size(e, "width")} x {Size(e, "height")}");
+            }
         }
-        if (Window != null)
+        double Size(Ms2.Avm2.AsObject e, string side) => Math.Round(Ms2.Avm2.Rt.ToNumber(Controller.Host.Get(e, side)), 2);
+        if (Window != null && !ProgressWindowCheck.Phone)
         {
             var later = await Later(8);
             Alike(movie, last, [], later, "the open window", it.EarlyBreaks, it.OwnParts);
             foreach (var image in later) image.Dispose();
         }
         movie.Dispose();
+    }
+
+    /// <summary>The option changes while the window waits for an answer: it takes the other form once the answer is there.</summary>
+    async Task SwitchLate()
+    {
+        if (!it.Waits(true)) return;
+        foreach (bool original in new[] { true, false })
+        {
+            it.Waits(true);
+            Settings.OriginalInventory = original;
+            Call("ShowNativeParts");
+            await Seconds(1.2);
+            Check(IsOpen && Original != original, "a window that waits for an answer keeps its form");
+            it.Waits(false);
+            await Seconds(1.2);
+            Check(IsOpen && Original == original, "after the answer the window takes the chosen form");
+        }
+        Sent.Clear();
     }
 
     async Task SameFrame()
@@ -875,7 +966,12 @@ public partial class ProgressDriver : Node
         await Look("reopened");
         await Press(Key.Escape);
         await Seconds(0.6);
-        Check(it.EscapeCloses ? !IsOpen && Movie == null : IsOpen && Movie != null, it.EscapeCloses ? "Escape closes it" : "Escape passes it by");
+        if (!it.EscapeCloses)
+        {
+            Check(IsOpen && Movie != null, "Escape passes it by");
+            Controller.CloseAtOnce();
+        }
+        else Check(!IsOpen && Movie == null, "Escape closes it");
     }
 }
 

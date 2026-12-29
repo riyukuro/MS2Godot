@@ -487,6 +487,28 @@ public class BagWindowTests
         return look;
     }
 
+    /// <summary>The club's items stand in slots of 70: the mark on them keeps its size and stays at its edge, the number and the cover grow.</summary>
+    [Test]
+    public void InALargerSlotTheMarksKeepTheirSizeAndTheirEdge()
+    {
+        var look = LookOf(("iconPath", "a.png"), ("itemVIP", true), ("itemCash", true), ("itemCount", 60), ("itemNew", true), ("itemLock", true));
+        (double, double, double) On(string symbol)
+        {
+            var (x, y, scale) = look.PlaceOf(look.Over.Single(l => l.Symbol == symbol));
+            double by = look.Size / 60;
+            return (Math.Round(x * by, 6), Math.Round(y * by, 6), Math.Round(scale * by, 6));
+        }
+        Assert.That(On("export_icon_vip"), Is.EqualTo((35.0, 3.0, 1.0)));
+        look.Size = 70;
+        Assert.Multiple(() =>
+        {
+            Assert.That(On("export_icon_vip"), Is.EqualTo((45.0, 2.0, 1.0)), "at the right");
+            Assert.That(On("export_common_icon_cash"), Is.EqualTo((0.0, 56.0, 1.0)), "at the left, below");
+            Assert.That(On("export_slot_itemcount"), Is.EqualTo((0.5, 50.0, Math.Round(70 / 60.0, 6))), "the number grows and stands lower");
+            Assert.That(On("export_slot_lock"), Is.EqualTo((0.0, 0.0, Math.Round(70 / 60.0, 6))), "over the whole slot");
+        });
+    }
+
     [Test]
     public void APetsAndADesignsFramesLeaveTheIconLessRoom()
     {

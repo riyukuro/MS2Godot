@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Ms2.Formats.Options;
 using Ms2Godot.Ui;
 
 namespace Ms2Godot.Tests;
@@ -10,8 +11,9 @@ namespace Ms2Godot.Tests;
 /// patches 0110 and 0111). It opens field.tscn (args after `--`: --field XBLOCK --spawn x,y,z) and goes through the cameras, each for
 /// some frames: the follow camera (square, 2048 map or larger where the view shows more), a later time of day (the square still lies 45 degrees round from the
 /// light entity's own axes), a lock camera (the fit, 4096 map) and back, the home camera (square), the free camera (fit), the widest zoom range at its
-/// farthest zoom (fit) and back, a larger view distance (either) and back, a view turned round on a card that keeps the small square and on one that does not, the shadows off and on, the follow camera again, and last a lobby scene, which has no
-/// target: its fit gets the 4096 map back. Prints each step with how long its longest frame was; quits with 0, 1 when a step
+/// farthest zoom (fit) and back, a larger view distance (either) and back, a view turned round on a card that keeps the small square and on one that does not, the shadows off and on, the follow camera again, then the shadow quality Medium (the same on maps of half the side), set while the shadows are off in the
+/// free camera, and Low, whose one square stays in every camera, and last a lobby scene, which has no
+/// target: its fit gets the 4096 map back. The filter's width is a number in every step. Prints each step with how long its longest frame was; quits with 0, 1 when a step
 /// fails, 2 when the field does not load. An engine without the box: "skipped", 0.
 /// </summary>
 public partial class SunBoxStateCheck : Node
@@ -72,6 +74,23 @@ public partial class SunBoxStateCheck : Node
         Add("shadows off and on", true, () => { f.ApplyShadowLevel(0); f.ApplyShadowLevel(3); });
         Add("home", true, () => f.ApplyHomeCamera(new(0, -1, 1), new(0, 0, 1)));
         Add("follow after home", true, () => f.ResetTriggerCamera(0));
+        void Quality(int quality) { Settings.ShadowQuality = quality; f.ApplyShadowQuality(); }
+        void Lock() { f.TriggerCamera.SetSetting(f.TriggerCamera.Current); f.TriggerCamera.SetMode(World.TriggerCamera.Lock, false); }
+        Add("medium", true, () => Quality(ShadowOptions.Medium));
+        Add("medium lock", false, Lock);
+        Add("medium follow", true, () => f.TriggerCamera.SetMode(World.TriggerCamera.Target, false));
+        Add("high again", true, () => Quality(ShadowOptions.High));
+        // medium's fitted map is as large as high's square: the square must go all the same
+        Add("no shadows", null, () => f.ApplyShadowLevel(0));
+        Add("no shadows, free", null, () => f.SetFreeCamera(true));
+        Add("shadows on at medium, free", false, () => { Quality(ShadowOptions.Medium); f.ApplyShadowLevel(3); });
+        Add("low, free", true, () => Quality(ShadowOptions.Low));
+        Add("low follow", true, () => f.SetFreeCamera(false));
+        Add("low lock", true, Lock);
+        Add("low follow again", true, () => f.TriggerCamera.SetMode(World.TriggerCamera.Target, false));
+        Add("low wide zoom and lens", true, () => { Settings.CameraZoomMax = 250; Settings.CameraFovOffset = 100; f.ApplyExperimentalCamera(); f.SetCameraView(9999, null, 0); });
+        Add("low own zoom", true, () => { Settings.CameraZoomMax = range; Settings.CameraFovOffset = lens; f.ApplyExperimentalCamera(); f.SetCameraView(zoom, null, 0); });
+        Add("high at last", true, () => Quality(ShadowOptions.High));
         Add("lobby", false, () => { f.ProcessMode = ProcessModeEnum.Disabled; AddLobby(); });
     }
 
@@ -109,6 +128,18 @@ public partial class SunBoxStateCheck : Node
         steps[step].Do();
     }
 
+    /// <summary>The map is the one of the square, or of the fit, at the quality set.</summary>
+    static bool MapFits(string name, Field f, int map)
+    {
+        int full = f.SunBoxOn ? f.SunBoxAtlas : 4096;
+        return Settings.ShadowQuality switch
+        {
+            ShadowOptions.Low => map == (f.SunBoxOn ? 512 : 1024),
+            ShadowOptions.Medium => map == full / 2,
+            _ => map == full && (!f.SunBoxOn || (name == "small card turned" ? map == 2048 : map is 2048 or 4096)),
+        };
+    }
+
     void Look(string name, Field f, bool? square, bool turned)
     {
         var sun = (DirectionalLight3D)Member("sunLight").GetValue(f);
@@ -117,7 +148,7 @@ public partial class SunBoxStateCheck : Node
         var b = sun.GlobalBasis;
         var across = b.Z.Cross(Member("sunUp")?.GetValue(f) is Vector3 up ? up : Vector3.Up);
         float turn = across.LengthSquared() < 1e-4f ? 45 : Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(Mathf.Abs(across.Normalized().Dot(b.X)), 0, 1)));
-        bool ok = (square ?? f.SunBoxOn) == f.SunBoxOn && (f.SunBoxOn ? atlas == f.SunBoxAtlas && (name == "small card turned" ? atlas == 2048 : atlas is 2048 or 4096) : atlas == 4096) && (!turned || f == lobby || Mathf.Abs(turn - 45) < 1);
+        bool ok = (square ?? f.SunBoxOn) == f.SunBoxOn && MapFits(name, f, atlas) && float.IsFinite(sun.ShadowBlur) && sun.ShadowBlur > 0 && (!turned || f == lobby || Mathf.Abs(turn - 45) < 1);
         if (!ok) failed = true;
         GD.Print($"sun box state: {name}: square {f.SunBoxOn} (wanted {square}), map {atlas}, turned {turn:F1}, blur {sun.ShadowBlur:F2}, longest frame {longest * 1000:F1} ms{(ok ? "" : " FAIL")}");
     }

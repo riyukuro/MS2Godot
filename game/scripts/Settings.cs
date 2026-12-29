@@ -453,6 +453,24 @@ public static class Settings
     static int? textureDetail;
 
     /// <summary>
+    /// How fine the sun's shadows are (<see cref="Ms2.Formats.Options.ShadowOptions"/>): [render] shadow_quality = low, medium or
+    /// high in res://local.cfg or user://settings.cfg, or MS2_SHADOW_QUALITY, in any case; high, the client's, otherwise (an
+    /// unknown value prints one settings line). Whether there are any is the client's option (GameOption.Graphic.ShadowLevel).
+    /// The field takes a change at once (<see cref="Field.ApplyShadowQuality"/>).
+    /// </summary>
+    public static int ShadowQuality
+    {
+        get => shadowQuality ??= ParseShadowQuality(Text("MS2_SHADOW_QUALITY", "render", Ms2.Formats.Options.ShadowOptions.Key));
+        set => shadowQuality = value;
+    }
+    static int ParseShadowQuality(string v)
+    {
+        int value = Ms2.Formats.Options.ShadowOptions.Parse(v, out bool known);
+        return known ? value : Unknown(Ms2.Formats.Options.ShadowOptions.Key, v, "low, medium or high", "high", value);
+    }
+    static int? shadowQuality;
+
+    /// <summary>
     /// A screen-space antialiasing pass over the world's 3D image, beside the options' multisampling: [render] screen_aa =
     /// smaa (sharp edges, the textures keep their detail), fxaa (softer, blurs texture detail too) or off, in
     /// res://local.cfg or user://settings.cfg, or MS2_SCREEN_AA, in any case; off otherwise (an unknown value prints one
@@ -2060,6 +2078,7 @@ public static class Settings
         "anisotropic" => "MS2_ANISOTROPIC",
         "screen_aa" => "MS2_SCREEN_AA",
         "texture_detail" => "MS2_TEXTURE_DETAIL",
+        "shadow_quality" => "MS2_SHADOW_QUALITY",
         "pt_ray_reconstruction" => "MS2_PT_RAY_RECONSTRUCTION",
         "pt_rr_upscale" => "MS2_PT_RR_UPSCALE",
         "pt_effect_glow" => "MS2_PT_EFFECT_GLOW",
@@ -2275,6 +2294,7 @@ public static class Settings
         fsrSharpness = null;
         anisotropic = null;
         textureDetail = null;
+        shadowQuality = null;
         screenAa = null;
         handheldPreset = null;
         idleFrameCap = null;
@@ -2406,6 +2426,7 @@ public static class Settings
         Net.CameraShakes.SyncOption();
         World.VoidFallFadeLayer.Current?.ApplyOption();
         Field.Active?.ApplyViewDistance();
+        Field.Active?.ApplyShadowQuality();
         int nextMonitor = Monitor;
         if (prevMonitor != nextMonitor) ScreenMode.SetMonitor(nextMonitor);
         NotifyChatOptionsChanged();

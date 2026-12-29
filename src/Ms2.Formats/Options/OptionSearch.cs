@@ -46,6 +46,7 @@ public static class OptionSearch
         "m_cameraZoomMax" => World.OwnWords.Of("Max zoom-out"),
         "m_bgFrameLimit" => World.OwnWords.Of("Limit frame rate in background"),
         "m_damageTextScaleStep" => World.OwnWords.Of("Damage text size"),
+        ShadowOptions.List => World.OwnWords.Of(ShadowOptions.Name),
         _ => null,
     };
 

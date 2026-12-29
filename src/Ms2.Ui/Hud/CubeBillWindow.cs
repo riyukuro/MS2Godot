@@ -22,20 +22,20 @@ public sealed class CubeBillView : WindowView
     /// <summary>Which bill it is: a press that began on another one does nothing.</summary>
     public int Number { get; private set; }
 
-    readonly SeenFirst seen = new();
+    readonly Ms2.Ui.Shop.RestedPress press = new();
     /// <summary>The button does not pay yet.</summary>
-    public bool Waits => !Preview && seen.Waits;
+    public bool Waits => !Preview && press.Waits;
 
     public void Show(bool preview, string words, IReadOnlyList<Line> lines)
     {
         (Preview, Words, Lines) = (preview, words, lines);
         Number++;
-        seen.Come();
+        press.Shown();
         Moved(true);
     }
 
-    public void Run(double dt) { if (seen.Pass(dt) && !Preview) Moved(false); }
-    public void Buy() { if (Preview || seen.Meant()) Tell("OnBuy"); }
+    public void Run(double dt) { if (press.Run(dt) && !Preview) Moved(false); }
+    public void Buy() { if (Preview || press.Meant()) Tell("OnBuy"); }
     public string Key => (Waits ? "late " : "") + Number.ToString(CultureInfo.InvariantCulture);
 }
 

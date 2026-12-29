@@ -198,16 +198,15 @@ public class CubeBillWindowTests
     [Test]
     public void ALongFrameCountsLittle()
     {
-        var s = new SeenFirst();
+        var s = new Ms2.Ui.Shop.RestedPress();
         Assert.That(s.Meant(), Is.True, "nothing came: nothing to wait for");
-        s.Come();
-        Assert.That(s.Pass(30), Is.False, "nobody saw it during a long frame");
+        s.Shown();
+        Assert.That(s.Run(30), Is.False, "nobody saw it during a long frame");
         Assert.That(s.Meant(), Is.False);
-        for (int i = 0; i < 6; i++) s.Pass(0.1);
+        for (int i = 0; i < 6; i++) s.Run(0.1);
         Assert.That(s.Waits, Is.False);
-        s.Rest();
-        Assert.That((s.Unseen, s.Waits, s.Meant()), Is.EqualTo((false, true, false)));
-        for (int i = 0; i < 4; i++) s.Pass(0.1);
+        Assert.That((s.Picked(), s.Waits, s.Meant()), Is.EqualTo((true, true, false)));
+        for (int i = 0; i < 4; i++) s.Run(0.1);
         Assert.That(s.Meant(), Is.True);
     }
 }
