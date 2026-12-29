@@ -2678,6 +2678,36 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>Standard: 4x. Mehr kostet etwas Grafikleistung.</value>
   </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>Schattenqualität</value>
+  </data>
+  <data name="$s_ms2godot_opt_no_shadows" xml:space="preserve">
+    <value>Keine Schatten</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>Schatten: Niedrig</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>Schatten: Mittel</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>Schatten: Hoch</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>Wie scharf die Schatten auf dem Boden sind und wie weit sie reichen. Mittel hat weichere Kanten. Niedrig hat verschwommene Schatten nur nahe deiner Figur; das hilft schwachen Grafikkarten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>Standard: Hoch (die Schatten des Originals).</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>Einfache runde Schatten unter Figuren</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>Spieler, NPCs und Monster haben einen einfachen runden Schatten unter den Füßen statt eines Schattens in ihrer eigenen Form.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>Standard: wie die Grafikqualität es vorgibt.</value>
+  </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Kantenglättung</value>
   </data>

@@ -2678,6 +2678,36 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>Par défaut : 4x. Plus haut, c'est un peu plus lourd pour la carte graphique.</value>
   </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>Qualité des ombres</value>
+  </data>
+  <data name="$s_ms2godot_opt_no_shadows" xml:space="preserve">
+    <value>Aucune ombre</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>Ombres : faibles</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>Ombres : moyennes</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>Ombres : élevées</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>La netteté des ombres au sol et leur portée. Moyennes : bords plus doux. Faibles : ombres floues, seulement près de votre personnage ; utile pour les cartes graphiques peu puissantes.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>Par défaut : élevées (les ombres de l'original).</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>Ombres rondes simples sous les personnages</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>Les joueurs, les PNJ et les monstres ont une simple ombre ronde sous les pieds au lieu d'une ombre à leur forme.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>Par défaut : selon la qualité graphique.</value>
+  </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Anticrénelage</value>
   </data>

@@ -525,7 +525,7 @@ public class OptionPage
 
     /// <summary>Puts the port-added row of <paramref name="control"/> back to its default as a pending change (OK or
     /// Apply keep it, Close drops it). The page's other edits are read first and stay.</summary>
-    public bool ResetOwnRow(string control)
+    public virtual bool ResetOwnRow(string control)
     {
         if (Extras == null || !Active) return false;
         ReadControls();
@@ -2655,14 +2655,69 @@ public sealed class GraphicOptionPage : OptionPage
             return base.OnMovieCall(method, args);
         int level = Convert.ToInt32(args[0]);
         Tab.SetSelected("m_hdr", Host.IsHdrSupported(level));
-        if (level >= 3) Tab.SetSelectedIndex("m_shadow", 2);
-        else if (level >= 2) Tab.SetSelectedIndex("m_shadow", 1);
-        else if (level >= 0) Tab.SetSelectedIndex("m_shadow", 0);
+        ShowShadow(level < 2 ? Math.Min(level, 0) : level, ShadowOptions.High);
         Tab.SetValue("m_effectStep", Math.Max(level, 1));
         if (level > Host.BenchmarkLevel && level != State.Quality && Host.MessageBoxFree)
             Host.Notice(0x84d);
         return 0;
     }
+
+    /// <summary>The shadow list for a stored shadowLevel. Ours, where the rows of <see cref="ShadowOptions"/> are: its entries are none and
+    /// the qualities, the round shadows stand on their own switch. That one stays free beside "none": the client's level 1 is
+    /// round shadows without the sun's. Without them the client's three entries.</summary>
+    void ShowShadow(int level, int quality)
+    {
+        if (level < 0) return;
+        if (Extras?.ShadowQuality == null)
+        {
+            Tab.SetSelectedIndex(ShadowOptions.List, level >= 3 ? 2 : level >= 2 ? 1 : 0);
+            return;
+        }
+        // a quality set outside the dialog: none and that one are what can be chosen
+        if (QualityLocked) quality = Extras.ShadowQuality.Value;
+        int entry = ShadowOptions.EntryOf(level, quality);
+        Tab.SetSelectedIndex(ShadowOptions.List, QualityLocked ? Math.Min(entry, 1) : entry);
+        Tab.SetSelected(ShadowOptions.RoundControl, ShadowOptions.Round(level));
+    }
+
+    bool QualityLocked => Extras.LockOf(ShadowOptions.Key) != null;
+
+    void FillShadow()
+    {
+        if (Extras?.ShadowQuality is int quality)
+        {
+            var rows = new List<(string, int)>(ShadowOptions.Labels.Length);
+            for (int i = 0; i < ShadowOptions.Labels.Length; i++)
+                if (i == 0 || !QualityLocked || i == quality)
+                    rows.Add((i == 0 && Host.CommonByKey("s_gameoption_shadow_none") is { Length: > 0 } none ? none : OwnWords.Of(ShadowOptions.Labels[i]), i));
+            Tab.SetItemRows(ShadowOptions.List, rows);
+            Tab.SetMenuRowCount(ShadowOptions.List, rows.Count);
+            Tab.SetText(ExperimentalOptionPage.NoteName(ShadowOptions.List), Extras.LockOf(ShadowOptions.Key) ?? "");
+            ShowShadow(State.ShadowLevel, RowResetRun ? ShadowOptions.High : quality);
+        }
+        else ShowShadow(State.ShadowLevel, ShadowOptions.High);
+    }
+
+    void ReadShadow()
+    {
+        if (Extras?.ShadowQuality != null)
+        {
+            if (Tab.GetSelectedItemIndex(ShadowOptions.List) is not int entry) return;
+            if (entry > 0) Extras.ShadowQuality = entry;
+            bool round = Tab.IsSelected(ShadowOptions.RoundControl) ?? ShadowOptions.Round(State.ShadowLevel);
+            State.ShadowLevel = ShadowOptions.LevelOf(entry > 0, round, State.ShadowLevel);
+        }
+        else if (Tab.GetSelectedIndex(ShadowOptions.List) is int sd)
+        {
+            if (sd == 0) State.ShadowLevel = 0;
+            else if (sd == 1) State.ShadowLevel = 2;
+            else if (sd == 2) State.ShadowLevel = 3;
+        }
+    }
+
+    /// <summary>The round shadows' switch goes back as a row of the client's: its value is half of the client's shadowLevel.</summary>
+    public override bool ResetOwnRow(string control) =>
+        control == ShadowOptions.RoundControl && Extras?.ShadowQuality != null ? ResetClientRow(new[] { control }) : base.ResetOwnRow(control);
 
     /// <summary>Ours: the choice of the exclusive full screen on our own options window.</summary>
     public const string ExclusiveScreenControl = "m_screenModeExclusive";
@@ -2693,10 +2748,7 @@ public sealed class GraphicOptionPage : OptionPage
         Tab.SetSelectedIndex("m_multisampling", State.MultisamplingIndex);
         Tab.SetSelected("m_vsync", State.Vsync);
         Tab.SetSelected("m_enchantEffect", State.ShowEnchantEffect);
-        int shadow = State.ShadowLevel;
-        if (shadow >= 3) Tab.SetSelectedIndex("m_shadow", 2);
-        else if (shadow >= 2) Tab.SetSelectedIndex("m_shadow", 1);
-        else if (shadow >= 0) Tab.SetSelectedIndex("m_shadow", 0);
+        FillShadow();
         Tab.SetText("m_devicename", Host.AdapterName);
         Tab.SetSelectedIndex("m_optimalHide", State2.OptimalHide);
         Tab.SetSelected("m_hideAlways", State2.HideAlways);
@@ -2729,12 +2781,7 @@ public sealed class GraphicOptionPage : OptionPage
         if (Tab.GetValue("m_quality") is float q) State.Quality = (int)q;
         if (Tab.IsSelected("m_hdr") is bool hdr) State.DisplayHdr = hdr;
         if (Tab.IsSelected("m_shimmer") is bool sh) State.DisplayShimmer = sh;
-        if (Tab.GetSelectedIndex("m_shadow") is int sd)
-        {
-            if (sd == 0) State.ShadowLevel = 0;
-            else if (sd == 1) State.ShadowLevel = 2;
-            else if (sd == 2) State.ShadowLevel = 3;
-        }
+        ReadShadow();
         if (Tab.IsSelected("m_vsync") is bool vs) State.Vsync = vs;
         if (Tab.IsSelected("m_enchantEffect") is bool en) State.ShowEnchantEffect = en;
         if (Tab.GetSelectedIndex("m_multisampling") is int ms) State.MultisamplingIndex = ms;

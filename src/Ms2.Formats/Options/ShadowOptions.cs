@@ -29,8 +29,12 @@ public static class ShadowOptions
     /// <summary>The client's list, and the switch of the round shadows under it.</summary>
     public const string List = "m_shadow", RoundKey = "round_shadows", RoundControl = "m_roundShadows";
 
-    /// <summary>The list's entries: none, then the qualities by their number.</summary>
+    /// <summary>The list's entries: none, then the qualities by their number. The first is the client's word where its data has it.</summary>
     public static readonly string[] Labels = { "No shadows", "Shadows: Low", "Shadows: Medium", "Shadows: High" };
+    public const string RoundLabel = "Simple round shadows under characters", Name = "Shadow quality";
+
+    /// <summary>The hover text of the client's list, which had none.</summary>
+    public static string ListTip => OptionTooltips.Of(Key);
 
     /// <summary>The sun casts at this shadowLevel (the table's mapObject row).</summary>
     public static bool SunCasts(int level) => level >= 2;
@@ -59,7 +63,7 @@ public static class ShadowOptions
         _ => default,
     };
 
-    static int Clamp(int quality) => quality is Low or Medium ? quality : High;
+    public static int Clamp(int quality) => quality is Low or Medium ? quality : High;
 
     /// <summary>The value a setting's text names; an unknown text gives High with <paramref name="known"/> false.</summary>
     public static int Parse(string text, out bool known)

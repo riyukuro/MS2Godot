@@ -2078,6 +2078,7 @@ public static class Settings
         "anisotropic" => "MS2_ANISOTROPIC",
         "screen_aa" => "MS2_SCREEN_AA",
         "texture_detail" => "MS2_TEXTURE_DETAIL",
+        "shadow_quality" => "MS2_SHADOW_QUALITY",
         "pt_ray_reconstruction" => "MS2_PT_RAY_RECONSTRUCTION",
         "pt_rr_upscale" => "MS2_PT_RR_UPSCALE",
         "pt_effect_glow" => "MS2_PT_EFFECT_GLOW",
@@ -2424,6 +2425,7 @@ public static class Settings
         Net.CameraShakes.SyncOption();
         World.VoidFallFadeLayer.Current?.ApplyOption();
         Field.Active?.ApplyViewDistance();
+        Field.Active?.ApplyShadowQuality();
         int nextMonitor = Monitor;
         if (prevMonitor != nextMonitor) ScreenMode.SetMonitor(nextMonitor);
         NotifyChatOptionsChanged();

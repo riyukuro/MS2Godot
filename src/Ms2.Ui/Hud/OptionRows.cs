@@ -61,7 +61,7 @@ public static class OptionRows
     public static readonly IReadOnlyDictionary<string, string[]> Lists = new Dictionary<string, string[]>
     {
         ["m_bossMonsterNotify"] = new[] { S + "boss_notify_0", S + "boss_notify_1", S + "boss_notify_2" },
-        ["m_shadow"] = new[] { S + "shadow_none", S + "shadow_simple", S + "shadow_realtime" },
+        ["m_shadow"] = new[] { S + "shadow_none", S + "shadow_simple", S + "shadow_realtime" },     // the dialog puts ours in their place (ShadowOptions)
         ["m_multisampling"] = new[] { S + "multisampling_0x", S + "multisampling_2x", S + "multisampling_4x" },
         ["m_optimalHide"] = new[] { S + "optimizer_not_use", S + "optimizer_effect", S + "optimizer_character" },
     };
