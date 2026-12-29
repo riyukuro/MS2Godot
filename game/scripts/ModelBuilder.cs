@@ -666,7 +666,9 @@ public sealed partial class ModelBuilder
             Attached(mi, m, skel, b => b, this, AddGlowTwin(mi, m, skin));
         }
 
-        var player = new AnimationPlayer { Name = "AnimationPlayer" };
+        // the end of a clip that does not loop (a bore, an attack) keeps the track caches: by default the engine throws them away
+        // there, and the next motion's first step made them again for every track of every clip the body has
+        var player = new AnimationPlayer { Name = "AnimationPlayer", ClearCacheOnStop = false };
         model.AddChild(player);
         player.RootNode = "..";
         player.AddAnimationLibrary("", new AnimationLibrary());
