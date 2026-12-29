@@ -174,10 +174,14 @@ public sealed class PhoneInstrumentWindow : PhoneProgressWindow
     {
         var room = ContentOf(Play);
         int g = M.Gap, half = (room.W - g) / 2, y = room.Y;
+        // two of one width, or each by its word when one is too long for that
+        double Needs(int kind) => Kit.Width(PhoneMarkup.Text(T(PlayInstrumentView.KindLabel(kind))), M.S(40)) + M.S(56) + 3 * M.TextMargin;
+        double solo = Needs(0), group = Needs(1);
+        int left = Math.Max(solo, group) <= half ? half : (int)((room.W - g) * solo / (solo + group));
         for (int i = 0; i < 2; i++)
         {
             int kind = i;
-            Play.Parts.Add(Tick("kind " + Id(i), new PhoneRect(room.X + i * (half + g), y, half, M.Button), PlayInstrumentView.KindLabel(i), View.Kind == i, () => View.PickKind(kind), PhoneOptionWindow.DotOn, PhoneOptionWindow.DotOff, why: View.Locked ? "" : null));
+            Play.Parts.Add(Tick("kind " + Id(i), i == 0 ? new PhoneRect(room.X, y, left, M.Button) : new PhoneRect(room.X + left + g, y, room.W - left - g, M.Button), PlayInstrumentView.KindLabel(i), View.Kind == i, () => View.PickKind(kind), PhoneOptionWindow.DotOn, PhoneOptionWindow.DotOff, why: View.Locked ? "" : null));
         }
         y += M.Button + g;
         int line = Math.Max(1, (room.Bottom - y) / 2);
@@ -216,8 +220,13 @@ public sealed class PhoneInstrumentWindow : PhoneProgressWindow
 
     void ScoreLines(PhonePart p, InstrumentScore s, int x, PhoneRect box, int wide)
     {
-        Kit.Put(p, PhoneMarkup.Text(s.Title), M.S(38), PhoneKit.White, x, box.Y + box.H * 3 / 10, wide);
-        Kit.Put(p, PhoneMarkup.Text(s.Time), M.S(34), Soft, x, box.Y + box.H * 7 / 10, wide);
+        // the end of a title often tells it from the next one, so it takes two lines before it is cut
+        string time = PhoneMarkup.Text(s.Time);
+        int small = M.S(34), ends = (int)Math.Ceiling(Kit.Width(time, small)), room = wide - ends - 2 * M.Gap;
+        var (lines, size) = Kit.Fit(PhoneMarkup.Text(s.Title), M.S(38), room, box.H);
+        int pitch = PhoneKit.LinePitch(size), first = box.Y + box.H / 2 - (lines.Length - 1) * pitch / 2;
+        for (int i = 0; i < lines.Length; i++) Kit.Put(p, lines[i], size, PhoneKit.White, x, first + i * pitch, room);
+        Kit.Put(p, time, small, Soft, x + wide, box.Y + box.H / 2, ends, align: PhoneAlign.Right);
     }
 
     bool InUse(long uid)

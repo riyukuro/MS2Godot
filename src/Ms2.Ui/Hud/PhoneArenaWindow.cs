@@ -35,7 +35,11 @@ public sealed class PhoneArenaWindow : PhoneProgressWindow
     {
         var c = ContentOf(list);
         var l = list.List;
-        int g = M.Gap, n = 0, high = Rows(l, c with { H = Inside.Bottom - g - c.Y }, Math.Max(M.S(CardHigh), M.Tap), order.Count(View.Has));
+        int g = M.Gap, n = 0;
+        // a long wait takes a second line, and every card is as high then
+        (string[] Lines, int Size) Wait(int arena, double width) => Kit.Fit(PhoneMarkup.Text(View.WaitOf(arena)), M.S(38), width, double.MaxValue);
+        int more = order.Any(a => View.Has(a) && Wait(a, c.W - 4 * g).Lines.Length > 1) ? PhoneKit.LinePitch(M.S(38)) : 0;
+        int high = Rows(l, c with { H = Inside.Bottom - g - c.Y }, Math.Max(M.S(CardHigh) + more, M.Tap), order.Count(View.Has));
         foreach (int arena in order)
         {
             if (!View.Has(arena)) continue;
@@ -47,8 +51,10 @@ public sealed class PhoneArenaWindow : PhoneProgressWindow
             p.Key = View.Signed == arena ? "signed" : "";
             // the seal stands beside the name: how long is waited there stays whole
             int stamp = View.Signed == arena ? Math.Min(M.S(102), high / 2 + M.S(14)) : 0, seal = stamp * 46 / 36, room = box.W - 4 * g;
-            Kit.Put(p, PhoneMarkup.Text(View.NameOf(arena)), M.S(46), shut ? PhoneKit.OffInk : PhoneKit.White, 2 * g, box.Y + high / 2 - M.S(38), room - seal);
-            Kit.Put(p, PhoneMarkup.Text(View.WaitOf(arena)), M.S(38), shut ? PhoneKit.OffInk : Soft, 2 * g, box.Y + high / 2 + M.S(38), room);
+            var (wait, size) = Wait(arena, room);
+            int first = box.Y + high / 2 + M.S(38) - (wait.Length - 1) * PhoneKit.LinePitch(size) / 2;
+            Kit.Put(p, PhoneMarkup.Text(View.NameOf(arena)), M.S(46), shut ? PhoneKit.OffInk : PhoneKit.White, 2 * g, first - 2 * M.S(38), room - seal);
+            for (int i = 0; i < wait.Length; i++) Kit.Put(p, wait[i], size, shut ? PhoneKit.OffInk : Soft, 2 * g, first + i * PhoneKit.LinePitch(size), room);
             if (stamp > 0) p.Icons.Add(new PhoneIcon(Seal, new PhoneRect(box.Right - 2 * g - seal, box.Y + g, seal, stamp)));
             l.Parts.Add(p);
         }
