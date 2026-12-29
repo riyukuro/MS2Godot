@@ -50,7 +50,7 @@ public partial class RegionSkills
     /// <summary>Whether an effect waits for its files (<see cref="Preload"/>): not behind a loading screen, which waits for the preload itself.</summary>
     bool Waits(string effect, int kind)
     {
-        if (Preload == null || string.IsNullOrEmpty(effect) || FieldContents.CoverOpaque || Preload.Ready(effect)) return false;
+        if (Preload is not { AtOnce: false } || string.IsNullOrEmpty(effect) || FieldContents.CoverOpaque || Preload.Ready(effect)) return false;
         Preload.Urgent(effect, kind);
         return true;
     }

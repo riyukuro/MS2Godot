@@ -226,6 +226,12 @@ public partial class RemoteCastPrepCheck : Node3D
         Check(layer.CastsWaiting == 1, $"{layer.CastsWaiting} players' casts wait (1 expected)");
         for (int i = 0; i < 10; i++) await Frame();
         Check(layer.CastsWaiting == 0, "a cast whose hand-over throws is tried again each frame");
+
+        // where players fight each other no effect waits for its files
+        Check(!preload.AtOnce, "effects do not wait in a field without a fight between players");
+        layer.IsDuel = static () => true;
+        await Frame(); await Frame();
+        Check(preload.AtOnce, "effects wait where players fight each other");
     }
 
     void Done()

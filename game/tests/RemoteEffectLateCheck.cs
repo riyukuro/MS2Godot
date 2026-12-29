@@ -117,6 +117,13 @@ public partial class RemoteEffectLateCheck : Node3D
             Want(Living(a) == 1 && fx.LateWaiting == 0, $"kind {kind}, enemy {danger}: in the frame that asks");
         }
 
+        // where players fight each other: the same, and a hit's
+        pre.AtOnce = true;
+        var duel = Actor();
+        fx.SpawnOn(spare[^2], duel, Other);
+        Want(Living(duel) == 1 && fx.LateWaiting == 0, "where players fight each other: in the frame that asks");
+        pre.AtOnce = false;
+
         // stopped while it waits
         var quiet = Actor();
         int dropped = fx.LateDropped, stopped = fx.SpawnOn(loops[4], quiet, Other);

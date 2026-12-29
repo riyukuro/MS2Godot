@@ -212,6 +212,8 @@ public sealed partial class EffectPreload : Node
         if (casterKind != Ms2.Audio.SoundMusicEffectState.CasterMyPc) npcFiles.Add(xml);
     }
 
+    /// <summary>No effect waits for its files (a field where players fight each other): another player's plays in the frame that asks.</summary>
+    internal bool AtOnce;
     /// <summary>Files an effect waits for (<see cref="Urgent"/>), in the order of their asks: their steps come before the list's.</summary>
     readonly Queue<FilePrep> urgent = new();
     /// <summary>Files never listed that need no step: every scene of theirs is kept (<see cref="Ready"/>).</summary>

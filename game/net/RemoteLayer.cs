@@ -928,6 +928,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         selfCharacter = selfCharacterId;
         field.AddChild(this);
         faceGrids = field.FaceGrids;
+        IsDuel = DuelField;
         bushes = field.Bushes;
         builder = mb;
         // the field build searched map textures only; the character bodies need the character pack's own textures too
@@ -2037,6 +2038,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     void DrainFrame()
     {
         dressed = 0; steps = 0; overdueSince = 0; inFrame = true;
+        duel = IsDuel();
+        if (npcs.Preload is { } preload) preload.AtOnce = duel;
         StartShare(GetProcessDeltaTime() * 1000);
         try
         {

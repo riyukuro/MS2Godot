@@ -14,13 +14,14 @@ namespace Ms2Godot.Tests;
 /// - a handler that throws when a player is shown: the packets that waited behind the player still run, and the players behind come;
 /// - a player sent again while another waits, whom the handler of the first one's leaving takes: each has the body made for it;
 /// - players who leave half made while others always wait: their pixels do not pile up;
-/// - many leave at once: gone in fewer frames than there are bodies.
+/// - many leave at once: gone in fewer frames than there are bodies;
+/// - where players fight each other, one who comes is dressed in one go.
 /// </summary>
 public partial class RemoteGearPrepCheck
 {
     async System.Threading.Tasks.Task Faults()
     {
-        foreach (var part in new Func<System.Threading.Tasks.Task>[] { Broken, Nested, Piled, Many })
+        foreach (var part in new Func<System.Threading.Tasks.Task>[] { Broken, Nested, Piled, Many, Duel })
         {
             double was = RemoteLayer.DressMs;
             try { await part(); }
@@ -146,6 +147,24 @@ public partial class RemoteGearPrepCheck
         while (l.Leavers > 0 && frames < 500) { await Frame(); frames++; }
         GD.Print($"remote gear prep: 96 bodies of players who left deleted in {frames} frames without time");
         Check(frames is > 20 and < 70, $"96 bodies deleted in {frames} frames without time (20 to 70 expected)");
+        stub.QueueFree();
+    }
+
+    async System.Threading.Tasks.Task Duel()
+    {
+        var l = Layer(out var stub, out _);
+        await Frame();
+        Check(l.IsDuel != null && !l.IsDuel(), "a field without a session counts as one where players fight each other");
+        l.IsDuel = static () => true;
+        RemoteLayer.DressMs = 0;
+        RemoteLayer.GearPrepPaused = true;
+        for (int i = 0; i < 3; i++) l.Tracker.AddUser(new UserAddedEvent(0, User(740 + i, i % 2, 10 * (1 + i)), false));
+        await Until(() => l.FilesHere(740) && l.FilesHere(741) && l.FilesHere(742));
+        RemoteLayer.GearPrepPaused = false;
+        int frames = 0;
+        while (l.HeldUsers > 0 && frames < 500) { await Frame(); frames++; }
+        GD.Print($"remote gear prep: where players fight each other three came in {frames} frames");
+        Check(frames <= 4 && l.HasUser(742), $"where players fight each other three came in {frames} frames (4 at most)");
         stub.QueueFree();
     }
 }

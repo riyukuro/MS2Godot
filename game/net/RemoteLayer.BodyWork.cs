@@ -48,6 +48,14 @@ public sealed partial class RemoteLayer
     /// <summary>Checks: each body is made in one go, one a frame when the time is spent (the rule before the pieces).</summary>
     public static bool BodiesWhole;
 
+    /// <summary>Players fight each other here: who comes is dressed in one go, one a frame when the time is spent, and what others do
+    /// shows in the frame of its packet (<see cref="EffectPreload.AtOnce"/>), as an enemy's does.</summary>
+    bool duel;
+    internal Func<bool> IsDuel;
+    bool Whole => BodiesWhole || duel;
+    bool DuelField() => LiveSession.Instance is { } live
+        && (live.FieldMapType is 3 or 9 || live.GlobalSurvivalKind != 0 || live.OwnPvp.HasPoint || FieldPkMode() != 0
+            || live.WaterGunInfos.Count > 0 || live.HasHideAndSeekRecords);
 #if MS2_TESTHOOKS
     /// <summary>Checks: called before each piece of a body; what it throws is the piece's fault.</summary>
     internal Action<BodyWork> BodyStepping;
@@ -184,7 +192,7 @@ public sealed partial class RemoteLayer
         {
             if (DressLater()) return false;
             long t0 = Stopwatch.GetTimestamp();
-            try { while (StepBody(h.Body) && BodiesWhole) { } }
+            try { while (StepBody(h.Body) && Whole) { } }
             catch (Exception ex)
             {
                 // the player is shown all the same, dressed in one go, and its packets run
@@ -195,7 +203,7 @@ public sealed partial class RemoteLayer
             }
             finally { ArrivalTime.Add(t0); steps++; }
         }
-        if (h.Waited || BodiesWhole || ArrivalTime.Ms <= frameShare / 2)
+        if (h.Waited || Whole || ArrivalTime.Ms <= frameShare / 2)
         {
 #if MS2_TESTHOOKS
             Turns.Add(((int)(Engine.GetProcessFrames() - h.ReadyFrame), Stopwatch.GetElapsedTime(h.ReadySince).TotalMilliseconds, h.ReadySince, h.Add.User.ObjectId));
@@ -220,7 +228,7 @@ public sealed partial class RemoteLayer
     /// each frame they waited, so that they are whole in the third at most.</summary>
     void StartShare(double frameMs)
     {
-        if (BodiesWhole) { frameShare = DressMs; return; }
+        if (Whole) { frameShare = DressMs; return; }
         double shortest = Math.Min(frameMs, Math.Min(frameMs1, frameMs2));
         (frameMs1, frameMs2) = (frameMs, frameMs1);
         double times = Math.Clamp((shortest - 8) / 16, 1, ShareMost);
