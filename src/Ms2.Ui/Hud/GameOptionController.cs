@@ -1699,7 +1699,7 @@ public sealed class GameOptionController : UiController, IOptionTab
         Host.Set(go, "focusable", false);
         Host.Set(go, "label", "");
         Host.Set(go, "tooltipData", Host.Obj(
-            ("className", "export_common_tooltip_tooltipText"), ("id", OwnWords.Of("Go to the first match")), ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
+            ("className", "export_common_tooltip_tooltipText"), ("id", OwnWords.Row(OptionForm.OwnKey + "first_match")), ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
         Host.Invoke(dialog, "addChild", go);
         Host.Invoke(go, "validateNow");
         Host.Invoke(go, "addEventListener", "click", searchGo ??= OnSearchGo, false, 0, false);

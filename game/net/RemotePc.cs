@@ -1334,6 +1334,13 @@ public sealed partial class RemotePc : IRemotePc
     /// releases its actor (FUN_1417082c0, ridee.cpp:407), so a sweep later in the same frame does not meet it.</summary>
     public void Free()
     {
+        Release();
+        Body.QueueFree();
+    }
+
+    /// <summary><see cref="Free"/> but for the body's nodes, which the caller deletes.</summary>
+    public void Release()
+    {
         States.SwimTubes.Free();                      // ~StateSwim, ~StateIdle, ~StateSwimDash: the kept swim effects stop
         States.FreeStateEffects();                    // ~State (state.h:104): the kept state effects stop
         FreeFace();                                   // ~PCBase: ClearEffects (pcbase.cpp:830)
@@ -1350,6 +1357,5 @@ public sealed partial class RemotePc : IRemotePc
             RideBox.QueueFree();
             RideBox = null;
         }
-        Body.QueueFree();
     }
 }

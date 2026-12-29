@@ -632,6 +632,33 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>Harness: where a key of the shown instrument is on the screen, how many of its keys are held, and how many notes sound.</summary>
+    internal Vector2 InstrumentKeyAtScripted(int key)
+    {
+        if (instrumentMovie?.View?.Native is Native.PhonePageCanvas { Page: Ms2.Ui.Hud.PhoneInstrumentWindow page })
+        {
+            var b = page.KeyBox(key);
+            return new Vector2(b.X + b.W / 2f, b.Y + b.H * 0.8f);
+        }
+        if (instrumentMovie?.View == null) return default;      // closed under the fingers
+        var (x, y) = Ms2.Ui.Hud.PlayInstrumentWindow.KeyAt(key);
+        var e = (Ms2.Avm2.Flash.AsDisplayObject)instrumentMovie.Host.Entity;
+        return instrumentMovie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + (x + 13) * e.scaleX), (float)(e.y + (y + 60) * e.scaleY));
+    }
+    internal int InstrumentHeldScripted
+    {
+        get
+        {
+            int held = 0;
+            for (int key = 1; key <= Ms2.Ui.Hud.PlayInstrumentDialogController.NoteScanKeys.Length; key++) if (instrumentDialog?.Native?.Down(key) == true) held++;
+            return held;
+        }
+    }
+    internal int InstrumentVoicesScripted => instrumentAudio?.ActiveVoices ?? 0;
+
+    /// <summary>Harness: the float game's rule while the engine draws it, null otherwise.</summary>
+    public Ms2.Ui.Hud.FloatGame FloatGameScripted => FishingFloatOpen ? fishingFloat.Float?.Game : null;
+
     /// <summary>Harness: whether the dark stream score dialog (0x4ee4) is open, and the result window's words.</summary>
     public bool DarkStreamScoreOpenScripted => ScoreDialogOpen;
     public string DarkStreamResultScripted => DarkStreamResultText();

@@ -15,9 +15,11 @@ public class DialogLoadOrderSiteTests
     public void TheInstrumentIsSetBeforeItsWindowLoads()
     {
         var body = Method("HudScene.Instrument.cs", "OpenInstrumentItem");
-        int load = At(body, "new MovieDialog("), added = At(body, "uiRoot.AddChild(instrumentMovie)");
-        Assert.That(At(body, "mgr.SetInstrument("), Is.LessThan(load));
-        Assert.That(At(body, "OpenInstrumentBag(bagTab)"), Is.GreaterThan(added));
+        int show = At(body, "ShowInstrument(c)");
+        Assert.That(At(body, "mgr.SetInstrument("), Is.LessThan(show));
+        Assert.That(At(body, "OpenInstrumentBag(bagTab)"), Is.GreaterThan(show));
+        var load = Method("HudScene.Instrument.cs", "ShowInstrument");
+        Assert.That(At(load, "NewInstrumentView()"), Is.LessThan(At(load, "uiRoot.AddChild(instrumentMovie)")), "both forms of the window are made and loaded here");
         Assert.That(body, Does.Contain("Kept = instrumentKept"), "the octave is kept over a close");
     }
 

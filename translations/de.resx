@@ -3527,9 +3527,6 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>Stärke des Bildschirmwackelns: {0}% (gesperrt)</value>
   </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>Zum ersten Treffer</value>
-  </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>In local.cfg festgelegt.</value>
   </data>
@@ -4351,5 +4348,11 @@ Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
 - Keine Kopien dessen, was eine Marke oder ein Werk ausmacht.
 - Nichts, was andere Spieler verletzen kann.
 - Nichts Sexuelles: Hier spielen Menschen jeden Alters.</value>
+  </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>Oktave</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>In deiner Tasche sind keine Notenblätter.</value>
   </data>
 </root>

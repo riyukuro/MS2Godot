@@ -147,13 +147,26 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
             motion = art.Build(tree);
             (ground, over) = (tree.Add(motion.Layer), tree.Add(motion.Layer));
             start = Time.GetTicksMsec() / 1000.0;
+            art.Came += Lit;
+            _ = art.LightReady;
+        }
+
+        // the picture of the light came later than its frame
+        void Lit()
+        {
+            if (frame >= EmoticonCardArt.LightFrame) Light();
+        }
+
+        void Light()
+        {
+            if (light == null && art.LightReady)
+                art.PaintLight(light = new PopupInk(over, art.Fps, start + EmoticonCardArt.LightFrame / art.Fps));
         }
 
         public void Show()
         {
             motion.Show(frame);
-            if (light == null && frame >= EmoticonCardArt.LightFrame)
-                art.PaintLight(light = new PopupInk(over, art.Fps, start + EmoticonCardArt.LightFrame / art.Fps));
+            if (frame >= EmoticonCardArt.LightFrame) Light();
             int now = Math.Min(frame, EmoticonCardArt.Settled);
             if (now == painted) return;
             painted = now;
@@ -167,6 +180,7 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
             ink?.Free();
             light?.Free();
             tree.Free();
+            art.Came -= Lit;
             art.Closed();
             motion = null;
             failed = true;

@@ -94,6 +94,10 @@ public sealed class RideData
         (riding.Element("passengers")?.Elements("passenger") ?? Enumerable.Empty<XElement>())
             .Where(p => Ms2.Ui.FeatureElements.IsAvailable(packs, p));
 
+    /// <summary>The mount's row, read once: every ride on one asks (read only). Any thread.</summary>
+    public static RideData Of(PackSet packs, int id) => Rows.GetValue(packs, static _ => new()).GetOrAdd(id, static (i, p) => Load(p, i), packs);
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<int, RideData>> Rows = new();
+
     public static RideData Load(PackSet packs, int id)
     {
         var x = PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml"));

@@ -631,9 +631,13 @@ public sealed class SkillTable
     SkillLevelRow Row(int skillId, int level)
     {
         if (Of(skillId) is not { Levels: { Count: > 0 } levels }) return null;
-        var row = levels.Where(r => r.Level <= level).OrderByDescending(r => r.Level).FirstOrDefault() ?? levels[0];
-        if (row.Motions.Count == 0) row = levels.FirstOrDefault(r => r.Motions.Count > 0);
-        return row;
+        // asked per motion of each cast a player can make: no list is sorted, and nothing allocated. Of two rows of one level the first
+        SkillLevelRow row = null;
+        foreach (var r in levels) if (r.Level <= level && (row == null || r.Level > row.Level)) row = r;
+        row ??= levels[0];
+        if (row.Motions.Count > 0) return row;
+        foreach (var r in levels) if (r.Motions.Count > 0) return r;
+        return null;
     }
 
     public bool Has(int skillId) => Of(skillId) != null;

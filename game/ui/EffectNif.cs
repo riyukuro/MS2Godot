@@ -75,6 +75,17 @@ public static partial class EffectNif
     /// as <see cref="ParticlesKey"/>).</summary>
     static string ModelKey(string entry) => "nifmodel:" + EffectArchive.ToLowerInvariant() + "/" + entry;
 
+    /// <summary>A use of the entry's shared model and particle scene without a build: the cache counts them as used now.</summary>
+    internal static void Touch(PackSet packs, string filePath) => Hold(packs, filePath, null);
+
+    /// <summary>As <see cref="Touch"/>, and <paramref name="lease"/> keeps them until it is disposed.</summary>
+    internal static void Hold(PackSet packs, string filePath, NifCache.Lease lease)
+    {
+        string entry = EntryOf(filePath);
+        NifCache.Touch(packs, ModelKey(entry), NifCache.CacheClass.DependTime, lease);
+        NifCache.Touch(packs, ParticlesKey(entry), NifCache.CacheClass.DependTime, lease);
+    }
+
     /// <summary>Effect nif models read since start (a cache miss of <see cref="Build"/>); read by the checks.</summary>
     public static int ModelsRead;
 

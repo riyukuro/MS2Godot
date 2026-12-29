@@ -87,8 +87,11 @@ public abstract class PlacedWindow : IDrawnWindow
     protected internal void Relay(PlacedMarks what = PlacedMarks.Content | PlacedMarks.States)
     {
         stale = moved = true;
+        Relaid();
         Mark(what);
     }
+    /// <summary>For the host: the window may have another size now.</summary>
+    internal Action Relaid = static () => { };
 
     public PlaceList Places
     {
@@ -232,7 +235,7 @@ public abstract class PlacedWindow : IDrawnWindow
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
         if (figureButton >= 0) { FigureDragged(figureButton, x - figureX, y - figureY); return; }
-        if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { SetPressed(default); return; }
+        if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { var from = pressed; SetPressed(default); Freed(from); return; }
         if (held is { Dragging: true } f) { f.Drag(x - FieldStart(pressed.Part)); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
@@ -240,6 +243,10 @@ public abstract class PlacedWindow : IDrawnWindow
 
     /// <summary>The mouse went down on a part that takes presses: a slider goes there at once.</summary>
     protected virtual void Taken(PlaceHit part, double x, double y) { }
+
+    /// <summary>The part of <see cref="Taken"/>, or any other one that was pressed, is held no longer: the button came up, the window took the
+    /// part up as a dragged slot, or it lost the mouse.</summary>
+    protected virtual void Freed(PlaceHit part) { }
 
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
@@ -282,8 +289,10 @@ public abstract class PlacedWindow : IDrawnWindow
 
     void LetGo()
     {
-        if (OnBar(pressed)) Lists[pressed.Index].Bar.Release();
+        var from = pressed;
+        if (OnBar(from)) Lists[from.Index].Bar.Release();
         SetPressed(default);
+        if (from.Any) Freed(from);
         DropFigure();
         held?.Release();
         held = null;

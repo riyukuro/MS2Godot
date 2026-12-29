@@ -28,6 +28,24 @@ public partial class LiveSession
     void FightFinger(int id, Vector2 at, bool down) =>
         Input.ParseInputEvent(new InputEventScreenTouch { Index = id, Position = GetViewport().GetFinalTransform() * at, Pressed = down });
 
+    /// <summary>A finger on one of the round buttons; a first one brings the controls back when a key had put them away.</summary>
+    async Task TapButton(Ui.HudScene hud, TouchButton b, Func<int, Task> frames)
+    {
+        if (!hud.TouchUpScripted)
+        {
+            var free = GetViewport().GetVisibleRect().Size * new Vector2(0.45f, 0.2f);
+            FightFinger(0, free, true);
+            await frames(2);
+            FightFinger(0, free, false);
+            await frames(20);
+        }
+        var at = hud.TouchPlaceScripted(b).At;
+        FightFinger(0, at, true);
+        await frames(6);
+        FightFinger(0, at, false);
+        await frames(2);
+    }
+
     void FightDrag(int id, Vector2 at) =>
         Input.ParseInputEvent(new InputEventScreenDrag { Index = id, Position = GetViewport().GetFinalTransform() * at });
 

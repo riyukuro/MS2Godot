@@ -37,9 +37,34 @@ public partial class GroundEffects : Node3D
     /// only for one not of kind 3 (<see cref="CameraShakes.Makes"/>).</summary>
     public int CasterKind = EffectOwner.KindMyPc;
 
+    /// <summary>The field's effect preload, for other players' steps: a ground's or an effect's files no play has read are read on
+    /// workers, and the steps until then show no effect. Null reads them in the frame of the step.</summary>
+    internal EffectPreload Preload;
+    readonly HashSet<string> groundsRead = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, System.Threading.Tasks.Task> groundReads = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a ground's file and its effect files' sound lists are read. The first step on a ground nobody stepped on
+    /// (an outfit can have one of its own) has a worker read them; that step and those until then play nothing.</summary>
+    internal bool GroundRead(Ms2.Audio.GroundEffectTable steps, string ground)
+    {
+        if (Preload == null || FieldContents.CoverOpaque || string.IsNullOrEmpty(ground) || groundsRead.Contains(ground)) return true;
+        if (!groundReads.TryGetValue(ground, out var read))
+        {
+            groundReads[ground] = System.Threading.Tasks.Task.Run(() =>
+                steps.SoundsOfGrounds([ground], new List<string>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
+            return false;
+        }
+        if (!read.IsCompleted) return false;
+        // a read that failed is not asked again: the step reads the file itself and reports what is wrong with it
+        groundReads.Remove(ground);
+        groundsRead.Add(ground);
+        return true;
+    }
+
     /// <summary>Plays the nif parts of an effect file at a Godot point, turned by <paramref name="yawRadians"/> about the up axis.</summary>
     public void Play(string effectFile, Vector3 at, float yawRadians)
     {
+        if (Preload != null && !FieldContents.CoverOpaque && !Preload.Ready(effectFile)) { Preload.Urgent(effectFile, CasterKind); return; }
         var parts = table.Get(effectFile);
         if (parts == null) return;
         // a random part makes one child (CRandomEffect::vfunc_3, randomeffectparam.cpp:143-178)

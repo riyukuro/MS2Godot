@@ -1048,11 +1048,11 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_petuse_take" xml:space="preserve">
     <value>Take out</value>
-    <comment>Pet window for what the pet uses by itself: button that takes the item out of its place.</comment>
+    <comment>Pet window for what the pet uses by itself: button that takes the item out of its place. Also in the fishing helper, for the bait.</comment>
   </data>
   <data name="$s_ms2godot_petuse_none" xml:space="preserve">
     <value>Nothing to use in the bags</value>
-    <comment>Pet window for what the pet uses by itself, on a phone: shown when neither the pet nor the player carries an item that can go in.</comment>
+    <comment>Pet window for what the pet uses by itself, on a phone: shown when neither the pet nor the player carries an item that can go in. Also in the fishing helper, when the bags hold no bait.</comment>
   </data>
   <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
     <value>Rename</value>
@@ -4742,10 +4742,6 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Camera Shake Strength: {0}% (locked)</value>
     <comment>Options: the same while the slider cannot be moved. {0} = its value in percent.</comment>
   </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>Go to the first match</value>
-    <comment>Options: hover text of the search button.</comment>
-  </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>Set in local.cfg.</value>
     <comment>Options: why a row cannot be changed: local.cfg is a file name.</comment>
@@ -5839,5 +5835,13 @@ It can be returned for 7 days while they have not taken it out.</value>
 - Nothing that may offend other players.
 - Nothing sexual: people of every age play this game.</value>
     <comment>Design shop, box before the first visit: the rules. Six lines.</comment>
+  </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve" weblate-flags="max-length:16">
+    <value>Octave</value>
+    <comment>Playing an instrument on a phone, in the title bar over the marks 1 to 8: which octaves the keys play. The buttons left and right of it go one down or up.</comment>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>There are no music scores in your bag.</value>
+    <comment>The same window, the page with the scores: stands in the list of the bag's music scores while there is none.</comment>
   </data>
 </root>

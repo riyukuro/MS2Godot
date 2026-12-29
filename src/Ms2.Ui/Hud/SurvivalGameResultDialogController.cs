@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// character level results and up to five reward items. Its exit button (the movie's popdown, then "OnExit") closes it and, unless
 /// the watch button was used, leaves the game field (RequestMoveField 1); the watch button ("OnWatch") spectates the player's killer.
 /// </summary>
-public sealed class SurvivalGameResultDialogController : UiController
+public sealed partial class SurvivalGameResultDialogController : UiController
 {
     public SurvivalGameResultDialogController(MapleSurvivalManager survival) => Survival = survival ?? new MapleSurvivalManager();
 
@@ -37,7 +37,7 @@ public sealed class SurvivalGameResultDialogController : UiController
 
     /// <summary>The index of each field in the 16 result values (the restore's enum: the mode 0x11 handler GMS 0x6e3110 passes
     /// them to the setter 0x89b290; value 1 is dropped).</summary>
-    public const int Result0 = 0, RatingBefore = 2, RatingAfter = 3, Record4 = 4, Rank = 5, Level0 = 6, LevelNow = 10, Result11 = 11,
+    public const int Result0 = 0, RatingBefore = 2, RatingAfter = 3, Record4 = 4, Rank = 5, Level0 = 6, LevelBefore = 9, LevelNow = 10, Result11 = 11,
         CharLevel = 12, HeroLevel = 13, Seconds = 14, Record15 = 15;
 
     public const string VictoryKey = "s_maple_survival_ui_result_message_victory", TopNKey = "s_maple_survival_ui_result_message_top_n",
@@ -133,7 +133,8 @@ public sealed class SurvivalGameResultDialogController : UiController
         if (!win) return;
         HideDamageEffect();
         finishMessage = ClientFormat.Format(CommonByKey("s_maple_survival_squad_finish") ?? "", WinnerNames());
-        if (Loaded) Host.Invoke(Host.Entity, "setGameMessage", finishMessage);
+        if (!Loaded) return;
+        if (native != null) native.ShowHeadline(finishMessage); else Host.Invoke(Host.Entity, "setGameMessage", finishMessage);
     }
 
     /// <summary>The buff icon's tooltip (global vfunc_45 @0x1407d00a0): the result's four exp bonuses that are not 0 (the pass's for
@@ -177,6 +178,7 @@ public sealed class SurvivalGameResultDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (native != null) { LoadNative(); return; }
         leaveAt = 0;
         levelIconPlaced = false;
         var bottom = Host.Child("m_bottom");
@@ -187,7 +189,7 @@ public sealed class SurvivalGameResultDialogController : UiController
             if (slots[i] != null) HookTooltip(i);
         }
         Host.Invoke(Host.Entity, "initData", Host.Obj(("visibleWatchButton", (object)CanWatch())));
-        if (pending)
+        if (pending || hudHidden || Delayed)       // the window takes its other form while it is open
         {
             pending = false;
             Populate();
@@ -220,6 +222,7 @@ public sealed class SurvivalGameResultDialogController : UiController
     {
         showAt = 0;
         ShowWindow(true);
+        native?.Appear();
         if (!hudHidden)
         {
             hudHidden = true;
@@ -234,7 +237,7 @@ public sealed class SurvivalGameResultDialogController : UiController
     /// draws the text wider than that, so the icon moves on by the rest, once.</summary>
     void PlaceLevelIcon()
     {
-        if (levelIconPlaced || Host.Child("m_bottom") is not { } bottom) return;
+        if (native != null || levelIconPlaced || Host.Child("m_bottom") is not { } bottom) return;
         if (Host.Child("m_svlLevelBuffUpIcon", bottom) is not { } icon || !Rt.ToBoolean(Host.Get(icon, "visible"))) return;
         levelIconPlaced = true;
         if (Host.Child("m_txtMapleSurvivalLevel", bottom) is not { } level) return;
@@ -263,7 +266,8 @@ public sealed class SurvivalGameResultDialogController : UiController
         }
         if (!SquadField() || !HasLocalPlayer() || !OwnDead() || PartyMemberAlive()) return;
         leaveAt = Math.Max(1, now + SquadLeaveMs);
-        if (Host.Child("m_bottom") is { } bottom && Host.Child("m_btnWatch", bottom) is { } button) Host.Set(button, "enabled", false);
+        if (native != null) native.ShowNobodyLeft();
+        else if (Host.Child("m_bottom") is { } bottom && Host.Child("m_btnWatch", bottom) is { } button) Host.Set(button, "enabled", false);
     }
 
     /// <summary>vfunc_28 (GMS 0x89a090): "OnExit" closes; "OnWatch" spectates the killer.</summary>
@@ -368,12 +372,14 @@ public sealed class SurvivalGameResultDialogController : UiController
         // GMS 0x626320(level + 1): the next level's reqExp, low 32 bits; no row gives -1.
         int nextReq = table != null && table.Levels.TryGetValue(r[LevelNow] + 1, out var next) ? (int)next.ReqExp : -1;
 
+        string message = finishMessage.Length != 0 ? finishMessage : CommonByKey(MessageKey(r[Rank], TopNRanking()));
+        if (native != null) { FillNative(message, r, delta, nextReq, isMax, buff); return; }
         var e = Host.Entity;
-        Host.Invoke(e, "setGameMessage", finishMessage.Length != 0 ? finishMessage : CommonByKey(MessageKey(r[Rank], TopNRanking())));
+        Host.Invoke(e, "setGameMessage", message);
         Host.Invoke(e, "setGameRecord", r[Record4], r[Rank], Time(r[Seconds]), r[Record15]);
         Host.Invoke(e, "setResult", r[RatingBefore], r[RatingAfter], delta, r[Result11], r[Result0]);
         Host.Invoke(e, "setHeroLevelResult", r[HeroLevel], 0, 0);
-        Host.Invoke(e, "setSurvivalLevelResult", r[Level0], r[Level0 + 1], r[Level0 + 2], r[Level0 + 3], r[LevelNow], nextReq, isMax, buff);
+        Host.Invoke(e, "setSurvivalLevelResult", r[Level0], r[Level0 + 1], r[Level0 + 2], r[LevelBefore], r[LevelNow], nextReq, isMax, buff);
         Host.Invoke(e, "setCharLevelResult", r[CharLevel], 0, 0);
         int count = res?.ResultItems.Count ?? 0;
         for (int i = 0; i < SlotCount; i++)

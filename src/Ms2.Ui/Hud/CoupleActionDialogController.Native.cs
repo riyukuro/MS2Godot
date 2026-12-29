@@ -25,6 +25,6 @@ public partial class CoupleActionDialogController
 
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool CoversStage => Native is { CoversStage: true };
-    protected override float? CountedHeight => Native is { } v ? (float)(382 * v.Fit) : null;
+    protected override float? CountedHeight => Native is { } v ? EmoteWindow.CountedHeight(true, v) : null;
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
 }

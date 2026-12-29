@@ -3525,9 +3525,6 @@
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>화면 흔들림 세기: {0}% (고정)</value>
   </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>첫 번째 검색 결과로</value>
-  </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>local.cfg에서 정해져 있습니다.</value>
   </data>
@@ -4307,5 +4304,11 @@
   </data>
   <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
     <value>지역 이름으로 로그인 (예: userKR)</value>
+  </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>옥타브</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>가방에 악보가 없습니다.</value>
   </data>
 </root>

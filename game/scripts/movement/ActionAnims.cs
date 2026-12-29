@@ -104,7 +104,7 @@ public sealed class ActionAnims
     string ResolveWithSet(Act a, string prefix, string setName)
     {
         if (!names.TryGetValue(a, out var baseKey)) return null;
-        string asked = Ms2.Ui.SequenceResolve.Asked(baseKey, setName.ToLowerInvariant(), s => Sequence(s) != null);
+        string asked = Ms2.Ui.SequenceResolve.Asked(baseKey, setName.ToLowerInvariant(), hasKf ??= HasSequence);
         return ResolveName(asked, prefix);
     }
 
@@ -180,16 +180,16 @@ public sealed class ActionAnims
     public int PrefetchAct(Act a) => lists.TryGetValue(a, out var list) ? Prefetch(list) : 0;
 
     /// <summary>
-    /// The text keys of the action's list entries (the names the table gives, as <see cref="PrefetchAct"/> takes them), with
+    /// The text keys of the actions' list entries (the names the table gives, as <see cref="PrefetchAct"/> takes them), with
     /// the companion keys, read on a pool thread after this body's queued prefetch: the kfs it read are the pack set's shared
     /// ones by then (<see cref="KfShare"/>), so this reads none again. An entry the body lacks gives no key. The own body's
     /// BORE keys name the face emotions and effects its first idle bore plays (the field preloads them). A body dropped
     /// (<see cref="DropPrefetch"/>) before or while they are read stops reading: no field wants them.
     /// </summary>
-    public Task<List<string>> ActTextKeys(Act a)
+    public Task<List<string>> ActTextKeys(params Act[] acts)
     {
-        if (!lists.TryGetValue(a, out var list) || kfs == null) return Task.FromResult(new List<string>());
-        var seqs = list.Where(n => n.Length > 0).ToArray();
+        var seqs = acts.SelectMany(a => lists.TryGetValue(a, out var list) ? list : []).Where(n => n.Length > 0).Distinct().ToArray();
+        if (seqs.Length == 0 || kfs == null) return Task.FromResult(new List<string>());
         List<string> ReadKeys()
         {
             var keys = new List<string>();
@@ -422,6 +422,8 @@ public sealed class ActionAnims
 
     /// <summary>Reads the action table and loads each movement sequence the body has (female/&lt;name&gt;.kf).</summary>
 #if MS2_TESTHOOKS
+    /// <summary>The body kfs the main thread read itself (checks).</summary>
+    internal static readonly List<string> MainRead = new();
     /// <summary>Test seam (tests/action_kf_fault.tscn): the exception a kf read of the entry throws instead of reading it,
     /// or null to read it.</summary>
     internal static Func<string, Exception> KfReadFault;
@@ -497,13 +499,21 @@ public sealed class ActionAnims
     /// thread.</summary>
     KfAnimation SharedKf(string key, string seq) => SharedKf(kfs, builder, bodyDir, xmlKeys, key, seq);
 
+    /// <summary>The bytes of a body kf the share holds, null when it holds none of them: the engine's poses read the clip from the
+    /// file the library's sequence was read from (<see cref="Net.RemotePoses"/>). Any thread.</summary>
+    internal static byte[] SharedFile(PackSet packs, string entry) => perPacks.GetValue(packs, _ => new PackData()).Kfs.Get(entry)?.Source?.File;
+
     static KfAnimation SharedKf(KfShare kfs, ModelBuilder builder, string bodyDir, Dictionary<string, List<(double time, string text)>> xmlKeys, string key, string seq)
     {
         string entry = BodySequences.Entry(bodyDir, key);
         if (kfs.Get(entry) is { } kf) return kf;
+        if (!builder.HasKf(entry)) return null;   // most sets and weapons have a few sequences of their own: no throw for each of the others
         try { kf = builder.LoadKf(entry, seq); }
         catch (Exception) { return null; }
         Interlocked.Increment(ref KfRead);
+#if MS2_TESTHOOKS
+        if (EngineCalls.OnMainThread) lock (MainRead) MainRead.Add(entry);
+#endif
         if (xmlKeys.TryGetValue(key, out var extra)) kf.TextKeys.AddRange(extra);
         return kfs.Put(entry, kf);
     }
@@ -628,6 +638,7 @@ public sealed class ActionAnims
     /// moves on at its end takes the "end" key (<see cref="SequenceKeys"/>).</summary>
     public string Sequence(string seq)
     {
+        using var part = SpawnCost.In(SpawnCost.Part.Clip);
         if (string.IsNullOrEmpty(seq) || lib == null) return null;
         string key = seq.ToLowerInvariant();
         // the library's name for the key, let go at the return (a string argument leaves its StringName to the finalizer)
@@ -696,6 +707,35 @@ public sealed class ActionAnims
         if (prefetchWork is not { IsCompleted: false }) return null;
         foreach (var seq in seqs) if (prefetched.ContainsKey(seq.ToLowerInvariant())) return prefetchWork;
         return null;
+    }
+
+    /// <summary>
+    /// The sequences a body plays for <paramref name="acts"/> with <paramref name="prefix"/> (a set name or a weapon's): each
+    /// name of the action's list with the prefix when the body has that kf, else the name (<see cref="ResolveName"/>).
+    /// </summary>
+    public List<string> PlayedBy(Act[] acts, string prefix)
+    {
+        var seqs = new List<string>();
+        foreach (var act in acts)
+            if (lists.TryGetValue(act, out var list))
+                foreach (var name in list)
+                {
+                    string own = string.IsNullOrEmpty(prefix) ? null : prefix.ToLowerInvariant() + name.ToLowerInvariant();
+                    seqs.Add(own != null && HasSequence(own) ? own : name);
+                }
+        return seqs;
+    }
+
+    /// <summary><see cref="Prefetch"/> of <paramref name="seqs"/> beside the ones queued before, not behind them; the work on those
+    /// that are read by it, null when none is.</summary>
+    public Task PrefetchNow(List<string> seqs)
+    {
+        var queued = prefetchWork;
+        prefetchWork = null;
+        int count = Prefetch(seqs);
+        var own = prefetchWork;
+        prefetchWork = queued == null || queued.IsCompleted ? own : own == null ? queued : Task.WhenAll(queued, own);
+        return count > 0 ? own : null;
     }
 
     /// <summary>

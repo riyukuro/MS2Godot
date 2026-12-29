@@ -124,6 +124,15 @@ public class TouchKeysTests
     }
 
     [Test]
+    public void TheFirstFingerAfterAKeyIsTheActionKeyInAGameOfThatKey()
+    {
+        Assert.That(TouchRoute.OfFirst(wakes: true, action: true), Is.EqualTo(TouchOwner.Action), "the float is lost before a second one");
+        Assert.That(TouchRoute.OfFirst(wakes: true, action: false), Is.EqualTo(TouchOwner.Wakes));
+        Assert.That(TouchRoute.OfFirst(wakes: false, action: true), Is.EqualTo(TouchOwner.Ui), "on a window");
+        Assert.That(TouchRoute.OfFirst(wakes: false, action: false), Is.EqualTo(TouchOwner.Ui));
+    }
+
+    [Test]
     public void WindowsGetAFingerBeforeTheControls()
     {
         Assert.That(TouchRoute.Of(CommonDepth.Dialog, false, true, true), Is.EqualTo(TouchOwner.Ui));

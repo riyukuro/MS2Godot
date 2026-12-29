@@ -107,14 +107,8 @@ public partial class HudScene
             observeMovie = null;
         }
         var c = observeDialog = new ObserveDialogController { State = observing.Dialog, StopObserving = observing.Stop };
-        var m = observeMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            m.Host.Unload();
-            m.QueueFree();
-            if (observeMovie == m) observeMovie = null;
-        };
-        uiRoot.AddChild(m);
+        DropWhenClosed(c, () => observeDialog, () => observeMovie, () => observeMovie = null);
+        uiRoot.AddChild(observeMovie = NewWatchView());
     }
 
     /// <summary>CloseDialog(0x4e8a).</summary>

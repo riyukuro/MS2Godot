@@ -2274,8 +2274,17 @@ public sealed partial class GameTables
         }
         catch { }
     });
+    /// <summary>Reads the skills of another player's job, once per job: a worker's, when the first of that job comes into view, so that the
+    /// first hit or cast of one of them reads no file on its frame.</summary>
+    public void ReadJobAhead(int jobCode)
+    {
+        if (jobCode == 0 || !jobsRead.TryAdd(jobCode, 0)) return;
+        try { ReadJobSkills(jobCode); } catch { }
+    }
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> jobsRead = new();
     void ReadJobSkills(int jobCode)
     {
+        jobsRead.TryAdd(jobCode, 0);
         var job = Skills.Jobs.GetJobData(jobCode) ?? Skills.Jobs.GetJobData(1);
         if (job == null) return;
         // the cast motions' table is these tables' own, but after a change of the language it stays the first language's

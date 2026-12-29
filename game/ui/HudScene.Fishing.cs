@@ -16,7 +16,9 @@ public partial class HudScene
 {
     FishingFloatDialogController fishingFloat;
     MovieDialog fishingFloatMovie;
-    bool keyFishingHeld;
+    Ms2.Ui.Touch.KeyHold fishingKey;
+    /// <summary>The float game's action key, which the bound keys and the fingers hold together.</summary>
+    Ms2.Ui.Touch.KeyHold FishingKey => fishingKey ??= new() { Changed = down => { if (FishingFloatOpen) fishingFloat.ActionKeyEvent(down); } };
     readonly long[] fishingLoopHandles = new long[3];
     long fishingReelHandle;   // m_nReelSound
 
@@ -115,6 +117,7 @@ public partial class HudScene
                 break;
             case FishingMessage.Prepare:
                 FieldAudio.Instance?.PlayUi("System_Fishing_Throw");   // FUN_140cdce70 :1311 (the session drops a rod the bag lacks first)
+                if (phoneBag != null && inventory is { IsClosed: false } bag) bag.Close();   // the rod was used from it, and it covers the field and the fishing button
                 if (!SystemShopDialogOpen) OpenSystemShopDialog(4);    // FUN_140cdce70 :1312-1319: a shown pane (FUN_141924630) keeps its mode
                 break;
             case FishingMessage.Stop:
@@ -205,17 +208,7 @@ public partial class HudScene
             fishingLoopHandles[i] = on ? audio.PlayEventHandle(FishingFloatDialogController.LoopSounds[i]) : 0;
         };
         c.SetFishInfo(tables.Fish, cube);
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            Ms2Godot.Movement.PadPoll.StopRumble();
-            m.Host.Unload();
-            m.QueueFree();
-            if (fishingFloatMovie == m) { fishingFloatMovie = null; fishingFloat = null; keyFishingHeld = false; }
-        };
-        fishingFloat = c;
-        fishingFloatMovie = m;
-        uiRoot.AddChild(m);
+        HostFishingFloat(c);
 
         // the cast bar 0x4e72 (RestartCasting, "showBlue" / "blue", 5000 ms) with one of fishFightingCastingBarText, and the balloon
         live.CastingBar?.RestartCasting(live.FishingCaster, new CastingParam { Str18 = "showBlue", Str20 = "blue", Text = FishingRandomText(tables.FishFightingCastingBarText), Duration = 5000 });
@@ -223,32 +216,48 @@ public partial class HudScene
         if (speakers?.LocalPlayer() is { } me && FishingRandomText(tables.FishFightingBalloonText) is { Length: > 0 } balloon) speakers.ShowChatBalloon(me, balloon);
     }
 
+    /// <summary>The dialog on the screen, by the engine or by its movie; its close takes it away.</summary>
+    void HostFishingFloat(FishingFloatDialogController c)
+    {
+        if (fishingFloatMovie != null) fishingFloat?.CloseAtOnce();      // the last one may still be fading out
+        fishingFloat = c;
+        c.Unloaded += () =>
+        {
+            if (formChanges) return;
+            Ms2Godot.Movement.PadPoll.StopRumble();
+            if (fishingFloat != c) return;
+            fishingFloatMovie.Host.Unload();
+            fishingFloatMovie.QueueFree();
+            (fishingFloatMovie, fishingFloat) = (null, null);
+            FishingKey.LetGo();
+        };
+        uiRoot.AddChild(fishingFloatMovie = FloatView.New(c));
+    }
+
     /// <summary>UIFishingFloatDialog::vfunc_13: the action key's press and release go to the open float dialog.</summary>
     void TrackFishingKey(InputEvent e)
     {
         if (!FishingFloatOpen || e is not InputEventKey { Echo: false } k) return;
         if (k.Pressed && (!Ms2Godot.Movement.MoveInput.IsAppActive || !ViewShown(fishingFloatMovie))) return;
+        int n = 0;
         foreach (int dik in hudModel.Keys.KeysOfAction(FishingAction))
-            if (EventIsKey(k, dik)) { keyFishingHeld = k.Pressed; fishingFloat.ActionKeyEvent(k.Pressed); return; }
+        {
+            if (EventIsKey(k, dik)) { FishingKey.Set(Ms2.Ui.Touch.KeyHold.Key(n), k.Pressed); return; }
+            n++;
+        }
     }
 
     bool FishingFloatShown => fishingFloatMovie != null && FishingFloatOpen && ViewShown(fishingFloatMovie);
 
     /// <summary>A finger of the touch controls as the float game's action key.</summary>
-    void HoldFishing(bool down)
+    void HoldFishing(int finger, bool down)
     {
-        if (down == keyFishingHeld || !FishingFloatOpen) return;
-        keyFishingHeld = down;
-        fishingFloat.ActionKeyEvent(down);
+        if (down && !FishingFloatOpen) return;
+        FishingKey.Set(Ms2.Ui.Touch.KeyHold.Finger(finger), down);
     }
 
     /// <summary>Releases a held fishing float key when the window loses focus (its key-up goes to the other window).</summary>
-    void ReleaseFishingKey()
-    {
-        if (!keyFishingHeld) return;
-        keyFishingHeld = false;
-        if (FishingFloatOpen) fishingFloat.ActionKeyEvent(false);
-    }
+    void ReleaseFishingKey() => FishingKey.LetGo();
 
     /// <summary>Scripted runs: the state of the float dialog, for the log.</summary>
     public string FishingFloatText() => !FishingFloatOpen ? "closed" : $"open size class {fishingFloat.SizeClass} rank {fishingFloat.Rank} load={fishingFloatMovie?.Loaded}";

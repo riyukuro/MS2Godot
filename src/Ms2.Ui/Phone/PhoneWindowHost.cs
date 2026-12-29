@@ -77,6 +77,9 @@ public abstract class PhoneWindowHost : NativeWindowHost
         Placed(finger.X, finger.Y, finger.Scale);
     }
 
+    /// <summary>A place of the stage in the page's pixels.</summary>
+    protected (double X, double Y) OnPage(double x, double y) => (finger.X + x * finger.Scale, finger.Y + y * finger.Scale);
+
     /// <summary>What the host has on the stage follows the window's layout.</summary>
     protected void PlaceAgain() => Placed(finger.X, finger.Y, finger.Scale);
 

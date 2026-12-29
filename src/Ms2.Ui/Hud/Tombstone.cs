@@ -151,6 +151,11 @@ public sealed class Tombstone
     /// </summary>
     public IReadOnlyList<string> Effects => effects;
 
+    /// <summary>Every sequence a state can ask for, the first shown among them.</summary>
+    public IEnumerable<string> Sequences => regen.Concat(damage).Concat(revive).Append(idle).Append(Initial).Where(static s => s.Length > 0).Distinct();
+    /// <summary>Every effect a state can start.</summary>
+    public IEnumerable<string> StateEffects => new[] { idleEffect, regenEffect, damageEffect, deadEffect }.Where(static s => s.Length > 0).Distinct();
+
     /// <summary>The model started <see cref="Effects"/>.</summary>
     public void EffectsTaken() => effects.Clear();
 

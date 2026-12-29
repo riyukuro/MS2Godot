@@ -124,13 +124,14 @@ public partial class HudScene
             MyName = () => hudModel?.HasLocalPlayer == true ? hudModel.Player.Name : null,
             CharacterIdByName = SurvivalCharacterIdByName,
             Gms2 = m.Gms2,
+            FieldNow = () => SurvivalFieldId,
             NowMs = () => (long)Godot.Time.GetTicksMsec(),
             ObserverCount = () => Net.LiveSession.Instance?.ObserversOf(m.LocalCharacterId()) ?? 0,
             NpcName = id => hudModel?.Tables?.NpcNameWithTitle(id) ?? "",
             SkillName = id => hudModel?.Tables?.SkillName((uint)id) ?? "",
             EffectName = id => hudModel?.Tables?.AdditionalDescription((uint)id, 1, "name") ?? "",
         };
-        c.Unloaded += () => { if (survivalKillLog == c) DropSurvivalMovie(ref survivalKillLogMovie); };
+        c.Unloaded += () => { if (!formChanges && survivalKillLog == c) DropSurvivalMovie(ref survivalKillLogMovie); };
         return c;
     }
 
@@ -148,7 +149,7 @@ public partial class HudScene
     {
         if (!c.IsClosed && survivalKillLogMovie != null) return;
         DropSurvivalMovie(ref survivalKillLogMovie);
-        survivalKillLogMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        survivalKillLogMovie = KillLogView.New(c);
         uiRoot.AddChild(survivalKillLogMovie);
     }
 
@@ -174,7 +175,7 @@ public partial class HudScene
             PlayerPosition = StormBarPlayerPosition,
             CloseGameHud = CloseSurvivalGameHud,
         };
-        c.Unloaded += () => { if (stormBar == c) DropSurvivalMovie(ref stormBarMovie); };
+        c.Unloaded += () => { if (!formChanges && stormBar == c) DropSurvivalMovie(ref stormBarMovie); };
         return c;
     }
 
@@ -191,7 +192,7 @@ public partial class HudScene
     {
         c.OnOpen();
         DropSurvivalMovie(ref stormBarMovie);
-        stormBarMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        stormBarMovie = StormBarView.New(c);
         uiRoot.AddChild(stormBarMovie);
     }
 
@@ -225,7 +226,7 @@ public partial class HudScene
         if (SurvivalKillLog is { } log)
         {
             log.Tick();
-            if (SurvivalFieldId is not int fid || fid != survivalKillLog.FieldId) CloseSurvivalGameHud();
+            if (log.FieldNow() is not int fid || fid != log.FieldId) CloseSurvivalGameHud();
             else if (survivalKillLog.InGame && SurvivalLocalObserving() && survivalObserver is not { IsOpen: true }) OpenSurvivalObserver();
         }
         if (survivalObserver is not { IsOpen: true } o) return;
@@ -243,7 +244,7 @@ public partial class HudScene
         c.OnOpen(survivalKillLog?.KillerName ?? "");
         survivalObserverTarget = survivalKillLog?.KillerId ?? 0;
         DropSurvivalMovie(ref survivalObserverMovie);
-        survivalObserverMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        survivalObserverMovie = NewSurvivalWatchView();
         uiRoot.AddChild(survivalObserverMovie);
     }
 
@@ -321,7 +322,7 @@ public partial class HudScene
             // the flag the client keeps at GMS 0x4ab450 is most likely the squad mode; read here as the party's squad registration
             SquadGame = () => partyBook?.SurvivalSquadRegistered == true,
         };
-        c.Unloaded += () => { if (survivalObserver == c) DropSurvivalMovie(ref survivalObserverMovie); };
+        c.Unloaded += () => { if (!formChanges && survivalObserver == c) DropSurvivalMovie(ref survivalObserverMovie); };
         return c;
     }
 
@@ -334,7 +335,7 @@ public partial class HudScene
         if (c.IsClosed || survivalResultMovie == null)
         {
             DropSurvivalMovie(ref survivalResultMovie);
-            survivalResultMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+            survivalResultMovie = NewSurvivalResultView();
             uiRoot.AddChild(survivalResultMovie);
         }
         c.Show();
@@ -386,7 +387,7 @@ public partial class HudScene
                 if (triggerTimerMovie != null && IsInstanceValid(triggerTimerMovie)) triggerTimerMovie.Visible = show;
             },
         };
-        c.Unloaded += () => { if (survivalResult == c) DropSurvivalMovie(ref survivalResultMovie); };
+        c.Unloaded += () => { if (!formChanges && survivalResult == c) DropSurvivalMovie(ref survivalResultMovie); };
         return c;
     }
 }

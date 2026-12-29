@@ -112,12 +112,13 @@ public partial class EffectPreloadCheck : Node
     static readonly FieldInfo SkinMeshes = typeof(EffectInstance).GetField("builtSkinMeshes", BindingFlags.NonPublic | BindingFlags.Static);
     static readonly FieldInfo Held = typeof(NifCache.Lease).GetField("held", BindingFlags.NonPublic | BindingFlags.Instance);
 
-    static bool IsBuilt(EffectMesh em)
+    static ArrayMesh BuiltOf(EffectMesh em)
     {
         foreach (var f in new[] { Meshes, SkinMeshes })
-            if (f?.GetValue(null) is System.Runtime.CompilerServices.ConditionalWeakTable<EffectMesh, ArrayMesh> t && t.TryGetValue(em, out _)) return true;
-        return false;
+            if (f?.GetValue(null) is System.Runtime.CompilerServices.ConditionalWeakTable<EffectMesh, ArrayMesh> t && t.TryGetValue(em, out var mesh)) return mesh;
+        return null;
     }
+    static bool IsBuilt(EffectMesh em) => BuiltOf(em) != null;
 
     void Run(List<string> fails)
     {
@@ -141,6 +142,8 @@ public partial class EffectPreloadCheck : Node
         var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
         var common = EffectPreload.OwnCommonEffectKeys.Select(tables.CommonResource).ToList();
         Check(common.All(x => !string.IsNullOrEmpty(x) && table.Get(x) is { Count: > 0 }), $"an own common effect names no effect file: {string.Join(", ", common)}");
+        foreach (var ride in new[] { LiveSession.RideOnEffectKey, LiveSession.RideOffEffectKey })
+            Check(common.Contains(tables.CommonResource(ride)), $"the effect of {ride} is read in the frame the own PC mounts or gets off");
         mine = mine.Union(common, StringComparer.OrdinalIgnoreCase).ToList();
         // the steps, jumps and landings on two grounds, every action's
         var footsteps = new Ms2.Audio.GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch (Exception) { return null; } });
@@ -191,14 +194,15 @@ public partial class EffectPreloadCheck : Node
         // the queued count the field's loading screen waits on (FieldContents' settle): every listed file until its step
         Check(QueuedAll() == files, $"{QueuedAll()} files counted queued for {files} listed");
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        // a step makes at most one effect, after workers read and parsed its file's new scenes and decoded their textures:
+        // a step makes at most one effect, one mesh or one texture, after workers read and parsed its file's new scenes and decoded their textures:
         // the steps neither parse a scene nor decode a texture themselves (the model and texture caches were cleared above)
-        int steps = 0, most = 0;
+        int shown = 0, mostShown = 0, widest = 0;
+        int steps = 0, most = 0, mostMeshes = 0, mostTextures = 0, withEffect = 0;
         double longest = 0;
         var slow = new List<string>();
         for (;;)
         {
-            int made0 = pre.Built;
+            int made0 = pre.Built, meshes0 = BuiltCount(), textures0 = NifCache.Count.Textures;
             var s0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!pre.Step()) break;
             double sm = System.Diagnostics.Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
@@ -206,10 +210,16 @@ public partial class EffectPreloadCheck : Node
             if (sm > 16) slow.Add($"{steps}:{sm:0}");
             steps++;
             most = Math.Max(most, pre.Built - made0);
+            if (pre.Built > made0) if (pre.GetChild(-1) is EffectInstance fx) { shown += fx.MeshCount; mostShown = Math.Max(mostShown, fx.MeshCount); }
+            int meshesNow = BuiltCount() - meshes0, texturesNow = NifCache.Count.Textures - textures0;
+            mostMeshes = Math.Max(mostMeshes, meshesNow); mostTextures = Math.Max(mostTextures, texturesNow);
+            if (pre.Built > made0) withEffect = Math.Max(withEffect, meshesNow + texturesNow);
         }
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         GD.Print($"effect preload: steps over 16 ms (step:ms): {string.Join(' ', slow)}");
+        Check(mostShown is > 0 and <= EffectPreload.MeshesAStep, $"a step made an effect of {mostShown} meshes (at most {EffectPreload.MeshesAStep})");
         Check(most <= 1, $"a step made {most} effects (one a step)");
+        Check(mostMeshes <= 1 && mostTextures <= 1 && withEffect == 0, $"a step built {mostMeshes} meshes or {mostTextures} textures, the step of an effect {withEffect} (one a step, the effect's own step none)");
         GD.Print($"effect preload: {files} files in {steps} steps, {pre.Built} effects made, {ms:0} ms (longest step {longest:0} ms); " +
                  $"workers parsed {pre.ParsedOff} scenes and decoded {pre.DecodedOff} textures, the steps {pre.ParsedInStep} and {pre.DecodedInStep}");
         Check(pre.Files == files && steps >= files, $"{pre.Files} files worked through in {steps} steps for {files} effect files");
@@ -262,18 +272,24 @@ public partial class EffectPreloadCheck : Node
         var nifs = mine.Concat(theirs).SelectMany(x => table.Get(x) ?? new List<EffectPart>())
             .Where(p => p.Type == "nif" && p.FilePath != null && p.FilePath.EndsWith(".nif", StringComparison.OrdinalIgnoreCase))
             .Select(p => p.FilePath.Replace('\\', '/').ToLowerInvariant()).Distinct().ToList();
-        int scenes = 0, meshes = 0, unbuilt = 0;
+        int scenes = 0, meshes = 0, unbuilt = 0, withMaterial = 0;
         foreach (var nif in nifs)
         {
             var sc = NifCache.Model<EffectScene>(packs, CombatLayer.SceneKey(nif), NifCache.CacheClass.DependTime, null, () => null);
             if (sc == null) { if (packs.Exists(CombatLayer.EffectArchive, nif)) fails.Add($"{nif}: not in the model cache after the preload"); continue; }
             scenes++;
-            foreach (var em in sc.Meshes.Where(m => !m.Master)) { meshes++; if (!IsBuilt(em)) unbuilt++; }
+            widest = Math.Max(widest, sc.Meshes.Count);
+            foreach (var em in sc.Meshes.Where(m => !m.Master)) { meshes++; if (!IsBuilt(em)) unbuilt++; else if (BuiltOf(em).SurfaceGetMaterial(0) != null) withMaterial++; }
         }
         Check(scenes > 0, "no scene preloaded");
+        Check(widest > EffectPreload.MeshesAStep && shown == meshes, $"the made effects show {shown} meshes of {meshes}, the widest {widest}");
         Check(unbuilt == 0, $"{unbuilt} of {meshes} drawn meshes not built by the preload");
+        // each effect draws a mesh with its own material: the mesh needs none, and none of its draws may lack one
+        Check(withMaterial == 0, $"{withMaterial} of {meshes} effect meshes were given a character material nothing draws");
         int heldN = (Held?.GetValue(lease) as System.Collections.ICollection)?.Count ?? -1;
-        Check(heldN == scenes, $"the lease holds {heldN} entries for {scenes} scenes");
+        int looks = mine.Concat(theirs).SelectMany(x => table.Get(x) ?? new List<EffectPart>()).Where(p => p.Strip is { NifPath.Length: > 0 })
+            .Select(p => p.Strip.NifPath.Replace('\\', '/').ToLowerInvariant()).Distinct().Count(n => !nifs.Contains(n) && NifCache.HasModel(packs, CombatLayer.SceneKey(n)));
+        Check(heldN == scenes + looks, $"the lease holds {heldN} entries for {scenes} scenes and {looks} looks of strips");
 
         // the first play through the field's effect layer: no parse, no mesh build
         parent = new Node3D();
@@ -285,6 +301,14 @@ public partial class EffectPreloadCheck : Node
         foreach (var x in mine) combat.PlayEffect(x, Vector3.Zero, 0f, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         foreach (var x in theirs) combat.PlayEffect(x, Vector3.Zero, 0f, Ms2.Audio.SoundMusicEffectState.CasterBoss);
         double play = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        var bare = new List<string>();
+        void Bare(Node n)
+        {
+            if (n is MeshInstance3D { MaterialOverride: null, Mesh: { } drawn } mi && drawn.GetSurfaceCount() > 0 && drawn.SurfaceGetMaterial(0) == null) bare.Add(mi.Name);
+            for (int i = 0; i < n.GetChildCount(true); i++) Bare(n.GetChild(i, true));
+        }
+        Bare(parent);
+        Check(bare.Count == 0, $"{bare.Count} meshes of the effects draw with no material: {string.Join(", ", bare.Take(4))}");
         Check(NifCache.Count.Models == before, $"the first play parsed {NifCache.Count.Models - before} scenes the preload did not");
         Check(BuiltCount() == built0, $"the first play built {BuiltCount() - built0} meshes the preload did not");
         GD.Print($"effect preload: skill {skill} + npcs {string.Join(",", npcs)} ({own.Count} own effects): {steps} effect files, {scenes} scenes, {meshes} meshes in {ms:0.0} ms; first play {play:0.0} ms");

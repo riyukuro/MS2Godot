@@ -452,7 +452,7 @@ public partial class HudScene : Node, IUiStageHost
         ClearWheelKey();
         Ms2Godot.Movement.MoveInput.WindowFocused = true;
         ClearHeldActionKeys();
-        keyFishingHeld = false;
+        ReleaseFishingKey();
         if (Ms2Godot.Movement.MoveInput.ActionKeyDown == moveActionKeyDown) Ms2Godot.Movement.MoveInput.ActionKeyDown = null;
         if (hudModel != null && KeyTable.Game == hudModel.Keys) KeyTable.Game = null;
         if (Ms2Godot.Movement.MoveInput.ActionKeyPressed == moveActionKeyPressed) Ms2Godot.Movement.MoveInput.ActionKeyPressed = null;
@@ -1150,9 +1150,15 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>The current field's CFieldData::m_nMapType; null when the field has no field data.</summary>
     int? CurrentFieldMapType()
     {
-        try { return FieldData.FindByXBlock(assets.Packs, xblock)?.MapType; }
-        catch (Exception ex) { GD.PushWarning("field data: " + ex.Message); return null; }
+        // windows of the survival mode ask in every frame, and looking the field up makes its path anew
+        if (fieldMapType.Of == xblock && xblock != null) return fieldMapType.Type;
+        int? type = null;
+        try { type = FieldData.FindByXBlock(assets.Packs, xblock)?.MapType; }
+        catch (Exception ex) { GD.PushWarning("field data: " + ex.Message); }
+        fieldMapType = (xblock, type);
+        return type;
     }
+    (string Of, int? Type) fieldMapType;
 
     void SystemMenuFacts()
     {
@@ -3648,6 +3654,7 @@ public partial class HudScene : Node, IUiStageHost
         var vp = GetViewport();   // taken before the dispatches, which can change the scene
         if (IsInstanceValid(player)) player.TellWaitingKeys();   // the last frame's text keys come before this frame's input
         PadFocusInput(e);
+        if (KeyFingerEvent(e, vp)) return;     // a finger on an instrument's keys (HudScene.KeyFingers)
         if (TouchInputEvent(e, vp)) return;   // a finger on the touch controls (HudScene.Touch)
         bool padActive = e is InputEventJoypadButton { Pressed: true }
             || (e is InputEventJoypadMotion jm && (jm.Axis is JoyAxis.TriggerLeft or JoyAxis.TriggerRight
@@ -8605,6 +8612,7 @@ public partial class HudScene : Node, IUiStageHost
         groupBrowser?.Process();                              // UIGroupMessengerBrowser::vfunc_15
         TickPhoneChat(delta);
         TickPhoneHouse(delta);
+        TickPhoneCards();
         TickPhoneHelps();
         TickPhoneTalk();
         TickPhoneSidePopup();

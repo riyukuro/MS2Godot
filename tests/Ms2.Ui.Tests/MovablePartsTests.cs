@@ -153,10 +153,18 @@ public abstract class MovablePartsTests
         var type = typeof(UiController).Assembly.GetTypes().Single(t => t.Name == name);
         if (type.GetMethod("NewHost", BindingFlags.Static | BindingFlags.Public) is { } made)
             return (INativeWindowHost)made.Invoke(null, made.GetParameters().Select((p, i) => i == 0 ? c : Any(p.ParameterType)).ToArray());
+        if (type == typeof(WatchWindowHost))    // one for two controllers
+        {
+            var watch = new WatchView("x", "x");
+            if (c is ObserveDialogController party) { party.Native = watch; return new WatchWindowHost(c.Movie, WatchWindow.OfParty(watch), static () => { }); }
+            ((SurvivalObserverDialogController)c).Native = watch;
+            return new WatchWindowHost(c.Movie, WatchWindow.OfSurvival(watch), static () => { });
+        }
         object view = null;
         var k = type.GetConstructors().First(k => k.GetParameters()[0].ParameterType.IsInstanceOfType(c));
         var host = (INativeWindowHost)k.Invoke(k.GetParameters().Select(p => p.HasDefaultValue ? p.DefaultValue
             : p.ParameterType.IsInstanceOfType(c) ? c
+            : p.ParameterType == typeof(EmoteView) ? view = new EmoteView(c is CoupleActionDialogController, DataSets.Var == "MS2_GMS2_DATA")
             : typeof(WindowView).IsAssignableFrom(p.ParameterType) ? view = New(p.ParameterType) : Any(p.ParameterType)).ToArray());
         if (view != null) c.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).First(p => p.CanWrite && p.PropertyType == view.GetType()).SetValue(c, view);
         return host;
@@ -389,6 +397,7 @@ public abstract class MovablePartsTests
         p.Y >= bar && p.Y <= bar + 1                                // the bar's last line
         || row.Controller == "ItemGetOptionDialog" && p.X > 190     // in ours a row is its checkbox to its end
         || row.Controller == "ItemAutoUseOption" && p.X >= 99 && p.Y is > 90 and < 124   // a choice that is off keeps the mouse
+        || row.Controller == "IndividualPvPDialog" && p.Y > 46 && p.X < 273   // the first arena's button takes the mouse up to its edge
         || p.X > width - 44                                            // the close button and the frame's end, a few units apart
         || row.Controller == "RevivalDialog" && p.Y > 60            // its buttons stand by how many there are
         || row.Controller == "HousingPointDialog" && p.Y is > 83 and < 107      // the sign that explains stands after the title, as wide as it is drawn
@@ -609,6 +618,7 @@ public abstract class MovablePartsTests
         // how far, and that it stays where it is dropped
         var grip = First(own.Grips, w);
         var edges = WindowDragPolicy.ClampBounds(FullW, FullH, (float)w, (float)h, (float)bar, counted: Counted(s.C));
+        if (Counted(s.C) is { } counted && low > 0 && edges.MaxY > low + 1) bad.Add($"the original's goes down to {low:0.#}, ours to {edges.MaxY:0.#}: the CountedHeight {counted:0.#} is not the original's");
         if (edges.MaxY < low - 1) bad.Add($"the original's goes down to {low:0.#}, ours to {edges.MaxY:0.#}: a place it was left at there is lost (CountedHeight)");
         Same("the left edge", s.MoveTo(grip, -3000, 200), (0, 200));
         Same("the top edge", s.MoveTo(grip, 100, -3000), (100, 0));

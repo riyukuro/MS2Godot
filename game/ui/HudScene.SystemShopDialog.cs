@@ -93,6 +93,8 @@ public partial class HudScene
     /// <summary>Opens the pane in mode 4 (fishing) or 5 (instrument); an open pane only changes its mode and fills again.</summary>
     public void OpenSystemShopDialog(int mode)
     {
+        // one that still fades would take the new mode and be gone a moment later
+        if (systemShop is { CloseRuns: true }) systemShop.CloseAtOnce();
         if (SystemShopDialogOpen)
         {
             systemShop.Mode = mode;
@@ -131,13 +133,10 @@ public partial class HudScene
             },
             CanPlayEnsemble = () => instrumentManager?.CanPlayEnsemble() ?? false,
         };
-        c.Unloaded += () =>
-        {
-            systemShopMovie?.Host.Unload(); systemShopMovie?.QueueFree(); systemShopMovie = null;
-        };
+        DropWhenClosed(c, () => systemShop, () => systemShopMovie, () => systemShopMovie = null);
         systemShop = c;
         BindBoxAnswers();
-        systemShopMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        systemShopMovie = NewSystemShopView();
         uiRoot.AddChild(systemShopMovie);
     }
 
