@@ -442,6 +442,8 @@ public partial class ShopWindowTests
         s.I.SetWorn(3, [("itemID", 5u), ("iconPath", "a.png")], null);
         s.I.SetWorn(4, [("itemID", 6u), ("iconPath", "b.png")], null);
         Assert.That(s.W.Worn.Select(w => w.Slot), Is.EqualTo(new[] { 4, 3 }), "the newest at the top");
+        var (wx, wy) = Shop.Mid(ShopLayout.Worn(1));
+        Assert.That(s.W.PressSound(wx, wy), Is.EqualTo(UiSound.ButtonClick), "a press on a worn item is heard, as in the movie");
         s.Click(Shop.Mid(ShopLayout.WornDelete(1)));
         Assert.That(s.Take(), Is.EqualTo(new[] { "onUnequip(3,worn 3)" }));
         s.I.RemoveWorn(3);
