@@ -806,6 +806,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>Where most windows have the light; the others say how low theirs is.</summary>
     protected const float TitleLightY = 12;
+    internal static Vector2 LightAt => EfcPlace(TitleLightY).Origin;
     static Transform2D EfcPlace(float y) => new(0, new Vector2(5, y));
     protected static void AskTitleLight(NativePictures pics, float y = TitleLightY)
     {

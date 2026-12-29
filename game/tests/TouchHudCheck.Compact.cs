@@ -554,12 +554,17 @@ public partial class TouchHudDriver
         yield return Settle(300);
         foreach (var g in guests) g.Go?.Invoke();
         yield return Settle(900);
+        // the round's two change their view when their pictures are read
+        for (int i = 0; i < guests.Count; i++)
+            if (Round(guests[i].Name)) guests[i] = (guests[i].Name, Get(guests[i].Name == kills.TypeName ? "survivalKillLogMovie" : "stormBarMovie") as MovieDialog, guests[i].Go);
         foreach (bool left in new[] { false, true })
         {
             Settings.TouchLeftHanded = left;
             // the survival round has none of the others beside it; its list, its bar and the duel's bars are parts the places know
             foreach (bool survival in new[] { false, true })
             {
+            foreach (var g in guests) Check(g.Movie == null || GodotObject.IsInstanceValid(g.Movie), $"the {g.Name} was closed or replaced while it was looked at");
+            guests.RemoveAll(static g => g.Movie != null && !GodotObject.IsInstanceValid(g.Movie));
             foreach (var g in guests) if (g.Movie != null) g.Movie.Folded = survival != Round(g.Name);
             typeof(HudScene).GetField("survivalKillLogMovie", Private)!.SetValue(hud, survival ? guests.Find(g => g.Name == kills.TypeName).Movie : null);
             typeof(HudScene).GetField("duelBarMovie", Private)!.SetValue(hud, survival ? null : guests.Find(g => g.Name == duel.TypeName).Movie);

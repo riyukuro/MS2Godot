@@ -29,8 +29,6 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
         Name = NodeName;
     }
 
-    protected override bool HasLight => false;
-
     static NativePicture Mark(NativePictures p, bool lit) => p.Get(MarkOf, p.FrameOf(MarkOf, lit ? "_octaveOn" : "_octaveOff"));
     // the shade lies under the ground, the icon over it
     const int ShadeDepth = 1;
@@ -45,7 +43,7 @@ public sealed partial class PlayInstrumentCanvas : PlacedCanvas
 
     public static void Ask(NativePictures p)
     {
-        AskPlain(p, null, 0);
+        AskCommon(p, null, 0);
         AskStretched(p, TabButton, PlayInstrumentWindow.TabWidth / TabWide, part: words);
         AskSlots(p);
         Shade(p); Icon(p);
