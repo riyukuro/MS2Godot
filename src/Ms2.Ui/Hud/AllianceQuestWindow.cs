@@ -21,6 +21,13 @@ public sealed class AllianceQuestWindow : PlacedWindow
     public static double ItemAt(AllianceRow r, int k) => ItemX - (r.Items.Count - 1 - k) * ItemStep;
     /// <summary>The words of a row end before what it gives.</summary>
     public static double TextWide(AllianceRow r) => ItemAt(r, r.HasExp ? -1 : 0) - 4 - TextX;
+    /// <summary>The field of a row's words reaches behind the row's buttons: it is made lower at both ends, so that the words keep their
+    /// middle and end above the buttons. A field leaves 2 free at its edge.</summary>
+    public static (double Y, double High) TextRoom(double y, double high)
+    {
+        double low = Math.Max(0, y + high - 2 - ButtonY);
+        return (y + low, high - 2 * low);
+    }
     /// <summary>The first button of a row: one alone stands in the middle.</summary>
     public static double AcceptAt(AllianceRow r) => r.Ticket.Length > 0 ? AcceptX : AloneX;
     public const double OfficerX = 162 - OffX, OfficerY = 500 - OffY, OfficerWide = 656, OfficerHigh = 668;

@@ -222,6 +222,16 @@ public class AllianceQuestWindowTests
         Assert.That(g.Sent, Has.None.InstanceOf<QuestAllianceAcceptAllRequest>());
     }
 
+    [TestCase(37, 80)]
+    [TestCase(40, 60)]
+    public void TheWordsOfARowEndAboveItsButtonsAndKeepTheirMiddle(double y, double high)
+    {
+        var (top, room) = AllianceQuestWindow.TextRoom(y, high);
+        Assert.That(top + room - 2, Is.LessThanOrEqualTo(AllianceQuestWindow.ButtonY));
+        Assert.That(top + room / 2, Is.EqualTo(y + high / 2).Within(1e-9));
+        if (y + high - 2 <= AllianceQuestWindow.ButtonY) Assert.That((top, room), Is.EqualTo((y, high)));
+    }
+
     [GameData, Test]
     public void TheButtonsAtTheFootHaveLettersOfOneSize()
     {

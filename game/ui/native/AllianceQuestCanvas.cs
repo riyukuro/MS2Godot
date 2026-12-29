@@ -143,6 +143,14 @@ public sealed partial class AllianceQuestCanvas : PlacedCanvas
         _ => null,
     };
 
+    /// <summary>The field of a row's words, as wide and as high as the row leaves them room.</summary>
+    internal PictureText WordsOf(AllianceRow r)
+    {
+        var words = Named(Only(pics, Row, Text), Text);
+        var (y, high) = AllianceQuestWindow.TextRoom(words.Rect.Position.Y, words.Rect.Size.Y);
+        return words with { Rect = new Rect2(words.Rect.Position.X, (float)y, (float)AllianceQuestWindow.TextWide(r), (float)high) };
+    }
+
     protected override void DrawRow(int list, int index, RowView v)
     {
         if (view.Lacks.Length > 0) return;
@@ -151,9 +159,7 @@ public sealed partial class AllianceQuestCanvas : PlacedCanvas
         DrawPicture(v.Under, Mark(pics), Vector2.Zero);
         var name = Named(Only(pics, Row, Group), Group);
         DrawTextWithin(v.Under, name, r.Name, Vector2.Zero, name.Rect.Size.X - 4, middle: true);
-        var words = Named(Only(pics, Row, Text), Text);
-        words = words with { Rect = new Rect2(words.Rect.Position, new Vector2((float)AllianceQuestWindow.TextWide(r), words.Rect.Size.Y)) };
-        DrawRich(v.Under, words, Plain(r.Text), Vector2.Zero, middle: true, shrinks: true, freely: true);      // the movie cuts what has no room
+        DrawRich(v.Under, WordsOf(r), Plain(r.Text), Vector2.Zero, middle: true, shrinks: true, freely: true);      // the movie cuts what has no room
         DrawRich(v.Under, Named(Only(pics, Row, Reward), Reward), r.Reward, Vector2.Zero);
         for (int k = 0; k < r.Items.Count; k++) RowSlot(v, At(AllianceQuestWindow.ItemAt(r, k), AllianceQuestWindow.ItemY), AllianceQuestWindow.ItemSize, view, r.Items[k]);
         if (r.HasExp) DrawPicture(v.Under, pics.Get(Exp, 0, ExpSize), At(AllianceQuestWindow.ItemAt(r, -1), AllianceQuestWindow.ItemY));

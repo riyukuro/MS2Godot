@@ -59,6 +59,8 @@ sealed class AllianceCase : TableCase
         await D.Look("open");
         int count = V.Rows.Count, done = Row(static r => r.CanPress && r.Ticket.Length == 0), paid = Row(static r => r.CanPay);
         D.Check(count > 1 && done == 0, $"a quest that is done stands first: {done} of {count}");
+        if (D.Canvas is Ui.Native.AllianceQuestCanvas own)
+            D.Check(V.Rows.All(r => own.WordsOf(r).Rect.End.Y - 2 <= AllianceQuestWindow.ButtonY + .01), "the words of a row end above its buttons");
         int id = V.Rows[0].Id;
         await press(AllianceSpot.Accept, 0, 2);
         await D.Seconds(0.3);
