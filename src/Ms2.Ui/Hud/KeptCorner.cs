@@ -15,14 +15,26 @@ sealed class KeptCorner(int align, float x, float y)
     public void Take(UiHost host, (float X, float Y) at, double width) =>
         info.Classify(MathF.Round(at.X), MathF.Round(at.Y), (float)width, 0, (float)host.Player.StageW, (float)host.Player.StageH);
 
-    /// <summary>After the file's place was taken. That place also counts for a lower corner, which the client's own files measure from
-    /// the part's bottom.</summary>
-    public void Load(DialogSettings s, UiHost host, (float X, float Y) at, double width)
+    // says that a lower corner's distance is that of the part's top: the client's own files have the bottom's
+    const string MeasuredFrom = "offsetFrom", Top = "top";
+
+    /// <summary>A file without a corner has a place that was never used again (the client takes none from it either): the part starts in
+    /// its first one. For a lower corner of the client's the file's place counts.</summary>
+    public void Load(DialogSettings s, UiHost host, double width)
     {
-        if (!info.Load(s) || info.Align is 7 or 8) Take(host, at, width);
+        if (!info.Load(s)) info.Reset();
+        else if (info.Align is 7 or 8 && s.GetAttrText(MeasuredFrom) != Top)
+        {
+            var (x, y, _) = DialogTransform.Read(s, host.Player.StageW, host.Player.StageH);
+            Take(host, (x, y), width);
+        }
     }
 
-    public void Save(DialogSettings s) => info.Save(s);
+    public void Save(DialogSettings s)
+    {
+        info.Save(s);
+        s.SetAttr(MeasuredFrom, Top);
+    }
 
     /// <summary>Puts the part there; a stage that became smaller still shows it.</summary>
     public (double X, double Y) Place(UiHost host, double width, double height)

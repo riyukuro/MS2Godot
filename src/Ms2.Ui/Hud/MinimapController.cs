@@ -954,7 +954,7 @@ public sealed partial class MinimapController : UiController, Ms2.Ui.Skills.ISto
     protected override void LoadSettings(DialogSettings s)
     {
         if (RememberState) LoadWindow(s);
-        if (Host?.Entity != null) corner.Load(s, Host, Position(), WindowWide());
+        if (Host?.Entity != null) corner.Load(s, Host, WindowWide());
     }
 
     void LoadWindow(DialogSettings s)

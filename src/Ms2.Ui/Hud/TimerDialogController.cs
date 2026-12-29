@@ -22,6 +22,14 @@ public sealed class TimerDialogController : UiController, IRoomTimerWindow
     protected override bool TweenEnabled => false;
     protected override bool HasDragBar => PartHost != null || base.HasDragBar;
 
+    /// <summary>Ours: earlier versions drew the clock without a bar to drag it by, and wrote the place it had by itself, for the size
+    /// the screen had then. Such a file does not place it.</summary>
+    public override void LoadTransform()
+    {
+        if (Host.Folder != null && DialogSettings.Parse(TypeName, Host.Folder.Read(TypeName + ".xml")) is { } s && !DialogTransform.HasRates(s)) return;
+        base.LoadTransform();
+    }
+
     /// <summary>CMainSystem::GetServerTick.</summary>
     public Func<int> ServerTick = () => 0;
     /// <summary>The ms tick of the 100 ms check (m_tick).</summary>

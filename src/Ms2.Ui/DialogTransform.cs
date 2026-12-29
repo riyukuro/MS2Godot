@@ -41,6 +41,14 @@ public static class DialogTransform
         return (x, y, rateX > 1f || rateY > 1f);
     }
 
+    /// <summary>The file was written by a dialog with a drag bar.</summary>
+    public static bool HasRates(DialogSettings s)
+    {
+        float rate = -1f;
+        s.Get(Element, "rateX", ref rate);
+        return rate >= 0f;
+    }
+
     /// <summary>A window resize (uidialog.cpp:734, :764): the position keeps its ratio to the stage, from the stage size
     /// before the resize to the new one (both whole pixels, as the client's ints). The caller clamps it.</summary>
     public static (float X, float Y) Rescale(float x, float y, double oldW, double oldH, double newW, double newH)

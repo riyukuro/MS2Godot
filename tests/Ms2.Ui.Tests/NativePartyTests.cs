@@ -22,8 +22,9 @@ public partial class HudTests
         public readonly List<string> Asked = new();
         long now = 1000;
 
-        public PartyRig(bool native, int others = 3)
+        public PartyRig(bool native, int others = 3, string saved = null)
         {
+            if (saved != null) folder.Write("PartyDialog.xml", saved);
             Native = native;
             m = Model();
             Book = PartyFixture.Book(2000062, m.Player);
