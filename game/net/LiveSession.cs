@@ -1830,6 +1830,7 @@ public partial class LiveSession : Node
     public IReadOnlyCollection<ProxyGameObj> PlayerProxies => playerProxies.All;
     /// <summary>The proxy of a character in the field with its updates (FindProxyObjectByOwner), else null.</summary>
     public ProxyGameObj PlayerProxy(long characterId) => playerProxies.ByCharacter(characterId);
+    public ProxyGameObj PlayerOfAccount(long accountId) => playerProxies.ByAccount(accountId);
 
     /// <summary>What UIPopUpMenu::FUN_141a7eb60 (uipartydialog.cpp:2064) reads of a player's proxy, as a user block; null
     /// without a proxy. The own character has one.</summary>

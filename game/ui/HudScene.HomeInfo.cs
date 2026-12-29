@@ -38,6 +38,12 @@ public partial class HudScene
             if (BankOpen) store.SetHomeBank();   // GetStoreDialog(0x4e47)->FUN_141b10ba0(1)
         };
         Action onOwnPc = OpenHomeInfoOnEntry;
+        // a helper's row is there while the helper is: the original looks only as the window opens, and the right of one who came later could not be taken back
+        Action<Ms2.Net.Packets.ProxyGameObj> came = _ => HelpersCome();
+        Action<long> went = _ => HelpersCome();
+        void HelpersCome() { if (HomeInfoOpen && live.CubeMap is { Helpers.Count: > 0 }) homeInfo.UpdateHelpers(); }
+        live.PlayerProxyAdded += came;
+        live.PlayerProxyRemoved += went;
         live.HomeInfoRefreshed += onRefresh;
         live.HomeBankOpened += onBank;
         live.OwnPcCreated += onOwnPc;
@@ -47,6 +53,8 @@ public partial class HudScene
         unbindHomeInfo = () =>
         {
             live.HomeInfoRefreshed -= onRefresh;
+            live.PlayerProxyAdded -= came;
+            live.PlayerProxyRemoved -= went;
             live.HomeBankOpened -= onBank;
             live.OwnPcCreated -= onOwnPc;
             live.StoreDialogOpen = null;

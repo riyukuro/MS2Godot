@@ -72,7 +72,7 @@ public class HomeInfoTap : DispatchProxy
     public bool RedMerat;
     protected override object Invoke(MethodInfo method, object[] args)
     {
-        if (method.Name == nameof(IHomeInfoHost.FieldCharacterName)) return (long)args[0] is var id && id >= 100 && id - 100 < Names.Length ? Names[id - 100] : null;
+        if (method.Name == nameof(IHomeInfoHost.FieldPlayerName)) return (long)args[0] is var id && id >= 100 && id - 100 < Names.Length ? Names[id - 100] : null;
         if (RedMerat && method.Name == nameof(IHomeInfoHost.FeatureFlag)) return true;
         if (method.ReturnType != typeof(void)) return method.Invoke(Real, args);
         Sent.Add(method.Name == nameof(IHomeInfoHost.Send) ? args[0] : method.Name + string.Concat(args.Select(a => " " + a)));

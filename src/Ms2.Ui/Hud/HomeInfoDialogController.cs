@@ -31,8 +31,8 @@ public interface IHomeInfoHost
     bool FeatureFlag(int id);
     /// <summary>FUN_141902580(false) (uicommon.cpp:1956): content shutdown 0x65 is off and feature 0xe9 is on.</summary>
     bool BlueprintAvailable { get; }
-    /// <summary>WorldService::FUN_141bd1640(character id)'s vfunc_77: the name of that character when it is in the field, else null.</summary>
-    string FieldCharacterName(long characterId);
+    /// <summary>WorldService::FUN_141bd1640(account id)'s vfunc_77: the name of that account's character when it is in the field, else null.</summary>
+    string FieldPlayerName(long accountId);
     /// <summary>GetAddressText (@0x1412c7140): the home's name, or with a local player that has a plot (MyPC::FUN_141527ed0)
     /// CAddressTable::FormatChecked (<see cref="AddressTable.HomeInfoAddress"/>).</summary>
     string AddressText { get; }
@@ -443,7 +443,7 @@ public partial class HomeInfoDialogController : UiController
             Host.SetVisible(conv, true);
             bool owner = Owns;
             foreach (long id in m.Helpers)
-                if (host.FieldCharacterName(id) is { } name && !Rt.IsNullish(dp))
+                if (host.FieldPlayerName(id) is { } name && !Rt.IsNullish(dp))
                     Host.Invoke(dp, "push", Host.Obj(("charName", ShownName(name)), ("myHome", owner)));
         }
         Host.Invoke(list, "invalidate");
@@ -457,7 +457,7 @@ public partial class HomeInfoDialogController : UiController
         var rows = new List<string>();
         if (host.CubeMap is { } m)
             foreach (long id in m.Helpers)
-                if (host.FieldCharacterName(id) is { } name) rows.Add(name);
+                if (host.FieldPlayerName(id) is { } name) rows.Add(name);
         return rows;
     }
 
