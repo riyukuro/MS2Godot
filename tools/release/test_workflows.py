@@ -104,6 +104,16 @@ class EngineWorkflow(unittest.TestCase):
         for line in archives:
             self.assertNotRegex(line, r"\|\s*(xz|$)")
 
+    def test_the_compile_cache_goes_with_the_source(self):
+        """hashFiles of files that are not there is empty: every engine would then take the same cache and never save a newer one."""
+        named = set(re.findall(r"hashFiles\('([^']+)'\)", workflow("engine.yml")))
+        self.assertEqual({"engine/source.txt"}, named)
+        with open(os.path.join(REPO, "engine", "source.txt"), encoding="utf-8") as f:
+            fields = dict(line.split() for line in f if line.strip() and not line.startswith("#"))
+        self.assertEqual({"repository", "tag", "commit", "start"}, set(fields))
+        self.assertRegex(fields["commit"], r"^[0-9a-f]{40}$")
+        self.assertRegex(fields["start"], r"^[0-9a-f]{40}$")
+
     def test_the_android_template_is_built_beside_linux_and_published_with_it(self):
         jobs = block(workflow("engine.yml"), "jobs")
         android = block(jobs, "android", 2)

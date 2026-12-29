@@ -3,7 +3,7 @@
 Godot can draw on a thread of its own (`separate`) or from the main thread (`safe`). Stock Godot 4.8-stable has six engine
 bugs in `separate`, so the game picks the model by the engine it runs on:
 
-- On the engine built by `engine/build.sh` (4.8-stable with the patches in `engine/patches`), the game runs `separate`.
+- On the engine built by `engine/build.sh` (4.8-stable with [our changes](engine-changes.md)), the game runs `separate`.
 - On stock 4.8-stable or an older patched build without patch 0006 it runs `safe`.
 
 `project.godot` sets this with a feature override, `driver/threads/thread_model.render_thread_fixes_2=2`. The patched
@@ -36,9 +36,10 @@ it into the export templates folder, which stock 4.8-stable shares: both have th
 
 ## The engine build
 
-`engine/build.sh <work dir> [editor|glue|templates|all]` fetches the commit of the 4.8-stable tag
-(6b1d9928d; fetched by commit and checked against it) and applies
-`engine/patches/*.patch` as commits on a local branch. It then builds:
+`engine/build.sh <work dir> [editor|glue|templates|all]` fetches the commit of [our fork of Godot](engine-changes.md) that
+`engine/source.txt` names. To build changes of your own, name a checkout of the fork: `MS2_ENGINE_SRC=<folder> engine/build.sh <work dir>`
+builds it as it stands. The script stops when the source has a copyright line that the notices of a release lack
+(`engine/check-notices.py`). It then builds:
 
 - the .NET editor and its C# assemblies,
 - the release and debug export templates (`TEMPLATES` picks which).
@@ -49,7 +50,7 @@ templates on Linux with MinGW-w64, as the official Windows builds are; their C# 
 compiler is the one on the build machine, not the official build SDK. The editor's LTO link needs about 16 GB of RAM.
 The Linux source and build come to about 17 GB. `SCONS_CACHE_DIR` turns on the scons cache (CI keeps it between runs).
 
-The patches change nothing of the C# API of stock 4.8-stable. What they add is the path tracer's (a class, properties of
+Our changes leave the C# API of stock 4.8-stable as it is. What they add is the path tracer's (a class, properties of
 Environment and Viewport, methods of RenderingServer), and the game reaches it by name:
 
 - The game builds against the stock `Godot.NET.Sdk/4.8.0` packages (GodotSharp 4.8 targets .NET 10) and runs on both engines.
@@ -113,7 +114,7 @@ then fails its owner check (`This function (finalize) can only be called from th
 `rendering_device.cpp:8862`) and the process aborts with a core dump. Headless runs have no device, so they quit
 cleanly.
 
-The fix comes from Godot pull request #123391 (by Artarex), taken as it is with its author kept in the patch header.
+The fix comes from Godot pull request #123391 (by Artarex), taken as it is, with its author as the commit's author.
 After `RenderingServerDefault::finish()` (`servers/rendering/rendering_server_default.cpp`, stock line 291) has stopped
 the render thread, it hands the device back to the main thread with `RenderingDevice::make_current()`:
 

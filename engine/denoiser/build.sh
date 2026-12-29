@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds an optional path tracing denoiser plugin for the patched engine (engine/patches, the plugin interface is
+# Builds an optional path tracing denoiser plugin for our engine (engine/source.txt; the plugin interface is
 # engine/denoiser/pt_denoiser_api.h). The engine loads <executable dir>/denoiser/pt_denoiser.so (.dll on Windows) at start
 # when path tracing is on and runs unchanged without it. Nothing built here is part of the repository or a release.
 #
