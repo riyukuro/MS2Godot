@@ -401,8 +401,10 @@ public class OptionGuardTests
                     && r.Kind is OwnRowKind.Check or OwnRowKind.Choice or OwnRowKind.Slider or OwnRowKind.Button);
                 if (hasRow) shownOnTabs.Add(tab);
             }
-            Assert.That(shownOnTabs, Is.EqualTo(new[] { expected }),
-                $"key '{key}' (control '{ctrl}') must render on exactly one tab ({expected}), found on [{string.Join(", ", shownOnTabs)}]");
+            // a joined key has no row: another control shows and sets it
+            var expectedTabs = ExperimentalOptionPage.IsJoined(key) ? Array.Empty<OwnOptionTab>() : new[] { expected };
+            Assert.That(shownOnTabs, Is.EqualTo(expectedTabs),
+                $"key '{key}' (control '{ctrl}') must render on [{string.Join(", ", expectedTabs)}], found on [{string.Join(", ", shownOnTabs)}]");
         }
     }
 

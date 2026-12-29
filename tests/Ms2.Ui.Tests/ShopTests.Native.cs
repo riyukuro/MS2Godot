@@ -78,7 +78,7 @@ public partial class ShopTests
         return (h, c, n.Window);
     }
 
-    static (UiHost, ShopController, ShopWindowHost) LoadNativeHost(int shopType, ShopProduct[] products)
+    static (UiHost, ShopController, ShopWindowHost) LoadNativeHost(int shopType, ShopProduct[] products, bool newTab = false)
     {
         var c = new ShopController { Categories = new ShopCategoryTable(Packs()), Npcs = new Ms2.Formats.World.NpcTable(Packs()) };
         var n = new ShopWindowHost(c);
@@ -86,7 +86,7 @@ public partial class ShopTests
         n.Window.Clock = () => (long)n.Player.Clock();
         n.Player.Translate = k => k.TrimStart('$');
         var h = new UiHost(n.Player, c, NewModel());
-        var header = Header(); header.ShopType = shopType; header.ProductCount = (ushort)products.Length;
+        var header = Header(); header.ShopType = shopType; header.ProductCount = (ushort)products.Length; header.HasNewTab = newTab;
         c.ReadShopInfo(header);
         Assert.That(h.Load(), Is.True);
         c.ReadProducts(products);

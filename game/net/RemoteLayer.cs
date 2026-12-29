@@ -157,6 +157,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     readonly ModelBuilder builder;
     readonly EquipApplier equip;
     readonly NpcLayer npcs;
+    /// <summary>The npcs' bodies come as in a live session, for a replay that measures one.</summary>
+    public bool InPlay;
     /// <summary>The field's COptimizer update switch (one per field: COptimizer::Reset at the field change, worldservice_1.cpp:9990):
     /// the boss npcs' suppressors and the field's showHitEffect (<see cref="Ms2.Ui.Hud.OptimizerUpdate"/>).</summary>
     public Ms2.Ui.Hud.OptimizerUpdate Optimizer { get; } = new();
@@ -578,7 +580,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     public Vector3? NpcGodotPosition(int objectId) =>
         npcs.Placed(objectId)?.Root is { } r && GodotObject.IsInstanceValid(r) && r.IsInsideTree() ? r.GlobalPosition : null;
     /// <summary>The trigger's face emotion on the npc of that object id (<see cref="NpcLayer.TriggerFace"/>); false when none.</summary>
-    public bool TriggerNpcFace(int objectId, string name) => npcs.TriggerFace(objectId, name);
+    public bool TriggerNpcFace(int objectId, string name) { CatchUp(objectId, npc: true); npcs.BodyNow(objectId); return npcs.TriggerFace(objectId, name); }
     /// <summary>The trigger's Ui sub 9 on another player of that object id (CTriggerService::FUN_1418641e0, triggerservice.cpp:1052-1068:
     /// WorldService::FUN_141bd1200 casts any field object to PCBase, worldservice_1.cpp:6153); false when there is no such player.
     /// A ridee without a face takes it and shows nothing, as an npc placeholder does.</summary>
@@ -591,7 +593,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// <summary>Another player's face emotion by object id (a check's view); null when there is none.</summary>
     public Ms2.Ui.FaceEmotion UserFace(int objectId) => users.TryGetValue(objectId, out var r) ? r.Pc?.FaceEmotion : null;
     /// <summary>The npc of that object id stands until its next block while the own pc talks to it (<see cref="NpcLayer.HoldForTalk"/>).</summary>
-    public void HoldNpcForTalk(int objectId) => npcs.HoldForTalk(objectId);
+    public void HoldNpcForTalk(int objectId) { NpcNamed(objectId); npcs.HoldForTalk(objectId); }
+    /// <summary>A packet of the server's talk names the npc: it is made now, with its body.</summary>
+    public void NpcNamed(int objectId) { CatchUp(objectId, npc: true); npcs.BodyNow(objectId); }
     /// <summary>The npc's face emotion by object id (a live check's view); null when there is none.</summary>
     public Ms2.Ui.FaceEmotion NpcFace(int objectId) => npcs.Face(objectId);
     /// <summary>The npc's built body by object id; null when there is none.</summary>
@@ -964,7 +968,10 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             CastKeySink = this,
             GateOf = () => field.GetNodeOrNull<World.FieldContents>(FieldContentsPath)?.Animations,
             // in a live session an npc no prep had (a summon, a script's spawn) waits for its model's workers, not the frame
-            BodiesOnWorkers = () => LiveSession.Active,
+            BodiesOnWorkers = () => InPlay || LiveSession.Active,
+            // a replayed gate run builds them all at once: its frames must not depend on the machine
+            SpreadsBodies = () => !double.IsPositiveInfinity(DressMs),
+            DressedMs = () => dressMs,
         };
         npcTable = table;
         var effectTable = EffectTable.For(packs);
@@ -2015,40 +2022,27 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         GD.PushError($"field event: {what}: {ex}");
     }
 
-    void Drain(int budget = 200, double limitMs = 0)
+    void Drain(int budget = 200)
     {
         if (heldUsers.Count > 0) TakeReadyHeld();
         if (heldRides.Count > 0) TakeReadyRides();
         if (heldGear.Count > 0) TakeReadyGear();
         if (ownRide != null) AdvanceOwnRide();
-        long end = limitMs > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)(limitMs * System.Diagnostics.Stopwatch.Frequency / 1000) : 0;
         // an add whose gear prep is not done is held with its player's events (HoldFor); the rest runs in order
         while (budget-- > 0 && Tracker.Events.TryDequeue(out var ev))
         {
             try { if (!HoldFor(ev)) Apply(ev); }
             catch (Exception ex) { EventFault(ev.GetType().Name, ex); }
-            if (end != 0 && System.Diagnostics.Stopwatch.GetTimestamp() >= end) return;
         }
     }
 
-    ulong spreadUntil;   // Time.GetTicksMsec; 0: the frames take the budget
-    /// <summary>The time of one frame that goes to a new channel's objects while they are spread (<see cref="SpreadAdds"/>).</summary>
-    const double SpreadMs = 4;
-
-    /// <summary>
-    /// The players and npcs of a channel that comes in on a field that stays on screen (LiveSession.Seamless) are made over the next
-    /// frames, <see cref="SpreadMs"/> of each, in the order the server sent them: a loaded field makes them in one frame, but behind
-    /// its loading screen. A packet that names one of them still finds it (<see cref="CatchUp"/>). It ends with the queue, or after
-    /// <paramref name="ms"/>, so a slow machine is not behind the server for longer.
-    /// </summary>
-    public void SpreadAdds(ulong ms) => spreadUntil = Time.GetTicksMsec() + ms;
-
-    /// <summary>The frame's <see cref="Drain"/>.</summary>
+    /// <summary>The frame's <see cref="Drain"/>. What it makes is held to a share of the frame's time where it is made, not by
+    /// stopping the queue: a player's dress (<see cref="DressLater"/>) and an npc's body (NpcLayer.BodyLater). So a burst of
+    /// far npcs never holds back another object's move or a hit's numbers.</summary>
     void DrainFrame()
     {
-        if (spreadUntil != 0 && Time.GetTicksMsec() >= spreadUntil) spreadUntil = 0;
         dressMs = 0; dressed = 0; inFrame = true;
-        try { Drain(200, spreadUntil != 0 ? SpreadMs : 0); }
+        try { Drain(); }
         finally { inFrame = false; }
         if (dressed > DressedAtOnce) DressedAtOnce = dressed;
     }

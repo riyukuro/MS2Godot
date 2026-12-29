@@ -495,7 +495,8 @@ public sealed partial class QuestGuideCanvas : NativeWindowCanvas
         var first = (pics.PlaceOf(MissionBox, "mission1") ?? Vector2.Zero) + MissionAt;
         int n = Math.Min(Stars, m.Goals.Count);
         for (int i = 0; i < n; i++)
-            DrawPicture(mission, pics.Get(Star, pics.FrameOf(Star, m.Goals[i].Met ? "on" : "off")), first + new Vector2((Stars - n + i) * StarStep, 0));
+            pics.Get(Star, pics.FrameOf(Star, m.Goals[i].Met ? "on" : "off")).Draw(mission.Id, first + new Vector2((Stars - n + i) * StarStep, 0),
+                new Color(1, 1, 1, Ms2.Quest.FieldMissions.SaysLocked(m.Goals[i].Text) ? (float)QuestGuideController.LockedStar : 1));
     }
 
     void DrawFold(Part p) => DrawPicture(p.Layer, pics.Get(FoldButton, p.Frame), At(NativeQuestGuide.FoldPlace.X, NativeQuestGuide.FoldPlace.Y));

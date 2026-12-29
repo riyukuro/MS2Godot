@@ -296,6 +296,33 @@ public partial class QuestWindowMovieTests
     static double TabX(int tab) => QuestWindow.TabX + tab * QuestWindow.TabStep + 60;
     static double SubY(int sub) => QuestWindow.SubY + sub * QuestWindow.SubStep + 15;
 
+    /// <summary>An arrow of the list held down goes on when the mouse has left it, until the button is let go.</summary>
+    [Test, GameData]
+    public void AHeldArrowGoesOnWhereTheMouseHasLeftIt()
+    {
+        int Rows(bool native)
+        {
+            var j = Journal.Open(native, false);
+            int First() => native ? j.Native.Window.List.First : (int)Rt.ToNumber(j.H.Get(j.H.Child("m_questList"), "scrollPosition"));
+            j.Move(549, 595);
+            j.P.MouseButton(true);
+            j.Pass(4);
+            j.Move(RowX, 300);
+            int before = First();
+            j.Pass(120);
+            int moved = First() - before;
+            j.P.MouseButton(false);
+            j.Pass(4);
+            int still = First();
+            j.Pass(60);
+            Assert.That(First(), Is.EqualTo(still), "let go it stands");
+            return moved;
+        }
+        int movie = Rows(false), window = Rows(true);
+        Assert.That(movie, Is.GreaterThan(2));
+        Assert.That(window, Is.EqualTo(movie).Within(1));
+    }
+
     [Test, GameData]
     public void TheSameClicksGiveTheSameListsAsInTheMovie()
     {

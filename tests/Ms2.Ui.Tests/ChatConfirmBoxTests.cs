@@ -12,6 +12,7 @@ namespace Ms2.Ui.Tests;
 /// UIMessenger::FUN_141a12380 (uimessenger.cpp:4449-4500) and its OnSuperChatConfirm / OnWorldChatConfirm / OnChannelChatConfirm
 /// (:1353-1415): a super / world / channel line is held in a yes / no box while the account's confirm switch of its type is on.
 /// </summary>
+[DataFixture]
 public class ChatConfirmBoxTests
 {
     sealed class Rig
@@ -24,11 +25,12 @@ public class ChatConfirmBoxTests
         public MessengerBrowser Browser;
     }
 
-    static Rig NewRig(bool superItem = false)
+    static Rig NewRig(GameTables tables) => NewRig(false, tables);
+    static Rig NewRig(bool superItem = false, GameTables tables = null)
     {
         var r = new Rig();
         var b = new MessengerBrowser { SendPacket = r.Sent.Add };
-        b.Model = new UiModel(GameTables.Empty) { HasLocalPlayer = true };
+        b.Model = new UiModel(tables ?? GameTables.Empty) { HasLocalPlayer = true };
         b.Community = () => r.Community;
         b.SaveCommunity = () => r.Saved++;
         b.ShowBox = r.Boxes.Add;
@@ -156,5 +158,19 @@ public class ChatConfirmBoxTests
         Assert.That(r.Boxes.Single().Check0Enabled, Is.False);
         r.Browser.ShowBox = null;
         Assert.That(r.Win.AskBeforeSend(MessengerController.World, "w"), Is.False);
+    }
+
+    /// <summary>A world or channel line the files give no price (the newer files of a server; every official file has one) shows none and
+    /// goes out without a question; one that costs something is as before.</summary>
+    [Test, GameData]
+    public void ALineThatIsAlwaysFreeHasNoPriceAndNoQuestion()
+    {
+        var r = NewRig(new GameTables(TestData.Packs(DataSets.Dir()), "en") { MeratConsumeWorldChat = 0, MeratConsumeChannelChat = 3 });
+        bool Priced(string frame) => r.Win.SubjectRows().Single(row => row.Frame == frame).Priced;
+        Assert.That((Priced("world"), Priced("channel")), Is.EqualTo((false, true)));
+        Assert.That(r.Win.AskBeforeSend(MessengerController.World, "hello"), Is.False);
+        Assert.That(r.Boxes, Is.Empty);
+        Assert.That(r.Win.AskBeforeSend(MessengerController.Channel, "hello"), Is.True);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
     }
 }
