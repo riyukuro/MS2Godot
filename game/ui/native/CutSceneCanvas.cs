@@ -299,25 +299,8 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         float wide = LeastPlate;
         if (type != null)
         {
+            (var one, var two, wide) = Plate(c, type);
             string body = CaptionBody + type;
-            var texts = pics.Get(body).Texts;
-            PictureText one = texts[0], two = texts[1];
-            float first = Words(one, c.Text1), second = Words(two, c.Text2), most = Math.Max(one.Rect.Size.X, two.Rect.Size.X);
-            if (type == "HorizonCaption")
-            {
-                // the second text begins where the first one ends
-                float a = Math.Min(first, one.Rect.Size.X), b = Math.Min(second, two.Rect.Size.X), x = one.Rect.Position.X;
-                (one, two) = (Wide(one, x, a), Wide(two, x + a, b));
-                wide = Math.Max(LeastPlate, a + b + SideRoom);
-            }
-            else
-            {
-                float room = type == "NameCaption" ? NameRoom : SideRoom, field = Math.Clamp(Math.Max(first, second) - FieldRim, LeastField, Math.Min(most, CaptionWide - 4 - room));
-                // words on the middle stand on the middle of the plate; the rim is only there so that the longest one is not made smaller
-                float to = type == "NameCaption" ? FieldRim / 2 : 0;
-                (one, two) = (Wide(one, one.Rect.Position.X - to, field + FieldRim), Wide(two, two.Rect.Position.X - to, field + FieldRim));
-                wide = field + room;
-            }
             DrawPicture(l, pics.Stretch(body + "/bg", wide, PlateHigh), Vector2.Zero);
             DrawRich(l, one, Plain(c.Text1), Vector2.Zero, middle: true, shrinks: true);
             DrawRich(l, two, Plain(c.Text2), Vector2.Zero, middle: true, shrinks: true);
@@ -329,6 +312,39 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         float size = (float)part.SizeOf(c);
         Put(v.Layer, new Transform2D(new Vector2(size, 0), new Vector2(0, size), new Vector2((float)left, (float)top)));
         See(v.Layer, type != null);
+    }
+
+    /// <summary>The fields of a caption's two texts and the width of its plate, at the caption's own size. On a phone the plate is as wide
+    /// as its words, up to what the camera leaves of the screen: letters made smaller for less could not be read there.</summary>
+    (PictureText One, PictureText Two, float Wide) Plate(NativeCutScene.Caption c, string type)
+    {
+        var texts = pics.Get(CaptionBody + type).Texts;
+        PictureText one = texts[0], two = texts[1];
+        float first = Words(one, c.Text1), second = Words(two, c.Text2), most = Math.Max(one.Rect.Size.X, two.Rect.Size.X), screen = 0;
+        if (part.PhoneRoom is { } safe)
+            screen = (float)((Math.Min(part.Room.X + part.Room.W, safe.X + safe.W) - Math.Max(part.Room.X, safe.X)) / part.SizeOf(c));
+        if (type == "HorizonCaption")
+        {
+            // the second text begins where the first one ends
+            float whole = screen - SideRoom, x = one.Rect.Position.X;
+            float a = Math.Min(first, screen > 0 ? Math.Max(whole - second, whole / 2) : one.Rect.Size.X), b = Math.Min(second, screen > 0 ? whole - a : two.Rect.Size.X);
+            return (Wide(one, x, a), Wide(two, x + a, b), Math.Max(LeastPlate, a + b + SideRoom));
+        }
+        float room = type == "NameCaption" ? NameRoom : SideRoom;
+        float field = Math.Clamp(Math.Max(first, second) - FieldRim, LeastField, screen > 0 ? Math.Max(LeastField, screen - room) : Math.Min(most, CaptionWide - 4 - room));
+        // words on the middle stand on the middle of the plate; the rim is only there so that the longest one is not made smaller
+        float to = type == "NameCaption" ? FieldRim / 2 : 0;
+        return (Wide(one, one.Rect.Position.X - to, field + FieldRim), Wide(two, two.Rect.Position.X - to, field + FieldRim), field + room);
+    }
+
+    /// <summary>The height of a caption's smallest letters, in the movie's units, and the width of its plate there.</summary>
+    internal (float Letters, float Wide) CaptionLetters(NativeCutScene.Caption c)
+    {
+        if (System.Array.Find(CaptionTypes, t => t == c.Type) is not { } type) return (float.MaxValue, 0);
+        var (one, two, wide) = Plate(c, type);
+        float size = (float)part.SizeOf(c);
+        float High(PictureText t, string s) => string.IsNullOrEmpty(s) ? float.MaxValue : LaidOut(t, Plain(s), true, false).Size * StyleOf(t).Size * t.Scale.Y * size;
+        return (Math.Min(High(one, c.Text1), High(two, c.Text2)), wide * size);
     }
 
     static PictureText Wide(PictureText t, float x, float width) => t with { Rect = new Rect2(x, t.Rect.Position.Y, width, t.Rect.Size.Y) };

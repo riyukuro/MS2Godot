@@ -71,7 +71,17 @@ public partial class PhoneNoticeDriver
         {
             Check(letters >= metrics.Least - .1, $"the prompt's letters are {letters:0.0} px, at least {metrics.Least:0.0}");
             foreach (var c in part.Captions)
-                Check(NativeCutScene.PromptLetter * part.SizeOf(c) * to.Y.Length() >= metrics.Least - .1, $"the {c.Type}'s small letters are {NativeCutScene.PromptLetter * part.SizeOf(c) * to.Y.Length():0.0} px");
+                Check(canvas.CaptionLetters(c).Letters * to.Y.Length() is var high && high >= metrics.Least - .1, $"the {c.Type}'s small letters are {high:0.0} px");
+            // every caption a scene may show
+            var captions = GameCaptions().Select(c => (Of: c, High: canvas.CaptionLetters(c).Letters * to.Y.Length(), Wide: canvas.CaptionLetters(c).Wide * to.X.Length())).ToList();
+            if (captions.Count > 0)
+            {
+                var (lowest, widest) = (captions.MinBy(c => c.High), captions.MaxBy(c => c.Wide));
+                GD.Print($"phone notice cut scene: {captions.Count} captions, the smallest letters {lowest.High:0.0} px ({lowest.Of.Type}: {lowest.Of.Text1} / {lowest.Of.Text2}), the widest {widest.Wide:0} px of {safe.Size.X:0} ({widest.Of.Type}: {widest.Of.Text1} / {widest.Of.Text2})");
+                foreach (var c in captions.Where(c => c.High < metrics.Least - .1).Take(8)) fails.Add($"the {c.Of.Type} '{c.Of.Text1}' / '{c.Of.Text2}' has letters of {c.High:0.0} px");
+                Check(widest.Wide <= safe.Size.X + 3, "every caption has room on the screen");
+            }
+            Check(captions.Count > 0, "the game's scripts have captions");
             for (int i = 0; i < plates.Count; i++) for (int j = 0; j < i; j++) Check(!plates[i].Box.Grow(-1).Intersects(plates[j].Box), $"the {plates[i].Type} lies over the {plates[j].Type}");
             Check(press.Intersection(window).Size.Y >= metrics.Tap - 1, $"a finger has {press.Intersection(window).Size.Y:0} px of the prompt, at least {metrics.Tap:0}");
         }
@@ -83,6 +93,7 @@ public partial class PhoneNoticeDriver
             // every text a scene may say
             int all = 0, small_ = 0;
             (double Size, string Text) least = (double.MaxValue, "");
+            string longest = "";
             var used = SaidBy();
             var stories = new List<string>();
             var marks = new SortedSet<double>();
@@ -96,11 +107,12 @@ public partial class PhoneNoticeDriver
                 foreach (System.Text.RegularExpressions.Match m in SizeMark.Matches(raw)) marks.Add(double.Parse(m.Groups[1].Value));
                 if (high < metrics.Least - .1) small_++;
                 if (high < least.Size) least = (high, raw);
+                if (raw.Length > longest.Length) longest = raw;
             }
             GD.Print($"phone notice cut scene: {all} texts, {small_} with letters under {metrics.Least:0.0} px, the smallest {least.Size:0.0}: {least.Text.Length} chars, {least.Text.Count(c => c == '\n')} breaks; the one shown {canvas.ScriptLetters(part.Script) * to.Y.Length():0.0}");
             GD.Print($"phone notice cut scene: sizes named inside talk texts: {string.Join(" ", marks)}; inside stories: {string.Join(" ", stories.SelectMany(t => SizeMark.Matches(t)).Select(m => m.Groups[1].Value).Distinct())}");
             Check(all > 0 && small_ == 0, $"{small_} of {all} texts have too small letters");
-            part.SetScript("Neirin", least.Text, "", 1);
+            part.SetScript("Neirin", longest, "", 1);
             await Run(.4);
             await Shot("cutscene-longest");
             part.SetScript("Neirin", words, "", 1);
@@ -162,6 +174,24 @@ public partial class PhoneNoticeDriver
                     by.Add(m.Groups[1].Value);
                 }
         return all;
+    }
+
+    /// <summary>The captions of the game's own scripts, each once.</summary>
+    List<NativeCutScene.Caption> GameCaptions()
+    {
+        var tables = Field<Ms2.Ui.UiModel>("hudModel").Tables;
+        var packs = Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir);
+        var all = new Dictionary<string, NativeCutScene.Caption>();
+        foreach (string file in packs.List("Xml").Where(n => n.StartsWith("trigger/", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".xml")))
+            foreach (System.Text.RegularExpressions.Match m in SaidAction.Matches(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", file))))
+            {
+                string Of(string name) => System.Text.RegularExpressions.Regex.Match(m.Value, $@"\b{name}=""([^""]*)""").Groups[1].Value;
+                string Said(string s) => tables.TriggerStrings.GetString(s) is { Length: > 0 } text ? text : s;
+                if (!Of("type").EndsWith("Caption", StringComparison.Ordinal)) continue;
+                double scale = double.TryParse(Of("scale"), System.Globalization.CultureInfo.InvariantCulture, out double n) && n > 0 ? n : 1;
+                all.TryAdd(m.Value, new() { Type = Of("type"), Text1 = Said(Of("title")), Text2 = Said(Of("desc")), Align = Of("align"), Scale = scale });
+            }
+        return all.Values.ToList();
     }
 
     static readonly System.Text.RegularExpressions.Regex SaidAction = new(@"<action\s+name=""([^""]+)""[^>]*>"), SaidKey = new(@"\$[^$""]+\$"), SizeMark = new(@"size\s*=\s*['""]?(\d+)");
