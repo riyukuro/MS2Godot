@@ -1846,6 +1846,8 @@ public static class Settings
             var file = SettingsFile.Open();
             var cfg = file.Config;
             cfg.SetValue("render", "ui_scale", pct);
+            // the file made here would make a new install look like one that was updated: nothing is new to it (NewsWindow.OpenAfterUpdate)
+            cfg.SetValue(Ms2.Ui.Launch.WhatsNew.Section, Ms2.Ui.Launch.WhatsNew.Key, Ms2.Ui.Launch.WhatsNew.Newest);
             var err = file.Save(quiet: true);
             if (err != Error.Ok) GD.PushWarning($"options: {UserConfig} first-run ui_scale not saved ({err})");
         }
