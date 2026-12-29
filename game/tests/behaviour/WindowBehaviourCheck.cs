@@ -500,9 +500,9 @@ public partial class WindowBehaviourDriver : Node
             var more = new List<string>(b);
             var less = a.Where(x => !more.Remove(x)).ToList();
             string Times(string x) => a.Contains(x) && b.Contains(x) ? $" ({a.Count(y => y == x)} times, the native window {b.Count(y => y == x)})" : "";
-            foreach (var x in less) yield return D(kind, x.Split('(')[0], $"only the movie asks {kind} {x}{Times(x)}") with { Call = x };
-            foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}{Times(x)}") with { Call = x };
-            if (less.Count + more.Count == 0) yield return D(kind, "order", $"{kind}s in another order: {string.Join(" ", a)}, native {string.Join(" ", b)}");
+            foreach (var x in less) yield return D(kind, x.Split('(')[0], $"only the movie asks {kind} {x}{Times(x)}") with { Call = x + Times(x) };
+            foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}{Times(x)}") with { Call = x + Times(x) };
+            if (less.Count + more.Count == 0) yield return D(kind, "order", $"{kind}s in another order: {string.Join(" ", a)}, native {string.Join(" ", b)}") with { Call = $"order {string.Join(" ", a)}, native {string.Join(" ", b)}" };
         }
         foreach (var x in movie.Tooltips.Where(x => !native.Tooltips.Any(y => SameTip(x, y)))) yield return D("tooltip", "movie", "only the movie shows the tooltip " + x);
         foreach (var x in native.Tooltips.Where(x => !movie.Tooltips.Any(y => SameTip(y, x)))) yield return D("tooltip", "native", "only the native window shows the tooltip " + x);
