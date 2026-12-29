@@ -27,6 +27,10 @@ en: The beauty shops with their bill, the wardrobe, the Premium Club and the pop
 ko: \uBDF0\uD2F0 \uC0C1\uC810\uACFC \uACC4\uC0B0\uC11C, \uC637\uC7A5, \uD504\uB9AC\uBBF8\uC5C4 \uD074\uB7FD, \uCD94\uCC9C \uC0C1\uD488 \uC54C\uB9BC \uCC3D\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uBC14\uB85C \uC5F4\uB9AC\uBA70 \uD734\uB300\uD3F0\uC5D0 \uB9DE\uB294 \uD654\uBA74\uB3C4 \uC788\uC2B5\uB2C8\uB2E4.
 en: Wardrobe: a right click on a saved look renames it.
 ko: \uC637\uC7A5: \uC800\uC7A5\uD55C \uC637\uCC28\uB9BC\uC744 \uC624\uB978\uCABD \uD074\uB9AD\uD558\uBA74 \uC774\uB984\uC744 \uBC14\uAFC0 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+en: Windows: exclusive full screen is a third screen mode in the options and the quick setup, where the graphics driver can do it (#263).
+ko: Windows: \uADF8\uB798\uD53D \uB4DC\uB77C\uC774\uBC84\uAC00 \uC9C0\uC6D0\uD558\uBA74 \uC635\uC158\uACFC \uBE60\uB978 \uC124\uC815\uC5D0\uC11C \uB3C5\uC810 \uC804\uCCB4 \uD654\uBA74\uC744 \uC138 \uBC88\uC9F8 \uD654\uBA74 \uBAA8\uB4DC\uB85C \uACE0\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4(#263).
+en: Windows: "Window" and "Borderless full screen" ask the graphics driver not to take the monitor. The Start menu and Alt+Tab should open with no black screen.
+ko: Windows: "\uCC3D \uBAA8\uB4DC"\uC640 "\uD14C\uB450\uB9AC \uC5C6\uB294 \uC804\uCCB4 \uD654\uBA74"\uC5D0\uC11C \uADF8\uB798\uD53D \uB4DC\uB77C\uC774\uBC84\uAC00 \uBAA8\uB2C8\uD130\uB97C \uB3C5\uC810\uD558\uC9C0 \uC54A\uB3C4\uB85D \uC694\uCCAD\uD558\uC5EC, \uC2DC\uC791 \uBA54\uB274\uC640 Alt+Tab\uC774 \uAC80\uC740 \uD654\uBA74 \uC5C6\uC774 \uC791\uB3D9\uD558\uB3C4\uB85D \uD588\uC2B5\uB2C8\uB2E4.
 
 [2026-12-30]
 en: Exploration goals that need a higher level are grey and say the level, on the map and in the goal list, until you reach it.
