@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Runs a packaged client through its update of itself, against a release server on this machine (docs/client-builds.md).
 
-    update-run.py <game folder> <new archive> <restart|quit|cancel|look> [--kill "TEXT" | --kill-at NAME] [--after SECONDS] [--limit SECONDS] [-- the game's arguments]
+    update-run.py <game folder> <new archive> <restart|quit|cancel|look> [--kill "TEXT" | --kill-at NAME | --second-at NAME] [--after SECONDS] [--limit SECONDS] [-- the game's arguments]
 
 <game folder> holds an unpacked package of an export with the test hooks (Ms2TestHooks=true tools/release/export.sh). <new archive>
 is the package it is to become (tools/release/package.py with another commit name). The server answers for the feed, the checksums
 and the archive, the last through a redirect as GitHub does. MS2_UPDATE_RUN lets the client press the banner's buttons itself
 (game/tests/UpdateRun.cs). --kill ends the game's processes --after seconds after its log says TEXT, or
-after .ms2-update holds a file or folder of that name (state, put, old, switch.pck). Ends when no process of the
+after .ms2-update holds a file or folder of that name (state, put, old, switch.pck). --second-at
+starts the game once more at that moment and lets it look for --after seconds (3) while the first one stands still (Linux), then
+both go on. Ends when no process of the
 game folder is left, and prints what the client said of the update, with the seconds since the start. Give the game a user folder
 of its own (XDG_DATA_HOME on Linux, APPDATA on Windows)."""
 import argparse
@@ -17,6 +19,7 @@ import http.server
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -107,6 +110,7 @@ def main():
     a.add_argument("--repository", default="riyukuro/MS2Godot")
     a.add_argument("--kill")
     a.add_argument("--kill-at")
+    a.add_argument("--second-at")
     a.add_argument("--after", type=float, default=0)
     a.add_argument("--limit", type=float, default=120)
     o = a.parse_args(argv)
@@ -115,41 +119,56 @@ def main():
     log = os.path.join(os.path.dirname(folder), "update-run.log")
     start = time.monotonic()
     with open(log, "w", encoding="utf-8") as out:
-        first = subprocess.Popen([os.path.join(folder, "MS2Godot.exe" if WINDOWS else "MS2Godot.x86_64"), *game], env=env, stdout=out, stderr=subprocess.STDOUT)
-    said, empty = 0, None
+        command = [os.path.join(folder, "MS2Godot.exe" if WINDOWS else "MS2Godot.x86_64"), *game]
+        clients = [subprocess.Popen(command, env=env, stdout=out, stderr=subprocess.STDOUT)]
+    logs, said, empty = {log: ""}, {}, None
     while time.monotonic() - start < o.limit:
-        first.poll()        # an ended client nobody asks for still counts as running to the next one
-        if o.kill_at:       # the files are put in place within 40 ms: nothing else is looked at meanwhile
-            place, pids = os.path.join(folder, ".ms2-update", o.kill_at), []
+        for c in clients:
+            c.poll()        # an ended client nobody asks for still counts as running to the next one
+        if name := o.kill_at or o.second_at:       # the files are put in place within 40 ms: nothing else is looked at meanwhile
+            place, pids = os.path.join(folder, ".ms2-update", name), []
             while time.monotonic() - start < o.limit and (pids or time.monotonic() - start < 5):
                 pids = running(folder)
                 until = time.monotonic() + 0.3
                 while time.monotonic() < until and not (there := os.path.lexists(place)):
                     time.sleep(0.0005)
+                if there and o.second_at:
+                    for pid in pids if not WINDOWS else []:
+                        os.kill(pid, signal.SIGSTOP)
+                    print(f"  {time.monotonic() - start:6.2f} s  a second start while .ms2-update holds {name}", flush=True)
+                    other = os.path.join(os.path.dirname(folder), "update-run-second.log")
+                    with open(other, "w", encoding="utf-8") as out:
+                        clients.append(subprocess.Popen(command, env=dict(env, MS2_UPDATE_RUN="look"), stdout=out, stderr=subprocess.STDOUT))
+                    logs[other] = "second: "
+                    time.sleep(o.after or 3)
+                    for pid in pids if not WINDOWS else []:
+                        os.kill(pid, signal.SIGCONT)
+                    break
                 if there:
                     time.sleep(o.after)
                     for pid in {*pids, *(running(folder) if o.after else [])}:
                         end(pid)
-                    print(f"  {time.monotonic() - start:6.2f} s  killed {o.after} s after .ms2-update held {o.kill_at}", flush=True)
+                    print(f"  {time.monotonic() - start:6.2f} s  killed {o.after} s after .ms2-update held {name}", flush=True)
                     break
             else:
-                print(f"  .ms2-update never held {o.kill_at}", flush=True)
-            o.kill_at = None
+                print(f"  .ms2-update never held {name}", flush=True)
+            o.kill_at = o.second_at = None
         time.sleep(0.02)
-        with open(log, encoding="utf-8", errors="replace") as f:
-            text = f.read()
-        lines = text[:text.rfind("\n") + 1].splitlines()
-        now = time.monotonic() - start
-        for line in lines[said:]:
-            if re.search(r"update|ERROR|WARNING|Unhandled|xception", line):
-                print(f"  {now:6.2f} s  {line[:240]}", flush=True)
-            if o.kill and o.kill in line:
-                time.sleep(o.after)
-                for pid in running(folder):
-                    end(pid)
-                print(f"  killed {o.after} s after: {o.kill}")
-                o.kill = None
-        said = len(lines)
+        for path, who in logs.items():
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            lines = text[:text.rfind("\n") + 1].splitlines()
+            now = time.monotonic() - start
+            for line in lines[said.get(path, 0):]:
+                if re.search(r"update|ERROR|WARNING|Unhandled|xception", line):
+                    print(f"  {now:6.2f} s  {who}{line[:240]}", flush=True)
+                if o.kill and o.kill in line:
+                    time.sleep(o.after)
+                    for pid in running(folder):
+                        end(pid)
+                    print(f"  killed {o.after} s after: {o.kill}")
+                    o.kill = None
+            said[path] = len(lines)
         if running(folder):
             empty = None
         elif empty is None:
