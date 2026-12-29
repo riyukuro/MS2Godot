@@ -186,6 +186,41 @@ public sealed class FieldBackdrop
         SetMoon(m, next);
     }
 
+    /// <summary>The field's own night picture (mapxblock clientProperty bgNight), kept for the day and night cycle; false (and
+    /// nothing changes) when the name is empty or names no picture. Such a picture has its own dark sky, stars and lights, so the
+    /// cycle's stars and moon are not drawn on it, and its sky tint lies on the day picture alone.</summary>
+    public bool LoadNight(PackSet packs, string name)
+    {
+        string entry = FieldBackground.ImageEntry(name);
+        if (entry == null || nightPicture != null) return false;
+        if (!packs.Exists(Archive, entry)) { GD.PushWarning($"night backdrop {entry} not found"); return false; }
+        using var img = LoadImage(packs, entry);
+        if (img == null) return false;
+        nightPicture = ImageTexture.CreateFromImage(img);
+        return true;
+    }
+
+    /// <summary>Whether the field has its own night picture.</summary>
+    public bool HasNight => nightPicture != null;
+
+    /// <summary>The night picture's share now (for checks).</summary>
+    public float NightShown => nightShown;
+
+    ImageTexture nightPicture;
+    float nightShown;
+
+    /// <summary>The night picture's share over the day picture (the cycle's night share: 0 by day, 1 at night, rising and falling
+    /// smoothly between), set only when the value changes. Nothing changes until the first night.</summary>
+    public void Night(float share)
+    {
+        if (nightPicture == null || share == nightShown) return;
+        if (!GodotObject.IsInstanceValid(rect) || rect.Material is not ShaderMaterial m) return;
+        if (m.Shader != StarShader) m.Shader = StarShader;
+        if (nightShown == 0f) m.SetShaderParameter(NightTextureName, nightPicture);
+        nightShown = share;
+        m.SetShaderParameter(NightName, share);
+    }
+
     static System.Numerics.Vector3 ToNum(Vector3 v) => new(v.X, v.Y, v.Z);
 
     /// <summary>Copies the background canvas layers of a view's <paramref name="env"/> from its window into another viewport that
@@ -213,7 +248,8 @@ public sealed class FieldBackdrop
 
     static Shader starShader;
     static Shader StarShader => starShader ??= GD.Load<Shader>("res://shaders/backdrop_stars.gdshader");
-    static readonly StringName FloatBufferName = "float_buffer", StarsName = "stars", MoonName = "moon", MoonTextureName = "moon_tex";
+    static readonly StringName FloatBufferName = "float_buffer", StarsName = "stars", MoonName = "moon", MoonTextureName = "moon_tex",
+        NightName = "night", NightTextureName = "night_tex";
 
     /// <summary>Frees the layer: the movie m_mapMovies slot 4 held is replaced (GFxManager::LoadBackgroundMovie, gfxmanager.cpp:174).</summary>
     public void Free()

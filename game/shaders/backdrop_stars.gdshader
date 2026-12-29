@@ -12,6 +12,9 @@ uniform float stars = 0.0;
 // from the game's own moon texture, turned pale, behind the picture's painted scenery (the same sky mask as the stars)
 uniform vec4 moon = vec4(0.0);
 uniform sampler2D moon_tex : filter_linear_mipmap, repeat_disable;
+// the field's own night picture (FieldBackdrop.Night) and its share over the tinted day picture (0: none)
+uniform float night = 0.0;
+uniform sampler2D night_tex : filter_linear, repeat_disable;
 const vec3 MOON_TONE = vec3(0.93, 0.96, 1.0);
 const float MOON_PALE = 0.8;
 const float MOON_LIFT = 1.9;
@@ -66,6 +69,8 @@ void fragment() {
 			g += MOON_TONE * (HALO * moon.w * behind * (1.0 - smoothstep(0.9, 2.6, r)));
 		}
 	}
+	// no source_color hint: raw sRGB in both SDR and HDR 2D, as moon_tex
+	if (night > 0.0) g = mix(g, texture(night_tex, UV).rgb, night);
 	if (ms2_hdr_2d > 0.5 || (ms2_display_colours > 0.5 && !float_buffer)) COLOR.rgb = g;
 	else COLOR.rgb = mix(g * 12.92, 1.055 * pow(g, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), g));
 	// opaque, as in backdrop.gdshader
