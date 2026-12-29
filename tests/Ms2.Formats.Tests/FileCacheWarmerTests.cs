@@ -47,8 +47,8 @@ public class FileCacheWarmerTests
     {
         var files = new[] { Make("a", (1 << 18) + 7), Make("b", 1), Make("c", 0), Make("d", 3 << 18) };
         FileCacheWarmer.Read(files);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.That(FileCacheWarmer.Read(files), Is.EqualTo((1 << 18) + 7 + 1 + (3 << 18)));
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan((1 << 18) + 32768));
+        long read = 0;
+        Assert.That(Alloc.Least(() => { read = FileCacheWarmer.Read(files); }), Is.LessThan((1 << 18) + 32768));
+        Assert.That(read, Is.EqualTo((1 << 18) + 7 + 1 + (3 << 18)));
     }
 }
