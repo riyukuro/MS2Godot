@@ -80,7 +80,10 @@ public sealed partial class ArenaCanvas : PlacedCanvas
         if (view.Chosen == 0) return;
         DrawImage(back, view.Banner, At(BannerX, BannerY), BannerWide, BannerHigh);
         One(front, Named(Only(pics, Dialog, Name0), Name0), view.Name, Vector2.Zero);
-        Lines(back, Named(Only(pics, Dialog, Detail), Detail), view.Detail, Vector2.Zero);
+        // the field reaches down behind the line about the rewards: larger letters end above it
+        var detail = Named(Only(pics, Dialog, Detail), Detail);
+        float room = frame.Texts.Select(t => t.Rect.Position.Y - detail.Rect.Position.Y).Where(y => y > detail.Rect.Size.Y / 2).DefaultIfEmpty(detail.Rect.Size.Y).Min();
+        Lines(back, detail with { Rect = new Rect2(detail.Rect.Position, detail.Rect.Size.X, Math.Min(room, detail.Rect.Size.Y)) }, view.Detail, Vector2.Zero);
         for (int i = 0; i < view.Rewards.Count; i++)
             if (view.Rewards[i] != null) GroundSlot(At(ArenaWindow.RewardX + i * ArenaWindow.RewardStep, ArenaWindow.RewardY), ArenaWindow.RewardSize, view, view.Rewards[i]);
     }
