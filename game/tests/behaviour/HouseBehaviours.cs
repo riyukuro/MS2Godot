@@ -177,6 +177,17 @@ public sealed class BuildKeysBehaviour : HouseBehaviour
     protected override string ControllerField => "constructHelp";
     protected override Type Spots => typeof(ConstructHelpSpot);
     protected override void Show() => Call("SetConstructHelp", true);
+    readonly Dictionary<bool, Godot.Rect2[]> narrow = new();
+    /// <summary>With the lines the original cuts off at the end of their fields, which are drawn smaller here: known from the native window, the same places in the movie.</summary>
+    public override IEnumerable<WindowPart> Parts
+    {
+        get
+        {
+            bool folded = Win is ConstructHelpWindow { Folded: true };
+            if (Dialog?.View?.Native is Ui.Native.ConstructHelpCanvas canvas) narrow[folded] = canvas.TooWide.ToArray();
+            return narrow.GetValueOrDefault(folded, []).Select((r, i) => new WindowPart("narrow line", i, r, Runs: true)).Concat(base.Parts);
+        }
+    }
     public override string[] Script => new[]
     {
         "over fold; out; press fold; out; release; click fold; out; over fold; click fold; out",
