@@ -100,6 +100,8 @@ public abstract class ProgressCase
     public virtual bool EscapeCloses => true;
     /// <summary>Where the window's left upper corner lies in the movie, if that is as large as the whole stage.</summary>
     public virtual Vector2 MovieCorner => Vector2.Zero;
+    /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
+    public virtual bool OverEdge => false;
 }
 
 public partial class ProgressDriver : Node
@@ -453,7 +455,7 @@ public partial class ProgressDriver : Node
             {
                 Vector2 from = At(0, 0), to = At(w.Width, w.Height);
                 // the original's own place for the emotes, the couple emotes and the emoticons is a pixel outside
-                Check(from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
+                Check(it.OverEdge || from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
             }
             var later = await Later(4);
             Unchanged(resized, before, last, later, name);

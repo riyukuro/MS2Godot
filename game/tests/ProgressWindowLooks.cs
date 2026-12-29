@@ -79,6 +79,7 @@ sealed class OfferCase : TableCase
     public override bool EscapeCloses => false;
     public override string MovieField => "smartRecommendNotifyMovie";
     public override string ControllerField => "smartRecommendNotify";
+    public override bool OverEdge => true;     // the frame ends past the right edge, behind the figure
     public override void Prepare() { }
     public override void Open() => D.Hud.OpenSmartRecommendNotifyItem(Offer with { ItemId = Model.Tables.Vip.BenefitItems[0].ItemId });
     /// <summary>The game's own table is empty in both versions, so the row is the check's.</summary>
@@ -219,6 +220,7 @@ sealed class SalonCase : TableCase
 {
     public override string MovieField => "beautyMovie";
     public override string ControllerField => null;
+    public override bool OverEdge => true;     // as large as the stage
     public override UiController Controller => Flow?.Current;
     BeautyShopFlow Flow => D.Field<BeautyShopFlow>("beautyFlow");
     // the panels stand round the character; a list ends in the middle of a row where more follows; the signs lie on the tiles' pictures
