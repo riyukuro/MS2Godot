@@ -7,6 +7,8 @@
 [2027-01-01]
 en: Towns run more evenly: a feeling opening over an npc's head no longer makes a slow frame each time.
 ko: \uB9C8\uC744\uC5D0\uC11C NPC \uBA38\uB9AC \uC704\uC5D0 \uAC10\uC815 \uD45C\uC2DC\uAC00 \uC5F4\uB9B4 \uB54C \uD654\uBA74\uC774 \uB35C \uB04A\uAE41\uB2C8\uB2E4.
+en: Towns run more evenly when other players arrive, leave, dress or mount. In a crowd some may appear a moment later, always fully dressed.
+ko: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uAC00 \uB9C8\uC744\uC5D0 \uC624\uAC70\uB098 \uB5A0\uB098\uAC70\uB098, \uC637\uC744 \uAC08\uC544\uC785\uAC70\uB098, \uD0C8\uAC83\uC5D0 \uD0C8 \uB54C \uD654\uBA74\uC774 \uB35C \uB04A\uAE41\uB2C8\uB2E4. \uC0AC\uB78C\uC774 \uB9CE\uC73C\uBA74 \uC870\uAE08 \uB2A6\uAC8C \uB098\uD0C0\uB0A0 \uC218 \uC788\uC9C0\uB9CC, \uC5B8\uC81C\uB098 \uC637\uC744 \uBAA8\uB450 \uC785\uC740 \uBAA8\uC2B5\uC785\uB2C8\uB2E4.
 
 [2026-12-31]
 en: The mouse pointer, the bars and texts of cut scenes, the gauge over a tomb, the feelings over npcs and the dark edges of some maps are drawn anew.
