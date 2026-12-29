@@ -21,7 +21,7 @@ public sealed class LootOptionWindow : PlacedWindow
     public LootOptionWindow(LootOptionView view)
     {
         View = view;
-        // the original finds its place before the lines are counted
+        // the original finds the middle before the lines are counted
         view.CentredSize = (Wide, Whole);
         view.Moved = () => { GradesOpen &= view.GradeCounts; Relay(PlacedMarks.All & ~PlacedMarks.Own); Sized(); };
         view.Back = Back;

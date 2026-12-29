@@ -46,6 +46,7 @@ public sealed partial class ItemGetOptionDialogController : ModalDialogControlle
     {
         if (!again) LoadOptions();
         again = false;
+        if (Native != null) ShowNative();       // before it is placed: how low it may stand goes by its lines
     }
 
     /// <summary>
@@ -55,7 +56,7 @@ public sealed partial class ItemGetOptionDialogController : ModalDialogControlle
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        if (Native != null) { ShowNative(); return; }
+        if (Native != null) return;
         var o = Options;
         bool[] values = { o.Equip, o.Consume, o.Etc, o.Meso, o.Merat, o.Token, o.Other, o.GemStone, o.Pet };
         for (int i = 0; i < Boxes.Length; i++)
