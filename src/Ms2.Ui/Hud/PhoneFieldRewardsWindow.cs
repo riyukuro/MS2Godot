@@ -72,6 +72,7 @@ public sealed class PhoneFieldRewardsWindow : PhonePlainWindow<FieldRewardsModel
         Line("drops", Model.DropsText(T), size, Soft, w - later);
         if (about.Length > 0)
         {
+            y += M.Gap;
             int wide = Math.Min(w, Math.Max(M.S(280), (int)Math.Ceiling(Kit.Width(about, size)) + 4 * M.Gap));
             area.Parts.Add(Kit.Button("guide", new PhoneRect(x, y, wide, M.Button), about, ShowGuide));
             y += M.Button + M.Gap;
