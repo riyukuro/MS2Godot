@@ -52,7 +52,7 @@ public partial class HudBuildFramesCheck : Node
             early |= Field.LoadComplete;
             return;
         }
-        if (!Field.LoadComplete || settled++ < SettleFrames) return;
+        if (!Field.LoadComplete || hud.PortraitComes || settled++ < SettleFrames) return;     // the portrait comes after the rest
         settled = 0;
         // the nodes of the HUD itself; the field's own come and go with its npcs
         var nodes = hud.GetChildren().Where(static n => n is not Field).SelectMany(static n => Tree(n, 0)).ToList();
