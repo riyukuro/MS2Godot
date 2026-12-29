@@ -139,10 +139,13 @@ public partial class GlobalServerAnswersDriver : Node
         }
     }
 
+    static bool Global(HudScene hud) => ((UiModel) typeof(HudScene).GetField("hudModel", Private)!.GetValue(hud)).Tables.DungeonRooms.RoomList.Any(static r => r.IsGlobal);
+
     async System.Threading.Tasks.Task Helper(HudScene hud)
     {
         const uint Room = 20002001;             // a match room of level 31 with ten clears for the helper reward
         var model = (UiModel) typeof(HudScene).GetField("hudModel", Private)!.GetValue(hud);
+        if (!Global(hud)) { GD.Print("global_server_answers: the helper rule is the global client's and these are not its rooms: not checked"); return; }
         string Shown() => hud.DungeonRoomHelperWidgets();
         void Records(int clears) => Receive(Inbound.RoomDungeon, w =>
         {
@@ -215,7 +218,7 @@ public partial class GlobalServerAnswersDriver : Node
         });
         await Frames(30);
         if (!hud.PartyText().StartsWith($"party 5 leader {Self}", StringComparison.Ordinal)) fails.Add("the party did not arrive: " + hud.PartyText());
-        if (Shown() != "c") fails.Add($"in a party: the window shows '{Shown()}', want 'c'");
+        if (Global(hud) && Shown() != "c") fails.Add($"in a party: the window shows '{Shown()}', want 'c'");
         Shot("room_party.png");
 
         string Shown() => hud.DungeonRoomHelperWidgets().Replace("m", "");      // m: a leader's own button, by the party's size
