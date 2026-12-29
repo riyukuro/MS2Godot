@@ -137,6 +137,31 @@ public class GroupChatWindowHostTests
         Assert.That(window.Header.Members, Is.False);
     }
 
+    [Test]
+    [GameData]
+    public void TheLinkUnderTheMouseIsUnderlined()
+    {
+        ours = true;
+        OpenBar();
+        browser.Process();
+        var w = browser.FindWindowByGroupId(1);
+        var (window, h) = (drawn[w].Window, hosts[w]);
+        window.Log.Add(new GroupChatLine("other", "<a href='event:item,1'>[Sword]</a>", "", "Al", false));
+        window.TakeDirty();
+        int last = window.Log.Entries.Count - 1;
+        var f = window.Log.Entries[last].Field;
+        double x = window.LogRect.X + f.X + 10, y = window.LogRect.Y + f.Y + 10 - window.Log.Offset;
+        void To(double px, double py) { var (gx, gy) = ((AsDisplayObject)h.Entity).LocalToGlobal(px, py); h.Player.MouseMove(gx, gy); h.Player.Tick(); }
+        To(x, y);
+        Assert.That((window.Link.Entry, window.Link.Any, window.TakeDirty() & (GroupDirty.Link | GroupDirty.Log)), Is.EqualTo((last, true, GroupDirty.Link)));
+        To(x, window.LogRect.Y - 5);
+        Assert.That((window.Link.Any, window.TakeDirty() & GroupDirty.Link), Is.EqualTo((false, GroupDirty.Link)), "beside it");
+        To(x, y);
+        for (int i = 0; i < 9; i++) window.Log.Add(new GroupChatLine("other", "line " + i, "", "Al", false));
+        window.TakeDirty();
+        Assert.That(window.Link.Any, Is.False, "the message went on under a mouse that stands still");
+    }
+
     /// <summary>With the member list open a member who leaves, comes back, or goes offline changes the rows at once.</summary>
     [TestCase(true)]
     [TestCase(false)]

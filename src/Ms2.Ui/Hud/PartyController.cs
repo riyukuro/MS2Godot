@@ -116,6 +116,8 @@ public sealed class PartyController : UiController
 
     /// <summary>The movie has a m_dragBar; the drawn frames are dragged by their rows and keep their place in the same file.</summary>
     protected override bool HasDragBar => Drawn || base.HasDragBar;
+    protected override bool KeepsGivenPlace => Drawn;
+    protected override (float W, float H)? DockedSize => Drawn ? ((float)NativeParty.KeptWide, (float)NativeParty.KeptHigh) : null;
 
     /// <summary>What the frames show, and the frames themselves, when the engine draws them; null with the movie.</summary>
     public PartyFrames Frames { get; private set; }

@@ -4,9 +4,9 @@ using Ms2.Avm2.Flash;
 namespace Ms2.Ui.Hud;
 
 /// <summary>
-/// A part of the main display that stands at a side of the screen and is moved up and down along it (ours): the party's frames and
-/// the quest tracker. It knows what the mouse is over and what it holds down, tells a click from a drag, and moves the movie's clip
-/// as the movies do: with the mouse vertically, at its own side from the first move on, and never past the lower edge.
+/// A part of the main display that the player moves (ours): the party's frames, the quest tracker, the fight meters. It knows what
+/// the mouse is over and what it holds down, tells a click from a drag, and moves the movie's clip as the movies do
+/// (<see cref="DockPolicy"/>).
 /// </summary>
 public abstract class NativeDockPart : NativeHudPart
 {
@@ -17,6 +17,9 @@ public abstract class NativeDockPart : NativeHudPart
     const double LongMs = 500;
     /// <summary>One slow frame counts for no more than this: its length says nothing about the finger, whose lift waits behind it.</summary>
     const double LongStepMs = 100;
+    /// <summary>The mouse goes this far before what it holds is dragged. The movies move the part from the first step on, and take the
+    /// end of a short drag for a click too.</summary>
+    const double DragFrom = 4;
     bool pressed, moved, wasMoved, rested, swiped;
     double heldMs;
     object let;
@@ -33,9 +36,9 @@ public abstract class NativeDockPart : NativeHudPart
         Listen("rightClick", () => { if (UnderMouse() is { } hit) RightClick(hit); });
     }
 
-    /// <summary>The room that stays on the screen while the part is moved, and the clip's x at the part's side.</summary>
-    protected virtual double KeptHeight => 0;
-    protected virtual double SideX => 0;
+    /// <summary>What of the part stays on the screen while it is moved, from its clip's own point.</summary>
+    protected virtual double KeptWidth => 1;
+    protected virtual double KeptHeight => 1;
 
     /// <summary>A press on <paramref name="hit"/> may move the part; a button's does not.</summary>
     protected abstract bool Drags(object hit);
@@ -113,16 +116,14 @@ public abstract class NativeDockPart : NativeHudPart
     {
         // places given by the touch layout are not the player's to move
         if (!pressed || Host.Player.HostLoader is { } shift && (shift.Matrix.Tx != 0.0 || shift.Matrix.Ty != 0.0)) return;
-        if (!moved && Host.Player.MouseY == grabbedY && Host.Player.MouseX == grabbedX) return;
+        if (!moved && Math.Abs(Host.Player.MouseY - grabbedY) < DragFrom && Math.Abs(Host.Player.MouseX - grabbedX) < DragFrom) return;
         moved = true;
-        var (x, y) = DragTo(clipX + Host.Player.MouseX - grabbedX, clipY + Host.Player.MouseY - grabbedY);
+        var stage = Host.Player.Stage;
+        var (x, y) = DockPolicy.Place(clipX + Host.Player.MouseX - grabbedX, clipY + Host.Player.MouseY - grabbedY,
+            KeptWidth, KeptHeight, stage.stageWidth, stage.stageHeight, DockPolicy.Below(Host.Model));
         Host.Set(clip, "x", x);
         Host.Set(clip, "y", y);
     }
-
-    /// <summary>Where the clip goes when the mouse takes it to this place: along its side, unless the part goes anywhere.</summary>
-    protected virtual (double X, double Y) DragTo(double x, double y) =>
-        (SideX, Math.Clamp(y, 0, Math.Max(0, Host.Player.Stage.stageHeight - KeptHeight)));
 
     void LetUp()
     {

@@ -176,16 +176,27 @@ public sealed class GroupTalkLog
         }
     }
 
-    /// <summary>The link under a point of the list's window, null beside every link.</summary>
-    public string LinkAt(double x, double y)
+    // the message whose text a point is on, and the point from the text's corner; -1 for none
+    (int Entry, float X, float Y) TextAt(double x, double y)
     {
-        if (y < 0 || y >= room) return null;
+        if (y < 0 || y >= room) return (-1, 0, 0);
         y += Offset;
         int i = FirstSeen;
         while (i < entries.Count && entries[i].Top + entries[i].Height <= y) i++;
-        if (i == entries.Count || entries[i].Text == null) return null;
+        if (i == entries.Count || entries[i].Text == null || !entries[i].Field.Has(x, y)) return (-1, 0, 0);
         var f = entries[i].Field;
-        string link = f.Has(x, y) ? entries[i].Text.LinkAt((float)(x - f.X - 2), (float)(y - f.Y - 2)) : null;
+        return (i, (float)(x - f.X - 2), (float)(y - f.Y - 2));
+    }
+
+    /// <summary>The link under a point as it is drawn, none beside every link.</summary>
+    public HoverLink HoverAt(double x, double y) =>
+        TextAt(x, y) is var (i, tx, ty) && i >= 0 && entries[i].Text.LinkSpanAt(tx, ty) is { Any: true } span ? new(i, span) : default;
+
+    /// <summary>The link under a point of the list's window, null beside every link.</summary>
+    public string LinkAt(double x, double y)
+    {
+        var (i, tx, ty) = TextAt(x, y);
+        string link = i >= 0 ? entries[i].Text.LinkAt(tx, ty) : null;
         return link != null && link.StartsWith("event:", StringComparison.Ordinal) ? link["event:".Length..] : link;
     }
 }

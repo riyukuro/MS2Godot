@@ -17,7 +17,7 @@ public sealed partial class NativeParty : NativeDockPart
     /// <summary>What stands below the rows, by its own top: the buttons, the dungeon's name and the vote.</summary>
     const double BelowGap = 2, ButtonStep = 36, NameHigh = 33;
     /// <summary>What the original keeps on the screen while it is moved, however many members there are.</summary>
-    const double KeptRoom = 366;
+    internal const double KeptWide = 330, KeptHigh = 348;
 
     static readonly RectD Body = new(34, 0, 212, 35), CameraBox = new(249, 5, 30, 28), ButtonBox = new(35, 0, ButtonWidth, ButtonHeight),
         VoteBox = new(0, 0, 330, 170), YesBox = new(17, 124, AnswerWidth, AnswerHeight), NoBox = new(165, 124, AnswerWidth, AnswerHeight);
@@ -78,8 +78,8 @@ public sealed partial class NativeParty : NativeDockPart
     public double VoteY { get; private set; }
 
     protected override int TooltipId => -5;
-    protected override double SideX => 0;
-    protected override double KeptHeight => KeptRoom;
+    protected override double KeptWidth => KeptWide;
+    protected override double KeptHeight => KeptHigh;
 
     /// <summary>The party's frames without their movie: an empty clip where the movie has its own.</summary>
     public static NativePartHost NewHost(PartyController party)
