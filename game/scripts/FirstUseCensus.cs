@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Ms2Godot;
@@ -14,7 +15,8 @@ namespace Ms2Godot;
 /// (canvas, mesh, surface, draw, specialization), and the other costs a first use pays: methods the JIT compiled on the main
 /// thread and the time it took (jit_us), collections, bytes the main thread allocated, engine objects gained, and the video and texture memory used. <see cref="Step"/>
 /// labels the rows (a scripted run sets it as it opens a window, plays an effect or switches a mode), so a spike is read
-/// against what the run was doing. The file is written when the tree exits; tools/stall/firstuse-census.py turns it into
+/// against what the run was doing. A worker adds the rows to the file every few seconds and the rest are written when the tree exits,
+/// so a run that is killed (a live session's end) leaves all but its last seconds; tools/stall/firstuse-census.py turns it into
 /// the census table (a spike is a frame over twice the median).
 /// </summary>
 public sealed partial class FirstUseCensus : Node
@@ -35,8 +37,12 @@ public sealed partial class FirstUseCensus : Node
         public int P0, P1, P2, P3, P4, Jit, Gc0, Gc2; public long AllocKb, Objects, VideoKb, JitUs;
     }
 
-    Row[] rows = new Row[4096];
-    int count;
+    /// <summary>How long rows wait for the file; as many as fit without a new array at 200 frames a second.</summary>
+    const double WriteSec = 5;
+    Row[] rows = new Row[1024], written = new Row[1024];
+    int count, total;
+    long lastWrite;
+    Task writing = Task.CompletedTask;
     readonly ulong[] pipes = new ulong[PipeKinds.Length], p = new ulong[PipeKinds.Length];
     long last, frame, alloc;
     int jit, gc0, gc2;
@@ -47,6 +53,8 @@ public sealed partial class FirstUseCensus : Node
     {
         ProcessMode = ProcessModeEnum.Always;
         ProcessPriority = int.MinValue;
+        File.WriteAllText(OutPath, "frame\tms\tstep\tcanvas\tmesh\tsurface\tdraw\tspec\tjit\tjit_us\tgc0\tgc2\talloc_kb\tobjects\tvideo_kb\n");
+        lastWrite = Stopwatch.GetTimestamp();
         Snap();
         GD.Print($"first use census: every frame to {OutPath}, from process frame {Engine.GetProcessFrames() + 1}");
     }
@@ -82,23 +90,43 @@ public sealed partial class FirstUseCensus : Node
             r.VideoKb = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / 1024;
             frame++;
         }
+        if (Stopwatch.GetElapsedTime(lastWrite).TotalSeconds >= WriteSec && writing.IsCompleted) Write();
         Snap();
         last = Stopwatch.GetTimestamp();
     }
 
-    public override void _ExitTree()
+    /// <summary>Hands the rows so far to a worker, which adds them to the file; the next go into the array it is done with.</summary>
+    void Write()
     {
-        var sb = new StringBuilder("frame\tms\tstep\tcanvas\tmesh\tsurface\tdraw\tspec\tjit\tjit_us\tgc0\tgc2\talloc_kb\tobjects\tvideo_kb\n");
+        lastWrite = Stopwatch.GetTimestamp();
+        if (writing.Exception is { } e) GD.PushWarning($"first use census: {e.InnerException?.Message}");
+        (rows, written) = (written, rows);
+        var (block, n) = (written, count);
+        total += n;
+        count = 0;
+        writing = Task.Run(() => Append(block, n));
+    }
+
+    static void Append(Row[] block, int n)
+    {
+        var sb = new StringBuilder();
         var ic = CultureInfo.InvariantCulture;
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < n; i++)
         {
-            ref var r = ref rows[i];
+            ref var r = ref block[i];
             sb.Append(r.Frame).Append('\t').Append(r.Ms.ToString("F2", ic)).Append('\t').Append(r.Step ?? "").Append('\t')
               .Append(r.P0).Append('\t').Append(r.P1).Append('\t').Append(r.P2).Append('\t').Append(r.P3).Append('\t').Append(r.P4).Append('\t')
               .Append(r.Jit).Append('\t').Append(r.JitUs).Append('\t').Append(r.Gc0).Append('\t').Append(r.Gc2).Append('\t').Append(r.AllocKb).Append('\t')
               .Append(r.Objects).Append('\t').Append(r.VideoKb).Append('\n');
         }
-        File.WriteAllText(OutPath, sb.ToString());
-        GD.Print($"first use census: {count} frames written to {OutPath}");
+        File.AppendAllText(OutPath, sb.ToString());
+    }
+
+    public override void _ExitTree()
+    {
+        try { writing.Wait(); } catch (AggregateException) { }   // Write reports it
+        Write();
+        writing.Wait();
+        GD.Print($"first use census: {total} frames written to {OutPath}");
     }
 }

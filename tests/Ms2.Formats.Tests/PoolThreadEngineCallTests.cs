@@ -319,6 +319,8 @@ public class PoolThreadEngineCallTests
             "EngineCalls.Enter and Leave, which the quit waits for; it lets them go at once when the quit has closed the calls"),
         new("scripts/NativeHeap.cs", "MallocTrim(0)", null,
             "the C library's freed memory given back after setup: malloc_trim, no engine"),
+        new("scripts/FirstUseCensus.cs", "Task.Run(() => Append(block, n))", null,
+            "the first-use census's rows (diagnostic): formats the rows handed over and adds them to its file; the frame thread takes that array back only when this is done"),
         new("scripts/FileCacheStart.cs", "FileCacheWarmer.Run(Groups(dir), room", null,
             "the read of the small files, at the start and at a field's load: file reads into a buffer of its own (Ms2.Formats, no " +
             "engine; the memory is asked before it starts), the layouts' folder by UiCode.DllPath, which setup's worker asks too; its log " +
