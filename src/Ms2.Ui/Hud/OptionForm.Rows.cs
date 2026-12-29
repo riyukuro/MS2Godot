@@ -68,7 +68,8 @@ public sealed partial class OptionForm
         for (int r = 0; r < rows.Count; r++)
         {
             var row = rows[r];
-            under = sheet.Key == 0 || row.Under == null ? null : sheet.rows.Find(c => c.Def is { } d && (d.Name == row.Under || d.Or == row.Under && d.Or != null));
+            under = sheet.Key == 0 || row.Under == null ? null : sheet.rows.Find(c => c.Def is { } d && (d.Name == row.Under || d.Or == row.Under && d.Or != null))
+                ?? sheet.rows.FindLast(c => c.Def != null && c.Shown);     // the client's row is not on this page: under its last one
             if (under != null)
             {
                 at = sheet.rows.IndexOf(under) + 1;
@@ -154,7 +155,7 @@ public sealed partial class OptionForm
         if (sheet.Key != 0)
         {
             Steps(sheet, ref toLabel, ref toLine);
-            PlaceUnder(sheet, toLine);
+            PlaceUnder(sheet, toLabel, toLine);
             lineY = ClientEnd(sheet, toLine, out bool endsWithLine);
             if (sheet.rows.Find(c => c.Def != null && c.Kind == OptionKind.Check) is { } tick) checkX = tick.X;
             lineX = CommonLineX(sheet);
@@ -167,7 +168,7 @@ public sealed partial class OptionForm
 
     /// <summary>Our rows that stand under a row of the client's, at the steps of the page; what the client has below moves down as far
     /// as they need.</summary>
-    void PlaceUnder(OptionSheet sheet, double toLine)
+    void PlaceUnder(OptionSheet sheet, double toLabel, double toLine)
     {
         double pushed = 0;
         for (int i = 0; i < sheet.rows.Count; i++)
@@ -180,10 +181,11 @@ public sealed partial class OptionForm
             {
                 OptionKind.Drop => (DropPitch, DropToLine),
                 OptionKind.Slider => (CheckPitch, toLine),
+                OptionKind.Line => (double.NaN, 0),      // the page's last part: as any row under a line
                 _ => (CheckPitch, CheckToLine),
             };
             double next = c.Y + step;
-            var (end, after) = PlaceOwn(sheet, c, c.Y, next, LineToLabel, toLine, c.Kind == OptionKind.Check ? c.X : CheckX, LineX);
+            var (end, after) = PlaceOwn(sheet, c, c.Y, next, c.Kind == OptionKind.Line ? toLabel : LineToLabel, toLine, c.Kind == OptionKind.Check ? c.X : CheckX, LineX);
             if (double.IsNaN(after)) continue;
             // a line stands a little further below a list than the next row does
             var below = sheet.rows.Find(o => o.Def != null && o.Shown && o.Def.Y > c.Def.Y);

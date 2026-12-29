@@ -52,6 +52,21 @@ public class OptionPlacesTests
         Assert.That(found, Is.EquivalentTo(Places.Select(q => q.Under)));
     }
 
+    /// <summary>The Gamepad page of the data without a vibration row: our strength slider stands after the client's last row, with a line
+    /// before the rows that follow, in both windows.</summary>
+    [Test, GameData]
+    public void WithoutItsClientRowOursStandsAfterTheLastOne()
+    {
+        var p = OptionFormTests.Open(features: true, setup: h => h.Features.Remove(0xc3));
+        p.Show(p.Tabs.Keys.First(t => { p.Show(t); return p.Row("m_padRumbleStrength") != null && p.Row("m_bGamePadUse") != null; }));
+        Assert.That(p.Row("m_bVibration"), Is.Null);
+        var rows = p.Form.Current.Rows.Where(c => IsRow(c) || c.Shown && c.Kind == OptionKind.Line).ToList();
+        int at = rows.IndexOf(p.Row("m_padRumbleStrength"));
+        Assert.That(rows[at + 1].Kind, Is.EqualTo(OptionKind.Line));
+        foreach (var c in rows.Where(c => c.Own && c.Name.Length > 0 && p.Control(c.Name) != null))
+            Assert.That(Y(p.Control(c.Name), p.H), Is.EqualTo(c.Y).Within(1), c.Name);
+    }
+
     /// <summary>With more than one monitor, the list of them stands under the resolution.</summary>
     [Test, GameData]
     public void TheMonitorStandsUnderTheResolution()
