@@ -1527,6 +1527,9 @@
   <data name="$s_ms2godot_opt_default_0_the_originals_angle_range" xml:space="preserve">
     <value>기본값: 0 (원작의 각도). 범위는 -15~+45입니다.</value>
   </data>
+  <data name="$s_ms2godot_opt_extra_zoom_out" xml:space="preserve">
+    <value>추가 축소 거리</value>
+  </data>
   <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
     <value>최대 축소 거리</value>
   </data>
@@ -1629,8 +1632,11 @@
   <data name="$s_ms2godot_opt_ui_scale" xml:space="preserve">
     <value>UI 크기</value>
   </data>
-  <data name="$s_ms2godot_opt_scales_the_whole_interface_the_ui_is" xml:space="preserve">
-    <value>UI 전체를 키웁니다. 벡터 그림이라 선명하게 유지됩니다.</value>
+  <data name="$s_ms2godot_opt_extra_ui_scale" xml:space="preserve">
+    <value>UI 추가 확대</value>
+  </data>
+  <data name="$s_ms2godot_opt_makes_the_whole_interface_larger_on_top" xml:space="preserve">
+    <value>위의 크기에 더해 UI 전체를 키웁니다. 벡터 그림이라 선명하게 유지됩니다.</value>
   </data>
   <data name="$s_ms2godot_opt_default_100_range_100_to_200" xml:space="preserve">
     <value>기본값: 100%. 범위는 100~200%입니다.</value>
@@ -1677,15 +1683,6 @@
   <data name="$s_ms2godot_opt_damage_text_size" xml:space="preserve">
     <value>대미지 표시 크기</value>
   </data>
-  <data name="$s_ms2godot_opt_size_of_damage_numbers_up_to_200" xml:space="preserve">
-    <value>대미지 숫자의 크기입니다. 최대 200%.</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_follows_damage_size_on_the" xml:space="preserve">
-    <value>기본값: 인터페이스 페이지의 대미지 크기를 따릅니다.</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_interface" xml:space="preserve">
-    <value>기본 (인터페이스)</value>
-  </data>
   <data name="$s_ms2godot_opt_trade" xml:space="preserve">
     <value>거래</value>
   </data>
@@ -1710,8 +1707,8 @@
   <data name="$s_ms2godot_opt_default_on_needs_display_fps" xml:space="preserve">
     <value>기본값: 켜짐. FPS 표시가 필요합니다.</value>
   </data>
-  <data name="$s_ms2godot_opt_display_monitor" xml:space="preserve">
-    <value>사용할 모니터</value>
+  <data name="$s_ms2godot_opt_monitor" xml:space="preserve">
+    <value>모니터</value>
   </data>
   <data name="$s_ms2godot_opt_the_monitor_the_game_uses_in_full" xml:space="preserve">
     <value>전체 화면과 창 모드에서 사용할 모니터입니다.</value>
@@ -2631,12 +2628,6 @@
   <data name="$s_ms2godot_opt_background_limit" xml:space="preserve">
     <value>백그라운드 제한</value>
   </data>
-  <data name="$s_ms2godot_opt_the_frame_rate_cap_in_the_background" xml:space="preserve">
-    <value>백그라운드에서의 프레임 제한입니다.</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_30_fps" xml:space="preserve">
-    <value>기본값: 30 FPS.</value>
-  </data>
   <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
     <value>입력이 없을 때 제한</value>
   </data>
@@ -2718,11 +2709,14 @@
   <data name="$s_ms2godot_opt_hdr_monitor" xml:space="preserve">
     <value>HDR 모니터</value>
   </data>
+  <data name="$s_ms2godot_opt_hdr_glow" xml:space="preserve">
+    <value>HDR 빛 번짐</value>
+  </data>
   <data name="$s_ms2godot_opt_hdr_monitor_output" xml:space="preserve">
     <value>HDR 출력</value>
   </data>
-  <data name="$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor" xml:space="preserve">
-    <value>HDR 모니터에 HDR로 출력합니다.</value>
+  <data name="$s_ms2godot_opt_sends_the_picture_to_an_hdr_monitor_with" xml:space="preserve">
+    <value>HDR 모니터의 밝기를 모두 써서 출력합니다. 빛 번짐은 따로 설정합니다.</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_needs_an_hdr_display_on" xml:space="preserve">
     <value>기본값: 꺼짐. Windows나 Wayland의 HDR 화면이 필요합니다.</value>
@@ -3048,11 +3042,8 @@
   <data name="$s_ms2godot_opt_performance" xml:space="preserve">
     <value>성능</value>
   </data>
-  <data name="$s_ms2godot_opt_frame_rate_limits_and_render_quality" xml:space="preserve">
-    <value>프레임 제한과 화면 품질.</value>
-  </data>
-  <data name="$s_ms2godot_opt_hdr_output_and_its_brightness" xml:space="preserve">
-    <value>HDR 출력과 밝기.</value>
+  <data name="$s_ms2godot_opt_handheld_preset_and_render_quality" xml:space="preserve">
+    <value>휴대용 기기 설정과 화면 품질.</value>
   </data>
   <data name="$s_ms2godot_opt_day_and_night_ray_traced_shadows_and" xml:space="preserve">
     <value>낮과 밤, 레이 트레이싱 그림자, 패스 트레이싱.</value>
@@ -3518,6 +3509,9 @@
   </data>
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>휴대용 기기 설정으로 정해져 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_draws_a_glow_around_bright_things_on_any_screen" xml:space="preserve">
+    <value>밝은 것 주위에 빛 번짐을 그립니다. 모든 화면에서 됩니다.</value>
   </data>
   <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
     <value>그래픽 카드 부담이 늘어나며, 오래된 그래픽 카드일수록 더 큽니다.</value>

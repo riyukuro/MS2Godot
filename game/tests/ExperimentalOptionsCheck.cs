@@ -349,7 +349,7 @@ public partial class ExperimentalOptionsDriver : Node
         (OwnOptionTab.Windows, "windows"), (OwnOptionTab.Chat, "chat"), (OwnOptionTab.Notifications, "notifications"),
         (OwnOptionTab.Privacy, "privacy"), (OwnOptionTab.Screenshots, "screenshots"), (OwnOptionTab.Housing, "housing"),
         (OwnOptionTab.Backup, "backup"), (OwnOptionTab.Graphics, "graphics"), (OwnOptionTab.Performance, "performance"),
-        (OwnOptionTab.HdrMonitor, "hdr"), (OwnOptionTab.Lighting, "lighting"), (OwnOptionTab.Sound, "sound"),
+        (OwnOptionTab.Lighting, "lighting"), (OwnOptionTab.Sound, "sound"),
         (OwnOptionTab.SoundOutput, "sound_output"), (OwnOptionTab.GamePad, "gamepad"), (OwnOptionTab.Touch, "touch"), (OwnOptionTab.Accessibility, "accessibility"),
     };
 
@@ -759,15 +759,16 @@ public partial class ExperimentalOptionsDriver : Node
     async System.Threading.Tasks.Task SetIntsAcrossTabs(FrontEndOptions o)
     {
         var c = o.Host.Movie;
-        await To(o, "frame_limit");   // Graphics / Performance
+        await To(o, "frame_limit");   // Graphics / Basic Settings
         c.SetSelectedIndex(Control("frame_limit"), FrameLimiter.PresetIndexOf(60));
-        c.SetSelectedIndex(Control("bg_frame_limit"), FrameLimiter.BgPresetIndexOf(60));
+        c.SetSelectedIndex(Control("bg_frame_limit"), System.Array.IndexOf(FrameLimiter.BgPresets, 60));   // also turns the limit on
         c.SetSelectedIndex(Control(IdleFrameCap.Key), 2);
-        c.SetSelectedIndex(Control("fsr"), 3);   // Performance
+        c.SetSelectedIndex(Control("screen_aa"), 1);
+        await To(o, "fsr");   // Graphics / Performance
+        c.SetSelectedIndex(Control("fsr"), 3);
         c.SetValue(Control("fsr_sharpness"), 7f);
         c.SetSelectedIndex(Control(TextureDetailOptions.Key), 1);
         c.SetSelectedIndex(Control("anisotropic"), 4);
-        c.SetSelectedIndex(Control("screen_aa"), 1);
         c.SetSelectedIndex(Control("view_distance"), 4);
         await Select(o, 2, 0);   // Sound
         c.SetValue(Control("bg_volume"), 25f);
@@ -801,15 +802,16 @@ public partial class ExperimentalOptionsDriver : Node
     {
         var c = o.Host.Movie;
         void Eq(string key, int? got, int want) { if (got != want) Fail($"{where}: {key} shows {got}, not {want}"); }
-        await To(o, "frame_limit");   // Graphics / Performance
+        await To(o, "frame_limit");   // Graphics / Basic Settings
         Eq("frame_limit", c.GetSelectedIndex(Control("frame_limit")), changed ? FrameLimiter.PresetIndexOf(60) : 0);
-        Eq("bg_frame_limit", c.GetSelectedIndex(Control("bg_frame_limit")), changed ? FrameLimiter.BgPresetIndexOf(60) : FrameLimiter.BgPresetIndexOf(FrameLimiter.DefaultBgFps));
+        Eq("bg_frame_limit", c.GetSelectedIndex(Control("bg_frame_limit")), changed ? System.Array.IndexOf(FrameLimiter.BgPresets, 60) : 0);   // off shows the first entry
         Eq(IdleFrameCap.Key, c.GetSelectedIndex(Control(IdleFrameCap.Key)), changed ? 2 : 0);
+        Eq("screen_aa", c.GetSelectedIndex(Control("screen_aa")), changed ? 1 : 0);
+        await To(o, "fsr");   // Graphics / Performance
         Eq("fsr", c.GetSelectedIndex(Control("fsr")), changed ? 3 : 0);
         Eq("fsr_sharpness", (int?)System.MathF.Round(c.GetValue(Control("fsr_sharpness")) ?? -1f), changed ? 7 : RenderFilterOptions.DefaultFsrSharpnessSteps);
         Eq(TextureDetailOptions.Key, c.GetSelectedIndex(Control(TextureDetailOptions.Key)), changed ? 1 : 0);
         Eq("anisotropic", c.GetSelectedIndex(Control("anisotropic")), changed ? 4 : 2);
-        Eq("screen_aa", c.GetSelectedIndex(Control("screen_aa")), changed ? 1 : 0);
         Eq("view_distance", c.GetSelectedIndex(Control("view_distance")), changed ? 4 : 0);
         await Select(o, 2, 0);   // Sound
         Eq("bg_volume", (int?)System.MathF.Round(c.GetValue(Control("bg_volume")) ?? -1f), changed ? 25 : FrameLimiter.DefaultBgVolume);
@@ -841,7 +843,7 @@ public partial class ExperimentalOptionsDriver : Node
 
     async System.Threading.Tasks.Task CheckShownAcrossTabs(string where, FrontEndOptions o, IReadOnlyDictionary<string, bool> want)
     {
-        foreach (var group in want.GroupBy(kv => ExperimentalOptionPage.TabOf(kv.Key)))
+        foreach (var group in want.Where(kv => !ExperimentalOptionPage.IsJoined(kv.Key)).GroupBy(kv => ExperimentalOptionPage.TabOf(kv.Key)))
         {
             var nav = NavOf(o, group.Key);
             await Select(o, nav.Opt, nav.Cat);
@@ -852,7 +854,7 @@ public partial class ExperimentalOptionsDriver : Node
 
     async System.Threading.Tasks.Task SetBoolsAcrossTabs(FrontEndOptions o, IEnumerable<string> keys, bool on)
     {
-        foreach (var group in keys.GroupBy(ExperimentalOptionPage.TabOf))
+        foreach (var group in keys.Where(k => !ExperimentalOptionPage.IsJoined(k)).GroupBy(ExperimentalOptionPage.TabOf))
         {
             var nav = NavOf(o, group.Key);
             await Select(o, nav.Opt, nav.Cat);
@@ -1096,7 +1098,7 @@ public partial class ExperimentalOptionsDriver : Node
         // every choice on + HDR sliders & int settings changed across their new tabs, OK
         var allOn = Keys.ToDictionary(k => k, _ => true);
         await SetBoolsAcrossTabs(o, Keys, true);
-        await To(o, "hdr_peak_nits");   // Graphics / HDR Monitor
+        await To(o, "hdr_peak_nits");   // Graphics / Basic Settings
         c.SetValue(SliderControl("hdr_peak_nits"), 1400f);
         c.SetValue(SliderControl("hdr_paper_white_nits"), 260f);
         await SetIntsAcrossTabs(o);

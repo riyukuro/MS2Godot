@@ -56,10 +56,29 @@ public sealed partial class OptionForm
 
     void AddOwnParts(OptionSheet sheet, IReadOnlyList<OwnRow> rows)
     {
-        if (sheet.Key != 0) sheet.rows.Add(new OptionControl { Kind = OptionKind.Line, Own = true, Row = -2, X = LineX, Width = TabWidth, Height = 2 });
+        // the rows with a client row to stand under come first in the list; the others go after the client's last one
+        int at = 0;
+        OptionControl under = null;
+        bool tail = false;
+        void Put(OptionControl c)
+        {
+            c.Under = under;
+            if (under == null) sheet.rows.Add(c); else sheet.rows.Insert(at++, c);
+        }
         for (int r = 0; r < rows.Count; r++)
         {
             var row = rows[r];
+            under = sheet.Key == 0 || row.Under == null ? null : sheet.rows.Find(c => c.Def is { } d && (d.Name == row.Under || d.Or == row.Under && d.Or != null));
+            if (under != null)
+            {
+                at = sheet.rows.IndexOf(under) + 1;
+                while (at < sheet.rows.Count && sheet.rows[at].Under == under) at++;
+            }
+            else if (!tail)
+            {
+                tail = true;
+                if (sheet.Key != 0) Put(new OptionControl { Kind = OptionKind.Line, Own = true, Row = -2, X = LineX, Width = TabWidth, Height = 2 });
+            }
             OptionControl Label(OptionControl owner)
             {
                 var label = new OptionControl
@@ -67,27 +86,27 @@ public sealed partial class OptionForm
                     Kind = OptionKind.Heading, Own = true, Row = r, Name = ExperimentalOptionPage.LabelName(row.Name), Label = row.Text ?? "",
                     Height = LabelHeight, Owner = owner, Tip = owner.Tip,
                 };
-                sheet.rows.Add(label);
+                Put(label);
                 return label;
             }
             string tip = string.IsNullOrEmpty(row.Tip) ? null : row.Tip;
             switch (row.Kind)
             {
                 case OwnRowKind.Line:
-                    sheet.rows.Add(new OptionControl { Kind = OptionKind.Line, Own = true, Row = r, X = LineX, Width = TabWidth, Height = 2 });
+                    Put(new OptionControl { Kind = OptionKind.Line, Own = true, Row = r, X = LineX, Width = TabWidth, Height = 2 });
                     break;
                 case OwnRowKind.Header:
-                    sheet.rows.Add(new OptionControl { Kind = OptionKind.Heading, Own = true, Row = r, Name = HeadingName(r), Label = row.Text ?? "", Height = LabelHeight });
+                    Put(new OptionControl { Kind = OptionKind.Heading, Own = true, Row = r, Name = HeadingName(r), Label = row.Text ?? "", Height = LabelHeight });
                     break;
                 case OwnRowKind.Note:
-                    sheet.rows.Add(new OptionControl { Kind = OptionKind.Note, Own = true, Row = r, Name = row.Name, Label = row.Text ?? "", Height = LabelHeight });
+                    Put(new OptionControl { Kind = OptionKind.Note, Own = true, Row = r, Name = row.Name, Label = row.Text ?? "", Height = LabelHeight });
                     break;
                 case OwnRowKind.Check:
-                    sheet.rows.Add(new OptionControl
+                    Put(new OptionControl
                     { Kind = OptionKind.Check, Own = true, Row = r, Name = row.Name, Label = row.Text ?? "", Height = OptionRows.RowHeight, Tip = tip });
                     break;
                 case OwnRowKind.Button:
-                    sheet.rows.Add(new OptionControl
+                    Put(new OptionControl
                     { Kind = OptionKind.Button, Own = true, Row = r, Name = row.Name, Label = row.Text ?? "", Width = ButtonWidth, Height = 29, Tip = tip });
                     break;
                 case OwnRowKind.Slider:
@@ -97,7 +116,7 @@ public sealed partial class OptionForm
                         Min = row.Min, Max = row.Max, Step = row.Step, Track = sheet.Key is 1 or 2 ? LongTrack : OwnTrack, Value = row.Min, Tip = tip,
                     };
                     Label(slider);
-                    sheet.rows.Add(slider);
+                    Put(slider);
                     break;
                 case OwnRowKind.Choice:
                     var drop = new OptionControl
@@ -106,9 +125,9 @@ public sealed partial class OptionForm
                         Items = row.Items ?? Array.Empty<string>(), Index = 0, MenuRows = Math.Clamp(row.Items?.Length ?? 1, 1, 8),
                     };
                     Label(drop);
-                    sheet.rows.Add(drop);
+                    Put(drop);
                     if (!string.IsNullOrEmpty(row.SecondaryName))
-                        sheet.rows.Add(new OptionControl
+                        Put(new OptionControl
                         { Kind = OptionKind.Input, Own = true, Row = r, Name = row.SecondaryName, Width = FieldWidth, Height = 30, MaxChars = 4 });
                     break;
             }
@@ -135,14 +154,41 @@ public sealed partial class OptionForm
         if (sheet.Key != 0)
         {
             Steps(sheet, ref toLabel, ref toLine);
+            PlaceUnder(sheet, toLine);
             lineY = ClientEnd(sheet, toLine, out bool endsWithLine);
             if (sheet.rows.Find(c => c.Def != null && c.Kind == OptionKind.Check) is { } tick) checkX = tick.X;
             lineX = CommonLineX(sheet);
             if (sheet.rows.Find(c => c.Own && c.Row == -2) is { } split) (split.X, split.Y, split.Shown) = (lineX, lineY, !endsWithLine);
         }
-        sheet.Height = sheet.ownRows is { Count: > 0 } ? PlaceOwn(sheet, lineY, toLabel, toLine, checkX, lineX) : lineY;
+        sheet.Height = sheet.rows.Exists(c => c.Own && c.Under == null) ? PlaceOwn(sheet, null, lineY, double.NaN, toLabel, toLine, checkX, lineX).End : lineY;
         // the movie counts the Status page up to where its last row begins, shown or not
         if (sheet.Key == 3) sheet.Height = sheet.rows.Find(c => c.Name == "m_displayHideHighlightMenu")?.Y ?? sheet.rows.Max(c => c.Y) + CheckPitch;
+    }
+
+    /// <summary>Our rows that stand under a row of the client's, at the steps of the page; what the client has below moves down as far
+    /// as they need.</summary>
+    void PlaceUnder(OptionSheet sheet, double toLine)
+    {
+        double pushed = 0;
+        for (int i = 0; i < sheet.rows.Count; i++)
+        {
+            var c = sheet.rows[i];
+            if (c.Def == null) continue;
+            c.Y += pushed;
+            if (i + 1 >= sheet.rows.Count || sheet.rows[i + 1].Under != c) continue;
+            var (step, gap) = c.Kind switch
+            {
+                OptionKind.Drop => (DropPitch, DropToLine),
+                OptionKind.Slider => (CheckPitch, toLine),
+                _ => (CheckPitch, CheckToLine),
+            };
+            double next = c.Y + step;
+            var (end, after) = PlaceOwn(sheet, c, c.Y, next, LineToLabel, toLine, c.Kind == OptionKind.Check ? c.X : CheckX, LineX);
+            if (double.IsNaN(after)) continue;
+            // a line stands a little further below a list than the next row does
+            var below = sheet.rows.Find(o => o.Def != null && o.Shown && o.Def.Y > c.Def.Y);
+            pushed += below == null || below.Kind == OptionKind.Line ? end - (c.Y + gap) : after - next;
+        }
     }
 
     /// <summary>The page's own steps from a line to a slider's label and from the slider to the next line.</summary>
@@ -172,10 +218,16 @@ public sealed partial class OptionForm
         double line = -1, top = -1, end = 0;
         foreach (var c in sheet.rows)
         {
-            if (c.Def == null || !c.Shown) continue;
+            if (c.Def == null && c.Under == null || !c.Shown) continue;
             if (c.Kind == OptionKind.Line) { line = Math.Max(line, c.Y); continue; }
             top = Math.Max(top, c.Y);
-            end = Math.Max(end, c.Kind == OptionKind.Slider ? c.Y + sliderToLine : c.Y + c.Height + CheckToLine - OptionRows.RowHeight);
+            end = Math.Max(end, c.Y + c.Kind switch
+            {
+                OptionKind.Slider => sliderToLine,
+                OptionKind.Drop when c.Own => DropToLine,
+                OptionKind.Note => NoteToLine,
+                _ => c.Height + CheckToLine - OptionRows.RowHeight,
+            });
         }
         endsWithLine = line >= 0 && line >= top;
         return endsWithLine ? line : end;
@@ -195,10 +247,14 @@ public sealed partial class OptionForm
         return best;
     }
 
-    double PlaceOwn(OptionSheet sheet, double lineY, double toLabel, double toLine, double checkX, double lineX)
+    /// <summary>Places our rows <paramref name="under"/> a row of the client's (null: those after its last one), the first at
+    /// <paramref name="next"/> or under the line at <paramref name="lineY"/> when that is not a number. Says where a line after them
+    /// goes and where a further row (not a number when none is shown).</summary>
+    (double End, double Next) PlaceOwn(OptionSheet sheet, OptionControl under, double lineY, double next, double toLabel, double toLine, double checkX, double lineX)
     {
         double pageEnd = lineX + TabWidth;
-        double next = double.NaN, end = lineY, lastY = lineY;
+        double end = lineY, lastY = lineY;
+        bool any = false;
         var last = OptionKind.Line;
         double Row(double underLine) => double.IsNaN(next) ? lineY + underLine : next;
         // the drop lists of a run stand right of the run's longest label
@@ -213,6 +269,8 @@ public sealed partial class OptionForm
                 if (field != null) w = Math.Max(w, DropWidth + DropGap + field.Width);
             }
             double x = LabelX + Math.Ceiling(widest) + DropGap;
+            // under a list that has its name beside it, in that one's column when the names leave room for it
+            if (under is { Kind: OptionKind.Drop } && under.X > x - DropGap / 2) x = under.X;
             if (x + w > pageEnd) x = Math.Max(LabelX, pageEnd - w);
             foreach (var (label, drop, field) in run)
             {
@@ -225,7 +283,8 @@ public sealed partial class OptionForm
         for (int i = 0; i < sheet.rows.Count; i++)
         {
             var c = sheet.rows[i];
-            if (!c.Own || c.Row < 0) continue;
+            if (!c.Own || c.Row < 0 || c.Under != under || !(c.Owner ?? c).Shown) continue;
+            any = true;
             if (c.Kind is OptionKind.Line or OptionKind.Heading && c.Owner == null) EndRun();
             switch (c.Kind)
             {
@@ -267,6 +326,6 @@ public sealed partial class OptionForm
             if (c.Kind is not (OptionKind.Note or OptionKind.Input)) last = c.Kind;     // a field belongs to the list before it
         }
         EndRun();
-        return end;
+        return (end, any ? next : double.NaN);
     }
 }

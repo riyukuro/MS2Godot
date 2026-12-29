@@ -1528,6 +1528,9 @@
   <data name="$s_ms2godot_opt_default_0_the_originals_angle_range" xml:space="preserve">
     <value>初期値：0（原作の視野角）。範囲は-15～+45。</value>
   </data>
+  <data name="$s_ms2godot_opt_extra_zoom_out" xml:space="preserve">
+    <value>追加ズームアウト</value>
+  </data>
   <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
     <value>最大ズームアウト</value>
   </data>
@@ -1630,8 +1633,11 @@
   <data name="$s_ms2godot_opt_ui_scale" xml:space="preserve">
     <value>UIの拡大率</value>
   </data>
-  <data name="$s_ms2godot_opt_scales_the_whole_interface_the_ui_is" xml:space="preserve">
-    <value>UI全体を拡大します。ベクター画像なので、くっきりしたままです。</value>
+  <data name="$s_ms2godot_opt_extra_ui_scale" xml:space="preserve">
+    <value>UIの追加拡大率</value>
+  </data>
+  <data name="$s_ms2godot_opt_makes_the_whole_interface_larger_on_top" xml:space="preserve">
+    <value>上のサイズに加えて、UI全体を拡大します。ベクター画像なので、くっきりしたままです。</value>
   </data>
   <data name="$s_ms2godot_opt_default_100_range_100_to_200" xml:space="preserve">
     <value>初期値：100%。範囲は100～200%。</value>
@@ -1678,15 +1684,6 @@
   <data name="$s_ms2godot_opt_damage_text_size" xml:space="preserve">
     <value>ダメージ表示の大きさ</value>
   </data>
-  <data name="$s_ms2godot_opt_size_of_damage_numbers_up_to_200" xml:space="preserve">
-    <value>ダメージの数字の大きさです。最大200%。</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_follows_damage_size_on_the" xml:space="preserve">
-    <value>初期値：インタフェースのページの「ダメージサイズ」に合わせます。</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_interface" xml:space="preserve">
-    <value>初期値（インタフェース）</value>
-  </data>
   <data name="$s_ms2godot_opt_trade" xml:space="preserve">
     <value>取引</value>
   </data>
@@ -1711,8 +1708,8 @@
   <data name="$s_ms2godot_opt_default_on_needs_display_fps" xml:space="preserve">
     <value>初期値：オン。「FPS表示」が必要です。</value>
   </data>
-  <data name="$s_ms2godot_opt_display_monitor" xml:space="preserve">
-    <value>使用するモニター</value>
+  <data name="$s_ms2godot_opt_monitor" xml:space="preserve">
+    <value>モニター</value>
   </data>
   <data name="$s_ms2godot_opt_the_monitor_the_game_uses_in_full" xml:space="preserve">
     <value>全画面とウィンドウで使うモニターです。</value>
@@ -2632,12 +2629,6 @@
   <data name="$s_ms2godot_opt_background_limit" xml:space="preserve">
     <value>バックグラウンドの上限</value>
   </data>
-  <data name="$s_ms2godot_opt_the_frame_rate_cap_in_the_background" xml:space="preserve">
-    <value>バックグラウンドのときのフレームレートの上限です。</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_30_fps" xml:space="preserve">
-    <value>初期値：30 FPS。</value>
-  </data>
   <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
     <value>操作がないときに制限</value>
   </data>
@@ -2719,11 +2710,14 @@
   <data name="$s_ms2godot_opt_hdr_monitor" xml:space="preserve">
     <value>HDRモニター</value>
   </data>
+  <data name="$s_ms2godot_opt_hdr_glow" xml:space="preserve">
+    <value>HDRグロー</value>
+  </data>
   <data name="$s_ms2godot_opt_hdr_monitor_output" xml:space="preserve">
     <value>HDR出力</value>
   </data>
-  <data name="$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor" xml:space="preserve">
-    <value>HDRモニターにHDRで表示します。</value>
+  <data name="$s_ms2godot_opt_sends_the_picture_to_an_hdr_monitor_with" xml:space="preserve">
+    <value>HDRモニターの明るさを生かして表示します。グローは別の設定です。</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_needs_an_hdr_display_on" xml:space="preserve">
     <value>初期値：オフ。WindowsかWaylandのHDR画面が必要です。</value>
@@ -3049,11 +3043,8 @@
   <data name="$s_ms2godot_opt_performance" xml:space="preserve">
     <value>パフォーマンス</value>
   </data>
-  <data name="$s_ms2godot_opt_frame_rate_limits_and_render_quality" xml:space="preserve">
-    <value>フレームレートの上限と画質。</value>
-  </data>
-  <data name="$s_ms2godot_opt_hdr_output_and_its_brightness" xml:space="preserve">
-    <value>HDR出力と明るさ。</value>
+  <data name="$s_ms2godot_opt_handheld_preset_and_render_quality" xml:space="preserve">
+    <value>携帯ゲーム機向け設定と画質。</value>
   </data>
   <data name="$s_ms2godot_opt_day_and_night_ray_traced_shadows_and" xml:space="preserve">
     <value>昼と夜、レイトレーシングの影、パストレーシング。</value>
@@ -3519,6 +3510,9 @@
   </data>
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>携帯ゲーム機向け設定で決まっています。</value>
+  </data>
+  <data name="$s_ms2godot_say_draws_a_glow_around_bright_things_on_any_screen" xml:space="preserve">
+    <value>明るいもののまわりに光のにじみを描きます。どの画面でも使えます。</value>
   </data>
   <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
     <value>グラフィックカードの負担が増えます。古いカードほど大きくなります。</value>

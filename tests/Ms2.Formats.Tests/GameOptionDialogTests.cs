@@ -54,8 +54,7 @@ public class GameOptionDialogTests
         public int Build = 0x32, Scene, Benchmark = 1;
         public bool HdrBloomByDefault { get; set; } = true;
         public bool ExclusiveScreenOffered { get; set; }
-        public bool Bound = true, Free = true, Playing, Active = true, DamageTextScaleOverridden;
-        public bool IsDamageTextScaleOverridden => DamageTextScaleOverridden;
+        public bool Bound = true, Free = true, Playing, Active = true;
         public GameOption Opt = new(2);
         public ScreenModes M = new(new[]
         {
@@ -503,9 +502,9 @@ public class GameOptionDialogTests
             Locks = { ["hdr_paper_white_nits"] = "Set by the environment (MS2_HDR_PAPER_WHITE_NITS)." },
         };
         var (d, h, _, _) = OpenWithOwn(13, store);
-        var gfx = d.ExtrasOf(OwnOptionTab.HdrMonitor);
+        var gfx = d.ExtrasOf(OwnOptionTab.Graphics);
         var t = h.T;
-        Show(d, OwnOptionTab.HdrMonitor);
+        Show(d, OwnOptionTab.Graphics);
         Assert.That(t.Selected["m_hdrOutput"], Is.True);
         Assert.That(t.Values["m_hdrPeakNits"], Is.EqualTo(1400f));
         Assert.That(t.Values["m_hdrPaperWhiteNits"], Is.EqualTo(250f));
@@ -533,7 +532,7 @@ public class GameOptionDialogTests
         Assert.That(store.NumberSaves, Is.Empty);
 
         // Save snaps and persists free slider only
-        Reopen(d, OwnOptionTab.HdrMonitor);
+        Reopen(d, OwnOptionTab.Graphics);
         t.Values["m_hdrPeakNits"] = 1626f;
    // snaps to 1650 (step 50)
         t.Values["m_hdrPaperWhiteNits"] = 120f;
@@ -564,15 +563,15 @@ public class GameOptionDialogTests
     {
         var store = new Store { Values = { ["hdr_output"] = !monitorHdr } };
         var (d, h, _, _) = OpenWithOwn(13, store);
-        var gfx = d.ExtrasOf(OwnOptionTab.HdrMonitor);
+        var gfx = d.ExtrasOf(OwnOptionTab.Graphics);
         h.Opt.GraphicOption.DisplayHdr = !graphicHdr;
         d.OnLoadComplete();
 
-        // Graphics -> m_hdr, then HDR Monitor -> m_hdrOutput
+        // both on Graphics, one below the other
         Show(d, OwnOptionTab.Graphics);
         h.T.Selected["m_hdr"] = graphicHdr;
         d.Call("OnCloseTab");
-        Show(d, OwnOptionTab.HdrMonitor);
+        Show(d, OwnOptionTab.Graphics);
         h.T.Selected["m_hdrOutput"] = monitorHdr;
 
         d.Call("OnSave");
@@ -3675,8 +3674,8 @@ public class GameOptionDialogTests
             ["party_effect_opacity"] = OwnOptionTab.Combat,
             ["other_effect_opacity"] = OwnOptionTab.Combat,
             ["party_support_zones"] = OwnOptionTab.Combat,
-            // Game > Battle Text
-            ["damage_text_scale"] = OwnOptionTab.Battle,
+            // Game > Interface
+            ["damage_text_scale"] = OwnOptionTab.Interface,
             // Game > Chat
             ["chat_timestamps"] = OwnOptionTab.Chat,
             ["chat_timestamp_seconds"] = OwnOptionTab.Chat,
@@ -3703,24 +3702,24 @@ public class GameOptionDialogTests
             // Graphics > Basic Settings
             ["frame_rate_loss"] = OwnOptionTab.Graphics,
             ["monitor"] = OwnOptionTab.Graphics,
+            ["frame_limit"] = OwnOptionTab.Graphics,
+            ["bg_frame_limit_on"] = OwnOptionTab.Graphics,
+            ["bg_frame_limit"] = OwnOptionTab.Graphics,
+            ["idle_frame_cap"] = OwnOptionTab.Graphics,
+            ["screen_aa"] = OwnOptionTab.Graphics,
             // Graphics > Performance
-            ["frame_limit"] = OwnOptionTab.Performance,
-            ["bg_frame_limit_on"] = OwnOptionTab.Performance,
-            ["bg_frame_limit"] = OwnOptionTab.Performance,
             ["fsr"] = OwnOptionTab.Performance,
             ["fsr_sharpness"] = OwnOptionTab.Performance,
             [TextureDetailOptions.Key] = OwnOptionTab.Performance,
             ["anisotropic"] = OwnOptionTab.Performance,
-            ["screen_aa"] = OwnOptionTab.Performance,
             ["view_distance"] = OwnOptionTab.Performance,
             ["handheld_preset"] = OwnOptionTab.Performance,
-            ["idle_frame_cap"] = OwnOptionTab.Performance,
             // Graphics > Lighting
             ["day_night"] = OwnOptionTab.Lighting,
-            // Graphics > HDR Monitor
-            ["hdr_output"] = OwnOptionTab.HdrMonitor,
-            ["hdr_peak_nits"] = OwnOptionTab.HdrMonitor,
-            ["hdr_paper_white_nits"] = OwnOptionTab.HdrMonitor,
+            // Graphics > Basic Settings
+            ["hdr_output"] = OwnOptionTab.Graphics,
+            ["hdr_peak_nits"] = OwnOptionTab.Graphics,
+            ["hdr_paper_white_nits"] = OwnOptionTab.Graphics,
             // Graphics > Lighting
             ["rt_shadows"] = OwnOptionTab.Lighting,
             ["rt_ao"] = OwnOptionTab.Lighting,
@@ -3773,6 +3772,11 @@ public class GameOptionDialogTests
                 bool inRows = p.Extras.Rows.Any(r => r.Name == ctrl && r.Kind is OwnRowKind.Check or OwnRowKind.Choice or OwnRowKind.Slider or OwnRowKind.Button);
                 if (inRows) owningPages.Add(p.Id);
             }
+            if (ExperimentalOptionPage.IsJoined(key))
+            {
+                Assert.That(owningPages, Is.Empty, $"'{key}' is part of another control");
+                continue;
+            }
             Assert.That(owningPages, Is.EqualTo(new[] { (int)expectedTab }),
                 $"key '{key}' ({ctrl}) must appear on exactly one tab ({expectedTab}), found on [{string.Join(",", owningPages)}]");
         }
@@ -3813,13 +3817,12 @@ public class GameOptionDialogTests
             "Interface keeps only its display rows");
         SectionsInOrder(OwnOptionTab.Accessibility, "Text", "Text-to-Speech", "Vision and Motion");
         SectionsInOrder(OwnOptionTab.Battle, "Damage text");
-        Assert.That(d.ExtrasOf(OwnOptionTab.Battle).Rows.Any(r => r.Name == ExperimentalOptionPage.ControlOf("damage_text_scale")), Is.True, "Battle keeps the damage text size");
         SectionsInOrder(OwnOptionTab.Community, "Trade");
         SectionsInOrder(OwnOptionTab.Lighting, "Lighting", "Path Tracing");
         SectionsInOrder(OwnOptionTab.Combat, "Combat", "Skill Effects");
         SectionsInOrder(OwnOptionTab.Windows, "Windows", "NPC Talk");
         SectionsInOrder(OwnOptionTab.Notifications, "Notifications", "Alert On");
-        SectionsInOrder(OwnOptionTab.Performance, "Frame rate", "Quality");
+        SectionsInOrder(OwnOptionTab.Performance, "Handheld preset", "Quality");
         Assert.That(ExperimentalOptionPage.LabelOf("frame_rate_loss"), Is.EqualTo("Show packet loss on the frame rate meter"));
         Assert.That(ExperimentalOptionPage.NoteOf("frame_rate_loss"), Is.EqualTo("Share of sent data that was resent. Applies at once."));
 

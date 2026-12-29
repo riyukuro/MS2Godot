@@ -64,7 +64,7 @@ public class OptionDividerTests
             if (page?.Extras?.Rows is not { Count: > 0 } rows) continue;
             var tab = h.Invoke(h.Get(h.Entity, "m_container"), "getChildAt", 0.0) as AsDisplayObject;
             Assert.That(tab, Is.Not.Null, $"page {index} is in the container");
-            var own = new HashSet<AsDisplayObject>();
+            HashSet<AsDisplayObject> own = new(), under = new();     // under: those that stand under a row of the client's
             var checks = new List<AsDisplayObject>();
             var sliderLabels = new List<(string, AsDisplayObject)>();
             foreach (var r in rows)
@@ -73,19 +73,21 @@ public class OptionDividerTests
                 if (h.Invoke(tab, "getChildByName", r.Name) is AsDisplayObject o)
                 {
                     own.Add(o);
+                    if (r.Under != null) under.Add(o);
                     if (r.Kind == OwnRowKind.Check) checks.Add(o);
                 }
                 if (h.Invoke(tab, "getChildByName", ExperimentalOptionPage.LabelName(r.Name)) is AsDisplayObject l)
                 {
                     own.Add(l);
+                    if (r.Under != null) under.Add(l);
                     if (r.Kind == OwnRowKind.Slider) sliderLabels.Add((r.Name, l));
                 }
             }
             bool ownPage = page is OwnOptionPage;
             var items = VisibleChildren(h, tab, own, listClass);
-            // our lines are the lines among our rows (the page's client lines above our first row are the client's)
-            double firstOwn = items.Where(i => i.Own).Select(i => i.Y).DefaultIfEmpty(double.NaN).Min();
-            if (double.IsNaN(firstOwn)) continue;   // every row of ours here is hidden
+            if (!items.Exists(i => i.Own)) continue;   // every row of ours here is hidden
+            // our lines are the lines among our rows after the client's last one (those above are the client's)
+            double firstOwn = items.Where(i => i.Own && !under.Contains(i.Obj)).Select(i => i.Y).DefaultIfEmpty(double.PositiveInfinity).Min();
             pages++;
             ownRows += own.Count;
             double lineX = CommonLineX(items, double.NaN);
@@ -132,13 +134,15 @@ public class OptionDividerTests
         GameOptionTests.SelectAt(h, at.Opt, at.Cat);
         var page = host.Dialog.GetPageByIndex(index);
         var tab = h.Invoke(h.Get(h.Entity, "m_container"), "getChildAt", 0.0) as AsDisplayObject;
-        var own = new HashSet<AsDisplayObject>();
+        HashSet<AsDisplayObject> own = new(), under = new();     // under: those that stand under a row of the client's
         foreach (var r in page.Extras.Rows)
-            if (!string.IsNullOrEmpty(r.Name) && h.Invoke(tab, "getChildByName", r.Name) is AsDisplayObject o) own.Add(o);
+            if (!string.IsNullOrEmpty(r.Name) && h.Invoke(tab, "getChildByName", r.Name) is AsDisplayObject o && own.Add(o) && r.Under != null) under.Add(o);
         string sliderClass = own.Select(o => o.Class?.Name).First(n => n == "export_slider_gauge");
         var items = VisibleChildren(h, tab, own, null);
         var lines = items.Where(i => i.Line).Select(i => i.Y).ToList();
-        double firstOwn = items.Where(i => i.Own).Min(i => i.Y);
+        double firstOwn = items.Where(i => i.Own && !under.Contains(i.Obj)).Min(i => i.Y);
+        // the controls, without their names and what lies over them
+        var rows = items.Where(i => !i.Line && i.Obj is not AsTextField && i.Obj.Class?.Name is { } n && (n == sliderClass || n.Contains("checkbox", StringComparison.OrdinalIgnoreCase))).Select(i => i.Y).ToList();
         double lineX = CommonLineX(items.Where(i => i.Y < firstOwn).ToList(), double.NaN);
         foreach (var it in items.Where(i => i.Line && i.Y > firstOwn))
             Assert.That(it.X, Is.EqualTo(lineX), $"our line at y {it.Y} at the page's line x");
@@ -149,8 +153,11 @@ public class OptionDividerTests
             double above = lines.Where(y => y < it.Y).DefaultIfEmpty(double.NaN).Max();
             double below = lines.Where(y => y > it.Y).DefaultIfEmpty(double.NaN).Min();
             string what = $"{(it.Own ? "our" : "the client's")} {Rt.ToString(h.Get(it.Obj, "name"))} at y {it.Y}";
-            Assert.That(it.Y - above, Is.EqualTo(lineToSlider).Within(0.6), $"{what}: from the line above");
-            if (!double.IsNaN(below)) Assert.That(below - it.Y, Is.EqualTo(sliderToLine).Within(0.6), $"{what}: to the line below");
+            // a slider can also follow a row of the same block, or be followed by one
+            double rowAbove = rows.Where(y => y < it.Y).DefaultIfEmpty(double.NaN).Max(), rowBelow = rows.Where(y => y > it.Y).DefaultIfEmpty(double.NaN).Min();
+            if (rowAbove > above || double.IsNaN(above)) Assert.That(it.Y - rowAbove, Is.EqualTo(32 + 23).Within(0.6), $"{what}: from the row above");
+            else Assert.That(it.Y - above, Is.EqualTo(lineToSlider).Within(0.6), $"{what}: from the line above");
+            if (!double.IsNaN(below) && !(rowBelow < below)) Assert.That(below - it.Y, Is.EqualTo(sliderToLine).Within(0.6), $"{what}: to the line below");
             if (it.Own) ours++; else client++;
         }
         Assert.That(client, Is.GreaterThanOrEqualTo(2), "sliders of the client's");
@@ -176,9 +183,11 @@ public class OptionDividerTests
             if (host.Dialog.GetPageByIndex(index)?.Extras?.Rows is not { Count: > 0 } rows) continue;
             var tab = h.Invoke(h.Get(h.Entity, "m_container"), "getChildAt", 0.0) as AsDisplayObject;
             double x = double.NaN, w = double.NaN;
+            string block = null;
             foreach (var r in rows)
             {
-                if (r.Kind is OwnRowKind.Line or OwnRowKind.Header) x = double.NaN;
+                if (r.Kind is OwnRowKind.Line or OwnRowKind.Header || r.Under != block) x = double.NaN;
+                block = r.Under;
                 if (r.Kind != OwnRowKind.Choice || h.Invoke(tab, "getChildByName", r.Name) is not AsDisplayObject dd) continue;
                 if (double.IsNaN(x)) x = Num(h, dd, "x");
                 if (double.IsNaN(w)) w = Num(h, dd, "width");
@@ -259,7 +268,7 @@ public class OptionDividerTests
     public void CustomValueFieldShowsOnlyForCustom()
     {
         var (h, host) = GameOptionTests.Load(0, setup: x => x.Dialog.AddOwnPages(new GameOptionTests.Store()));
-        int index = host.Dialog.MovieIndexOf(host.Dialog.PageOf(OwnOptionTab.Performance));
+        int index = host.Dialog.MovieIndex(6);
         var at = GameOptionTests.MapTabs(h, host)[index];
         GameOptionTests.SelectAt(h, at.Opt, at.Cat);
         var tab = h.Invoke(h.Get(h.Entity, "m_container"), "getChildAt", 0.0) as AsDisplayObject;
@@ -341,7 +350,7 @@ public class OptionDividerTests
     /// <summary>With the instrument row shown (feature 10), the non-KR configUI hides the Sound page's m_splitJobSound and
     /// the character volume had no line above it: the line comes back at the instrument row's y + 83 (its KR place) and the
     /// character volume label 7 under it, as the KR page draws them (a build that keeps the line and has no character
-    /// volume row starts our rows 7 under it).</summary>
+    /// volume row starts our rows there: a check box 11 under it).</summary>
     [Test]
     [GameData]
     public void SoundSplitLineUnderTheInstrumentRow()
@@ -362,7 +371,8 @@ public class OptionDividerTests
             if (h.Invoke(tab, "getChildAt", (double)i) is AsDisplayObject c && Rt.ToBoolean(h.Get(c, "visible"))
                 && c.Class?.Name != "bg_inven_line" && Num(h, c, "y") > iy + 83)
                 next = Math.Min(next, Num(h, c, "y"));
-        Assert.That(next, Is.EqualTo(iy + 83 + 7).Within(0.01), "the next row starts 7 under the line");
+        bool volume = h.Get(tab, "m_charSoundStep") is AsDisplayObject;
+        Assert.That(next, Is.EqualTo(iy + 83 + (volume ? 7 : 11)).Within(0.01), "the next row's step under the line");
         if (h.Get(tab, "m_charSoundStep") is AsDisplayObject slider)
             Assert.That(Num(h, slider, "y"), Is.EqualTo(iy + 83 + 7 + 23).Within(0.01), "the character volume follows it");
         Assert.That(h.RT.Errors, Is.Empty);

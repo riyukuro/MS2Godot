@@ -1,0 +1,134 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Options;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>What belongs together stands together: a row of ours directly under the client's one it belongs to, in both windows
+/// (needs MS2_DATA).</summary>
+[DataFixture]
+public class OptionPlacesTests
+{
+    static readonly (string Under, string[] Ours)[] Places =
+    {
+        ("m_enableBgTransparency", new[] { "m_quickPropFade" }),
+        ("m_cameraFovStep", new[] { "m_cameraFov", "m_cameraZoomMax" }),
+        ("m_sliderUI", new[] { "m_uiScale" }),
+        ("m_hdr", new[] { "m_hdrOutput" }),
+        ("m_multisampling", new[] { "m_screenAa" }),
+        ("m_vsync", new[] { "m_showFrameRate", "m_frameRateLoss", "m_frameLimit", "m_bgFrameLimit", "m_idleFrameCap" }),
+        ("m_bPlayAll", new[] { "m_bgVolume" }),
+        ("m_effectSoundStep", new[] { "m_combatVolume" }),
+        ("m_bVibration", new[] { "m_padRumbleStrength" }),
+    };
+
+    static bool IsRow(OptionControl c) => c.Shown && c.Name.StartsWith("m_")
+        && c.Kind is OptionKind.Check or OptionKind.Radio or OptionKind.Slider or OptionKind.Drop or OptionKind.Button;
+
+    static double Y(AsObject o, UiHost h) => Rt.ToNumber(h.Get(o, "y"));
+
+    [Test, GameData]
+    public void OurRowsStandUnderTheirClientRowInBothWindows()
+    {
+        var p = OptionFormTests.Open(features: true);
+        var found = new List<string>();
+        foreach (int tab in p.Tabs.Keys)
+        {
+            p.Show(tab);
+            var rows = p.Form.Current.Rows.Where(IsRow).ToList();
+            var native = rows.OrderBy(c => c.Y).Select(c => c.Name).ToList();
+            var movie = rows.OrderBy(c => p.Control(c.Name) is { } o ? Y(o, p.H) : double.NaN).Select(c => c.Name).ToList();
+            foreach (var (under, ours) in Places)
+            {
+                if (!native.Contains(under)) continue;
+                found.Add(under);
+                Assert.That(native.Skip(native.IndexOf(under) + 1).Take(ours.Length), Is.EqualTo(ours), $"under {under}");
+                Assert.That(movie.Skip(movie.IndexOf(under) + 1).Take(ours.Length), Is.EqualTo(ours), $"under {under} in the original window");
+            }
+        }
+        Assert.That(found, Is.EquivalentTo(Places.Select(q => q.Under)));
+    }
+
+    /// <summary>With more than one monitor, the list of them stands under the resolution.</summary>
+    [Test, GameData]
+    public void TheMonitorStandsUnderTheResolution()
+    {
+        var p = OptionFormTests.Open(own: false, setup: h => h.Dialog.AddOwnPages(new GameOptionTests.MonitorStore()));
+        p.Show(p.Movie.Dialog.MovieIndex(6));
+        var rows = p.Form.Current.Rows.Where(IsRow).ToList();
+        string After(Func<OptionControl, double> y) => rows.OrderBy(y).SkipWhile(c => c.Name != "m_resolution").Skip(1).First().Name;
+        Assert.That(After(c => c.Y), Is.EqualTo("m_monitor"));
+        Assert.That(After(c => Y(p.Control(c.Name), p.H)), Is.EqualTo("m_monitor"), "in the original window");
+    }
+
+    /// <summary>The two brightness sliders are there while the picture goes to an HDR screen: what is below moves down for them and
+    /// back, also while the page is open.</summary>
+    [Test, GameData]
+    public void TheBrightnessSlidersComeWithTheHdrOutput()
+    {
+        var p = OptionFormTests.Open();
+        int tab = p.Movie.Dialog.MovieIndexOf(p.Movie.Dialog.PageOf(OwnOptionTab.Graphics));
+        p.Show(tab);
+        var below = new[] { "m_multisampling", "m_screenAa", "m_vsync", "m_idleFrameCap", "m_effectStep" };
+        (double[] Native, double[] Movie, double Height) Read() => (below.Select(n => p.Row(n).Y).ToArray(),
+            below.Select(n => Y(p.Control(n), p.H)).ToArray(), p.Form.Current.Height);
+        void Press(bool on)
+        {
+            Assert.That(p.Form.Press(p.Row("m_hdrOutput")), Is.True);
+            p.Movie.Movie.SetSelected("m_hdrOutput", on);
+            p.Native.Dialog.Update();
+            p.Settle();
+        }
+        var sliders = new[] { "m_hdrPeakNits", "m_hdrPaperWhiteNits" };
+        var off = Read();
+        foreach (var s in sliders) Assert.That(p.Row(s).Shown, Is.False, s);
+        Press(true);
+        var on = Read();
+        foreach (var s in sliders)
+        {
+            Assert.That(p.Row(s).Shown, Is.True, s);
+            Assert.That(p.Row(s).Y, Is.GreaterThan(p.Row("m_hdrOutput").Y).And.LessThan(p.Row("m_multisampling").Y), s);
+            Assert.That(Y(p.Control(s), p.H), Is.EqualTo(p.Row(s).Y).Within(1), s + " in the original window");
+        }
+        double by = on.Native[0] - off.Native[0];
+        Assert.That(by, Is.GreaterThan(40));
+        Assert.That(on.Native.Zip(off.Native, (a, b) => a - b), Is.All.EqualTo(by).Within(.001));
+        Assert.That(on.Movie.Zip(off.Movie, (a, b) => a - b), Is.All.EqualTo(by).Within(1));
+        Assert.That(on.Height - off.Height, Is.EqualTo(by).Within(.001));
+        Press(false);
+        var again = Read();
+        Assert.That(again.Native, Is.EqualTo(off.Native).Within(.001));
+        Assert.That(again.Movie, Is.EqualTo(off.Movie).Within(.001));
+        Assert.That(again.Height, Is.EqualTo(off.Height).Within(.001));
+    }
+
+    /// <summary>A page that is left and opened again, and a page with nothing of ours, keep their places.</summary>
+    [Test, GameData]
+    public void PlacesStayWhenAPageIsOpenedAgain()
+    {
+        var p = OptionFormTests.Open(features: true);
+        Dictionary<string, double> Movie(int tab)
+        {
+            p.Show(tab);
+            return p.Form.Current.Rows.Where(c => IsRow(c) && p.Control(c.Name) != null).GroupBy(c => c.Name).ToDictionary(g => g.Key, g => Y(p.Control(g.Key), p.H));
+        }
+        var first = p.Tabs.Keys.ToDictionary(t => t, Movie);
+        foreach (int tab in p.Tabs.Keys) Assert.That(Movie(tab), Is.EquivalentTo(first[tab]), $"page {tab}");
+    }
+
+    /// <summary>The names the merged rows had are still found, by the row that does their work now.</summary>
+    [TestCase("limit frame rate in background", "m_bgFrameLimit")]
+    [TestCase("damage text size", "m_damageTextScaleStep")]
+    [TestCase("max zoom-out", "m_cameraZoomMax")]
+    [TestCase("hdr monitor", "m_hdrOutput")]
+    [TestCase("screen-space aa", "m_screenAa")]
+    [GameData]
+    public void TheOldNamesAreStillFound(string words, string control)
+    {
+        var p = OptionFormTests.Open();
+        p.Form.Search(words);
+        Assert.That(p.Form.Hits.Select(h => h.Control), Does.Contain(control));
+    }
+}

@@ -14,10 +14,11 @@ public enum OwnRowKind { Header, Line, Check, Note, Choice, Slider, Button }
 
 /// <remarks><see cref="Tip"/> is the row's hover tooltip (the client's tooltipData text, <see cref="OptionTooltips"/>),
 /// null for none. <see cref="Section"/> is the section the row belongs to (its group label, shown or not), null for
-/// lines, notes and labels.</remarks>
+/// lines, notes and labels. <see cref="Under"/> is the client's control on this page the row stands directly below
+/// (<see cref="ExperimentalOptionPage.UnderOf"/>), null for the rows after the client's last one; those with one come first.</remarks>
 public readonly record struct OwnRow(OwnRowKind Kind, string Name, string Text,
     string[] Items = null, float Min = 0f, float Max = 0f, float Step = 0f, string SecondaryName = null, string Tip = null,
-    string Section = null);
+    string Section = null, string Under = null);
 
 /// <summary>Which options tab displays a port-added setting: one of the client's original pages (by its
 /// <see cref="OptionPage.Id"/>) or one of ours (by its page key).</summary>
@@ -45,7 +46,7 @@ public enum OwnOptionTab
     Housing = 27,
     Backup = 28,
     Performance = 29,
-    HdrMonitor = 30,
+    // 30 was the page of the HDR screen output, now on Graphics under the client's HDR
     Lighting = 31,
     /// <summary>32 is <see cref="OwnPages.GamePadKey"/>.</summary>
     Touch = 33,
@@ -331,6 +332,13 @@ public sealed class OwnOptionSlice
     public int IntValue(string key) { Load(); return intValues[IndexOfInt(key)]; }
     /// <summary>The slice's selected value of multi-value choice <paramref name="key"/> (what OK would keep).</summary>
     public int ChoiceValue(string key) { Load(); return choiceValues[IndexOfChoice(key)]; }
+    /// <summary>The damage text size of ours as it stands, 0 when the client's option counts (<see cref="ReadabilityOptions.DamageTextScaleKey"/>).</summary>
+    internal int DamageTextScale
+    {
+        get { Load(); return FindChoice(ReadabilityOptions.DamageTextScaleKey) is >= 0 and int i && choiceShown[i] ? choiceValues[i] : 0; }
+        set { Load(); if (FindChoice(ReadabilityOptions.DamageTextScaleKey) is >= 0 and int i && choiceShown[i] && choiceLocks[i] == null) choiceValues[i] = value; }
+    }
+
     /// <summary>The slice's string value of dynamic choice <paramref name="key"/> (what OK would keep).</summary>
     public string ChoiceStringValue(string key) { Load(); return choiceStringValues[IndexOfChoice(key)]; }
 
@@ -475,6 +483,7 @@ public sealed class OwnOptionSlice
                 choiceItems[i] = items;
                 choiceStored[i] = choiceValues[i] = IndexOfDynamicValue(choiceItems[i], v);
             }
+            else if (ExperimentalOptionPage.IsJoined(c.Key)) choiceStored[i] = choiceValues[i] = store.GetChoice(c.Key);
             else
             {
                 int v = store.GetChoice(c.Key);
@@ -498,7 +507,6 @@ public sealed class OwnOptionSlice
     static int DropdownIndexOf(in ExperimentalOptionPage.IntOption o, int value)
     {
         if (o.Key == "frame_limit") return FrameLimiter.PresetIndexOf(value);
-        if (o.Key == "bg_frame_limit") return FrameLimiter.BgPresetIndexOf(value);
         if (o.ChoiceValues != null)
             for (int i = 0; i < o.ChoiceValues.Length; i++)
                 if (o.ChoiceValues[i] == value) return i;
@@ -519,7 +527,7 @@ public sealed class OwnOptionSlice
         Load();
         for (int i = 0; i < bools.Length; i++)
         {
-            if (!shown[i]) continue;
+            if (!shown[i] || ExperimentalOptionPage.IsJoined(bools[i].Key)) continue;
             var o = bools[i];
             tab.SetSelected(o.Control, values[i]);
             tab.SetEnabled(o.Control, locks[i] == null);
@@ -540,6 +548,18 @@ public sealed class OwnOptionSlice
             if (!intShown[i]) continue;
             var o = ints[i];
             bool enabled = intLocks[i] == null;
+            if (o.Key == FrameLimiter.BgKey && FindBool(FrameLimiter.BgOnKey) is >= 0 and int on)
+            {
+                var rows = Said(FrameLimiter.BgRows(intValues[i]));
+                int shownValue = values[on] ? intValues[i] : 0, sel = 0;
+                for (int r = 0; r < rows.Count; r++) if (rows[r].Index == shownValue) sel = r;
+                tab.SetItemRows(o.Control, rows);
+                tab.SetMenuRowCount(o.Control, rows.Count);
+                tab.SetSelectedIndex(o.Control, sel);
+                tab.SetEnabled(o.Control, enabled && locks[on] == null);
+                tab.SetText(ExperimentalOptionPage.NoteName(o.Control), intLocks[i] ?? locks[on] ?? "");
+                continue;
+            }
             if (o.Kind == ExperimentalOptionPage.IntKind.Dropdown)
             {
                 int idx = DropdownIndexOf(o, intValues[i]);
@@ -563,7 +583,7 @@ public sealed class OwnOptionSlice
         tab.TakeOwnSliderChanged();
         for (int i = 0; i < choices.Length; i++)
         {
-            if (!choiceShown[i]) continue;
+            if (!choiceShown[i] || ExperimentalOptionPage.IsJoined(choices[i].Key)) continue;
             var c = choices[i];
             if (c.IsDynamicInt)
             {
@@ -614,26 +634,32 @@ public sealed class OwnOptionSlice
     {
         if (!loaded) return;
         for (int i = 0; i < bools.Length; i++)
-            if (shown[i] && locks[i] == null && tab.IsSelected(bools[i].Control) is bool on) values[i] = on;
+            if (shown[i] && locks[i] == null && !ExperimentalOptionPage.IsJoined(bools[i].Key) && tab.IsSelected(bools[i].Control) is bool on) values[i] = on;
         SyncSliders(tab);
         for (int i = 0; i < ints.Length; i++)
         {
             if (!intShown[i] || intLocks[i] != null) continue;
             var o = ints[i];
+            if (o.Key == FrameLimiter.BgKey && FindBool(FrameLimiter.BgOnKey) is >= 0 and int limit)
+            {
+                // Off leaves the stored rate as it is
+                if (locks[limit] != null || tab.GetSelectedItemIndex(o.Control) is not int fps) continue;
+                values[limit] = fps > 0;
+                if (fps > 0) intValues[i] = fps;
+                continue;
+            }
             if (o.Kind == ExperimentalOptionPage.IntKind.Dropdown)
             {
                 if (tab.GetSelectedIndex(o.Control) is not int idx) continue;
                 if (o.Key == "frame_limit")
                     intValues[i] = FrameLimiter.ForegroundFromControls(idx, o.CustomControl != null ? tab.GetText(o.CustomControl) : null, intValues[i]);
-                else if (o.Key == "bg_frame_limit")
-                    intValues[i] = FrameLimiter.BgFromIndex(idx);
                 else if (o.ChoiceValues != null && (uint)idx < (uint)o.ChoiceValues.Length)
                     intValues[i] = o.ChoiceValues[idx];
             }
         }
         for (int i = 0; i < choices.Length; i++)
         {
-            if (!choiceShown[i] || choiceLocks[i] != null) continue;
+            if (!choiceShown[i] || choiceLocks[i] != null || ExperimentalOptionPage.IsJoined(choices[i].Key)) continue;
             var c = choices[i];
             if (c.IsDynamicInt)
             {
@@ -684,6 +710,7 @@ public sealed class OwnOptionSlice
     void SyncDependents(IOptionTab tab)
     {
         SyncCustomFields(tab);
+        SyncHdr(tab);
         int f = -1, sh = -1;
         for (int i = 0; i < choices.Length; i++) if (choices[i].Key == "fsr") f = i;
         for (int i = 0; i < ints.Length; i++) if (ints[i].Key == "fsr_sharpness") sh = i;
@@ -694,6 +721,15 @@ public sealed class OwnOptionSlice
             value = items[idx].Value;
         bool fsrOn = FsrScaling.IsOn(FsrScaling.Parse(value, out _));
         tab.SetEnabled(ints[sh].Control, intLocks[sh] == null && fsrOn);
+    }
+
+    /// <summary>The two brightness sliders of the HDR screen output are there only while it is on.</summary>
+    void SyncHdr(IOptionTab tab)
+    {
+        if (FindBool("hdr_output") is not (>= 0 and int hdr) || !shown[hdr]) return;
+        bool on = locks[hdr] == null && tab.IsSelected(bools[hdr].Control) is bool now ? now : values[hdr];
+        for (int i = 0; i < sliders.Length; i++)
+            if (sliderShown[i] && sliders[i].Key is "hdr_peak_nits" or "hdr_paper_white_nits") tab.SetClipShown(sliders[i].Control, on);
     }
 
     void SyncSliders(IOptionTab tab)
@@ -761,8 +797,11 @@ public sealed class OwnOptionSlice
         Array.Copy(choiceStringStored, choiceStringValues, choiceStringValues.Length);
     }
 
+    /// <summary>The slice of the page with the handheld preset's row (<see cref="GameOptionDialog.AddOwnPage"/>), null when it is this one.</summary>
+    internal OwnOptionSlice Presets { get; set; }
+
     /// <summary>A number row's default. The idle frame cap's follows the handheld preset as its row stands now, so a reset of
-    /// the whole tab, which switches the preset off, leaves the cap off too.</summary>
+    /// every page, which switches the preset off first, leaves the cap off too.</summary>
     int DefaultOf(ExperimentalOptionPage.IntOption o) =>
         o.Key == IdleFrameCap.Key && HandheldRowOn() ? HandheldPreset.IdleMinutes
         : o.Key == TextureDetailOptions.Key ? TextureDetailOptions.Parse(store.DeviceDefault(o.Key), out _)
@@ -770,8 +809,8 @@ public sealed class OwnOptionSlice
 
     bool HandheldRowOn()
     {
-        for (int i = 0; i < bools.Length; i++) if (bools[i].Key == HandheldPreset.Key) return values[i];
-        return false;
+        if (FindBool(HandheldPreset.Key) is >= 0 and int i) return loaded ? values[i] : store.Get(HandheldPreset.Key);
+        return Presets?.HandheldRowOn() ?? store.Get(HandheldPreset.Key);
     }
 
     /// <summary>Resets every shown unlocked row on this tab back to its default (without writing to the store until Save).</summary>
@@ -822,6 +861,11 @@ public sealed class OwnOptionSlice
         {
             if (ints[i].Control != control && ints[i].CustomControl != control) continue;
             if (!intShown[i] || intLocks[i] != null) return false;
+            if (ints[i].Key == FrameLimiter.BgKey && FindBool(FrameLimiter.BgOnKey) is >= 0 and int on)
+            {
+                if (locks[on] != null) return false;
+                values[on] = store.DefaultOf(FrameLimiter.BgOnKey);
+            }
             intValues[i] = DefaultOf(ints[i]);
             return true;
         }
@@ -976,7 +1020,6 @@ public static class ExperimentalOptionPage
         OwnOptionTab.Housing,
         OwnOptionTab.Backup,
         OwnOptionTab.Performance,
-        OwnOptionTab.HdrMonitor,
         OwnOptionTab.Lighting,
         OwnOptionTab.Touch,
     };
@@ -1146,24 +1189,35 @@ public static class ExperimentalOptionPage
         {
             B("frame_rate_loss", "m_frameRateLoss", "Show packet loss on the frame rate meter",
                 "Share of sent data that was resent. Applies at once.", def: true),
-        }),
-        (OwnOptionTab.Graphics, "Display", NoItems),
-        // ---- Graphics: Performance, HDR Monitor, Lighting (own entries) ----
-        (OwnOptionTab.Performance, "Frame rate", new[]
-        {
-            B(HandheldPreset.Key, "m_handheldPreset", "Handheld preset",
-                "30 FPS, FSR, no lamp shadows. Off gives yours back."),
             Drop("frame_limit", "m_frameLimit", "Frame limit",
                 "Foreground FPS cap (Custom 10-1000). Applies at once.",
                 0, FrameLimiter.PresetLabels, FrameLimiter.Presets, "m_frameLimitCustom"),
-            B("bg_frame_limit_on", "m_bgFrameLimitOn", "Limit frame rate in background",
-                "Caps FPS when unfocused or minimized. Applies at once."),
-            Drop("bg_frame_limit", "m_bgFrameLimit", "Background limit",
-                "Background FPS cap (default 30). Applies at once.",
+            B(FrameLimiter.BgOnKey, "m_bgFrameLimitOn", "Limit frame rate in background",
+                "Caps FPS when unfocused or minimized. Applies at once."),      // Off in the next row's list, no row of its own
+            Drop(FrameLimiter.BgKey, "m_bgFrameLimit", "Background limit",
+                "FPS cap while in the background. Applies at once.",
                 FrameLimiter.DefaultBgFps, FrameLimiter.BgPresetLabels, FrameLimiter.BgPresets),
             Drop(IdleFrameCap.Key, "m_idleFrameCap", "Limit when idle",
                 "15 FPS until the next input. Applies at once.",
                 0, IdleFrameCap.Labels, IdleFrameCap.Minutes),
+        }),
+        (OwnOptionTab.Graphics, "Display", NoItems),
+        (OwnOptionTab.Graphics, "Quality", new[]
+        {
+            Drop("screen_aa", "m_screenAa", "Screen-space AA",
+                "Post-process AA on the 3D view. Applies at once.",
+                RenderFilterOptions.DefaultScreenAa, RenderFilterOptions.ScreenAaLabels, RenderFilterOptions.ScreenAaValues),
+        }),
+        (OwnOptionTab.Graphics, "HDR Monitor", new[]
+        {
+            B("hdr_output", "m_hdrOutput", "HDR monitor output",
+                "Needs HDR display (Windows/Wayland). Applies at once."),
+        }),
+        // ---- Graphics: Performance, Lighting (own entries) ----
+        (OwnOptionTab.Performance, "Handheld preset", new[]
+        {
+            B(HandheldPreset.Key, "m_handheldPreset", "Handheld preset",
+                "30 FPS, FSR, no lamp shadows. Off gives yours back."),
         }),
         (OwnOptionTab.Performance, "Quality", new[]
         {
@@ -1177,17 +1231,9 @@ public static class ExperimentalOptionPage
             Drop("anisotropic", "m_anisotropic", "Anisotropic filtering",
                 "Texture filtering at shallow angles. Applies at once.",
                 RenderFilterOptions.DefaultAnisotropic, RenderFilterOptions.AnisotropicLabels, RenderFilterOptions.AnisotropicValues),
-            Drop("screen_aa", "m_screenAa", "Screen-space AA",
-                "Post-process AA on the 3D view. Applies at once.",
-                RenderFilterOptions.DefaultScreenAa, RenderFilterOptions.ScreenAaLabels, RenderFilterOptions.ScreenAaValues),
             Drop("view_distance", "m_viewDistance", "View distance",
                 "Draws effects, tags and shadows further. Applies at once.",
                 ViewDistanceOptions.DefaultPercent, ViewDistanceOptions.Labels, ViewDistanceOptions.Values),
-        }),
-        (OwnOptionTab.HdrMonitor, "HDR Monitor", new[]
-        {
-            B("hdr_output", "m_hdrOutput", "HDR monitor output",
-                "Needs HDR display (Windows/Wayland). Applies at once."),
         }),
         (OwnOptionTab.Lighting, "Lighting", new[]
         {
@@ -1255,7 +1301,7 @@ public static class ExperimentalOptionPage
             Slide("camera_fov", "m_cameraFov", "Field of view",
                 "Adjusts field camera FOV (0 = default). Applies at once.",
                 CameraOptions.DefaultExtraFovDeg, CameraOptions.MinExtraFovDeg, CameraOptions.MaxExtraFovDeg, 5, "deg"),
-            Slide("camera_zoom_max", "m_cameraZoomMax", "Max zoom-out",
+            Slide("camera_zoom_max", "m_cameraZoomMax", "Extra zoom-out",
                 "Extends follow camera zoom-out range. Applies at once.",
                 CameraOptions.DefaultZoomMaxPercent, CameraOptions.MinZoomMaxPercent, CameraOptions.MaxZoomMaxPercent, 25, "%"),
             B("quick_prop_fade", "m_quickPropFade", "Quick see-through props",
@@ -1280,9 +1326,10 @@ public static class ExperimentalOptionPage
             B("camera_mouse_invert_y", "m_cameraMouseInvertY", "Invert mouse Y",
                 "Free and photo camera look up and down. Applies at once."),
         }),
+        (OwnOptionTab.Interface, "Damage text", NoItems),
         (OwnOptionTab.Interface, "Display", new[]
         {
-            Slide("ui_scale", "m_uiScale", "UI scale",
+            Slide("ui_scale", "m_uiScale", "Extra UI scale",
                 "Scales crisp vector UI (100-200%). Applies at once.",
                 GameOption.Interface.DefaultExperimentalScale,
                 GameOption.Interface.MinExperimentalScale, GameOption.Interface.MaxExperimentalScale, 10, "%"),
@@ -1582,8 +1629,12 @@ public static class ExperimentalOptionPage
         {
             new ChoiceOption("damage_number_format", "m_damageNumberFormat", "Damage number format",
                 "Groups digits or compacts to K/M/B. Applies at once.", CombatNumberOptions.DamageNumberFormatLabels),
-            new ChoiceOption("damage_text_scale", "m_damageTextScale", "Damage text size",
-                "Overrides Interface slider (up to 200%). Applies at once.", ReadabilityOptions.DamageTextScaleLabels),
+        }),
+        (OwnOptionTab.Interface, "Damage text", new[]
+        {
+            // no row of its own: the client's slider of the page shows and sets it (IsJoined, InterfaceOptionPage)
+            new ChoiceOption(ReadabilityOptions.DamageTextScaleKey, "m_damageTextScale", "Damage text size",
+                "Size of damage numbers, up to 200%. Applies at once.", new[] { "" }),
         }),
         (OwnOptionTab.Accessibility, "Text", new[]
         {
@@ -1614,7 +1665,7 @@ public static class ExperimentalOptionPage
         }),
         (OwnOptionTab.Graphics, "Display", new[]
         {
-            new ChoiceOption("monitor", "m_monitor", "Display monitor",
+            new ChoiceOption("monitor", "m_monitor", "Monitor",
                 "Monitor for full screen and window. Applies at once.", null, MonitorChoice.Primary),
         }),
         (OwnOptionTab.GamePad, "Gamepad", new[]
@@ -1634,7 +1685,7 @@ public static class ExperimentalOptionPage
     /// <summary>Float slider choices attached to their owning <c>(Tab, Header)</c>.</summary>
     public static readonly (OwnOptionTab Tab, string Header, SliderOption[] Sliders)[] SectionSliders =
     {
-        (OwnOptionTab.HdrMonitor, "HDR Monitor", new[]
+        (OwnOptionTab.Graphics, "HDR Monitor", new[]
         {
             new SliderOption("hdr_peak_nits", "m_hdrPeakNits", "HDR peak brightness",
                 "Highlight ceiling. Applies at once.",
@@ -1739,6 +1790,28 @@ public static class ExperimentalOptionPage
         }
         return arr;
     }
+
+    /// <summary>The client's control a port-added row stands directly below, on the same page: what it sets belongs to that one's
+    /// (<see cref="OwnRow.Under"/>). Null: the row is after the client's last one, in its section.</summary>
+    public static string UnderOf(string key) => key switch
+    {
+        "monitor" => "m_resolution",
+        "hdr_output" or "hdr_peak_nits" or "hdr_paper_white_nits" => "m_hdr",
+        "screen_aa" => "m_multisampling",
+        "frame_rate_loss" or "frame_limit" or FrameLimiter.BgKey or IdleFrameCap.Key => "m_showFrameRate",
+        "camera_fov" or "camera_zoom_max" => "m_cameraFovStep",
+        "quick_prop_fade" => "m_enableBgTransparency",
+        "ui_scale" => "m_sliderUI",
+        "bg_volume" => "m_bPlayAll",
+        "combat_volume" => "m_effectSoundStep",
+        "pad_rumble_strength" => "m_bVibration",
+        _ => null,
+    };
+
+    /// <summary>A stored value that has no row of its own: another row shows it. "Off" of the background limit's list is
+    /// <see cref="FrameLimiter.BgOnKey"/>, the client's damage text slider above its 150% is
+    /// <see cref="ReadabilityOptions.DamageTextScaleKey"/>.</summary>
+    public static bool IsJoined(string key) => key is FrameLimiter.BgOnKey or ReadabilityOptions.DamageTextScaleKey;
 
     static bool IsBackupSection(int i) => ActionSections[i].Tab is OwnOptionTab.Backup or OwnOptionTab.Screenshots;
 
@@ -1909,14 +1982,69 @@ public static class ExperimentalOptionPage
             afterLabel = false;
         }
         string section = null;
+        static bool Listed(string key) => !IsJoined(key) && UnderOf(key) == null;
+        string under = null;
         void Row(OwnRow row, string key, string note, string lockText)
         {
-            rows.Add(row with { Tip = OptionTooltips.Of(key) ?? note, Section = section });
-            if (lockText != null) rows.Add(new OwnRow(OwnRowKind.Note, NoteName(row.Name), lockText));
+            rows.Add(row with { Tip = OptionTooltips.Of(key) ?? note, Section = section, Under = under });
+            if (lockText != null) rows.Add(new OwnRow(OwnRowKind.Note, NoteName(row.Name), lockText, Under: under));
+        }
+        void IntRow(in IntOption x, int idx) => Row(x.Kind == IntKind.Dropdown
+                ? new OwnRow(OwnRowKind.Choice, x.Control, x.Label, x.Choices, SecondaryName: x.CustomControl)
+                : new OwnRow(OwnRowKind.Slider, x.Control, x.Label, Min: x.Min, Max: x.Max, Step: x.Step),
+            x.Key, x.Note, IntLock(x.Key, idx));
+        // the background limit's row is grey for a lock on its check too
+        string IntLock(string key, int idx)
+        {
+            if (intLocks?[idx] is { } own) return own;
+            if (key == FrameLimiter.BgKey && boolLocks != null)
+                for (int j = 0; j < meta.Bools.Length; j++) if (meta.Bools[j].Key == FrameLimiter.BgOnKey) return boolLocks[j];
+            return null;
         }
         bool ChoiceShown(in ChoiceOption c) =>
             choiceShown == null ? !c.IsDynamicInt : choiceShown[TabChoiceIndexOf(meta.Choices, c.Key)];
         string ChoiceLock(in ChoiceOption c) => choiceLocks?[TabChoiceIndexOf(meta.Choices, c.Key)];
+        // first the rows that stand under a client row, without lines: checks, dropdowns, sliders of each section
+        for (int i = 0; i < PageSections.Length; i++)
+        {
+            if (PageSections[i].Tab != tab) continue;
+            section = PageSections[i].Header;
+            var items = PageSections[i].Items;
+            int n = ki;
+            for (int j = 0; j < items.Length; j++)
+                if (items[j].Bool is { } o)
+                {
+                    int idx = kb++;
+                    if ((shown == null || shown[idx]) && !IsJoined(o.Key) && (under = UnderOf(o.Key)) != null)
+                        Row(new OwnRow(OwnRowKind.Check, o.Control, o.Label), o.Key, o.Note, boolLocks?[idx]);
+                }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                n = ki;
+                for (int j = 0; j < items.Length; j++)
+                    if (items[j].Int is { } x)
+                    {
+                        int idx = n++;
+                        if ((x.Kind == IntKind.Dropdown) == (pass == 0) && (shownInts == null || shownInts[idx]) && (under = UnderOf(x.Key)) != null)
+                            IntRow(x, idx);
+                    }
+                if (pass != 0) continue;
+                foreach (var c in ChoicesForSection(tab, section))
+                    if (ChoiceShown(c) && !IsJoined(c.Key) && (under = UnderOf(c.Key)) != null)
+                        Row(new OwnRow(OwnRowKind.Choice, c.Control, c.Label, c.Items), c.Key, c.Note, ChoiceLock(c));
+            }
+            ki = n;
+            if (SlidersForSection(tab, section) is { } floats)
+                for (int j = 0; j < floats.Length; j++)
+                {
+                    int idx = TabSliderIndexOf(meta.Sliders, floats[j].Key);
+                    if ((sliderShown == null || sliderShown[idx]) && (under = UnderOf(floats[j].Key)) != null)
+                        Row(new OwnRow(OwnRowKind.Slider, floats[j].Control, floats[j].Label, null, floats[j].Min, floats[j].Max, floats[j].Step),
+                            floats[j].Key, floats[j].Note, sliderLocks?[idx]);
+                }
+        }
+        under = null;
+        kb = ki = 0;
         for (int i = 0; i < PageSections.Length; i++)
         {
             if (PageSections[i].Tab != tab) continue;
@@ -1928,22 +2056,22 @@ public static class ExperimentalOptionPage
             {
                 if (items[j].Bool.HasValue)
                 {
-                    if (shown == null || shown[kb]) nChecks++;
+                    if ((shown == null || shown[kb]) && Listed(items[j].Bool.Value.Key)) nChecks++;
                     kb++;
                 }
                 else if (items[j].Int is { } x)
                 {
-                    if (shownInts == null || shownInts[ki]) { if (x.Kind == IntKind.Dropdown) nChoices++; else nSliders++; }
+                    if ((shownInts == null || shownInts[ki]) && Listed(x.Key)) { if (x.Kind == IntKind.Dropdown) nChoices++; else nSliders++; }
                     ki++;
                 }
             }
             var sliders = SlidersForSection(tab, header);
             if (sliders != null)
                 for (int j = 0; j < sliders.Length; j++)
-                    if (sliderShown == null || sliderShown[TabSliderIndexOf(meta.Sliders, sliders[j].Key)]) nSliders++;
+                    if ((sliderShown == null || sliderShown[TabSliderIndexOf(meta.Sliders, sliders[j].Key)]) && Listed(sliders[j].Key)) nSliders++;
             var inlineChoices = ChoicesForSection(tab, header);
             for (int j = 0; j < inlineChoices.Length; j++)
-                if (ChoiceShown(inlineChoices[j])) nChoices++;
+                if (ChoiceShown(inlineChoices[j]) && Listed(inlineChoices[j].Key)) nChoices++;
             var acts = includeActions ? ActionsForSection(tab, header) : null;
             if (acts != null)
                 for (int j = 0; j < acts.Length; j++)
@@ -1963,7 +2091,7 @@ public static class ExperimentalOptionPage
                 {
                     if (items[j].Bool is not { } o) continue;
                     int idx = bi++;
-                    if (shown != null && !shown[idx]) continue;
+                    if ((shown != null && !shown[idx]) || !Listed(o.Key)) continue;
                     Row(new OwnRow(OwnRowKind.Check, o.Control, o.Label), o.Key, o.Note, boolLocks?[idx]);
                 }
             }
@@ -1973,21 +2101,20 @@ public static class ExperimentalOptionPage
                 for (int j = 0; j < inlineChoices.Length; j++)
                 {
                     var c = inlineChoices[j];
-                    if (!c.Leading || !ChoiceShown(c)) continue;
+                    if (!c.Leading || !ChoiceShown(c) || !Listed(c.Key)) continue;
                     Row(new OwnRow(OwnRowKind.Choice, c.Control, c.Label, c.Items), c.Key, c.Note, ChoiceLock(c));
                 }
                 for (int j = 0, ii = startI; j < items.Length; j++)
                 {
                     if (items[j].Int is not { } x) continue;
                     int idx = ii++;
-                    if (x.Kind != IntKind.Dropdown || (shownInts != null && !shownInts[idx])) continue;
-                    Row(new OwnRow(OwnRowKind.Choice, x.Control, x.Label, x.Choices, SecondaryName: x.CustomControl),
-                        x.Key, x.Note, intLocks?[idx]);
+                    if (x.Kind != IntKind.Dropdown || (shownInts != null && !shownInts[idx]) || !Listed(x.Key)) continue;
+                    IntRow(x, idx);
                 }
                 for (int j = 0; j < inlineChoices.Length; j++)
                 {
                     var c = inlineChoices[j];
-                    if (c.Leading || !ChoiceShown(c)) continue;
+                    if (c.Leading || !ChoiceShown(c) || !Listed(c.Key)) continue;
                     Row(new OwnRow(OwnRowKind.Choice, c.Control, c.Label, c.Items), c.Key, c.Note, ChoiceLock(c));
                 }
             }
@@ -1995,17 +2122,16 @@ public static class ExperimentalOptionPage
             {
                 if (items[j].Int is not { } x) continue;
                 int idx = ii++;
-                if (x.Kind == IntKind.Dropdown || (shownInts != null && !shownInts[idx])) continue;
+                if (x.Kind == IntKind.Dropdown || (shownInts != null && !shownInts[idx]) || !Listed(x.Key)) continue;
                 Block();
-                Row(new OwnRow(OwnRowKind.Slider, x.Control, x.Label, Min: x.Min, Max: x.Max, Step: x.Step),
-                    x.Key, x.Note, intLocks?[idx]);
+                IntRow(x, idx);
             }
             if (sliders != null)
                 for (int j = 0; j < sliders.Length; j++)
                 {
                     var s = sliders[j];
                     int idx = TabSliderIndexOf(meta.Sliders, s.Key);
-                    if (sliderShown != null && !sliderShown[idx]) continue;
+                    if ((sliderShown != null && !sliderShown[idx]) || !Listed(s.Key)) continue;
                     Block();
                     Row(new OwnRow(OwnRowKind.Slider, s.Control, s.Label, null, s.Min, s.Max, s.Step), s.Key, s.Note,
                         sliderLocks?[idx]);

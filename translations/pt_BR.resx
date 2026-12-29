@@ -1529,6 +1529,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_default_0_the_originals_angle_range" xml:space="preserve">
     <value>Padrão: 0 (o ângulo do original). De -15 a +45.</value>
   </data>
+  <data name="$s_ms2godot_opt_extra_zoom_out" xml:space="preserve">
+    <value>Afastamento extra</value>
+  </data>
   <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
     <value>Afastamento máximo</value>
   </data>
@@ -1631,8 +1634,11 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_ui_scale" xml:space="preserve">
     <value>Escala da interface</value>
   </data>
-  <data name="$s_ms2godot_opt_scales_the_whole_interface_the_ui_is" xml:space="preserve">
-    <value>Aumenta a interface inteira. Ela é vetorial, por isso continua nítida.</value>
+  <data name="$s_ms2godot_opt_extra_ui_scale" xml:space="preserve">
+    <value>Escala extra da interface</value>
+  </data>
+  <data name="$s_ms2godot_opt_makes_the_whole_interface_larger_on_top" xml:space="preserve">
+    <value>Aumenta a interface inteira, além do tamanho acima. Ela é vetorial, por isso continua nítida.</value>
   </data>
   <data name="$s_ms2godot_opt_default_100_range_100_to_200" xml:space="preserve">
     <value>Padrão: 100%. De 100 a 200%.</value>
@@ -1679,15 +1685,6 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_damage_text_size" xml:space="preserve">
     <value>Tamanho do texto de dano</value>
   </data>
-  <data name="$s_ms2godot_opt_size_of_damage_numbers_up_to_200" xml:space="preserve">
-    <value>Tamanho dos números de dano, até 200%.</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_follows_damage_size_on_the" xml:space="preserve">
-    <value>Padrão: segue Tamanho do Dano na página Interface.</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_interface" xml:space="preserve">
-    <value>Padrão (Interface)</value>
-  </data>
   <data name="$s_ms2godot_opt_trade" xml:space="preserve">
     <value>Negociação</value>
   </data>
@@ -1712,7 +1709,7 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_default_on_needs_display_fps" xml:space="preserve">
     <value>Padrão: ligado. Precisa de Exibir FPS.</value>
   </data>
-  <data name="$s_ms2godot_opt_display_monitor" xml:space="preserve">
+  <data name="$s_ms2godot_opt_monitor" xml:space="preserve">
     <value>Monitor</value>
   </data>
   <data name="$s_ms2godot_opt_the_monitor_the_game_uses_in_full" xml:space="preserve">
@@ -2633,12 +2630,6 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_background_limit" xml:space="preserve">
     <value>Limite em segundo plano</value>
   </data>
-  <data name="$s_ms2godot_opt_the_frame_rate_cap_in_the_background" xml:space="preserve">
-    <value>O limite de FPS em segundo plano.</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_30_fps" xml:space="preserve">
-    <value>Padrão: 30 FPS.</value>
-  </data>
   <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
     <value>Limitar FPS sem atividade</value>
   </data>
@@ -2720,11 +2711,14 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_hdr_monitor" xml:space="preserve">
     <value>Monitor HDR</value>
   </data>
+  <data name="$s_ms2godot_opt_hdr_glow" xml:space="preserve">
+    <value>Brilho HDR</value>
+  </data>
   <data name="$s_ms2godot_opt_hdr_monitor_output" xml:space="preserve">
     <value>Saída HDR</value>
   </data>
-  <data name="$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor" xml:space="preserve">
-    <value>Envia imagem HDR para um monitor HDR.</value>
+  <data name="$s_ms2godot_opt_sends_the_picture_to_an_hdr_monitor_with" xml:space="preserve">
+    <value>Envia a imagem para um monitor HDR com todo o brilho dele. O brilho em volta das luzes é outro ajuste.</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_needs_an_hdr_display_on" xml:space="preserve">
     <value>Padrão: desligado. Precisa de uma tela HDR no Windows ou no Wayland.</value>
@@ -3050,11 +3044,8 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_performance" xml:space="preserve">
     <value>Desempenho</value>
   </data>
-  <data name="$s_ms2godot_opt_frame_rate_limits_and_render_quality" xml:space="preserve">
-    <value>Limites de FPS e qualidade da imagem.</value>
-  </data>
-  <data name="$s_ms2godot_opt_hdr_output_and_its_brightness" xml:space="preserve">
-    <value>Saída HDR e seu brilho.</value>
+  <data name="$s_ms2godot_opt_handheld_preset_and_render_quality" xml:space="preserve">
+    <value>Ajuste para portáteis e qualidade da imagem.</value>
   </data>
   <data name="$s_ms2godot_opt_day_and_night_ray_traced_shadows_and" xml:space="preserve">
     <value>Dia e noite, sombras com ray tracing e path tracing.</value>
@@ -3520,6 +3511,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>Definido pelo ajuste para portáteis.</value>
+  </data>
+  <data name="$s_ms2godot_say_draws_a_glow_around_bright_things_on_any_screen" xml:space="preserve">
+    <value>Desenha um brilho em volta das coisas claras, em qualquer tela.</value>
   </data>
   <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
     <value>Exige mais da placa de vídeo, sobretudo das mais antigas.</value>
