@@ -578,7 +578,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     public Vector3? NpcGodotPosition(int objectId) =>
         npcs.Placed(objectId)?.Root is { } r && GodotObject.IsInstanceValid(r) && r.IsInsideTree() ? r.GlobalPosition : null;
     /// <summary>The trigger's face emotion on the npc of that object id (<see cref="NpcLayer.TriggerFace"/>); false when none.</summary>
-    public bool TriggerNpcFace(int objectId, string name) => npcs.TriggerFace(objectId, name);
+    public bool TriggerNpcFace(int objectId, string name) { CatchUp(objectId, npc: true); return npcs.TriggerFace(objectId, name); }
     /// <summary>The trigger's Ui sub 9 on another player of that object id (CTriggerService::FUN_1418641e0, triggerservice.cpp:1052-1068:
     /// WorldService::FUN_141bd1200 casts any field object to PCBase, worldservice_1.cpp:6153); false when there is no such player.
     /// A ridee without a face takes it and shows nothing, as an npc placeholder does.</summary>
@@ -2015,24 +2015,34 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         GD.PushError($"field event: {what}: {ex}");
     }
 
-    void Drain(int budget = 200, double limitMs = 0)
+    void Drain(int budget = 200, double limitMs = 0, bool npcsLater = false)
     {
         if (heldUsers.Count > 0) TakeReadyHeld();
         if (heldRides.Count > 0) TakeReadyRides();
         if (heldGear.Count > 0) TakeReadyGear();
         if (ownRide != null) AdvanceOwnRide();
-        long end = limitMs > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)(limitMs * System.Diagnostics.Stopwatch.Frequency / 1000) : 0;
+        double limit = npcsLater ? SpreadMs : limitMs;
+        long end = limit > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)(limit * System.Diagnostics.Stopwatch.Frequency / 1000) : 0;
         // an add whose gear prep is not done is held with its player's events (HoldFor); the rest runs in order
-        while (budget-- > 0 && Tracker.Events.TryDequeue(out var ev))
+        bool made = false;   // a new npc was made: with npcsLater the next one waits for the next frame once the time is spent, as the first does after a long dress
+        while (budget-- > 0)
         {
+            if (npcsLater && (made || dressMs >= SpreadMs) && System.Diagnostics.Stopwatch.GetTimestamp() >= end
+                && Tracker.Events.TryPeek(out var next) && next is NpcAddedEvent) return;
+            if (!Tracker.Events.TryDequeue(out var ev)) return;
+            made |= ev is NpcAddedEvent;
             try { if (!HoldFor(ev)) Apply(ev); }
             catch (Exception ex) { EventFault(ev.GetType().Name, ex); }
-            if (end != 0 && System.Diagnostics.Stopwatch.GetTimestamp() >= end) return;
+            if (end != 0 && !npcsLater && System.Diagnostics.Stopwatch.GetTimestamp() >= end) return;
         }
     }
 
     ulong spreadUntil;   // Time.GetTicksMsec; 0: the frames take the budget
-    /// <summary>The time of one frame that goes to a new channel's objects while they are spread (<see cref="SpreadAdds"/>).</summary>
+    /// <summary>The time of one frame that goes to a new channel's objects while they are spread (<see cref="SpreadAdds"/>), and
+    /// in play to new npcs: walking into another part of a town brings a dozen and more at once, and the frame that made them all
+    /// stood still. At least one is made in a frame that dressed no player for as long, and the events up to the next one still
+    /// run in it. The queue keeps its order, and a packet that names a waiting npc finds it (<see cref="CatchUp"/>). Behind a
+    /// loading cover, and in a replayed gate run, one frame makes them all.</summary>
     const double SpreadMs = 4;
 
     /// <summary>
@@ -2048,7 +2058,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     {
         if (spreadUntil != 0 && Time.GetTicksMsec() >= spreadUntil) spreadUntil = 0;
         dressMs = 0; dressed = 0; inFrame = true;
-        try { Drain(200, spreadUntil != 0 ? SpreadMs : 0); }
+        bool play = !double.IsPositiveInfinity(DressMs) && !Ms2.Ui.FieldMoveCover.Up && !World.FieldContents.CoverUp;
+        try { Drain(200, spreadUntil != 0 ? SpreadMs : 0, play && spreadUntil == 0); }
         finally { inFrame = false; }
         if (dressed > DressedAtOnce) DressedAtOnce = dressed;
     }

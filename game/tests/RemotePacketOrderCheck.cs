@@ -75,9 +75,23 @@ public partial class RemotePacketOrderCheck : Node3D
         Check(layer.FollowPoseOf(204) != null && layer.Tracker.Events.Count == 1, "a packet does not find an npc whose turn has not come");
         frame?.Invoke(layer, null);
         layer.SpreadAdds(0);
+
+        // in play the npcs of one burst are made over several frames as well, and what is no npc does not end a frame's turn
         Burst(300);
+        for (int i = 0; i < 50; i++) Other(400 + i);
         frame?.Invoke(layer, null);
-        Check(layer.Tracker.Events.IsEmpty, "after the limit the frames still hold npcs back");
+        Check(layer.Tracker.Events.Count == 55, $"a frame in play took {56 - layer.Tracker.Events.Count} of 56 events (want the first npc, which cost 5 ms)");
+        layer.CatchUp(303, npc: true);
+        Check(layer.FollowPoseOf(303) != null && layer.Tracker.Events.Count == 52, "a packet does not find an npc whose turn has not come in play");
+        for (int i = 0; i < 2; i++) frame?.Invoke(layer, null);
+        Check(layer.Tracker.Events.IsEmpty, $"{layer.Tracker.Events.Count} events wait after a frame for each npc");
+        // a replayed gate run makes them in one frame: its frames must not depend on the machine
+        double dress = RemoteLayer.DressMs;
+        RemoteLayer.DressMs = double.PositiveInfinity;
+        Burst(500);
+        frame?.Invoke(layer, null);
+        Check(layer.Tracker.Events.IsEmpty, "a gate run's frame holds npcs back");
+        RemoteLayer.DressMs = dress;
 
         GD.Print($"remote packet order: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
