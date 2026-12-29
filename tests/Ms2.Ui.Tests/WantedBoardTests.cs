@@ -87,6 +87,26 @@ public class WantedBoardTests
         Assert.That((b.B.IsOpen, b.B.Notices.Count, b.Sent.Count), Is.EqualTo((false, 0, 1)), "another session: nothing is sent");
     }
 
+    /// <summary>A board opened while the map loads has no window: whoever shows boards from now on gives it back, and the npc can be asked again.</summary>
+    [Test]
+    public void ABoardOpenedWhileNobodyShowedItIsGivenBack()
+    {
+        var b = new Book();
+        b.B.Apply(Open(N(1, WantedState.Open)));
+        b.Told.Clear();
+        var told = new List<WantedChange>();
+        b.B.Show(told.Add);
+        Assert.That((b.B.IsOpen, told.Count), Is.EqualTo((false, 0)));
+        Assert.That(b.Sent, Is.EqualTo(new[] { "2 0" }));
+        b.B.TalkTo(7);
+        b.B.Apply(Open(N(1, WantedState.Open)));
+        Assert.That((b.Sent[^1], b.B.IsOpen), Is.EqualTo(("3 7", true)));
+        Assert.That(told, Is.EqualTo(new[] { WantedChange.Opened }));
+        var fresh = new Book();
+        fresh.B.Show(told.Add);
+        Assert.That(fresh.Sent, Is.Empty, "no board was open");
+    }
+
     [Test]
     public void TheTimesRunDownAndTheHeldAreCounted()
     {

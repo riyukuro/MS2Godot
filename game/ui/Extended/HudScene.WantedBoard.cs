@@ -21,7 +21,7 @@ public partial class HudScene
     void EnterWantedBoard()
     {
         wantedBook = ExtendedState.WantedBoard;
-        wantedBook.Changed += OnWantedBoard;
+        wantedBook.Show(OnWantedBoard);
     }
 
     void LeaveWantedBoard()

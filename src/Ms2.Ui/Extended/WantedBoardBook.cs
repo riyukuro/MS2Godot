@@ -86,6 +86,14 @@ public sealed class WantedBoardBook
         return [.. list];
     }
 
+    /// <summary>Whoever shows the board begins to listen. One the server opened before that, while the map loaded, has no window: it is given
+    /// back, or the npc could not be asked for it again.</summary>
+    public void Show(Action<WantedChange> by)
+    {
+        Leave();
+        Changed += by;
+    }
+
     // ---- the requests
 
     /// <summary>The player talks to the board; its answer opens the window. Nothing while the board is open or was just asked for.</summary>
