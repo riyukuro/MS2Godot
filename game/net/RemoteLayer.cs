@@ -978,6 +978,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         combat = new CombatLayer(packs, mb, effectTable, this) { Lease = field.ModelLease };
         npcs.Combat = combat;
         npcs.Preload = field.EffectPreloader;
+        // a replayed gate run plays them in the frame that asks: its frames must not depend on the machine
+        combat.Preload = Ui.HudScene.GateTickMs == null ? field.EffectPreloader : null;
         npcs.Optimizer = Optimizer;
         Optimizer.SuppressedChanged = on => PlayerHide.SetSuppressed(on);   // AddSuppressor / RemoveSuppressor -> SetSuppressed
         optimizerEnabled = () => Optimizer.Enabled;
@@ -1921,7 +1923,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     void PlayGroundEffects(string action, string ground, Vector3 at, float yaw)
     {
         var groundTable = PlayTables.Of(packs).Grounds;
-        if (groundFx == null) AddChild(groundFx = new World.GroundEffects(packs, builder) { CasterKind = 3, Lease = combat.Lease });   // another PC's
+        if (groundFx == null) AddChild(groundFx = new World.GroundEffects(packs, builder) { CasterKind = 3, Lease = combat.Lease, Preload = combat.Preload });   // another PC's
+        if (!groundFx.GroundRead(groundTable, ground)) return;
         groundTable.PickFiles(ground, action, groundRng, groundFiles);   // into a kept list: a step allocates nothing
         foreach (var f in groundFiles)
         {

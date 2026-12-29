@@ -54,7 +54,7 @@ public partial class RemoteEffectLateCheck : Node3D
         var nifs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("effect/ch/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
-            if (loops.Count >= 9 && shots.Count >= 5 && stays.Count >= 1 && rest.Count >= 20) break;
+            if (loops.Count >= 9 && shots.Count >= 5 && stays.Count >= 1 && rest.Count >= 26) break;
             var xml = entry["effect/".Length..];
             if (seen.Get(xml) is not { Count: 1 } parts || parts[0] is not { Type: "nif" } p || string.IsNullOrEmpty(p.FilePath) || !string.IsNullOrEmpty(p.EffectObjectKfm)
                 || p.AttachKind != 1 || p.StartDelay > 0 || p.SkippedFor(EffectOwners.Of(Other, null)) || p.SkippedFor(EffectOwners.Of(Own, null)) || p.LodSkipLevel > 0 || !packs.Exists("Resource/Model/Effect", p.FilePath.Replace('\\', '/').ToLowerInvariant()) || !nifs.Add(p.FilePath)) continue;
@@ -62,8 +62,10 @@ public partial class RemoteEffectLateCheck : Node3D
             if (list == loops && loops.Count >= 9 || list == shots && shots.Count >= 5) list = rest;
             list.Add(xml);
         }
-        Want(loops.Count >= 9 && shots.Count >= 5 && rest.Count >= 20, $"the effects: {loops.Count} loops, {shots.Count} shots, {stays.Count} staying, {rest.Count} others");
+        Want(loops.Count >= 9 && shots.Count >= 5 && rest.Count >= 26, $"the effects: {loops.Count} loops, {shots.Count} shots, {stays.Count} staying, {rest.Count} others");
         if (fails > 0) return;
+        var spare = rest.GetRange(20, 6);   // for the hits: none of them listed
+        rest.RemoveRange(20, rest.Count - 20);
 
         var fx = new RegionSkills(packs, mb);
         AddChild(fx);
@@ -166,11 +168,88 @@ public partial class RemoteEffectLateCheck : Node3D
         await Settle();
         Want(!fx.IsKept(gone) && Living(child) == 0 && Living(old) == 0 && fx.LateDropped == dropped + 2, "a player gone, or an ask too old: nothing plays");
 
+        RegionSkills.LateMs = 60000;
+        await Hits(packs, mb, pre, spare, Actor, Until);
+        await Steps(packs, mb, pre, Until);
+
         // the field goes while one waits
         fx.SpawnOn(shots[3], Actor(), Other);
         Want(fx.LateWaiting == 1, "one waits");
         RemoveChild(fx);
         Want(fx.LateWaiting == 0, "the field's end drops it");
         fx.Free(); pre.Free();
+    }
+
+    /// <summary>The hits and projectile ends (CombatLayer.Late.cs): files no play has read, at a place and on an actor.</summary>
+    async Task Hits(PackSet packs, ModelBuilder mb, EffectPreload pre, List<string> files, Func<Node3D> actor, Func<Func<bool>, int, Task<int>> until)
+    {
+        var place = new Node3D();
+        AddChild(place);
+        var combat = new CombatLayer(packs, mb, EffectTable.For(packs), place) { Preload = pre };
+        double late = CombatLayer.LateMs;
+        CombatLayer.LateMs = 60000;   // a busy machine's reads
+        async Task Played() => await until(() => { combat.Process(0); return combat.LateWaiting == 0; }, 900);
+        var target = actor(); var leaves = actor(); var old = actor();
+        using (var reads = new MainThreadReads())
+        {
+            combat.PlayEffect(files[0], new Vector3(100, 0, 0), 0f, Other);
+            combat.PlayEffectOn(files[1], target, Other);
+            combat.PlayEffectOn(files[2], leaves, Other);
+            Want(Living(place) + Living(target) == 0 && combat.LateWaiting == 3, "another player's first hits wait for their files");
+            leaves.Free();
+            await Played();
+            Want(combat.LatePlayed == 2 && combat.LateDropped == 1, $"they play when they are read, not on one that left ({combat.LatePlayed} played, {combat.LateDropped} not)");
+            Want(Living(place) + Living(target) >= 2, "at their place and on their actor");
+            var bad = reads.Except();
+            Want(bad.Count == 0, "a hit's file was read on the main thread: " + string.Join("; ", bad.Take(4)));
+            int living = Living(place);
+            combat.PlayEffect(files[0], Vector3.Zero, 0f, Other);
+            Want(combat.LateWaiting == 0 && Living(place) == living + 1, "a hit read before plays at once");
+        }
+        combat.PlayEffect(files[3], Vector3.Zero, 0f, Own);
+        combat.PlayEffect(files[4], Vector3.Zero, 0f, Other, danger: true);
+        Want(combat.LateWaiting == 0, "the own player's and an enemy's play in the frame that asks");
+        CombatLayer.LateMs = -1;
+        combat.PlayEffectOn(files[5], old, Other);
+        combat.Process(0);
+        Want(combat.LateWaiting == 0 && Living(old) == 0 && combat.LateDropped == 2, "one too long after its hit does not play");
+        CombatLayer.LateMs = late;
+        place.Free();
+    }
+
+    /// <summary>The steps on a ground no one stepped on (GroundEffects).</summary>
+    async Task Steps(PackSet packs, ModelBuilder mb, EffectPreload pre, Func<Func<bool>, int, Task<int>> until)
+    {
+        var table = new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch (Exception) { return null; } });
+        var seen = new EffectTable(packs);
+        string ground = null, action = null;
+        foreach (var entry in packs.List("Xml").Where(static e => e.StartsWith("groundeffect/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            var name = entry["groundeffect/".Length..^".xml".Length];
+            foreach (var (act, blocks) in new GroundEffectTable(p => System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p))).Actions(name))
+                if (blocks.Any(b => b.Any(f => f.Length > 0 && !pre.Ready(f) && seen.Get(f) is { } parts && parts.Any(static x => x.Type == "nif")))) { ground = name; action = act; break; }
+            if (ground != null) break;
+        }
+        Want(ground != null, "a ground with a visible step no play has read");
+        if (ground == null) return;
+        var fx = new GroundEffects(packs, mb) { CasterKind = Other, Preload = pre };
+        AddChild(fx);
+        var picked = new List<string>();
+        void Step()
+        {
+            if (!fx.GroundRead(table, ground)) return;
+            table.PickFiles(ground, action, new Random(1), picked);
+            foreach (var f in picked) { fx.Play(f, Vector3.Zero, 0f); table.SoundsOf(f); }
+        }
+        using (var reads = new MainThreadReads())
+        {
+            Step();
+            Want(fx.Played == 0, "the first step on a ground shows nothing while its files are read");
+            int n = await until(() => { Step(); return fx.Played > 0; }, 900);
+            Want(fx.Played > 0, $"the later ones show it ({n} frames)");
+            var bad = reads.Except();
+            Want(bad.Count == 0, "a step's file was read on the main thread: " + string.Join("; ", bad.Take(4)));
+        }
+        fx.Free();
     }
 }
