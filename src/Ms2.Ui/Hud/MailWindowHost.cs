@@ -30,6 +30,8 @@ public sealed partial class MailWindowHost : NativeWindowHost
         Window.OnStage = (x, y) => (Entity.x + x, Entity.y + y);
         Window.Translate = Localize;
         Window.ScrollSpeed = () => Host?.Model.EffectiveUiScrollSpeed ?? UiScrollOptions.DefaultStep;
+        Window.SlotDrag = StartSlotDrag;
+        Window.Filled = CheckDragged;
         Window.WindowDrag = StartWindowDrag;
         Window.WindowDrop = StopWindowDrag;
         Window.CloseAsked = () => Send("onCloseDialog");
@@ -44,6 +46,14 @@ public sealed partial class MailWindowHost : NativeWindowHost
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
         (MailWindow.Width, MailWindow.Height, MailWindow.Width, MailWindow.BarHeight);
+
+    /// <summary>What a slot shows belongs to the letter that is open.</summary>
+    protected override long ItemIn(string binding)
+    {
+        for (int i = 0; i < MailWindowState.SlotCount; i++) if (Window.Binding(i) == binding) return Window.OpenId;
+        return 0;
+    }
+    protected override void Dragged(string binding) => Window.SetDragged(binding);
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == MailSpot.DragBar;
     protected override bool LinkAt(double x, double y) => Window.HitTest(x, y).Part == MailSpot.Link;

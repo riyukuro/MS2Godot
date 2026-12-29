@@ -419,7 +419,7 @@ public sealed class MasteryRecipeTable
 
     /// <summary>
     /// CIngredientContainer::FUN_14026b9d0 (commonstruct_wa.cpp:193): the text split on ',' must have exactly three parts;
-    /// the first split on ':' gives the item id and the tag (GetTagByName of the part after the ':'), the third the count.
+    /// the first split on ':' gives the item id and the tag (GetTagByName of the part after the ':', <see cref="ItemTags.OfRecipe"/>), the third the count.
     /// Only an item id other than 0 is added.
     /// </summary>
     public static Ingredient? ParseIngredient(string text)
@@ -428,7 +428,7 @@ public sealed class MasteryRecipeTable
         if (parts.Length != 3) return null;
         var sub = parts[0].Split(':', StringSplitOptions.RemoveEmptyEntries);
         int id = sub.Length > 0 ? ItemData.Atoi(sub[0]) : 0;
-        int tag = sub.Length > 1 ? ItemTags.ByName(sub[1]) : 0;
+        int tag = sub.Length > 1 ? ItemTags.OfRecipe(sub[1]) : 0;
         int count = ItemData.Atoi(parts[2]);
         return id != 0 ? new Ingredient(id, count, tag) : null;
     }

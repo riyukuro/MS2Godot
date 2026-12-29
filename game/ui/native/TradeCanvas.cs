@@ -26,7 +26,7 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
     readonly string coverSymbol, sealSymbol;
     readonly DrawLayer[] slots = new DrawLayer[TradeState.AllSlots], itemNames = new DrawLayer[TradeState.AllSlots];
     readonly DrawLayer[] covers = new DrawLayer[2], coverLights = new DrawLayer[2];
-    DrawLayer back, sweep, rows, mesoLight, mesoFront, typed, partnerMeso, fees, front, names, profiles, seal, sealLight, latches;
+    DrawLayer back, sweep, rows, mesoLight, mesoPulse, mesoFront, typed, partnerMeso, fees, front, names, profiles, seal, sealLight, latches;
     Part meso, lockButton, confirm, cancel, close;
     NativeFieldView field;
 
@@ -108,7 +108,7 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
         MakeGlow();
         partnerMeso = NewLayer();
         meso = NewPart(MyMeso, 0, DrawMeso);
-        mesoLight = NewLayer(); mesoFront = NewLayer();
+        mesoLight = NewLayer(); mesoPulse = NewLayer(true); mesoFront = NewLayer();
         typed = NewLayer();
         field = NewField(typed, win.Meso);
         fees = NewLayer();
@@ -137,10 +137,10 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
         if ((d & TradeDirty.Latches) != 0) DrawLatches();
         if ((d & TradeDirty.Buttons) != 0)
         {
-            if (win.Latched(true)) Hide(lockButton); else Show(lockButton, StateOf(TradeSpot.Lock));
-            Show(confirm, StateOf(TradeSpot.Confirm));
-            Show(cancel, StateOf(TradeSpot.Cancel));
-            Show(close, StateOf(TradeSpot.Close));
+            if (win.Latched(true)) Hide(lockButton); else Show(lockButton, win.LookOf(TradeSpot.Lock));
+            Show(confirm, win.LookOf(TradeSpot.Confirm));
+            Show(cancel, win.LookOf(TradeSpot.Cancel));
+            Show(close, win.LookOf(TradeSpot.Close));
         }
         if ((d & TradeDirty.Hover) != 0)
         {
@@ -148,12 +148,6 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
             var (x, y) = TradeWindow.RowPlace(Math.Max(0, slot));
             GlowOn(slot, At(x + TradeWindow.IconInset, y + TradeWindow.IconInset));
         }
-    }
-
-    string StateOf(TradeSpot spot)
-    {
-        var hit = new TradeHit(spot);
-        return !win.Enabled(hit) ? "disabled" : win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
     }
 
     // ---- what they show
@@ -237,8 +231,9 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
 
     void DrawMeso(Part p)
     {
-        mesoLight.Clear(); mesoFront.Clear();
+        mesoLight.Clear(); mesoPulse.Clear(); mesoFront.Clear();
         var at = At(TradeWindow.MyX, TradeWindow.MesoY);
+        if (win.Meso.Focused) { DrawPulse(mesoLight, mesoPulse, p.Symbol, MesoSize, at); return; }
         DrawPicture(p.Layer, MesoGround(pics, p.Symbol, 0), at);
         if (p.State != "default") DrawPicture(mesoLight, MesoLight(pics, p.Symbol), at);
         DrawPicture(mesoFront, MesoFront(pics, p.Symbol), at);

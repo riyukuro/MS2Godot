@@ -79,7 +79,7 @@ public partial class HudScene
                 () => live.Guilds, () => live.Achieves, () => AchieveTextsFor(live.Achieves), () => live.Me,
                 () => live.Items.All, PlayingScoreUid, hudModel.Tables.Items, itemUse.Error,
                 () => live.CharacterId, () => live.ServerTime, () => live.Fame, hudModel.Tables.Fame, hudModel.Tables.StringTableText, live.OwnItemUsePc);
-            c.LevelCap = () => live.Factors.LevelCap;
+            c.LevelCap = () => hudModel.Tables.LevelCap;
             // FUN_1418ffba0 (uicommon.cpp:1196-1200): plot indoor size from FUN_1408a0d30(1, sal, plotId) and package size from UgcMapPackages
             c.UgcHome = () => ShopController.UgcHomeState.From(live.Home, live.UgcMaps());
             c.PackageIndoorSize = data => ShopController.ResolvePackageIndoorSize(data, ugcPackages ??= new Ms2.Formats.World.UgcMapPackages(assets.Packs));

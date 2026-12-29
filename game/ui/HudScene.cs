@@ -4477,7 +4477,9 @@ public partial class HudScene : Node, IUiStageHost
             session.WorldmapReceived += onWorldmap;
             Action<byte> onMoveEventField = MoveEventFieldPacket;
             session.MoveEventFieldReceived += onMoveEventField;
-            unwatchWorldMap = () => { session.WorldmapReceived -= onWorldmap; session.MoveEventFieldReceived -= onMoveEventField; };
+            Action<StatusEvent> level = e => { if (e == StatusEvent.Level) worldMapSide?.OnChangeMyLevel(PlayerLevel); };
+            hudModel.Changed += level;
+            unwatchWorldMap = () => { session.WorldmapReceived -= onWorldmap; session.MoveEventFieldReceived -= onMoveEventField; hudModel.Changed -= level; };
         }
         else
         {
@@ -6154,7 +6156,7 @@ public partial class HudScene : Node, IUiStageHost
         };
         c.Button += name =>
         {
-            if (name == "onchangeprofile") Ugc().OpenProfileUpload();   // UIMyInfoDialog::OnChangeProfile
+            if (name.Equals("OnChangeProfile", StringComparison.OrdinalIgnoreCase)) Ugc().OpenProfileUpload();   // UIMyInfoDialog::OnChangeProfile
             else GD.Print($"character: {name} is not sent (display only)");
         };
         // GetProfileImagePath (@0x141336c90): FUN_141028be0(id, picture, 1)

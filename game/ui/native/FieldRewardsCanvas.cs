@@ -11,7 +11,7 @@ public sealed partial class FieldRewardsCanvas : PlacedCanvas
     /// <summary>Whether the data has the window's movie: only an extended server's has.</summary>
     public static bool In(UiAssets assets) => assets.Packs.Exists("Resource/Gfx", Movie + ".gfx");
     const string Dialog = "UIRewardDashboardDialog", Preview = "UIRewardDashboardPreview", Tab = "UIRewardDashboardTab", Row = "export_renderer_category";
-    const string Bar = "UIRewardDashboardScrollBar", Thumb = "UIRewardDashboardScrollThumb";
+    const string Bar = "UIRewardDashboardScrollBar", Thumb = "UIRewardDashboardScrollThumb", Info = "export_btn_info";
     /// <summary>The own widths of a tab and a list line, which are stretched to their places.</summary>
     const double TabOwn = 72, RowOwn = 137;
     static readonly StringName NodeName = "FieldRewardsCanvas";
@@ -25,6 +25,8 @@ public sealed partial class FieldRewardsCanvas : PlacedCanvas
     readonly FieldRewardsWindow win;
     readonly FieldRewardsWindowHost host;
     readonly Func<string, string> text;
+    /// <summary>Whether the movie has the refills' texts and mark.</summary>
+    readonly bool refills;
     Part thumb;
     (string State, double Y, double High) drawn;
 
@@ -35,6 +37,7 @@ public sealed partial class FieldRewardsCanvas : PlacedCanvas
     {
         (this.host, win, text) = (host, host.Window, assets.Str);
         Name = NodeName;
+        if (pics.PlaceOf(Dialog, "m_refillInfo") is { } at) { refills = true; win.PlaceInfo(at.X, at.Y); }
     }
 
     public static void Ask(NativePictures p)
@@ -46,6 +49,7 @@ public sealed partial class FieldRewardsCanvas : PlacedCanvas
         AskStretched(p, Row, FieldRewardsWindow.RowWidth / RowOwn);
         p.Fitted(Bar, "track", 0, At(FieldRewardsWindow.BarWidth, FieldRewardsWindow.BarTrack));
         Rests(p, Thumb);
+        Rests(p, Info);
         AskSlots(p);
     }
 
@@ -68,6 +72,11 @@ public sealed partial class FieldRewardsCanvas : PlacedCanvas
         Say(back, "m_fieldName", m.Shown ? m.Name : "");
         Say(back, "m_fieldLevel", m.LevelText(text));
         Say(back, "m_timer", m.TimeText(text));
+        if (refills)
+        {
+            Say(back, "m_refillTimer", m.RefillText(text));
+            Say(back, "m_refillGuide", m.GuideText(text));
+        }
         Say(back, "m_possible", text("$s_reward_dashboard_possible"));
         Say(back, "m_footer", m.DropsText(text));
         Say(back, "m_hint", text("$s_reward_dashboard_hint"));
@@ -86,6 +95,7 @@ public sealed partial class FieldRewardsCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (FieldRewardsPart)p.Part switch
     {
         FieldRewardsPart.Close => new(Exit),
+        FieldRewardsPart.Info => new(Info),
         FieldRewardsPart.Tab => new(Tab, tabs[p.Index]) { Wide = TabOwn, Selected = p.Index == 0, Room = tabRoom },
         FieldRewardsPart.Field when win.Model.Rows[p.Index] is var r =>
             new(Row, r.Head ? FieldRewardsModel.LabelOf(r, text) : Inset + r.Label) { Wide = RowOwn, Selected = win.Chosen(p.Hit), Room = rowRoom, Middle = true },

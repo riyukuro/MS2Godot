@@ -69,8 +69,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static Transform2D Scaled(double x, double y) => new(new Vector2((float)x, 0), new Vector2(0, (float)y), Vector2.Zero);
 
-    string StateOf(MailHit hit, bool enabled = true) => !enabled ? "disabled" : win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
-    string StateOf(MailHit hit, bool selected, bool enabled) => selected ? "selected_" + StateOf(hit, enabled) : StateOf(hit, enabled);
+    void Look(Part p, MailSpot part, int index = 0) => Show(p, win.LookOf(new MailHit(part, index)));
 
     // ---- the pictures
 
@@ -186,6 +185,8 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         if ((d & (MailDirty.Page | MailDirty.Buttons)) != 0) DrawButtons();
         if ((d & MailDirty.Page) != 0) DrawPageNumber();
         if ((d & MailDirty.Letter) != 0) DrawLetter();
+        else if ((d & MailDirty.Slots) != 0)
+            for (int i = 0; i < slots.Length; i++) DrawSlot(i);
         if ((d & (MailDirty.Letter | MailDirty.Link)) != 0) DrawLink();
         if ((d & (MailDirty.Letter | MailDirty.LetterPlace)) != 0) PlaceText();
         if ((d & (MailDirty.Letter | MailDirty.Actions)) != 0) DrawPageButtons();
@@ -210,11 +211,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     void DrawButtons()
     {
-        foreach (var b in buttons)
-        {
-            var hit = new MailHit((MailSpot)b.Index);
-            Show(b, StateOf(hit, win.Enabled(hit)));
-        }
+        foreach (var b in buttons) Look(b, (MailSpot)b.Index);
     }
 
     void DrawButton(Part p)
@@ -228,9 +225,9 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         if (label != null) DrawFitted(p.Layer, Named(pic, TextField), assets.Str(label), At(x, y));
     }
 
-    const float WriteGap = 3, WriteRim = 10;
+    const float WriteGap = 1, WriteRim = 10, WriteTop = 10, WriteSignTop = 10.5f, WriteHeight = 23;
 
-    /// <summary>The letter's sign and the text stand together in the middle of the button.</summary>
+    /// <summary>The letter's sign and the text's field, with its edge of 2 on both sides, stand together in the middle of the button, as high as in the movie.</summary>
     void DrawWrite(Part p, Vector2 at, float width)
     {
         var pic = WriteFace(pics, p.Frame);
@@ -238,11 +235,13 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         var t = Named(pic, TextField);
         var icon = pics.Get(WriteIcon, pics.State(WriteIcon, p.State).End);
         string s = assets.Str(FaceOf(MailSpot.Write).Label);
-        float sign = icon.Bounds.Size.X, room = width - 2 * WriteRim - sign - WriteGap, text = Math.Min(room, TextWidth(t, s)), left = MathF.Round((width - sign - WriteGap - text) / 2);
-        float middle = t.Rect.Position.Y + t.Rect.Size.Y / 2;
-        DrawPicture(p.Layer, icon, at + new Vector2(left - icon.Bounds.Position.X, MathF.Round(middle - icon.Bounds.Size.Y / 2) - icon.Bounds.Position.Y));
-        t = t with { Rect = new Rect2(left + sign + WriteGap - 2, t.Rect.Position.Y, text + 4, t.Rect.Size.Y) };
-        DrawTextWithin(p.Layer, t, s, at, room, middle: true);
+        // sign and text go down with the pressed button
+        float down = t.Rect.Position.Y - Named(WriteFace(pics, pics.State(Write, "up").End), TextField).Rect.Position.Y,
+            signDown = icon.Bounds.Position.Y - pics.Get(WriteIcon, pics.State(WriteIcon, "up").End).Bounds.Position.Y;
+        float sign = icon.Bounds.Size.X, room = width - 2 * WriteRim - sign - WriteGap, text = Math.Min(room, TextWidth(t, s)), left = (width - sign - WriteGap - 4 - text) / 2;
+        DrawPicture(p.Layer, icon, at + new Vector2(left, WriteSignTop + signDown) - icon.Bounds.Position);
+        t = t with { Rect = new Rect2(left + sign + WriteGap - 2, WriteTop + down, text + 4, WriteHeight) };
+        DrawTextWithin(p.Layer, t, s, at, room, middle: TextWidth(t, s) > room);
     }
 
     /// <summary>A one-line text at its own place, or smaller and in the middle of its field when it is wider than that.</summary>
@@ -252,14 +251,26 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         DrawTextWithin(l, t, s, at, room, middle: TextWidth(t, s) > room);
     }
 
+    /// <summary>A line with markup in its field. Made smaller to fit, it stays in the middle of the line, as in the movie.</summary>
+    void DrawLine(DrawLayer l, PictureText t, string html, Vector2 at)
+    {
+        if (string.IsNullOrEmpty(html)) return;
+        var (block, size) = LaidOut(t, html, true, false);
+        DrawRich(l, t, html, at + new Vector2(0, (1 - size) / 2 * block.Height * t.Scale.Y), shrinks: true);
+    }
+
+    /// <summary>The sender's name in this row of the list is wider than its field: it is written smaller.</summary>
+    internal bool SenderIsLong(int i) =>
+        i < win.Rows.Count && win.Rows[i] is { Sender.Length: > 0 } row && LaidOut(RowField(RowSender, row.Read ? "disabled" : "default"), row.Sender, true, false).Size < 1;
+
     void DrawTabs()
     {
-        for (int i = 0; i < tabs.Length; i++) Show(tabs[i], StateOf(new MailHit(MailSpot.Tab, i), i == win.Tab, true));
+        for (int i = 0; i < tabs.Length; i++) Look(tabs[i], MailSpot.Tab, i);
     }
 
     void DrawTab(Part p)
     {
-        var at = At(MailWindow.TabX + p.Index * MailWindow.TabWidth, MailWindow.TabY);
+        var at = At(MailWindow.TabX + p.Index * MailWindow.TabStep, MailWindow.TabY);
         var pic = TabFace(pics, p.Frame);
         DrawPicture(p.Layer, pic, at);
         DrawFitted(p.Layer, Named(pic, TextField), assets.Str(MailWindowState.TabLabel(p.Index)), at);
@@ -267,7 +278,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         if (unread <= 0) return;
         string s = unread.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var badge = pics.Get(Badge, pics.FrameOf(Badge, "_" + Math.Min(4, s.Length)));
-        var place = at + (pics.PlaceOf(Tab, "count") ?? At(78, -8));
+        var place = at + (pics.TransformAt(Tab, "count", p.Frame)?.Origin ?? At(78, -8));
         DrawPicture(p.Layer, badge, place);
         DrawFitted(p.Layer, Named(badge, TextField), s, place);
     }
@@ -280,18 +291,15 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     // ---- the list
 
-    static bool OnRow(MailHit h, int row) => h.Index == row && h.Part is MailSpot.Row or MailSpot.Mark or MailSpot.Sender or MailSpot.Left;
-
     void DrawRows()
     {
         for (int i = 0; i < rows.Length; i++)
         {
             if (i >= win.Rows.Count) { Hide(rows[i]); Hide(marks[i]); continue; }
-            var hit = OnRow(win.Hover, i) ? win.Hover : new MailHit(MailSpot.Row, i);
-            Show(rows[i], StateOf(hit, win.Rows[i].Id == win.OpenId, true));
-            if (win.CanMark(i)) Show(marks[i], StateOf(new MailHit(MailSpot.Mark, i), win.Rows[i].Checked, true)); else Hide(marks[i]);
+            Look(rows[i], MailSpot.Row, i);
+            if (win.CanMark(i)) Look(marks[i], MailSpot.Mark, i); else Hide(marks[i]);
         }
-        Show(markAll, StateOf(new MailHit(MailSpot.MarkAll), win.AllMarked, win.CanMarkAny));
+        Look(markAll, MailSpot.MarkAll);
     }
 
     PictureText RowField(string symbol, string label) => Named(pics.Get(symbol, pics.FrameOf(symbol, label)), TextField);
@@ -314,7 +322,8 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         {
             var place = pics.PlaceOf(Row, child) ?? default;
             // all three stand in the middle of the row at any text size
-            DrawRich(p.Layer, Beside(t, -place.Y, MailWindow.RowHeight), html, at + place, null, false, shrinks);
+            t = Beside(t, -place.Y, MailWindow.RowHeight);
+            if (shrinks) DrawLine(p.Layer, t, html, at + place); else DrawRich(p.Layer, t, html, at + place);
         }
     }
 
@@ -346,18 +355,18 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         foreach (var t in pic.Texts) DrawFitted(head, OneLineOf(t), assets.Str(t.Initial), PageAt);
         var sender = PageField("sender");
         if (l.FromPlayer) sender = Within(sender, sender.Rect.Position.X, sender.Rect.Position.Y, SenderRoom);
-        DrawRich(head, sender, l.Sender, PageAt, shrinks: true);
+        DrawLine(head, sender, l.Sender, PageAt);
         // the title stands in one line with its label
         var title = PageField("title");
-        DrawRich(head, Within(title, sender.Rect.Position.X, TitleTop(pic), title.Rect.Size.X), l.Title, PageAt, shrinks: true);
-        DrawRich(head, PageField("date"), l.Date, PageAt, shrinks: true);
+        DrawLine(head, Within(title, sender.Rect.Position.X, TitleTop(pic), title.Rect.Size.X), l.Title, PageAt);
+        DrawLine(head, PageField("date"), l.Date, PageAt);
         if (l.FromPlayer)
         {
             var icon = Only(pics, PlainPage, "userMailIcon");
             DrawPicture(head, icon, PageAt);
             DrawFitted(head, OneLineOf(Beside(PageField("userMailText"), icon.Bounds.Position.Y, icon.Bounds.Size.Y)), assets.Str("$s_mail_usertype"), PageAt);
         }
-        if (win.Page == MailPage.OfferItems) DrawRich(head, Only(pics, OfferItemPage, "adName").Texts[0], l.Product, PageAt, shrinks: true);
+        if (win.Page == MailPage.OfferItems) DrawLine(head, Only(pics, OfferItemPage, "adName").Texts[0], l.Product, PageAt);
         if (l.Wedding != null) DrawCard(l);
         else if (l.Content.Length > 0)
         {
@@ -388,12 +397,13 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     protected override void DrawSlot(int shown)
     {
-        DrawSlotLook(slots[shown], shown, looks[shown], false);
+        DrawSlotLook(slots[shown], shown, looks[shown], win.DraggedSlot == shown);
         if (looks[shown].Empty) return;
         // behind what the slot shows: an item of the lowest grade has no ground of its own
         grounds[shown].Clear();
         DrawPicture(grounds[shown], Only(pics, SlotSymbol, SlotGround), Vector2.Zero);
     }
+    protected override BagSlotLook DraggedLook => win.DraggedSlot is >= 0 and var i && i < slots.Length ? looks[i] : null;
     protected override BagSlotLook ShownLook(int shown) => shown < slots.Length ? looks[shown] : null;
 
     const float MoneyGap = 3;
@@ -409,8 +419,8 @@ public sealed partial class MailCanvas : NativeWindowCanvas
             if (sign == null) { DrawRich(head, t, s, PageAt, shrinks: true); continue; }
             var icon = pics.Get(sign);
             float room = (float)width - 4 - icon.Bounds.Size.X - MoneyGap, drawn = Math.Min(room, TextWidth(t, s));
-            DrawTextWithin(head, t, s, PageAt, room, middle: true);
-            DrawPicture(head, icon, PageAt + new Vector2((float)x + 2 + drawn + MoneyGap - icon.Bounds.Position.X, (float)y + MathF.Round((t.Rect.Size.Y - icon.Bounds.Size.Y) / 2) - icon.Bounds.Position.Y));
+            DrawTextWithin(head, t, s, PageAt, room, middle: TextWidth(t, s) > room);
+            DrawPicture(head, icon, PageAt + new Vector2((float)x + 2 + drawn + MoneyGap - icon.Bounds.Position.X, (float)y - icon.Bounds.Position.Y));     // its top is the text's, as in the movie
         }
     }
 
@@ -455,11 +465,11 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         var bar = win.Text;
         // a bar with nowhere to go has no ground
         if (bar.Last > 0) DrawPicture(track, pics.Fitted(Bar, Track, 0, TrackSize(win.TextBar.Height)), At(bar.X, bar.Y + bar.Arrow));
-        Show(up, StateOf(new MailHit(MailSpot.TextUp), bar.First > 0));
-        Show(down, StateOf(new MailHit(MailSpot.TextDown), bar.First < bar.Last));
+        Look(up, MailSpot.TextUp);
+        Look(down, MailSpot.TextDown);
         // the thumb stays down while it is dragged away from
         if (bar.Last == 0) Hide(thumb);
-        else Show(thumb, win.Pressed.Part == MailSpot.TextThumb ? "down" : win.Hover.Part == MailSpot.TextThumb ? "over" : "up");
+        else Look(thumb, MailSpot.TextThumb);
     }
 
     void DrawPageButtons()
@@ -476,8 +486,8 @@ public sealed partial class MailCanvas : NativeWindowCanvas
             DrawPicture(note, pic, at);
             DrawFitted(note, Named(pic, TextField), assets.Str(said), at);
         }
-        else Show(act, StateOf(new MailHit(MailSpot.Act), win.ActEnabled));
-        Show(remove, StateOf(new MailHit(MailSpot.Remove), win.RemoveEnabled));
+        else Look(act, MailSpot.Act);
+        Look(remove, MailSpot.Remove);
 
         static void Face(Part p, string symbol) { if (p.Symbol != symbol) (p.Symbol, p.State) = (symbol, null); }
     }

@@ -311,7 +311,7 @@ public sealed partial class PhoneBagWindow
         var cells = new List<PhoneKit.Cell>();
         if (HasTitles) cells.Add(new("titles", Word("s_maid_label_title", "title"), TitleMenu));
         if (Worn.OwnMotto) cells.Add(new("motto", Own("motto"), () => Worn.Tell("onChangeTodayMemo")));
-        if (Worn.OwnPicture) cells.Add(new("portrait", Tr("$s_myInfo_menu_select_profile_disable"), () => Worn.Tell("onChangeProfile")));
+        if (Worn.OwnPicture) cells.Add(new("portrait", Tr("$s_myInfo_menu_select_profile_disable"), () => Worn.Tell("OnChangeProfile")));
         if (Worn.Has(CharacterPart.Symbol)) cells.Add(new("insignia", Own("insignia"), () => Worn.Tell("onSymbolClick")));
         if (Worn.Has(CharacterPart.News)) cells.Add(new("news", Own("news"), () => Worn.Tell("OnClickMyNews")));
         if (Worn.Has(CharacterPart.Wedding)) cells.Add(new("wedding", Own("wedding"), () => Worn.Tell("onWedding")));

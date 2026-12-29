@@ -408,7 +408,7 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
     public void Advance(double dt)
     {
         Log.Advance();
-        if (Log.Scroll.Repeating) Log.Scroll.Advance(dt, Hover == Pressed);
+        if (Log.Scroll.Repeating) Log.Scroll.Advance(dt);
     }
 
     /// <summary>The host's clock runs again.</summary>

@@ -93,6 +93,10 @@ public sealed class MessengerController : UiController
     public uint WorldChatCost => Price(Model.Tables.MeratConsumeWorldChat, WorldChatRate);
     /// <summary>GetChannelChatMeratCost (@0x1404772a0).</summary>
     public uint ChannelChatCost => Price(Model.Tables.MeratConsumeChannelChat, ChannelChatRate);
+    /// <summary>The files give the line a price. DEPARTURE: the client shows "0" and asks about paying nothing where the constant is 0;
+    /// no official file has a 0, so a line that is always free has no price and no question here. A sale down to 0 keeps both.</summary>
+    bool WorldChatHasPrice => Model.Tables.MeratConsumeWorldChat > 0;
+    bool ChannelChatHasPrice => Model.Tables.MeratConsumeChannelChat > 0;
     /// <summary>CInputKeyHandler::FUN_14116d7a0(0xf) (uimessenger.cpp:1613), <see cref="InputBlock"/>.</summary>
     public Func<bool> InputBlocked = () => InputBlock.Active;
 
@@ -635,9 +639,9 @@ public sealed class MessengerController : UiController
         if (!IsTypeHidden(Super))
             Row(Super, "$s_talkpanelsetting_super", "chatTextSuper", "super", SuperChatIcon(t.Items.Get(Browser.HasSuperChatItem() ? Browser.SuperChatItemId() : 0)));
         if (!IsTypeHidden(World))
-            Row(World, "$s_talkpanelsetting_world", "chatTextWorld", "world", null, true, WorldChatCost, t.MeratConsumeWorldChat);
+            Row(World, "$s_talkpanelsetting_world", "chatTextWorld", "world", null, WorldChatHasPrice, WorldChatCost, t.MeratConsumeWorldChat);
         if (!IsTypeHidden(Channel))
-            Row(Channel, "$s_talkpanelsetting_channel", "chatTextChannel", "channel", null, true, ChannelChatCost, t.MeratConsumeChannelChat);
+            Row(Channel, "$s_talkpanelsetting_channel", "chatTextChannel", "channel", null, ChannelChatHasPrice, ChannelChatCost, t.MeratConsumeChannelChat);
         if (!IsTypeHidden(Social)) Row(Social, "$s_talkpanelsetting_social", "chatTextNormal");
         if (!IsTypeHidden(Party)) Row(Party, "$s_talkpanelsetting_party", "chatTextParty");
         if (!IsTypeHidden(Guild)) Row(Guild, "$s_talkpanelsetting_guild", "chatTextGuild");
@@ -1071,13 +1075,13 @@ public sealed class MessengerController : UiController
             box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, 1, 1, -1, 1, Model.Tables.Items.TextColor);
             answer = (button, b) => ConfirmAsked(button, b, Super, c => c.DisplayChatComfirmSuper = false);
         }
-        else if (type == World && community.DisplayChatComfirmWorld)
+        else if (type == World && WorldChatHasPrice && community.DisplayChatComfirmWorld)
         {
             uint cost = WorldChatCost;
             box = MessageBoxQueue.Create(0x19, Ms2.Quest.ClientFormat.Format(MessageBoxData.Common(0xaa2), cost), null, "");
             answer = (button, b) => ConfirmAsked(button, b, World, c => c.DisplayChatComfirmWorld = false);
         }
-        else if (type == Channel && community.DisplayChatComfirmChannel)
+        else if (type == Channel && ChannelChatHasPrice && community.DisplayChatComfirmChannel)
         {
             uint cost = ChannelChatCost;
             box = MessageBoxQueue.Create(0x19, Ms2.Quest.ClientFormat.Format(MessageBoxData.Common(0xaa3), cost), null, "");

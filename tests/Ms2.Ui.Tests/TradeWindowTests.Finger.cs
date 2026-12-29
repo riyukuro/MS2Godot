@@ -44,10 +44,8 @@ public partial class TradeWindowTests
         Assert.That(looks.Where(l => l.What.StartsWith("Icon")).Select(l => l.Native.Right), Is.EqualTo(new[] { !locked, false }), "mine until it is locked, never the partner's");
     }
 
-    /// <summary>Where the native trade answers in its own way: its five rows do not scroll; a row is the item's slot over its whole width, the
-    /// original's is one on the picture only; a double click, which only draws the slot again there, is none; and the right button is offered
-    /// where it takes an item back.</summary>
+    /// <summary>Where the native trade answers in its own way: its five rows do not scroll; a double click, which only draws the slot again
+    /// there, is none; and the right button is offered where it takes an item back.</summary>
     static bool Own(string what, WindowLook movie, WindowLook native) =>
-        what.StartsWith("Icon") ? movie with { Row = 0, Double = false, Right = native.Right } == native
-        : what.StartsWith("Slot") && movie.Hit == FingerHit.None && !movie.Off && native is { Hit: FingerHit.Target, Spot: FingerSpot.Slot, Double: false, Off: false };
+        (what.StartsWith("Icon") || what.StartsWith("Slot")) && movie with { Row = 0, Double = false, Right = native.Right } == native;
 }

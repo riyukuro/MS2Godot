@@ -25,11 +25,11 @@ public partial class HudScene
     AdPushLimitedBuyFlow adPushBuyFlow;
     Action unwatchAdPush;
 
-    static MeratBuyer BuildAdPushBuyer(Net.LiveSession live) => new()
+    MeratBuyer BuildAdPushBuyer(Net.LiveSession live) => new()
     {
         HasPlayer = () => live?.HasLocalPlayer == true,
         Level = () => live?.Me.User?.Level ?? 0,
-        LevelCap = () => live?.Factors.LevelCap ?? 99,
+        LevelCap = () => hudModel?.Tables.LevelCap ?? 99,
         JobGroup = () => live?.Me.User?.JobCode ?? 0,
         ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         BeforeStartGrade = (id, grade) => live?.Achieves.Find(id) is { } a && a.StartGrade > grade,
@@ -46,7 +46,7 @@ public partial class HudScene
         long now = live.ServerTime;
         int jobGroup = live.Me.User?.JobCode ?? 0;
         int level = live.Me.User?.Level ?? 0;
-        int levelCap = live.Factors.LevelCap;
+        int levelCap = hudModel?.Tables.LevelCap ?? 99;
         int pcBang = live.Me.User?.PcBangGrade ?? 0;
         return live.MeratHeld.HasBuyableAdProduct(m => MeratProductRules.CheckCanBuyPremium(
             hudModel?.Tables,
