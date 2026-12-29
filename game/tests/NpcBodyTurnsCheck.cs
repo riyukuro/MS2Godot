@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Replay;
+using Ms2.Ui.Skills;
+using Ms2Godot.Net;
+using V3 = System.Numerics.Vector3;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Headless check (res://tests/npc_body_turns.tscn) of npcs that come together in play, whose models are here already
+/// (NpcLayer.BodyLater, ArrivedBodies): once a frame's time is spent the bodies of the far ones come in later frames.
+/// - Every npc of the burst is in the layer in its add's frame, hidden while it has no body, and at least one body comes per
+///   frame, so none waits longer than the burst is long.
+/// - One near the own player has its body in its add; one that waits and comes near gets it in that frame.
+/// - One that is hit (also by the own player's predicted hit), casts (its block or its skill), takes its battle stance, dies or
+///   is named (a talk, a trigger's face) gets its body in that call; an idle move and a friendly stance do not ask for it.
+/// - A move and a sequence that came while it waited hold when the body comes; one removed while it waits leaves nothing.
+/// - While every frame's time goes to dressing players a body still comes after NpcLayer.BodyTurnMs.
+/// - Not spread (a gate run), or under the loading screen, all are built in their adds.
+/// Prints what an add without its body and a body cost. MS2_TURNS_NPC (default 21000001) names the row.
+/// Quits with 0 when all hold, else 1.
+/// </summary>
+public partial class NpcBodyTurnsCheck : Node3D
+{
+    readonly List<string> fails = new();
+    void Check(bool ok, string what) { if (!ok) fails.Add(what); }
+
+    NpcLayer layer;
+    int npcId;
+    double dressing;
+    bool spreads = true;
+    Vector3? own = new Vector3(100_000, 0, 0);
+
+    public override async void _Ready()
+    {
+        var covered = NpcLayer.Covered;
+        NpcLayer.Covered = () => false;
+        try { await Run(); }
+        catch (Exception e) { fails.Add($"{e.InnerException ?? e}"); }
+        NpcLayer.Covered = covered;
+        foreach (var f in fails.Take(20)) GD.PrintErr("npc body turns: " + f);
+        GD.Print($"npc body turns: {(fails.Count == 0 ? "OK" : "FAIL")}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    async System.Threading.Tasks.Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+    async System.Threading.Tasks.Task Run()
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var table = new NpcTable(packs);
+        npcId = int.Parse(System.Environment.GetEnvironmentVariable("MS2_TURNS_NPC") ?? "21000001");
+        if (table.Find(npcId) is not { } row || string.IsNullOrEmpty(row.Kfm)) { fails.Add($"no row {npcId} in this data"); return; }
+        var gate = new World.OffscreenAnimation();
+        AddChild(gate);
+        layer = new NpcLayer(packs, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs), table, this)
+        {
+            GateOf = () => gate, Viewer = () => own, SpreadsBodies = () => spreads, DressedMs = () => dressing,
+        };
+        Add(1);   // not on workers: the model is here from now on
+        Check(!layer.BodyPending(1), "the first npc has no body");
+        layer.BodiesOnWorkers = () => true;
+        await Frame();
+
+        // the burst: every npc is here at once, the bodies come over the frames
+        const int N = 12;
+        dressing = 5;   // the frame's time is spent, whatever this machine is
+        long t = Stopwatch.GetTimestamp();
+        for (int i = 0; i < N; i++) Add(100 + i);
+        double bare = Stopwatch.GetElapsedTime(t).TotalMilliseconds / N;
+        Check(Pending(100, N) == N, $"{N - Pending(100, N)} of {N} far npcs were built in a frame whose time was spent");
+        for (int i = 0; i < N; i++) Check(layer.FollowPoseOf(100 + i) != null, $"npc {100 + i} is not here in its add's frame");
+        Check(layer.ModelOf(100)?.Body?.GetParent() is Node3D { Visible: false }, "an npc without its body is shown");
+        layer.Process(0.016f);
+        Check(Pending(100, N) == N, "a body was built in the frame whose time was spent");
+        dressing = 0;
+        int frames = 0;
+        for (int left = N; left > 0 && frames < 3 * N; frames++)
+        {
+            await Frame();
+            layer.Process(0.016f);
+            int now = Pending(100, N);
+            Check(now < left, $"no body came in a frame ({now} wait)");
+            left = now;
+        }
+        Check(Pending(100, N) == 0 && frames <= N, $"{Pending(100, N)} of {N} bodies wait after {frames} frames");
+        Check(layer.ModelOf(100)?.Body?.GetParent() is Node3D { Visible: true }, "an npc with its body is hidden");
+        await Frame();
+        spreads = false;
+        t = Stopwatch.GetTimestamp();
+        for (int i = 0; i < N; i++) Add(150 + i);
+        double full = Stopwatch.GetElapsedTime(t).TotalMilliseconds / N;
+        dressing = 5;
+        Add(170);
+        Check(Pending(150, 21) == 0, "npcs wait although nothing is to be spread (a gate run)");
+        spreads = true;
+        var cover = NpcLayer.Covered;
+        NpcLayer.Covered = () => true;
+        Add(171);
+        NpcLayer.Covered = cover;
+        Check(!layer.BodyPending(171), "an npc waits under the loading screen");
+        GD.Print($"npc body turns: {N} bodies in {frames} frames; an add without its body {bare:0.00} ms, with it {full:0.00} ms");
+
+        // near, or coming near
+        await Frame();
+        own = new Vector3(0, 0, 0);
+        Add(200, 1000);
+        Check(!layer.BodyPending(200), "an npc near the own player waits");
+        Add(201, 5000);
+        Add(202, 9000);
+        Check(layer.BodyPending(201) && layer.BodyPending(202), "a far npc does not wait");
+        own = new Vector3(8000, 0, 0);
+        layer.Process(0.016f);
+        Check(!layer.BodyPending(202), "an npc the own player comes near to still waits");
+        Check(layer.BodyPending(201), "a far npc in front of it was built with it");
+        own = new Vector3(100_000, 0, 0);
+
+        // what needs the body has it in its call; what does not leaves the npc waiting
+        int obj = 300;
+        void AtOnce(string what, Action<int> call, bool body = true)
+        {
+            int id = obj++;
+            Add(id);
+            Check(layer.BodyPending(id), $"{what}: the npc did not wait before it");
+            call(id);
+            Check(layer.BodyPending(id) != body, body ? $"{what}: the npc still has no body" : $"{what}: it asked for the body");
+        }
+        AtOnce("a hit", id => layer.Hit(id, NpcHitKind.Cast, 1, false, default, SkillAttackDamage.None));
+        AtOnce("the own player's predicted hit", id => layer.PredictHit(id, SkillAttackDamage.None));
+        AtOnce("a cast block", id => Move(id, 0x10, 0, 0));
+        AtOnce("a battle block", id => Move(id, 1, 2, 0));
+        AtOnce("the battle stance", id => layer.Stance(id, true));
+        AtOnce("a skill's sequence", id => layer.PlayCastSequence(id, new Ms2.Formats.World.SkillMotion { SequenceName = "Attack_01_A" }, false));
+        AtOnce("a death", id => layer.Die(id, true));
+        AtOnce("a talk", id => layer.BodyNow(id));
+        AtOnce("an idle move", id => Move(id, 1, 0, 0), body: false);
+        AtOnce("the friendly stance", id => layer.Stance(id, false), body: false);
+
+        // what came while it waited holds
+        Add(400);
+        Move(400, 1, 0, 700);
+        layer.PlaySequence(400, "Walk_A");
+        layer.BodyNow(400);
+        Check(layer.ModelOf(400) is { Placeholder: false }, "the named npc has no body");
+        Check(layer.StunViewOf(400)?.Playing == "Walk_A", $"a sequence asked while it waited: {layer.StunViewOf(400)?.Playing} plays, want Walk_A");
+        Add(401);
+        layer.Remove(401, false);
+        Check(!layer.BodyPending(401) && layer.FollowPoseOf(401) == null, "an npc removed while it waits is still here");
+        layer.Process(0.016f);
+        Check(layer.FollowPoseOf(401) == null, "a removed npc came back with its body");
+
+        // every frame dresses players: a body comes all the same, one a frame
+        foreach (int id in new[] { 201, 308, 309 }) layer.Remove(id, false);
+        t = Stopwatch.GetTimestamp();
+        Add(500);
+        Add(501);
+        while (layer.BodyPending(500) && Stopwatch.GetElapsedTime(t).TotalSeconds < 5) { await Frame(); layer.Process(0.016f); }
+        double waited = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+        Check(layer.BodyPending(501), "a frame without time built two bodies");
+        await Frame();
+        layer.Process(0.016f);
+        Check(!layer.BodyPending(501), "the second body did not come in the frame after");
+        Check(!layer.BodyPending(500) && waited >= NpcLayer.BodyTurnMs - 1, $"behind a crowd that dresses, the body came after {waited:0} ms (limit {NpcLayer.BodyTurnMs:0})");
+    }
+
+    int Pending(int first, int n) { int c = 0; for (int i = 0; i < n; i++) if (layer.BodyPending(first + i)) c++; return c; }
+
+    void Move(int id, byte state, byte flags, float x) =>
+        layer.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = id, State = state, Flags = flags, Sequence = -1, Position = new Vector3S((short)x, 0, 0) }));
+
+    void Add(int obj, float x = 0)
+    {
+        var n = new FieldAddNpc { ObjectId = obj, NpcId = npcId, Position = new V3(x, 0, 0) };
+        n.Stats[0] = (1000, 0); n.Stats[1] = (1000, 0); n.Stats[2] = (1000, 0);
+        layer.Add(new NpcAddedEvent(0, n));
+    }
+}

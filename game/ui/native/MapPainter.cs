@@ -462,7 +462,13 @@ public sealed class MapPainter
                 case MapMark.Boss: NativeWindowCanvas.DrawPicture(s.Marks, RestOf(f, mark), at); break;
                 case MapMark.Portal: Play(s, PortalLoop, at); DrawPortalText(Moving(s), at); break;
                 case MapMark.Npc: Draw(s, Icon + "functionNpc", pics.State(Icon + "functionNpc", f.Npc).End, at); break;
-                case MapMark.Stars: for (int i = 0; i < f.Stars; i++) Draw(s, Star, i < f.StarsDone ? 0 : StarOff, at + new Vector2((float)(i * WorldMapMarks.StarStep), 0)); break;
+                case MapMark.Stars: for (int i = 0; i < f.Stars; i++)
+                    {
+                        var to = at + new Vector2((float)(i * WorldMapMarks.StarStep), 0);
+                        if (i < f.StarsOpen) Draw(s, Star, i < f.StarsDone ? 0 : StarOff, to);
+                        else pics.Get(Star, StarOff).Draw(s.Marks.Id, to, new Color(1, 1, 1, (float)QuestGuideController.LockedStar));
+                    }
+                    break;
                 case MapMark.Ranking: Play(s, RankLoop(pics, Ranks[f.Ranking switch { "1" => 0, "2" => 1, "3" => 2, _ => 3 }]), at); break;
                 case MapMark.Found:
                     if (ringField != f || finds != f.Finds)

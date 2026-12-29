@@ -218,7 +218,11 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
         Bag(tab);
         SetProfileImage(ProfilePath());
         if (Native != null) NativeParts();
-        // m_myNews's click handler is OnClickMyNews (raised by the movie's click through OnCallback)
+        if (Child("m_myNews") is { } news)                                          // AddClickHandler(OnClickMyNews) (uipcinfodialog.cpp:611)
+        {
+            Func<object[], object> clicked = _ => { OnCallback("OnClickMyNews", Array.Empty<object>()); return null; };
+            Host.Invoke(news, "addEventListener", "buttonClick", clicked, false, 0, false);
+        }
         if (Child("m_screenshot") is { } shot)
         {
             bool on = info != null && info.IsLocal && Feature(0xf7);

@@ -21,8 +21,8 @@ public sealed class NativeDamageMeter : NativeDockPart
     /// is elsewhere.</summary>
     public const double FirstRow = 58, OwnGap = 10, Folded = 50;
     const double TitleY = 9, OwnFirst = 93, LineX = 5;
-    /// <summary>Where the meters stand first, and how much of one stays on the screen while the mouse moves it: the movie holds its corner.</summary>
-    const double StartX = 4, StartY = 400, KeptX = 1, KeptY = 19;
+    /// <summary>Where the meters stand first. The mouse moves one until only its corner is on the screen, as the movies' own.</summary>
+    const double StartX = 4, StartY = 400;
     /// <summary>The meter of the player's own value: how high it is and where its row stands.</summary>
     const double SingleHigh = 90, SingleRow = 56;
     /// <summary>The frames a row needs to slide up.</summary>
@@ -326,12 +326,6 @@ public sealed class NativeDamageMeter : NativeDockPart
     public override AsTooltip TooltipOf(object hit) => null;
 
     protected override bool Drags(object hit) => !touch && ReferenceEquals(hit, body);
-
-    protected override (double X, double Y) DragTo(double x, double y)
-    {
-        var stage = Host.Player.Stage;
-        return (Math.Clamp(x, 0, Math.Max(0, stage.stageWidth - KeptX)), Math.Clamp(y, 0, Math.Max(0, stage.stageHeight - KeptY)));
-    }
 
     protected override void LooksChanged(object hit)
     {

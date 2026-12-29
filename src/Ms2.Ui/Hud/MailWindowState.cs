@@ -6,7 +6,7 @@ namespace Ms2.Ui.Hud;
 [Flags]
 public enum MailDirty
 {
-    None = 0, Back = 1, Buttons = 2, Tabs = 4, List = 8, Page = 16, Letter = 32, LetterPlace = 64, Actions = 128, Motion = 256, All = 511,
+    None = 0, Back = 1, Buttons = 2, Tabs = 4, List = 8, Page = 16, Letter = 32, LetterPlace = 64, Actions = 128, Motion = 256, Slots = 512, Link = 1024, All = 2047,
 }
 
 /// <summary>What the open letter's first button does.</summary>
@@ -204,7 +204,8 @@ public abstract class MailWindowState : IMailListWindow
         Tell("onSelectTab");
     }
 
-    public void PickRow(int row) { if ((uint)row < (uint)rows.Count) Tell("onSelectMail", MailTexts.IdText(rows[row].Id)); }
+    /// <summary>The letter that is open already is not asked for again.</summary>
+    public void PickRow(int row) { if ((uint)row < (uint)rows.Count && rows[row].Id != OpenId) Tell("onSelectMail", MailTexts.IdText(rows[row].Id)); }
 
     /// <summary>The letter opens with its mark, as in the original, where the mark lies on the row.</summary>
     public void PickMark(int row)

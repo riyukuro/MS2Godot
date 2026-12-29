@@ -22,8 +22,9 @@ public partial class HudTests
         public readonly List<string> Asked = new();
         long now = 1000;
 
-        public PartyRig(bool native, int others = 3)
+        public PartyRig(bool native, int others = 3, string saved = null)
         {
+            if (saved != null) folder.Write("PartyDialog.xml", saved);
             Native = native;
             m = Model();
             Book = PartyFixture.Book(2000062, m.Player);
@@ -261,7 +262,7 @@ public partial class HudTests
     {
         p.To(120, 56); p.Told();
         p.Press();
-        foreach (var (x, y) in new[] { (3.0, 0.0), (40.0, 25.0), (-10.0, 5.0), (0.0, 900.0), (0.0, -100.0), (0.0, -1000.0) }) { p.By(x, y); say($"by {x},{y}", p.Place); }
+        foreach (var (x, y) in new[] { (8.0, 0.0), (40.0, 25.0), (-10.0, 5.0), (0.0, 900.0), (0.0, -100.0), (0.0, -1000.0) }) { p.By(x, y); say($"by {x},{y}", p.Place); }
         p.Let(); say("let go", p.Told() + p.Place);
         say("kept", p.Kept);
         p.By(0, 60); say("after", p.Place);

@@ -279,6 +279,7 @@ The windows of the player's progress have no film and no frames to count: a list
 | Level-up rewards | `LevelUpPackageView` | the rewards by level (`RewardPath`) and what is in the chosen box |
 | Dictionary | `GameDictionaryView` | only the rows on screen are made; places and persons in a text can be pressed |
 | Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |
+| Wanted board | `WantedBoardView` | only on an extended server and with its data (`game/ui/Extended`); the board and its posters are plain shapes, a notice is asked for once per press |
 | Emotes | `EmoteView` | groups, favourites and cooldowns; an emote can be dragged to a quick slot |
 | Emoticons | `EmoticonView` | animated ones run only while they are on the screen; a press writes into the chat |
 | Couple emotes | `EmoteView` | who is asked, and what is locked |

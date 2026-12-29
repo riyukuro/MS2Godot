@@ -366,7 +366,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         PhonePainter.Icon(l, picture, box, color, at, cut);
     }
 
-    /// <summary>The part of the slot its item's icon takes.</summary>
+    /// <summary>The part of the slot its item's icon takes; one in a small frame fills the frame.</summary>
     const double IconShare = 0.78;
 
     void DrawSlot(PhoneArea a, SlotView v, bool near)
@@ -386,8 +386,8 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         if (icon != null)
         {
             // the icon stands on whole pixels in the slot's middle
-            double k = p.Box.W / 60.0, s = look.IconSize * IconShare, size = Math.Round(s * k / 2) * 2 + p.Box.W % 2;
-            float at = (float)((30 + (look.IconAt + look.IconSize / 2 - 30) * IconShare) - size / k / 2);
+            double k = p.Box.W / 60.0, share = look.Framed ? 1 : IconShare, s = look.IconSize * share, size = Math.Round(s * k / 2) * 2 + p.Box.W % 2;
+            float at = (float)((30 + (look.IconAt + look.IconSize / 2 - 30) * share) - size / k / 2);
             v.Pictures.Pages.Add(icon);
             RenderingServer.CanvasItemAddTextureRect(v.Pictures.Id, new Rect2(at, at, (float)(size / k), (float)(size / k)), icon.GetRid(), false, Colors.White);
         }

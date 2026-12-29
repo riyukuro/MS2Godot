@@ -357,7 +357,7 @@ public sealed partial class NativeMinimap : NativeHudPart
         Minimized = Forced || view == null && ownMinimized;     // not told: the controller keeps the player's own choice
         closeAsked = false;
         (Height, Width) = view == null ? (ownHeight, ownWidth) : (view.Bare ? view.Height : view.Height - PanelTop, view.Width);
-        Align(Host.Player.StageW);
+        Align();
         CloseList();
         WindowChanged();
         Refit();
@@ -375,11 +375,12 @@ public sealed partial class NativeMinimap : NativeHudPart
         return asked;
     }
 
-    /// <summary>In the stage's upper right corner, or where it was told to be.</summary>
-    internal void Align(double stageWidth)
+    /// <summary>In the corner it has, or where it was told to be.</summary>
+    internal void Align()
     {
-        Entity.x = View?.X ?? stageWidth - Width;
-        Entity.y = View?.Y ?? 0;
+        var (x, y) = owner.CornerPlace();
+        Entity.x = View?.X ?? x;
+        Entity.y = View?.Y ?? y;
     }
 
     /// <summary>The stage has another size: the largest map goes by its height.</summary>
@@ -438,7 +439,7 @@ public sealed partial class NativeMinimap : NativeHudPart
             if (listGoes && f == ListGone) { listGoes = false; Mark(Marks.List); }
         }
         if (Tip != null && TipFrame < TipFrames) { tipMs += ms; int f = Math.Min(TipFrames, (int)(tipMs / FrameMs)); if (f != TipFrame) { TipFrame = f; Mark(Marks.Fades); } }
-        if (Channels.Repeating) Channels.Advance(ms / 1000, ScrollPartUnderMouse() is ScrollPart.Up or ScrollPart.Down);
+        if (Channels.Repeating) Channels.Advance(ms / 1000);
         if (hoverStale) { hoverStale = false; if (mouseInside) { Hover(); TipFollows(); } }
     }
 }

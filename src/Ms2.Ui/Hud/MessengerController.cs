@@ -93,6 +93,10 @@ public sealed class MessengerController : UiController
     public uint WorldChatCost => Price(Model.Tables.MeratConsumeWorldChat, WorldChatRate);
     /// <summary>GetChannelChatMeratCost (@0x1404772a0).</summary>
     public uint ChannelChatCost => Price(Model.Tables.MeratConsumeChannelChat, ChannelChatRate);
+    /// <summary>The files give the line a price. DEPARTURE: the client shows "0" and asks about paying nothing where the constant is 0;
+    /// no official file has a 0, so a line that is always free has no price and no question here. A sale down to 0 keeps both.</summary>
+    bool WorldChatHasPrice => Model.Tables.MeratConsumeWorldChat > 0;
+    bool ChannelChatHasPrice => Model.Tables.MeratConsumeChannelChat > 0;
     /// <summary>CInputKeyHandler::FUN_14116d7a0(0xf) (uimessenger.cpp:1613), <see cref="InputBlock"/>.</summary>
     public Func<bool> InputBlocked = () => InputBlock.Active;
 
@@ -238,7 +242,7 @@ public sealed class MessengerController : UiController
     void TakePlace()
     {
         if (!view.Placed) return;
-        UpdateAlignAndOffset();
+        if (stood is not { } s || s.At != Position() || s.Size != DockedSize) UpdateAlignAndOffset();
         fileWidth = (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "width")));
         fileHeight = (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "height")));
     }
@@ -519,8 +523,19 @@ public sealed class MessengerController : UiController
     /// <summary>vfunc_43 (:799): with m_60 clear the window is placed by its align type and offsets (ASDisplayObject::vfunc_2).</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (view?.Placed != false) Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        if (view?.Placed == false) return;
+        Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        if (DockedSize is not var (w, h) || stageW <= 0 || stageH <= 0) return;
+        // ours: all of the window shows, also on a stage that is too small for its place, which stays the window's; earlier versions let it go
+        // with its lower half below the screen, input line and all
+        var (x, y) = Position();
+        const float Over = 8;                                // what the frame may stand over an edge
+        if (x < -Over || y < -Over || x + w > stageW + Over || y + h > stageH + Over) ClampToStage(stageW, stageH);
+        stood = (Position(), DockedSize);
     }
+
+    /// <summary>Where the window stands for its align type and offsets: one that is there still, as large, was not moved.</summary>
+    ((float X, float Y) At, (float W, float H)? Size)? stood;
 
     /// <summary>One window of <see cref="MessengerBrowser.RestackWindows"/>: put at (x, y) from the bottom left corner
     /// (ASDisplayObject::vfunc_2 with align type 7), its align type and offsets taken from there; gives its height, rounded up.</summary>
@@ -635,9 +650,9 @@ public sealed class MessengerController : UiController
         if (!IsTypeHidden(Super))
             Row(Super, "$s_talkpanelsetting_super", "chatTextSuper", "super", SuperChatIcon(t.Items.Get(Browser.HasSuperChatItem() ? Browser.SuperChatItemId() : 0)));
         if (!IsTypeHidden(World))
-            Row(World, "$s_talkpanelsetting_world", "chatTextWorld", "world", null, true, WorldChatCost, t.MeratConsumeWorldChat);
+            Row(World, "$s_talkpanelsetting_world", "chatTextWorld", "world", null, WorldChatHasPrice, WorldChatCost, t.MeratConsumeWorldChat);
         if (!IsTypeHidden(Channel))
-            Row(Channel, "$s_talkpanelsetting_channel", "chatTextChannel", "channel", null, true, ChannelChatCost, t.MeratConsumeChannelChat);
+            Row(Channel, "$s_talkpanelsetting_channel", "chatTextChannel", "channel", null, ChannelChatHasPrice, ChannelChatCost, t.MeratConsumeChannelChat);
         if (!IsTypeHidden(Social)) Row(Social, "$s_talkpanelsetting_social", "chatTextNormal");
         if (!IsTypeHidden(Party)) Row(Party, "$s_talkpanelsetting_party", "chatTextParty");
         if (!IsTypeHidden(Guild)) Row(Guild, "$s_talkpanelsetting_guild", "chatTextGuild");
@@ -1071,13 +1086,13 @@ public sealed class MessengerController : UiController
             box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, 1, 1, -1, 1, Model.Tables.Items.TextColor);
             answer = (button, b) => ConfirmAsked(button, b, Super, c => c.DisplayChatComfirmSuper = false);
         }
-        else if (type == World && community.DisplayChatComfirmWorld)
+        else if (type == World && WorldChatHasPrice && community.DisplayChatComfirmWorld)
         {
             uint cost = WorldChatCost;
             box = MessageBoxQueue.Create(0x19, Ms2.Quest.ClientFormat.Format(MessageBoxData.Common(0xaa2), cost), null, "");
             answer = (button, b) => ConfirmAsked(button, b, World, c => c.DisplayChatComfirmWorld = false);
         }
-        else if (type == Channel && community.DisplayChatComfirmChannel)
+        else if (type == Channel && ChannelChatHasPrice && community.DisplayChatComfirmChannel)
         {
             uint cost = ChannelChatCost;
             box = MessageBoxQueue.Create(0x19, Ms2.Quest.ClientFormat.Format(MessageBoxData.Common(0xaa3), cost), null, "");
@@ -1752,6 +1767,8 @@ public sealed class MessengerController : UiController
         if (Host?.Entity != null) view?.CloseEmoticonPreview();
     }
 
+    protected override (float W, float H)? DockedSize => Native is ChatWindow w ? (WindowClampWidth(), (float)w.Height) : null;
+
     /// <summary>FUN_141a0f180 (:1217) -> UIDialog::FUN_141926620 (uidialog.cpp:1056): the align type and offsets from the
     /// window's quarter of the stage.</summary>
     void UpdateAlignAndOffset()
@@ -1763,5 +1780,6 @@ public sealed class MessengerController : UiController
         else if (x >= hw && y <= hh) { alignType = 6; offsetX = x + w - hw * 2f; offsetY = y; }
         else if (x <= hw && y >= hh) { alignType = 7; offsetX = x; offsetY = y + h - hh * 2f; }
         else if (x >= hw && y >= hh) { alignType = 8; offsetX = x + w - hw * 2f; offsetY = y + h - hh * 2f; }
+        stood = (Position(), DockedSize);
     }
 }

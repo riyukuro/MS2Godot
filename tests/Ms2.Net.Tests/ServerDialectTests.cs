@@ -163,14 +163,14 @@ public class ServerDialectTests {
     static byte[] Refund(int skill, int count, int floor) => Bytes(w => { w.WriteInt(skill); w.WriteInt(count); w.WriteInt(floor); });
 
     [Test] public void TheRechargeRefundBodyIsTwelveBytesOrIgnored() {
-        Assert.That(RechargeRefund.TryRead(Refund(10200001, 1, 0), out var r), Is.True);
+        Assert.That(DialectExtension.TryReadRefund(Refund(10200001, 1, 0), out var r), Is.True);
         Assert.That(r, Is.EqualTo(new RechargeRefund(10200001, 1, 0)));
-        Assert.That(RechargeRefund.TryRead(Refund(0, 1, 0), out _), Is.False, "skill 0");
-        Assert.That(RechargeRefund.TryRead(Refund(1, -1, 0), out _), Is.False, "negative count");
-        Assert.That(RechargeRefund.TryRead(Refund(1, 1, -1), out _), Is.False, "negative floor");
-        Assert.That(RechargeRefund.TryRead(Refund(1, 1, 0).AsSpan(0, 11), out _), Is.False, "short");
-        Assert.That(RechargeRefund.TryRead(Refund(1, 1, 0).Concat(new byte[1]).ToArray(), out _), Is.False, "long");
-        Assert.That(RechargeRefund.TryRead(ReadOnlySpan<byte>.Empty, out _), Is.False);
+        Assert.That(DialectExtension.TryReadRefund(Refund(0, 1, 0), out _), Is.False, "skill 0");
+        Assert.That(DialectExtension.TryReadRefund(Refund(1, -1, 0), out _), Is.False, "negative count");
+        Assert.That(DialectExtension.TryReadRefund(Refund(1, 1, -1), out _), Is.False, "negative floor");
+        Assert.That(DialectExtension.TryReadRefund(Refund(1, 1, 0).AsSpan(0, 11), out _), Is.False, "short");
+        Assert.That(DialectExtension.TryReadRefund(Refund(1, 1, 0).Concat(new byte[1]).ToArray(), out _), Is.False, "long");
+        Assert.That(DialectExtension.TryReadRefund(ReadOnlySpan<byte>.Empty, out _), Is.False);
     }
 
     // KMS 0x139 (scenestategame.cpp:8959-8963): skill, floor, count - not the order of 0xE009
@@ -205,7 +205,7 @@ public class ServerDialectTests {
             foreach (var body in new[] { Array.Empty<byte>(), new byte[] { 1 }, Refund(10200001, 1, 0), new byte[64] })
                 Assert.DoesNotThrow(() => tracker.Inbound(new RawPacket(o, body)), $"0x{o:X4}");
         }
-        Assert.That((DialectExtension.IsExtension(0xDFFF), DialectExtension.IsExtension(0xE00F)), Is.EqualTo((false, false)));
+        Assert.That((DialectExtension.IsExtension(0xDFFF), DialectExtension.IsExtension(DialectExtension.Last + 1)), Is.EqualTo((false, false)));
         Assert.That(tracker.Events.Count, Is.EqualTo(0));
     }
     /// <summary>KeyTable and SkillBookTree mode 0x50 (the extended server's PvP hotbar and PvP skill page, which only its own client

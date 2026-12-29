@@ -107,11 +107,12 @@ public abstract class ScrollDialogController : UiController
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
 
-    /// <summary>A drawn window has no alignment() of its own: it stands in the middle as its movie does.</summary>
+    /// <summary>A drawn window has no alignment() of its own: what shows of it stands in the middle. Its movie counts more
+    /// than its picture (<see cref="ScrollPlan.High"/>).</summary>
     protected override bool AlignEntity(double stageW, double stageH)
     {
         if (Native == null || CoversStage) return base.AlignEntity(stageW, stageH);
-        SetPositionInt((int)(stageW - Plan.Width) / 2, (int)(stageH - Plan.High) / 2);
+        SetPositionInt((int)(stageW - Plan.Width) / 2, (int)(stageH - Plan.Height) / 2);
         return true;
     }
 

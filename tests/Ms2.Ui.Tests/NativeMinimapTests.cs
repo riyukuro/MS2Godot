@@ -27,8 +27,9 @@ public partial class HudTests
         public bool Native => C.Native != null;
         public AsDisplayObject E => (AsDisplayObject)H.Entity;
 
-        public MapRig(bool native, Action<MinimapController, UiModel> setUp = null, double stageW = 1920, double stageH = 1080, (int W, int H)? picture = null)
+        public MapRig(bool native, Action<MinimapController, UiModel> setUp = null, double stageW = 1920, double stageH = 1080, (int W, int H)? picture = null, string saved = null)
         {
+            if (saved != null) Files.Write("MinimapDialog.xml", saved);
             Picture = picture ?? (960, 600);
             var m = Model();
             (m.Field.Name, m.Field.Channel, m.Field.Channels, m.Field.MapLevel) = ("Tria", 2, new[] { 1, 2, 3 }, 10);
@@ -40,6 +41,8 @@ public partial class HudTests
             Load(native, m, stageW, stageH);
         }
 
+        public readonly Folder Files = new();
+
         public void Load(bool native, UiModel m, double stageW = 1920, double stageH = 1080)
         {
             Player p;
@@ -50,7 +53,7 @@ public partial class HudTests
                 (p.StageW, p.StageH) = (stageW, stageH);
             }
             p.ImageSize = _ => Picture;
-            H = new UiHost(p, C, m);
+            H = new UiHost(p, C, m) { Folder = Files, ClientStageW = stageW, ClientStageH = stageH };
             Assert.That(H.Load(), Is.True);
             var next = p.External;
             p.External = (n, a) => { Asked.Add(a is { Length: > 0 } ? n + " " + a[0] : n); return next?.Invoke(n, a); };

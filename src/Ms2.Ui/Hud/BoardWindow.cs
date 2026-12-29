@@ -312,6 +312,6 @@ public sealed partial class BoardWindow : BoardWindowState, IDrawnWindow
     public void Advance(double dt)
     {
         Step(dt);
-        if (ItemScroll.Repeating) ItemScroll.Advance(dt, hover == pressed);
+        if (ItemScroll.Repeating) ItemScroll.Advance(dt);
     }
 }

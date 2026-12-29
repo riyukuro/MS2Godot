@@ -16,7 +16,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Display check (res://tests/own_window.tscn; args after `--`: --window profiles, news or pins, --size WxH, --touch (the phone's size, with --dpi N
-/// and --side N), --text N (text size in percent), --shot-dir DIR) of the small windows of ours, opened as the options open them.
+/// and --side N), --text N (text size in percent), --interface N (the larger interface in percent), --shot-dir DIR) of the small windows of ours, opened as the options open them.
 /// Every state is measured by its drawn pixels (<see cref="PhoneMeasure"/>), and mouse, keys and pad are the engine's own input, of
 /// which nothing behind the window may see a press. Quits with 0 when every step holds, else 1.
 /// </summary>
@@ -71,6 +71,7 @@ public partial class OwnWindowCheck : Node
             System.Environment.SetEnvironmentVariable("MS2_TOUCH_SAFE", $"{side},0,{side},0");
         }
         Store(touch ? "on" : "off", Arg("--text", "100"));
+        UiScale.SetExtraScale(int.Parse(Arg("--interface", "100")));
         Check(PhoneUi.Chosen(GetWindow()) == touch, "the wrong kind of windows is chosen");
         AddChild(new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore, Color = new Color(0.35f, 0.5f, 0.4f), Size = GetViewport().GetVisibleRect().Size });
         switch (Arg("--window", "profiles"))
@@ -283,8 +284,39 @@ public partial class OwnWindowCheck : Node
         foreach (bool down in new[] { true, false })
             Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = way, Pressed = down, Factor = 1 });
         await ToSignal(GetTree().CreateTimer(0.3), SceneTreeTimer.SignalName.Timeout);
-        // a list that still glides has moved on by the time its picture is taken
-        for (int i = 0; i < 600 && open.View.List.Scroll.Running; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await AtRest();
+    }
+
+    /// <summary>A list that still glides has moved on by the time its picture is taken.</summary>
+    async Task AtRest() { for (int i = 0; i < 600 && open.View.List.Scroll.Running; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+
+    /// <summary>On a desktop the window is a page to read: its share of the screen and its letters, also after the game's window changed.</summary>
+    async Task PageSize()
+    {
+        var first = size;
+        PageFits("as opened");
+        size = new Vector2I(first.X * 3 / 4, first.Y * 3 / 4);
+        foreach (string when in new[] { "in a smaller window", "in the first size again" })
+        {
+            ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
+            await ToSignal(GetTree().CreateTimer(1.5), SceneTreeTimer.SignalName.Timeout);
+            PageFits(when);
+            await Measure("all " + when);
+            size = first;
+        }
+    }
+
+    void PageFits(string when)
+    {
+        var have = ScreenMode.PixelSize(GetWindow());
+        Check(have.X == size.X && have.Y == size.Y, $"{when}: the game's window is {have}, not {size}");
+        double wide = open.PanelBox.Size.X / size.X, high = open.PanelBox.Size.Y / size.Y;
+        int letters = open.View.List.Parts.First(p => p.Name.StartsWith("note ")).Texts[0].Size;
+        GD.Print($"own window {when}: {wide:P0} of the width, {high:P0} of the height, letters of {letters}");
+        Check(high is >= 0.7 and <= 0.95 && wide is >= 0.3 and <= 0.95, $"{when}: the window takes {wide:P0} of the width and {high:P0} of the height");
+        Check(letters >= Math.Max(14, 16 * Math.Min(size.X / 1920.0, size.Y / 1080.0)), $"{when}: letters of {letters} in {size}");
+        if (size == new Vector2I(1920, 1080) && Settings.TextSize == 100 && UiScale.ExtraScalePercent == 100)
+            Check(wide is >= 0.45 and <= 0.5 && high <= 0.75, $"{when}: the window takes {wide:P0} of the width and {high:P0} of the height");
     }
 
     async Task Closed(string by)
@@ -318,6 +350,14 @@ public partial class OwnWindowCheck : Node
         var scroll = open.View.List.Scroll;
         await Measure("all");
         Check(scroll.Max > 0, "the notes do not fill the window: nothing to scroll");
+        if (!PhoneUi.Chosen(GetWindow())) await PageSize();
+        await Press(Key.Pagedown);
+        await AtRest();
+        int page = open.View.List.View.H;
+        Check(scroll.Offset > page * 0.7 && scroll.Offset < page, $"Page Down moves the notes by {scroll.Offset} of {page}");
+        await Press(Key.Pageup);
+        await AtRest();
+        Check(scroll.Offset == 0, "Page Up does not move the notes back");
         await Wheel(MouseButton.WheelDown);
         Check(scroll.Offset > 0, "the wheel does not move the notes");
         await Measure("wheel");

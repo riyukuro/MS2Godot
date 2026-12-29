@@ -41,7 +41,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
     readonly DrawLayer[] actionLights = new DrawLayer[MaxActions];
     readonly List<DrawLayer> slots = new();
     readonly List<BagSlotLook> looks = new();
-    DrawLayer back, light, lightSweep, front, paper, head, view, moved, content, detailTrack, filterText, search, searchAdd, nothing, settingText, panel;
+    DrawLayer back, light, lightSweep, front, paper, head, view, moved, content, link, detailTrack, filterText, search, searchAdd, nothing, settingText, panel;
     Part listUp, listDown, listThumb, detailUp, detailDown, detailThumb, filter, searchButton, ok;
     PictureText goalField;
     RewardPainter rewards;
@@ -54,16 +54,13 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         win.NameWidth = name => TextWidth(Named(pics.Get(Name_), "textField"), name);
         win.TextHeight = (story, html) => html.Length == 0 ? 0 : BlockOf(story ? StoryField : GoalField, html).Height;
         win.LinkAt = (text, x, y) => BlockOf(text < 0 ? StoryField : GoalField, text < 0 ? win.Story : win.Goals[text].Text).FieldLinkAt(x, y);
+        win.LinkSpanAt = (text, x, y) => BlockOf(text < 0 ? StoryField : GoalField, text < 0 ? win.Story : win.Goals[text].Text).FieldLinkSpanAt(x, y);
     }
 
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static Transform2D Scaled(double x, double y) => new(new Vector2((float)x, 0), new Vector2(0, (float)y), Vector2.Zero);
 
-    string StateOf(QuestHit hit, bool enabled = true) => !enabled ? "disabled" : win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
-    string SelectedStateOf(QuestHit hit, bool enabled = true) => !enabled ? "selected_disabled" : win.Hover != hit ? "selected_up" : win.Pressed == hit ? "selected_down" : "selected_over";
-    string StateOf(QuestHit hit, bool selected, bool enabled) => selected ? SelectedStateOf(hit, enabled) : StateOf(hit, enabled);
-    /// <summary>A bar's thumb stays down while it is dragged away from.</summary>
-    string ThumbState(QuestSpot thumb) => win.Pressed.Part == thumb ? "down" : win.Hover.Part == thumb ? "over" : "up";
+    string LookOf(QuestSpot part, int index = 0) => win.LookOf(new QuestHit(part, index));
 
     // ---- the pictures
 
@@ -150,6 +147,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         view = NewLayer();
         moved = NewLayer(false, view);
         content = NewLayer(false, moved);
+        link = NewLayer(false, moved);
         // the slots are made when a quest has them, over the content and under their light
         slotsUnder = NewLayer(false, moved);
         MakeGlow(moved);
@@ -192,6 +190,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         if ((d & QuestDirty.ListBar) != 0) { DrawListBar(); DrawNothing(); }
         if ((d & QuestDirty.Head) != 0) DrawHead();
         if ((d & QuestDirty.Detail) != 0) DrawDetail();
+        if ((d & (QuestDirty.Detail | QuestDirty.Link)) != 0) DrawLink();
         if ((d & (QuestDirty.Detail | QuestDirty.DetailPlace)) != 0) PlaceDetail();
         if ((d & QuestDirty.Actions) != 0) DrawActions();
         if ((d & QuestDirty.Buttons) != 0) DrawButtons();
@@ -227,7 +226,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         for (int i = 0; i < buttons.Length; i++)
         {
             var b = QuestSpot.Close + i;
-            if (b == QuestSpot.WebGuide && !win.Guide) Hide(buttons[i]); else Show(buttons[i], StateOf(new QuestHit(b)));
+            if (b == QuestSpot.WebGuide && !win.Guide) Hide(buttons[i]); else Show(buttons[i], LookOf(b));
         }
     }
 
@@ -243,7 +242,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
     void DrawTabs()
     {
         for (int i = 0; i < tabs.Length; i++)
-            if (i >= win.Tabs) Hide(tabs[i]); else Show(tabs[i], StateOf(new QuestHit(QuestSpot.Tab, i), i == win.Tab, true));
+            if (i >= win.Tabs) Hide(tabs[i]); else Show(tabs[i], LookOf(QuestSpot.Tab, i));
     }
 
     void DrawTab(Part p)
@@ -257,7 +256,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
     void DrawSubTabs()
     {
         for (int i = 0; i < subs.Length; i++)
-            if (i >= win.SubTabs) Hide(subs[i]); else Show(subs[i], StateOf(new QuestHit(QuestSpot.SubTab, i), i == win.SubTab, true));
+            if (i >= win.SubTabs) Hide(subs[i]); else Show(subs[i], LookOf(QuestSpot.SubTab, i));
     }
 
     const float SubTabRoom = 130;
@@ -285,7 +284,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         // one made smaller for its room stands halfway down the box beside it
         if (TextWidth(t, label) > t.Rect.Size.X - 4) t = t with { Rect = new Rect2(t.Rect.Position.X, (float)QuestWindow.FilterY, t.Rect.Size.X, (float)QuestWindow.FilterSize) };
         DrawFitted(filterText, t, label, Vector2.Zero, t.Rect.Size.X - 4);
-        Show(filter, StateOf(new QuestHit(QuestSpot.Filter), win.FilterOn, win.FilterEnabled));
+        Show(filter, LookOf(QuestSpot.Filter));
     }
 
     // ---- the search
@@ -314,7 +313,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         }
         string symbol = win.SearchText.Length > 0 ? Cross : Magnifier;
         if (searchButton.Symbol != symbol) (searchButton.Symbol, searchButton.State) = (symbol, null);
-        Show(searchButton, StateOf(new QuestHit(QuestSpot.SearchButton)));
+        Show(searchButton, LookOf(QuestSpot.SearchButton));
     }
 
     // ---- the list
@@ -329,11 +328,8 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
             if (row >= win.RowCount) { Hide(part); Hide(checks[i]); continue; }
             var n = win.Row(row);
             if (part.Symbol != n.Renderer) { part.Symbol = n.Renderer; part.State = null; }
-            var hit = new QuestHit(QuestSpot.Row, row);
-            // the row is lit under its box too
-            if (win.Hover == new QuestHit(QuestSpot.Check, row)) hit = win.Hover;
-            Show(part, row == win.Selected ? SelectedStateOf(hit) : StateOf(hit));
-            if (QuestWindowState.HasCheck(n)) Show(checks[i], StateOf(new QuestHit(QuestSpot.Check, row), QuestWindowState.Checked(n), QuestWindowState.CanCheck(n)));
+            Show(part, LookOf(QuestSpot.Row, row));
+            if (QuestWindowState.HasCheck(n)) Show(checks[i], LookOf(QuestSpot.Check, row));
             else Hide(checks[i]);
         }
     }
@@ -389,12 +385,17 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         }
     }
 
+    /// <summary>The name of the quest in this place of the list is wider than its field: it is written smaller.</summary>
+    internal bool NameIsLong(int place) =>
+        win.List.First + place is var row && row < win.RowCount && win.Row(row) is { } n && rows[place].Symbol == QuestRow
+        && Named(pics.Get(Name_), "textField") is var name && TextWidth(name, n.Label) > name.Rect.Size.X - 4;
+
     void DrawListBar()
     {
         var bar = win.List;
-        Show(listUp, StateOf(new QuestHit(QuestSpot.ListUp), bar.First > 0));
-        Show(listDown, StateOf(new QuestHit(QuestSpot.ListDown), bar.First < bar.Last));
-        if (bar.Last == 0) Hide(listThumb); else Show(listThumb, ThumbState(QuestSpot.ListThumb));
+        Show(listUp, LookOf(QuestSpot.ListUp));
+        Show(listDown, LookOf(QuestSpot.ListDown));
+        if (bar.Last == 0) Hide(listThumb); else Show(listThumb, LookOf(QuestSpot.ListThumb));
     }
 
     /// <summary>In the first row's place, in the middle, when the search finds nothing.</summary>
@@ -433,6 +434,25 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         return At(x - QuestWindow.ContentX, y - QuestWindow.ContentY + win.Content.First);
     }
 
+    // where the pane's content starts on the screen
+    float ContentTop => (GetGlobalTransformWithCanvas() * At(0, QuestWindow.ContentY - win.Content.First)).Y;
+
+    // the line under the link the mouse is on
+    void DrawLink()
+    {
+        link.Clear();
+        if (!win.Link.Any || win.Id == 0) return;
+        int i = win.Link.Entry;
+        if (i < 0)
+        {
+            if (win.Story.Length > 0) DrawUnderline(link, StoryField, BlockOf(StoryField, win.Story), win.Link.Parts, Vector2.Zero, ContentTop);
+            return;
+        }
+        if (win.GoalsY < 0 || i >= win.Goals.Count || win.Goals[i].Text.Length == 0) return;
+        var (x, y) = win.GoalsCorner;
+        DrawUnderline(link, GoalField, BlockOf(GoalField, win.Goals[i].Text), win.Link.Parts, At(x, y + win.GoalPlace(i).Y), ContentTop);
+    }
+
     void DrawDetail()
     {
         content.Clear();
@@ -440,8 +460,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         while (slots.Count < count) { slots.Add(NewLayer(false, slotsUnder)); looks.Add(new BagSlotLook()); }
         for (int i = 0; i < slots.Count; i++) if (i >= count || win.Binding(HitOf(i)) is not { Length: > 0 }) slots[i].Clear();
         if (win.Id == 0) return;
-        var screen = GetGlobalTransformWithCanvas();
-        float top = (screen * At(0, QuestWindow.ContentY - win.Content.First)).Y;
+        float top = ContentTop;
         if (win.Story.Length > 0) DrawBlock(content, StoryField, BlockOf(StoryField, win.Story), Vector2.Zero, top);
         if (win.GoalsY >= 0)
         {
@@ -488,9 +507,9 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         detailTrack.Clear();
         var bar = win.Content;
         DrawPicture(detailTrack, pics.Fitted(InfoBar, Track, 0, InfoTrackSize(win.View)), At(QuestWindow.DetailBarX, QuestWindow.ViewY + QuestWindow.DetailArrow));
-        Show(detailUp, StateOf(new QuestHit(QuestSpot.DetailUp), bar.First > 0));
-        Show(detailDown, StateOf(new QuestHit(QuestSpot.DetailDown), bar.First < bar.Last));
-        if (bar.Last == 0) Hide(detailThumb); else Show(detailThumb, ThumbState(QuestSpot.DetailThumb));
+        Show(detailUp, LookOf(QuestSpot.DetailUp));
+        Show(detailDown, LookOf(QuestSpot.DetailDown));
+        if (bar.Last == 0) Hide(detailThumb); else Show(detailThumb, LookOf(QuestSpot.DetailThumb));
     }
 
     void DrawActions()
@@ -498,9 +517,13 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         for (int i = 0; i < actions.Length; i++)
         {
             actionLights[i].Clear();
-            if (win.Id == 0 || i >= win.Actions.Count) Hide(actions[i]); else Show(actions[i], StateOf(new QuestHit(QuestSpot.Action, i)));
+            if (win.Id == 0 || i >= win.Actions.Count) Hide(actions[i]); else Show(actions[i], LookOf(QuestSpot.Action, i));
         }
     }
+
+    /// <summary>The words of this button of the shown quest are wider than it: they are written smaller.</summary>
+    internal bool ActionIsLong(int i) =>
+        Named(pics.Get(Action), "textField") is var t && TextWidth(t, assets.Str(win.Actions[i].Label)) > t.Rect.Size.X - 4;
 
     void DrawAction(Part p)
     {
@@ -538,8 +561,8 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
             return;
         }
         DrawPicture(panel, PanelBack(pics), At(QuestWindow.PanelX, QuestWindow.PanelY));
-        for (int i = 0; i < boxes.Length; i++) Show(boxes[i], StateOf(new QuestHit(QuestSpot.SettingBox, i), win.Setting(i), true));
-        Show(ok, StateOf(new QuestHit(QuestSpot.SettingOk)));
+        for (int i = 0; i < boxes.Length; i++) Show(boxes[i], LookOf(QuestSpot.SettingBox, i));
+        Show(ok, LookOf(QuestSpot.SettingOk));
     }
 
     void DrawBox(Part p)

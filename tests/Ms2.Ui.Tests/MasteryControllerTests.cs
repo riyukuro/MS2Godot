@@ -479,4 +479,38 @@ public class MasteryControllerTests
             Assert.That(c.RewardMasteryPoints(rec), Is.EqualTo(MasteryController.ScaleByRate(basePts, 1.25f)));
         }
     }
+
+    /// <summary>Every tag a recipe of the data asks for is one: the exe's own in the official files, and one for each other name of a
+    /// server's newer files, which the bag's items with that stringTag then have.</summary>
+    [Test, GameData]
+    public void EveryTagOfARecipeCountsTheItemsThatHaveIt()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
+        var doc = Ms2.Formats.World.GameStrings.Parse(packs.Read("Xml", "table/masteryreceipe.xml"));
+        var named = doc.Descendants().Attributes().Where(a => a.Name.LocalName.StartsWith("requireItem", StringComparison.OrdinalIgnoreCase))
+            .Select(a => a.Value.Split(',')[0].Split(':')).Where(p => p.Length > 1 && p[1].Length > 0 && !char.IsAsciiDigit(p[1][0])).Select(p => p[1]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _ = tables.MasteryRecipes.Recipes(1);
+        foreach (string name in named) Assert.That(MasteryRecipeTable.ParseIngredient($"30000001:{name},1,2")?.Tag, Is.Not.Null.And.Not.Zero, name);
+        var others = named.Where(n => ItemTags.ByName(n) >= 0x10000).Order(StringComparer.Ordinal).ToList();
+        TestContext.Out.WriteLine($"{DataSets.Var}: {named.Count} tags, not the exe's: {string.Join(", ", others)}");
+        if (!packs.Exists("Resource/Gfx", "uirewarddashboarddialog.gfx")) { Assert.That(others, Is.Empty, "the official files"); return; }
+        Assert.That(others, Is.Not.Empty);
+        foreach (string name in others)
+        {
+            var fish = tables.Items.Ids().Select(tables.Items.Get).First(d => string.Equals(d?.StringTag, name, StringComparison.OrdinalIgnoreCase));
+            Assert.That(InventoryCount.ByTag(new[] { new Ms2.Net.Packets.EquipItem { Id = fish.Id, Amount = 7 } }, tables.Items, ItemTags.ByName(name), 0, 0, 0), Is.EqualTo(7), name);
+        }
+    }
+
+    [Test]
+    public void ANameOnlyARecipeKnowsIsATagOfItsOwn()
+    {
+        Assert.That(ItemTags.ByName("NoSuchTagA"), Is.Zero, "an item's own unlisted name stays none");
+        int a = MasteryRecipeTable.ParseIngredient("30000001:NoSuchTagA,1,2")!.Value.Tag, b = MasteryRecipeTable.ParseIngredient("30000001:NoSuchTagB,1,2")!.Value.Tag;
+        Assert.That((a >= 0x10000, b >= 0x10000, a != b), Is.EqualTo((true, true, true)));
+        Assert.That((ItemTags.ByName("nosuchtaga"), MasteryRecipeTable.ParseIngredient("5:NOSUCHTAGA,1,1")!.Value.Tag), Is.EqualTo((a, a)));
+        Assert.That(MasteryRecipeTable.ParseIngredient("30000001:GemstoneA10,1,2")!.Value.Tag, Is.EqualTo(ItemTags.ByName("GemstoneA10")).And.LessThan(0x10000));
+        Assert.That(MasteryRecipeTable.ParseIngredient("30000001:0,1,2")!.Value.Tag, Is.Zero, "a number is no name");
+    }
 }

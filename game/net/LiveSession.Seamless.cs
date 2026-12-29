@@ -269,9 +269,6 @@ public partial class LiveSession
     /// <summary>How far the server's place for the own PC may be from the body for it to stay where it stands.</summary>
     const float KeptBodyReach = 150;
 
-    /// <summary>The longest the new channel's players and npcs are spread over the frames (<see cref="RemoteLayer.SpreadAdds"/>).</summary>
-    const ulong SpreadAddsMs = 1500;
-
     /// <summary>The own FieldAddUser of the new channel on the body that stayed. It is a new MyPC to the client, so what the "added
     /// again" and the bind set is set here; the handlers the first bind put on the body stay as they are.</summary>
     void RebindChannelBody(Player body)
@@ -304,7 +301,6 @@ public partial class LiveSession
         AutoFindOwnPcIn();
         SyncCarriedModel();
         OwnPlayerBound?.Invoke();
-        remote?.SpreadAdds(SpreadAddsMs);
         GD.Print($"live: the own body stayed for the channel, {(stays ? "in place" : "moved to the server's place")}");
     }
 

@@ -362,6 +362,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
                 return;
         }
         float room = RoomOf(t, row);
+        if (Ms2.Quest.FieldMissions.SaysLocked(row.Text)) { DrawRich(p.Layer, t, row.Text, at, shrinks: true); return; }
         DrawFitted(p.Layer, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room + 4, t.Rect.Size.Y)) }, assets.Str(row.Text), row.Line == MapLine.Title ? at + Vector2.Down : at);
     }
 
@@ -392,7 +393,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         DrawFitted(missions, Named(own, "m_rate"), win.MissionRate, MissionsAt);
         DrawFitted(missions, Named(own, "m_count"), win.MissionCount, MissionsAt);
         DrawRich(missions, Named(own, "m_desc"), win.MissionText, MissionsAt, null, false, true);
-        ShowPress(toggle, StateOf(new(WorldMapSpot.MissionToggle)));
+        Show(toggle, StateOf(new(WorldMapSpot.MissionToggle)));
         Show(prev, StateOf(new(WorldMapSpot.RewardPrev), win.HasPrev));
         Show(next, StateOf(new(WorldMapSpot.RewardNext), win.HasNext));
         bool reward = win.RewardSlot.Length > 0;
@@ -459,8 +460,9 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         if (!win.FortressShown) { Hide(fortressButton); radarLight.Clear(); return; }
         var at = At(27, 847);
         DrawPicture(fortress, FortressBack(pics), at);
-        // as many lines as it needs, in the middle of the field's height at every text size
-        DrawLines(fortress, Named(pics.Get(Fortress), "textField"), assets.Str("$s_worldmap_sky_fortress_mode"), at);
+        // as many lines as it needs, the last on the field's lower edge, just above the radar (the movie's setVerticalAlign, VALIGN_BOTTOM)
+        var name = Named(pics.Get(Fortress), "textField");
+        DrawRich(fortress, name with { Style = name.Style.Wrapped() }, assets.Str("$s_worldmap_sky_fortress_mode"), at, shrinks: true, freely: true, bottom: true);
         Show(fortressButton, StateOf(new(WorldMapSpot.Fortress), win.Following, true));
     }
 

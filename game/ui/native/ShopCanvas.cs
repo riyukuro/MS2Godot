@@ -26,15 +26,10 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     const string Field = "export_input_text_for_rbtn", SaleTag = "export_market_saletag", CellSlot = "export_slot", Emblem = "UIShopDialog_emblem_";
     const string PlainTab = "export_btn_tab", WoodTab = "UIShopDialog_tab_wander", Strike = "UIShopDialog_mc_textstrike", Talker = "m_npcImage", Truck = "m_resetAni";
     const string WornSlot = "UIShopDialog_equipslot", PoseIcon = "export_avatar_control_pose_0";
-    const int TalkerFrames = 200, SparkleFrames = 180, ShineFrames = 150, CoinPanels = 4;
+    const int TalkerFrames = 200, SparkleFrames = 180, CoinPanels = 4;
     /// <summary>The shop shows the ribbons a little smaller than their picture (measured in the original window, both data sets).</summary>
     static readonly Transform2D TagSize = new(0, new Vector2(0.86f, 0.86f), 0, Vector2.Zero);
     static readonly string[] SaleTags = { "None", "New", "Hot", "Event", "Sale" };
-    static readonly (string Member, string Child)[] Covers =
-    {
-        ("requireGuildTrophy", "m_requireGuildTrophy"), ("m_requireGuildNpc", "m_requireGuildNpc"), ("requireAchieve", "m_requireNoIcon"),
-        ("requireChampionShipInfo", "m_requireNoIcon"), ("requireFame", "m_requireFame"),
-    };
     static readonly Color HintColor = Color.Color8(0xaa, 0xaa, 0xaa);
     static readonly StringName NodeName = "ShopCanvas";
 
@@ -49,7 +44,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     /// <summary>One of the shown products. The price stands on a layer of its own, so a light on the button leaves it alone.</summary>
     sealed class Cell
     {
-        public DrawLayer Ground, Slot, Front, BuyLight, Price, Tag, Letters;
+        public DrawLayer Ground, Slot, Front, DecoLight, BuyLight, Price, Cover, Tag, Letters;
         public Part Buy, Preview, Frame;
     }
 
@@ -69,7 +64,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     readonly List<Part> tabs = new(), lines = new();
     readonly List<WornItem> worn = new();
     readonly Part[] poses = new Part[ShopLayout.PoseCount];
-    DrawLayer panel, shine, back, sweep, head, talker, sparkle, talk, figure, poseBack, search, searchAdd, track, gauge, truck, resetTexts, resetLight, resetPrice, coinText;
+    DrawLayer panel, shine, back, sweep, head, talker, sparkle, talk, figure, poseBack, search, searchAdd, track, gauge, truck, resetTexts, resetLight, resetPrice, coinText, wornItems, wornButtons;
     Part usable, go, scrollUp, scrollDown, thumb, reset, coins, unequip, myEquip, mainItems, close, guide;
     string tabSymbol, scrollSymbol;
     float thumbNatural = 25;
@@ -166,11 +161,14 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         if (form == ShopForm.Gacha) AskCapsules(pics, dialog);
     }
 
+    /// <summary>The ribbons and labels round a cell. The light on a price label goes round without an end.</summary>
+    static NativePicture Deco(NativePictures pics, string cell, string deco, int frame) => pics.Get(deco, frame, PlaceIn(pics, cell, "m_bg_deco"), NativePictures.Plays);
+
     static void AskCell(NativePictures pics, string cell, bool band)
     {
         if (pics.ClassOf(cell, "m_bg") is { } bg) Rests(pics, bg, f => pics.Get(bg, f, PlaceIn(pics, cell, "m_bg")));
         else ChildAt(pics, cell, "m_bg", 0);
-        if (pics.ClassOf(cell, "m_bg_deco") is { } deco) Rests(pics, deco, f => pics.Get(deco, f, PlaceIn(pics, cell, "m_bg_deco")));
+        if (pics.ClassOf(cell, "m_bg_deco") is { } deco) Rests(pics, deco, f => Deco(pics, cell, deco, f));
         if (band) Band(pics, cell);
         foreach (var child in new[] { "textField", "m_remain", "m_starPoint", "m_givePoint", "m_soldOut", "m_requireGuildTrophy", "m_requireGuildNpc", "m_requireNoIcon" })
             if (pics.TransformOf(cell, child) != null) ChildAt(pics, cell, child, 0);
@@ -186,7 +184,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     {
         if (pics.ClassOf(dialog, "m_panel") is { } coin)
             for (int i = 1; i <= CoinPanels; i++)
-                for (int f = 0; f < ShineFrames; f++) pics.Get(coin, pics.State(coin, "_" + i).End, PlaceIn(pics, dialog, "m_panel"), f);
+                foreach (int inner in new[] { 0, NativePictures.Plays }) pics.Get(coin, pics.State(coin, "_" + i).End, PlaceIn(pics, dialog, "m_panel"), inner);
         if (pics.ClassOf(dialog, "m_coinInfo") is { } line)
         {
             Rests(pics, line, f => CoinLine(pics, line, f));
@@ -202,10 +200,13 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
                 pics.Get(PoseIcon + i, 0);
             }
         }
-        if (pics.ClassOf(WornSlot, "m_slot") is { } slot) Rests(pics, slot, f => WornGround(pics, slot, f));
+        if (pics.ClassOf(WornSlot, "m_slot") is { } slot) WornGround(pics, slot, pics.State(slot, "up").End);
+        for (int f = pics.Timeline(SlotOver).Frames - 1; f >= 0; f--) pics.Get(SlotOver, f);
     }
 
-    static NativePicture WornGround(NativePictures pics, string slot, int frame) => pics.Part(slot, "ground", static (n, _) => n is not ("m_iconLayer" or "m_topLayer"), frame, Id);
+    /// <summary>What stands under a worn item's icon; the light round it stands over the icon (<see cref="NativeWindowCanvas.GlowOn"/>).</summary>
+    static NativePicture WornGround(NativePictures pics, string slot, int frame) =>
+        pics.Part(slot, "ground", static (n, c) => n is not ("m_iconLayer" or "m_topLayer") && c != SlotOver, frame, Id);
     static NativePicture GaugeGround(NativePictures pics, string dialog, string gauge) =>
         pics.Part(gauge, "ground", static (n, _) => n is not ("m_status" or "m_mask"), 0, PlaceIn(pics, dialog, "m_resetGauge"));
     static NativePicture GaugeBar(NativePictures pics, string dialog, string gauge) =>
@@ -235,10 +236,12 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
             var (x, y) = CellAt(i);
             c.Slot = NewLayer();
             c.Front = NewLayer();
+            if (pics.ClassOf(skin.Cell, "m_bg_deco") != null) c.DecoLight = NewLayer(true);
             c.Preview = NewPart(preview, i, DrawCellButton);
             c.Buy = NewPart(buy, i, DrawBuy);
             c.BuyLight = NewLayer(true);
             c.Price = NewLayer();
+            c.Cover = NewLayer();
             c.Tag = NewLayer();
             c.Letters = NewLayer();
             c.Frame = NewPart(skin.Cell, i, DrawCellFrame);
@@ -264,6 +267,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
                 DrawPicture(p.Layer, CoinLine(pics, p.Symbol, p.Frame), pics.PlaceOf(skin.Dialog, "m_coinInfo") ?? Vector2.Zero);
             });
         }
+        if (form == ShopForm.Gacha) { wornItems = NewLayer(); MakeGlow(); wornButtons = NewLayer(); }
         coinText = NewLayer();
         close = NewPart(pics.ClassOf(skin.Dialog, "m_close"), 0, p => DrawChild(p, "m_close"));
         if (pics.ClassOf(skin.Dialog, "m_webGuideButton") is { } help) guide = NewPart(help, 0, p => DrawChild(p, "m_webGuideButton"));
@@ -287,7 +291,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         if ((d & ShopDirty.Talk) != 0) DrawTalk();
         if ((d & (ShopDirty.Tabs | ShopDirty.Lights)) != 0) DrawTabs((d & ShopDirty.Tabs) != 0);
         if ((d & (ShopDirty.Categories | ShopDirty.Lights)) != 0) DrawLines((d & ShopDirty.Categories) != 0);
-        if ((d & ShopDirty.Usable) != 0) Show(usable, win.UsableOnly ? SelectedStateOf(new ShopHit(ShopPart.Usable)) : StateOf(new ShopHit(ShopPart.Usable)));
+        if ((d & ShopDirty.Usable) != 0) Show(usable, win.UsableLook);
         if ((d & ShopDirty.Search) != 0) DrawSearch();
         for (int i = 0; i < cells.Length; i++)
         {
@@ -313,7 +317,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     }
 
     /// <summary>A part drawn again only when its state is another one, unless what it says changed too.</summary>
-    void Turn(Part p, string state, bool all) { if (all || p.State != state) Show(p, state); }
+    void Turn(Part p, string state, bool all) { if (all || p.State != state) Begin(p, state); }
 
     /// <summary><see cref="Turn"/> for a button with a "release" state. The movie lets "down" run on into it where the two follow each
     /// other, so a held button rests at the end of "release"; let go under the mouse it shows "release", not "over" from its dark start,
@@ -368,7 +372,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         int frame = pics.State(coin, "_" + win.Opened.GachaUi).End;
         var place = PlaceIn(pics, skin.Dialog, "m_panel");
         DrawPicture(panel, pics.Get(coin, frame, place), Vector2.Zero);
-        FlipBook(shine, coin, frame, place, ShineFrames, true);
+        pics.Get(coin, frame, place, NativePictures.Plays).Play(shine.Id, Vector2.Zero, pics.Rate, 0, true);
     }
 
     /// <summary>A picture whose inner clips run, as the rendering server's own flip book: it costs no frame here. Equal pictures
@@ -511,7 +515,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     void DrawCell(int i)
     {
         var c = cells[i];
-        c.Ground.Clear(); c.Front.Clear(); c.Price.Clear(); c.Tag.Clear(); c.Letters.Clear();
+        c.Ground.Clear(); c.Front.Clear(); c.DecoLight?.Clear(); c.Price.Clear(); c.Cover.Clear(); c.Tag.Clear(); c.Letters.Clear();
         DrawSlot(i);
         var row = win.Shown(i);
         if (row == null)
@@ -527,7 +531,13 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         if (form == ShopForm.Gacha && !isNew) DrawPicture(c.Ground, Band(pics, cell), place);
         DrawCellClip(c.Ground, cell, "m_bg", soldOut && at.Wood ? "soldout" : look, place);
         DrawPicture(c.Ground, Only(pics, CellSlot, "m_defaultSlotBg"), place + (pics.PlaceOf(cell, "m_slot") ?? Vector2.Zero));
-        if (!isNew && DrawCellClip(c.Front, cell, "m_bg_deco", look, place) is { Texts.Count: > 0 } deco) DrawText(c.Front, deco.Texts[0], TextOf(row, "bgSaleText"), place);
+        if (!isNew && pics.ClassOf(cell, "m_bg_deco") is { } decoClip)
+        {
+            var deco = Deco(pics, cell, decoClip, pics.State(decoClip, look).First);
+            deco.Play(c.Front.Id, place, pics.Rate, 0);
+            if (deco.HasAdd && c.DecoLight != null) deco.Play(c.DecoLight.Id, place, pics.Rate, 0, true);
+            if (deco.Texts.Count > 0) DrawText(c.Front, deco.Texts[0], TextOf(row, "bgSaleText"), place);
+        }
 
         DrawName(c.Front, cell, TextOf(row, "label"), place);
         if (isNew)
@@ -538,13 +548,15 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         }
         else
         {
-            DrawCellText(c.Front, cell, "m_remain", TextOf(row, "remain"), place);
+            DrawCellText(c.Front, cell, "m_remain", TextOf(row, "remain"), place, true);
             DrawCellText(c.Front, cell, "m_starPoint", TextOf(row, "starPoint"), place);
-            foreach (var (member, child) in Covers) DrawCover(c.Front, cell, row, member, child, place);
+            // the wood cells' cover lies over the price button too
+            foreach (var (child, text) in ShopWindow.CoversOf(row))
+                DrawCover(pics.DepthOf(cell, child) > pics.DepthOf(cell, "m_buy") ? c.Cover : c.Front, cell, row, child, text, place);
             if (soldOut) DrawCellText(c.Front, cell, "m_soldOut", assets.Str("$s_shop_soldout"), place);
             else DrawPrice(c.Price, row, cell, place);
         }
-        DrawSaleTag(c.Tag, c.Letters, cell, row, place);
+        if (!isNew) DrawSaleTag(c.Tag, c.Letters, cell, row, place);
         DrawCellLights(i, true);
         if (!isNew) DrawCellText(c.Tag, cell, "m_givePoint", TextOf(row, "givePointText"), place);
     }
@@ -565,7 +577,7 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         if (s.Length == 0 || pics.TransformOf(cell, child) == null) return;
         var pic = ChildAt(pics, cell, child, 0);
         DrawPicture(l, pic, place);
-        if (pic.Texts.Count > 0) DrawRich(l, pic.Texts[0], s, place, null, middle, shrinks: true);
+        if (pic.Texts.Count > 0) DrawRich(l, pic.Texts[0].Inside, s, place, null, middle, shrinks: true);
     }
 
     /// <summary>The product's name. The wood cells are larger than their place in the list; the movie makes their name field
@@ -582,11 +594,10 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
     static readonly Rect2 WoodName = new(1.1f, 83.4f, 140 * 158f / 150, 46 * 197f / 189);
 
     /// <summary>The cover over a product the player does not meet a requirement of.</summary>
-    void DrawCover(DrawLayer l, string cell, ShopRow row, string member, string child, Vector2 place)
+    void DrawCover(DrawLayer l, string cell, ShopRow row, string child, string s, Vector2 place)
     {
-        string s = TextOf(row, member);
-        if (s.Length == 0 || pics.TransformOf(cell, child) == null) return;
-        var pic = child == "m_requireFame" && pics.ClassOf(cell, child) is { } fame
+        if (pics.TransformOf(cell, child) == null) return;
+        var pic = child == ShopWindow.FameCover && pics.ClassOf(cell, child) is { } fame
             ? pics.Get(fame, pics.State(fame, TextOf(row, "requireFameAlliance")).End) : ChildAt(pics, cell, child, 0);
         DrawPicture(l, pic, place);
         if (pic.Texts.Count > 0) DrawRich(l, pic.Texts[0], s, place, shrinks: true);
@@ -815,18 +826,21 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         while (worn.Count < win.Worn.Count)
         {
             int i = worn.Count;
-            var w = new WornItem { Base = NewPart(ground, i, DrawWornGround), Slot = NewLayer(), Delete = NewPart("export_btn_cancel_s", i, DrawWornDelete) };
+            var w = new WornItem { Base = NewPart(ground, i, DrawWornGround, NewLayer(wornItems)), Slot = NewLayer(wornItems), Delete = NewPart("export_btn_cancel_s", i, DrawWornDelete, NewLayer(wornButtons)) };
             RenderingServer.CanvasItemSetTransform(w.Slot.Id, new Transform2D(0, V(ShopLayout.Worn(i))));
             worn.Add(w);
         }
+        int lit = -1;
         for (int i = 0; i < worn.Count; i++)
         {
             var w = worn[i];
             if (i >= win.Worn.Count) { Hide(w.Base); Hide(w.Delete); w.Slot.Clear(); continue; }
-            Press(w.Base, StateOf(new ShopHit(ShopPart.Worn, i)), true);
+            Turn(w.Base, "up", true);
             Show(w.Delete, StateOf(new ShopHit(ShopPart.WornDelete, i)));
             DrawSlot(cells.Length + i);
+            if (win.Hover == new ShopHit(ShopPart.Worn, i)) lit = i;
         }
+        GlowOn(lit, lit < 0 ? default : V(ShopLayout.Worn(lit)));      // also while the item is held
     }
 
     void DrawWornGround(Part p) => DrawPicture(p.Layer, WornGround(pics, p.Symbol, p.Frame), V(ShopLayout.Worn(p.Index)));

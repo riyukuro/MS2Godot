@@ -133,8 +133,25 @@ public sealed class QuestGuideController : UiController
     long navigationLast;
     readonly TraceResult navigationResult = new();
 
+    /// <summary>m_alignment, CAlignmentInfo(6, 0, 330) (uiquesteventlistener.cpp:339).</summary>
+    readonly KeptCorner corner = new(6, 0, TopOffset);
+    bool laidOut;
+
+    /// <summary>What the guide takes of the stage's width.</summary>
+    const double GuideWidth = NativeQuestGuide.Width + 4;
+
+    void TakeCorner()
+    {
+        if (laidOut && Host?.Entity != null) corner.Take(Host, Position(), GuideWidth);
+    }
+
+    /// <summary>Ours: also without a settings file the guide stays where it was let go.</summary>
+    protected override void OnAfterStopDrag() => TakeCorner();
+
+    /// <summary>vfunc_54 (@0x141aab180): after UIDialog's, the saved corner.</summary>
     protected override void LoadSettings(DialogSettings s)
     {
+        if (Host?.Entity != null) corner.Load(s, Host, GuideWidth);
         if (!RememberState) return;
         bool mission = missionToggle;
         bool collapsed = Collapsed;
@@ -148,8 +165,11 @@ public sealed class QuestGuideController : UiController
         if (page >= 0 && !Pages.ContainsKey(id)) Pages[id] = page;
     }
 
+    /// <summary>vfunc_53 (@0x141aaafc0): after UIDialog's, the corner of where the guide is.</summary>
     protected override void SaveSettings(DialogSettings s)
     {
+        TakeCorner();
+        corner.Save(s);
         if (!RememberState) return;
         int page = Host?.Entity != null ? ClientPage(ShownPage) : SavedPageIndex;
         Pages[ResolveCharacterId()] = page;
@@ -163,6 +183,7 @@ public sealed class QuestGuideController : UiController
     {
         if (RememberState && Host?.Folder?.Read(TypeName + ".xml") != null) Pages.Remove(ResolveCharacterId());     // the file's page, not this run's
         LoadTransform();
+        LayoutAgain();
         if (!RememberState || !Loaded) return;
         ShownPage = MoviePage(SavedPageIndex);
         ApplyCollapsedVisibility();
@@ -328,6 +349,7 @@ public sealed class QuestGuideController : UiController
         if (navigation && !Drawn) Host.Set(Host.Entity, "m_funcGetNavigation", (Func<object[], object>)GetNavigation);
         loadedBarsY = Drawn ? null : BarsY();
         BuildAll();
+        if (laidOut) PlaceAtCorner();       // now that its list is there
     }
 
     /// <summary>
@@ -431,14 +453,23 @@ public sealed class QuestGuideController : UiController
         }
     }
 
-    /// <summary>vfunc_43 (uiquesteventlistener.cpp:381): UIDialog's, then ApplyAlignment (:1073) with CAlignmentInfo(6, 0, 330):
-    /// top right, <see cref="TopOffset"/> down, by the dialog's size. The native part goes by its room: the box of a mission's goals
-    /// reaches 2 px past it, and the part would stand elsewhere after a new layout than when the interface opened.</summary>
+    /// <summary>vfunc_43 (uiquesteventlistener.cpp:381): UIDialog's, then ApplyAlignment (:1073) by the corner the player moved it to,
+    /// at first top right, <see cref="TopOffset"/> down.</summary>
     public override void Layout(double stageW, double stageH)
     {
         base.Layout(stageW, stageH);
-        if (PartHost is { } part) Host.Align(Host.Entity, 6, 0, TopOffset, (int)part.Area.W, (int)part.Area.H);
-        else Host.Align(Host.Entity, 6, 0, TopOffset);
+        if (Host?.Entity == null) return;
+        if (RealignMarked) corner.Reset();
+        laidOut = true;
+        PlaceAtCorner();
+    }
+
+    /// <summary>Where the player put it all of its list shows, as while the mouse moves it; where it stands by itself a long list goes on
+    /// below the screen, as in the client.</summary>
+    void PlaceAtCorner()
+    {
+        var (x, y) = corner.Place(Host, GuideWidth, corner.Moved ? Part?.ListHeight ?? 1 : 1);
+        SetPositionInt(x, y);
     }
 
     /// <summary>CAlignmentInfo(6, 0, 330) (uiquesteventlistener.cpp:1073): how far down the stage the guide's top sits.</summary>
@@ -481,7 +512,9 @@ public sealed class QuestGuideController : UiController
     /// </summary>
     void AddMission()
     {
-        if (MissionShown(out bool dungeon) is { } obj) Host.Invoke("addMission", obj, dungeon ? "dungeon" : "field");
+        if (MissionShown(out bool dungeon) is not { } obj) return;
+        Host.Invoke("addMission", obj, dungeon ? "dungeon" : "field");
+        DimLockedStars();
     }
 
     AsObject MissionShown(out bool dungeon)
@@ -492,7 +525,21 @@ public sealed class QuestGuideController : UiController
 
     void ShowMission(AsObject mission)
     {
-        if (Drawn) Frames?.SetMission(mission); else Host.Invoke("updateMission", mission);
+        if (Drawn) { Frames?.SetMission(mission); return; }
+        Host.Invoke("updateMission", mission);
+        DimLockedStars();
+    }
+
+    /// <summary>How strong the star of a goal is that the character is too low for (<see cref="FieldMissions.Locked"/>).</summary>
+    public const double LockedStar = 0.35;
+
+    /// <summary>The movie's stars, "mission1" to "mission5" of the panel, the goals at the right end (setData).</summary>
+    void DimLockedStars()
+    {
+        if (Stage() != null || Host.Get(Host.Entity, "m_topContainer") is not Ms2.Avm2.Flash.AsContainer { numChildren: > 0 } top || top.getChildAt(0) is not Ms2.Avm2.Flash.AsContainer panel) return;
+        var goals = Missions?.Goals(FieldId, ParentField, State, State?.PlayerLevel ?? 0);
+        for (int i = 0; i < goals?.Count; i++)
+            if (panel.getChildByName("mission" + (6 - goals.Count + i)) is Ms2.Avm2.Flash.AsDisplayObject star) star.alpha = FieldMissions.SaysLocked(goals[i].Text) ? LockedStar : 1;
     }
 
     /// <summary>
@@ -544,7 +591,7 @@ public sealed class QuestGuideController : UiController
     /// field has no missions.</summary>
     AsObject MissionObject()
     {
-        var goals = Missions?.Goals(FieldId, ParentField, State);
+        var goals = Missions?.Goals(FieldId, ParentField, State, State?.PlayerLevel ?? 0);
         if (goals == null || goals.Count == 0) return null;
         var conditions = goals.Select(g => (object)new Dictionary<string, object> { ["text"] = g.Text, ["satisfied"] = g.Satisfied ? 1 : 0 }).ToList();
         return Host.Obj(("conditions", conditions), ("toggle", missionToggle ? 1 : 0));
@@ -909,10 +956,12 @@ public sealed class QuestGuideController : UiController
 
     /// <summary>
     /// OnChangeMyLevel (@0x141aab760, uiquesteventlistener.cpp:692; registered :360): with the movie up and a recommended
-    /// quest listed, its entity again (the level line of its conditions), updateEntity.
+    /// quest listed, its entity again (the level line of its conditions), updateEntity. The field's missions too: a goal can need
+    /// a level (<see cref="FieldMissions.Locked"/>).
     /// </summary>
     public void OnChangeMyLevel()
     {
+        UpdateMission();
         if (!Loaded || recommendQuest == 0) return;
         if (RecommendedEntity(recommendQuest) is not { } o) return;
         if (Drawn) Frames?.Update(o); else Host.Invoke("updateEntity", o);

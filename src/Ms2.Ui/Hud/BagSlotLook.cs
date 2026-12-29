@@ -12,8 +12,11 @@ public sealed class BagSlotLook
 {
     public readonly List<BagSlotLayer> Under = new(4), Over = new(8);
     public string Icon;
-    /// <summary>The icon's left and top, and its size: a pet's rank frame and its skin frame leave it less room.</summary>
+    /// <summary>The icon's left and top, and its size: a pet's rank frame, its skin frame and a design's frame leave it less room.</summary>
     public double IconAt, IconSize = 60;
+    /// <summary>The icon stands inside a small frame in the slot's middle (a player's design or its template, a pet's skin):
+    /// CommonSlot.DEFAULT_UGC_ICON_SIZE and DEFAULT_PET_SKIN_ICON_SIZE, 38, which onImageLoadComplete puts in the middle.</summary>
+    public bool Framed;
     public bool Empty = true, NoDrag;
     /// <summary>The colour of the glow around the icon (0xRRGGBB), null = none.</summary>
     public uint? Glow;
@@ -26,7 +29,7 @@ public sealed class BagSlotLook
     public void Clear()
     {
         Under.Clear(); Over.Clear();
-        Icon = null; IconAt = 0; IconSize = 60; Glow = null; Ribbon = null; Empty = true; NoDrag = false; Remain = Total = 0;
+        Icon = null; IconAt = 0; IconSize = 60; Framed = false; Glow = null; Ribbon = null; Empty = true; NoDrag = false; Remain = Total = 0;
     }
 
     static readonly string[] Grades = { null, null, "export_slot_rank_02", "export_slot_rank_03", "export_slot_rank_04", "export_slot_rank_05", "export_slot_rank_06" };
@@ -87,8 +90,11 @@ public sealed class BagSlotLook
         Icon = Find(members, "iconPath", out var icon) ? icon as string : null;
         Glow = !On(members, "dropShadowDisable") && Find(members, "itemColor", out var colour) && colour is not (null or string) ? Convert.ToUInt32(colour) & 0xffffff : null;
         NoDrag = On(members, "disableDrag");
-        if (On(members, "itemPetSkin")) (IconAt, IconSize) = (11, 38);
+        // BaseSlot::setItemSlotData: a slot with a ugctag member takes its size from that alone
+        if (Find(members, "ugctag", out var tag)) Framed = On(tag);
+        else if (On(members, "itemPetSkin")) Framed = true;
         else if (pet > 0) (IconAt, IconSize) = (2, 56);
+        if (Framed) (IconAt, IconSize) = (11, 38);
 
         switch (Int(members, "ugctag"))
         {

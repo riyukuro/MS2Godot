@@ -34,6 +34,8 @@ public sealed class MapField
     public string Taxi = "", TaxiCost = "", TaxiText = "", TaxiTitle = "";
     public bool GoodTaxi;
     public int Stars, StarsDone;
+    /// <summary>The first star of a quest the character's level is too low for; the locked ones are the last.</summary>
+    public int StarsOpen;
     public string StarsTip = "";
     /// <summary>The map shows the fields' goals: this one's signs give way to its stars.</summary>
     public bool StarsShown { get; private set; }
@@ -100,11 +102,7 @@ public sealed class MapField
         if (f.Quests.Length > 0 && Of(o, "questType") is object[] kinds) f.QuestKinds = Array.ConvertAll(kinds, Rt.ToInt32);
         f.GoodTaxi = Text(o, "goodtaxi").Length > 0;
         f.Taxi = Text(o, f.GoodTaxi ? "goodtaxi" : "taxi");
-        if (Of(o, "fieldMission") is IReadOnlyDictionary<string, object> stars)
-        {
-            int all = Number(stars, "total"), done = Number(stars, "clear");
-            (f.Stars, f.StarsDone, f.StarsTip, f.allStars) = (Math.Min(WorldMapMarks.MostStars, all), done, Text(stars, "tooltip"), all > 0 && done >= all);
-        }
+        f.ReadStars(o);
         // an event without words lights its field and has no tag; a picture such as the sea takes no light
         f.EventLit = Yes(o, "eventField") && !f.Scenery;
         if (Yes(o, "eventField") && Text(o, "eventIcon") is { Length: > 0 } icon && Text(o, "eventStr") is { Length: > 0 } words && WorldMapMarks.EventLooks.ContainsKey(icon))
@@ -126,6 +124,15 @@ public sealed class MapField
         if (Marked) Finds++;
         (Ranking, RankingChannel) = (Of(o, "ranking") as string, Text(o, "rankingChannel"));
         if (Ranking is "" or "0") Ranking = null;
+    }
+
+    /// <summary>The exploration stars and what they say.</summary>
+    public void ReadStars(IReadOnlyDictionary<string, object> o)
+    {
+        if (Of(o, "fieldMission") is not IReadOnlyDictionary<string, object> stars) return;
+        int all = Number(stars, "total"), done = Number(stars, "clear");
+        (Stars, StarsDone, StarsTip, allStars) = (Math.Min(WorldMapMarks.MostStars, all), done, Text(stars, "tooltip"), all > 0 && done >= all);
+        StarsOpen = all - Number(stars, "locked");
     }
 
     /// <summary>The kind of the quests whose sign shows: the lowest of them.</summary>

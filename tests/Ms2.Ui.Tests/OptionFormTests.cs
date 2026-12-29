@@ -167,7 +167,8 @@ public class OptionFormTests
         c.Selected, c.Value, c.Min, c.Max, c.Kind == OptionKind.Drop ? c.Index : -1, string.Concat(c.Items.Select(i => i + "|")))).ToList();
 
     /// <summary>Our screen modes have names of their own.</summary>
-    static readonly string OurWindow = Ms2.Formats.World.OwnWords.Key(ScreenModes.WindowLabel), OurBorderless = Ms2.Formats.World.OwnWords.Key(ScreenModes.BorderlessLabel);
+    static readonly string OurWindow = Ms2.Formats.World.OwnWords.Key(ScreenModes.WindowLabel), OurBorderless = Ms2.Formats.World.OwnWords.Key(ScreenModes.BorderlessLabel),
+        OurGlow = Ms2.Formats.World.OwnWords.Key(OptionRows.HdrGlow);
 
     /// <summary>What differs between the open page and the movie's.</summary>
     static List<string> Differences(Pair p, int tab, double within = 1) => Differences(p.H, p.Form, tab, within);
@@ -179,6 +180,10 @@ public class OptionFormTests
         var form = FormPage(of);
         string page = $"page {tab} {of.Current.Label}: ";
         string Told(string t) => (h.Player.Translate?.Invoke(t) ?? t).Trim();
+        // without rows of ours the movie keeps the client's order of these two; the native page has one order
+        int fps = movie.FindIndex(m => m.Name == "m_showFrameRate"), vsync = movie.FindIndex(m => m.Name == "m_vsync");
+        if (fps >= 0 && vsync >= 0 && !form.Exists(f => f.Name == "m_frameLimit"))
+            (movie[fps], movie[vsync]) = (movie[fps] with { Y = movie[vsync].Y }, movie[vsync] with { Y = movie[fps].Y });
         foreach (var m in movie)
         {
             Seen f = null;
@@ -188,7 +193,7 @@ public class OptionFormTests
             form.Remove(f);
             if (Math.Abs(f.Y - m.Y) > within) bad.Add($"{page}{m.Kind} {m.Name} '{m.Label}' y {f.Y:0.##} is {m.Y:0.##} in the movie");
             if (Math.Abs(f.X - m.X) > 1.5) bad.Add($"{page}{m.Kind} {m.Name} '{m.Label}' x {f.X:0.##} is {m.X:0.##} in the movie");
-            string ours = m.Name switch { "m_screenModeWindow" => OurWindow, "m_screenModeFullWindow" => OurBorderless, _ => null };
+            string ours = m.Name switch { "m_screenModeWindow" => OurWindow, "m_screenModeFullWindow" => OurBorderless, "m_hdr" => OurGlow, _ => null };
             if ((ours != null ? f.Label != ours : Told(f.Label) != Told(m.Label)) || f.Enabled != m.Enabled || f.Selected != m.Selected || f.Value != m.Value || f.Min != m.Min || f.Max != m.Max || f.Index != m.Index || f.Items != m.Items)
                 bad.Add(page + m.Name + ": " + string.Join(", ", typeof(Seen).GetProperties().Where(q => q.Name is not ("X" or "Y" or "Kind" or "Name") && !Equals(q.GetValue(f), q.GetValue(m)))
                     .Select(q => $"{q.Name} {q.GetValue(f)} is {q.GetValue(m)}")));

@@ -1813,6 +1813,17 @@ public partial class As3View : Node2D
             }
     }
 
+    /// <summary>This view takes a release: a view the button went down on, and which will not see the event, is told that it came up over
+    /// something else. The client's movies share one stage, whose listeners hear every release, so what a movie moves by the stage's
+    /// events is let go over another window too.</summary>
+    static void LetGoElsewhere(InputEventMouseButton mb, Viewport vp)
+    {
+        List<As3View> held = null;      // a movie that hears it can open or close views
+        foreach (var v in inTree) if (v.mouseGate.PressedButtons != 0 && v.GetViewport() == vp) (held ??= new()).Add(v);
+        if (held == null) return;
+        foreach (var v in held) if (IsInstanceValid(v) && v.IsInsideTree()) v.ReleaseIfHeldCovered(mb);
+    }
+
     /// <summary>Optional viewport-pixel clip rect when the movie is confined to an ultrawide HUD safe-zone; null means full viewport.</summary>
     public Rect2? ClipRect;
 
@@ -1995,6 +2006,7 @@ public partial class As3View : Node2D
                 var p = StagePoint(mb.Position);
                 Player.MouseMove(p.X, p.Y);
                 Player.MouseButton(mb.Pressed, btnIdx);
+                if (over && !mb.Pressed) LetGoElsewhere(mb, vp);
                 // `over`: whether the press is on this movie's shapes is asked at the press, not read from the 50 ms sample: the client's
                 // dialogs are clips of one movie, whose hit test finds the entity under the press, so a press next to a dialog the cursor
                 // left a moment ago reaches the dialog under it. Only the dialogs among themselves are decided here; what the game takes
@@ -2589,6 +2601,10 @@ public partial class FieldNode : Node2D
     /// <summary>MS2_PERF_SYNCCHECK: what the last draw drew (the sync check scene compares a view's history with a fresh build).</summary>
     public string DrawnKey { get; private set; }
 
+    /// <summary>The field the text is drawn for, and how wide its widest line was drawn (tests).</summary>
+    internal AsTextField Field => tf;
+    internal float DrawnWidth { get; private set; }
+
     /// <summary>A redraw of the field is its face's.</summary>
     // the face (under the clip) goes before the field when a release frees the dialog: a redraw queued before the release
     // then has no face to pass on to
@@ -2612,6 +2628,15 @@ public partial class FieldNode : Node2D
                 (float)box.W, (float)box.H, assets.LineRatios(tf.FontClass).Height,
                 tf.multiline, tf.wordWrap, tf.autoSizeMode != "none", tf.type == "input", tf.name, rootMovieKey ?? tf.Scope?.Key, count)
             : 1f;
+        // larger letters that no longer fit a one-line box are drawn smaller, as FieldText does
+        if (Ms2.Ui.Accessibility.TextSizePolicy.ShouldAutoShrink(textScale, tf.multiline, tf.wordWrap, tf.autoSizeMode != "none", tf.type == "input", count))
+        {
+            double large = tf.FontSize * fit * textScale;
+            int largePx = (int)TextNode.RampSize((float)large * screen);
+            double wide = TextWidths.Of(assets.FontFor(tf.FontClass, false, 0, UiAssets.HalfSubpixel(largePx)), fittedLines[0], largePx) * large / largePx;
+            textScale *= (float)Ms2.Ui.Accessibility.DrawnText.Shrink(textScale, wide, TextMeasure.LineHeight(tf.FontClass, large, 0),
+                box.W - 4 - tf.MarginLeft - tf.MarginRight, box.H - 4);
+        }
         float size = (float)(tf.FontSize * fit) * textScale;
         // Scaleform's glyph cache rasterizes at the ramp size of the screen size (SnapFontSizeToRamp) and draws that raster
         // scaled to the exact screen size, as TextNode does: px is the raster size, k the raster's scale to field units
@@ -2646,6 +2671,7 @@ public partial class FieldNode : Node2D
         if (As3View.SyncCheck) DrawnKey = $"{string.Join("\n", composed != null ? composed.ConvertAll(l => l.Line) : fittedLines)}|{first}|{scrolled}|{col:x}|{size}|{px}|{tf.Format?.align}|{tf.MarginLeft}|{tf.MarginRight}|{box}";
         // the text is as tall as its lines less the last one's leading (DocView::Format); an auto-sized field grows to it
         float textHeight = count * lineH - (float)tf.Leading;
+        DrawnWidth = width;
         var field = new Rect2((float)box.X, (float)box.Y, (float)box.W, (float)box.H);
         bool on = tf.autoSizeMode == "none" && !TextClip.Fits(tf.type != "input", width, textHeight, field.Size);
         var rect = TextClip.TextRect(field);

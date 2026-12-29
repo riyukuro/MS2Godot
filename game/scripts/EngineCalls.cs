@@ -95,6 +95,12 @@ public static class EngineCalls
         }
         // outside the gate: work that started before may take it to hand over what it made
         System.Threading.Interlocked.MemoryBarrier();
-        while (System.Threading.Volatile.Read(ref working) > 0) System.Threading.Thread.Yield();
+        // in the safe thread model this thread is the renderer's: a worker that asks the renderer something waits for it to answer
+        bool answers = RenderingServer.IsOnRenderThread();
+        while (System.Threading.Volatile.Read(ref working) > 0)
+        {
+            if (answers) RenderingServer.ForceSync();
+            System.Threading.Thread.Yield();
+        }
     }
 }

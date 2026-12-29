@@ -15,7 +15,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/option_native.tscn, with --options-file and a user folder of its own, XDG_DATA_HOME; args after `--`: --part pages|align|window|phone, several with a comma, --plant UNITS,
+/// Display check (res://tests/option_native.tscn, with --options-file and a user folder of its own, XDG_DATA_HOME; args after `--`: --part pages|align|columns|window|phone, several with a comma, --plant UNITS,
 /// --window-ui=native|classic, --size WxH, --text PERCENT, --shot-dir DIR): the options window of a HudScene without a session.
 /// pages: every page opens and is drawn, from its top to its end; with --shot-dir a picture of each view.
 /// align: where the texts of the native window stand, measured by their pixels at three interface sizes; with --plant every place it
@@ -139,12 +139,13 @@ public partial class OptionNativeDriver : Node
             if (hud == null) return;
             GetViewport().Disable3D = true;      // nothing here looks at the field
             foreach (string one in part.Split(','))
-                foreach (int text in one is "align" or "phone" ? Texts : Texts[..1])
+                foreach (int text in one is "align" or "columns" or "phone" ? Texts : Texts[..1])
                 {
                     Settings.TextSize = text;
-                    Settings.OriginalInventory = Settings.ScreenReader = false;      // saved options outlive a run that broke off
+                    Settings.ScreenReader = false;      // saved options outlive a run that broke off
+                    Settings.OriginalInventory = one == "pages" && OS.GetCmdlineUserArgs().Contains("--window-ui=classic");
                     GD.Print($"option native: {one}, texts {text}");
-                    await (one switch { "pages" => Pages(), "phone" => Phone(), "align" => Align(), "window" => Switching(), _ => throw new ArgumentException("no part " + one) });
+                    await (one switch { "pages" => Pages(), "phone" => Phone(), "align" => Align(), "columns" => Columns(), "window" => Switching(), _ => throw new ArgumentException("no part " + one) });
                     await Frames(10);
                 }
             await Task.WhenAll(saves);

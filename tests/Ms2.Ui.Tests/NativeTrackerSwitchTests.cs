@@ -63,8 +63,9 @@ public partial class HudTests
         {
             t.Switch();
             Assert.That(Seen(t), Is.EqualTo(seen), $"switch {turn}, native {t.Native}");
-            // the client puts the tracker at its own height at every load (QuestGuideController.Layout), whatever the form
-            Assert.That(t.Place, Is.EqualTo(first).And.Not.EqualTo(dragged), $"switch {turn}, native {t.Native}");
+            // where it was dragged to, in the corner it began in: the edge draws it 2 further than its box of the first layout stands
+            Assert.That(dragged, Is.EqualTo("1624,390"));
+            Assert.That(t.Place, Is.EqualTo("1622,390"), $"switch {turn}, native {t.Native}");
         }
         Assert.That(ErrorsOf(t.H), Is.Empty);
     }

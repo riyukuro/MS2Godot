@@ -206,6 +206,7 @@ public sealed partial class GameTables
         GuildCreatePrice = k.Int("GuildCreatePrice", Empty.GuildCreatePrice);
         GuildDonateMeso = k.Int("guildDonateMeso", Empty.GuildDonateMeso);
         GuildCreateMinLevel = k.Int("GuildCreateMinLevel", Empty.GuildCreateMinLevel);
+        DailyMissionRequireLevel = k.Int("DailyMissionRequireLevel", Empty.DailyMissionRequireLevel);
         BlackMarketSellEndDay = k.Int("BlackMarketSellEndDay", Empty.BlackMarketSellEndDay);
         MailExpiryDays = k.Int("MailExpiryDays", Empty.MailExpiryDays);
         MesoMarketBasePrice = k.Long("MesoMarketBasePrice", Empty.MesoMarketBasePrice);
@@ -321,6 +322,7 @@ public sealed partial class GameTables
         XDocument Xml(string path) => packs.Exists("Xml", path) ? GameStrings.Parse(packs.Read("Xml", path)) : null;
         Fame = r.Fame;
         var k = FeatureElements.Constants(packs);
+        LevelCap = Ms2.Formats.World.LevelCap.Of(packs);
         ReadServerConstants();
         BossNotifyAbsLevel = k.Int("BossNotifyAbsLevel", BossNotifyAbsLevel);
         HoldAttackSkillId = k.Int("HoldAttackSkillID", HoldAttackSkillId);
@@ -1197,6 +1199,11 @@ public sealed partial class GameTables
     /// <summary>Client::Constants ClubNameLengthMin / ClubNameLengthMax (Define defaults 2, 12:
     /// unit_1402ab440_constantsblocks.cpp:1195, :1196), read by UIPartyDialog::OnCreateClubClick and the club name check.</summary>
     public int ClubNameLengthMin = 2, ClubNameLengthMax = 12;
+    /// <summary>The highest character level (<see cref="Ms2.Formats.World.LevelCap"/>).</summary>
+    public int LevelCap = Ms2.Formats.World.LevelCap.Highest;
+    /// <summary>The global client's Client::Constants DailyMissionRequireLevel (Define default 1): the level the daily missions open at.
+    /// The Korean client has the 1 in its code, and its files say 1.</summary>
+    public int DailyMissionRequireLevel = 1;
     /// <summary>Client::Constants GuildCreatePrice / GuildCreateMinLevel (Define defaults 1000, 0:
     /// unit_1402ab440_constantsblocks.cpp:947, :948) and GuildNameLengthMin / GuildNameLengthMax (2, 10: :1193, :1194), read by
     /// the guild create box (UIGuildDialog::OnClickCreateGuild), the create send (CGuildManager::FUN_1413b6d10) and

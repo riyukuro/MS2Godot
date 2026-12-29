@@ -41,6 +41,9 @@ public interface IWorldMapWindow
     /// <summary>Brings a field into view and marks it as the shown one.</summary>
     void Focus(int gridX, int gridY, int gridZ, int size);
 
+    /// <summary>A field's exploration stars anew.</summary>
+    void UpdateStars(IReadOnlyDictionary<string, object> stars);
+
     /// <summary>What the list beside the map holds: a field's details, a search's finds or a field's goals.</summary>
     void SetDetails(IReadOnlyDictionary<string, object> details);
     string SearchText { get; set; }
