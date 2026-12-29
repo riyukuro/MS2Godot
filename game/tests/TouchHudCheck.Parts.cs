@@ -72,10 +72,10 @@ public partial class TouchHudDriver
     /// <summary>While the fishing float is up a finger anywhere, also on a button, is its action key.</summary>
     IEnumerator<int> FishingFinger()
     {
-        var c = new FishingFloatDialogController();
+        var c = new FishingFloatDialogController { Seconds = static () => 0 };    // the game stands still, so it is not lost meanwhile
         typeof(HudScene).GetMethod("HostFishingFloat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(hud, new object[] { c });
-        var m = (MovieDialog)Get("fishingFloatMovie");
         yield return 20;
+        var m = (MovieDialog)Get("fishingFloatMovie");
         Shot("fishing");
         yield return 1;
         foreach (var at in new[] { new Vector2(layout.X(TouchButton.Slot1), layout.Y(TouchButton.Slot1)), new Vector2(layout.Width * .5f, layout.Height * .6f), new Vector2(layout.Width * .1f, layout.Height * .9f) })

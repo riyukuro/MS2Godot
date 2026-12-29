@@ -77,7 +77,7 @@ public partial class HudScene
         Hud = this, Model = () => hudModel, Art = new(FloatGameCanvas.Movie, FloatGameCanvas.Ask),
         Host = NativeFloatGame.NewHost, Part = static c => c.Float, Ticked = TickFloatGame,
         Draws = (part, art, image, missing) => new FloatGameCanvas(part, assets, art, image, missing),
-        Open = () => (fishingFloat, fishingFloatMovie), Keep = m => fishingFloatMovie = m,
+        Open = () => (fishingFloat, fishingFloatMovie), Keep = m => fishingFloatMovie = m, PlaysOut = true,
     };
 
     /// <summary>Per frame, before the float game is drawn: it goes on by the clock, and a phone has it larger and without the key's name.</summary>

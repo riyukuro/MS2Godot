@@ -163,7 +163,8 @@ public partial class PlayPartsDriver : Node
         Settings.OriginalInventory = false;
         Call("ShowNativeParts");
         await Frames(10);
-        Check(Of(c) is { } back && Drawn(back) != null, $"{c.Name}: the engine's part did not come back");
+        if (c.Runs) Check(Of(c) is { } same && Drawn(same) == null && hud.FishingFloatOpenScripted, $"{c.Name}: the game that the movie began does not go on there");
+        else Check(Of(c) is { } back && Drawn(back) != null, $"{c.Name}: the engine's part did not come back");
         c.Shut();
         await Frames(20);
         Check(Of(c) == null, $"{c.Name}: it does not go");

@@ -220,6 +220,7 @@ public partial class HudScene
         fishingFloat = c;
         c.Unloaded += () =>
         {
+            if (formChanges) return;
             Ms2Godot.Movement.PadPoll.StopRumble();
             if (fishingFloat != c) return;
             fishingFloatMovie.Host.Unload();

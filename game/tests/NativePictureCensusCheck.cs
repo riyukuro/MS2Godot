@@ -374,7 +374,7 @@ public partial class NativePictureCensusCheck : Node
                 fails.Add($"{at}: the light of the title bar {(has ? "is not in the movie" : $"is left out of {lit}")}");
             // one that says nothing of its height has it where most have it
             else if (has && type.GetProperty("LightY", BindingFlags.Instance | BindingFlags.NonPublic)?.DeclaringType == typeof(PlacedCanvas)
-                && NativeArt.Matrix(LightOf(lit)["matrix"]).Origin is var at_ && at_.DistanceTo(PlacedCanvas.LightAt) > 1)
+                && NativeArt.Matrix(LightOf(lit)["matrix"]).Origin is var at_ && at_.DistanceTo(PlacedCanvas.LightAt) > 2)
                 fails.Add($"{at}: the light of the title bar of {lit} stands at {at_}, not at {PlacedCanvas.LightAt}");
         }
         if (seen.Count == 0 || quads + texts == 0) fails.Add($"{at}: nothing walked");

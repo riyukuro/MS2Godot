@@ -526,7 +526,7 @@ public partial class TouchHudDriver
         var score = new DarkStreamScoreDialogController();
         // the round's own two as the scene opens them
         var kills = (SurvivalKillLogDialogController)Call("EnsureSurvivalKillLog", Call("get_Survival"));
-        kills.MyName = static () => "Player";
+        (kills.MyName, kills.FieldNow, kills.FieldId) = (static () => "Player", static () => 1, 1);
         Call("OpenSurvivalKillLog", kills);
         var storm = (StormBarController)Call("EnsureStormBar");
         (storm.FieldId, storm.PlayerPosition) = (static () => 1, static () => new System.Numerics.Vector3(500, 0, 0));
@@ -574,7 +574,7 @@ public partial class TouchHudDriver
             foreach (var (name, m, _) in guests)
             {
                 if (survival != Round(name)) continue;
-                if (m == null || !ViewShown(m) || m.Host.Entity is not AsDisplayObject { EffectivelyVisible: true } e || OnScreen(m, e) is not { Size.X: > 0f } r) { Say($"guest {name} shows nothing"); continue; }
+                if (m == null || !ViewShown(m) || m.Host.Entity is not AsDisplayObject { EffectivelyVisible: true } e || OnScreen(m, e) is not { Size.X: > 0f } r) { Check(!Round(name), $"the {name} shows nothing"); Say($"guest {name} shows nothing"); continue; }
                 string on = string.Join(", ", own.Where(o => o.Box.Intersects(r)).Select(o => o.Name)
                     .Concat(Enumerable.Range((int)TouchButton.Slot1, TouchButton.Cancel - TouchButton.Slot1).Select(b => (TouchButton)b)
                         .Where(b => layout.Radius(b) > 0f && Meets(r, new Vector2(layout.X(b), layout.Y(b)), layout.Radius(b))).Select(b => b.ToString())));
