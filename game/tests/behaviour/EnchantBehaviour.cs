@@ -10,6 +10,7 @@ using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests.Behaviour;
 
@@ -96,8 +97,10 @@ public sealed class EnchantBehaviour : BehaviourWindow
             for (int i = 0; i < EnchantWindow.ShownSlots; i++) yield return new("catalyst", i, Slot(true, i));
             yield return new("items bar", -1, Box(EnchantWindow.ScrollX, EnchantWindow.ItemsY - 1, EnchantWindow.ScrollWidth, 250));
             yield return new("catalysts bar", -1, Box(EnchantWindow.ScrollX, EnchantWindow.CatalystsY - 1, EnchantWindow.ScrollWidth, 250));
-            yield return new("button", -1, Box(EnchantWindow.ButtonX, EnchantWindow.ButtonY, EnchantWindow.ButtonWidth, EnchantWindow.ButtonHeight));
+            yield return new(Win?.ButtonOn == false ? "resting button" : "button", -1, Box(EnchantWindow.ButtonX, EnchantWindow.ButtonY, EnchantWindow.ButtonWidth, EnchantWindow.ButtonHeight));
             yield return new("chosen", -1, Box(EnchantWindow.ChosenX, EnchantWindow.ChosenY, 60, 60));
+            var canvas = Canvas<EnchantCanvas>();
+            for (int i = 0; canvas != null && i < Win.Rows.OptionCount; i++) if (canvas.LongOption(i) is { } box) yield return new("long value name", i, box.Grow(2));
             yield return new("panel", -1, Box(EnchantWindow.PanelX, EnchantWindow.PanelY, EnchantWindow.PanelWidth, EnchantWindow.PanelHeight));
         }
     }

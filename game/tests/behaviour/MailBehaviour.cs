@@ -9,6 +9,7 @@ using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests.Behaviour;
 
@@ -46,6 +47,8 @@ public sealed class MailBehaviour : BehaviourWindow
     public override void CloseAtOnce() { if (Dialog != null) Mail.CloseAtOnce(); }
 
     static Rect2 Box((double X, double Y, double W, double H) b) => new((float)b.X, (float)b.Y, (float)b.W, (float)b.H);
+    /// <summary>A button of the letter with its edge.</summary>
+    static (double, double, double, double) Whole((double X, double Y, double W, double H) b) => (b.X - 2, b.Y - 2, b.W + 4, b.H + 4);
     static Vector2 Mid((double X, double Y, double W, double H) b) => new((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2));
     static Vector2 At(double x, double y) => new((float)x, (float)y);
 
@@ -62,9 +65,18 @@ public sealed class MailBehaviour : BehaviourWindow
         get
         {
             foreach (var (name, spot) in Buttons) yield return new(name, -1, Box(MailWindow.Box(spot)));
-            for (int i = 0; i < MailWindowState.Tabs; i++) yield return new("tab", i, Box((MailWindow.TabX + i * MailWindow.TabWidth, MailWindow.TabY, MailWindow.TabWidth, MailWindow.TabHeight)));
+            for (int i = 0; i < MailWindowState.Tabs; i++) yield return new("tab", i, Box((MailWindow.TabX + i * MailWindow.TabStep, MailWindow.TabY, MailWindow.TabWidth, MailWindow.TabHeight)));
             yield return new("page number", -1, new(233, 583, 26, 36));
-            for (int i = 0; i < MailWindowState.PageRows; i++) yield return new("row", i, Box((MailWindow.ListX, MailWindow.ListY + i * MailWindow.RowHeight, MailWindow.RowWidth, MailWindow.RowHeight)));
+            var canvas = Canvas<MailCanvas>();
+            for (int i = 0; i < MailWindowState.PageRows; i++) yield return new(canvas?.SenderIsLong(i) == true ? "long row" : "row", i, Box((MailWindow.ListX, MailWindow.ListY + i * MailWindow.RowHeight, MailWindow.RowWidth, MailWindow.RowHeight)));
+            if (Win is { Letter: { } l } w)
+            {
+                yield return new(w.OfferLabel != null ? "offer note" : l.Ad ? "offer price" : w is { Tab: MailWindowState.PlayerTab, Act: MailAct.Take } ? "player's gift" : "act", -1, Box(Whole(w.ActBox)));
+                yield return new(l.Ad ? "offer delete" : "remove", -1, Box(Whole(w.RemoveBox)));
+                var bar = w.TextBar;
+                yield return new("letter bar", -1, Box((MailWindow.PageX + bar.X, MailWindow.PageY + bar.Y, MailWindow.TextBarWidth, bar.Height)));
+            }
+            yield return new("letter head", -1, Box((MailWindow.PageX, MailWindow.PageY + 8, MailWindow.PageWidth, 86)));
             yield return new("letter", -1, Box((MailWindow.PageX, MailWindow.PageY, MailWindow.PageWidth, 510)));
             yield return new("title", -1, new(0, 0, (float)MailWindow.Width, (float)MailWindow.BarHeight + 10), Runs: true);   // a light runs along it
         }
@@ -79,7 +91,7 @@ public sealed class MailBehaviour : BehaviourWindow
         switch (kind)
         {
             case "bar": return At(400, 20);
-            case "tab": return At(MailWindow.TabX + (i + .5) * MailWindow.TabWidth, MailWindow.TabY + 16);
+            case "tab": return At(MailWindow.TabX + i * MailWindow.TabStep + MailWindow.TabWidth / 2, MailWindow.TabY + 16);
             case "row": return At(MailWindow.ListX + 270, top + 16);
             case "mark": return At(MailWindow.ListX + MailWindow.MarkX + 11, top + 16);
             case "sender": return At(MailWindow.ListX + MailWindow.SenderX + 40, top + 16);

@@ -574,6 +574,8 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
     /// <summary>A named child of a symbol, made as large as a place of the window through its own grid.</summary>
     void DrawFitted(DrawLayer l, string symbol, string child, int frame, Rect2 to) => DrawPicture(l, pics.Fitted(symbol, child, frame, to.Size), to.Position);
 
+    const float StatRoom = 166;
+
     void DrawStats()
     {
         stats.Clear();
@@ -597,11 +599,21 @@ public sealed partial class CharacterCanvas : NativeWindowCanvas
                 if (rowY + CharacterWindow.StatRow <= CharacterWindow.StatY || rowY >= end) continue;
                 var s = win.Stats[group.First + i];
                 var at = At(CharacterWindow.StatOriginX + 7, rowY);
-                DrawTextWithin(stats, name, assets.Str(s.Name), at, 166, middle: !name.Style.Wrap);   // a one-line field that shrinks its text centres it
+                DrawTextWithin(stats, name, assets.Str(s.Name), at, StatRoom, middle: !name.Style.Wrap);   // a one-line field that shrinks its text centres it
                 DrawText(stats, value, s.Value, at);
                 DrawText(stats, detail, string.IsNullOrEmpty(s.Detail) ? "-" : s.Detail, at);
             }
         }
+    }
+
+    /// <summary>Where the names of the values stand that are wider than their field: they are written smaller.</summary>
+    internal IEnumerable<Rect2> LongStats()
+    {
+        var name = Named(pics.Get(Stat), "m_statName");
+        foreach (var group in win.Groups)
+            for (int i = 0; i < group.Rows; i++)
+                if (TextWidth(name, assets.Str(win.Stats[group.First + i].Name)) > StatRoom)
+                    yield return new Rect2(At(CharacterWindow.StatOriginX + 7, CharacterWindow.StatOriginY - win.StatOffset + group.Y + i * CharacterWindow.StatRow) + name.Rect.Position, name.Rect.Size);
     }
 
     void DrawStatBar()

@@ -13,7 +13,8 @@ namespace Ms2Godot.Tests.Behaviour;
 /// <summary>The npc shop with 32 products, one of each kind of row. It opens in the plain look; "server form 2" opens another of the five.</summary>
 public sealed class ShopBehaviour : BehaviourWindow
 {
-    int form;
+    int form, house;
+    bool sellsHouse;      // the first product shown is a whole house, the only kind with a preview button
     ShopController Shop => Field<ShopController>("shop");
     ShopLayout Layout => ShopLayout.Of((ShopForm)form);
 
@@ -21,19 +22,32 @@ public sealed class ShopBehaviour : BehaviourWindow
     public override IEnumerable<object> Askers => new object[] { Shop };
     // the two that only the port's figure listens to come with the model, not with a step
     public override ICollection<string> Ignored => new[] { "Unloaded", "AvatarChanged", "AvatarPose" };
+    /// <summary>What is sold out is a part of its own.</summary>
+    public override bool PlacesMove => true;
 
     public override async Task Prepare()
     {
         await Driver.Seconds(3);
         if (Field<Task>("shopArtStarted") == null) Call("PrepareShopArt");
+        var items = Field<Ms2.Ui.UiModel>("hudModel").Tables.Items;
+        house = items.Ids().FirstOrDefault(id => items.Get(id)?.FunctionName == "UGCMapPackage");
         for (int i = 0; i < 1200 && Field<Task>("shopArtStarted") is { IsCompleted: false }; i++) await Driver.Frames(1);
     }
 
-    public override void Fresh() => form = 0;
+    public override void Fresh() => (form, sellsHouse) = (0, false);
+
+    const int ShownFirst = 6;      // the list puts this product at its top
+
+    ShopProduct[] Products()
+    {
+        var all = ShopWindowDriver.Products(form);
+        if (sellsHouse) all[ShownFirst].ItemId = house;
+        return all;
+    }
 
     public override void Open()
     {
-        var products = ShopWindowDriver.Products(form);
+        var products = Products();
         int gacha = form == 4 ? Field<Ms2.Ui.UiModel>("hudModel").Tables.GachaBoxes.ShopIds().FirstOrDefault() : 0;
         Call("ShowShop", new ShopInfo
         {
@@ -43,7 +57,14 @@ public sealed class ShopBehaviour : BehaviourWindow
         }, products);
     }
 
-    public override void CloseAtOnce() { if (Dialog != null) Shop.CloseAtOnce(); }
+    public override void CloseAtOnce()
+    {
+        // a preview or the bag left open would make the next play start with it
+        Field<InventoryController>("inventory")?.CloseAtOnce();
+        Field<ItemPreviewController>("itemPreview")?.CloseAtOnce();
+        Field<InteriorPreviewDialogController>("interiorPreview")?.CloseAtOnce();
+        if (Dialog != null) Shop.CloseAtOnce();
+    }
 
     public override Rect2 Area => Of(Layout.Panel);
     static Rect2 Of(ShopBox b) => new((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height);
@@ -57,11 +78,20 @@ public sealed class ShopBehaviour : BehaviourWindow
         {
             var l = Layout;
             yield return new("close", -1, Of(l.Close));
-            yield return new("title", -1, Of(l.Bar with { Height = l.TabMouse(0).Y - l.Bar.Y }), Runs: true);   // a light runs along it
+            double head = form == (int)ShopForm.Gacha ? 0 : l.Bar.Y;     // the golden head stands over the bar
+            yield return new("title", -1, Of(l.Bar with { Y = head, Height = l.TabMouse(0).Y - head }), Runs: true);   // a light runs along it
             for (int i = 0; i < 3; i++) yield return new("tab", i, Of(l.TabMouse(i)));
             yield return new("search", -1, Of(l.Search));
             yield return new("usable", -1, Of(new(l.Usable.Right - 130, l.Usable.Y, 130, 31)));
-            for (int i = 0; i < ShopLayout.Cells; i++) yield return new("cell", i, Of(l.CellAt(i)));
+            var win = Shop?.Native as ShopWindow;
+            // the frame of the cell under the mouse stands a little over its edge
+            int lit = win is { Hover: { OnProduct: true } on } ? on.Index - win.FirstCell : -1;
+            if (lit is >= 0 and < ShopLayout.Cells) yield return new("cell under the mouse", -1, Of(l.CellAt(lit)).Grow(5));
+            for (int i = 0; i < ShopLayout.Cells; i++)
+            {
+                if (win?.Shown(i) is { } row && win.IsSoldOut(row)) yield return new("sold out", -1, Of(In(l.CellAt(i), l.Buy)));
+                yield return new("cell", i, Of(l.CellAt(i)));
+            }
             for (int i = 0; i < 14; i++) yield return new("category", i, Of(l.CategoryAt(i)));
             yield return new("scroll bar", -1, Of(Bar));
             // the gauge and its truck move with the clock
@@ -107,7 +137,8 @@ public sealed class ShopBehaviour : BehaviourWindow
 
     public override void Server(string what)
     {
-        var p = ShopWindowDriver.Products(0);
+        var p = Products();
+        if (what == "house") { sellsHouse = true; Open(); return; }
         if (what.StartsWith("form ")) { form = int.Parse(what[5..]); Open(); return; }
         switch (what)
         {
@@ -119,7 +150,7 @@ public sealed class ShopBehaviour : BehaviourWindow
             case "star items": ShopWindowDriver.StarItems(Shop); break;
             case "new items":
                 Shop.ReadNewStart(new ShopNewStart(11000004, 106, 5, 3));
-                Shop.ReadNewProducts(p.Take(3).Select((x, i) => new ShopNewProduct { ItemId = x.ItemId, Rarity = (byte)x.Rarity, Categories = x.Categories, ProductKind = (byte)i }).ToArray());
+                Shop.ReadNewProducts((sellsHouse ? p.Skip(ShownFirst) : p).Take(3).Select((x, i) => new ShopNewProduct { ItemId = x.ItemId, Rarity = (byte)x.Rarity, Categories = x.Categories, ProductKind = (byte)i }).ToArray());
                 break;
             default: base.Server(what); break;
         }
@@ -127,6 +158,7 @@ public sealed class ShopBehaviour : BehaviourWindow
 
     public override string[] Script => new[]
     {
+        "server house; over preview 0; press preview 0; out; release; click preview 0; shift-click preview 0; shift-click cell 0; right cell 0; server new items; click tab 2; over preview 0; click preview 0; out",
         "over cell 0; over buy 0; over preview 0; over cell 2; over buy 2; over cell 11; over category 1; over tab 1; over usable; over search; over go; over restock; over close; out",
         "wheel cell 5 1; wheel cell 5 2; wheel cell 5 -1; wheel cell 5 20; click down arrow; click up arrow; click track; click tab 1; click tab 0; out; reopen",
         "wheel tab 1 1; wheel title 1; wheel category 1 1; wheel buy 5 1; wheel scroll bar 1; pull thumb by 0,120; pull thumb by 0,-300",
@@ -144,7 +176,7 @@ public sealed class ShopBehaviour : BehaviourWindow
         "server form 1; over cell 0; over category 1; click category 1; click tab 1; click tab 0; wheel cell 0 1; click usable; click buy 1; click close",
         "server form 2; server star items; over cell 0; click buy 0; click category 1; wheel cell 0 1; click close",
         "server form 3; over cell 0; click category 1; click tab 1; click tab 0; wheel cell 0 1; click buy 1; click close",
-        "server form 4; over cell 0; click cell 0; right cell 1; over worn 0; click pose 1; over coins; click main items; click take off 0; click my own; click take all off; wheel figure 1; pull figure by 60,0; click close",
+        "server form 4; over cell 0; click cell 0; right cell 1; over worn 0; press worn 0; release; click pose 1; over coins; click main items; click take off 0; click my own; click take all off; wheel figure 1; pull figure by 60,0; click close",
     };
 
     public override string Wander(Random r)

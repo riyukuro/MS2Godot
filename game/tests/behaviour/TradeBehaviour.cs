@@ -24,6 +24,8 @@ public sealed class TradeBehaviour : BehaviourWindow
     public override MovieDialog Dialog => Field<MovieDialog>("tradeMovie");
     public override IEnumerable<object> Askers => new object[] { Trade, book };
     public override ICollection<string> Ignored => new[] { "Unloaded", "ItemEvent" };
+    /// <summary>What rests or was changed is a part of its own.</summary>
+    public override bool PlacesMove => true;
 
     public override async Task Prepare()
     {
@@ -61,7 +63,12 @@ public sealed class TradeBehaviour : BehaviourWindow
         Trade.SetSideMeso(0, 250_000);
     }
 
-    public override void CloseAtOnce() { if (Dialog != null) Trade.CloseAtOnce(); }
+    public override void CloseAtOnce()
+    {
+        // the bag that opened beside it, or the next play finds it open
+        Field<InventoryController>("inventory")?.CloseAtOnce();
+        if (Dialog != null) Trade.CloseAtOnce();
+    }
 
     static Rect2 Box((double X, double Y, double W, double H) b) => new((float)b.X, (float)b.Y, (float)b.W, (float)b.H);
     static readonly Dictionary<string, TradeSpot> Buttons = new()
@@ -77,10 +84,15 @@ public sealed class TradeBehaviour : BehaviourWindow
     {
         get
         {
-            foreach (var (name, spot) in Buttons) yield return new(name, -1, Box(TradeWindow.Box(spot)), Lit: spot == TradeSpot.Meso);
+            foreach (var (name, spot) in Buttons)
+            {
+                // the two rest by their own rules between a click and the server's answer
+                bool rests = Win is { } w && (spot == TradeSpot.Lock ? !w.CanLock && !w.Latched(true) : spot == TradeSpot.Confirm && w.ConfirmOut);
+                yield return new(rests ? "resting " + name : name, -1, Box(TradeWindow.Box(spot)).Grow(spot == TradeSpot.Meso ? 0 : 3), Lit: spot == TradeSpot.Meso);
+            }
             yield return new("title", -1, new(0, 0, (float)TradeWindow.Width, (float)TradeWindow.BarHeight), Runs: true);   // a light runs along it
-            for (int i = 0; i < 5; i++) { yield return new("theirs", i, Slot(i)); yield return new("mine", i, Slot(5 + i)); }
-            yield return new("their meso", -1, new(17, (float)TradeWindow.MesoY, 260, 30));
+            for (int i = 0; i < 5; i++) { yield return new(Win?.ChangedSlot(i) == true ? "changed theirs" : "theirs", i, Slot(i)); yield return new("mine", i, Slot(5 + i)); }
+            yield return new(Win?.ChangedMeso == true ? "changed meso" : "their meso", -1, new(17, (float)TradeWindow.MesoY, 260, 30));
             yield return new("their lock", -1, new(16, 666, 262, 42));
         }
     }
@@ -138,7 +150,7 @@ public sealed class TradeBehaviour : BehaviourWindow
         "server lock mine; server lock theirs; click confirm; server open theirs; server item more; over confirm; click confirm; out",
         "press lock; over cancel; over lock; release; server lock mine; server open mine; press meso; over mine 3; release; press mine 0; over mine 1; release; out",
         "click cancel; reopen; click close; reopen; key Escape; reopen; pull bar by 60,40; pull bar by -1200,0; out",
-        "click lock; click lock; click cancel; click cancel; out",
+        "double lock; click cancel; click cancel; out",
     };
 
     public override string Wander(Random r)
