@@ -124,9 +124,9 @@ options	tooltip	native	wheel page 2	A row that only passes the resting mouse exp
 options	tooltip|state	native|tooltip	(over|click) sheet 1|click sheet [03]	The game has a text for every entry of the page list, which the movie never asks for. The native window shows it.
 options	picture|change	search|the rest|check 9	over search|key (Enter|Escape)	The search field, which the original does not have, lights up under the mouse in the native window.
 options	time	window	click search|type display|key Enter	The search field, which the original does not have, glows on in the movie. The native one stands still.
-options	picture	radio [01]	click group 1|out|wheel page (-1|-3|2)|click sheet 0	The screen modes have our own names in the native window, because they do something else than the original's. The movie keeps the original's words.
+options	picture	radio [01]	click group 1|pull bar thumb by 0,120|click bar (track 2|up)|out|wheel page (-1|-3|2)|click sheet 0	The screen modes have our own names in the native window, because they do something else than the original's. The movie keeps the original's words.
 options	change	apply	click group 1|reopen	The movie lights Apply as soon as the page is there. The native window lights it once something was changed.
-options	picture	page|list [3-7]	click sheet 1	A page of our own: its boxes stand behind the longest name, which the two forms measure two pixels apart.
+options	picture	page|list \d	click sheet 1	A page of our own: its boxes stand behind the longest name, which the two forms measure two pixels apart.
 options	sound	button_click .* times, the native window [1-9].*	(pull|press) slider \d+.*|click track \d+	The movie asks for the click of the line and of its handle. One press is one sound in the native window.
 options	picture	found|open list	click found|(over|click) menu row 1|out	The search field's list, which the original does not have: the native window tells how many it found and leaves its arrow lit while the list is open.
 options	change	found	over menu row 1	The search field's list, which the original does not have: the native window leaves its arrow lit while the list is open.
@@ -190,11 +190,12 @@ chattab	state|tooltip	tooltip|native	click entire|double entire|click any \d+|wh
 chattab	change|picture	the rest|apply|name	click name|key Backspace|key Enter	After Enter the movie's field looks left but still takes letters, and its frame pulses. The native one has really left it.
 chattab	state	typing|cursor	key Enter|out|click name	After Enter the movie's field looks left but still takes letters. The native one has really left it.
 emotes	time	window	.*	The movie's light takes longer to come and to go.
-emotes	state|tooltip	tooltip|movie|native	over key 0|right key 0|click key 0|click key 1|click key 2|key F10|pull title by 0,900|click emote 0	Over the key only the key explains itself; the movie shows the tooltip of the emote over it. At the lower edge the window stands 6 pixels farther down.
+emotes	state|tooltip	tooltip|movie|native	over key 0|right key 0|click key 0|click key 1|click key 2|key F10	Over the key only the key explains itself; the movie shows the tooltip of the emote over it.
 emotes	sound	button_click	click emote 0|click emote 3|double emote 1|shift-click emote 0|press emote 0|drag emote 0 -> outside|drag emote 1 -> emote 2|drag emote 2 -> title|drag star 1 -> outside|click star 0|click star 1|click key 0|click key 1|click key 2|click any \d+|drag any \d+ -> any \d+|press any \d+|double any \d+	A button that lies inside another makes the movie ask for the click sound twice; one is heard.
 emotes	picture|change	emote \d+|star \d+|the rest|favorite only|order	click emote 0|click emote 3|double emote 1|shift-click emote 0|right key 0|out|press emote 0|over emote 1|release|click star 0|click star 1|click favorite only|click order|over order|click search|click key 0|click key 1|click key 2|key F10|pull title by 0,900|reopen|click any \d+|click title|over any \d+|drag any \d+ -> any \d+|press any \d+|right any \d+|double any \d+|wheel any \d+ 1|right emote 2|wheel any \d+ -3	What was pressed stays lit as long as the mouse is over it. In the movie the light goes out with the press and comes back when the mouse has left and returned.
 emotes	state	cursor	press emote 0|over emote 1|out|press any \d+|over any \d+	The hand closes over what can be dragged out of the window, and only when it is pressed.
 emotes	tooltip|state	movie|tooltip|native	over emote 1|release|drag emote 1 -> emote 2|drag emote 2 -> title|over any \d+|press any \d+|drag any \d+ -> any \d+|drag star 1 -> outside	While an emote is held or carried no tooltip shows. The movie shows the one of the emote the mouse passes.
+emotes	tooltip|state	movie|tooltip	pull title by 0,900	While the window is dragged the movie explains the emote the mouse passes. The native window says nothing while something is held.
 emotes	picture	scroll bar	pull thumb by 0,120|out	The scroll bar goes back to plain when it is let go beside the mouse; the movie leaves it yellow.
 emotes	picture|motion|change	search|cross|the rest|magnifier	click search|type a|key Enter|out|over cross|click magnifier|click emote 0|key Backspace	The cross shows as long as something is searched for, and a field that is written in has a steady frame. The movie shows neither the cross nor a steady frame, and its field looks left after Enter but still takes letters.
 emotes	state	cursor	over cross|click cross	The cross that empties the search is a button, also under the pointer.
@@ -202,7 +203,6 @@ emotes	sound|state	button_click|typing	click cross|out	The cross that empties th
 emotes	picture|change	emote \d+|star \d+|key \d+|search|scroll bar	click cross	The cross empties the search and all emotes are back. In the movie nothing happens.
 emotes	picture|change	key \d+|scroll bar|title	out|drag any \d+ -> any \d+|press any \d+|over any \d+|click favorite only|right any \d+|click any \d+|click key 1|release|wheel any \d+ -3|wheel any \d+ 3	An emote that is carried lies over the window in its picture; the movie's is drawn by the game and is not in it.
 emotes	sound|state	dialog_close|open	key Escape	Escape first closes what is open in the window: the list, the menu or the question for a key. The movie closes the window.
-emotes	state|picture	place|scroll bar	pull title by 0,900|click emote 0	A native window stops 6 pixels farther down at the lower edge of the screen, as all of them do.
 emotes	tooltip|state	movie|tooltip|native	click any \d+|wheel any \d+ -3|right any \d+|double any \d+|wheel any \d+ 3|wheel any \d+ 1	While an emote is held or carried no tooltip shows and nothing else is pressed. The movie shows the one of the emote the mouse passes.
 emotes	call	UseSkill	click any \d+|click key 1|double any \d+	A press on the key asks for a key and no more, as its hint says. The movie also does the emote. While an emote is carried nothing else is pressed.
 superchat	time	window	.*	The movie's light takes longer to come and to go.
@@ -220,7 +220,6 @@ couple	state	cursor	over cross|click cross	The cross that empties the search is 
 couple	sound|state	button_click|typing	click cross|out	The cross that empties the search is a button of its own with a sound. The movie takes a press on it for one on the field.
 couple	picture|change	search|scroll bar	click cross	The cross empties the search and all emotes are back. In the movie nothing happens.
 couple	picture	scroll bar	out|pull thumb by 0,-300	The scroll bar goes back to plain when it is let go beside the mouse; the movie leaves it yellow.
-couple	state	place	pull title by 0,900|click emote 0	A native window stops 6 pixels farther down at the lower edge of the screen, as all of them do.
 emoticon	call	Send	open	The check opened the native window before; it takes over what the list was asked for.
 emoticon	time	window	.*	The movie's light takes longer to come and to go.
 emoticon	tooltip|state	native|tooltip	over emoticon 0|click emoticon 0|double emoticon 2|right emoticon 0|press emoticon 0|wheel emoticon 0 1|wheel emoticon 0 3|wheel emoticon 0 -2|wheel emoticon 0 30|double any \d+|over any \d+|click any \d+|drag any \d+ -> any \d+|release|press any \d+|right any \d+	An emoticon whose pack has run out says so. The movie shows nothing on it.
@@ -304,11 +303,12 @@ home_menu	picture|change	tool \d+	press tool \d+|press any \d+	A tool that is he
 home_menu	tooltip|state|picture|change	native|tooltip|tool \d+	server .*|right any \d+	The tools that come under the resting mouse light and explain themselves at once. The movie waits for the next move of the mouse.
 house_points	tooltip|state	movie|tooltip	click gift|drag any \d+ -> any \d+|press any \d+|click any \d+	A press puts the tooltip away until the mouse moves on. The movie leaves it.
 build_keys	picture|change	fold	right any \d+|press .*|out	A button that is held looks pressed also when the mouse comes back to it. In the movie it is only lit.
-palette	call	Send	click type \d+	The movie asks for the first piece twice, once from its list and once from the client. The native window asks once.
+palette	call	Send	click type \d+|key Backspace	The movie asks for the first piece twice, once from its list and once from the client. The native window asks once.
 palette	time	window	.*	The movie's light takes longer to come and to go.
 palette	tooltip|state	native|tooltip	wheel piece \d+ .*|wheel any \d+ .*|right any \d+	After the wheel the piece that came under the mouse explains itself at once. The movie waits for the next move of the mouse.
 palette	picture|change	piece \d+|the rest	wheel piece \d+ .*|wheel any \d+ .*|drag any \d+ -> any \d+	After the wheel the piece that came under the mouse lights at once, and an open choice shuts. In the movie the piece waits for the next move of the mouse and the choice stays open.
 palette	picture|change	piece \d+	press piece \d+|press any \d+|out|over any \d+|click title	The light of a piece goes with the mouse. The movie lets it fade, and a held piece has no frame before the button is let go.
+palette	change	piece (0|10)	over piece 0	The first piece is chosen when the palette opens. The movie lights it until the mouse was on another one, the native window only what is under the mouse.
 palette	picture|change	main|sub|order	click (main|sub|order|title)|click any \d+|over any \d+|over choice \d+|out	The button of an open choice stays lit. In the movie it goes dark while the choice is open.
 palette	picture|change	usable|owned	click (usable|owned)|server .*|out	The box under the resting mouse stays lit. The movie draws it anew and lights it with the next move.
 palette	picture|motion|change	search|magnifier|the rest	click search|type .*|click magnifier|key .*|out	A field that is written in has a steady frame. In the movie it pulses.
