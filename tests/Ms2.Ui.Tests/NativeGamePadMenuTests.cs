@@ -57,6 +57,26 @@ public class NativeGamePadMenuTests
         Assert.That(g.N.Groups.Select(o => o.Rows.Length), Is.EqualTo(g.C.Pages.Values));
     }
 
+    [Test, GameData]
+    public void TheEntriesNameTheirKeysOnlyWhileAKeyboardIsInUse()
+    {
+        bool keys = true;
+        var g = New();
+        g.C.NamesKeys = () => keys;
+        g.Go(60);
+        var rows = g.N.Groups.SelectMany(o => o.Rows).ToList();
+        var bound = rows.Where(r => r.Key.Length > 0).ToList();
+        Assert.That(bound, Is.Not.Empty);
+        Assert.That(bound.Select(g.N.WordsOf), Is.EqualTo(bound.Select(r => $"{r.Caption} [{r.Key}]")));
+        g.N.TakeAnew();
+        keys = false;
+        g.Go(1);
+        Assert.That(rows.Select(g.N.WordsOf), Is.EqualTo(rows.Select(r => r.Caption)));
+        Assert.That(g.N.TakeAnew(), Is.True);
+        g.Go(1);
+        Assert.That(g.N.TakeAnew(), Is.False);
+    }
+
     /// <summary>Both forms stand at the same place after every key, but where the client's cursor is on no row.</summary>
     [Test, GameData]
     public void TheCursorGoesAsInTheMovie()

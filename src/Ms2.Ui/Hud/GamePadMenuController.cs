@@ -45,6 +45,10 @@ public sealed class GamePadMenuController : UiController
     public event Action<GameMenuDef> MenuAction;
     public event Action<int> ToggleDialog;
 
+    /// <summary>Ours: the entries name the keys of the keyboard only while one is in use, for a pad and a finger press none.</summary>
+    public Func<bool> NamesKeys = static () => true;
+    internal static string WithKey(string caption, string key) => key.Length > 0 ? caption + " [" + key + "]" : caption;
+
     readonly List<GameMenuItem> menus = new();                 // m_menus: the top items not yet handed to the movie
     readonly Dictionary<int, int> enable = new();              // m_enable (SetMenuEnable)
     readonly Dictionary<int, int> pages = new();               // m_pages: page -> the child count
@@ -67,7 +71,7 @@ public sealed class GamePadMenuController : UiController
         base.OnLoadComplete();
         pages.Clear();      // the bar that shows is built again when who draws it changes; a new one has none
         Native = PartHost is { } own
-            ? new NativeGamePadMenu(Host, own.Entity, () => (uint)Clock()) { Chosen = name => OnCallback(name, []), MoveTo = MoveTo }
+            ? new NativeGamePadMenu(Host, own.Entity, () => (uint)Clock()) { Chosen = name => OnCallback(name, []), MoveTo = MoveTo, NamesKeys = NamesKeys() }
             : null;
         if (Native == null && Host.Player.Root != null)
         {
@@ -115,6 +119,7 @@ public sealed class GamePadMenuController : UiController
     /// empty the cursor is put on the last row of the first page (m_nItem = its count - 1, moveMenu), else the timer runs on.</summary>
     public void Tick(long nowMs)
     {
+        if (Native != null) Native.NamesKeys = NamesKeys();
         if (timerEnd < 0 || nowMs < timerEnd) return;
         timerEnd = -1;
         if (menus.Count == 0) return;
@@ -166,7 +171,7 @@ public sealed class GamePadMenuController : UiController
         if (!IsVisible(node) || Entry(node.Id) is not { } top || !IsMenuEnabled(node.Id)) return;
         var rows = new List<NativeGamePadMenu.Row>();
         foreach (var child in node.Children)
-            if (IsVisible(child) && IsMenuEnabled(child.Id) && Entry(child.Id) is { } e) rows.Add(new() { Name = e.Name, Caption = e.Caption });
+            if (IsVisible(child) && IsMenuEnabled(child.Id) && Entry(child.Id) is { } e) rows.Add(new() { Name = e.Name, Caption = e.Caption, Key = e.Key });
         pages[pages.Count] = rows.Count;
         Native.Add(new() { Name = top.Name, Column = node.Col, Caption = top.Caption, Rows = [.. rows] });
     }
@@ -196,23 +201,19 @@ public sealed class GamePadMenuController : UiController
         if (Entry(id) is not { } e) return false;
         obj.Add("name", e.Name);
         obj.Add("layerName", e.Name);
-        obj.Add("tooltipName", e.Caption);
+        obj.Add("tooltipName", NamesKeys() ? WithKey(e.Caption, e.Key) : e.Caption);
         return true;
     }
 
-    /// <summary>An entry's name and its caption; null for one that is off or has no definition.</summary>
-    (string Name, string Caption)? Entry(int id)
+    /// <summary>An entry's name, its caption and its key; null for one that is off or has no definition.</summary>
+    (string Name, string Caption, string Key)? Entry(int id)
     {
         var def = Table.Find(id);
         if (def == null || def.EnabledBy != null && !EnabledBy(def)) return null;
         string tip = Host.Player.Translate?.Invoke(def.Label) ?? def.Label;
         bool isChild = Table.IsChild(id, MenuSet);
-        if (isChild && def.KeyBind != 0)
-        {
-            string key = Model.Keys.GetKeyName(Model.Keys.FindKeyByActionAndPriority(def.KeyBind, 0));
-            if (key.Length > 0) tip += " [" + key + "]";
-        }
-        return (def.NewBy != null && NewBy(def) ? def.Name + "_event" : def.Name, !Model.MenuLabelsShown() && !isChild ? "" : tip);
+        string key = isChild && def.KeyBind != 0 ? Model.Keys.GetKeyName(Model.Keys.FindKeyByActionAndPriority(def.KeyBind, 0)) : "";
+        return (def.NewBy != null && NewBy(def) ? def.Name + "_event" : def.Name, !Model.MenuLabelsShown() && !isChild ? "" : tip, key);
     }
 
     /// <summary>IsMenuEnabled (@0x140c1bf90): the kept enable state, 1 when none.</summary>

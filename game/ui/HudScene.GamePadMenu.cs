@@ -57,6 +57,7 @@ public partial class HudScene
             gamePadMenu = new GamePadMenuController { Table = gameMenuTable, Clock = () => (long)Time.GetTicksMsec() };
             gamePadMenu.EnabledBy = GameMenuEnabledBy;
             gamePadMenu.NewBy = GameMenuNewBy;
+            gamePadMenu.NamesKeys = static () => KeysLast.Named;
             gamePadMenu.FilterPasses = GameMenuFilterPasses;
             gamePadMenu.MenuAction += GameMenuAction;
             gamePadMenu.ToggleDialog += GameMenuToggle;

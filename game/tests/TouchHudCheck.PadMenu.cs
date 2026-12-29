@@ -48,6 +48,7 @@ public partial class TouchHudDriver
                 Check(b.H >= tap - .5 || part.Unit * NativeGamePadMenu.Apart * part.Count >= stage - 2 * part.Side - 1, $"{when}: entry {row} is {b.H:0.0} high");
                 foreach (var (other, o) in spots) if (other > row) Check(b.X + b.W <= o.X + .01 || o.X + o.W <= b.X + .01 || b.Y + b.H <= o.Y + .01 || o.Y + o.H <= b.Y + .01, $"{when}: entries {row} and {other} lie on each other");
             }
+            Check(!open.Rows.Any(r => part.WordsOf(r).Contains('[')), $"{when}: names keys while a pad is in use");
             Shot("pad-menu-" + open.Name);
             yield return 1;
             // held for half a second it is one step
@@ -58,6 +59,26 @@ public partial class TouchHudDriver
             PadButton(JoyButton.DpadRight, false);
             yield return Settle(300);
         }
+        // a keyboard at the phone names its keys once it is used, until the pad is again
+        SystemKeyboard.Test(this, 0);
+        SystemKeyboard.TestHardwareKeyboard = true;
+        PadButton(JoyButton.DpadRight, true);       // to a group whose entries have keys
+        yield return Settle(300);
+        PadButton(JoyButton.DpadRight, false);
+        yield return Settle(300);
+        bool Named() => part.Groups.Any(g => g.Rows.Any(r => part.WordsOf(r).EndsWith(']')));
+        Check(!Named(), "a keyboard that is only there names its keys");
+        foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Keycode = Key.F15, PhysicalKeycode = Key.F15, Pressed = down });
+        yield return Settle(300);
+        Check(Named() && part.Groups[c.Page].Rows.Any(r => part.WordsOf(r).Contains('[')), "a keyboard in use does not name its keys");
+        Shot("pad-menu-keyboard");
+        yield return 1;
+        PadButton(JoyButton.DpadRight, true);
+        yield return Settle(300);
+        PadButton(JoyButton.DpadRight, false);
+        yield return Settle(300);
+        Check(!Named(), "the keys are still named after the pad was used");
+        SystemKeyboard.TestHardwareKeyboard = false;
         var cursor = (c.Page, c.Item);
         Input.ParseInputEvent(new InputEventJoypadMotion { Device = 0, Axis = JoyAxis.LeftX, AxisValue = 1 });
         yield return Settle(500);

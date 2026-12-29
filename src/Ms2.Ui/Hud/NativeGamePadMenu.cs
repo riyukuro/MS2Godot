@@ -15,6 +15,8 @@ public sealed class NativeGamePadMenu : NativeHudPart
     {
         public string Name { get; init; }
         public string Caption { get; init; }
+        /// <summary>The key that does the same, "" for none.</summary>
+        public string Key { get; init; } = "";
         public bool Enabled { get; internal set; } = true;
         public bool Chosen { get; internal set; }
         /// <summary>The frames since it looks as it does.</summary>
@@ -61,6 +63,10 @@ public sealed class NativeGamePadMenu : NativeHudPart
     public int Count { get; private set; }
     /// <summary>The group whose list is open; null before the last group has come.</summary>
     public Group Open => page >= 0 && page < groups.Count ? groups[page] : null;
+    /// <summary>The entries name their keys.</summary>
+    public bool NamesKeys { get => namesKeys; internal set { if (value == namesKeys) return; namesKeys = value; MarkAll(); } }
+    bool namesKeys;
+    public string WordsOf(Row r) => namesKeys ? GamePadMenuController.WithKey(r.Caption, r.Key) : r.Caption;
     /// <summary>The stage.</summary>
     public (double W, double H) Stage => (width, height);
 

@@ -3547,6 +3547,7 @@ public partial class HudScene : Node, IUiStageHost
             || (e is InputEventJoypadMotion jm && (jm.Axis is JoyAxis.TriggerLeft or JoyAxis.TriggerRight
                 ? Ms2.Ui.GamePadKeys.AnalogDown(jm.AxisValue)
                 : Mathf.Abs(jm.AxisValue) >= Ms2.Ui.PadInput.DeadZone));
+        KeysLast.Read(e, padActive);
         if (padActive && Ms2Godot.Movement.MoveInput.IsAppActive)
         {
             if (!FrontEndPadLayer.InTree && FrontEndPadLayer.Instance == null)

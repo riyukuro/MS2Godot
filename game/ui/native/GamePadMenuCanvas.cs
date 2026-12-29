@@ -166,7 +166,7 @@ public sealed partial class GamePadMenuCanvas : NativeWindowCanvas
                 DrawPicture(ground, pics.Fitted(List, "bg", 0, new Vector2((float)size.W, (float)size.H)), Vector2.Zero);
                 var t = pics.FieldAt(Entry, FieldDepth, 0);
                 rowGrown = 1;
-                if (LargeText) rowGrown = LargestFor(t with { Style = t.Style.Wrapped() }, open.Rows.Length, i => open.Rows[i].Caption, grown => rowGrown = grown);
+                if (LargeText) rowGrown = LargestFor(t with { Style = t.Style.Wrapped() }, open.Rows.Length, i => menu.WordsOf(open.Rows[i]), grown => rowGrown = grown);
             }
         }
         int count = open?.Rows.Length ?? 0;
@@ -194,7 +194,7 @@ public sealed partial class GamePadMenuCanvas : NativeWindowCanvas
             look.Look = r.Look;
             look.Words.Clear();
             var field = pics.FieldAt(Entry, FieldDepth, Math.Min(first, FirstOf("selected_up")));
-            DrawAllLines(look.Words, field, r.Caption, RowTextAt + (pics.TransformAt(Entry, Text, first)?.Origin ?? Vector2.Zero), centred: true);
+            DrawAllLines(look.Words, field, menu.WordsOf(r), RowTextAt + (pics.TransformAt(Entry, Text, first)?.Origin ?? Vector2.Zero), centred: true);
         }
     }
 
