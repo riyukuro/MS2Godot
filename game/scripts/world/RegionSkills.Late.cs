@@ -89,7 +89,7 @@ public partial class RegionSkills
         for (int i = 0; i < waiting.Count;)
         {
             var w = waiting[i];
-            bool gone = !IsInstanceValid(w.Actor) || w.Actor.IsQueuedForDeletion();
+            bool gone = !IsInstanceValid(w.Actor) || w.Actor.IsQueuedForDeletion() || RemoteLayer.HasLeft(w.Actor);
             bool late = w.Let != Let.Kept && Stopwatch.GetElapsedTime(w.Asked).TotalMilliseconds > LateMs;
             if (gone || late)
             {

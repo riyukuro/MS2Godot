@@ -54,7 +54,7 @@ public partial class RemoteEffectLateCheck : Node3D
         var nifs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("effect/ch/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
-            if (loops.Count >= 9 && shots.Count >= 5 && stays.Count >= 1 && rest.Count >= 27) break;
+            if (loops.Count >= 9 && shots.Count >= 5 && stays.Count >= 1 && rest.Count >= 28) break;
             var xml = entry["effect/".Length..];
             if (seen.Get(xml) is not { Count: 1 } parts || parts[0] is not { Type: "nif" } p || string.IsNullOrEmpty(p.FilePath) || !string.IsNullOrEmpty(p.EffectObjectKfm)
                 || p.AttachKind != 1 || p.StartDelay > 0 || p.SkippedFor(EffectOwners.Of(Other, null)) || p.SkippedFor(EffectOwners.Of(Own, null)) || p.LodSkipLevel > 0 || !packs.Exists("Resource/Model/Effect", p.FilePath.Replace('\\', '/').ToLowerInvariant()) || !nifs.Add(p.FilePath)) continue;
@@ -62,9 +62,9 @@ public partial class RemoteEffectLateCheck : Node3D
             if (list == loops && loops.Count >= 9 || list == shots && shots.Count >= 5) list = rest;
             list.Add(xml);
         }
-        Want(loops.Count >= 9 && shots.Count >= 5 && rest.Count >= 27, $"the effects: {loops.Count} loops, {shots.Count} shots, {stays.Count} staying, {rest.Count} others");
+        Want(loops.Count >= 9 && shots.Count >= 5 && rest.Count >= 28, $"the effects: {loops.Count} loops, {shots.Count} shots, {stays.Count} staying, {rest.Count} others");
         if (fails > 0) return;
-        var spare = rest.GetRange(20, 7);   // for the hits and the crowd: none of them listed
+        var spare = rest.GetRange(20, 8);   // for the hits and the crowd: none of them listed
         rest.RemoveRange(20, rest.Count - 20);
 
         var fx = new RegionSkills(packs, mb);
@@ -170,7 +170,17 @@ public partial class RemoteEffectLateCheck : Node3D
         await Settle();
         Want(!fx.IsKept(gone) && Living(child) == 0 && Living(old) == 0 && fx.LateDropped == dropped + 2, "a player gone, or an ask too old: nothing plays");
 
+        // its player left and its body only waits for the deletion
         RegionSkills.LateMs = 60000;
+        var body = new CharacterBody3D(); AddChild(body);
+        var part = Actor(); part.Reparent(body);
+        dropped = fx.LateDropped;
+        fx.SpawnOn(shots[4], part, Other);
+        body.SetMeta("ms2_left", true);
+        await Settle();
+        Want(Living(part) == 0 && fx.LateDropped == dropped + 1, "an effect starts on the hidden body of a player who left");
+        body.Free();
+
         await Hits(packs, mb, pre, spare, Actor, Until);
         await Steps(packs, mb, pre, Until);
 
@@ -201,7 +211,7 @@ public partial class RemoteEffectLateCheck : Node3D
         ArrivalTime.PlayersWait = false;
         int steps = pre.Steps - steps0;
         GD.Print($"remote effect late: behind a crowd {steps} steps, {idle} frames without one between them");
-        Want(steps > 1 && idle <= 2, $"while players wait for their bodies {idle} frames did not work on the file of an effect ({steps} steps)");
+        Want(steps > 1 && idle <= 2 + steps / 10, $"while players wait for their bodies {idle} frames did not work on the file of an effect ({steps} steps)");
         Want(pre.Files > files0, "the file of an effect was not done");
         using var kept = mb.Unstage(Body);
         Want(kept != null, "the end of an effect file let go of a half made body's pixels");

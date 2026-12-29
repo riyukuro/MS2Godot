@@ -44,7 +44,7 @@ public sealed partial class CombatLayer
         {
             var w = waiting[i];
             bool onActor = w.Actor is not null;
-            if (onActor && (!GodotObject.IsInstanceValid(w.Actor) || w.Actor.IsQueuedForDeletion() || !w.Actor.IsInsideTree())
+            if (onActor && (!GodotObject.IsInstanceValid(w.Actor) || w.Actor.IsQueuedForDeletion() || !w.Actor.IsInsideTree() || RemoteLayer.HasLeft(w.Actor))
                 || Stopwatch.GetElapsedTime(w.Asked).TotalMilliseconds > LateMs)
             {
                 waiting.RemoveAt(i);

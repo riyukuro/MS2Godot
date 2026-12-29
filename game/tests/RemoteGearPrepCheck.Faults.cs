@@ -9,16 +9,18 @@ using Ms2Godot.Net;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// What goes wrong while players arrive (RemoteLayer.BodyWork, GearPrep, Leavers):
+/// What goes wrong, or goes on without an end, while players arrive (RemoteLayer.BodyWork, GearPrep, Leavers):
 /// - a piece of a body that throws: the player is shown all the same, in its gear, with its packets, and leaves no half body;
 /// - a handler that throws when a player is shown: the packets that waited behind the player still run, and the players behind come;
-/// - a player sent again while another waits, whom the handler of the first one's leaving takes: each has the body made for it.
+/// - a player sent again while another waits, whom the handler of the first one's leaving takes: each has the body made for it;
+/// - players who leave half made while others always wait: their pixels do not pile up;
+/// - many leave at once: gone in fewer frames than there are bodies.
 /// </summary>
 public partial class RemoteGearPrepCheck
 {
     async System.Threading.Tasks.Task Faults()
     {
-        foreach (var part in new Func<System.Threading.Tasks.Task>[] { Broken, Nested })
+        foreach (var part in new Func<System.Threading.Tasks.Task>[] { Broken, Nested, Piled, Many })
         {
             double was = RemoteLayer.DressMs;
             try { await part(); }
@@ -95,6 +97,55 @@ public partial class RemoteGearPrepCheck
         for (int i = 0; i < 20; i++) await Frame();
         Check(l.HasUser(610) && l.HasUser(611) && l.UsersSpawned == spawned + 2, $"a player taken while another is shown: shown {l.HasUser(610)} {l.HasUser(611)}, {l.UsersSpawned - spawned} spawned (2 expected)");
         Check(Orphans() <= orphans, $"a player taken while another is shown: {Orphans() - orphans} nodes of a body made twice");
+        stub.QueueFree();
+    }
+
+    async System.Threading.Tasks.Task Piled()
+    {
+        NifCache.Clear();
+        var l = Layer(out var stub, out _);
+        l.Viewer = () => Vector3.Zero;
+        await Frame();
+        var applier = (EquipApplier)typeof(RemoteLayer).GetField("equip", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(l);
+        RemoteLayer.DressMs = 0;
+        int most = 0, half = 0;
+        l.BodyStepping = _ => half++;
+        // each comes with the next behind it, and leaves with its first piece
+        l.Tracker.AddUser(new UserAddedEvent(0, User(620, 0, 10), false));
+        for (int i = 0; i < 12; i++)
+        {
+            int id = 620 + i, from = half;
+            l.Tracker.AddUser(new UserAddedEvent(0, User(id + 1, (i + 1) % 2, 10 * (1 + (i + 1) % 11)), false));
+            await Until(() => half > from || l.HasUser(id));
+            l.Tracker.Events.Enqueue(new UserRemovedEvent(0, id));
+            await Frame();
+            most = Math.Max(most, applier.Loose);
+        }
+        RemoteLayer.GearPrepPaused = true;   // the last one waits on
+        l.Tracker.AddUser(new UserAddedEvent(0, User(633, 1, 10), false));
+        await Until(() => applier.Loose <= 4, 600);
+        GD.Print($"remote gear prep: twelve left half made while others waited: {most} preps kept, {applier.Loose} later, {l.HeldUsers} players still waiting");
+        Check(most > 4 && applier.Loose <= 4 && l.HeldUsers > 0, $"{applier.Loose} of {most} preps of players who left half made are kept as long as another waits (4 at most expected)");
+        stub.QueueFree();
+    }
+
+    async System.Threading.Tasks.Task Many()
+    {
+        var l = Layer(out var stub, out _);
+        await Frame();
+        for (int i = 0; i < 96; i++) l.Tracker.AddUser(new UserAddedEvent(0, User(630 + i, i % 2, 10, false), false));
+        await Until(() => l.HasUser(725) && l.HeldUsers == 0);
+        var body = l.NodeOf(700);
+        var inner = body.GetChildCount() > 0 ? body.GetChild(0) : body;
+        Check(!RemoteLayer.HasLeft(inner), "a player who is here counts as gone");
+        RemoteLayer.DressMs = 0;
+        for (int i = 0; i < 96; i++) l.Tracker.Events.Enqueue(new UserRemovedEvent(0, 630 + i));
+        await Until(() => l.Leavers > 0 && !l.HasUser(725));
+        Check(IsInstanceValid(inner) && RemoteLayer.HasLeft(inner), "a player who left does not count as gone while its body waits for the deletion");
+        int frames = 0;
+        while (l.Leavers > 0 && frames < 500) { await Frame(); frames++; }
+        GD.Print($"remote gear prep: 96 bodies of players who left deleted in {frames} frames without time");
+        Check(frames is > 20 and < 70, $"96 bodies deleted in {frames} frames without time (20 to 70 expected)");
         stub.QueueFree();
     }
 }

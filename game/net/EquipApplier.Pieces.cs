@@ -53,6 +53,9 @@ public sealed partial class EquipApplier
     /// wearer's prep reads and decodes nothing, and would decode their textures in the frame if these were let go.</summary>
     readonly Queue<GearPrep> loose = new();
 
+    /// <summary>How many of them there are.</summary>
+    public int Loose => loose.Count;
+
     /// <summary>One mesh of those, when the frame has time; false when there is none.</summary>
     public bool WarmLoose()
     {

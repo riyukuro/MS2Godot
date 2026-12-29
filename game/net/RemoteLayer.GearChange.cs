@@ -66,7 +66,7 @@ public sealed partial class RemoteLayer
             foreach (var h in readyGear)
             {
                 if (!heldGear.TryGetValue(h.User.ObjectId, out var cur) || cur != h) continue;
-                if (!WarmHeld(h.Prep) || DressLater()) break;
+                if (!WarmHeld(h.Prep) || DressLater(h.Prep)) break;
                 TakeGearChange(h);
             }
         }
@@ -80,7 +80,7 @@ public sealed partial class RemoteLayer
         if (p == null || !Spreads) return true;
         for (;;)
         {
-            if (DressLater()) return false;
+            if (DressLater(p)) return false;
             long t0 = Stopwatch.GetTimestamp();
             equip.Take(p);
             bool made = equip.WarmStep(p);
@@ -88,6 +88,20 @@ public sealed partial class RemoteLayer
             if (!made) return true;
             steps++; BodySteps++;
         }
+    }
+
+    /// <summary>A mount or a change of gear waits no longer than this behind the players who come: past it each frame gives it
+    /// <see cref="OverdueMs"/>. Its player's packets wait with it.</summary>
+    internal const double HeldMostMs = 500;
+    const double OverdueMs = 1;
+    long overdueSince;   // this frame's first overdue piece
+
+    bool DressLater(EquipApplier.GearPrep p)
+    {
+        if (!DressLater()) return false;
+        if (p == null || p.Ms < HeldMostMs) return true;
+        if (overdueSince == 0) { overdueSince = Stopwatch.GetTimestamp(); return false; }
+        return Stopwatch.GetElapsedTime(overdueSince).TotalMilliseconds >= OverdueMs;
     }
 
     /// <summary>A player whose casts wait for its new gear changes before a packet that names it is handled.</summary>

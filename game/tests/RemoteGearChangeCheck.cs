@@ -35,7 +35,7 @@ public partial class RemoteGearChangeCheck : Node3D
     {
         now = System.Environment.GetEnvironmentVariable("MS2_GEAR_CHANGE_NOW") == "1";
         bool poses = Settings.NativePlayerPoses, off = RemoteLayer.GearPrepOff;
-        try { await Run(); await Own(); }
+        try { await Run(); if (!now) await Endless(); await Own(); }
         catch (Exception e) { fails.Add(e.ToString()); }
         (Settings.NativePlayerPoses, RemoteLayer.GearPrepOff, RemoteLayer.GearPrepPaused) = (poses, off, false);
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
@@ -222,6 +222,46 @@ public partial class RemoteGearChangeCheck : Node3D
             var h = held![id];
             return h == null ? -1 : (h.GetType().GetField("Pending")!.GetValue(h) as System.Collections.ICollection)?.Count ?? 0;
         }
+    }
+
+    /// <summary>Players come without an end and take every frame's time: a new weapon and a mount of one who is here still come.</summary>
+    async System.Threading.Tasks.Task Endless()
+    {
+        double was = RemoteLayer.DressMs;
+        layer.Tracker.AddUser(new UserAddedEvent(0, User(30), false));
+        await Settle(layer);
+        RemoteLayer.DressMs = 0;
+        int next = 100, gone = 100;
+        async System.Threading.Tasks.Task<double> Wait(Func<bool> until)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!until() && clock.ElapsedMilliseconds < 6000)
+            {
+                // eight on their way: sent and not shown
+                while (next - gone < 8) layer.Tracker.AddUser(new UserAddedEvent(0, User(next++), false));
+                while (gone < next && layer.HasUser(gone)) layer.Tracker.Events.Enqueue(new UserRemovedEvent(0, gone++));
+                await Frame();
+            }
+            return clock.Elapsed.TotalMilliseconds;
+        }
+        await Wait(() => gone > 104);
+        var w = Weapon(90, 7200);
+        PutOn(layer, 30, w);
+        Check(layer.HeldGearChanges == 1, "the new weapon behind the crowd is not held");
+        double gear = await Wait(() => layer.HeldGearChanges == 0);
+        Check(gear < 4000 && Built(layer, 30, EquipSlot.RH) == w.Id, $"behind players who come without an end a new weapon came after {gear:0} ms");
+        int rideId = packs.List("Xml").Where(static e => e.StartsWith("riding/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal))
+            .Select(static e => int.TryParse(System.IO.Path.GetFileNameWithoutExtension(e), out int id) ? id : 0).Where(static id => id > 0).Order().FirstOrDefault();
+        layer.Tracker.Events.Enqueue(new UserBattleEvent(0, 30, 0));
+        layer.OnRide(new ResponseRide(0, 30, new RideOnAction(0, rideId, 5030, false, 0, 0, 0, 0), null, 0, 0, 0, 0, false));
+        Check(layer.HeldRides == 1, $"mount {rideId} behind the crowd is not held");
+        double ride = await Wait(() => layer.HeldRides == 0);
+        Check(ride < 4000, $"behind players who come without an end a mount came after {ride:0} ms");
+        GD.Print($"remote gear change: behind {next - 100} players who came without an end a weapon came after {gear:0} ms, mount {rideId} after {ride:0} ms");
+        RemoteLayer.DressMs = was;
+        await Settle(layer);
+        while (gone < next) layer.Tracker.Events.Enqueue(new UserRemovedEvent(0, gone++));
+        await Settle(layer);
     }
 
     async System.Threading.Tasks.Task Own()

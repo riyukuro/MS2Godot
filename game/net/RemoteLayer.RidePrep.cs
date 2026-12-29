@@ -95,7 +95,7 @@ public sealed partial class RemoteLayer
             foreach (var h in heldRides.Values) if (!GearPrepPaused && (equip.Advance(h.Prep, false) || h.Prep.Ms >= GearHoldMs)) readyRides.Add(h);
             foreach (var h in readyRides)
             {
-                if (!WarmHeld(h.Prep) || DressLater()) break;
+                if (!WarmHeld(h.Prep) || DressLater(h.Prep)) break;
                 TakeRide(h);
             }
         }

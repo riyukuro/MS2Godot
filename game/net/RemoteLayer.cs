@@ -2036,14 +2036,14 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// far npcs never holds back another object's move or a hit's numbers.</summary>
     void DrainFrame()
     {
-        dressed = 0; steps = 0; inFrame = true;
+        dressed = 0; steps = 0; overdueSince = 0; inFrame = true;
         StartShare(GetProcessDeltaTime() * 1000);
         try
         {
             Drain();
             FreeLeavers();
-            // meshes of gear whose player is gone, when nobody waits
-            while (heldUsers.Count == 0 && ArrivalTime.Ms < DressMs / 2)
+            // meshes of gear whose player is gone, when nobody waits; where somebody always does, one a frame once many are left
+            for (int n = 0; heldUsers.Count == 0 ? ArrivalTime.Ms < DressMs / 2 : n == 0 && equip.Loose > LooseMost; n++)
             {
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 bool made = equip.WarmLoose();
