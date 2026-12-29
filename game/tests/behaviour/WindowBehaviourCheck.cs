@@ -69,6 +69,13 @@ public partial class WindowBehaviourDriver : Node
         ["pets"] = () => new PetBehaviour(),
         ["other_pet"] = () => new OtherPetBehaviour(),
         ["item_lock"] = () => new LockBehaviour(),
+        ["instrument"] = () => new InstrumentBehaviour(),
+        ["play_helper"] = () => new PlayHelpBehaviour(),
+        ["arena"] = () => new ArenaBehaviour(),
+        ["rank_duel"] = () => new RankDuelBehaviour(),
+        ["duel_result"] = () => new DuelResultBehaviour(),
+        ["survival_lobby"] = () => new SurvivalLobbyBehaviour(),
+        ["survival_result"] = () => new SurvivalResultBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
     };
@@ -608,7 +615,8 @@ public partial class WindowBehaviourDriver : Node
         if (window.Dialog is { Host.Entity: Ms2.Avm2.Flash.AsDisplayObject e } d)
         {
             stage = d.View.GetGlobalTransformWithCanvas();
-            corner = new Vector2((float)e.x, (float)e.y);
+            bool covers = window.MovieCovers && d.View.Native == null;
+            if (!covers) corner = new Vector2((float)e.x, (float)e.y);      // else the native window's, which has played before
             scale = new Vector2((float)e.scaleX, (float)e.scaleY);      // the native map is drawn smaller on a small stage
         }
         return stage * (corner + new Vector2((float)x, (float)y) * scale);

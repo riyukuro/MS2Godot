@@ -36,6 +36,11 @@ public sealed class ItemInfoSlot
         Flags = flags != 0 ? flags : 0x20;
     }
 
+    /// <summary>The slot of an item that a window only tells of, by its number (ASItemSlot::SetItem(id, rank, count)); an empty one when the data lacks it, null without a number.</summary>
+    public static ItemInfoSlot Shown(UiModel model, string name, int id, int rank, int count) =>
+        id == 0 || model?.Tables == null ? null : Item.Create(model.Tables.Items, id, rank) is { } item
+            ? new(name, item, 0, 0x11, 0x20) { CountText = count > 0 ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "" } : new(name, "", "", 0x20, -1, "");
+
     /// <summary>
     /// The CreateParam form (@0x1414157d0, which FUN_141415560 registers; CreateParam's ctor @0x141415390 leaves the tip
     /// arg -1): no item, the slot text (an icon path), the tip, its align and the count text.

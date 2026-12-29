@@ -107,6 +107,18 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, FishingBookCanvas.Movie, FishingBookCanvas.Ask, typeof(FishingBookCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, PetSystemCanvas.Movie, PetSystemCanvas.Ask, typeof(PetSystemCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ItemLockCanvas.Movie, ItemLockCanvas.Ask, typeof(ItemLockCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, PlayInstrumentCanvas.Movie, PlayInstrumentCanvas.Ask, typeof(PlayInstrumentCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, SystemShopCanvas.Movie, SystemShopCanvas.Ask, typeof(SystemShopCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, FloatGameCanvas.Movie, FloatGameCanvas.Ask, typeof(FloatGameCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, ArenaCanvas.Movie, ArenaCanvas.Ask, typeof(ArenaCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, RankDuelCanvas.Movie, RankDuelCanvas.Ask, typeof(RankDuelCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, DuelResultCanvas.Movie, DuelResultCanvas.Ask, typeof(DuelResultCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, SurvivalLobbyCanvas.Movie, SurvivalLobbyCanvas.Ask, typeof(SurvivalLobbyCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, SurvivalResultCanvas.Movie, SurvivalResultCanvas.Ask, typeof(SurvivalResultCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, StormBarCanvas.Movie, StormBarCanvas.Ask, typeof(StormBarCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, KillLogCanvas.Movie, KillLogCanvas.Ask, typeof(KillLogCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        foreach (var look in new[] { WatchCanvas.Party, WatchCanvas.Survival })
+            Walk(set, assets, look.Movie, p => WatchCanvas.Ask(p, look), typeof(WatchCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));

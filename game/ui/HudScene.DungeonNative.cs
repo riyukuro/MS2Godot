@@ -47,7 +47,7 @@ public partial class HudScene
     }
 
     DisplayPart[] displayParts;
-    DisplayPart[] DisplayParts => displayParts ??= [LobbyView, ClockView, TriggerClockView, GaugeView, ClosingPhotoView, RewardView];
+    DisplayPart[] DisplayParts => displayParts ??= [LobbyView, ClockView, TriggerClockView, GaugeView, ClosingPhotoView, RewardView, FloatView, StormBarView, KillLogView];
     void RelayoutDisplayParts() { foreach (var v in DisplayParts) v.Relayout(); }
 
     /// <summary>A part of the display that only shows something, drawn by the engine or by its movie. A phone shows the same part, larger

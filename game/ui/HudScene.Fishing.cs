@@ -205,22 +205,28 @@ public partial class HudScene
             fishingLoopHandles[i] = on ? audio.PlayEventHandle(FishingFloatDialogController.LoopSounds[i]) : 0;
         };
         c.SetFishInfo(tables.Fish, cube);
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            Ms2Godot.Movement.PadPoll.StopRumble();
-            m.Host.Unload();
-            m.QueueFree();
-            if (fishingFloatMovie == m) { fishingFloatMovie = null; fishingFloat = null; keyFishingHeld = false; }
-        };
-        fishingFloat = c;
-        fishingFloatMovie = m;
-        uiRoot.AddChild(m);
+        HostFishingFloat(c);
 
         // the cast bar 0x4e72 (RestartCasting, "showBlue" / "blue", 5000 ms) with one of fishFightingCastingBarText, and the balloon
         live.CastingBar?.RestartCasting(live.FishingCaster, new CastingParam { Str18 = "showBlue", Str20 = "blue", Text = FishingRandomText(tables.FishFightingCastingBarText), Duration = 5000 });
         var speakers = Ms2Godot.World.NpcEmoticons.Live?.Speakers;
         if (speakers?.LocalPlayer() is { } me && FishingRandomText(tables.FishFightingBalloonText) is { Length: > 0 } balloon) speakers.ShowChatBalloon(me, balloon);
+    }
+
+    /// <summary>The dialog on the screen, by the engine or by its movie; its close takes it away.</summary>
+    void HostFishingFloat(FishingFloatDialogController c)
+    {
+        if (fishingFloatMovie != null) fishingFloat?.CloseAtOnce();      // the last one may still be fading out
+        fishingFloat = c;
+        c.Unloaded += () =>
+        {
+            Ms2Godot.Movement.PadPoll.StopRumble();
+            if (fishingFloat != c) return;
+            fishingFloatMovie.Host.Unload();
+            fishingFloatMovie.QueueFree();
+            (fishingFloatMovie, fishingFloat, keyFishingHeld) = (null, null, false);
+        };
+        uiRoot.AddChild(fishingFloatMovie = FloatView.New(c));
     }
 
     /// <summary>UIFishingFloatDialog::vfunc_13: the action key's press and release go to the open float dialog.</summary>

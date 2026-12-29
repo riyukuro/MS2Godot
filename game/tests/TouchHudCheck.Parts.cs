@@ -73,11 +73,9 @@ public partial class TouchHudDriver
     IEnumerator<int> FishingFinger()
     {
         var c = new FishingFloatDialogController();
-        var m = new MovieDialog((UiAssets)Get("assets"), c, (UiModel)Get("hudModel"), ScreenMode.PixelSize(GetWindow()));
-        ((Node)Get("uiRoot")).AddChild(m);
-        Put("fishingFloat", c);
-        Put("fishingFloatMovie", m);
-        yield return 30;
+        typeof(HudScene).GetMethod("HostFishingFloat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(hud, new object[] { c });
+        var m = (MovieDialog)Get("fishingFloatMovie");
+        yield return 20;
         Shot("fishing");
         yield return 1;
         foreach (var at in new[] { new Vector2(layout.X(TouchButton.Slot1), layout.Y(TouchButton.Slot1)), new Vector2(layout.Width * .5f, layout.Height * .6f), new Vector2(layout.Width * .1f, layout.Height * .9f) })
@@ -90,10 +88,7 @@ public partial class TouchHudDriver
             yield return 3;
             Check(!(bool)Get("keyFishingHeld"), $"the fishing float's key stays held after the finger at {at.X:0},{at.Y:0} went");
         }
-        Put("fishingFloat", null);
-        Put("fishingFloatMovie", null);
-        m.Host.Unload();
-        if (IsInstanceValid(m)) m.QueueFree();
+        c.CloseAtOnce();
         yield return 3;
         Say("the fishing float takes a finger anywhere");
     }

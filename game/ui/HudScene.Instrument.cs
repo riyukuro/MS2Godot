@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
@@ -238,20 +239,35 @@ public partial class HudScene
             InventoryClosed = () => !InventoryOpen,
             // asked for inside the load below: the bag is made after this window is in the tree
             OpenInventoryAtTab = tab => bagTab = tab,
+            BagScores = () => InstrumentScores(live),
         };
+        Action<long> bagChanged = _ => c.FillBag();
+        live.Items.Changed += bagChanged;
+        c.Unloaded += () => live.Items.Changed -= bagChanged;
+        // CInstrumentManager::SetInstrument @0x140d07130 stores the id and the uid, then calls OpenDialog(0x4eec): the load
+        // (OnLoadComplete @0x14100a470) takes the slot count from the set instrument, and opens the bag only when it finds one
+        mgr.SetInstrument(item.Data.InstrumentId, item.Uid);
+        ShowInstrument(c);
+        GD.Print($"instrument: open item {item.Data.Id} instrument {item.Data.InstrumentId} load={instrumentMovie.Loaded}");
+        if (bagTab >= 0) OpenInstrumentBag(bagTab);
+    }
+
+    void ShowInstrument(PlayInstrumentDialogController c)
+    {
         c.Unloaded += () =>
         {
             instrumentMovie?.Host.Unload(); instrumentMovie?.QueueFree(); instrumentMovie = null;
         };
         if (instrumentMovie != null) { instrumentMovie.Host.Unload(); instrumentMovie.QueueFree(); instrumentMovie = null; }
         instrumentDialog = c;
-        // CInstrumentManager::SetInstrument @0x140d07130 stores the id and the uid, then calls OpenDialog(0x4eec): the load
-        // (OnLoadComplete @0x14100a470) takes the slot count from the set instrument, and opens the bag only when it finds one
-        mgr.SetInstrument(item.Data.InstrumentId, item.Uid);
-        instrumentMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"instrument: open item {item.Data.Id} instrument {item.Data.InstrumentId} load={instrumentMovie.Loaded}");
+        instrumentMovie = NewInstrumentView();
         uiRoot.AddChild(instrumentMovie);
-        if (bagTab >= 0) OpenInstrumentBag(bagTab);
+    }
+
+    IEnumerable<Item> InstrumentScores(Ms2Godot.Net.LiveSession live)
+    {
+        foreach (var e in live.Items.All)
+            if (InventoryController.ToItem(e, hudModel.Tables.Items) is { Data.IsScoreItem: true } it) yield return it;
     }
 
     /// <summary>The bag beside the instrument window: OpenDialog(0x4e2d), then UIInventoryDialog::FUN_141999d40(tab), the bar's index, or

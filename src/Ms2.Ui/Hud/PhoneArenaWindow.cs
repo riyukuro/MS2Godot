@@ -1,0 +1,89 @@
+using Ms2.Ui.Phone;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>The arenas for one player, for fingers: the arenas to choose from left, the chosen one with its picture, its rewards and the button
+/// right. What it shows and what a tap does is <see cref="ArenaView"/>'s, as for the window with a mouse.</summary>
+public sealed class PhoneArenaWindow : PhoneProgressWindow
+{
+    public const int LayoutWidth = 2200;
+    const double ListWide = 760, CardHigh = 210, BannerShape = 162 / 500.0, BannerPart = 0.36;
+    const string Seal = "uiindividualpvpdialog#tab_pvparena/m_effect@69:all";
+    public static readonly string[] Pictures = [Seal];
+
+    readonly PhoneArea list, chosen;
+    public ArenaView View { get; }
+    public override WindowView Shown => View;
+
+    public PhoneArenaWindow(PhoneKit kit, ArenaView view) : base(kit)
+    {
+        View = view;
+        int left = M.S(ListWide);
+        list = AddArea("arenas", Inside.X, left, true);
+        chosen = AddArea("arena", Inside.X + left + M.Gap, Inside.W - left - M.Gap, true);
+        Take(view);
+        view.Moved = MarkAll;
+    }
+
+    public override void Start() { SetTitle(PhoneMarkup.Text(T(ArenaView.TitleKey)), null); MarkAll(); }
+
+    protected override void Build(PhoneArea area) { if (area == list) BuildList(); else if (area == chosen) BuildArena(); }
+
+    static readonly int[] order = [1, 3, 2];        // as they stand in the window with a mouse
+
+    void BuildList()
+    {
+        var c = ContentOf(list);
+        var l = list.List;
+        int g = M.Gap, n = 0, high = Rows(l, c with { H = Inside.Bottom - g - c.Y }, Math.Max(M.S(CardHigh), M.Tap), order.Count(View.Has));
+        foreach (int arena in order)
+        {
+            if (!View.Has(arena)) continue;
+            bool shut = View.IsShut(arena);
+            var box = new PhoneRect(0, n++ * l.Row, l.View.W, high);
+            var p = Card("arena " + Id(arena), box, () => View.Choose(arena), arena == View.Chosen ? PhoneLook.CardOn : PhoneLook.Card);
+            p.Chosen = arena == View.Chosen;
+            if (shut) p.Why = PhoneMarkup.Text(View.WaitOf(arena));
+            p.Key = View.Signed == arena ? "signed" : "";
+            int seal = View.Signed == arena ? M.S(130) : 0, room = box.W - 4 * g - seal;
+            Kit.Put(p, PhoneMarkup.Text(View.NameOf(arena)), M.S(46), shut ? PhoneKit.OffInk : PhoneKit.White, 2 * g, box.Y + high / 2 - M.S(38), room);
+            Kit.Put(p, PhoneMarkup.Text(View.WaitOf(arena)), M.S(38), shut ? PhoneKit.OffInk : Soft, 2 * g, box.Y + high / 2 + M.S(38), room);
+            if (seal > 0) p.Icons.Add(new PhoneIcon(Seal, new PhoneRect(box.Right - g - seal, box.Y + (high - seal * 36 / 46) / 2, seal, seal * 36 / 46)));
+            l.Parts.Add(p);
+        }
+        Barred(list);
+    }
+
+    void BuildArena()
+    {
+        chosen.List.Clear();
+        if (View.Chosen == 0) return;
+        var c = ContentOf(chosen);
+        var foot = FootOf(chosen);
+        int g = M.Gap, y = c.Y;
+        if (View.Banner.Length > 0)
+        {
+            int high = (int)Math.Min(c.W * BannerShape, c.H * BannerPart), wide = (int)(high / BannerShape);
+            var banner = new PhonePart { Name = "banner", Kind = PhoneKind.Picture, Key = View.Banner, Box = new PhoneRect(c.X + (c.W - wide) / 2, y, wide, high) };
+            banner.Icons.Add(new PhoneIcon(View.Banner, banner.Box));
+            chosen.Parts.Add(banner);
+            y += high + g;
+        }
+        int name = M.Text(50), line = PhoneKit.LinePitch(name);
+        chosen.Parts.Add(Kit.Text("name", PhoneMarkup.Text(View.Name), name, PhoneKit.Gold, c.X + g, y + line / 2, width: c.W - 2 * g));
+        y += line;
+
+        var act = View.Act;
+        if (act != ArenaAct.None)
+            chosen.Parts.Add(Kit.Button("act", foot, PhoneMarkup.Text(T(ArenaView.LabelOf(act))), () => { if (View.Act == act) View.Press(); }, act == ArenaAct.Unregister ? PhoneLook.Grey : PhoneLook.Yellow, size: M.Big));
+
+        int slot = Math.Max(M.S(150), M.Tap), top = foot.Y - g - slot, x = c.Right - 2 * slot - g;
+        Kit.Said(chosen.Parts, "rewards", PhoneMarkup.Text(T(ArenaView.RewardKey)), M.Text(38), Soft, new PhoneRect(c.X, top, x - g - c.X, slot), x - 3 * g - c.X);
+        for (int i = 0; i < View.Rewards.Count; i++)
+            if (View.Rewards[i] is { } item) chosen.Parts.Add(ItemAt("reward " + Id(i), new PhoneRect(x + i * (slot + g), top, slot, slot), item, chosen));
+
+        Sheet.Clear();
+        foreach (var text in PhoneMarkup.Plain(View.Detail, PhoneKit.White)) Sheet.Lines.Add(text);
+        SheetLines(chosen, Sheet, new PhoneRect(c.X, y, c.W, top - g - y));
+    }
+}

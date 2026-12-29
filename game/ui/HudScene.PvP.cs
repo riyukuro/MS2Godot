@@ -199,7 +199,7 @@ public partial class HudScene
         if (Net.LiveSession.Instance is not { } live) return null;
         if (arenaMovie != null) { arenaMovie.Host.Unload(); arenaMovie.QueueFree(); arenaMovie = null; }
         var t = hudModel.Tables;
-        var c = arenaDialog = new IndividualPvPDialogController(live.PvpManager)
+        var c = new IndividualPvPDialogController(live.PvpManager)
         {
             Common = t.Common,
             Send = live.SendTalk,
@@ -209,8 +209,7 @@ public partial class HudScene
             OwnDead = () => live.OwnFieldCharacterId != null ? live.Me.Dead : null,
             FieldId = () => live.FieldId,
         };
-        arenaMovie = HostPvpDialog(c, m => { if (arenaMovie == m) arenaMovie = null; });
-        return c;
+        return HostArena(c);
     }
 
     /// <summary>OpenDialog(0x4f04): the rank duel lobby. Its grade button's ranking dialog 0x4f24 is not in this HUD (logged);
@@ -222,7 +221,7 @@ public partial class HudScene
         if (GuideRefusesOpen(RankPvPDialogController.Name)) return null;   // UIDialog::vfunc_73 (UIRankPvPDialog has no own)
         if (rankDuelMovie != null) { rankDuelMovie.Host.Unload(); rankDuelMovie.QueueFree(); rankDuelMovie = null; }
         var t = hudModel.Tables;
-        var c = rankDuelDialog = new RankPvPDialogController(live.PvpManager)
+        var c = new RankPvPDialogController(live.PvpManager)
         {
             Common = t.Common,
             CommonByKey = t.Common,
@@ -239,8 +238,7 @@ public partial class HudScene
             OpenRanking = category => OpenGameRanking(category),   // SelectCategory(category, 0) then OpenDialog(0x4f24)
             NavigateWeb = url => WebBrowser.Navigate(url),
         };
-        rankDuelMovie = HostPvpDialog(c, m => { if (rankDuelMovie == m) rankDuelMovie = null; });
-        return c;
+        return HostRankDuel(c);
     }
 
     /// <summary>CUIService::ToggleDialog(0x4f04): an open lobby closes (vfunc_67), a closed one opens.</summary>
@@ -267,15 +265,14 @@ public partial class HudScene
     {
         if (Net.LiveSession.Instance is not { } live) return null;
         if (rankDuelResultMovie != null) { rankDuelResultMovie.Host.Unload(); rankDuelResultMovie.QueueFree(); rankDuelResultMovie = null; }
-        var c = rankDuelResultDialog = new PvPRankDuelResultDialogController(hudModel.Tables)
+        var c = new PvPRankDuelResultDialogController(hudModel.Tables)
         {
             OwnCharacterId = () => live.OwnFieldCharacterId,
             ProfileUrl = live.FieldPcProfileUrl,
             Send = live.SendTalk,
             Sound = key => FieldAudio.Instance?.PlayUi(key),
         };
-        rankDuelResultMovie = HostPvpDialog(c, m => { if (rankDuelResultMovie == m) rankDuelResultMovie = null; });
-        return c;
+        return HostDuelResult(c);
     }
 
     /// <summary>OpenDialog(0x4e9a): the ranking dialog; its result button opens the result dialog when it is closed

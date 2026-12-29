@@ -109,6 +109,14 @@ public class NativeWindowSoundTests
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Locate", "Attack", "MissionPanel", "RewardSlot" },
         [nameof(PetSystemWindow)] = new[] { "None", "Body", "Bar", "Track", "Pet", "TalentIcon", "Slot", "Cell", "Card", "Food", "Put", "Target", "Result" },
         [nameof(ItemLockWindow)] = new[] { "None", "Body", "Bar", "Slot" },
+        [nameof(SystemShopWindow)] = new[] { "None", "Body", "Bar", "Icon", "Bait" },
+        [nameof(ArenaWindow)] = new[] { "None", "Body", "Bar", "Reward" },
+        [nameof(RankDuelWindow)] = new[] { "None", "Body", "Bar", "ObserveInfo", "GradeInfo" },
+        [nameof(DuelResultWindow)] = new[] { "None", "Body" },
+        [nameof(WatchWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(SurvivalLobbyWindow)] = new[] { "None", "Body", "Bar", "GradeInfo", "Reward" },
+        [nameof(SurvivalResultWindow)] = new[] { "None", "Body", "Bar", "Bonus", "Item" },
+        [nameof(PlayInstrumentWindow)] = new[] { "None", "Body", "Bar", "Slot", "White", "Black", "Help", "Lower", "Upper" },
     };
 
     /// <summary>The windows for fingers are apart: there a press may begin a swipe, so the tap clicks (<see cref="Phone.PhoneWindow.Click"/>).

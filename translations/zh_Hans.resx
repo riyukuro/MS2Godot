@@ -4311,4 +4311,10 @@
 - 不得包含冒犯他人的内容。
 - 不得包含色情内容：各年龄的人都在玩这个游戏。</value>
   </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>八度</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>背包里没有乐谱。</value>
+  </data>
 </root>

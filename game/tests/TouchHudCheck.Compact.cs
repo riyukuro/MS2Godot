@@ -524,7 +524,13 @@ public partial class TouchHudDriver
         var root = (Control)Get("uiRoot");
         OpenTimers();
         var score = new DarkStreamScoreDialogController();
-        var kills = new SurvivalKillLogDialogController(null) { MyName = () => "Player" };
+        // the round's own two as the scene opens them
+        var kills = (SurvivalKillLogDialogController)Call("EnsureSurvivalKillLog", Call("get_Survival"));
+        kills.MyName = static () => "Player";
+        Call("OpenSurvivalKillLog", kills);
+        var storm = (StormBarController)Call("EnsureStormBar");
+        (storm.FieldId, storm.PlayerPosition) = (static () => 1, static () => new System.Numerics.Vector3(500, 0, 0));
+        Call("OpenStormBar", storm);
         var dance = new MicroGameCoupleDanceController();
         var duel = new NpcDuelHpBarController();
         var guests = new List<(string Name, MovieDialog Movie, Action Go)>
@@ -533,9 +539,11 @@ public partial class TouchHudDriver
             ("TimerDialog", Get("timerDialogMovie") as MovieDialog, null),
             ("TimerGaugeDialog", Get("timerGaugeMovie") as MovieDialog, null),
             ("TriggerTimerDialog", Get("triggerTimerMovie") as MovieDialog, null),
+            (kills.TypeName, Get("survivalKillLogMovie") as MovieDialog, () => { kills.OnGameStart(); for (int i = 0; i < 5; i++) kills.AddKill("Attacker", "Defender"); }),
+            (storm.TypeName, Get("stormBarMovie") as MovieDialog, () => storm.SetCountdown(125)),
         };
+        bool Round(string name) => name == kills.TypeName || name == storm.TypeName;
         foreach (var (c, go) in new (UiController, Action)[] { (score, () => { score.SetAlign(6); score.SetCur(1200); }),
-                     (kills, () => { kills.OnGameStart(); for (int i = 0; i < 5; i++) kills.AddKill("Attacker", "Defender"); }),
                      (dance, () => dance.Show(1, 20)), (duel, () => duel.StartDuelBar(77001, 60_000, 3)) })
         {
             if (((UiAssets)Get("assets")).Movies.Movie(c.Movie) == null) { Say($"no {c.Movie} in this data"); continue; }
@@ -549,10 +557,10 @@ public partial class TouchHudDriver
         foreach (bool left in new[] { false, true })
         {
             Settings.TouchLeftHanded = left;
-            // the survival round has none of the others beside it; its list and the duel's bars are parts the places know
+            // the survival round has none of the others beside it; its list, its bar and the duel's bars are parts the places know
             foreach (bool survival in new[] { false, true })
             {
-            foreach (var g in guests) if (g.Movie != null) g.Movie.Folded = survival != (g.Name == kills.TypeName);
+            foreach (var g in guests) if (g.Movie != null) g.Movie.Folded = survival != Round(g.Name);
             typeof(HudScene).GetField("survivalKillLogMovie", Private)!.SetValue(hud, survival ? guests.Find(g => g.Name == kills.TypeName).Movie : null);
             typeof(HudScene).GetField("duelBarMovie", Private)!.SetValue(hud, survival ? null : guests.Find(g => g.Name == duel.TypeName).Movie);
             yield return Settle(1700);
@@ -560,7 +568,7 @@ public partial class TouchHudDriver
             foreach (var p in new[] { TouchHudPart.Minimap, TouchHudPart.Buffs, TouchHudPart.StatBar, TouchHudPart.Party, TouchHudPart.Quests, TouchHudPart.Chat, TouchHudPart.GroupChat }) if (ViewShown(PartMovie(p))) own.Add((p.ToString(), PlaceBox(p)));
             foreach (var (name, m, _) in guests)
             {
-                if (survival != (name == kills.TypeName)) continue;
+                if (survival != Round(name)) continue;
                 if (m == null || !ViewShown(m) || m.Host.Entity is not AsDisplayObject { EffectivelyVisible: true } e || OnScreen(m, e) is not { Size.X: > 0f } r) { Say($"guest {name} shows nothing"); continue; }
                 string on = string.Join(", ", own.Where(o => o.Box.Intersects(r)).Select(o => o.Name)
                     .Concat(Enumerable.Range((int)TouchButton.Slot1, TouchButton.Cancel - TouchButton.Slot1).Select(b => (TouchButton)b)

@@ -65,8 +65,10 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public bool Under { get; init; }
         /// <summary>The pieces from that depth on lie over the light of those below. 0: the light is over all.</summary>
         public int Over { get; init; }
+        /// <summary>A press plays to its end and runs on into "release", also when the mouse lets go before.</summary>
+        public bool Presses { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html && Presses == o.Presses;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -177,6 +179,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected virtual DrawLayer ListsIn => null;
     /// <inheritdoc cref="ListsIn"/>
     protected virtual DrawLayer ButtonsIn => null;
+    /// <summary>The layer the items of <see cref="GroundSlot"/> stand in, null for the window itself.</summary>
+    protected virtual DrawLayer SlotsIn => null;
     /// <summary>The slots with a light under the mouse: <see cref="OnWindow"/> for those of the window, or a list of one row; null for none.</summary>
     protected virtual int? LitSlots => null;
     protected const int OnWindow = -1;
@@ -247,7 +251,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             if (!InBox(i)) MakeList(i);
         }
         iconRoot = NewLayer();
-        onGround.Root = NewLayer();
+        onGround.Root = NewLayer(inside: SlotsIn);
         if (LitSlots == OnWindow) MakeGlow();
         front = NewLayer();
         if (win.Field != null)
@@ -660,7 +664,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             if (b.Face.Symbol != face.Symbol) (b.Part.Symbol, b.Part.State) = (face.Symbol, null);
             b.Face = face;
             b.Part.Enters = face.Symbol == SlotOver;
-            Show(b.Part, state);
+            if (face.Presses) ShowPress(b.Part, state); else Show(b.Part, state);
         }
         End(onWindow); End(onBox);
         foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) { End(r.Buttons); End(r.Grounds); }

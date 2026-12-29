@@ -4269,4 +4269,10 @@
   <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
     <value>지역 이름으로 로그인 (예: userKR)</value>
   </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>옥타브</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>가방에 악보가 없습니다.</value>
+  </data>
 </root>

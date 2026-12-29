@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// picture, and the own reward line. Pvp 0x12 (CPvpRankDuelComponent::OnMessage, pvprankduelcomponent.cpp:280-286) opens it when
 /// closed and gives it the result; its close always sends Pvp 0x68.
 /// </summary>
-public sealed class PvPRankDuelResultDialogController : UiController
+public sealed partial class PvPRankDuelResultDialogController : UiController
 {
     public PvPRankDuelResultDialogController(GameTables tables) { Tables = tables; }
 
@@ -56,12 +56,14 @@ public sealed class PvPRankDuelResultDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native is { } n) n.Model = Model;
         if (Result is { WinnerId: not 0 }) Show(Result);
     }
 
     /// <summary>vfunc_43 (@0x140f90a60): UIDialog's, then align (0, 0, 0).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native is { } n) { n.Layout(this, base.Layout, stageW, stageH); return; }
         base.Layout(stageW, stageH);
         if (Host?.Entity != null) Host.Align(Host.Entity, 0, 0, 0);
     }
@@ -114,9 +116,12 @@ public sealed class PvPRankDuelResultDialogController : UiController
         int reward = me == r.Left.CharacterId ? r.Left.Reward : me == r.Right.CharacterId ? r.Right.Reward : 0;
         string text = reward == 0 ? "" : ClientFormat.Format(t?.Common(RewardTextId) ?? "", t?.StringTableText(1, RewardItem) ?? "", reward);
         LastRewardText = text;
-        Host.Invoke(Host.Entity, "setRewardText", text);
-        if (t != null && Item.Create(t.Items, RewardItem, 1) is { } item)
+        if (Native == null) Host.Invoke(Host.Entity, "setRewardText", text);
+        var item = t == null ? null : Item.Create(t.Items, RewardItem, 1);
+        Native?.ShowReward(text, item?.IconPath ?? "");
+        if (item != null)
         {
+            if (Native != null) return;
             Host.Invoke(Host.Entity, "setRewardIcon", item.IconPath ?? "");
             return;
         }
@@ -127,6 +132,12 @@ public sealed class PvPRankDuelResultDialogController : UiController
     {
         if (r.WinnerId == 0 || OwnCharacterId() is not long me) return;
         string left = RatingText(r.Left), right = RatingText(r.Right);
+        if (Native is { } n)
+        {
+            n.ShowSides(SideOf(r, r.Left, me, left), SideOf(r, r.Right, me, right));
+            LastRatingTexts = (left, right);
+            return;
+        }
         Host.Invoke(Host.Entity, "setLeftData", r.Left.CharacterId == r.WinnerId, me == r.Left.CharacterId, r.Left.Score, ShownName(r.Left.Name), left);
         Host.Invoke(Host.Entity, "setRightData", r.Right.CharacterId == r.WinnerId, me == r.Right.CharacterId, r.Right.Score, ShownName(r.Right.Name), right);
         LastRatingTexts = (left, right);
@@ -144,7 +155,7 @@ public sealed class PvPRankDuelResultDialogController : UiController
     /// setLeftCharProfile (left) or setRightProfile (right).</summary>
     void SetPlayerProfile(long characterId, bool left)
     {
-        if (Host?.Entity == null || characterId == 0) return;
+        if (Host?.Entity == null || characterId == 0 || Native != null) return;
         if (ProfileUrl(characterId) is not { } url) return;
         Host.Invoke(Host.Entity, left ? "setLeftCharProfile" : "setRightProfile", url);
     }

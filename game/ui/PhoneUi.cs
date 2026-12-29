@@ -53,6 +53,7 @@ static class PhoneUi
         (PhoneLevelUpGuideWindow.LayoutWidth, PhoneLevelUpGuideWindow.Pictures),
         (PhoneLearningQuestWindow.LayoutWidth, PhoneLearningQuestWindow.Pictures), (PhoneGameDictionaryWindow.LayoutWidth, PhoneGameDictionaryWindow.Pictures), (PhoneFishingBookWindow.LayoutWidth, PhoneFishingBookWindow.Pictures),
         (PhoneNametagSymbolWindow.LayoutWidth, PhoneNametagSymbolWindow.Pictures), (PhoneSkillPreviewWindow.LayoutWidth, Array.Empty<string>()),
+        (PhoneInstrumentWindow.LayoutWidth, PhoneInstrumentWindow.Pictures), (PhoneSystemShopWindow.LayoutWidth, PhoneSystemShopWindow.Pictures), (PhoneSurvivalResultWindow.LayoutWidth, PhoneSurvivalResultWindow.Pictures), (PhoneArenaWindow.LayoutWidth, PhoneArenaWindow.Pictures), (PhoneRankDuelWindow.LayoutWidth, PhoneRankDuelWindow.Pictures), (PhoneDuelResultWindow.LayoutWidth, PhoneDuelResultWindow.Pictures), (PhoneSurvivalLobbyWindow.LayoutWidth, PhoneSurvivalLobbyWindow.Pictures),
         (PhoneEmoteWindow.LayoutWidth, PhoneEmoteWindow.Pictures), (PhoneChatTabWindow.LayoutWidth, Array.Empty<string>()), (PhoneSuperChatWindow.LayoutWidth, Array.Empty<string>()), (PhoneLootOptionWindow.LayoutWidth, Array.Empty<string>()),
         (PhonePetUseWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillPresetWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillSetWindow.LayoutWidth, Array.Empty<string>()),
     };

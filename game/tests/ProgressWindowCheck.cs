@@ -80,6 +80,10 @@ public abstract class ProgressCase
     public virtual string OwnWord => null;
     /// <summary>A long list of the window, moved to this part of its way (0 to 1); null: it has none worth a minute.</summary>
     public virtual Action<double> Roll => null;
+    /// <summary>What the PC window covers, where it takes the mouse nowhere and so names no size.</summary>
+    public virtual Vector2? Covers => null;
+    /// <summary>Where what it draws begins, for a window that also draws outside itself.</summary>
+    public virtual Vector2 CoversFrom => Vector2.Zero;
     /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
     public virtual Rect2? Unlike => null;
     /// <summary>How far one square of the picture may be off the movie's, and how many may be a little off.</summary>
@@ -116,6 +120,15 @@ public partial class ProgressDriver : Node
         "pets" => new PetCase(),
         "otherpet" => new OtherPetCase(),
         "lock" => new LockCase(),
+        "instrument" => new InstrumentCase(),
+        "playhelp" => new PlayHelpCase(),
+        "watch" => new WatchCase(),
+        "survivalwatch" => new SurvivalWatchCase(),
+        "arena" => new ArenaCase(),
+        "rankduel" => new RankDuelCase(),
+        "duelresult" => new DuelResultCase(),
+        "lobby" => new SurvivalLobbyCase(),
+        "result" => new SurvivalResultCase(),
         "market" => new MarketCase(),
         "bill" => new BillCase(),
         "cash" => new CashCase(),
@@ -165,7 +178,7 @@ public partial class ProgressDriver : Node
         mouse = at;
         await Frames(2);
     }
-    void Button(bool down, MouseButton b = MouseButton.Left, bool shift = false) => Input.ParseInputEvent(new InputEventMouseButton
+    public void Button(bool down, MouseButton b = MouseButton.Left, bool shift = false) => Input.ParseInputEvent(new InputEventMouseButton
     {
         Position = mouse, GlobalPosition = mouse, ButtonIndex = b, Pressed = down, ShiftPressed = shift, ButtonMask = down ? b == MouseButton.Left ? MouseButtonMask.Left : MouseButtonMask.Right : 0,
     });
@@ -427,7 +440,7 @@ public partial class ProgressDriver : Node
             GD.Print($"   {name}: the window's corner is at {At(0, 0)}");
             if (Window is { } w)
             {
-                Vector2 from = At(0, 0), to = At(w.Width, w.Height);
+                Vector2 from = At(0, 0), to = At(Covered.X, Covered.Y);
                 // the original's own place for the emotes, the couple emotes and the emoticons is a pixel outside
                 Check(from.X >= -1 && from.Y >= 0 && to.X <= size.X && to.Y <= size.Y, $"{name}: the window stands at {from} to {to}");
             }
@@ -438,6 +451,8 @@ public partial class ProgressDriver : Node
         }
     }
 
+    Vector2 Covered => it.Covers ?? new((float)Window.Width, (float)Window.Height);
+
     /// <summary>Both pictures are the same but for what moves by itself. Only the window's own squares count.</summary>
     void Unchanged(Image was, List<Image> before, Image now, List<Image> later, string step)
     {
@@ -445,7 +460,7 @@ public partial class ProgressDriver : Node
         // letters whose raster size lies on the edge of two stand a part of a pixel apart after another way to the same size
         // (up to 5 in a square); a picture kept from the old size or a pixel's shift gives 19 and more
         const double Differs = 8;
-        Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(w.Width, w.Height) - At(0, 0))) : new Rect2I(Page.Window.X, Page.Window.Y, Page.Window.W, Page.Window.H);
+        Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(Covered.X, Covered.Y) - At(0, 0))) : new Rect2I(Page.Window.X, Page.Window.Y, Page.Window.W, Page.Window.H);
         int other = 0, moving = 0, squares = 0;
         string first = "";
         for (int y = all.Position.Y; y + Side <= all.End.Y; y += Side)
@@ -721,7 +736,7 @@ public partial class ProgressDriver : Node
         var played = Bytes(movies);
         static List<byte[]> Bytes(IEnumerable<Image> images) => images.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
         int wide = own.GetWidth(), near = 0, moving = 0;
-        Vector2 from = At(0, 0).Max(Vector2.Zero), to = At(Window.Width, Window.Height).Min(own.GetSize());     // a window may be larger than the screen
+        Vector2 from = At(it.CoversFrom.X, it.CoversFrom.Y).Max(Vector2.Zero), to = At(Covered.X, Covered.Y).Min(own.GetSize());     // a window may be larger than the screen
         Rect2 OnScreen(Rect2 r) => new(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y));
         var light = it.Light is { } l ? OnScreen(l) : default;
         List<Rect2> apart = aside.Select(OnScreen).ToList(), left = [.. apart, .. extra.Select(OnScreen)];
@@ -820,7 +835,12 @@ public partial class ProgressDriver : Node
         await Look("reopened");
         await Press(Key.Escape);
         await Seconds(0.6);
-        Check(!IsOpen && Movie == null, "Escape closes it");
+        if (Controller is { AlwaysOn: true })
+        {
+            Check(IsOpen && Movie != null, "Escape leaves a window that is always on");
+            Controller.CloseAtOnce();
+        }
+        else Check(!IsOpen && Movie == null, "Escape closes it");
     }
 }
 

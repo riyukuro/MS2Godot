@@ -47,6 +47,8 @@ public abstract class BehaviourWindow
     /// <summary>A place depends on what the window shows at that step: it is asked of the native window, and the movie is played with
     /// the same places.</summary>
     public virtual bool PlacesMove => false;
+    /// <summary>The movie covers the whole stage where the native window has a place on it: the window's units begin at that place there too.</summary>
+    public virtual bool MovieCovers => false;
     /// <summary>What a worker still brings is there.</summary>
     public virtual bool Ready => true;
     /// <summary>What the window's state is beside its picture, as the controller knows it.</summary>

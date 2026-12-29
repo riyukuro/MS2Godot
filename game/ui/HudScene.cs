@@ -3542,6 +3542,7 @@ public partial class HudScene : Node, IUiStageHost
         var vp = GetViewport();   // taken before the dispatches, which can change the scene
         if (IsInstanceValid(player)) player.TellWaitingKeys();   // the last frame's text keys come before this frame's input
         PadFocusInput(e);
+        if (KeyFingerEvent(e, vp)) return;     // a finger on an instrument's keys (HudScene.KeyFingers)
         if (TouchInputEvent(e, vp)) return;   // a finger on the touch controls (HudScene.Touch)
         bool padActive = e is InputEventJoypadButton { Pressed: true }
             || (e is InputEventJoypadMotion jm && (jm.Axis is JoyAxis.TriggerLeft or JoyAxis.TriggerRight
@@ -8393,6 +8394,7 @@ public partial class HudScene : Node, IUiStageHost
         groupBrowser?.Process();                              // UIGroupMessengerBrowser::vfunc_15
         TickPhoneChat(delta);
         TickPhoneHouse(delta);
+        TickPhoneCards();
         TickPhoneHelps();
         TickPhoneTalk();
         TickPhoneSidePopup();

@@ -54,6 +54,29 @@ public sealed class FishingFloatDialogController : UiController
     public int Rank => rank;
     public bool LoopPlaying(int i) => loops[i];
 
+    /// <summary>The game as the engine draws it; null while the movie plays it.</summary>
+    public NativeFloatGame Float { get; private set; }
+    /// <summary>The seconds the engine's game goes by.</summary>
+    public Func<double> Seconds = static () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+
+    /// <summary>The clip's own place, measured on the running movie: a little left of the stage's middle, beside the player's character.</summary>
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (PartHost == null) return base.AlignEntity(stageW, stageH);
+        Host.Set(PartHost.Entity, "x", stageW * .45);
+        Host.Set(PartHost.Entity, "y", stageH / 2);
+        return false;
+    }
+
+    /// <summary>Per frame of the display: the engine's game goes on to the clock's time.</summary>
+    public void Update()
+    {
+        if (Float is { } f && !Over) f.Game.Advance(Seconds());
+    }
+
+    /// <summary>The window closes or is gone: the float stays where it is.</summary>
+    bool Over => IsClosed || CloseRuns || Host?.Entity == null;
+
     /// <summary>SetFishInfo (@0x140f44440): without fish data nothing is kept; else the rank (cube d) and the size class of cube b.</summary>
     public void SetFishInfo(FishTable fish, FishingMessage.Cube cube)
     {
@@ -66,9 +89,16 @@ public sealed class FishingFloatDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        if (Host?.Entity != null)
+        string key = ActionKeyName(ActionKey, GamepadInUse() ? 2 : 0);
+        Float = PartHost == null ? null : new NativeFloatGame(Host, PartHost.Entity, sizeClass, rank, key);
+        if (Float != null)
         {
-            Host.Invoke(Host.Entity, "setKeyText", ActionKeyName(ActionKey, GamepadInUse() ? 2 : 0));
+            Float.Game.Crossed = into => OnCallback(into ? "onFloatIn" : "onFloatOut", Array.Empty<object>());
+            Float.Game.Ended = () => OnCallback("onFloatTouchDown", Array.Empty<object>());
+        }
+        else if (Host?.Entity != null)
+        {
+            Host.Invoke(Host.Entity, "setKeyText", key);
             Host.Invoke(Host.Entity, "setFishSize", sizeClass);
             Host.Invoke(Host.Entity, "setFishRank", rank);
         }
@@ -106,6 +136,13 @@ public sealed class FishingFloatDialogController : UiController
     public bool ActionKeyEvent(bool pressed)
     {
         if (Host?.Entity == null) return false;
+        if (Float is { } f)
+        {
+            if (Over) return true;
+            if (pressed) f.Game.Press(Seconds());
+            else f.Game.Release(Seconds());
+            return true;
+        }
         Host.Invoke(Host.Entity, pressed ? "onFishUp" : "onFishUpRelease");
         return true;
     }
@@ -114,6 +151,11 @@ public sealed class FishingFloatDialogController : UiController
     public bool GetResult()
     {
         if (Host?.Entity == null) return false;
+        if (Float is { } f)
+        {
+            Update();
+            return f.Game.InGoal && !f.Game.Lost;
+        }
         return Host.Invoke(Host.Entity, "getResult") is true or 1 or 1.0;
     }
 

@@ -4312,4 +4312,10 @@
 - 他の人を不快にさせる内容を入れない。
 - 性的な内容を入れない。あらゆる年齢の人が遊んでいます。</value>
   </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>オクターブ</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>カバンに楽譜がありません。</value>
+  </data>
 </root>

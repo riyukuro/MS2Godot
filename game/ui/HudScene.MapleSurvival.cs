@@ -176,13 +176,13 @@ public partial class HudScene
             };
             c.Unloaded += () =>
             {
-                if (mapleSurvivalLobby != c) return;
+                if (formChanges || mapleSurvivalLobby != c) return;
                 mapleSurvivalMovie?.Host.Unload();
                 mapleSurvivalMovie?.QueueFree();
                 mapleSurvivalMovie = null;
             };
         }
-        mapleSurvivalMovie = new MovieDialog(assets, mapleSurvivalLobby, hudModel, ScreenMode.PixelSize(GetWindow()));
+        mapleSurvivalMovie = NewSurvivalLobbyView();
         uiRoot.AddChild(mapleSurvivalMovie);
     }
 

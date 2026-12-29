@@ -16,6 +16,10 @@ public abstract class WindowView
     public (double Width, double Height) CentredSize;
     /// <summary>It opens at the left edge of the stage, halfway down.</summary>
     public bool AtLeft;
+    /// <summary>It opens so far under the stage's upper edge, instead of halfway down.</summary>
+    public double? Top;
+    /// <summary>It opens so far over the stage's lower edge, instead of halfway down.</summary>
+    public double? FromBottom;
     /// <summary>It fills the screen: nothing centres or drags it.</summary>
     public bool CoversStage;
     /// <summary>Closes the innermost box that is open over it; whether there was one.</summary>
@@ -63,7 +67,7 @@ public abstract class WindowView
     public bool Align(UiHost host, double stageW, double stageH)
     {
         if (CoversStage) return true;
-        Put(host, AtLeft ? 0 : (stageW - CentredSize.Width * Fit) / 2, (stageH - (CentredSize.Height + Above) * Fit) / 2);
+        Put(host, AtLeft ? 0 : (stageW - CentredSize.Width * Fit) / 2, Top ?? (FromBottom is { } up ? stageH - up : (stageH - (CentredSize.Height + Above) * Fit) / 2));
         return true;
     }
 

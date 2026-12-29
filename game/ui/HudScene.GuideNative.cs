@@ -95,7 +95,7 @@ public partial class HudScene
         guideTaken.AddRange(helpTaken);
         Take(SmallTalkBox);
         foreach (var box in sideTalkBoxes) Take(box);
-        for (var timer = PhoneTop.Clock; timer <= PhoneTop.Gauge; timer++) Take(PhoneTimerBox(timer));
+        for (var timer = PhoneTop.Clock; timer <= PhoneTop.Storm; timer++) Take(PhoneTimerBox(timer));
         FitPlace line = default, tip = default;
         if (part.Shown != null)
         {
@@ -148,7 +148,7 @@ public partial class HudScene
             seen.Add(Settings.TextSize);
             seen.Add(SmallTalkBox);
             foreach (var box in sideTalkBoxes) seen.Add(box);
-            for (var timer = PhoneTop.Clock; timer <= PhoneTop.Gauge; timer++) seen.Add(PhoneTimerBox(timer));
+            for (var timer = PhoneTop.Clock; timer <= PhoneTop.Storm; timer++) seen.Add(PhoneTimerBox(timer));
             seen.Add(part.Shown?.Turn ?? 0);
             seen.Add(part.ShownTip?.Turn ?? 0);
             return (uint)seen.ToHashCode() | 1L << 40;
