@@ -69,7 +69,7 @@ func _ready() -> void:
 \tvar kept := PackedStringArray()
 \tvar skip := false
 \tfor a in given():
-\t\tvar takes := skip and not a.begins_with("-")
+\t\tvar takes := skip and not a.begins_with("--")
 \t\tskip = false
 \t\tif takes:
 \t\t\tcontinue

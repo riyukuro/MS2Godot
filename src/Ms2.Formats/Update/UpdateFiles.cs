@@ -16,9 +16,22 @@ public class UpdateFiles
 
     public virtual void DeleteFile(string path) => File.Delete(path);
 
-    /// <summary>A second name for a file; false when the disk has no such thing.</summary>
-    public virtual bool Link(string from, string to) =>
-        OperatingSystem.IsWindows() ? CreateHardLinkW(to, from, IntPtr.Zero) : link(from, to) == 0;
+    /// <summary>A second name for a file; false when the disk has no such thing. Windows has it, but deletes no name of a program or library that
+    /// runs, under whichever name it was started (tried on Windows 10): the folder of the update would stay.</summary>
+    public virtual bool Link(string from, string to) => !OperatingSystem.IsWindows() && link(from, to) == 0;
+
+    /// <summary>The file a second time: a second name, or a copy with its mode that is on the disk.</summary>
+    public void Second(string from, string to)
+    {
+        if (!Link(from, to)) Copy(from, to);
+    }
+
+    public static void Copy(string from, string to)
+    {
+        File.Copy(from, to, true);
+        using var f = new FileStream(to, FileMode.Open, FileAccess.ReadWrite);
+        f.Flush(true);
+    }
 
     /// <summary>Waits until the renames so far are on the disk. Windows' own file system writes them in their order by itself.</summary>
     public virtual void Settle(string folder)
@@ -30,9 +43,6 @@ public class UpdateFiles
         close(at);
     }
 
-    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool CreateHardLinkW(string name, string existing, IntPtr security);
     [DllImport("libc")] static extern int link([MarshalAs(UnmanagedType.LPUTF8Str)] string from, [MarshalAs(UnmanagedType.LPUTF8Str)] string to);
     [DllImport("libc")] static extern int open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
     [DllImport("libc")] static extern int syncfs(int at);

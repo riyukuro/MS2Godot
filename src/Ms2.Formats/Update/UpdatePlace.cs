@@ -18,7 +18,7 @@ public enum UpdateSwap { Nothing, Done, OtherCopy, Barred, Later }
 /// <item><c>state</c>: how far the update is. <c>ready</c>: nobody has started the new version; <c>tried</c>: a client was sent to it;
 /// <c>started</c>: it came as far as its first page. A client of the old version that finds <c>tried</c> and nobody running takes the new
 /// version for broken: it deletes this folder and does not take that version again.</item>
-/// <item><c>put/</c>: the new version a second time (the same files under a second name, copies where the disk has no such thing), from which
+/// <item><c>put/</c>: the new version a second time (the same files under a second name, copies on Windows and where the disk has no such thing), from which
 /// file after file is renamed to its place; <c>old/</c>: what they replaced.</item>
 /// </list>
 /// Until the new version has started once nothing of the game folder is touched. Then the running new version puts itself in place. The
@@ -266,25 +266,13 @@ public sealed class UpdatePlace
             stop.ThrowIfCancellationRequested();
             string from = PackageNames.In(New, name), to = PackageNames.In(part, name);
             Directory.CreateDirectory(Path.GetDirectoryName(to));
-            Do("second name", () => Second(from, to));
+            Do("second name", () => files.Second(from, to));
             if (list.TryGet(name, out var f) && new FileInfo(to).Length != f.Size) throw new IOException("a copy is not whole");
         }
-        Do("switch file", () => Copy(Path.Combine(New, SwitchPack), Path.Combine(Work, "switch.pck")));
+        Do("switch file", () => UpdateFiles.Copy(Path.Combine(New, SwitchPack), Path.Combine(Work, "switch.pck")));
         files.Settle(Work);
         Do("put", () => files.MoveFolder(part, Put));
         return true;
-    }
-
-    void Second(string from, string to)
-    {
-        if (!files.Link(from, to)) Copy(from, to);
-    }
-
-    static void Copy(string from, string to)
-    {
-        File.Copy(from, to, true);      // with its mode
-        using var f = new FileStream(to, FileMode.Open, FileAccess.ReadWrite);
-        f.Flush(true);
     }
 
     static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);

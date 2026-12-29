@@ -59,11 +59,13 @@ public static class PackageArchive
 
     static void Tar(string archive, Target target, CancellationToken stop)
     {
-        var start = new ProcessStartInfo(FindXz() ?? throw new FileNotFoundException("no xz")) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(FindXz() ?? throw new FileNotFoundException("no xz")) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (string a in new[] { "--decompress", "--stdout", "--quiet", "--", archive }) start.ArgumentList.Add(a);
         start.Environment.Remove("XZ_OPT");
         start.Environment.Remove("XZ_DEFAULTS");
-        using var xz = Process.Start(start) ?? throw new FileNotFoundException("no xz");
+        Process started = null;
+        Options.HeldThreads.WhileFree(() => started = Process.Start(start));
+        using var xz = started ?? throw new FileNotFoundException("no xz");
         xz.ErrorDataReceived += (_, _) => { };
         xz.BeginErrorReadLine();
         try
