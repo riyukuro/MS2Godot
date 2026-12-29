@@ -11,6 +11,7 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>A chat window drawn by us and by its movie in turn, on one controller: what the player set up stays (needs MS2_DATA).</summary>
+[NonParallelizable]     // the movies' link under the mouse is one for all players
 [DataFixture]
 public class ChatWindowHostTests
 {
