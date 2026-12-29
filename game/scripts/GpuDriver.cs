@@ -24,6 +24,7 @@ public static class GpuDriver
     {
         if (!EngineCalls.Enter()) return "";
         try { return string.Join(" ", OS.GetVideoAdapterDriverInfo()); }
+        catch (Exception e) { EngineCalls.Warn("graphics driver: " + e.Message); return ""; }     // the setup goes on without its name
         finally { EngineCalls.Leave(); }
     }
 }

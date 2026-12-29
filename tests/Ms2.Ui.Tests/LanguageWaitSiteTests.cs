@@ -118,7 +118,7 @@ public class LanguageWaitSiteTests
     {
         InOrder("the start's worker", Block(Source("scripts", "SetupScreen.cs"), "void PrepareUiCode(bool setup)"), "Task.Run(", "openedPacks = packs = ", "UiCode.Build(");
         InOrder("the start", Block(Source("scripts", "SetupScreen.cs"), "public override void _Process(double delta)"),
-            "openedPacks is { } opened", "DataCache.ReadTables(opened, GameOptions.StringLanguage)", "uiBuild.IsCompleted", "PipelineWarmup.Start(");
+            "bool ended = uiBuild.IsCompleted", "openedPacks is { } opened", "DataCache.ReadTables(opened, GameOptions.StringLanguage)", "if (!ended)", "PipelineWarmup.Start(");
         InOrder("the start through the login", Block(Source("flow", "GameFlow.cs"), "public override void _Process(double delta)"),
             "GameOptions.ApplyPendingLanguage();", "DataCache.ReadTables(PackSet.Shared(data), GameOptions.StringLanguage) is { IsCompleted: false }) return;", "ChangeSceneToFile(GameScene)");
     }

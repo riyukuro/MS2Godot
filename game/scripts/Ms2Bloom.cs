@@ -548,7 +548,7 @@ void main() {
             if (!EngineCalls.Enter()) return;
             try
             {
-                if (Compile(rd, codes, m, dof, out var shader, out _))
+                if (Compile(rd, codes, m, dof, out var shader, out _) && shader.IsValid)
                     RenderingServer.CallOnRenderThread(Callable.From(() => rd.FreeRid(shader)));   // frees the pipeline too
             }
             finally { EngineCalls.Leave(); }

@@ -413,9 +413,10 @@ public partial class SetupScreen : Control
     public override void _Process(double delta)
     {
         if (uiBuild == null) return;
+        bool ended = uiBuild.IsCompleted && gpuDriver.IsCompleted;      // before what the worker hands over: none of it is missed
         if (openedPacks is { } opened) { openedPacks = null; DataCache.ReadTables(opened, GameOptions.StringLanguage); }
         if (tipPacks is { } packs) { tipPacks = null; backdrop.SetTipPacks(packs); }
-        if (!uiBuild.IsCompleted || !gpuDriver.IsCompleted)
+        if (!ended)
         {
             backdrop.SetProgress(uiFrac);
             string phase = uiPhase;
