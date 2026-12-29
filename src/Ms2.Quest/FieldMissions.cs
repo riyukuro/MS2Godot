@@ -14,7 +14,11 @@ namespace Ms2.Quest;
 public sealed class FieldMissions
 {
     /// <summary>A field mission quest: its id and each condition's type name and goal (m_nGoal, the condition's value).</summary>
-    public sealed record Mission(int QuestId, (string Type, long Goal)[] Conditions);
+    public sealed record Mission(int QuestId, (string Type, long Goal)[] Conditions)
+    {
+        /// <summary>require/@level: the character level the goals count from, 0 without one (every goal of the official files).</summary>
+        public int Level { get; init; }
+    }
 
     /// <summary>A quest's description row (FUN_1416e4590): the manual text per condition and the count flag per condition.</summary>
     public sealed record Description(string[] Manual, int[] Counts);
@@ -25,6 +29,13 @@ public sealed class FieldMissions
     public ReservedWords Words = new();
     /// <summary>stringcommon s_quest_desc_with_count ("{0} ({1}/{2})"); null leaves the counts off.</summary>
     public string CountFormat;
+    /// <summary>stringcommon s_mastery_need_level ("Level {0}+"), what a locked goal says; null says nothing.</summary>
+    public string LevelFormat;
+    /// <summary>The colour of a goal the character is too low for.</summary>
+    public const string LockedColor = "#999999";
+    const string LockedStart = "<font color=\"" + LockedColor + "\">";
+    /// <summary>Whether a goal's text is a locked one's (<see cref="GoalText"/>).</summary>
+    public static bool SaysLocked(string text) => text != null && text.StartsWith(LockedStart, StringComparison.Ordinal);
 
     readonly string locale;
     Func<string, bool> featureOn;
@@ -92,6 +103,7 @@ public sealed class FieldMissions
             string value = null;
             foreach (var k in Ms2.Formats.Text.XmlRows.Elements(packs, "Xml", entry, "key"))
                 if (!any && k["id"] == "s_quest_desc_with_count") { any = true; value = k["value"]; }
+                else if (m.LevelFormat == null && k["id"] == "s_mastery_need_level") m.LevelFormat = k["value"];
             if (any) { m.CountFormat = value?.Replace("\\n", "\n"); break; }
         }
         return m;
@@ -147,7 +159,7 @@ public sealed class FieldMissions
                 .Select(c => (c["type"] ?? "", Goal(c["value"])))
                 .Where(c => c.Item1.Length > 0).ToArray();
             var fields = Tokens(q.Element("progressMap")["progressMap"], ",").Select(Int).ToArray();
-            quests[id] = new Mission(id, conds);
+            quests[id] = new Mission(id, conds) { Level = Int(q.Element("require")["level"]) };
             firstField[id] = fields.Length > 0 ? fields[0] : 0;
             hasField[id] = fields.Length > 0;
         }
@@ -237,7 +249,7 @@ public sealed class FieldMissions
     /// condition of each quest in order; a condition is met when the character's record of the quest is rewarded or its
     /// progress reaches the goal (none without a record). Empty when the field has none (the panel is not added).
     /// </summary>
-    public List<(string Text, bool Satisfied)> Goals(int fieldId, Func<int, int?> parentField = null, IQuestState state = null)
+    public List<(string Text, bool Satisfied)> Goals(int fieldId, Func<int, int?> parentField = null, IQuestState state = null, int level = 0)
     {
         int mapId = parentField?.Invoke(fieldId) ?? fieldId;
         var goals = new List<(string, bool)>();
@@ -247,10 +259,27 @@ public sealed class FieldMissions
             for (int j = 0; j < quests[id].Conditions.Length; j++)
             {
                 bool met = r != null && (r.IsRewarded || (r.Progress != null && j < r.Progress.Length && r.Progress[j] >= quests[id].Conditions[j].Goal));
-                goals.Add((ConditionText(id, j, r), met));
+                goals.Add((met ? ConditionText(id, j, r) : GoalText(id, j, r, level), met));
             }
         }
         return goals;
+    }
+
+    /// <summary>
+    /// Whether the quest's goals do not count yet for a character of <paramref name="level"/> (0: not known, nothing is locked): the
+    /// quest names a higher level and is not done. DEPARTURE: the client has no such test (FUN_141aaddb0, uiquesteventlistener.cpp:1096,
+    /// and BuildMissionSearch, worldmapmanager.cpp:1403, list every goal alike), since no official file gives these quests a level.
+    /// </summary>
+    public bool Locked(int questId, int level, QuestRecord record = null) =>
+        level > 0 && Quest(questId) is { } q && q.Level > level && record is not { IsRewarded: true } and not { Complete: true };
+
+    /// <summary><see cref="ConditionText"/>, for a locked quest grey behind the level it needs.</summary>
+    public string GoalText(int questId, int index, QuestRecord record, int level)
+    {
+        string text = ConditionText(questId, index, record);
+        if (text.Length == 0 || !Locked(questId, level, record)) return text;
+        string need = LevelFormat == null ? "" : "[" + LevelFormat.Replace("{0}", quests[questId].Level.ToString(CultureInfo.InvariantCulture)) + "] ";
+        return LockedStart + need + text + "</font>";
     }
 
     /// <summary>

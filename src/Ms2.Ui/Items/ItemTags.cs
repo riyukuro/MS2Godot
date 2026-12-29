@@ -253,7 +253,26 @@ public static class ItemTags
     }
 
     /// <summary>GetTagByName: the canonical tag id of a name (no case), 0 when the name is not a tag.</summary>
-    public static int ByName(string name) => name != null && byName.TryGetValue(name, out int t) ? t : 0;
+    public static int ByName(string name) =>
+        name == null ? 0 : byName.TryGetValue(name, out int t) || ofRecipes.TryGetValue(name, out t) ? t : 0;
+
+    // the tags the exe does not list but a recipe asks for, numbered past every tag of a packet (OfRecipe)
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> ofRecipes = new(StringComparer.OrdinalIgnoreCase);
+    const int FirstOfRecipes = 0x10000;
+    static int lastOfRecipes = FirstOfRecipes - 1;
+
+    /// <summary>
+    /// The tag a recipe's ingredient names. DEPARTURE: the client drops a name its exe does not list (tag 0) and then counts the item
+    /// the ingredient is shown with. A server's newer game files ask for fish of a tier (FishTier1 to 6) this way, with a stand-in item
+    /// nobody owns, and give each such fish the same stringTag; a name of the files gets a tag of its own here, so the bag's
+    /// items with it count. The official recipes name listed tags only. Only a recipe adds names: an item's own unlisted tag stays 0.
+    /// </summary>
+    public static int OfRecipe(string name)
+    {
+        if (string.IsNullOrEmpty(name) || char.IsAsciiDigit(name[0])) return 0;
+        int tag = ByName(name);
+        return tag != 0 ? tag : ofRecipes.GetOrAdd(name, static _ => Interlocked.Increment(ref lastOfRecipes));
+    }
 
     /// <summary>
     /// The tag name of a wire tag id: KMS2_DEV InitItemTags (@0x14055b3f0, 1..219) when <paramref name="isGms2"/> is false,

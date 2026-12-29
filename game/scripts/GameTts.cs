@@ -115,12 +115,18 @@ public static class GameTts
 
         IReadOnlyList<TtsVoice> cached;
         ulong askAgainAt;
+        ServiceVoices service;   // Linux: the engine is asked once its speech service answers
 
         public IReadOnlyList<TtsVoice> Voices
         {
             get
             {
                 if (cached is { Count: > 0 }) return cached;
+                if (OperatingSystem.IsLinux() && !Headless)
+                {
+                    service ??= new ServiceVoices(SpeechDispatcher.Look, static () => DisplayServer.TtsIsSpeaking(), ReadVoices, Time.GetTicksMsec);
+                    return service.Voices;
+                }
                 ulong now = Time.GetTicksMsec();
                 if (cached != null && now < askAgainAt) return cached;
                 cached = ReadVoices();
@@ -130,12 +136,14 @@ public static class GameTts
         }
         public bool Available => Voices.Count > 0;
 
+        static bool Headless => DisplayServer.GetName() == "headless";
+
         static IReadOnlyList<TtsVoice> ReadVoices()
         {
-            if (DisplayServer.GetName() == "headless") return Array.Empty<TtsVoice>();
+            if (Headless) return Array.Empty<TtsVoice>();
             try
             {
-                using var raw = (Godot.Collections.Array)DisplayServer.TtsGetVoices();   // perf-ok: queried at first TTS use, and every 5 s at most while there is no voice
+                using var raw = (Godot.Collections.Array)DisplayServer.TtsGetVoices();   // perf-ok: once on Linux (ServiceVoices); elsewhere at the first use, and every 5 s at most while there is no voice
                 if (raw == null || raw.Count == 0) return Array.Empty<TtsVoice>();
                 var list = new List<TtsVoice>(raw.Count);
                 for (int i = 0; i < raw.Count; i++)

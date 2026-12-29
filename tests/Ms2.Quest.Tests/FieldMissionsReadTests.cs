@@ -91,4 +91,39 @@ public class FieldMissionsReadTests
         Assert.That(m.Quest(72000002)?.Conditions.Select(c => c.Type), Is.EqualTo(new[] { "talk_in" }));
         Assert.That(m.Quest(72000025)?.Conditions.Select(c => c.Type).First(), Is.EqualTo("npc"));
     }
+
+    /// <summary>Every exploration goal of the data at the lowest level: as before where its quest names no level (all of the official
+    /// files), else grey one level below its own and plain at it.</summary>
+    [Test]
+    [GameData]
+    public void OnlyGoalsWithALevelAreEverLocked()
+    {
+        var p = Packs();
+        var langs = new Ms2.Formats.World.GameStrings(p, "en").Languages;
+        var m = FieldMissions.Load(p, langs, "en", _ => true);
+        Assert.That(m.LevelFormat, Does.Contain("{0}"), "the game's own words for a needed level");
+        int all = 0, leveled = 0;
+        var wrong = new List<string>();
+        foreach (int id in Ids(p).Distinct())
+        {
+            if (m.Quest(id) is not { } q) continue;
+            for (int j = 0; j < q.Conditions.Length; j++)
+            {
+                string plain = m.ConditionText(id, j, null);
+                if (plain.Length == 0) continue;
+                all++;
+                if (q.Level > 1) leveled++;
+                bool low = FieldMissions.SaysLocked(m.GoalText(id, j, null, q.Level > 1 ? q.Level - 1 : 1));
+                if (low != q.Level > 1 || m.GoalText(id, j, null, Math.Max(1, q.Level)) != plain) wrong.Add($"{id} {j} level {q.Level}");
+            }
+        }
+        TestContext.WriteLine($"goals {all}, with a level above 1 {leveled}");
+        Assert.That(all, Is.GreaterThan(500));
+        Assert.That(wrong, Is.Empty);
+        if (!p.Exists("Resource/Gfx", "uirewarddashboarddialog.gfx")) Assert.That(leveled, Is.Zero, "the official files give no goal a level");
+        else Assert.That(leveled, Is.GreaterThan(0));
+    }
+
+    static IEnumerable<int> Ids(PackSet p) => p.List("Xml").Where(n => n.StartsWith("quest/", StringComparison.OrdinalIgnoreCase))
+        .Select(n => int.TryParse(Path.GetFileNameWithoutExtension(n), out int id) ? id : 0).Where(id => id != 0);
 }

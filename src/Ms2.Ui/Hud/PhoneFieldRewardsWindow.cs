@@ -66,10 +66,20 @@ public sealed class PhoneFieldRewardsWindow : PhonePlainWindow<FieldRewardsModel
         area.Parts.Add(Kit.Text("level", Model.LevelText(T), size, Soft, x, y + pitch / 2, width: w - clock));
         area.Parts.Add(Kit.Text("time", Model.TimeText(T), size, PhoneKit.Gold, x + w, y + pitch / 2, PhoneAlign.Right, clock));
         y += pitch;
-        Line("drops", Model.DropsText(T), size, Soft, w);
+        string next = Model.RefillText(T), about = Model.GuideText(T);
+        int later = next.Length == 0 ? 0 : (int)Math.Ceiling(Kit.Width(next, size)) + 2 * M.Gap;
+        if (later > 0) area.Parts.Add(Kit.Text("refill", next, size, PhoneKit.Gold, x + w, y + pitch / 2, PhoneAlign.Right, later));
+        Line("drops", Model.DropsText(T), size, Soft, w - later);
+        if (about.Length > 0)
+        {
+            y += M.Gap;
+            int wide = Math.Min(w, Math.Max(M.S(280), (int)Math.Ceiling(Kit.Width(about, size)) + 4 * M.Gap));
+            area.Parts.Add(Kit.Button("guide", new PhoneRect(x, y, wide, M.Button), about, ShowGuide));
+            y += M.Button + M.Gap;
+        }
         Line("possible", T("$s_reward_dashboard_possible"), size, PhoneKit.White, w);
         int end = WholeOf(area).Bottom;
-        Items(area, new PhoneRect(c.X, y + M.Gap, c.W, end - y - M.Gap), Model.Slots, static i => "item " + i);
+        Items(area, new PhoneRect(x, y + M.Gap, w, end - y - M.Gap), Model.Slots, static i => "item " + i, left: true);
 
         void Line(string name, string s, int of, uint color, int room)
         {
@@ -78,6 +88,20 @@ public sealed class PhoneFieldRewardsWindow : PhonePlainWindow<FieldRewardsModel
             y += high;
         }
     }
+
+    /// <summary>What the movie's info mark says.</summary>
+    void ShowGuide() => OpenPopup("guide", Inside, () =>
+    {
+        int size = M.S(42), w = Math.Min(M.S(1100), Inside.W - 2 * M.Gap), text = w - 4 * M.Gap, y = 0;
+        var parts = new List<PhonePart>();
+        int n = 0;
+        foreach (var p in PhoneMarkup.Paragraphs(Model.GuideTip(T), PhoneKit.White)) y = Kit.Paragraph(parts, "about " + n++, p, size, 0, y, text);
+        int h = Math.Min(y + 4 * M.Gap, Inside.H - 2 * M.Gap);
+        var inside = PopupPanel(Inside.X + (Inside.W - w) / 2, Inside.Y + (Inside.H - h) / 2, w, h).Less(M.Gap);
+        Popup.List.View = inside;
+        Popup.List.Content = y;
+        Popup.List.Parts.AddRange(parts);
+    });
 
     /// <summary>Nothing is known of a field: the movie's hint says what the window is for.</summary>
     void Hint(PhoneArea area, int x, int w)

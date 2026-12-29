@@ -121,6 +121,13 @@ public class ChatCommandFunctionTests
         Assert.That(Commands.Execute("/MoveNextChannel", a.Hooks), Is.EqualTo(1));
         Assert.That(a.Chat, Is.EqualTo(new[] { "/MoveChannel 2", "/MoveChannel 4" }));
 
+        // the newer files of a server name the same two steps so
+        var other = At(3, 5);
+        Assert.That(Commands.Execute("/PrevChannel", other.Hooks), Is.EqualTo(1));
+        Assert.That(Commands.Execute("/NextChannel", other.Hooks), Is.EqualTo(1));
+        Assert.That(other.Chat, Is.EqualTo(a.Chat));
+        Assert.That(other.Unported, Is.Empty);
+
         var edge1 = At(1, 5);
         Commands.Execute("/MovePrevChannel", edge1.Hooks);
         var edge5 = At(5, 5);

@@ -16,7 +16,7 @@ public sealed partial class SystemMenuWindowHost : NativeWindowHost
         this.controller = controller;
         Window = window;
         Window.Opening = Build;
-        Window.HeightChanged = Resize;
+        Window.HeightChanged = () => { Resize(); if (Entity != null) controller.LayoutAndClear(Player.StageW, Player.StageH); };
         Connect(Window, controller, (name, args) => Send(name, args));
         Window.Scroll.ScrollSpeed = () => Host?.Model.EffectiveUiScrollSpeed ?? UiScrollOptions.DefaultStep;
         controller.Native = Window;

@@ -30,7 +30,7 @@ public class SystemMenuWindowTests
         public bool Refuses;
         double clock;
 
-        public Bench(Form form, bool leave = false, int channels = 14, int current = 2, PhoneScreen? screen = null, string group = "", string leaveText = "Leave Dungeon", bool redCircle = false)
+        public Bench(Form form, bool leave = false, int channels = 14, int current = 2, PhoneScreen? screen = null, string group = "", string leaveText = "Leave Dungeon", bool redCircle = false, ICharacterFolder folder = null)
         {
             if (data.Value.Packs == null)
             {
@@ -59,7 +59,7 @@ public class SystemMenuWindowTests
             }
             (p.StageW, p.StageH) = (1280, 720);
             if (form != Form.Movie) p.Translate = k => k.TrimStart('$');
-            Host = new UiHost(p, C, new UiModel(data.Value.Tables));
+            Host = new UiHost(p, C, new UiModel(data.Value.Tables)) { ClientStageW = 1280, ClientStageH = 720, Folder = folder };
             Assert.That(Host.Load(), Is.True);
             Wait();
             if (form == Form.Phone) Ph.Settle();
@@ -111,13 +111,54 @@ public class SystemMenuWindowTests
         Assert.That(own.Pc.Entries, Has.Count.EqualTo(leave ? 7 : 6));
         var from = (AsDisplayObject)movie.Host.Entity;
         var at = (AsDisplayObject)own.Host.Entity;
-        Assert.That((at.Matrix.Tx, at.Matrix.Ty), Is.EqualTo((from.Matrix.Tx, from.Matrix.Ty)), "the window's place");
+        // the movie counts its hidden way out too and leaves the shorter menu half a line high; ours has what shows in the middle
+        Assert.That((at.Matrix.Tx, at.Matrix.Ty), Is.EqualTo((from.Matrix.Tx, from.Matrix.Ty + (leave ? 0 : SystemMenuWindow.Pitch / 2))).Within(0.5), "the window's place");
         for (int i = 0; i < own.Pc.Entries.Count; i++)
         {
             var child = (AsDisplayObject)movie.Host.Child(Children.First(c => c.Entry == own.Pc.Entries[i]).Child);
             var box = own.Pc.EntryBox(i);
             Assert.That((box.X, box.Y), Is.EqualTo((child.Matrix.Tx, child.Matrix.Ty)), own.Pc.Entries[i].ToString());
         }
+    }
+
+    /// <summary>What shows of the menu is in the middle of the stage, with the way out and without, and the open list of channels moves nothing.</summary>
+    [Test, GameData]
+    public void TheMenuIsInTheMiddle([Values] bool leave)
+    {
+        Bench own = new(Form.Window, leave);
+        Check();
+        own.OpenList();
+        own.Wait();
+        Assert.That(own.Pc.ListOpen);
+        Check();
+
+        void Check()
+        {
+            var e = (AsDisplayObject)own.Host.Entity;
+            Assert.That(own.Pc.Height, Is.EqualTo(leave ? 372 : 330));
+            Assert.That((e.x + SystemMenuWindow.Width / 2, e.y + own.Pc.Height / 2), Is.EqualTo((640d, 360d)));
+        }
+    }
+
+    sealed class MemoryFolder : ICharacterFolder
+    {
+        public readonly Dictionary<string, string> Files = new();
+        public string Read(string file) => Files.GetValueOrDefault(file);
+        public void Write(string file, string text) => Files[file] = text;
+    }
+
+    /// <summary>The menu has no title bar, so nothing stored places it: not the middle of a 1024x768 window that a player's folder has
+    /// from when the menu counted as a window with one, and not another dialog's file. What it stores itself has no share of the stage.</summary>
+    [Test, GameData]
+    public void NothingStoredPlacesTheMenu([Values("Dialog", "SystemMenuDialog")] string type)
+    {
+        var folder = new MemoryFolder();
+        folder.Files[type + ".xml"] = $"<{type}><transform editAlign=\"0\" x=\"775\" y=\"501\" rateX=\"0.403646\" rateY=\"0.463889\"/></{type}>";
+        Bench own = new(Form.Window, folder: folder);
+        var e = (AsDisplayObject)own.Host.Entity;
+        Assert.That((e.x + SystemMenuWindow.Width / 2, e.y + own.Pc.Height / 2), Is.EqualTo((640d, 360d)));
+        own.C.SaveTransform();
+        Assert.That(folder.Files["SystemMenuDialog.xml"], Does.Contain("transform").And.Not.Contain("rateX"));
     }
 
     [Test, GameData]
