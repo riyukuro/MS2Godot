@@ -30,7 +30,7 @@ public class NativeWindowSoundTests
         [nameof(CharacterWindow)] = new[] { "None", "Body", "DragBar", "Wedding", "Slot", "Avatar", "TitleTrack", "StatTrack",
             "StatPoint", "PointsLeft", "StatLine", "ItemLevel", "Attack", "Defense", "Job", "Level", "Trophies" },
         [nameof(CommunityWindow)] = new[] { "None", "Panel", "Bar", "ScrollTrack" },
-        [nameof(CommunityQueryWindow)] = new[] { "None", "Panel", "Bar", "Name", "Memo" },
+        [nameof(CommunityQueryWindow)] = new[] { "None", "Bar", "Name", "Memo" },
         [nameof(ChatWindow)] = new[] { "None", "Panel", "Bar", "Log", "ScrollThumb", "ScrollTrack", "Resize", "Input", "Preview" },
         [nameof(GroupChatWindow)] = new[] { "None", "Panel", "Bar", "Log", "ScrollThumb", "ScrollTrack", "MemberThumb", "MemberTrack",
             "Resize", "Input", "Member", "Preview" },
