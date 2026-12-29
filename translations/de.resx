@@ -3546,16 +3546,16 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
     <value>Dein System hat keine Stimmen zum Vorlesen.</value>
   </data>
   <data name="$s_ms2godot_say_primary_default" xml:space="preserve">
-    <value>Hauptbildschirm (Standard)</value>
+    <value>Hauptschirm (Standard)</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
-    <value>Bildschirm {0} (getrennt)</value>
+    <value>{0} (getrennt)</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
-    <value>Bildschirm {0} ({1})</value>
+    <value>{0} ({1})</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
-    <value>Bildschirm {0} ({1}, Hauptbildschirm)</value>
+    <value>{0} ({1}, primär)</value>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
     <value>{0} (nicht installiert)</value>

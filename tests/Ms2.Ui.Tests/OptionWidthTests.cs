@@ -76,4 +76,19 @@ public class OptionWidthTests
         }
         finally { Accessibility.DrawnText.Percent = was; }
     }
+
+    /// <summary>The monitors are named in full in their list, which is as wide as the resolution's above it: the original window cuts
+    /// what is longer.</summary>
+    [Test, GameData]
+    public void TheMonitorsFitTheirList([Values("en", "de", "es", "pt", "fr", "jp", "cn", "kr")] string language)
+    {
+        var words = OwnTexts.Of(language);
+        OwnWords.Tables = words.GetValueOrDefault;
+        var p = OptionFormTests.Open(setup: h => { h.Words = words.GetValueOrDefault; h.Dialog.AddOwnPages(new GameOptionTests.MonitorStore()); });
+        p.Show(p.Movie.Dialog.MovieIndex(6));
+        double room = p.Row("m_monitor").Width - 34;      // less the arrow
+        var texts = MonitorChoice.BuildRows([new(0, 3840, 2160, true), new(1, 3840, 2160, false)]).Select(r => r.Item1).Append(OwnWords.Of("{0} (Disconnected)", 3)).ToList();
+        Assert.That(p.Row("m_monitor").Width, Is.EqualTo(p.Row("m_resolution").Width));
+        Assert.That(texts.Where(t => OptionFormTests.Width(p.H, t) > room).Select(t => FormattableString.Invariant($"{t}: {OptionFormTests.Width(p.H, t):0} of {room:0}")), Is.Empty);
+    }
 }

@@ -3549,13 +3549,13 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>Principal (padrão)</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
-    <value>Monitor {0} (desconectado)</value>
+    <value>{0} (desconectado)</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
-    <value>Monitor {0} ({1})</value>
+    <value>{0} ({1})</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
-    <value>Monitor {0} ({1}, principal)</value>
+    <value>{0} ({1}, principal)</value>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
     <value>{0} (não instalado)</value>

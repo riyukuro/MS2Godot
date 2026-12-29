@@ -3547,13 +3547,13 @@
     <value>주 모니터 (기본)</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
-    <value>모니터 {0} (연결 안 됨)</value>
+    <value>{0} (연결 안 됨)</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
-    <value>모니터 {0} ({1})</value>
+    <value>{0} ({1})</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
-    <value>모니터 {0} ({1}, 주 모니터)</value>
+    <value>{0} ({1}, 주 모니터)</value>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
     <value>{0} (설치 안 됨)</value>

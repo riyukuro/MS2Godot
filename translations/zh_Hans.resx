@@ -3547,13 +3547,13 @@
     <value>主显示器（默认）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
-    <value>显示器 {0}（未连接）</value>
+    <value>{0}（未连接）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
-    <value>显示器 {0}（{1}）</value>
+    <value>{0}（{1}）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
-    <value>显示器 {0}（{1}，主显示器）</value>
+    <value>{0}（{1}，主显示器）</value>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
     <value>{0}（未安装）</value>

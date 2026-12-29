@@ -3548,13 +3548,13 @@
     <value>メイン（初期値）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
-    <value>モニター{0}（未接続）</value>
+    <value>{0}（未接続）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
-    <value>モニター{0}（{1}）</value>
+    <value>{0}（{1}）</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
-    <value>モニター{0}（{1}、メイン）</value>
+    <value>{0}（{1}、メイン）</value>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
     <value>{0}（未インストール）</value>

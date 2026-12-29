@@ -4771,16 +4771,16 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Options, choice of a list: the main monitor.</comment>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>Monitor {0} (Disconnected)</value>
-    <comment>Options, choice of a list: {0} = number of a monitor.</comment>
+    <value>{0} (Disconnected)</value>
+    <comment>Options, choice of the list named Monitor, keep it short: {0} = number of a monitor.</comment>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>Monitor {0} ({1})</value>
-    <comment>Options, choice of a list: {0} = number of a monitor, {1} = its size.</comment>
+    <value>{0} ({1})</value>
+    <comment>Options, choice of the list named Monitor, keep it short: {0} = number of a monitor, {1} = its size.</comment>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>Monitor {0} ({1}, Primary)</value>
-    <comment>Options, choice of a list: {0} = number of a monitor, {1} = its size; it is the main one.</comment>
+    <value>{0} ({1}, Primary)</value>
+    <comment>Options, choice of the list named Monitor, keep it short: {0} = number of a monitor, {1} = its size; it is the main one.</comment>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>{0} (not installed)</value>

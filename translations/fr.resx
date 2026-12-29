@@ -3549,13 +3549,13 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
     <value>Principal (par défaut)</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
-    <value>Écran {0} (débranché)</value>
+    <value>{0} (débranché)</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
-    <value>Écran {0} ({1})</value>
+    <value>{0} ({1})</value>
   </data>
   <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
-    <value>Écran {0} ({1}, principal)</value>
+    <value>{0} ({1}, principal)</value>
   </data>
   <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
     <value>{0} (non installé)</value>

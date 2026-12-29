@@ -464,7 +464,7 @@ public sealed class OwnOptionSlice
                 {
                     var withSaved = new List<(string Label, int Index)>(rows.Count + 1);
                     withSaved.AddRange(rows);
-                    withSaved.Add((OwnWords.Of("Monitor {0} (Disconnected)", saved + 1), saved));
+                    withSaved.Add((OwnWords.Of("{0} (Disconnected)", saved + 1), saved));
                     rows = withSaved;
                 }
                 choiceLists[i] = rows;
