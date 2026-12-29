@@ -78,6 +78,9 @@ else
     echo "build.sh: $repository $(source_field tag) $commit"
 fi
 python3 -I "$here/check-notices.py" "$src" "$start"
+# the plugins are built with the header here, the engine with its own
+cmp "$here/denoiser/pt_denoiser_api.h" servers/rendering/pt_denoiser_api.h ||
+    { echo "build.sh: engine/denoiser/pt_denoiser_api.h is not the engine's" >&2; exit 1; }
 
 # Prebuilt libraries as in the official builds, into bin/build_deps (LOCALAPPDATA unset: the scripts then use bin/):
 # AccessKit (screen reader support) for both; ANGLE, the Direct3D 12 SDK and Mesa NIR for Windows (4.8 needs no WinRT headers).
