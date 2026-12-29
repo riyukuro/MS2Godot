@@ -1320,7 +1320,7 @@ public partial class LiveSession : Node
     /// session-lived, so a field change keeps them.</summary>
     public readonly Ms2.Ui.FishingBookData FishingBook = new();
     /// <summary>What an extended server sends beyond the stock packets; gone with the game connection.</summary>
-    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= new() { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s) };
+    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= new() { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s), Send = Send };
     Ms2.Ui.Extended.ExtendedSession extended;
     /// <summary>The breakable objects' and liftable cubes' server states (RecvOp Breakable 0x4F, Liftable 0x73).</summary>
     public readonly Ms2.Ui.BreakableObjects Breakables = new();

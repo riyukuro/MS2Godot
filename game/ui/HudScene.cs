@@ -956,6 +956,7 @@ public partial class HudScene : Node, IUiStageHost
         EventWidgets(uiRoot);
         LearningQuest();
         WatchDailyMission();
+        EnterExtended();
         WatchMapleSurvival();
         if (unwatchCartoonBook == null) WatchCartoonBook();
         WatchWedding();

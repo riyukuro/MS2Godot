@@ -22,21 +22,28 @@ public partial class HudScene
     System.Collections.Generic.IEnumerable<ProgressLook> ExtendedLooks()
     {
         if (FieldRewardsThere) yield return FieldRewardsLook();
+        if (Native.WantedBoardCanvas.In(assets)) yield return WantedBoardLook();
     }
+
+    /// <summary>The HUD is there: what the server opens by itself has its window.</summary>
+    void EnterExtended() => EnterWantedBoard();
 
     void TickExtended()
     {
         TickFieldRewards();
+        TickWantedBoard();
     }
 
     /// <summary>The HUD goes: the session no longer calls the windows.</summary>
     void LeaveExtended()
     {
         fieldRewards?.Unwatch();
+        LeaveWantedBoard();
     }
 
     void ExtendedShot(string name)
     {
         if (name == "fieldrewards") FieldRewardsShot();
+        if (name == "wantedboard") WantedBoardShot();
     }
 }
