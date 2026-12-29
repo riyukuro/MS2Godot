@@ -24,7 +24,8 @@ namespace Ms2Godot.Net;
 /// point window the entry opens; homeconfig:&lt;cube item&gt; a notice or portal cube placed, configured through its dialog and removed;
 /// homecamera the UGC camera's shutter and saved snapshot; homemark a sale sign mark's click and the plot window it opens;
 /// homebuy a sale mark (no trophy), the plot window's contract and the terms box agreed (RequestCube 2), the bought plot on the
-/// own home; homesell the own plot's window from the game menu, its forfeit window and the name confirm (RequestCube 6).
+/// own home; homestay goes into the build mode and leaves its list open for the next move to take the player away, homeleft looks that
+/// nothing of the house is open after it; homesell the own plot's window from the game menu, its forfeit window and the name confirm (RequestCube 6).
 /// </summary>
 public partial class LiveSession
 {
@@ -572,6 +573,24 @@ public partial class LiveSession
                     if (plot) check("home address: the plot's map name comes first", address.Contains(Ms2.Ui.AddressTable.Separator));
                     return true;
                 }
+                case "homestay":
+                {
+                    bool asked = SendCraftModeEnter();
+                    await until(() => CubeCraft.InCubeMode && hud.CubePaletteReadyScripted, 60 * 10);
+                    await frames(90);
+                    foreach (string w in HouseWindows) check($"home stay: {w} is open", hud.WindowOpenScripted(w));
+                    check("home stay: the build mode and its list", asked && hud.CubePaletteReadyScripted);
+                    shot("home_stay.png");
+                    return true;
+                }
+                case "homeleft":
+                {
+                    await frames(120);
+                    foreach (string w in HouseWindows) check($"home left: {w} is shut", !hud.WindowOpenScripted(w));
+                    check("home left: no build mode and no list", !CubeCraft.InCubeMode && !hud.CubePaletteReadyScripted);
+                    shot("home_left.png");
+                    return true;
+                }
                 case "hometaxi":             // the house taxi privilege as the field's stations read it
                     GD.Print($"live: home taxi: field {fieldEntry.Current?.MapId ?? 0} home {Home?.Info?.Field20}/{Home?.Info?.Field24} privilege {HasHomeTaxiPrivilege()}");
                     return true;
@@ -580,6 +599,8 @@ public partial class LiveSession
         }
         finally { SendTap -= Tap; }
     }
+
+    static readonly string[] HouseWindows = { "homeinfo", "housingpoint", "constructhelp" };
 
     static async Task<bool> OpenEdit(Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string, bool> check)
     {
