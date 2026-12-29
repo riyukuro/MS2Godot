@@ -1292,7 +1292,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     void RunDamageHits((SkillDamage D, bool Filled, ulong Played) r, int late)
     {
         if (HitLatencyTrace.On && r.D.OwnerId == Tracker.SelfObjectId) HitLatencyTrace.Row($"spark late{late}", r.D.CastUid, r.D.AttackPoint, r.D.Targets.Count);
-        OnDamageHitEffects(r.D, r.Filled && late == 0, r.Played);
+        // an effect that throws takes neither the record's numbers nor the records and events after it
+        try { OnDamageHitEffects(r.D, r.Filled && late == 0, r.Played); }
+        catch (Exception ex) { EventFault($"hit effects of skill {r.D.SkillId}", ex); }
         if (Numbered != null) ShowNumbers(r.D);
     }
 
@@ -2002,6 +2004,17 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         LiveSession.Instance?.PcDied(r.Pvp);
     }
 
+    /// <summary>The events and hit effect records whose handling threw (a check's count).</summary>
+    public int EventFaults { get; private set; }
+
+    /// <summary>An event's handling stopped at the throw; the next event is applied in the same frame, as the session does
+    /// with its packets (<see cref="LiveSession.PacketFaults"/>).</summary>
+    void EventFault(string what, Exception ex)
+    {
+        EventFaults++;
+        GD.PushError($"field event: {what}: {ex}");
+    }
+
     void Drain(int budget = 200, double limitMs = 0)
     {
         if (heldUsers.Count > 0) TakeReadyHeld();
@@ -2012,7 +2025,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         // an add whose gear prep is not done is held with its player's events (HoldFor); the rest runs in order
         while (budget-- > 0 && Tracker.Events.TryDequeue(out var ev))
         {
-            if (!HoldFor(ev)) Apply(ev);
+            try { if (!HoldFor(ev)) Apply(ev); }
+            catch (Exception ex) { EventFault(ev.GetType().Name, ex); }
             if (end != 0 && System.Diagnostics.Stopwatch.GetTimestamp() >= end) return;
         }
     }
