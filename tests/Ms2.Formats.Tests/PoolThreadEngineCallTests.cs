@@ -319,11 +319,10 @@ public class PoolThreadEngineCallTests
             "EngineCalls.Enter and Leave, which the quit waits for; it lets them go at once when the quit has closed the calls"),
         new("scripts/NativeHeap.cs", "MallocTrim(0)", null,
             "the C library's freed memory given back after setup: malloc_trim, no engine"),
-        new("scripts/FileCacheStart.cs", "var chosen = FileCacheWarmer.Choose(Groups(dataDir, ui), room);", null,
-            "the start's read of the small files: file reads into a buffer of its own (Ms2.Formats, no engine; the folder and the " +
-            "memory are asked before it starts), its log line goes through EngineCalls; the list of the files is all it leaves"),
-        new("scripts/FileCacheStart.cs", "FileCacheWarmer.Read(again);", null,
-            "the same files once more at a field's load: as the start's read"),
+        new("scripts/FileCacheStart.cs", "FileCacheWarmer.Run(Groups(dir), room", null,
+            "the read of the small files, at the start and at a field's load: file reads into a buffer of its own (Ms2.Formats, no " +
+            "engine; the memory is asked before it starts), the layouts' folder by UiCode.DllPath, which setup's worker asks too; its log " +
+            "line goes through EngineCalls, and it ends when the quit has closed them; nothing is handed over"),
         new("scripts/ShaderFormWarm.cs", "Work(self)", null,
             "setup's list of shader forms: each form's shader and pipelines are made between EngineCalls.Enter and Leave, which the " +
             "quit waits for (a form's time), none after it; the log lines go through EngineCalls. The last worker frees the shaders of the " +

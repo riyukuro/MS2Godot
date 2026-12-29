@@ -239,6 +239,25 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
    draws the start town's effects, not the 312 skill effects).
 
+## Small files read ahead of play
+
+The game's thread still reads a few kilobytes at a time from small files in play: an npc's emotions, a reward's row, a window's layout
+at its first open. An SSD sleeps after a tenth of a second without work, and the next read then takes 5 to 15 ms, on some drives 18
+to 60. So a thread of its own (`game/scripts/FileCacheStart.cs`) reads these files once at the start and once more at each
+field's load, and keeps nothing: `Xml.m2d`, the UI's layouts and `Character.m2d`, 222 MB on the Korean client, about 100 MB more on the global one.
+
+- **It is a help and no promise.** The system holds the files in its file cache, and may take them out at any time. On a machine that builds
+  beside the game it did so after half a minute to two minutes with 20 GB free. Two pairs of sessions with a cold cache, reads of these files over 1 ms on the
+  game's thread after the launch: 0 and 6 (20 ms) with it, 4 and 12 (23 and 54 ms) without. The game's own memory does not grow; task
+  managers show the files as cached memory.
+- **Memory.** It takes a sixteenth of the free memory at most, and never more than 512 MB; a group of files that does not fit is left out. A phone with little
+  free memory reads the tables or nothing. On the global client the tables alone need 3 GB free.
+- **Slow drives.** A drive that gives less than about 300 MB/s (a hard disk, a memory card, a network folder, an SSD that others keep busy) is found by its first
+  16 MB. It is then left alone while a field loads, and for three quarters of the time otherwise. After 15 s of reading the rest is given up. This
+  is checked with a clock of the test's own (`FileCacheWarmerTests`) and was not measured on a real hard disk, nor on Windows.
+- **The log says it**, one line at the start and one for each field: `file cache: 503 files, 222 MB read ahead in 340 ms (room 512 MB)`, or why nothing was read.
+- **`MS2_FILE_CACHE=0`** in the environment turns it off.
+
 ## No pipeline compiled in play
 
 What still compiled in play after the fixes above, with empty caches on a real display (a boss fight, a skill, a hundred items on the
