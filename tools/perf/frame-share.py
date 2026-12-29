@@ -49,7 +49,7 @@ def main():
         med = work[order[n // 2]]
         print(f"## {name}: {n} frames; own work average {work.mean():.3f} median {med:.3f} "
               f"worst 1 % {work[slow].mean():.3f} (+{work[slow].mean() - med:.3f}) worst 0.1 % {work[order[-tenth:]].mean():.3f}")
-        for c in ("wall", "on_core", "ready", "phys_steps", "gcs", "gc_pause", "bytes", "render_core", "render_ready"):
+        for c in ("wall", "on_core", "ready", "phys_steps", "gcs", "gc_pause", "bytes", "render_core", "render_ready", "ui_frames"):
             v = r[:, at[c]]
             print(f"   {c:11s} round the median {v[mid].mean():10.3f}   worst 1 % {v[slow].mean():10.3f}   all {v.mean():10.3f}")
         rows = []

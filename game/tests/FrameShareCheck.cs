@@ -21,17 +21,20 @@ namespace Ms2Godot.Tests;
 /// node's own priority, and takes the time and the managed bytes since the marker before it. What runs outside the nodes'
 /// callbacks is charged to "engine: ..." entries: before the first physics step, between the steps, between physics and _Process, after _Process.
 /// Nodes made after a part began have no marker: their time goes to the next one's type. The markers are placed again for each part.
+/// --count: thousands of instructions in place of the milliseconds of the entries (Linux, our own code and the engine's, not the
+/// kernel's): they do not depend on what else the PC does. Reading the counter costs more than the time, so frames get longer.
 /// --out FILE: FILE.tsv holds the columns' names, FILE.bin one record a frame of 32-bit floats: part, round, end of the frame (s
-/// since the start), wall ms, main thread ms on a core, ms ready for one, physics steps, collections, their pause ms, bytes, the render thread's ms on a core and ready; then the
+/// since the start), wall ms, main thread ms on a core, ms ready for one, physics steps, collections, their pause ms, bytes, the render thread's
+/// ms on a core and ready, the movie frames the windows played; then the
 /// milliseconds of every entry, then its bytes. tools/perf/frame-share.py reads them. Everything is kept in arrays made before the first part.
 /// Not a check of a limit: quits with 0 once everything was measured.
 /// </summary>
 public partial class FrameShareCheck : Node
 {
-    const int LoadFrames = 60 * 600, MostFps = 4000, Most = 400, Fixed = 12;
+    const int LoadFrames = 60 * 600, MostFps = 4000, Most = 400, Fixed = 13;
     /// <summary>A long frame of --hitch: what a load or another program does to the clocks that count the steps.</summary>
     double hitchMs; int hitches;
-    static readonly string[] FixedNames = { "part", "round", "at_s", "wall", "on_core", "ready", "phys_steps", "gcs", "gc_pause", "bytes", "render_core", "render_ready" };
+    static readonly string[] FixedNames = { "part", "round", "at_s", "wall", "on_core", "ready", "phys_steps", "gcs", "gc_pause", "bytes", "render_core", "render_ready", "ui_frames" };
     static readonly string[] Engine_ = { "engine: before the frame's first step", "engine: physics", "engine: between physics and process", "engine: after process" };
 
     /// <summary>Runs right after its parent's callback.</summary>
@@ -51,6 +54,24 @@ public partial class FrameShareCheck : Node
     }
 
     [DllImport("libc")] static extern int gettid();
+    [DllImport("libc", SetLastError = true)] static extern long syscall(long number, ref CounterAsk ask, int thread, int core, int group, ulong flags);
+    [DllImport("libc")] static extern unsafe nint read(int file, void* to, nint length);
+
+    /// <summary>perf_event_attr's first form (64 bytes): what perf_event_open counts.</summary>
+    [StructLayout(LayoutKind.Sequential, Size = 64)]
+    struct CounterAsk { public uint Type, Size; public ulong Config, Period, SampleType, ReadFormat, Flags; }
+
+    bool count;
+    int counter = -1;
+
+    /// <summary>The clock of the entries: the time, or with --count this thread's instructions so far.</summary>
+    unsafe long Clock()
+    {
+        if (counter < 0) return Stopwatch.GetTimestamp();
+        long v = 0;
+        read(counter, &v, sizeof(long));
+        return v;
+    }
 
     readonly List<string> names = new();
     readonly Dictionary<string, int> entryOf = new();
@@ -60,7 +81,7 @@ public partial class FrameShareCheck : Node
     float[] rows = [];
     int rowCount;
     float[] ms = [], bytes = [];
-    long last, lastBytes, frameAt, frameBytes, began, cpu, ready, renderCpu, renderReady;
+    long uiFrames, last, lastBytes, frameAt, frameBytes, began, cpu, ready, renderCpu, renderReady;
     int cap, steps, gcs, frames, rounds = 3, round, part = -1, lastEntry;
     TimeSpan pause;
     double seconds = 10, wait = 20;
@@ -79,6 +100,7 @@ public partial class FrameShareCheck : Node
         {
             string v = i + 1 < args.Length ? args[i + 1] : null;
             if (args[i].StartsWith("--off=")) off = args[i][6..].Split(';');
+            else if (args[i] == "--count") count = true;
             else if (args[i] == "--scene") scene = v;
             else if (args[i] == "--out") outFile = v;
             else if (args[i] == "--rounds") rounds = int.Parse(v, CultureInfo.InvariantCulture);
@@ -114,7 +136,7 @@ public partial class FrameShareCheck : Node
     /// <summary>Charges what ran since the last mark to an entry.</summary>
     void Mark(int entry)
     {
-        long b = GC.GetAllocatedBytesForCurrentThread(), now = Stopwatch.GetTimestamp();
+        long b = GC.GetAllocatedBytesForCurrentThread(), now = Clock();
         if (measuring) { ms[entry] += now - last; bytes[entry] += b - lastBytes; }
         last = now; lastBytes = b;
     }
@@ -124,7 +146,7 @@ public partial class FrameShareCheck : Node
     {
         Mark(steps == 0 ? 0 : 2);
         if (!measuring) { steps = 0; return; }
-        long now = last, was = cpu, wasReady = ready, wasRender = renderCpu, wasRenderReady = renderReady;
+        long now = Stopwatch.GetTimestamp(), was = cpu, wasReady = ready, wasRender = renderCpu, wasRenderReady = renderReady;
         ReadSched(sched, ref cpu, ref ready);
         ReadSched(renderSched, ref renderCpu, ref renderReady);
         int g = GC.CollectionCount(0);
@@ -138,14 +160,15 @@ public partial class FrameShareCheck : Node
             r[4] = (cpu - was) / 1e6f; r[5] = (ready - wasReady) / 1e6f;
             r[6] = steps; r[7] = g - gcs; r[8] = (float)(held - pause).TotalMilliseconds; r[9] = lastBytes - frameBytes;
             r[10] = (renderCpu - wasRender) / 1e6f; r[11] = (renderReady - wasRenderReady) / 1e6f;
-            float scale = 1000f / Stopwatch.Frequency;
+            r[12] = Ui.As3View.Ticks - uiFrames;
+            float scale = counter >= 0 ? 0.001f : 1000f / Stopwatch.Frequency;
             for (int i = 0; i < names.Count; i++) { r[Fixed + i] = ms[i] * scale; r[Fixed + Most + i] = bytes[i]; }
             rowCount++;
         }
         Array.Clear(ms); Array.Clear(bytes);
         steps = 0; gcs = g; pause = held;
-        frameAt = now; frameBytes = lastBytes;
-        last = Stopwatch.GetTimestamp(); lastBytes = GC.GetAllocatedBytesForCurrentThread();
+        frameAt = now; frameBytes = lastBytes; uiFrames = Ui.As3View.Ticks;
+        last = Clock(); lastBytes = GC.GetAllocatedBytesForCurrentThread();
     }
 
     void ReadSched(FileStream of, ref long onCore, ref long waited)
@@ -197,6 +220,12 @@ public partial class FrameShareCheck : Node
         }
         if (part < 0)
         {
+            if (count)
+            {
+                var ask = new CounterAsk { Size = 64, Config = 1, Flags = 1 << 5 | 1 << 6 };     // instructions, without the kernel's
+                counter = (int)syscall(298, ref ask, 0, -1, -1, 0);
+                if (counter < 0) { GD.Print($"frame share: FAIL no instruction counter (error {Marshal.GetLastWin32Error()})"); GetTree().Quit(2); wait = 1e9; return; }
+            }
             RendererSettings.SetPerfFpsOverride(cap);      // over the options' own
             if (cap > 0) OS.LowProcessorUsageModeSleepUsec = 1000000 / cap;     // a headless run draws nothing and is held by this one alone
         }
@@ -214,7 +243,7 @@ public partial class FrameShareCheck : Node
         if (round == 0) GD.Print($"frame share: part {part} ({off[part]}): {markers.Count} markers, {stopped.Count + mixers.Count} nodes stopped");
         GC.Collect(); GC.WaitForPendingFinalizers();
         steps = 0; frameAt = 0; Array.Clear(ms); Array.Clear(bytes);
-        began = last = Stopwatch.GetTimestamp(); lastBytes = GC.GetAllocatedBytesForCurrentThread();
+        began = Stopwatch.GetTimestamp(); last = Clock(); uiFrames = Ui.As3View.Ticks; lastBytes = GC.GetAllocatedBytesForCurrentThread();
         measuring = true;
     }
 
