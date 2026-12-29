@@ -114,8 +114,6 @@ public sealed class NativeUpperHud : NativeHudPart
     /// <summary>The row it stands in: that of the amounts, or the last one where only that has the room.</summary>
     public double VersionY { get; private set; }
     public double GroundW { get; private set; }
-    /// <summary>From where on nothing more stands in the row: behind its last button, or behind the version's text.</summary>
-    public double FreeX { get; private set; }
     /// <summary>The height of the row's ground: two rows when the buttons have their own, three when they need two.</summary>
     public double RowsH { get; private set; } = GroundH;
     /// <summary>How far the clock and the amounts stand below their place in the movie.</summary>
@@ -245,10 +243,8 @@ public sealed class NativeUpperHud : NativeHudPart
     {
         if (HasVersion == shown && Version == text) return;
         (HasVersion, Version) = (shown, text);
-        if (finger) Arrange(); else { MeasureFree(); Mark(UpperHudMarks.Row); }
+        if (finger) Arrange(); else Mark(UpperHudMarks.Row);
     }
-
-    void MeasureFree() => FreeX = HasVersion ? Math.Max(End, VersionX + version.WidthOf(Version) + FieldMore) : End;
 
     internal void SetHotTime(bool on)
     {
@@ -338,7 +334,6 @@ public sealed class NativeUpperHud : NativeHudPart
         if (finger && y > 0 && amounts + more > widest && x + more <= widest) (VersionX, VersionY) = (x, y);
         GroundW = finger ? Math.Max(End, VersionX + more) : End + GroundMore;
         RowsH = finger ? y + FingerButton : GroundH;
-        MeasureFree();
         Mark(UpperHudMarks.Row | UpperHudMarks.Buttons | (finger ? UpperHudMarks.Notice : 0));
         HitsChanged();
     }

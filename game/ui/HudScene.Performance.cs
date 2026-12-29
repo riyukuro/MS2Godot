@@ -1,6 +1,5 @@
 using Godot;
 using Ms2.Ui;
-using Ms2.Ui.Touch;
 using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Ui;
@@ -72,9 +71,8 @@ public partial class HudScene
         var loss = live?.GameLoss;
         bool open = PerformanceOpen, withLoss = open && Settings.FrameRateLoss;
         if (loss != null) loss.Sampling = withLoss;
-        if (!open) return;
-        performance.StandBeside(PhoneWindows.Form == WindowForm.Phone || upperHudSide == null ? double.NaN : upperHudSide.FreeX);
-        performance.Update(FrameRateMeter.Process.Fps, live?.GameSession?.Latency.Average ?? 0, withLoss && loss != null ? loss.Tenths : -1);
+        if (open)
+            performance.Update(FrameRateMeter.Process.Fps, live?.GameSession?.Latency.Average ?? 0, withLoss && loss != null ? loss.Tenths : -1);
     }
 
     /// <summary>

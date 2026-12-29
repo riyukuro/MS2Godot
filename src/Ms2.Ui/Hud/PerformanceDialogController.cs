@@ -78,11 +78,6 @@ public sealed class PerformanceDialogController : UiController
     /// is about 150 px; the client's field is 86 wide and would clip the "%").</summary>
     public const double LossFieldWidth = 160;
 
-    double clientX, clientY, shownFree = double.NaN;               // m_text's place in the movie; the row's free place it has now
-
-    /// <summary>Ours: the gap to the last button of the bar at the top.</summary>
-    public const double RowGap = 12;
-
     /// <summary>The line last written into m_text, for checks; null before the first update.</summary>
     public string Text { get; private set; }
 
@@ -93,24 +88,7 @@ public sealed class PerformanceDialogController : UiController
         Host.Invoke("setTopMostEnable", true);                      // FUN_141923680(1): ASWindow::SetTopMostEnable
         text = Host.Child("m_text") as AsObject;
         clientWidth = text == null ? 0 : Rt.ToNumber(Host.Get(text, "width")); widened = false;
-        if (text != null) (clientX, clientY) = (Rt.ToNumber(Host.Get(text, "x")), Rt.ToNumber(Host.Get(text, "y")));
-        shownFps = float.NaN; shownLatency = int.MinValue; shownLoss = int.MinValue; shownFree = double.NaN;
-    }
-
-    /// <summary>
-    /// Ours, not the client's. The movie has m_text at (0, 30), which is over the clock's lower edge and the bar's announcement
-    /// line (uiupperhuddialog's m_eventText, y 32-60): the two cannot be read while an announcement runs. The line stands in the
-    /// bar's own row instead, behind its last button (<paramref name="freeX"/>, <see cref="UpperHudController.FreeX"/>), where
-    /// neither the announcement and the search sign below the row nor the bars of a target (from y 41 on) reach. NaN: no bar
-    /// there, the movie's place.
-    /// </summary>
-    public void StandBeside(double freeX)
-    {
-        if (text == null || freeX.Equals(shownFree)) return;
-        shownFree = freeX;
-        bool own = double.IsNaN(freeX);
-        Host.Set(text, "x", own ? clientX : freeX + RowGap - EntityX);
-        Host.Set(text, "y", own ? clientY : NativeUpperHud.TextY - EntityY);
+        shownFps = float.NaN; shownLatency = int.MinValue; shownLoss = int.MinValue;
     }
 
     /// <summary>
