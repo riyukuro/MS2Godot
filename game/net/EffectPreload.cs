@@ -193,8 +193,15 @@ public sealed partial class EffectPreload : Node
         if (string.IsNullOrEmpty(xml)) return;
         if (casterKind == Ms2.Audio.SoundMusicEffectState.CasterMyPc && ownFileSet.Add(xml)) ownFiles.Add(xml);
         var cls = CombatLayer.ClassOf(casterKind);
+        bool holds = HoldsTextures(casterKind);
         if (listed.TryGetValue(xml, out var was))
         {
+            // once more through the steps, for its textures (Hold), when nobody before asked for them to stay; the file itself stays as ready as it was
+            if (holds && !was.Prep.Holds)
+            {
+                was.Prep.Holds = true;
+                if (was.Prep.Stage > 0) queue.Enqueue(new FilePrep(xml, cls < was.Class ? casterKind : was.Prep.Kind) { Holds = true });
+            }
             if (cls >= was.Class) return;
             // listed again at a stronger class: the steps still to come take it, the scenes already held take it now
             listed[xml] = (cls, was.Prep);
@@ -203,15 +210,19 @@ public sealed partial class EffectPreload : Node
                 foreach (var part in parts)
                     if ((NifEntry(part) ?? StripEntry(part)) is { } entry && held.TryGetValue(entry, out var sc) && sc != null)
                         NifCache.Touch(packs, CombatLayer.SceneKey(entry), cls);
-            // once more through the steps, for its textures (Hold); the file itself stays as ready as it was
-            if (was.Prep.Stage > 0 && cls == NifCache.CacheClass.MySkill) queue.Enqueue(new FilePrep(xml, casterKind));
             return;
         }
-        var prep = new FilePrep(xml, casterKind);
+        var prep = new FilePrep(xml, casterKind) { Holds = holds };
         listed[xml] = (cls, prep);
         queue.Enqueue(prep);
         if (casterKind != Ms2.Audio.SoundMusicEffectState.CasterMyPc) npcFiles.Add(xml);
     }
+
+    /// <summary>Whether the textures of an effect listed for this caster stay as long as the field: the own PC's, the npcs' and the
+    /// field's own. A boss's skill may come minutes after the load, when the cache has let go what nothing showed since
+    /// (<see cref="NifCache.LifetimeSec"/>). Other players come and go, and theirs with them.</summary>
+    static bool HoldsTextures(int casterKind) => casterKind is not (Ms2.Audio.SoundMusicEffectState.CasterOtherPc or Ms2.Audio.SoundMusicEffectState.CasterOther
+        or Ms2.Audio.SoundMusicEffectState.CasterPet);
 
     /// <summary>Textures of the own PC that no effect names (a face's frames), made ready and held as its effects' are.</summary>
     public void AddTextures(IEnumerable<(string Archive, string Entry)> files)
@@ -222,9 +233,9 @@ public sealed partial class EffectPreload : Node
         if (textures.Count > 0) queue.Enqueue(new FilePrep(textures));
     }
     readonly HashSet<string> looseListed = new();
-    /// <summary>The nifs whose textures an own file has made ready and held (the first one that lists it).</summary>
+    /// <summary>The nifs whose textures a file has made ready and held (the first one that lists it, <see cref="HoldsTextures"/>).</summary>
     readonly HashSet<string> textured = new();
-    /// <summary>The nifs whose textures somebody else's file has made ready: not held, they stay as long as after a first use.</summary>
+    /// <summary>The nifs whose textures another player's file has made ready: not held, they stay as long as after a first use.</summary>
     readonly HashSet<string> texturedFor = new();
 
     /// <summary>No effect waits for its files (a field where players fight each other): another player's plays in the frame that asks.</summary>
@@ -538,9 +549,11 @@ public sealed partial class EffectPreload : Node
         public readonly string Xml;
         /// <summary>The caster kind of the strongest class the file was listed at (a later listing may lower it).</summary>
         public int Kind;
+        /// <summary>Its textures stay as long as the field (<see cref="HoldsTextures"/>).</summary>
+        public bool Holds;
         public FilePrep(string xml, int kind) { Xml = xml; Kind = kind; }
         /// <summary>Textures alone, without an effect file.</summary>
-        public FilePrep(List<(string, string, string)> textures) : this("", Ms2.Audio.SoundMusicEffectState.CasterMyPc) { Parts = []; Textures = textures; Stage = 2; }
+        public FilePrep(List<(string, string, string)> textures) : this("", Ms2.Audio.SoundMusicEffectState.CasterMyPc) { Parts = []; Textures = textures; Stage = 2; Holds = true; }
         /// <summary>0 nothing started, 1 the parts' list, 2 the scenes, 3 the pixels; the stage's work runs in Work.</summary>
         public int Stage;
         public Task Work;
@@ -608,9 +621,8 @@ public sealed partial class EffectPreload : Node
                             && !NifCache.HasModel(packs, CombatLayer.SceneKey(entry)))
                             entries.Add(entry);
                     var known = new List<EffectScene>();
-                    bool mine = CombatLayer.ClassOf(f.Kind) == NifCache.CacheClass.MySkill;
                     foreach (var part in f.Parts)
-                        if ((NifEntry(part) ?? StripEntry(part)) is { } entry && (mine ? textured.Add(entry) : !textured.Contains(entry) && texturedFor.Add(entry))
+                        if ((NifEntry(part) ?? StripEntry(part)) is { } entry && (f.Holds ? textured.Add(entry) : !textured.Contains(entry) && texturedFor.Add(entry))
                             && !entries.Contains(entry) && NifCache.Peek<EffectScene>(packs, CombatLayer.SceneKey(entry)) is { } there)
                             known.Add(there);
                     if (entries.Count == 0 && known.Count == 0 && !f.Parts.Exists(static part => LooseTextures(part).Count > 0)) continue;
@@ -665,10 +677,10 @@ public sealed partial class EffectPreload : Node
     static readonly List<(string Archive, string Entry)> NoTextures = [];
     /// <summary>How many textureoverride and strip parts' textures the steps made.</summary>
     public int Overrides;
-    /// <summary>The textures the steps made for the own PC's effects, and any file's textureoverride and strip textures, held while the
+    /// <summary>The textures the steps made for the effects of the own PC, the npcs and the field, and any file's textureoverride and strip textures, held while the
     /// field is in the tree: no material holds one between two casts, so the cache's sweep would drop it after its lifetime
     /// (NifCache.LifetimeSec, the texture's DependTime class) or at the next field load, and a cast after that decoded it in its frame
-    /// again. In the client a kept nif holds its textures, and the own PC's nifs stay (MySkill). The Godot array holds a reference the
+    /// again. In the client a kept nif holds its textures. The Godot array holds a reference the
     /// sweep sees (a managed list does not); let go in <see cref="_ExitTree"/>.</summary>
     readonly Godot.Collections.Array<Texture2D> overrideTextures = new();
     readonly HashSet<string> overrideKeys = new();
@@ -874,8 +886,8 @@ public sealed partial class EffectPreload : Node
         DecodedInStep += mb.Decodes - decodes0;
         if (parts == null || f.Part >= parts.Count)
         {
-            // the own PC's: every texture its effects can load is there by now (the steps above), and stays
-            if (f.Textures != null && cls == NifCache.CacheClass.MySkill)
+            // every texture its effects can load is there by now (the steps above), and stays, but for another player's
+            if (f.Textures != null && f.Holds)
                 foreach (var (key, archive, texture) in f.Textures)
                     if (NifCache.HasTexture(packs, key)) Hold(archive, texture);
             f.Done = true;
