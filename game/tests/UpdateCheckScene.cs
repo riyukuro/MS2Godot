@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2Godot.Flow;
 using Ms2Godot.Ui;
 using Ms2Godot.Ui.Native;
@@ -110,7 +111,8 @@ public partial class UpdateCheckDriver : Node
 
         Phone(banner, "launcher");
         // no package of a release: nothing to press but the notes, the page and Later
-        if (banner.ButtonTexts is not ["What's new", "Open release", "Later"]) Fail("buttons " + string.Join(", ", banner.ButtonTexts));
+        string[] names = Array.ConvertAll<string, string>(["What's new", "Open release", "Later"], OwnWords.Of);
+        if (!banner.ButtonTexts.AsSpan().SequenceEqual(names)) Fail($"buttons {string.Join(", ", banner.ButtonTexts)}, not {string.Join(", ", names)}");
         banner.ClickNews();
         await Frames(20);
         var notes = GetTree().Root.FindChild(NewsWindow.NodeName, true, false) as OwnWindow;
