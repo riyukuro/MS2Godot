@@ -45,17 +45,20 @@ public class PhonePresetTests
     public void ResetRestoresWhatTheDeviceStartedWith(int shortSide, string fsr, int limit)
     {
         var store = new Store { ShortSide = shortSide };
-        var page = new OwnOptionSlice(OwnOptionTab.Performance, store);
-        page.ResetToDefaults();
-        page.Save();
+        var pages = new[] { new OwnOptionSlice(OwnOptionTab.Performance, store), new OwnOptionSlice(OwnOptionTab.Graphics, store) };
+        foreach (var page in pages)
+        {
+            page.ResetToDefaults();
+            page.Save();
+        }
         Assert.That((store.Texts["fsr"], store.Ints["frame_limit"]), Is.EqualTo((fsr, limit)));
         Assert.That(store.Ints.GetValueOrDefault("bg_frame_limit", 30), Is.EqualTo(30));
 
         store.Texts["fsr"] = "ultra";
         store.Ints["frame_limit"] = 144;
-        page = new OwnOptionSlice(OwnOptionTab.Performance, store);
-        Assert.That(page.ResetRow("m_fsr") && page.ResetRow("m_frameLimit"), Is.True);
-        page.Save();
+        pages = new[] { new OwnOptionSlice(OwnOptionTab.Performance, store), new OwnOptionSlice(OwnOptionTab.Graphics, store) };
+        Assert.That(pages[0].ResetRow("m_fsr") && pages[1].ResetRow("m_frameLimit"), Is.True);
+        foreach (var page in pages) page.Save();
         Assert.That((store.Texts["fsr"], store.Ints["frame_limit"]), Is.EqualTo((fsr, limit)), "one row's own reset");
     }
 

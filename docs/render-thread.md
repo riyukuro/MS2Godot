@@ -835,11 +835,13 @@ follow, local, home, boss and look-center cameras have the square, as in the cli
 cameras keep the fit and its 4096 map, and so does the path tracer.
 What lies outside the square has no sun shadow. The client's shadow stops at a line there, on ground well below the target or
 beside a camera turned to a side; ours must not show one. So the field keeps where it has something a shadow falls on, as boxes in
-a grid of 300 units (`SeenGround`, filled as the field builds), and each time the view changes it works out what the picture shows
-of them, across the light. The square moves as far as that asks, and where the seen ground is wider than 4000 units it takes two
-or four times the side, with a 4096 or 8192 map (the engine rounds every other size up to a power of two, which would make the
-texel finer and the edges narrower). The texel and the places of the texels stay the same, so neither can be seen. A
-smaller map comes back after two seconds in which it would have been enough. `tests/sun_cover.tscn` looks from the highest and
+a grid of 300 units (`SeenGround`, filled as the field builds and as cubes are placed in a home), and each time the view changes it works out what the picture shows
+of them, across the light. The square moves as far as that asks, and where the seen ground is wider than 4000 units it takes twice
+the side with a 4096 map (the engine rounds every size between up to a power of two, which would make the texel finer and the edges
+narrower). The texel and the places of the texels stay the same, so neither can be seen. A view that needs more, with a wide zoom
+or lens, has the map fitted to it. A smaller map comes back after two seconds in which it would have been enough (`SunSquare`). A
+card in the processor or in a phone keeps the square of 4000 units, whose border fades out softly over up to 600 units where it
+leaves something out: the larger map costs such a card about what the square saves. `tests/sun_cover.tscn` looks from the highest and
 from other places of a field in 8 directions, with every zoom and lens the options allow, and counts the seen points outside: none. The engine
 refuses the square without the box filter, for a light with a size and beside a second light with shadows. The patch also
 gives a light's RID to `Light3D.get_base()`, which was empty.

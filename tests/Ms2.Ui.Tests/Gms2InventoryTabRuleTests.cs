@@ -62,7 +62,7 @@ public class Gms2InventoryTabRuleTests
     public void TheExtendedRuleRefilesInstrumentsScoresAndFish()
     {
         static int Ext(int type, int subtype = 0, string category = "", int survival = 0, bool piece = false) =>
-            ItemData.Gms2ExtendedTab(Tab(type, subtype, survival: survival, piece: piece), type, subtype, category);
+            Ms2.Net.Extended.ExtendedTabs.Refile(Tab(type, subtype, survival: survival, piece: piece), type, subtype, category);
         Assert.That(Ext(10, 20, "instrument"), Is.EqualTo(17));
         Assert.That(Tab(10, 20), Is.EqualTo(4), "the stock rule files it in life");
         Assert.That(Ext(10, 20, "Instrument"), Is.EqualTo(4), "an exact compare");

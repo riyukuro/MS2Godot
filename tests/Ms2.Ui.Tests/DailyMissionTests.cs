@@ -74,6 +74,41 @@ public class DailyMissionTests
         Assert.That(DailyMissionController.CanOpen(null), Is.False);
     }
 
+    /// <summary>The global client's constant DailyMissionRequireLevel: the window opens at that level; 1 in the Korean files, as the Korean
+    /// client's own code has it.</summary>
+    [Test, GameData]
+    public void TheWindowOpensAtTheFilesLevel()
+    {
+        var tables = GameTables.Shared(Packs(), "en");
+        int level = int.Parse(ClientConstantsTests.TableValue(Packs(), "DailyMissionRequireLevel") ?? "1");
+        TestContext.WriteLine($"{DataSets.Var}: level {level}");
+        Assert.That(tables.DailyMissionRequireLevel, Is.EqualTo(level));
+        if (LobbyFeatures.LocaleOf(Packs()) == "KR") Assert.That(level, Is.EqualTo(1));
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        model.Features.Add(DailyMissionController.Feature);
+        model.Player.Level = (short)level;
+        Assert.That(DailyMissionController.CanOpen(model), Is.True);
+        model.Player.Level = (short)(level - 1);
+        Assert.That(DailyMissionController.CanOpen(model), Is.False);
+    }
+
+    /// <summary>The menu's entry comes with the level: the global client makes the menu again then (uigamemenudialog.cpp:1206).</summary>
+    [Test, GameData]
+    public void TheMenuIsMadeAgainAtTheLevelOnly()
+    {
+        var model = new UiModel(new GameTables(Packs(), "en") { DailyMissionRequireLevel = 50 }) { HasLocalPlayer = true };
+        model.Player.Level = 48;
+        var c = new GameMenuController();
+        _ = new UiHost(new Ms2.Avm2.Flash.Player(new Runtime(), new System.Text.Json.Nodes.JsonObject { ["movie"] = "test" }), c, model);
+        bool At(int level) { model.Player.Level = (short)level; c.OnChangeMyLevel(); return c.Update(); }
+        At(48);
+        Assert.That(At(49), Is.False);
+        Assert.That(At(50), Is.True);
+        Assert.That(At(51), Is.False);
+        At(49);
+        Assert.That(At(52), Is.True, "more than one level at once");
+    }
+
     [Test]
     public void TheDailyMissionResetRefreshesTheWindowsThreePartsAndTheSceneListens()
     {

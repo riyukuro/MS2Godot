@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// or added against the reference, the pixels where the box differs from the wide one, and the pixels that change as the wide box
 /// moves. FAIL: the box is not on, more than <see cref="MaxLost"/> of the blocks lost, more than <see cref="MaxAdded"/> added, more
 /// than <see cref="MaxSwim"/> of the pixels changed, or the box still on with the free camera.
-/// --views a,b takes some of the views. --square original draws the box picture with the client's square instead of the field's. --half and --fade draw the box picture with another half size and border than the field's. An engine without the box: "skipped", 0.
+/// --views a,b takes some of the views. --square original draws the box picture with the client's square instead of the field's, --square small with what a small card takes. --half and --fade draw the box picture with another half size and border than the field's. An engine without the box: "skipped", 0.
 /// Files: VIEW_{none,finest,fit,box,wide}.png. Quits with 0, 1 when it fails, 2 when the field does not load.
 /// </summary>
 public partial class SunBoxShotsCheck : Node
@@ -66,7 +66,7 @@ public partial class SunBoxShotsCheck : Node
         for (int i = 0; i + 1 < args.Length; i++)
             if (args[i] == "--dir") dir = args[i + 1];
             else if (args[i] == "--half") halfAsked = args[i + 1].ToFloat();
-            else if (args[i] == "--square") original = args[i + 1] == "original";
+            else if (args[i] == "--square") { original = args[i + 1] == "original"; Field.SunSmallSquare = args[i + 1] == "small"; }
             else if (args[i] == "--fade") fade = args[i + 1].ToFloat();
             else if (args[i] == "--views") only = args[i + 1].Split(',');
         if (!RenderingServer.Singleton.HasMethod(Method)) { GD.Print("sun box shots: skipped, this engine cannot hold the sun's map to a box"); GetTree().Quit(0); return; }
@@ -142,9 +142,11 @@ public partial class SunBoxShotsCheck : Node
         cam.GlobalPosition += raise;
         if (!sun.GetBase().IsValid) { Fail("the sun has no light to name to the engine"); GetTree().Quit(1); return; }
         // the square of the eye as it now stands, with its map at once
-        f.CoverView(new(cam.GlobalTransform, target + raise, sun.GlobalBasis, cam.Fov, GetViewport().GetVisibleRect().Size.Aspect()));
+        f.CoverView(new(cam.GlobalTransform, target + raise, sun.GlobalBasis, cam.Fov, GetViewport().GetVisibleRect().Size.Aspect(), 0));
         center = Get<Vector3>(f, "sunBoxCenter");
         atlas = f.SunBoxAtlas;
+        if (atlas == 0) { Fail("the view is too wide for the square"); GetTree().Quit(1); return; }
+        if (Field.SunSmallSquare) fade = Get<Ms2.Formats.World.SunSquare>(f, "sunSquare").Border;
         if (original)
         {
             var at = target + raise; var d = -cam.GlobalBasis.Z;

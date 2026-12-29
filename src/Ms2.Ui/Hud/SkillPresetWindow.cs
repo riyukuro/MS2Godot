@@ -7,7 +7,7 @@ public enum SkillPresetSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Pr
 /// <summary>The ready ways to spend the skill points for a mouse, in the places of the original's: one button for each.</summary>
 public sealed class SkillPresetWindow : PlacedWindow
 {
-    public const double Wide = 282, Whole = 182, Edges = 65, Step = 42, PresetX = 10, PresetY = 56, PresetWide = 262, PresetHigh = 42;
+    public const double Wide = 282, Edges = 65, Step = 42, PresetX = 10, PresetY = 56, PresetWide = 262, PresetHigh = 42;
 
     static readonly PressSounds sounds = PressSounds.Of((SkillPresetSpot.None, "nothing"), (SkillPresetSpot.Body, "the panel"), (SkillPresetSpot.Bar, "the title bar"));
 
@@ -18,14 +18,15 @@ public sealed class SkillPresetWindow : PlacedWindow
     public SkillPresetWindow(SkillPresetView view)
     {
         View = view;
-        // the original finds its place before the buttons are counted
-        view.CentredSize = (Wide, Whole + 10);
+        view.CentredSize = (Wide, HeightOf(SkillBookAutoDistributeController.Buttons));
         view.Moved = () => { Relay(PlacedMarks.All & ~PlacedMarks.Own); Sized(); };
         view.Back = Back;
     }
 
     public override double Width => Wide;
-    public override double Height => Edges + View.Presets.Count * Step;
+    public override double Height => HeightOf(View.Presets.Count);
+    /// <summary>The height with so many buttons.</summary>
+    public static double HeightOf(int presets) => Edges + presets * Step;
     public override double BarHeight => 48;
     public override PressSounds Sounds => sounds;
 

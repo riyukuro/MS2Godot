@@ -15,12 +15,12 @@ namespace Ms2Godot.Tests;
 /// lens option, at 16:9 and 21:9. Rays through the picture against the field's collision give points that are seen; they come from
 /// another source than the grid the rule reads. Prints per zoom how many points lie outside of the original's square and of the
 /// area the rule takes, how often that is larger than the square, how far the seen ground reaches, and the time the rule needs.
-/// Quits with 0, 1 when a seen point is outside, 2 when the field does not load.
+/// --cubes N places N x N cubes first, as a home's owner builds. Quits with 0, 1 when a seen point is outside, 2 when the field does not load.
 /// </summary>
 public partial class SunCoverCheck : Node
 {
     const int LoadFrames = 60 * 300, RaysX = 32, RaysY = 18;
-    int frames, places = 16;
+    int frames, places = 16, cubes;
     string label = "";
 
     static T Get<T>(Field f, string name) => (T)typeof(Field).GetField(name, System.Reflection.BindingFlags.NonPublic
@@ -33,6 +33,7 @@ public partial class SunCoverCheck : Node
         var args = OS.GetCmdlineUserArgs();
         for (int i = 0; i + 1 < args.Length; i++)
             if (args[i] == "--places") places = args[i + 1].ToInt();
+            else if (args[i] == "--cubes") cubes = args[i + 1].ToInt();
             else if (args[i] == "--field") label = args[i + 1];
         GameOptions.Current.GraphicOption.ShadowLevel = 3;
         CallDeferred(MethodName.Move);
@@ -54,11 +55,33 @@ public partial class SunCoverCheck : Node
             if (++frames > LoadFrames) { GD.Print("sun cover: FAIL the field did not load"); frames = -1; GetTree().Quit(2); }
             return;
         }
+        if (cubes > 0) { PlaceCubes(f); cubes = 0; settle = 5; }
+        if (settle-- > 0) return;   // the cubes' bodies come into the space
         frames = -1;
         GetTree().Quit(Run(f) ? 0 : 1);
     }
 
-    sealed class Sum { public int Views, Larger, Capped, Rays, OutOld, Out, Deep, Atlas; public readonly int[] Of = new int[2], Took = new int[2], Must = new int[2]; public readonly double[] Texels = new double[2]; public float Need, Seen, Far, SeenFar; public string Worst = ""; }
+    int settle;
+
+    /// <summary>A home's owner built: a plateau of cubes over a square of so many cells, a step higher every three cells, from the
+    /// target on. Each must be in the grid as soon as it is placed.</summary>
+    void PlaceCubes(Field f)
+    {
+        var seen = Get<SeenGround>(f, "seenGround");
+        var cells = Get<Player>(f, "player").Cubes.Cells;
+        var t = f.CameraTarget.Value;
+        var c = Ms2.Ui.CubeCell.Of(new(t.X, -t.Z, t.Y));
+        int before = seen.Count, changes = seen.Changes;
+        var load = new List<Ms2.Net.Packets.ResponseCubePlace>();
+        for (int x = 0; x < cubes; x++)
+            for (int y = 0; y < cubes; y++)
+                load.Add(new(0, 0, 0, Ms2.Ui.CubeCell.Key(c.X - x, c.Y - y, c.Z + (x + y) / 3), Item: new Ms2.Net.Packets.CubeItemInfo { ItemId = (x + y) % 2 == 0 ? 50100101 : 50200701, Count = 1 }));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        int added = cells.Load(new Ms2.Net.Packets.LoadCubes(0, load.ToArray()), _ => true);
+        GD.Print($"sun cover: {label} {added} cubes placed ({f.PlacedCubes?.Count} drawn) in {watch.Elapsed.TotalMilliseconds:F0} ms, cells {before} to {seen.Count}, changes {seen.Changes - changes}");
+    }
+
+    sealed class Sum { public int Views, Larger, Fitted, Wide, OutSmall, Rays, OutOld, Out, Deep, Atlas; public readonly int[] Of = new int[2], Took = new int[2], Must = new int[2]; public readonly double[] Texels = new double[2]; public float Need, Seen, Far, SeenFar; public string Worst = ""; }
 
     bool Run(Field f)
     {
@@ -100,13 +123,19 @@ public partial class SunCoverCheck : Node
                         micros += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMicroseconds; calls++;
                         var centre = SunShadowBox.Center(V(spot), view.Forward);
                         var old = new N.Vector2(N.Vector3.Dot(centre, lx), N.Vector3.Dot(centre, ly));
-                        int atlas = SunShadowBox.AtlasFor(area);
+                        int atlas = SunShadowBox.SizeFor(area, false);
+                        // a view the square is too small for has the map fitted to it, which holds all up to its range
+                        bool fitted = atlas == SunShadowBox.Fitted;
+                        if (fitted) { s.Fitted++; atlas = 4096; }
                         float half = SunShadowBox.HalfOf(atlas);
                         var at = SunShadowBox.Place(old, area, half);
                         s.Views++;
                         s.Atlas = Math.Max(s.Atlas, atlas);
                         if (atlas > SunShadowBox.Atlas) s.Larger++;
-                        if (Math.Max(area.Size.X, area.Size.Y) + 2 * SunShadowBox.Margin > 2 * half + 1) s.Capped++;
+                        // a small card keeps the client's square here, with its wide border
+                        bool wide = !fitted && !SunShadowBox.Holds(SunShadowBox.Place(old, area, SunShadowBox.ClientHalf), area, SunShadowBox.ClientHalf);
+                        var onSmall = SunShadowBox.Place(old, area, SunShadowBox.ClientHalf);
+                        if (wide) s.Wide++;
                         s.Seen = Math.Max(s.Seen, Math.Max(area.Size.X, area.Size.Y)); s.SeenFar = Math.Max(s.SeenFar, area.Farthest);
                         var rays = SeenArea.None;
                         for (int i = 0; i < RaysX * RaysY; i++)
@@ -120,16 +149,17 @@ public partial class SunCoverCheck : Node
                             float depth = N.Vector3.Dot(h - eye, view.Forward);
                             s.Far = Math.Max(s.Far, depth);
                             s.Rays++;
-                            if (depth > view.Far) { s.Deep++; continue; }
+                            if (depth > (fitted ? 4000f : view.Far)) { s.Deep++; continue; }
                             var p = new N.Vector2(N.Vector3.Dot(h, lx), N.Vector3.Dot(h, ly));
                             rays.Add(p);
                             var o = N.Vector2.Abs(p - old); var q = N.Vector2.Abs(p - at);
                             float lit = SunShadowBox.Fade + SunShadowBox.FilterHalf;
                             if (Math.Max(o.X, o.Y) > SunShadowBox.ClientHalf - lit) s.OutOld++;
-                            if (Math.Max(q.X, q.Y) > half - lit) { if (s.Out++ == 0) s.Worst = $" first at {spot} turn {turn} point {hit.Position} depth {depth:F1} of {view.Far:F0}, {Math.Max(q.X, q.Y) - half + lit:F1} past, box {seen.BoxAt(h)}, area {area.Min} {area.Max} at {p}"; }
+                            if (wide) { var w = N.Vector2.Abs(p - onSmall); if (Math.Max(w.X, w.Y) > SunShadowBox.ClientHalf - lit) s.OutSmall++; }
+                            if (!fitted && Math.Max(q.X, q.Y) > half - lit) { if (s.Out++ == 0) s.Worst = $" first at {spot} turn {turn} point {hit.Position} depth {depth:F1} of {view.Far:F0}, {Math.Max(q.X, q.Y) - half + lit:F1} past, box {seen.BoxAt(h)}, area {area.Min} {area.Max} at {p}"; }
                         }
                         bool high = spots.IndexOf(spot) is > 0 and var n && n <= places / 2;
-                        int needed = SunShadowBox.AtlasFor(rays);
+                        int needed = SunShadowBox.SizeFor(rays, false);
                         int row = high ? 0 : 1;
                         s.Of[row]++; s.Texels[row] += (double)atlas * atlas / (2048.0 * 2048);
                         if (atlas > SunShadowBox.Atlas) s.Took[row]++;
@@ -137,7 +167,7 @@ public partial class SunCoverCheck : Node
                         if (rays.Any) s.Need = Math.Max(s.Need, Math.Max(rays.Size.X, rays.Size.Y));
                     }
                 GD.Print($"sun cover: {label} {z.Name} {(aspect > 2 ? "21:9" : "16:9")} views {s.Views} points {s.Rays} outside_square {s.OutOld} outside {s.Out} beyond_range {s.Deep} "
-                    + $"larger {s.Larger} capped {s.Capped} map {s.Atlas} width_rays {s.Need:F0} width_cells {s.Seen:F0} far_rays {s.Far:F0} far_cells {s.SeenFar:F0}{s.Worst}");
+                    + $"larger {s.Larger} fitted {s.Fitted} small_card wide_border {s.Wide} outside {s.OutSmall} map {s.Atlas} width_rays {s.Need:F0} width_cells {s.Seen:F0} far_rays {s.Far:F0} far_cells {s.SeenFar:F0}{s.Worst}");
                 GD.Print($"sun cover: {label} {z.Name} larger map, highest places: {s.Took[0]} of {s.Of[0]} (rays {s.Must[0]}), texels x{s.Texels[0] / Math.Max(s.Of[0], 1):F2}; "
                     + $"others: {s.Took[1]} of {s.Of[1]} (rays {s.Must[1]}), texels x{s.Texels[1] / Math.Max(s.Of[1], 1):F2}");
                 ok &= s.Out == 0;

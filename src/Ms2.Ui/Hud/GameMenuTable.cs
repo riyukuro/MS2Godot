@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using Ms2.Ui.Extended;
 
 namespace Ms2.Ui.Hud;
 
@@ -88,9 +89,6 @@ public static class GameMenuActions
     public const string OpenLongTermAttendGift = "OpenLongTermAttendGiftDialog";
     /// <summary>The characterSelect entry's handler, SendRequestQuit (@0x14193d3d0, uigamemenudialog.cpp:2158).</summary>
     public const string SelectCharacter = "FUN_14193d3d0";
-    /// <summary>The fieldrewards entry's handler: the field rewards window toggled (<see cref="RewardDashboardDialogController"/>; it has
-    /// no dialog id of its own here).</summary>
-    public const string ToggleFieldRewards = "ToggleFieldRewards";
     /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>
     public const string GameEnd = "FUN_14193d400";
 }
@@ -146,8 +144,10 @@ public sealed class GameMenuItem
 /// </summary>
 public sealed class GameMenuTable
 {
-    /// <summary>Every CGameMenuDef RegisterDefs makes (gameeventmanagercli.cpp:486-692), in the order of its ids.</summary>
-    public static IReadOnlyList<GameMenuDef> Defs => AllDefs;
+    /// <summary>Every CGameMenuDef RegisterDefs makes (gameeventmanagercli.cpp:486-692), in the order of its ids, then an
+    /// extended server's (<see cref="ExtendedMenu"/>).</summary>
+    public static IReadOnlyList<GameMenuDef> Defs => allAndExtended ??= [.. AllDefs, .. ExtendedMenu.Entries.Select(static e => e.Def)];
+    static GameMenuDef[] allAndExtended;
 
     /// <summary>RegisterDefs in its order; an entry whose feature is off is not registered. Id 51's dialog is 0x4f67 with
     /// feature 251 on, else 0x4f87. Id 50 (the Mushking Royale lobby, the restored client's gameeventmanagercli.cpp:877-889; GMS
@@ -219,8 +219,6 @@ public sealed class GameMenuTable
         new(62, "payback", "$s_gamemenu_btn_payback", "s_tooltip_gamemenu_payback", "", 0, 0x4f93, 0, Action: GameMenuActions.TogglePayback, EnabledBy: "UIPaybackDialog::IsPaybackAvailable"),
         new(63, "wedding", "$s_gamemenu_btn_wedding", "s_tooltip_gamemenu_wedding", "", 0, 0x4f8c, 0),
         new(64, "longtermattendgift", "$s_gamemenu_popup_longtermattendgift", "s_tooltip_gamemenu_longtermattendgift", "", 0, 0x4f98, 0, Action: "OpenLongTermAttendGiftDialog"),
-        new(FieldRewardsId, "fieldrewards", "$s_gamemenu_btn_fieldrewards", "s_tooltip_gamemenu_fieldrewards", "", 0, 0, 0, Action: GameMenuActions.ToggleFieldRewards, EnabledBy: RewardDashboardDialogController.OfferedName),
-        new(FishingBookId, "fishingbook", "$s_fishingbook_title", "s_tooltip_gamemenu_fishingbook", "", 0, 0x4ee6, 0),
         new(1000, "marketgroup", "$s_gamemenu_btn_market_group", "", "", 0, 0, 0),
         new(1001, "charactergroup", "$s_gamemenu_btn_character_group", "", "", 0, 0, 0),
         new(1002, "contentsgroup", "$s_gamemenu_btn_contents_group", "", "", 0, 0, 0),
@@ -234,12 +232,6 @@ public sealed class GameMenuTable
         new(2005, "marketgroup_gamepad", "$s_gamemenu_btn_market_group", "", "", 0, 0, 0),
     };
 
-    /// <summary>
-    /// The entries no stock client has: an extended server's data names them in its table/gamemenu.xml (FieldRewards, FishingBook) and brings
-    /// their icons and strings. They are registered only when the table names them, so stock data keeps the stock list.
-    /// </summary>
-    public const int FieldRewardsId = 900, FishingBookId = 901;
-
     /// <summary>The mentoring window's entry.</summary>
     public const int MentoringId = 42;
 
@@ -247,8 +239,8 @@ public sealed class GameMenuTable
     public IReadOnlyList<string> UnknownNames => unknown;
     readonly List<string> unknown = new();
 
-    /// <summary>Parse_14021b830 (commonenum.cpp, the table at 0x143aac760): a menu id by its XML name, 0 for an unknown one; and the two
-    /// names of an extended server's data.</summary>
+    /// <summary>Parse_14021b830 (commonenum.cpp, the table at 0x143aac760): a menu id by its XML name, 0 for an unknown one (<see cref="IdOf"/> knows an
+    /// extended server's names too).</summary>
     static readonly Dictionary<string, int> Ids = new(StringComparer.Ordinal)
     {
         ["WorldMap"] = 1, ["Mail"] = 2, ["Commuty"] = 3, ["Guild"] = 4, ["LevelUp"] = 5, ["Arcade"] = 6, ["Option"] = 7,
@@ -262,8 +254,7 @@ public sealed class GameMenuTable
         ["CharacterSelect"] = 48, ["GameExit"] = 49, ["SurvivalMap"] = 50, ["AdventureLevel"] = 51, ["WorldChampion"] = 52,
         ["CashAttend"] = 53, ["ChangeJob"] = 54, ["Lapenshard"] = 55, ["MushkingRoyal"] = 56, ["CoupleDanceEvent"] = 57,
         ["MeratCharge"] = 58, ["PssbShop"] = 59, ["CollectItemGroupEvent"] = 60, ["BingoEvent"] = 61, ["Payback"] = 62,
-        ["Wedding"] = 63, ["LongTermAttendGift"] = 64, ["FieldRewards"] = FieldRewardsId,
-        ["FishingBook"] = FishingBookId, ["MarketGroup"] = 1000, ["CharacterGroup"] = 1001, ["ContentsGroup"] =
+        ["Wedding"] = 63, ["LongTermAttendGift"] = 64, ["MarketGroup"] = 1000, ["CharacterGroup"] = 1001, ["ContentsGroup"] =
         1002, ["GameGroup"] = 1003, ["CommunityGroup"] = 1004, ["GamePad_SystemGroup"] = 2000, ["GamePad_CharacterGroup"] =
         2001, ["GamePad_ContentsGroup"] = 2002, ["GamePad_GameGroup"] = 2003, ["GamePad_CommunityGroup"] = 2004,
         ["GamePad_MarketGroup"] = 2005,
@@ -285,8 +276,6 @@ public sealed class GameMenuTable
     {
         foreach (var d in AllDefs)
         {
-            if (d.Id is FieldRewardsId or FishingBookId && !Names(xml, d.Id)) continue;
-            if (d.Id == FieldRewardsId && movieExists?.Invoke(RewardDashboardDialogController.MovieName) == false) continue;
             if (d.Feature != 0 && !featureOn(d.Feature)) continue;
             var def = d.Id == 51 && !featureOn(251) ? d with { UiId = 0x4f87 }
                 : d.Id == 50 && featureOn(SurvivalPassFeature) ? d with { UiId = 0x4fc1 }
@@ -294,6 +283,8 @@ public sealed class GameMenuTable
             defs[def.Id] = def;
             order.Add(def);
         }
+        foreach (var e in ExtendedMenu.Entries)
+            if (Names(xml, e.Def.Id) && (e.Movie == null || movieExists?.Invoke(e.Movie) != false)) { defs[e.Def.Id] = e.Def; order.Add(e.Def); }
         var root = xml?.Root;
         if (root == null || root.Name != "ms2") return;
         foreach (var set in root.Elements("menuSet"))
@@ -314,7 +305,7 @@ public sealed class GameMenuTable
         {
             if (set >= 0 && SetOf((string)s.Attribute("type")) != set) continue;
             foreach (var e in s.Descendants())
-                if (Ids.TryGetValue((string)e.Attribute("id") ?? "", out int named) && named == id) return true;
+                if (IdOf((string)e.Attribute("id") ?? "") == id) return true;
         }
         return false;
     }
@@ -358,7 +349,7 @@ public sealed class GameMenuTable
     {
         var item = new GameMenuItem
         {
-            Id = Ids.TryGetValue((string)e.Attribute("id") ?? "", out int id) ? id : 0,
+            Id = IdOf((string)e.Attribute("id") ?? ""),
             FilterType = (string)e.Attribute("filterType") ?? "",
             FilterValue = (string)e.Attribute("filterValue") ?? "",
             FilterEventId = Int((string)e.Attribute("filterValue")),
@@ -375,10 +366,13 @@ public sealed class GameMenuTable
     bool Known(XElement e)
     {
         string name = (string)e.Attribute("id") ?? "";
-        if (Ids.TryGetValue(name, out int id) && (id != FieldRewardsId || defs.ContainsKey(id))) return true;   // field rewards without its movie: no entry
+        int id = IdOf(name);
+        if (id != 0 && (ExtendedMenu.Find(id) == null || defs.ContainsKey(id))) return true;   // an extended server's entry without its window: no entry
         if (!unknown.Contains(name)) unknown.Add(name);
         return false;
     }
+
+    static int IdOf(string name) => Ids.TryGetValue(name, out int id) ? id : ExtendedMenu.Find(name)?.Def.Id ?? 0;
 
     static int Int(string s) => int.TryParse(s?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
 

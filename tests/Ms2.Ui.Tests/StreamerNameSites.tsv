@@ -52,6 +52,8 @@ game/ui/native/CommunityCanvas.cs	look.Name	1	not a name of a player: the text s
 game/ui/native/CommunityCanvas.cs	row.Name	1	masked before: the row holds what ShownName gave
 game/ui/native/GuildCanvas.Pages.cs	win.MasterName	1	masked before: the controller gives the window the shown name and finds the real one for the request
 game/ui/native/LabelSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
+game/ui/native/MailCanvas.cs	l.Sender	1	masked where it is made: the letter carries the shown name of a player
+game/ui/native/MailCanvas.cs	sender	1	not a name: the field of the page the sender is written in
 game/ui/native/MapPainter.cs	f.Name	-	game data
 game/ui/native/MarkSignArt.cs	First(title, nameBlock, Plain(name))	-	game data
 game/ui/native/NGameMenu.cs	name	-	game data
@@ -468,7 +470,7 @@ src/Ms2.Ui/Hud/RankPvPDialogController.cs	Handler(name, a)	-	game data
 src/Ms2.Ui/Hud/RealEstateDialogController.cs	OwnerName	1	stays real: the report request needs the real name
 src/Ms2.Ui/Hud/RecallUserBox.cs	new RecallUserText(invite.Name, 4)	1	a send: the server gets the name
 src/Ms2.Ui/Hud/ReportDialogController.cs	target	-	game data
-src/Ms2.Ui/Hud/RewardDashboardDialogController.cs	Name	-	game data
+src/Ms2.Ui/Extended/RewardDashboardDialogController.cs	Name	-	game data
 src/Ms2.Ui/Hud/RewardNotifyController.cs	CountedName(name, n)	-	game data
 src/Ms2.Ui/Hud/RewardNotifyController.cs	name	-	game data
 src/Ms2.Ui/Hud/RoomStageDungeonCli.cs	name	-	game data
@@ -630,8 +632,11 @@ src/Ms2.Ui/UiController.cs	target	-	game data
 src/Ms2.Ui/UiHost.cs	target	-	game data
 src/Ms2.Ui/UiModel.cs	name	-	game data
 src/Ms2.Ui/UiSound.cs	name	-	game data
-src/Ms2.Ui/Hud/PhoneFieldRewardsWindow.cs	Model.Name	-	game data
-src/Ms2.Ui/Hud/PhoneFieldRewardsWindow.cs	name	1	not drawn: a part's own name
+src/Ms2.Ui/Extended/PhoneFieldRewardsWindow.cs	Model.Name	-	game data
+src/Ms2.Ui/Extended/PhoneFieldRewardsWindow.cs	name	1	not drawn: a part's own name
+src/Ms2.Ui/Extended/PhoneWantedBoardWindow.cs	c.Name	-	game data
+src/Ms2.Ui/Extended/WantedBoardDialogController.cs	Name	-	game data
+src/Ms2.Ui/Extended/WantedBoardDialogController.cs	c.Name	-	game data
 src/Ms2.Ui/Shop/MeratMarketDialogController.Native.cs	target	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	r.Name	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	name	-	game data

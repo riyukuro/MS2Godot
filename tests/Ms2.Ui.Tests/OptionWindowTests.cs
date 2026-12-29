@@ -195,6 +195,8 @@ public partial class OptionWindowTests
         var lists = form.Groups.SelectMany(g => g.Sheets.Select(s => form.Read(s.Label)).Append(form.Read(g.Label))).ToHashSet();
         for (int i = 0; i < form.Hits.Count; i++) Assert.That(lists, Does.Contain(w.MenuText(i + 1)[..^(form.Hits[i].Label.Length + 2)]));
         Assert.That(form.Hits.Any(h => !lists.Contains(h.Page)), "a page whose own name is another one");
+        var pages = form.Hits.Select((h, i) => (h.TabIndex, Name: w.MenuText(i + 1)[..^(h.Label.Length + 2)])).Distinct().ToList();
+        Assert.That(pages.Select(p => p.Name), Is.Unique, "two pages under one name");
         form.Search("no such row");
         Assert.That(w.MenuText(0), Is.EqualTo("words of s_ms2godot_option_no_match"));
     }
@@ -339,7 +341,7 @@ public partial class OptionWindowTests
                 double cy = box.Y + box.Height / 2;
                 // a slider in the middle of a step: the movie's tracks are up to three units longer or shorter than each other
                 double steps = c.Kind == OptionKind.Slider ? Math.Round((c.Max - c.Min) / c.Step) : 1;
-                double half = c.Kind == OptionKind.Slider ? (OptionWindow.SliderLead + OptionWindow.SliderRange * Math.Floor(steps / 2) / steps) / box.Width : 0.5;
+                double half = c.Kind == OptionKind.Slider ? (OptionWindow.SliderLead + OptionWindow.RangeOf(c) * Math.Floor(steps / 2) / steps) / box.Width : 0.5;
                 foreach (double part in c.Kind == OptionKind.Drop ? new[] { 0.5 } : new[] { 0.02, half, 0.97 })
                 {
                     string when = $"{page} {c.Kind} {c.Name} pressed at {part}";

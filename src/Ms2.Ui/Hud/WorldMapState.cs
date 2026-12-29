@@ -154,6 +154,14 @@ public class WorldMapState : IWorldMapWindow
         if (!filling) PartsChanged();
     }
 
+    public void UpdateStars(IReadOnlyDictionary<string, object> o)
+    {
+        if (Find(Rt.ToInt32(o["index"]), Rt.ToUint32(o["fieldSN"])) is not { } f) return;
+        f.ReadStars(o);
+        Mark(f.Flies ? WorldMapDirty.Flying : WorldMapDirty.Marks);
+        if (!filling) PartsChanged();
+    }
+
     static readonly Comparison<MapField> ByIndex = static (a, b) => a.Index != b.Index ? a.Index.CompareTo(b.Index) : a.Order.CompareTo(b.Order);
 
     public void Complete()

@@ -42,35 +42,45 @@ public sealed class SunShadowBoxTests
         Assert.That(SunShadowBox.HalfOf(SunShadowBox.Atlas), Is.EqualTo(SunShadowBox.ClientHalf));
     }
 
+    static SeenArea Seen(float x0, float y0, float x1, float y1) => new(new(x0, y0), new(x1, y1), 1000);
+
     [Test]
     public void The_square_moves_no_farther_than_the_seen_ground_asks()
     {
-        float m = SunShadowBox.Margin, half = SunShadowBox.ClientHalf;
-        SeenArea Seen(float x0, float y0, float x1, float y1) => new(new(x0, y0), new(x1, y1), 1000);
+        const float m = SunShadowBox.Margin + SunShadowBox.Step, half = SunShadowBox.ClientHalf;
         // what the client's square holds leaves it where it is
-        var held = Seen(-1900, -900, 1500, 1900);
-        Assert.That(SunShadowBox.AtlasFor(held), Is.EqualTo(SunShadowBox.Atlas));
+        var held = Seen(-1850, -900, 1500, 1850);
         Assert.That(SunShadowBox.Place(Vector2.Zero, held, half), Is.EqualTo(Vector2.Zero));
         // ground past one side pulls it there, by as much
         var past = Seen(-2300, -900, 1000, 900);
-        Assert.That(SunShadowBox.AtlasFor(past), Is.EqualTo(SunShadowBox.Atlas));
         Assert.That(SunShadowBox.Place(Vector2.Zero, past, half), Is.EqualTo(new Vector2(-300 - m, 0)));
-        // wider than the square: a larger map with the same texel, which holds all of it
-        var wide = Seen(-3000, -900, 2000, 900);
-        int atlas = SunShadowBox.AtlasFor(wide);
-        Assert.That(atlas, Is.EqualTo(4096));
-        half = atlas * SunShadowBox.ClientTexel / 2;
-        var c = SunShadowBox.Place(Vector2.Zero, wide, half);
-        Assert.That(c.X - half, Is.LessThanOrEqualTo(-3000 - m + 0.01f));
-        Assert.That(c.X + half, Is.GreaterThanOrEqualTo(2000 + m - 0.01f));
-        Assert.That(SunShadowBox.Holds(c, wide, half), Is.True);
-        Assert.That(SunShadowBox.Holds(c + new Vector2(2000, 0), wide, half), Is.False);
-        // a card whose largest map does not hold it
-        Assert.That(SunShadowBox.AtlasFor(wide, 4095), Is.EqualTo(2048));
-        Assert.That(SunShadowBox.Holds(SunShadowBox.Place(Vector2.Zero, wide, SunShadowBox.ClientHalf), wide, SunShadowBox.ClientHalf), Is.False);
-        // the engine takes only powers of two: another side would be another texel
-        for (float w = 100; w < 20000; w += 90)
-            Assert.That(System.Numerics.BitOperations.IsPow2(SunShadowBox.AtlasFor(Seen(0, 0, w, 50))), Is.True);
         Assert.That(SunShadowBox.Place(new(7, 8), SeenArea.None, half), Is.EqualTo(new Vector2(7, 8)));
+        // the larger one holds all of a wider ground
+        var wide = Seen(-3000, -900, 2000, 900);
+        var c = SunShadowBox.Place(Vector2.Zero, wide, 2 * half);
+        Assert.That(SunShadowBox.Holds(c, wide, 2 * half), Is.True);
+        Assert.That(SunShadowBox.Holds(c + new Vector2(2000, 0), wide, 2 * half), Is.False);
+    }
+
+    [TestCase(3700, 2048, 2048), TestCase(5000, 4096, 2048), TestCase(7700, 4096, 2048), TestCase(8000, SunShadowBox.Fitted, SunShadowBox.Fitted)]
+    public void One_rule_says_how_large_the_square_is(float wide, int size, int onSmallCard)
+    {
+        Assert.That(SunShadowBox.SizeFor(Seen(0, 0, wide, 50), false), Is.EqualTo(size));
+        Assert.That(SunShadowBox.SizeFor(Seen(0, 0, 50, wide), true), Is.EqualTo(onSmallCard));
+    }
+
+    [Test]
+    public void The_border_widens_bit_by_bit_with_what_the_square_leaves_out()
+    {
+        const float half = SunShadowBox.ClientHalf;
+        float last = SunShadowBox.BorderFor(Vector2.Zero, Seen(-1000, -100, 1000, 100), half);
+        Assert.That(last, Is.EqualTo(SunShadowBox.Fade));
+        for (float x = 1000; x < 3000; x += 5)
+        {
+            float b = SunShadowBox.BorderFor(Vector2.Zero, Seen(-1000, -100, x, 100), half);
+            Assert.That(b - last, Is.InRange(0, SunShadowBox.Fade + 0.01f), $"at {x}");
+            last = b;
+        }
+        Assert.That(last, Is.EqualTo(SunShadowBox.LongFade));
     }
 }

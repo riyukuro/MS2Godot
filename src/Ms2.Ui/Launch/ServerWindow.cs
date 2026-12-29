@@ -251,7 +251,7 @@ public sealed class ServerWindow : IDrawn
     }
 
     /// <summary>Time for a held arrow of the scroll bar.</summary>
-    public void Advance(double dt) => Scroll.Advance(dt, Hover == Pressed);
+    public void Advance(double dt) => Scroll.Advance(dt);
     public bool Counting => Scroll.Repeating;
 
     // ---- the keys and the pad

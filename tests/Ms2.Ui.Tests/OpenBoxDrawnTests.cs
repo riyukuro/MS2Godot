@@ -384,6 +384,15 @@ public class OpenBoxDrawnTests
 
     [GameData]
     [Test]
+    public void AHeldButtonLeavesTheTooltipsAsTheMoviesDoes()
+    {
+        // the capsules' belt explains its items only natively, the pets' machine has one part that explains itself
+        Rig movie = new(OpenBoxKind.Lullu, BoardLook.Movie), native = new(OpenBoxKind.Lullu, BoardLook.Desktop);
+        HeldTooltips.AreTheMovies(movie.Host, native.Host, native.Pc, native.Pc.Window.Width, native.Pc.Window.Height, round: false);
+    }
+
+    [GameData]
+    [Test]
     public void AnotherLookSendsNothingTwiceAndKeepsWhatCameOut([ValueSource(nameof(Kinds))] OpenBoxKind kind)
     {
         var r = new Rig(kind, BoardLook.Desktop);

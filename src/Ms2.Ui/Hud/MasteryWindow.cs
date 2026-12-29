@@ -33,7 +33,7 @@ public sealed class MasteryWindow : PlacedWindow
     public MasteryWindow(MasteryView view) : base(3)
     {
         View = view;
-        view.CentredSize = (967.9, 864);
+        view.CentredSize = (W, H);     // what shows: the movie counts what it hides too
         view.Moved = Moved;
         view.First = () => List.First;
         view.ScrollTo = row => { if (List.Bar.MoveTo((int)(row * RowHigh))) Relay(PlacedMarks.Scrolled | PlacedMarks.States); };

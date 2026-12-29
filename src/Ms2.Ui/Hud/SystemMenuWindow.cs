@@ -141,7 +141,7 @@ public sealed partial class SystemMenuWindow : SystemMenuState, IDrawnWindow
     public SystemMenuHit Pressed => pressed;
     public bool Pressing => pressed.Part != SystemMenuSpot.None;
     public bool Counting => Scroll.Repeating;
-    public void Advance(double dt) { if (Counting) Scroll.Advance(dt, hover == pressed); }
+    public void Advance(double dt) { if (Counting) Scroll.Advance(dt); }
 
     public SystemMenuWindow() => Scroll.Moved = () => Mark(Dirty.List);
 

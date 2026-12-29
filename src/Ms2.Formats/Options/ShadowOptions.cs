@@ -1,5 +1,17 @@
 namespace Ms2.Formats.Options;
 
+/// <summary>The sun's map at one quality. The default value is the client's.</summary>
+/// <param name="Square">The one square for all views, by its map at the client's texel; 0: as large as the view needs.</param>
+/// <param name="SquareSide">The map of that square in texels a side, a power of two as every map of the engine.</param>
+/// <param name="Shift">The other maps have half the client's texels a side, this many times over.</param>
+public readonly record struct SunMapLevel(int Square, int SquareSide, int Shift)
+{
+    /// <summary>The map's side in texels for a square of this size, or for the fitted map of this side.</summary>
+    public int MapSide(int full) => Square > 0 && full == Square ? SquareSide : full >> Shift;
+    /// <summary>The map is the client's.</summary>
+    public bool Full => Square == 0 && Shift == 0;
+}
+
 /// <summary>
 /// The shadow rows of the graphics page, ours. The client has one list, "none", "simple" and "real time", for its shadowLevel
 /// 0, 2 and 3. By its table (graphicoption.xml, the same rows in every data set) those are two things in one: whether the sun casts
@@ -33,11 +45,19 @@ public static class ShadowOptions
     public static int LevelOf(bool sun, bool round, int stored) =>
         SunCasts(stored) == sun && Round(stored) == round ? stored : sun ? round ? 2 : 3 : round ? 1 : 0;
 
-    /// <summary>The side of the sun's map: <paramref name="full"/> with the client's texel, or half of it.</summary>
-    public static int MapSide(int quality, int full) => quality is Low or Medium ? full / 2 : full;
-    /// <summary>Whether the shadowed square grows to all ground in the picture. At low quality it keeps the client's size and fades out
-    /// at its border.</summary>
-    public static bool CoversView(int quality) => quality != Low;
+    /// <summary>
+    /// What a quality asks of the sun's map. High is the client's texel over all that the view shows. Medium shows the same on a map of
+    /// half the side, which takes about half of what the shadow costs the graphics card. Low has one map of 512, over a square of 3000
+    /// units that lies nearer the character than the client's 4000 and ends in a long soft border: the shape of a character's shadow
+    /// is still seen, which the whole view on that map does not leave. A map of 8192 for the widest views, in place of the fitted
+    /// one, costs four to five times as much as that and is in no quality. (tests/SunLevelCostCheck.cs measures them.)
+    /// </summary>
+    public static SunMapLevel MapOf(int quality) => quality switch
+    {
+        Low => new(1536, 512, 2),
+        Medium => new(0, 0, 1),
+        _ => default,
+    };
 
     static int Clamp(int quality) => quality is Low or Medium ? quality : High;
 

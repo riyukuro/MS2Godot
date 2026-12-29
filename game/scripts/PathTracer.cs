@@ -155,6 +155,11 @@ public static class PathTracer
     public static bool PipelinesCompiling =>
         (hasNotReady ??= RenderingServer.Singleton.HasMethod(Names.NotReady)) && (NotReady() & PipelineCompilation) != 0;
 
+    /// <summary>A shader is being compiled on the engine's threads (<see cref="ShaderCompilation"/>); false on an engine without the
+    /// not-ready reasons. A render-thread round trip, on any thread.</summary>
+    public static bool ShadersCompiling =>
+        (hasNotReady ??= RenderingServer.Singleton.HasMethod(Names.NotReady)) && (NotReady() & ShaderCompilation) != 0;
+
     /// <summary>The traced hit shaders are built: the field's lights and sky can switch to their traced forms.</summary>
     public static bool ShadersReady => (NotReady() & RtShaderCompilation) == 0;
 

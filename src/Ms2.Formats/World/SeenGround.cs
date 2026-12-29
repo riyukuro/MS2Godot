@@ -47,6 +47,9 @@ public sealed class SeenGround
     readonly Dictionary<(int, int, int), Cells> groups = new();
     Cells[] list;
 
+    /// <summary>Goes up when something is added: the same view may show more now.</summary>
+    public int Changes { get; private set; }
+
     /// <summary>How many cells hold something.</summary>
     public int Count { get { int n = 0; foreach (var g in groups.Values) n += g.In.Count; return n; } }
 
@@ -95,6 +98,7 @@ public sealed class SeenGround
                     Put((x, y, z), new Box { Min = Vector3.Max(min, at - new Vector3(Skin)), Max = Vector3.Min(max, at + new Vector3(Cell + Skin)) });
                 }
         list = null;
+        Changes++;
     }
 
     static int Div(int v) => v >= 0 ? v / Group : (v + 1) / Group - 1;

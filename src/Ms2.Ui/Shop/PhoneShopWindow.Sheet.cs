@@ -66,11 +66,10 @@ public sealed partial class PhoneShopWindow
         var cells = new List<PhoneKit.Cell>();
         // the list can have changed while the menu was open
         void Add(string name, string label, Action<int> act) => cells.Add(new(name, label, () => { if (ChosenRow is >= 0 and var i && Shop.Rows[i] is var r && (r.Kind, r.Serial) == (row.Kind, row.Serial)) act(i); }));
-        bool shown = ShopWindow.ShowsOnly(row);
-        if (!shown && controller.CanPreviewItem(item)) Add("try on", Own("try_on"), Shop.Use);
+        if (controller.CanPreviewItem(item)) Add("try on", Own("try_on"), Shop.Use);
         if (Shop.HasPreview(row)) Add("preview", Bags("preview"), Shop.Preview);
         if (row["showRecipe"] is true) Add("recipe", Own("recipe"), i => Shop.Report?.Invoke("onClickRecipe", new object[] { Shop.Rows[i], (double)Details.Box.X, (double)Details.Box.Y }));
-        if (!shown) Add("link", Bags("link"), Shop.Link);
+        Add("link", Bags("link"), Shop.Link);
         More(cells);
     }
 

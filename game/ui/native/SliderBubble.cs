@@ -3,7 +3,7 @@ using Godot;
 namespace Ms2Godot.Ui.Native;
 
 /// <summary>
-/// What a slider says over its thumb while it is held. The clip in it moves and fades in once, so the parts are drawn where that clip has
+/// What a slider says over its thumb under the mouse or while it is held. The clip in it moves and fades in once, so the parts are drawn where that clip has
 /// them and the layer goes through its frames.
 /// </summary>
 sealed class SliderBubble(NativeWindowCanvas canvas, NativePictures pics, double fps)

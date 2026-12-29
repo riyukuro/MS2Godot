@@ -15,6 +15,7 @@ namespace Ms2Godot.Tests;
 /// - An npc added before FollowNpc is not in the layer until CatchUp, and is after it (the own pc's follow lookup); in a field
 ///   entry's burst only the events up to that add run, the ones after it stay queued for the frames' budget.
 /// - A CatchUp for an object no queued event names runs nothing.
+/// - A burst of npcs, however slow, holds back no event behind it (their bodies are spread, res://tests/npc_body_turns.tscn).
 /// - Insignia on a player added just before (RemoteLayer.SetSymbol) applies the add first.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -60,24 +61,17 @@ public partial class RemotePacketOrderCheck : Node3D
         layer.SetSymbol(43, 2, true);
         Check(layer.Tracker.Events.IsEmpty, "Insignia did not apply the player's add before it");
 
-        // a new channel's objects on a field that stays: a frame stops at its time, the order stays, a packet still finds its object,
-        // and nothing waits longer than the limit
+        // what comes behind a burst of npcs in the queue does not wait for them: another object's packets are none of theirs
         var frame = typeof(RemoteLayer).GetMethod("DrainFrame", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        void Burst(int first) { for (int i = 0; i < 6; i++) AddNpc(first + i); }
+        if (frame == null) Check(false, "no RemoteLayer.DrainFrame");
         layer.NpcAdded = _ => System.Threading.Thread.Sleep(5);   // an npc that costs more than one frame's share
-        layer.SpreadAdds(60_000);
-        Burst(200);
+        for (int i = 0; i < 6; i++) AddNpc(300 + i);
+        for (int i = 0; i < 50; i++) Other(400 + i);
+        layer.Tracker.Events.Enqueue(new UserAddedEvent(0, new FieldAddUser { ObjectId = 45, User = new UserBlock { Name = "r45", CharacterId = 145, Gender = 1 } }, false));
         frame?.Invoke(layer, null);
-        Check(layer.Tracker.Events.Count == 5, $"a spread frame made {6 - layer.Tracker.Events.Count} npcs that cost 5 ms each (want 1)");
-        frame?.Invoke(layer, null);
-        Check(layer.Tracker.Events.TryPeek(out var next) && next is NpcAddedEvent { Npc.ObjectId: 202 }, "the spread frames do not keep the order");
-        layer.CatchUp(204, npc: true);
-        Check(layer.FollowPoseOf(204) != null && layer.Tracker.Events.Count == 1, "a packet does not find an npc whose turn has not come");
-        frame?.Invoke(layer, null);
-        layer.SpreadAdds(0);
-        Burst(300);
-        frame?.Invoke(layer, null);
-        Check(layer.Tracker.Events.IsEmpty, "after the limit the frames still hold npcs back");
+        Check(layer.Tracker.Events.IsEmpty, $"{layer.Tracker.Events.Count} of 57 events wait behind a burst of npcs");
+        for (int i = 0; i < 6; i++) Check(layer.FollowPoseOf(300 + i) != null, $"npc {300 + i} of the burst is not here after its frame");
+        layer.NpcAdded = null;
 
         GD.Print($"remote packet order: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

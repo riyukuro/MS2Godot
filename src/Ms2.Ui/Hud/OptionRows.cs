@@ -21,6 +21,10 @@ public sealed record OptionRowDef(OptionKind Kind, string Name, string Text, dou
     public float Min { get; init; }
     public float Max { get; init; }
     public float Step { get; init; }
+    /// <summary>How long a slider's track is.</summary>
+    public double Track { get; init; }
+    /// <summary>A slider with a mark under each of its steps.</summary>
+    public bool Marked { get; init; }
     public string Tip { get; init; }
     /// <summary>The row's tooltip has a picture, told by the controller.</summary>
     public bool PictureTip { get; init; }
@@ -70,26 +74,29 @@ public static class OptionRows
     static OptionRowDef Radio(string group, string name, string text, double y) => new(OptionKind.Radio, name, S + text, 26.2, y, 436.9, 27) { Group = group };
     static OptionRowDef Line(double y, double x = 1) => new(OptionKind.Line, null, null, x, y, LineWidth, 2);
     static OptionRowDef Head(string text, double y, double x = 16, double width = 428, string needs = null) => new(OptionKind.Heading, null, S + text, x, y, width, 24) { Needs = needs };
-    static OptionRowDef Slider(string name, double y, float min, float max, float step, double width = 276, double x = 23) =>
-        new(OptionKind.Slider, name, null, x, y, width, RowHeight) { Min = min, Max = max, Step = step };
+    static OptionRowDef Slider(string name, double y, float min, float max, float step, double width = 276, double x = 23, double? track = null) =>
+        new(OptionKind.Slider, name, null, x, y, width, RowHeight) { Min = min, Max = max, Step = step, Track = track ?? width - 3 };
     static OptionRowDef Drop(string name, double x, double y, double width) => new(OptionKind.Drop, name, null, x, y, width, 30);
 
     /// <summary>The screen modes, in our words: the client names two and calls the borderless one full screen, ours are three.</summary>
     static OptionRowDef ScreenChoice(string control, string words, string tip, double y) => Radio("screenMode", control, "", y) with
     { Text = OwnWords.Key(words) ?? words, Tip = OwnWords.Key(tip) ?? tip, Or = "m_screenMode" };
 
+    /// <summary>The client's HDR option in our words: it draws a glow, HDR on the monitor is a row of ours below it.</summary>
+    internal const string HdrGlow = "HDR glow";
+
     static OptionRowDef[] Camera() => new[]
     {
         Check("m_enableBgTransparency", "BgTransparency", 20.4, 14, 453.7),
         Line(49),
         new(OptionKind.Heading, Ms2.Formats.Options.CameraOptionPage.VibrateStrengthValueControl, "", 16, 66, 429.8, 24) { Needs = "m_enableVibrateEffect" },
-        Slider(Ms2.Formats.Options.CameraOptionPage.VibrateStrengthControl, 87, Ms2.Formats.Options.CameraOptions.MinVibrateStrength, Ms2.Formats.Options.CameraOptions.MaxVibrateStrength, 10, 274.8) with { Needs = "m_enableVibrateEffect" },
+        Slider(Ms2.Formats.Options.CameraOptionPage.VibrateStrengthControl, 87, Ms2.Formats.Options.CameraOptions.MinVibrateStrength, Ms2.Formats.Options.CameraOptions.MaxVibrateStrength, 10, 274.8, track: 274.8) with { Needs = "m_enableVibrateEffect" },
         Line(120),
         Head("cameraLooseStep", 135, width: 429.8),
-        Slider("m_cameraLooseStep", 158, 20, 120, 10, 270),
+        Slider("m_cameraLooseStep", 158, 20, 120, 10, 270, track: 270) with { Marked = true },
         Line(191),
         Head("cameraFovStep", 206, width: 429.8),
-        Slider("m_cameraFovStep", 229, 70, 130, 10, 270),
+        Slider("m_cameraFovStep", 229, 70, 130, 10, 270, track: 270) with { Marked = true },
     };
 
     static OptionRowDef[] Interface() => new[]
@@ -101,13 +108,13 @@ public static class OptionRows
         Check("m_showChaosDamageMeter", "show_chaos_damagemeter", 19, 142, 455.2) with { Feature = 0xbe, Adds = 26 },
         Line(142),
         Head("set_ui", 157, width: 440),
-        Slider("m_sliderUI", 180, 80, 120, 5),
+        Slider("m_sliderUI", 180, 80, 120, 5) with { Marked = true },
         Line(213),
         Head("damageEffectAlphaStep", 228, width: 440),
-        Slider("m_damageEffectAlphaStep", 251, 0, 100, 10),
+        Slider("m_damageEffectAlphaStep", 251, 0, 100, 10) with { Marked = true },
         Line(284),
         Head("damageSize", 299, width: 440),
-        Slider("m_damageTextScaleStep", 322, 50, 150, 10, 270),
+        Slider("m_damageTextScaleStep", 322, 50, 150, 10, 270, track: 270) with { Marked = true },
         Line(355),
         Head("reset_interface", 370, width: 280),
         new(OptionKind.Button, "m_resetUILayout", S + "button_init", 300, 365, 120, 29),
@@ -201,11 +208,11 @@ public static class OptionRows
         Drop("m_resolution", 100, 43, 200),
         Line(84, 1.3),
         Head("set_quality", 93),
-        Slider("m_quality", 114.05, 0, 3, 1) with { Tip = S + "tooltip_quality" },
-        Check("m_hdr", "hdr", 20.35, 143.05, 451.9) with { PictureTip = true },
+        Slider("m_quality", 114.05, 0, 3, 1) with { Marked = true, Tip = S + "tooltip_quality" },
+        Check("m_hdr", "hdr", 20.35, 143.05, 451.9) with { Text = OwnWords.Key(HdrGlow) ?? HdrGlow, PictureTip = true },
         Check("m_shimmer", "shimmer", 20.35, 175.05, 451.9) with { PictureTip = true },
-        Drop("m_shadow", 23, 206.55, 195),
-        Drop("m_multisampling", 23, 243.75, 195),
+        Drop("m_shadow", 23, 206.55, 195.03),
+        Drop("m_multisampling", 23, 243.8, 195.03),
         Line(284.05, 1.3),
         Head("screenmode", 295.05),
         ScreenChoice("m_screenModeWindow", ScreenModes.WindowLabel, ScreenModes.WindowTip, 324),
@@ -213,11 +220,12 @@ public static class OptionRows
         ScreenChoice(GraphicOptionPage.ExclusiveScreenControl, ScreenModes.ExclusiveLabel, ScreenModes.ExclusiveTip, 388) with
         { Needs = "m_screenModeFullWindow", Clip = GraphicOptionPage.ExclusiveScreenControl, Adds = 32 },
         Line(389.95, 1.3),
-        Check("m_showFrameRate", "showFrameRate", 20.35, 401, 451.9) with { Tip = S + "tooltip_fps" },
-        Check("m_vsync", "vsync", 20.35, 429.7, 451.9) with { Tip = S + "tooltip_vsync" },
+        // the client has these two the other way round: Display FPS begins our frame rate rows, which stand below VSync
+        Check("m_vsync", "vsync", 20.35, 401, 451.9) with { Tip = S + "tooltip_vsync" },
+        Check("m_showFrameRate", "showFrameRate", 20.35, 429.7, 451.9) with { Tip = S + "tooltip_fps" },
         Line(460.9, 1.3),
         Head("effectStep", 471),
-        Slider("m_effectStep", 494, 1, 3, 1, 277.8) with { Tip = S + "tooltip_effect" },
+        Slider("m_effectStep", 494, 1, 3, 1, 277.8, track: 270) with { Marked = true, Tip = S + "tooltip_effect" },
         Check("m_enchantEffect", "enchant_effect", 20.35, 522, 451.9) with { Tip = S + "tooltip_enchant_effect" },
         Line(554.5, 1.3),
         Drop("m_optimalHide", 19, 566.8, 250),

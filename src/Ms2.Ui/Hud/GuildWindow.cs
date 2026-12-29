@@ -1007,10 +1007,9 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
     /// <summary>Lets <paramref name="dt"/> seconds pass for a held arrow and an open request.</summary>
     public void Advance(double dt)
     {
-        bool over = hover == pressed;
-        if (List.Repeating) List.Advance(dt, over);
-        if (Letter.Repeating) Letter.Advance(dt, over);
-        if (MenuBar.Repeating) MenuBar.Advance(dt, over);
+        if (List.Repeating) List.Advance(dt);
+        if (Letter.Repeating) Letter.Advance(dt);
+        if (MenuBar.Repeating) MenuBar.Advance(dt);
         waited = Waiting ? waited + dt : 0;
         if (Slow == waited > SlowAfter) return;
         Slow = !Slow;

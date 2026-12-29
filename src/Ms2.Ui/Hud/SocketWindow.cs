@@ -387,6 +387,6 @@ public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
     public void Advance(double dt)
     {
         Step(dt);
-        foreach (var s in scrolls) if (s.Repeating) s.Advance(dt, hover == pressed);
+        foreach (var s in scrolls) if (s.Repeating) s.Advance(dt);
     }
 }
