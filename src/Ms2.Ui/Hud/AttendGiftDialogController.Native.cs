@@ -115,12 +115,7 @@ public sealed partial class AttendGiftDialogController
     public void Tick()
     {
         if (!Loaded || IsClosed) return;
-        if (asked.Any)
-        {
-            asked.Expire();
-            if (!asked.Any) RefreshAll();
-        }
-        if (state.Today != day) RefreshAll();
+        if (asked.Expire() || state.Today != day) RefreshAll();
     }
 
     // ---- one press, one request

@@ -79,10 +79,9 @@ public sealed partial class ClubDialogController
     public void Tick()
     {
         if (NoMovie || IsClosed) return;
-        bool any = asked.Any;
-        if (any) asked.Expire();
+        bool late = asked.Expire();
         long now = Now() / 60;
-        if (any == asked.Any && now == minute) return;
+        if (!late && now == minute) return;
         minute = now;
         if (Native != null) FillNative();
     }

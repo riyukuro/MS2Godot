@@ -104,6 +104,24 @@ public class AttendGiftWindowTests
         Assert.That(r.View.CanPay, Is.True);
     }
 
+    /// <summary>Each waits its own time: the one that was asked first does not wait for the other.</summary>
+    [GameData]
+    [Test]
+    public void OfTwoLostAnswersEachGivesItsOwnButtonBack([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Pay(); r.Answer(0, 0);
+        r.Hand.Run(3);
+        r.C.SelectEventByIndex(1);
+        r.C.SendSelectedEventRequest();
+        r.C.SelectEventByIndex(0);
+        Assert.That(r.View.CanPay, Is.False);
+        r.Hand.Run(3);
+        Assert.That(r.View.CanPay, Is.True);
+        r.C.SelectEventByIndex(1);
+        Assert.That(r.View.CanUse, Is.False, "the other still waits");
+    }
+
     /// <summary>The question names the price of one event.</summary>
     [GameData]
     [Test]

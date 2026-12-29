@@ -154,6 +154,18 @@ public class ClubWindowTests
     }
 
     [GameData, Test]
+    public void OfTwoLostAnswersEachGivesItsOwnButtonBack([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Typed = "Hazel";
+        r.Press(ClubDeed.Invite); r.Answer(0, 0);
+        r.Hand.Run(3);
+        r.Press(ClubDeed.Buff); r.Answer(1, 0);
+        r.Hand.Run(2.5);
+        Assert.That((r.View.Can(ClubDeed.Invite), r.View.Can(ClubDeed.Buff)), Is.EqualTo((true, false)));
+    }
+
+    [GameData, Test]
     public void AQuestionGoesWithItsClubAndWithTheWindow([Values] bool phone, [Values] bool close)
     {
         var r = new Rig(phone);
