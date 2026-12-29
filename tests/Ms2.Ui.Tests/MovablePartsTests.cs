@@ -46,20 +46,55 @@ public abstract class MovablePartsTests
         "NativeMainInfo", "NativeBarControls", "BuffStrip",   // on the main bar, which has the row
     };
 
+    /// <summary>What is wrong with the list, each with what to write.</summary>
+    static List<string> Problems(IReadOnlyList<Row> rows)
+    {
+        const string File = "tests/Ms2.Ui.Tests/MovableParts.tsv";
+        const string How = "\"bar\" when the original's can be dragged and opens where it was left, \"forgets\" when it opens in its first place again, \"fixed\" when it cannot be dragged, \"none\" without a movie (the head of the file has them all)";
+        var types = typeof(UiController).Assembly.GetTypes();
+        var names = DialogDepthLayerTests.Controllers().Select(Short).ToHashSet();
+        var made = types.Where(t => Counts(t) || t.GetMethod("NewHost", BindingFlags.Static | BindingFlags.Public) != null || !t.IsAbstract && typeof(NativeHudPart).IsAssignableFrom(t)).Select(t => t.Name).ToHashSet();
+        var (controllers, hosts) = (rows.Select(r => r.Controller).ToHashSet(), rows.Select(r => r.Host).ToHashSet());
+        var said = new List<string>();
+        foreach (string c in names.Where(c => !controllers.Contains(c)).Order())
+            said.Add($"{c}Controller has no row in {File}. Add \"{c}<tab>movie<tab>rule\", or the class of its window in place of \"movie\" when the engine draws it. The rule: {How}.");
+        foreach (string h in made.Where(h => !hosts.Contains(h) && !Apart.Contains(h)).Order())
+            said.Add($"{h} has no row in {File}. Put its name in the second column of its controller's row (it says \"movie\" there until now), or add a row \"controller<tab>{h}<tab>rule\". The rule: {How}. A class that is only a piece of another part goes to {nameof(Apart)} in this test.");
+        foreach (var r in rows.Where(r => !names.Contains(r.Controller)))
+            said.Add($"The row \"{r.Controller}\" in {File} has no {r.Controller}Controller any more. Write its new name, or take the row out.");
+        foreach (var r in rows.Where(r => r.Native && !made.Contains(r.Host)))
+            said.Add($"The row \"{r.Controller}\" in {File} names {r.Host}, which draws no window any more. Write its new name, or \"movie\" when only the movie draws it.");
+        foreach (var r in rows.Where(r => !Rules.Contains(r.Moves)))
+            said.Add($"The row \"{r.Controller}\" in {File} has the rule \"{r.Moves}\". There are: {string.Join(", ", Rules)}.");
+        foreach (var g in rows.GroupBy(r => (r.Controller, r.Host)).Where(g => g.Count() > 1))
+            said.Add($"{g.Key.Controller} with {g.Key.Host} stands in {File} {g.Count()} times. Take the others out.");
+        return said;
+    }
+
+    static readonly string[] Rules = { "bar", "kept", "forgets", "fixed", "part", "none" };
+
     [Test]
     public void EveryPartOfTheScreenHasARow()
     {
+        if (Part == 0) Assert.That(Problems(Rows), Is.Empty);
+    }
+
+    /// <summary>A new window, one that is gone and one with another name are each found, and the message names the class and the file.</summary>
+    [Test]
+    public void TheListSaysWhatToWrite()
+    {
         if (Part != 0) return;
-        var controllers = Rows.Select(r => r.Controller).ToHashSet();
-        var hosts = Rows.Select(r => r.Host).Concat(Apart).ToHashSet();
-        var missing = DialogDepthLayerTests.Controllers().Select(Short).Where(c => !controllers.Contains(c)).ToList();
-        missing.AddRange(typeof(UiController).Assembly.GetTypes().Where(Counts).Select(t => t.Name).Where(n => !hosts.Contains(n)));
-        missing.AddRange(typeof(UiController).Assembly.GetTypes().Where(t => t.GetMethod("NewHost", BindingFlags.Static | BindingFlags.Public) != null).Select(t => t.Name).Where(n => !hosts.Contains(n)));
-        missing.AddRange(typeof(UiController).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(NativeHudPart).IsAssignableFrom(t)).Select(t => t.Name).Where(n => !hosts.Contains(n)));
-        Assert.That(missing.Distinct(), Is.Empty, "a row in MovableParts.tsv says how each of these moves in the original");
-        var names = DialogDepthLayerTests.Controllers().Select(Short).ToHashSet();
-        Assert.That(Rows.Where(r => !names.Contains(r.Controller)), Is.Empty, "a row whose controller is gone");
-        Assert.That(Rows.GroupBy(r => (r.Controller, r.Host)).Where(g => g.Count() > 1).Select(g => g.Key), Is.Empty);
+        var row = Rows.First(r => r.Host == "LootOptionWindowHost");
+        Row[] With(params Row[] more) => Rows.Where(r => r != row).Concat(more).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(Problems(With()), Has.Count.EqualTo(2).And.Some.StartsWith("ItemGetOptionDialogController has no row in tests/").And.Some.StartsWith("LootOptionWindowHost has no row in tests/"));
+            Assert.That(Problems(With(row with { Host = "movie" })), Has.Count.EqualTo(1).And.Some.StartsWith("LootOptionWindowHost has no row"));
+            Assert.That(Problems(With(row, new("GoneDialog", "movie", "bar"))), Has.Count.EqualTo(1).And.Some.Contains("no GoneDialogController any more"));
+            Assert.That(Problems(With(row, new("ItemGetOptionDialog", "OldWindowHost", "bar"))), Has.Count.EqualTo(1).And.Some.Contains("names OldWindowHost, which draws no window any more"));
+            Assert.That(Problems(With(row with { Moves = "moves" })), Has.Count.EqualTo(1).And.Some.Contains("There are: bar, kept"));
+            Assert.That(Problems(With(row, row)), Has.Count.EqualTo(1).And.Some.Contains("2 times"));
+        });
     }
 
     /// <summary>A page of the phone fills the screen: none of them takes its window along with the finger.</summary>
@@ -74,11 +109,15 @@ public abstract class MovablePartsTests
 
     // ---- a window on its stage
 
-    sealed class Folder : ICharacterFolder
+    sealed class Folder : ICharacterFolder, IDisposable
     {
         readonly Dictionary<string, string> files = new();
         public string Read(string file) => files.GetValueOrDefault(file);
         public void Write(string file, string text) => files[file] = text;
+
+        /// <summary>For the group chats' windows, which write files of their own.</summary>
+        public readonly Lazy<string> Dir = new(() => Directory.CreateTempSubdirectory("ms2-moves-").FullName);
+        public void Dispose() { if (Dir.IsValueCreated) Directory.Delete(Dir.Value, true); }
     }
 
     static object Any(Type t, int depth = 0)
@@ -134,10 +173,11 @@ public abstract class MovablePartsTests
         public void Wait(int ticks) { for (int i = 0; i < ticks; i++) { Window?.Advance(0.05); H.Player.Tick(); } }
 
         /// <summary>The left button goes down at a place of the stage, the mouse goes on by this much, and the button comes up.</summary>
-        public void Drag(double x, double y, double dx, double dy, int steps = 1)
+        public void Drag(double x, double y, double dx, double dy, int steps = 1, bool slow = false)
         {
             H.Player.MouseMove(x, y);
             H.Player.MouseButton(true);
+            if (slow) { H.Player.MouseMove(x + Math.Sign(dx) * 5, y + Math.Sign(dy) * 5); Wait(1); }     // some movies begin to go only after the first few units, and stay behind by them
             for (int i = 1; i <= steps; i++) H.Player.MouseMove(x + dx * i / steps, y + dy * i / steps);
             Wait(1);
             H.Player.MouseButton(false);
@@ -147,24 +187,26 @@ public abstract class MovablePartsTests
         public (double X, double Y) MoveTo((double X, double Y) grip, double x, double y)
         {
             var at = At;
-            Drag(at.X + grip.X, at.Y + grip.Y, x - at.X, y - at.Y, 4);
+            Drag(at.X + grip.X, at.Y + grip.Y, x - at.X, y - at.Y, 4, true);
             return At;
         }
 
         public void PutAt((double X, double Y) at) { H.Set(H.Entity, "x", at.X); H.Set(H.Entity, "y", at.Y); }
 
-        /// <summary>The steps of a new window size.</summary>
-        public void Size(double oldW, double oldH, double w, double h)
+        /// <summary>The steps of a new window size, or those of the display's whole interface (<paramref name="restored"/>: also for another
+        /// interface scale, which gives the same window another stage).</summary>
+        public void Size(double oldW, double oldH, double w, double h, bool restored = false)
         {
             (H.Player.StageW, H.Player.StageH, H.ClientStageW, H.ClientStageH) = (w, h, w, h);
-            C.Resize(oldW, oldH, w, h);
+            if (restored) { C.RestoreDevice(oldW, oldH, w, h); C.LayoutAndClear(w, h); }
+            else C.Resize(oldW, oldH, w, h);
             Wait(2);
         }
     }
 
     const double FullW = 1920, FullH = 1080, LowW = 1280, LowH = 720;
 
-    Shown Open(Row row, bool native, Folder folder = null, double w = FullW, double h = FullH, bool snap = false)
+    Shown Open(Row row, bool native, Folder folder = null, double w = FullW, double h = FullH, bool snap = false, Action<UiController> with = null)
     {
         var packs = TestData.Packs(DataSets.Dir());
         var model = new UiModel(GameTables.Shared(packs, "en")) { Keys = keys.TryGetValue(DataSets.Dir(), out var k) ? k : keys[DataSets.Dir()] = new KeyTable(packs, "en"), WindowEdgeSnap = () => snap };
@@ -174,7 +216,10 @@ public abstract class MovablePartsTests
         var c = type == typeof(MessengerController)
             ? new MessengerController(model.Tables.DefaultMessengers[0], "messengerdialog0.xml", true, new MessengerBrowser { Model = model, ServerTime = () => 0 })
             : type == typeof(AchieveController) ? AchieveDialogTests.Make().Dialog
+            : type == typeof(GroupMessengerController) ? new GroupMessengerController(new GroupMessengerBrowserController { SettingsDir = () => folder?.Dir.Value }, 1, 0, false)
             : (UiController)New(type);
+        if (c is WriteMusicDialogController music) (music.Session = new WriteMusicSession { ShowBox = _ => { }, Notice = _ => { } }).Attach(new InstrumentManager());
+        with?.Invoke(c);
         var s = new Shown();
         Player p;
         if (native)
@@ -204,7 +249,7 @@ public abstract class MovablePartsTests
     {
         var wrong = new List<string>();
         int at = 0, pressed = 0;
-        foreach (var row in Rows.Where(r => r.Native && r.Moves is ("bar" or "forgets")))
+        foreach (var row in Rows.Where(r => r.Native && r.Moves is not ("fixed" or "none" or "part")))
         {
             if (at++ % Parts != Part) continue;
             if (row.Controller is "MessageBox" or "GameOption") continue;   // OptionWindowTests, MessageBoxTests
@@ -227,7 +272,8 @@ public abstract class MovablePartsTests
         if (s.C.IsClosed) return false;     // made without what it shows: nothing of it is on the screen when that changes
         var places = Grips(() => Open(row, true), w, Math.Min(bar, 60)).Grips;
         if (places.Count == 0) { bad.Add("does not move"); return false; }
-        var grip = places.OrderBy(p => Math.Abs(p.X - w / 2)).ThenBy(p => p.Y).First();
+        var grips = places.OrderBy(p => Math.Abs(p.X - w / 2)).ThenBy(p => p.Y).ToArray();
+        var grip = grips[0];
         (double X, double Y)? close = null;
         var (x0, y0) = s.At;
         var tried = new List<(double X, double Y)>();
@@ -242,31 +288,69 @@ public abstract class MovablePartsTests
                 else if (s.At != (x0, y0)) s.PutAt((x0, y0));
             }
 
-        foreach (var ((fw, fh), (tw, th)) in new[] { ((FullW, FullH), (LowW, LowH)), ((LowW, LowH), (FullW, FullH)) })
+        // the last two pairs: a wide screen and one of 4:3, each at the smallest and the largest interface
+        foreach (var ((fw, fh), (tw, th), wide) in new[] { ((FullW, FullH), (LowW, LowH), false), ((LowW, LowH), (FullW, FullH), false), ((2560.0, 1080.0), (1024.0, 768.0), true), ((1024.0, 768.0), (2560.0, 1080.0), true) })
             foreach (double side in new[] { -3000.0, 5000 })
-                foreach (bool restart in new[] { false, true })
+                foreach (string way in wide ? new[] { "restored", "new start" } : new[] { "resized", "restored", "new start" })
                 {
-                    var folder = new Folder();
+                    bool restart = way == "new start";
+                    using var folder = new Folder();
                     var a = Open(row, true, folder, fw, fh);
                     double k = a.C.WindowClampWidth() / w;
                     a.MoveTo((grip.X * k, grip.Y * k), side, 3000);
                     if (restart) { a.C.CloseAtOnce(); a = Open(row, true, folder, tw, th); }
-                    else a.Size(fw, fh, tw, th);
-                    string what = $"{fw}x{fh} to {tw}x{th}, {(side < 0 ? "left" : "right")}, {(restart ? "new start" : "resized")}";
+                    else a.Size(fw, fh, tw, th, way == "restored");
+                    string what = $"{fw}x{fh} to {tw}x{th}, {(side < 0 ? "left" : "right")}, {way}";
                     k = a.C.WindowClampWidth() / w;
                     var p = a.At;
-                    if (p.X < -1 || p.Y < -1 || p.X + w * k > tw + 1 || p.Y + Math.Min(a.C.WindowTitleBarHeight(), 60) > th + 1) { bad.Add($"{what}: at {p.X:0.#},{p.Y:0.#}, its bar is not on the screen"); continue; }
+                    double across = w * k, spare = Math.Min(0, tw - across);      // one wider than the screen may stand past either side
+                    if (p.X < spare - 1 || p.Y < -1 || spare == 0 && p.X + across > tw + 1 || p.Y + Math.Min(Math.Min(a.C.WindowTitleBarHeight(), 60), Counted(a.C) ?? 60) > th + 1) { bad.Add($"{what}: at {p.X:0.#},{p.Y:0.#}, its bar is not on the screen"); continue; }
                     double up = p.Y < 40 ? 40 : -40;     // a window that counts its lines after it is placed goes farther up, to where it may be
-                    a.Drag(p.X + grip.X * k, p.Y + grip.Y * k, 0, up);
+                    var held = grips.Where(g => p.X + g.X * k > 0 && p.X + g.X * k < tw - 1 && p.Y + g.Y * k < th - 1).Append(grip).First();
+                    a.Drag(p.X + held.X * k, p.Y + held.Y * k, 0, up);
                     if ((a.At.Y - p.Y) / up < 0.96) bad.Add($"{what}: its bar does not take the mouse at {p.X:0.#},{p.Y:0.#}");
                     a.PutAt(p);
                     if (close is not { } c) continue;
+                    if (spare < 0) { a.Drag(p.X + held.X * k, p.Y + held.Y * k, -3000, 0); p = a.At; }      // its button is where it can be dragged to
                     if (!Closes(a, p.X + c.X * k, p.Y + c.Y * k)) bad.Add($"{what}: its close button does not take the mouse at {p.X:0.#},{p.Y:0.#}");
                 }
         return close != null;
     }
 
     // ---- where it can be held
+
+    static float? Counted(UiController c) => (float?)typeof(UiController).GetProperty("CountedHeight", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(c);
+
+    static (double X, double Y) First(IEnumerable<(int X, int Y)> grips, double width) =>
+        grips.OrderBy(p => p.Y).ThenBy(p => Math.Abs(p.X - width / 2)).Select(p => ((double)p.X, (double)p.Y)).First();
+
+    /// <summary>A place a window goes with the mouse by, also one that goes only sideways; null: it stands.</summary>
+    static (double X, double Y)? Grip(Func<Shown> open, out Shown first)
+    {
+        var s = first = open();
+        if (s == null) return null;
+        var (at, shut) = (s.At, s.C.IsClosed);
+        var all = ((AsDisplayObject)s.H.Entity).GetBounds(null);
+        double left = Math.Max(all.X, 0) - at.X, right = Math.Min(all.X + all.W, FullW) - at.X, top = Math.Max(all.Y, 0) - at.Y, bottom = Math.Min(all.Y + all.H, FullH) - at.Y;
+        double mx = at.X > FullW / 2 ? -60 : 60, my = at.Y > FullH / 2 ? -44 : 44;     // to where there is room, and out of the reach of an edge that pulls
+        int closed = 0;
+        for (double y = top + 3; y < bottom; y += y < top + 110 ? 12 : 48)
+            for (double x = left + 12; x < right; x += 48)
+            {
+                try { s.Drag(at.X + x, at.Y + y, mx, my, slow: true); } catch (Exception) { }
+                if (s.Gone || s.C.IsClosed && !shut)
+                {
+                    if (++closed > 40) return null;
+                    s = open();
+                    continue;
+                }
+                var (dx, dy) = (s.At.X - at.X, s.At.Y - at.Y);
+                bool across = Math.Abs(dx - mx) < 7, down = Math.Abs(dy - my) < 7;
+                if (across && (down || Math.Abs(dy) < 1) || down && Math.Abs(dx) < 1) return (x, y);     // an edge can hold it one way
+                if (s.At != at) s.PutAt(at);
+            }
+        return null;
+    }
 
     /// <summary>The places of a window it moves by, from its own corner, and those that were pressed. A press that closes it leaves out what lies around.</summary>
     static (HashSet<(int X, int Y)> Grips, HashSet<(int X, int Y)> Pressed) Grips(Func<Shown> open, double width, double height, double from = 4, bool any = false)
@@ -325,6 +409,144 @@ public abstract class MovablePartsTests
         Assert.That(seen, Is.AtLeast(20), "the sweep still finds the windows");
     }
 
+    /// <summary>What the list says of the windows only the movie draws, and of those that stand, asked of the movie itself: whether the mouse
+    /// takes it along, and whether it opens again where it was left.</summary>
+    [Test, GameData]
+    public void AMovieMovesAsTheListSays() => Sweep(r => r.Moves is not ("part" or "none") && (!r.Native || r.Moves == "fixed"), 15, (row, bad) =>
+    {
+        var grip = Grip(() => Open(row, false), out var movie);
+        if (movie == null) return false;    // not in this version of the game
+        if ((grip != null) != (row.Moves != "fixed")) { bad.Add(grip is { } g ? $"the original's moves, held at {g.X:0},{g.Y:0}" : "the original's does not move"); return true; }
+        if (grip is not { } hold) return true;
+        using var folder = new Folder();
+        var first = Open(row, false, folder);
+        var place = first.At;
+        var left = first.MoveTo(hold, 57, 43);
+        first.C.CloseAtOnce();
+        var again = Open(row, false, folder).At;
+        var wanted = row.Moves == "forgets" ? place : left;
+        if (Math.Abs(again.X - wanted.X) > 1.5 || Math.Abs(again.Y - wanted.Y) > 1.5) bad.Add($"opened again at {again.X:0.#},{again.Y:0.#}, left at {left.X:0.#},{left.Y:0.#}, first at {place.X:0.#},{place.Y:0.#}");
+        return true;
+    });
+
+    /// <summary>A drag that does not end by letting the button go over the window: the window stays where it is then, does not follow the mouse
+    /// any more, keeps that place, and can be dragged again. Each game version has every second window: how it is let go is not in the data.</summary>
+    [Test, GameData]
+    public void ADragThatIsCutOffIsOver() => Sweep(r => r.Moves is not ("part" or "none" or "fixed") && Array.IndexOf(Rows, r) % 2 == DataSets.Index % 2, 8, (row, bad) =>
+    {
+        if (Grip(() => Open(row, row.Native), out var s) is not { } g) { if (s != null) bad.Add("does not move"); return s != null; }
+        using var folder = new Folder();
+        var a = Open(row, row.Native, folder);
+        var home = a.At;
+        foreach (string how in new[] { "the game loses the mouse", "the press comes twice", "the right button", "the middle button", "it closes", "the window changes its size" })
+        {
+            if (a.Gone) a = Open(row, row.Native, folder);
+            if (a.C.IsClosed && how is not ("the game loses the mouse" or "the press comes twice")) continue;   // made without what it shows
+            var from = a.At;
+            var p = a.H.Player;
+            var (mx, my) = (from.X + g.X, from.Y + g.Y);
+            double sx = from.X > 960 ? -1 : 1, sy = from.Y > 300 ? -1 : 1;       // to where there is room
+            p.MouseMove(mx, my);
+            p.MouseButton(true);
+            p.MouseMove(mx + 5 * sx, my + 5 * sy);
+            a.Wait(1);
+            p.MouseMove(mx + 64 * sx, my + 48 * sy);
+            a.Wait(1);
+            var there = a.At;
+            if (there == from) { bad.Add(how + ": not taken along"); continue; }
+            switch (how)
+            {
+                case "the game loses the mouse": p.MouseButton(false, covered: true); break;
+                case "the right button":    // main.gfx makes an event of its own of it: the window goes on with the mouse
+                    p.MouseButton(true, Player.RightButton); a.Wait(1); p.MouseButton(false, Player.RightButton); a.Wait(1);
+                    if (a.Gone || a.C.IsClosed) { bad.Add(how + ": closes"); continue; }
+                    p.MouseMove(mx + 96 * sx, my + 80 * sy);
+                    a.Wait(1);
+                    if (a.At == there) bad.Add(how + ": it is let go");
+                    p.MouseButton(false);
+                    there = a.At;
+                    break;
+                case "the middle button":   // its mouseUp is the left one's to a movie: the window stays, though the left one is still down
+                    p.MouseButton(true, Player.MiddleButton); a.Wait(1); p.MouseButton(false, Player.MiddleButton); a.Wait(1);
+                    if (a.Gone || a.C.IsClosed) { bad.Add(how + ": closes"); continue; }
+                    p.MouseMove(mx + 96 * sx, my + 80 * sy);
+                    a.Wait(1);
+                    if (a.At != there) bad.Add(how + ": it goes on");
+                    p.MouseButton(false);
+                    break;
+                case "it closes":
+                    a.C.CloseAtOnce();
+                    a = Open(row, row.Native, folder);
+                    p = a.H.Player;
+                    there = row.Moves == "forgets" ? home : there;
+                    break;
+                case "the window changes its size":
+                    a.Size(FullW, FullH, LowW, LowH);
+                    p.MouseButton(false);
+                    there = a.At;
+                    if (there.X < -1 || there.Y < -1 || there.X > LowW - 40 || there.Y > LowH - 39) bad.Add($"{how}: at {there.X:0.#},{there.Y:0.#}");
+                    break;
+                default: p.MouseButton(true); a.Wait(1); p.MouseButton(false); break;
+            }
+            if (a.Gone) { bad.Add(how + ": it is gone"); continue; }
+            a.Wait(1);
+            p.MouseMove(mx + 200 * sx, my + 120 * sy);
+            a.Wait(2);
+            if (p.DraggedSprite != null) bad.Add(how + ": the drag goes on");
+            if (Math.Abs(a.At.X - there.X) > 1.5 || Math.Abs(a.At.Y - there.Y) > 1.5) bad.Add($"{how}: at {a.At.X:0.#},{a.At.Y:0.#}, was let go at {there.X:0.#},{there.Y:0.#}");
+            if (how != "the game loses the mouse") continue;
+            there = a.At;
+            a.C.CloseAtOnce();
+            a = Open(row, row.Native, folder);
+            var again = a.At;
+            var wanted = row.Moves == "forgets" ? home : there;
+            if (Math.Abs(again.X - wanted.X) > 1.5 || Math.Abs(again.Y - wanted.Y) > 1.5) bad.Add($"{how}: opened again at {again.X:0.#},{again.Y:0.#}, wanted {wanted.X:0.#},{wanted.Y:0.#}");
+        }
+        return true;
+    });
+
+    /// <summary>The window of what is picked up is lower with fewer lines: left low, it opens there again and not farther up or down.</summary>
+    [Test, GameData]
+    public void AWindowWithFewerLinesOpensWhereItWasLeftLow()
+    {
+        if (Part != 0) return;
+        static void Fewer(UiController c) { var d = (ItemGetOptionDialogController)c; (d.Feature, d.RegionCn) = (_ => false, () => true); }
+        var row = Rows.First(r => r.Host == "LootOptionWindowHost");
+        using var folder = new Folder();
+        var first = Open(row, true, folder, with: Fewer);
+        Assert.That(first.C.WindowClampHeight(), Is.LessThan(LootOptionWindow.Whole - 2 * LootOptionWindow.Step + 1), "it has fewer lines");
+        var left = first.MoveTo((100, 12), 100, 3000);
+        Assert.That(left.Y, Is.EqualTo(WindowDragPolicy.ClampBounds(FullW, FullH, first.C.WindowClampWidth(), first.C.WindowClampHeight(), first.C.WindowTitleBarHeight()).MaxY).Within(1));
+        first.C.CloseAtOnce();
+        var again = Open(row, true, folder, with: Fewer).At;
+        Assert.That(again.X, Is.EqualTo(left.X).Within(1));
+        Assert.That(again.Y, Is.EqualTo(left.Y).Within(1));
+        // a place of all lines, lower than this one may stand
+        using var other = new Folder();
+        first = Open(row, true, other);
+        var full = first.MoveTo((100, 12), 100, 3000);
+        first.C.CloseAtOnce();
+        var less = Open(row, true, other, with: Fewer);
+        Assert.That(less.At.Y, Is.EqualTo(full.Y).Within(1), "higher than its own lowest: it stays");
+    }
+
+    void Sweep(Func<Row, bool> which, int least, Func<Row, List<string>, bool> check)
+    {
+        var wrong = new List<string>();
+        int at = 0, seen = 0;
+        foreach (var row in Rows.Where(which))
+        {
+            if (at++ % Parts != Part || row.Controller is "MessageBox" or "GameOption") continue;   // OptionWindowTests, MessageBoxTests
+            var bad = new List<string>();
+            try { if (check(row, bad)) seen++; }
+            catch (Exception e) { bad.Add(e.GetType().Name + " " + e.Message.Split('\n')[0] + " " + string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(4).Select(l => l.Trim()))); }
+            wrong.AddRange(bad.Select(b => row + ": " + b));
+        }
+        foreach (string w in wrong) TestContext.Out.WriteLine("BAD " + w);
+        Assert.That(wrong, Is.Empty);
+        Assert.That(seen, Is.AtLeast(least), "the sweep still finds the windows");
+    }
+
     void Check(Row row, List<string> bad)
     {
         var s = Open(row, true);
@@ -341,19 +563,22 @@ public abstract class MovablePartsTests
         // by which places
         var own = Grips(() => Open(row, true), w, h);
         if (own.Grips.Count == 0) { bad.Add("does not move"); return; }
+        double low = 0;     // where the original's stops at the bottom
         if (Open(row, false) is { } movie)
         {
             // a movie whose picture does not begin at its own corner is only asked whether it moves
             bool apart = row.Host is "OpenBoxWindowHost" or "PopupRewardWindowHost";
             var theirs = Grips(() => Open(row, false), apart ? movie.C.WindowClampWidth() : Math.Min(w, movie.C.WindowClampWidth()), h, apart ? -52 : 4, apart);
             if (theirs.Grips.Count == 0) bad.Add("the original's does not move");
+            else low = Open(row, false).MoveTo(First(theirs.Grips, w), 100, 3000).Y;
             var lost = theirs.Grips.Where(p => !apart && own.Pressed.Contains(p) && !own.Grips.Contains(p) && !Elsewhere(row, p, w, bar)).ToList();
             if (lost.Count > 0) bad.Add($"cannot be held at {lost.Count} of {theirs.Grips.Count} places of the original's: {string.Join("; ", lost.GroupBy(p => p.Y).Select(g => $"y {g.Key} x {g.Min(p => p.X)}..{g.Max(p => p.X)}"))}");
         }
 
         // how far, and that it stays where it is dropped
-        var grip = own.Grips.OrderBy(p => p.Y).ThenBy(p => Math.Abs(p.X - w / 2)).Select(p => ((double)p.X, (double)p.Y)).First();
-        var edges = WindowDragPolicy.ClampBounds(FullW, FullH, (float)w, (float)h, (float)bar);
+        var grip = First(own.Grips, w);
+        var edges = WindowDragPolicy.ClampBounds(FullW, FullH, (float)w, (float)h, (float)bar, counted: Counted(s.C));
+        if (edges.MaxY < low - 1) bad.Add($"the original's goes down to {low:0.#}, ours to {edges.MaxY:0.#}: a place it was left at there is lost (CountedHeight)");
         Same("the left edge", s.MoveTo(grip, -3000, 200), (0, 200));
         Same("the top edge", s.MoveTo(grip, 100, -3000), (100, 0));
         Same("the right edge", s.MoveTo(grip, 5000, 200), (edges.MaxX, 200));
@@ -367,7 +592,7 @@ public abstract class MovablePartsTests
         foreach (var (sw, sh) in new[] { (FullW, FullH), (LowW, LowH) })
             foreach (var (x, y) in new[] { (57.0, 43.0), (31.0, 3000.0) })
             {
-                var folder = new Folder();
+                using var folder = new Folder();
                 var first = Open(row, true, folder, sw, sh);
                 var place = first.At;
                 var left = first.MoveTo(grip, x, y);
@@ -377,8 +602,10 @@ public abstract class MovablePartsTests
                 if (sw != FullW || row.Moves == "forgets" || again.C.IsClosed) continue;
                 // another window size: the same share of the stage, as far as the window may go there
                 again.Size(sw, sh, LowW, LowH);
-                var room = WindowDragPolicy.ClampBounds(LowW, LowH, again.C.WindowClampWidth(), again.C.WindowClampHeight(), again.C.WindowTitleBarHeight());
-                Same($"on a smaller stage, left at {left.X:0.#},{left.Y:0.#}", again.At, (Math.Min(left.X * LowW / sw, room.MaxX), Math.Min(left.Y * LowH / sh, room.MaxY)), 40 * (1 - LowH / sh));
+                var room = WindowDragPolicy.ClampBounds(LowW, LowH, again.C.WindowClampWidth(), again.C.WindowClampHeight(), again.C.WindowTitleBarHeight(), counted: Counted(again.C));
+                var there = row.Controller is "GroupMessenger" or "GroupMessengerBrowser" ? (X: left.X, Y: left.Y <= FullH / 2 ? left.Y : left.Y - FullH + LowH)      // as far from the nearest corner
+                    : (X: left.X * LowW / sw, Y: left.Y * LowH / sh);
+                Same($"on a smaller stage, left at {left.X:0.#},{left.Y:0.#}", again.At, (Math.Min(there.X, room.MaxX), Math.Min(there.Y, room.MaxY)), 40 * (1 - LowH / sh));
             }
 
         void Same(string what, (double X, double Y) is_, (double X, double Y) wanted, double within = 1)

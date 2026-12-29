@@ -1,6 +1,7 @@
 # Every part of the screen, and whether the player can move it. Columns: controller, what draws it ("movie" while only the client's movie does), how it moves.
 # bar      moves by its title bar (or by all of its ground, as the original's) and keeps the place it was left at
 # forgets  moves, and opens in its first place again, as the original does
+# kept     moves and keeps its place as "bar" does, where the original opens in its first place again: ours on purpose, the player chose the place
 # fixed    does not move in the original either
 # part     a part of the screen with a rule of its own (docking, counters, the main bar, which stays), tested beside its own class
 # none     has no movie of the client's
@@ -16,14 +17,14 @@ ApartmentDialog	movie	forgets
 ArcadeLifeBar	movie	fixed
 ArcadeMainDialog	movie	bar
 ArcadeTextEffectDialog	movie	fixed
-AttendGiftDialog	movie	bar
+AttendGiftDialog	movie	kept
 AutoReviveCountDown	AutoReviveHost	fixed
 Banner	movie	fixed
 BannerAdvertisingDialog	BannerHost	fixed
 BeautyListDialog	movie	fixed
 BeautyShopDialog	movie	fixed
 BeautyStyleDialog	movie	fixed
-BillDialog	movie	bar
+BillDialog	movie	kept
 BingoEventDialog	movie	forgets
 BirdHead	movie	fixed
 BirthdayCardDialog	movie	fixed
@@ -39,7 +40,7 @@ CameraEditDialog	movie	fixed
 CameraModeHelpDialog	movie	forgets
 CardReverseGameDialog	movie	fixed
 CartoonDialog	movie	bar
-CashAttendDialog	movie	bar
+CashAttendDialog	movie	kept
 CashShopDialog	CashShopWindowHost	bar
 CastingBar	NativeCastBar	fixed
 ChangeJobDialog	movie	fixed
@@ -56,11 +57,11 @@ ClubDialog	movie	bar
 CollectItemGroupEventDialog	movie	bar
 Community	CommunityWindowHost	bar
 CommunityPopup	NativeCommunityPopup	fixed
-CommunityQuery	CommunityQueryWindowHost	bar
+CommunityQuery	CommunityQueryWindowHost	kept
 ConstructHelpDialog	movie	bar
 CoupleActionDialog	EmoteWindowHost	bar
 CoupleDanceEventDialog	movie	bar
-CubeBillDialog	movie	bar
+CubeBillDialog	movie	kept
 CubeUgcHead	movie	fixed
 CutSceneCinematic	movie	fixed
 CutSceneMovie	movie	fixed
@@ -74,22 +75,22 @@ DtEventDialog	movie	fixed
 DungeonClosingPhotoDialog	ClosingPhotoHost	fixed
 DungeonControlCenter	FinderWindowHost	bar
 DungeonLobby	NativeLobbyTitle	fixed
-DungeonPopupReward	PopupRewardWindowHost	bar
+DungeonPopupReward	PopupRewardWindowHost	kept
 DungeonRewardDialog	DungeonResultHost	fixed
-DungeonRoomDialog	RoomWindowHost	bar
-DungeonSearch	DungeonSearchWindowHost	bar
+DungeonRoomDialog	RoomWindowHost	kept
+DungeonSearch	DungeonSearchWindowHost	kept
 DungeonSearchSelect	RoomPickWindowHost	bar
 DungeonSearchSetting	RoomPickWindowHost	bar
 DynamicActionDialog	EmoteWindowHost	bar
 Emoticon	movie	fixed
 EnchantScrollDialog	ScrollWindowHost	bar
-EnchantSelectDialog	movie	bar
+EnchantSelectDialog	movie	kept
 EnterEventFieldDialog	movie	bar
 EpProgress	movie	fixed
 EventIntroduce	movie	fixed
 ExpBar	NativeExpBar	fixed
 FameContentsNotify	movie	fixed
-FamePointBoard	movie	bar
+FamePointBoard	movie	kept
 FishingBook	FishingBookWindowHost	bar
 FishingFloatDialog	movie	fixed
 FittingDollDialog	movie	bar
@@ -103,8 +104,8 @@ GamePadMenu	movie	fixed
 GameRankingDialog	movie	bar
 GemSettingDialog	movie	bar
 GlobalPortal	movie	fixed
-GroupMessenger	GroupChatWindowHost	forgets
-GroupMessengerBrowser	GroupChatBarHost	forgets
+GroupMessenger	GroupChatWindowHost	bar
+GroupMessengerBrowser	GroupChatBarHost	bar
 GuideEvent	NativeGuide	fixed
 GuideMovieDialog	GuideMovieWindowHost	fixed
 GuildDialog	GuildWindowHost	bar
@@ -112,16 +113,16 @@ GuildFlagTooltip	movie	fixed
 GuildHouseUpgradeDialog	GuildHouseWindowHost	bar
 HideAndSeekResultDialog	movie	fixed
 HighlightGameMenu	HighlightBarHost	fixed
-HomeInfoDialog	movie	fixed
+HomeInfoDialog	movie	forgets
 HomeInfoEditDialog	movie	forgets
-HomeInsideOptionDialog	movie	bar
+HomeInsideOptionDialog	movie	kept
 HomeMenuDialog	movie	fixed
 HomeOptionDialog	movie	bar
 HomePasswordDialog	movie	forgets
 HomeResizeDialog	movie	forgets
 HomeSaveSlotDialog	movie	bar
 HomeSummonDialog	movie	forgets
-HouseDemolishDialog	movie	fixed
+HouseDemolishDialog	movie	forgets
 HouseMark	movie	fixed
 HousingPointDialog	movie	forgets
 IndividualDps	NativeDamageMeter	part
@@ -133,24 +134,24 @@ Inventory	BagWindowHost	bar
 InviteGroupDialog	movie	bar
 InviteMentoringDialog	movie	forgets
 ItemAutoUseOption	PetUseWindowHost	bar
-ItemBillboardDialog	movie	bar
+ItemBillboardDialog	movie	kept
 ItemBreakDialog	BreakWindowHost	bar
 ItemColoringDialog	movie	fixed
 ItemEditDialog	movie	fixed
 ItemEnchantDialog	EnchantWindowHost	fixed
 ItemEnchantTransformDialog	BoardWindowHost	fixed
-ItemEventOpenBox	movie	bar
+ItemEventOpenBox	movie	kept
 ItemExchangeScrollDialog	ScrollWindowHost	bar
 ItemExtractionScrollDialog	ScrollWindowHost	bar
 ItemGachaBoxDialog	OpenBoxWindowHost	bar
 ItemGetOptionDialog	LootOptionWindowHost	bar
 ItemLockDialog	ItemLockWindowHost	bar
-ItemLulluBoxDialog	OpenBoxWindowHost	bar
+ItemLulluBoxDialog	OpenBoxWindowHost	kept
 ItemMergeOptionDialog	MergeWindowHost	fixed
 ItemMergeRevertDialog	ScrollWindowHost	bar
 ItemMultiOpenBox	MultiOpenWindowHost	bar
 ItemOptionCreateDialog	movie	bar
-ItemPetBoxDialog	OpenBoxWindowHost	bar
+ItemPetBoxDialog	OpenBoxWindowHost	kept
 ItemPetTrainingDialog	ScrollWindowHost	bar
 ItemPreview	PreviewWindowHost	bar
 ItemRemakeOptionDialog	RemakeWindowHost	fixed
@@ -160,8 +161,8 @@ ItemSocketScrollDialog	ScrollWindowHost	bar
 ItemSocketSystemDialog	SocketWindowHost	bar
 ItemTreasureMapDialog	movie	fixed
 JobChangeDialog	movie	fixed
-KeySettingSelect	KeySettingSelectWindowHost	bar
-KeyboardGuideDialog	KeyboardGuideWindowHost	bar
+KeySettingSelect	KeySettingSelectWindowHost	kept
+KeyboardGuideDialog	KeyboardGuideWindowHost	kept
 KillCount	NativeKillCount	fixed
 LapenshardShieldBar	NativeShieldBar	fixed
 LapenshardSystem	LapenshardWindowHost	bar
@@ -186,7 +187,7 @@ MapleSurvivalPassDialog	movie	bar
 MapleSurvivalSkinDialog	movie	bar
 MarketBillDialog	MarketBillWindowHost	bar
 MassiveEvent	movie	fixed
-Mastery	MasteryWindowHost	bar
+Mastery	MasteryWindowHost	kept
 MasteryObjectMark	movie	fixed
 MentoringDialog	movie	bar
 MeratMarketDialog	MeratMarketWindowHost	bar
@@ -274,7 +275,7 @@ SlimeEventBar	movie	fixed
 SmartPushStrip	NativeSmartPush	fixed
 SmartRecommendBillingDialog	movie	fixed
 SmartRecommendNotifyDialog	movie	fixed
-SnowmanEventDialog	movie	fixed
+SnowmanEventDialog	movie	bar
 StampEventDialog	movie	bar
 StanceBar	NativeStanceBar	fixed
 StoreDialog	StoreWindowHost	bar
@@ -317,7 +318,7 @@ UpperHpBar	NativeTargetBar	fixed
 UpperHud	NativeUpperHud	fixed
 VipDialog	movie	bar
 VipGoodsShopDialog	movie	bar
-VisitorsBookDialog	movie	forgets
+VisitorsBookDialog	movie	bar
 WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar
 WebBrowserPopup	movie	bar
@@ -329,6 +330,6 @@ WeddingHallListDialog	movie	bar
 WeddingHallReservationDialog	movie	forgets
 WeddingInvitationDialog	movie	forgets
 WhisperNotify	NativeWhisperNotify	fixed
-WorldChampionRewardDialog	movie	bar
+WorldChampionRewardDialog	movie	kept
 WorldMap	WorldMapWindowHost	bar
 WriteMusicDialog	movie	bar
