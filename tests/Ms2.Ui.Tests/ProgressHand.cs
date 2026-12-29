@@ -198,7 +198,9 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         var p = Pc.PlaceOf(new(Convert.ToInt32(spot), index));
         Assert.That(p, Is.Not.Null, $"{spot} {index} is there");
         var (x, y) = (p.Value.X + p.Value.Width / 2, p.Value.Y + p.Value.Height / 2);
-        Assert.That(Pc.HitTest(x, y), Is.EqualTo(new PlaceHit(Convert.ToInt32(spot), index)), $"{spot} {index} is on top");
+        var hit = Pc.HitTest(x, y);
+        // one that is off may leave the mouse to the ground the window is taken by
+        if (!p.Value.Off || hit != new PlaceHit(WindowPart.Bar)) Assert.That(hit, Is.EqualTo(new PlaceHit(Convert.ToInt32(spot), index)), $"{spot} {index} is on top");
         Pc.MouseDown(x, y);
         Pc.MouseUp(x, y, false);
     }

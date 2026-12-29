@@ -108,12 +108,17 @@ public abstract class PlacedWindow : IDrawnWindow
         var all = Places;
         // the bar of a list in the box over the window lies over all of the window
         if (BarOf(true, x, y) is { Any: true } over) return over;
-        if (all.At(x, y, Lists) is >= 0 and var i) return all[i].Hit;
+        if (all.At(x, y, Lists) is >= 0 and var i && !(all[i].Off && HeldByOff && HeldAt(x, y))) return all[i].Hit;
         if (x < 0 || y < 0 || x >= Width || y >= Height) return default;
         if (all.Alone) return new(WindowPart.Body);
         if (BarOf(false, x, y) is { Any: true } bar) return bar;
-        return new(y < BarHeight ? WindowPart.Bar : WindowPart.Body);
+        return new(HeldAt(x, y) ? WindowPart.Bar : WindowPart.Body);
     }
+
+    /// <summary>A place of the ground the mouse takes the window along by: its title bar, unless it has none and is taken by something else.</summary>
+    protected virtual bool HeldAt(double x, double y) => y < BarHeight;
+    /// <summary>A button that is off leaves the mouse to the ground under it.</summary>
+    protected virtual bool HeldByOff => false;
 
     /// <summary>The part of a list's bar at a point, of the lists in the box over the window or of the window's own.</summary>
     PlaceHit BarOf(bool over, double x, double y)

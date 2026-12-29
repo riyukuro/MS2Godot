@@ -11,6 +11,9 @@ public partial class HomeInfoDialogController
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
 
+    /// <summary>The movie's is a DockingDialog: the edges draw it, and all of it stays on the stage, above the exp bars.</summary>
+    protected override (float W, float H)? DockedSize => Native != null ? (WindowClampWidth(), WindowClampHeight()) : null;
+
     static readonly string[] noOne = [];
 
     void FillNative()

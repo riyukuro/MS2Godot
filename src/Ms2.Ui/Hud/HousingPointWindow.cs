@@ -65,7 +65,7 @@ public sealed class HousingPointWindow : PlacedWindow
     const double SmallerX = 174, LargerX = 300.5, AreaY = 84, HeightY = 117;
 
     static readonly PressSounds sounds = PressSounds.Of(
-        (HousingPointSpot.None, "nothing"), (HousingPointSpot.Body, "the panel"), (HousingPointSpot.Bar, "it is not dragged"), (HousingPointSpot.Close, "it has no such button"), (HousingPointSpot.Up, "it has no bar"),
+        (HousingPointSpot.None, "nothing"), (HousingPointSpot.Body, "the panel"), (HousingPointSpot.Bar, "the panel"), (HousingPointSpot.Close, "it has no such button"), (HousingPointSpot.Up, "it has no bar"),
         (HousingPointSpot.Down, "it has no bar"), (HousingPointSpot.Thumb, "it has no bar"), (HousingPointSpot.Track, "it has no bar"), (HousingPointSpot.Help, "a sign that explains"), (HousingPointSpot.Gift, "a picture"));
 
     public HousingPointView View { get; }
@@ -102,8 +102,13 @@ public sealed class HousingPointWindow : PlacedWindow
     public double PanelHigh => View.Folded ? InfoHigh : SizesY + SizesHigh;
     public override double Width => W;
     public override double Height => PanelHigh + FoldHigh;
-    /// <summary>It is not dragged: the movie has no "m_dragBar" (uidialog.cpp:220).</summary>
+    /// <summary>None of its own for the client, which looks for a "m_dragBar" among the dialog's children (uidialog.cpp:216): the movie's
+    /// is in its panel (m_interiorInfo). The window moves, and opens in its first place again.</summary>
     public override double BarHeight => 0;
+    /// <summary>The bar in the panel is all of the part that stays when the window is folded.</summary>
+    protected override bool HeldAt(double x, double y) => x >= InfoX && y >= InfoY && y <= HeldTo;
+    protected override bool HeldByOff => true;
+    const double HeldTo = 184;
     public override PressSounds Sounds => sounds;
 
     protected override void Lay(PlaceList into)

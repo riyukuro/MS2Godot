@@ -113,7 +113,7 @@ GuildFlagTooltip	movie	fixed
 GuildHouseUpgradeDialog	GuildHouseWindowHost	bar
 HideAndSeekResultDialog	movie	fixed
 HighlightGameMenu	HighlightBarHost	fixed
-HomeInfoDialog	HomeInfoWindowHost	forgets
+HomeInfoDialog	HomeInfoWindowHost	part
 HomeInfoEditDialog	movie	forgets
 HomeInsideOptionDialog	movie	kept
 HomeMenuDialog	HomeMenuWindowHost	fixed
