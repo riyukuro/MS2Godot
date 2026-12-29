@@ -321,6 +321,7 @@ VipGoodsShopDialog	movie	bar
 VisitorsBookDialog	movie	bar
 WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar
+WantedBoardDialog	WantedBoardWindowHost	bar
 WebBrowserPopup	movie	bar
 WeddingAffinityDialog	movie	bar
 WeddingBillboardDialog	movie	forgets
