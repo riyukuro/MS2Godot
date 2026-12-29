@@ -97,6 +97,7 @@ public abstract class NativeHudPart : IDrawn
         hits.beginFill(0, 0);
         AddHits(hits);
         hits.endFill();
+        if (hits.Bounds is not { W: > 0, H: > 0 }) hits.clear();     // a fill without a shape would be a part of no size, not none
         if (inside) Over();
     }
 
