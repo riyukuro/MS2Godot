@@ -531,6 +531,28 @@ public sealed class UpdatePlaceTests : IDisposable
     }
 
     [Test]
+    public void AFileMarkedReadOnlyIsReplacedAndDeleted()
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        foreach (string f in new[] { "MS2Godot.x86_64", "README.txt", "GONE.txt", "data_x/MS2Godot.dll" }) new FileInfo(Path.Combine(game, f)).IsReadOnly = true;
+        var cut = new Cutter(0);
+        Play(game, user, cut, () => new UpdateFiles());
+        AssertUpdated(game, cut);
+    }
+
+    [Test]
+    public void AFolderInTheUpdatesOwnIsKnown()
+    {
+        string g = Path.Combine(root, "g"), w = Path.Combine(g, UpdatePlace.Folder);
+        Assert.IsTrue(UpdatePlace.IsIn(w, w) && UpdatePlace.IsIn(w, w + Path.DirectorySeparatorChar) && UpdatePlace.IsIn(w, Path.Combine(w, "new")));
+        Assert.IsFalse(UpdatePlace.IsIn(w, g) || UpdatePlace.IsIn(w, w + "2") || UpdatePlace.IsIn(w, root));
+    }
+
+    [Test]
     public void TheGameFolderOfANewVersionIsTheOneItGoesTo()
     {
         string game = Path.Combine(root, "g");

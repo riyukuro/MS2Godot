@@ -112,7 +112,9 @@ public static class GameUpdate
 
     static void Start(string file, List<string> with, bool again = false)
     {
-        var s = new ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = place.Game };
+        var s = new ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true };
+        // a path among the arguments may start from the folder the player is in; only the update's own folder must not be held
+        if (UpdatePlace.IsIn(place.Work, System.Environment.CurrentDirectory)) s.WorkingDirectory = place.Game;
         foreach (string a in with) s.ArgumentList.Add(a);
         if (again) s.Environment[StartedAgain] = "1";
         Ms2.Ui.RuntimeStderr.ForChild(() => Process.Start(s)?.Dispose());
@@ -238,7 +240,7 @@ public static class GameUpdate
                 all => { if (!place.HasRoom(all * (1 + Unpacked) + Spare)) throw new NoRoomException(); }, token);
             Phase = UpdatePhase.Unpacking;
             var list = PackageArchive.Unpack(archive, place.New, stop: token);
-            File.Delete(archive);
+            try { File.Delete(archive); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }     // something reads it; it goes with the folder
             if (list.Tag != tag || !list.TryGet(Path.GetFileName(program), out _) || !list.TryGet(UpdatePlace.Pack, out _) || !list.TryGet(UpdatePlace.SwitchPack, out _))
                 throw new InvalidDataException("not the package that was asked for");
             BringDenoiser();
@@ -252,7 +254,7 @@ public static class GameUpdate
         catch (NoRoomException) { Fail(Text(UpdateBar.NoRoom)); }
         catch (Exception e) when (e is HttpRequestException) { Fail("The download failed. Try again later.", e); }
         catch (Exception e) when (e is InvalidDataException or FileNotFoundException) { Fail("The download is damaged and was deleted.", e); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception) { Fail("The download failed. Try again later.", e); }
+        catch (Exception e) { Fail("The download failed. Try again later.", e); }      // whatever it is, the banner must not stay at "unpacking"
     }
 
     sealed class NoRoomException : Exception;

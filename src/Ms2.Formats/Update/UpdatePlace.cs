@@ -83,6 +83,10 @@ public sealed class UpdatePlace
         return Path.GetFileName(work) == Folder ? Path.GetDirectoryName(work) : executableFolder;
     }
 
+    /// <summary>Whether a folder is <paramref name="folder"/> or lies in it.</summary>
+    public static bool IsIn(string folder, string path) => (Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar).StartsWith(
+        Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     // ---- how far it is
 
     /// <param name="Quits">How often the new version ended by itself before its first page.</param>
