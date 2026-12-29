@@ -413,8 +413,8 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
     public Func<bool> ShiftDown = static () => false;
     public Func<uint> Now = static () => (uint)Environment.TickCount;
 
-    /// <summary>The size the movie centres itself by: it holds the light along its title bar and the emblem too.</summary>
-    public override (double Width, double Height) CentredSize => (605.5, 814.05);
+    /// <summary>What shows is in the middle. The movie counts the light along its title bar and the emblem too.</summary>
+    public override (double Width, double Height) CentredSize => (Width, Height);
 
     // ---- what is dirty
 
