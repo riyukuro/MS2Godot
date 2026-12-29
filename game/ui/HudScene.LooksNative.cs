@@ -103,7 +103,8 @@ public partial class HudScene
         Shown = () => beautyMovie,
         IsNative = () => Beauty?.Native != null,
         // the looks, the tried one and its colours are the controller's: another drawing of them is a new window of the same salon
-        Again = () => { if (Beauty is { CanShowAgain: true } c) { beautyMovie = beautyMovie.ReplacedBy(() => NewBeautyView(c)); ShowSceneExit(); } },
+        Holds = () => Beauty?.CanShowAgain != true,
+        Again = () => { if (Beauty is { } c) { beautyMovie = beautyMovie.ReplacedBy(() => NewBeautyView(c)); ShowSceneExit(); } },
     };
     BeautyShopDialogController Beauty => beautyMovie?.Host.Controller as BeautyShopDialogController;
 
@@ -133,7 +134,8 @@ public partial class HudScene
     {
         Shown = () => BillOpen ? billMovie : null,
         IsNative = () => billDialog?.Native != null,
-        Again = () => { if (billDialog.CanShowAgain) billMovie = billMovie.ReplacedBy(() => NewServiceBillView(billDialog)); },
+        Holds = () => !billDialog.CanShowAgain,
+        Again = () => billMovie = billMovie.ReplacedBy(() => NewServiceBillView(billDialog)),
     };
 
     MovieDialog NewServiceBillView(BillDialogController c)

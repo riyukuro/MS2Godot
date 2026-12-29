@@ -95,6 +95,8 @@ public abstract class ProgressCase
     /// <summary>Holds the times of the window that run by themselves, and lets them go on: what still draws while they stand works for nothing.
     /// False for a window without such times.</summary>
     public virtual bool HoldTimes(bool hold) => false;
+    /// <summary>Lets the window wait for an answer, or no longer: meanwhile it keeps its form. False for a window that never waits so.</summary>
+    public virtual bool Waits(bool on) => false;
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
     public virtual bool AsksWhenMade(object sent) => false;
     /// <summary>Where the mouse rests beside the window, as parts of the screen, when the lower right corner shows a tooltip over it.</summary>
@@ -425,6 +427,7 @@ public partial class ProgressDriver : Node
             foreach (string name in drawn.Set.Art.Late.Where(n => n.Contains('#'))) Check(false, $"the picture {name} is made while the window is drawn");
         if (Page == null && it.Light is { } light) await Shines(light);
         await Switch();
+        await SwitchLate();
         await SameFrame();
         await Given();
     }
@@ -883,6 +886,24 @@ public partial class ProgressDriver : Node
             foreach (var image in later) image.Dispose();
         }
         movie.Dispose();
+    }
+
+    /// <summary>The option changes while the window waits for an answer: it takes the other form once the answer is there.</summary>
+    async Task SwitchLate()
+    {
+        if (!it.Waits(true)) return;
+        foreach (bool original in new[] { true, false })
+        {
+            it.Waits(true);
+            Settings.OriginalInventory = original;
+            Call("ShowNativeParts");
+            await Seconds(1.2);
+            Check(IsOpen && Original != original, "a window that waits for an answer keeps its form");
+            it.Waits(false);
+            await Seconds(1.2);
+            Check(IsOpen && Original == original, "after the answer the window takes the chosen form");
+        }
+        Sent.Clear();
     }
 
     async Task SameFrame()

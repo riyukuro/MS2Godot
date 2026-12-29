@@ -223,6 +223,7 @@ sealed class SalonCase : TableCase
     public override bool OverEdge => true;     // as large as the stage
     public override UiController Controller => Flow?.Current;
     BeautyShopFlow Flow => D.Field<BeautyShopFlow>("beautyFlow");
+    public override bool Waits(bool on) { Flow.Current.InputOff = on; return true; }
     // the panels stand round the character; a list ends in the middle of a row where more follows; the signs lie on the tiles' pictures
     static readonly string beside = string.Join('|', "/ area: ", "content / (basic .*margins|list: something|.* from its area's edge|.*: cut by its list)",
         @"content / (look|choice) \d+: its (fill|picture gear|picture lock) is drawn at ", "options / .* from its area's edge", "change / film: its fill is drawn at ");
