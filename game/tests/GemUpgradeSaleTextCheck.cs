@@ -153,7 +153,8 @@ public partial class GemUpgradeSaleTextDriver : Node
                     if ((socket == null || movie == null || Content() == null) && ++wait < 600) return;
                     Check(socket != null && movie != null && Content() != null, "the gem upgrade page is open");
                     if (Content() == null) { Finish(); return; }
-                    // OnSelectItemResult for a bag gem: no equipment (uid 0), the gem's uid
+                    // the gem is picked, for an answer nobody asked for is not taken; then OnSelectItemResult for a bag gem: no equipment (uid 0), the gem's uid
+                    ((GemStoneUpgradePage)socket.Pages[0]).StageGem(socket.FindItem(GemUid));
                     socket.OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.StageGemUpgradeResult) { Uid = 0, Slot = 0xff, ItemUid = GemUid, Rate = 0.5f });
                     wait = 0; stage = 2;
                     return;
