@@ -46,6 +46,30 @@ public class CubePaletteListTests
         Assert.That((holder.FindByIndex(0), holder.FindByIndex(holder.Cubes.Count + 1), holder.FindByIndex(7)), Is.EqualTo(((UgcCube)null, (UgcCube)null, holder.Cubes[6])));
     }
 
+    /// <summary>The global version finds the tags by their names (HasCommonCategory): what a category finds by its number is there, and what
+    /// has a tag whose name holds the category's.</summary>
+    [Test, GameData]
+    public void ACategoryFindsItsTags()
+    {
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
+        var all = new CubePalette(Context(tables)).Load(Furnishings(5));
+        int others = 0;
+        foreach (var tab in tables.CubeCategories.GetTabs(1)[0].Children)
+        {
+            if (tab.Category == 0) continue;
+            string name = tables.UgcCubeCategoryName(tab.Category);
+            bool Has(UgcCube c) => c.HasCategoryTag(tab.Category)
+                || tables.Global && c.CategoryTags.Any(t => tables.UgcCubeCategoryName(t).Contains(name, StringComparison.Ordinal));
+            var filter = Furnishings(5);
+            filter.Tag = tab.Category;
+            var found = new CubePalette(Context(tables)).Load(filter);
+            Assert.That(found.Select(c => c.ItemId), Is.EqualTo(all.Where(Has).Select(c => c.ItemId)), name);
+            others += found.Count(c => !c.HasCategoryTag(tab.Category));
+        }
+        TestContext.Out.WriteLine($"{others} by the name alone");
+        if (!tables.Global) Assert.That(others, Is.Zero);
+    }
+
     /// <summary>The build mode makes a palette each time a lift was put down: it does not go through the items again.</summary>
     [Test, GameData]
     public void ASecondPaletteDoesNotGoThroughTheItemsAgain()

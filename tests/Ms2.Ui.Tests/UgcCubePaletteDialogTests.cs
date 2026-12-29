@@ -94,6 +94,27 @@ public partial class UgcCubePaletteDialogTests
 
     static double Num(UiHost h, object o, string m) => Rt.ToNumber(h.Get(o, m));
 
+    /// <summary>The global client gives and reads the sub category as a text (uiugccubepalettedialog.cpp:1616 and 1168): with a number the
+    /// list's movie did not answer the choice.</summary>
+    [Test]
+    [GameData]
+    public void TheSubCategoryIsATextInTheGlobalVersion()
+    {
+        var r = Open();
+        bool global = Data().Item3.Global;
+        var rows = r.Host.Get(r.Host.Child("m_subCategory"), "dataProvider");
+        Assert.That(Num(r.Host, rows, "length"), Is.EqualTo(r.C.SubCategories.Count).And.GreaterThan(3));
+        for (int i = 0; i < r.C.SubCategories.Count; i++)
+        {
+            int id = r.C.SubCategories[i].Id;
+            var given = r.Host.Get(r.Host.Invoke(rows, "requestItemAt", i), "categorylist");
+            if (global) Assert.That(given, Is.EqualTo(id == 0 ? "" : id.ToString()));
+            else Assert.That(given, Is.Not.InstanceOf<string>());
+            r.C.OnCallback("onSubCategoryChange", [given]);
+            Assert.That(r.C.Filter.Tag, Is.EqualTo(id));
+        }
+    }
+
     [Test]
     [GameData]
     public void EscClosesTheShopThenLeavesTheBuildModeAndNeverClosesThePalette()

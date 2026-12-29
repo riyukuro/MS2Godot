@@ -776,7 +776,10 @@ public sealed class UgcCubePaletteDialogController : UiController
         if (Rt.IsNullish(dp)) return;
         if (subs.Count > 0) Filter.Tag = subs[0].Id;
         Host.Invoke(dp, "cleanUp");
-        foreach (var c in subs) Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = c.Label, ["categorylist"] = (uint)c.Id });
+        // the global version's category is a text, empty for the row of all (uiugccubepalettedialog.cpp:1616)
+        bool texts = Ctx.Tables.Global;
+        foreach (var c in subs)
+            Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = c.Label, ["categorylist"] = !texts ? (uint)c.Id : c.Id == 0 ? "" : c.Id.ToString(CultureInfo.InvariantCulture) });
         Host.Set(list, "menuRowCount", (uint)Math.Min(subs.Count, CategoryRows));
         Host.Set(list, "selectedIndex", 0);
         Invalidate(list);

@@ -461,6 +461,8 @@ public sealed class UgcCube
         }
     }
 
+    internal IReadOnlyList<int> CategoryTags => Housing?.CategoryTags ?? [];
+
     /// <summary>HasCategoryTag (@0x140defdd0).</summary>
     public bool HasCategoryTag(int id)
     {
@@ -550,7 +552,7 @@ public sealed class CubePalette
             {
                 if (id == 0) continue;
                 Named.Add(id);
-                if (tables.Housing?.IsSold(id) == true && tables.Items?.Get(id) is { IsInstallItem: true } && tables.Housing.Get(id) != null) Sold.Add(id);
+                if (housing?.IsSold(id) == true && items?.Get(id) is { IsInstallItem: true } && housing.Get(id) != null) Sold.Add(id);
             }
         }
     }
@@ -577,6 +579,7 @@ public sealed class CubePalette
         if (filter.IsBox) LoadBox(cubes, filter); else LoadNormal(cubes, filter);
         var outList = new List<UgcCube>(cubes.Count);
         var cat = ctx.Tables?.CubeCategories;
+        var named = filter.Tag != 0 && ctx.Tables is { Global: true } t ? t.CubeTagsNamed(filter.Tag) : null;
         foreach (var c in cubes)
         {
             if (!filter.IncludeTagged && InMapItems(c.ItemId))

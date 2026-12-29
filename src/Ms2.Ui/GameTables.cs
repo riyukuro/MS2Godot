@@ -1633,6 +1633,16 @@ public sealed partial class GameTables
     /// <summary>CStringTable::FUN_141811980(0x32, id): string table 50 "stringUgcCubeCategory", a housing category's name;
     /// empty when none.</summary>
     public string UgcCubeCategoryName(int id) => Lazy(ref ugcCubeCategoryNames, "stringugccubecategory", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
+    /// <summary>HasCommonCategory (GMS2 @0x140766bc0, ugccubepalette.cpp): the global version finds a cube's tags by their names, so that
+    /// a category also finds the tags whose names hold its own.</summary>
+    public HashSet<int> CubeTagsNamed(int category)
+    {
+        var found = new HashSet<int>();
+        if (UgcCubeCategoryName(category) is not { Length: > 0 } wanted) return found;
+        foreach (var (id, name) in ugcCubeCategoryNames)
+            if (name != null && name.Contains(wanted, StringComparison.Ordinal) && int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) found.Add(n);
+        return found;
+    }
     Dictionary<string, string> ugcCubeCategoryNames;
     /// <summary>CItemDataTable's colour palettes by colorSN, loaded on first use (a test may set its own).</summary>
     public Ms2.Ui.Items.ColorPaletteTable ColorPalettes
