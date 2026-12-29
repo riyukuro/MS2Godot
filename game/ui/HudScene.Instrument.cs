@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
@@ -231,27 +232,39 @@ public partial class HudScene
             CloseAutoPlayPane = () => { if (SystemShopDialogOpen && systemShop.Mode == 5) systemShop.Close(); },
             KeyName = k => hudModel.Keys?.GetKeyName(k) ?? "",
             KeyDisplayName = k => hudModel.Keys?.GetKeyDisplayName(k) ?? "",
-            WasKeyPressed = InstrumentKeyPressed,
-            WasKeyReleased = InstrumentKeyReleased,
+            WasKeyPressed = instrumentKeys.Pressed,
+            WasKeyReleased = instrumentKeys.Released,
             IsTextFieldFocused = () => UiFocus.IsTyping || Ms2.Ui.InputBlock.TextFieldFocused(),
             SlotItemUid = key => inventory?.FindSlotItem(key)?.Uid ?? 0,
             InventoryClosed = () => !InventoryOpen,
             // asked for inside the load below: the bag is made after this window is in the tree
             OpenInventoryAtTab = tab => bagTab = tab,
+            BagScores = () => InstrumentScores(live),
         };
-        c.Unloaded += () =>
-        {
-            instrumentMovie?.Host.Unload(); instrumentMovie?.QueueFree(); instrumentMovie = null;
-        };
-        if (instrumentMovie != null) { instrumentMovie.Host.Unload(); instrumentMovie.QueueFree(); instrumentMovie = null; }
-        instrumentDialog = c;
+        Action<long> bagChanged = _ => c.FillBag();
+        live.Items.Changed += bagChanged;
+        c.Unloaded += () => live.Items.Changed -= bagChanged;
         // CInstrumentManager::SetInstrument @0x140d07130 stores the id and the uid, then calls OpenDialog(0x4eec): the load
         // (OnLoadComplete @0x14100a470) takes the slot count from the set instrument, and opens the bag only when it finds one
         mgr.SetInstrument(item.Data.InstrumentId, item.Uid);
-        instrumentMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        ShowInstrument(c);
         GD.Print($"instrument: open item {item.Data.Id} instrument {item.Data.InstrumentId} load={instrumentMovie.Loaded}");
-        uiRoot.AddChild(instrumentMovie);
         if (bagTab >= 0) OpenInstrumentBag(bagTab);
+    }
+
+    void ShowInstrument(PlayInstrumentDialogController c)
+    {
+        DropWhenClosed(c, () => instrumentDialog, () => instrumentMovie, () => instrumentMovie = null);
+        if (instrumentMovie != null) { instrumentMovie.Host.Unload(); instrumentMovie.QueueFree(); instrumentMovie = null; }
+        instrumentDialog = c;
+        instrumentMovie = NewInstrumentView();
+        uiRoot.AddChild(instrumentMovie);
+    }
+
+    IEnumerable<Item> InstrumentScores(Ms2Godot.Net.LiveSession live)
+    {
+        foreach (var e in live.Items.All)
+            if (InventoryController.ToItem(e, hudModel.Tables.Items) is { Data.IsScoreItem: true } it) yield return it;
     }
 
     /// <summary>The bag beside the instrument window: OpenDialog(0x4e2d), then UIInventoryDialog::FUN_141999d40(tab), the bar's index, or
@@ -262,23 +275,14 @@ public partial class HudScene
         if (inventory is { IsClosed: false } inv && !inv.ShowTab(tab)) inv.View?.SelectTab(tab);
     }
 
-    readonly bool[] instrumentKeyPressed = new bool[KeyIdEnd];
-    readonly bool[] instrumentKeyReleased = new bool[KeyIdEnd];
-    bool instrumentKeysDirty;
-
-    bool InstrumentKeyPressed(int key) => (uint)key < (uint)instrumentKeyPressed.Length && instrumentKeyPressed[key];
-    bool InstrumentKeyReleased(int key) => (uint)key < (uint)instrumentKeyReleased.Length && instrumentKeyReleased[key];
+    readonly Ms2.Ui.Touch.KeyEdges instrumentKeys = new(KeyIdEnd);
 
     /// <summary>Records non-echo key press/release edges for UIPlayInstrumentDialog::vfunc_72's keyboard scan (0 allocations).</summary>
     void InstrumentKeyEvent(InputEvent e)
     {
         if (!InstrumentOpen || instrumentManager is not { Ensemble: true }) return;
         if (e is not InputEventKey { Echo: false } k) return;
-        int id = IdOfKey(k);
-        if ((uint)id >= (uint)instrumentKeyPressed.Length) return;
-        if (k.Pressed) instrumentKeyPressed[id] = true;
-        else instrumentKeyReleased[id] = true;
-        instrumentKeysDirty = true;
+        if (k.Pressed) instrumentKeys.Down(IdOfKey(k)); else instrumentKeys.Up(IdOfKey(k));
     }
 
     /// <summary>CInstrumentManager::Update (instrumentmanager.cpp:511) and UIPlayInstrumentDialog::vfunc_72, per frame.</summary>
@@ -286,12 +290,7 @@ public partial class HudScene
     {
         instrumentManager?.Update();
         if (InstrumentOpen) instrumentDialog.Update();
-        if (instrumentKeysDirty)
-        {
-            Array.Clear(instrumentKeyPressed);
-            Array.Clear(instrumentKeyReleased);
-            instrumentKeysDirty = false;
-        }
+        instrumentKeys.Clear();
     }
 
     // the live run's steps

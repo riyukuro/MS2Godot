@@ -19,6 +19,7 @@ public sealed class EntranceBehaviour : BehaviourWindow
     int events, heard;
 
     public override MovieDialog Dialog => Field<MovieDialog>("globalPortalMovie");
+    public override bool Drawn => c.PartHost != null;
     public override IEnumerable<object> Askers => new object[] { c };
     public override ICollection<string> Ignored => new[] { "Unloaded", "PlayerLevel", "MinLevel", "SceneId", "RetryDelay", "OpenRequested", "PlaySound" };
     public override ICollection<string> Done => new[] { "IsOpen" };
@@ -107,6 +108,7 @@ public sealed class PadMenuBehaviour : BehaviourWindow
     GamePadMenuController c;
 
     public override MovieDialog Dialog => Field<MovieDialog>("gamePadMenuMovie");
+    public override bool Drawn => c.PartHost != null;
     public override IEnumerable<object> Askers => new object[] { c };
     public override ICollection<string> Ignored => new[] { "Unloaded", "Clock", "EnabledBy", "NewBy", "FilterPasses" };
 

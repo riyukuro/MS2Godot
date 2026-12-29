@@ -29,6 +29,9 @@ public sealed class SurvivalKillLogDialogController : UiController
 
     public MapleSurvivalManager Survival { get; }
 
+    /// <summary>The counts and the kills as the engine draws them; null while the movie shows them.</summary>
+    public NativeKillLog Log { get; private set; }
+
     /// <summary>The game HUD is not closed by CloseAllDialogs (the restore's ctor flags); the game finish and a field change close it.</summary>
     public override bool NotClosable => true;
 
@@ -71,6 +74,8 @@ public sealed class SurvivalKillLogDialogController : UiController
     public bool PlayInfoVisible => playInfo;
     /// <summary>The field the HUD opened on (vfunc_65 keeps WorldService::GetFieldId).</summary>
     public int FieldId { get; set; }
+    /// <summary>The field the player is on now, null without one.</summary>
+    public Func<int?> FieldNow = () => null;
 
     /// <summary>vfunc_43 (GMS 0x89bce0): UIDialog's, then the entity docked at (3, 0x3c, 0).</summary>
     public override void Layout(double stageW, double stageH)
@@ -85,6 +90,7 @@ public sealed class SurvivalKillLogDialogController : UiController
     {
         base.OnLoadComplete();
         if (Host?.Entity == null) return;
+        Log = PartHost == null ? null : new NativeKillLog(Host, PartHost.Entity);
         observers = 0;
         countAt = 0;
         if (Gms2() ? pendingKiller.Length != 0 && pendingVictim.Length != 0 : pendingKiller.Length != 0 || pendingVictim.Length != 0)
@@ -142,7 +148,8 @@ public sealed class SurvivalKillLogDialogController : UiController
         if (Gms2())
         {
             string target = Model.ShownName(victim);
-            Host.Invoke(Host.Entity, "addKill", Host.Obj(("attackerName", Model.ShownName(killer)),
+            if (Log != null) Log.Add(Model.ShownName(killer), weapon.Length != 0 ? target + " (" + weapon + ")" : target, ownKill || ownDeath);
+            else Host.Invoke(Host.Entity, "addKill", Host.Obj(("attackerName", Model.ShownName(killer)),
                 ("targetName", weapon.Length != 0 ? target + " (" + weapon + ")" : target), ("isMyLog", (object)(ownKill || ownDeath))));
             if (ownKill)
             {
@@ -153,7 +160,8 @@ public sealed class SurvivalKillLogDialogController : UiController
             if (ownKill || ownDeath) Sound(KillPlayerSound);
             return;
         }
-        Host.Invoke(Host.Entity, "addKill", Host.Obj(("attackerName", Model.ShownName(killer)), ("targetName", Model.ShownName(victim)), ("myName", Model.ShownName(me)), ("isMyLog", (object)(ownKill || ownDeath))));
+        if (Log != null) Log.Add(Model.ShownName(killer), Model.ShownName(victim), ownKill || ownDeath);
+        else Host.Invoke(Host.Entity, "addKill", Host.Obj(("attackerName", Model.ShownName(killer)), ("targetName", Model.ShownName(victim)), ("myName", Model.ShownName(me)), ("isMyLog", (object)(ownKill || ownDeath))));
         if (ownKill)
         {
             Sound(KillSound);
@@ -188,7 +196,8 @@ public sealed class SurvivalKillLogDialogController : UiController
         int n = ObserverCount();
         if (n == observers) return;
         observers = n;
-        if (Host.Has(Host.Entity, "setObserverCount")) Host.Invoke(Host.Entity, "setObserverCount", n);
+        if (Log != null) Log.Watched(n);
+        else if (Host.Has(Host.Entity, "setObserverCount")) Host.Invoke(Host.Entity, "setObserverCount", n);
     }
 
     /// <summary>RefreshStatus (GMS 0x89c2a0): setStatus(alive, participants, own kills), i.e. the restore's m_killA, m_killB, m_alive.
@@ -196,7 +205,8 @@ public sealed class SurvivalKillLogDialogController : UiController
     public void RefreshStatus()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "setStatus", Survival.Alive, Survival.Participants, Survival.OwnKills);
+        if (Log != null) Log.Count(Survival.Alive, Survival.OwnKills);
+        else Host.Invoke(Host.Entity, "setStatus", Survival.Alive, Survival.Participants, Survival.OwnKills);
     }
 
     /// <summary>SetVisiblePlayInfo (GMS 0x89c500): kept, then "setVisiblePlayInfo".</summary>
@@ -204,6 +214,7 @@ public sealed class SurvivalKillLogDialogController : UiController
     {
         playInfo = visible;
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "setVisiblePlayInfo", visible);
+        if (Log != null) Log.ShowOwn(visible);
+        else Host.Invoke(Host.Entity, "setVisiblePlayInfo", visible);
     }
 }

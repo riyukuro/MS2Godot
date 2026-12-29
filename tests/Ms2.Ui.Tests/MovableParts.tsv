@@ -92,7 +92,7 @@ ExpBar	NativeExpBar	fixed
 FameContentsNotify	NativeFameNotify	fixed
 FamePointBoard	movie	kept
 FishingBook	FishingBookWindowHost	bar
-FishingFloatDialog	movie	fixed
+FishingFloatDialog	NativeFloatGame	fixed
 FittingDollDialog	movie	bar
 GalleryEventDialog	movie	forgets
 GambleDialog	movie	fixed
@@ -126,7 +126,7 @@ HouseDemolishDialog	movie	forgets
 HouseMark	movie	fixed
 HousingPointDialog	HousingPointWindowHost	forgets
 IndividualDps	NativeDamageMeter	part
-IndividualPvPDialog	movie	bar
+IndividualPvPDialog	ArenaWindowHost	bar
 InteriorBuildDialog	movie	bar
 InteriorPreviewDialog	movie	bar
 IntroMovie	movie	fixed
@@ -182,7 +182,7 @@ MainPlayerInfo	NativeMainBarHost	part
 ManufactureDialog	movie	fixed
 ManufactureStatus	movie	forgets
 MapleSurvivalBuyBundleDialog	movie	fixed
-MapleSurvivalDialog	movie	bar
+MapleSurvivalDialog	SurvivalLobbyWindowHost	bar
 MapleSurvivalPassDialog	movie	bar
 MapleSurvivalSkinDialog	movie	bar
 MarketBillDialog	MarketBillWindowHost	bar
@@ -205,7 +205,7 @@ NametagSymbolSetting	NametagSymbolWindowHost	bar
 NoticeDialog	NativeNoticeDialog	fixed
 NpcDuelHpBar	NativeDuelBar	fixed
 ObjectStoreDialog	StoreWindowHost	bar
-ObserveDialog	movie	fixed
+ObserveDialog	WatchWindowHost	fixed
 OtherPetSystemDialog	PetSystemWindowHost	bar
 OxQuizDialog	movie	bar
 Party	NativeParty	part
@@ -219,7 +219,7 @@ PetExtractionScrollDialog	ScrollWindowHost	bar
 PetSystemDialog	PetSystemWindowHost	bar
 PhoneHouse	movie	none
 PhotoStudioMenuDialog	movie	fixed
-PlayInstrumentDialog	movie	bar
+PlayInstrumentDialog	PlayInstrumentWindowHost	bar
 PopupMenu	PlayerMenuHost	fixed
 PopupNpcTalk	PopupTalkHost	fixed
 PopupProfileImage	movie	fixed
@@ -229,7 +229,7 @@ PvPGuildTeamDialog	movie	fixed
 PvPGuildTeamResultDialog	movie	fixed
 PvPKillLog	movie	fixed
 PvPObserverDialog	movie	fixed
-PvPRankDuelResultDialog	movie	fixed
+PvPRankDuelResultDialog	DuelResultWindowHost	fixed
 PvPRankingDialog	movie	bar
 PvPResultDialog	movie	fixed
 PvPTeamFlagGagueDialog	movie	fixed
@@ -245,7 +245,7 @@ QuizOxCreateDialog	movie	forgets
 QuizOxSelectDialog	movie	fixed
 QuizOxWelcomeDialog	movie	fixed
 RandomCoupon	NativeRandomCoupon	fixed
-RankPvPDialog	movie	bar
+RankPvPDialog	RankDuelWindowHost	bar
 RealEstateDialog	movie	forgets
 RealEstateSell	movie	forgets
 RecallScrollNotify	movie	fixed
@@ -279,14 +279,14 @@ SnowmanEventDialog	movie	bar
 StampEventDialog	movie	bar
 StanceBar	NativeStanceBar	fixed
 StoreDialog	StoreWindowHost	bar
-StormBar	movie	fixed
+StormBar	NativeStormBar	fixed
 SurveyDialog	movie	fixed
-SurvivalGameResultDialog	movie	fixed
-SurvivalKillLogDialog	movie	fixed
-SurvivalObserverDialog	movie	fixed
+SurvivalGameResultDialog	SurvivalResultWindowHost	fixed
+SurvivalKillLogDialog	NativeKillLog	fixed
+SurvivalObserverDialog	WatchWindowHost	fixed
 SystemMailNotifyDialog	MailNoteHost	fixed
 SystemMenu	SystemMenuWindowHost	fixed
-SystemShop	movie	bar
+SystemShop	SystemShopWindowHost	bar
 SystemText	NativeSystemText	fixed
 TalkCinematic	TalkPhoneHost	fixed
 TalkCinematic	TalkWindowHost	fixed

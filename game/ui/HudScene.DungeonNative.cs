@@ -47,7 +47,7 @@ public partial class HudScene
     }
 
     DisplayPart[] displayParts;
-    DisplayPart[] DisplayParts => displayParts ??= [LobbyView, ClockView, TriggerClockView, GaugeView, ClosingPhotoView, RewardView];
+    DisplayPart[] DisplayParts => displayParts ??= [LobbyView, ClockView, TriggerClockView, GaugeView, ClosingPhotoView, RewardView, FloatView, StormBarView, KillLogView];
     void RelayoutDisplayParts() { foreach (var v in DisplayParts) v.Relayout(); }
 
     /// <summary>A part of the display that only shows something, drawn by the engine or by its movie. A phone shows the same part, larger
@@ -64,6 +64,8 @@ public partial class HudScene
         public Action<MovieDialog> Keep;
         /// <summary>Between the part's frame and its drawing.</summary>
         public Action Ticked;
+        /// <summary>A short game that the movie began is played to its end there: another form would begin it anew.</summary>
+        public bool PlaysOut;
 
         public override void Prepare() => Art.Prepare(Hud.assets);
 
@@ -85,7 +87,8 @@ public partial class HudScene
         public override void Show()
         {
             var (c, m) = Open();
-            if (c != null && m != null && (Art.Finish(Hud.assets) != null) != (c.PartHost != null)) Keep(m.ReplacedBy(() => New(c)));
+            if (c == null || m == null || PlaysOut && c.PartHost == null) return;
+            if ((Art.Finish(Hud.assets) != null) != (c.PartHost != null)) Keep(Hud.OtherForm(m, () => New(c)));
         }
     }
 

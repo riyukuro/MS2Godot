@@ -318,6 +318,8 @@ public sealed class PhoneMeasure
             if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0] && p.Icons[0].Box.Has(i.Box))) continue;
             // a line struck through a text has the colour of its letters, which begin right over and under it
             if (i.Name == PhoneIcon.Fill && i.Box.H < m.Gap / 2 && p.Texts.Any(t => Math.Abs(t.Y - i.Box.Y - i.Box.H / 2.0) <= i.Box.H)) continue;
+            // the pictures of a keyboard touch and cover each other: where one of them ends cannot be seen
+            if (window is Ms2.Ui.Hud.PhoneInstrumentWindow && p.Kind == PhoneKind.Picture && a.Parts.Any(q => q != p && q.Kind == PhoneKind.Picture && q.Icons.Any(o => !Common(o.Box, i.Box.Less(-m.Gap)).Empty))) continue;
             Pictures++;
             // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
             // a card's own line is not of the mark in its corner
@@ -762,6 +764,7 @@ public sealed class PhoneMeasure
 
     void Areas(List<PhoneArea> areas)
     {
+        if (window is Ms2.Ui.Hud.PhoneCardWindow) return;      // a card over the field is as wide as what it holds
         if (Stacked(areas)) { Under(areas); return; }
         areas = Columns(Spans(areas));
         for (int i = 1; i < areas.Count; i++)
@@ -823,7 +826,8 @@ public sealed class PhoneMeasure
     {
         var bar = window.TitleBar;
         var below = areas.Where(a => a != window.Bar && !a.Popup && a != window.Note).ToList();
-        bool stacked = Stacked(below);
+        // a window in the lower part of the screen has its one row of controls in the title bar, as over areas under each other
+        bool stacked = Stacked(below) || !window.Dims && window.Window.Y > m.Screen.Height / 3;
         if (stacked) BarRow();
         foreach (var p in window.Bar.Parts)
         {

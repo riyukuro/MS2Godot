@@ -21,6 +21,9 @@ public abstract class PhoneProgressWindow : PhoneWindow
     /// <summary>A panel at one side of the screen, which leaves the rest to the game (<see cref="PhoneWindow"/>).</summary>
     protected PhoneProgressWindow(PhoneKit kit, (int X, int Width) across) : base(kit, dims: false, across: across) { }
 
+    /// <summary>A window in the lower part of the screen, from <paramref name="top"/> down, which leaves the rest to the game.</summary>
+    protected PhoneProgressWindow(PhoneKit kit, int top) : base(kit, top, dims: false) { }
+
     /// <summary>Where a figure that the engine renders stands under the parts of an area, null for none, and its picture's address by its size.</summary>
     public virtual (PhoneArea Area, PhoneRect Box)? Figure => null;
     public Func<int, int, string> FigureOf = static (_, _) => null;

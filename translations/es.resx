@@ -4349,4 +4349,10 @@ Se puede devolver durante 7 días mientras no lo haya sacado.</value>
 - Nada que pueda ofender a otros jugadores.
 - Nada sexual: aquí juega gente de todas las edades.</value>
   </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>Octava</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>No hay partituras en tu bolsa.</value>
+  </data>
 </root>

@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// one), onPlayNote plays the first filled slot solo or as the party's ensemble, onStopNote stops it and closes auto-play pane 0x4f07.
 /// SetMode: 1 idle (play button), 2 locked waiting for the server, 3 playing (stop button and the time text).
 /// </summary>
-public sealed class PlayInstrumentDialogController : UiController
+public sealed partial class PlayInstrumentDialogController : UiController
 {
     public const int UiId = 0x4eec;
     /// <summary>UIDialog m_164 = 1: registers in s_openDialogs.</summary>
@@ -43,6 +43,7 @@ public sealed class PlayInstrumentDialogController : UiController
 
     public override AsObject FindEntity()
     {
+        if (Native != null) return Native.Open(Host);
         static bool Is(AsClass k) { for (; k != null; k = k.Super) if (k.Name == EntityClass) return true; return false; }
         static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
         {
@@ -97,7 +98,7 @@ public sealed class PlayInstrumentDialogController : UiController
     // ---- the state (m_nMode, m_nKind, m_nTab, m_nOctave, the slots) -------------------------------------------------
     public int Mode { get; private set; }
     /// <summary>UIPlayInstrumentDialog::GetSelectedTabIndex (@0x14100c8a0, uiplayinstrumentdialog.cpp:857-862): -1 without m_tab.</summary>
-    public int SelectedTabIndex => tab == null ? -1 : TabIndex;
+    public int SelectedTabIndex => tab == null && Native == null ? -1 : TabIndex;
     /// <summary>UIPlayInstrumentDialog::HasAnyScore (@0x14100d8e0, uiplayinstrumentdialog.cpp:1008-1016): any of the 3 score slots filled.</summary>
     public bool HasAnyScore => Scores[0] != null || Scores[1] != null || Scores[2] != null;
     /// <summary>0 solo, 1 ensemble (the radio of the score page).</summary>
@@ -140,9 +141,14 @@ public sealed class PlayInstrumentDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Array.Fill(pressedNotes, -1);
-        pressedCount = 0;
-        idleTick = 0;
+        if (Native != null) Native.Model = Model;
+        if (!loaded)
+        {
+            Array.Fill(pressedNotes, -1);
+            Array.Fill(buttonNotes, -1);
+            pressedCount = 0;
+            idleTick = 0;
+        }
         page = Host.Child("m_playDirectPage");
         if (page != null)
         {
@@ -154,7 +160,9 @@ public sealed class PlayInstrumentDialogController : UiController
         BindKeyButtons();
         ClampAndApplyOctave();
         tab = Host.Child("m_tab");
-        if (tab == null) { Close(); return; }                          // GfxExceptionSwfLoad (:438)
+        if (tab == null && Native == null) { Close(); return; }        // GfxExceptionSwfLoad (:438)
+        if (loaded) { LoadedAgain(); return; }
+        loaded = true;
         Manager.InstrumentSet += OnInstrumentSet;
         Manager.ScorePlayStarted += OnScorePlayStart;
         Manager.ScorePlayEnded += OnScorePlayEnd;
@@ -162,14 +170,18 @@ public sealed class PlayInstrumentDialogController : UiController
         Manager.PlayModeRefresh += RefreshMode;
         UpdateMasteryBar();
         Kind = 0;
-        Host.Set(tab, "selectedIndex", SavedTab);
-        Call(Host.Entity, "onSelectTab", SavedTab);
+        if (Native != null) Select(SavedTab);
+        else
+        {
+            Host.Set(tab, "selectedIndex", SavedTab);
+            Call(Host.Entity, "onSelectTab", SavedTab);
+        }
         if (Table.FindInstrument(Manager.InstrumentId) is not { } inst) return;
-        SetText("m_currentInstrument", InstrumentName());
+        ShowInstrument();
         Current = 0;
         SlotCount = inst.SoloRelayScoreCount;
         UpdateSlotCount();
-        if (InventoryClosed()) OpenInventoryAtTab(7);
+        if (Native is { HasBag: true }) FillBag(); else if (InventoryClosed()) OpenInventoryAtTab(7);
     }
 
     /// <summary>vfunc_54 (@0x14100aec0, uiplayinstrumentdialog.cpp:503-508): after UIDialog's own, the saved tab (child "Histroy", the
@@ -187,7 +199,7 @@ public sealed class PlayInstrumentDialogController : UiController
         s.Set("Histroy", "lastRadioIndex", SavedTab);
     }
 
-    int? ShownTab() => tab != null ? Rt.ToInt32(Host.Get(tab, "selectedIndex")) : null;
+    int? ShownTab() => Native != null ? TabIndex : tab != null ? Rt.ToInt32(Host.Get(tab, "selectedIndex")) : null;
 
     public override void ReloadAfterImport()
     {
@@ -199,9 +211,18 @@ public sealed class PlayInstrumentDialogController : UiController
     void BindKeyButtons()
     {
         Array.Clear(keyButtons);
-        if (page == null) return;
+        if (page == null && Native == null) return;
         Func<int, string> keyName = KeyName ?? (k => Model?.Keys?.GetKeyName(k) ?? "");
         Func<int, string> dispName = KeyDisplayName ?? (k => Model?.Keys?.GetKeyDisplayName(k) ?? keyName(k));
+        if (Native != null)
+        {
+            for (int i = 0; i < NoteScanKeys.Length; i++) Native.KeyNames[i] = keyName(NoteScanKeys[i]);
+            foreach (var (key, val) in OctaveScanKeys)
+                if (val <= 8) Native.MarkNames[val - 1] = dispName(key);
+                else if (val == OctaveDownValue) Native.LowerName = dispName(key);
+                else Native.UpperName = dispName(key);
+            return;
+        }
         for (int i = 0; i < NoteScanKeys.Length; i++)
         {
             var btn = Host.Child("m_key" + (i + 1), page);
@@ -227,7 +248,7 @@ public sealed class PlayInstrumentDialogController : UiController
     /// m_playScorePage.SetMasteryExp(progressText, progress, gradeText) from instrument mastery (type 2).</summary>
     public void UpdateMasteryBar()
     {
-        if (Model == null || !Model.HasLocalPlayer || scorePage == null) return;
+        if (Model == null || !Model.HasLocalPlayer || !HasScorePage) return;
         int exp = (int)GetMasteryExp();
         int level = GetMasteryGrade();
         string grade = level is >= 1 and <= 4 ? Common("s_play_instrument_grade_Lv" + level) : "";
@@ -252,6 +273,7 @@ public sealed class PlayInstrumentDialogController : UiController
         MasteryProgressText = progressText;
         MasteryProgress = progress;
         MasteryGradeText = grade;
+        Native?.SetMastery(progressText, progress, grade);
         Call(scorePage, "SetMasteryExp", progressText, (double)progress, grade);
     }
 
@@ -268,12 +290,18 @@ public sealed class PlayInstrumentDialogController : UiController
         return tip.Fill(it) ? tip.Data : null;
     }
 
-    void OnInstrumentSet(int id) { SetText("m_currentInstrument", InstrumentName()); }
+    void OnInstrumentSet(int id) => ShowInstrument();
+    void ShowInstrument()
+    {
+        Native?.SetInstrument(InstrumentName());
+        SetText("m_currentInstrument", InstrumentName());
+    }
 
     /// <summary>ClampAndApplyOctave @0x14100e910: m_nOctave inside 1..7, then the keyboard page's setOctave.</summary>
     void ClampAndApplyOctave()
     {
         Octave = Math.Clamp(Octave, MinOctave, MaxOctave);
+        Native?.SetOctave(Octave);
         Call(page, "setOctave", Octave);
     }
 
@@ -310,8 +338,8 @@ public sealed class PlayInstrumentDialogController : UiController
         int Arg(int i) => args != null && args.Length > i ? (int)Rt.ToNumber(args[i]) : 0;
         switch (name.ToLowerInvariant())
         {
-            case "onkeypress": Manager.NoteOn(NoteOf(Arg(0))); return true;
-            case "onkeyup": Manager.NoteOff(NoteOf(Arg(0))); return true;
+            case "onkeypress": ButtonDown(Arg(0)); return true;
+            case "onkeyup": ButtonUp(Arg(0)); return true;
             case "onoctave": Octave += Arg(0); ClampAndApplyOctave(); return true;
             case "onselecttab": Select(Arg(0)); return true;
             case "onnoteradioselectchange": Kind = Arg(0); SetMode(Mode); return true;
@@ -332,7 +360,10 @@ public sealed class PlayInstrumentDialogController : UiController
     /// leaves it (SetEnsemble false, the slots cleared).</summary>
     void Select(int n)
     {
+        if (reloading) return;
+        ReleaseNotes();
         TabIndex = SavedTab = n;
+        Native?.SetTab(n);
         if (n == 0)
         {
             Manager.SetEnsemble(true);
@@ -403,6 +434,7 @@ public sealed class PlayInstrumentDialogController : UiController
             if (!Manager.IsValid(it)) return;
         }
         Scores[i] = it;
+        if (Native != null) { Native.SetScore(i, it == null ? null : ShownScore("score " + i, it)); return; }
         if (it == null) { Call(Host.Entity, "OnSetScore", i + 1, 0); return; }
         if (ScoreInfo(it) is { } slot) Call(Host.Entity, "OnSetScore", i + 1, slot);
     }
@@ -417,17 +449,26 @@ public sealed class PlayInstrumentDialogController : UiController
     {
         var slot = new List<(string, object)>();
         if (!ItemSlot.Build(slot, it, Model.HasLocalPlayer, 0x415, Model, Model.ItemSlotSources)) return null;
+        var (title, writer, instrument, time) = ScoreTexts(it);
+        slot.Add(("title", title));
+        slot.Add(("writer", writer));
+        slot.Add(("recommendInstrument", instrument));
+        slot.Add(("playTime", time));
+        slot.Add(("itemGUID", it.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        return Host.Obj(slot.ToArray());
+    }
+
+    (string Title, string Writer, string Instrument, string Time) ScoreTexts(Item it)
+    {
         var rec = it.Record;
         string title = ItemTooltip.MusicTitle(it, Model.Tables.ItemName(it.Data.Id));
         string writer = rec is { HasMusic: true } ? ShownName(rec.MusicWriter) : "";
         int seconds = (int)(InstrumentManager.ScoreDuration(it) / 1000.0f);
         int ms = seconds * 1000;
-        slot.Add(("title", ClientFormat.Format(Common("s_play_instrument_ui_score_info_title"), title)));
-        slot.Add(("writer", writer.Length > 0 ? ClientFormat.Format(Common("s_play_instrument_ui_score_info_writer"), writer) : ""));
-        slot.Add(("recommendInstrument", ClientFormat.Format(Common("s_play_instrument_ui_score_info_instrument"), RecommendCategoryName(it))));
-        slot.Add(("playTime", ClientFormat.Format(Common("s_writemusic_text_playtimer_cur"), ms / 60000, ms / 1000 % 60)));
-        slot.Add(("itemGUID", it.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        return Host.Obj(slot.ToArray());
+        return (ClientFormat.Format(Common("s_play_instrument_ui_score_info_title"), title),
+            writer.Length > 0 ? ClientFormat.Format(Common("s_play_instrument_ui_score_info_writer"), writer) : "",
+            ClientFormat.Format(Common("s_play_instrument_ui_score_info_instrument"), RecommendCategoryName(it)),
+            ClientFormat.Format(Common("s_writemusic_text_playtimer_cur"), ms / 60000, ms / 1000 % 60));
     }
 
     /// <summary>CItem::FUN_140529aa0 (item.cpp:2563): "" for a non-score; a custom-note score names its music block's category
@@ -498,7 +539,8 @@ public sealed class PlayInstrumentDialogController : UiController
     /// UpdateSlotCount, every other mode ends with it.</summary>
     public void SetMode(int n)
     {
-        if (scorePage == null || n == 0) return;
+        if (!HasScorePage || n == 0) return;
+        if (Native != null) { SetNativeMode(n); return; }
         stopButton = Host.Child("m_stop", scorePage);
         playButton = Host.Child("m_play", scorePage);
         timeText = Host.Child("m_timeText", scorePage);
@@ -532,9 +574,10 @@ public sealed class PlayInstrumentDialogController : UiController
     /// (SetScore null), then the score page's setSlotCount.</summary>
     public void UpdateSlotCount()
     {
-        if (scorePage == null) return;
+        if (!HasScorePage) return;
         int count = Kind == 0 ? SlotCount : 1;
         for (int i = count; i < ScoreSlots; i++) SetScore(i, null);
+        Native?.SetCount(count);
         Call(scorePage, "setSlotCount", count);
     }
 
@@ -553,9 +596,9 @@ public sealed class PlayInstrumentDialogController : UiController
     {
         StartTick = start; EndTick = end;
         SetMode(3);
-        Call(scorePage, "setPlaying", Current + 1, true);
-        if (fold != null && Current is >= 0 and < ScoreSlots && Scores[Current] is { } it)
-            Host.Set(fold, "text", ClientFormat.Format(Common(UnfoldKey), ScoreTitle(it)));
+        ShowPlaying(true);
+        if (Current is >= 0 and < ScoreSlots && Scores[Current] is { } it)
+            SetFoldText(ClientFormat.Format(Common(UnfoldKey), ScoreTitle(it)));
     }
 
     /// <summary>OnScorePlayEnd @0x14100d600: back to idle; the next filled slot below min(3, m_nSlotCount) plays on unless stopped, else
@@ -564,8 +607,8 @@ public sealed class PlayInstrumentDialogController : UiController
     {
         StartTick = EndTick = 0;
         SetMode(1);
-        Call(scorePage, "setPlaying", Current + 1, false);
-        if (fold != null) Host.Set(fold, "text", "");
+        ShowPlaying(false);
+        SetFoldText("");
         int limit = Limit;
         Current++;
         while (Current < limit && Scores[Current] == null) Current++;
@@ -593,15 +636,16 @@ public sealed class PlayInstrumentDialogController : UiController
     /// <summary>vfunc_72 keyboard scan (uiplayinstrumentdialog.cpp:558-619): zero allocations per frame.</summary>
     void TickKeyboardKeys(int now)
     {
-        if (Manager == null || !Manager.Ensemble || IsTextFieldFocused()) return;
+        if (Manager == null || !Manager.Ensemble) return;
+        if (IsTextFieldFocused()) { ReleaseKeyboard(); return; }       // ours: its key's release would go to the text
         for (int i = 0; i < NoteScanKeys.Length; i++)
         {
             if (WasKeyPressed(NoteScanKeys[i]))
             {
                 int note = Octave * 12 + 12 + i;
                 if (pressedNotes[i] < 0) pressedCount++;
-                pressedNotes[i] = note;
-                Manager.NoteOn(note);
+                Strike(pressedNotes, i, note);
+                Native?.Typed(i + 1, true);
                 if (keyButtons[i] != null) Call(keyButtons[i], "onForcePress");
             }
         }
@@ -621,10 +665,9 @@ public sealed class PlayInstrumentDialogController : UiController
         {
             if (pressedNotes[i] >= 0 && WasKeyReleased(NoteScanKeys[i]))
             {
-                int note = pressedNotes[i];
-                pressedNotes[i] = -1;
                 pressedCount--;
-                Manager.NoteOff(note);
+                LetGo(pressedNotes, i);
+                Native?.Typed(i + 1, false);
                 if (keyButtons[i] != null) Call(keyButtons[i], "onForceRelease");
             }
         }
@@ -644,18 +687,17 @@ public sealed class PlayInstrumentDialogController : UiController
     /// and the unfold line of the score's title. The text is the client's each frame; it is only rebuilt when a shown second changes.</summary>
     void UpdatePlayTimer(int now)
     {
-        if (scorePage == null || EndTick == 0 || StartTick == 0 || Mode != 3) return;
-        var time = Host.Child("m_timeText", scorePage);
-        if (time == null) return;
+        if (!HasScorePage || EndTick == 0 || StartTick == 0 || Mode != 3) return;
+        var time = Native != null ? timeText : Host.Child("m_timeText", scorePage);
+        if (time == null && Native == null) return;
         int elapsed = now > StartTick ? now - StartTick : 0, total = EndTick - StartTick;
         int score = Current is >= 0 and < ScoreSlots && Scores[Current] != null ? Current * 2 + Kind : -1;
         if (elapsed / 1000 == shownElapsed && total / 1000 == shownTotal && score == shownScore && time == timeText) return;
         shownElapsed = elapsed / 1000; shownTotal = total / 1000; shownScore = score; timeText = time;
         string text = ClientFormat.Format(Common("s_writemusic_text_playtimer_cur"), elapsed / 60000, elapsed / 1000 % 60) + " " +
                       ClientFormat.Format(Common("s_writemusic_text_playtimer_total"), total / 60000, total / 1000 % 60);
-        Host.Set(time, "text", text);
-        if (fold != null && score >= 0)
-            Host.Set(fold, "text", text + " " + ClientFormat.Format(Common(UnfoldKey), ScoreTitle(Scores[Current])));
+        if (Native != null) Native.SetTime(text); else Host.Set(time, "text", text);
+        if (score >= 0) SetFoldText(text + " " + ClientFormat.Format(Common(UnfoldKey), ScoreTitle(Scores[Current])));
     }
 
     /// <summary>TickAutoPlay @0x14100d920: idle score page with auto-play on, no play window, solo, the manager neither performing,
@@ -700,6 +742,7 @@ public sealed class PlayInstrumentDialogController : UiController
         try
         {
             var mgr = Manager;
+            ReleaseNotes();
             if (mgr != null)
             {
                 mgr.InstrumentSet -= OnInstrumentSet;
@@ -716,6 +759,7 @@ public sealed class PlayInstrumentDialogController : UiController
             Array.Clear(keyButtons);
             Array.Fill(pressedNotes, -1);
             pressedCount = 0; idleTick = 0;
+            loaded = false;
             shownElapsed = shownTotal = shownScore = -1;
             Mode = 0; AutoPlay = false;
             Array.Clear(Scores);

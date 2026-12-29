@@ -4349,4 +4349,10 @@ Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
 - Nichts, was andere Spieler verletzen kann.
 - Nichts Sexuelles: Hier spielen Menschen jeden Alters.</value>
   </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>Oktave</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>In deiner Tasche sind keine Notenblätter.</value>
+  </data>
 </root>

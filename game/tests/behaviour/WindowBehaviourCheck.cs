@@ -82,6 +82,13 @@ public partial class WindowBehaviourDriver : Node
         ["pets"] = () => new PetBehaviour(),
         ["other_pet"] = () => new OtherPetBehaviour(),
         ["item_lock"] = () => new LockBehaviour(),
+        ["instrument"] = () => new InstrumentBehaviour(),
+        ["play_helper"] = () => new PlayHelpBehaviour(),
+        ["arena"] = () => new ArenaBehaviour(),
+        ["rank_duel"] = () => new RankDuelBehaviour(),
+        ["duel_result"] = () => new DuelResultBehaviour(),
+        ["survival_lobby"] = () => new SurvivalLobbyBehaviour(),
+        ["survival_result"] = () => new SurvivalResultBehaviour(),
         ["attend"] = () => new AttendBehaviour(),
         ["club"] = () => new ClubBehaviour(),
         ["alliance"] = () => new AllianceBehaviour(),
@@ -322,8 +329,9 @@ public partial class WindowBehaviourDriver : Node
         Settings.OriginalInventory = original;
         GetParent().MoveChild(this, -1);     // the last one hears of the mouse first
         window.Fresh();
+        nextPlace = opened = 0;
+        if (keeping) stood.Clear();
         await window.Settle();
-        nextPlace = 0;
         mouse = new Vector2(-1, -1);
         Move(new Vector2(5, 5));
         await Frames(2);
@@ -363,6 +371,18 @@ public partial class WindowBehaviourDriver : Node
         return seen;
     }
 
+    readonly List<(float X, float Y)> stood = new();      // the native form's place at each open of a play
+    int opened;
+
+    /// <summary>The movie opens where the native window did (<see cref="BehaviourWindow.OwnMiddle"/>): all else is compared at the same
+    /// places. The opening motion ends where it began, so the place is given before it runs.</summary>
+    void StandTheSame()
+    {
+        if (window.Dialog?.Host?.Controller is not { } controller) return;
+        if (window.Drawn) stood.Add(controller.OpenPosition());
+        else if (opened < stood.Count) controller.TakePlace(stood[opened++]);
+    }
+
     /// <summary>Notes what the window asks the game for from now on.</summary>
     public void Listen()
     {
@@ -372,6 +392,7 @@ public partial class WindowBehaviourDriver : Node
     void Open()
     {
         window.Open();
+        if (window.OwnMiddle) StandTheSame();
         Listen();
         shown.Clear();
         var player = window.Dialog.Host.Player;
@@ -670,8 +691,8 @@ public partial class WindowBehaviourDriver : Node
         {
             stage = d.View.GetGlobalTransformWithCanvas();
             scale = new Vector2((float)e.scaleX, (float)e.scaleY);      // the native map is drawn smaller on a small stage
-            corner = new Vector2((float)e.x, (float)e.y);
-            if (!window.Drawn) corner -= window.Corner * scale;
+            // a movie over the whole stage: the native window's corner, which has played before
+            if (window.Drawn || !window.MovieCovers) corner = new Vector2((float)e.x, (float)e.y) - (window.Drawn ? default : window.Corner * scale);
         }
         return stage * (corner + new Vector2((float)x, (float)y) * scale);
     }

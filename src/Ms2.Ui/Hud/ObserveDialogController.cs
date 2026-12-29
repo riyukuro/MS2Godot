@@ -22,7 +22,7 @@ public sealed class ObserveDialogState
     {
         Name = name ?? "";
         CenterCamera = false;
-        Loaded?.Host.Invoke("ChangePlayerName", new object[] { Loaded.Drawn(Name) });
+        Loaded?.ShowName(Name);
     }
 
     /// <summary>SetCenterCamera (@0x141a736c0, uiobservedialog.cpp:111): the name cleared, the flag kept, and the movie's
@@ -31,7 +31,7 @@ public sealed class ObserveDialogState
     {
         Name = "";
         CenterCamera = center;
-        Loaded?.Host.Invoke("SetCenterCamera", center);
+        Loaded?.ShowCentre(center);
     }
 }
 
@@ -40,7 +40,7 @@ public sealed class ObserveDialogState
 /// NAME" with the ESC guide that a dead party member's spectate opens (MyPC::StartObserving, mypc.cpp:3678-3702) and closes
 /// (StopObserving, :3705-3729). Its ctor sets FUN_1422dc3b0(1) (<see cref="KeysWhileTextFocused"/>).
 /// </summary>
-public class ObserveDialogController : UiController
+public partial class ObserveDialogController : UiController
 {
     public const int UiId = 0x4e8a;
 
@@ -61,7 +61,16 @@ public class ObserveDialogController : UiController
 
     public override string Movie => "uiobservedialog";
     /// <summary>The watched player's name as drawn.</summary>
-    internal string Drawn(string name) => ShownName(name);
+    internal void ShowName(string name)
+    {
+        if (Native != null) Native.Show(ShownName(name));
+        else Host.Invoke("ChangePlayerName", new object[] { ShownName(name) });
+    }
+    internal void ShowCentre(bool centre)
+    {
+        if (Native != null) Native.Show("", centre);
+        else Host.Invoke("SetCenterCamera", centre);
+    }
     /// <summary>A method only ObserveDialog has.</summary>
     protected override string EntityMethod => "ChangePlayerName";
     public override string TypeName => "ObserveDialog";
@@ -71,7 +80,7 @@ public class ObserveDialogController : UiController
     public override void OnStreamerModeChanged()
     {
         if (IsClosed || Host?.Entity == null) return;
-        if (!State.CenterCamera) Host.Invoke("ChangePlayerName", new object[] { ShownName(State.Name) });
+        if (!State.CenterCamera) ShowName(State.Name);
     }
 
     /// <summary>OnLoadComplete (@0x141a733e0, uiobservedialog.cpp:57-62): UIDialog's, the movie's initData(name, center), then
@@ -80,7 +89,8 @@ public class ObserveDialogController : UiController
     {
         base.OnLoadComplete();
         State.Loaded = this;
-        Host.Invoke("initData", new object[] { ShownName(State.Name), State.CenterCamera });
+        if (Native != null) Native.Show(ShownName(State.Name), State.CenterCamera);
+        else Host.Invoke("initData", new object[] { ShownName(State.Name), State.CenterCamera });
         keys.Take();
     }
 

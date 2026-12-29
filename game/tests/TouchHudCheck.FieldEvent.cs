@@ -13,7 +13,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary><c>--part field-event</c>: what a field event brings beside the compact controls while the chat is closed. Its entrance
 /// (one, two and three buttons) stands clear of the round buttons and of each other part for both hands, and so does an NPC's
-/// side talk (for the left hand where the screen is wide enough).</summary>
+/// side talk (for the left hand where the screen is wide enough). On a phone the entrance and the card of a play window stand beside each other too.</summary>
 public partial class TouchHudDriver
 {
     byte fieldEvents;
@@ -70,6 +70,39 @@ public partial class TouchHudDriver
                 portal.OnPacket(new GlobalPortalPacket.End());
                 yield return Settle(800);
                 Check(Shows("globalPortalMovie") == null, $"{when}: the entrance stays");
+            }
+            if (phone && !Settings.OriginalInventory)
+            {
+                // a play window's card over the field and the entrance, whichever comes first
+                Entrance();
+                yield return Settle(1500);
+                hud.OpenSystemShopDialog(4);
+                yield return Settle(800);
+                Apart($"{hand}: the card came to the entrance");
+                Shot($"field-event-{hand}-card-second");
+                yield return 1;
+                Tell(new GlobalPortalPacket.End());
+                yield return Settle(800);
+                Entrance();
+                yield return Settle(1500);
+                Apart($"{hand}: the entrance came to the card");
+                Shot($"field-event-{hand}-card-first");
+                yield return 1;
+                Tell(new GlobalPortalPacket.End());
+                hud.CloseSystemShopDialog();
+                yield return Settle(800);
+
+                void Tell(GlobalPortalPacket p) => ((GlobalPortalController)Call("GlobalPortal")).OnPacket(p);
+                void Entrance() => Tell(new GlobalPortalPacket.Notice(++fieldEvents, 1, "s_massive_event_name_oxquiz", "", "s_massive_event_name_oxquiz", "s_massive_event_name_oxquiz", "s_massive_event_name_oxquiz"));
+                void Apart(string when)
+                {
+                    var its = Get("portalBox") is RectD e ? new Rect2((float)e.X, (float)e.Y, (float)e.W, (float)e.H) : default;
+                    var card = (Rect2)typeof(HudScene).GetProperty("PhonePlayCardBox", Private)!.GetValue(hud)!;
+                    Say($"{when}: entrance {its}, card {card}");
+                    Check(its.HasArea() && card.HasArea() && !its.Intersects(card), $"{when}: the entrance {its} and the card {card} do not both stand free");
+                    if (its.HasArea()) Clear(when, its);
+                    if (card.HasArea()) Clear(when, card);
+                }
             }
             if (phone)
             {

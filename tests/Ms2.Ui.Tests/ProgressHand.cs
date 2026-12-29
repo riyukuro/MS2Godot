@@ -54,6 +54,8 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
     readonly UiController controller;
     readonly UiModel model;
     public UiModel Model => model;
+    /// <summary>What the runtime under the window complained of.</summary>
+    public IReadOnlyList<string> Errors => host.RT.Errors;
     readonly Func<(PlacedWindowHost, PlacedWindow)> pc;
     readonly Func<PhoneKit, (TPage, THost)> page;
     readonly PhoneScreen? screen;

@@ -4349,4 +4349,10 @@ Il peut être rendu pendant 7 jours tant qu'il n'en est pas sorti.</value>
 - Rien qui puisse blesser d'autres joueurs.
 - Rien de sexuel : on joue ici à tout âge.</value>
   </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>Octave</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>Il n'y a aucune partition dans ton sac.</value>
+  </data>
 </root>
