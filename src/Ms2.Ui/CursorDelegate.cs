@@ -49,7 +49,7 @@ public sealed class CursorDelegate
     public static System.Func<AsTextField, double, double, int> TextFieldGlyphAt;
 
     static readonly object[] HandArgs = { Hand }, RotateArgs = { Rotate };
-    static CursorDelegate activeLinkOwner;
+    [System.ThreadStatic] static CursorDelegate activeLinkOwner;
 
     readonly Player player;
     readonly AsPlainFunction removed, linkMove;
@@ -58,9 +58,12 @@ public sealed class CursorDelegate
     readonly System.Collections.Generic.List<(int Begin, int End)> watchedLinkSpans = new();
     bool overLink;
     bool rightDown;                 // m_rightDown
-    static uint current = Hand;     // m_currentCursor, shared by the movies' delegates as the client's one delegate's
-    static int owner;               // the delegate whose over or press came last (its number, so a closed movie's is not kept)
-    static int holder;              // the delegate whose part is held (TakePart); what the mouse passes meanwhile has no say
+    // m_currentCursor, shared by the movies' delegates as the client's one delegate's. It and the two below are the thread's: the game's
+    // interface runs on one, and tests that run beside each other have a mouse each
+    [System.ThreadStatic] static uint? cursor;
+    static uint current { get => cursor ?? Hand; set => cursor = value; }
+    [System.ThreadStatic] static int owner;               // the delegate whose over or press came last (its number, so a closed movie's is not kept)
+    [System.ThreadStatic] static int holder;              // the delegate whose part is held (TakePart); what the mouse passes meanwhile has no say
     static int made;
     readonly int id = System.Threading.Interlocked.Increment(ref made);
     AsClass dragButton, textField, dragTarget, resizeButton, talkMovie, icon, dragManager;
