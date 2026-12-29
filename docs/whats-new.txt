@@ -45,6 +45,10 @@ en: Fixed: the quest and exploration goal lists move sideways again, and the par
 ko: \uC218\uC815: \uD018\uC2A4\uD2B8\uC640 \uD0D0\uD5D8 \uBAA9\uD45C \uBAA9\uB85D\uC744 \uB2E4\uC2DC \uC88C\uC6B0\uB85C \uC62E\uAE38 \uC218 \uC788\uACE0, \uB04C\uC5B4 \uC62E\uAE34 \uD654\uBA74 \uC694\uC18C\uB294 \uB2E4\uC2DC \uC2DC\uC791\uD574\uB3C4 \uC81C\uC790\uB9AC\uC5D0 \uC788\uC2B5\uB2C8\uB2E4.
 en: Fixed: the dungeon clocks can be dragged again, and the countdown is red as in the original, not orange.
 ko: \uC218\uC815: \uB358\uC804 \uC2DC\uACC4\uB97C \uB2E4\uC2DC \uB04C\uC5B4 \uC62E\uAE38 \uC218 \uC788\uACE0, \uCE74\uC6B4\uD2B8\uB2E4\uC6B4\uC774 \uC8FC\uD669\uC0C9\uC774 \uC544\uB2C8\uB77C \uC6D0\uB798\uB300\uB85C \uBE68\uAC04\uC0C9\uC73C\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: The mouse pointer, the bars and texts of cut scenes, the gauge over a tomb, the feelings over npcs and the dark edges of some maps are drawn anew.
+ko: \uB9C8\uC6B0\uC2A4 \uD3EC\uC778\uD130, \uCEF7\uC2E0\uC758 \uB760\uC640 \uAE00, \uBB18\uBE44 \uC704\uC758 \uAC8C\uC774\uC9C0, NPC\uC758 \uAC10\uC815 \uD45C\uC2DC, \uC77C\uBD80 \uB9F5\uC758 \uC5B4\uB450\uC6B4 \uAC00\uC7A5\uC790\uB9AC\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4.
+en: Cut scenes: a long text no longer loses words, and on phones the texts and the skip button are larger and stay clear of the camera.
+ko: \uCEF7\uC2E0: \uAE34 \uAE00\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC73C\uBA70, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uAE00\uACFC \uAC74\uB108\uB6F0\uAE30 \uBC84\uD2BC\uC774 \uB354 \uCEE4\uC9C0\uACE0 \uCE74\uBA54\uB77C \uAD6C\uBA4D\uC744 \uD53C\uD569\uB2C8\uB2E4.
 
 [2026-12-29]
 en: Fixed: the picture could start in 4:3 with black bars, and a resolution chosen on the first start after an update was forgotten.
@@ -75,10 +79,6 @@ en: Windows: a key or mouse button no longer stays pressed after switching to an
 ko: Windows: Alt+Tab\uC73C\uB85C \uB2E4\uB978 \uD504\uB85C\uADF8\uB7A8\uC5D0 \uAC14\uB2E4\uAC00 \uB3CC\uC544\uC628 \uB4A4 \uD0A4\uB098 \uB9C8\uC6B0\uC2A4 \uBC84\uD2BC\uC774 \uB20C\uB9B0 \uCC44\uB85C \uB0A8\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: Fixed: on a global server your nurturing pet shows its bar and speech again, and you can care for it.
 ko: \uC218\uC815: \uAE00\uB85C\uBC8C \uC11C\uBC84\uC5D0\uC11C \uC721\uC131 \uD3AB\uC758 \uAC8C\uC774\uC9C0\uC640 \uB9D0\uD48D\uC120\uC774 \uB2E4\uC2DC \uBCF4\uC774\uACE0, \uD3AB\uC744 \uB3CC\uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4.
-en: The mouse pointer, the bars and texts of cut scenes, the gauge over a tomb, the feelings over npcs and the dark edges of some maps are drawn anew.
-ko: \uB9C8\uC6B0\uC2A4 \uD3EC\uC778\uD130, \uCEF7\uC2E0\uC758 \uB760\uC640 \uAE00, \uBB18\uBE44 \uC704\uC758 \uAC8C\uC774\uC9C0, NPC\uC758 \uAC10\uC815 \uD45C\uC2DC, \uC77C\uBD80 \uB9F5\uC758 \uC5B4\uB450\uC6B4 \uAC00\uC7A5\uC790\uB9AC\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4.
-en: Cut scenes: a long text no longer loses words, and on phones the texts and the skip button are larger and stay clear of the camera.
-ko: \uCEF7\uC2E0: \uAE34 \uAE00\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC73C\uBA70, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uAE00\uACFC \uAC74\uB108\uB6F0\uAE30 \uBC84\uD2BC\uC774 \uB354 \uCEE4\uC9C0\uACE0 \uCE74\uBA54\uB77C \uAD6C\uBA4D\uC744 \uD53C\uD569\uB2C8\uB2E4.
 en: Windows such as the Esc menu open in the middle of the screen again, also after the resolution was changed.
 ko: Esc \uBA54\uB274 \uAC19\uC740 \uCC3D\uC774 \uD574\uC0C1\uB3C4\uB97C \uBC14\uAFBC \uB4A4\uC5D0\uB3C4 \uB2E4\uC2DC \uD654\uBA74 \uAC00\uC6B4\uB370\uC5D0 \uC5F4\uB9BD\uB2C8\uB2E4.
 en: Fixed: hitting a monster with a hidden part could lose damage numbers and hit effects.
