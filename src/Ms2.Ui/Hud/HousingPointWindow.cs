@@ -65,7 +65,7 @@ public sealed class HousingPointWindow : PlacedWindow
     const double SmallerX = 174, LargerX = 300.5, AreaY = 84, HeightY = 117;
 
     static readonly PressSounds sounds = PressSounds.Of(
-        (HousingPointSpot.None, "nothing"), (HousingPointSpot.Body, "the panel"), (HousingPointSpot.Bar, "the panel"), (HousingPointSpot.Close, "it has no such button"), (HousingPointSpot.Up, "it has no bar"),
+        (HousingPointSpot.None, "nothing"), (HousingPointSpot.Body, "the panel"), (HousingPointSpot.Bar, "it is not dragged"), (HousingPointSpot.Close, "it has no such button"), (HousingPointSpot.Up, "it has no bar"),
         (HousingPointSpot.Down, "it has no bar"), (HousingPointSpot.Thumb, "it has no bar"), (HousingPointSpot.Track, "it has no bar"), (HousingPointSpot.Help, "a sign that explains"), (HousingPointSpot.Gift, "a picture"));
 
     public HousingPointView View { get; }
@@ -102,7 +102,8 @@ public sealed class HousingPointWindow : PlacedWindow
     public double PanelHigh => View.Folded ? InfoHigh : SizesY + SizesHigh;
     public override double Width => W;
     public override double Height => PanelHigh + FoldHigh;
-    public override double BarHeight => InfoHigh;
+    /// <summary>It is not dragged: the movie has no "m_dragBar" (uidialog.cpp:220).</summary>
+    public override double BarHeight => 0;
     public override PressSounds Sounds => sounds;
 
     protected override void Lay(PlaceList into)
