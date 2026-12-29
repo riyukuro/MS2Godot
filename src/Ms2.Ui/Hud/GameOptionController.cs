@@ -2359,7 +2359,16 @@ public sealed class GameOptionController : UiController, IOptionTab
     /// <summary>SetTextW ("text").</summary>
     public void SetText(string name, string text)
     {
-        if (Child(name) is { } c) Host.Set(c, "text", text ?? "");
+        if (Child(name) is not { } c) return;
+        // a text field says "changed" when it is next drawn, whoever changed it: said here, so that filling a page does not count as
+        // the player's change and light up Apply
+        bool field = c is AsObject { Class.Name: { } cls } && Has(cls, "input");
+        object apply = field ? Host.Child("m_apply") : null;
+        bool was = apply != null && Rt.ToBoolean(Host.Get(apply, "enabled"));
+        Host.Set(c, "text", text ?? "");
+        if (!field) return;
+        Host.Invoke(c, "validateNow");
+        if (apply != null && !was) Host.Set(apply, "enabled", false);
     }
 
     /// <summary>UIComponent::SetEnabled ("enabled").</summary>
