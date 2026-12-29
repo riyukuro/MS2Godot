@@ -1,0 +1,370 @@
+using Godot;
+using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
+using Ground = Ms2.Ui.Hud.NativeCutScene.Ground;
+
+namespace Ms2Godot.Ui.Native;
+
+/// <summary>
+/// The pane of a cut scene, drawn from <see cref="NativeCutScene"/>: every clip is one of the player's own movie file
+/// (<see cref="NoticeFilm"/>), made when it shows for the first time. What covers the picture is as wide as the window; words are
+/// never stretched with it, and none of a text is cut off: what has no room is smaller.
+/// </summary>
+public sealed partial class CutSceneCanvas : NativeWindowCanvas
+{
+    public const string Movie = "uicutscenecinematic";
+    const string Root = "cscinematic_entity_body", Script = Root + "/m_script", Direct = Root + "/m_direct", Prompt = Root + "/m_skip", Speaker = Root + "/m_npc",
+        CaptionClip = "UICutSceneCinematic_caption_movie", CaptionBody = "UICutSceneCinematic_caption_";
+    static readonly StringName NodeName = "CutScene";
+
+    static readonly (Ground Is, string Symbol)[] Grounds =
+    {
+        (Ground.Bars, "cscinematic_movie_movieCinematic"), (Ground.Fade, "cscinematic_movie_movieFadeInOut"), (Ground.CutH, "cscinematic_movie_movieCutH"),
+        (Ground.CutV, "cscinematic_movie_movieCutV"), (Ground.Opening, "cscinematic_movie_movieOpening"), (Ground.Intro, "cscinematic_movie_intro"),
+        (Ground.Light, "cscinematic_movie_movieCinematicLight"),
+    };
+    const string Title = "title", Scenario = "scenario", Content = "content";
+    static readonly string[] CaptionTypes = { "VerticalCaption", "NameCaption", "HorizonCaption" };
+
+    /// <summary>What a screen wider than the movie stretches of an opening: the ground behind the words, at the depth 1.</summary>
+    static readonly NoticeFilm.Rules GroundRules = new() { Without = new[] { Title, Scenario, Content, "@7", "@3" } };
+    static readonly NoticeFilm.Rules StoryRules = new() { Without = new[] { "@1" }, Cuts = true };
+    static readonly NoticeFilm.Rules ScriptRules = new() { Without = new[] { "dummyTextField" }, Looks = new[] { "npc" } };
+    const string Exit = "m_exit", KeyCap = Exit + "/keyCap", KeyText = Exit + "/keyCapText", KeyWords = Exit + "/keyDesc";
+    static readonly NoticeFilm.Rules PromptRules = new() { Holes = new[] { KeyCap }, Moved = new[] { KeyWords } };
+    const string Instance = "instance", Light = "eff";
+    static readonly NoticeFilm.Rules CaptionRules = new() { Holes = new[] { Instance }, Moved = new[] { Light } };
+
+    readonly NativeCutScene part;
+
+    public CutSceneCanvas(NativeCutScene part, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
+        : base(Movie, null, part, assets, art, image, missing)
+    {
+        this.part = part;
+        Name = NodeName;
+    }
+
+    static bool HasStory(Ground g) => g is Ground.Opening or Ground.Intro;
+
+    /// <summary>All the pictures of a cut scene.</summary>
+    public static void Ask(NativePictures pics)
+    {
+        pics.Tracks(Root);
+        pics.Tracks(Speaker);
+        foreach (var (ground, symbol) in Grounds)
+        {
+            // the Western files have no shade alone, and show nothing for it
+            if (ground == Ground.Light && !pics.Has(symbol)) continue;
+            NoticeFilm.Ask(pics, symbol, HasStory(ground) ? GroundRules : null);
+            if (HasStory(ground)) NoticeFilm.Ask(pics, symbol, StoryRules);
+        }
+        NoticeFilm.Ask(pics, Script, ScriptRules);
+        NoticeFilm.Ask(pics, Direct);
+        NoticeFilm.Ask(pics, Prompt, PromptRules);
+        pics.Get(Prompt + "/" + Exit);
+        NoticeFilm.Ask(pics, CaptionClip, CaptionRules);
+        foreach (string type in CaptionTypes) pics.Get(CaptionBody + type);
+        pics.Stretch(CaptionBody + "NameCaption/bg", 340, 80);
+    }
+
+    DrawLayer speaker, behind, story, script, direct, captions, prompt;
+    LayerTrack speakerTrack;
+    NoticeFilm scriptFilm, directFilm, promptFilm;
+    readonly Dictionary<Ground, (DrawLayer Layer, NoticeFilm Film, DrawLayer Words, NoticeFilm Story)> grounds = new();
+    Ground shownGround;
+    string picture;
+
+    protected override void Make()
+    {
+        speaker = NewLayer();
+        behind = NewLayer();
+        story = NewLayer();
+        script = NewLayer();
+        direct = NewLayer();
+        captions = NewLayer();
+        prompt = NewLayer();
+        Put(script, PlaceIn("m_script"));
+        Put(direct, PlaceIn("m_direct"));
+        speakerTrack = new LayerTrack(NewLayer(speaker), pics.Tracks(Speaker).Parts[0]);
+        speakerTrack.Show(NativePictureGone);
+    }
+    const int NativePictureGone = 34;
+
+    Transform2D PlaceIn(string child) => pics.TransformOf(Root, child) ?? Transform2D.Identity;
+
+    protected override void Fill()
+    {
+        bool anew = part.TakeAnew();
+        FillGround(anew);
+        FillSpeaker();
+        if (part.Speaker.Length + part.Script.Length > 0) scriptFilm ??= new NoticeFilm(this, pics, script, Script, ScriptRules);
+        if (scriptFilm != null)
+        {
+            if (anew) scriptFilm.Renew();
+            scriptFilm.Show(0, part.NameFrame);
+            scriptFilm.Text("npcName/npcName/textField")?.Say(part.Speaker);
+            scriptFilm.Text("typingText/textField")?.Say(part.Script);
+            scriptFilm.Write(writeScript ??= WriteScript);
+        }
+        if (part.Direct.Length > 0) directFilm ??= new NoticeFilm(this, pics, direct, Direct);
+        if (directFilm != null)
+        {
+            if (anew) directFilm.Renew();
+            directFilm.Show(part.DirectFrame);
+            directFilm.Text("m_text/textField")?.Say(part.Direct);
+            directFilm.Write(writeRows ??= (w, _) => WriteRows(w, Plain(w.Text), middle: false));
+        }
+        FillCaptions(anew);
+        FillPrompt(anew);
+        part.Drawn();
+    }
+
+    Action<NoticeFilm.Words, Color?> writeScript, writeRows, writeStory;
+
+    void FillGround(bool anew)
+    {
+        var is_ = part.Behind;
+        if (is_ != shownGround)
+        {
+            if (grounds.TryGetValue(shownGround, out var was)) { See(was.Layer, false); See(was.Words, false); }
+            shownGround = is_;
+            if (grounds.TryGetValue(is_, out var known)) { See(known.Layer, true); See(known.Words, true); }
+        }
+        if (is_ == Ground.None) return;
+        if (!grounds.TryGetValue(is_, out var g))
+        {
+            string symbol = null;
+            foreach (var (which, name) in Grounds) if (which == is_ && (which != Ground.Light || pics.Has(name))) symbol = name;
+            if (symbol != null)
+            {
+                g.Layer = NewLayer(behind);
+                g.Film = new NoticeFilm(this, pics, g.Layer, symbol, HasStory(is_) ? GroundRules : null);
+                if (HasStory(is_))
+                {
+                    g.Words = NewLayer(story);
+                    g.Story = new NoticeFilm(this, pics, g.Words, symbol, StoryRules);
+                }
+            }
+            grounds[is_] = g;
+            anew = true;
+        }
+        if (g.Film == null) return;
+        if (anew)
+        {
+            // over the whole width where the movie's picture is not as wide as the window
+            var room = part.Room;
+            Put(behind, room.W > NativeCutScene.StageW ? new Transform2D(new Vector2((float)(room.W / NativeCutScene.StageW), 0), Vector2.Down, new Vector2((float)room.X, 0)) : Transform2D.Identity);
+            g.Story?.Renew();
+        }
+        g.Film.Show(part.BehindFrame);
+        if (g.Story is not { } film) return;
+        film.Show(part.BehindFrame);
+        foreach (var w in film.Texts) w.Say(is_ == Ground.Intro || w.Name.StartsWith(Title) == part.IsTitle ? part.Story : "");
+        film.Write(writeStory ??= (w, _) => WriteRows(w, Plain(w.Text), middle: !w.Name.StartsWith(Title)));
+    }
+
+    static void See(DrawLayer l, bool on) { if (l != null) RenderingServer.CanvasItemSetVisible(l.Id, on); }
+
+    void FillSpeaker()
+    {
+        speakerTrack.Show(part.PictureFrame);
+        if (part.Picture == picture && part.PictureX == pictureX) return;
+        (picture, pictureX) = (part.Picture, part.PictureX);
+        Put(speaker, new Transform2D(0, new Vector2((float)pictureX, PlaceIn("m_npc").Origin.Y)));
+        DrawIcon(speakerTrack.Layer, default, picture);
+    }
+    double pictureX = double.NaN;
+
+    const float SpeakerSize = 819;
+    /// <summary>A square picture fills the place, any other one stands in its own size on the middle of its lower edge, as in the movie.</summary>
+    protected override Rect2 OwnBox(Vector2 size) => size.X == size.Y ? new Rect2(0, 0, SpeakerSize, SpeakerSize) : new Rect2((SpeakerSize - size.X) / 2, SpeakerSize - size.Y, size);
+
+    /// <summary>All of a text: one that is longer than its field has the height for is smaller.</summary>
+    void WriteRows(NoticeFilm.Words w, string html, bool middle)
+    {
+        var field = Roomy(w.Field);
+        bool loses = LosesRows(field, html);
+        DrawRich(w.Layer, field, html, Vector2.Zero, middle: middle, shrinks: loses, freely: loses);
+    }
+
+    void WriteScript(NoticeFilm.Words w, Color? color)
+    {
+        if (w.Field.Style.Wrap) WriteRows(w, w.Text, middle: false);
+        else DrawRich(w.Layer, w.Field, Plain(w.Text), Vector2.Zero, shrinks: true);
+    }
+
+    protected override bool GrowsByWrapping(PictureText t) => t.Style.Wrap;
+
+    // ---- the captions
+
+    sealed class CaptionView
+    {
+        public NativeCutScene.Caption Of;
+        public DrawLayer Layer;
+        public NoticeFilm Film;
+        public float Wide;
+    }
+    readonly List<CaptionView> views = new();
+    int captionOrder;
+
+    void FillCaptions(bool anew)
+    {
+        foreach (var v in views)
+        {
+            if (v.Of == null || Shows(v.Of)) continue;
+            v.Of = null;
+            See(v.Layer, false);
+        }
+        for (int i = 0; i < part.Captions.Count; i++)
+        {
+            var c = part.Captions[i];
+            CaptionView view = null, free = null;
+            foreach (var v in views) if (v.Of == c) view = v; else if (v.Of == null) free = v;
+            if (view == null)
+            {
+                view = free ?? NewCaption();
+                view.Of = c;
+                See(view.Layer, true);
+                // the newest is over the others, whichever of the layers it takes
+                RenderingServer.CanvasItemSetDrawIndex(view.Layer.Id, ++captionOrder);
+                DrawCaption(view);
+            }
+            else if (anew) DrawCaption(view);
+            view.Film.Show(c.Frame);
+        }
+    }
+
+    bool Shows(NativeCutScene.Caption c)
+    {
+        for (int i = 0; i < part.Captions.Count; i++) if (part.Captions[i] == c) return true;
+        return false;
+    }
+
+    CaptionView NewCaption()
+    {
+        var v = new CaptionView { Layer = NewLayer(captions) };
+        v.Film = new NoticeFilm(this, pics, v.Layer, CaptionClip, CaptionRules);
+        views.Add(v);
+        return v;
+    }
+
+    /// <summary>The plate as wide as its texts, which the movie counts so, and the light over it.</summary>
+    const float LeastField = 300, LeastPlate = 440, PlateHigh = 80, FieldRim = 5, SideRoom = 140, NameRoom = 40, CaptionWide = 640;
+
+    void DrawCaption(CaptionView v)
+    {
+        var c = v.Of;
+        var l = v.Film.Hole(Instance);
+        l.Clear();
+        string type = System.Array.Find(CaptionTypes, t => t == c.Type);
+        float wide = LeastPlate;
+        if (type != null)
+        {
+            string body = CaptionBody + type;
+            var texts = pics.Get(body).Texts;
+            PictureText one = texts[0], two = texts[1];
+            float first = Words(one, c.Text1), second = Words(two, c.Text2), most = Math.Max(one.Rect.Size.X, two.Rect.Size.X);
+            if (type == "HorizonCaption")
+            {
+                // the second text begins where the first one ends
+                float a = Math.Min(first, one.Rect.Size.X), b = Math.Min(second, two.Rect.Size.X), x = one.Rect.Position.X;
+                (one, two) = (Wide(one, x, a), Wide(two, x + a, b));
+                wide = Math.Max(LeastPlate, a + b + SideRoom);
+            }
+            else
+            {
+                float room = type == "NameCaption" ? NameRoom : SideRoom, field = Math.Clamp(Math.Max(first, second) - FieldRim, LeastField, Math.Min(most, CaptionWide - 4 - room));
+                // words on the middle stand on the middle of the plate; the rim is only there so that the longest one is not made smaller
+                float to = type == "NameCaption" ? FieldRim / 2 : 0;
+                (one, two) = (Wide(one, one.Rect.Position.X - to, field + FieldRim), Wide(two, two.Rect.Position.X - to, field + FieldRim));
+                wide = field + room;
+            }
+            DrawPicture(l, pics.Stretch(body + "/bg", wide, PlateHigh), Vector2.Zero);
+            DrawRich(l, one, Plain(c.Text1), Vector2.Zero, middle: true, shrinks: true);
+            DrawRich(l, two, Plain(c.Text2), Vector2.Zero, middle: true, shrinks: true);
+        }
+        else Wide(null, 0, 0);
+        v.Wide = wide;
+        Put(v.Film.Hole(Light), new Transform2D(new Vector2(wide / CaptionWide, 0), Vector2.Down, Vector2.Zero));
+        var (left, top) = part.PlaceOf(c, wide);
+        float size = (float)part.SizeOf(c);
+        Put(v.Layer, new Transform2D(new Vector2(size, 0), new Vector2(0, size), new Vector2((float)left, (float)top)));
+        See(v.Layer, type != null);
+    }
+
+    static PictureText Wide(PictureText t, float x, float width) => t with { Rect = new Rect2(x, t.Rect.Position.Y, width, t.Rect.Size.Y) };
+    float Words(PictureText t, string s) => string.IsNullOrEmpty(s) ? FieldRim : (float)Math.Max(FieldWidth(t, s), TextWidth(t, s)) + FieldRim;
+
+    // ---- the skip prompt
+
+    const float PromptEdge = 20, KeyRoom = 20, KeyHigh = 45, WordsGap = 7, WordsRim = 2;
+
+    void FillPrompt(bool anew)
+    {
+        if (part.PromptOn) promptFilm ??= new NoticeFilm(this, pics, prompt, Prompt, PromptRules);
+        if (promptFilm == null) return;
+        See(prompt, part.PromptVisible);
+        if (!part.PromptVisible) return;
+        promptFilm.Show(part.PromptFrame);
+        string key = assets.Str(part.Key), label = assets.Str(part.Label);
+        if (!anew && key == shownKey && label == shownLabel) return;
+        (shownKey, shownLabel) = (key, label);
+        var cap = promptFilm.Text(KeyText);
+        var says = promptFilm.Text(KeyWords);
+        if (cap == null || says == null) return;
+        var style = (Key: cap.Field, Says: says.Field);
+        float keyWide = Words(style.Key, key) - FieldRim + KeyRoom, wordsAt = keyWide + WordsGap, wide = wordsAt + Words(style.Says, label) - FieldRim + WordsRim;
+        var hole = promptFilm.Hole(KeyCap);
+        hole.Clear();
+        Put(hole, Transform2D.Identity);     // the layout has it stretched to the size it has with one key
+        DrawPicture(hole, pics.Stretch(Prompt + "/" + KeyCap, keyWide, KeyHigh), Vector2.Zero);
+        cap.Say(key);
+        says.Say(label);
+        promptFilm.Renew();
+        promptFilm.Write((w, _) =>
+        {
+            float room = w == cap ? keyWide : wide - wordsAt - WordsRim + 2 * FieldRim;
+            DrawRich(w.Layer, w.Field with { Rect = new Rect2(w.Field.Rect.Position, room, w.Field.Rect.Size.Y) }, Plain(w.Text), Vector2.Zero, shrinks: true);
+        });
+        Put(promptFilm.Hole(KeyWords), new Transform2D(0, new Vector2(wordsAt - HomeOf(KeyWords), 0)));
+        // its right edge keeps its distance from the window's, whatever the words are
+        var window = part.Room;
+        double right = window.X + window.W - PromptEdge, top = PlaceIn("m_skip").Origin.Y, size = part.PhoneRoom == null ? 1 : part.PhoneSize;
+        double bottom = top + KeyHigh;
+        if (part.PhoneRoom is { } safe) (right, bottom) = (Math.Min(right, safe.X + safe.W), Math.Min(bottom, safe.Y + safe.H));
+        var at = new Vector2((float)(right - wide * size), (float)(bottom - KeyHigh * size));
+        Put(prompt, new Transform2D(new Vector2((float)size, 0), new Vector2(0, (float)size), at));
+        PromptPlate = new Rect2(at, new Vector2((float)(wide * size), (float)(KeyHigh * size)));
+        // a finger needs more than the letters' height, and as much where the window's edge cuts it
+        double more = part.PhoneRoom == null ? 0 : KeyHigh * size, cut = more == 0 ? 0 : Math.Max(0, at.Y + KeyHigh * size + more - (window.Y + window.H));
+        part.PromptBox = new RectD(at.X - more, at.Y - more - cut, wide * size + 2 * more, KeyHigh * size + 2 * more);
+    }
+    string shownKey, shownLabel;
+
+    float HomeOf(string child) => pics.TransformOf(Prompt + "/" + Exit, child[(Exit.Length + 1)..])?.Origin.X ?? 0;
+
+    // ---- for the checks
+
+    /// <summary>How much smaller than its size a speaker's text is drawn; and how much of the field's height it then takes.</summary>
+    internal (float Size, float Filled) ScriptSize(string html)
+    {
+        var field = Roomy(pics.Get(Script + "/typingText").Texts[0]);
+        bool loses = LosesRows(field, html);
+        var (block, size) = LaidOut(field, html, loses, loses);
+        return (size, block.Height * size / (field.Rect.Size.Y / field.Scale.Y - 4));
+    }
+
+    /// <summary>The prompt as it stands, in the movie's space.</summary>
+    internal Rect2 PromptPlate { get; private set; }
+
+    /// <summary>The plates of the captions as they stand, in the movie's space.</summary>
+    internal IEnumerable<(NativeCutScene.Caption Of, Rect2 Box)> Plates()
+    {
+        foreach (var v in views)
+        {
+            if (v.Of == null) continue;
+            var (x, y) = part.PlaceOf(v.Of, v.Wide);
+            yield return (v.Of, new Rect2((float)x, (float)y, v.Wide * (float)part.SizeOf(v.Of), PlateHigh * (float)part.SizeOf(v.Of)));
+        }
+    }
+}

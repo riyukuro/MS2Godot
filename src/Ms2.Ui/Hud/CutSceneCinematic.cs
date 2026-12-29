@@ -343,6 +343,8 @@ public sealed class CutSceneCinematic
             case 2: Pane.SetOpening(Text ?? "", IsOpening); break;
             case 3: Pane.SetIntro(Text ?? ""); break;
         }
+        // ours: a pane that takes another one's place in the middle of a scene goes on with the words it had
+        if (CurrentTalk is { } t) ShowTalk(t);
         Pane.SetSkip(SkipState != 0, skipKey.Length != 0 ? skipKey : SkipKey, skipLabel, SkipState != 0);
     }
 
@@ -437,19 +439,24 @@ public sealed class CutSceneCinematic
         if (Talks.Count == 0) return;
         var t = Talks[0];
         Talks.RemoveAt(0);
-        var text = Translate(t.Script);
         var sound = Stripped(t.Script);
         var length = sound.Length == 0 ? 0 : SoundLength(sound);
         // FUN_141909880: the line lasts the longer of the packet's duration and the voice's; the voice plays only if it has a length
         currentSound = length != 0 ? sound : "";
         CurrentTalk = t;
         talkEnd = now + Math.Max(length, t.Duration);
+        ShowTalk(t);
+        if (currentSound.Length != 0) talkVoice = PlayVoice(currentSound);
+    }
+
+    void ShowTalk(CinematicPacket.Talk t)
+    {
+        var text = Translate(t.Script);
         if (t.NpcId == 0)
         {
             if (PlayerName() is { } me) Pane?.SetScript(me, text, "", 0);
         }
         else Pane?.SetScript(NpcName(t.NpcId), text, IllustPath(t.Illustration), t.Flag);
-        if (currentSound.Length != 0) talkVoice = PlayVoice(currentSound);
     }
 
     // ---- balloons ---------------------------------------------------------------------------------------------------
