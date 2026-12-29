@@ -132,8 +132,8 @@ links, too little room, the game running twice. "Open release" is there in each 
 
 `tools/release/update_pack.py` makes the two files every package holds for this:
 
-- `MS2Godot-files.txt`: the release's tag, every file with its size and SHA-256, and the repository (`MS2_RELEASE_REPOSITORY`, which only the
-  release job sets). A package without a repository line neither looks for an update by itself nor installs one.
+- `MS2Godot-files.txt`: the release's tag, the time of its commit, every file with its size and SHA-256, and the repository
+  (`MS2_RELEASE_REPOSITORY`, which only the release job sets). A client takes no package whose commit is not newer than its own. A package without a repository line neither looks for an update by itself nor installs one.
 - `MS2Godot.update.pck`: the switch pack, the same bytes in every package. The engine of the old and of the new version must both read it, so a change
   of the pack format in a new engine needs a look here.
 

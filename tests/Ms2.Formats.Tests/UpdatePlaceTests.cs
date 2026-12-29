@@ -41,8 +41,8 @@ public sealed class UpdatePlaceTests : IDisposable
         }
     }
 
-    static string ListOf(string tag, Dictionary<string, string> files, string repository = Repo) =>
-        $"# x\ntag {tag}\n" + (repository == null ? "" : $"repository {repository}\n") + string.Concat(files.Select(f =>
+    static string ListOf(string tag, Dictionary<string, string> files, string repository = Repo, long time = 0) =>
+        $"# x\ntag {tag}\n" + (time == 0 ? "" : $"time {time}\n") + (repository == null ? "" : $"repository {repository}\n") + string.Concat(files.Select(f =>
             $"file {Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value))).ToLowerInvariant()} {f.Value.Length} - {f.Key}\n"));
 
     (string Game, string User) Fresh(bool list = true)
@@ -205,6 +205,30 @@ public sealed class UpdatePlaceTests : IDisposable
         Assert.AreEqual(UpdateBar.Refused, after.Bar(NewTag, Repo, 0));
         Assert.AreEqual(UpdateBar.Refused, after.Offers(NewTag, Repo));
         Assert.AreEqual(UpdateBar.None, after.Bar("client-0000000c3", Repo, 0));
+    }
+
+    [Test]
+    public void APackageThatIsNotNewerIsNotTaken()
+    {
+        var (game, user) = Fresh();
+        File.WriteAllText(Path.Combine(game, PackageList.FileName), ListOf(OldTag, OldFiles, time: 1000));
+        Unpacked(game);
+        string list = Path.Combine(game, UpdatePlace.Folder, "new", PackageList.FileName);
+        var place = new UpdatePlace(game, user);
+        foreach (long time in new[] { 999, 1000 })
+        {
+            File.WriteAllText(list, ListOf(NewTag, NewFiles, time: time));
+            Assert.Throws<InvalidDataException>(() => place.Ready(PackageList.Read(place.New)));
+        }
+        File.WriteAllText(list, ListOf(NewTag, NewFiles, time: 1001));
+        place.Ready(PackageList.Read(place.New));
+        // while it waits the player unpacks a still newer version over the folder by hand
+        Lay(game, OldFiles);
+        File.WriteAllText(Path.Combine(game, PackageList.FileName), ListOf("client-0000000c3", OldFiles, time: 1002));
+        Assert.AreEqual(UpdateStart.AsAlways, place.AtStart(1, DateTime.UtcNow));
+        Assert.IsFalse(Directory.Exists(place.Work));
+        Assert.AreEqual("old", Starts(game, "by hand"));
+        place.Hold.Dispose();
     }
 
     [Test]

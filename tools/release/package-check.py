@@ -390,6 +390,8 @@ def list_findings(text, files):
     if read is None or not re.fullmatch(r"client-[0-9a-f]{7,40}", read[0]) or read[1] and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", read[1]):
         return [f"{update_pack.LIST}: not a list of files"]
     listed = read[2]
+    if read[1] and not read[3]:
+        return [f"{update_pack.LIST}: a release's list without the time of its commit"]
     bad = [f"{update_pack.LIST}: names {n}, which is not in the package" for n in sorted(set(listed) - set(files))]
     bad += [f"{update_pack.LIST}: does not name {n}" for n in sorted(set(files) - set(listed))]
     for n in sorted(set(listed) & set(files)):

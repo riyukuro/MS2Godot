@@ -261,6 +261,28 @@ public class UpdateCheckTests
         Assert.That(await UpdateCheck.FetchAsync(url, client, "org/repo"), Is.EqualTo(((UpdateNotice?)null, false)));
     }
 
+    /// <summary>A build of an older commit that is published after a newer one (GitHub's created_at is the commit's time).</summary>
+    [Test]
+    public void AnOlderCommitPublishedLaterIsNotNewer()
+    {
+        static string One(string sha, string commit, string published) => JsonSerializer.Serialize(new { tag_name = "client-" + sha, html_url = "https://github.com/o/r/releases/tag/client-" + sha, created_at = commit, published_at = published });
+        string old = One("aaaaaaaaa", "2026-12-10T00:00:00Z", "2026-12-20T00:00:00Z"), now = One("bbbbbbbbb", "2026-12-12T00:00:00Z", "2026-12-12T02:00:00Z");
+        long mine = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        foreach (string feed in new[] { $"[{old},{now}]", $"[{now},{old}]" })
+            Assert.That(UpdateCheck.ParseLatestClientRelease(feed, "o/r")?.Tag, Is.EqualTo("client-bbbbbbbbb"));
+        var late = UpdateCheck.ParseLatestClientRelease($"[{old}]", "o/r")!.Value;
+        Assert.That(UpdateCheck.IsNewer(late, "1.0.0+ccccccccc", mine, "o/r"), Is.False);
+        Assert.That(UpdateCheck.IsNewer(late, "1.0.0+ccccccccc", mine - 3 * 86400, "o/r"), Is.True);
+
+        string path = Path.Combine(Path.GetTempPath(), "ms2-older-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            UpdateCheck.SaveCache(path, new UpdateCache(5, late.Tag, late.Url, late.PublishedAt, "", late.CommitUnix));
+            Assert.That(UpdateCheck.LoadCache(path)?.LatestCommitUnix, Is.EqualTo(late.CommitUnix));
+        }
+        finally { File.Delete(path); }
+    }
+
     /// <summary>The most a release has: 100 changes, the players' notes, seven files with GitHub's own words about each.</summary>
     [Test]
     public async Task APageOfTheLongestReleasesIsRead()

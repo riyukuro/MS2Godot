@@ -114,7 +114,8 @@ public sealed class UpdatePlace
         {
             var state = Read();
             bool swapped = Directory.Exists(Put) && !File.Exists(Path.Combine(Put, Pack));      // this client is the new one, in its place
-            if (!swapped && state != null && PackageList.Read(New) is { } list && list.Tag == state.Tag)
+            if (!swapped && state != null && PackageList.Read(New) is { } list && list.Tag == state.Tag
+                && !list.IsNoNewerThan(PackageList.Read(Game)))      // else the player has unpacked that one or a newer one over the folder
             {
                 if (state.Step == "tried" && utc - state.Utc is var age)
                 {
@@ -201,6 +202,7 @@ public sealed class UpdatePlace
     public void Ready(PackageList list)
     {
         if (PackageList.Read(New)?.Tag != list.Tag) throw new InvalidDataException("no new version");
+        if (list.IsNoNewerThan(PackageList.Read(Game))) throw new InvalidDataException("the package is not newer than this one");
         files.Settle(Work);
         Mark(list.Tag, "ready", 0);
     }

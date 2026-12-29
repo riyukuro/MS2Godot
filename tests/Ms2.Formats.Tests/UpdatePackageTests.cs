@@ -38,9 +38,10 @@ public sealed class UpdatePackageTests : IDisposable
         string good = "# head\ntag client-0123abcde\nrepository a/b\n" + Line("x/a.dll", "1") + Line("b", "22", "x");
         var list = PackageList.Parse(good.Replace("\n", "\r\n"));
         Assert.AreEqual(("client-0123abcde", "a/b", 2, 3L), (list.Tag, list.Repository, list.Files.Count, list.Bytes));
+        Assert.AreEqual((0L, 77L), (list.Time, PackageList.Parse(good + "time 77\n").Time));
         Assert.IsTrue(list.TryGet("X/A.dll", out _));
         CollectionAssert.AreEquivalent(new[] { "b", PackageList.FileName, "x" }, list.Top);
-        foreach (string more in new[] { "junk\n", Line("X/A.DLL", "1"), Line("x", "1"), Line("../a", "1"), Line("x/a.dll/c", "1"), "tag client-0123abcdf\n", Line(PackageList.FileName, "1"),
+        foreach (string more in new[] { "junk\n", Line("X/A.DLL", "1"), Line("x", "1"), Line("../a", "1"), Line("x/a.dll/c", "1"), "tag client-0123abcdf\n", "time 0\n", "time x\n", "time 5\ntime 6\n", Line(PackageList.FileName, "1"),
             $"file {new string('A', 64)} 1 - c\n", $"file {new string('a', 64)} -1 - c\n", $"file {new string('a', 64)} {long.MaxValue} - c\n", $"file {new string('a', 64)} 1 l c\n" })
             Assert.IsTrue(PackageList.Parse(good + more) == null, more);
         Assert.IsNull(PackageList.Parse(""));

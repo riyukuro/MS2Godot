@@ -103,15 +103,16 @@ def switch_pack():
     return out + b"\0" * (base - len(out)) + data
 
 
-def list_text(tag, files, repository=None):
-    """files: (path in the package, size, sha256, whether it is a program), without the list itself."""
-    lines = [LIST_HEAD, f"tag {tag}\n"] + ([f"repository {repository}\n"] if repository else [])
+def list_text(tag, files, repository=None, time=None):
+    """files: (path in the package, size, sha256, whether it is a program), without the list itself. time: that of the commit, in seconds: a
+    client takes no package that is not newer than its own."""
+    lines = [LIST_HEAD, f"tag {tag}\n"] + ([f"repository {repository}\n"] if repository else []) + ([f"time {time}\n"] if time else [])
     return "".join(lines + [f"file {sha} {size} {'x' if program else '-'} {path}\n" for path, size, sha, program in sorted(files)])
 
 
 def read_list(text):
-    """(tag, repository, {path: (size, sha256, program)}), or None for a text that is no list."""
-    tag = repository = None
+    """(tag, repository, {path: (size, sha256, program)}, time), or None for a text that is no list."""
+    tag = repository = time = None
     files = {}
     for line in text.splitlines():
         part = line.split(" ", 4)
@@ -121,8 +122,10 @@ def read_list(text):
             tag = part[1]
         elif len(part) == 2 and part[0] == "repository" and repository is None:
             repository = part[1]
+        elif len(part) == 2 and part[0] == "time" and time is None and part[1].isdigit() and int(part[1]) > 0:
+            time = int(part[1])
         elif len(part) == 5 and part[0] == "file" and len(part[1]) == 64 and part[2].isdigit() and part[3] in ("x", "-") and part[4] not in files:
             files[part[4]] = (int(part[2]), part[1], part[3] == "x")
         else:
             return None
-    return (tag, repository, files) if tag and files else None
+    return (tag, repository, files, time) if tag and files else None

@@ -70,9 +70,9 @@ def deps(names):
     return json.dumps({"targets": {".NETCoreApp,Version=v10.0/any": {"MS2Godot/1.0.0": lib}}}).encode()
 
 
-def listed(files, repository=None):
+def listed(files, repository=None, time=5):
     """The package's own list for {path: bytes}."""
-    return up.list_text("client-abc123456", [(n, len(b), hashlib.sha256(b).hexdigest(), False) for n, b in files.items() if n != up.LIST], repository).encode()
+    return up.list_text("client-abc123456", [(n, len(b), hashlib.sha256(b).hexdigest(), False) for n, b in files.items() if n != up.LIST], repository, time).encode()
 
 
 def export(root, platform="linux", extra=None, pck_files=None, package=False):
@@ -501,6 +501,7 @@ class PackageCheckTest(unittest.TestCase):
                 (b"\n".join(x for x in lines if not x.endswith(b" README.txt")), "does not name README.txt"),
                 (text + b"file " + b"0" * 64 + b" 1 - more.dll\n", "names more.dll, which is not in the package"),
                 (text.replace(b" 5 - LICENSE.txt", b" 6 - LICENSE.txt"), "another size or SHA-256 for LICENSE.txt"),
+                (listed({n: b"" for n in ("a",)}, "a/b", None), "without the time of its commit"),
                 (text + b"rubbish\n", "not a list of files"),
                 (text.replace(b"tag client-", b"tag engine-"), "not a list of files"))):
             bad = self.run_check(export(os.path.join(self.root, str(i)), package=True, extra={up.LIST: change}), package=True)
@@ -510,6 +511,7 @@ class PackageCheckTest(unittest.TestCase):
 
     def test_the_package_lists_itself(self):
         here = os.path.dirname(os.path.abspath(__file__))
+        sha, made = subprocess.run(["git", "-C", here, "show", "-s", "--format=%h %ct", "--abbrev=9"], capture_output=True, text=True, check=True).stdout.split()
         for platform in ("linux", "windows"):
             exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
             exp = os.path.join(self.root, platform)
@@ -518,14 +520,14 @@ class PackageCheckTest(unittest.TestCase):
                 f.write(PE if platform == "windows" else ELF)
             for repository in ("a/b", None):
                 env = {k: v for k, v in os.environ.items() if k != "MS2_RELEASE_REPOSITORY"} | ({"MS2_RELEASE_REPOSITORY": repository} if repository else {})
-                r = subprocess.run([sys.executable, "-I", os.path.join(here, "package.py"), platform, exp, os.path.join(self.root, "out"), "abc123456"],
+                r = subprocess.run([sys.executable, "-I", os.path.join(here, "package.py"), platform, exp, os.path.join(self.root, "out"), sha],
                                    capture_output=True, text=True, env=env)
                 self.assertEqual(0, r.returncode, r.stderr)
                 es = {e.path: e for e in pc.entries(r.stdout.strip())}
                 text = es.pop(up.LIST).data()
                 self.assertEqual([], pc.list_findings(text, es))
-                tag, named, files = up.read_list(text.decode())
-                self.assertEqual(("client-abc123456", repository), (tag, named))
+                tag, named, files, time = up.read_list(text.decode())
+                self.assertEqual((f"client-{sha}", repository, int(made)), (tag, named, time))
                 self.assertEqual(platform == "linux", files[exe][2])
 
     def test_package_needs_nifxml(self):

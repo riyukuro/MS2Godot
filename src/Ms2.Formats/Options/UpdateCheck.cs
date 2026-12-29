@@ -10,11 +10,12 @@ using System.Threading.Tasks;
 namespace Ms2.Formats.Options;
 
 /// <summary>One published client release from the GitHub releases API. <paramref name="Notes"/>: what the players read about it, as the release's
-/// text holds it (<see cref="UpdateCheck.NotesIn"/>); a stranger's text until it is read as notes.</summary>
-public readonly record struct UpdateNotice(string Tag, string Url, string PublishedAt, string Notes = "");
+/// text holds it (<see cref="UpdateCheck.NotesIn"/>); a stranger's text until it is read as notes. <paramref name="CommitUnix"/>: the time of its
+/// commit, 0 = not told; what is published last need not be the newest.</summary>
+public readonly record struct UpdateNotice(string Tag, string Url, string PublishedAt, string Notes = "", long CommitUnix = 0);
 
 /// <summary>Cached daily check state stored in <c>user://update_check.json</c>.</summary>
-public readonly record struct UpdateCache(long CheckedUnix, string LatestTag, string LatestUrl, string LatestPublishedAt, string LatestNotes = "");
+public readonly record struct UpdateCache(long CheckedUnix, string LatestTag, string LatestUrl, string LatestPublishedAt, string LatestNotes = "", long LatestCommitUnix = 0);
 
 /// <summary>
 /// Daily GitHub releases update check (intentional QoL addition over the original client; on in the builds of our releases, off in
@@ -130,11 +131,14 @@ public static class UpdateCheck
 
         if (tag.Length == 0 || !IsSafeReleaseUrl(url, repoSlug) || !IsClientReleaseTag(tag)) return;
 
-        DateTimeOffset ts = DateTimeOffset.TryParse(published, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
-            ? parsed : DateTimeOffset.MinValue;
+        // GitHub's created_at of a release is the time of its commit
+        long commit = el.TryGetProperty("created_at", out var made) && made.ValueKind == JsonValueKind.String
+            && DateTimeOffset.TryParse(made.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? Math.Max(0, at.ToUnixTimeSeconds()) : 0;
+        DateTimeOffset ts = commit > 0 ? DateTimeOffset.FromUnixTimeSeconds(commit)
+            : DateTimeOffset.TryParse(published, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : DateTimeOffset.MinValue;
         if (best == null || ts > bestTime)
         {
-            best = new UpdateNotice(tag, url, published, el.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? NotesIn(body.GetString()) : "");
+            best = new UpdateNotice(tag, url, published, el.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? NotesIn(body.GetString()) : "", commit);
             bestTime = ts;
         }
     }
@@ -227,6 +231,7 @@ public static class UpdateCheck
             string relSha = clientMatch.Groups[1].Value;
             if (!string.IsNullOrEmpty(currentSha) && SameCommitPrefix(currentSha, relSha))
                 return false;
+            if (buildCommitUnix > 0 && release.CommitUnix > 0) return release.CommitUnix > buildCommitUnix;
             if (buildCommitUnix > 0
                 && DateTimeOffset.TryParse(release.PublishedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var relTime))
             {
@@ -297,7 +302,8 @@ public static class UpdateCheck
             string url = r.TryGetProperty("url", out var up) && up.ValueKind == JsonValueKind.String ? up.GetString() ?? "" : "";
             string pub = r.TryGetProperty("published_at", out var pp) && pp.ValueKind == JsonValueKind.String ? pp.GetString() ?? "" : "";
             string notes = r.TryGetProperty("notes", out var np) && np.ValueKind == JsonValueKind.String ? np.GetString() ?? "" : "";
-            return new UpdateCache(checkedUnix, tag, url, pub, notes);
+            long commit = r.TryGetProperty("commit_unix", out var mp) && mp.ValueKind == JsonValueKind.Number && mp.TryGetInt64(out long m) ? m : 0;
+            return new UpdateCache(checkedUnix, tag, url, pub, notes, commit);
         }
         catch
         {
@@ -318,6 +324,7 @@ public static class UpdateCheck
                 url = cache.LatestUrl ?? "",
                 published_at = cache.LatestPublishedAt ?? "",
                 notes = cache.LatestNotes ?? "",
+                commit_unix = cache.LatestCommitUnix,
             });
             AtomicFile.Write(path, json, flush: false);
         }
@@ -405,7 +412,7 @@ public static class UpdateCheck
         {
             latest = !string.IsNullOrEmpty(cached!.Value.LatestTag)
                 && IsSafeReleaseUrl(cached.Value.LatestUrl, repoSlug)
-                ? new UpdateNotice(cached.Value.LatestTag, cached.Value.LatestUrl, cached.Value.LatestPublishedAt, cached.Value.LatestNotes)
+                ? new UpdateNotice(cached.Value.LatestTag, cached.Value.LatestUrl, cached.Value.LatestPublishedAt, cached.Value.LatestNotes, cached.Value.LatestCommitUnix)
                 : null;
         }
         else
@@ -419,7 +426,8 @@ public static class UpdateCheck
                     fetched?.Tag ?? "",
                     fetched?.Url ?? "",
                     fetched?.PublishedAt ?? "",
-                    fetched?.Notes ?? ""));
+                    fetched?.Notes ?? "",
+                    fetched?.CommitUnix ?? 0));
             }
         }
 

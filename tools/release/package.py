@@ -25,6 +25,7 @@ import hashlib
 import io
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -63,6 +64,12 @@ def release_repository():
     return os.environ.get("MS2_RELEASE_REPOSITORY") or None
 
 
+def commit_time(sha):
+    """When the commit was made, None for a name git does not know (a trial package)."""
+    r = subprocess.run(["git", "-C", REPO, "show", "-s", "--format=%ct", sha + "^{commit}"], capture_output=True, text=True)
+    return int(r.stdout) if r.returncode == 0 and r.stdout.strip().isdigit() else None
+
+
 def listed(sha, files, texts, programs):
     """MS2Godot-files.txt for (path on disk, path in the package) and the texts made here."""
     rows = []
@@ -70,7 +77,7 @@ def listed(sha, files, texts, programs):
         with open(full, "rb") as f:
             rows.append((rel, os.path.getsize(full), hashlib.file_digest(f, "sha256").hexdigest(), rel in programs))
     rows += [(k, len(v), hashlib.sha256(v).hexdigest(), False) for k, v in texts.items()]
-    return update_pack.list_text(f"client-{sha}", rows, release_repository()).encode("ascii")
+    return update_pack.list_text(f"client-{sha}", rows, release_repository(), commit_time(sha)).encode("ascii")
 
 
 def android(export, out, sha):

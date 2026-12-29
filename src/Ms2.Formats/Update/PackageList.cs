@@ -27,8 +27,13 @@ public sealed class PackageList
     public string Tag { get; private init; }
     /// <summary>The repository whose release job made the package (owner/name), null for a package made anywhere else.</summary>
     public string Repository { get; private init; }
+    /// <summary>The time of the release's commit in seconds since 1970, 0 = not told.</summary>
+    public long Time { get; private init; }
     public IReadOnlyCollection<PackageFile> Files => byName.Values;
     public long Bytes { get; private set; }
+
+    /// <summary>Whether this package is known to be no newer than the one that lies there.</summary>
+    public bool IsNoNewerThan(PackageList there) => Time > 0 && there is { Time: > 0 } && Time <= there.Time;
 
     /// <summary>The file of this path; systems that tell no capitals apart are the measure, so Data and data are one name.</summary>
     public bool TryGet(string path, out PackageFile file) => byName.TryGetValue(path, out file);
@@ -47,10 +52,11 @@ public sealed class PackageList
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Lines of "tag", "repository" and "file sha256 size x|- path"; null for anything else.</summary>
+    /// <summary>Lines of "tag", "repository", "time" and "file sha256 size x|- path"; null for anything else.</summary>
     public static PackageList Parse(string text)
     {
         string tag = null, repository = null;
+        long time = 0;
         var files = new List<PackageFile>();
         foreach (string raw in (text ?? "").Split('\n'))
         {
@@ -59,13 +65,14 @@ public sealed class PackageList
             var part = line.Split(' ', 5);
             if (part.Length == 2 && part[0] == "tag" && tag == null && Options.UpdateCheck.IsClientReleaseTag(part[1])) tag = part[1];
             else if (part.Length == 2 && part[0] == "repository" && repository == null && Options.UpdateCheck.IsValidRepoSlug(part[1])) repository = part[1];
+            else if (part.Length == 2 && part[0] == "time" && time == 0 && long.TryParse(part[1], NumberStyles.None, CultureInfo.InvariantCulture, out long t) && t > 0) time = t;
             else if (part.Length == 5 && part[0] == "file" && IsSha256(part[1]) && part[3] is "x" or "-"
                 && long.TryParse(part[2], NumberStyles.None, CultureInfo.InvariantCulture, out long size) && size <= MostBytes && PackageNames.Problem(part[4]) == null)
                 files.Add(new(part[4], size, part[1], part[3] == "x"));
             else return null;
         }
         if (tag == null || files.Count is 0 or > MostFiles) return null;
-        var list = new PackageList { Tag = tag, Repository = repository };
+        var list = new PackageList { Tag = tag, Repository = repository, Time = time };
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in files)
         {

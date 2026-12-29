@@ -32,7 +32,7 @@ def server(archive, repository):
     with open(archive, "rb") as f:
         sums = f"{hashlib.file_digest(f, 'sha256').hexdigest()}  {name}\n".encode()
     published = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    feed = json.dumps([{"tag_name": tag, "html_url": f"https://github.com/{repository}/releases/tag/{tag}", "published_at": published,
+    feed = json.dumps([{"tag_name": tag, "html_url": f"https://github.com/{repository}/releases/tag/{tag}", "published_at": published, "created_at": published,
                         "body": "Text\n<!-- whats-new\n[2099-01-02]\nen: A note of the new version.\nko: \\uC0C8\n-->\n"}]).encode()
     base = f"/{repository}/releases/download/{tag}/"
 
