@@ -35,6 +35,80 @@ public sealed partial class EmoticonShapesCheck
         return others;
     }
 
+    /// <summary>The arrow over a portal and the light over a card, which their signs ask for before they draw them: they come after a wait, with
+    /// their meshes, so that their first drawing has no outline by itself.</summary>
+    async Task First()
+    {
+        var arrow = QuestArrowSignArt.Of(assets);
+        var card = EmoticonCardArt.Of(assets, EmoticonCardArt.Prefix + "rock");
+        await Until(() => arrow.Read && card.Read, "the arrow and the card");
+        if (!arrow.Usable || !card.Usable) { fails.Add(arrow.Gap ?? card.Gap ?? "no arrow or no card"); return; }
+        await One("the arrow over a portal", arrow, () => arrow.Ready(true), ink => arrow.Paint(ink, true));
+        await One("the light over a card", card, () => card.LightReady, card.PaintLight);
+
+        async Task One(string what, HeadSignArt of, Func<bool> ready, Action<PopupInk> paint)
+        {
+            of.Opened();
+            of.Came += Nothing;
+            if (ready()) fails.Add(what + " is there at once: the check sees nothing");
+            await Until(ready, what);
+            NativePicture.Listed = NativePicture.Alone = 0;
+            var ink = new PopupInk(root, art.Fps, FrameRateClock.RenderTime);
+            paint(ink);
+            GD.Print($"emoticon shapes: {what}, first drawing: {NativePicture.Listed} pieces, {NativePicture.Alone} outlines by themselves");
+            if (NativePicture.Listed == 0) fails.Add(what + " draws nothing");
+            if (NativePicture.Alone > 0) fails.Add($"{what}: {NativePicture.Alone} outlines are drawn by themselves");
+            await Frames(2);
+            ink.Free();
+            of.Came -= Nothing;
+            of.Closed();
+        }
+    }
+
+    /// <summary>What goes wrong while a sign waits: a picture that cannot be made is answered with none, once, so that nobody waits for ever; and
+    /// an atlas that was read for a window and let go with it before the picture took it is read once more, not in the frame that shows it.</summary>
+    async Task Wrong()
+    {
+        int told = 0;
+        void Told() => told++;
+        art.Came += Told;
+        foreach (var (what, make) in new (string, Func<NativePictures, NativePicture[]>)[]
+        {
+            ("a picture whose making fails", static _ => throw new InvalidOperationException("the check's own")),
+            ("a picture whose outlines fail", static _ => [new NativePicture { Loops = [null] }]),
+        })
+        {
+            told = 0;
+            NativePicture[] got = null;
+            await Until(() => art.Pictures.Later(what, Transform2D.Identity, 0, make, out got), what);
+            if (got.Length != 0 || told != 1) fails.Add($"{what}: {got.Length} pictures, told {told} times");
+        }
+        art.Came -= Told;
+
+        // an atlas no sign draws from, as a piece of a picture whose meshes take a while
+        var (name, picture) = Others()[^1];
+        string file = assets.Packs.List("Resource/Gfx").First(f => f.EndsWith("_i1.dds", StringComparison.OrdinalIgnoreCase) && !assets.AtlasThere(f, out _) && !assets.AtlasNamed(f));
+        var piece = picture.AllQuads().First(static q => q.Outline == null);
+        (piece.File, piece.Tex) = (file, null);
+        picture.Quads.Add(piece);
+        picture.Ready = false;
+        foreach (var loop in picture.Loops)
+            foreach (var (from, to, quads) in loop.Runs.ToArray())
+                for (int i = 0; i < 100; i++) loop.Runs.Add((from, to, (PictureQuad[])quads.Clone()));
+        var window = assets.ReadAtlases([file], "a window of the check");
+        await Until(() => !assets.AtlasOnItsWay(file), file);
+        bool Asked() => art.Pictures.Later("let go " + name, Transform2D.Identity, 0, _ => [picture], out _);
+        Asked();
+        await Frames(2);
+        if (Asked() || !assets.AtlasNamed(file)) fails.Add($"{name}: is there before the window lets {file} go: the check sees nothing");
+        UiAssets.DropAtlasReads(window);
+        int named = UiAssets.AtlasReadsNamed;
+        await Until(Asked, name);
+        GD.Print($"emoticon shapes: an atlas let go while a picture waited for it was read ahead {UiAssets.AtlasReadsNamed - named} times more");
+        if (UiAssets.AtlasReadsNamed == named) fails.Add($"{file}, let go while a picture waited for it, is read by the main thread");
+        picture.Shapes?.LetGo();
+    }
+
     static Rect2 BoxOf(NativePicture p) => p.AllQuads().Where(static q => !q.Turned).Select(static q => q.Dst).Aggregate(static (a, b) => a.Merge(b));
 
     /// <summary>One view has the outlines by themselves, the other the meshes, at the same places, drawn by the same code as in the game and begun

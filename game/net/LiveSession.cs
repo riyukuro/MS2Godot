@@ -1253,6 +1253,7 @@ public partial class LiveSession : Node
     /// the held item on layer 5 (FUN_14165f1f0's vfunc_127 / vfunc_128, pc.cpp:3434-3460) when one is held or let go.</summary>
     void RedressOwn(EquipSlot? force = null)
     {
+        ListOwnWeapons();
         if (HoldOwnGear(force)) return;
         OwnLookChanged?.Invoke();
         RedressBody(force);
@@ -4901,6 +4902,7 @@ public partial class LiveSession : Node
         {
             var b = BadgeEquipMessage.Read(p.Reader(), game.Profile);     // CSceneStateGame::OnBadgeEquip (scenestategame.cpp:11006); no ExpectEnd: the client ignores trailing bytes
             bool ownGems = Me.Apply(b, ItemExists);
+            if (ownGems) ListSwimRings(triggerFieldOf(this));
             if (b.Mode == 4) GemEquipError?.Invoke(b.Error);
             else if (b.Mode == 1 || (b.Mode == 0 && b.Item != null && (ItemExists?.Invoke(b.Item.Id) ?? true))) BadgeEquipped?.Invoke(b);   // mode 0: FUN_140523c40 (:11017)
             if (LiveCheck) GD.Print($"live: badge equip mode {b.Mode} by {b.ObjectId}{(b.Mode == 4 ? $" error {b.Error}" : "")}{(ownGems ? " (own gems)" : "")}");

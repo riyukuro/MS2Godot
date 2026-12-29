@@ -44,6 +44,9 @@ public sealed class QuestArrowSignArt : HeadSignArt
         return null;
     }
 
+    /// <summary>Whether an arrow can be drawn at once.</summary>
+    internal bool Ready(bool portal) => portal ? There(Portal, PortalOf) : There(Target, TargetOf);
+
     internal void Paint(PopupInk ink, bool portal)
     {
         ink.Put(portal ? PortalOf(Art.Pictures) : TargetOf(Art.Pictures));

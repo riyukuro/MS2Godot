@@ -731,6 +731,12 @@ public sealed class UiAssets
         lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.TryGetValue(file, out var r) && r.State < 2;
     }
 
+    /// <summary>Whether an atlas is being read ahead or was read and waits to be taken, for whomever.</summary>
+    internal bool AtlasNamed(string file)
+    {
+        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.ContainsKey(file);
+    }
+
     // an imported project texture by path (null = no such file): the file system is asked once per glyph, not per text layout
     static readonly Dictionary<string, Texture2D> projectTextures = new();
 

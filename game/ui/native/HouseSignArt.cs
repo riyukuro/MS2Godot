@@ -112,9 +112,6 @@ public sealed class HouseSignArt : HeadSignArt
     /// <summary>The frame of a state's picture, -1 for the gauge; <paramref name="now"/> for a state the movie does not have.</summary>
     internal int FrameOf(string icon, int now) => icon == Waiting ? -1 : !string.IsNullOrEmpty(icon) && Art.Pictures.Timeline(House).Labels.TryGetValue(icon, out int f) ? f : now;
 
-    /// <summary>The picture of an offer is there now.</summary>
-    internal event Action Came { add => Art.Pictures.Came += value; remove => Art.Pictures.Came -= value; }
-
     // ---- the sign
 
     internal readonly record struct Parts(DrawLayer Line, DrawLayer Plate, DrawLayer House, DrawLayer Press, LayerTrack Offer);
