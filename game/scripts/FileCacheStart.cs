@@ -16,6 +16,9 @@ namespace Ms2Godot;
 static class FileCacheStart
 {
     static bool started;
+    static List<string> files;
+    static long bytes;
+    static int reading;
 
     /// <summary>Once, when the setup step has ended (every layout file is there). Main thread; the reading is a thread's of its own, which
     /// makes no engine call but its log line.</summary>
@@ -31,11 +34,32 @@ static class FileCacheStart
             try
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var files = FileCacheWarmer.Choose(Groups(dataDir, ui), room);
-                long read = FileCacheWarmer.Read(files);
-                EngineCalls.Print($"file cache: {files.Count} files, {read >> 20} MB read ahead in {clock.ElapsedMilliseconds} ms (room {room >> 20} MB)");
+                var chosen = FileCacheWarmer.Choose(Groups(dataDir, ui), room);
+                long read = FileCacheWarmer.Read(chosen);
+                EngineCalls.Print($"file cache: {chosen.Count} files, {read >> 20} MB read ahead in {clock.ElapsedMilliseconds} ms (room {room >> 20} MB)");
+                bytes = read;
+                System.Threading.Volatile.Write(ref files, chosen);
             }
             catch (System.Exception e) { EngineCalls.Warn("file cache: " + e.Message); }
+        }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "file cache" }.Start();
+    }
+
+    /// <summary>At the begin of a field's load, the same files once more: the system takes the pages of a file that was read a single time
+    /// back first, also with much memory free (seen after half a minute and after two), and a read of what it still has is a copy in
+    /// memory. Main thread; the reading as at the start.</summary>
+    public static void Again()
+    {
+        if (System.Threading.Volatile.Read(ref files) is not { Count: > 0 } again || System.Threading.Interlocked.Exchange(ref reading, 1) != 0) return;
+        if (FileCacheWarmer.Room(UiCode.AvailableMemory()) < bytes) { reading = 0; return; }     // less memory than at the start
+        new System.Threading.Thread(() =>
+        {
+            try
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                FileCacheWarmer.Read(again);
+                EngineCalls.Print($"file cache: read again in {clock.ElapsedMilliseconds} ms");
+            }
+            finally { System.Threading.Volatile.Write(ref reading, 0); }
         }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "file cache" }.Start();
     }
 

@@ -959,6 +959,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         coverStarted = World.FieldContents.CoverLoad(packs, this);
         staged = World.FieldContents.Covered || SetupCover != null;
         frameClock.Restart();
+        FileCacheStart.Again();
     }
     bool coverStarted, staged;
     Action abandon;
