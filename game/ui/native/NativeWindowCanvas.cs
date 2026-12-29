@@ -409,6 +409,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             }
         }
         if (middle) t = Middle(t);
+        if (full)
+        {
+            // the painter makes a line the text size option grew smaller again towards the top of its field: it stays in the middle of the one it would have been
+            float smaller = TextPainter.Shrink(style, text.WholeWidth(style, s, t.Scale.Y), t.Rect, t.Scale);
+            if (smaller < 1) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, (1 - smaller) / 2 * assets.LineRatios(style.FontClass).Height * style.Size * t.Scale.Y), t.Rect.Size) };
+        }
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var item = whole || text.Fits(style, s, field, t.Scale) ? l.Id : l.Cut(TextPainter.TextRect(field, t.Scale));
         text.Draw(item, style, s, field, t.Start, t.Scale, color ?? style.Color, l.Pages);
