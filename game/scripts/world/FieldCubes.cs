@@ -435,6 +435,7 @@ public sealed partial class FieldCubes : Node
             }
         }
         if (p.Node == null && !generate) { NoModel++; return; }
+        if (p.Node != null) fb.AddSeenPlaced(me?.Asset, xf);
         p.Rotation = p.Degrees = rotation;
         if (p.Node != null)
         {
