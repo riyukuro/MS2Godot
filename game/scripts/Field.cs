@@ -1933,7 +1933,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         {
             sunLight.ShadowEnabled = wantSunShadow;
             RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", wantSunShadow ? 1f : 0f);
-            if (wantSunShadow) RefitSunBlur();
+            ApplyShadowQuality();
         }
         rtShadow?.SetEnabled(wantSunShadow);
         if (mapObjects && lampGrid != null && !hasRtCasters && Settings.LampShadows > 0 && lampShadows == null)
@@ -1946,6 +1946,18 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         double ms = sw.Elapsed.TotalMilliseconds;
         if (built > 0) GD.Print($"options: shadow level {FieldShadows.Level} built {built} deferred static casters in {ms:F1} ms");
         return ms;
+    }
+
+    /// <summary>Takes over a changed <see cref="Settings.ShadowQuality"/>: the sun's map gets its new side and the filter its width on
+    /// it. Nothing is built or compiled: the filter's kind, which the pipelines hold, is the same at every quality. A field whose
+    /// sun casts nothing takes it when it does (<see cref="ApplyShadowLevel"/>).</summary>
+    public void ApplyShadowQuality()
+    {
+        if (!SunShadowEnabled) return;
+        sunSquare.Leave();   // the square looks again, and takes its new size at once
+        // low has its square in a free or lock camera too, where the others have the fit: no frame with the fit between
+        if (SunBoxSupported && (sunBoxOn || SunLevel.Square > 0)) PlaceSunBox(); else SetSunMap(0);
+        RefitSunBlur();
     }
 
     /// <summary>The follow camera's loose for the camera option's speed scale (m_n04 / 100): CameraFinalLoose,
@@ -2164,28 +2176,31 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// the client's square with its 2048 map, moved or made larger (not the client's rule, whose shadows end in a line there) as
     /// far as the ground in the picture asks (<see cref="SeenGround"/>). The texel is always the client's and the squares lie on the
     /// same texels, so neither shows. The fit around the view, with its 4096 map, takes the views that need more and stays in the fly-by, lock, action, free and photo
-    /// cameras and with the path tracer: its sun has a size, and that filter reads past the map. Runs after the camera is placed;
+    /// cameras and with the path tracer: its sun has a size, and that filter reads past the map. At the shadow quality Low there is one
+    /// smaller square near the target, or near what a camera without one looks at (<see cref="CoverNear"/>). Runs after the camera is placed;
     /// without a target (the lobby) it only gives the fit its map back.
     /// </summary>
     void PlaceSunBox()
     {
         if (!SunBoxSupported || sunLight == null || camera == null || !sunLight.ShadowEnabled) return;
-        if (SunShadowBox.FollowsTarget(CameraModeType) && !(freeCameraPending || photoModeOn || photoModePending || PathTraced)
-            && SunBoxTarget() is { } target)
+        Vector3? target = SunShadowBox.FollowsTarget(CameraModeType) && !(freeCameraPending || photoModeOn || photoModePending) ? SunBoxTarget() : null;
+        // low has its square in every camera: the fit shows shadow all over the picture, which would come and go with a cut scene
+        if (!PathTraced && (target != null || SunLevel.Square > 0 && player != null))
         {
             var from = new SunBoxView(camera.GlobalTransform, target, sunLight.GlobalBasis, camera.Fov, ViewAspect(), seenGround?.Changes ?? 0);
             if (sunSquare.Size != 0 && from == sunBoxView && !sunSquare.Waiting) return;
+            var was = sunBoxView;
             sunBoxView = from;
-            CoverView(from);
+            CoverView(from, was);
         }
-        else if (sunSquare.Size != 0 || sunAtlasSet != SunFitAtlas)
+        else if (sunBoxOn || sunSquare.Size != 0 || sunAtlasSet != SunMapSide(0))
         {
             sunSquare.Leave();
             FitSunMap();
         }
     }
 
-    internal readonly record struct SunBoxView(Transform3D Camera, Vector3 Target, Basis Sun, float Fov, float Aspect, int Ground);
+    internal readonly record struct SunBoxView(Transform3D Camera, Vector3? Target, Basis Sun, float Fov, float Aspect, int Ground);
     SunBoxView sunBoxView;
     readonly SunSquare sunSquare = new();
     /// <summary>The card keeps the client's square (<see cref="SunShadowBox.SizeFor"/>): one in the processor or in a phone. Settable for
@@ -2195,18 +2210,25 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     static System.Numerics.Vector3 Numeric(Vector3 v) => new(v.X, v.Y, v.Z);
 
-    /// <summary>Places the square for this view and gives it the map of its size, or fits the map to a view that needs more.</summary>
-    internal void CoverView(in SunBoxView from)
+    /// <summary>Places the square for this view, which follows on <paramref name="was"/>, and gives it its map.</summary>
+    internal void CoverView(in SunBoxView from, in SunBoxView was = default)
     {
+        if (SunLevel.Square > 0) CoverNear(from, was); else CoverSeen(from);
+    }
+
+    /// <summary>The square that holds what the view shows, with the map of its size, or the map fitted to a view that needs more.</summary>
+    void CoverSeen(in SunBoxView from)
+    {
+        var target = from.Target.Value;
         var axes = from.Camera.Basis;
         float up = Mathf.Tan(Mathf.DegToRad(from.Fov) * 0.5f);
         Vector3 lightX = from.Sun.X.Normalized(), lightY = from.Sun.Y.Normalized();
         System.Numerics.Vector2 Across(Vector3 p) => new(p.Dot(lightX), p.Dot(lightY));
-        float deepest = SunShadowBox.Deepest(SunRange, from.Camera.Origin.DistanceTo(from.Target));
+        float deepest = SunShadowBox.Deepest(SunRange, from.Camera.Origin.DistanceTo(target));
         var view = new ViewPyramid(Numeric(from.Camera.Origin), Numeric(axes.X.Normalized()), Numeric(axes.Y.Normalized()), Numeric(-axes.Z.Normalized()),
             up * from.Aspect, up, deepest);
-        var seen = SunShadowBox.Needed(seenGround?.See(view, Numeric(lightX), Numeric(lightY)) ?? SeenArea.None, Across(from.Target));
-        var c = SunShadowBox.Center(Numeric(from.Target), view.Forward);
+        var seen = SunShadowBox.Needed(seenGround?.See(view, Numeric(lightX), Numeric(lightY)) ?? SeenArea.None, Across(target));
+        var c = SunShadowBox.Center(Numeric(target), view.Forward);
         bool tell = sunSquare.Cover(seen, Across(new(c.X, c.Y, c.Z)), Across(sunBoxCenter), SunSmallSquare, Time.GetTicksMsec() + 1);
         if (sunSquare.Size == SunShadowBox.Fitted)
         {
@@ -2214,7 +2236,38 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             return;
         }
         SetSunRange(SunShadowBox.RangeFor(SunRange, deepest, seen.Farthest));
-        if (!tell) return;
+        if (tell) TellSunBox(lightX, lightY);
+    }
+
+    /// <summary>The one square of a level that has one (<see cref="SunSquare.CoverNear"/>). A camera without a target has the
+    /// square around what it looks at.</summary>
+    void CoverNear(in SunBoxView from, in SunBoxView was)
+    {
+        Vector3 eye = from.Camera.Origin, forward = -from.Camera.Basis.Z.Normalized();
+        Vector3 lightX = from.Sun.X.Normalized(), lightY = from.Sun.Y.Normalized();
+        System.Numerics.Vector2 Across(Vector3 p) => new(p.Dot(lightX), p.Dot(lightY));
+        var level = SunLevel;
+        float half = SunShadowBox.HalfOf(level.Square);
+        Vector3 target, center;
+        if (from.Target is { } t)
+        {
+            var c = SunShadowBox.Center(Numeric(t), Numeric(forward), half);
+            (target, center) = (t, new(c.X, c.Y, c.Z));
+        }
+        else
+        {
+            var c = seenGround?.LookedAt(Numeric(eye), Numeric(forward), SunRange, half) ?? Numeric(eye + forward * half);
+            target = center = new(c.X, c.Y, c.Z);
+        }
+        bool cut = SunShadowBox.Cut(Numeric(was.Camera.Origin), Numeric(-was.Camera.Basis.Z.Normalized()), Numeric(eye), Numeric(forward));
+        // the square's far corner, whatever way it lies: beyond the last fifth of the range, where the engine's shadow gets weaker
+        SetSunRange(SunShadowBox.RangeFor(SunRange, SunShadowBox.Deepest(SunRange, eye.DistanceTo(target)), eye.DistanceTo(target) + 2f * half));
+        if (sunSquare.CoverNear(SunShadowBox.PlaceNear(Across(center), Across(target), half), Across(sunBoxCenter), cut, Time.GetTicksMsec() + 1, level))
+            TellSunBox(lightX, lightY);
+    }
+
+    void TellSunBox(Vector3 lightX, Vector3 lightY)
+    {
         sunBoxCenter = lightX * sunSquare.Center.X + lightY * sunSquare.Center.Y;
         sunBoxCall[0] = sunLight.GetBase(); sunBoxCall[1] = true; sunBoxCall[2] = sunBoxCenter;
         sunBoxCall[3] = SunShadowBox.HalfOf(sunSquare.Size); sunBoxCall[4] = sunSquare.Border;
@@ -2245,17 +2298,31 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     Vector3? SunBoxTarget() => TriggerCamera is { NpcTargetId: not 0, Local: not null } t && t.NpcTargetPosition() is { } p
         ? new Vector3(p.X, p.Z, -p.Y) : CameraTarget;
 
-    /// <summary>The square with a map of this size, or (0) the fit with its own.</summary>
+    /// <summary>The square of this size (<see cref="SunShadowBox.HalfOf"/>), or (0) the fit, with its map.</summary>
     void SetSunBox(int boxAtlas)
     {
-        int atlas = boxAtlas > 0 ? boxAtlas : SunFitAtlas;
-        if (atlas != sunAtlasSet)
-            RenderingServer.DirectionalShadowAtlasSetSize(sunAtlasSet = atlas, SunMapSetting("16_bits", true));
+        SetSunMap(boxAtlas);
         if (boxAtlas > 0 == sunBoxOn) return;
         sunBoxOn = boxAtlas > 0;
         RefitSunBlur();
     }
 
+    /// <summary>The side of the sun's map in texels at the shadow quality set (<see cref="Ms2.Formats.Options.SunMapLevel.MapSide"/>),
+    /// for a square of this size or (0) for the fit.</summary>
+    static int SunMapSide(int boxAtlas) => SunLevel.MapSide(boxAtlas > 0 ? boxAtlas : SunFitAtlas);
+
+    static Ms2.Formats.Options.SunMapLevel SunLevel => SunTrial ?? Ms2.Formats.Options.ShadowOptions.MapOf(Settings.ShadowQuality);
+    /// <summary>In place of the quality set (measurements).</summary>
+    internal static Ms2.Formats.Options.SunMapLevel? SunTrial { get; set; }
+
+    static void SetSunMap(int boxAtlas)
+    {
+        int side = SunMapSide(boxAtlas);
+        if (side != sunAtlasSet) RenderingServer.DirectionalShadowAtlasSetSize(sunAtlasSet = side, SunMapSetting("16_bits", true));
+    }
+
+    /// <summary>The side of the sun's map in texels (tests).</summary>
+    internal static int SunMapNow => sunAtlasSet;
     /// <summary>Whether the sun's map is held to a square of the world (tests).</summary>
     public bool SunBoxOn => sunBoxOn;
     /// <summary>The square's map in texels a side, 0 without the square (tests).</summary>
@@ -2275,13 +2342,17 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     void FitSunBlur()
     {
         if (sunLight == null || !sunLight.ShadowEnabled || camera == null) return;
+        if (!SunBoxSupported) SetSunMap(0);   // else PlaceSunBox does, which knows which of the two it is
         float fov = camera.Fov;
         float aspect = ViewAspect();
         if (fov == sunFitFov && aspect == sunFitAspect) return;
         sunFitFov = fov; sunFitAspect = aspect;
-        float texel = sunBoxOn ? 2f * SunShadowBox.ClientHalf / SunShadowBox.Atlas
-            : SunShadowTexel(fov, aspect, camera.Near, Math.Min(camera.Far, sunLight.DirectionalShadowMaxDistance), SunFitAtlas);
-        sunLight.ShadowBlur = (SunBoxFilter ? SunShadowBox.FilterHalf : SunPcfRadius) / (SoftQualityRadius[SunFilterQuality] * texel);
+        float texel = sunBoxOn ? 2f * SunShadowBox.HalfOf(sunSquare.Size) / SunMapSide(sunSquare.Size)
+            : SunShadowTexel(fov, aspect, camera.Near, Math.Min(camera.Far, sunLight.DirectionalShadowMaxDistance), SunMapSide(0));
+        // on a smaller map the client's width is under two texels, whose steps would show: there the box is as wide as it gets
+        float half = !SunBoxFilter ? SunPcfRadius : SunLevel.Full ? SunShadowBox.FilterHalf
+            : Math.Max(SunShadowBox.FilterHalf, SunShadowBox.FilterTexels * texel);
+        sunLight.ShadowBlur = half / (SoftQualityRadius[SunFilterQuality] * texel);
     }
 
     /// <summary>The texel of Godot's orthogonal directional map in world units: the whole atlas over the bounding sphere of

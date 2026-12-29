@@ -1551,8 +1551,8 @@ public partial class LiveSession
     {
         if (m == null) return;
         if (m.Error != 0) { ShowBuildNotice(m.Error); return; }
-        if (m.Mode == ResponseCubeHomeHelper.ModeAdd) CubeMap?.AddHelper(m.CharacterId);
-        else CubeMap?.RemoveHelper(m.CharacterId);
+        if (m.Mode == ResponseCubeHomeHelper.ModeAdd) CubeMap?.AddHelper(m.AccountId);
+        else CubeMap?.RemoveHelper(m.AccountId);
         HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Helpers);
     }
 
@@ -1560,7 +1560,7 @@ public partial class LiveSession
     void OnHomeHelpers(ResponseCubeHomeHelpers m)
     {
         if (m == null) return;
-        foreach (long id in m.CharacterIds) CubeMap?.AddHelper(id);
+        foreach (long id in m.AccountIds) CubeMap?.AddHelper(id);
         HomeInfoRefreshed?.Invoke(HomeInfoRefresh.Helpers);
     }
 

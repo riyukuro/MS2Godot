@@ -833,6 +833,12 @@ Patches 0117, 0121 and 0122 are about single slow frames:
 - 0121: `rendering/rendering_device/vsync/frame_submission` (or the environment variable `GODOT_FRAME_SUBMISSION`) chooses how a frame is
   handed to the graphics driver: 0, the default, as before, the drawing and the copy to the window in a submission each; 1, both in one
   command buffer; 2, two command buffers in one submission (Vulkan with one window). The game leaves it at 0.
+  Measured (RTX 3060 on Linux, town, a modelled 144 Hz display, two sessions per value): the driver holds the submitting thread for
+  about 1.5 ms every 330 frames with 0, every 1,000 with 1 and every 500 with 2. In 79 s without a frame limit that is 123, 43 and
+  84 times, at a limit of 144 it is 36, 16 and 24 times. It rarely reaches the screen, because the card finishes the picture in time
+  all the same: 8 of 157 of these frames were shown late with 0, 5 of 58 with 1, 20 of 109 with 2. At the limit the longest
+  0.1 % of the frames did not get clearly shorter with either (standing and walking 9.5 and 11.0 ms with 0, 9.3 and 12.2 with 1, 10.0
+  and 12.0 with 2), so the default stays 0.
 - 0122: the log file is written by a thread of its own, so a log line does not wait for the disk. An error is still in the file before its call
   returns, for the case that a crash follows.
 
@@ -859,6 +865,13 @@ gives a light's RID to `Light3D.get_base()`, which was empty.
 `tests/sun_box_state.tscn` goes through the cameras, and `tests/sun_box_shots.tscn` counts the pixels without shadow and the edges
 that swim as the square moves. `tests/sun_box_cost.tscn` measures the graphics card's time in each form. On an engine without the
 two patches these four say "skipped".
+The player chooses how fine the sun's shadows are (`ShadowOptions`, `[render] shadow_quality`). High is all of the above. Medium has the
+same squares on a map of half the side, with a wider filter. Low has one square of 3000 units, on a map of 512, with a long soft border that
+lies in the picture. So that no shadow comes or goes at once there, it has the square in every camera (one without a target has it round the
+ground in the middle of the picture), places it by the target alone, keeps the target's own shadow 200 units clear of the border, and moves
+it at 2500 units a second at most; only a cut to another view sets it at once. No shader is built for a change: only the map's side and the
+filter's width differ. `tests/sun_level_cost.tscn` measures each in several views, and `tests/shadow_switch.tscn` changes them in play and
+reads every frame after it.
 At 1080p the whole view took this long on a small AMD graphics unit (RADV, 5 forms in turn, 4 rounds, medians): in Tria 23.9 ms
 with the fitted map and its 8 reads, 23.7 with the box filter, 17.8 with the square, 13.0 without a sun shadow; in Ellinia
 20.1, 20.0, 15.9 and 11.7. A camera that goes from the square to the 4096 map or back costs no longer frame than the frames before it.

@@ -47,6 +47,8 @@ internal static class SystemKeyboard
 
     /// <summary>The player types on real keys, and the device shows no keyboard. Only android knows; the web server says always so.</summary>
     public static bool HardwareKeyboard => Calls != null ? TestHardwareKeyboard : OnAndroid && DisplayServer.HasHardwareKeyboard();
+    /// <summary>There are keys to press: at a PC always, whatever form its windows have.</summary>
+    public static bool KeysAtHand => HardwareKeyboard || Calls == null && !OnAndroid;
     static readonly bool OnAndroid = OS.GetName() == "Android";
 
     public static void Show(in PadVirtualKeyboard.Target target, Rect2 rect)

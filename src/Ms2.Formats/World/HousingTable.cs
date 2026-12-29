@@ -92,17 +92,19 @@ public sealed class HousingTable
     /// <summary>The housing file's rows and the price files' (no housing rows in per-item data).</summary>
     public static Files ReadFiles(PackSet packs)
     {
-        var priceDocs = new List<XDocument>();
+        var f = new Files();
         foreach (var file in PriceFiles)
-            if (EntryOf(packs, file) is { } e) priceDocs.Add(PackXml.Parse(packs.Read("Xml", e)));
-        var h = EntryOf(packs, HousingFile);
-        return Load(h != null ? PackXml.Parse(packs.Read("Xml", h)) : null, priceDocs);
+            if (EntryOf(packs, file) is { } e) { using var x = TableXml.Read(packs, "Xml", e); LoadPrices(f, x.Root); }
+        if (EntryOf(packs, HousingFile) is { } h) { using var x = TableXml.Read(packs, "Xml", h); LoadRows(f, x.Root); }
+        return f;
     }
 
     /// <summary>The table from the xml itself (tests): the housing file and the price files in load order.</summary>
     public HousingTable(XDocument housing, params XDocument[] priceFiles)
     {
-        var f = Load(housing, priceFiles);
+        var f = new Files();
+        foreach (var doc in priceFiles) LoadPrices(f, doc?.Root);
+        LoadRows(f, housing?.Root);
         (rows, prices) = (f.Rows, f.Prices);
     }
 
@@ -132,13 +134,25 @@ public sealed class HousingTable
         {
             if (perItemRows.TryGetValue(itemId, out r)) return r;   // null: read, no row
             perItemIndex ??= PerItemFiles.Index(perItemPacks);
-            if (perItemIndex.TryGetValue(itemId, out var entry)
-                && PackXml.Parse(perItemPacks.Read("Xml", entry))?.Root is { } root
-                && Ms2.Ui.FeatureElements.SelectEnvironment(perItemPacks, root)?.Element("housing") is { } e)
-                r = RowOf(itemId, e, prices);
+            if (perItemIndex.TryGetValue(itemId, out var entry))
+            {
+                using var x = TableXml.Read(perItemPacks, "Xml", entry);
+                r = RowIn(itemId, Ms2.Ui.FeatureElements.SelectEnvironment(perItemPacks, x.Root));
+            }
             perItemRows[itemId] = r;
             return r;
         }
+    }
+
+    Row RowIn(int itemId, TableXml.Node environment) => environment.Element("housing") is { Exists: true } e ? RowOf(itemId, e, prices) : null;
+
+    /// <summary>Per-item data: the item table reads the same file for its own row, and gives the environment it chose. The build mode's
+    /// list asks for both rows of some 1700 items at once.</summary>
+    public void Keep(int itemId, TableXml.Node environment)
+    {
+        if (perItemPacks == null) return;
+        lock (perItemRows)
+            if (!perItemRows.ContainsKey(itemId)) perItemRows[itemId] = RowIn(itemId, environment);
     }
 
     /// <summary>CItemDataTable::GetHousingByCategory (@0x140559c40, uimasterydialog.cpp:1028): all housing rows matching
@@ -178,32 +192,27 @@ public sealed class HousingTable
     /// <summary>CPriceTable::IsHousingBuyable (@0x140738e00, pricetable.cpp:100-106): the id's price row has ugcHousingBuy.</summary>
     public bool IsHousingBuyable(uint id) => prices.TryGetValue(id, out var p) && p.Buy;
 
-    static Files Load(XDocument housing, IEnumerable<XDocument> priceFiles)
+    /// <summary>CPriceTable::LoadHousing (@0x140738e60, :105-137): every &lt;ms2&gt;&lt;key&gt;, CAtlMap::SetAt, so a later row wins.</summary>
+    static void LoadPrices(Files f, TableXml.Node root)
     {
-        var f = new Files();
-        // CPriceTable::LoadHousing (@0x140738e60, :105-137): every <ms2><key>, CAtlMap::SetAt, so a later row wins
-        foreach (var doc in priceFiles)
-        {
-            if (doc?.Root is not { Name.LocalName: "ms2" } root) continue;
-            foreach (var e in root.Elements("key"))
-            {
-                uint id = UInt(e, "id", 0);
-                f.Prices[id] = new Price(Long(e, "ugcHousingDefaultPrice", 0), (int)UInt(e, "ugcHousingMoneyType", 1),
-                    Bool(e, "ugcHousingBuy", false));
-            }
-        }
-        if (housing?.Root is not { Name.LocalName: "ms2" } hroot) return f;
-        foreach (var e in hroot.Elements("housing"))
+        if (!root.Is("ms2")) return;
+        foreach (var e in root.Elements("key"))
+            f.Prices[UInt(e, "id", 0)] = new Price(Long(e, "ugcHousingDefaultPrice", 0), (int)UInt(e, "ugcHousingMoneyType", 1), Bool(e, "ugcHousingBuy", false));
+    }
+
+    static void LoadRows(Files f, TableXml.Node root)
+    {
+        if (!root.Is("ms2")) return;
+        foreach (var e in root.Elements("housing"))
         {
             int id = (int)UInt(e, "id", 0);
             // std::map::insert: the first row of an id stays
             f.Rows.TryAdd(id, RowOf(id, e, f.Prices));
         }
-        return f;
     }
 
     /// <summary>ItemHousing::LoadElement on one &lt;housing&gt; element, with the price table's money type and price.</summary>
-    static Row RowOf(int id, XElement e, Dictionary<uint, Price> prices)
+    static Row RowOf(int id, TableXml.Node e, Dictionary<uint, Price> prices)
     {
         Price? p = prices.TryGetValue((uint)id, out var priced) ? priced : null;
         return new Row
@@ -223,9 +232,9 @@ public sealed class HousingTable
         };
     }
 
-    static IReadOnlyList<int> Tokens(XElement e, string a)
+    static IReadOnlyList<int> Tokens(TableXml.Node e, string a)
     {
-        var text = (string)e.Attribute(a);
+        var text = e[a];
         if (string.IsNullOrEmpty(text)) return Array.Empty<int>();
         var parts = text.Split(',', StringSplitOptions.RemoveEmptyEntries);
         var r = new int[parts.Length];
@@ -244,18 +253,18 @@ public sealed class HousingTable
         return (int)Math.Clamp(sign * v, int.MinValue, int.MaxValue);
     }
 
-    static int Int(XElement e, string a, int keep) =>
-        int.TryParse((string)e.Attribute(a), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : keep;
-    static uint UInt(XElement e, string a, uint keep) =>
-        uint.TryParse((string)e.Attribute(a), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint v) ? v : keep;
+    static int Int(TableXml.Node e, string a, int keep) =>
+        int.TryParse(e[a], NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : keep;
+    static uint UInt(TableXml.Node e, string a, uint keep) =>
+        uint.TryParse(e[a], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint v) ? v : keep;
     /// <summary>TiXmlElement::QueryBoolAttribute (tinyxml.cpp): "true", "yes" or "1" is true, "false", "no" or "0" false,
     /// any case; anything else keeps the value.</summary>
-    static bool Bool(XElement e, string a, bool keep) => ((string)e.Attribute(a))?.ToLowerInvariant() switch
+    static bool Bool(TableXml.Node e, string a, bool keep) => e[a]?.ToLowerInvariant() switch
     {
         "true" or "yes" or "1" => true,
         "false" or "no" or "0" => false,
         _ => keep,
     };
-    static long Long(XElement e, string a, long keep) =>
-        long.TryParse((string)e.Attribute(a), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) ? v : keep;
+    static long Long(TableXml.Node e, string a, long keep) =>
+        long.TryParse(e[a], NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) ? v : keep;
 }

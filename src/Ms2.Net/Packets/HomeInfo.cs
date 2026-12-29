@@ -95,10 +95,10 @@ public sealed record ResponseCubeHomeBudget(byte Error, long Meso, long Merat)
     }
 }
 
-/// <summary>ResponseCube 0x39 (scenestategame.cpp:10761-10774) and 0x3a (:10776-10789): u8 error; error 0: i64 character id
+/// <summary>ResponseCube 0x39 (scenestategame.cpp:10761-10774) and 0x3a (:10776-10789): u8 error; error 0: i64 account id
 /// added to (FUN_1410d57a0) or taken from (FUN_1410d5830) the home's helper set (f430), then the dialog's list (FUN_1412c66c0).
 /// An error shows its build notice.</summary>
-public sealed record ResponseCubeHomeHelper(byte Mode, byte Error, long CharacterId)
+public sealed record ResponseCubeHomeHelper(byte Mode, byte Error, long AccountId)
 {
     public const byte ModeAdd = 0x39, ModeRemove = 0x3a;
 
@@ -109,9 +109,9 @@ public sealed record ResponseCubeHomeHelper(byte Mode, byte Error, long Characte
     }
 }
 
-/// <summary>ResponseCube 0x3b (scenestategame.cpp:10808-10820): i32 n, n i64 character ids added to the helper set (the set is
+/// <summary>ResponseCube 0x3b (scenestategame.cpp:10808-10820): i32 n, n i64 account ids added to the helper set (the set is
 /// not cleared first), then the dialog's list. The client's loop counter is unsigned, so a negative n is read as none here.</summary>
-public sealed record ResponseCubeHomeHelpers(long[] CharacterIds)
+public sealed record ResponseCubeHomeHelpers(long[] AccountIds)
 {
     public const byte Mode = 0x3b;
 

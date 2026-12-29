@@ -65,7 +65,7 @@ public interface IHomeMenuHost
 /// OnScreenshot (@0x140c29c70, uihomemenudialog.cpp:442-457) takes a plain screenshot unless the publisher's platform is 1: that branch asks
 /// (s_msg_ugc_home_upload_screenshot) and FUN_140c2b180 uploads the picture to the publisher's home page, which no server has, so it is left out.
 /// </summary>
-public class HomeMenuDialogController : UiController
+public partial class HomeMenuDialogController : UiController
 {
     public const int UiId = 0x4f7c;
     /// <summary>The dialogs ToggleDialog reaches (OnHomePriority, OnHomeAttribute, OnBlueprintExport).</summary>
@@ -155,6 +155,7 @@ public class HomeMenuDialogController : UiController
             var (selected, enabled) = StateOf(name);
             Button(name, selected, enabled);
         }
+        FillNative();
         Changed?.Invoke();
     }
 
@@ -226,7 +227,7 @@ public class HomeMenuDialogController : UiController
 
     void Button(string name, bool? selected = null, bool? enabled = null)
     {
-        if ((ChildButton != null ? ChildButton(name) : Host.Child(name)) is not { } b) return;
+        if (Native != null || (ChildButton != null ? ChildButton(name) : Host.Child(name)) is not { } b) return;
         if (selected is bool s) Set(b, "selected", s);
         if (enabled is bool e) Set(b, "enabled", e);
     }
@@ -240,7 +241,7 @@ public class HomeMenuDialogController : UiController
     void Call(string name, params object[] args)
     {
         if (CallMovie != null) CallMovie(name, args);
-        else Host.Invoke(Host.Entity, name, args);
+        else if (Native == null) Host.Invoke(Host.Entity, name, args);
     }
 
     /// <summary>vfunc_28 @0x140c29340: the movie's calls, compared without case (_stricmp); every other name is the base's.</summary>

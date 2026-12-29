@@ -461,6 +461,8 @@ public sealed class UgcCube
         }
     }
 
+    internal IReadOnlyList<int> CategoryTags => Housing?.CategoryTags ?? [];
+
     /// <summary>HasCategoryTag (@0x140defdd0).</summary>
     public bool HasCategoryTag(int id)
     {
@@ -542,15 +544,18 @@ public sealed class CubePalette
     sealed class Lists
     {
         public readonly List<int> Sold = new();
-        public readonly HashSet<int> Named = new();
+        public readonly HashSet<int> Named;
 
         public Lists(GameTables tables)
         {
-            foreach (int id in tables.ItemNameIds())
+            var names = tables.ItemNameIds();
+            Named = new(names.Count);
+            var (housing, items) = (tables.Housing, tables.Items);
+            foreach (int id in names)
             {
                 if (id == 0) continue;
                 Named.Add(id);
-                if (tables.Housing?.IsSold(id) == true && tables.Items?.Get(id) is { IsInstallItem: true } && tables.Housing.Get(id) != null) Sold.Add(id);
+                if (housing?.IsSold(id) == true && items?.Get(id) is { IsInstallItem: true } && housing.Get(id) != null) Sold.Add(id);
             }
         }
     }
@@ -576,17 +581,17 @@ public sealed class CubePalette
         var cubes = new List<UgcCube>();
         if (filter.IsBox) LoadBox(cubes, filter); else LoadNormal(cubes, filter);
         var outList = new List<UgcCube>(cubes.Count);
-        var cat = ctx.Tables?.CubeCategories;
+        var named = filter.Tag != 0 && ctx.Tables is { Global: true } t ? t.CubeTagsNamed(filter.Tag) : null;
         foreach (var c in cubes)
         {
             if (!filter.IncludeTagged && InMapItems(c.ItemId))
             {
                 var row = ctx.Housing(c.ItemId);
-                if (row != null && cat != null && cat.HasAnyField(row.CategoryTags)) continue;
+                if (row != null && ctx.Tables.CubeInFieldTabs(row.CategoryTags)) continue;
             }
             if (filter.UsableOnly && c.IsLocked) continue;
             if (!string.IsNullOrEmpty(filter.Text) && !TextMatches(filter.Text, c.Name)) continue;
-            if (filter.Tag != 0 && !c.HasCategoryTag(filter.Tag)) continue;
+            if (filter.Tag != 0 && !(named != null ? named.Overlaps(c.CategoryTags) : c.HasCategoryTag(filter.Tag))) continue;
             outList.Add(c);
         }
         Sort(outList, filter.EffectiveSort);

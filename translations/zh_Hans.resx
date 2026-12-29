@@ -2676,6 +2676,33 @@
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>默认：4x。更高会稍微增加显卡负担。</value>
   </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>阴影质量</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>阴影：低</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>阴影：中</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>阴影：高</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>地面阴影的清晰度和显示范围。“中”的边缘更柔和。“低”只在你的角色附近显示模糊的阴影，可减轻低性能显卡的负担。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>默认：高（原版的阴影）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>角色脚下使用简单的圆形阴影</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>玩家、NPC 和怪物脚下显示简单的圆形阴影，而不是与自身形状一致的阴影。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>默认：由画质设置决定。</value>
+  </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>抗锯齿</value>
   </data>

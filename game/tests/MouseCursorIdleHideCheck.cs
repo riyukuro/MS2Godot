@@ -35,14 +35,11 @@ public partial class MouseCursorIdleHideCheck : Node
     static void Move(Vector2 p) =>
         Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = new Vector2(1, 1) });
 
-    static (double X, double Y) Mouse()
-    {
-        var pl = MouseCursorLayer.Instance?.Movie?.Player;
-        return pl == null ? (double.NaN, double.NaN) : (pl.MouseX, pl.MouseY);
-    }
+    static (double X, double Y) Mouse() =>
+        MouseCursorLayer.Instance is { } layer ? (layer.PointerAt.X, layer.PointerAt.Y) : (double.NaN, double.NaN);
 
     static MouseCursorLayer Layer => MouseCursorLayer.Instance;
-    static bool Shown => Layer.Movie is { Visible: true };
+    static bool Shown => Layer.PointerShown;
 
     void Expect(bool ok, string what) { checks++; if (!ok) { failures++; GD.Print("mouse cursor idle hide: FAIL " + what); } }
 

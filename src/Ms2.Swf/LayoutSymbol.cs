@@ -46,10 +46,11 @@ public sealed class LayoutSymbol
     }
 
     /// <summary>What a frame of the timeline changes in a child; null for what it leaves.</summary>
-    public readonly record struct Move(int Frame, Matrix? Place, Tint? Color, bool? Visible, bool? Grey, int? Blend);
+    public readonly record struct Move(int Frame, Matrix? Place, Tint? Color, bool? Visible, bool? Grey, int? Blend, int? Ratio);
 
-    /// <summary>A path's fill colour (as the layout spells it) and its points, x and y in turn.</summary>
-    public readonly record struct Path(string Fill, float[] Points);
+    /// <summary>A path's fill colour (as the layout spells it) and its points, x and y in turn. In a shape that changes its form
+    /// <paramref name="To"/> are the same points at the end of the change (null in any other): a child's ratio of 0 to 65535 is the way there.</summary>
+    public readonly record struct Path(string Fill, float[] Points, float[] To);
 
     /// <summary>A bitmap fill: the image's id and its matrix, in twips per pixel.</summary>
     public readonly record struct Fill(int Bitmap, Matrix Place);
@@ -72,6 +73,8 @@ public sealed class LayoutSymbol
         public int Blend { get; internal set; }
         public Matrix Place { get; internal set; } = Matrix.Identity;
         public Tint Color { get; internal set; } = Tint.None;
+        /// <summary>How far a shape that changes its form is changed when it comes, 0 to 65535 (<see cref="Path"/>).</summary>
+        public int Ratio { get; internal set; }
         public JsonNode Filters { get; internal set; }
         /// <summary>Whether a colour matrix is among the filters that gives red, green and blue the same.</summary>
         public bool Grey { get; internal set; }

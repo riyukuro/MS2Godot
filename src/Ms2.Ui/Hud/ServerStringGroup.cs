@@ -20,6 +20,8 @@ public sealed class ServerStringGroup
 
     /// <summary>The file's keys, for the tests.</summary>
     public int Count => file.Count;
+    /// <summary>The file's texts, for the tests.</summary>
+    public IEnumerable<string> Texts => file.Values;
 
     /// <summary>
     /// Load (@0x14087ea50): each &lt;key&gt; of &lt;ms2&gt; that IsElementAvailable passes, its "id" -> its "name" with

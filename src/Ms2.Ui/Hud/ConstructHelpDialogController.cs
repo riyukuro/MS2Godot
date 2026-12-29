@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// that for every box, so the dialog adds nothing. MyPC::vfunc_135 plays the enter and leave sounds
 /// (<see cref="CubeCraftState.Set"/>).</para>
 /// </summary>
-public sealed class ConstructHelpDialogController : UiController
+public sealed partial class ConstructHelpDialogController : UiController
 {
     public const int UiId = 0x4e85;
 
@@ -58,6 +58,11 @@ public sealed class ConstructHelpDialogController : UiController
     /// right by <see cref="Placement"/>.</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) Native.Layout(this, Place, stageW, stageH); else Place(stageW, stageH);
+    }
+
+    void Place(double stageW, double stageH)
+    {
         base.Layout(stageW, stageH);
         if (!ServiceReady() || Host?.Entity is not { } e) return;
         var (dx, dy) = Placement;
@@ -71,6 +76,7 @@ public sealed class ConstructHelpDialogController : UiController
         base.OnLoadComplete();                 // UIDialog::OnLoadComplete
         if (PlotMode() is not { } plot) return;
         Mode = !plot;
+        if (Native != null) { Native.Show(planning: plot); return; }
         Host.Invoke(Host.Entity, "setMode", Mode.Value);   // m_30->Invoke("setMode", !FUN_1410c35c0())
     }
 

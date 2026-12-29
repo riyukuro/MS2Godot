@@ -85,16 +85,17 @@ public partial class HudScene
         }
         Action unwatch = () => unwatchLive?.Invoke();
         unwatchCloset = unwatch;
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        closet = c;
+        var m = NewClosetView(c);
         c.Unloaded += () =>
         {
             unwatch();
             if (unwatchCloset == unwatch) unwatchCloset = null;
-            m.Host.Unload(); m.QueueFree();
-            if (closetMovie == m) closetMovie = null;
-            if (closet == c) closet = null;
+            // the window that shows it now, which may not be the one it opened with
+            if (closet != c) return;
+            closet = null;
+            if (closetMovie is { } shown) { closetMovie = null; shown.Host.Unload(); shown.QueueFree(); }
         };
-        closet = c;
         closetMovie = m;
         uiRoot.AddChild(m);
     }

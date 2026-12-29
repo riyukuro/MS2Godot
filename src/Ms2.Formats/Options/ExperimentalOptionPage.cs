@@ -344,6 +344,13 @@ public sealed class OwnOptionSlice
         set { Load(); if (FindChoice(ReadabilityOptions.DamageTextScaleKey) is >= 0 and int i && choiceShown[i] && choiceLocks[i] == null) choiceValues[i] = value; }
     }
 
+    /// <summary>How fine the sun's shadows are, set by the client's shadow list (<see cref="GraphicOptionPage"/>); null on a page without it.</summary>
+    internal int? ShadowQuality
+    {
+        get { Load(); return FindChoice(ShadowOptions.Key) is >= 0 and int i && choiceShown[i] ? choiceValues[i] : null; }
+        set { Load(); if (value is int v && FindChoice(ShadowOptions.Key) is >= 0 and int i && choiceShown[i] && choiceLocks[i] == null) choiceValues[i] = v; }
+    }
+
     /// <summary>The slice's string value of dynamic choice <paramref name="key"/> (what OK would keep).</summary>
     public string ChoiceStringValue(string key) { Load(); return choiceStringValues[IndexOfChoice(key)]; }
 
@@ -488,6 +495,7 @@ public sealed class OwnOptionSlice
                 choiceItems[i] = items;
                 choiceStored[i] = choiceValues[i] = IndexOfDynamicValue(choiceItems[i], v);
             }
+            else if (c.Key == ShadowOptions.Key) choiceStored[i] = choiceValues[i] = ShadowOptions.Clamp(store.GetChoice(c.Key));
             else if (ExperimentalOptionPage.IsJoined(c.Key)) choiceStored[i] = choiceValues[i] = store.GetChoice(c.Key);
             else
             {
@@ -1641,6 +1649,12 @@ public static class ExperimentalOptionPage
             new ChoiceOption(ReadabilityOptions.DamageTextScaleKey, "m_damageTextScale", "Damage text size",
                 "Size of damage numbers, up to 200%. Applies at once.", new[] { "" }),
         }),
+        (OwnOptionTab.Graphics, "Quality", new[]
+        {
+            // no row of its own: the client's shadow list shows and sets it (IsJoined, GraphicOptionPage)
+            new ChoiceOption(ShadowOptions.Key, "m_shadowQuality", ShadowOptions.Name,
+                "How fine shadows are. Applies at once.", ShadowOptions.Labels, ShadowOptions.High),
+        }),
         (OwnOptionTab.Accessibility, "Text", new[]
         {
             new ChoiceOption("text_size", "m_textSize", "UI text size",
@@ -1815,8 +1829,8 @@ public static class ExperimentalOptionPage
 
     /// <summary>A stored value that has no row of its own: another row shows it. "Off" of the background limit's list is
     /// <see cref="FrameLimiter.BgOnKey"/>, the client's damage text slider above its 150% is
-    /// <see cref="ReadabilityOptions.DamageTextScaleKey"/>.</summary>
-    public static bool IsJoined(string key) => key is FrameLimiter.BgOnKey or ReadabilityOptions.DamageTextScaleKey;
+    /// <see cref="ReadabilityOptions.DamageTextScaleKey"/>, the client's shadow list is <see cref="ShadowOptions.Key"/>.</summary>
+    public static bool IsJoined(string key) => key is FrameLimiter.BgOnKey or ReadabilityOptions.DamageTextScaleKey or ShadowOptions.Key;
 
     /// <summary>The client's slider that shows and sets <see cref="ReadabilityOptions.DamageTextScaleKey"/>.</summary>
     public const string DamageTextSlider = "m_damageTextScaleStep";
@@ -2041,6 +2055,14 @@ public static class ExperimentalOptionPage
                     // the client's slider is grey for the lock of ours: its reason stands under it
                     if (c.Key == ReadabilityOptions.DamageTextScaleKey && ChoiceLock(c) is { } why)
                         rows.Add(new OwnRow(OwnRowKind.Note, NoteName(DamageTextSlider), why, Under: DamageTextSlider));
+                    else if (c.Key == ShadowOptions.Key)
+                    {
+                        if (!ChoiceShown(c)) continue;
+                        // the switch is the other half of the client's shadowLevel: the page fills and reads it, no store has it
+                        under = ShadowOptions.List;
+                        if (ChoiceLock(c) is { } held) rows.Add(new OwnRow(OwnRowKind.Note, NoteName(under), held, Under: under));
+                        Row(new OwnRow(OwnRowKind.Check, ShadowOptions.RoundControl, ShadowOptions.RoundLabel), ShadowOptions.RoundKey, null, null);
+                    }
                     else if (ChoiceShown(c) && !IsJoined(c.Key) && (under = UnderOf(c.Key)) != null)
                         Row(new OwnRow(OwnRowKind.Choice, c.Control, c.Label, c.Items), c.Key, c.Note, ChoiceLock(c));
             }

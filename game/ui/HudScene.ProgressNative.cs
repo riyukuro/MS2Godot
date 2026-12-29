@@ -17,8 +17,16 @@ public partial class HudScene
         public Func<bool> IsNative;
         /// <summary>The open window anew in the form that is chosen now, with what it showed.</summary>
         public Action Again;
+        /// <summary>What the window waits for lets it take no other form now; null: it always can.</summary>
+        public Func<bool> Holds;
+        /// <summary>The window is to take another form as soon as it can.</summary>
+        public bool Late;
         /// <summary>What the dialog reads its player and its tables from; null: the display's own.</summary>
         public Func<UiModel> Model;
+        /// <summary>A window with no page of its own whose place another page may take: whether it does now.</summary>
+        public Func<bool> Covered;
+        /// <summary>A phone shows a page of its own for it; false: what is drawn here, only larger.</summary>
+        public bool Paged = true;
         public PhoneWindow Page => Shown()?.View?.Native is Native.PhonePageCanvas c ? c.Page : null;
     }
 
@@ -38,7 +46,7 @@ public partial class HudScene
             {
                 GD.PushWarning($"{look.Movie}: the desktop's window opens, the UI packs lack a part of the phone's ({what})");
                 look.PhoneBroken = true;
-                if (look.Shown() == m && IsInsideTree()) look.Again();
+                if (look.Shown() == m && IsInsideTree()) ShowAnew(look);
             }));
             return m;
         }
@@ -50,13 +58,13 @@ public partial class HudScene
             m.View.ShowNative(canvas(art, m.View.ResolveImage, what =>
             {
                 RefuseBoardArt(look, what);
-                if (look.Shown() == m && IsInsideTree()) look.Again();
+                if (look.Shown() == m && IsInsideTree()) ShowAnew(look);
             }));
         return m;
     }
 
     /// <summary>The window opens as a page for fingers.</summary>
-    bool PagesFor(ProgressLook look) => !look.PhoneBroken && PhoneUi.Chosen(GetWindow());
+    bool PagesFor(ProgressLook look) => look.Paged && (look.Covered?.Invoke() ?? (!look.PhoneBroken && PhoneUi.Chosen(GetWindow())));
 
     /// <summary>A page draws nothing of the desktop's pictures: they are not made for it.</summary>
     void PrepareProgressArts(Action<DrawnLook> prepare) { foreach (var look in ProgressLooks) if (!PagesFor(look)) prepare(look); }
@@ -66,9 +74,9 @@ public partial class HudScene
     {
         get
         {
-            if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(),
+            if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(), VipLook(), OfferLook(), SalonsLook(), BeautyLook(), ClosetLook(), ServiceBillLook(), SceneExitLook(),
                 EmoteLook(), CoupleEmoteLook(), EmoticonLook(), SymbolLook(), SuperChatLook(), ChatTabLook(), LootLook(), PresetLook(), PetUseLook(), SkillPreviewLook(), SkillSetLook(),
-                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), .. ExtendedLooks()]);
+                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), HomeInfoLook(), HomeMenuLook(), BuildKeysLook(), HousingPointLook(), CubeBillLook(), PaletteLook(), .. ExtendedLooks()]);
             return progressLooks;
         }
     }
@@ -76,7 +84,25 @@ public partial class HudScene
     /// <summary>The screen changed (or, with <paramref name="now"/>, may have): an open page is laid out for it.</summary>
     void RelayoutPhoneProgress(PhoneScreen? now = null)
     {
-        foreach (var look in progressLooks) if (look.Page is { } page && now?.Layout != page.M.Screen.Layout) look.Again();
+        foreach (var look in progressLooks)
+            if (look.Page is { } page ? now?.Layout != page.M.Screen.Layout : !look.Paged && look.Shown() != null) ShowAnew(look);
+    }
+
+    /// <summary>The open window in the form that is chosen now, at once or, while it waits for something, afterwards.</summary>
+    static void ShowAnew(ProgressLook look)
+    {
+        if (look.Late = look.Holds?.Invoke() == true) return;
+        look.Again();
+    }
+
+    /// <summary>The windows that could not take the chosen form when it was chosen.</summary>
+    void ShowLateWindows()
+    {
+        foreach (var look in progressLooks)
+        {
+            if (!look.Late) continue;
+            if (look.Shown() == null) look.Late = false; else ShowAnew(look);
+        }
     }
 
     bool PhoneProgressOpen { get { foreach (var look in progressLooks) if (look.Page != null) return true; return false; } }
@@ -90,7 +116,7 @@ public partial class HudScene
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
     void ShowProgressWindows()
     {
-        foreach (var look in progressLooks) if (look.Shown() != null && look.IsNative() != (PagesFor(look) || BoardArt(look) != null)) look.Again();
+        foreach (var look in progressLooks) if (look.Shown() != null && look.IsNative() != (PagesFor(look) || BoardArt(look) != null)) ShowAnew(look);
     }
 
     // ---- the trophies

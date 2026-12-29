@@ -377,6 +377,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         var p = v.Part;
         var look = LookOf(a, p);
         v.Bare = look == null;
+        SetDark(v.Pictures, look is { Dark: true });
         if (look == null || look.Empty) { DrawInside(v.Texts, p, new Vector2(-p.Box.X, -p.Box.Y)); return; }     // the mark of what goes here
         foreach (var layer in look.Under) DrawMark(v.Pictures, layer);
         string entry = As3View.PackImage(look.Icon);

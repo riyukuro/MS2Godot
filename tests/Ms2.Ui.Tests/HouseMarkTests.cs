@@ -233,6 +233,47 @@ public class HouseMarkTests
         Assert.That(rt.Errors, Is.Empty, string.Join("; ", rt.Errors));
     }
 
+    /// <summary>A mark whose popup is open while the option brings the movie: the new clip's setup hides its popup on the first frame,
+    /// and the popup is opened after that.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void AnOpenPopupStaysOpenInAMovieThatTakesOver(string set)
+    {
+        var (packs, src) = Data();
+        var pc = new Vec3(300, 0, 1000);
+        var c = new HouseMarkController
+        {
+            TickMs = () => 0, PcPosition = () => pc, Project = _ => (320f, 200f), IconState = _ => (0, 0), PopupDistance = 200,
+            Address = _ => new HouseMarkController.AddressArgs(0, "Map", "", "1,000", "", "For sale"), PlaySound = _ => { },
+        };
+        c.Add(5, new Vec3(300, 0, 1000), true);
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
+        (UiHost, Player) Movie()
+        {
+            var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000);
+            p.StageW = 1280; p.StageH = 720;
+            var h = new UiHost(p, c, model);
+            Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+            return (h, p);
+        }
+        void Frames(Player p) { for (int i = 0; i < 30; i++) { c.Tick(); p.Tick(); } }
+        Frames(Movie().Item2);
+        Assert.That(c.Marks[5].Popup, Is.True);
+
+        var (next, player) = Movie();
+        c.Redraw();
+        Frames(player);
+        var m = c.Marks[5];
+        Assert.That(m.On, Is.SameAs(next), "the mark's clip is the new movie's");
+        Assert.That((((AsDisplayObject)next.Get(m.Clip, "m_popup")).visible, ((AsDisplayObject)next.Get(m.Clip, "m_lineEffect")).visible), Is.EqualTo((true, true)));
+
+        (next, player) = Movie();
+        c.Redraw();
+        pc = new Vec3(3000, 0, 1000);           // away before the new clip's first frame
+        Frames(player);
+        Assert.That((m.Popup, ((AsDisplayObject)next.Get(m.Clip, "m_popup")).visible), Is.EqualTo((false, false)), "closed at once: not opened late");
+    }
+
     /// <summary>
     /// GitHub issue #138: the dashed line from a mark to its address popup. In the client the dash art (lineEffect_9 depth 2,
     /// one static 3x150 bitmap strip) does not move; the line grows up from the icon under a morph mask at depth 1

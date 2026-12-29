@@ -75,18 +75,18 @@ public partial class HudScene
             ItemUsableState = PremiumItemUsableState,
             WornFor = item => inventory?.WornCompare(item),
         };
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (vipMovie == m) { vipMovie = null; vipDialog = null; }
+            if (vipDialog != c) return;    // another one is open by now
+            vipMovie?.Host.Unload();
+            vipMovie?.QueueFree();
+            (vipMovie, vipDialog) = (null, null);
             gameMenu?.OnDialogClosed(0x4f1b);
         };
         vipDialog = c;
-        vipMovie = m;
-        GD.Print($"vip dialog: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        vipMovie = NewVipView();
+        GD.Print($"vip dialog: load={vipMovie.Loaded}");
+        uiRoot.AddChild(vipMovie);
         gameMenu?.OnDialogOpened(0x4f1b);
     }
 

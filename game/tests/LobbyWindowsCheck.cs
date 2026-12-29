@@ -109,6 +109,11 @@ public partial class LobbyWindowsDriver : WindowDriver
     /// <summary>What is asked of them in place of the columns: every press stands inside the safe screen and none over another.</summary>
     void Presses(string name, PhoneWindow page)
     {
+        foreach (var f in PressFaults(page)) Check(false, $"{name}: {f}");
+    }
+
+    public static IEnumerable<string> PressFaults(PhoneWindow page)
+    {
         var m = page.Kit.M;
         var all = new List<(PhoneArea Area, PhonePart Part, PhoneRect Box)>();
         foreach (var a in page.Areas.Where(a => !a.Hidden))
@@ -116,12 +121,12 @@ public partial class LobbyWindowsDriver : WindowDriver
             {
                 var box = p.Box;
                 if (a.List is { } l && l.Parts.Contains(p)) continue;
-                Check(box.X >= m.SafeLeft && box.Right <= m.SafeRight && box.Y >= m.SafeTop && box.Bottom <= m.SafeBottom, $"{name}: {p.Name} stands inside the safe screen ({box})");
-                Check(Math.Min(box.W, box.H) >= m.Tap, $"{name}: {p.Name} is large enough for a finger ({box.W} x {box.H}, {m.Tap})");
-                foreach (var (_, q, other) in all) Check(box.X >= other.Right || other.X >= box.Right || box.Y >= other.Bottom || other.Y >= box.Bottom, $"{name}: {p.Name} and {q.Name} stand apart");
+                if (box.X < m.SafeLeft || box.Right > m.SafeRight || box.Y < m.SafeTop || box.Bottom > m.SafeBottom) yield return $"{p.Name} stands outside the safe screen ({box})";
+                if (Math.Min(box.W, box.H) < m.Tap) yield return $"{p.Name} is too small for a finger ({box.W} x {box.H}, {m.Tap})";
+                foreach (var (_, q, other) in all) if (box.X < other.Right && other.X < box.Right && box.Y < other.Bottom && other.Y < box.Bottom) yield return $"{p.Name} and {q.Name} lie over each other";
                 all.Add((a, p, box));
             }
-        Check(all.Count > 0, $"{name}: something can be pressed");
+        if (all.Count == 0) yield return "nothing can be pressed";
     }
 
     async Task See(string name, MovieDialog m)
@@ -720,7 +725,7 @@ public partial class LobbyWindowsDriver : WindowDriver
         }
 
         // what can be changed at an item: the first with places, and the first with a slider
-        foreach (var (what, wanted) in new (string, Func<CreateView, bool>)[] { ("places", v => v.Custom is { Positions.Count: > 0 }), ("sliders", v => v.Sliders > 0) })
+        foreach (var (what, wanted) in new (string, Func<CreateView, bool>)[] { ("places", v => v.Custom is { Positions.Count: > 0 }), ("sliders", v => v.Custom is { Sliders: > 0 }) })
         {
             bool found = false;
             for (int c = 0; c < CreateView.Skin && !found; c++)
@@ -746,10 +751,10 @@ public partial class LobbyWindowsDriver : WindowDriver
             }
             else
             {
-                double before = V().ShareOf(0);
-                V().Slide(0, before > 0.5 ? 0.1 : 0.9);
+                double before = V().Custom.ShareOf(0);
+                V().Custom.Slide(0, before > 0.5 ? 0.1 : 0.9);
                 await Seconds(0.3);
-                Check(Math.Abs(V().ShareOf(0) - before) > 0.2, "create: the slider moves the size");
+                Check(Math.Abs(V().Custom.ShareOf(0) - before) > 0.2, "create: the slider moves the size");
                 await See("create-slid", Window());
             }
         }

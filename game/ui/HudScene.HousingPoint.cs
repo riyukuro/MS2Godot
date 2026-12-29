@@ -91,15 +91,15 @@ public partial class HudScene
         Action<CubeChange> onCubes = _ => { housingCategoryCounts = null; if (HousingPointOpen) housingPoint.OnCubesChanged(); };
         var cells = player?.Cubes?.Cells;
         if (cells != null) cells.Changed += onCubes;
-        var m = housingPointMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            if (formChanges || housingPoint != c) return;
             if (cells != null) cells.Changed -= onCubes;
-            m.Host.Unload();
-            m.QueueFree();
-            if (housingPointMovie == m) housingPointMovie = null;
+            housingPointMovie?.Host.Unload();
+            housingPointMovie?.QueueFree();
+            housingPointMovie = null;
         };
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(housingPointMovie = NewHousingPointView());
     }
 
     /// <summary>f3c8: the placed cubes per housing category (FUN_1410d4cb0 counts each add and remove by the cube's housing
