@@ -193,7 +193,8 @@ public abstract class UiController
         if (realign || !placedFromFile || !HasDragBar) return false;
         var (x, y) = Position();
         var (ox, oy) = WindowDragOrigin();
-        return WindowDragPolicy.IsWithinBounds(x + ox, y + oy, stageW, stageH, WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight());
+        var (w, h, title, below) = ClampShape();
+        return WindowDragPolicy.IsWithinBounds(x + ox, y + oy, stageW, stageH, w, h, title, below: below);
     }
 
     /// <summary>m_78: the dialog was placed from its settings file (LoadTransform), for a subclass's own vfunc_43.</summary>
@@ -728,9 +729,17 @@ public abstract class UiController
     (float X, float Y) ClampEntityPosition(float x, float y, double stageW, double stageH)
     {
         var (ox, oy) = WindowDragOrigin();
-        var (vx, vy) = WindowDragPolicy.ClampPosition(x + ox, y + oy, stageW, stageH, WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight());
+        var (w, h, title, below) = ClampShape();
+        var (vx, vy) = WindowDragPolicy.ClampPosition(x + ox, y + oy, stageW, stageH, w, h, title, below);
         return (vx - ox, vy - oy);
     }
+
+    /// <summary>The size of a window that docks (the chat, <see cref="DockPolicy"/>): the edges draw it, and all of it stays on the stage
+    /// and above the exp bars, any other window's upper half. Null for those.</summary>
+    protected virtual (float W, float H)? DockedSize => null;
+
+    (float W, float H, float TitleH, float? Below) ClampShape() => DockedSize is { } s
+        ? (s.W, s.H, 0f, (float)DockPolicy.Below(Model)) : (WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight(), null);
 
     /// <summary>Current dialog bounds in stage units for sibling edge snapping.</summary>
     public DialogRect DialogBounds()
@@ -968,13 +977,14 @@ public abstract class UiController
     /// nothing and saves nothing.</summary>
     (float X, float Y)? shiftedDrag;
     float dragW, dragH, dragTitleH, dragOriginX, dragOriginY, dragBottomHudMargin;
+    float? dragBelow;
 
     /// <summary>Port extension, not in the client: true when the window's place is not the movie's now (a touch screen's large
     /// window), so its bar moves nothing in the movie.</summary>
     public Func<bool> DragTaken;
 
     /// <summary>vfunc_76 (uidialog.cpp:787): begins a drag, clamping the AS3 drag rect to keep the title bar and close button
-    /// on screen and attaching optional magnetic edge snapping while dragged.</summary>
+    /// on screen and attaching the edges of a window that docks and optional magnetic edge snapping while dragged.</summary>
     void StartDrag()
     {
         if (DragTaken?.Invoke() == true)
@@ -997,13 +1007,11 @@ public abstract class UiController
         if (Host.Player.DraggedSprite is not Ms2.Avm2.Flash.AsSprite dragged) return;
         draggedSprite = dragged;
         var (sw, sh) = StageSize();
-        dragW = WindowClampWidth();
-        dragH = WindowClampHeight();
-        dragTitleH = WindowTitleBarHeight();
+        (dragW, dragH, dragTitleH, dragBelow) = ClampShape();
         (dragOriginX, dragOriginY) = WindowDragOrigin();
         if (sw > 0 && sh > 0)
         {
-            var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, dragW, dragH, dragTitleH);
+            var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, dragW, dragH, dragTitleH, dragBelow);
             double gx0 = minX - dragOriginX, gy0 = minY - dragOriginY;
             double gx1 = maxX - dragOriginX, gy1 = maxY - dragOriginY;
             double lx0 = gx0, ly0 = gy0, lx1 = gx1, ly1 = gy1;
@@ -1025,14 +1033,14 @@ public abstract class UiController
         {
             dragSnapSiblings ??= new List<DialogRect>(8);
             Model.GatherSiblingDialogs(this, dragSnapSiblings);
-            dragBottomHudMargin = Model.EffectiveBottomHudMargin();
-            AttachDragSnap();
+            dragBottomHudMargin = dragBelow == null ? Model.EffectiveBottomHudMargin() : 0;
         }
+        AttachDragSnap();
     }
 
     void AttachDragSnap()
     {
-        if (Host?.Player?.Stage == null || !Model.IsWindowEdgeSnap) return;
+        if (Host?.Player?.Stage == null || !Model.IsWindowEdgeSnap && dragBelow == null) return;
         if (dragSnapStage == Host.Player.Stage) return;
         DetachDragSnap();
         dragSnapFn ??= new AsPlainFunction(Host.RT,
@@ -1056,16 +1064,25 @@ public abstract class UiController
 
     void ApplyDragSnapTo(Ms2.Avm2.Flash.AsSprite target)
     {
-        if (!dragging || target == null || Host?.Entity == null || Host.Player == null || !Model.IsWindowEdgeSnap || Host.Player.AltKeyDown) return;
+        if (!dragging || target == null || Host?.Entity == null || Host.Player == null) return;
+        bool snap = Model.IsWindowEdgeSnap && !Host.Player.AltKeyDown;
+        if (!snap && dragBelow == null) return;
         var (sw, sh) = StageSize();
         if (sw <= 0 || sh <= 0) return;
         double gx = target.Matrix.Tx, gy = target.Matrix.Ty;
         if (target.Parent != null) (gx, gy) = target.Parent.LocalToGlobal(gx, gy);
         float vx = (float)gx + dragOriginX;
         float vy = (float)gy + dragOriginY;
-        var (sx, sy) = WindowDragPolicy.SnapAndClamp(
-            vx, vy, dragW, dragH, dragTitleH,
-            sw, sh, dragBottomHudMargin, dragSnapSiblings);
+        var (sx, sy) = (vx, vy);
+        if (dragBelow is { } below)
+        {
+            var (dx, dy) = DockPolicy.Place(vx, vy, dragW, dragH, sw, sh, below);
+            (sx, sy) = ((float)dx, (float)dy);
+        }
+        if (snap)
+            (sx, sy) = WindowDragPolicy.SnapAndClamp(
+                sx, sy, dragW, dragH, dragTitleH,
+                sw, sh, dragBottomHudMargin, dragSnapSiblings, below: dragBelow);
         float targetGx = sx - dragOriginX;
         float targetGy = sy - dragOriginY;
         if (MathF.Abs(targetGx - (float)gx) > 1e-3f || MathF.Abs(targetGy - (float)gy) > 1e-3f)

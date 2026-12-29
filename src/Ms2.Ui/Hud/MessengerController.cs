@@ -1752,6 +1752,8 @@ public sealed class MessengerController : UiController
         if (Host?.Entity != null) view?.CloseEmoticonPreview();
     }
 
+    protected override (float W, float H)? DockedSize => Native is ChatWindow w ? (WindowClampWidth(), (float)w.Height) : null;
+
     /// <summary>FUN_141a0f180 (:1217) -> UIDialog::FUN_141926620 (uidialog.cpp:1056): the align type and offsets from the
     /// window's quarter of the stage.</summary>
     void UpdateAlignAndOffset()
