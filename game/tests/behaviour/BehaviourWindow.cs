@@ -29,6 +29,8 @@ public abstract class BehaviourWindow
     public abstract void Fresh();
     public abstract void Open();
     public abstract void CloseAtOnce();
+    /// <summary>After <see cref="Fresh"/>, before what is recorded: what a movie needs that was loaded just now.</summary>
+    public virtual Task Settle() => Task.CompletedTask;
     /// <summary>The open window, null when it is closed.</summary>
     public abstract MovieDialog Dialog { get; }
     /// <summary>The objects whose calls are written down: the controller, what sends its packets.</summary>
@@ -44,6 +46,8 @@ public abstract class BehaviourWindow
     public abstract IEnumerable<WindowPart> Parts { get; }
     /// <summary>The place of a part by its name, in the window's units: where a person would put the mouse.</summary>
     public abstract Vector2 Place(string kind, int index);
+    /// <summary>Where the native window's corner lies on the movie, when the movie is larger than the window in it.</summary>
+    public virtual Vector2 OnMovie => Vector2.Zero;
     /// <summary>A place depends on what the window shows at that step: it is asked of the native window, and the movie is played with
     /// the same places.</summary>
     public virtual bool PlacesMove => false;

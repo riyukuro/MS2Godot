@@ -111,6 +111,7 @@ public class NativeWindowSoundTests
         [nameof(ItemLockWindow)] = new[] { "None", "Body", "Bar", "Slot" },
         [nameof(AttendGiftWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(ClubWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(AllianceQuestWindow)] = new[] { "None", "Body", "Bar", "Track", "Item", "Officer" },
     };
 
     /// <summary>The windows for fingers are apart: there a press may begin a swipe, so the tap clicks (<see cref="Phone.PhoneWindow.Click"/>).

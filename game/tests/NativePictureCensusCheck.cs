@@ -109,6 +109,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, ItemLockCanvas.Movie, ItemLockCanvas.Ask, typeof(ItemLockCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, AttendGiftCanvas.Movie, AttendGiftCanvas.Ask, typeof(AttendGiftCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ClubCanvas.Movie, ClubCanvas.Ask, typeof(ClubCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, AllianceQuestCanvas.Movie, AllianceQuestCanvas.Ask, typeof(AllianceQuestCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));

@@ -4204,6 +4204,7 @@ public partial class HudScene : Node, IUiStageHost
             levelUpGuide?.OnQuestUpdated(id);
             levelUpPackage?.OnQuestUpdated(id);
             learningQuest?.OnQuestUpdated(id);
+            if (AllianceQuestOpen) allianceQuest.OnQuestUpdated(id);
             int qtype = questTable?.Quest(id)?.Type ?? -1;
             if (qtype == 3)
             {
@@ -8405,6 +8406,7 @@ public partial class HudScene : Node, IUiStageHost
         if (itemBreak is { IsClosed: false }) itemBreak.Tick();               // UIItemBreakDialog::vfunc_15
         if (AttendGiftOpen) attendGift.Tick();                                // the attendance's day changes while it is open
         if (ClubOpen) club.Tick();
+        if (AllianceQuestOpen) allianceQuest.Tick();                          // what changed since the last frame, and the time to the reset
         if (itemLock is { IsClosed: false }) itemLock.Tick();                 // UIItemLockDialog::vfunc_15 (uiitemlockdialog.cpp:333)
         TickPartySearch();                                                   // UIPartySearchDialog::vfunc_15
         TickPartyDps();                                                      // UIPartyDPSDialog::vfunc_72

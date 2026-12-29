@@ -71,6 +71,7 @@ public partial class WindowBehaviourDriver : Node
         ["item_lock"] = () => new LockBehaviour(),
         ["attend"] = () => new AttendBehaviour(),
         ["club"] = () => new ClubBehaviour(),
+        ["alliance"] = () => new AllianceBehaviour(),
         ["entrance"] = () => new EntranceBehaviour(),
         ["pad_menu"] = () => new PadMenuBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
@@ -287,6 +288,7 @@ public partial class WindowBehaviourDriver : Node
         Settings.OriginalInventory = original;
         GetParent().MoveChild(this, -1);     // the last one hears of the mouse first
         window.Fresh();
+        await window.Settle();
         nextPlace = 0;
         mouse = new Vector2(-1, -1);
         Move(new Vector2(5, 5));
@@ -323,10 +325,16 @@ public partial class WindowBehaviourDriver : Node
         return seen;
     }
 
+    /// <summary>Notes what the window asks the game for from now on.</summary>
+    public void Listen()
+    {
+        foreach (var o in window.Askers) { FrameClock.Give(o); recorder.Listen(o, window.Done, window.Ignored); }
+    }
+
     void Open()
     {
         window.Open();
-        foreach (var o in window.Askers) { FrameClock.Give(o); recorder.Listen(o, window.Done, window.Ignored); }
+        Listen();
         shown.Clear();
         var player = window.Dialog.Host.Player;
         var to = player.External;
@@ -443,7 +451,8 @@ public partial class WindowBehaviourDriver : Node
         if (window.Dialog is { } dialog)
         {
             var entity = (Ms2.Avm2.Flash.AsDisplayObject)dialog.Host.Entity;
-            state.Add(("place", $"{Math.Round(entity.x)},{Math.Round(entity.y)}"));
+            var corner = CornerOf(dialog, entity);
+            state.Add(("place", $"{Math.Round(corner.X)},{Math.Round(corner.Y)}"));
             state.Add(("typing", dialog.Host.Player.Focus is Ms2.Avm2.Flash.AsTextField { type: "input" } f ? $"\"{f.text}\"" : "no"));
             state.Add(("cursor", CursorDelegate.Current.ToString()));
             state.Add(("tooltip", string.Join(" and ", shown.Values.OrderBy(t => t, StringComparer.Ordinal))));
@@ -606,14 +615,18 @@ public partial class WindowBehaviourDriver : Node
 
     // ---- the hands
 
+    /// <summary>Where the window's corner stands on the stage.</summary>
+    Vector2 CornerOf(MovieDialog d, Ms2.Avm2.Flash.AsDisplayObject e) => new Vector2((float)e.x, (float)e.y)
+        + (d.View.Native == null ? window.OnMovie * new Vector2((float)e.scaleX, (float)e.scaleY) : Vector2.Zero);
+
     /// <summary>A point of the window on the screen; of a closed one, where it was.</summary>
     Vector2 At(double x, double y)
     {
         if (window.Dialog is { Host.Entity: Ms2.Avm2.Flash.AsDisplayObject e } d)
         {
             stage = d.View.GetGlobalTransformWithCanvas();
-            corner = new Vector2((float)e.x, (float)e.y);
             scale = new Vector2((float)e.scaleX, (float)e.scaleY);      // the native map is drawn smaller on a small stage
+            corner = CornerOf(d, e);
         }
         return stage * (corner + new Vector2((float)x, (float)y) * scale);
     }

@@ -273,6 +273,7 @@ public sealed partial class NpcTalk : Node
     /// <summary>FUN_1401aa6a0: the npc's "title name" from the shared script table.</summary>
     internal static string NpcDisplayName(PackSet packs, int npcId) => Scripts(packs).NpcDisplayName(npcId);
 
+    internal static NpcScriptTable ScriptsOf(PackSet packs) => Scripts(packs);
     static NpcScriptTable Scripts(PackSet packs) => TextTables.NpcScripts.Get(packs, GameOptions.StringLanguage);
 
     /// <summary>The client's quest data (QuestDataTable), loaded once per string language.</summary>

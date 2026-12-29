@@ -118,6 +118,7 @@ public partial class ProgressDriver : Node
         "lock" => new LockCase(),
         "attend" => new AttendCase(),
         "club" => new ClubCase(),
+        "alliance" => new AllianceCase(),
         "market" => new MarketCase(),
         "bill" => new BillCase(),
         "cash" => new CashCase(),

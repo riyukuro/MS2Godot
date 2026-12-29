@@ -3,7 +3,7 @@ using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Ui;
 
-/// <summary>The attendance and the clubs as the engine draws them: a window for the mouse, a page for fingers.</summary>
+/// <summary>The attendance, the clubs and the quests of the alliances as the engine draws them: a window for the mouse, a page for fingers.</summary>
 public partial class HudScene
 {
     ProgressLook attendLook;
@@ -43,5 +43,27 @@ public partial class HudScene
         return NewProgressView(ClubLook(), c, PhoneClubWindow.LayoutWidth,
             () => { var h = new ClubWindowHost(c); return (h, (art, image, missing) => new ClubCanvas(h, assets, art, image, missing)); },
             kit => { var page = new PhoneClubWindow(kit); return (new PhoneClubHost(c, page), page); });
+    }
+
+    ProgressLook allianceLook;
+    ProgressLook AllianceLook() => allianceLook ??= new(AllianceQuestCanvas.Movie, AllianceQuestCanvas.Ask)
+    {
+        Shown = () => AllianceQuestOpen ? allianceQuestMovie : null, IsNative = () => allianceQuest?.Native != null,
+        Again = () => { allianceQuest.Keep(); allianceQuestMovie = OtherForm(allianceQuestMovie, NewAllianceView); },
+    };
+
+    MovieDialog NewAllianceView()
+    {
+        var c = allianceQuest;
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(AllianceLook(), c, PhoneAllianceQuestWindow.LayoutWidth,
+            () => { var h = new AllianceQuestWindowHost(c); return (h, (art, image, missing) => new AllianceQuestCanvas(h, assets, art, image, missing)); },
+            kit =>
+            {
+                var page = new PhoneAllianceQuestWindow(kit);
+                c.Native = page.View;
+                return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
+            });
     }
 }
