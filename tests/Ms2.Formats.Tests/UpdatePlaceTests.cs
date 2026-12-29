@@ -459,6 +459,53 @@ public sealed class UpdatePlaceTests : IDisposable
         Assert.AreEqual(UpdateBar.NotAPackage, place.Offers(NewTag, "other/game"));
     }
 
+    /// <summary>The player starts the game while the new version puts itself in place: that start waits, and then begins again with whole files.</summary>
+    [TestCase("pack", "switch"), TestCase("folder extra", "switch"), TestCase("", "new")]
+    public void AStartWhileTheFilesAreReplacedWaitsAndBeginsAgain(string end, string runs)
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        using ManualResetEventSlim halfway = new(), on = new();
+        var next = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user) { Before = step => { if (step == "file ADDED.txt") { halfway.Set(); on.Wait(10000); } if (step == end) throw new Cut(); } };
+        next.Started();
+        var swap = Task.Run(() => { try { next.Swap(); } catch (Cut) { } });
+        Assert.IsTrue(halfway.Wait(10000));
+        var second = new UpdatePlace(game, user);
+        var started = DateTime.UtcNow.AddHours(1);       // so only the waiting tells
+        var start = Task.Run(() => second.AtStart(1, DateTime.UtcNow, since: started));
+        Assert.IsFalse(start.Wait(400), "it did not wait");
+        on.Set();
+        Assert.AreEqual(UpdateStart.Again, start.Result);
+        swap.Wait();
+        second.Hold.Dispose();
+        Assert.AreEqual(runs, Starts(game, "waited"));
+        next.Hold.Dispose();
+    }
+
+    [Test]
+    public void AStartJustBeforeTheFilesWereReplacedBeginsAgainOnce()
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        var next = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user);
+        next.Started();
+        Assert.AreEqual(UpdateSwap.Done, next.Swap());
+        var place = new UpdatePlace(game, user);
+        Assert.AreEqual(UpdateStart.Again, place.AtStart(1, DateTime.UtcNow, since: before));      // beside the new version, which still runs
+        next.Hold.Dispose();
+        Assert.AreEqual(UpdateStart.Again, place.AtStart(1, DateTime.UtcNow, since: before));
+        Assert.AreEqual(UpdateStart.AsAlways, place.AtStart(1, DateTime.UtcNow, since: DateTime.UtcNow.AddSeconds(1)));
+        Assert.IsFalse(Directory.Exists(place.Work));
+        place.Hold.Dispose();
+    }
+
     [Test]
     public void AStartWithATicketRunsAsItIs()
     {

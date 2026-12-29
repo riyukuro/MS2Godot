@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace Ms2.Formats.Update;
@@ -13,7 +14,7 @@ public sealed class UpdateRefusedException(string inTheWay) : Exception(inTheWay
 }
 
 /// <summary>What a client does first when it starts (<see cref="UpdatePlace.AtStart"/>).</summary>
-public enum UpdateStart { AsAlways, GoToNew, WentBack }
+public enum UpdateStart { AsAlways, GoToNew, WentBack, Again }
 
 /// <summary>What became of <see cref="UpdatePlace.Swap"/>.</summary>
 public enum UpdateSwap { Nothing, Done, OtherCopy, Barred, Later }
@@ -43,6 +44,8 @@ public sealed class UpdatePlace
     /// <summary>A client that was sent to the new version this short a time ago may still be on its way.</summary>
     static readonly TimeSpan OnItsWay = TimeSpan.FromSeconds(30);
     const int MostQuits = 3;
+    /// <summary>The files are replaced in well under a second; where they are copied first a slow disk needs longer.</summary>
+    static readonly TimeSpan MostWait = TimeSpan.FromSeconds(60);
     static readonly int[] Waits = [50, 100, 200, 400, 800];
 
     readonly UpdateFiles files;
@@ -130,10 +133,17 @@ public sealed class UpdatePlace
     /// First thing in a client. In the game folder: goes to a new version that waits or has not finished (<see cref="UpdateStart.GoToNew"/>: the
     /// caller starts it and ends), goes back from one that did not start, or clears away what a finished update left.
     /// <paramref name="mayGo"/> is false for a start that cannot be handed on (it holds a one-time ticket): it runs as it is.
+    /// While another client replaces the files it waits. <see cref="UpdateStart.Again"/>: they were replaced since <paramref name="since"/>, when
+    /// this process started, so it may hold some of the old version: the caller starts the game folder's program and ends. Null = it was started
+    /// for that reason itself, and does not do it again.
     /// </summary>
-    public UpdateStart AtStart(int process, DateTime utc, bool mayGo = true)
+    public UpdateStart AtStart(int process, DateTime utc, bool mayGo = true, DateTime? since = null)
     {
-        if (FromNew || !Directory.Exists(Work) || !Hold.TakeAlone()) { Hold.Share(); return UpdateStart.AsAlways; }
+        bool alone = false, waited = false;
+        for (var time = Stopwatch.StartNew(); Directory.Exists(Work) && !(alone = !FromNew && Hold.TakeAlone()) && !Hold.Share() && time.Elapsed < MostWait; waited = true) Thread.Sleep(100);
+        // each file that goes from there to its place changes the folder's time
+        bool replaced = !FromNew && since is { } s && Directory.Exists(Put) && (waited || Directory.GetLastWriteTimeUtc(Put) > s);
+        if (!alone || replaced) { Hold.Share(); return replaced ? UpdateStart.Again : UpdateStart.AsAlways; }
         try
         {
             var state = Read();

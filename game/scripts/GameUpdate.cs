@@ -80,13 +80,23 @@ public static class GameUpdate
         try
         {
             program = OS.GetExecutablePath();
+            // so Linux names the program of a process once its file was replaced
+            if (OperatingSystem.IsLinux() && program.EndsWith(Replaced, StringComparison.Ordinal) && !File.Exists(program)) program = program[..^Replaced.Length];
+            bool again = System.Environment.GetEnvironmentVariable(StartedAgain) != null;
+            System.Environment.SetEnvironmentVariable(StartedAgain, null);
             arguments = RunFiles.OwnArguments();
             place = new UpdatePlace(Path.GetDirectoryName(program), ProjectSettings.GlobalizePath("user://"));
             int before = place.SentBy;
-            var start = place.AtStart(System.Environment.ProcessId, DateTime.UtcNow, mayGo: !UpdateArguments.HasOnce(arguments));
+            var start = place.AtStart(System.Environment.ProcessId, DateTime.UtcNow, mayGo: !UpdateArguments.HasOnce(arguments), since: again ? null : Process.GetCurrentProcess().StartTime.ToUniversalTime());
             if (place.FromNew) { EngineCalls.Print("update: this version runs for the first time"); RunFiles.WaitFor(before); }
             wentBack = start == UpdateStart.WentBack;
             if (wentBack) EngineCalls.Warn("update: the new version did not start; this one stays");
+            if (start == UpdateStart.Again)
+            {
+                EngineCalls.Print("update: the files were replaced while this client started; it starts again");
+                Start(Path.Combine(place.Game, Path.GetFileName(program)), UpdateArguments.Kept(arguments), again: true);
+                return true;
+            }
             if (start != UpdateStart.GoToNew) return false;
             Start(Path.Combine(place.New, Path.GetFileName(program)), UpdateArguments.Kept(arguments));
             return true;
@@ -98,10 +108,13 @@ public static class GameUpdate
         }
     }
 
-    static void Start(string file, List<string> with)
+    const string Replaced = " (deleted)", StartedAgain = "MS2_UPDATE_AGAIN";
+
+    static void Start(string file, List<string> with, bool again = false)
     {
         var s = new ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = place.Game };
         foreach (string a in with) s.ArgumentList.Add(a);
+        if (again) s.Environment[StartedAgain] = "1";
         Ms2.Ui.RuntimeStderr.ForChild(() => Process.Start(s)?.Dispose());
     }
 
