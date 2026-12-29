@@ -465,7 +465,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Built?.Invoke(this, builder);
         StartFieldAudio(map, data, fieldName);
         // the own PC's idle bore effects, listed for the own preload before the own sounds are queued
-        await ListOwnBoreEffects();
+        await ListOwnBodyEffects();
         BuildOwnBoreClips();
         StartFieldSoundsAndQuest(builder, map, fieldName, questNpc);
         EndLoad();
@@ -1173,27 +1173,47 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>The field's skill effect preload (<see cref="Net.EffectPreload"/>); null before the build reaches it.</summary>
     internal Net.EffectPreload EffectPreloader { get; private set; }
 
-    /// <summary>The own body's BORE text keys being read on the worker (SpawnPlayer), null without an own player.</summary>
-    System.Threading.Tasks.Task<System.Collections.Generic.List<string>> ownBoreKeys;
+    /// <summary>The own body's text keys being read on the worker (SpawnPlayer), null without an own player.</summary>
+    System.Threading.Tasks.Task<System.Collections.Generic.List<string>> ownBodyKeys;
+    /// <summary>What an own death shows, being read on a worker (SpawnPlayer), null without a session.</summary>
+    System.Threading.Tasks.Task<Net.OwnDeathAhead> ownDeath;
+
+    /// <summary>The own body's actions whose text keys play an effect or an emotion no cast lists: the idle bore, the water, a hit, a fall,
+    /// a death and the revival.</summary>
+    internal static readonly Movement.ActionAnims.Act[] OwnKeyActs =
+    {
+        Movement.ActionAnims.Act.Bore, Movement.ActionAnims.Act.WaterIdle, Movement.ActionAnims.Act.WaterSwim, Movement.ActionAnims.Act.WaterDash,
+        Movement.ActionAnims.Act.Hit, Movement.ActionAnims.Act.Stun, Movement.ActionAnims.Act.KnockBack, Movement.ActionAnims.Act.FallDamage,
+        Movement.ActionAnims.Act.Dead, Movement.ActionAnims.Act.ModePvpDead, Movement.ActionAnims.Act.Revival,
+    };
 
     /// <summary>
-    /// The own PC's idle bore effects listed for the own preload (EffectPreload.AddOwnBodyKeys with the face item's group),
-    /// behind the loading screen: the first bore (after BoreWaitingTickMs of standing) otherwise read, built and voiced its
-    /// emotion effect in its frame. The keys come from the worker (ActionAnims.ActTextKeys); the load waits frames for them
-    /// only if the worker has not finished by now. The listed files' sounds are queued with the own skills' right after
+    /// The effects of the own PC's body listed for the own preload (EffectPreload.AddOwnBodyKeys with the face item's group),
+    /// behind the loading screen: the first bore (after BoreWaitingTickMs of standing), death or revival otherwise read, built and voiced
+    /// its effect in its frame, and read the face's frames. The keys come from the worker (ActionAnims.ActTextKeys); the load waits frames
+    /// for them only if the worker has not finished by now. The listed files' sounds are queued with the own skills' right after
     /// (FieldAudio.PredecodeOwnSounds), and the loading screen stays up while listed files are queued (EffectPreload.Queued).
+    /// The tombstone's textures and effects come the same way (<see cref="Net.OwnDeathAhead"/>).
     /// </summary>
-    async System.Threading.Tasks.Task ListOwnBoreEffects()
+    async System.Threading.Tasks.Task ListOwnBodyEffects()
     {
-        var keys = ownBoreKeys;
-        ownBoreKeys = null;
+        var keys = ownBodyKeys;
+        var death = ownDeath;
+        ownBodyKeys = null;
+        ownDeath = null;
         if (keys == null || EffectPreloader == null || player == null) return;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         // behind the loading screen whole frames until the worker is done, else blocked on it (LoadWait: no spin on its state)
         int waited = await LoadWait.ForTask(keys, staged, NextFrame);
+        if (death != null) waited += await LoadWait.ForTask(death, staged, NextFrame);
         int before = EffectPreloader.OwnFiles.Count;
         if (keys.IsCompletedSuccessfully) EffectPreloader.AddOwnBodyKeys(keys.Result, player.FaceEmotion?.Group);
-        GD.Print($"MS2Godot own bore effects: {EffectPreloader.OwnFiles.Count - before} files listed from {(keys.IsCompletedSuccessfully ? keys.Result.Count : 0)} keys, {waited} frames waited, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
+        if (death is { IsCompletedSuccessfully: true })
+        {
+            EffectPreloader.AddTextures(death.Result.Textures);
+            foreach (var file in death.Result.Effects) EffectPreloader.AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+        }
+        GD.Print($"MS2Godot own body effects: {EffectPreloader.OwnFiles.Count - before} files listed from {(keys.IsCompletedSuccessfully ? keys.Result.Count : 0)} keys, {waited} frames waited, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
     }
     System.Threading.Tasks.Task windowTables;
     /// <summary>The loading screen stays until the windows' tables are read (<see cref="Ui.WindowTables"/>): a window that opened
@@ -1593,8 +1613,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // from the keys read here instead of reading its kf in that frame of play
         player.Anims.PrefetchAct(Movement.ActionAnims.Act.Bore);
         // and their text keys (the emo_ key of Bore_A plays an emotion effect with a voice), read on the worker after the
-        // prefetch: the load lists their effects for the own preload before the own sounds are queued (ListOwnBoreEffects)
-        ownBoreKeys = player.Anims.ActTextKeys(Movement.ActionAnims.Act.Bore);
+        // prefetch: the load lists their effects for the own preload before the own sounds are queued (ListOwnBodyEffects)
+        ownBodyKeys = player.Anims.ActTextKeys(OwnKeyActs);
+        if (Net.LiveSession.Instance is { } deathSession)
+        {
+            var tomb = deathSession.OwnTombGemWorn();
+            string language = GameOptions.StringLanguage;
+            ownDeath = System.Threading.Tasks.Task.Run(() => Net.OwnDeathAhead.Run(packs, builder, tomb, language));
+        }
         if (System.Array.IndexOf(TestHooks.Args(), Flag.BATTLE) >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
             player.SetBattleStance(true);
         player.Climbs = Movement.Climbables.From(map);

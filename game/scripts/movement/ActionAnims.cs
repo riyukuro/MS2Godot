@@ -180,16 +180,16 @@ public sealed class ActionAnims
     public int PrefetchAct(Act a) => lists.TryGetValue(a, out var list) ? Prefetch(list) : 0;
 
     /// <summary>
-    /// The text keys of the action's list entries (the names the table gives, as <see cref="PrefetchAct"/> takes them), with
+    /// The text keys of the actions' list entries (the names the table gives, as <see cref="PrefetchAct"/> takes them), with
     /// the companion keys, read on a pool thread after this body's queued prefetch: the kfs it read are the pack set's shared
     /// ones by then (<see cref="KfShare"/>), so this reads none again. An entry the body lacks gives no key. The own body's
     /// BORE keys name the face emotions and effects its first idle bore plays (the field preloads them). A body dropped
     /// (<see cref="DropPrefetch"/>) before or while they are read stops reading: no field wants them.
     /// </summary>
-    public Task<List<string>> ActTextKeys(Act a)
+    public Task<List<string>> ActTextKeys(params Act[] acts)
     {
-        if (!lists.TryGetValue(a, out var list) || kfs == null) return Task.FromResult(new List<string>());
-        var seqs = list.Where(n => n.Length > 0).ToArray();
+        var seqs = acts.SelectMany(a => lists.TryGetValue(a, out var list) ? list : []).Where(n => n.Length > 0).Distinct().ToArray();
+        if (seqs.Length == 0 || kfs == null) return Task.FromResult(new List<string>());
         List<string> ReadKeys()
         {
             var keys = new List<string>();
