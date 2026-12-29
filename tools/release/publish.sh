@@ -8,11 +8,11 @@
 # published too when it is there; without it the notes say that this build has none (an unsigned one is never published).
 # Beside the APK go the two scripts that copy a player's own game files onto the phone, copy-game-files.bat and .sh (package.py
 # copy-scripts takes them from tools/android). When they do not pass package-check.py the release goes out without them.
-# Nothing is published when a build of a newer commit is out already.
+# Nothing is published when a build of a newer commit is out already, and the run fails when GitHub does not say which are out.
 # The release is client-<short sha> on that commit, marked Latest: .../releases/latest leads players to the newest client, never to
 # an engine release. The assets are the archives, the scripts and SHA256SUMS.txt. The notes list the commits since the previous
 # client release. Only the newest 5 client-<short sha> releases are kept: older ones are deleted with their tags. Other releases
-# (engine-*, satori-*) are never changed.
+# (engine-*, satori-*) are never changed. A draft is what a broken off upload left: it is no build that is out and does not count.
 #
 # Environment: SHA (the full commit), GITHUB_REPOSITORY (owner/name), GH_TOKEN. DRY_RUN=1 writes the notes and prints
 # the gh commands that would change anything, without running them. Run from the repository (it reads git history).
@@ -35,7 +35,8 @@ for a in "${archives[@]}"; do [ -f "$dist/$a" ] || { echo "publish.sh: $dist/$a 
 apk=MS2Godot-$short-android-arm64.apk
 scripts=()
 if [ -f "$dist/$apk" ]; then archives+=("$apk"); else apk=; fi
-if gh release view "$tag" --repo "$repo" > /dev/null 2>&1; then
+draft=$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2> /dev/null || true)
+if [ "$draft" = false ]; then
     echo "publish.sh: $tag is already published"
     exit 0
 fi
@@ -50,21 +51,43 @@ fi
 archives+=("${scripts[@]}")
 (cd "$dist" && sha256sum "${archives[@]}" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
-# the previous client release: the newest client-* release whose commit comes before this one
-releases=$(gh release list --repo "$repo" --limit 200 --json tagName,createdAt \
-    --jq '[.[] | select(.tagName | test("^client-[0-9a-f]{7,40}$"))] | sort_by(.createdAt) | reverse | .[].tagName')
+# what is out, the newest first
+client_builds() {
+    gh release list --repo "$repo" --limit 200 --exclude-drafts --json tagName,createdAt \
+        --jq '[.[] | select(.tagName | test("^client-[0-9a-f]{7,40}$"))] | sort_by(.createdAt) | reverse | .[].tagName'
+}
+
+# the commit of a release, there in the repository here too; nothing for a release without its tag. It fails when GitHub cannot be asked
+commit_of() {
+    local c try
+    for try in 1 2 3; do
+        [ "$try" = 1 ] || sleep $((try * 5))
+        if c=$(gh api "repos/$repo/commits/$1" --jq .sha 2> "$dist/gh-error.txt"); then
+            if git -C "$root" cat-file -e "$c^{commit}" 2> /dev/null || git -C "$root" fetch -q origin "$c"; then echo "$c"; return 0; fi
+        elif grep -qE 'HTTP (404|422)' "$dist/gh-error.txt"; then
+            return 0
+        fi
+    done
+    cat "$dist/gh-error.txt" >&2
+    return 1
+}
+
+# the previous client release: the newest client-* release whose commit comes before this one. Every release is looked at: they are
+# listed by the date of their commit, which a commit made on another clock can have wrong
+releases=$(client_builds)
 prev=
 for t in $releases; do
-    c=$(gh api "repos/$repo/commits/$t" --jq .sha 2> /dev/null) || continue
-    git -C "$root" cat-file -e "$c^{commit}" 2> /dev/null || git -C "$root" fetch -q origin "$c" 2> /dev/null || continue
-    [ "$c" != "$sha" ] || continue
+    c=$(commit_of "$t") || { echo "::error title=Client::The commit of $t cannot be read, so it is not known whether it is newer: nothing is published."; exit 1; }
+    [ -n "$c" ] && [ "$c" != "$sha" ] || continue
     # a run of an older commit that comes late (its CI took longer, or an old run was started again): Android refuses its APK over
     # the newer one, and it would push a newer build out of the ones that are kept
     if git -C "$root" merge-base --is-ancestor "$sha" "$c"; then
         echo "::notice title=Client::$t is a build of a newer commit and is out already: nothing is published."
         exit 0
     fi
-    if git -C "$root" merge-base --is-ancestor "$c" "$sha"; then prev=$t; prev_sha=$c; break; fi
+    if git -C "$root" merge-base --is-ancestor "$c" "$sha" && { [ -z "$prev" ] || git -C "$root" merge-base --is-ancestor "$prev_sha" "$c"; }; then
+        prev=$t; prev_sha=$c
+    fi
 done
 
 gc_line() {
@@ -123,14 +146,16 @@ notes=$dist/notes.md
 } > "$notes"
 echo "publish.sh: notes in $notes ($(wc -l < "$notes") lines)"
 
+if [ "$draft" = true ]; then
+    echo "publish.sh: removing the draft an earlier run left of $tag"
+    change gh release delete "$tag" --repo "$repo" --yes
+fi
 change gh release create "$tag" --repo "$repo" --target "$sha" --prerelease=false --latest \
     --title "MS2Godot client $short (test build)" --notes-file "$notes" \
     "${archives[@]/#/$dist/}" "$dist/SHA256SUMS.txt"
 
 # keep the newest $keep client builds (this one included)
-old=$(gh release list --repo "$repo" --limit 200 --json tagName,createdAt \
-    --jq '[.[] | select((.tagName | test("^client-[0-9a-f]{7,40}$")))] | sort_by(.createdAt) | reverse | .[].tagName' \
-    | grep -vx "$tag" | tail -n +"$keep" || true)
+old=$(client_builds | grep -vx "$tag" | tail -n +"$keep" || true)
 for t in $old; do
     [[ "$t" =~ ^client-[0-9a-f]{7,40}$ ]] || continue
     echo "publish.sh: removing the old build $t"
