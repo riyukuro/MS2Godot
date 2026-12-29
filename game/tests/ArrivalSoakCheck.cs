@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/arrival_soak.tscn, game data) of players who come and go for a long time (RemoteLayer.BodyWork, Leavers):
 /// - three hundred who come and go within seconds, in short frames, at 30 frames a second and in the long frames of a slow machine: who
 ///   stays is shown soon, what waits does not grow, and nothing is left when they are gone;
-/// - thirty fields entered and left in the middle of an arrival: objects, nodes and memory stay where they were after the first ten.
+/// - forty fields entered and left in the middle of an arrival: objects, nodes and memory stay where they were after the first twenty.
 /// Quits with 0 when all hold, else 1. The user argument --part stream or fields runs one of them,
 /// --quit MS quits the game that long into an arrival, --rate how many come each second, --whole 1 the bodies in one go (to compare).
 /// </summary>
@@ -151,7 +151,7 @@ public partial class ArrivalSoakCheck : Node3D
                 Performance.GetMonitor(Performance.Monitor.MemoryStatic) / 1048576, GC.GetTotalMemory(true) / 1048576.0);
         }
         (double Objects, double Nodes, double Static, double Managed) early = default, now = default;
-        for (int n = 1; n <= 30; n++)
+        for (int n = 1; n <= 40; n++)
         {
             var l = Layer(out var stub, out _);
             for (int i = 0; i < 33; i++) l.Tracker.AddUser(new UserAddedEvent(0, User(1000 + i), false));
@@ -167,7 +167,7 @@ public partial class ArrivalSoakCheck : Node3D
             await Frame();
             now = Now();
             GD.Print($"arrival soak: after {n} fields {now.Objects} objects, {now.Nodes} nodes, {now.Static:0.0} MB of the engine's, {now.Managed:0.0} MB managed");
-            if (n == 10) early = now;
+            if (n == 20) early = now;   // the shared caches are full by then
         }
         Check(now.Nodes <= early.Nodes, $"twenty more fields left {now.Nodes - early.Nodes} nodes");
         Check(now.Objects <= early.Objects * 1.03 + 50, $"twenty more fields left {now.Objects - early.Objects} objects");
