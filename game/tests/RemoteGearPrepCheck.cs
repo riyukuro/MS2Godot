@@ -482,6 +482,8 @@ public partial class RemoteGearPrepCheck : Node3D
         await Reads();
         await Turns(false);
         await Turns(true);
+        await PixelRoom();
+        await PrepShare();
 
         // a layer freed while its prep runs lets the prep go
         plain.Tracker.AddUser(new UserAddedEvent(0, User(70, 0, 40), false));

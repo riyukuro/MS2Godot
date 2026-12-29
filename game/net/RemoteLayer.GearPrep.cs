@@ -152,7 +152,7 @@ public sealed partial class RemoteLayer
     void HookGearPrep()
     {
         mainThread = System.Environment.CurrentManagedThreadId;
-        Tracker.UserAdded = e => { if (System.Environment.CurrentManagedThreadId == mainThread) StartGearPrep(e); };
+        Tracker.UserAdded = e => { if (System.Environment.CurrentManagedThreadId == mainThread && !PrepLater(e)) StartGearPrep(e); };
     }
 
     /// <summary>PC::CanUseItem of the added PC (pc.cpp:4683): the add record's PC bang grade (scenestategame.cpp:11151),
@@ -187,9 +187,41 @@ public sealed partial class RemoteLayer
     /// <summary>The items the add's dress wears (<see cref="Spawn"/>'s look).</summary>
     IEnumerable<EquipItem> WornOf(FieldAddUser u) => WornEquips.Look(u.Equips, u.Outfit2, OutfitShown(u.SkinTabStart, u.SkinTabEnd));
 
+    /// <summary>The time a frame gives to the preps' own steps on the main thread (each names a player's files, sequences and buffs for
+    /// the workers), in ms: the rest of the frame's share is for the bodies.</summary>
+    public static double PrepMs = ArrivalTime.FrameMs / 2;
+    ulong prepFrame;
+    double prepMs;
+    /// <summary>Checks: the preps a frame left to the next.</summary>
+    public static int PrepsPutOff;
+
+    void PrepTook(long since)
+    {
+        ArrivalTime.Add(since);
+        if (prepFrame != Engine.GetProcessFrames()) { prepFrame = Engine.GetProcessFrames(); prepMs = 0; }
+        prepMs += System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds;
+    }
+
+    /// <summary>This frame's time for preps is spent: the player's turn comes in a later one (<see cref="GearReady"/>), in the order they
+    /// came. One who wears nothing has little to name.</summary>
+    bool PrepLater(UserAddedEvent e)
+    {
+        if (!Seen || GearPrepOff || prepFrame != Engine.GetProcessFrames() || prepMs < PrepMs || !WearsAny(e.User)) return false;
+        PrepsPutOff++;
+        return true;
+    }
+
+    /// <summary>The player wears an item that is shown; one who does not is a small body.</summary>
+    bool WearsAny(FieldAddUser u)
+    {
+        foreach (var i in WornOf(u)) if (i.Slot != EquipSlot.SK) return true;
+        return false;
+    }
+
     void StartGearPrep(UserAddedEvent e)
     {
         if (GearPrepOff || e.User.User.CharacterId == selfCharacter || gearPreps.ContainsKey(e) || !IsInsideTree()) return;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         SpawnCost.Enter(SpawnCost.Part.Prep);
         byte gender = e.User.User.Gender;
         var worn = WornOf(e.User).ToList();   // perf-ok: once per player who comes into view, and the prep keeps it
@@ -200,6 +232,7 @@ public sealed partial class RemoteLayer
         gearPreps[e] = equip.Prepare(worn, gender, RuleOf(e.User, out _), e.User.InBattle, e.User.Ride?.RideId ?? 0,
             !dressed || bodies.ContainsKey(gender) ? default : (BodyDir(gender), BodyNif(gender), FirstActs), also, () => ReadPoses(e.User, worn));
         SpawnCost.Leave();
+        PrepTook(t0);
     }
 
     /// <summary>What a player plays within moments of its add, beside <see cref="FirstActs"/>: a fall, and the bores its idle draws.</summary>
@@ -261,11 +294,19 @@ public sealed partial class RemoteLayer
     bool GearReady(UserAddedEvent e)
     {
         if (GearPrepOff || e.User.User.CharacterId == selfCharacter) return true;
-        if (!gearPreps.TryGetValue(e, out var p)) { StartGearPrep(e); if (!gearPreps.TryGetValue(e, out p)) return true; }
+        if (!gearPreps.TryGetValue(e, out var p))
+        {
+            if (inFrame && PrepLater(e)) return false;
+            StartGearPrep(e);
+            if (!gearPreps.TryGetValue(e, out p)) return true;
+        }
         if (GearPrepPaused) return false;
+        if (inFrame && p.Stage < 3 && PrepLater(e)) return p.Ms >= GearHoldMs;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         SpawnCost.Enter(SpawnCost.Part.Prep);
         bool done = equip.Advance(p, false);
         SpawnCost.Leave();
+        PrepTook(t0);
         if (done) return true;
         if (p.Ms < GearHoldMs) return false;
         if (!p.Late) { p.Late = true; GearHoldTimeouts++; }
@@ -275,6 +316,7 @@ public sealed partial class RemoteLayer
     /// <summary>The add's prep, taken for its dress (null without one).</summary>
     EquipApplier.GearPrep TakeGear(UserAddedEvent e)
     {
+        StartGearPrep(e);   // one asked for before its prep's turn came
         if (!gearPreps.Remove(e, out var p)) return null;
         SpawnCost.Enter(SpawnCost.Part.Prep);
         equip.Take(p);

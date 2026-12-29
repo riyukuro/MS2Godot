@@ -73,6 +73,23 @@ public sealed partial class EquipApplier
         public string Key, Archive, Entry, Warning;
         /// <summary>The pixels, set under <see cref="EngineCalls.Gate"/> unless the texture was dropped meanwhile.</summary>
         public Image Img;
+        /// <summary>Their size; taken for this large until they are decoded.</summary>
+        public volatile int Bytes = 256 << 10;
+    }
+
+    /// <summary>The most bytes of pixels that wait for a dress: past it a prep's own decodes start when others were dressed. A crowd
+    /// of any size then holds no more than this and one player's; a mount and a change of gear do not wait. Whoever holds pixels has all of them, so they never wait for each other.</summary>
+    public static long PixelsMost = Settings.Phone ? 24 << 20 : 64 << 20;
+    /// <summary>Checks: the most that waited.</summary>
+    public static long PixelsPeak;
+
+    /// <summary>The pixels decoded, or being decoded, that no dress has taken (main thread).</summary>
+    long PixelsWaiting()
+    {
+        long bytes = 0;
+        foreach (var t in gearTextures.Values) if (!t.Taken) bytes += t.Bytes;
+        PixelsPeak = Math.Max(PixelsPeak, bytes);
+        return bytes;
     }
 
     public sealed class GearPrep
@@ -493,6 +510,7 @@ public sealed partial class EquipApplier
                 case 1:
                     if (!Done(p.Models, wait, p)) return false;
                     if (ListEffectNifs(p)) { p.Stage = 0; continue; }
+                    if (!wait && p.Only == null && p.Items.Count > 0 && PixelsWaiting() is > 0 and var pixels && pixels >= PixelsMost) return false;   // a mount or a change waits for nobody
                     ListMorphs(p);
                     p.Stage = 2;
                     // the textures no cache holds and no worker decodes yet are this prep's batch; the others are waited for
@@ -629,7 +647,8 @@ public sealed partial class EquipApplier
             Image img = null;
             try { img = mb.DecodeOffThread(t.Archive, t.Entry, true); }
             catch (Exception ex) { t.Warning = $"gear prep: {t.Archive}/{t.Entry}: {ex.Message}"; }
-            if (img == null) continue;
+            if (img == null) { t.Bytes = 0; continue; }
+            t.Bytes = (int)img.GetDataSize();
             System.Threading.Interlocked.Increment(ref GearWorkerDecodes);
             lock (EngineCalls.Gate)
             {

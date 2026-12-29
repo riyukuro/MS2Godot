@@ -16,6 +16,7 @@ namespace Ms2Godot.Tests;
 /// - one who leaves with half a body leaves no node, no pixels and no work behind; so does the layer when it goes;
 /// - one sent again in other gear, or changed, with half a body is shown once, in the newest gear;
 /// - one named by a packet is shown at once, whole; behind a loading cover all are;
+/// - with little room for pixels a crowd's decodes wait for the dresses before, and all come;
 /// - with time enough one who comes alone is shown in the frame its files are there.
 /// </summary>
 public partial class RemoteGearPrepCheck
@@ -27,6 +28,50 @@ public partial class RemoteGearPrepCheck
     {
         for (int i = 0; i < max && !until(); i++) await Frame();
         return until();
+    }
+
+    /// <summary>The most pixels that wait for a dress while ten arrive, with room for <paramref name="most"/> bytes.</summary>
+    async System.Threading.Tasks.Task<long> Pixels(int first, long most)
+    {
+        NifCache.Clear();
+        long was = EquipApplier.PixelsMost;
+        var l = Layer(out var stub, out var b);
+        try
+        {
+            (EquipApplier.PixelsMost, EquipApplier.PixelsPeak) = (most, 0);
+            for (int i = 0; i < 10; i++) l.Tracker.AddUser(new UserAddedEvent(0, User(first + i, i % 2, 10 * (1 + i % 8)), false));
+            Check(await Until(() => l.HeldUsers == 0 && l.HasUser(first + 9)), $"room for {most} bytes of pixels: {l.HeldUsers} players never came");
+            Check(b.StagedCount == 0, $"room for {most} bytes of pixels: {b.StagedCount} left staged");
+            return EquipApplier.PixelsPeak;
+        }
+        finally { EquipApplier.PixelsMost = was; stub.QueueFree(); await Frame(); }
+    }
+
+    /// <summary>A crowd's pixels are bounded: with room for none, one player's at a time.</summary>
+    async System.Threading.Tasks.Task PixelRoom()
+    {
+        long all = await Pixels(500, long.MaxValue), one = await Pixels(520, 1);
+        GD.Print($"remote gear prep: {all >> 10} KB of pixels wait for ten players, {one >> 10} KB with room for one player's");
+        Check(one > 0 && one * 2 < all, $"{one} bytes of pixels waited with room for one player's, {all} without a limit");
+    }
+
+    /// <summary>In a frame whose time for preps is spent one more is begun, the others in the frames after; all come.</summary>
+    async System.Threading.Tasks.Task PrepShare()
+    {
+        NifCache.Clear();
+        double was = RemoteLayer.PrepMs;
+        var l = Layer(out var stub, out _);
+        try
+        {
+            RemoteLayer.PrepMs = 0;
+            await Frame();
+            int off = RemoteLayer.PrepsPutOff;
+            for (int i = 0; i < 10; i++) l.Tracker.AddUser(new UserAddedEvent(0, User(540 + i, i % 2, 10 * (1 + i % 8)), false));
+            off = RemoteLayer.PrepsPutOff - off;
+            Check(off == 9, $"a frame without time for preps left {off} of ten to the next (9 expected)");
+            Check(await Until(() => l.HeldUsers == 0 && l.HasUser(549)), $"no time for preps: {l.HeldUsers} players never came");
+        }
+        finally { RemoteLayer.PrepMs = was; stub.QueueFree(); await Frame(); }
     }
 
     async System.Threading.Tasks.Task Turns(bool native)

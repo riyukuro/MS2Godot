@@ -156,7 +156,7 @@ public sealed partial class RemoteLayer
     /// tag, buffs and sounds), which waits once for a frame that has not given half its time yet.</summary>
     bool BodyDone(HeldUser h)
     {
-        if (!Spreads || (h.Bare ??= !WornOf(h.Add.User).Any(static i => i.Slot != EquipSlot.SK))) return true;   // one who wears nothing is a small body
+        if (!Spreads || (h.Bare ??= !WearsAny(h.Add.User))) return true;
         if (h.ReadySince == 0) h.ReadySince = Stopwatch.GetTimestamp();
         if (h.ReadyFrame == 0) h.ReadyFrame = Engine.GetProcessFrames();
         if (h.Body == null)
