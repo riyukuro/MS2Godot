@@ -162,7 +162,7 @@ public partial class HudScene
             {
                 HasPlayer = () => live.HasLocalPlayer,
                 Level = () => live.Me.User?.Level ?? 0,
-                LevelCap = () => live.Factors.LevelCap,
+                LevelCap = () => hudModel.Tables.LevelCap,
                 JobGroup = () => live.Me.User?.JobCode ?? 0,
                 ServerTime = () => live.ServerTime,
                 BeforeStartGrade = (id, grade) => live.Achieves.Find(id) is { } a && a.StartGrade > grade,

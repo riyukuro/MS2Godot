@@ -362,6 +362,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
                 return;
         }
         float room = RoomOf(t, row);
+        if (Ms2.Quest.FieldMissions.SaysLocked(row.Text)) { DrawRich(p.Layer, t, row.Text, at, shrinks: true); return; }
         DrawFitted(p.Layer, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room + 4, t.Rect.Size.Y)) }, assets.Str(row.Text), row.Line == MapLine.Title ? at + Vector2.Down : at);
     }
 

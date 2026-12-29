@@ -15,7 +15,7 @@ public class NativeWindowSoundTests
     static readonly Dictionary<string, string[]> Silent = new()
     {
         [nameof(BossRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
-        [nameof(FieldRewardsWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track", "Slot" },
+        [nameof(FieldRewardsWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track", "Slot", "Info" },
         [nameof(DungeonSearchWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
         [nameof(RoomPickWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track" },
         [nameof(PopupRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
@@ -36,7 +36,7 @@ public class NativeWindowSoundTests
         [nameof(HighlightBar)] = new[] { "None" },
         [nameof(PhoneChat)] = new[] { "None", "Panel", "Log", "Field", "List", "Line" },
         [nameof(StoreWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Track", "CandidateTrack", "Count", "Search" },
-        [nameof(ShopWindow)] = new[] { "None", "Body", "DragBar", "Track", "Search", "Truck", "Coins", "Figure", "Worn" },
+        [nameof(ShopWindow)] = new[] { "None", "Body", "DragBar", "Track", "Search", "Truck", "Coins", "Figure" },
         [nameof(MeratMarketWindow)] = new[] { "None", "Body", "Bar", "Track", "Search", "Turn", "Needs", "Ground", "Seek" },
         [nameof(MarketBillWindow)] = new[] { "None", "Body", "Bar", "Track", "Row", "Name", "Message", "Chances" },
         [nameof(CashShopWindow)] = new[] { "None", "Body", "Bar", "Track", "Product", "Line", "Slot" },

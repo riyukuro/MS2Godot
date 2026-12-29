@@ -456,4 +456,43 @@ public class DayNightTests
     }
 
     static float Luma(Vector3 c) => DayNight.Luma(c);
+
+    /// <summary>The fields that name a night picture (mapxblock bgNight): none in the official files, so nothing changes there; in a
+    /// server's newer ones some two hundred, each with a picture the data has, and most of them fields the cycle runs on.</summary>
+    [Test]
+    [GameData]
+    public void EveryNightPictureOfTheDataIsThere()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        int fields = 0, cycle = 0;
+        var missing = new SortedSet<string>();
+        foreach (var row in FieldData.Rows(packs))
+        {
+            if (FieldData.FromEntry(packs, row) is not { } fd || !packs.Exists(MapXBlock.Archive, MapXBlock.Entry(fd.XBlock))) continue;
+            var block = MapXBlock.Load(packs, fd.XBlock);
+            if (MapXBlock.BgNight(block) is not { } name) continue;
+            fields++;
+            if (DayNightFields.Applies(fd, MapXBlock.BgDay(block, _ => 0))) cycle++;
+            if (FieldBackground.ImageEntry(name) is not { } entry || !packs.Exists("Resource/Image", entry)) missing.Add(name);
+        }
+        TestContext.Out.WriteLine($"{DataSets.Var}: {fields} fields with a night picture, the cycle runs on {cycle}; not in the data: {string.Join(", ", missing)}");
+        Assert.That(missing, Is.Empty);
+        if (packs.Exists("Resource/Gfx", "uirewarddashboarddialog.gfx")) Assert.That(cycle, Is.GreaterThan(100));
+        else Assert.That(fields, Is.Zero, "the official files");
+    }
+
+    /// <summary>The night picture's share (the night share): 0 at noon, 1 at midnight, and never more than a hair a step.</summary>
+    [Test]
+    public void TheNightPictureComesWithoutAJump()
+    {
+        Assert.That((DayNight.At(0.5).Night, DayNight.At(0).Night), Is.EqualTo((0f, 1f)));
+        float last = DayNight.At(DayNight.TimeOfStep(0)).Night, most = 0;
+        for (int i = 1; i <= DayNight.Steps; i++)
+        {
+            float now = DayNight.At(DayNight.TimeOfStep(i % DayNight.Steps)).Night;
+            most = Math.Max(most, Math.Abs(now - last));
+            last = now;
+        }
+        Assert.That(most, Is.LessThan(0.02f));
+    }
 }

@@ -298,8 +298,8 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
         _ => true,
     };
 
-    /// <summary>The text of a part's tooltip ("$" + a string's name), its rectangle and how it is aligned; null = none.</summary>
     const int TopLeft = 5;
+    /// <summary>The text of a part's tooltip ("$" + a string's name), its rectangle and how it is aligned; null = none.</summary>
     public (string Text, double X, double Y, double Width, double Height, int Align)? TextTooltip(EnchantHit h) => h.Part switch
     {
         EnchantPart.BagInfo => ("$s_enchant_equip_ingredient_tooltip", BagInfoX, BagInfoY, InfoSize, InfoSize, TopLeft),

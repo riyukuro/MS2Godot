@@ -132,7 +132,7 @@ public sealed class OptionBehaviour : BehaviourWindow
         "click group 1; wheel page -1; wheel page -3; wheel page 2; pull bar thumb by 0,120; click bar track 95; click bar track 2; press bar down; release; click bar up; out",
         "click search; type display; click search go; out; click found; over menu row 1; click menu row 1; out",
         "click search; type zzzz; key Enter; click search; key Escape; out",
-        "click radio 1; click radio 0; click radio 1; click defaults; out",
+        "click sheet 3; over radio 2; click radio 1; click radio 0; click radio 4; click radio 1; click defaults; out",
         "press ok; over page; release; press close; out; release; click group 1; reopen; key Escape; reopen; click close",
         "click check 0; click close; reopen; click check 0; key Escape; reopen; click ok; reopen",
         "pull title by 60,40; pull title by -900,0; pull title by 0,900; reopen",

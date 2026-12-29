@@ -7,6 +7,7 @@ using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests.Behaviour;
 
@@ -74,6 +75,9 @@ public sealed class CharacterBehaviour : BehaviourWindow
             for (int i = 0; i < CharacterWindow.PointRows; i++) yield return new("point", i, Box(CharacterWindow.PointX, CharacterWindow.PointY + i * CharacterWindow.PointStep, CharacterWindow.PointWidth, CharacterWindow.PointStep));
             yield return new("points left", -1, Box(CharacterWindow.LeftX, CharacterWindow.LeftY, CharacterWindow.LeftWidth, CharacterWindow.LeftHeight));
             yield return new("stat bar", -1, Box(CharacterWindow.StatBarX, CharacterWindow.StatBarY, CharacterWindow.StatBarWidth, CharacterWindow.StatBarHeight));
+            var list = Box(CharacterWindow.StatX, CharacterWindow.StatY, CharacterWindow.StatWidth, CharacterWindow.StatHeight);
+            if (Win?.Wide == true && Canvas<CharacterCanvas>() is { } canvas)
+                foreach (var box in canvas.LongStats().Select(b => b.Grow(2).Intersection(list)).Where(b => b.HasArea())) yield return new("long value name", -1, box);
             yield return new("stat list", -1, Box(CharacterWindow.StatX, CharacterWindow.StatY, CharacterWindow.StatWidth, CharacterWindow.StatHeight));
         }
     }

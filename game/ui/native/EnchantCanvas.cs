@@ -356,6 +356,13 @@ public sealed partial class EnchantCanvas : NativeWindowCanvas
         }
     }
 
+    /// <summary>Where the name of a value stands in the window when it is wider than its field: it is written smaller.</summary>
+    internal Rect2? LongOption(int n)
+    {
+        if (win.Shown is not { } i || n >= win.Rows.OptionCount || Field(pics.Get(Option), "textField") is not { } what || TextWidth(what, i.Options[n].Name ?? "") <= what.Rect.Size.X - 4) return null;
+        return new Rect2(what.Rect.Position + At(EnchantWindow.ListX + 13, EnchantWindow.ListY + win.Rows.Options + n * win.Rows.OptionStep), what.Rect.Size);
+    }
+
     void DrawIngredients()
     {
         counts.Clear();
