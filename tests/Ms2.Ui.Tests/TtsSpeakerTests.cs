@@ -43,6 +43,72 @@ public class TtsSpeakerTests
         return b;
     }
 
+    /// <summary>A speech service as the engine and <see cref="ServiceVoices"/> meet it, with the engine's rules on Linux: it
+    /// connects once, at its first call, and an ask without a connection is an error in the log.</summary>
+    sealed class Service
+    {
+        public bool Up;
+        public ulong Now = 1000;
+        public int Looks, Connects, Asks, Errors;
+        public System.Threading.Tasks.TaskCompletionSource<bool> Slow;
+        bool? synth;
+        public readonly ServiceVoices Voices;
+
+        public Service() => Voices = new ServiceVoices(
+            () => { Looks++; return Slow?.Task ?? System.Threading.Tasks.Task.FromResult(Up); },
+            () => { Connects++; synth ??= Up; },
+            () =>
+            {
+                Asks++;
+                if (synth != true) { Errors++; return Array.Empty<TtsVoice>(); }
+                return new[] { new TtsVoice("en", "English", "en-US") };
+            },
+            () => Now);
+    }
+
+    /// <summary>Without a speech service the engine is never asked, however often the options open: each ask is an error in its log.</summary>
+    [Test]
+    public void TheEngineIsNotAskedForVoicesWithoutASpeechService()
+    {
+        var s = new Service();
+        for (int open = 0; open < 50; open++, s.Now += 1000) Assert.That(s.Voices.Voices, Is.Empty);
+        Assert.That((s.Connects, s.Asks, s.Errors), Is.EqualTo((0, 0, 0)));
+        Assert.That(s.Looks, Is.InRange(2, 10), "looked for again, at most every 5 s");
+    }
+
+    /// <summary>A service that comes up later is found, and the engine is asked once.</summary>
+    [Test]
+    public void ASpeechServiceStartedLaterIsFound()
+    {
+        var s = new Service();
+        Assert.That(s.Voices.Voices, Is.Empty);
+        s.Up = true;
+        s.Now += ServiceVoices.RetryMs;
+        Assert.That(s.Voices.Voices, Is.Empty, "the engine is still connecting");
+        Assert.That((s.Connects, s.Asks), Is.EqualTo((1, 0)));
+        s.Now += ServiceVoices.ConnectMs;
+        for (int i = 0; i < 5; i++) Assert.That(s.Voices.Voices, Has.Count.EqualTo(1));
+        Assert.That((s.Connects, s.Asks, s.Errors), Is.EqualTo((1, 1, 0)));
+    }
+
+    /// <summary>A look that takes long or fails holds nobody up.</summary>
+    [Test]
+    public void ASlowOrFailedLookIsNoVoice()
+    {
+        var s = new Service { Slow = new(), Up = true };
+        Assert.That(s.Voices.Voices, Is.Empty);
+        s.Now += 60000;
+        Assert.That(s.Voices.Voices, Is.Empty);
+        Assert.That(s.Looks, Is.EqualTo(1), "one look at a time");
+        s.Slow.SetException(new InvalidOperationException());
+        Assert.That(s.Voices.Voices, Is.Empty);
+        Assert.That(s.Connects, Is.Zero);
+        s.Slow = null;
+        s.Now += ServiceVoices.RetryMs;
+        Assert.That(s.Voices.Voices, Is.Empty);
+        Assert.That(s.Connects, Is.EqualTo(1));
+    }
+
     [Test]
     public void OffByDefaultNeverSpeaks()
     {

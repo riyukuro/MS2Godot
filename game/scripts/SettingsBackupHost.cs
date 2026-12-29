@@ -117,7 +117,7 @@ public static class SettingsBackupHost
         int languageBefore = GameOptions.Language, voiceBefore = GameOptions.Voice;
         var own = new ExperimentalOptions();
         // path tracing: the run keeps the value it started with, the option shows the stored one
-        var laterBefore = SettingsWaits.Snapshot(key => key == "path_tracing" ? Settings.PathTracing : own.Get(key));
+        var laterBefore = SettingsWaits.Snapshot(key => key == "path_tracing" ? Settings.PathTracing : own.Get(key), own.GetInt);
 
         var result = SettingsArchive.Import(sourcePath, options);
 
@@ -155,7 +155,7 @@ public static class SettingsBackupHost
         {
             GameOptions.ReloadAfterImport();
         });
-        Apply(() => waits |= SettingsWaits.OfOptions(laterBefore, own.Get, key => own.Shown(key) && own.Lock(key) == null));
+        Apply(() => waits |= SettingsWaits.OfOptions(laterBefore, own.Get, own.GetInt, key => own.Shown(key) && own.Lock(key) == null));
         Apply(() => waits |= SwitchLanguage(optionHost, languageBefore, voiceBefore));
         Apply(Net.CameraShakes.SyncOption);
         Apply(() =>

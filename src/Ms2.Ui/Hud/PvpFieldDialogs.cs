@@ -16,6 +16,10 @@ public sealed class PvpFieldDialogs
 
     public PvpManager Pvp { get; }
 
+    /// <summary>The global protocol: its 0x67 leaves the own PvP info alone (pvprankinglist.cpp:184-186 keeps FUN_1413440a0 out of
+    /// the global build), so an open result dialog keeps the defaults of the free for all mode.</summary>
+    public bool Gms2 { get; set; }
+
     /// <summary>The common strings: mode 9's and mode 10's chat lines, mode 11's box and its countdown line, mode 4's box.</summary>
     public const int RegisteredLine = 0x42b, CancelledLine = 0x42c, MatchedBox = 0x42d, MatchedCountdown = 0x2b8, TargetGuildBox = 0x3c8;
     /// <summary>The chat line kind of modes 9 and 10 (FUN_1412751b0(text, 0x14)).</summary>
@@ -127,7 +131,7 @@ public sealed class PvpFieldDialogs
 
     /// <summary>
     /// The ranking modes after the list took them, with the own row's rank before and after: 0x67 opens the ranking dialog when it is
-    /// closed and refreshes it, and an open result dialog takes the own PvP info and the rows between the two ranks; 0x68 (the
+    /// closed and refreshes it, and an open result dialog takes the own PvP info (not on the global protocol) and the rows between the two ranks; 0x68 (the
     /// last result, <paramref name="from"/> its rank) opens the result dialog when it is closed and sets the last result; 0x6a
     /// refreshes an open ranking dialog and the rows of an open result dialog, opening neither.
     /// </summary>
@@ -140,7 +144,7 @@ public sealed class PvpFieldDialogs
                 RankingDialog(true)?.Refresh();
                 if (ResultDialog(false) is { } result)
                 {
-                    result.ApplyOwnPvpInfo();
+                    if (!Gms2) result.ApplyOwnPvpInfo();
                     result.UpdateRows(from, to);
                 }
                 break;

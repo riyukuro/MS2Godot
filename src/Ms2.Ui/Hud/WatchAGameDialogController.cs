@@ -8,6 +8,8 @@ namespace Ms2.Ui.Hud;
 /// (CSceneStateGame::OnHideAndSeek, scenestategame.cpp:5318-5340). A fold button and four action buttons: the next camera
 /// and the camera reset over the field's camera trigger objects, and the light stick and clap emotions. Not closable
 /// (SetFlag(1, 1), <see cref="NotClosable"/>); the dialog object outlives its movie, so the value, character and fold flag set before the open stay.
+/// <para>The global client (uiwatchagamedialog.cpp, the MS2_GMS2 branches) has only the two camera buttons (<see cref="Buttons"/>), calls
+/// foldDialog with the fold state alone, and does not call it at load (OnLoadComplete @gms 0x140fc0bf0 ends after the camera objects).</para>
 /// </summary>
 public sealed class WatchAGameDialogController : UiController
 {
@@ -19,6 +21,14 @@ public sealed class WatchAGameDialogController : UiController
     public const string Name = "WatchAGameDialog";
     public const int UiId = 0x4f91;
     public const int ActionCount = 4;
+    /// <summary>The number of action buttons of the Korean dialog is <see cref="ActionCount"/>; the global one has the two camera
+    /// buttons (its loops run to 2, uiwatchagamedialog.cpp:71, :99, :137, :199, :251).</summary>
+    public const int GlobalActionCount = 2;
+
+    /// <summary>The global client's dialog (set by the host from the session's protocol).</summary>
+    public bool Gms2;
+    /// <summary>The buttons this dialog has: the loop bound of its constructor, load and click handler.</summary>
+    public int Buttons => Gms2 ? GlobalActionCount : ActionCount;
     /// <summary>OnActionButtonClick's emotion skills: the light stick (button 3) and the clap (button 4).</summary>
     public const int LightStickEmotion = 90210002, ClapEmotion = 90210001;
     /// <summary>OnLoadComplete's buttons: the icon and the common string key of each.</summary>
@@ -82,23 +92,31 @@ public sealed class WatchAGameDialogController : UiController
     public void SetValue(int value) => Value = value;
     public void SetCharId(int charId) => CharId = charId;
 
-    /// <summary>FUN_140fc0b60: m_bFlag, then with the movie foldDialog(folded, flag).</summary>
+    /// <summary>FUN_140fc0b60: m_bFlag, then with the movie foldDialog(folded, flag); the global one passes the fold state alone
+    /// (uiwatchagamedialog.cpp:124-128). The global scene never calls it (scenestategame.cpp:5931-5934).</summary>
     public void SetFlag(bool flag)
     {
         Flag = flag;
+        FoldDialog();
+    }
+
+    /// <summary>m_30->Invoke("foldDialog", m_bFolded[, m_bFlag]).</summary>
+    void FoldDialog()
+    {
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "foldDialog", Folded, Flag);
+        if (Gms2) Host.Invoke(Host.Entity, "foldDialog", Folded);
+        else Host.Invoke(Host.Entity, "foldDialog", Folded, Flag);
     }
 
     /// <summary>OnLoadComplete @0x140fc0bf0: not folded; the drag bar (UIDialog's); each m_actionButton{n}'s m_button gets
-    /// the click handler of its index; m_foldButton's; the four buttons' icons and names; the camera objects; then
-    /// FUN_140fc0b60(m_bFlag).</summary>
+    /// the click handler of its index; m_foldButton's; the buttons' icons and names (the light stick and clap are the Korean
+    /// dialog's); the camera objects; then FUN_140fc0b60(m_bFlag), which the global dialog leaves out.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
         BindDragBar();   // BindDragBar("m_dragBar")
         Folded = false;
-        for (int i = 0; i < ActionCount; i++)
+        for (int i = 0; i < Buttons; i++)
         {
             if (Host.Child("m_actionButton" + (i + 1)) is not { } clip) continue;
             if (Host.Child("m_button", clip) is not { } button) continue;
@@ -107,10 +125,10 @@ public sealed class WatchAGameDialogController : UiController
         }
         if (Host.Child("m_foldButton") is { } fold) Click(fold, OnFoldClick);
         else Host.RT.NoteMissing("watch a game dialog: m_foldButton");
-        for (int i = 0; i < ActionCount; i++)
+        for (int i = 0; i < Buttons; i++)
             SetActionButton(i, Actions[i].Icon, Host.Model?.Tables?.Common(Actions[i].Key) ?? "");
         cameras = new List<int>(CameraObjects());
-        SetFlag(Flag);
+        if (!Gms2) SetFlag(Flag);
     }
 
     void Click(object button, Action a)
@@ -126,10 +144,11 @@ public sealed class WatchAGameDialogController : UiController
         if (Host?.Entity != null) Host.Align(Host.Entity, 5, 0, 0x19);
     }
 
-    /// <summary>OnActionButtonClick @0x140fc1380: 0 the next camera, 1 the camera reset, 2 the light stick, 3 the clap.</summary>
+    /// <summary>OnActionButtonClick @0x140fc1380: 0 the next camera, 1 the camera reset, 2 the light stick, 3 the clap (the last two
+    /// are not in the global dialog: its index bound is 2).</summary>
     public void OnActionButtonClick(int index)
     {
-        if (Host?.Entity == null || index is < 0 or >= ActionCount) return;
+        if (Host?.Entity == null || index < 0 || index >= Buttons) return;
         switch (index)
         {
             case 0: NextCamera(); break;
@@ -144,13 +163,13 @@ public sealed class WatchAGameDialogController : UiController
     {
         if (Host?.Entity == null) return;
         Folded = !Folded;
-        Host.Invoke(Host.Entity, "foldDialog", Folded, Flag);
+        FoldDialog();
     }
 
     /// <summary>SetActionButton @0x140fc1560: setImage(index + 1, icon) and the clip's m_actionName text.</summary>
     void SetActionButton(int index, string icon, string tooltip)
     {
-        if (Host?.Entity == null || index is < 0 or >= ActionCount) return;
+        if (Host?.Entity == null || index < 0 || index >= Buttons) return;
         if (Host.Child("m_actionButton" + (index + 1)) is not { } clip) return;
         Host.Invoke(Host.Entity, "setImage", index + 1, icon);
         if (Host.Child("m_actionName", clip) is { } name) Host.Set(name, "text", tooltip);

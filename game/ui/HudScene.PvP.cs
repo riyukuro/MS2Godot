@@ -60,6 +60,7 @@ public partial class HudScene
         // The HUD model is made after BuildHud watches the session: the strings are looked up when a mode needs one.
         var d = pvpDialogs = new PvpFieldDialogs(live.PvpManager)
         {
+            Gms2 = live.GameProfile.IsGms2,
             Common = id => hudModel?.Tables?.Common(id) ?? "",
             CommonByKey = key => hudModel?.Tables?.Common(key) ?? "",
             ChatLine = (text, kind) => { if (!string.IsNullOrEmpty(text)) ChatLog.AddSystemLine(text, kind); },
@@ -206,7 +207,7 @@ public partial class HudScene
             HasOwnPc = () => live.OwnFieldCharacterId != null,
             HasPenaltyBuff = () => ownBuffs?.Buffs.Any(b => b.Id == IndividualPvPDialogController.PenaltyBuffId) == true,
             OwnLevel = () => live.Me.User?.Level ?? 0,
-            OwnDead = () => live.OwnFieldCharacterId != null ? live.Me.Dead : null,
+            OwnDead = () => live.OwnFieldCharacterId != null ? live.OwnDeadOrKnockedOut : null,
             FieldId = () => live.FieldId,
         };
         return HostArena(c);
@@ -229,7 +230,7 @@ public partial class HudScene
             HasOwnPc = () => live.OwnFieldCharacterId != null,
             HasPenaltyBuff = () => ownBuffs?.Buffs.Any(b => b.Id == IndividualPvPDialogController.PenaltyBuffId) == true,
             OwnLevel = () => live.Me.User?.Level ?? 0,
-            OwnDead = () => live.OwnFieldCharacterId != null ? live.Me.Dead : null,
+            OwnDead = () => live.OwnFieldCharacterId != null ? live.OwnDeadOrKnockedOut : null,
             FeatureEnabled = hudModel.IsFeatureEnabled,
             Locale = () => t.Locale,
             ObserveFlag = () => GameOptions.Etc.InformRankDuelMatchingObserve,

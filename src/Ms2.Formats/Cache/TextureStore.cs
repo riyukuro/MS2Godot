@@ -68,12 +68,36 @@ public sealed class TextureStore
         }
     }
 
+    /// <summary>A converted texture in a rented array: read <see cref="Bytes"/> before <see cref="Dispose"/> gives the array back.</summary>
+    public readonly struct Loan(int width, int height, bool mipmaps, Layout layout, byte[] array, int length) : IDisposable
+    {
+        public int Width => width;
+        public int Height => height;
+        public bool Mipmaps => mipmaps;
+        public Layout Layout => layout;
+        public ReadOnlySpan<byte> Bytes => array.AsSpan(0, length);
+        public void Dispose() => rooms.Return(array);
+    }
+
+    // a map's load reads hundreds of these: in the arrays the archives' reads use, not in two new ones for each
+    static ArrayPool<byte> rooms => Pack.PackSet.Buffers;
+
     /// <summary>The converted texture of <paramref name="key"/>, or null when there is no whole one.</summary>
     public Texture? Read(string key)
     {
+        if (Rent(key) is not { } r) return null;
+        using (r) return new Texture(r.Width, r.Height, r.Mipmaps, r.Layout, r.Bytes.ToArray());
+    }
+
+    /// <summary><see cref="Read"/> in a rented array, given back by the caller.</summary>
+    public Loan? Rent(string key)
+    {
         var path = PathOf(key);
-        if (!File.Exists(path)) return null;
-        if (CacheFile.Read(path, Version + key) is not { } body || Unpack(body) is not { } t) return null;
+        if (!File.Exists(path) || CacheFile.Rent(path, Version + key, rooms, out int length) is not { } body) return null;
+        Loan? t;
+        try { t = Unpack(body.AsSpan(0, length)); }
+        finally { rooms.Return(body); }
+        if (t == null) return null;
         try
         {
             if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > TimeSpan.FromDays(1)) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
@@ -111,14 +135,16 @@ public sealed class TextureStore
         }
     }
 
-    static Texture? Unpack(ReadOnlySpan<byte> body)
+    static Loan? Unpack(ReadOnlySpan<byte> body)
     {
         if (body.Length < Head || (Layout)body[0] is not (Layout.Etc2Rgb8 or Layout.Etc2Rgba8) || body[1] > 1) return null;
         int w = BinaryPrimitives.ReadInt32LittleEndian(body[2..]), h = BinaryPrimitives.ReadInt32LittleEndian(body[6..]);
         int len = BinaryPrimitives.ReadInt32LittleEndian(body[10..]);
         if (w < 1 || h < 1 || w > ImageBlob.MaxSide || h > ImageBlob.MaxSide || len != LengthOf(w, h, body[1] == 1, (Layout)body[0])) return null;
-        var bytes = new byte[len];
-        return LZ4Codec.Decode(body[Head..], bytes) == len ? new Texture(w, h, body[1] == 1, (Layout)body[0], bytes) : null;
+        var bytes = rooms.Rent(len);
+        if (LZ4Codec.Decode(body[Head..], bytes.AsSpan(0, len)) == len) return new Loan(w, h, body[1] == 1, (Layout)body[0], bytes, len);
+        rooms.Return(bytes);
+        return null;
     }
 
     /// <summary>

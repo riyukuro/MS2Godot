@@ -111,7 +111,9 @@ public sealed class PhoneJobChoiceWindow : PhoneWindow
     /// <summary>The jobs with a picture in every version of the game's files; the first job's tab is the first picture.</summary>
     static readonly int[] drawn = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110];
     const string Beginner = Tab + "0";
-    public static readonly string[] Pictures = [BackIcon, Beginner, .. drawn.Select(TabOf), .. drawn.Select(PortraitOf)];
+    public static readonly string[] Pictures = [BackIcon, Beginner, .. drawn.Select(TabOf)];
+    /// <summary>The jobs' large pictures, 13 MB of them: no window of the field shows one.</summary>
+    public static readonly string[] Portraits = [.. drawn.Select(PortraitOf)];
     const int Columns = 3;
     const uint Ground = 0x07090c, Soft = 0xc4c9d0, Dimmed = 0x606060;
 

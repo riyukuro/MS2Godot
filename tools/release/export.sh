@@ -62,6 +62,8 @@ restore() {
 trap restore EXIT
 # Python: python3, or python where only that answers (the Windows runner)
 py=python3; "$py" -c '' 2> /dev/null || py=python
+"$py" -c '' 2> /dev/null || { echo "export.sh: Python 3 is needed and neither python3 nor python runs (python.org; on Windows tick \"Add python.exe to PATH\")" >&2; exit 2; }
+command -v dotnet > /dev/null || { echo "export.sh: the .NET SDK is needed: dotnet is not on the PATH (dot.net)" >&2; exit 2; }
 # the Android preset is not in the shared list: there it turns off the editor's Export All for everyone without the Android SDK
 [ "$platform" != android ] || { echo; grep -v '^;' "$root/tools/release/android-preset.cfg"; } >> "$presets" || exit 2
 options=()

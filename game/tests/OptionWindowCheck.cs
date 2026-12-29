@@ -6,7 +6,7 @@ namespace Ms2Godot.Tests;
 /// Check (res://tests/option_window.tscn, on a display, with --options-file and --resolution 1280x720): a scene started
 /// on its own takes its window into the graphic option (ScreenMode.AdoptWindow), so the options dialog shows it, but a
 /// save keeps the file's window. It stores a full window at 1920 x 1080 in the file, adopts the 1280 x 720 window,
-/// saves, and reads the file again. Quits with 0 when the file still holds the full window, else 1.
+/// saves, and reads the file again. Then the game's start: from there a picked size is stored. Quits with 0 when both hold, else 1.
 /// </summary>
 public partial class OptionWindowCheck : Node
 {
@@ -40,6 +40,16 @@ public partial class OptionWindowCheck : Node
         var read = GameOptions.Current.GraphicOption;
         GD.Print($"option window: window {size}, file {read.ScreenMode} {read.Width}x{read.Height}");
         if ((read.ScreenMode, read.Width, read.Height) != (2, 1920, 1080)) Fail($"the file now holds {read.ScreenMode} {read.Width}x{read.Height}, not the full window 1920x1080");
+        // the game's start after a scene had taken its window (the shader warm-up of a first start plays the HUD first): from
+        // then on a size the player picks is stored
+        ScreenMode.ApplyAtStartup();
+        var played = GameOptions.Current.GraphicOption;
+        (played.ScreenMode, played.Width, played.Height) = (2, 1600, 900);
+        GameOptions.Save();
+        GameOptions.Load();
+        read = GameOptions.Current.GraphicOption;
+        GD.Print($"option window: after the game's start, file {read.ScreenMode} {read.Width}x{read.Height}");
+        if ((read.ScreenMode, read.Width, read.Height) != (2, 1600, 900)) Fail($"a size picked after the start is not stored: the file holds {read.ScreenMode} {read.Width}x{read.Height}");
         GD.Print($"option window: {(failures == 0 ? "ok" : "FAIL")}, {failures} failures");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }

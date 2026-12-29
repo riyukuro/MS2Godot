@@ -34,6 +34,9 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public bool Html { get; init; }
         /// <summary>The text stands halfway down its room.</summary>
         public bool Middle { get; init; }
+        /// <summary>A label made smaller to fit stays at the top of its field, as on a button with textShrink (Button.updateText: valign
+        /// "top"); else it goes halfway down.</summary>
+        public bool Top { get; init; }
         /// <summary>Those of the symbol's children that are drawn; null for all.</summary>
         public Func<string, string, bool> Part { get; init; }
         /// <summary>Between which depths they are.</summary>
@@ -68,7 +71,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         /// <summary>A press plays to its end and runs on into "release", also when the mouse lets go before.</summary>
         public bool Presses { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html && Presses == o.Presses;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Top == o.Top && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html && Presses == o.Presses;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -756,7 +759,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         float wide = t.Rect.Size.X - 4;
         if (face.Html) { DrawLaid(part.Layer, t, LayOut(t, s), at, shrink: true); return; }
         if (face.Most > 0) wide = Math.Min(wide, (float)face.Most);
-        bool middle = face.Middle || TextWidth(t, s) > wide || LargeText;
+        bool middle = face.Middle || LargeText || !face.Top && TextWidth(t, s) > wide;
         if (face.Lower != 0)
         {
             // a smaller or larger line keeps the middle of the one that stands so much lower

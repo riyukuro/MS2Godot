@@ -2663,6 +2663,21 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>Predeterminado: desactivado. Sube los FPS en tarjetas gráficas lentas.</value>
   </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>Detalle de texturas</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>Reducido deja a la mitad el ancho y el alto de las imágenes de mapas, personajes y objetos. Las caras, la interfaz y las imágenes de jugadores siguen nítidas.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>Predeterminado: Completo. Ahorra memoria gráfica. Se aplica en el próximo mapa.</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>Completo</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>Reducido</value>
+  </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>Filtrado anisotrópico</value>
   </data>

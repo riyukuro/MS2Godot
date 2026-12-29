@@ -14,10 +14,6 @@ public sealed partial class DungeonClosingPhotoDialogController
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Fit(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
 
-    /// <summary>The photo has nothing to drag it by: on a stage lower than itself it stays in the middle, as the movie does, and is not
-    /// moved down to show a title bar.</summary>
-    protected override bool HasDragBar => Native == null && base.HasDragBar;
-
     /// <summary>The cards of the members shown. A member's <see cref="ClosingEntry.Clip"/> says only that they are: the request to be friends asks for it.</summary>
     void ShowNative()
     {

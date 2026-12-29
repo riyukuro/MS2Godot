@@ -52,7 +52,7 @@ internal sealed class DropModels
         foreach (var n in names)
         {
             if (builder.FindQuiet(n) is not { Entry: not null } at) continue;
-            string key = ModelBuilder.TextureKey(at.Archive, at.Entry);
+            string key = builder.TextureKey(at.Archive, at.Entry);
             if (keys.Add(key) && !NifCache.HasTexture(packs, key) && builder.DecodeOffThread(at.Archive, at.Entry, true) is { } img) pixels.Add((key, img));
         }
     }

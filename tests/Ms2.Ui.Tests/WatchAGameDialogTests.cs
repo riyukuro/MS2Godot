@@ -139,4 +139,73 @@ public class WatchAGameDialogTests
         Assert.That((c.Folded, c.Flag, c.Value, c.CharId, c.Camera), Is.EqualTo((false, false, 0, 0, -1)));
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    /// <summary>Load with the movie's calls recorded: method name and argument count of each Invoke the controller makes.</summary>
+    static (UiHost Host, List<string> Invokes) LoadRecorded(WatchAGameDialogController c)
+    {
+        Setup();
+        var invokes = new List<string>();
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
+        p.StageW = 1920; p.StageH = 1080;
+        var h = new UiHost(p, c, new UiModel(tables)) { ClientStageW = 1920, ClientStageH = 1080 };
+        h.Invoked = (target, method, a) =>
+        {
+            if (method is "foldDialog" or "setImage") invokes.Add($"{method}({string.Join(",", a.Select(x => x is bool b ? (b ? "true" : "false") : x?.ToString()))})");
+        };
+        Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 3; i++) p.Tick();
+        return (h, invokes);
+    }
+
+    /// <summary>uiwatchagamedialog.cpp, the global branches: OnLoadComplete does not call foldDialog (its FUN_140fc0b60(m_bFlag) is
+    /// left out), and the fold button passes the fold state alone. The Korean dialog calls it at load and with the flag too.</summary>
+    [Test, GameData]
+    public void TheFoldCallsOfTheTwoProtocolsDifferInTheLoadAndInTheArgument()
+    {
+        var global = new WatchAGameDialogController { Gms2 = true };
+        global.SetFlag(true);
+        var (hg, calls) = LoadRecorded(global);
+        Assert.That(calls.Where(x => x.StartsWith("foldDialog")), Is.Empty, "no fold call at load");
+        Click(hg, hg.Child("m_foldButton"));
+        Click(hg, hg.Child("m_foldButton"));
+        Assert.That(calls.Where(x => x.StartsWith("foldDialog")), Is.EqualTo(new[] { "foldDialog(true)", "foldDialog(false)" }), "one argument");
+        calls.Clear();
+        global.SetFlag(false);
+        Assert.That(calls.Where(x => x.StartsWith("foldDialog")), Is.EqualTo(new[] { "foldDialog(false)" }), "FUN_140fc0b60 passes the fold state alone");
+
+        var korean = new WatchAGameDialogController();
+        korean.SetFlag(true);
+        var (hk, kcalls) = LoadRecorded(korean);
+        Assert.That(kcalls.Where(x => x.StartsWith("foldDialog")), Is.EqualTo(new[] { "foldDialog(false,true)" }), "the load calls it with the flag");
+        Click(hk, hk.Child("m_foldButton"));
+        Assert.That(kcalls.Last(x => x.StartsWith("foldDialog")), Is.EqualTo("foldDialog(true,true)"), "two arguments");
+    }
+
+    /// <summary>The global dialog has the two camera buttons: no light stick or clap button is set up, and a click handler index of
+    /// 2 or 3 is past its bound.</summary>
+    [Test, GameData]
+    public void TheGlobalDialogHasTheTwoCameraButtons()
+    {
+        var calls = new List<string>();
+        var pc = new WatchAGameDialogController.EmotionState { StateId = 1, HideAndSeekFlag = true };
+        var c = Make(calls, pc: pc);
+        c.Gms2 = true;
+        var (h, invokes) = LoadRecorded(c);
+        Assert.That(c.Buttons, Is.EqualTo(2));
+        Assert.That(invokes.Where(x => x.StartsWith("setImage")).Select(x => x[..x.IndexOf(',')]), Is.EqualTo(new[] { "setImage(1", "setImage(2" }));
+        c.OnActionButtonClick(2);
+        c.OnActionButtonClick(3);
+        Assert.That(calls, Is.Empty, "no emotion from a button the dialog does not have");
+        c.OnActionButtonClick(0);
+        Assert.That(calls, Is.EqualTo(new[] { "camera 3 True" }));
+
+        var k = Make(calls = new List<string>(), pc: pc);
+        var (hk, kinvokes) = LoadRecorded(k);
+        Assert.That(k.Buttons, Is.EqualTo(4));
+        int clips = Enumerable.Range(1, 4).Count(i => hk.Child("m_actionButton" + i) != null);   // SetActionButton skips a clip the movie lacks
+        Assert.That(kinvokes.Count(x => x.StartsWith("setImage")), Is.EqualTo(clips), "the Korean dialog sets up every clip of its four");
+        k.OnActionButtonClick(2);
+        k.OnActionButtonClick(3);
+        Assert.That(calls, Is.EqualTo(new[] { "emotion 90210002", "emotion 90210001" }));
+    }
 }

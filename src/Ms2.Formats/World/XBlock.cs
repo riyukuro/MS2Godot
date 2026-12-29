@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml;
 using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
 
 namespace Ms2.Formats.World;
 
@@ -10,7 +11,8 @@ public sealed class XEntity
 {
     public string Id, ModelName, Name;
     public Dictionary<string, string> Props = new(StringComparer.Ordinal);
-    /// <summary>Every &lt;set index=.. value=..&gt; of a property, in file order (NpcList: npc id -> count).</summary>
+    /// <summary>Every &lt;set index=.. value=..&gt; of a list property, in file order (NpcList: npc id -> count). A property with one set and no
+    /// index, as most are, is in <see cref="Props"/> alone.</summary>
     public Dictionary<string, List<(string index, string value)>> Sets = new(StringComparer.Ordinal);
 }
 
@@ -42,19 +44,21 @@ public sealed class XBlock
             switch (r.Name)
             {
                 case "entity":
-                    cur = new XEntity { Id = r.GetAttribute("id"), ModelName = r.GetAttribute("modelName"), Name = r.GetAttribute("name") };
+                    cur = new XEntity { Id = r.GetAttribute("id"), ModelName = RecentStrings.Of(r.GetAttribute("modelName")), Name = r.GetAttribute("name") };
                     xb.Entities.Add(cur);
                     break;
                 case "property":
-                    prop = r.GetAttribute("name");
+                    prop = RecentStrings.Of(r.GetAttribute("name"));
                     break;
                 case "set":
                     // list properties carry several <set index=..> elements; the first one is kept
                     if (cur != null && prop != null)
                     {
-                        cur.Props.TryAdd(prop, r.GetAttribute("value") ?? "");
-                        if (!cur.Sets.TryGetValue(prop, out var sets)) cur.Sets[prop] = sets = new();
-                        sets.Add((r.GetAttribute("index"), r.GetAttribute("value") ?? ""));
+                        string index = RecentStrings.Of(r.GetAttribute("index")), value = RecentStrings.Of(r.GetAttribute("value") ?? "");
+                        bool first = cur.Props.TryAdd(prop, value);
+                        if (first && index == null) break;
+                        if (!cur.Sets.TryGetValue(prop, out var sets)) cur.Sets[prop] = sets = first ? new(1) : [(null, cur.Props[prop])];
+                        sets.Add((index, value));
                     }
                     break;
             }
@@ -100,9 +104,9 @@ public sealed class FlatLibrary
             while (r.Read())
             {
                 if (r.NodeType != XmlNodeType.Element) continue;
-                if (r.Name == "mixin") f.Mixins.Add(r.GetAttribute("name"));
-                else if (r.Name == "property") prop = r.GetAttribute("name");
-                else if (r.Name == "set" && prop != null) f.Props.TryAdd(prop, r.GetAttribute("value") ?? "");
+                if (r.Name == "mixin") f.Mixins.Add(RecentStrings.Of(r.GetAttribute("name")));
+                else if (r.Name == "property") prop = RecentStrings.Of(r.GetAttribute("name"));
+                else if (r.Name == "set" && prop != null) f.Props.TryAdd(prop, RecentStrings.Of(r.GetAttribute("value") ?? ""));
             }
         }
         cache[modelName] = f;

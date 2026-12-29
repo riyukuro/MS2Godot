@@ -15,8 +15,6 @@ public sealed partial class DungeonRewardDialogController
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Fit(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
-    /// <summary>The movie cannot be dragged and has no saved place.</summary>
-    protected override bool HasDragBar => Native == null && base.HasDragBar;
 
     /// <summary>The native window's two buttons; the movie's are bound to their clips.</summary>
     public override bool OnCallback(string name, object[] args)

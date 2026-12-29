@@ -691,10 +691,11 @@ public partial class ProgressDriver : Node
         Check(middle <= closedMiddle + 256, $"every other frame at rest allocates {middle - closedMiddle} bytes more than with the window closed");
     }
 
-    /// <summary>The light moves though the window draws nothing: pictures of its place, a quarter of a second apart, side by side in one file.</summary>
+    /// <summary>The light moves though the window draws nothing: pictures of its place, a tenth of a second apart, side by side in one file. The one over
+    /// the points of the daily missions is there for less than a second of its 3.3.</summary>
     async Task Shines(Rect2 place)
     {
-        const int Shots = 16;
+        const int Shots = 40;
         var from = At(place.Position.X, place.Position.Y).Floor();
         var part = new Rect2I((Vector2I)from, (Vector2I)(At(place.End.X, place.End.Y).Ceil() - from));
         using var strip = Image.CreateEmpty(part.Size.X * Shots, part.Size.Y, false, Image.Format.Rgba8);
@@ -702,7 +703,7 @@ public partial class ProgressDriver : Node
         int drawn = 0;
         for (int i = 0; i < Shots; i++)
         {
-            await Seconds(0.25);
+            await Seconds(0.1);
             if (Window is { } w && (w.Dirty || ((Node)Movie.View.Native).IsProcessing())) drawn++;
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             using var image = GetViewport().GetTexture().GetImage();

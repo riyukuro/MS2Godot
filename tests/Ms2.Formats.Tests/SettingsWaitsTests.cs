@@ -9,15 +9,16 @@ public class SettingsWaitsTests
 {
     static SettingsWait Changed(string key, bool usable = true)
     {
-        var running = SettingsWaits.Snapshot(_ => false);
-        return SettingsWaits.OfOptions(running, k => k == key, _ => usable);
+        var running = SettingsWaits.Snapshot(_ => false, _ => 0);
+        return SettingsWaits.OfOptions(running, k => k == key, k => k == key ? 1 : 0, _ => usable);
     }
 
     [Test]
     public void EveryOptionThatAppliesLaterIsReported()
     {
         int later = 0;
-        foreach (var o in ExperimentalOptionPage.Options)
+        var rows = ExperimentalOptionPage.Options.Select(o => (o.Key, o.Applies)).Concat(ExperimentalOptionPage.IntOptions.Select(o => (o.Key, o.Applies)));
+        foreach (var o in rows)
         {
             var expected = o.Applies switch
             {
@@ -34,8 +35,8 @@ public class SettingsWaitsTests
     [Test]
     public void AnUnchangedOrUnusableOptionIsNotReported()
     {
-        var running = SettingsWaits.Snapshot(_ => true);
-        Assert.That(SettingsWaits.OfOptions(running, _ => true, _ => true), Is.EqualTo(SettingsWait.None));
+        var running = SettingsWaits.Snapshot(_ => true, _ => 1);
+        Assert.That(SettingsWaits.OfOptions(running, _ => true, _ => 1, _ => true), Is.EqualTo(SettingsWait.None));
         Assert.That(Changed("path_tracing", usable: false), Is.EqualTo(SettingsWait.None));
     }
 

@@ -8,8 +8,8 @@ public sealed class UiScope
 {
     public JsonObject Layout;
     public UiAssets Assets;
-    public Dictionary<int, JsonObject> SubImages = new();
-    public Dictionary<int, JsonObject> Images = new();
+    /// <summary>The movie's images, shared by all scopes of the layout.</summary>
+    public Ms2.Swf.LayoutImages Images;
     /// <summary>The scope's symbols by id (a stored layout's are decoded as they are asked for).</summary>
     public Ms2.Swf.LayoutSymbols Symbols;
     /// <summary>The movie the scope's symbols are defined in (a library's own movie) and the root movie that loads it: where an
@@ -19,12 +19,12 @@ public sealed class UiScope
     /// null: only what draws an atlas holds it.</summary>
     public HashSet<Texture2D> Held;
 
-    public UiScope(JsonObject layout, UiAssets assets)
+    /// <param name="images">The layout's images when <paramref name="layout"/> is a copy without them.</param>
+    public UiScope(JsonObject layout, UiAssets assets, Ms2.Swf.LayoutImages images = null)
     {
         Layout = layout; Assets = assets;
         Symbols = Ms2.Swf.LayoutSymbols.Of(layout["symbols"]) ?? Ms2.Swf.LayoutSymbols.Of(new JsonObject());
-        foreach (var n in layout["images"] as JsonArray ?? new JsonArray()) Images[(int)n["id"]] = (JsonObject)n;
-        foreach (var n in layout["subImages"] as JsonArray ?? new JsonArray()) SubImages[(int)n["id"]] = (JsonObject)n;
+        Images = images ?? Ms2.Swf.LayoutImages.Of(layout);
     }
 
     public JsonObject Symbol(int id) => Symbols.Get(id);
@@ -33,45 +33,33 @@ public sealed class UiScope
     public Ms2.Swf.LayoutSymbol Read(int id) => Symbols.Read(id);
 
     /// <summary>The atlas file <see cref="Bitmap"/> takes a bitmap id's texture from (null when it has none), without reading it.</summary>
-    public string AtlasFile(int id)
-    {
-        if (!SubImages.TryGetValue(id, out var sub)) return Images.TryGetValue(id, out var whole) ? (string)whole["file"] : null;
-        return Images.TryGetValue((int)sub["image"], out var im) ? (string)im["file"] : null;
-    }
+    public string AtlasFile(int id) => Images.TryImage(Images.TryPiece(id, out var piece) ? piece.Image : id, out var image) ? image.File : null;
 
     /// <summary>The atlas file and rectangle of a bitmap id without its texture, so any thread may ask; null for a whole image (its
     /// size is the texture's) and for an id the movie does not have.</summary>
     public (string File, Rect2 Region)? AtlasPiece(int id) =>
-        SubImages.TryGetValue(id, out var sub) && AtlasFile(id) is { Length: > 0 } file ? (file, RegionOf(sub)) : null;
+        Images.TryPiece(id, out var piece) && AtlasFile(id) is { Length: > 0 } file ? (file, RegionOf(piece)) : null;
 
     /// <summary>The size of that atlas file as the movie tells it, zero when it does not.</summary>
     public Vector2 AtlasSize(int id) =>
-        SubImages.TryGetValue(id, out var sub) && Images.TryGetValue((int)sub["image"], out var im) ? new((int?)im["width"] ?? 0, (int?)im["height"] ?? 0) : default;
+        Images.TryPiece(id, out var piece) && Images.TryImage(piece.Image, out var image) ? new(image.Width, image.Height) : default;
 
     /// <summary>The file and size of a bitmap that is a whole image, as the movie tells them, so any thread may ask; null for a piece of
     /// an atlas and for an image whose size is not told.</summary>
     public (string File, Rect2 Region)? WholeImage(int id) =>
-        !SubImages.ContainsKey(id) && Images.TryGetValue(id, out var im) && (string)im["file"] is { Length: > 0 } file && (int?)im["width"] is > 0 and var w && (int?)im["height"] is > 0 and var h
-            ? (file, new Rect2(0, 0, w, h)) : null;
+        !Images.TryPiece(id, out _) && Images.TryImage(id, out var image) && image is { File.Length: > 0, Width: > 0, Height: > 0 }
+            ? (image.File, new Rect2(0, 0, image.Width, image.Height)) : null;
 
-    static Rect2 RegionOf(JsonObject sub) => new((float)(double)sub["x"], (float)(double)sub["y"], (float)(double)sub["w"], (float)(double)sub["h"]);
+    static Rect2 RegionOf(in Ms2.Swf.LayoutImages.Piece p) => new(p.X, p.Y, p.W, p.H);
 
     /// <summary>Texture region (atlas file and rectangle) of a bitmap id used by a shape fill.</summary>
     public (Texture2D Tex, Rect2 Region)? Bitmap(int id)
     {
-        if (!SubImages.TryGetValue(id, out var sub))
-        {
-            // a whole image (DefineBits with its file) rather than an atlas rectangle
-            if (!Images.TryGetValue(id, out var whole) || (string)whole["file"] is not string wf || Assets.Atlas(wf) is not { } wt) return null;
-            Held?.Add(wt);
-            return (wt, new Rect2(Vector2.Zero, wt.GetSize()));
-        }
-        int image = (int)sub["image"];
-        if (!Images.TryGetValue(image, out var im)) return null;
-        var tex = Assets.Atlas((string)im["file"]);
-        if (tex == null) return null;
+        // a whole image (DefineBits with its file) rather than an atlas rectangle
+        bool whole = !Images.TryPiece(id, out var piece);
+        if (!Images.TryImage(whole ? id : piece.Image, out var image) || (whole && image.File == null) || Assets.Atlas(image.File) is not { } tex) return null;
         Held?.Add(tex);
-        return (tex, RegionOf(sub));
+        return (tex, whole ? new Rect2(Vector2.Zero, tex.GetSize()) : RegionOf(piece));
     }
 }
 
@@ -91,8 +79,8 @@ public sealed class UiMovie
         if (layout["library"] is JsonObject lib)
             foreach (var (k, v) in lib) library[k] = new UiScope(new JsonObject
             {
-                ["symbols"] = Ms2.Swf.LayoutCodec.Clone(v["symbols"]), ["images"] = v["images"]?.DeepClone(), ["subImages"] = v["subImages"]?.DeepClone(),
-            }, assets) { MovieKey = k, RootKey = name };
+                ["symbols"] = Ms2.Swf.LayoutCodec.Clone(v["symbols"]),
+            }, assets, Ms2.Swf.LayoutImages.Of(v as JsonObject)) { MovieKey = k, RootKey = name };
     }
 
     /// <summary>The atlases its pictures lie in, to be read ahead.</summary>
@@ -100,8 +88,10 @@ public sealed class UiMovie
     {
         var files = new HashSet<string>();
         foreach (var sc in library.Values.Prepend(Scope))
-            foreach (int id in sc.SubImages.Keys.Concat(sc.Images.Keys))
-                if (sc.AtlasFile(id) is { Length: > 0 } f) files.Add(f);
+        {
+            foreach (var piece in sc.Images.Pieces) if (sc.AtlasFile(piece.Id) is { Length: > 0 } f) files.Add(f);
+            foreach (var image in sc.Images.Images) if (sc.AtlasFile(image.Id) is { Length: > 0 } f) files.Add(f);
+        }
         return files.ToList();
     }
 
@@ -122,7 +112,7 @@ public sealed class UiMovie
     /// <summary>The root timeline as a movie clip. <paramref name="scale"/> is the scale the caller applies on top (for text crispness).</summary>
     public MovieClipNode BuildRoot(double scale = 1)
     {
-        var root = new MovieClipNode(this, Scope, Scope.Layout["root"] as JsonObject, null, scale, scale);
+        var root = new MovieClipNode(this, Scope, Ms2.Swf.LayoutPart.Of(Scope.Layout["root"]) as JsonObject, null, scale, scale);
         root.Build();
         return root;
     }

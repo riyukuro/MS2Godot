@@ -27,6 +27,14 @@ public sealed class DrawnArt(string movie, Action<NativePictures> ask)
         return art;
     }
 
+    /// <summary>The page is left: what was read ahead for it and never drawn is let go. Main thread.</summary>
+    public void LetGo()
+    {
+        started?.ContinueWith(static t => { if (t.IsCompletedSuccessfully) t.Result.EndReads(); });
+        started = null;
+        art?.EndReads();
+    }
+
     public void Refuse(string what)
     {
         GD.PushWarning($"{movie}: the original window opens, the UI packs lack a part of the new one ({what})");

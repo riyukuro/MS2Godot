@@ -2661,6 +2661,21 @@
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>기본값: 꺼짐. 느린 그래픽 카드에서 프레임이 올라갑니다.</value>
   </data>
+  <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
+    <value>텍스처 품질</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced_halves_the_width_and_height_of" xml:space="preserve">
+    <value>낮음은 맵, 캐릭터, 아이템에 입힌 그림의 가로와 세로를 절반으로 줄입니다. 얼굴, 화면 메뉴, 플레이어가 만든 그림은 선명하게 유지됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_saves_graphics_memory" xml:space="preserve">
+    <value>기본값: 원본. 그래픽 메모리를 아낍니다. 다음 맵부터 적용됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_full" xml:space="preserve">
+    <value>원본</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduced" xml:space="preserve">
+    <value>낮음</value>
+  </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>이방성 필터링</value>
   </data>

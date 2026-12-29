@@ -17,6 +17,7 @@ public readonly record struct ChannelRow(int Id);
 public sealed class SystemMenuController : UiController, IMessageBoxListener, IMessageBoxTimerListener
 {
     public override string Movie => "uisystemmenudialog";
+    public override string TypeName => "SystemMenuDialog";   // GetTypeName (uisystemmenudialog.cpp:141)
     protected override bool TweenEnabled => true;   // UISystemMenuDialog ctor: SetTweenEnabled(1) (uisystemmenudialog.cpp:136)
 
     /// <summary>The ctor sets flag 1 (uisystemmenudialog.cpp:137): Esc reaches the field's toggle, never the dialog's own close.</summary>

@@ -313,6 +313,7 @@ public partial class ActorPickCheck : Node3D
         await Bench();
         await FrameBench();
         await CarryRemoval();
+        await NoVolume();
         await OwnModel(rideId);
         Done($"skill {skill}");
     }
@@ -1054,6 +1055,123 @@ public partial class ActorPickCheck : Node3D
         ActorPick.Share = false;
         ActorPick.Cull = true;
         ActorPick.Plans = true;
+    }
+
+    /// <summary>A rigid box of 60 around <paramref name="at"/> (Godot's frame) as a model's mesh, read by the pick.</summary>
+    static ArrayMesh RigidBox(Vector3 at)
+    {
+        var shape = new BoxMesh { Size = new Vector3(60, 60, 60) };
+        var arrays = shape.GetMeshArrays();
+        var points = (Vector3[])arrays[(int)Mesh.ArrayType.Vertex];
+        var flat = new float[points.Length * 3];
+        for (int i = 0; i < points.Length; i++)
+        {
+            points[i] += at;
+            flat[i * 3] = points[i].X; flat[i * 3 + 1] = points[i].Y; flat[i * 3 + 2] = points[i].Z;
+        }
+        arrays[(int)Mesh.ArrayType.Vertex] = points;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        ActorPick.Register(mesh, new Ms2.Formats.Model.ModelMesh
+        {
+            Name = "box", PositionReadable = true, Positions = flat, Indices = (int[])arrays[(int)Mesh.ArrayType.Index],
+        });
+        return mesh;
+    }
+
+    /// <summary>
+    /// A part without volume cannot be hit: the whole actor, its skeleton or a mesh (on a node or on a bone) scaled to 0 is left
+    /// out of the pick, full or from the box, without a throw. A damage record on such an actor still shows its number, and the
+    /// events behind it are applied in the same frame.
+    /// </summary>
+    async System.Threading.Tasks.Task NoVolume()
+    {
+        var dir = new V3(0, -1, 0);
+        var at = new V3(0, -900, 75);
+        var npc = NodeOf(BlackBean);
+        var sk = SkeletonUnder(npc);
+        Check(sk != null, "no volume: Black Bean has no skeleton");
+        if (sk == null) return;
+        var results = new List<string>();
+        ActorPick.Share = false;
+        V3 Pick() => ActorPick.Trace(npc, dir, at, 400f);
+        V3 whole = Pick();
+        Check(ActorPick.LastRecords > 0, "no volume: the whole body is not met");
+
+        // a rigid box in front of the body, on a node of its own and on a bone
+        var box = RigidBox(new Vector3(0, 75, 900));
+        void Try(string what, Node3D node, bool body)   // body: nothing of the actor is left to meet
+        {
+            var was = node.Transform;
+            foreach (var scale in new[] { Vector3.Zero, new Vector3(1, 0, 1), Vector3.One * 1e-20f })
+                foreach (bool plans in new[] { true, false })
+                    foreach (bool boxOnly in new[] { false, true })
+                    {
+                        node.Transform = was with { Basis = was.Basis.Scaled(scale) };
+                        ActorPick.Plans = plans;
+                        ActorPick.BoxOnly = boxOnly;
+                        string how = $"no volume: {what} scaled {scale}{(plans ? "" : ", node walk")}{(boxOnly ? ", box" : "")}";
+                        try
+                        {
+                            var got = Pick();
+                            if (body && (!boxOnly || node == npc)) Check(got == at, $"{how}: met at {got}");
+                            else if (!boxOnly) Check(V3.Distance(got, whole) < 0.5f, $"{how}: {got}, the body alone {whole}");
+                        }
+                        catch (Exception ex) { fails.Add($"{how}: {ex.GetType().Name}: {ex.Message}"); }
+                        ActorPick.BoxOnly = false;
+                        ActorPick.Plans = true;
+                        node.Transform = was;
+                    }
+            results.Add(what);
+        }
+        Try("the actor", npc, true);
+        Try("the skeleton", sk, true);
+        var own = new MeshInstance3D { Mesh = box };
+        npc.AddChild(own);
+        Try("a mesh of its own", own, false);
+        own.Free();
+        var held = new BoneAttachment3D { BoneIdx = 0 };
+        sk.AddChild(held);
+        var onBone = new MeshInstance3D { Mesh = box };
+        held.AddChild(onBone);
+        Try("a mesh on a bone", onBone, false);
+        held.Free();
+        var after = Pick();
+        Check(V3.Distance(after, whole) < 0.5f, $"no volume: afterwards the pick is {after}, before {whole}");
+
+        // through the layer: the record's number shows and the event behind it is applied in the same frame
+        const int Later = 170;
+        int numbered = 0;
+        layer.Numbered = (_, _, _) => numbered++;
+        var isObjectField = typeof(RemoteLayer).GetField("isObject", Private);
+        var isObject0 = isObjectField?.GetValue(layer);
+        isObjectField?.SetValue(layer, (Func<int, bool>)(id => NodeOf(id) != null));
+        var d = new SkillDamage { Mode = 1, OwnerId = Self, SkillId = skill, Level = 1, Motion = 0, AttackPoint = 0 };
+        d.Targets.Add(new HitTarget(BlackBean, new[] { new Hit(0, 10) }, default, default));
+        var prop = new MeshInstance3D { Mesh = box, Scale = Vector3.Zero };
+        npc.AddChild(prop);
+        layer.SetProcess(false);   // drained by hand: the two events are in one frame
+        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, d));
+        AddNpc(Later, 23000101, new V3(-900, 1500, 0));
+        try { layer._Process(1 / 60.0); }
+        catch (Exception ex) { fails.Add($"no volume: the layer's frame threw {ex.GetType().Name}: {ex.Message}"); }
+        int left = layer.Tracker.Events.Count;
+        Check(numbered == 1, $"no volume: {numbered} numbers of the record");
+        Check(left == 0, $"no volume: {left} events left behind the record");
+        prop.Free();
+
+        // a record that throws for any other reason (here its number's view) does not take the event behind it either
+        layer.Numbered = (_, _, _) => throw new InvalidOperationException("the check's own throw");
+        layer.Tracker.Events.Enqueue(new SkillDamageEvent(0, d));
+        AddNpc(Later + 1, 23000101, new V3(900, 1500, 0));
+        try { layer._Process(1 / 60.0); }
+        catch (Exception ex) { fails.Add($"no volume: a throwing record ended the layer's frame: {ex.GetType().Name}: {ex.Message}"); }
+        Check(layer.Tracker.Events.IsEmpty, $"no volume: {layer.Tracker.Events.Count} events left behind a record that throws");
+        layer.SetProcess(true);
+        layer.Numbered = (_, _, _) => { };
+        isObjectField?.SetValue(layer, isObject0);
+        await Frame();
+        GD.Print($"actor pick: no volume: {string.Join(", ", results)}; the record's numbers {numbered}, events left {left}");
     }
 
     void Done(string head)

@@ -93,7 +93,7 @@ public partial class ModelReadCostCheck : Node3D
             ModelBuilder.TextureNames(md, names);
             foreach (var name in names)
                 if (mb.FindQuiet(name) is { Entry: not null } at && Take(Step.Decode, () => mb.DecodeOffThread(at.Archive, at.Entry)) is { } img)
-                    mb.Stage(ModelBuilder.TextureKey(at.Archive, at.Entry), img);
+                    mb.Stage(mb.TextureKey(at.Archive, at.Entry), img);
             foreach (var m in md.Meshes)
                 if (engine) Take(Step.Arrays, () => NativeMeshes.Make(m, m.Skinned ? NativeMeshes.JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m)))?.Dispose();
                 else Take(Step.Arrays, () => ModelBuilder.MeshArrays(m, out _, uv2: ModelBuilder.DetailOnUv2(m))).Dispose();

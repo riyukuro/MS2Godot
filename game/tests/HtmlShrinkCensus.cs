@@ -78,7 +78,7 @@ public partial class HtmlShrinkCensus : Node
             if (path[0].StartsWith('@') && cur.Count == 0 && path.Length > 1) path = path[1..];
             if (!path[0].StartsWith('@') && scopes[0].Syms != null)
             {
-                foreach (var (n, id) in Kids(layout["root"])) if (n == path[0]) cur.Add((0, id));
+                foreach (var (n, id) in Kids(Ms2.Swf.LayoutPart.Of(layout["root"]))) if (n == path[0]) cur.Add((0, id));
                 foreach (var kv in scopes[0].Syms)
                     foreach (var (n, id) in Kids(kv.Value?["timeline"])) if (n == path[0]) cur.Add((0, id));
             }

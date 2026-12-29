@@ -144,7 +144,7 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
             // the count keeps its colours, which tell what is missing
             var said = PhoneMarkup.Plain(Board.Slots[i].Name, PhoneKit.White);
             var runs = said.Count > 0 ? said[0].Runs.ToArray() : [];
-            needs.Add((i, runs, (int)Math.Ceiling(Kit.Width(string.Concat(runs.Select(static x => x.Text)), size))));
+            needs.Add((i, runs, (int)Math.Ceiling(Kit.LineWidth(runs, size))));
         }
         if (rows == 0) return;
         int high = Math.Min(M.S(188), (room.H - (rows - 1) * g) / rows), y = room.Y, left = high + g, right = room.W - g;

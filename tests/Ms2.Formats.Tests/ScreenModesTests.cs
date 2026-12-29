@@ -69,6 +69,22 @@ public class ScreenModesTests
     }
 
     [Test]
+    public void ASizeNobodyChoseBecomesTheScreens()
+    {
+        var m = new ScreenModes(new[] { new DisplayMode(640, 480, 32), new DisplayMode(1024, 768, 32), new DisplayMode(1920, 1080, 32) });
+        GameOption.Graphic Stored(int mode, int row) => new() { ScreenMode = mode, ResolutionIndex = row, Width = 1024, Height = 768 };
+        var g = Stored(2, 0);
+        Assert.That(m.RepairUnchosen(g, 1920, 1080), Is.True);
+        Assert.That((g.ScreenMode, g.ResolutionIndex, g.Width, g.Height), Is.EqualTo((2, 2, 1920, 1080)));
+        Assert.That(m.RepairUnchosen(g, 1920, 1080), Is.False, "once");
+        Assert.That(m.RepairUnchosen(Stored(2, 1), 1920, 1080), Is.False, "picked in the options: its own row");
+        Assert.That(m.RepairUnchosen(Stored(1, 0), 1920, 1080), Is.False, "a window has no bars");
+        Assert.That(m.RepairUnchosen(Stored(2, 0), 2560, 1440), Is.False, "a screen that is not in the list");
+        var first = new ScreenModes(new[] { new DisplayMode(1024, 768, 32), new DisplayMode(1920, 1080, 32) });
+        Assert.That(first.RepairUnchosen(Stored(2, 0), 1920, 1080), Is.False, "row 0 is that size here");
+    }
+
+    [Test]
     public void FreshStartIsAFullWindowAtTheDesktopSize()
     {
         var g = new GameOption.Graphic { ScreenMode = 1, ResolutionIndex = 4, Width = 1024, Height = 768 };

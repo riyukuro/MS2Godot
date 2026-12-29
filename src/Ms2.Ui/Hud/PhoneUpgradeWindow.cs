@@ -300,8 +300,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         var (first, step, wider) = Shares(places, cell);
         // the count keeps its colours, which tell what is missing
         var counts = new PhoneRun[taken.Count][];
-        // as one text: the space between two colours counts too
-        double Wide(PhoneRun[] runs) => Kit.Width(string.Concat(runs.Select(r => r.Text)), letters);
+        double Wide(PhoneRun[] runs) => Kit.LineWidth(runs, letters);
         for (int i = 0; i < counts.Length; i++)
         {
             var text = PhoneMarkup.Plain(taken[i].Line.Count ?? "", PhoneKit.White);

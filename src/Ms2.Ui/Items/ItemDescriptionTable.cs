@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
 using Ms2.Formats.World;
@@ -10,7 +11,8 @@ namespace Ms2.Ui.Items;
 /// The rows of korItemDescription.xml by item id (CStringTable::GetItemDescription, stringtable.cpp:737), kept as one block
 /// with an id index: a lookup decodes the one text asked for. The rows are read as FUN_141814750 (:1113) does: each
 /// available &lt;key&gt; (IsElementAvailable) by id, a later one replacing an earlier one (SetAt), with FUN_141815650 (:1259)
-/// keeping the non-empty tags with "\n" turned into line breaks. With several string languages, the first language that
+/// keeping the non-empty tags with "\n" turned into line breaks. The texts lie in packed blocks (<see cref="BlockBytes"/>): a
+/// lookup unpacks the one or two its row is in. With several string languages, the first language that
 /// has the row is used (the client loads one language's file). The texts are stored as read; the object words are
 /// replaced by <see cref="GameTables.ItemDescription"/> on first use (CDesc::FUN_141813a30, :574).
 /// </summary>
@@ -23,15 +25,17 @@ public sealed class ItemDescriptionTable
 
     // body: int count; int ids[count], ascending; int ends[count], each record's end in the data part; the data part: per
     // record and tag (Tags order) an int byte length (-1: no such tag) and the UTF-8 bytes. Little endian.
-    readonly byte[] body;
-    readonly int count, dataStart;
+    // The table keeps the ids and ends as they are and the data part in blocks.
+    readonly int[] ids, ends;
+    readonly BlockBytes data;
+    readonly int count;
 
     ItemDescriptionTable(byte[] body)
     {
         if (body.Length < 4) throw new InvalidDataException("item descriptions: no row count");
         count = BinaryPrimitives.ReadInt32LittleEndian(body);
         if (count < 0 || (long)count * 8 + 4 > body.Length) throw new InvalidDataException("item descriptions: bad row count");
-        dataStart = 4 + count * 8;
+        int dataStart = 4 + count * 8;
         int at = 0, dataLength = body.Length - dataStart;
         for (int i = 0; i < count; i++)
         {
@@ -47,8 +51,14 @@ public sealed class ItemDescriptionTable
             if (End(body, count, i) != at) throw new InvalidDataException("item descriptions: bad record end");
         }
         if (at != dataLength) throw new InvalidDataException("item descriptions: trailing bytes");
-        this.body = body;
+        ids = new int[count];
+        ends = new int[count];
+        for (int i = 0; i < count; i++) (ids[i], ends[i]) = (Id(body, i), End(body, count, i));
+        data = BlockBytes.Of(body.AsSpan(dataStart));
     }
+
+    /// <summary>The bytes the table holds, and those of its texts (tests).</summary>
+    internal (long Held, long Texts) Size => (data.Held + ids.Length * 8L, data.Length);
 
     static int Id(byte[] b, int i) => BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(4 + i * 4));
     static int End(byte[] b, int count, int i) => BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(4 + count * 4 + i * 4));
@@ -57,10 +67,7 @@ public sealed class ItemDescriptionTable
     public int Count => count;
 
     /// <summary>The ids of the rows, ascending.</summary>
-    public IEnumerable<int> Ids
-    {
-        get { for (int i = 0; i < count; i++) yield return Id(body, i); }
-    }
+    public IEnumerable<int> Ids => ids.Skip(0);
 
     /// <summary>Whether the data has a row for <paramref name="id"/> (a row may have no tag).</summary>
     public bool Has(int id) => IndexOf(id) >= 0;
@@ -72,27 +79,23 @@ public sealed class ItemDescriptionTable
         if ((uint)tag >= (uint)Tags.Length) return null;
         int i = IndexOf(id);
         if (i < 0) return null;
-        int at = dataStart + (i == 0 ? 0 : End(body, count, i - 1));
-        for (int t = 0; ; t++)
+        int start = i == 0 ? 0 : ends[i - 1], length = ends[i] - start, at = 0;
+        var row = System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+        try
         {
-            int n = BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(at));
-            at += 4;
-            if (t == tag) return n < 0 ? null : Encoding.UTF8.GetString(body, at, n);
-            if (n > 0) at += n;
+            data.Read(start, row.AsSpan(0, length));
+            for (int t = 0; ; t++)
+            {
+                int n = BinaryPrimitives.ReadInt32LittleEndian(row.AsSpan(at));
+                at += 4;
+                if (t == tag) return n < 0 ? null : Encoding.UTF8.GetString(row, at, n);
+                if (n > 0) at += n;
+            }
         }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(row); }
     }
 
-    int IndexOf(int id)
-    {
-        int lo = 0, hi = count - 1;
-        while (lo <= hi)
-        {
-            int mid = (lo + hi) >>> 1, v = Id(body, mid);
-            if (v == id) return mid;
-            if (v < id) lo = mid + 1; else hi = mid - 1;
-        }
-        return -1;
-    }
+    int IndexOf(int id) => Array.BinarySearch(ids, id) is >= 0 and var i ? i : -1;
 
     /// <summary>The table read from the data's description files of <paramref name="languages"/> one after the other.</summary>
     public static ItemDescriptionTable Parse(PackSet packs, IReadOnlyList<string> languages)
