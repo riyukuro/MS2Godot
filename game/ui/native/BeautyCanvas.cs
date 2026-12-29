@@ -324,7 +324,7 @@ public sealed partial class BeautyCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (BeautySpot)p.Part switch
     {
         BeautySpot.Look => new(Tile) { From = LightDepth, To = LightDepth, Part = any, Selected = p.Index == view.Chosen, Above = true },
-        BeautySpot.Cap => new(CapBox, BeautyView.CapWord) { Selected = view.Cap, Room = Box(CheckRoom, -CapUp, BeautyWindow.CapWidth - CheckRoom, BeautyWindow.CapHeight), Middle = true },
+        BeautySpot.Cap => new(CapBox, BeautyView.CapWord) { Selected = view.Cap, Room = Box(CheckRoom, -CapUp, BeautyWindow.PartWidth - 2 * BeautyWindow.CapX - CheckRoom, BeautyWindow.CapHeight), Middle = true },
         BeautySpot.Save => new(Save, view.SaveWord),
         BeautySpot.Reset => new(Reset, BeautyView.ResetWord),
         BeautySpot.Close => new(Exit),
