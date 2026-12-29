@@ -26,7 +26,7 @@ public class AsDisplayObject : AsEventDispatcher
         public int? ClipDepth;
         public AsDisplayObject MaskObject, MaskOwner;
         public object ScriptFilters, OpaqueBackground, FocusRect;
-        public RectD? ScrollRect;
+        public RectD? ScrollRect, SizeBounds;
         public int TopmostLevel;
         public double[,] Held3x3;
         public bool Is3D, Scale9Set, NeedsSoftKeyboard;
@@ -505,9 +505,9 @@ public class AsDisplayObject : AsEventDispatcher
 
     /// <summary>What <see cref="width"/> and <see cref="height"/> answer by, for an object of ours that takes the mouse outside of what
     /// it shows too (a window whose ground goes on over the stage); null: its bounds, as for every object of a movie.</summary>
-    public RectD? SizeBounds;
+    public RectD? SizeBounds { get => rare?.SizeBounds; set { if (value != null || rare != null) Rare.SizeBounds = value; } }
 
-    RectD BoundsInParent() { var lb = SizeBounds ?? LocalBounds(); return lb.IsEmpty ? lb : Matrix.Apply(lb); }
+    RectD BoundsInParent() { var lb = rare?.SizeBounds ?? LocalBounds(); return lb.IsEmpty ? lb : Matrix.Apply(lb); }
 
     /// <summary>A size as Scaleform answers it: DisplayObjectBase::GetWidth / GetHeight (@0x1425f2a40 / @0x1425f1f60,
     /// sfr_gfx_06.cpp:634-638 / :466-470) take the float bounds in twips, floor their size and turn it into pixels; the AS3
