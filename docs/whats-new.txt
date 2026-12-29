@@ -15,6 +15,8 @@ en: The windows of the arena, the ranked duel and its result, and the bar over a
 ko: \uD22C\uAE30\uC7A5, \uB7AD\uD0B9 \uACB0\uD22C\uC640 \uACB0\uACFC \uCC3D, \uAD00\uC804 \uC911\uC778 \uD50C\uB808\uC774\uC5B4 \uD45C\uC2DC\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uBC14\uB85C \uC5F4\uB9BD\uB2C8\uB2E4.
 en: Mushking Royale: the lobby, the storm bar, the knock-out lines and the result are drawn anew, with forms for phones.
 ko: \uBA38\uC26C\uD0B9 \uB85C\uC584: \uB85C\uBE44, \uD3ED\uD48D \uD45C\uC2DC, \uCC98\uCE58 \uC54C\uB9BC, \uACB0\uACFC \uCC3D\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0 \uB9DE\uB294 \uBAA8\uC591\uB3C4 \uC788\uC2B5\uB2C8\uB2E4.
+en: Fights run more evenly: skill effects, buff icons and the quest arrow no longer make a slow frame when they show for the first time.
+ko: \uC804\uD22C\uAC00 \uB354 \uB9E4\uB044\uB7EC\uC6CC\uC84C\uC2B5\uB2C8\uB2E4. \uC2A4\uD0AC \uD6A8\uACFC, \uBC84\uD504 \uC544\uC774\uCF58, \uD018\uC2A4\uD2B8 \uD654\uC0B4\uD45C\uAC00 \uCC98\uC74C \uB098\uD0C0\uB0A0 \uB54C \uB354 \uC774\uC0C1 \uB04A\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-31]
 en: The mouse pointer, the bars and texts of cut scenes, the gauge over a tomb, the feelings over npcs and the dark edges of some maps are drawn anew.
