@@ -167,10 +167,19 @@ public sealed class WantedBoardDialogController : UiController
                 items.Add(item);
                 mine.Add(AddSlot(item));
             }
-        int target = q == null || poster.Icon > 0 ? 0 : q.Conditions.Where(static c => c.Type == Monster).SelectMany(static c => c.Code.Ids).Select(static id => (int)id).FirstOrDefault();
+        int target = q == null || poster.Icon > 0 ? 0 : TargetOf(q);
         return new(n, poster, Quests?.Description(n.QuestId)?.Name ?? "", Quests?.ConditionText(n.QuestId, 0, null) ?? "", Posters?.Line(n.QuestId) ?? "",
             target > 0 ? Npcs?.Find(target)?.Portrait ?? "" : "", poster.Kind == WantedKind.FieldBoss && n.BossMapId > 0 ? Model.Tables.MapName(n.BossMapId) ?? "" : "",
             given ? 0 : Quests.Rewards.Meso(q, context), given ? 0 : Quests.Rewards.Exp(q, context), mine);
+    }
+
+    /// <summary>The first monster the quest names, 0 for none.</summary>
+    static int TargetOf(QuestData q)
+    {
+        foreach (var c in q.Conditions)
+            if (c.Type == Monster)
+                foreach (var id in c.Code.Ids) return (int)id;
+        return 0;
     }
 
     static IEnumerable<QuestRewardItem> Rewards(QuestData q, UiModel model)
