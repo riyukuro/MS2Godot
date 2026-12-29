@@ -4542,6 +4542,9 @@ public partial class LiveSession : Node
         {
             var t = NpcTalkMessage.Read(p.Reader(), game.Profile);   // UITalkManager::OnTalkPacket (uitalkcinematic.cpp:971)
             GD.Print($"live: npc talk {t}");
+            // the npc it names may have come just before and wait for its add or its body
+            if (t is NpcTalkMessage.Open { ObjectId: var talkTo }) remote?.NpcNamed(talkTo);
+            else if (t is NpcTalkMessage.SpecialNpc { NpcId: var speaker }) remote?.NpcNamed(speaker);
             NpcTalkReceived?.Invoke(t);
         }
         else if (game.Is(p, Inbound.Beauty))
