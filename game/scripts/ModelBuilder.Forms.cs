@@ -10,9 +10,10 @@ namespace Ms2Godot;
 // form the builders come to use is in both.
 public sealed partial class ModelBuilder
 {
-    /// <summary>When a mesh draws in a form: with its first frame, later in its life (a fade, a sequence's texture transform),
-    /// or only as a copy something else makes of it (a chaos light layer, a portrait).</summary>
-    internal enum FormUse { First, Later, Copy }
+    /// <summary>When a mesh draws in a form: with its first frame, with the first frame of a body that fades in, later in its life
+    /// (a fade, a sequence's texture transform; the forms of a fade in are among these), or only as a copy something else makes of it
+    /// (a chaos light layer, a portrait).</summary>
+    internal enum FormUse { First, FadeIn, Later, Copy }
 
     /// <summary>The forms character-path mesh <paramref name="m"/> draws in at <paramref name="use"/>, each with the vertex format
     /// it is drawn from, as <see cref="Build(ModelData, string)"/> and <see cref="Attached"/> give them. Any thread.</summary>
@@ -52,12 +53,13 @@ public sealed partial class ModelBuilder
                 Both(glow);
                 if (m.Blend != BlendForm.Opaque && ShadowCullingKeeps(m)) Both(CharacterShaderOf(CullMode(m), ""));
                 break;
-            case FormUse.Later:
+            case FormUse.FadeIn or FormUse.Later:
                 if (Fades(m))
                 {
                     Both(InstanceForm(FadeForm(m, own)));
                     Fading(glow);
                 }
+                if (use == FormUse.FadeIn) break;
                 if (m.HasSeqUv)
                 {
                     Both(SeqUvForm(own));

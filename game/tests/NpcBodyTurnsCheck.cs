@@ -189,6 +189,7 @@ public partial class NpcBodyTurnsCheck : Node3D
         ShaderStore.MainMade.Clear();
         ModelBuilder.LaterHeld = true;   // the bodies are built before the later forms' work
         int reads0 = NpcLayer.MainThreadModelReads, decodes0 = NpcLayer.SpawnDecodes, pieces0 = NpcLayer.BodyPiecesPutOff, atOnce0 = NpcLayer.BodiesAtOnce;
+        int cold0 = ModelBuilder.ColdInstanceForms, fading = rows.Count(id => Ms2.Net.Replay.NpcSpawnFade.Fades(table.Find(id).SpawnAlphaAnimation));
         NpcLayer.BodyStepMaxMs = 0;
         for (int i = 0; i < rows.Count; i++) Pet(600 + i, rows[i], Stranger);
         Check(Pending(600, rows.Count) == rows.Count, $"{rows.Count - Pending(600, rows.Count)} pets were built in their adds");
@@ -212,6 +213,8 @@ public partial class NpcBodyTurnsCheck : Node3D
         Check(!NativePoses.On || pieces > 0, "every pet's model was made in one go");
         Check(NpcLayer.BodiesAtOnce == atOnce0, "a pet was built before its turn");
         Check(ShaderStore.MainMade.Count == 0, $"the main thread put {ShaderStore.MainMade.Count} shader forms together, first {ShaderStore.MainMade.FirstOrDefault()?.Replace("\n", " ")}");
+        Check(fading > 0, "none of these pets fades in");
+        Check(ModelBuilder.ColdInstanceForms == cold0, $"{ModelBuilder.ColdInstanceForms - cold0} shader forms of a fade in were translated by the main thread ({fading} pets fade in)");
         int decodes = NpcLayer.SpawnDecodes - decodes0, reads = NpcLayer.MainThreadModelReads - reads0;
         Check(decodes == 0 && reads == 0, $"the main thread decoded {decodes} textures and read {reads} models (0 expected)");
 

@@ -187,7 +187,7 @@ public sealed partial class NpcLayer
             var read = ReadClips(kfmEntry, folder, md, kfm, null, p.Live = NativePoses.On ? AnimBake.MakeLive(md, kfm.Root) : null);
             bool live = p.Live is { Refused: null };
             if (!live) NativeMeshes.Ahead(md);   // a body that plays in the engine has meshes of its own form
-            p.Compiles = ModelBuilder.ReadyShadersBeside(md, plain: true, baked: live);   // a live body's materials are copies of the plain ones
+            p.Compiles = ModelBuilder.ReadyShadersBeside(md, plain: true, baked: live, Ms2.Net.Replay.NpcSpawnFade.Fades(p.Row.SpawnAlphaAnimation));   // a live body's materials are copies of the plain ones
             p.CompanionEntry = read.CompanionEntry; p.Companion = read.Companion;
             p.Clips = read.Clips;
             p.Free = read.Free; p.FreeReach = read.FreeReach;

@@ -2626,10 +2626,12 @@ public sealed partial class ModelBuilder
 
     /// <summary><see cref="ReadyShaders(ModelData, bool, bool)"/> with the compiles on a worker of their own: the shaders are
     /// translated on return, and the task ends when the driver has what the body draws first.</summary>
-    internal static System.Threading.Tasks.Task ReadyShadersBeside(ModelData md, bool plain, bool baked)
+    /// <param name="fadesIn">the body blends from its first frame on (an npc's spawn fade): those forms too</param>
+    internal static System.Threading.Tasks.Task ReadyShadersBeside(ModelData md, bool plain, bool baked, bool fadesIn)
     {
         var draws = ReadyShaders(md, plain, baked, FormUse.First);
         if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
+        if (fadesIn && ReadyShaders(md, plain, baked, FormUse.FadeIn) is { } fade) draws.AddRange(fade);
         MakeLater(md, plain, baked);
         return System.Threading.Tasks.Task.Run(() =>
         {
