@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Xml.Linq;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
@@ -60,8 +61,8 @@ public class ChatWindowHostTests
         else
         {
             player = sets.Value.Movies.Open(chat.Movie, r => r.Budget = 20_000_000).Item2;
-            player.StageW = 1920; player.StageH = 1080;
         }
+        player.StageW = 1920; player.StageH = 1080;
         var host = new UiHost(player, chat, model) { Folder = folder };
         Assert.That(host.Load(), Is.True);
         for (int i = 0; i < 30; i++) player.Tick();
@@ -174,6 +175,34 @@ public class ChatWindowHostTests
         chat.SaveTransform();
         Assert.That(folder.Files, Does.ContainKey("messengerdialog0.xml"));
         if (before == after) Assert.That(folder.Files["messengerdialog0.xml"], Is.EqualTo(file));
+    }
+
+    /// <summary>A stored place on the screen is taken as the original takes it. One an earlier version let the window have, with its lower
+    /// half below the screen, is moved until all of the window shows, above the exp bars.</summary>
+    [TestCase(7, 700, 0, null)]
+    [TestCase(8, 0, -300, null)]
+    [TestCase(8, -3, -24, null)]
+    [TestCase(5, 60, 40, null)]
+    [TestCase(7, 4, 75, "4,892")]
+    [TestCase(7, -30, -200, "0,730")]
+    [TestCase(5, 60, -40, "60,0")]
+    [GameData]
+    public void AStoredPlaceShowsTheWholeWindow(int align, int x, int y, string put)
+    {
+        model.FeatureEnabledByName = name => name == "AdventureLevel";
+        string At(bool ours)
+        {
+            var doc = new XDocument(model.Tables.DefaultMessengers[0]);
+            foreach (var (name, value) in new[] { ("alignType", align), ("offsetX", x), ("offsetY", y), ("width", 408), ("height", 150) }) doc.Root.SetAttributeValue(name, value);
+            chat = new MessengerController(doc, "messengerdialog0.xml", false, new MessengerBrowser { Model = model, ServerTime = () => 0 });
+            var host = Open(ours);
+            var e = (AsDisplayObject)host.Entity;
+            string at = $"{e.x:0},{e.y:0}";
+            Shut(host);
+            return at;
+        }
+        string native = At(true);
+        Assert.That(native, Is.EqualTo(put ?? At(false)));
     }
 
     [Test]

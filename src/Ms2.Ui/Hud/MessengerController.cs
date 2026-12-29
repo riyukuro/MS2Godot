@@ -520,6 +520,14 @@ public sealed class MessengerController : UiController
     public override void Layout(double stageW, double stageH)
     {
         if (view?.Placed != false) Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        // ours: an earlier version let the window go with its lower half below the screen, input line and all, and kept that place
+        if (DockedSize is not var (w, h) || stageW <= 0 || stageH <= 0) return;
+        var (x, y) = Position();
+        const float Over = 8;                                // what the frame may stand over an edge
+        if (x >= -Over && y >= -Over && x + w <= stageW + Over && y + h <= stageH + Over) return;
+        (x, y) = ClampEntityPosition(x, y, stageW, stageH);
+        Host.Set(Host.Entity, "x", (double)x);
+        Host.Set(Host.Entity, "y", (double)y);
     }
 
     /// <summary>One window of <see cref="MessengerBrowser.RestackWindows"/>: put at (x, y) from the bottom left corner

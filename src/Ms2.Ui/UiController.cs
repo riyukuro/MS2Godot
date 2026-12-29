@@ -726,7 +726,7 @@ public abstract class UiController
     /// <summary>Called at the end of <see cref="StopDrag"/> after snapping, clamping, and saving transform.</summary>
     protected virtual void OnAfterStopDrag() { }
 
-    (float X, float Y) ClampEntityPosition(float x, float y, double stageW, double stageH)
+    protected (float X, float Y) ClampEntityPosition(float x, float y, double stageW, double stageH)
     {
         var (ox, oy) = WindowDragOrigin();
         var (w, h, title, below) = ClampShape();
