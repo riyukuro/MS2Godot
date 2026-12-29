@@ -78,10 +78,10 @@ public sealed class PhoneArenaWindow : PhoneProgressWindow
         if (act != ArenaAct.None)
             chosen.Parts.Add(Kit.Button("act", foot, PhoneMarkup.Text(T(ArenaView.LabelOf(act))), () => { if (View.Act == act) View.Press(); }, act == ArenaAct.Unregister ? PhoneLook.Grey : PhoneLook.Yellow, size: M.Big));
 
-        int slot = Math.Max(M.S(150), M.Tap), top = foot.Y - g - slot, x = c.Right - 2 * slot - g;
-        Kit.Said(chosen.Parts, "rewards", PhoneMarkup.Text(T(ArenaView.RewardKey)), M.Text(38), Soft, new PhoneRect(c.X, top, x - g - c.X, slot), x - 3 * g - c.X);
+        int slot = Math.Max(M.S(150), M.Tap), top = foot.Y - g - slot, x = c.Right - View.Rewards.Count(r => r != null) * (slot + g);
+        Kit.Said(chosen.Parts, "rewards", PhoneMarkup.Text(T(ArenaView.RewardKey)), M.Text(38), Soft, new PhoneRect(c.X + g, top, x - c.X - g, slot), x - c.X - g, left: true);
         for (int i = 0; i < View.Rewards.Count; i++)
-            if (View.Rewards[i] is { } item) chosen.Parts.Add(ItemAt("reward " + Id(i), new PhoneRect(x + i * (slot + g), top, slot, slot), item, chosen));
+            if (View.Rewards[i] is { } item) { chosen.Parts.Add(ItemAt("reward " + Id(i), new PhoneRect(x + g, top, slot, slot), item, chosen)); x += slot + g; }
 
         Sheet.Clear();
         foreach (var text in PhoneMarkup.Plain(View.Detail, PhoneKit.White)) Sheet.Lines.Add(text);

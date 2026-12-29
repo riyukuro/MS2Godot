@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
@@ -18,6 +19,9 @@ public sealed class ArenaBehaviour : PlacedBehaviour
     public override IEnumerable<object> Askers => new object[] { C };
     public override ICollection<string> Ignored => new[] { "Unloaded" };
     protected override Type Spots => typeof(ArenaSpot);
+
+    /// <summary>What an arena says of itself is a part of its own: the movie cuts it at the edge where it is longer than a line.</summary>
+    public override IEnumerable<WindowPart> Parts => base.Parts.Append(new WindowPart("told", -1, new Rect2(280, 226, 500, 120)));
 
     public override void Fresh() { pvp = new PvpManager(new PvpRankingList()); PlayStock.Waits(pvp, 0, 4); }
     public override void Open() => Call("HostArena", PlayStock.Arena(Field<UiModel>("hudModel"), pvp));

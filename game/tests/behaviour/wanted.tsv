@@ -285,6 +285,7 @@ instrument	tooltip|state	native|tooltip	over (any )?slot \d|right (any )?slot \d
 instrument	tooltip|state	movie|native|tooltip	out	The mouse leaves with its button held. Which of the parts it passes on its way explains itself is chance, in both.
 arena	state	cursor	pull title by .*|click title|server .*|out|press close	The mouse over the title bar shows the cursor for moving, as over every native window.
 arena	picture|change	arena \d	.*	The native window writes a long wait whole and smaller where the movie cuts it off.
+arena	picture|change	told	.*	The native window writes all of what an arena says of itself. The movie cuts a long line at the edge.
 rank_duel	state	cursor	pull title by .*|click title|server .*|out|press close	The mouse over the title bar shows the cursor for moving, as over every native window.
 rank_duel	change	the rest	click observe|out	The choice under the mouse is lit. In the movie it is plain after the click, until the mouse comes back.
 rank_duel	picture|change	observe \d	click .*|out	The choice under the mouse is lit. In the movie it is plain after the click, until the mouse comes back.
