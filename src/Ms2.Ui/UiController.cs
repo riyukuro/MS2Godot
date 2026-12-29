@@ -816,6 +816,15 @@ public abstract class UiController
         static double Stage(float at, float rate, double now, double client) => at > 0 && rate > 0 ? Math.Round(at / (double)rate + now - client) : now;
     }
 
+    /// <summary>Ours: a dialog its own layout has put at a corner's distance, taken on a larger stage, comes back to where it can be held.</summary>
+    protected void KeepInReach(double stageW, double stageH)
+    {
+        if (Host?.Entity == null || stageW <= 0 || stageH <= 0) return;
+        var (x, y) = Position();
+        var (cx, cy) = ClampEntityPosition(x, y, stageW, stageH);
+        if (MathF.Abs(cx - x) > 1e-3f || MathF.Abs(cy - y) > 1e-3f) SetPosition(cx, cy);
+    }
+
     /// <summary>The height the original's window counts when it stops at the bottom, where ours is higher: it goes as low as that one, and
     /// a place it was left at there is still one. Null: its own.</summary>
     protected virtual float? CountedHeight => null;
