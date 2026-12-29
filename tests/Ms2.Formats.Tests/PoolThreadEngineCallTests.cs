@@ -77,6 +77,9 @@ public class PoolThreadEngineCallTests
             "FieldData's shared index and FieldBgmSpec, Ms2.Formats PackSet reads, no engine), the sound library, the bank " +
             "open and the payload read (Ms2.Audio, as ReadAheadLoginBgm's); the voice, the playing cue and the read ahead's token are " +
             "taken on the main thread first; the log lines go through EngineCalls"),
+        new("ui/native/SignSheet.cs", "Task.Run(MakeAhead)", null,
+            "the page of the signs that comes after the one just begun: one DrawableTexture2D made and set up between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; the drawing thread takes it from the finished task"),
         new("scripts/CacheGroup.cs", "new System.Threading.Timer(static _ => Look()", null,
             "the cache groups' look every 5 s: reads /proc and sets the two threads' processors through the C library (sched_setaffinity), " +
             "CacheGroups is Ms2.Formats (no engine); its line goes through EngineCalls"),

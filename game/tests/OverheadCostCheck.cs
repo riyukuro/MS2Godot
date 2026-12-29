@@ -25,7 +25,8 @@ namespace Ms2Godot.Tests;
 /// MS2_OVERHEAD_STATES: which are measured, in this order (default rest,walk,fight).
 /// MS2_OVERHEAD_SECONDS (default 1) for each of MS2_OVERHEAD_ROUNDS turns (default 5), the medians are printed.
 /// MS2_OVERHEAD_ARRIVE=1: only that. MS2_OVERHEAD_LETTERS=1: names of Korean, Chinese and Japanese letters and emoji that no other name had.
-/// It fails when the main thread reads a picture file for signs that come after the first ones.
+/// It fails when the main thread reads a picture file for signs that come after the first ones, or makes one of the shared pages after
+/// the first while the signs are drawn.
 /// MS2_OVERHEAD_SHOT=prefix: a picture of each. --window-ui=classic|native after -- picks the way they are drawn, as for the windows.
 /// </summary>
 public partial class OverheadCostCheck : Node
@@ -75,6 +76,7 @@ public partial class OverheadCostCheck : Node
         RenderingServer.RenderLoopEnabled = false;      // a virtual display would copy the window; the viewport is drawn by hand
         GD.Print("libraries: " + Precompiled.Describe(true));
         packs = PackSet.Shared(Settings.DataDir);
+        await Pages();
         GameOptions.Current.StatusOption.DisplayPartyHpGauge = true;
         GameOptions.Current.StatusOption.DisplayMonsterHpGauge = true;
         screen.AddChild(camera = new Camera3D { Current = true, Position = new Vector3(0, 260, 900), Near = 1, Far = 20000 });
@@ -93,6 +95,35 @@ public partial class OverheadCostCheck : Node
             GC.WaitForPendingFinalizers();
             await Frame();
         }
+    }
+
+    // pages that fill up one after the other: each lies ready when it is needed, and holds what is copied into it
+    async Task Pages()
+    {
+        const int Side = 320, OnAPage = 9;
+        using var picture = Image.CreateEmpty(Side + 64, Side, false, Image.Format.Rgba8);
+        for (int x = 0; x < Side + 64; x++) picture.FillRect(new Rect2I(x, 0, 1, Side), Color.Color8((byte)(x / 2), (byte)(255 - x / 2), 90));
+        var source = ImageTexture.CreateFromImage(picture);
+        Ui.Native.SignSheet.Anew();
+        int before = Ui.Native.SignSheet.MadeInDraw;
+        double longest = 0;
+        Ui.Native.SignSheet.Slot slot = default;
+        for (int page = 0; page < 4; page++)
+        {
+            long at = System.Diagnostics.Stopwatch.GetTimestamp();
+            slot = Ui.Native.SignSheet.Take(source, new Rect2(page * OnAPage, 0, Side, Side));
+            if (page > 0) longest = Math.Max(longest, System.Diagnostics.Stopwatch.GetElapsedTime(at).TotalMilliseconds);
+            for (int i = 1; i < OnAPage; i++) Ui.Native.SignSheet.Take(source, new Rect2(page * OnAPage + i, 0, Side, Side));
+            for (int i = 0; i < 20; i++) await Frame();
+            if (Ui.Native.SignSheet.Count.Pages != page + 1) fails.Add($"pages: {Ui.Native.SignSheet.Count.Pages} after {page + 1} were filled");
+        }
+        int made = Ui.Native.SignSheet.MadeInDraw - before;
+        GD.Print(FormattableString.Invariant($"pages: four filled, {made} made while drawing, longest wait for one {longest:F2} ms"));
+        if (made > 0) fails.Add($"pages: {made} were made while the signs were drawn");
+        using var held = slot.Page.GetImage();
+        var to = slot.Shift + new Vector2(3 * OnAPage + 10, 10);
+        if (!held.GetPixelv((Vector2I)to).IsEqualApprox(picture.GetPixel(3 * OnAPage + 10, 10))) fails.Add($"pages: the last page holds {held.GetPixelv((Vector2I)to)} where {picture.GetPixel(3 * OnAPage + 10, 10)} was copied");
+        Ui.Native.SignSheet.Anew();
     }
 
     Node3D Body(Vector3 at)
