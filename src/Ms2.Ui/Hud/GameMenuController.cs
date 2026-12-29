@@ -176,6 +176,7 @@ public sealed class GameMenuController : UiController
     public void RefreshMenu()
     {
         if (Host?.Entity == null || Table == null) return;
+        shownLevel = Model.Player.Level;
         Builds++;
         View.Clear();
         signs.RemoveWhere(s => s % 8 != (int)Sign.New);
@@ -589,10 +590,18 @@ public sealed class GameMenuController : UiController
         return true;
     }
 
+    /// <summary>The own level the menu was last made at.</summary>
+    int shownLevel;
+
     /// <summary>vfunc_oa0_9 @0x141937d70 (the level change): the character ability mark, the learning quest count, the quest
-    /// button (UpdateQuestMenu).</summary>
+    /// button (UpdateQuestMenu). The global client also makes the menu again at the constant's level of the daily missions
+    /// (DailyMissionRequireLevel, m_nDirty = 1), whose entry is only there from that level on; here for a level passed in a
+    /// bigger step too.</summary>
     public void OnChangeMyLevel()
     {
+        int level = Model.Player.Level, daily = Model.Tables.DailyMissionRequireLevel;
+        if (shownLevel < daily != level < daily) MarkDirty();
+        shownLevel = level;
         UpdateCharacterAbilityNotify();
         UpdateNotifyCount(0x4f18);
         UpdateQuestMenu();

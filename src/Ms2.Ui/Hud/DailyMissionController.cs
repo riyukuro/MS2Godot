@@ -44,9 +44,10 @@ public sealed partial class DailyMissionController : UiController
     /// <summary>The group keys of FUN_14021a8b0 (commonenum.cpp:199's names), the tab labels' s_daily_mission_&lt;key&gt;.</summary>
     static readonly string[] GroupKeys = { "levelup", "community", "special", "specup", "farmmeso", "farmingredient" };
 
-    /// <summary>FUN_140bffff0 (@0x140bffff0): the DailyMission feature is on and the local player has a level.</summary>
+    /// <summary>FUN_140bffff0 (@0x140bffff0): the DailyMission feature is on and the local player has the level (1 in the Korean client,
+    /// the constant DailyMissionRequireLevel in the global one).</summary>
     public static bool CanOpen(UiModel model) =>
-        model != null && model.IsFeatureEnabled(Feature) && model.HasLocalPlayer && model.Player.Level >= 1;
+        model != null && model.IsFeatureEnabled(Feature) && model.HasLocalPlayer && model.Player.Level >= Math.Max(1, model.Tables.DailyMissionRequireLevel);
 
     /// <summary>vfunc_65 (@0x140bff6b0) after the check the HUD makes (<see cref="CanOpen"/>): the selected group back to 0.</summary>
     public void Opened()
