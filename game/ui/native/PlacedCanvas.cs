@@ -68,10 +68,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public bool Under { get; init; }
         /// <summary>The pieces from that depth on lie over the light of those below. 0: the light is over all.</summary>
         public int Over { get; init; }
-        /// <summary>A press plays to its end and runs on into "release", also when the mouse lets go before.</summary>
-        public bool Presses { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Top == o.Top && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html && Presses == o.Presses;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Top == o.Top && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -667,7 +665,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             if (b.Face.Symbol != face.Symbol) (b.Part.Symbol, b.Part.State) = (face.Symbol, null);
             b.Face = face;
             b.Part.Enters = face.Symbol == SlotOver;
-            if (face.Presses) ShowPress(b.Part, state); else Show(b.Part, state);
+            Show(b.Part, state);
         }
         End(onWindow); End(onBox);
         foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) { End(r.Buttons); End(r.Grounds); }

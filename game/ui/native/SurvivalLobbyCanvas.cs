@@ -112,11 +112,11 @@ public sealed partial class SurvivalLobbyCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (LobbySpot)p.Part switch
     {
         LobbySpot.Close => new(Exit),
-        LobbySpot.Act => view.Waits ? new(Unregister, SurvivalLobbyView.CancelKey) { Presses = true } : new(Register, SurvivalLobbyView.RegisterKey) { Presses = true },
-        LobbySpot.Info => new(InfoButton, SurvivalLobbyView.InfoKey) { Presses = true },
+        LobbySpot.Act => view.Waits ? new(Unregister, SurvivalLobbyView.CancelKey) : new(Register, SurvivalLobbyView.RegisterKey),
+        LobbySpot.Info => new(InfoButton, SurvivalLobbyView.InfoKey),
         LobbySpot.Ranking => new(RankingButton, SurvivalLobbyView.RankingKey),
         LobbySpot.GradeInfo => new(Sign),
-        LobbySpot.Take => new(TakeButton, SurvivalLobbyView.TakeKey) { Presses = true },
+        LobbySpot.Take => new(TakeButton, SurvivalLobbyView.TakeKey),
         LobbySpot.Reward => SlotFace(p),
         _ => null,
     };
