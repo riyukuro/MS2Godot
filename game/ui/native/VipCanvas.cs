@@ -51,17 +51,20 @@ public sealed partial class VipCanvas : PlacedCanvas
     {
         DrawPicture(back, Boards(pics), Vector2.Zero);
         DrawPicture(back, Only(pics, Dialog, Effect), Vector2.Zero);
+        var time = Named(Only(pics, Dialog, Time), Time);
+        var (block, size) = LaidOut(time, view.Remains, true, false);
+        float wide = 0;
+        foreach (var line in block.Lines) wide = Math.Max(wide, line.Width * size);
+        float clock = MathF.Round(time.Rect.End.X - 2 - wide - ClockGap);
         foreach (string s in texts)
         {
             var t = Named(Only(pics, Dialog, s), s);
-            DrawTextWithin(front, t, assets.Str(t.Initial), Vector2.Zero, t.Rect.Size.X - 4);
+            // the sentence before the time gives way to a long one
+            bool before = t.Rect.Position.X < clock && t.Rect.Position.Y < time.Rect.End.Y && t.Rect.End.Y > time.Rect.Position.Y;
+            DrawTextWithin(front, t, assets.Str(t.Initial), Vector2.Zero, before ? Math.Min(t.Rect.Size.X - 4, clock - 6 - t.Rect.Position.X) : t.Rect.Size.X - 4);
         }
-        var time = Named(Only(pics, Dialog, Time), Time);
-        var (block, size) = LaidOut(time, view.Remains, true, false);
         DrawRich(front, time, view.Remains, Vector2.Zero, shrinks: true);
-        float wide = 0;
-        foreach (var line in block.Lines) wide = Math.Max(wide, line.Width * size);
-        pics.Sweep(Clock).Draw(front, new Vector2(MathF.Round(time.Rect.End.X - 2 - wide - ClockGap), time.Rect.Position.Y));
+        pics.Sweep(Clock).Draw(front, new Vector2(clock, time.Rect.Position.Y));
     }
 
     protected override bool HasLight => false;

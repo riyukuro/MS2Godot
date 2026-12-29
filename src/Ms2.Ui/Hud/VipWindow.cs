@@ -33,6 +33,7 @@ public sealed class VipWindow : PlacedWindow
         view.Moved = Moved;
         About.Place(AboutX, AboutY, AboutWidth, AboutHeight);
         About.Bar.Place(AboutBarX, AboutBarY, BarWide, Arrow, 2.17 * BarHigh - 2 * Arrow);
+        About.Bar.HalfThumb();
         Cards.Place(CardsX, CardsY, CardsWidth, CardsHeight);
         Cards.Bar.Place(AboutBarX, CardsBarY, BarWide, Arrow, 2.44 * BarHigh - 2 * Arrow);
         Cards.Bar.HalfThumb();
