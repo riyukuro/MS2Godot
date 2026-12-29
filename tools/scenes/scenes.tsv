@@ -9,7 +9,7 @@
 #          headless (runs without the display: the check opens windows of sizes the display cannot hold)
 #   env:   KEY=VALUE words; @TMP@ is the scene's own scratch folder, @RUN@ the number of the run of a row with several (;;);
 #          SEED_UIGEN=1 with an XDG_DATA_HOME of its own starts each run from the shared client cache named by $SCENES_UIGEN_SEED; NO_LOAD_ERRORS=1 fails the scene on an engine
-#          "Failed loading resource" line in its log
+#          "Failed loading resource" line in its log; NO_MESHES_LEFT=1 on its line at the quit about meshes nobody gave back
 #   args:  the user arguments after `--`; @OPTS@ is a fresh option file made for the run (a check that saves the options must
 #          never write the shared user file); ;; separates runs of one scene in order that share @OPTS@ and @TMP@
 #   limit: seconds the scene may run when it needs more than the default (SCENES_TIMEOUT); never less than the default
@@ -197,7 +197,7 @@ hp_bar_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 head_gauge_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 balloon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 emoticon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
-emoticon_shapes	-	XDG_DATA_HOME=@TMP@/xdg		300
+emoticon_shapes	-	NO_MESHES_LEFT=1 XDG_DATA_HOME=@TMP@/xdg	 ;; --leave-asked --frames=6 --after=30	300
 cut_scene_look	-		--size 1920x1080 ;; --size 1280x720 --only bars,script-en,Vert,prompt,texts --language en --allow 2600 ;; --size 1280x720 --only texts --language jp	300
 screen_mask_look	-	XDG_DATA_HOME=@TMP@/xdg	--sizes 1920x1080,1280x720	200
 pointer_look	bare>=3840x2160	XDG_DATA_HOME=@TMP@/xdg	--scale 100 ;; --scale 200 --cursor 200	300

@@ -113,11 +113,11 @@ public sealed partial class EmoticonShapesCheck : Node
             if (waits) ink.Free();
             return !waits;
         }, name);
-        if (asked > 1) soonest = Math.Min(soonest, asked - 1);
+        if (asked > 1) came.Add(asked - 1);
         return ink;
     }
 
-    int soonest = int.MaxValue;     // the fewest frames one that was not there took to come
+    readonly List<double> came = new();     // the frames each one that was not there took to come
 
     static ulong Buffers() { RenderingServer.ForceSync(); return RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed); }
 
@@ -147,8 +147,8 @@ public sealed partial class EmoticonShapesCheck : Node
         if (ClipShapes.Idle > ClipShapes.MaxIdle) fails.Add($"{ClipShapes.Idle} meshes are kept, not {ClipShapes.MaxIdle}");
 
         // the pictures alone take two frames; the meshes are made behind them, not a frame later
-        GD.Print($"emoticon shapes: a new one is there after {soonest} frames at the soonest");
-        if (soonest > 2) fails.Add($"no emoticon is there before frame {soonest}");
+        GD.Print($"emoticon shapes: a new one is there after {Median(came)} frames, {came.Average():0.0} on the average of {came.Count}");
+        if (Median(came) > 2) fails.Add($"a new emoticon is there after {Median(came)} frames, not 2");
 
         // one that is drawn keeps its meshes, however many come after it
         var held = await Open(names[0]);
