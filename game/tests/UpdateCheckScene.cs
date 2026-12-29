@@ -21,7 +21,8 @@ namespace Ms2Godot.Tests;
 ///    release page URL (never auto-opened before click).
 /// 2. Opens LoginScene, verifies the banner appears there too (using the cached daily result) and captures
 ///    c_update_notice_login.png.
-/// With <c>--size WxH</c> both are a phone's screens: the notice has letters and buttons for one, whole on the screen.
+/// With <c>--size WxH</c> both are a phone's screens: the notice has letters and buttons for one, whole on the screen. <c>--desktop WxH</c>: a PC's
+/// window of that size instead of 1280 x 720.
 /// </summary>
 public partial class UpdateCheckScene : Node
 {
@@ -35,6 +36,7 @@ public partial class UpdateCheckScene : Node
             TouchDisplay.TestDevice = true;
             Settings.TextSize = int.Parse(MailWindowCheck.Arg("--text") ?? "100");
         }
+        else if (MailWindowCheck.Arg("--desktop")?.Split('x') is [var dw, var dh]) size = new Vector2I(int.Parse(dw), int.Parse(dh));
         GetTree().Root.Size = size;
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new UpdateCheckDriver());
     }
