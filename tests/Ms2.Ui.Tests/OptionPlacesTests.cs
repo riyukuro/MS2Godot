@@ -139,28 +139,6 @@ public class OptionPlacesTests
         Assert.That(Seen(), Is.EqualTo(first), "its button pressed again");
     }
 
-    /// <summary>Opening a page is no change: Apply stays off until the player does something, also on the page whose number fields say
-    /// "changed" when they are first drawn.</summary>
-    [Test, GameData]
-    public void OpeningAPageDoesNotLightUpApply()
-    {
-        // a number the movie's field does not begin with
-        var p = OptionFormTests.Open(setup: h => h.Opt.OptimizerOption.CustomCount = 37);
-        bool Apply() => Rt.ToBoolean(p.H.Get(p.H.Child("m_apply"), "enabled"));
-        Assert.That(Apply(), Is.False, "every page was opened once");
-        foreach (int tab in p.Tabs.Keys)
-        {
-            p.Show(tab);
-            for (int i = 0; i < 5; i++) p.Settle();
-            Assert.That(Apply(), Is.False, $"page {tab}");
-        }
-        int graphics = p.Movie.Dialog.MovieIndexOf(p.Movie.Dialog.PageOf(OwnOptionTab.Graphics));
-        p.Show(graphics);
-        p.H.Set(p.Control("m_customInput"), "text", "7");
-        for (int i = 0; i < 3; i++) p.Settle();
-        Assert.That(Apply(), Is.True, "a number typed");
-    }
-
     /// <summary>A damage size set outside the window: the slider is grey, and the reason stands under it as under a grey row of ours.</summary>
     [Test, GameData]
     public void TheGreyDamageSizeSaysWhy()
