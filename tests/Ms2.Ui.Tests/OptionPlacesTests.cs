@@ -152,8 +152,16 @@ public class OptionPlacesTests
         Assert.That(Enumerable.Range(0, 4).Select(i => Rt.ToString(p.H.Get(p.H.Invoke(provider, "requestItemAt", (double)i), "label"))), Is.EqualTo(list.Items));
         Assert.That((Rt.ToInt32(p.H.Get(movie, "selectedIndex")), p.Movie.Movie.IsSelected(ShadowOptions.RoundControl)), Is.EqualTo((3, true)));
         Assert.That(Rt.ToString(p.H.Get(p.H.Get(movie, "_tooltipData"), "text")), Is.EqualTo(ShadowOptions.ListTip), "the hover text of the original window");
-        foreach (string item in list.Items.Skip(1))
-            Assert.That(OptionFormTests.Width(p.H, p.Form.Read(item)), Is.LessThan(list.Width - 40), item + " fits its list");
+        foreach (var (_, folder) in OwnTexts.Languages)
+        {
+            var own = OwnTexts.Of(folder);
+            foreach (string item in list.Items.Skip(1))
+            {
+                string word = own.GetValueOrDefault(OwnWords.Key(item));
+                Assert.That(word, Is.Not.Null.And.Not.Empty, $"{item} has a text in {folder}");
+                Assert.That(OptionFormTests.Width(p.H, word), Is.LessThan(list.Width - 40), $"{word} ({folder}) fits its list");
+            }
+        }
         var packs = StringKeysTests.Packs();
         string locale = LobbyFeatures.LocaleOf(packs);
         foreach (string language in StringKeysTests.Languages(packs))      // the first entry is the client's: this form has no table of its own
