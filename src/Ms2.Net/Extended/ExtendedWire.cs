@@ -17,4 +17,13 @@ public static class ExtendedWire
 
     /// <summary>The bag has the tabs of <see cref="ExtendedTabs"/>.</summary>
     public static bool MoreTabs(ProtocolProfile profile) => profile.ExtendedValues;
+
+    /// <summary>The number of an outgoing packet that only this dialect has: its own, on a connection of the dialect.</summary>
+    public static bool Carries(ProtocolProfile profile, Outbound op, out ushort number)
+    {
+        number = (ushort)op;
+        if (OwnPackets(profile) && Packets.DialectExtension.IsExtension(number)) return true;
+        number = 0;
+        return false;
+    }
 }

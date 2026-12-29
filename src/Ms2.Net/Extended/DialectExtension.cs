@@ -18,6 +18,8 @@ public static class DialectExtension
     /// <summary>Charges given back to a skill (<see cref="TryReadRefund"/>).</summary>
     public const ushort RechargeRefundOp = 0xE009;
 
+    /// <summary>The wanted board (<see cref="Extended.WantedBoardMessage"/>), both ways.</summary>
+    public const ushort WantedBoardOp = Extended.WantedBoardMessage.Op;
 
     /// <summary>True for an opcode of the extended range.</summary>
     public static bool IsExtension(ushort opcode) => opcode is >= First and <= Last;
