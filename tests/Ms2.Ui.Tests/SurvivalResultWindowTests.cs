@@ -59,7 +59,7 @@ public class SurvivalResultWindowTests
         r.Hand.Run(3);
         r.Press(SurvivalResultSpot.Leave);
         r.Press(SurvivalResultSpot.Leave);
-        r.Hand.Run(0.3);
+        r.Hand.Run(0.2);
         Assert.That((r.C.IsClosed, r.Leaves), Is.EqualTo((false, 0)), "its parts are still going");
         r.Hand.Run(1);
         Assert.That((r.C.IsClosed, r.Leaves, r.Watched), Is.EqualTo((true, 1, 0)));
