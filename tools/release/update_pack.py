@@ -59,7 +59,12 @@ func given() -> PackedStringArray:
 \t\t\t\t\tfrom = i + 1
 \t\t\tif all.size() > 0:
 \t\t\t\treturn all.slice(1)
-\tvar own := OS.get_cmdline_args()
+\t# Windows: the engine keeps its own arguments to itself, so the client that began to replace the files has left them here
+\tvar own := PackedStringArray()
+\tvar note := OS.get_executable_path().get_base_dir().path_join(".ms2-update/engine-args")
+\tif FileAccess.file_exists(note):
+\t\town = FileAccess.get_file_as_string(note).split("\\n", false)
+\town.append_array(OS.get_cmdline_args())
 \tvar user := OS.get_cmdline_user_args()
 \tif user.size() > 0:
 \t\town.append("--")

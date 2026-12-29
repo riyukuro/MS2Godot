@@ -1213,6 +1213,11 @@ class SwitchPackTest(unittest.TestCase):
             game = re.search(r"Once = \[(.*?)\];", f.read())[1]
         self.assertEqual(json.loads(f"[{game}]"), json.loads("[" + re.search(r"const ONCE := \[(.*?)\]", up.FILES["go.gd"])[1] + "]"))
 
+    def test_it_reads_the_engines_arguments_where_the_game_leaves_them(self):
+        with open(os.path.join(REPO, "src", "Ms2.Formats", "Update", "UpdatePlace.cs"), encoding="utf-8") as f:
+            name = re.search(r'Path.Combine\(Work, "([^"]+)"\), string.Join', f.read())[1]
+        self.assertIn(f'.path_join(".ms2-update/{name}")', up.FILES["go.gd"])
+
     def test_it_tells_the_player_when_the_new_version_is_gone(self):
         script = up.FILES["go.gd"]
         self.assertIn("if not FileAccess.file_exists(next) or OS.create_process(next, kept) < 0:", script)

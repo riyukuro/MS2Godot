@@ -200,4 +200,12 @@ public sealed class UpdatePackageTests : IDisposable
         Assert.That(UpdateArguments.HasOnce(own), Is.True);
         Assert.That(UpdateArguments.HasOnce(["--ip", "ticket", "--ticketed"]), Is.False);
     }
+
+    [Test]
+    public void TheEnginesOwnArgumentsAreThoseItNamesToNobody()
+    {
+        string[] own = ["--rendering-driver", "d3d12", "1234", "--ip=127.0.0.1", "--log-file", "a b.txt", "--port=1", "--", "--rendering-driver", "x"];
+        Assert.That(UpdateArguments.OfTheEngine(own, ["1234", "--ip=127.0.0.1", "--port=1"]), Is.EqualTo(new[] { "--rendering-driver", "d3d12", "--log-file", "a b.txt" }));
+        Assert.That(UpdateArguments.OfTheEngine(["1234"], ["1234"]), Is.Empty);
+    }
 }

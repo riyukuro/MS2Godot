@@ -59,6 +59,9 @@ public sealed class UpdatePlace
     public bool FromNew { get; }
     public GameFolderHold Hold { get; }
     public string Work => Path.Combine(Game, Folder);
+    /// <summary>What <see cref="SwitchPack"/> adds to its own arguments, one a line: the engine's, which it cannot see itself on Windows. Without them a PC
+    /// that needs another graphics driver could not start the new version, and so never finish.</summary>
+    public IReadOnlyList<string> EngineArguments { get; set; } = [];
     public string New => Path.Combine(Work, "new");
     string Put => Path.Combine(Work, "put");
     string Old => Path.Combine(Work, "old");
@@ -346,6 +349,7 @@ public sealed class UpdatePlace
             Do("second name", () => files.Second(from, to));
             if (list.TryGet(name, out var f) && new FileInfo(to).Length != f.Size) throw new IOException("a copy is not whole");
         }
+        if (EngineArguments.Count > 0 && !EngineArguments.Any(a => a.Contains('\n'))) Do("engine arguments", () => File.WriteAllText(Path.Combine(Work, "engine-args"), string.Join('\n', EngineArguments)));
         Do("switch file", () => UpdateFiles.Copy(Path.Combine(New, SwitchPack), Path.Combine(Work, "switch.pck")));
         files.Settle(Work);
         Do("put", () => files.MoveFolder(part, Put));

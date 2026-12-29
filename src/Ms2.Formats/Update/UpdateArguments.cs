@@ -20,6 +20,17 @@ public static class UpdateArguments
         return kept;
     }
 
+    /// <summary>Those of <paramref name="own"/> that the engine took for itself (the graphics driver, the log's file) and does not name any more:
+    /// <paramref name="named"/> are the ones it still does, in the same order.</summary>
+    public static List<string> OfTheEngine(IEnumerable<string> own, IReadOnlyList<string> named)
+    {
+        var taken = new List<string>();
+        int at = 0;
+        foreach (string a in own.TakeWhile(a => a != "--"))
+            if (at < named.Count && named[at] == a) at++; else taken.Add(a);
+        return taken;
+    }
+
     /// <summary>Whether a start holds something of the kind, so that another client could not do the same.</summary>
     public static bool HasOnce(IEnumerable<string> own) => own.Any(IsOnce);
 }

@@ -336,6 +336,24 @@ public sealed class UpdatePlaceTests : IDisposable
         old.Hold.Dispose();
     }
 
+    /// <summary>The small pack (tools/release/update_pack.py) reads them there.</summary>
+    [Test]
+    public void AStartInTheMiddleHasTheEnginesArguments()
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        string note = Path.Combine(game, UpdatePlace.Folder, "engine-args");
+        var next = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user) { EngineArguments = ["--rendering-driver", "d3d12", "--log-file", "a b.txt"], Before = step => { if (step == "pack") throw new Cut(); } };
+        next.Started();
+        Assert.Throws<Cut>(() => next.Swap());
+        next.Hold.Dispose();
+        Assert.AreEqual("switch", Starts(game, "cut"));
+        Assert.AreEqual("--rendering-driver\nd3d12\n--log-file\na b.txt", File.ReadAllText(note));
+    }
+
     [Test]
     public void WhileAnotherClientRunsNothingIsReplaced()
     {

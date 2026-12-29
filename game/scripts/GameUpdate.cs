@@ -86,6 +86,7 @@ public static class GameUpdate
             System.Environment.SetEnvironmentVariable(StartedAgain, null);
             arguments = RunFiles.OwnArguments();
             place = new UpdatePlace(Path.GetDirectoryName(program), ProjectSettings.GlobalizePath("user://"));
+            if (OperatingSystem.IsWindows()) place.EngineArguments = UpdateArguments.OfTheEngine(arguments, OS.GetCmdlineArgs());      // Linux names them to every process
             int before = place.SentBy;
             var start = place.AtStart(System.Environment.ProcessId, DateTime.UtcNow, mayGo: !UpdateArguments.HasOnce(arguments), since: again ? null : Process.GetCurrentProcess().StartTime.ToUniversalTime());
             if (place.FromNew) { EngineCalls.Print("update: this version runs for the first time"); RunFiles.WaitFor(before); }
