@@ -392,7 +392,8 @@ public partial class NativePictureCensusCheck : Node
         // the window itself, not a base that it shares with others
         foreach (var type in naming.Where(t => t.IsSubclassOf(typeof(PlacedCanvas)) && !naming.Any(o => o.IsSubclassOf(t))))
         {
-            bool has = type.GetProperty("HasLight", BindingFlags.Instance | BindingFlags.NonPublic)?.DeclaringType == typeof(PlacedCanvas);
+            // (the beauty shop's bar stands on a panel that comes and goes: its canvas draws the light there itself)
+            bool has = type == typeof(BeautyCanvas) || type.GetProperty("HasLight", BindingFlags.Instance | BindingFlags.NonPublic)?.DeclaringType == typeof(PlacedCanvas);
             string lit = symbols.FirstOrDefault(s => s.Length > 0 && LightOf(s) != null);
             if (has != (lit != null))
                 fails.Add($"{at}: the light of the title bar {(has ? "is not in the movie" : $"is left out of {lit}")}");
