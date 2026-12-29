@@ -60,6 +60,7 @@ public sealed partial class EmoticonLookCheck : Node
         back.AddChild(new ColorRect { Color = new Color(0.32f, 0.45f, 0.36f), Size = new Vector2(8000, 5000) });
         AddChild(back);
         for (int card = 0; card < 3; card++) for (var art = EmoticonCardArt.Of(assets, MicroGameRpsState.MovieOf(card)); !art.Read;) await Frames(1);
+        foreach (string feeling in Feelings) for (var art = EmoteFilmArt.Of(assets, "Emo_" + feeling + ".swf"); !art.Read;) await Frames(1);
         foreach (string s in (Arg("--sizes") ?? "1280x720,1920x1080").Split(','))
         {
             var n = s.Split('x').Select(int.Parse).ToArray();
@@ -71,13 +72,16 @@ public sealed partial class EmoticonLookCheck : Node
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
             if (Arg("--costs") != null) continue;
             int each = Columns(window) * Rows(window);
-            for (int from = 0, page = 0; from < names.Length; from += each, page++)
+            for (int from = 0, page = 0; from < (Arg("--feelings") == null ? int.MaxValue : 0) && from < names.Length; from += each, page++)
             {
                 int first = from;
                 foreach (int age in Arg("--ages") is { } ages ? ages.Split(',').Select(int.Parse) : page == 0 ? [1, 23, 61] : new[] { 40 })
                     await Both($"{s}-emoticons{from}-{age}", window, (stand, i) => first + i < names.Length ? (names[first + i], false, age) : null, each, false);
             }
-            if (Arg("--ages") != null) return;
+            foreach (int age in new[] { 1, 29, 31, 60, 75, 110 })
+                await Both($"{s}-feelings-{age}", window, (stand, i) => ("Emo_" + Feelings[i] + ".swf", false, age), Feelings.Length, false, 0, FeelingAt);
+            await Both(s + "-feelings-no-file", window, (stand, i) => ("Emo_" + Feelings[i], false, 30), Feelings.Length, false, 0, FeelingAt);
+            if (Arg("--ages") != null || Arg("--feelings") != null) return;
             await Both(s + "-crowd", window, (stand, i) => (names[i % names.Length], false, 40), each * 3, true, 2500);
             foreach (int age in new[] { 1, 3, 8, 10, 14, 25, 33, 50, 61, 70, 78, 95 })
                 await Both($"{s}-cards-{age}", window, (stand, i) => (MicroGameRpsState.MovieOf(i), true, age), 3, false);
@@ -86,6 +90,11 @@ public sealed partial class EmoticonLookCheck : Node
     }
 
     const float Wide = 160, High = 150;
+
+    // a feeling comes with a movie of its own, and some are wide: they stand further apart, one row under the other
+    static readonly string[] Feelings = ["angry", "breakdown", "enjoy", "exclamation", "feelbad", "lovely", "panic", "question"];
+    static (float, float, float)? FeelingAt(int i) => (150.35f + i % 4 * 300, 170.15f + i / 4 * 300, 0);
+
     static int Columns(Vector2 window) => Math.Max(1, (int)(window.X / UiScale.For(window) / Wide));
     static int Rows(Vector2 window) => Math.Max(1, (int)(window.Y / UiScale.For(window) / High));
 
@@ -135,7 +144,7 @@ public sealed partial class EmoticonLookCheck : Node
         return s;
     }
 
-    async Task Both(string name, Vector2 window, Func<Stand, int, (string Name, bool Card, int Age)?> of, int count, bool crowd, int moving = 0)
+    async Task Both(string name, Vector2 window, Func<Stand, int, (string Name, bool Card, int Age)?> of, int count, bool crowd, int moving = 0, Func<int, (float, float, float)?> place = null)
     {
         var pictures = new Image[2];
         float u = UiScale.For(window);
@@ -146,6 +155,7 @@ public sealed partial class EmoticonLookCheck : Node
             s.At = a =>
             {
                 int i = a.ObjectId - 1;
+                if (place != null) return place(i);
                 return crowd ? (100 + i * 97 % (int)(window.X / u - 200) + 0.35f, 140 + i * 61 % (int)(window.Y / u - 160) + 0.15f, 0)
                     : (Wide / 2 + i % columns * Wide + 0.35f, High - 10 + i / columns * High + 0.15f, a.IsPc ? 105 : 0);
             };

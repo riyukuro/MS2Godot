@@ -260,7 +260,7 @@ public partial class FullScreenLayersDriver : Node
         var pane = (MovieDialog)Get(hud, "cinematicMovie");
         pane.Visible = true;
         await Frames(5);
-        pane.Host.Invoke("setCinematic", (uint)1, "text");
+        ((CutSceneCinematicController)pane.Host.Controller).SetCinematic(3, "text");
         await Frames(40);
         await Sweep("cut scene");
         Call(hud, "UnloadCinematicPane");
@@ -343,8 +343,10 @@ public partial class FullScreenLayersDriver : Node
         void Cursor(string what)
         {
             checks++;
-            if (cursor?.Movie is not { } m) { Fail($"{what}: no mouse cursor movie", ""); return; }
-            var at = m.View.GetGlobalTransformWithCanvas() * new Vector2((float)m.Player.MouseX, (float)m.Player.MouseY);
+            Vector2 at;
+            if (cursor?.Pointer is { } drawn) at = drawn.GetGlobalTransformWithCanvas().Origin;
+            else if (cursor?.Movie is { } m) at = m.View.GetGlobalTransformWithCanvas() * new Vector2((float)m.Player.MouseX, (float)m.Player.MouseY);
+            else { Fail($"{what}: no mouse cursor", ""); return; }
             if (at.DistanceTo(rest) > 0.5f) Fail($"{what}: the drawn cursor left the mouse at rest", $"{at}, the mouse {rest}");
         }
         Cursor("before a change");

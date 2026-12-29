@@ -23,6 +23,11 @@ public sealed class CutSceneCinematicController : UiController, ICinematicPane
 
     public readonly CutSceneCinematic State;
 
+    /// <summary>What the engine draws in the movie's place (ours); null while the movie has it.</summary>
+    public NativeCutScene Native { get; private set; }
+    /// <summary>The clock, in ms.</summary>
+    public Func<uint> TickMs = static () => (uint)Environment.TickCount;
+
     /// <summary>DAT_143af62d4 / DAT_143af62d8, the client size, and GFxManager::GetMovieScale (vfunc_43 @0x141907b60).</summary>
     public int ClientWidth = 1280, ClientHeight = 720;
     public double MovieScale = 1;
@@ -46,6 +51,14 @@ public sealed class CutSceneCinematicController : UiController, ICinematicPane
     public override void OnLoadComplete()
     {
         if (Host.Entity == null) return;
+        Native = PartHost == null ? null : new NativeCutScene(Host, PartHost.Entity, () => TickMs()) { Skip = State.RequestSkip };
+        if (Native != null)
+        {
+            // the first layout came before the load was complete
+            StandNative(Host.Player.StageW, Host.Player.StageH);
+            State.Replay();
+            return;
+        }
         if (Host.Child("m_skip") is { } skip && !ReferenceEquals(skipListenerOn, skip))
         {
             skipListenerOn = skip;
@@ -60,6 +73,12 @@ public sealed class CutSceneCinematicController : UiController, ICinematicPane
     public override void Layout(double stageW, double stageH)
     {
         if (Host.Entity == null) return;
+        if (PartHost != null)
+        {
+            // none yet while it loads (OnLoadComplete); one of a load before may still be there
+            if (Native != null) StandNative(stageW, stageH);
+            return;
+        }
         if (ClientSize != null) (ClientWidth, ClientHeight, MovieScale) = ClientSize();
         Host.Align(Host.Entity, 5, 1, 1);
         var skip = Host.Child("m_skip") as AsDisplayObject;
@@ -67,6 +86,18 @@ public sealed class CutSceneCinematicController : UiController, ICinematicPane
         Host.Invoke("setStageSize", ClientWidth, ClientHeight, MovieScale);
         FitSkip(skip, skipShift);
         FitBackground(stageW);
+    }
+
+    /// <summary>The window is in the middle of the stage, which reaches a pixel over each of its edges.</summary>
+    void StandNative(double stageW, double stageH)
+    {
+        double w = stageW, h = stageH;
+        if (ClientSize != null)
+        {
+            var (width, height, scale) = ClientSize();
+            (w, h) = (Math.Min(w, width * scale), Math.Min(h, height * scale));
+        }
+        Native.Stand(PartHost.Entity, (stageW - w) / 2, (stageH - h) / 2, w, h);
     }
 
     object skipOf;
@@ -123,15 +154,16 @@ public sealed class CutSceneCinematicController : UiController, ICinematicPane
 
     public bool Loaded => Host?.Entity != null;
 
-    public void SetCinematic(int id, string text) { if (Host?.Entity != null) Host.Invoke(Host.Entity, "setCinematic", (uint)id, text); }
-    public void SetOpening(string text, bool isOpening) { if (Host?.Entity != null) Host.Invoke(Host.Entity, "setOpening", text, isOpening); }
-    public void SetIntro(string text) { if (Host?.Entity != null) Host.Invoke(Host.Entity, "setIntro", text); }
-    public void SetScript(string name, string text, string illust, int align) { if (Host?.Entity != null) Host.Invoke(Host.Entity, "setScript", name, text, illust, align); }
-    public void HideScript() { if (Host?.Entity != null) Host.Invoke("hideScript"); }
+    public void SetCinematic(int id, string text) { if (Native != null) Native.SetCinematic(id, text); else if (Host?.Entity != null) Host.Invoke(Host.Entity, "setCinematic", (uint)id, text); }
+    public void SetOpening(string text, bool isOpening) { if (Native != null) Native.SetOpening(text, isOpening); else if (Host?.Entity != null) Host.Invoke(Host.Entity, "setOpening", text, isOpening); }
+    public void SetIntro(string text) { if (Native != null) Native.SetIntro(text); else if (Host?.Entity != null) Host.Invoke(Host.Entity, "setIntro", text); }
+    public void SetScript(string name, string text, string illust, int align) { if (Native != null) Native.SetScript(name, text, illust, align); else if (Host?.Entity != null) Host.Invoke(Host.Entity, "setScript", name, text, illust, align); }
+    public void HideScript() { if (Native != null) Native.HideScript(); else if (Host?.Entity != null) Host.Invoke("hideScript"); }
 
     /// <summary>FUN_1419080b0: hideScript, hideDirect, then gotoAndPlay("_out") on m_bgInstance and m_document (FUN_140cffa50).</summary>
     public void Close()
     {
+        if (Native != null) { Native.Close(); return; }
         if (Host?.Entity == null) return;
         Host.Invoke("hideScript");
         Host.Invoke("hideDirect");
@@ -141,6 +173,7 @@ public sealed class CutSceneCinematicController : UiController, ICinematicPane
 
     public void SetSkip(bool on, string key, string label, bool skipVisible)
     {
+        if (Native != null) { Native.SetSkip(on, key, label, skipVisible); return; }
         if (Host?.Entity == null) return;
         if (skipVisible && Host.Child("m_skip") is { } skip) Host.SetVisible(skip, true);
         Host.Invoke("setSkip", on, key, label);
@@ -148,13 +181,15 @@ public sealed class CutSceneCinematicController : UiController, ICinematicPane
 
     public void SetSkipVisible(bool visible)
     {
-        if (Host?.Entity != null && Host.Child("m_skip") is { } skip) Host.SetVisible(skip, visible);
+        if (Native != null) Native.SetSkipVisible(visible);
+        else if (Host?.Entity != null && Host.Child("m_skip") is { } skip) Host.SetVisible(skip, visible);
     }
 
     /// <summary>OnPacketSetCaption (:727): the caption object (captionID 0, the type, the translated texts, the align, the offsets, the
     /// duration and the scale) goes to setCaption.</summary>
     public void SetCaption(CinematicPacket.Caption c, string text1, string text2)
     {
+        if (Native != null) { Native.SetCaption(c, text1, text2); return; }
         if (Host?.Entity == null) return;
         var o = Host.Obj();
         Host.Set(o, "captionID", 0);
