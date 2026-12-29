@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Drags every window the game opens without a server with the mouse, as a player does (res://tests/window_moves.tscn; no display
 /// needed). Each is opened by the HUD's own route, taken by its title bar and pulled to all four edges and to a free place, let go
-/// half below the lower edge, closed and opened again: it has to stop where <see cref="WindowDragPolicy"/> says, stay where it was let
+/// half below the lower edge, closed while the mouse holds it and opened again: it has to stop where <see cref="WindowDragPolicy"/> says, stay where it was let
 /// go and come back there. One the original does not let the player move has to stay in its place. What can be moved is measured
 /// against the movies by the unit suite's MovablePartsTests; this is the same through the real window, its scale and its input.
 /// <para>Args after `--`: --size WxH (1920x1080); --part K/N, every Nth route from the Kth; --only NAME, a part of a route's or
@@ -349,10 +349,20 @@ public partial class WindowMovesDriver : Node
         if (Gone()) return;
         var left = At(m);
         if (Arg("--only") != null) GD.Print($"window moves: {name}: {box}, bar {r.Y - home.Y:0.#}+{r.H:0.#}, stage {sw}x{sh}; now {c.DialogBounds()}, may go to {maxX:0.#},{maxY:0.#}");
+        // Escape while it is held: neither the window nor its arrows stay
+        var scale = GetViewport().GetVisibleRect().Size / new Vector2((float)sw, (float)sh);
+        var on = new Vector2((float)(left.X + g.X), (float)(left.Y + g.Y)) * scale;
+        Mouse(on); await Frames(2);
+        Mouse(on, true); await Frames(2);
         c.Close();
         await Frames(CloseFrames);
         if (!Gone()) c.CloseAtOnce();
         await Frames(2);
+        int stays = MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+        Mouse(on, false); await Frames(2);
+        Mouse(on + new Vector2(1, 0)); await Frames(2);
+        // what lies under it can have the arrows of its own, as the chat's bar
+        if (stays == CursorDelegate.Move && MouseCursorLayer.Cursor?.GetCursorType() != stays) Fail($"{name}: closed while it was dragged, its arrows stay");
         CloseAll();
         await Frames(2);
         try { open(); } catch (Exception) { }

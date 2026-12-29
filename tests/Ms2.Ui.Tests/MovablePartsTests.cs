@@ -17,7 +17,7 @@ namespace Ms2.Ui.Tests;
 [DataFixture] public class MovablePartsTests2 : MovablePartsTests { protected override int Part => 2; }
 [DataFixture] public class MovablePartsTests3 : MovablePartsTests { protected override int Part => 3; }
 
-public abstract class MovablePartsTests
+public abstract partial class MovablePartsTests
 {
     const int Parts = 4;
     protected abstract int Part { get; }
