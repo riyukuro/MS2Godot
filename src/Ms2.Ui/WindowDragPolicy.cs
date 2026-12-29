@@ -32,9 +32,10 @@ public static class WindowDragPolicy
     /// (close button) inside <c>[0, stageW]</c>. When a window is wider than the stage, allows sliding left just far
     /// enough to reach the close button while keeping a draggable band on screen. Always keeps the top title bar
     /// inside <c>[0, stageH]</c>, and at the bottom the upper half of the window (retail's drag rectangle, Window.as m_dragRect).
+    /// With <paramref name="below"/> the window is one that docks: all of it stays above that much of the stage's bottom.
     /// </summary>
     public static (float MinX, float MinY, float MaxX, float MaxY) ClampBounds(
-        double stageW, double stageH, float windowW, float windowH, float titleBarH)
+        double stageW, double stageH, float windowW, float windowH, float titleBarH, float? below = null)
     {
         float sw = stageW > 0 ? (float)stageW : 0f;
         float sh = stageH > 0 ? (float)stageH : 0f;
@@ -42,6 +43,7 @@ public static class WindowDragPolicy
         // retail's scaleform.ms2.controls.dialog.Window drag rectangle ends at stageHeight - getWindowHeight() * 0.5: at least the upper half of
         // the window stays on screen at the bottom (never less than the title bar, for a short window the bar is the larger part)
         float keepH = MathF.Max(EffectiveTitleBarHeight(windowH, titleBarH), windowH > 0f ? windowH * 0.5f : 0f);
+        if (below is { } free) keepH = windowH + free;
         float minX, maxX;
         if (keepW <= sw)
         {
@@ -60,19 +62,19 @@ public static class WindowDragPolicy
 
     /// <summary>Clamps a window position into <see cref="ClampBounds"/>.</summary>
     public static (float X, float Y) ClampPosition(
-        float x, float y, double stageW, double stageH, float windowW, float windowH, float titleBarH)
+        float x, float y, double stageW, double stageH, float windowW, float windowH, float titleBarH, float? below = null)
     {
         if (stageW <= 0 || stageH <= 0) return (x, y);
-        var (minX, minY, maxX, maxY) = ClampBounds(stageW, stageH, windowW, windowH, titleBarH);
+        var (minX, minY, maxX, maxY) = ClampBounds(stageW, stageH, windowW, windowH, titleBarH, below);
         return (Math.Clamp(x, minX, maxX), Math.Clamp(y, minY, maxY));
     }
 
     /// <summary>True when <paramref name="x"/>, <paramref name="y"/> lies within <see cref="ClampBounds"/> (within <paramref name="epsilon"/>).</summary>
     public static bool IsWithinBounds(
-        float x, float y, double stageW, double stageH, float windowW, float windowH, float titleBarH, float epsilon = 0.5f)
+        float x, float y, double stageW, double stageH, float windowW, float windowH, float titleBarH, float epsilon = 0.5f, float? below = null)
     {
         if (stageW <= 0 || stageH <= 0) return false;
-        var (minX, minY, maxX, maxY) = ClampBounds(stageW, stageH, windowW, windowH, titleBarH);
+        var (minX, minY, maxX, maxY) = ClampBounds(stageW, stageH, windowW, windowH, titleBarH, below);
         return x >= minX - epsilon && x <= maxX + epsilon && y >= minY - epsilon && y <= maxY + epsilon;
     }
 
@@ -84,7 +86,7 @@ public static class WindowDragPolicy
     public static (float X, float Y) SnapAndClamp(
         float x, float y, float windowW, float windowH, float titleBarH,
         double stageW, double stageH, float bottomHudMargin,
-        ReadOnlySpan<DialogRect> siblings, float threshold = DefaultSnapThreshold)
+        ReadOnlySpan<DialogRect> siblings, float threshold = DefaultSnapThreshold, float? below = null)
     {
         if (stageW <= 0 || stageH <= 0) return (x, y);
         float sw = (float)stageW;
@@ -135,17 +137,17 @@ public static class WindowDragPolicy
             y = bestY;
         }
 
-        return ClampPosition(x, y, stageW, stageH, windowW, windowH, titleBarH);
+        return ClampPosition(x, y, stageW, stageH, windowW, windowH, titleBarH, below);
     }
 
     /// <inheritdoc cref="SnapAndClamp(float, float, float, float, float, double, double, float, ReadOnlySpan{DialogRect}, float)"/>
     public static (float X, float Y) SnapAndClamp(
         float x, float y, float windowW, float windowH, float titleBarH,
         double stageW, double stageH, float bottomHudMargin,
-        List<DialogRect> siblings, float threshold = DefaultSnapThreshold) =>
+        List<DialogRect> siblings, float threshold = DefaultSnapThreshold, float? below = null) =>
         SnapAndClamp(x, y, windowW, windowH, titleBarH, stageW, stageH, bottomHudMargin,
             siblings != null ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(siblings) : ReadOnlySpan<DialogRect>.Empty,
-            threshold);
+            threshold, below);
 
     static float EffectiveTitleBarHeight(float windowH, float titleBarH)
     {

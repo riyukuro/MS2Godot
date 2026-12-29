@@ -37,7 +37,7 @@ public sealed partial class GroupChatCanvas : NativeWindowCanvas
     readonly GroupChatWindow win;
     readonly Func<HtmlImage, TextNode.ImageBox> box;
 
-    DrawLayer frame, log, scroll, buttons, inviteLight, members, input, preview, previewImage;
+    DrawLayer frame, log, link, scroll, buttons, inviteLight, members, input, preview, previewImage;
     Part invite;
     NativeFieldView field;
     PictureText groupName, userCount, inputText, senderName, memberName, memberJob, inviteText;
@@ -91,6 +91,7 @@ public sealed partial class GroupChatCanvas : NativeWindowCanvas
 
         frame = NewLayer();
         log = NewLayer();
+        link = NewLayer();
         scroll = NewLayer();
         input = NewLayer();
         buttons = NewLayer();
@@ -108,6 +109,7 @@ public sealed partial class GroupChatCanvas : NativeWindowCanvas
         if (dirty == GroupDirty.All) dirty |= Styles();
         if ((dirty & GroupDirty.Frame) != 0) DrawFrame();
         if ((dirty & GroupDirty.Log) != 0) DrawLog();
+        if ((dirty & (GroupDirty.Log | GroupDirty.Link)) != 0) DrawLink();
         if ((dirty & (GroupDirty.Scroll | GroupDirty.Log)) != 0) DrawScroll();
         if ((dirty & (GroupDirty.Buttons | GroupDirty.Frame)) != 0) { DrawButtons(); DrawInput(); }
         if ((dirty & (GroupDirty.Members | GroupDirty.Frame)) != 0) DrawMembers();
@@ -237,6 +239,17 @@ public sealed partial class GroupChatCanvas : NativeWindowCanvas
                 text.Draw(cut, style, line, new Rect2(from + At(e.Field), Size(e.Field)), Vector2.Zero, style.Color, log.Pages);
             }
         }
+    }
+
+    // the line under the link the mouse is on: the messages themselves stay as they are drawn
+    void DrawLink()
+    {
+        link.Clear();
+        var (list, over) = (win.Log, win.Link);
+        if (!over.Any || over.Entry >= list.Entries.Count || list.Entries[over.Entry] is not { Text: RichText line } e) return;
+        var r = win.LogRect;
+        ref readonly var style = ref talkStyle[e.Notice ? 0 : 1];
+        text.Underline(link.Cut(R(r)), style, line, over.Parts, new Rect2(new Vector2((float)r.X, (float)(r.Y - list.Offset)) + At(e.Field), Size(e.Field)), Vector2.Zero, style.Color, link.Pages);
     }
 
     /// <summary>A profile picture in its ground at a place; false while it is still being fetched.</summary>

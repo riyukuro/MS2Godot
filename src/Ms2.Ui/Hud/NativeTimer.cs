@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 
 namespace Ms2.Ui.Hud;
@@ -8,6 +9,7 @@ namespace Ms2.Ui.Hud;
 /// are the movies' own frames, 60 a second, measured on the running movies (the same in both versions).
 /// Two things the movies get wrong are not kept: a second that comes while a digit still turns is shown after the turn instead of
 /// being lost, and the last ten seconds beat also when the clock jumps past the tenth.
+/// The mouse drags it on a bar over its left part, as the movies' windows; beside the bar it goes to what lies below.
 /// </summary>
 public sealed class NativeTimer : NativeShownPart
 {
@@ -27,17 +29,71 @@ public sealed class NativeTimer : NativeShownPart
     /// <summary>What the clock covers at rest, in its window's own space: the room timer's, and the trigger timer's.</summary>
     public static readonly RectD RoomFace = new(0, 5, 330.7, 98.8), TriggerFace = new(0, 5, 268.4, 79.4);
 
+    /// <summary>The bar the mouse takes them by, in the same space.</summary>
+    public static readonly RectD Bar = new(0, 5, 200, 54);
+
     readonly Digit[] digits = new Digit[Digits];
     /// <summary>The trigger timer's first time stands without a turn; the room timer is reset to its own.</summary>
     public readonly bool FirstStands;
     bool set, coming = true;
     double time;
 
-    public NativeTimer(UiHost host, object clip, bool firstStands) : base(host, clip)
+    readonly AsSprite window;
+    readonly AsPlainFunction up;
+    bool fixedPlace, held;
+
+    public NativeTimer(UiHost host, NativePartHost own, bool firstStands) : base(host, own.Entity)
     {
         FirstStands = firstStands;
+        window = own.Entity;
+        up = new AsPlainFunction(host.RT, new NativeMethod("clock release", (_, _) => { LetGo(); return Rt.Undef; }));
+        Listen("mouseDown", Take);
+        HitsChanged();
         for (int i = 0; i < Digits; i++) digits[i] = new() { Old = '0', New = '0', Next = '0' };
     }
+
+    // ---- the mouse
+
+    /// <summary>The clock's place is not the player's to choose, as on a phone, whose layout has a place for it: the mouse goes to what lies below.</summary>
+    public bool Fixed
+    {
+        get => fixedPlace;
+        set
+        {
+            if (value == fixedPlace) return;
+            LetGo();
+            fixedPlace = value;
+            HitsChanged();
+        }
+    }
+
+    protected override void AddHits(AsGraphics g) { if (!fixedPlace) g.drawRect(Bar.X, Bar.Y, Bar.W, Bar.H); }
+
+    void Take()
+    {
+        if (held || fixedPlace) return;
+        held = true;
+        Host.Player.Stage.addEventListener("mouseUp", up);
+        window.startDrag();
+        Tell("OnStartDrag");
+        Tell("OnTopMostLayer");
+    }
+
+    void LetGo()
+    {
+        if (!held) return;
+        held = false;
+        Host.Player.Stage.removeEventListener("mouseUp", up);
+        Tell("OnStopDrag");
+    }
+
+    public override void Remove()
+    {
+        LetGo();
+        base.Remove();
+    }
+
+    void Tell(string call) => Host.Player.External?.Invoke(Host.Id, new object[] { call });
 
     public ref readonly Digit this[int i] => ref digits[i];
     /// <summary>The window's frame.</summary>

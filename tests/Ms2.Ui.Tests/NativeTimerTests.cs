@@ -37,7 +37,7 @@ public class NativeTimerTests
         var c = new TriggerTimerDialogController();
         var host = NativeTimer.NewHost(c, NativeTimer.TriggerFace);
         Drawn(c, host);
-        return (new NativeTimer(c.Host, host.Entity, firstStands), c);
+        return (new NativeTimer(c.Host, host, firstStands), c);
     }
 
     static void Run(NativeTimer t, int frames) { for (int i = 0; i < frames; i++) t.Advance(1 / 60.0); }
@@ -68,6 +68,105 @@ public class NativeTimerTests
                 foreach (var c in new[] { a, b }) { c.SetOffsetY(down); c.SetAlign(align); }
                 SamePlace(movie, drawn, $"trigger, align {align}, {down} down");
             }
+    }
+
+    sealed class Files : ICharacterFolder
+    {
+        readonly Dictionary<string, string> all = new();
+        public string Read(string file) => all.GetValueOrDefault(file);
+        public void Write(string file, string text) => all[file] = text;
+    }
+
+    /// <summary>A clock goes with the mouse as its movie does. Ours stops with all its width on the stage, where the movie goes half over
+    /// the edge.</summary>
+    [Test]
+    [GameData]
+    public void AClockIsDraggedAsItsMovieIs([Values] bool trigger)
+    {
+        UiController a = NewClock(trigger), b = NewClock(trigger);
+        UiHost movie = Movie(a), drawn = Drawn(b, NativeTimer.NewHost(b, trigger ? NativeTimer.TriggerFace : NativeTimer.RoomFace));
+        foreach (var (x, y) in new[] { (40, 20), (900, 500), (1500, 300), (600, -90) })
+            Assert.That(Drag(drawn, 500, 400, x, y), Is.EqualTo(Drag(movie, 500, 400, x, y)), $"to {x},{y}");
+        Assert.That(Drag(drawn, 500, 400, -40, 300), Is.EqualTo("0,300"));
+        foreach (var h in new[] { movie, drawn }) Assert.That(Drag(h, 500, 400, 700, 450, 230), Is.EqualTo("500,400"), "beside its bar");
+    }
+
+    /// <summary>A file of a version that could not drag the clock has its first place for the screen of then: the clock stands in the
+    /// middle as before. One of the original's window places it.</summary>
+    [Test]
+    [GameData]
+    public void TheRoomTimersOldFileDoesNotMoveIt()
+    {
+        string At(string place)
+        {
+            var files = new Files();
+            files.Write("TimerDialog.xml", $"<TimerDialog><transform {place} /></TimerDialog>");
+            var c = new TimerDialogController();
+            var part = NativeTimer.NewHost(c, NativeTimer.RoomFace);
+            var h = new UiHost(part.Player, c, Model) { Folder = files, ClientStageW = 1920, ClientStageH = 1080 };
+            Assert.That(h.Load(), Is.True);
+            c.LayoutAndClear(1920, 1080);
+            var e = (AsDisplayObject)h.Entity;
+            return $"{e.x:0},{e.y:0}";
+        }
+        Assert.That((At("x=\"504\" y=\"180\""), At("editAlign=\"1\" x=\"504\" y=\"180\" rateX=\"0.25\" rateY=\"0.5\"")), Is.EqualTo(("824,180", "480,540")));
+    }
+
+    /// <summary>The bar of the time stays where it is, as its movie.</summary>
+    [Test]
+    [GameData]
+    public void TheMouseDoesNotMoveTheGauge()
+    {
+        var c = new TimerGaugeDialogController();
+        foreach (var h in new[] { Movie(new TimerGaugeDialogController()), Drawn(c, NativeTimerGauge.NewHost(c)) })
+            Assert.That(Drag(h, 500, 400, 900, 500, 200), Is.EqualTo("500,400"));
+    }
+
+    static UiController NewClock(bool trigger) => trigger ? new TriggerTimerDialogController() : new TimerDialogController();
+
+    static string Drag(UiHost h, double fromX, double fromY, double x, double y, double holdX = 60)
+    {
+        var (e, p) = ((AsDisplayObject)h.Entity, h.Player);
+        (e.x, e.y) = (fromX, fromY);
+        for (int i = 0; i < 3; i++) p.Tick();
+        p.MouseMove(fromX + holdX, fromY + 30); p.Tick();
+        p.MouseButton(true); p.Tick();
+        for (int i = 1; i <= 8; i++) { p.MouseMove(fromX + holdX + (x - fromX) * i / 8, fromY + 30 + (y - fromY) * i / 8); p.Tick(); }
+        p.MouseButton(false);
+        for (int i = 0; i < 3; i++) p.Tick();
+        return $"{e.x:0},{e.y:0}";
+    }
+
+    /// <summary>The room timer's place outlives a smaller stage and a new start; a phone's layout has its own place for it, so there the
+    /// mouse goes through it.</summary>
+    [Test]
+    [GameData]
+    public void TheRoomTimerStaysWhereItWasPut()
+    {
+        var files = new Files();
+        UiHost Open()
+        {
+            var c = new TimerDialogController();
+            var part = NativeTimer.NewHost(c, NativeTimer.RoomFace);
+            var h = new UiHost(part.Player, c, Model) { Folder = files, ClientStageW = 1920, ClientStageH = 1080 };
+            Assert.That(h.Load(), Is.True);
+            c.LayoutAndClear(1920, 1080);
+            return h;
+        }
+        static string At(UiHost h) { var e = (AsDisplayObject)h.Entity; return $"{e.x:0},{e.y:0}"; }
+        var h = Open();
+        Assert.That(At(h), Is.EqualTo("824,180"), "its first place");
+        Assert.That(Drag(h, 824, 180, 300, 240), Is.EqualTo("300,240"));
+        h.Controller.Resize(1920, 1080, 1920, 1080);
+        Assert.That(At(h), Is.EqualTo("300,240"), "another layout");
+        h.Unload();
+        h = Open();
+        Assert.That(At(h), Is.EqualTo("300,240"), "a new start");
+        ((TimerDialogController)h.Controller).Clock.Fixed = true;
+        Assert.That(Drag(h, 300, 240, 600, 500), Is.EqualTo("300,240"), "a phone");
+        Assert.That(((AsContainer)h.Entity).VisibleBounds().IsEmpty, Is.True, "a phone's has no bar, so its size is the clock's own");
+        ((TimerDialogController)h.Controller).Clock.Fixed = false;
+        Assert.That(Drag(h, 300, 240, 600, 500), Is.EqualTo("600,500"));
     }
 
     [Test]
