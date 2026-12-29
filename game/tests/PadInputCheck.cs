@@ -301,7 +301,7 @@ public partial class PadInputDriver : Node
             case 17:
                 Check(!Input.IsMouseButtonPressed(MouseButton.Left), "the pad pulled with its click held left the left mouse button down");
                 Check(PadInput.Shared.CursorMode, "the pad pulled left the cursor mode (the client keeps it)");
-                Check(CursorType != 10, $"the pad pulled still shows cursor type {CursorType}");
+                Check(CursorType is MouseCursorController.Hand or MouseCursorController.Interact, $"the pad pulled does not show the mouse's cursor, the hand or the one over what can be used: type {CursorType}");
                 Button(JoyButton.LeftStick, false);
                 Pulled(true);
                 break;
