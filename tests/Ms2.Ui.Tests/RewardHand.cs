@@ -76,6 +76,7 @@ static class RewardHand
         IsAt(to, "the movie opens where the window was put");
         look(BoardLook.Phone);
         Hold();
+        host().Invoke(host().Entity, "stopTweens"); // the page has no bar: its opening motion is not ended by a stored place
         c.LoadTransform();
         c.SaveTransform();
         IsAt((0, 0), "the page fills the screen");

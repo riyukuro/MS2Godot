@@ -48,6 +48,7 @@ public partial class HudScene
     T WireBrowser<T>(T c, System.Action open, System.Func<MovieDialog> takeMovie) where T : WebBrowserDialogController
     {
         c.Service = WebBrowser.Service;
+        c.Gms2 = Gms2Community();   // the global client always sends the news request on load
         c.FeatureEnabled = hudModel.IsFeatureEnabled;
         c.UiScale = () => MovieDialog.UnitsPerPixel(c, u);
         c.OpenRequested += open;

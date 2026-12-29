@@ -460,6 +460,11 @@ public sealed record MassiveConstructionEvent(int Id, IReadOnlyList<uint> FieldI
 /// (m_d0) OnStart (:4952-4958) adds to the game rule's ignored construction lock ids.</summary>
 public sealed record IgnoreConstructionLockEvent(int Id, IReadOnlyList<long> AccountIds);
 
+/// <summary>One GameEventQuestTag (gameevent.cpp:1334-1341 vfunc_4): the event id, the tag (m_d0), the begin (m_28) and the end (m_38).
+/// OnStart (@0x1403be3f0) makes an EventQuestContext of the tag and the end time (the global client's has no begin time) and adds it to
+/// the game rule's event quests (CGameRule::AddEventQuest); vfunc_6 (@0x1403be5c0) removes the tag again.</summary>
+public sealed record QuestTagEvent(int Id, string Tag, long Begin, long End);
+
 /// <summary>One GameEventLobbyMap (commonfiles/gameeventlobbymap.cpp:86): the event id and the map (m_mapId) OnStart (@0x14041c3a0)
 /// sets as the game rule's lobby map.</summary>
 public sealed record LobbyMapEvent(int Id, int MapId);
@@ -1200,8 +1205,13 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 r.ReadInt(); r.ReadLong();
                 return true;
             case "QuestTag":            // :1245: id, W, L, L
-                r.ReadInt(); W(r); r.ReadLong(); r.ReadLong();
+            {
+                int id = r.ReadInt();
+                string tag = r.ReadUnicodeString();
+                long begin = r.ReadLong();
+                contexts?.Add(new QuestTagEvent(id, tag, begin, r.ReadLong()));
                 return true;
+            }
             case "DungeonOpenPeriod":   // :1771-1777: id, W, L, L
             {
                 int id = r.ReadInt();

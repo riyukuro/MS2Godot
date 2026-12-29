@@ -60,6 +60,11 @@ public class WebBrowserDialogController : UiController
     /// before the page opens. Navigate(url, bOnce) sets it to bOnce.</summary>
     public bool WaitsForToken { get; private set; } = true;
 
+    /// <summary>The global client's dialog: its OnLoadComplete always sends the news request (uiwebbrowser.cpp:169-172, the m_b18d test
+    /// is left out) and never opens the page without a token (:190-194), so a Navigate with once = false still waits for the reply.
+    /// Set by the host from the session's protocol.</summary>
+    public bool Gms2;
+
     /// <summary>m_strUrl: the expanded address the next vfunc_89 opens; empty for the maview home.</summary>
     public string PendingUrl { get; private set; } = "";
 
@@ -122,8 +127,9 @@ public class WebBrowserDialogController : UiController
 
     /// <summary>
     /// OnLoadComplete (@0x141b4f820): UIDialog's; setBrowserSize; the six buttons bound; the size buttons; the target size
-    /// (m_textureSize over the UI scale); the news request while m_b18d; the position floored; the stored page when feature 0x5c
-    /// is off and no address is pending; the browser shown; and without a token to wait for, the page opened now.
+    /// (m_textureSize over the UI scale); the news request while m_b18d (always on the global client); the position floored; the stored page when feature 0x5c
+    /// is off and no address is pending; the browser shown; and without a token to wait for, the page opened now (the global
+    /// client always waits).
     /// </summary>
     public override void OnLoadComplete()
     {
@@ -141,12 +147,12 @@ public class WebBrowserDialogController : UiController
         uint target = (uint)(TextureSize / scale);
         Host.Set(e, "m_targetWidth", target);                         // FUN_14135eda0
         Host.Set(e, "m_targetHeight", target);
-        if (WaitsForToken) NewsRequested?.Invoke(true, Browser);
+        if (WaitsForToken || Gms2) NewsRequested?.Invoke(true, Browser);
         Host.Set(e, "x", Math.Floor(Rt.ToNumber(Host.Get(e, "x"))));
         Host.Set(e, "y", Math.Floor(Rt.ToNumber(Host.Get(e, "y"))));
         if (!FeatureEnabled(0x5c) && PendingUrl.Length == 0) PendingUrl = Stored;
         Show(true);
-        if (!WaitsForToken) OpenPage("");
+        if (!WaitsForToken && !Gms2) OpenPage("");
     }
 
     void Bind(string name, Action click)

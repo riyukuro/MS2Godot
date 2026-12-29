@@ -368,6 +368,10 @@ public class PoolThreadEngineCallTests
             "SkySight.Release on a bake still running: disposes the cancel source once the bake ends (no engine call)"),
         new("scripts/StallRecorder.cs", "new Thread(sampler.Run)", null,
             "the stall recorder's sampler (off unless MS2_STALL is set): reads /proc and writes its TSV, no engine call; the recorder stops and joins it when it leaves the tree"),
+        new("scripts/SpeechDispatcher.cs", "Task.Run(Answers)", null,
+            "whether Linux's speech service answers: libspeechd loaded, one connection opened and closed (native calls that touch no " +
+            "engine object); the main thread reads the answer from the task (ServiceVoices) and makes the engine's own calls, so one " +
+            "left at the quit asks nothing of the engine"),
         new("scripts/UpdateCheckHost.cs", "Task.Run(() => RunCheckOffThread(", null,
             "daily GitHub release update check: plain HTTPS GET and JSON/cache read/write in Ms2.Formats outside the gate, then stores result in a volatile holder and runs CallDeferred back to CheckCompleted under EngineCalls.Gate while EngineCalls.Closed is unset"),
         new("ui/UiAssets.cs", "f.GetHeight(16)", "EngineCalls.Gate",
