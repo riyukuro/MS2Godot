@@ -48,6 +48,7 @@ public sealed class NativeTimer : NativeShownPart
         window = own.Entity;
         up = new AsPlainFunction(host.RT, new NativeMethod("clock release", (_, _) => { LetGo(); return Rt.Undef; }));
         Listen("mouseDown", Take);
+        MovedBy(_ => !fixedPlace);
         HitsChanged();
         for (int i = 0; i < Digits; i++) digits[i] = new() { Old = '0', New = '0', Next = '0' };
     }

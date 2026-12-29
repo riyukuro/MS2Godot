@@ -113,6 +113,12 @@ public partial class OptionNativeDriver
             Near("the hint of the search, down", hint.GetCenter().Y, (search.Height - 10) / 2, 3);
         }
 
+        // the button in the search field stands three in from its end, its top and its bottom, with the magnifier in its middle
+        var (box, go) = (OptionWindow.SearchBox, OptionWindow.GoBox);
+        Near("the search button, from the field's end", box.Right - go.Right, 3, .1);
+        Near("the search button, from the field's top", go.Y - box.Y, 3, .1);
+        Middle("the magnifier", go, 4, 4);
+
         double? edge = null;
         for (int i = 0; i < win.Form.CurrentGroup.Sheets.Count; i++)
         {

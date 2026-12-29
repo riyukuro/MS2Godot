@@ -405,6 +405,33 @@ public partial class HudTests
         ("beside", t => { t.To(-60, 60); t.Down(); t.Let(); }, t => t.Closes + t.Calls),
         ("the trace button", t => { t.Click(60, 34 + 268 + 105); t.Frames(40); t.By(1, 0); }, t => t.Closes + t.Calls));
 
+    /// <summary>The tracker is dragged under the plain pointer, as the movie's: what lies under the mouse there is never one of its drag
+    /// buttons itself. One tracker after the other: both write the pointer of the thread.</summary>
+    [Test, GameData]
+    public void NativeTracker_HasTheMoviesPointer()
+    {
+        static List<string> Of(bool native)
+        {
+            var t = new TrackerRig(native);
+            var pointer = new MoviePointer(t.H.Player);
+            var said = new List<string>();
+            t.Build(t.Mission(2), false, t.Quest(1, 1, go: "gotoNpc"), t.Quest(2, 2));
+            t.Frames(40);
+            for (double y = 6; y < 420; y += 9)
+                foreach (double x in new[] { 10.0, 60, 100, 147, 200, 278 }) { t.To(x, y); said.Add($"at {x},{y}: {pointer.Type}"); }
+            t.To(100, 180);
+            t.Down();
+            t.By(-50, 40);
+            said.Add($"dragged: {pointer.Type}");
+            t.Let();
+            said.Add($"let go: {pointer.Type}");
+            return said;
+        }
+        var movie = Of(false);
+        Assert.That(movie, Has.All.EndsWith(": 0"));
+        Assert.That(Of(true), Is.EqualTo(movie));
+    }
+
     [Test, GameData]
     public void NativeTracker_IsMovedAsTheMovie()
     {

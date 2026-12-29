@@ -224,6 +224,7 @@ public sealed class UiHost
         // setters with null, as the client's does before the movie's closures go
         Model.ItemSlotUnregistered -= ClearBinding;
         if (Player?.HostLoader is { } loader) RT.Guard("unload " + Id, () => loader.unloadAndStop());
+        PointerGone();
         DestroyOwnedTooltips();
         Entity = null;
     }
@@ -255,6 +256,18 @@ public sealed class UiHost
     void GiveKeys()
     {
         if (Controller.Host == null || Controller.Host == this) Controller.GiveKeys();
+    }
+
+    uint ownPointer;     // the type a movie with a cursor class of its own sent last
+
+    /// <summary>What the dialog shows leaves the screen, closed or hidden with all of its layer: the pointer it set does not outlive it, for
+    /// no mouse event comes from it any more that would put the hand back.</summary>
+    public void PointerGone()
+    {
+        Cursor?.ViewGone();
+        if (!CursorDelegate.OfWhatIsUnder(ownPointer)) return;
+        ownPointer = CursorDelegate.Hand;
+        Player?.External?.Invoke("MouseCursor", new object[] { "fireCursorEvent", CursorDelegate.Hand });
     }
 
     /// <summary>Destroys any tooltips this host created in the shared tooltip movie and clears its remap table.
@@ -300,6 +313,7 @@ public sealed class UiHost
         if (ev == "MouseCursor")
         {
             // GFxMovieMain::vfunc_4 (gfxmoviemain.cpp:139-146): FindMovie(6)->vfunc_3(args[0], the rest), the cursor movie
+            if (Cursor == null && args.Length > 1 && Rt.ToString(args[0]) == "fireCursorEvent") ownPointer = (uint)Rt.ToNumber(args[1]);
             if (args.Length > 0 && MouseCursor is { } c)
                 RT.Guard("MouseCursor", () => c.Call(Rt.ToString(args[0]), args.Skip(1).Select(FromAs).ToArray()));
             return null;

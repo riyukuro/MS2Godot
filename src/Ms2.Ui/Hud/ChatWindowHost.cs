@@ -11,8 +11,9 @@ namespace Ms2.Ui.Hud;
 public sealed class ChatWindowHost : NativeWindowHost
 {
     public const double StageWidth = 1920, StageHeight = 1200;
-    /// <summary>The cursor of a window's resize handle (DelegateMouseCursor's type of a ResizeButton).</summary>
-    public const uint ResizeCursor = 6;
+    /// <summary>The cursor of a window's resize handle (DelegateMouseCursor's types of a ResizeButton): at a lower right corner, and at
+    /// an upper right one, as the chat's.</summary>
+    public const uint ResizeCursor = 6, ResizeUpCursor = 7;
 
     public readonly ChatWindow Window;
 
@@ -108,7 +109,7 @@ public sealed class ChatWindowHost : NativeWindowHost
     {
         ChatPart.Bar => CursorDelegate.Move,
         ChatPart.Input => CursorDelegate.Text,
-        ChatPart.Resize => ResizeCursor,
+        ChatPart.Resize => ResizeUpCursor,
         ChatPart.Log when Window.LinkAt(x, y) != null => CursorDelegate.Interact,
         _ => CursorDelegate.Hand,
     };

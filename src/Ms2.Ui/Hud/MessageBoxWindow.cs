@@ -516,6 +516,11 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
         return hit;
     }
 
+    /// <summary>The box is dragged by its ground; one that is a picture or a scene stays in its place.</summary>
+    bool Movable => Layout is { Painted: false, Staged: false };
+    /// <summary>A press at a place of the box takes hold of it to move it.</summary>
+    public bool HeldAt(double x, double y) => Movable && HitTest(x, y).Part == BoxSpot.Panel;
+
     /// <summary>The binding of the item under a place, null for none.</summary>
     public string SlotOf(BoxHit hit) => hit.Part switch
     {
@@ -607,7 +612,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
         if (Hover.Part != BoxSpot.Panel || ((Layout.Painted || Layout.Staged) && Phone == null)) return;
         LetGo();
         if (Phone != null && HasScroll && scroll.Last > 0 && Laid.Message.Holds(x, y)) { pulled = (scroll.First, y); return; }
-        if (Layout.Painted || Layout.Staged) return;
+        if (!Movable) return;
         taken = true;
         WindowDrag?.Invoke();
     }

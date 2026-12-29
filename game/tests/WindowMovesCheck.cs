@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Drags every window the game opens without a server with the mouse, as a player does (res://tests/window_moves.tscn; no display
 /// needed). Each is opened by the HUD's own route, taken by its title bar and pulled to all four edges and to a free place, let go
-/// half below the lower edge, closed and opened again: it has to stop where <see cref="WindowDragPolicy"/> says, stay where it was let
+/// half below the lower edge, closed while the mouse holds it and opened again: it has to stop where <see cref="WindowDragPolicy"/> says, stay where it was let
 /// go and come back there. One the original does not let the player move has to stay in its place. What can be moved is measured
 /// against the movies by the unit suite's MovablePartsTests; this is the same through the real window, its scale and its input.
 /// <para>Args after `--`: --size WxH (1920x1080); --part K/N, every Nth route from the Kth; --only NAME, a part of a route's or
@@ -49,7 +49,7 @@ public partial class WindowMovesDriver : Node
     HudScene hud;
     int failures;
     readonly HashSet<Type> seen = new();
-    readonly List<string> moved = new(), stayed = new(), unopened = new();
+    readonly List<string> moved = new(), stayed = new(), unopened = new(), pointers = new();
 
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     void Fail(string what) { failures++; GD.Print("window moves: FAIL " + what); }
@@ -62,6 +62,7 @@ public partial class WindowMovesDriver : Node
         catch (Exception e) { Fail(e.ToString()); }
         GD.Print($"window moves: dragged {moved.Count}: {string.Join(" ", moved)}");
         GD.Print($"window moves: stayed {stayed.Count}: {string.Join(" ", stayed)}");
+        GD.Print($"window moves: pointer over the bar/while dragged: {string.Join(" ", pointers)}");
         GD.Print($"window moves: opened nothing: {string.Join(" ", unopened)}");
         if (moved.Count == 0 && Arg("--only") == null) Fail("no window was dragged");
         GD.Print("window moves: " + (failures == 0 ? "OK" : $"FAIL ({failures})"));
@@ -102,6 +103,8 @@ public partial class WindowMovesDriver : Node
         Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
     }
     bool held;
+    /// <summary>The pointer over the place a window is taken by, and while it is dragged.</summary>
+    int pointerOver, pointerHeld;
 
     /// <summary>Takes a window at a place of its stage and lets it go this far from there, in units of the stage.</summary>
     async Task Drag(MovieDialog m, double x, double y, double dx, double dy)
@@ -110,9 +113,16 @@ public partial class WindowMovesDriver : Node
         Vector2 Pixel(double sx, double sy) => new Vector2((float)sx, (float)sy) * scale;
         Mouse(Pixel(x, y));
         await Frames(2);
+        pointerOver = MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
         Mouse(Pixel(x, y), true);
         await Frames(1);
-        for (int i = 1; i <= 4; i++) { Mouse(Pixel(x + dx * i / 4, y + dy * i / 4)); await Frames(1); }
+        pointerHeld = MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+        for (int i = 1; i <= 4; i++)
+        {
+            Mouse(Pixel(x + dx * i / 4, y + dy * i / 4));
+            await Frames(1);
+            if (MouseCursorLayer.Cursor?.GetCursorType() is { } now && now != pointerHeld) pointerHeld = now;
+        }
         await Frames(8);     // a movie takes the mouse at its own rate, which can be lower than ours
         Mouse(Pixel(x + dx, y + dy), false);
         await Frames(3);
@@ -319,6 +329,8 @@ public partial class WindowMovesDriver : Node
             var now = At(m);
             if (now == at) continue;
             grip = (x - at.X, y - at.Y);
+            pointers.Add($"{c.GetType().Name}={pointerOver}/{pointerHeld}");
+            if (pointerOver != CursorDelegate.Move || pointerHeld != CursorDelegate.Move) Fail($"{name}: the pointer over its title bar is of type {pointerOver}, dragged {pointerHeld}: not the four arrows");
             break;
         }
         if (grip is not { } g) { Fail($"{name}: cannot be dragged by its title bar"); return; }
@@ -337,10 +349,20 @@ public partial class WindowMovesDriver : Node
         if (Gone()) return;
         var left = At(m);
         if (Arg("--only") != null) GD.Print($"window moves: {name}: {box}, bar {r.Y - home.Y:0.#}+{r.H:0.#}, stage {sw}x{sh}; now {c.DialogBounds()}, may go to {maxX:0.#},{maxY:0.#}");
+        // Escape while it is held: neither the window nor its arrows stay
+        var scale = GetViewport().GetVisibleRect().Size / new Vector2((float)sw, (float)sh);
+        var on = new Vector2((float)(left.X + g.X), (float)(left.Y + g.Y)) * scale;
+        Mouse(on); await Frames(2);
+        Mouse(on, true); await Frames(2);
         c.Close();
         await Frames(CloseFrames);
         if (!Gone()) c.CloseAtOnce();
         await Frames(2);
+        int stays = MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+        Mouse(on, false); await Frames(2);
+        Mouse(on + new Vector2(1, 0)); await Frames(2);
+        // what lies under it can have the arrows of its own, as the chat's bar
+        if (stays == CursorDelegate.Move && MouseCursorLayer.Cursor?.GetCursorType() != stays) Fail($"{name}: closed while it was dragged, its arrows stay");
         CloseAll();
         await Frames(2);
         try { open(); } catch (Exception) { }

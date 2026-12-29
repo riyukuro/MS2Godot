@@ -23,7 +23,8 @@ public static class StartupDisplay
         var (width, height) = ScreenMode.Modes.Available(storedWidth, storedHeight);   // the size the start uses (ScreenModes.Startup)
         var placed = ScreenMode.StartRect(new WindowRequest(mode == 0, mode == 2, width, height));
         return StartupDisplayFile.Render(mode, width, height, g.MultisamplingIndex, g.Vsync, screenWidth, screenHeight, OperatingSystem.IsWindows(),
-            Settings.PathTracingNextStart, initialScreen, primary, placed is { } p ? (p.Position.X, p.Position.Y, p.Size.X, p.Size.Y) : null);
+            Settings.PathTracingNextStart, initialScreen, primary, placed is { } p ? (p.Position.X, p.Position.Y, p.Size.X, p.Size.Y) : null,
+            centred: mode != 1 && ScreenMode.EngineCentresOverScreen());
     }
 
     /// <summary>Writes the file for <paramref name="g"/> unless the run is not the user's own (a test run with its own options

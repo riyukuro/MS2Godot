@@ -276,6 +276,18 @@ public class ChatWindowHostTests
         Assert.That(chat.Native, Is.Null);
     }
 
+    /// <summary>The middle of the resize handle, on the stage.</summary>
+    (double X, double Y) Handle(bool ours, Player p, AsMovieClip entity)
+    {
+        if (ours)
+        {
+            var r = drawn.Window.ResizeRect;
+            return entity.LocalToGlobal(r.X + r.W / 2, r.Y + r.H / 2);
+        }
+        var b = ((AsDisplayObject)entity.getChildByName("m_resize")).GetBounds((AsDisplayObject)p.Root);
+        return (b.X + b.W / 2, b.Y + b.H / 2);
+    }
+
     /// <summary>The handle stands at the upper right corner: the window grows to the right and up, its lower left corner stays.</summary>
     [TestCase(false)]
     [TestCase(true)]
@@ -286,17 +298,7 @@ public class ChatWindowHostTests
         var entity = (AsMovieClip)chat.FindEntity();
         (entity.x, entity.y) = (300, 500);
         var p = host.Player;
-        double hx, hy;
-        if (ours)
-        {
-            var r = drawn.Window.ResizeRect;
-            (hx, hy) = entity.LocalToGlobal(r.X + r.W / 2, r.Y + r.H / 2);
-        }
-        else
-        {
-            var b = ((AsDisplayObject)entity.getChildByName("m_resize")).GetBounds((AsDisplayObject)p.Root);
-            (hx, hy) = (b.X + b.W / 2, b.Y + b.H / 2);
-        }
+        var (hx, hy) = Handle(ours, p, entity);
         double w = entity.width, h = entity.height, bottom = entity.y + h;
         p.MouseMove(hx, hy);
         p.MouseButton(true);
@@ -332,6 +334,35 @@ public class ChatWindowHostTests
         Assert.That(seen, Does.Contain(CursorDelegate.Interact), "over the line with the link");
         Assert.That(w.LinkAt(x, log.Y + log.H + 10), Is.Null, "below the log");
         Assert.That(CursorAt(log.X + 10, log.Y + log.H + 10), Is.Not.EqualTo(CursorDelegate.Interact), "beside the log");
+    }
+
+    /// <summary>The pointer over the handle, before and while it is dragged, is that of the movie: the arrow goes to the upper right.</summary>
+    [Test]
+    [GameData]
+    public void TheHandleHasTheMoviesPointer()
+    {
+        string Of(bool ours)
+        {
+            var host = Open(ours);
+            var e = (AsMovieClip)chat.FindEntity();
+            var p = host.Player;
+            var pointer = new MoviePointer(p);
+            string said = "";
+            void To(double x, double y) { p.MouseMove(e.x + x, e.y + y); p.Tick(); p.Tick(); said += pointer.Type; }
+            var (x, y) = Handle(ours, p, e);
+            (x, y) = (x - e.x, y - e.y);
+            To(100, 100);
+            To(x, y);
+            p.MouseButton(true);
+            To(x + 20, y - 20);
+            p.MouseButton(false);
+            To(100, 100);
+            Shut(host);
+            return said;
+        }
+        string movie = Of(false);
+        Assert.That(movie, Is.EqualTo("0770"));
+        Assert.That(Of(true), Is.EqualTo(movie));
     }
 
     /// <summary>The link under the mouse is underlined in both forms, until the mouse leaves it.</summary>

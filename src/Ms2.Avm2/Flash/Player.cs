@@ -2800,17 +2800,22 @@ namespace Ms2.Avm2.Flash
         AsSprite dragging; double dragDx, dragDy; RectD? dragBounds;
         internal void StartDrag(AsSprite s, bool lockCenter, RectD? bounds)
         {
+            if (dragging != s) DragPlace = null;
             dragging = s; dragBounds = bounds;
             var (px, py) = s.Parent?.GlobalToLocal(MouseX, MouseY) ?? (MouseX, MouseY);
             dragDx = lockCenter ? 0 : s.Matrix.Tx - px; dragDy = lockCenter ? 0 : s.Matrix.Ty - py;
         }
-        internal void StopDrag(AsSprite s) { if (dragging == s) dragging = null; }
+        internal void StopDrag(AsSprite s) { if (dragging == s) CancelDrag(); }
         /// <summary>A sprite is being dragged (startDrag until stopDrag): it follows the mouse wherever the mouse is.</summary>
         public bool Dragging => dragging != null;
         /// <summary>The sprite being dragged, or null.</summary>
         public AsSprite DraggedSprite => dragging;
         /// <summary>Ends a drag without any event (the movie is going away mid-drag).</summary>
-        public void CancelDrag() => dragging = null;
+        public void CancelDrag() { dragging = null; DragPlace = null; }
+        /// <summary>Not the client's: where the host lets the sprite of this drag stand when the mouse takes it to a place of its parent's
+        /// space (an edge that draws it). Asked before the sprite is put there, so it never stands at both places in turn. Gone with the
+        /// drag; null: at the mouse.</summary>
+        public Func<double, double, (double X, double Y)> DragPlace;
         /// <summary>A sprite the host draws over every other movie of the screen (DragManager's drag sprite, set by the
         /// screen's stage), or null.</summary>
         public AsDisplayObject DrawnOnTop
@@ -2830,6 +2835,7 @@ namespace Ms2.Avm2.Flash
             var (px, py) = dragging.Parent?.GlobalToLocal(MouseX, MouseY) ?? (MouseX, MouseY);
             double nx = px + dragDx, ny = py + dragDy;
             if (dragBounds is { } b && !b.IsEmpty) { nx = Math.Clamp(nx, b.X, b.X + b.W); ny = Math.Clamp(ny, b.Y, b.Y + b.H); }
+            if (DragPlace != null) (nx, ny) = DragPlace(nx, ny);
             var dm = dragging.Matrix; dm.Tx = nx; dm.Ty = ny; dragging.Matrix = dm; dragging.ScriptMoved();
         }
     }

@@ -44,6 +44,44 @@ public partial class OptionNativeDriver
 
     int PageNow => Host.Movie.Dialog.Tab;
 
+    /// <summary>The button in the search field and that in the filter of the keys are the other windows' (bag, shop, quest journal): most of
+    /// it is yellow under the mouse, and none at rest.</summary>
+    async Task Magnifiers()
+    {
+        await Magnifier("search", OptionWindow.GoBox);
+        foreach (int n in Numbers())
+        {
+            if (!Host.ShowTab(n) || !Window.OnKeys) continue;
+            await Magnifier("filter", Window.Box(new(OptionSpot.FilterClear)));
+            return;
+        }
+        Check(false, "no page has the keys");
+    }
+
+    async Task Magnifier(string what, OptionBox b)
+    {
+        foreach (bool over in new[] { false, true })
+        {
+            var at = over ? On(b.X + 3, b.Y + 3) : new Vector2(1, 1);       // the pointer's picture would hide the middle
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            await Seconds(.6);
+            if (MouseCursorLayer.Instance is { } cursor) cursor.Visible = false;
+            await Frames(2);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = GetViewport().GetTexture().GetImage();
+            var box = (Rect2I)On(b);
+            int yellow = 0;
+            for (int y = box.Position.Y; y < box.End.Y; y++)
+                for (int x = box.Position.X; x < box.End.X; x++)
+                    if (image.GetPixel(x, y) is { R8: > 200, G8: > 140, B8: < 110 }) yellow++;
+            double share = yellow / (double)Math.Max(1, box.Area);
+            GD.Print(FormattableString.Invariant($"option native: the {what}'s button, mouse over it {over}: {share:0.00} yellow"));
+            Check(over ? share > .4 : share < .05, FormattableString.Invariant($"the {what}'s button is not the other windows' one: {share:0.00} yellow with the mouse {(over ? "over it" : "away")}"));
+            Save(image, $"{what}-{(over ? "over" : "rest")}");
+            if (MouseCursorLayer.Instance is { } shown) shown.Visible = true;
+        }
+    }
+
     /// <summary>
     /// The option "Original windows" pressed and applied in the window itself brings the original one, on the same page, and the other way
     /// round; closing and opening in one frame leaves one open window; an open list closes with Escape first; a larger text keeps the place;
@@ -53,6 +91,7 @@ public partial class OptionNativeDriver
     {
         Settings.OriginalInventory = Settings.ScreenReader = false;     // a run before this one may have saved it
         await Open();
+        await Magnifiers();
         if (await Reach("m_originalInventory") is not { } original) return;
         int page = PageNow;
         await Press(Window.BoxOf(original), .05);

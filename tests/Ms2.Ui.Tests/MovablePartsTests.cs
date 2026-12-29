@@ -17,7 +17,7 @@ namespace Ms2.Ui.Tests;
 [DataFixture] public class MovablePartsTests2 : MovablePartsTests { protected override int Part => 2; }
 [DataFixture] public class MovablePartsTests3 : MovablePartsTests { protected override int Part => 3; }
 
-public abstract class MovablePartsTests
+public abstract partial class MovablePartsTests
 {
     const int Parts = 4;
     protected abstract int Part { get; }
@@ -440,6 +440,57 @@ public abstract class MovablePartsTests
         var again = Open(row, false, folder).At;
         var wanted = row.Moves == "forgets" ? place : left;
         if (Math.Abs(again.X - wanted.X) > 1.5 || Math.Abs(again.Y - wanted.Y) > 1.5) bad.Add($"opened again at {again.X:0.#},{again.Y:0.#}, left at {left.X:0.#},{left.Y:0.#}, first at {place.X:0.#},{place.Y:0.#}");
+        return true;
+    });
+
+    /// <summary>The pointer over a place a window is held by, while it is dragged, after it is let go there, and beside the window.</summary>
+    static string WhileDragged(Shown s, (double X, double Y) grip)
+    {
+        var pointer = new MoviePointer(s.H.Player);
+        var p = s.H.Player;
+        var said = new List<uint>();
+        void Move(double x, double y) { p.MouseMove(x, y); s.Wait(2); said.Add(pointer.Type); }
+        var at = s.At;
+        double sx = at.X > FullW / 2 ? -1 : 1, sy = at.Y > FullH / 2 ? -1 : 1;     // to where there is room
+        var (x, y) = (at.X + grip.X, at.Y + grip.Y);
+        Move(x, y);
+        p.MouseButton(true);
+        for (int i = 1; i <= 3; i++) Move(x + 20 * i * sx, y + 15 * i * sy);
+        p.MouseButton(false);
+        Move(x + 60 * sx, y + 45 * sy);
+        Move(sx > 0 ? FullW - 2 : 2, FullH - 2);
+        return string.Join(" ", said);
+    }
+
+    /// <summary>The pointer over each of the places.</summary>
+    static uint[] Over(Shown s, (int X, int Y)[] places)
+    {
+        var pointer = new MoviePointer(s.H.Player);
+        var at = s.At;
+        return places.Select(g => { s.H.Player.MouseMove(at.X + g.X, at.Y + g.Y); s.Wait(1); return pointer.Type; }).ToArray();
+    }
+
+    /// <summary>The pointer with the four arrows over what a window or a part of the screen is dragged by, and as long as it is, where the
+    /// original has it.</summary>
+    [Test, GameData]
+    public void TheBarHasTheMoviesPointer() => Sweep(r => r.Native && r.Moves is not ("fixed" or "none") && r.Controller is not ("MainPlayerInfo" or "Minimap" or "Messenger"), 15, (row, bad) =>
+    {
+        if (Open(row, false) is not { } movie || Open(row, true) is not { } ours) return false;     // not in this version of the game
+        double w = Math.Min(ours.C.WindowClampWidth(), movie.C.WindowClampWidth()), h = ours.C.WindowClampHeight();
+        var both = Grips(() => Open(row, false), w, h).Grips.Intersect(Grips(() => Open(row, true), w, h).Grips).OrderBy(p => p.Y).ThenBy(p => p.X).ToArray();
+        (double, double) byTheirs, byOurs;
+        if (both.Length > 0)
+        {
+            var (a, b) = (Over(Open(row, false), both), Over(Open(row, true), both));
+            for (int i = 0; i < both.Length; i++) if (a[i] != b[i]) bad.Add($"at {both[i]} the original's pointer is {a[i]}, ours {b[i]}");
+            byTheirs = byOurs = both[both.Length / 2];
+        }
+        // a part whose size is not a window's is held at one place, and one without what it shows not at all
+        else if (Grip(() => Open(row, false), out _) is { } t && Grip(() => Open(row, true), out _) is { } o) (byTheirs, byOurs) = (t, o);
+        else return false;
+        string of = WhileDragged(Open(row, false), byTheirs), mine = WhileDragged(Open(row, true), byOurs);
+        TestContext.Out.WriteLine($"{row}: {both.Length} places, dragged {of} / {mine}");
+        if (of != mine) bad.Add($"dragged, the original's pointer is {of}, ours {mine}");
         return true;
     });
 

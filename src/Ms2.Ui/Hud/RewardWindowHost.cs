@@ -40,7 +40,7 @@ public abstract class RewardWindowHost : NativeWindowHost
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes => (window.Width, window.Height, window.BarAt.Width, window.BarAt.Height);
     protected override (double X, double Y, double BarX, double BarY) Places => (0, 0, window.BarAt.X, window.BarAt.Y);
-    protected override bool BarAt(double x, double y) => window.HitTest(x, y).Part == RewardPart.Bar;
+    protected override bool BarAt(double x, double y) => window.HeldAt(x, y);
     protected override string SlotAt(double x, double y) => window.BindingOf(window.HitTest(x, y));
     protected override long ItemIn(string binding) => ItemOf(Host, binding);
 

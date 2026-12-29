@@ -50,6 +50,7 @@ public sealed class NativeEventWidget : NativeHudPart
         up = new AsPlainFunction(host.RT, new NativeMethod("widget release", (_, _) => { LetGo(true); return Rt.Undef; }));
         move = new AsPlainFunction(host.RT, new NativeMethod("widget drag", (_, _) => { Drag(); return Rt.Undef; }));
         Listen("mouseDown", Down);
+        MovedBy(hit => hit is Spot.Ground && !Phone);
         HitsChanged();
     }
 
