@@ -790,9 +790,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         if (search == null) return;
         static void Put(NativeTextField f, OptionBox b) => f.Place(b.X, b.Y, b.Width, b.Height);
         Put(search, SearchText);
-        OptionBox box;
         Put(filter, FilterText);
-        for (int i = 0; i < inputRows.Count; i++) { box = BoxOf(inputRows[i]); Put(inputs[i], TextOf(box, box.Right)); }
+        for (int i = 0; i < inputRows.Count; i++) { var box = BoxOf(inputRows[i]); Put(inputs[i], TextOf(box, box.Right)); }
     }
 
     static double FieldLeft(NativeTextField f) => f.Field.x;
