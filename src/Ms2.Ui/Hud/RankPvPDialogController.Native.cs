@@ -15,7 +15,8 @@ public sealed partial class RankPvPDialogController
         {
             native = value;
             if (value == null) return;
-            (value.Shop, value.Register, value.Unregister, value.ShowGrades, value.Observe) = (OnShop, OnRegister, OnUnregister, OnShowGrade, SetObserve);
+            (value.Shop, value.Register, value.Unregister, value.ShowGrades) = (OnShop, OnRegister, OnUnregister, OnShowGrade);
+            value.Observe = SetObserve;
             value.GradeTip = () => GetTooltip(["gradeTooltip"]);
         }
     }
