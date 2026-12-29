@@ -192,6 +192,77 @@ public abstract class MovablePartsTests
         return s.H.Entity == null ? null : s;
     }
 
+    // ---- a screen of another size
+
+    /// <summary>A place low and far to a side, chosen on one screen, still leaves the title bar and the close button in reach on another:
+    /// when the window changes its size, and at a new start. The bar is dragged and the button pressed there.</summary>
+    [Test, GameData]
+    public void TheTitleBarAndTheCloseButtonStayInReachOnAnotherScreen()
+    {
+        var wrong = new List<string>();
+        int at = 0, pressed = 0;
+        foreach (var row in Rows.Where(r => r.Native && r.Moves is ("bar" or "forgets")))
+        {
+            if (at++ % Parts != Part) continue;
+            if (row.Controller is "MessageBox" or "GameOption") continue;   // OptionWindowTests, MessageBoxTests
+            var bad = new List<string>();
+            try { if (InReach(row, bad)) pressed++; }
+            catch (Exception e) { bad.Add(e.GetType().Name + " " + e.Message.Split('\n')[0]); }
+            wrong.AddRange(bad.Select(b => row + ": " + b));
+        }
+        TestContext.Out.WriteLine($"{pressed} close buttons pressed");
+        foreach (string w in wrong) TestContext.Out.WriteLine(w);
+        Assert.That(wrong, Is.Empty);
+        Assert.That(pressed, Is.AtLeast(5), "the sweep still finds the close buttons");
+    }
+
+    bool InReach(Row row, List<string> bad)
+    {
+        var s = Open(row, true);
+        if (s == null) { bad.Add("does not open"); return false; }
+        double w = s.C.WindowClampWidth(), bar = s.C.WindowTitleBarHeight();
+        if (s.C.IsClosed) return false;     // made without what it shows: nothing of it is on the screen when that changes
+        var places = Grips(() => Open(row, true), w, Math.Min(bar, 60)).Grips;
+        if (places.Count == 0) { bad.Add("does not move"); return false; }
+        var grip = places.OrderBy(p => Math.Abs(p.X - w / 2)).ThenBy(p => p.Y).First();
+        (double X, double Y)? close = null;
+        var (x0, y0) = s.At;
+        var tried = new List<(double X, double Y)>();
+        static bool Closes(Shown a, double x, double y) { a.Drag(x, y, 0, 0); a.Wait(12); return a.Gone || a.C.IsClosed; }   // it is closed when its motion is over
+        for (double y = 6; y < Math.Max(bar, 60) && close == null; y += 8)
+            for (double x = w - 6; x > w - 90 && close == null; x -= 8)
+            {
+                if (x0 + x >= FullW || y0 + y >= FullH || y0 + y < 0) continue;
+                s.Drag(x0 + x, y0 + y, 0, 0);
+                tried.Add((x, y));
+                if (s.Gone || s.C.IsClosed) close = tried.TakeLast(12).First(t => Closes(Open(row, true), x0 + t.X, y0 + t.Y));   // one of the last presses
+                else if (s.At != (x0, y0)) s.PutAt((x0, y0));
+            }
+
+        foreach (var ((fw, fh), (tw, th)) in new[] { ((FullW, FullH), (LowW, LowH)), ((LowW, LowH), (FullW, FullH)) })
+            foreach (double side in new[] { -3000.0, 5000 })
+                foreach (bool restart in new[] { false, true })
+                {
+                    var folder = new Folder();
+                    var a = Open(row, true, folder, fw, fh);
+                    double k = a.C.WindowClampWidth() / w;
+                    a.MoveTo((grip.X * k, grip.Y * k), side, 3000);
+                    if (restart) { a.C.CloseAtOnce(); a = Open(row, true, folder, tw, th); }
+                    else a.Size(fw, fh, tw, th);
+                    string what = $"{fw}x{fh} to {tw}x{th}, {(side < 0 ? "left" : "right")}, {(restart ? "new start" : "resized")}";
+                    k = a.C.WindowClampWidth() / w;
+                    var p = a.At;
+                    if (p.X < -1 || p.Y < -1 || p.X + w * k > tw + 1 || p.Y + Math.Min(a.C.WindowTitleBarHeight(), 60) > th + 1) { bad.Add($"{what}: at {p.X:0.#},{p.Y:0.#}, its bar is not on the screen"); continue; }
+                    double up = p.Y < 40 ? 40 : -40;     // a window that counts its lines after it is placed goes farther up, to where it may be
+                    a.Drag(p.X + grip.X * k, p.Y + grip.Y * k, 0, up);
+                    if ((a.At.Y - p.Y) / up < 0.96) bad.Add($"{what}: its bar does not take the mouse at {p.X:0.#},{p.Y:0.#}");
+                    a.PutAt(p);
+                    if (close is not { } c) continue;
+                    if (!Closes(a, p.X + c.X * k, p.Y + c.Y * k)) bad.Add($"{what}: its close button does not take the mouse at {p.X:0.#},{p.Y:0.#}");
+                }
+        return close != null;
+    }
+
     // ---- where it can be held
 
     /// <summary>The places of a window it moves by, from its own corner, and those that were pressed. A press that closes it leaves out what lies around.</summary>

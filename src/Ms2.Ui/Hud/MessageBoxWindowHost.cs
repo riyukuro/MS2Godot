@@ -134,7 +134,8 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
 
     /// <summary>The place was chosen, by the player's hand or as the last notice's; else the box keeps to the middle.</summary>
     bool placed;
-    /// <summary>The player put it where it is: its lower half may be below the stage then, as in the original and as every window.</summary>
+    /// <summary>The player put it where it is: its lower half may be below the stage then, as in the original and as every window.
+    /// On a stage of another size all of it is seen again: it waits for its buttons.</summary>
     bool dropped;
     (double Width, double Height) stage;
 
@@ -182,6 +183,7 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
         stage = (Player.StageW, Player.StageH);
         Spread();
         if (Window.Box == null || was == stage) return;
+        dropped = false;
         if (placed && was is { Width: > 0, Height: > 0 }) Rest = (Rest.X * stage.Width / was.Width, Rest.Y * stage.Height / was.Height);
         Window.Remeasure();
         Follow();

@@ -97,6 +97,24 @@ public partial class OptionWindowTests
         }
     }
 
+    [Test, GameData]
+    public void TheTitleBarAndTheCloseButtonStayInReachOnAnotherScreen([Values] bool smaller, [Values(-3000, 3000)] int side)
+    {
+        var (from, to) = smaller ? ((1920, 1080), (1280, 720)) : ((1280, 720), (1920, 1080));
+        var b = Open(from.Item1, from.Item2);
+        var (x, y) = b.Origin;
+        b.Move(x + 200, y + OptionWindow.DragY + 10); b.Button(true); b.Move(x + 200 + side, y + 3000); b.Button(false);
+        (b.H.Player.StageW, b.H.Player.StageH) = (b.H.ClientStageW, b.H.ClientStageH) = to;
+        b.H.Controller.Resize(from.Item1, from.Item2, to.Item1, to.Item2);
+        b.Ticks(2);
+        (x, y) = b.Origin;
+        Assert.That(x >= 0 && y >= 0 && x + OptionWindow.Width <= to.Item1 + 1 && y + OptionWindow.DragY + OptionWindow.DragHeight <= to.Item2, Is.True, $"at {x},{y}");
+        b.Move(x + 200, y + OptionWindow.DragY + 10); b.Button(true); b.Move(x + 200, y + OptionWindow.DragY - 30); b.Button(false);
+        Assert.That(b.Origin.Y, Is.EqualTo(y - 40).Within(1), "the bar takes the mouse");
+        b.ClickAt(OptionWindow.CloseBox.X + 13, OptionWindow.CloseBox.Y + 13, after: 60);
+        Assert.That(b.H.Controller.IsClosed, Is.True, "the close button takes the mouse");
+    }
+
     static string S(object o) => Rt.IsNullish(o) ? "" : Rt.ToString(o);
     static (double X, double Y) At(AsObject o) => ((AsDisplayObject)o).LocalToGlobal(0, 0);
 

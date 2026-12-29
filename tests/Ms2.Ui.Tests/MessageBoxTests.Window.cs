@@ -295,6 +295,29 @@ public partial class MessageBoxTests
         Assert.That((s.Shell.Sheet.width, s.Shell.Sheet.height), Is.EqualTo((1600.0, 900.0)));
     }
 
+    /// <summary>A box dropped low has its title and its buttons on the stage again when the stage changes its size.</summary>
+    [Test]
+    [GameData]
+    public void ABoxDroppedLowIsWholeOnAnotherStage([Values(1920, 1280)] int width, [Values(-3000, 3000)] int side)
+    {
+        int height = width * 9 / 16, other = width == 1920 ? 1280 : 1920;
+        var s = Drawn();
+        s.Resize(width, height);
+        Ask();
+        s.Run(0.6);
+        var p = s.Host.Player;
+        p.MouseMove(s.Entity.x + 12, s.Entity.y + 12);
+        p.MouseButton(true);
+        p.MouseMove(s.Entity.x + side, s.Entity.y + 3000);
+        s.Run(0.05);
+        p.MouseButton(false);
+        s.Run(0.05);
+        Assert.That(s.Entity.y + s.Window.Laid.Height, Is.GreaterThan(height + 20), "it was dropped over the lower edge");
+        s.Resize(other, other * 9 / 16);
+        s.Run(0.1);
+        Assert.That(s.Entity.x >= 0 && s.Entity.x + s.Window.Laid.Width <= other && s.Entity.y >= 0 && s.Entity.y + s.Window.Laid.Height <= other * 9 / 16, Is.True, $"at {s.Entity.x},{s.Entity.y}");
+    }
+
     /// <summary>Behind which box the stage becomes dark, and how much of it: the movie's own clip is measured.</summary>
     [Test]
     [GameData]
