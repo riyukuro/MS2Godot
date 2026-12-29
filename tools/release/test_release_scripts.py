@@ -328,8 +328,7 @@ class PublishTest(Case):
     GH = r"""#!/bin/bash
 case "$1 $2" in
   "release view") [ -e "$LISTS/out" ] ;;
-  "release list") cat "$LISTS/$(case "$*" in *isPrerelease*) echo pre ;; *) echo all ;; esac)" ;;
-  "api repos/o/r/releases/latest") echo engine-4.8-stable-ms1 ;;
+  "release list") cat "$LISTS/$([ -e "$LISTS/calls" ] && echo after || echo all)" ;;
   "api repos/o/r/commits/"*) grep -h "^${2##*/commits/client-}" "$LISTS/commits" ;;
   "api "*) exit 1 ;;
   *) echo "gh $*" >> "$LISTS/calls" ;;
@@ -353,7 +352,7 @@ esac
         write(self.path("bin/gh"), self.GH, 0o755)
         write(self.path("all"), "")
         write(self.path("commits"), "")
-        write(self.path("pre"), "".join(f"client-{i}00000000\n" for i in range(1, 8)))
+        write(self.path("after"), "".join(f"client-{i}00000000\n" for i in range(1, 8)))
         for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
             write(self.path("dist", self.name + a), a)
 
@@ -366,7 +365,6 @@ esac
     def test_an_apk_is_published_beside_the_other_two(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")
         calls, notes, sums = self.publish()
-        self.assertIn(" --prerelease --latest=false ", calls[0])
         for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip", "android-arm64.apk"):
             self.assertIn(self.name + a, calls[0])
             self.assertIn(self.name + a, sums)
@@ -439,6 +437,16 @@ esac
         calls, notes, _ = self.publish()
         self.assertIn(f"gh release create client-{self.sha[:9]} ", calls[0])
         self.assertIn(f"## Changes since client-{old[:9]} (1 commits)", notes)
+
+    def test_the_client_is_the_latest_release_and_no_engine_release_is(self):
+        """.../releases/latest is the page players are given; GitHub never leads it to a pre-release."""
+        calls, notes, _ = self.publish()
+        self.assertIn(" --prerelease=false --latest ", calls[0])
+        self.assertFalse([c for c in calls if "engine-" in c.split("--notes-file")[0]])
+        self.assertNotIn("pre-release", notes)
+        makes = read(REPO, ".github", "workflows", "engine.yml").split("gh release create ")
+        self.assertEqual(2, len(makes))
+        self.assertIn(" --latest=false ", makes[1])
 
     def test_the_newest_five_are_kept(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")

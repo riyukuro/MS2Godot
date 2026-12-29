@@ -6,8 +6,8 @@ own to the phone.
 
 ## Get it
 
-The client pre-releases on [Releases](https://github.com/riyukuro/MS2Godot/releases) carry
-`MS2Godot-<commit>-android-arm64.apk`, from the first engine release with an Android template on. A pre-release whose APK could
+The client releases on [Releases](https://github.com/riyukuro/MS2Godot/releases) carry
+`MS2Godot-<commit>-android-arm64.apk`, from the first engine release with an Android template on. A release whose APK could
 not be made says so in its notes; take an older one then. Download the file on the phone and open it, or use
 `adb install -r <file>` from a PC. Then copy the game data:
 [Put it on the phone with your own game data](#put-it-on-the-phone-with-your-own-game-data).

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Publishes the client archives of one commit as a GitHub pre-release (the release job of .github/workflows/client.yml):
+# Publishes the client archives of one commit as a GitHub release (the release job of .github/workflows/client.yml):
 #
 #   tools/release/publish.sh <dist dir>
 #
@@ -9,11 +9,10 @@
 # Beside the APK go the two scripts that copy a player's own game files onto the phone, copy-game-files.bat and .sh (package.py
 # copy-scripts takes them from tools/android). When they do not pass package-check.py the release goes out without them.
 # Nothing is published when a build of a newer commit is out already.
-# The release is client-<short sha> on that commit, a pre-release that is never marked Latest: the engine release named in
-# engine/release.txt stays Latest (it is put back when GitHub moved the mark). The assets are the archives, the
-# scripts and SHA256SUMS.txt. The notes list the commits since the previous client pre-release. Only the newest 5 client-* pre-releases are kept: older ones are deleted with
-# their tags. Other releases (engine-*, satori-*) are never changed, except that the engine release named in
-# engine/release.txt gets the Latest mark back.
+# The release is client-<short sha> on that commit, marked Latest: .../releases/latest leads players to the newest client, never to
+# an engine release. The assets are the archives, the scripts and SHA256SUMS.txt. The notes list the commits since the previous
+# client release. Only the newest 5 client-<short sha> releases are kept: older ones are deleted with their tags. Other releases
+# (engine-*, satori-*) are never changed.
 #
 # Environment: SHA (the full commit), GITHUB_REPOSITORY (owner/name), GH_TOKEN. DRY_RUN=1 writes the notes and prints
 # the gh commands that would change anything, without running them. Run from the repository (it reads git history).
@@ -45,13 +44,13 @@ if [ -n "$apk" ]; then
         python3 -I "$root/tools/release/package-check.py" --platform android "$dist/copy-game-files.bat" "$dist/copy-game-files.sh"; then
         scripts=(copy-game-files.bat copy-game-files.sh)
     else
-        echo "::error title=Android::The copy scripts do not pass the package check: this pre-release has none."
+        echo "::error title=Android::The copy scripts do not pass the package check: this release has none."
     fi
 fi
 archives+=("${scripts[@]}")
 (cd "$dist" && sha256sum "${archives[@]}" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
-# the previous client pre-release: the newest client-* release whose commit comes before this one
+# the previous client release: the newest client-* release whose commit comes before this one
 releases=$(gh release list --repo "$repo" --limit 200 --json tagName,createdAt \
     --jq '[.[] | select(.tagName | test("^client-[0-9a-f]{7,40}$"))] | sort_by(.createdAt) | reverse | .[].tagName')
 prev=
@@ -88,13 +87,13 @@ android_lines() {
             echo "The app's first page tells how to bring your game files onto the phone. Over a USB cable a script can do it too: \`copy-game-files.bat\` (Windows) or \`copy-game-files.sh\` (Linux, Mac), both below. It needs adb and copies only from your own client ([steps]($guide#put-it-on-the-phone-with-your-own-game-data))."
         fi
     else
-        echo "**Android:** this build has no APK; it could not be made. An earlier pre-release may have one ([docs/android.md]($guide))."
+        echo "**Android:** this build has no APK; it could not be made. An earlier build may have one ([docs/android.md]($guide))."
     fi
 }
 
 notes=$dist/notes.md
 {
-    echo "Test build of the MS2Godot client at commit [$short](https://github.com/$repo/commit/$sha). It is a pre-release: expect bugs."
+    echo "Test build of the MS2Godot client at commit [$short](https://github.com/$repo/commit/$sha). Expect bugs."
     echo
     echo "**It needs your own KMS2 or GMS2 game install.** The archives hold no game files."
     echo
@@ -117,31 +116,24 @@ notes=$dist/notes.md
     else
         echo "## Latest changes"
         echo
-        echo "The first client pre-release; its 30 newest commits:"
+        echo "The first client release; its 30 newest commits:"
         echo
         git -C "$root" log --no-merges --format='- %h %s' -n 30 "$sha"
     fi
 } > "$notes"
 echo "publish.sh: notes in $notes ($(wc -l < "$notes") lines)"
 
-change gh release create "$tag" --repo "$repo" --target "$sha" --prerelease --latest=false \
+change gh release create "$tag" --repo "$repo" --target "$sha" --prerelease=false --latest \
     --title "MS2Godot client $short (test build)" --notes-file "$notes" \
     "${archives[@]/#/$dist/}" "$dist/SHA256SUMS.txt"
 
-# the engine release stays Latest
-latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2> /dev/null || true)
-if [ "$latest" != "$engine_tag" ]; then
-    echo "publish.sh: Latest is '$latest': marking $engine_tag Latest again"
-    change gh release edit "$engine_tag" --repo "$repo" --latest
-fi
-
-# keep the newest $keep client pre-releases (this one included)
-old=$(gh release list --repo "$repo" --limit 200 --json tagName,createdAt,isPrerelease \
-    --jq '[.[] | select(.isPrerelease and (.tagName | test("^client-[0-9a-f]{7,40}$")))] | sort_by(.createdAt) | reverse | .[].tagName' \
+# keep the newest $keep client builds (this one included)
+old=$(gh release list --repo "$repo" --limit 200 --json tagName,createdAt \
+    --jq '[.[] | select((.tagName | test("^client-[0-9a-f]{7,40}$")))] | sort_by(.createdAt) | reverse | .[].tagName' \
     | grep -vx "$tag" | tail -n +"$keep" || true)
 for t in $old; do
     [[ "$t" =~ ^client-[0-9a-f]{7,40}$ ]] || continue
-    echo "publish.sh: removing the old pre-release $t"
+    echo "publish.sh: removing the old build $t"
     change gh release delete "$t" --repo "$repo" --cleanup-tag --yes
 done
 echo "publish.sh: published $tag"
