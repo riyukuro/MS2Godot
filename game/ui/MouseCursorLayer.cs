@@ -494,7 +494,7 @@ public partial class MouseCursorLayer : CanvasLayer
         if (face != null)
         {
             if (pointer == null) { RaisePointer(); return; }
-            for (int n = face.Playing ? pacer.Take(delta, art.Pictures.Rate) : 0; n > 0; n--) face.Step();
+            for (int n = face.Playing ? pacer.Take(delta, art.Pictures.Rate) : 0; n > 0; n--) face.Step();   // perf-ok: FramePacer.Take, a struct's own method, no LINQ
             if (!Works) { SetProcess(false); return; }
             if (!Settings.SystemCursor || shapes == null) return;
         }
