@@ -89,8 +89,11 @@ def running(folder):
 def end(pid):
     if WINDOWS:
         subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
-    else:
+        return
+    try:
         os.kill(pid, 9)
+    except ProcessLookupError:
+        pass
 
 
 def main():
@@ -116,13 +119,23 @@ def main():
     said, empty = 0, None
     while time.monotonic() - start < o.limit:
         first.poll()        # an ended client nobody asks for still counts as running to the next one
-        time.sleep(0.001 if o.kill_at else 0.02)
-        if o.kill_at and os.path.lexists(os.path.join(folder, ".ms2-update", o.kill_at)):
-            time.sleep(o.after)
-            for pid in running(folder):
-                end(pid)
-            print(f"  {time.monotonic() - start:6.2f} s  killed {o.after} s after .ms2-update held {o.kill_at}", flush=True)
+        if o.kill_at:       # the files are put in place within 40 ms: nothing else is looked at meanwhile
+            place, pids = os.path.join(folder, ".ms2-update", o.kill_at), []
+            while time.monotonic() - start < o.limit and (pids or time.monotonic() - start < 5):
+                pids = running(folder)
+                until = time.monotonic() + 0.3
+                while time.monotonic() < until and not (there := os.path.lexists(place)):
+                    time.sleep(0.0005)
+                if there:
+                    time.sleep(o.after)
+                    for pid in {*pids, *(running(folder) if o.after else [])}:
+                        end(pid)
+                    print(f"  {time.monotonic() - start:6.2f} s  killed {o.after} s after .ms2-update held {o.kill_at}", flush=True)
+                    break
+            else:
+                print(f"  .ms2-update never held {o.kill_at}", flush=True)
             o.kill_at = None
+        time.sleep(0.02)
         with open(log, encoding="utf-8", errors="replace") as f:
             text = f.read()
         lines = text[:text.rfind("\n") + 1].splitlines()
