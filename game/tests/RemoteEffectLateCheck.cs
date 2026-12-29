@@ -190,6 +190,7 @@ public partial class RemoteEffectLateCheck : Node3D
 
         await Hits(packs, mb, pre, spare, Actor, Until);
         await Steps(packs, mb, pre, Until);
+        await Strips(packs, mb, pre, lease, Until);
 
         // the field goes while one waits
         fx.SpawnOn(shots[3], Actor(), Other);
@@ -259,6 +260,51 @@ public partial class RemoteEffectLateCheck : Node3D
         Want(combat.LateWaiting == 0 && Living(old) == 0 && combat.LateDropped == 2, "one too long after its hit does not play");
         CombatLayer.LateMs = late;
         place.Free();
+    }
+
+    /// <summary>Effects of swooshes and ribbons alone whose list an earlier field read: what the strips draw is not here any more.</summary>
+    async Task Strips(PackSet packs, ModelBuilder mb, EffectPreload pre, NifCache.Lease lease, Func<Func<bool>, int, Task<int>> until)
+    {
+        var table = EffectTable.For(packs);
+        string look = null, loose = null;
+        foreach (var entry in packs.List("Xml").Where(static e => e.StartsWith("effect/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            var xml = entry["effect/".Length..];
+            if (table.Get(xml) is not { Count: > 0 } parts || !parts.TrueForAll(static p => p.Strip != null && p.StartDelay <= 0 && p.LodSkipLevel == 0 && !p.SkippedFor(EffectOwners.Of(Other, null)))) continue;
+            if (parts.TrueForAll(static p => p.Strip.NifPath.Length > 0)) look ??= xml;
+            else if (parts.TrueForAll(static p => p.Strip is { NifPath: "", TexturePath: not "" })) loose ??= xml;
+            if (look != null && loose != null) break;
+        }
+        Want(look != null, "a strip with the look of a nif");
+        Want(loose != null, "a strip with a texture of its own");
+        // what the strips of a file draw and the caches lack
+        List<string> Missing(string file)
+        {
+            var gone = new List<string>();
+            void Texture(string archive, string entry) { if (packs.Exists(archive, entry) && !NifCache.HasTexture(packs, mb.TextureKey(archive, entry))) gone.Add(entry); }
+            foreach (var strip in table.Get(file).Select(static p => p.Strip))
+            {
+                if (strip.NifPath.Length == 0) { if (EffectStripParam.TextureEntry(strip.TexturePath) is { } entry) Texture(CombatLayer.EffectArchive, entry); continue; }
+                string nif = strip.NifPath.Replace('\\', '/').ToLowerInvariant();
+                if (!NifCache.HasModel(packs, CombatLayer.SceneKey(nif))) { gone.Add(nif); continue; }
+                if (CombatLayer.SharedScene(packs, mb, nif, CombatLayer.ClassOf(Other), lease, "effect scene")?.WalkedMesh is { } mesh)
+                    foreach (var map in new[] { "base", "detail", "glow" })
+                        if (mesh.Textures.TryGetValue(map, out var name) && !string.IsNullOrEmpty(name) && mb.FindQuiet(name) is { Entry: not null } at) Texture(at.Archive, at.Entry);
+            }
+            return gone;
+        }
+        foreach (var file in new[] { look, loose })
+        {
+            if (file == null) continue;
+            var before = Missing(file);
+            Want(before.Count > 0, $"{file}: all its strips draw is here before (the check sees nothing)");
+            Want(!pre.Ready(file), $"{file} counts as ready without {string.Join(", ", before)}");
+            pre.Urgent(file, Other);
+            int n = await until(() => pre.Ready(file), 900);
+            var after = Missing(file);
+            Want(pre.Ready(file) && after.Count == 0, $"{file}: ready without {string.Join(", ", after)}");
+            GD.Print($"remote effect late: strips of {file}: {before.Count} files to read, ready after {n} frames");
+        }
     }
 
     /// <summary>The steps on a ground no one stepped on (GroundEffects).</summary>

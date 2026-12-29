@@ -268,7 +268,9 @@ public sealed partial class EffectPreload : Node
         return null;
     }
 
-    /// <summary>Whether playing an effect file reads nothing: its steps all ran, or the process keeps its parts' list and every scene of it.</summary>
+    /// <summary>Whether playing an effect file reads nothing: its steps all ran, or the process keeps its parts' list and every scene of it.
+    /// A swoosh, a ribbon and a texture override draw textures of their own, which stay only as long as a field holds them: never without
+    /// their steps.</summary>
     public bool Ready(string xml)
     {
         if (listed.TryGetValue(xml, out var l)) return l.Prep.Done;
@@ -276,7 +278,7 @@ public sealed partial class EffectPreload : Node
         if (!table.Known(xml, out var parts)) return false;
         if (parts != null)
             foreach (var part in parts)
-                if (EffectObjectKfm(part) != null || part.Strip == null && LooseTextures(part).Count > 0
+                if (EffectObjectKfm(part) != null || StripEntry(part) != null || LooseTextures(part).Count > 0
                     || NifEntry(part) is { } entry && !NifCache.HasModel(packs, CombatLayer.SceneKey(entry))) return false;
         played.Add(xml);
         return true;
