@@ -260,6 +260,82 @@ public sealed class UpdatePlaceTests : IDisposable
         after.Hold.Dispose();
     }
 
+    /// <summary>The new version was started and killed before its first page, and the player starts the game again at once.</summary>
+    [Test]
+    public void AVersionThatWasKilledCanBeStartedAgainWithoutADownload()
+    {
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var place = new UpdatePlace(game, user);
+        place.Ready(PackageList.Read(place.New));
+        Assert.AreEqual(UpdateStart.GoToNew, place.AtStart(1, DateTime.UtcNow));
+        Assert.AreEqual(UpdateStart.AsAlways, place.AtStart(1, DateTime.UtcNow));
+        Assert.AreEqual(NewTag, place.Waiting);
+        Assert.AreEqual(UpdateBar.None, place.MakeRoom(NewTag, DateTime.UtcNow, out bool waits));
+        Assert.IsTrue(waits);
+        Assert.IsTrue(place.Send(7));
+        var next = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user);
+        Assert.AreEqual(7, next.SentBy);
+        Assert.IsNull(next.Waiting);
+        place.Hold.Dispose();
+        next.Started();
+        Assert.AreEqual(UpdateSwap.Done, next.Swap());
+        Assert.AreEqual("new", Starts(game, "again"));
+        next.Hold.Dispose();
+    }
+
+    [TestCase("ready", 0), TestCase("tried", 1), TestCase("started", 0)]
+    public void AVersionThatWaitsMakesRoomForANewerOne(string step, int minutes)
+    {
+        const string Newer = "client-0000000c3";
+        var (game, user) = Fresh();
+        Unpacked(game);
+        var place = new UpdatePlace(game, user);
+        place.Ready(PackageList.Read(place.New));
+        if (step != "ready") Assert.IsTrue(place.Send(7));
+        if (step == "started") new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user).Started();
+        if (step == "tried")
+        {
+            Assert.AreEqual(UpdateBar.OtherCopy, place.MakeRoom(Newer, DateTime.UtcNow, out _));       // the other client may be on its way
+            Assert.IsTrue(Directory.Exists(place.New));
+        }
+        using (var other = new GameFolderHold(user, game))
+        {
+            Assert.IsTrue(other.Share());
+            Assert.AreEqual(UpdateBar.OtherCopy, place.MakeRoom(Newer, DateTime.UtcNow.AddMinutes(minutes), out _));
+            Assert.IsTrue(Directory.Exists(place.New));
+        }
+        Assert.AreEqual(UpdateBar.None, place.MakeRoom(Newer, DateTime.UtcNow.AddMinutes(minutes), out bool waits));
+        Assert.IsFalse(waits);
+        Assert.IsFalse(Directory.Exists(place.Work));
+        Assert.AreEqual("old", Starts(game, "room made"));
+        place.Hold.Dispose();
+    }
+
+    /// <summary>A client of the old version that was there before the files changed: the new version's folder is all the game there is.</summary>
+    [Test]
+    public void AHalfReplacedFolderIsNeverClearedAway()
+    {
+        var (game, user) = Fresh();
+        File.WriteAllText(Path.Combine(game, PackageList.FileName), ListOf(OldTag, OldFiles, time: 1000));
+        Unpacked(game);
+        File.WriteAllText(Path.Combine(game, UpdatePlace.Folder, "new", PackageList.FileName), ListOf(NewTag, NewFiles, time: 1001));
+        var first = new UpdatePlace(game, user);
+        first.Ready(PackageList.Read(first.New));
+        first.Hold.Dispose();
+        var next = new UpdatePlace(Path.Combine(game, UpdatePlace.Folder, "new"), user) { Before = step => { if (step == "pack") throw new Cut(); } };
+        next.Started();
+        Assert.Throws<Cut>(() => next.Swap());
+        next.Hold.Dispose();
+        Assert.AreEqual("switch", Starts(game, "cut"));
+        var old = new UpdatePlace(game, user);
+        Assert.AreEqual(UpdateBar.None, old.MakeRoom("client-0000000c3", DateTime.UtcNow, out bool waits));
+        Assert.IsTrue(waits);
+        Assert.AreEqual(UpdateStart.GoToNew, old.AtStart(1, DateTime.UtcNow));
+        Assert.AreEqual("switch", Starts(game, "after"));
+        old.Hold.Dispose();
+    }
+
     [Test]
     public void WhileAnotherClientRunsNothingIsReplaced()
     {

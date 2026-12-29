@@ -213,7 +213,9 @@ public static class GameUpdate
         try
         {
             if (Why(tag, repository, LeastRoom) is var bar && bar != UpdateBar.None) { EngineCalls.Print("update: not here: " + bar); Fail(Text(bar)); return; }
-            place.Drop();       // what an earlier try left
+            var room = place.MakeRoom(tag, DateTime.UtcNow, out bool waits);
+            if (room != UpdateBar.None) { Fail(Text(room)); return; }
+            if (waits) { Phase = UpdatePhase.Ready; return; }
             string name = UpdateDownload.ArchiveName(tag, OperatingSystem.IsWindows()), archive = Path.Combine(place.Work, name);
             Directory.CreateDirectory(place.Work);
             if (OperatingSystem.IsWindows()) File.SetAttributes(place.Work, File.GetAttributes(place.Work) | FileAttributes.Hidden);

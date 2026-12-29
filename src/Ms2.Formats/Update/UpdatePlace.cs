@@ -90,8 +90,23 @@ public sealed class UpdatePlace
         files.Settle(Work);
     }
 
-    /// <summary>The version that waits for a start, null = none.</summary>
-    public string Waiting => Read() is { Step: "ready" } s ? s.Tag : null;
+    /// <summary>The version that lies here whole and waits for a start, null = none. One that was started and did not come to its place counts
+    /// too: only <see cref="AtStart"/> takes it for broken.</summary>
+    public string Waiting => !FromNew && Read() is { } s && Whole(s) != null ? s.Tag : null;
+
+    /// <summary>The new version <paramref name="s"/> speaks of. Null when it is not there, or when the player has unpacked that one or a newer one
+    /// over the folder.</summary>
+    PackageList Whole(State s) => s != null && PackageList.Read(New) is { } list && list.Tag == s.Tag && (IsSwitched || !list.IsNoNewerThan(PackageList.Read(Game))) ? list : null;
+
+    /// <summary>Whether MS2Godot.pck is the small one that starts <c>new/</c>: the folder is half replaced, and without <c>new/</c> there is no game.</summary>
+    bool IsSwitched
+    {
+        get
+        {
+            var (at, small) = (new FileInfo(Path.Combine(Game, Pack)), new FileInfo(Path.Combine(New, SwitchPack)));
+            return at.Exists && small.Exists && at.Length == small.Length && File.ReadAllBytes(at.FullName).AsSpan().SequenceEqual(File.ReadAllBytes(small.FullName));
+        }
+    }
 
     /// <summary>The number of the client that sent this one here, 0 = none.</summary>
     public int SentBy => FromNew ? Read()?.From ?? 0 : 0;
@@ -116,8 +131,7 @@ public sealed class UpdatePlace
         {
             var state = Read();
             bool swapped = Directory.Exists(Put) && !File.Exists(Path.Combine(Put, Pack));      // this client is the new one, in its place
-            if (!swapped && state != null && PackageList.Read(New) is { } list && list.Tag == state.Tag
-                && !list.IsNoNewerThan(PackageList.Read(Game)))      // else the player has unpacked that one or a newer one over the folder
+            if (!swapped && Whole(state) != null)
             {
                 if (state.Step == "tried" && utc - state.Utc is var age)
                 {
@@ -160,6 +174,7 @@ public sealed class UpdatePlace
     void Clear()
     {
         if (!Directory.Exists(Work)) return;
+        if (IsSwitched) throw new IOException("the update is half in its place");
         if (File.Exists(StateFile)) Do("clear state", () => files.DeleteFile(StateFile));      // a cut after this comes back here
         if (Directory.Exists(Old)) GiveBack(OldPackage(), PackageList.Read(Game));
         foreach (string f in new[] { Put, Put + ".tmp", Old, New })
@@ -171,6 +186,31 @@ public sealed class UpdatePlace
     public void Drop()
     {
         if (!FromNew && Read() == null) Clear();
+    }
+
+    /// <summary>
+    /// Before the download of <paramref name="tag"/>: takes away what lies here from before, a version that waits for a start among it.
+    /// <paramref name="waits"/>: that very version lies here whole, or the one here is half in its place; there is nothing to fetch.
+    /// <see cref="UpdateBar.OtherCopy"/>: another client runs from here, or is on its way to the version that lies here.
+    /// </summary>
+    public UpdateBar MakeRoom(string tag, DateTime utc, out bool waits)
+    {
+        waits = false;
+        if (FromNew) return UpdateBar.NotAPackage;
+        if (!Hold.TakeAlone()) return UpdateBar.OtherCopy;
+        try
+        {
+            var state = Read();
+            if (Whole(state) != null)
+            {
+                waits = state.Tag == tag || IsSwitched;
+                if (waits) return UpdateBar.None;
+                if (state.Step == "tried" && (utc - state.Utc).Duration() < OnItsWay) return UpdateBar.OtherCopy;
+            }
+            Clear();
+            return UpdateBar.None;
+        }
+        finally { Hold.Share(); }
     }
 
     // ---- before a download, and after it
@@ -219,8 +259,8 @@ public sealed class UpdatePlace
     /// <summary>The client that ends starts the new version, right after this.</summary>
     public bool Send(int process)
     {
-        if (FromNew || Read() is not { Step: "ready" } s) return false;
-        Mark(s.Tag, "tried", process, s.Quits);
+        if (FromNew || Read() is not { } s || Whole(s) == null) return false;
+        Mark(s.Tag, s.Step == "ready" ? "tried" : s.Step, process, s.Quits);
         return true;
     }
 
