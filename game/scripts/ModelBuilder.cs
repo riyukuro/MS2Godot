@@ -2588,12 +2588,32 @@ public sealed partial class ModelBuilder
         // what draws first, then what may draw later: the body waits for the first alone
         var draws = ReadyShaders(md, plain, baked, FormUse.First);
         if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
+        MakeLater(md, plain, baked);
         ReadyDraws(draws);
         return ReadyLater(md, plain, baked);
     }
 
-    static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) =>
-        System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later)));
+    // the later forms' texts put together, not translated: the build names those forms on its meshes (Attached), and made them itself
+    // when it came before the later forms' work
+    static void MakeLater(ModelData md, bool plain, bool baked)
+    {
+        if (!EngineCalls.Enter()) return;
+        try { foreach (var m in md.Meshes) CharacterFormsOf(m, plain, baked, FormUse.Later, static (_, _) => { }); }
+        finally { EngineCalls.Leave(); }
+    }
+
+    static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) => System.Threading.Tasks.Task.Run(() =>
+    {
+#if MS2_TESTHOOKS
+        while (LaterHeld) System.Threading.Thread.Sleep(1);
+#endif
+        ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later));
+    });
+
+#if MS2_TESTHOOKS
+    /// <summary>Checks: the later forms' work does not begin, as when a body is built before it.</summary>
+    internal static volatile bool LaterHeld;
+#endif
 
     /// <summary><see cref="ReadyShaders(ModelData, bool, bool)"/> with the compiles on a worker of their own: the shaders are
     /// translated on return, and the task ends when the driver has what the body draws first.</summary>
@@ -2601,6 +2621,7 @@ public sealed partial class ModelBuilder
     {
         var draws = ReadyShaders(md, plain, baked, FormUse.First);
         if (draws == null) return System.Threading.Tasks.Task.CompletedTask;
+        MakeLater(md, plain, baked);
         return System.Threading.Tasks.Task.Run(() =>
         {
             ReadyDraws(draws);

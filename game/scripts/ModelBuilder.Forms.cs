@@ -55,7 +55,12 @@ public sealed partial class ModelBuilder
                     Both(InstanceForm(FadeForm(m, own)));
                     Fading(glow);
                 }
-                if (m.HasSeqUv) { Both(SeqUvForm(own)); Both(SeqUvForm(glow)); }
+                if (m.HasSeqUv)
+                {
+                    Both(SeqUvForm(own));
+                    Both(SeqUvForm(glow));
+                    if (Fades(m)) Fading(SeqUvForm(glow));
+                }
                 break;
             case FormUse.Copy:
                 Both(InstanceForm(own));
@@ -63,7 +68,7 @@ public sealed partial class ModelBuilder
                 if (m.HasSeqUv)
                 {
                     Both(InstanceForm(SeqUvForm(own)));
-                    if (Fades(m)) { Both(SeqUvForm(InstanceForm(FadeForm(m, own)))); Fading(SeqUvForm(glow)); }
+                    if (Fades(m)) Both(SeqUvForm(InstanceForm(FadeForm(m, own))));
                 }
                 // the glow twin a chaos light layer makes for a mesh without one (ChaosLayers)
                 if (GlowPass.Wanted && glow == null && Net.ChaosLightEffect.TakesLayer(m))
