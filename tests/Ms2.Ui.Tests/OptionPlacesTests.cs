@@ -79,6 +79,30 @@ public class OptionPlacesTests
         Assert.That(After(c => Y(p.Control(c.Name), p.H)), Is.EqualTo("m_monitor"), "in the original window");
     }
 
+    /// <summary>A list of ours right under one of the client's stands in its column and is as wide; under the anti-aliasing list, which
+    /// has no name beside it, ours has none either and says in its entries what it is.</summary>
+    [Test, GameData]
+    public void AListStandsInTheColumnOfTheOneAboveIt()
+    {
+        var p = OptionFormTests.Open(own: false, setup: h => h.Dialog.AddOwnPages(new GameOptionTests.MonitorStore()));
+        p.Show(p.Movie.Dialog.MovieIndex(6));
+        double Num(string name, string what) => Rt.ToNumber(p.H.Get(p.Control(name), what));
+        foreach (var (ours, above) in new[] { ("m_monitor", "m_resolution"), ("m_screenAa", "m_multisampling"), ("m_multisampling", "m_shadow") })
+        {
+            Assert.That((p.Row(ours).X, p.Row(ours).Width), Is.EqualTo((p.Row(above).X, p.Row(above).Width)), ours);
+            Assert.That(Num(ours, "x"), Is.EqualTo(Num(above, "x")).Within(.5), ours + " in the original window");
+            Assert.That(Num(ours, "width"), Is.EqualTo(Num(above, "width")).Within(.5), ours + " in the original window");
+        }
+        double step = p.Row("m_multisampling").Y - p.Row("m_shadow").Y;
+        Assert.That(p.Row("m_screenAa").Y - p.Row("m_multisampling").Y, Is.EqualTo(step).Within(.5));
+        Assert.That(Y(p.Control("m_screenAa"), p.H) - Y(p.Control("m_multisampling"), p.H), Is.EqualTo(step).Within(.5), "in the original window");
+        string name = ExperimentalOptionPage.LabelName("m_screenAa");
+        Assert.That(p.Row(name).Shown, Is.False);
+        Assert.That(Rt.ToBoolean(p.H.Get(p.Control(name), "visible")), Is.False);
+        Assert.That(p.Form.Read(p.Row(name).Label), Is.Not.Empty, "the search has its name");
+        Assert.That(p.Form.Read(p.Row("m_screenAa").Items[0]), Does.Contain("SMAA"));
+    }
+
     /// <summary>The two brightness sliders are there while the picture goes to an HDR screen: what is below moves down for them and
     /// back, also while the page is open.</summary>
     [Test, GameData]

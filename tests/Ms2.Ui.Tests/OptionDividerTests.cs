@@ -173,7 +173,7 @@ public class OptionDividerTests
     [GameData]
     public void DropdownsOfOneBlockAlign()
     {
-        const double textRoom = 170;
+        const double frame = 40;    // a list's button and edges
         var store = new GameOptionTests.Store();
         var (h, host) = GameOptionTests.Load(0, setup: x => x.Dialog.AddOwnPages(store));
         int seen = 0, inputs = 0;
@@ -187,6 +187,7 @@ public class OptionDividerTests
             foreach (var r in rows)
             {
                 if (r.Kind is OwnRowKind.Line or OwnRowKind.Header || r.Under != block) x = double.NaN;
+                if (r.Under != block) w = double.NaN;     // under a list of the client's as wide as that one
                 block = r.Under;
                 if (r.Kind != OwnRowKind.Choice || h.Invoke(tab, "getChildByName", r.Name) is not AsDisplayObject dd) continue;
                 if (double.IsNaN(x)) x = Num(h, dd, "x");
@@ -209,7 +210,7 @@ public class OptionDividerTests
                 foreach (string item in r.Items ?? [])
                 {
                     h.Set(label, "text", item);
-                    Assert.That(Num(h, label, "textWidth"), Is.LessThanOrEqualTo(textRoom), $"{r.Name}: \"{item}\" fits its box");
+                    Assert.That(Num(h, label, "textWidth"), Is.LessThanOrEqualTo(w - frame), $"{r.Name}: \"{item}\" fits its box");
                 }
                 h.Set(label, "text", old);
             }
@@ -244,7 +245,7 @@ public class OptionDividerTests
                 foreach (var r in rows)
                 {
                     if (r.Kind != OwnRowKind.Choice || h.Invoke(tab, "getChildByName", r.Name) is not AsDisplayObject dd
-                        || h.Invoke(tab, "getChildByName", ExperimentalOptionPage.LabelName(r.Name)) is not AsTextField label) continue;
+                        || h.Invoke(tab, "getChildByName", ExperimentalOptionPage.LabelName(r.Name)) is not AsTextField label || r.NameInList) continue;
                     double right = Num(h, dd, "x") + Num(h, dd, "width");
                     if (!string.IsNullOrEmpty(r.SecondaryName) && h.Invoke(tab, "getChildByName", r.SecondaryName) is AsDisplayObject ti)
                         right = Num(h, ti, "x") + Num(h, ti, "width");

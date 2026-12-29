@@ -2680,6 +2680,9 @@
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>アンチエイリアス</value>
   </data>
+  <data name="$s_ms2godot_opt_smaa_fxaa_off" xml:space="preserve">
+    <value>SMAA/FXAA：オフ</value>
+  </data>
   <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
     <value>3D画面のギザギザをなめらかにします。SMAAはくっきり、FXAAは軽めです。</value>
   </data>

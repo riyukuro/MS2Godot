@@ -15,7 +15,7 @@ public static class RenderFilterOptions
 
     public const int ScreenAaOff = 0, ScreenAaSmaa = 1, ScreenAaFxaa = 2;
     public const int DefaultScreenAa = ScreenAaOff;
-    public static readonly string[] ScreenAaLabels = { "Off", "SMAA", "FXAA" };
+    public static readonly string[] ScreenAaLabels = { "SMAA/FXAA: Off", "SMAA", "FXAA" };
     public static readonly int[] ScreenAaValues = { ScreenAaOff, ScreenAaSmaa, ScreenAaFxaa };
 
     /// <summary>FSR 1 sharpness encoded in tenths (0..20 for 0.0..2.0; AMD default 0.2 = 2).</summary>

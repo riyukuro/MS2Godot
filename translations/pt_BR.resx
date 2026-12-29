@@ -2681,6 +2681,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Suavização de bordas</value>
   </data>
+  <data name="$s_ms2godot_opt_smaa_fxaa_off" xml:space="preserve">
+    <value>Sem SMAA/FXAA</value>
+  </data>
   <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
     <value>Suaviza bordas serrilhadas do mundo 3D. SMAA é mais nítido, FXAA é mais leve.</value>
   </data>

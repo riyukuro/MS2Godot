@@ -53,7 +53,7 @@ public class OptionWidthTests
                     if (column is { } x && Math.Abs(x - c.X) > .5) wrong.Add(FormattableString.Invariant($"{what}: at {c.X:0}, the list above it at {column:0}"));
                     column = c.X;
                     if (c.X + c.Width > end) wrong.Add(FormattableString.Invariant($"{what}: ends at {c.X + c.Width:0}, the page at {end:0}"));
-                    if (p.Control(c.Name) is not { } list || p.Control(ExperimentalOptionPage.LabelName(c.Name)) is not { } label) continue;
+                    if (p.Control(c.Name) is not { } list || p.Control(ExperimentalOptionPage.LabelName(c.Name)) is not { } label || !Rt.ToBoolean(p.H.Get(label, "visible"))) continue;
                     double ends = Num(label, "x") + Accessibility.DrawnText.Width(p.H, label), at = Num(list, "x");
                     if (ends > at) wrong.Add(FormattableString.Invariant($"{what}: in the original window to {ends:0}, its list from {at:0}"));
                     if (Math.Abs(at - c.X) > 6) wrong.Add(FormattableString.Invariant($"{what}: its list at {at:0} in the original window, at {c.X:0} in ours"));

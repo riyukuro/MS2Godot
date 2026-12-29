@@ -8,7 +8,7 @@ public sealed partial class OptionForm
     // label 6 lower; the next row and the next line follow at the steps of the client's Sound and Graphics pages. A page of the client's
     // whose own sliders stand wider keeps its own steps.
     const double FirstLine = 3, LineToCheck = 11, CheckPitch = 32, CheckToLine = 34, LineToLabel = 7, LabelToSlider = 23, SliderToLine = 23,
-        LineToDrop = 12, DropToLabel = 6, DropPitch = 35, DropToLine = 42, DropGap = 12, HeadingToRow = 29, RowToNote = 27, DropToNote = 32,
+        LineToDrop = 12, DropToLabel = 6, DropPitch = 35, BareDropPitch = 37.25, DropToLine = 42, DropGap = 12, HeadingToRow = 29, RowToNote = 27, DropToNote = 32,
         NoteToRow = 29, NoteToLine = 31, NoteX = 46, LabelX = 16, CheckX = 20.35, CheckWidth = 451.9, LineX = 1.3, SliderX = 23, SliderWidth = 276, OwnTrack = 273, LongTrack = 274.8, LabelHeight = 24;
     public const double DropWidth = 210, ButtonWidth = 190, FieldWidth = 60, TabWidth = 487;
 
@@ -272,11 +272,13 @@ public sealed partial class OptionForm
             }
             double x = LabelX + Math.Ceiling(widest) + DropGap;
             // under a list that has its name beside it, in that one's column when the names leave room for it
-            if (under is { Kind: OptionKind.Drop } && under.X > x - DropGap / 2) x = under.X;
+            bool column = under is { Kind: OptionKind.Drop } && under.X > x - DropGap / 2;
+            if (column) x = under.X;
             if (x + w > pageEnd) x = Math.Max(LabelX, pageEnd - w);
             foreach (var (label, drop, field) in run)
             {
                 drop.X = x;
+                if (column && field == null) drop.Width = under.Width;
                 if (field != null) field.X = x + DropWidth + DropGap;
                 (label.X, label.Width) = (LabelX, x - DropGap / 2 - LabelX);
             }
@@ -309,6 +311,12 @@ public sealed partial class OptionForm
                     (c.X, c.Y, c.Width) = (LabelX, Row(toLabel), pageEnd - LabelX - 8);
                     c.Owner.Y = c.Y + LabelToSlider;
                     (next, end, lastY) = (c.Owner.Y + CheckPitch, c.Owner.Y + toLine, c.Owner.Y);
+                    break;
+                case OptionKind.Heading when under != null && sheet.ownRows[c.Row].NameInList:
+                    c.Shown = false;
+                    (c.Owner.X, c.Owner.Width, c.Owner.Y) = (under.X, under.Width, next + BareDropPitch - DropPitch);
+                    (c.X, c.Y, c.Width) = (under.X, c.Owner.Y, under.Width);
+                    (next, end, lastY) = (c.Owner.Y + DropPitch, c.Owner.Y + DropToLine, c.Owner.Y);
                     break;
                 case OptionKind.Heading:
                     double y = Row(LineToDrop);

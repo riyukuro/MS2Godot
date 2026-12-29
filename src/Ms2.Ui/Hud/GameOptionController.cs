@@ -373,7 +373,7 @@ public sealed class GameOptionController : UiController, IOptionTab
     // dropdown (a taller box, whose edge the text touched at 27). A client tab whose own sliders sit wider keeps its own
     // two slider steps (PageSliderSteps: Camera and Interface, label 15 under the line, line 33 under the slider).
     const double FirstLineY = 3, LineToCheck = 11, CheckPitch = 32, CheckToLine = 34, CheckH = 31, LineToLabel = 7,
-        LabelToSlider = 23, SliderToLine = 23, LineToDropdown = 12, DropdownToLabel = 6, DropdownPitch = 35,
+        LabelToSlider = 23, SliderToLine = 23, LineToDropdown = 12, DropdownToLabel = 6, DropdownPitch = 35, BareDropdownPitch = 37.25,
         DropdownToLine = 42, DropdownLabelGap = 12, GroupLabelToRow = 29, RowToNote = 27, DropdownToNote = 32,
         NoteToRow = 29, NoteToLine = 31, NoteX = 46, DropdownWidth = 210, SplitBelowInstrument = 83, SplitToNextRow = 7;
     /// <summary>A lock's reason under its row: the grey the client gives text that is not available (the offline members
@@ -708,9 +708,14 @@ public sealed class GameOptionController : UiController, IOptionTab
         {
             double x = labelX + Math.Ceiling(runLabelW) + DropdownLabelGap, w = DropdownWidth;
             for (int i = 0; i < runInputs.Count; i++) w = Math.Max(w, DropdownWidth + DropdownLabelGap + Rt.ToNumber(Host.Get(runInputs[i], "width")));
-            if (block != null && block.ListX > x - DropdownLabelGap / 2) x = block.ListX;   // in the column of the list above
+            bool column = block != null && block.ListX > x - DropdownLabelGap / 2;     // in the column of the list above, as wide as it
+            if (column) x = block.ListX;
             if (x + w > pageEnd) x = Math.Max(labelX, pageEnd - w);
-            for (int i = 0; i < runDd.Count; i++) Host.Set(runDd[i], "x", x);
+            for (int i = 0; i < runDd.Count; i++)
+            {
+                Host.Set(runDd[i], "x", x);
+                if (column && runInputs.Count == 0) Host.Set(runDd[i], "width", block.ListWidth);
+            }
             for (int i = 0; i < runInputs.Count; i++) Host.Set(runInputs[i], "x", x + DropdownWidth + DropdownLabelGap);
             runDd.Clear();
             runInputs.Clear();
@@ -850,20 +855,27 @@ public sealed class GameOptionController : UiController, IOptionTab
                     lastY = by;
                     break;
                 case OwnRowKind.Choice:
-                    double dy = RowY(LineToDropdown);
+                    bool bare = row.NameInList && block != null && !double.IsNaN(block.ListX);
+                    double dy = RowY(LineToDropdown) + (bare ? BareDropdownPitch - DropdownPitch : 0);
                     bool hasSecondary = !string.IsNullOrEmpty(row.SecondaryName);
                     var lbl = Text(ExperimentalOptionPage.LabelName(row.Name), row.Text, dy + DropdownToLabel, labelX);
-                    if (lbl != null)
+                    if (bare && lbl != null)
+                    {
+                        Host.Set(lbl, "x", block.ListX);
+                        Host.SetVisible(lbl, false);
+                    }
+                    else if (lbl != null)
                     {
                         double tw = Accessibility.DrawnText.Width(Host, lbl);   // as wide as it is drawn at the player's text size
                         if (!double.IsNaN(tw) && tw > runLabelW) runLabelW = tw;
                     }
-                    if (lbl != null) AddTipArea(lbl, row, children, Add, textOnly: true);   // the label shows the tip too
+                    if (lbl != null && !bare) AddTipArea(lbl, row, children, Add, textOnly: true);   // the label shows the tip too
                     if (dropdown != null && NewMovieControl(dropdown.Class.Name) is AsDisplayObject dd)
                     {
                         Host.Set(dd, "name", row.Name);
                         children[row.Name] = dd;
-                        runDd.Add(dd);
+                        if (!bare) runDd.Add(dd);
+                        else Host.Set(dd, "x", block.ListX);
                         Host.Set(dd, "y", dy);
                         Host.Set(dd, "scaleX", Rt.ToNumber(Host.Get(dropdown, "scaleX")));
                         Host.Set(dd, "scaleY", Rt.ToNumber(Host.Get(dropdown, "scaleY")));
@@ -878,7 +890,7 @@ public sealed class GameOptionController : UiController, IOptionTab
                             Host.Set(dd, "dropdownAni", ani.Class.Name);
                         Host.Set(dd, "menuDirection", DropdownMenuDirection(dy));
                         Host.Set(dd, "menuMargin", 1);
-                        Host.Set(dd, "width", DropdownWidth);
+                        Host.Set(dd, "width", bare ? block.ListWidth : DropdownWidth);
                         Host.Set(dd, "menuRowCount", (uint)Math.Clamp(row.Items?.Length ?? 1, 1, 8));
                         Host.Set(dd, "enabled", true);
                         Host.Set(dd, "visible", true);
@@ -1059,7 +1071,8 @@ public sealed class GameOptionController : UiController, IOptionTab
             var part = new OwnRow[to - from];
             Array.Copy(rows, from, part, 0, part.Length);
             var block = new OwnBlock { Under = under, Rows = part };
-            if (Host.Get(tab, under) is AsObject list && IsAnimationDropDown(list)) block.ListX = Rt.ToNumber(Host.Get(list, "x"));
+            if (Host.Get(tab, under) is AsObject list && IsAnimationDropDown(list))
+                (block.ListX, block.ListWidth) = (Rt.ToNumber(Host.Get(list, "x")), Rt.ToNumber(Host.Get(list, "width")));
             block.End = PopulateOwnRows(tab, children, block.Objects, part, tpl, 0, excludeButtonsFromApply: true, lay.Line, pageCheckX,
                 LineToLabel, lay.SliderToLine, block);
             foreach (var o in block.Objects) block.Ys.Add(Rt.ToNumber(Host.Get(o, "y")));
@@ -1436,7 +1449,7 @@ public sealed class GameOptionController : UiController, IOptionTab
         public readonly List<double> Ys = new();
         public readonly List<(int First, double Next)> Starts = new();
         public readonly HashSet<string> Hidden = new();
-        public double End, Row, Top, Push, ListX = double.NaN;
+        public double End, Row, Top, Push, ListX = double.NaN, ListWidth;
     }
     readonly Dictionary<int, OwnLayout> ownLayouts = new();
 

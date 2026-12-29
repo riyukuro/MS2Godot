@@ -2681,6 +2681,9 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Anticrénelage</value>
   </data>
+  <data name="$s_ms2godot_opt_smaa_fxaa_off" xml:space="preserve">
+    <value>Sans SMAA/FXAA</value>
+  </data>
   <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
     <value>Lisse les bords crénelés de la vue 3D. SMAA est plus net, FXAA plus léger.</value>
   </data>

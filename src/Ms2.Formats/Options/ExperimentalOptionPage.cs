@@ -18,7 +18,12 @@ public enum OwnRowKind { Header, Line, Check, Note, Choice, Slider, Button }
 /// (<see cref="ExperimentalOptionPage.UnderOf"/>), null for the rows after the client's last one; those with one come first.</remarks>
 public readonly record struct OwnRow(OwnRowKind Kind, string Name, string Text,
     string[] Items = null, float Min = 0f, float Max = 0f, float Step = 0f, string SecondaryName = null, string Tip = null,
-    string Section = null, string Under = null);
+    string Section = null, string Under = null)
+{
+    /// <summary>The client's anti-aliasing list has no name beside it, its entries say what it is: ours below it looks the same
+    /// (its name is there for the search).</summary>
+    public bool NameInList => Kind == OwnRowKind.Choice && Under == "m_multisampling";
+}
 
 /// <summary>Which options tab displays a port-added setting: one of the client's original pages (by its
 /// <see cref="OptionPage.Id"/>) or one of ours (by its page key).</summary>

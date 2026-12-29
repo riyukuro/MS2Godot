@@ -2679,6 +2679,9 @@
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>안티에일리어싱</value>
   </data>
+  <data name="$s_ms2godot_opt_smaa_fxaa_off" xml:space="preserve">
+    <value>SMAA/FXAA: 꺼짐</value>
+  </data>
   <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
     <value>3D 화면의 계단 현상을 줄입니다. SMAA는 더 선명하고 FXAA는 더 가볍습니다.</value>
   </data>

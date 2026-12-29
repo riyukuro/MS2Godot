@@ -3614,6 +3614,10 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Screen-space AA</value>
     <comment>Options, page Graphics: name of an option with a list of choices. What it does: Smooths jagged edges of the 3D view. SMAA is sharper, FXAA is cheaper.</comment>
   </data>
+  <data name="$s_ms2godot_opt_smaa_fxaa_off" xml:space="preserve">
+    <value>SMAA/FXAA: Off</value>
+    <comment>Options, page Graphics: first entry of the list "Screen-space AA", which has no name beside it; the others are SMAA and FXAA. Short: the list is narrow.</comment>
+  </data>
   <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
     <value>Smooths jagged edges of the 3D view. SMAA is sharper, FXAA is cheaper.</value>
     <comment>Options, page Graphics: hover text of "Screen-space AA".</comment>
