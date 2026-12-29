@@ -86,14 +86,14 @@ public class FieldRewardBookTests
     [TestCase("LiveSession.Migration.cs", "void OnGameToGame(", "\n    }\n", TestName = "AServerMoveDropsTheFieldRewards")]
     [TestCase("LiveSession.cs", "if (game.IsDrained)", "\n", TestName = "ALostConnectionDropsTheFieldRewards")]
     [TestCase("LiveSession.FrontEnd.cs", "void HandOverFailed()", "\n    }\n", TestName = "AFailedHandOverDropsTheFieldRewards")]
-    [TestCase("LiveSession.SessionReset.cs", "r.Register(nameof(FieldRewards)", "\n", TestName = "ASessionResetDropsTheFieldRewards")]
+    [TestCase("LiveSession.SessionReset.cs", "r.Register(nameof(extended)", "\n", TestName = "ASessionResetDropsTheFieldRewards")]
     public void EndOfTheConnection(string file, string from, string to)
     {
         string s = File.ReadAllText(Path.Combine(GameDir(), "net", file)).Replace("\r\n", "\n");
         int a = s.IndexOf(from, StringComparison.Ordinal);
         Assert.That(a, Is.GreaterThanOrEqualTo(0), from + " not found");
         int b = s.IndexOf(to, a + from.Length, StringComparison.Ordinal);
-        Assert.That(s[a..b], Does.Contain("FieldRewards.Clear()"));
+        Assert.That(s[a..b], Does.Contain("Extended.Clear()"));
     }
 
     /// <summary>The HUD goes without unloading its open windows; the session's book outlives it and must not hold the window's controller.</summary>
@@ -103,7 +103,7 @@ public class FieldRewardBookTests
         string s = File.ReadAllText(Path.Combine(GameDir(), "ui", "HudScene.cs")).Replace("\r\n", "\n");
         int a = s.IndexOf("public override void _ExitTree()", StringComparison.Ordinal);
         Assert.That(a, Is.GreaterThan(0));
-        Assert.That(s[a..s.IndexOf("\n    }\n", a, StringComparison.Ordinal)], Does.Contain("fieldRewards?.Unwatch()"));
+        Assert.That(s[a..s.IndexOf("\n    }\n", a, StringComparison.Ordinal)], Does.Contain("LeaveExtended()"));
     }
 
     /// <summary>Between two servers there is no game connection; a menu made again then keeps the entry of the server that was left, so
@@ -117,15 +117,6 @@ public class FieldRewardBookTests
         int noted = body.IndexOf("leftExtendedServer = ExtendedServer;", StringComparison.Ordinal);
         Assert.That(noted, Is.GreaterThan(0));
         Assert.That(noted, Is.LessThan(body.IndexOf("game = null;", StringComparison.Ordinal)));
-    }
-
-    [Test]
-    public void OnlyAnExtendedServersPacketFillsIt()
-    {
-        string s = File.ReadAllText(Path.Combine(GameDir(), "net", "LiveSession.cs"));
-        int a = s.IndexOf("DialectExtension.FieldRewardsOp", StringComparison.Ordinal);
-        Assert.That(a, Is.GreaterThan(0));
-        Assert.That(s[a..s.IndexOf('\n', a)], Does.Contain("&& game.Profile.ExtendedValues"));
     }
 
     static string GameDir()

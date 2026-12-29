@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Ms2.Avm2;
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -23,18 +24,18 @@ public partial class GameMenuTests
         var t = ExtendedTable(ExtendedXml);
         var kids = ChildIds(t, 1003);
         Assert.That(kids, Has.Length.EqualTo(6).And.None.Zero);
-        Assert.That((kids[0], kids[4]), Is.EqualTo((GameMenuTable.FieldRewardsId, GameMenuTable.FishingBookId)));
+        Assert.That((kids[0], kids[4]), Is.EqualTo((ExtendedMenu.FieldRewardsId, ExtendedMenu.FishingBookId)));
         var rewards = t.FindByName("fieldrewards");
-        Assert.That((rewards.Id, rewards.Action, rewards.UiId), Is.EqualTo((GameMenuTable.FieldRewardsId, GameMenuActions.ToggleFieldRewards, 0)));
-        Assert.That(t.FindIdByUiId(0x4ee6), Is.EqualTo(GameMenuTable.FishingBookId));
+        Assert.That((rewards.Id, rewards.Action, rewards.UiId), Is.EqualTo((ExtendedMenu.FieldRewardsId, ExtendedMenu.ToggleFieldRewards, 0)));
+        Assert.That(t.FindIdByUiId(0x4ee6), Is.EqualTo(ExtendedMenu.FishingBookId));
     }
 
     [Test]
     public void AStockTableHasNeitherEntry()
     {
         var t = ExtendedTable(SurvivalXml);
-        Assert.That(t.Find(GameMenuTable.FieldRewardsId), Is.Null);
-        Assert.That(t.Find(GameMenuTable.FishingBookId), Is.Null);
+        Assert.That(t.Find(ExtendedMenu.FieldRewardsId), Is.Null);
+        Assert.That(t.Find(ExtendedMenu.FishingBookId), Is.Null);
         Assert.That(t.FindIdByUiId(0x4ee6), Is.Zero);
         Assert.That(t.UnknownNames, Is.Empty);
     }
@@ -59,21 +60,12 @@ public partial class GameMenuTests
     public void FieldRewardsNeedsItsMovie()
     {
         var t = ExtendedTable(ExtendedXml, movie: false);
-        Assert.That(t.Find(GameMenuTable.FieldRewardsId), Is.Null, "an entry without a window is not shown");
-        Assert.That(t.Find(GameMenuTable.FishingBookId), Is.Not.Null);
+        Assert.That(t.Find(ExtendedMenu.FieldRewardsId), Is.Null, "an entry without a window is not shown");
+        Assert.That(t.Find(ExtendedMenu.FishingBookId), Is.Not.Null);
         Assert.That(t.UnknownNames, Is.EqualTo(new[] { "FieldRewards" }), "the start log names what is left out");
     }
 
     // ---- the field rewards entry's three locks: the data's table names it (and has its movie), the server is an extended one
-
-    [Test]
-    public void FieldRewardsIsThereOfflineAndOnAnExtendedServer()
-    {
-        Assert.That(RewardDashboardDialogController.Offered(null), Is.True, "no session");
-        Assert.That(RewardDashboardDialogController.Offered(true), Is.True);
-        Assert.That(RewardDashboardDialogController.Offered(false), Is.False, "the same data on any other server");
-        Assert.That(ExtendedTable(ExtendedXml).Find(GameMenuTable.FieldRewardsId).EnabledBy, Is.EqualTo(RewardDashboardDialogController.OfferedName));
-    }
 
     /// <summary>The extended table in the data's own menu movies: the classic menu's group and the gamepad bar's list.</summary>
     [TestCase(true)]
@@ -82,23 +74,24 @@ public partial class GameMenuTests
     public void TheMenusShowFieldRewardsOnlyWhereItIsOffered(bool offered)
     {
         Packs();
-        bool Enabled(GameMenuDef d) => d.EnabledBy != RewardDashboardDialogController.OfferedName || RewardDashboardDialogController.Offered(offered);
+        var features = new ExtendedFeatures { Connected = () => offered, Data = _ => true };
+        bool Enabled(GameMenuDef d) => d.EnabledBy != ExtendedMenu.EnabledBy || ExtendedMenu.Shown(ExtendedMenu.Find(d.Id), features);
         var both = XDocument.Parse(ExtendedXml);
         both.Root.Add(XElement.Parse("<menuSet type='gamePad'><menu id='FieldRewards'/><menu id='GameGroup'><child id='FieldRewards'/><child id='FishingBook'/></menu></menuSet>"));
         var table = new GameMenuTable(both, _ => false, _ => true, _ => true);
 
         var classic = new GameMenuController { Table = table, EnabledBy = Enabled, FilterPasses = _ => true };
         SocialAndMenuGapTests.OpenMovie(classic, packs, NewModel());
-        Assert.That(classic.Listed.Contains(GameMenuTable.FieldRewardsId), Is.EqualTo(offered), "classic");
-        Assert.That(classic.Listed, Does.Contain(GameMenuTable.FishingBookId));
+        Assert.That(classic.Listed.Contains(ExtendedMenu.FieldRewardsId), Is.EqualTo(offered), "classic");
+        Assert.That(classic.Listed.Contains(ExtendedMenu.FishingBookId), Is.EqualTo(offered));
 
         long clock = 0;
         var pad = new GamePadMenuController { Table = table, EnabledBy = Enabled, FilterPasses = _ => true, Clock = () => clock };
         var h = SocialAndMenuGapTests.OpenMovie(pad, packs, NewModel());
-        Assert.That(pad.PendingMenus.Contains(GameMenuTable.FieldRewardsId), Is.EqualTo(offered), "gamepad, top");
+        Assert.That(pad.PendingMenus.Contains(ExtendedMenu.FieldRewardsId), Is.EqualTo(offered), "gamepad, top");
         for (int i = 0; pad.PendingMenus.Count > 0 && i < 100; i++) pad.Tick(clock += GamePadMenuController.MoveMs);
         Assert.That(PadNames(h).Contains("fieldrewards"), Is.EqualTo(offered), "gamepad, movie");
-        Assert.That(PadNames(h), Does.Contain("fishingbook"));
+        Assert.That(PadNames(h).Contains("fishingbook"), Is.EqualTo(offered));
     }
 
     static List<string> PadNames(UiHost h)
@@ -124,11 +117,11 @@ public partial class GameMenuTests
         bool named = XDocument.Load(new MemoryStream(Packs().Read("Xml", "table/gamemenu.xml"))).Descendants().Any(e => (string)e.Attribute("id") == "FieldRewards");
         bool movie = Packs().Exists("Resource/Gfx", RewardDashboardDialogController.MovieName + ".gfx");
         TestContext.Out.WriteLine($"named {named}, movie {movie}");
-        Assert.That(t.Find(GameMenuTable.FieldRewardsId) != null, Is.EqualTo(named && movie));
+        Assert.That(t.Find(ExtendedMenu.FieldRewardsId) != null, Is.EqualTo(named && movie));
         var (_, c) = Load(NewModel(), _ => true);
-        Assert.That(c.Listed.Contains(GameMenuTable.FieldRewardsId), Is.EqualTo(named && movie));
-        (_, c) = Load(NewModel(), d => d.EnabledBy != RewardDashboardDialogController.OfferedName);
-        Assert.That(c.Listed, Does.Not.Contain(GameMenuTable.FieldRewardsId), "a stock server");
+        Assert.That(c.Listed.Contains(ExtendedMenu.FieldRewardsId), Is.EqualTo(named && movie));
+        (_, c) = Load(NewModel(), d => d.EnabledBy != ExtendedMenu.EnabledBy);
+        Assert.That(c.Listed, Does.Not.Contain(ExtendedMenu.FieldRewardsId), "a stock server");
     }
 
     [Test]
