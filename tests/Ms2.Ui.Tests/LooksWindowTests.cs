@@ -44,6 +44,33 @@ public class VipWindowTests
         public void Buy() { if (phone) Hand.Tap("buy"); else Hand.Click(VipSpot.Buy); }
     }
 
+    sealed class SavedPlace(string text) : ICharacterFolder
+    {
+        public string Read(string file) => text;
+        public void Write(string file, string to) { }
+    }
+
+    /// <summary>On a small stage the club is drawn smaller: the place the player left it at is measured against that size.</summary>
+    [GameData]
+    [Test]
+    public void OnASmallStageItOpensWhereItWasLeft()
+    {
+        const double W = 1280 / 1.5, H = 480;
+        var r = new Rig(false);
+        var saved = new DialogSettings(r.C.TypeName);
+        DialogTransform.Write(saved, 200, 60, false, W, H);
+        var host = r.C.Host;
+        host.Folder = new SavedPlace(saved.ToString());
+        (host.ClientStageW, host.ClientStageH) = (W, H);
+        (r.Hand.PcHost.Player.StageW, r.Hand.PcHost.Player.StageH) = (W, H);
+        r.C.LoadTransform();
+        r.C.Layout(W, H);
+        Assert.That(r.C.Native.Fit, Is.LessThan(0.9));
+        var (x, y) = r.C.Position();
+        Assert.That(x, Is.EqualTo(200).Within(1));
+        Assert.That(y, Is.EqualTo(60).Within(1));
+    }
+
     [GameData]
     [Test]
     public void AnItemIsAskedForOnceAndTakenWithTheAnswer([Values] bool phone)
