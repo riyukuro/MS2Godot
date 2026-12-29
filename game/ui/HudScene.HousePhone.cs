@@ -19,6 +19,7 @@ public partial class HudScene
 {
     MovieDialog phoneHouseMovie;
     PhoneHouseWindow phoneHouse;                // null while the movies show
+    bool buildPointsAway;                       // the points have folded for the row of the build mode
     bool phoneHouseBroken;                      // it lacked a picture: the movies show instead
     (int, int, int, int, int) phoneHouseScreen;
     int phoneHouseText;
@@ -46,12 +47,13 @@ public partial class HudScene
     {
         UncoverHouse();
         if (phoneHouse == null && !HouseWindowsOpen && !BuildModeOn && !InBuildRoom) return;
-        if (!PhoneHouseWanted) { DropPhoneHouse(); return; }
+        if (!PhoneHouseWanted) { DropPhoneHouse(); buildPointsAway = false; return; }
         if (phoneHouse == null && !MakePhoneHouse()) return;
         var house = phoneHouse;
         house.Follow(HomeMenuOpen ? homeMenu : null, HomeInfoOpen ? homeInfo : null, HousingPointOpen ? housingPoint : HomeResizeOpen ? homeResize : null);
         if (housePage != HousePageWanted) { housePage = !housePage; FoldTouchMovies(); }
         house.BuildRoom = housePage ? null : BuildModeOn;
+        if (!BuildModeOn) buildPointsAway = false;
         house.Away = !housePage && CarriesLift || touchOpen is TouchOpen.Menu or TouchOpen.Map || phoneChatOpen || PhoneWindows.HasScreen;
         PlacePhoneHouse(house);
         house.Tick(delta);
@@ -187,6 +189,12 @@ public partial class HudScene
             if (!RowHasNoPlace()) { buildKeysAway = true; return; }
             house.Place(cardRoom, phoneHouseTaken, pageRoom, needed);
             house.Arrange();
+        }
+        // and the points, which open with the build mode, fold once: the player may open them again
+        if (RowHasNoPlace() && !buildPointsAway && HousingPointOpen && housingPoint is { Folded: false } points)
+        {
+            buildPointsAway = true;
+            points.Fold(true);
         }
 
         bool RowHasNoPlace() => house.BuildRoom == true && !house.Away && house.BuildRow.Hidden;

@@ -132,6 +132,9 @@ public class HousingPointWindowTests
         Assert.That(r.C.Folded, Is.True, "another form keeps it folded");
         r.Click(HousingPointSpot.Fold);
         Assert.That(r.Pc.Height, Is.EqualTo(high));
+        r.C.Fold(true);
+        Assert.That((r.C.Folded, r.Pc.Height), Is.EqualTo((true, HousingPointWindow.InfoHigh + HousingPointWindow.FoldHigh)), "it gives way to the buttons of a small phone");
+        r.C.Fold(false);
         Assert.That(new Rig(x => x.Building = false).C.Folded, Is.True, "folded while nobody builds");
         r.Click(HousingPointSpot.Grade);
         Assert.That(r.Mastery, Is.EqualTo(new[] { "open 2 8" }));

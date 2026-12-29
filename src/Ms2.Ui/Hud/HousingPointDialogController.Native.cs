@@ -49,8 +49,14 @@ public partial class HousingPointDialogController
         bool folded = Folded;
         change();
         if (IsClosed) return;
-        if (Native != null) Native.Fold(folded);
-        else if (Host?.Entity != null && Host.Child("m_fold") is { } fold) Host.Set(fold, "selected", folded);
+        Fold(folded);
+    }
+
+    /// <summary>Folds the window or opens it, as its own button does.</summary>
+    public void Fold(bool on)
+    {
+        if (Native != null) Native.Fold(on);
+        else if (Host?.Entity != null && Host.Child("m_fold") is { } fold) Host.Set(fold, "selected", on);
     }
 
     /// <summary>Only the grade and the points show.</summary>
