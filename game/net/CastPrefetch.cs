@@ -51,6 +51,24 @@ public static class CastPrefetch
         return casts;
     }
 
+    /// <summary>
+    /// Adds the skills a cast of <paramref name="casts"/> can turn into (<see cref="Ms2.Ui.Skills.SkillDataTable.ReadWithLinks"/>: the
+    /// combo's next parts, the skills an effect swaps in, the one of a jump and the default one), at the level of that cast, each once
+    /// and none that is there already. A book names the first part of a combo, not all of its later ones.
+    /// </summary>
+    public static void AddFollowUps(PackSet packs, List<(int Id, int Level)> casts)
+    {
+        var table = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Skills.Skills;
+        var there = new HashSet<int>();
+        foreach (var (id, _) in casts) there.Add(id);
+        var walked = new HashSet<uint>();
+        for (int i = 0, n = casts.Count; i < n; i++)
+        {
+            int level = casts[i].Level;
+            table.ReadWithLinks((uint)casts[i].Id, walked, to => { if (there.Add((int)to)) casts.Add(((int)to, level)); });
+        }
+    }
+
     /// <summary>The body sequences of each cast's motions, each once, in cast order.</summary>
     public static List<string> Sequences(Ms2.Formats.World.SkillTable motions, IEnumerable<(int Id, int Level)> casts)
     {

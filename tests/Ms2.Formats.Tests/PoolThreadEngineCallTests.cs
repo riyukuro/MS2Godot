@@ -98,6 +98,10 @@ public class PoolThreadEngineCallTests
             "ReadTables, a language's game tables: src tables; the language is the caller's and the warning goes through EngineCalls"),
         new("scripts/Field.cs", "FieldMap.Load(packs, f, fieldName)", null,
             "staged field load off-thread parse: UiCode.RootPath is initialized on the main thread first; AssetIndex.For, FlatLibrary, and FieldMap.Load are pure Ms2.Formats reads over PackSet with no engine calls; awaited on the main thread while polling NextFrame"),
+        new("scripts/Field.cs", "Net.OwnDeathAhead.Run(packs, builder, tomb, language)", null,
+            "what an own death and the revival read first (the tombstones' models, sequences and effect names, the buffs' icons): PackSet " +
+            "reads and Ms2.Formats and Ms2.Ui tables behind their locks (ModelBuilder.ReadModelOff, FindTexture), no engine; the load takes the finished " +
+            "lists on the main thread, and a file that fails is left to its first user"),
         new("scripts/Field.cs", "_ = DateTime.Now", null,
             "the PC's time zone read ahead (TimeZoneInfo.Local: the BCL reads and parses the zone file once per process, under " +
             "its own lock); no engine call"),
@@ -216,6 +220,8 @@ public class PoolThreadEngineCallTests
             "KfCompanionKeys (Ms2.Formats, no engine), under the lock of its PackSet's data as every other ReadBody"),
         new("net/EffectPreload.cs", "Task.Run(() => f.Parts = table.Get(f.Xml))", null,
             "an effect file's parts ahead of its preload steps: EffectTable.Get (Ms2.Formats under its own lock, no engine)"),
+        new("net/EffectPreload.cs", ".ContinueWith(_ =>\n        {\n            if (dropped) return;", null,
+            "the own buffs' icon files read once: UiAssets.TouchImage (TablePath and PackSet, no engine), under the lock of the list of names"),
         new("net/EffectPreload.cs", "Task.Run(() => ParseScenes(f))", null,
             "an effect file's new scenes ahead of its preload steps: CombatLayer.ParseScene (PackSet, NifFile, EffectScene: no " +
             "engine; its warning goes through EngineCalls) and ModelBuilder.FindQuiet (PackSet lookups, no warning); the shaders " +

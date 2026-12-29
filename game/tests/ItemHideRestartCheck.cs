@@ -161,6 +161,28 @@ public partial class ItemHideRestartCheck : Node
         if (again.Any(n => first.Contains(n)) || shownBattle.Any(n => first.Contains(n)))
             fails.Add("the optimizer's show kept the old effect nodes, not new ones from their start");
 
+        // worn for longer than the cache keeps an unused model, hidden, and shown again: nothing is read again
+        var clock = NifCache.Clock;
+        double now = clock();
+        NifCache.Clock = () => now;
+        NifCache.Sweep(now += 10_000);
+        pc.ApplyOptimal(true, true);
+        await Settle();
+        NifCache.Sweep(now += 1);
+        int read = Ui.EffectNif.ModelsRead;
+        pc.ApplyOptimal(false, true);
+        await Settle();
+        if (Running(v).Count != first.Count || Glows(v) == 0) fails.Add("the show long after the dress started other effects");
+        if (Ui.EffectNif.ModelsRead != read) fails.Add($"the show long after the dress read {Ui.EffectNif.ModelsRead - read} effect nifs again");
+        int kept = NifCache.Count.Models;
+        pc.ApplyOptimal(true, true);
+        await Settle();
+        NifCache.Sweep(now += 10_000);
+        if (NifCache.Count.Models >= kept) fails.Add("effects nobody wears any more are still held");
+        pc.ApplyOptimal(false, true);
+        await Settle();
+        NifCache.Clock = clock;
+
         // both reasons: the body hide and the optimizer's
         pc.SetBodyShown(false);
         pc.ApplyOptimal(true, true);

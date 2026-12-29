@@ -77,5 +77,8 @@ public sealed class EmoticonCardArt : HeadSignArt
         Painted();
     }
 
+    /// <summary>Whether the light can be drawn at once. Asked for when the card begins, some frames ahead of it.</summary>
+    internal bool LightReady => There("light", pics => Light(pics, card));
+
     internal void PaintLight(PopupInk ink) => ink.Put(Light(Art.Pictures, card));
 }
