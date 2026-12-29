@@ -255,6 +255,13 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>The HUD and what it watches, in pieces as <see cref="BuildHud"/>.</summary>
     IEnumerable<System.Threading.Tasks.Task> BuildScene()
     {
+        if (Building)
+        {
+            // what the pieces below take, read and compiled meanwhile
+            questTables = ReadQuestTables(assets.Packs, assets.Language);
+            passes = Ms2Bloom.ReadyAhead();
+            PortraitInFrames();
+        }
         yield return null;
         foreach (var part in BuildHud()) yield return part;
         yield return null;
@@ -3895,7 +3902,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     IEnumerable<System.Threading.Tasks.Task> Quests(Control ui)
     {
-        if (Building) yield return ReadQuestTables(assets.Packs, assets.Language);
+        yield return questTables;
         var log = QuestLogSource();
         if (log == null) yield break;
         if (questState != null)
@@ -5945,7 +5952,6 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     IEnumerable<System.Threading.Tasks.Task> GameMenu(Control ui)
     {
-        var passes = Building ? Ms2Bloom.ReadyAhead() : null;
         WatchAchieves();
         WatchAdPush();
         WatchMails();
@@ -5979,35 +5985,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchQuestDispatch();
         WatchVip();
         yield return null;
-        if (Building && portrait == null)
-        {
-            var (dresser, gear) = PortraitView.ReadAhead(assets.Packs, Settings.NifXml);
-            // what fails here is read again by Create, which goes on without a portrait: the rest of the HUD is built either way
-            bool Try(Func<bool> step)
-            {
-                try { return step(); }
-                catch (Exception e) { GD.PushWarning("portrait: " + e.Message); gear = null; return true; }
-            }
-            while (gear != null && !Try(() => dresser.Advance(gear, false))) yield return System.Threading.Tasks.Task.Delay(1);
-            if (gear != null)
-            {
-                yield return PortraitView.ReadyShaders(gear);
-                Try(() => { dresser.Take(gear); return true; });
-            }
-            yield return null;
-            yield return passes;         // its camera makes them
-            portrait = PortraitView.Create(assets.Packs, Settings.NifXml);
-            if (gear != null) dresser.Release(gear);
-        }
-        if (Building && portrait != null && !portrait.IsInsideTree())
-        {
-            // drawn at once its new shaders would hold the frame until they are compiled: it enters the tree after that, and is
-            // drawn first when its pipelines are there
-            yield return Compiled(static () => PathTracer.ShadersCompiling);
-            portrait.HoldDraw();
-            AddChild(portrait);
-            yield return Compiled(static () => PathTracer.PipelinesCompiling);
-        }
+        yield return passes;         // the portrait's camera and the field's make them
         var slot = new Control { Name = "GameMenuSlot", MouseFilter = Control.MouseFilterEnum.Ignore };
         ui.AddChild(slot);
         HudOpen().Open(() =>
@@ -6016,6 +5994,70 @@ public partial class HudScene : Node, IUiStageHost
             OpenGameMenu(slot);
             slot.QueueFree();
         });
+    }
+
+    System.Threading.Tasks.Task questTables, passes;
+    /// <summary><see cref="PortraitInFrames"/> is not done: the portrait's pipelines are still to come.</summary>
+    internal bool PortraitComes { get; private set; }
+    Node beforePortrait;            // the child it comes after, once the menu is open
+
+    /// <summary>The menu's portrait behind setup's cover, beside the rest of the build and the field's load: nothing waits for it (its
+    /// files and shaders took over two seconds, and the field's load stood still for them). The menu asks for its picture when it
+    /// draws it.</summary>
+    async void PortraitInFrames()
+    {
+        if (portrait != null) return;
+        PortraitComes = true;
+        var tree = GetTree();
+        PortraitView made = null;
+        async System.Threading.Tasks.Task<bool> Until(Func<bool> ready)
+        {
+            while (!ready())
+            {
+                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                if (!IsInstanceValid(this) || !IsInsideTree()) return false;
+            }
+            return true;
+        }
+        try
+        {
+            var (dresser, gear) = PortraitView.ReadAhead(assets.Packs, Settings.NifXml);
+            // what fails here is read again by Create, which goes on without a portrait
+            try
+            {
+                if (gear != null)
+                {
+                    if (!await Until(() => dresser.Advance(gear, false))) return;
+                    var shaders = PortraitView.ReadyShaders(gear);
+                    if (!await Until(() => shaders.IsCompleted)) return;
+                    dresser.Take(gear);
+                }
+            }
+            catch (Exception e) { GD.PushWarning("portrait: " + e.Message); gear = null; }
+            // its camera makes the passes; a build that failed never opens the menu
+            if (!await Until(() => passes.IsCompleted && (beforePortrait != null || !Building))) return;
+            made = PortraitView.Create(assets.Packs, Settings.NifXml);
+            if (gear != null) dresser.Release(gear);
+            if (made == null) return;
+            // drawn at once its new shaders would hold the frame until they are compiled: it enters the tree after that, and is
+            // drawn first when its pipelines are there
+            var compiled = Compiled(static () => PathTracer.ShadersCompiling);
+            if (!await Until(() => compiled.IsCompleted)) return;
+            made.HoldDraw();
+            made.ProcessMode = ProcessModeEnum.Disabled;
+            AddChild(made);
+            if (IsInstanceValid(beforePortrait) && beforePortrait.GetParent() == this) MoveChild(made, beforePortrait.GetIndex() + 1);
+            portrait = made;
+            compiled = Compiled(static () => PathTracer.PipelinesCompiling);
+            if (!await Until(() => compiled.IsCompleted)) return;
+            portrait.ProcessMode = ProcessModeEnum.Inherit;
+        }
+        catch (Exception e) { GD.PushWarning("portrait: " + e.Message); }
+        finally
+        {
+            PortraitComes = false;
+            if (made != null && IsInstanceValid(made) && !made.IsInsideTree()) made.QueueFree();
+        }
     }
 
     const int CompileWaitMs = 10000;
@@ -6104,7 +6146,8 @@ public partial class HudScene : Node, IUiStageHost
         c.Button += GameMenuButton;   // OnContract (uigamemenudialog.cpp:2170-2183)
         Settings.MenuButtonLabelsChanged -= ApplyMenuButtonLabels;
         Settings.MenuButtonLabelsChanged += ApplyMenuButtonLabels;
-        if (portrait == null && (portrait = PortraitView.Create(assets.Packs, Settings.NifXml)) != null) AddChild(portrait);
+        if (PortraitComes) beforePortrait ??= GetChild(-1);
+        else if (portrait == null && (portrait = PortraitView.Create(assets.Packs, Settings.NifXml)) != null) AddChild(portrait);
         // AddChild, not slot.AddSibling: add_sibling moves the node after it is parented, undoing the layer insert (DialogLayerOrder.Added).
         slot.GetParent().AddChild(gameMenuMovie = NewGameMenuView(c));
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"game menu: opened, jobchange {(c.Listed.Contains(54) ? "listed" : "not listed")}");

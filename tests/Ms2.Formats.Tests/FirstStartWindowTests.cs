@@ -70,11 +70,14 @@ public class FirstStartWindowTests
     [Test]
     public void ThePortraitsShadersAndPassesAreCompiledBeforeItIsMade()
     {
-        string menu = Method(Read("ui/HudScene.cs"), "IEnumerable<System.Threading.Tasks.Task> GameMenu(");
+        string hud = Read("ui/HudScene.cs"), menu = Method(hud, "async void PortraitInFrames()");
         int made = menu.IndexOf("PortraitView.Create(", StringComparison.Ordinal);
         Assert.That(made, Is.GreaterThan(0));
-        Assert.That(menu[..made], Does.Contain("Ms2Bloom.ReadyAhead()").And.Contain("yield return PortraitView.ReadyShaders(").And.Contain("yield return passes;"),
+        Assert.That(menu[..made], Does.Contain("PortraitView.ReadyShaders(gear)").And.Contain("shaders.IsCompleted").And.Contain("passes.IsCompleted"),
             "else the frame that shows it compiles them (0.4 s on the render thread, over a second without a graphics card)");
+        Assert.That(Method(hud, "IEnumerable<System.Threading.Tasks.Task> BuildScene()"), Does.Contain("passes = Ms2Bloom.ReadyAhead();").And.Contain("PortraitInFrames();"));
+        Assert.That(Read("scripts/PipelineWarmup.cs"), Does.Contain("Ui.HudScene { PortraitComes: true }"), "the warm-up is not over before the portrait has been drawn");
+        Assert.That(Method(hud, "IEnumerable<System.Threading.Tasks.Task> GameMenu("), Does.Not.Contain("Portrait"), "the field's load would stand still for two seconds of the portrait's files and shaders");
     }
 
     [Test]
