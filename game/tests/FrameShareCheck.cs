@@ -102,6 +102,8 @@ public partial class FrameShareCheck : Node
             string v = i + 1 < args.Length ? args[i + 1] : null;
             if (args[i].StartsWith("--off=")) off = args[i][6..].Split(';');
             else if (args[i] == "--count") count = true;
+            else if (args[i] == "--long") longMs = double.Parse(v, CultureInfo.InvariantCulture);
+            else if (args[i] == "--methods") compiledNames = new();
             else if (args[i] == "--scene") scene = v;
             else if (args[i] == "--recording") recording = v;
             else if (args[i] == "--out") outFile = v;
@@ -147,6 +149,7 @@ public partial class FrameShareCheck : Node
     void FrameEnd()
     {
         Mark(steps == 0 ? 0 : 2);
+        LongFrame();
         if (!measuring) { steps = 0; return; }
         long now = Stopwatch.GetTimestamp(), was = cpu, wasReady = ready, wasRender = renderCpu, wasRenderReady = renderReady;
         ReadSched(sched, ref cpu, ref ready);
@@ -218,7 +221,7 @@ public partial class FrameShareCheck : Node
             if (OperatingSystem.IsLinux())
             {
                 static FileStream Of(int tid) => new($"/proc/self/task/{tid}/schedstat", FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite, 1);
-                sched = Of(gettid());
+                sched ??= Of(gettid());
                 if (ThreadCost.RenderTid != 0) renderSched = Of(ThreadCost.RenderTid);
             }
         }
@@ -235,7 +238,7 @@ public partial class FrameShareCheck : Node
         }
         part++;
         if (part == off.Length) { part = 0; round++; }
-        if (round == rounds) { Write(); SayOthers(); GetTree().Quit(); wait = 1e9; return; }
+        if (round == rounds) { Write(); SayOthers(); WriteLong(); GetTree().Quit(); wait = 1e9; return; }
         foreach (var m in markers) if (IsInstanceValid(m)) m.Free();
         markers.Clear();
         foreach (var (n, p, h) in stopped) if (IsInstanceValid(n)) { n.SetProcess(p); n.SetPhysicsProcess(h); }

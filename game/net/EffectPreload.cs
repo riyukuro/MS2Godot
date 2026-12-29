@@ -699,6 +699,7 @@ public sealed partial class EffectPreload : Node
     {
         if (warming.Count > 0) Sweep();
         if (queue.Count == 0) return;
+        using var part = SpawnCost.In(SpawnCost.Part.Preload);
         long t0 = Stopwatch.GetTimestamp();
         // the loading screen's fade-out shows the field: its frames get the in-play budget and count as play
         // (FieldContents.CoverOpaque)

@@ -725,6 +725,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
 
     void RedressNow(Remote r, EquipSlot? force)
     {
+        using var part = SpawnCost.In(SpawnCost.Part.Look);
         r.Baked?.Unbake();
         int faceBefore = equip.FaceItem(r.Visual);
         var (items, held) = DressOf(r);
@@ -2049,6 +2050,13 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
 
     void Apply(ReplayEvent ev)
     {
+        SpawnCost.Enter(ev switch { UserAddedEvent => SpawnCost.Part.Hooks, NpcAddedEvent => SpawnCost.Part.Npc, SkillDamageEvent => SpawnCost.Part.Damage, _ => SpawnCost.Part.Event });
+        try { Handle(ev); }
+        finally { SpawnCost.Leave(); }
+    }
+
+    void Handle(ReplayEvent ev)
+    {
         switch (ev)
         {
             case UserAddedEvent add:
@@ -2492,6 +2500,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         LiveSession.Instance?.Breakables.UpdateOnce(Engine.GetProcessFrames(), now, unchecked((int)tick));
         var forceRegions = ForceRegionsOf();
         pcPlayout.Tick(dt);
+        SpawnCost.Enter(SpawnCost.Part.Step);
         foreach (var a in users.Values)
         {
             GiveForceZones(a, forceRegions);   // FUN_141bc8420's zones, read in each PC's move (pcbase.cpp:1771-1775)
@@ -2500,6 +2509,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             if (a.Invincible.Blink.Active && a.Invincible.Tick(now, a.Visual)) a.Invincible.End(a.Visual, RegionFx);
             a.Death.Revival.Expire(tick);
         }
+        SpawnCost.Leave();
         if (pathTraceOn && LivePathTrace.On) TracePaths();
         TickOptimizer(dt);   // COptimizer::Update (optimizer.cpp:158), the world tick's
         if (DrawTables.Mode == Ms2.Formats.Options.DrawTablesChoice.Mode.Crowds) TickTables(dt);

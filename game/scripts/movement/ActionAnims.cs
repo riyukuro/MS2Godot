@@ -628,6 +628,7 @@ public sealed class ActionAnims
     /// moves on at its end takes the "end" key (<see cref="SequenceKeys"/>).</summary>
     public string Sequence(string seq)
     {
+        using var part = SpawnCost.In(SpawnCost.Part.Clip);
         if (string.IsNullOrEmpty(seq) || lib == null) return null;
         string key = seq.ToLowerInvariant();
         // the library's name for the key, let go at the return (a string argument leaves its StringName to the finalizer)
