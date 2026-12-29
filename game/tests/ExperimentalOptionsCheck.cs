@@ -968,13 +968,35 @@ public partial class ExperimentalOptionsDriver : Node
                 await Frames(5);
                 if (Ms2.Avm2.Rt.ToNumber(h.Get(sb, "position")) <= 0) Fail($"{nav.Tab} scrollbar position did not advance");
                 Shot($"tab_{nav.ShotTag}_bottom.png");
-                double scrolledY = Ms2.Avm2.Rt.ToNumber(h.Get(tabComp, "y"));
-                var lastCtrl = slice.Rows.LastOrDefault(r => r.Kind is OwnRowKind.Check or OwnRowKind.Choice or OwnRowKind.Slider or OwnRowKind.Button);
-                if (lastCtrl.Name != null)
+                // the last row that is shown comes into view, also with the rows that come with another one's tick
+                async System.Threading.Tasks.Task LastInView(string when)
                 {
-                    double rawY = Ms2.Avm2.Rt.ToNumber(h.Get(h.Invoke(h.Entity, "getTabChild", lastCtrl.Name, -1), "y"));
-                    double visY = scrolledY + rawY;
-                    if (visY < 0 || visY > 515) Fail($"{nav.Tab}: scrolling did not bring {lastCtrl.Name} into view (y={visY:F1})");
+                    h.Set(sb, "position", 10000.0);
+                    await Frames(5);
+                    double scrolledY = Ms2.Avm2.Rt.ToNumber(h.Get(tabComp, "y")), rawY = double.NaN;
+                    string last = null;
+                    foreach (var r in slice.Rows)
+                        if (r.Kind is OwnRowKind.Check or OwnRowKind.Choice or OwnRowKind.Slider or OwnRowKind.Button
+                            && h.Invoke(h.Entity, "getTabChild", r.Name, -1) is { } control && Ms2.Avm2.Rt.ToBoolean(h.Get(control, "visible"))
+                            && Ms2.Avm2.Rt.ToNumber(h.Get(control, "y")) is var y && !(y <= rawY))
+                            (last, rawY) = (r.Name, y);
+                    if (last == null) return;
+                    GD.Print($"experimental options: {nav.Tab}{when}: the last row {last} at {scrolledY + rawY:F1} of the view");
+                    if (scrolledY + rawY is < 0 or > 515) Fail($"{nav.Tab}{when}: scrolling did not bring {last} into view (y={scrolledY + rawY:F1})");
+                }
+                await LastInView("");
+                if (slice.Has("hdr_output") && h.Invoke(h.Entity, "getTabChild", "m_hdrOutput", -1) is { } output && Ms2.Avm2.Rt.ToBoolean(h.Get(output, "enabled")))
+                {
+                    c.SetSelected("m_hdrOutput", true);
+                    await Frames(5);
+                    double grown = Ms2.Avm2.Rt.ToNumber(h.Get(tabComp, "height"));
+                    if (grown < tabH + 40) Fail($"{nav.Tab}: with the HDR output the page is {grown:F1} high, {tabH:F1} without");
+                    await LastInView(" with the HDR output");
+                    c.SetSelected("m_hdrOutput", false);
+                    await Frames(5);
+                    if (System.Math.Abs(Ms2.Avm2.Rt.ToNumber(h.Get(tabComp, "height")) - tabH) > .5) Fail($"{nav.Tab}: the page keeps the height of the HDR rows");
+                    h.Set(sb, "position", 10000.0);
+                    await Frames(5);
                 }
                 // mid-page rows in view (the system cursor and tooltip delay rows; the Controller rows); the scroll position
                 // runs 0 to the bottom one (just set) over the tab's height past the 524 px view
