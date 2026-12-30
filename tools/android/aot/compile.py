@@ -26,6 +26,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOST, AGE = 0.05, 30   # stale: the share of the recorded methods of our own code that is gone, the days since the recording
 OWN = re.compile(r"MS2Godot|Ms2\..+")
 TARGETS = {"android-arm64": "aarch64-linux-android", "android-x64": "x86_64-linux-android"}
+# a call Godot's source generators write for each method and property of a node class; the last number counts the class's members, so one more moves them all
+GENERATED = re.compile(r"(<GetGodot\w+Trampolines>g__trampoline_\w+\|\d+_)\d+")
 API = 29   # the least Android version of the app (engine/build.sh)
 
 
@@ -61,6 +63,24 @@ def stale(lost, own, days):
     return " and ".join(why) or None
 
 
+def renumbered(methods, folder):
+    """The methods with the generated names as the present assemblies number them, and those names. An assembly's names carry no class here:
+    a method gets each number its name has, and the compiler passes over what its class does not have."""
+    now, names, out = {}, set(), []
+    for m in methods:
+        g, name = GENERATED.fullmatch(m.name), m.type[0]
+        if g and name not in now:
+            now[name], path = {}, os.path.join(folder, name + ".dll")
+            if os.path.isfile(path):
+                with open(path, "rb") as f:
+                    for n in re.finditer(GENERATED.pattern.encode(), f.read()):
+                        now[name].setdefault(n[1].decode(), set()).add(n[0].decode())
+        found = sorted(now[name].get(g[1], ())) if g else ()
+        names.update(found)
+        out += [m._replace(name=n) for n in found] or [m]
+    return out, names
+
+
 def recorded_days_ago(profile):
     """Days since the commit that changed the profile, None where git does not know: a shallow clone names its oldest commit for every file."""
     def git(*args):
@@ -88,11 +108,12 @@ def main():
     if "MS2Godot" not in names:
         sys.exit(f"compile.py: no MS2Godot.dll in {folder}, or none of its methods in {a.profile}")
     started = time.monotonic()
+    wanted, generated = renumbered(methods, folder)
     with tempfile.TemporaryDirectory(prefix="ms2-aot-") as tmp:
         tools(tmp, a.ndk, target)
         profile = os.path.join(tmp, "profile")
         with open(profile, "wb") as f:
-            f.write(aotprofile.write(methods))
+            f.write(aotprofile.write(wanted))
 
         def one(name):
             work = os.path.join(tmp, name)
@@ -110,7 +131,7 @@ def main():
             done = re.search(r"Compiled: (\d+)/", r.stdout)
             # it names what the profile has of the other assemblies too: only this one's own classes tell what is gone
             own = {m.type[1] for m in methods if m.type[0] == name and not m.type[2]}
-            lost = sum(c in own for c in re.findall(r"^Unable to load method '.*?' (?:from|because its) class '(.*)'(?: is not loaded\.|, not found\.)$", r.stdout, re.M))
+            lost = sum(c in own and n not in generated for n, c in re.findall(r"^Unable to load method '(.*?)' (?:from|because its) class '(.*)'(?: is not loaded\.|, not found\.)$", r.stdout, re.M))
             return name, None, int(done[1]) if done else 0, os.path.getsize(out), lost
 
         with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:

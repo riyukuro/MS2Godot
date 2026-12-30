@@ -124,6 +124,15 @@ class CompileTest(unittest.TestCase):
         self.assertEqual(0, r.returncode)
         self.assertIn("AOT profile: make a new recording, 2 of its 1 methods of our own code are gone", r.stdout)
 
+    def test_generated_names_follow_the_present_numbers(self):
+        def call(cls, name):
+            return ap.Method(("MS2Godot", cls, None), f"<GetGodotPropertyTrampolines>g__trampoline_{name}", "void ()", 0, None)
+        with open(os.path.join(self.out, "MS2Godot.dll"), "wb") as f:
+            f.write(b"\0".join(b"<GetGodotPropertyTrampolines>g__trampoline_" + n for n in (b"get_a|1_12", b"get_a|1_7", b"get_ab|1_3", b"get_a|0_4")) + b"\0")
+        methods, names = aot.renumbered([A, call("X", "get_a|1_11"), call("X", "get_gone|1_5")], self.out)
+        self.assertEqual([A, call("X", "get_a|1_12"), call("X", "get_a|1_7"), call("X", "get_gone|1_5")], methods)
+        self.assertEqual({call("X", "get_a|1_12").name, call("X", "get_a|1_7").name}, names)
+
     def test_what_makes_a_recording_stale(self):
         self.assertIsNone(aot.stale(50, 1000, 30))
         self.assertIsNone(aot.stale(0, 0, None))

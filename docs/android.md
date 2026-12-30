@@ -94,7 +94,8 @@ hold is compiled on the phone as before, and so is the UI code, which is made on
 - Not everything is compiled, only what was recorded: the whole of `MS2Godot.dll` is more code than a 64-bit ARM library can jump across.
 - The engine finds the libraries with a change of ours ([engine changes](engine-changes.md)). An older one would ignore them, so the export stops at its template.
 - `tools/android/aot/client.aotprofile.xz` is the recording: names of methods, nothing of the game's data. A method that was renamed
-  or changed its parameters since is left out without a word, so a new one now and then keeps the gain.
+  or changed its parameters since is left out without a word, so a new one now and then keeps the gain. Only the numbers in the names
+  Godot generates for a node class (every new member moves them) are brought up to date at the export.
 
 **A new recording** belongs to every stable release, and is due when the export says `AOT profile: make a new recording`: more than a
 twentieth of the recorded methods of our own code is gone, or the recording is older than 30 days. With an emulator (its system image
