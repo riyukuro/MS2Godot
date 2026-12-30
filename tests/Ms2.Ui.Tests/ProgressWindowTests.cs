@@ -404,6 +404,31 @@ public class ProgressWindowTests
         Assert.That(r.Claims.Any, Is.False);
     }
 
+    /// <summary>The server takes one press for everything each 500 ms, also from a window that was closed and opened between.</summary>
+    [GameData]
+    [Test]
+    public void TheGapOfThePressForEverythingOutlastsAClose([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Trophy, phone);
+        var c = (AchieveController)r.C;
+        var sent = new List<Ms2.Net.Extended.TrophyClaimAll>();
+        c.Send = p => { if (p is Ms2.Net.Extended.TrophyClaimAll all) sent.Add(all); };
+        long now = 10_000;
+        Ms2.Ui.Extended.ClaimAllTrophies.Attach(c, new() { Connected = () => true, LoggedIn = () => true, Data = _ => true }).Now = () => now;
+        c.Many.Press();
+        Assert.That(sent, Has.Count.EqualTo(1));
+        r.C.Close();
+        r.Hand.Close();
+        r.Hand.Reopen(phone);
+        c.claims.End(sent[0].Ids[0]);
+        now += Ms2.Net.Extended.TrophyClaimAll.GapMs - 1;
+        c.Many.Press();
+        Assert.That(sent, Has.Count.EqualTo(1));
+        now++;
+        c.Many.Press();
+        Assert.That(sent, Has.Count.EqualTo(2));
+    }
+
     /// <summary>What the server says about housing does not answer a reward of another mastery.</summary>
     [GameData]
     [Test]
@@ -1423,6 +1448,30 @@ public class ProgressWindowTests
         r.Hand.Run(0.2);
         Assert.That(c.Native.ManyShown, Is.False);
         if (phone) Assert.That(r.Hand.Has("many"), Is.False);
+    }
+
+    /// <summary>One press can bring thousands of answers together: the summary is made once for a frame's, and each trophy's wait ends.</summary>
+    [GameData]
+    [Test]
+    public void ManyAnswersInOneFrameFillTheSummaryOnce()
+    {
+        var r = Rig.Of(Kind.Trophy, false);
+        var c = (AchieveController)r.C;
+        c.Native.PickTab(0);
+        r.Hand.Run(0.1);
+        Assert.That(c.Native.OnSummary, Is.True);
+        int[] ids = c.RewardsWaiting(8, 50);
+        Assert.That(ids, Has.Length.EqualTo(50));
+        foreach (int id in ids) c.claims.Begin(id);
+        int pages = 0;
+        c.Native.Moved += change => { if ((change & AchieveChange.Page) != 0) pages++; };
+        foreach (int id in ids)
+        {
+            var a = c.Book.Find(id);
+            c.Book.Apply(new AchieveMessage.Update(id, new(3, 0, a.Data.MaxGrade, a.Data.MaxGrade + 1, false, 1, new Dictionary<int, long> { [a.Data.MaxGrade] = 1_700_000_000 })));
+        }
+        c.Process();
+        Assert.That((pages, ids.Count(c.claims.Out), c.RewardsWaiting(8, int.MaxValue).Intersect(ids).Count()), Is.EqualTo((1, 0, 0)));
     }
 
     /// <summary>The global client's box has more kinds and is taller; its rows stand over its buttons, and on the smallest phone it fits.</summary>

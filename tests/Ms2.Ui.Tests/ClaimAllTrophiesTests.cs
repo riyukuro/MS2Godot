@@ -112,4 +112,30 @@ public class ClaimAllTrophiesTests
         Assert.That(ClaimAllTrophies.Attach(c, features), Is.Not.Null);
         Assert.That(c.Many, Is.Null);
     }
+
+    /// <summary>One attached button follows the connection: an open window loses it, and gets it back, without being made again.</summary>
+    [Test]
+    public void TheButtonGoesAndComesWithTheConnection()
+    {
+        var (c, _) = Make();
+        bool? extended = false;
+        ClaimAllTrophies.Attach(c, new() { Connected = () => extended, LoggedIn = () => extended == true, Data = _ => true });
+        Assert.That(c.Many, Is.Null);
+        extended = true;
+        Assert.That(c.Many, Is.Not.Null);
+        extended = null;
+        Assert.That(c.Many, Is.Null);
+    }
+
+    /// <summary>The state of the button is read each frame.</summary>
+    [Test]
+    public void AskingWhetherAnythingWaitsAllocatesNothing()
+    {
+        var (c, _) = Make();
+        ClaimAllTrophies.Attach(c, Server(true));
+        for (int i = 0; i < 200; i++) c.Many.Ready();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) c.Many.Ready();
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
 }

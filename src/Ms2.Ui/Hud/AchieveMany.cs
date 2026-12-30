@@ -8,6 +8,8 @@ public sealed class AchieveMany
 {
     /// <summary>The button's text: a text key.</summary>
     public string Text = "";
+    /// <summary>Whether the window has the button now.</summary>
+    public Func<bool> Shown = static () => true;
     /// <summary>Whether a press would take something.</summary>
     public Func<bool> Ready = static () => false;
     /// <summary>The press.</summary>

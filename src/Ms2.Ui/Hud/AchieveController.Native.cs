@@ -18,7 +18,7 @@ public sealed partial class AchieveController
             value.Read = Row;
             value.KindOn = kind => !kinds.TryGetValue(kind, out int v) || v != 0;
             value.Claiming = claims.Out;
-            value.Many = () => many;
+            value.Many = () => Many;
             value.GradeTip = (id, grade) => TooltipAchieve([(uint)id, (uint)grade]);
             value.ItemTip = id => GetTooltip([id]);
             value.ColorTip = c => c.Palette is IReadOnlyDictionary<string, object> p ? TooltipColor(Rt.ToUint32(p["paletteID"]), Rt.ToUint32(p["colorSN"])) : null;
@@ -30,10 +30,10 @@ public sealed partial class AchieveController
     /// <summary>The trophies whose reward was asked for.</summary>
     internal readonly OnceEach claims = new();
 
-    /// <summary>A button over the list that takes many rewards at once; null: the window has none.</summary>
+    /// <summary>A button over the list that takes many rewards at once; null: the window has none now.</summary>
     public AchieveMany Many
     {
-        get => many;
+        get => many is { } m && m.Shown() ? m : null;
         set { many = value; Native?.ManyChanged(); }
     }
     AchieveMany many;
@@ -42,7 +42,8 @@ public sealed partial class AchieveController
     public int[] RewardsWaiting(int except, int most) => [.. Book.WaitingRewards(except, int.MaxValue).Where(id => !claims.Out(id)).Take(most)];
 
     /// <summary>Whether a reward waits that no request is out for.</summary>
-    public bool AnyRewardWaiting(int except) => Book.AnyWaiting(except) && RewardsWaiting(except, 1).Length > 0;
+    public bool AnyRewardWaiting(int except) => Book.AnyWaiting(except, claimOut ??= claims.Out);
+    Func<int, bool> claimOut;
 
     /// <summary>One send for the rewards of <paramref name="ids"/>; each is out until its answer comes. False when nothing went (no player, a dead one).</summary>
     public bool TakeMany(int[] ids, IOutPacket packet)

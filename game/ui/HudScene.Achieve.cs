@@ -242,9 +242,9 @@ public partial class HudScene
                 if (Ms2Godot.Net.LiveSession.Instance?.Achieves?.Notices is { } notices) ChatLog?.LinkText(notices.AchieveLink((int)id, (int)rank));
             };
             c.Unloaded += () => { achieveMovie?.Host.Unload(); achieveMovie?.QueueFree(); achieveMovie = null; gameMenu?.OnDialogClosed(0x4e73); };
+            ExtendedHost.AttachTrophyButtons(c);
             achieve = c;
         }
-        ExtendedHost.AttachTrophyButtons(achieve);
         var t = System.Diagnostics.Stopwatch.StartNew();
         achieveMovie = NewAchieveView();
         GD.Print($"trophy: load={achieveMovie.Loaded} in {t.ElapsedMilliseconds} ms");

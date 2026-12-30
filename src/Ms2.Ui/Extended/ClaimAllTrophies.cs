@@ -23,16 +23,16 @@ public sealed class ClaimAllTrophies
 
     ClaimAllTrophies(AchieveController achieve, ExtendedFeatures features) => (this.achieve, this.features) = (achieve, features);
 
-    /// <summary>Gives the trophy window its button while the server has one, and takes it away again when it does not; the connection can
-    /// change between two opens of the window.</summary>
+    /// <summary>Gives the trophy window its button, once for the window's life so that the gap outlasts a close. It is there while the
+    /// server has the feature: the connection can change between two opens, and under an open window.</summary>
     public static ClaimAllTrophies Attach(AchieveController achieve, ExtendedFeatures features)
     {
         var button = new ClaimAllTrophies(achieve, features);
-        achieve.Many = features.On(ExtendedFeature.ClaimAll) ? new AchieveMany { Text = Text, Ready = button.Ready, Press = () => button.Press() } : null;
+        achieve.Many = new AchieveMany { Text = Text, Shown = () => features.On(ExtendedFeature.ClaimAll), Ready = button.Ready, Press = () => button.Press() };
         return button;
     }
 
-    /// <summary>Something waits that no request is out for, and the server's gap is over.</summary>
+    /// <summary>Something waits that no request is out for. The gap is not asked: nothing draws the window again when it ends.</summary>
     public bool Ready() => features.On(ExtendedFeature.ClaimAll) && achieve.AnyRewardWaiting(LeftOut);
 
     /// <summary>Asks for the waiting rewards; false when nothing went out.</summary>
