@@ -85,13 +85,23 @@ public static class CrashReport
         markerDir = dir;
         markerPid = OS.GetProcessId();
         System.Collections.Generic.List<CrashMarker.CrashedRun> crashedRuns = null;
+        var closed = new System.Collections.Generic.HashSet<int>();   // runs that the player or the system closed
         try
         {
             long ticks = markerTicks = CrashMarker.OwnStartTicks();
             GD.Print(CrashMarker.RunToken(markerPid, ticks));   // the next start finds this run's log by it
             GD.Print(BuildLine);
             LastRunCrashed = CrashMarker.Begin(dir, markerPid, ticks, CrashMarker.ProcessAlive, out crashedRuns);
-            if (LastRunCrashed && OperatingSystem.IsAndroidVersionAtLeast(30)) LastRunCrashed = CrashMarker.DropPlanned(crashedRuns, AndroidEnd);
+            var ended = crashedRuns.ConvertAll(r => r.Pid);
+            if (LastRunCrashed && OperatingSystem.IsAndroidVersionAtLeast(30)) LastRunCrashed = CrashMarker.DropPlanned(crashedRuns, run =>
+            {
+                var end = AndroidEnd(run);
+                if (end is { } e && CrashMarker.ClosedByUser(e.Reason)) closed.Add(run.Pid);
+                return end;
+            });
+            // a kill by signal 9 counts here: a device that does not report kills for want of memory calls them that
+            if (PipelineWarmupGuard.Settle(dir, pid => ended.Contains(pid) ? !closed.Contains(pid) : System.IO.File.Exists(CrashMarker.MarkerPath(dir, pid)) ? null : false, DateTime.UtcNow))
+                GD.Print("crash report: the run ended in setup's pipeline warm-up, which is skipped on this device from now on");
             logFolder = System.IO.Path.GetDirectoryName(logPath);
             if (OS.HasFeature("template")) RuntimeStderr.Redirect(logFolder, markerPid);   // after the mark: a file without one is an old run's
             ListenForEnd();

@@ -21,6 +21,7 @@ namespace Ms2Godot;
 /// A pipeline made while a save still runs schedules none (the engine retries at the next pipeline), so the field's last
 /// compiles would wait for a later pipeline or the exit: after the settle the warm-up makes <see cref="FlushPipelines"/>
 /// tiny compute pipelines, <see cref="FlushGapMs"/> apart, each new to the cache, so one comes after the last save ends.
+/// A device on which the warm-up ends the game skips it from the next start on (<see cref="PipelineWarmupGuard"/>).
 /// </summary>
 public sealed partial class PipelineWarmup : Node
 {
@@ -101,9 +102,20 @@ public sealed partial class PipelineWarmup : Node
         bool tracing = PathTracer.Active;
         string key = Key(tracing);
         if (!PipelineWarmupStamp.Due(FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null, key)) return false;
+        if (PipelineWarmupGuard.Skipped(UserDir, key) is { } when)
+        {
+            GD.Print($"pipeline warm-up: skipped, an earlier one ended the game (found {when}); the pipelines compile as they are met");
+            return false;
+        }
         tree.Root.AddChild(new PipelineWarmup(next, key, tracing));
         return true;
     }
+
+    static string UserDir => ProjectSettings.GlobalizePath("user://");
+
+    /// <summary>For a bug report: when a warm-up on this device ended the game, so that it is skipped; null when none did.</summary>
+    internal static string SkippedSince => DisplayServer.GetName() != "headless" && RenderingServer.GetRenderingDevice() != null
+        ? PipelineWarmupGuard.Skipped(UserDir, Key(PathTracer.Active)) : null;
 
     /// <summary>What a warm-up is for: the GPU, its driver, the engine build and the game's shader sources
     /// (msbuild/ShaderSources.cs, hashed at build), then the settings (<see cref="PipelineWarmupStamp.SettingsMark"/>).
@@ -127,6 +139,7 @@ public sealed partial class PipelineWarmup : Node
 
     public override void _Ready()
     {
+        PipelineWarmupGuard.Begin(UserDir, OS.GetProcessId(), key);
         // the renderer as the game sets it at start (GameFlow), so the pipelines compiled here are the ones play draws with
         Ms2.Formats.World.EffectLod.Set(GameOptions.Current.GraphicOption.EffectStep);
         RendererSettings.ApplyAtStartup();
@@ -179,6 +192,7 @@ public sealed partial class PipelineWarmup : Node
     {
         if (Field.SetupCover == FieldProgress) Field.SetupCover = null;
         if (!finished) forms?.Stop();
+        PipelineWarmupGuard.End(UserDir);   // the window closed while it ran: no crash
     }
 
     public override void _Input(InputEvent e) => GetViewport().SetInputAsHandled();
@@ -375,6 +389,7 @@ public sealed partial class PipelineWarmup : Node
     void Finish(string note, bool stamp = true)
     {
         finished = true;
+        PipelineWarmupGuard.End(UserDir);
         if (StallRecorder.Enabled) StallRecorder.Step = "after the warm-up";
         Field.SetupCover = null;
         // the lamp-shadow form back to the lamps' own (LampShadows sets it again from the lamps' strength next frame)

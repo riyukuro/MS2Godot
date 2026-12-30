@@ -145,7 +145,11 @@ public static class CrashMarker
     /// engine leaves when its window is destroyed. A crash (4, 5), a hang (6), another signal, an exit of its own (1) and a kill for want
     /// of memory (3) are none: with a marker the game was on the screen.
     /// </summary>
-    public static bool PlannedEnd(int reason, int status) => reason is 8 or 10 or 11 or 15 or 16 || reason == 2 && status == 9;
+    public static bool PlannedEnd(int reason, int status) => ClosedByUser(reason) || reason == 2 && status == 9;
+
+    /// <summary>The part of <see cref="PlannedEnd"/> that is certain. A kill by signal 9 is not: a device whose system cannot report kills for want
+    /// of memory (ActivityManager.isLowMemoryKillReportSupported) writes those down as that too.</summary>
+    public static bool ClosedByUser(int reason) => reason is 8 or 10 or 11 or 15 or 16;
 
     static int PidOfFile(string path)
     {
