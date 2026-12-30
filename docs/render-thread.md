@@ -840,6 +840,11 @@ Patches 0117, 0121, 0122, 0123 and those after are about single slow frames and 
   all the same: 8 of 157 of these frames were shown late with 0, 5 of 58 with 1, 20 of 109 with 2. At the limit the longest
   0.1 % of the frames did not get clearly shorter with either (standing and walking 9.5 and 11.0 ms with 0, 9.3 and 12.2 with 1, 10.0
   and 12.0 with 2), so the default stays 0.
+  Corrected later: that hold is not in the game a player has. The driver (620.73) does this work once per 1024 places of a queue (one per
+  submission, one per semaphore it waits on), and every present clears them; a modelled display that never presents lets them fill up.
+  On a real screen it did not come once: 0 in 3,489 presents at a limit of 144 (13 would have been due) and 0 in 45,852 without a limit
+  (179 due). To measure frame times without showing the picture, let the measuring layer present a tiny picture of its own every 32 frames
+  or so: from 237 holds in 60,594 frames to 0 in 54,921. Averages and medians taken without it stand, the longest 1 % and 0.1 % contain the hold.
 - 0122: the log file is written by a thread of its own, so a log line does not wait for the disk. An error is still in the file before its call
   returns, for the case that a crash follows.
 - 0123: the smoothing of the frame time learns the rate of the frames again when the frame limit changes or the frames stay faster than the
