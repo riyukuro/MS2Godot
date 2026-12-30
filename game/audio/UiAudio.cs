@@ -138,6 +138,10 @@ public partial class UiAudio : Node
     internal static void ReadAhead(SceneTree tree, string dataDir)
     {
         if (string.IsNullOrEmpty(dataDir)) return;
+        // the session's pack set is chosen here, not on the worker: one that comes late would bring back a folder left meanwhile
+        PackSet packs;
+        try { packs = PackSet.Shared(dataDir); }
+        catch (Exception) { return; }       // no game files there
         if (Instance == null || !IsInstanceValid(Instance))
         {
             SoundBuses.ApplyAtStartup();    // no flow has set the saved volumes yet
@@ -154,12 +158,16 @@ public partial class UiAudio : Node
                 var dir = PackSet.ResolveDirectory(dataDir, "Sound");
                 if (dir == null || PackSet.ResolveFile(dir, "MS2Sound.fev") == null) return;
                 var bank = SoundLibrary.Shared(dir, voice);
-                var tables = FieldAudio.UiTables(PackSet.Shared(dataDir));
-                ui.predecoded.Enqueue(() => { if (ui.asked == ask) ui.Bind(bank, tables.Sounds, tables.Cooltimes); });
+                var tables = FieldAudio.UiTables(packs);
+                ui.predecoded.Enqueue(() => { if (ui.asked == ask) ui.Bind(bank, tables.Sounds, tables.Cooltimes, PageKeys); });
             }
             catch (Exception e) { EngineCalls.Warn("audio: the sounds of the first screens: " + e.Message); }
         });
     }
+    /// <summary>What the pages before the first field ask for: only these are decoded ahead there. The rest of the HUD's are for a player
+    /// who is not known yet, and come with the login's audio.</summary>
+    static readonly string[] PageKeys = { Ms2.Ui.UiSound.ButtonClick };
+
     /// <summary>The bank asked for last; a later ask or a field's own makes the one on its way stale.</summary>
     int asked;
 
@@ -184,8 +192,9 @@ public partial class UiAudio : Node
         while (predecoded.TryDequeue(out var built)) built();
     }
 
-    /// <summary>The field audio's bank and tables (FieldAudio.Open): a new bank drops the kept clips and streams.</summary>
-    internal void Bind(SoundLibrary bank, SystemSoundTable table, Ms2.Formats.World.CooltimeTable cool)
+    /// <summary>The field audio's bank and tables (FieldAudio.Open): a new bank drops the kept clips and streams.
+    /// <paramref name="ahead"/>: the keys decoded ahead, the HUD's without it.</summary>
+    internal void Bind(SoundLibrary bank, SystemSoundTable table, Ms2.Formats.World.CooltimeTable cool, IReadOnlyList<string> ahead = null)
     {
         asked++;
         if (bank != library)
@@ -200,7 +209,7 @@ public partial class UiAudio : Node
         if (table != null) systemSounds = table;
         if (cool != null) cooltimes = cool;
         Ms2.Ui.UiSound.Requested = Ms2Godot.Net.LiveSession.LiveCheck ? LogRequest : null;
-        PredecodeHud();
+        PredecodeHud(ahead ?? Ms2.Ui.UiSound.HudKeys);
     }
 
     /// <summary>
@@ -210,7 +219,6 @@ public partial class UiAudio : Node
     /// frame. Each field open asks again (the player's job is known from the first field's own user on); a wave kept or on
     /// its way is not decoded twice. A play that comes first has the wave decoded for itself (<see cref="WithWave"/>). The cool time is not used (<see cref="SoundPath"/> uses it at the play).
     /// </summary>
-    void PredecodeHud() => PredecodeHud(Ms2.Ui.UiSound.HudKeys);
     internal void PredecodeHud(IReadOnlyList<string> keys) => Predecode(keys, wait: false);
 
     /// <summary>

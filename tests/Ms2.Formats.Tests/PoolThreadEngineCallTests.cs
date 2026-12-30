@@ -49,9 +49,9 @@ public class PoolThreadEngineCallTests
             "Ms2.Formats and Ms2.Audio (no engine); its own state is its thread's only, the clips played first are a concurrent " +
             "map; the warnings go through EngineCalls, and the stream is built on the main thread (its own queue, drained in " +
             "_Process)"),
-        new("audio/UiAudio.cs", "if (ui.asked == ask) ui.Bind(bank, tables.Sounds, tables.Cooltimes)", null,
+        new("audio/UiAudio.cs", "if (ui.asked == ask) ui.Bind(bank, tables.Sounds, tables.Cooltimes, PageKeys)", null,
             "ReadAhead, the sound bank and the two tables for the screens before the first field: SoundLibrary.Shared (Ms2.Audio, under " +
-            "its lock), PackSet.Shared and the tables' parse (Ms2.Formats, Ms2.Ui), no engine; the warnings go through EngineCalls, and " +
+            "its lock) and the tables' parse from the pack set the main thread chose (Ms2.Formats, Ms2.Ui), no engine; the warnings go through EngineCalls, and " +
             "the bank is bound on the main thread (the queue drained in _Process), unless another was asked for since"),
         new("audio/UiAudio.cs", "KeepPredecoded(batch, clip, key, baked)", null,
             "PredecodeHud, the HUD's own short system sounds read ahead: SafeDecode (MpegDecoder) and the fade-in bytes " +

@@ -80,6 +80,7 @@ public partial class OwnWindowSoundCheck : Node
     {
         GetWindow().Size = new Vector2I(1280, 720);     // a headless window is 64 pixels wide: the mouse would miss the buttons
         await Frames(2);
+        if (files) await FolderLeft();
         ulong t0 = Time.GetTicksMsec();
         var page = GD.Load<PackedScene>("res://ui/launcher.tscn").Instantiate<LauncherScene>();
         page.Probe = (_, _, _) => Task.FromResult(new ServerAnswer(true, 1, ServerKind.Unknown));
@@ -123,6 +124,22 @@ public partial class OwnWindowSoundCheck : Node
         await Frames(3);
         await Press(Buttons(pick).Last().GetGlobalRect().GetCenter(), "a language of the setup", files);
         Check(picked == 1, "it is picked");
+    }
+
+    /// <summary>The player goes on to other files while the sounds of the first are read: the session's pack set stays the new one's.</summary>
+    async Task FolderLeft()
+    {
+        long before = GC.GetTotalMemory(true);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        UiAudio.ReadAhead(GetTree(), Settings.DataDir + "/");     // the same files by another name
+        double asked = clock.Elapsed.TotalMilliseconds;
+        var other = Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir);
+        bool came = await Until(() => UiAudio.Instance?.EventOf(UiSound.ButtonClick) != null, 30);
+        GD.Print($"own window sounds: read ahead in {clock.ElapsedMilliseconds} ms, {asked:F1} ms of them on the main thread, {(GC.GetTotalMemory(true) - before) / 1048576.0:F1} MB kept");
+        Check(came && ReferenceEquals(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), other), "sounds that come late do not bring the folder before back");
+        await Until(() => UiAudio.Instance.KeptStream(UiSound.ButtonClick) != null, 10);
+        await Frames(30);
+        Check(UiAudio.Instance.DecodedStreams <= 3, $"only the pages' own sounds are decoded ahead ({UiAudio.Instance.DecodedStreams})");
     }
 
     static IEnumerable<Button> Buttons(Node under) => under.FindChildren("*", "Button", true, false).OfType<Button>();
