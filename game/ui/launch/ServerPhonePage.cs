@@ -90,7 +90,7 @@ sealed partial class ServerPhonePage : ServerPage
             case Key.Up when typing: Fields.Focus(0); return true;
             case Key.Enter or Key.KpEnter when typing:
                 if (k.Echo) return true;
-                if (Fields.Edits[0].HasFocus()) Fields.Focus(1); else Servers.Yes();      // with an error the keys stay in the field
+                if (Fields.Edits[0].HasFocus()) Fields.Focus(1); else { Window.Click?.Invoke(); Servers.Yes(); }      // with an error the keys stay in the field
                 return true;
             case Key.Tab: Window.Arrow(1, 0); return true;
             case Key.Up: Window.Arrow(0, -1); return true;

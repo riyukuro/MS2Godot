@@ -680,6 +680,18 @@ public class ServerBrowserTests
         Assert.That(silent, Is.SupersetOf(new[] { ServerSpot.Name, ServerSpot.Address }));
     }
 
+    /// <summary>Enter before a key chose a part: it connects, or plays alone without a server, and clicks as the window with a mouse does.</summary>
+    [TestCase(0), TestCase(3)]
+    public void EnterClicksOnThePageForFingersToo(int servers)
+    {
+        var (_, w) = Phone(servers);
+        w.Settle();
+        int clicks = 0;
+        w.Click = () => clicks++;
+        w.Enter();
+        Assert.That(clicks, Is.EqualTo(1));
+    }
+
     /// <summary>The same for fingers: every part with a tap clicks but a line to write in.</summary>
     [Test]
     public void EveryPartOfThePageForFingersClicks()

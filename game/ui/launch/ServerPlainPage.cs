@@ -185,7 +185,7 @@ sealed partial class ServerPlainPage : ServerPage
         nameEdit.TextChanged += t => Servers.NameText = t;
         addressEdit.TextChanged += t => Servers.AddressText = t;
         nameEdit.TextSubmitted += _ => addressEdit.GrabFocus();
-        addressEdit.TextSubmitted += _ => Servers.Yes();
+        addressEdit.TextSubmitted += _ => { ButtonClicks.Click(); Servers.Yes(); };
         fields.AddChild(new Label { Text = T(LaunchText.Files) });
         var folder = Box<HBoxContainer>(fields, 8);
         files = Press(folder, LaunchText.FilesDefault, Servers.ChooseFiles);

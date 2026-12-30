@@ -335,7 +335,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
     public void Enter()
     {
         Settle();
-        if (focus == null) { if (!Popup.Hidden) return; if (Servers.Count > 0) Servers.Connect(); else Servers.PlaySingle(); return; }
+        if (focus == null) { if (!Popup.Hidden) return; Click?.Invoke(); if (Servers.Count > 0) Servers.Connect(); else Servers.PlaySingle(); return; }
         foreach (var (p, _) in Reached())
         {
             if (p.Name != focus) continue;
