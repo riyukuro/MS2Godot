@@ -1773,7 +1773,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             foreach (var fx in StateEffects.Effects(type, r.Gender, emotion))
             {
                 int h = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
-                if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} state {type:x} effect {fx} -> {(h != 0 ? h.ToString() : "none")}");
+                if (LiveSession.LiveCheck) GD.Print($"live: other player object {r.ObjectId} state {type:x} effect {fx} -> {(h != 0 ? h.ToString() : "none")}");
                 if (h != 0) ids.Add(h);
             }
         };
@@ -1790,7 +1790,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         pc.States.GlideEffect = fx =>
         {
             int glideFx = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterSystem, late: true);
-            if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} glide effect {fx} -> {(glideFx != 0 ? glideFx.ToString() : "none")}");
+            if (LiveSession.LiveCheck) GD.Print($"live: other player object {r.ObjectId} glide effect {fx} -> {(glideFx != 0 ? glideFx.ToString() : "none")}");
             return glideFx;
         };
         pc.States.GroundDistance = pc.GroundDistanceWithin;
@@ -2115,7 +2115,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 finally { if (parts) SpawnCost.On = false; }
                 double took = System.Diagnostics.Stopwatch.GetElapsedTime(dressAt).TotalMilliseconds;
                 ArrivalTime.Add(dressAt); dressed++; steps++;
-                if (LiveSession.LiveCheck) GD.Print($"live: other player '{add.User.User.Name}' object {add.User.ObjectId} shown at {add.User.Position}, dressed in {took:0.0} ms" +
+                if (LiveSession.LiveCheck) GD.Print($"live: other player object {add.User.ObjectId} shown at {add.User.Position}, dressed in {took:0.0} ms" +
                     $" ({(parts ? SpawnCost.Longest() : "")}; collector {(GC.GetTotalPauseDuration() - paused).TotalMilliseconds:0.0} ms)" +
                     $" (main thread reads so far: {EquipApplier.TableMainReads} item tables, {EquipApplier.ItemDataMainReads} item data, {EquipApplier.GearMainReads} gear models, {Mount.ModelsRead} mounts)");
                 break;

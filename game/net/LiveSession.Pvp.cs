@@ -440,7 +440,7 @@ public partial class LiveSession
                 PvpRankingChanged?.Invoke(m, last.Rank, last.Rank);
                 break;
             case PvpKillNotice k:
-                if (LiveCheck) GD.Print($"live: pvp kill notice {k.StringId} {k.Name}");
+                if (LiveCheck) GD.Print($"live: pvp kill notice {k.StringId}");
                 PvpKillNoticeReceived?.Invoke(k);
                 break;
             case PvpTailCount tail:
