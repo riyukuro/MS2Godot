@@ -6,6 +6,8 @@ static partial class AndroidFiles
 {
     static bool wifiWanted, wifiPaused, wifiAsked;
     static GodotObject wifiLock;   // the Java thread's
+    /// <summary>A session wants it awake (the test's view, on any system).</summary>
+    internal static bool WifiWanted => wifiWanted;
 
     /// <summary>
     /// Ours, not in the client: a phone's Wi-Fi sleeps between packets to save power, and what the server sends waits in the router until it

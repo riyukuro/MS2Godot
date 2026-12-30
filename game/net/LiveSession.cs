@@ -4128,7 +4128,7 @@ public partial class LiveSession : Node
     {
         FieldProperties.StepLights((float)delta);   // WorldService::UpdateAmbientLight/UpdateDirectionalLight (worldservice_1.cpp:9736-9737)
         RandomTargetEffects.Update((uint)Time.GetTicksMsec());   // CRandomTargetEffectController::Update (worldservice_1.cpp:9918)
-        AndroidFiles.WifiAwake((game ?? login) != null);
+        AndroidFiles.WifiAwake((game ?? login) is { IsClosed: false });   // a refused login stays here, closed, until the next try
         TickTimeScale();   // before the game check: a ramp started in the game still ends when the link is gone
         if (game == null) { PumpLogin(); return; }
         FreeOldLayers();
