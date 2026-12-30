@@ -18,7 +18,7 @@
   </ItemGroup>
   <Target Name="Ms2AndroidAot" AfterTargets="Publish" Condition="'$(Ms2AndroidAot)' == 'true' And '$(RuntimeIdentifier)' != ''">
     <PropertyGroup>
-      <_Ms2AotCompiler>$(NuGetPackageRoot)$(Ms2AotPackage.ToLowerInvariant())/$(Ms2AotVersion)/tools/mono-aot-cross</_Ms2AotCompiler>
+      <_Ms2AotCompiler>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))$(Ms2AotPackage.ToLowerInvariant())/$(Ms2AotVersion)/tools/mono-aot-cross</_Ms2AotCompiler>
       <_Ms2AotFolder>$([System.IO.Path]::GetFullPath('$(PublishDir)').TrimEnd('/'))</_Ms2AotFolder>
     </PropertyGroup>
     <Exec Command="python3 -I &quot;$(MSBuildThisFileDirectory)compile.py&quot; &quot;$(_Ms2AotFolder)&quot; --rid $(RuntimeIdentifier) --compiler &quot;$(_Ms2AotCompiler)&quot;"
