@@ -248,7 +248,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         };
         if (HudScene.GateTickMs != null) controller.TickMs = HudScene.GateTickMs;
         emoticonSigns = new EmoticonSigns(this, assets, DrawEmoticons);
-        emoticonSigns.Start();
+        emoticonSigns.StartNow();
         if (!emoticonSigns.Drawn && movie == null) { controller = null; return; }
         balloons = new ChatBalloonController
         {
@@ -263,7 +263,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
             SceneShowsBalloons = () => !MovieLayerHost.Layers.InTalk,
         };
         balloonSigns = new BalloonSigns(this, assets, DrawBalloons);
-        balloonSigns.Start();
+        balloonSigns.StartNow();
         if (!balloonSigns.Drawn && balloonMovie == null) { balloons = null; return; }
         if (HudScene.GateTickMs != null) balloons.TickMs = HudScene.GateTickMs;
         if (live) BuildProfiles(tables);
@@ -722,7 +722,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         profiles.ApplyConstants(constants);
         if (HudScene.GateTickMs != null) profiles.TickMs = HudScene.GateTickMs;
         profileSigns = new ProfileSigns(this, assets, DrawProfiles);
-        profileSigns.Start();
+        profileSigns.StartNow();
         if (!profileSigns.Drawn && profileMovie == null) profiles = null;
     }
 

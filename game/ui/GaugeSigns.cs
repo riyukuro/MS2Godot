@@ -31,18 +31,51 @@ public abstract class GaugeSigns : HeadSigns
 
     protected override int Count => started ? 1 : 0;
 
-    /// <summary>The first gauge is wanted.</summary>
+    /// <summary>The pictures are read, begun here (<see cref="HeadSignArt.Read"/>).</summary>
+    protected abstract bool Read { get; }
+
+    /// <summary>A gauge is wanted, and its pictures are still read: the controller has nothing to draw with yet, and gets it before one of
+    /// the next frames.</summary>
+    public bool Unread => tree != null;
+    SceneTree tree;
+
+    /// <summary>The first gauge is wanted. The controller gets what it draws with here or, when the pictures are not read yet, before one of
+    /// the next frames: a frame never waits for them.</summary>
     public void Start()
     {
+        if (started || Unread) return;
+        if (!Wanted || Read) { StartNow(); return; }
+        tree = (SceneTree)Engine.GetMainLoop();
+        tree.ProcessFrame += Look;
+    }
+
+    /// <summary><see cref="Start"/> that waits for the pictures: for what a field is built with, behind its loading picture.</summary>
+    public void StartNow()
+    {
         if (started) return;
+        EndWait();
         started = true;
         Choose();
         give(Native);
     }
 
+    void Look()
+    {
+        if (!GodotObject.IsInstanceValid(Layer)) EndWait();
+        else if (Layer.IsInsideTree() && (!Wanted || Read)) StartNow();
+    }
+
+    void EndWait()
+    {
+        if (tree == null) return;
+        tree.ProcessFrame -= Look;
+        tree = null;
+    }
+
     /// <summary>No gauge is wanted any more, and the controller is gone.</summary>
     public void Stop()
     {
+        EndWait();
         started = false;
         DropAll();
     }
@@ -215,6 +248,7 @@ public sealed class ShieldSigns : GaugeSigns
     internal override string Gap => art.Gap;
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
+    protected override bool Read => art.Read;
     protected override void OpenArt() => art.Opened();
     protected override void CloseArt() => art.Closed();
 
@@ -286,6 +320,7 @@ public sealed class EpSigns : GaugeSigns
     internal override string Gap => art.Gap;
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
+    protected override bool Read => art.Read;
     protected override void OpenArt() => art.Opened();
     protected override void CloseArt() => art.Closed();
 
@@ -341,6 +376,7 @@ public sealed class TamingSigns : GaugeSigns
     internal override string Gap => art.Gap;
     protected override double Fps => 60;       // nothing in it moves
     protected override bool Usable => art.Usable;
+    protected override bool Read => art.Read;
     protected override void OpenArt() => art.Opened();
     protected override void CloseArt() => art.Closed();
 

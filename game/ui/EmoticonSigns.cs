@@ -21,6 +21,7 @@ public sealed class EmoticonSigns : GaugeSigns
     internal override string Gap => art.Gap;
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
+    protected override bool Read => art.Read;
     protected override void OpenArt()
     {
         art.Opened();

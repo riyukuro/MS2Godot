@@ -237,6 +237,9 @@ numbers. The rule classes are the same for both ways; only what draws is swapped
 
 - **`HeadSigns`** is the drawing side of one kind: it picks the way at the start and when "Original windows" changes, drops every sign of
   the old way and raises it in the new one. `HeadSignArt` holds the pictures, read once on a worker for all layers of the kind.
+  A first sign that comes in play never waits for them: `GaugeSigns.Start` begins to read the atlases and gives the controller its signs
+  before one of the next frames (`Unread` till then; a controller that would drop what it is told meanwhile holds an `UnreadSign`). `StartNow`,
+  which waits, is for what a field is built with. NativeArtSiteTests lists who may wait.
 - **One layer for all**: a sign is a `DrawLayer` (a canvas item, no node) below the layer's one host node. At rest nothing is issued; moving
   a sign is one transform. `LayerTree` and `LayerTrack` play the parts of a clip (`NativePictures.Tracks`): the pictures are issued once, a
   frame changes places and colours.

@@ -72,7 +72,7 @@ public sealed class ReplayStream : Stream {
             var w = new ByteWriter();
             w.WriteShort((short) p.Opcode);
             w.WriteBytes(p.Data);
-            var e = send.Encrypt(w);
+            using var e = send.Encrypt(w.Buffer, 0, w.Length);
             cur = e.Buffer.AsSpan(0, e.Length).ToArray(); curPos = 0; ServerFrames++;
         }
         int n = Math.Min(buffer.Length, cur.Length - curPos);

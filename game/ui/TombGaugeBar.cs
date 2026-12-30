@@ -41,6 +41,7 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
     Vector2 shownAt = new(float.NaN, 0);
     PlayerTombstone tomb;
     bool keepAlive, needsOpen;
+    bool waits;             // in the last frame, for the gauge's pictures
     Camera3D camera;
     Field field;
 
@@ -195,7 +196,9 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
             keepAlive = false;
             if (t != null && !RevivalBlocked()) Open();      // PC::FUN_141657730 gives no entity while blocked
         }
-        if (tomb != null)
+        bool waited = waits;
+        waits = signs.Unread;
+        if (tomb != null && !waits && !waited)      // a hit that comes before the gauge is there is played after its opening
         {
             if (tomb.PendingStage is int stage && !RevivalBlocked()) Play(stage);   // a packet, not a frame
             tomb.PendingStage = null;
