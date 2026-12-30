@@ -24,14 +24,16 @@ namespace Ms2Godot;
 /// </list>
 /// Next to it, &lt;path&gt;.caches.tsv gets, per row, the element count of every static collection in our assemblies (and of the
 /// collections one object deep inside a static), found by reflection once and re-counted each row. Reading a static the first
-/// time runs its type's initializer, so the first census happens one interval after start-up, not at it.
+/// time runs its type's initializer, so the first census happens one interval after start-up, not at it. A row costs under a
+/// millisecond and may come twice a second (a load's peak); the census is slow, so it comes with a row at most once a minute.
 /// </summary>
 public sealed partial class MemProbe : Node
 {
     public static string OutPath => TestHooks.Env(Hook.MEMPROBE);
     public static bool Enabled => !string.IsNullOrEmpty(OutPath);
 
-    ulong next, intervalMs;
+    const ulong CensusMs = 60000;
+    ulong next, intervalMs, nextCensus;
     StreamWriter rows, caches;
     List<(string name, FieldInfo outer, FieldInfo inner)> sites;
     long t0;
@@ -50,6 +52,7 @@ public sealed partial class MemProbe : Node
         caches.WriteLine("unix\tsec\tsite\tcount");
         t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         next = Time.GetTicksMsec() + intervalMs;
+        nextCensus = intervalMs < CensusMs ? next + CensusMs : 0;   // short intervals look at a load: the first census waits until it is over
     }
 
     public override void _Process(double delta)
@@ -80,6 +83,8 @@ public sealed partial class MemProbe : Node
         var (wo, wx) = Wrappers();
         sb.Append('\t').Append(wo).Append('\t').Append(wx);
         rows.WriteLine(sb.ToString());
+        if (now < nextCensus) return;
+        nextCensus = now + (intervalMs < CensusMs ? CensusMs : 0);
         CacheCensus(unix, sec);
     }
 
