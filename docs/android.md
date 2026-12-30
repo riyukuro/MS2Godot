@@ -293,6 +293,24 @@ A third round, measured the same way (2026-12-28; one run each):
 
 The emulator's own graphics layer holds about 270 MiB of what is left; a phone's driver will take another amount.
 
+A fourth round looked at the highest moment of each step instead of a field at rest, because Android ends the game while a field loads
+(2026-12-30; emulator with 6 GB, 3120x1440, empty shader and pipeline caches; process memory, swap and video memory together; one run
+each, "before" is the release of 2026-12-29):
+
+| Highest while | Before | Now, Forward+ | Now, Mobile |
+|---|---|---|---|
+| First start: preparing the graphics | 1955 | 1860 | 1601 |
+| Character select | 1927 | 1835 | 1788 |
+| Entering the first field | 2487 | 2323 | 2126 |
+| Changing to a second, third and fourth field | 2423 to 2576 | 2289 to 2349 | 2153 to 2204 |
+| Changing to a fifth, a big town | 2575 | 2521 | 2343 |
+
+- The picture kept for the loading screen had 3D buffers of its own, up to 120 MiB at 3120x1440 on each change of map.
+- The field left behind is collected before the next one is built, not after it (about 0.2 s under the loading screen).
+- "Texture detail: Reduced" takes about 40 MiB more off these moments.
+- Empty the caches before comparing two builds: the pipeline cache keeps what every build before had made, and the emulator's
+  graphics layer holds the whole file in memory.
+
 While the game is not in front it gives memory back (`game/scripts/BackgroundMemory.cs`), 3 seconds after the pause: windows' pictures and
 atlases that are not open, models and textures nothing shows, the garbage of the managed heap, the C library's free pages. What the
 field and the HUD show stays, so nothing loads on the return and the connection is not touched. It takes about 0.7 seconds in all, in four parts,
