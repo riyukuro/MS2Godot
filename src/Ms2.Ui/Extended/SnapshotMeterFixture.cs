@@ -58,6 +58,10 @@ public static class SnapshotMeterFixture
         return WriteAnswer(q, fightMs, total, total * 1000 / Math.Max(1, fightMs), sections);
     }
 
+    /// <summary>The first skills the data names.</summary>
+    public static int[] Skills(GameTables tables, int count) =>
+        [.. Enumerable.Range(10000001, 400).Concat(Enumerable.Range(10100001, 1200)).Where(id => !string.IsNullOrEmpty(tables.SkillName((uint)id))).Take(count)];
+
     static MeterSection Whole(MeterPiece[] pieces, long total) => new(total, pieces, total - pieces.Sum(static p => p.Amount));
 
     public static byte[] WriteAnswer(MeterQuestion q, int fightMs, long total, long perSecond, params MeterSection[] sections)

@@ -161,9 +161,10 @@ public sealed class SnapshotMeterFeed : MeterCount
         long self = Self();
         Span<char> text = stackalloc char[32];
         for (int i = 0; i < count; i++)
-            rows[i] = (ShownName(ranks[i].Name, ranks[i].Id == self), text[..SnapshotMeterFigures.Write(text, ranks[i].Value, SnapshotMeterFigures.IsRate(side.Value))].ToString());
+            rows[i] = (ranks[i].Name, text[..SnapshotMeterFigures.Write(text, ranks[i].Value, SnapshotMeterFigures.IsRate(side.Value))].ToString());
         return (Name(side.Value), rows, Clock(book.Of(dialog).FightMs));
     }
 
-    static string Clock(int ms) => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:00}:{1:00}:{2:00}", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60);
+    /// <summary>A fight's time as hours, minutes and seconds.</summary>
+    public static string Clock(int ms) => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:00}:{1:00}:{2:00}", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60);
 }

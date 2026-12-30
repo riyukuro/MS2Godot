@@ -82,6 +82,19 @@ public sealed class SnapshotMeterChoices
         return true;
     }
 
+    /// <summary>The file has been written by something else: the choices are read anew.</summary>
+    public void Reload()
+    {
+        Theme = SnapshotTheme.Dark;
+        foreach (var s in sides)
+        {
+            (s.Value, s.BossOnly) = (SnapshotFigure.Damage, false);
+            s.columns.Clear();
+        }
+        Load();
+        Version++;
+    }
+
     void Changed()
     {
         Version++;

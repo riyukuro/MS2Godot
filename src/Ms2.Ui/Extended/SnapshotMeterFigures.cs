@@ -89,6 +89,12 @@ public static class SnapshotMeterFigures
         return n;
     }
 
+    public static string Text(long value, bool rate)
+    {
+        Span<char> to = stackalloc char[32];
+        return to[..Write(to, value, rate)].ToString();
+    }
+
     /// <summary>A value short enough for a narrow column: three or four digits and K, M, B or T.</summary>
     public static int WriteShort(Span<char> to, long value, bool rate)
     {

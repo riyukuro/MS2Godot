@@ -20,9 +20,13 @@ public static class ExtendedHost
     /// <summary>That server counts the fights and sends them (<see cref="SnapshotMeterBook"/>).</summary>
     public static bool CountsFights => Features.On(ExtendedFeature.SnapshotMeter);
 
+    /// <summary>The data is that server's, connected or not: the pictures are made ahead.</summary>
+    public static bool DataCountsFights => ExtendedData.Has(PackSet.Shared(Settings.DataDir), ExtendedFeature.SnapshotMeter);
+
     static SnapshotMeterChoices meterChoices;
     /// <summary>What the player has chosen for the damage meters, one for the whole computer.</summary>
     public static SnapshotMeterChoices MeterChoices => meterChoices ??= new(CharacterFolder.ForInstall());
+    public static void ReloadChoices() => meterChoices?.Reload();
 
     /// <summary>Whether a menu shows the entry now; true for an entry every client has.</summary>
     public static bool MenuShows(int id) => ExtendedMenu.Shown(ExtendedMenu.Find(id), Features);

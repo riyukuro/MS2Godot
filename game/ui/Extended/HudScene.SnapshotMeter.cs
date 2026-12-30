@@ -19,6 +19,7 @@ public partial class HudScene
         return new(state.SnapshotMeter, ExtendedHost.MeterChoices, dialog, partyBook, key => menuModel.Tables.Common(key))
         {
             Self = MeterSelf,
+            Open = id => OpenDamageCount(dialog, id),
         };
     }
 
@@ -39,8 +40,71 @@ public partial class HudScene
             meterField = FieldMoves;
             book.NewField();
         }
-        book.Want(MeterDialog.Party, PartyDpsOpen && partyDps.Native != null);
-        book.Want(MeterDialog.Solo, IndividualDpsOpen && individualDps.Native != null);
+        // the server counts a meter as open also while only its breakdown shows
+        book.Want(MeterDialog.Party, PartyDpsOpen && partyDps.Native != null || DamageCountOpen && damageCount.Dialog == MeterDialog.Party);
+        book.Want(MeterDialog.Solo, IndividualDpsOpen && individualDps.Native != null || DamageCountOpen && damageCount.Dialog == MeterDialog.Solo);
+        if (DamageCountOpen) damageCount.Tick();
         book.Tick();
+    }
+
+    // ---- the window beside them: a member's breakdown and the columns
+
+    DamageCountDialogController damageCount;
+    MovieDialog damageCountMovie;
+    bool DamageCountOpen => damageCountMovie != null && damageCount?.IsClosed == false;
+
+    /// <summary>At a member's breakdown, or with 0 as it was.</summary>
+    void OpenDamageCount(MeterDialog dialog, long member)
+    {
+        if (DamageCountOpen) { damageCount.Show(dialog, member); return; }
+        CloseDamageCountMovie();
+        if (!ExtendedHost.CountsFights || ExtendedState is not { } state || !DamageCountDrawn || GuideRefusesOpen(DamageCountDialogController.Name)) return;
+        var c = new DamageCountDialogController { Book = state.SnapshotMeter, Choices = ExtendedHost.MeterChoices, Party = partyBook, Self = MeterSelf };
+        c.Show(dialog, member);
+        c.Unloaded += CloseDamageCountMovie;
+        damageCount = c;
+        damageCountMovie = NewDamageCountView();
+        uiRoot.AddChild(damageCountMovie);
+    }
+
+    ProgressLook damageCountLook;
+    ProgressLook DamageCountLook() => damageCountLook ??= new(Native.DamageCountCanvas.Movie, Native.DamageCountCanvas.Ask)
+    {
+        Shown = () => DamageCountOpen ? damageCountMovie : null,
+        IsNative = () => damageCount?.Native != null,
+        Again = () => { if (DamageCountDrawn) damageCountMovie = damageCountMovie.ReplacedBy(NewDamageCountView); else CloseDamageCountMovie(); },
+    };
+
+    /// <summary>It can be drawn: there is no movie to take its place.</summary>
+    bool DamageCountDrawn => PagesFor(DamageCountLook()) || BoardArt(DamageCountLook()) != null;
+
+    MovieDialog NewDamageCountView()
+    {
+        var c = damageCount;
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(DamageCountLook(), c, PhoneDamageCountWindow.LayoutWidth,
+            () => { var h = new DamageCountWindowHost(c); return (h, (art, image, missing) => new Native.DamageCountCanvas(h, assets, art, image, missing)); },
+            kit =>
+            {
+                var page = new PhoneDamageCountWindow(kit);
+                c.Native = page.View;
+                return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
+            });
+    }
+
+    void CloseDamageCountMovie()
+    {
+        if (damageCountMovie is not { } m) return;
+        damageCountMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
+    }
+
+    void DamageCountShot()
+    {
+        long self = MeterSelf();
+        offlineExtended.Handle(Ms2.Net.ProtocolProfile.Gms2Extended, MeterSnapshot.Op, SnapshotMeterFixture.Snapshot(MeterDialog.Solo, [self]));
+        OpenDamageCount(MeterDialog.Solo, self);
     }
 }

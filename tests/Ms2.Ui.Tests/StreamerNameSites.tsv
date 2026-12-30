@@ -346,6 +346,7 @@ src/Ms2.Ui/Hud/OptionForm.cs	c.Name	2	not a name of a player: the name of a cont
 src/Ms2.Ui/Hud/PartyController.cs	chName	-	game data
 src/Ms2.Ui/Hud/PartyController.cs	m.Leader ? 1 : 0	1	not drawn: the leader mark
 src/Ms2.Ui/Hud/PartyDpsController.cs	PlayerText.Escape(m.User.Name)	1	stays real: the line is sent to the party as chat
+src/Ms2.Ui/Hud/PartyDpsController.cs	PlayerText.Escape(rows[i].Name)	1	stays real: the line is sent to the party as chat
 src/Ms2.Ui/Hud/PartyNotices.cs	Id(0x329, name)	1	masked where it is drawn: OnResult puts ShownName on it before the text
 src/Ms2.Ui/Hud/PartyNotices.cs	Id(0x32a, name)	1	masked where it is drawn: OnResult puts ShownName on it before the text
 src/Ms2.Ui/Hud/PartyNotices.cs	Id(0x32b, name)	1	masked where it is drawn: OnResult puts ShownName on it before the text
@@ -679,3 +680,5 @@ src/Ms2.Ui/Hud/PhoneColorField.cs	"number " + name	1	not drawn: a part's own nam
 src/Ms2.Ui/Hud/PhoneCustomRows.cs	"label " + name	1	not drawn: a part's own name
 src/Ms2.Ui/Hud/BeautyWindow.cs	name	1	not drawn: a field's own name
 src/Ms2.Ui/Shop/PhoneServiceBillWindow.cs	name	-	game data
+src/Ms2.Ui/Extended/PhoneDamageCountWindow.cs	View.Members[i].Name	1	the controller made it with ShownName
+src/Ms2.Ui/Extended/PhoneDamageCountWindow.cs	line.Name	-	game data
