@@ -28,7 +28,7 @@ public sealed class ClaimAllTrophies
     public static ClaimAllTrophies Attach(AchieveController achieve, ExtendedFeatures features)
     {
         var button = new ClaimAllTrophies(achieve, features);
-        achieve.Many = features.On(ExtendedFeature.ClaimAll) ? new() { Text = Text, Ready = button.Ready, Press = () => button.Press() } : null;
+        achieve.Many = features.On(ExtendedFeature.ClaimAll) ? new AchieveMany { Text = Text, Ready = button.Ready, Press = () => button.Press() } : null;
         return button;
     }
 
