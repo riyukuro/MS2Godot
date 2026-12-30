@@ -1205,7 +1205,7 @@ LAMPSCHAR
     // the loops over the field's lights, written out (Godot has no array global uniforms; ms2_lights.gdshaderinc), each
     // stopping at the first light the field does not have; one loop over the light table on the Mobile renderer
     static string Lamps(string call, string tail) =>
-        $"#if defined(MS2_LIGHT_TABLE)\n    for (int li = 0; li < count; li++) {{ {call}, own, MS2_LIGHT_ROWS(li), {tail}); }}\n#else\n"
+        $"#if defined(STANDIN)\n#elif defined(MS2_LIGHT_TABLE)\n    for (int li = 0; li < count; li++) {{ {call}, own, MS2_LIGHT_ROWS(li), {tail}); }}\n#else\n"
         + string.Join("\n", Enumerable.Range(0, FieldLights.MaxLights).Select(i =>
             $"    if (count < {i + 1}) return;\n    {call}, own, {string.Join(", ", Enumerable.Range(0, 6).Select(r => $"ms2_l{i}_{r}"))}, {tail});")) + "\n#endif";
 

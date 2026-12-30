@@ -37,6 +37,7 @@ public partial class DebugLogTail : Logger
     public override void _LogError(string function, string file, int line, string code, string rationale, bool editorNotify, int errorType,
         Godot.Collections.Array<ScriptBacktrace> scriptBacktraces)
     {
+        if (errorType != (int)ErrorType.Warning) ShaderStandIn.Told(rationale);
         string kind = errorType == (int)ErrorType.Warning ? "WARNING" : "ERROR";
         tail.Add($"{kind}: {(string.IsNullOrEmpty(rationale) ? code : rationale)} ({function} {file}:{line})");
         ((Godot.Collections.Array)scriptBacktraces)?.Dispose();   // a new wrapper per error: the tracker would hold it until the GC (generic Array<T> has no Dispose)

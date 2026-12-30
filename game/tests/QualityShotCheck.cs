@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// Args after `--`: the field's own (--field XBLOCK --spawn x,y,z --no-npcs), --view DIST --pitch DEG --turn DEG for the
 /// camera, --dir SHOTDIR (user://quality_shot by default), --want-ssaa NAME and --want-af N (what the run set through
 /// the settings: the startup must have put exactly these on the root viewport, named as the aa and af step keys), --timed N, and --steps "name:key=value,key=value;name2:..." with keys aa (off, fxaa, smaa,
-/// msaa2, msaa4, msaa8, taa), af (0 off, 2, 4, 8, 16), bias (the mipmap bias) and shadowq (0 hard .. 5 soft ultra).
+/// msaa2, msaa4, msaa8, taa), af (0 off, 2, 4, 8, 16), bias (the mipmap bias), shadowq (0 hard .. 5 soft ultra)
+/// and refuse (the shaders with this in their name, as if the graphics driver had refused them: they draw with their stand-in).
 /// Quits with 0 after the last step; 1 when the startup did not set the settings file's screen-space antialiasing and
 /// anisotropic filtering on the root viewport, or not the --want-ssaa / --want-af values; 2 when the field does not load in time.
 /// </summary>
@@ -103,6 +104,7 @@ public partial class QualityShotCheck : Node
                     root.AnisotropicFilteringLevel = AnisotropicOf(v);
                     break;
                 case "bias": root.TextureMipmapBias = float.Parse(v, c); break;
+                case "refuse": GD.Print($"quality shot: refused {ShaderStandIn.Refuse(v)} shaders"); wait = 3 * Settle; break;
                 case "shadowq":
                     RenderingServer.DirectionalSoftShadowFilterSetQuality((RenderingServer.ShadowQuality)int.Parse(v, c));
                     RenderingServer.PositionalSoftShadowFilterSetQuality((RenderingServer.ShadowQuality)int.Parse(v, c));

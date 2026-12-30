@@ -230,7 +230,9 @@ vec3 ms2_point_light(vec3 p, vec3 n, vec4 r0, vec4 r1, vec4 r2, vec4 r3, vec4 r4
 vec3 ms2_point_lights(vec3 p, vec3 n, int off) {
 	vec3 sum = vec3(0.0);
 	int count = int(ms2_light_count);
-#if defined(MS2_LIGHT_TABLE)
+#if defined(STANDIN)
+	// the form drawn when the driver refuses the full one (ShaderStandIn): the sun and the ambient light alone
+#elif defined(MS2_LIGHT_TABLE)
 	for (int i = 0; i < count; i++) {
 		if (((off >> i) & 1) == 0) { sum += ms2_point_light(p, n, MS2_LIGHT_ROWS(i)); }
 	}

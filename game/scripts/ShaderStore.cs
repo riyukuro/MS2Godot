@@ -32,7 +32,7 @@ internal sealed class ShaderStore
 #if MS2_TESTHOOKS
             if (EngineCalls.OnMainThread) lock (MainMade) MainMade.Add(key);
 #endif
-            return make(from);
+            return ShaderStandIn.Named(make(from), key);
         })).Value;
     }
 

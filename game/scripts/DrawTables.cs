@@ -50,6 +50,6 @@ public static class DrawTables
 
     /// <summary><paramref name="shader"/> itself, or its table form, the same one for every thread, when the tables are always on.</summary>
     internal static Shader Form(Shader shader) => Mode == DrawTablesChoice.Mode.Always
-        ? forms.Of(shader.ResourcePath, shader, static s => new Shader { Code = Code(s.Code) }) : shader;
+        ? forms.Of(shader.ResourcePath, shader, static s => new Shader { Code = Code(s.Code) }) : ShaderStandIn.Named(shader, null);
     static readonly ShaderStore forms = new();
 }

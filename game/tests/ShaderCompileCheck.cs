@@ -44,6 +44,9 @@ public partial class ShaderCompileCheck : Node
         throw new ArgumentException($"SHADERCHECK_PART={s}: not k/n with 1 <= k <= n");
     }
 
+    /// <summary>SHADERCHECK_ONLY: a pattern, only the forms whose name has it.</summary>
+    static readonly Regex Only = System.Environment.GetEnvironmentVariable("SHADERCHECK_ONLY") is { Length: > 0 } only ? new Regex(only) : null;
+
     /// <summary>SHADERCHECK_MODE=parse: set every form on a material and let the engine build it, but draw nothing. The shader
     /// language's errors (parse errors, too many varyings, a missing include) are logged by that build, so this catches the
     /// failures a shader's source can have in a fraction of the time; what only a draw shows (a driver refusing the built
@@ -133,7 +136,8 @@ public partial class ShaderCompileCheck : Node
     };
     static readonly (string A, string B)[] Apart = { ("SHIMMER", "BLEND"), ("MAP_MODES", "ENV_MAP"), ("SHELL", "CASTER"), ("SHELL", "ADD") };
 
-    static bool Occurs(string[] on, string[] tested) =>
+    /// <summary>The stand-in of a refused shader (ShaderStandIn) is any form's; it leaves code out, so it is built with one other name at most.</summary>
+    static bool Occurs(string[] on, string[] tested) => !(on.Contains("STANDIN") && on.Length > 2) &&
         !Needs.Any(n => on.Contains(n.Name) && tested.Contains(n.With) && !on.Contains(n.With)) && !Apart.Any(a => on.Contains(a.A) && on.Contains(a.B));
 
     /// <summary>What a form is without the order of its defines, its render mode line and, with a name of <see cref="MapNames"/> or the
@@ -161,7 +165,8 @@ public partial class ShaderCompileCheck : Node
         foreach (Match m in IfLine.Matches(expanded))
         {
             var rest = DefinedTerm.Replace(m.Groups[1].Value, " ");
-            foreach (Match w in Word.Matches(rest)) yield return w.Value;
+            foreach (Match w in Word.Matches(rest))
+                if (!w.Value.StartsWith("RENDERER_", StringComparison.Ordinal) && w.Value != "CURRENT_RENDERER") yield return w.Value;   // the engine's own
         }
     }
 
@@ -345,6 +350,7 @@ public partial class ShaderCompileCheck : Node
             SelfCheck();
             foreach (var f in selfFails.Distinct().Take(10)) { failing++; failLines.Add($"SHADER FAIL (form lists) {f}"); }
             var forms = AllForms();
+            if (Only != null) forms = forms.Where(f => Only.IsMatch(f.Name)).ToList();
             SetUpViews();
             await Frames(3);
             capture.Claim(0, false);   // what the set-up logged is not a form's

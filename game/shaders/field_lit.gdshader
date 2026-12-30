@@ -103,7 +103,7 @@ render_mode ambient_light_disabled, specular_disabled, MS2_CULL;
 // every form but SHELL takes the sun's shadow through light()
 #define LIT
 // light()'s lamp-shadow term and the fragment-to-light varyings it reads (lamp_c0, lamp_add, lamp_alb): the LAMP_SHADOW forms only
-#if !defined(ADD) && !defined(RT) && defined(LAMP_SHADOW)
+#if !defined(ADD) && !defined(RT) && !defined(STANDIN) && defined(LAMP_SHADOW)
 #define LAMP_TERM
 #endif
 #endif
