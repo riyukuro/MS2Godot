@@ -300,19 +300,19 @@ The emulator's own graphics layer holds about 270 MiB of what is left; a phone's
 
 A fourth round looked at the highest moment of each step instead of a field at rest, because Android ends the game while a field loads
 (2026-12-30; emulator, 3120x1440, empty shader and pipeline caches; process memory, swap and video memory together; the mean, and the
-lowest and highest run). "Before" is the release of 2026-12-29 in two runs with 6 GB, one of them with 1.5 GB free at the start.
-"Now" is five runs with Forward+ and four with Mobile, with 6 GB, 4 GB and 1.5 GB free:
+lowest and highest run). Five runs with Forward+ and four with Mobile, with 6 GB, 4 GB and 1.5 GB free:
 
-| Highest while | Before | Now, Forward+ | Now, Mobile |
-|---|---|---|---|
-| First start: preparing the graphics | 1957 (1955 to 1960) | 1864 (1845 to 1892) | 1630 (1601 to 1664) |
-| Character select | 1933 (1927 to 1940) | 1867 (1790 to 2003) | 1728 (1668 to 1788) |
-| Entering the first field | 2454 (2421 to 2487) | 2369 (2323 to 2454) | 2133 (2101 to 2183) |
-| Changing to a second, third and fourth field | 2531 (2487 to 2576) | 2394 (2349 to 2481) | 2160 (2094 to 2215) |
-| Changing to a fifth, a big town | 2558 (2541 to 2575) | 2586 (2521 to 2663) | 2309 (2257 to 2372) |
+| Highest while | Forward+ | Mobile |
+|---|---|---|
+| First start: preparing the graphics | 1864 (1845 to 1892) | 1630 (1601 to 1664) |
+| Character select | 1867 (1790 to 2003) | 1728 (1668 to 1788) |
+| Entering the first field | 2369 (2323 to 2454) | 2133 (2101 to 2183) |
+| Changing to a second, third and fourth field | 2394 (2349 to 2481) | 2160 (2094 to 2215) |
+| Changing to a fifth, a big town | 2586 (2521 to 2663) | 2309 (2257 to 2372) |
 
-Runs of one build differ by up to 210 MiB, so rows closer than that say little by themselves. Android ended the game in none of them,
-the release's included.
+Runs of one build differ by up to 210 MiB, so rows closer than that say little by themselves. The first run after a start of the
+emulator is not reliable, and two of the five with Forward+ were such runs (the two highest at the first field). There is no
+comparison with an earlier build: its only runs were first ones too. Android ended the game in none of the runs.
 
 - The picture kept for the loading screen had 3D buffers of its own, up to 120 MiB at 3120x1440 on each change of map.
 - The field left behind is collected before the next one is built, not after it (about 0.2 s under the loading screen).
