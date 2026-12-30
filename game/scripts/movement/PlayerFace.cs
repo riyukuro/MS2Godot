@@ -29,7 +29,7 @@ public partial class Player
         faceEffects ??= new Ms2.Ui.FieldScopedEffects(SpawnFaceEffect, RemoveFaceEffect, () => Net.LiveSession.Instance?.KeptEffectScope);
         FaceEmotion.EffectHost = faceEffects.Host;
         FaceEmotion.TakeEffects(before);    // m_arrA30 is the pc's: a new face model keeps the effects for the next play to clear
-        FaceEmotion.SetBattle(InBattle, FaceMs);
+        FaceEmotion.SetBattle(FaceFights, FaceMs);
         FaceEmotion.SetGroup(f.group, FaceMs);
     }
 

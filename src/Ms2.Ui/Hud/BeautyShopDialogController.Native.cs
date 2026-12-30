@@ -16,6 +16,7 @@ public sealed partial class BeautyShopDialogController
         get => native;
         set
         {
+            if (native != value) native?.EndFight();    // the face goes back with the window that turned it
             native = value;
             if (value == null) return;
             value.Extras = () => Extras?.Invoke() == true;

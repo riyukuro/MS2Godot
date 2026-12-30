@@ -93,4 +93,16 @@ public partial class SalonWindowTests
         Assert.That((r.Hand.Has("find"), r.Hand.Has("fight")), Is.EqualTo((true, true)));
         r.Hand.PartsFit("salon with the extras");
     }
+
+    [GameData]
+    [Test]
+    public void TheFightingFaceEndsWhenTheWindowIsTakenAway()
+    {
+        var (r, faces) = Extra(false, true);
+        var view = r.View;
+        view.ToggleFight();
+        Assert.That((view.Fight, faces[^1]), Is.EqualTo((true, true)));
+        r.C.Native = null;
+        Assert.That((view.Fight, faces[^1]), Is.EqualTo((false, false)));
+    }
 }
