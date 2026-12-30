@@ -90,9 +90,9 @@ again at every start. An Android release export therefore compiles the methods o
 hold is compiled on the phone as before, and so is the UI code, which is made on the phone from your own game files.
 
 - It takes about half a minute and the NDK of `engine/android-sdk.txt`, on Linux only. The export says `AOT: <n> methods in <n> libraries`.
-  `MS2_ANDROID_AOT=0` leaves it out: a smaller app that starts slower.
+  `MS2_ANDROID_AOT=0` leaves it out: a smaller app that starts slower. Without that, a release export in which nothing was compiled fails.
 - Not everything is compiled, only what was recorded: the whole of `MS2Godot.dll` is more code than a 64-bit ARM library can jump across.
-- The engine finds the libraries with a change of ours ([engine changes](engine-changes.md)); an older engine ignores them.
+- The engine finds the libraries with a change of ours ([engine changes](engine-changes.md)). An older one would ignore them, so the export stops at its template.
 - `tools/android/aot/client.aotprofile.xz` is the recording: names of methods, nothing of the game's data. A method that was renamed
   or changed its parameters since is left out without a word, so a new one now and then keeps the gain.
 

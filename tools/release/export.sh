@@ -22,7 +22,8 @@
 # for every build: MS2_ANDROID_VERSION_CODE sets another. The game data is never in the APK (Settings.cs: the app's external files
 # folder).
 #
-# An Android release export compiles its C# ahead of time (tools/android/aot; the NDK of engine/android-sdk.txt); MS2_ANDROID_AOT=0 leaves it out.
+# An Android release export compiles its C# ahead of time (tools/android/aot; the NDK of engine/android-sdk.txt) and stops when that did not
+# happen or the template's engine cannot use it; MS2_ANDROID_AOT=0 leaves it out.
 # Environment: MS2_GC, MS2_SATORI_DIR (the Satori files, engine/satori/fetch.sh), passed on to the publish; MS2_ANDROID_MODE,
 # MS2_ANDROID_VERSION_CODE.
 set -uo pipefail
@@ -67,7 +68,7 @@ py=python3; "$py" -c '' 2> /dev/null || py=python
 command -v dotnet > /dev/null || { echo "export.sh: the .NET SDK is needed: dotnet is not on the PATH (dot.net)" >&2; exit 2; }
 # the Android preset is not in the shared list: there it turns off the editor's Export All for everyone without the Android SDK
 [ "$platform" != android ] || { echo; grep -v '^;' "$root/tools/release/android-preset.cfg"; } >> "$presets" || exit 2
-options=()
+options=() aot=
 if [ "$platform" = android ]; then
     code=${MS2_ANDROID_VERSION_CODE:-$("$root/tools/release/version-code.sh")} || exit 2
     [[ "$code" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "export.sh: the version code must be a number above 0: $code" >&2; exit 2; }
@@ -81,6 +82,12 @@ print(*sorted({m[1] for n in zipfile.ZipFile(sys.argv[1]).namelist() if (m := re
     for a in armeabi-v7a arm64-v8a x86 x86_64; do
         case " $abis " in *" $a "*) options+=("architectures/$a=true") ;; *) options+=("architectures/$a=false") ;; esac
     done
+    [ "$mode" = debug ] || [ "${MS2_ANDROID_AOT:-}" = 0 ] || aot=1
+    # an engine without the change that finds the libraries ignores them: 100 MB for nothing
+    [ -z "$aot" ] || "$py" -I -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+sys.exit(not all(b"mono_dl_fallback_register" in z.read(n) for n in z.namelist() if n.endswith("/libgodot_android.so")))' "$eng/$template" \
+        || { echo "export.sh: the engine of $eng/$template does not find C# compiled ahead of time: take a newer one (engine/release.txt), or export without (MS2_ANDROID_AOT=0)" >&2; exit 2; }
     echo "export.sh: version $name ($code), $abis"
     mkdir -p "$eng/editor_data"
     # the editor makes the debug keystore itself when it is missing; an APK without a signature does not use it
@@ -145,7 +152,14 @@ bl=$(ls -td "$eng"/editor_data/mono/build_logs/*"$conf"* 2> /dev/null | head -1)
 # Satori is desktop only: the Android publish always names the stock runtime
 case "$platform:${MS2_GC:-}" in android:*|*:stock) want="GC: stock " ;; *) want="GC: Satori " ;; esac
 grep -a "GC: " "$logs/msbuild_log.txt" | head -1
-[ "$platform" != android ] || grep -aoE -m1 "AOT: [0-9]+ methods.*" "$logs/msbuild_log.txt" || echo "export.sh: no C# compiled ahead of time: the phone compiles it at every start"
+if [ -n "$aot" ]; then
+    grep -aoE -m1 "AOT: [0-9]+ methods.*" "$logs/msbuild_log.txt" \
+        || { echo "export.sh: no C# was compiled ahead of time ($logs/msbuild_log.txt); MS2_ANDROID_AOT=0 exports without" >&2; exit 1; }
+    # the recording has fallen behind the code (compile.py): on GitHub a note on the run's page
+    old=$(grep -aoE -m1 "AOT profile: .*" "$logs/msbuild_log.txt") && echo "${GITHUB_ACTIONS:+::warning::}$old"
+elif [ "$platform" = android ]; then
+    echo "export.sh: no C# compiled ahead of time: the phone compiles it at every start"
+fi
 grep -qa "$want" "$logs/msbuild_log.txt" || { echo "export.sh: the publish did not name '$want' ($logs/msbuild_log.txt)" >&2; exit 1; }
 [ "$platform" = android ] && ships=$out/$exe || ships=$out
 "$py" -I "$(native "$root/tools/release/godotsharp-check.py")" "$(native "$sharp")" "$(native "$ships")" \
