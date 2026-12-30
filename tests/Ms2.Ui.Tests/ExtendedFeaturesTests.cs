@@ -37,7 +37,7 @@ public class ExtendedFeaturesTests
     public void WithoutAServerOnlyWhatCanBeLookedAtIsThere()
     {
         var f = Of(null, false);
-        Assert.That(all.Where(f.On), Is.EqualTo(new[] { ExtendedFeature.FieldRewards, ExtendedFeature.WantedBoard }));
+        Assert.That(all.Where(f.On), Is.EqualTo(new[] { ExtendedFeature.FieldRewards, ExtendedFeature.WantedBoard, ExtendedFeature.SnapshotMeter }));
     }
 
     /// <summary>Every answer follows the server at once: from an extended one to a stock one, no feature stays.</summary>

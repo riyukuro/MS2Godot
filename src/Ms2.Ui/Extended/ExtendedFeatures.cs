@@ -16,6 +16,8 @@ public enum ExtendedFeature
     SkillCharges,
     /// <summary>The wanted board: a talk to its npc opens the board's window.</summary>
     WantedBoard,
+    /// <summary>The damage meters as the server counts them, with the window that takes a value apart.</summary>
+    SnapshotMeter,
 }
 
 /// <summary>
@@ -38,7 +40,7 @@ public sealed class ExtendedFeatures
     public bool Server(ExtendedFeature feature) => feature switch
     {
         // a window or an entry of the data can be looked at without a server; a stock server has nothing to put in it
-        ExtendedFeature.FieldRewards or ExtendedFeature.WantedBoard => Connected() != false,
+        ExtendedFeature.FieldRewards or ExtendedFeature.WantedBoard or ExtendedFeature.SnapshotMeter => Connected() != false,
         // the bag is filed by the login's dialect: it is read before the first field and kept over a server move
         ExtendedFeature.BagTabs => LoggedIn(),
         _ => Connected() == true,
@@ -49,6 +51,7 @@ public sealed class ExtendedFeatures
 public static class ExtendedData
 {
     static readonly PackCache<bool[]> known = new();
+    static readonly HashSet<string> MeterText = ["s_dps_type_rdps"];
 
     public static bool Has(PackSet packs, ExtendedFeature feature) => packs != null && known.GetValue(packs, Look)[(int)feature];
 
@@ -59,6 +62,8 @@ public static class ExtendedData
         has[(int)ExtendedFeature.BagTabs] = LobbyFeatures.LocaleOf(packs) == "NA";     // the item files that carry the global tab rule
         has[(int)ExtendedFeature.SkillCharges] = true;
         has[(int)ExtendedFeature.WantedBoard] = packs.Exists("Xml", WantedBoardTable.File) && packs.Exists("Resource/Gfx", WantedBoardDialogController.MovieName + ".gfx");
+        has[(int)ExtendedFeature.SnapshotMeter] = packs.Exists("Xml", "string/en/stringcommon.xml")
+            && new GameStrings(packs, "en").Table("stringcommon", "value", only: MeterText).Count > 0;      // the names of the values only that server counts
         return has;
     }
 }
