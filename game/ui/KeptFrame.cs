@@ -20,12 +20,51 @@ public static class KeptFrame
     /// <summary>The pictures held now (checks).</summary>
     internal static int Count => kept.Count;
 
-    /// <summary>The field alone, without anything drawn over it (<see cref="CharacterListScene.AddFieldView"/>); null when no frame could be drawn.</summary>
-    public static Task<Texture2D> OfField(Node host)
+    /// <summary>The canvas layer bit that only the field's backdrop carries while <see cref="DrawFieldAlone"/> draws.</summary>
+    const uint BackdropBit = 1u << 19;
+
+    /// <summary>
+    /// The field alone, without anything drawn over it; null when no frame could be drawn. The window's own viewport draws it once more
+    /// without its UI, right before the next frame and never shown, and that frame copies the picture before it draws over it. A second
+    /// viewport with the same settings (<see cref="CharacterListScene.AddFieldView"/>) held a second set of the 3D buffers beside the first: 240 MB
+    /// of video memory at 3120 x 1440, on top of the field that is being left. It stays for an HDR window, whose picture is linear.
+    /// </summary>
+    public static async Task<Texture2D> OfField(Node host)
     {
         var vp = host.GetViewport();
-        return vp.GetCamera3D() == null ? Task.FromResult<Texture2D>(null)
-            : Keep(host.GetTree(), ScreenMode.PictureSize(vp), into => CharacterListScene.AddFieldView(into, vp)?.GetTexture());
+        if (vp.GetCamera3D() == null || !DisplayServer.WindowCanDraw()) return null;
+        if (HdrOutput.Hdr2DActive) return await Keep(host.GetTree(), ScreenMode.PictureSize(vp), into => CharacterListScene.AddFieldView(into, vp)?.GetTexture());
+        // at the frame's draw, not here: what moved in this frame is only sent to the renderer at its end
+        SubViewport copy = null;
+        var draw = Callable.From(() =>
+        {
+            DrawFieldAlone(vp);
+            if (GodotObject.IsInstanceValid(copy)) copy.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+        });
+        RenderingServer.Singleton.Connect(RenderingServer.SignalName.FramePreDraw, draw, (uint)GodotObject.ConnectFlags.OneShot);
+        var picture = await Keep(host.GetTree(), ScreenMode.PictureSize(vp), into =>
+        {
+            copy = into;
+            into.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;     // the frame drawn first would use up its one update
+            return vp.GetTexture();
+        });
+        if (RenderingServer.Singleton.IsConnected(RenderingServer.SignalName.FramePreDraw, draw))     // no frame came
+            RenderingServer.Singleton.Disconnect(RenderingServer.SignalName.FramePreDraw, draw);
+        return picture;
+    }
+
+    /// <summary>One frame of <paramref name="vp"/> with nothing of its canvas but the backdrop behind the 3D scene. No node is hidden, so no
+    /// window notices, and the frame does not reach the screen.</summary>
+    static void DrawFieldAlone(Viewport vp)
+    {
+        if (!GodotObject.IsInstanceValid(vp)) return;
+        uint mask = vp.CanvasCullMask;
+        var backdrop = FieldBackdrop.Pictures(vp, vp.GetCamera3D()?.Environment ?? vp.World3D?.Environment);
+        foreach (var item in backdrop) item.VisibilityLayer |= BackdropBit;
+        vp.CanvasCullMask = BackdropBit;
+        RenderingServer.ForceDraw(false, 0);
+        vp.CanvasCullMask = mask;
+        foreach (var item in backdrop) item.VisibilityLayer &= ~BackdropBit;
     }
 
     /// <summary>All that the window showed in its last frame; null when no frame could be drawn.</summary>

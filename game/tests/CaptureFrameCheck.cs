@@ -104,6 +104,10 @@ public partial class CaptureFrameCheck : Node3D
         {
             await Churn();
             var (field, held) = await Timed(() => KeptFrame.OfField(this));
+            // the picture itself, and room for a small target: a second set of the 3D buffers is many times that
+            long rise = videoMost - videoBefore, picture = 1280 * 720 * 4;
+            GD.Print($"capture frame: kept field, video memory +{rise / 1048576.0:0.0} MB while it was taken");
+            if (rise > 3 * picture) Fail($"kept field {i}: {rise / 1048576.0:0.0} MB of video memory more while it was taken");
             var (screen, _) = await Timed(() => KeptFrame.OfScreen(this));
             var (read, readHeld) = await Timed(() => CharacterListScene.CaptureField(this));
             GD.Print($"capture frame: longest frame, kept {held:0.0} ms, read back {readHeld:0.0} ms");
@@ -124,16 +128,23 @@ public partial class CaptureFrameCheck : Node3D
         }
     }
 
+    /// <summary>The graphics card's memory held before the last <see cref="Timed"/> and its most in it.</summary>
+    long videoBefore, videoMost;
+
+    static long Video() => (long)RenderingServer.GetRenderingDevice().GetMemoryUsage(RenderingDevice.MemoryType.Total);
+
     /// <summary>The answer and the longest time between two frames until it was there.</summary>
     async Task<(T Got, double Longest)> Timed<T>(Func<Task<T>> take)
     {
         await Frames(5);
         double longest = 0;
+        videoBefore = videoMost = Video();
         ulong last = Time.GetTicksUsec();
         var task = take();
         while (!task.IsCompleted)
         {
             await Frames(1);
+            videoMost = Math.Max(videoMost, Video());
             ulong now = Time.GetTicksUsec();
             longest = Math.Max(longest, (now - last) / 1000.0);
             last = now;
