@@ -401,6 +401,24 @@ public sealed class AchieveBook
         return total;
     }
 
+    /// <summary>The trophies a reward waits for, in id order, those of type <paramref name="except"/> left out; the first
+    /// <paramref name="most"/> of them. Not part of the client's list: the trophy window's own button asks.</summary>
+    public int[] WaitingRewards(int except, int most)
+    {
+        var ids = new List<int>();
+        foreach (var a in map.Values) if (a.RewardCount > 0 && a.Data != null && a.Data.Type != except) ids.Add(a.Id);
+        ids.Sort();
+        if (ids.Count > most) ids.RemoveRange(most, ids.Count - most);
+        return [.. ids];
+    }
+
+    /// <summary>Whether a reward waits for a trophy that is not of type <paramref name="except"/>; summed in place.</summary>
+    public bool AnyWaiting(int except)
+    {
+        foreach (var a in map.Values) if (a.RewardCount > 0 && a.Data != null && a.Data.Type != except) return true;
+        return false;
+    }
+
     /// <summary>IsGradeCleared (@0x140936640).</summary>
     public bool IsGradeCleared(int id, int grade) =>
         Find(id) is { } a && (a.State == 3 ? a.CurGrade >= grade : a.CurGrade > grade);

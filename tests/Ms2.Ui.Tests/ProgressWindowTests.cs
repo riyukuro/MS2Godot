@@ -1389,6 +1389,42 @@ public class ProgressWindowTests
         Assert.That((c.Native.KindsOpen, c.IsClosed, c.Native.Filled), Is.EqualTo((false, false, filled)), "the box alone, and nothing is chosen");
     }
 
+    /// <summary>The trophy window's extra button, which a server may hand over: it is not there without one, it stands in both windows with one, and a press on a lit one is the server's.</summary>
+    [GameData]
+    [Test]
+    public void TheManyButtonIsThereOnlyWhenGiven([Values] bool phone, [Values(0, 1, 2)] int size)
+    {
+        var r = Rig.Of(Kind.Trophy, phone, BoardHand.Screens[size], size == 2 ? 1.5 : 1);
+        var c = (AchieveController)r.C;
+        bool ready = false;
+        int pressed = 0;
+        Assert.That(c.Native.ManyShown, Is.False);
+        if (phone) Assert.That(r.Hand.Has("many"), Is.False); else Assert.That(r.Hand.Pc.PlaceOf(new((int)AchieveSpot.Many, 0)), Is.Null);
+        c.Many = new AchieveMany { Text = "Claim all", Ready = () => ready, Press = () => pressed++ };
+        r.Hand.Run(0.2);
+        Assert.That(c.Native.ManyShown, Is.True);
+        if (phone)
+        {
+            Assert.That(r.Hand.Has("many"), Is.True);
+            r.Hand.PartsFit("the many button");
+            Assert.That(r.Hand.Part("many").Box.H, Is.GreaterThanOrEqualTo(((PhoneAchieveWindow)r.Hand.Page).M.Tap));
+        }
+        else Assert.That(r.Hand.Lit(AchieveSpot.Many), Is.False, "nothing waits");
+        if (phone) r.Hand.Tap("many"); else r.Hand.Click(AchieveSpot.Many);
+        Assert.That(pressed, Is.EqualTo(0), "an unlit button asks for nothing");
+        ready = true;
+        c.Native.ManyChanged();
+        r.Hand.Run(0.2);
+        if (!phone) Assert.That(r.Hand.Lit(AchieveSpot.Many), Is.True);
+        r.Later();
+        if (phone) r.Hand.Tap("many"); else r.Hand.Click(AchieveSpot.Many);
+        Assert.That(pressed, Is.EqualTo(1));
+        c.Many = null;
+        r.Hand.Run(0.2);
+        Assert.That(c.Native.ManyShown, Is.False);
+        if (phone) Assert.That(r.Hand.Has("many"), Is.False);
+    }
+
     /// <summary>The global client's box has more kinds and is taller; its rows stand over its buttons, and on the smallest phone it fits.</summary>
     [GameData]
     [Test]

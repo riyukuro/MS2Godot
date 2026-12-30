@@ -30,6 +30,9 @@ public static class ExtendedHost
         return true;
     }
 
+    /// <summary>The trophy window is opened: it gets that server's extra button, or none when the connection has no such feature.</summary>
+    public static void AttachTrophyButtons(Ms2.Ui.Hud.AchieveController achieve) => ClaimAllTrophies.Attach(achieve, Features);
+
     /// <summary>The client's pictures that the phone pages of that server's features show, none where the data has no such feature: a
     /// picture that is asked for and missing would take every page back to the desktop's window.</summary>
     public static IEnumerable<string> PhonePictures(UiAssets assets) => Native.WantedBoardCanvas.In(assets) ? PhoneWantedBoardWindow.Pictures : [];

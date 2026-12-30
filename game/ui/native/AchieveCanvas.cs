@@ -168,6 +168,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
             case AchieveSpot.Tick: return new(CheckBox, AchieveView.KindLabel(view.KindRows[p.Index])) { Wide = CheckBoxWide, Selected = view.Ticked(view.KindRows[p.Index]), Room = TickRoom };
             case AchieveSpot.Ok: return new(ButtonA, "$s_achieve_reward_filter_ok");
             case AchieveSpot.Cancel: return new(ButtonA, "$s_achieve_reward_filter_cancel");
+            case AchieveSpot.Many: return new(ButtonA, view.ManyText);
             default: return null;
         }
     }

@@ -244,6 +244,7 @@ public partial class HudScene
             c.Unloaded += () => { achieveMovie?.Host.Unload(); achieveMovie?.QueueFree(); achieveMovie = null; gameMenu?.OnDialogClosed(0x4e73); };
             achieve = c;
         }
+        ExtendedHost.AttachTrophyButtons(achieve);
         var t = System.Diagnostics.Stopwatch.StartNew();
         achieveMovie = NewAchieveView();
         GD.Print($"trophy: load={achieveMovie.Loaded} in {t.ElapsedMilliseconds} ms");

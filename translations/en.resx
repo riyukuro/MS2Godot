@@ -1330,6 +1330,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>No reward waits here yet.</value>
     <comment>Trophies on a phone: why the button that takes a trophy's rewards is grey.</comment>
   </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>Claim all</value>
+    <comment>Trophy window, extended server only: the button under the list that takes every waiting reward in one go.</comment>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>One moment, please.</value>
     <comment>Shop on a phone: why the buttons are grey while the server's answer is awaited.</comment>

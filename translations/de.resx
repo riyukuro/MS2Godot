@@ -972,6 +972,9 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>Hier wartet noch keine Belohnung.</value>
   </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>Alle abholen</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Einen Moment bitte.</value>
   </data>

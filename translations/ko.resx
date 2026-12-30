@@ -970,6 +970,9 @@
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>아직 받을 보상이 없습니다.</value>
   </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>모두 받기</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>잠시만 기다려 주세요.</value>
   </data>

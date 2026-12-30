@@ -16,6 +16,8 @@ public enum ExtendedFeature
     SkillCharges,
     /// <summary>The wanted board: a talk to its npc opens the board's window.</summary>
     WantedBoard,
+    /// <summary>The trophy window's button that takes every waiting reward in one send.</summary>
+    ClaimAll,
 }
 
 /// <summary>
@@ -59,6 +61,7 @@ public static class ExtendedData
         has[(int)ExtendedFeature.BagTabs] = LobbyFeatures.LocaleOf(packs) == "NA";     // the item files that carry the global tab rule
         has[(int)ExtendedFeature.SkillCharges] = true;
         has[(int)ExtendedFeature.WantedBoard] = packs.Exists("Xml", WantedBoardTable.File) && packs.Exists("Resource/Gfx", WantedBoardDialogController.MovieName + ".gfx");
+        has[(int)ExtendedFeature.ClaimAll] = true;
         return has;
     }
 }
