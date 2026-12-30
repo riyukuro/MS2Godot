@@ -1337,7 +1337,13 @@ public partial class LiveSession : Node
     /// session-lived, so a field change keeps them.</summary>
     public readonly Ms2.Ui.FishingBookData FishingBook = new();
     /// <summary>What an extended server sends beyond the stock packets; gone with the game connection.</summary>
-    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= new() { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s), Send = Send };
+    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= MakeExtended();
+    Ms2.Ui.Extended.ExtendedSession MakeExtended()
+    {
+        var made = new Ms2.Ui.Extended.ExtendedSession { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s), Send = Send };
+        made.Ghosts.Changed += id => remote?.SetChannel(id, made.Ghosts.ChannelOf(id));   // a tag already shown takes the change
+        return made;
+    }
     Ms2.Ui.Extended.ExtendedSession extended;
     /// <summary>The breakable objects' and liftable cubes' server states (RecvOp Breakable 0x4F, Liftable 0x73).</summary>
     public readonly Ms2.Ui.BreakableObjects Breakables = new();
@@ -3433,6 +3439,8 @@ public partial class LiveSession : Node
         remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
+        remote.ChannelOf = id => Extended.Ghosts.ChannelOf(id);
+        remote.PcRemoved += id => Extended.Ghosts.Forget(id);
         remote.PcDestroyed += name => FieldPcDestroyed?.Invoke(name);
         remote.PvpPcHpChanged += (id, hp, max) => FieldPvpHpChanged?.Invoke(id, hp, max);
         EnsureFittingDollResolver();
@@ -3693,6 +3701,7 @@ public partial class LiveSession : Node
         }
         // a new field: no region skill or trigger object survives it (an error or the loading map again keeps the field)
         LeaveField();
+        Extended.NewField();   // what a server told about the old field's players goes with it
         // the old field's own player stops sending: SetMyPC(0) until the new field's FieldAddUser
         DropOwnPc();
         moveClock.Restart();

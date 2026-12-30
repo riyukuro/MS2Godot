@@ -1338,6 +1338,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Last seen</value>
     <comment>Guild member list, extended server only: an entry of the sort menu. Online members come first, then the ones who were in the game most recently.</comment>
   </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>Channel</value>
+    <comment>Name tag of another player on an extended server: the word before the channel number they are really on, shown as (Channel 7) after the name.</comment>
+  </data>
   <data name="$s_ms2godot_beauty_find" xml:space="preserve">
     <value>Search the looks</value>
     <comment>Salon, extended server only: the hint of the search line over the list of looks. Looks whose name has the typed text stay in the list.</comment>

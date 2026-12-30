@@ -28,6 +28,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
 {
     sealed class Tag
     {
+        public int Channel;   // the channel a server says this player is really on (0 = none)
         public Node3D Root; public Func<Vector3> Anchor; public NameSign Sign; public float Offset;
         public float Extra;                           // a pc's m_f170 (the emotion states' offsetNameTag)
         public NpcRow Row; public bool Dead;          // npcs
@@ -82,6 +83,9 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     public Func<int, (int State, bool OutOfSight)> PcSight;
     /// <summary>The rarity of the pet item of the player with this object id (PC::GetPetItem), null without the player or the item.</summary>
     public Func<int, int?> PetItemGrade;
+    /// <summary>The channel a player is really on (object id -> 1..99, 0 = none), asked when a player's tag is made. Only a server
+    /// that tells it fills this; the own player's tag never shows it.</summary>
+    public Func<int, int> ChannelOf;
     /// <summary>A player's proxy trophy tally by object id, null without its proxy (GetIcon's trophy step,
     /// <see cref="Ms2.Ui.NametagSymbols.Icon"/>); without it a trophy symbol shows its bare icon.</summary>
     public Func<int, int?> ProxyTrophy;
@@ -307,8 +311,10 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             GuildLine = guild.Length > 0,
             Team = add.Team, PvpPoint = add.PvpPoint, PvpMode = add.PvpMode,
             BestEnchant = BestEnchant?.Invoke(add.Equips, tables.NametagSymbols),
+            Channel = self ? 0 : ChannelOf?.Invoke(add.ObjectId) ?? 0,
             Anchor = () => DummyAnchor.Point(dummies, "Eff_UI", model, rootName) ?? root.GlobalPosition,
         };
+        if (t.Channel > 0) NameLine(t);   // the sign was made from the plain name
         Symbol(t);
         Add(t);
     }
@@ -474,7 +480,24 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             ? tables.StringTableText(0x31, ride.Id)
             : Ms2.Formats.Options.StreamerMode.NameTagPlayer(t.Name, t.Self, sm);
         string prefix = Ms2.Formats.Options.StreamerMode.NameTagTitlePrefix(t.Title, sm);
-        t.Sign.SetName(prefix + name);
+        t.Sign.SetName(prefix + name + ChannelSuffix(t.Channel));
+    }
+
+    /// <summary>The real channel after a player's name, in the launcher's own words: " (Channel 7)". Empty without one.</summary>
+    string ChannelSuffix(int channel) => channel <= 0 ? "" : " (" + UiAssets.Shared(packs).Str("$s_ms2godot_name_channel") + " " + channel + ")";
+
+    /// <summary>Puts a channel on (or takes it off, 0) the name tag of the player with that object id. False when none shows.</summary>
+    public bool SetChannel(int objectId, int channel)
+    {
+        foreach (var t in tags.Values)
+        {
+            if (t.Row != null || t.Self || t.ObjectId != objectId) continue;
+            if (t.Channel == channel) return false;
+            t.Channel = channel;
+            NameLine(t);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>

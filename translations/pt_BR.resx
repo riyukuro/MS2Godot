@@ -978,6 +978,9 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
     <value>Último acesso</value>
   </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>Canal</value>
+  </data>
   <data name="$s_ms2godot_beauty_find" xml:space="preserve">
     <value>Buscar estilos</value>
   </data>

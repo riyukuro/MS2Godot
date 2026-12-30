@@ -977,6 +977,9 @@
   <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
     <value>最終ログイン</value>
   </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>チャンネル</value>
+  </data>
   <data name="$s_ms2godot_beauty_find" xml:space="preserve">
     <value>スタイルを検索</value>
   </data>
