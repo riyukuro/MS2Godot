@@ -50,6 +50,7 @@ public sealed partial class BalloonLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.HeadSignArt.TakenUnread is { Count: > 0 } unread) fails.Add("a frame took pictures that were not read yet: " + string.Join(", ", unread));
         foreach (var f in fails) GD.Print("balloon look: FAIL " + f);
         GD.Print($"balloon look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
@@ -146,6 +147,7 @@ public sealed partial class BalloonLookCheck : Node
             signs = new BalloonSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(crowd ? u : u * 0.7f);     // the crowd's are of every age: their clips could not be painted again at one frame
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -208,6 +210,7 @@ public sealed partial class BalloonLookCheck : Node
             signs = new ProfileSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -270,6 +273,7 @@ public sealed partial class BalloonLookCheck : Node
             signs = new EffectBalloonSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -313,6 +317,7 @@ public sealed partial class BalloonLookCheck : Node
         EffectBalloonSign sign = null;
         var signs = new EffectBalloonSigns(layer, assets, _ => { });
         signs.Start();
+        while (signs.Unread) await Frames(1);
         sign = signs.New();
         ((Ms2.Ui.Hud.IEffectBalloonSign)sign).Open(icons[0]);
         sign.SetVisible(true);

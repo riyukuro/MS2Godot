@@ -1074,6 +1074,13 @@ public sealed class UiAssets
             while (!reads.Dropped && (reads.Reading > 0 || Readable(reads))) System.Threading.Monitor.Wait(readGate);
     }
 
+    /// <summary>The readers have read what they may of <paramref name="reads"/>: a frame that takes one waits for none of them.</summary>
+    internal static bool AllRead(AtlasReads reads)
+    {
+        if (reads == null) return true;
+        lock (readGate) return reads.Dropped || reads.Reading == 0 && !Readable(reads);
+    }
+
     // under readGate
     static void Forget(PackSet packs, AtlasRead r)
     {

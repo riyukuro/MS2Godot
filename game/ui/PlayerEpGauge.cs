@@ -100,7 +100,11 @@ public sealed partial class PlayerEpGauge : CanvasLayer
         DropMovie();
         Listen(native);
         c.DrawWith(native ? signs.New() : null);
-        if (native) return;
+        if (native)
+        {
+            if (c.Active) OnStatus(StatusEvent.Ep);     // what was spent while its pictures were read
+            return;
+        }
         try
         {
             movie = new MovieDialog(assets, c, model, window);

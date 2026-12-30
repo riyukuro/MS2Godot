@@ -87,6 +87,14 @@ public sealed class NativeWindowArt
         return art;
     }
 
+    /// <summary>Begins to read the atlases of an art whose worker is done; whether <see cref="Finish"/> would wait for none now.</summary>
+    internal static bool AtlasesRead(Task<NativeWindowArt> made, UiAssets assets)
+    {
+        if (!made.IsCompletedSuccessfully) return made.IsCompleted;     // Finish throws what the worker threw
+        var art = made.Result;
+        return UiAssets.AllRead(art.reads ??= assets.ReadAtlases(art.files, art.movie));
+    }
+
     // the movie's atlases, read on the shared readers between the key press and the first frame that draws them
     UiAssets.AtlasReads reads;
 
