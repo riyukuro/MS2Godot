@@ -201,6 +201,31 @@ public class GraphicsBenchmarkTests
                 Assert.That(Level(row + end), Is.EqualTo(Level(row)), row + end);
     }
 
+    /// <summary>Names as the drivers give them: the Vega graphics of a Ryzen are no Vega card, a Mesa name ends in its own driver text, and
+    /// the old cards that no row names stay at the level 1 of the client.</summary>
+    [Test, GameData]
+    public void DriverNamesOfProcessorGraphicsAndMesaFindTheirLevel()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bench = PackXml.Parse(packs.Read("Xml", "table/benchmark.xml"));
+        var benchOpt = PackXml.Parse(packs.Read("Xml", "table/benchmarkoption.xml"));
+        foreach (var (name, kind, level) in new[]
+        {
+            ("AMD Radeon(TM) RX Vega 11 Graphics", GpuDeviceKind.Integrated, 1), ("AMD Radeon(TM) RX Vega 10 Graphics", GpuDeviceKind.Integrated, 1),
+            ("AMD Radeon(TM) RX Vega 11 Graphics", GpuDeviceKind.Unknown, 1), ("AMD Radeon RX Vega 10 Graphics (RADV RAVEN)", GpuDeviceKind.Unknown, 1),
+            ("AMD Radeon(TM) RX Vega 8 Graphics", GpuDeviceKind.Unknown, 1),
+            ("AMD Radeon RX Vega 56", GpuDeviceKind.Discrete, 3), ("AMD Radeon RX Vega 64", GpuDeviceKind.Discrete, 3),
+            ("Radeon RX Vega 64 (RADV VEGA10)", GpuDeviceKind.Discrete, 3),
+            ("AMD Radeon RX 580 Series (radeonsi, polaris10, LLVM 17.0.6, DRM 3.57, 6.8.0-45-generic)", GpuDeviceKind.Discrete, 3),
+            ("AMD Radeon RX 480 Graphics (radeonsi, polaris10, LLVM 17.0.6, DRM 3.57, 6.8.0-45-generic)", GpuDeviceKind.Discrete, 3),
+            ("AMD Radeon Graphics (radeonsi, raphael_mendocino, LLVM 17.0.6, DRM 3.57, 6.8.0-45-generic)", GpuDeviceKind.Integrated, 1),
+            ("AMD Radeon R9 Fury Series", GpuDeviceKind.Discrete, 1), ("AMD Radeon R9 Fury Series (radeonsi, fiji, LLVM 17.0.6)", GpuDeviceKind.Discrete, 1),
+            ("AMD Radeon RX 550", GpuDeviceKind.Discrete, 1), ("AMD Radeon RX 560", GpuDeviceKind.Discrete, 1),
+            ("AMD Radeon RX 560 Series (radeonsi, polaris11, LLVM 17.0.6)", GpuDeviceKind.Discrete, 1),
+        })
+            Assert.That(GraphicsBenchmark.Evaluate(0, name, bench, benchOpt, deviceKind: kind), Is.EqualTo(level), name);
+    }
+
     /// <summary>A stored options file keeps its HDR option on every card.</summary>
     [TestCase(true)]
     [TestCase(false)]
