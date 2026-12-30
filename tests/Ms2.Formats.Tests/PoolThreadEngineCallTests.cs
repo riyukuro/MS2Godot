@@ -53,6 +53,10 @@ public class PoolThreadEngineCallTests
             "ReadAhead, the sound bank and the two tables for the screens before the first field: SoundLibrary.Shared (Ms2.Audio, under " +
             "its lock) and the tables' parse from the pack set the main thread chose (Ms2.Formats, Ms2.Ui), no engine; the warnings go through EngineCalls, and " +
             "the bank is bound on the main thread (the queue drained in _Process), unless another was asked for since"),
+        new("audio/UiAudio.cs", "if (library == bank) PredecodeHud(keys)", null,
+            "ReadThenPredecode, the events of the UI's own sounds: SoundLibrary.FindEvent (the bank file opened by Fsb5 the first time, " +
+            "its caches under the library's gate) is Ms2.Audio, no engine; the warning goes through EngineCalls, and the waves are asked " +
+            "for on the main thread (the queue drained in _Process), unless the bank changed since"),
         new("audio/UiAudio.cs", "KeepPredecoded(batch, clip, key, baked)", null,
             "PredecodeHud, the HUD's own short system sounds read ahead: SafeDecode (MpegDecoder) and the fade-in bytes " +
             "(EventFadeIn) are Ms2.Audio (no engine); the batch's generation (PredecodeBatches, Ms2.Audio) is read with Volatile; " +
