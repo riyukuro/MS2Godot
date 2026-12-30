@@ -8,6 +8,9 @@
 #   SCENES_OUT         the folder for logs and results.tsv (default: tmp/scenes-<time> under the tree's parent folder)
 #   SCENES_TIMEOUT     seconds a scene may run (default 600)
 #   SCENES_WRAP        a command put in front of each Godot run (e.g. the machine's heavy-slot script)
+#   XDG_DATA_HOME     where Godot's user:// folder lives. A run never uses the player's own profile (user://settings.cfg, saved options): with
+#                      this unset, or the default one of the account, each scene gets a fresh profile of its own in its folder under SCENES_OUT;
+#                      any other folder you set is used as given (a scene row's own XDG_DATA_HOME still wins)
 #   MS2_PERF_SYNCCHECK when set (here or in a scene's row), a scene whose full syncs logged differences fails (rc 3)
 #   MS2_SCENES_SERVER  ip:port of a login server, with MS2_RETRY_ACCOUNT=user:password: runs the live scenes; else skipped
 # Needs an X display below 2560x1440 (window_row), on your own Xvnc with x11, and a window manager on it (e.g. openbox) for the
@@ -22,6 +25,8 @@ export MS2_NIFXML=${MS2_NIFXML:-$tree/external/nifxml/nif.xml}
 # each scene gets a session bus of its own: without one libdbus falls back to the user's bus, and a native file dialog
 # opens on the user's desktop
 command -v dbus-run-session >/dev/null || { echo "run-all: dbus-run-session is needed (package dbus)" >&2; exit 2; }
+# the player's own profile is where Godot looks with no XDG_DATA_HOME set
+own_profile=${XDG_DATA_HOME:-}; [ -n "$own_profile" ] && [ "${own_profile%/}" != "${HOME:-/nonexistent}/.local/share" ] || own_profile=
 out=${SCENES_OUT:-$(dirname "$tree")/tmp/scenes-$(date +%H%M%S)}
 tmo=${SCENES_TIMEOUT:-600}
 mkdir -p "$out"
@@ -105,12 +110,13 @@ for s in "${scenes[@]}"; do
   fi
   tmp=$out/$s.d; mkdir -p "$tmp"
   denv=
+  [ -n "$own_profile" ] || denv="XDG_DATA_HOME=$tmp/profile"
   if [[ $need == bare\>=* ]] && ! bare_ok "${need#bare>=}"; then
     if ! own_start "${need#bare>=}" "$tmp"; then
       printf 'FAIL\t%s\t-\t0\t%s\n' "$s" "no display of its own: $(tail -1 "$tmp/xvnc.log" | cut -c1-160)" | tee -a "$out/results.tsv"
       fails=$((fails + 1)); continue
     fi
-    denv="-u MS2_SCENES_WM DISPLAY=$own_display"
+    denv="-u MS2_SCENES_WM DISPLAY=$own_display $denv"
   fi
   start=$(date +%s); rc=0; run=0
   opts=$tmp/opts-$start.xml   # a new option file for every run of the scene
