@@ -86,6 +86,8 @@ public sealed class BeautyWindow : PlacedWindow
     public (double X, double Y) ColorsAt => PanelAt is var (x, y) ? (x + PartX, y + PartY + LooksPart) : default;
     /// <summary>The strip under the panel with the search of the looks and the box of the fighting face; only where the view offers them.</summary>
     public bool HasStrip => View.Page != 0 && View.CanFight;
+    /// <summary>The search line is there and does not lie under the box of the choice.</summary>
+    public bool CanType => HasStrip && View.CanFind && !View.Choosing;
     public double StripHeight => StripPad + (View.CanFind ? FindHeight + FightGap : 0) + FightHeight + StripPad - 2;
     public (double X, double Y) StripAt => PanelAt is var (x, y) ? (x, y + PanelHeight + StripGap) : default;
     public (double X, double Y, double Width, double Height) FindBox => StripAt is var (x, y) ? (x + PartX, y + StripPad, PartWidth, FindHeight) : default;
@@ -197,8 +199,8 @@ public sealed class BeautyWindow : PlacedWindow
     protected override NativeTextField FieldOf(int part) => part == FieldPart ? Field : Colors.LineOf(part);
     protected override double FieldStart(int part) => part == FieldPart ? FindBox.X + FieldInset + 2 : Colors.LineStart(part);
     protected override NativeTextField Typing => Field is { Focused: true } f ? f : Colors.Typing;
-    /// <summary>What is written in the search cuts the list.</summary>
-    protected override void Typed() => View.SetFind(Field?.Text);
+    /// <summary>What is written in the search cuts the list, which begins at its top again.</summary>
+    protected override void Typed() { Looks.Bar.MoveTo(0); View.SetFind(Field?.Text); }
     public const double FieldInset = 8, FieldTop = 4;
 
     // ---- the pad
@@ -215,7 +217,7 @@ public sealed class BeautyWindowHost : PlacedWindowHost
 {
     public readonly BeautyWindow Window;
     readonly BeautyShopDialogController controller;
-    AsSprite guide, custom, choice;
+    AsSprite guide, custom, strip, choice;
 
     public BeautyWindowHost(BeautyShopDialogController controller) : this(controller, new BeautyWindow(new BeautyView())) { }
 
@@ -237,6 +239,7 @@ public sealed class BeautyWindowHost : PlacedWindowHost
         base.Built(e);
         guide = Box(e, "m_movieGuideDialog", 1, 1);
         custom = Box(e, "m_custom", 1, 1);
+        strip = Box(e, "m_extras", 1, 1);
         choice = Box(e, "m_styleSelectDialog", 1, 1);
         Window.TakeLines(name => new NativeTextField(Player, e, name, 3, "0-9"));
         Window.TakeField(new NativeTextField(Player, e, "m_find", BeautyView.FindChars));
@@ -247,10 +250,13 @@ public sealed class BeautyWindowHost : PlacedWindowHost
     {
         Resize();
         if (guide == null) return;
+        if (!Window.CanType) Window.Field.Focus(false);
         guide.visible = Window.HasGuide;
         CreateWindowHost.Put(guide, Window.GuideAt.X, Window.GuideAt.Y, BeautyWindow.GuideWidth, BeautyWindow.GuideHeight);
         custom.visible = Window.View.Custom != null;
         CreateWindowHost.Put(custom, Window.CustomAt.X, Window.CustomAt.Y, BeautyWindow.CustomWidth, Window.CustomHeight);
+        strip.visible = Window.HasStrip;
+        CreateWindowHost.Put(strip, Window.StripAt.X, Window.StripAt.Y, BeautyWindow.PanelWidth, Window.StripHeight);
         // nothing behind the choice takes a press until it is made
         choice.visible = Window.View.Choosing;
         CreateWindowHost.Put(choice, 0, 0, Window.Width, Window.Height);

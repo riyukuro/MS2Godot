@@ -138,6 +138,9 @@ public sealed class BeautyView : WindowView
         Moved();
     }
 
+    /// <summary>What the list says when no look has the searched name; null while there is something to show.</summary>
+    public string NoneWord => CanFind && find.Length > 0 && Looks.Count == 0 ? "$s_ms2godot_shop_none_found" : null;
+
     void Narrow()
     {
         string word = CanFind ? find : "";

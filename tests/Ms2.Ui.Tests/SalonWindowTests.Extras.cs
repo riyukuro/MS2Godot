@@ -1,3 +1,4 @@
+using Ms2.Avm2.Flash;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
@@ -92,6 +93,67 @@ public partial class SalonWindowTests
         var (r, _) = Extra(true, true, screen);
         Assert.That((r.Hand.Has("find"), r.Hand.Has("fight")), Is.EqualTo((true, true)));
         r.Hand.PartsFit("salon with the extras");
+    }
+
+    [GameData]
+    [Test]
+    public void TheMouseReachesTheStripUnderThePanelAndOnlyWhereItIs()
+    {
+        var (r, _) = Extra(false, true);
+        Assert.That((r.Hand.Reaches(BeautySpot.Find), r.Hand.Reaches(BeautySpot.Fight)), Is.EqualTo((true, true)));
+        var strip = (AsSprite)r.Hand.PcHost.Entity.getChildByName("m_extras");
+        Assert.That(strip.visible, Is.True);
+        r.C.Extras = () => false;
+        r.View.Moved();
+        r.Hand.Run(0.2);
+        Assert.That(strip.visible, Is.False, "without the server the character behind takes the mouse there");
+    }
+
+    [GameData]
+    [Test]
+    public void NothingIsTypedIntoASearchThatIsNotShown()
+    {
+        var (r, _) = Extra(false, true);
+        var field = ((BeautyWindow)r.Hand.Pc).Field;
+        r.Hand.Click(BeautySpot.Find);
+        Assert.That(field.Focused, Is.True);
+        r.C.Extras = () => false;
+        r.View.Moved();
+        r.Hand.Run(0.2);
+        Assert.That(field.Focused, Is.False);
+    }
+
+    [GameData]
+    [Test]
+    public void AListThatWasScrolledShowsItsFirstLooksWhenASearchCutsIt()
+    {
+        var (r, _) = Extra(false, true);
+        var w = (BeautyWindow)r.Hand.Pc;
+        string some = Plain(r.View.Looks[0].Name)[..1];
+        w.Looks.Bar.MoveTo(int.MaxValue);
+        Assume.That(w.Looks.Bar.First, Is.GreaterThan(0), "a list longer than its box");
+        w.Field.SetText(some);
+        var player = r.C.Host.Player;
+        var rt = player.RT;
+        player.Call(w.Field.Field, "dispatchEvent", new[] { rt.Construct(rt.GetClass("flash.events.Event"), new object[] { "change" }) });      // a key was typed
+        r.Hand.Run(0.2);
+        Assert.That((r.View.Find, w.Looks.Bar.First), Is.EqualTo((some, 0)));
+    }
+
+    [GameData]
+    [Test]
+    public void ASearchThatFindsNothingSaysSo([Values] bool phone)
+    {
+        var (r, _) = Extra(phone, true);
+        Assert.That(r.View.NoneWord, Is.Null);
+        r.View.SetFind("no look has this name");
+        r.Hand.Run(0.2);
+        Assert.That(r.View.NoneWord, Is.Not.Null);
+        if (phone) Assert.That(r.Hand.Has("none 0"), Is.True);
+        r.View.SetFind("");
+        r.Hand.Run(0.2);
+        Assert.That(r.View.NoneWord, Is.Null);
+        if (phone) Assert.That(r.Hand.Has("none 0"), Is.False);
     }
 
     [GameData]

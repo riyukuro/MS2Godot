@@ -48,7 +48,7 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
         }
     }
     PhoneRect Room => Finding ? new PhoneRect(room.X, room.Y + M.Button + M.Gap, room.W, room.H - M.Button - M.Gap) : room;
-    public void FindTyped() { View.SetFind(Line?.Text ?? ""); Mark(panel); }
+    public void FindTyped() { View.SetFind(Line?.Text ?? ""); content.List.Scroll.Jump(0); Mark(panel); }
     public void FindFocus() => Mark(panel);
     protected override bool LeaveSearch()
     {
@@ -210,6 +210,7 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
         int g = M.Gap, width = l.View.W, y = 0;
         if (View.Special) y = Kit.Paragraph(l.Parts, "about", [new PhoneRun(PhoneMarkup.Text(T(BeautyView.RandomWord)), PhoneKit.White)], M.Text(40), 0, 0, width) + g;
         else if (View.Chosen >= 0 && View.Looks[View.Chosen] is var chosen) y = Told(l, View.LookTip(chosen.Index), chosen.Name);
+        if (View.NoneWord is { } none) y = Kit.Paragraph(l.Parts, "none", [new PhoneRun(PhoneMarkup.Text(T(none)), Soft)], M.Text(44), 0, y + g, width) + g;
         int columns = Math.Clamp((width + g) / (M.Tap + g), 1, TilesInRow), tile = (width - (columns - 1) * g) / columns;
         for (int i = 0; i < View.Looks.Count; i++)
         {
