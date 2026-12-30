@@ -132,12 +132,7 @@ public class CipherTests {
         await ch.ReadHandshakeAsync();
         var body = new byte[Size];
         void Write(ByteWriter w) => w.WriteBytes(body);
-        long Cost(Action once) {
-            for (int i = 0; i < 5; i++) once();
-            long at = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < Sends; i++) once();
-            return (GC.GetAllocatedBytesForCurrentThread() - at) / Sends;
-        }
+        long Cost(Action once) => Alloc.Least(() => { for (int i = 0; i < Sends; i++) once(); }) / Sends;
         long writer = Cost(() => { var w = new ByteWriter(); w.WriteShort(1); Write(w); });
         bool ended = true;
         long send = Cost(() => ended &= ch.SendAsync(Outbound.ResponseHeartbeat, Write).IsCompletedSuccessfully);

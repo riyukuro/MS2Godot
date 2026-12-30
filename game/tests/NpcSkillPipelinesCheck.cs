@@ -18,6 +18,8 @@ namespace Ms2Godot.Tests;
 /// Run with --fixed-fps 20: a file then plays for four seconds of its own time, the late parts too, whatever the drawing takes. The longest
 /// frame of each such file is printed beside its counts and not judged.
 /// -- --npcs a,b,.. names the npcs; -- --fields a,b,.. (or "all") takes those the fields can spawn; -- --part i/n one part of them.
+/// -- --together n plays up to n files of an npc at a time, for the sweep over all npcs: a group with a pipeline names all its files, and a
+/// run with --npcs then finds the one.
 /// Quits with 0 when no general pipeline was made, else 1.
 /// </summary>
 public partial class NpcSkillPipelinesCheck : Node3D
@@ -40,7 +42,7 @@ public partial class NpcSkillPipelinesCheck : Node3D
     Node3D field;
     EffectPreload pre;
     List<(string Xml, bool Mirrored)> files;
-    int frame, npc = -1, file, left, phase, bad, total, mirrored, general, special;
+    int frame, npc = -1, file, together = 1, left, phase, bad, total, mirrored, general, special;
     long[] before;
     long last;
     double longest, longestAll;
@@ -88,6 +90,7 @@ public partial class NpcSkillPipelinesCheck : Node3D
             }
         }
         else all.UnionWith((Arg("--npcs") ?? "23000101").Split(',').Select(int.Parse));
+        together = int.Parse(Arg("--together") ?? "1");
         var part = (Arg("--part") ?? "0/1").Split('/').Select(int.Parse).ToArray();
         npcs.AddRange(all.Where((_, i) => i % part[1] == part[0]));
         GD.Print($"npc skill pipelines: {npcs.Count} npcs");
@@ -101,7 +104,7 @@ public partial class NpcSkillPipelinesCheck : Node3D
         if (phase == 2 && ms > longest) longest = ms;
         if (++frame < First) return;
         if (frame == First) { PlayShaders.Finish(); left = Settle; }
-        if (left > 0) { left--; if (phase == 2) Look(); return; }
+        if (left > 0) { left--; if (phase == 2 && (left % 8 == 0 || left > Shown - 4)) Look(); return; }
         switch (phase)
         {
             case 0:   // the next npc: its field's preparation
@@ -118,15 +121,17 @@ public partial class NpcSkillPipelinesCheck : Node3D
                     if (pre.Turned(xml) && turned.Add(xml)) files.Add((xml, true));
                 }
                 file = -1;
+                if (npc % 100 == 99) GD.Print($"npc skill pipelines: {npc + 1} npcs, {total} plays so far, {bad} with a pipeline");
                 phase = 1;
                 left = files.Count == 0 ? 0 : Settle;
                 return;
             case 1:   // nothing is being made any more: the next file plays
-                if (++file >= files.Count) { phase = 0; return; }
+                if ((file += file < 0 ? 1 : together) >= files.Count) { phase = 0; return; }
                 missing.Clear();
                 before = Made();
                 longest = 0;
-                combat.PlayEffect(files[file].Xml, Vector3.Zero, files[file].Mirrored ? Basis.FromScale(new Vector3(-1, 1, 1)) : Basis.Identity, Ms2.Audio.SoundMusicEffectState.CasterBoss);
+                foreach (var (xml, turn) in Group())
+                    combat.PlayEffect(xml, Vector3.Zero, turn ? Basis.FromScale(new Vector3(-1, 1, 1)) : Basis.Identity, Ms2.Audio.SoundMusicEffectState.CasterBoss);
                 phase = 2;
                 left = Shown;
                 return;
@@ -138,6 +143,8 @@ public partial class NpcSkillPipelinesCheck : Node3D
                 return;
         }
     }
+
+    IEnumerable<(string Xml, bool Mirrored)> Group() => files.Skip(file).Take(together);
 
     void Look()
     {
@@ -168,14 +175,14 @@ public partial class NpcSkillPipelinesCheck : Node3D
     void Count()
     {
         var made = Made().Zip(before, static (a, b) => a - b).ToArray();
-        total++;
-        if (files[file].Mirrored) mirrored++;
+        total += Group().Count();
+        mirrored += Group().Count(static f => f.Mirrored);
         special += (int)made[3];
         longestAll = Math.Max(longestAll, longest);
         if (made[0] + made[1] + made[2] == 0) return;
         bad++;
         general += (int)(made[0] + made[1] + made[2]);
-        string xml = files[file].Xml + (files[file].Mirrored ? " (mirrored)" : "");
+        string xml = string.Join(", ", Group().Select(static f => f.Xml + (f.Mirrored ? " (mirrored)" : "")));
         GD.Print($"npc skill pipelines: BAD npc {npcs[npc]} mesh {made[0]}, surface {made[1]}, draw {made[2]}, special {made[3]}, longest frame {longest:F1} ms: {xml}");
         foreach (var m in missing)
         {
