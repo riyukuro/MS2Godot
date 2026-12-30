@@ -7,8 +7,9 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Check of the cursor's shapes (res://tests/mouse_cursor_shapes.tscn; needs a display, the system cursor's shapes are drawn
 /// by the renderer). Steps: a release over a mouse pick keeps interact (the field's hover check found one) and one with
-/// none sets the hand, through the layer's own input; then the system cursor option on: the twelve shapes are drawn, each
-/// cursor type sets the OS cursor to its own shape, talk and interact keep the movie for the hint with the movie's art
+/// none sets the hand, through the layer's own input; then the system cursor option on: the twelve shapes are drawn, and a pressed one of
+/// each type that has one (the four arrows of the move cursor are there only); each
+/// cursor type sets the OS cursor to its own shape, a press to its pressed one until the release, talk and interact keep the movie for the hint with the movie's art
 /// hidden; the window inactive gives the OS arrow back and active the shape again; the option off brings the drawn cursor
 /// back with its art. Args after "--": --out DIR saves each shape (shape_NN_name.png) and the screen with the option off
 /// and on (screen_off.png, screen_on.png). Quits with 0 when every step holds, else 1.
@@ -138,6 +139,16 @@ public partial class MouseCursorShapesCheck : Node
                         $"shape {t} {Names[t]} drawn ({img?.GetWidth()}x{img?.GetHeight()})");
                     if (img != null && outDir != null) img.SavePng(System.IO.Path.Combine(outDir, $"shape_{t:00}_{Names[t]}.png"));
                 }
+                foreach (int t in new[] { MouseCursorController.Hand, 2, 3, 5, CursorFace.Gamepad })
+                {
+                    int n = SystemCursorShapes.ImageOf(t, true);
+                    var (rest, down) = (layer.Shapes[t], layer.Shapes[n]);
+                    Expect(n != t && down != null && rest != null && (down.GetSize() != rest.GetSize() || !down.GetData().AsSpan().SequenceEqual(rest.GetData())), $"{Names[t]} pressed is a picture of its own ({down?.GetSize()}, at rest {rest?.GetSize()})");
+                    if (down != null && outDir != null) down.SavePng(System.IO.Path.Combine(outDir, $"shape_{t:00}_{Names[t]}_down.png"));
+                }
+                for (int t = 0; t < SystemCursorShapes.Count; t++)
+                    if (SystemCursorShapes.ImageOf(t, true) == t) Expect(layer.Shapes[SystemCursorShapes.Count + t] == null, $"{Names[t]} has no pressed picture");
+                Expect(OpaqueSize(layer.Shapes[SystemCursorShapes.ImageOf(2, true)]).X > OpaqueSize(layer.Shapes[2]).X + 8, "the pressed move cursor is wider by its arrows");
                 var handSize = OpaqueSize(layer.Shapes[MouseCursorController.Hand]);
                 Expect(Mathf.Abs(handSize.X - shownSize.X) <= 3 && Mathf.Abs(handSize.Y - shownSize.Y) <= 3,
                     $"the hand shape {handSize} is the size of the hand the movie draws on screen {shownSize}");
@@ -150,6 +161,23 @@ public partial class MouseCursorShapesCheck : Node
                     && layer.PointerShown == hint && TalkArtShown() == !hint,
                     $"option on, {Names[type]}: os shape {layer.CustomType}, mouse mode {Input.MouseMode}, pointer {layer.PointerShown}, talk art {TalkArtShown()}");
                 if (type == 0) Shot("screen_on.png");
+                c.MouseDown();
+                step = 41; return;
+            case 41:
+                int want = SystemCursorShapes.ImageOf(type, true);
+                Expect(layer.CustomType == want, $"option on, {Names[type]} pressed: os shape {layer.CustomType}, wanted {want}");
+                if (type == 2)
+                {
+                    c.Call("fireCursorEvent", new object[] { 2u });
+                    layer._Process(0);
+                    Expect(layer.CustomType == want, "the same type again leaves the press");
+                }
+                c.MouseUp();
+                c.ChangeType(type);
+                step = 42; return;
+            case 42:
+                Expect(layer.CustomType == type, $"option on, {Names[type]} let go: os shape {layer.CustomType}");
+                step = 4;
                 if (++type < SystemCursorShapes.Count) { c.ChangeType(type); return; }
                 c.ChangeType(MouseCursorController.Hand);
                 layer._Notification((int)NotificationApplicationFocusOut);
@@ -178,6 +206,6 @@ public partial class MouseCursorShapesCheck : Node
     void Finish()
     {
         GD.Print($"mouse cursor shapes: {checks} steps checked, {failures} failed");
-        GetTree().Quit(failures == 0 && checks >= 31 ? 0 : 1);
+        GetTree().Quit(failures == 0 && checks >= 70 ? 0 : 1);
     }
 }

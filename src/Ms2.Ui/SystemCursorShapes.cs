@@ -13,6 +13,13 @@ public static class SystemCursorShapes
     /// <summary>The cursor types the movie's m_enums names: hand 0 .. interact 11.</summary>
     public const int Count = 12;
 
+    /// <summary>The images: each type at rest, then each one's pressed picture in the same order (none for a type without one).</summary>
+    public const int Images = 2 * Count;
+
+    /// <summary>The image of a type. A pressed cursor has its own, as in the movie: the move cursor's four arrows and the drag's fist are
+    /// only there.</summary>
+    public static int ImageOf(int type, bool pressed) => pressed && CursorFace.Frames(type, CursorFace.Acts.Down) > 0 ? Count + type : type;
+
     /// <summary>talk (9) and interact (11) draw the clip's m_talk, whose bg and textField hold the cursor hint.</summary>
     public const int Talk = 9;
 
