@@ -316,18 +316,12 @@ public class QuestDialogItemSlotsTests
             {
                 var name = (string)e.Key;
                 if (!name.StartsWith("QuestDialog_", StringComparison.Ordinal)) continue;
-                int setters = 0, attached = 0;
-                foreach (var b in (System.Collections.IEnumerable)e.Value!)
-                {
-                    setters++;
-                    var clip = ((ValueTuple<object, object>)b).Item2;
-                    if (Ms2.Avm2.Rt.IsNullish(clip) || h.Get(clip, "binding")?.ToString() != name || Ms2.Avm2.Rt.IsNullish(h.Get(clip, "parent"))) continue;
-                    attached++;
-                    if (model.ItemSlots.ContainsKey(name) && Ms2.Avm2.Rt.IsNullish(h.Get(clip, "data"))) bad.Add($"quest {id}: {name} is registered but its clip holds no item");
-                }
-                total += setters;
-                bound += attached;
-                if (setters != attached) bad.Add($"quest {id}: {name} has {setters} setters for {attached} attached clips");
+                total++;
+                // a clip the quest before showed, off the window now, does not keep the name
+                var clip = ((ValueTuple<object, object>)e.Value!).Item2;
+                if (Ms2.Avm2.Rt.IsNullish(clip) || h.Get(clip, "binding")?.ToString() != name || Ms2.Avm2.Rt.IsNullish(h.Get(clip, "parent"))) { bad.Add($"quest {id}: {name} has the setter of a clip that does not show it"); continue; }
+                bound++;
+                if (model.ItemSlots.ContainsKey(name) && Ms2.Avm2.Rt.IsNullish(h.Get(clip, "data"))) bad.Add($"quest {id}: {name} is registered but its clip holds no item");
             }
             if (id == picks[0].Id && firstTotal < 0) firstTotal = total;
             else if (id == picks[0].Id) Assert.That(total, Is.EqualTo(firstTotal), $"quest {id} again: the QuestDialog_ setters grew");
