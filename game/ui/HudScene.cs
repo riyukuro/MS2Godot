@@ -217,7 +217,7 @@ public partial class HudScene : Node, IUiStageHost
     internal static int PiecesBuilt { get; private set; }
     bool inPieces, relayoutAfterBuild;
     /// <summary>The build's main-thread time in a frame, behind setup's cover.</summary>
-    const long BuildBudgetMs = 30;
+    internal static long BuildBudgetMs = 30;      // a check sets less
 
     /// <summary>Builds the HUD over several frames, so the window answers and the cover's bar moves. Nothing of the scene runs or
     /// takes input until it is whole; a window resized meanwhile is laid out again then.</summary>

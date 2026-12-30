@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 public partial class HudBuildFramesCheck : Node
 {
     const double LoadSeconds = 280;
-    const int LeastFrames = 1;       // frames that came while it was built: none in one go, how many over frames is the PC's speed
+    const int LeastFrames = 1;       // frames that came while it was built: none in one go
     const int SettleFrames = 60;     // the movies make their nodes in their first frames
     readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(), gap = new();
     List<string> whole, pieces;
@@ -61,6 +61,7 @@ public partial class HudBuildFramesCheck : Node
             whole = nodes;
             if (frames > 0) { GD.Print("hud build: FAIL built over frames without setup's cover"); Quit(1); return; }
             Field.SetupCover = static _ => { };
+            Ui.HudScene.BuildBudgetMs = 1;      // a fast PC builds it all within the game's own budget
             covered = true;
             var empty = new PackedScene();
             var node = new Node();
