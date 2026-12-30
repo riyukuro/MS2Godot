@@ -62,7 +62,7 @@ class Device:
         self.shell("input text " + shlex.quote(text.replace(" ", "%s")))
 
     def seen(self, pattern):
-        return len(re.findall(pattern, self.run("logcat", "-d", "-s", "godot")))
+        return len(re.findall(pattern, self.run("logcat", "-d", "-s", "godot", "aotprofile")))
 
     def wait(self, pattern, seconds, more_than=0):
         end = time.monotonic() + seconds
@@ -72,7 +72,7 @@ class Device:
             if not self.running():
                 raise RuntimeError(f"the app has ended (waiting for: {pattern})")
             time.sleep(1)
-        said = re.findall(r"(?:login|flow): .*", self.run("logcat", "-d", "-s", "godot"))
+        said = re.findall(r"(?:login|flow): .*", self.run("logcat", "-d", "-s", "godot", "aotprofile"))
         raise RuntimeError(f"not in the log after {seconds} s: {pattern} (the last step there: {said[-1].strip() if said else 'none'})")
 
     def running(self):
@@ -86,9 +86,10 @@ def install(device, apk, ndk):
     folder = device.shell(f"ls -d /data/app/*/{APP}*/lib/*").splitlines()[0]
     device.shell(f"am force-stop {APP}; rm -f {folder}/lib*.dll.so")
     with tempfile.TemporaryDirectory(prefix="ms2-record-") as tmp:
-        library = os.path.join(tmp, "libmono-profiler-aot.so")
+        library, mono = os.path.join(tmp, "libmono-profiler-aot.so"), os.path.join(tmp, "libmonosgen-2.0.so")
+        device.run("pull", f"{folder}/libmonosgen-2.0.so", mono)   # Android finds Mono's functions only for a library that names Mono's
         subprocess.run([os.path.join(ndk, "toolchains", "llvm", "prebuilt", "linux-x86_64", "bin", "clang"), f"--target={CLANG[abi]}{aot.API}",
-                        "-shared", "-fPIC", "-O2", "-Wl,--unresolved-symbols=ignore-all", "-o", library, os.path.join(HERE, "record.c"), "-llog"], check=True)
+                        "-shared", "-fPIC", "-O2", "-Wl,--no-undefined", "-o", library, os.path.join(HERE, "record.c"), mono, "-llog"], check=True)
         device.run("push", library, f"{folder}/libmono-profiler-aot.so")
     device.shell(f"chmod 755 {folder}/libmono-profiler-aot.so; restorecon -R {folder}; rm -f {OUT} {OUT}.save; "
                  f"setprop wrap.{APP} MONO_PROFILE=aot:{OUT}")
@@ -178,6 +179,7 @@ def main():
     try:
         device.run("logcat", "-c")
         device.shell(f"am start -W -n {APP}/com.godot.game.GodotAppLauncher")
+        device.wait("recording to ", 60)   # the recorder's own line: without it the play is for nothing
         if a.by_hand:
             input("record.py: play, then press Enter ")
         else:

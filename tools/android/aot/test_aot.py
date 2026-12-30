@@ -149,7 +149,7 @@ class RecordTest(unittest.TestCase):
     """The steps of record.py against a stand-in for adb that keeps what it is told."""
 
     # what the client says up to the first map, in its order
-    LOG = ("flow: Launcher -> Launcher\naudio: bgm cue 15 seg 35 -> A\ncharacter select: field B (map 4)\n"
+    LOG = ("recording to /data/x\nflow: Launcher -> Launcher\naudio: bgm cue 15 seg 35 -> A\ncharacter select: field B (map 4)\n"
            "live: RequestFieldEnter map 7\nloading screen closed (process frame 675)\n")
 
     def play(self, old=(), new=(A, B, OF_CODE), log=LOG, warps=(7, 8)):
@@ -197,10 +197,16 @@ class RecordTest(unittest.TestCase):
         self.assertIn("/warp%s7", said)
         self.assertNotIn("/warp%s8", said)
 
+    def test_a_recorder_that_does_not_load_is_noticed_at_once(self):
+        with self.assertRaisesRegex(RuntimeError, "not in the log after 60 s: recording to"):
+            with unittest.mock.patch.object(record.time, "monotonic", side_effect=range(0, 100000, 50)):
+                self.play(log=self.LOG.replace("recording to", ""))
+        self.assertFalse(any("input" in s for _, s in self.told))
+
     def test_a_login_that_is_refused_is_named(self):
         with self.assertRaisesRegex(RuntimeError, "character select: field .*login: refused, state 8"):
             with unittest.mock.patch.object(record.time, "monotonic", side_effect=range(0, 100000, 50)):
-                self.play(log="flow: Launcher -> Launcher\nbgm cue 15 seg 35\nlogin: refused, state 8\n")
+                self.play(log="recording to x\nflow: Launcher -> Launcher\nbgm cue 15 seg 35\nlogin: refused, state 8\n")
 
     def test_a_session_that_missed_a_part_replaces_nothing(self):
         with self.assertRaisesRegex(RuntimeError, "nothing written"):
