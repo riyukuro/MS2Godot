@@ -48,7 +48,12 @@ public sealed class DamageCountDialogController : UiController
         }
     }
     DamageCountView native;
-    string Localize(string key) => Host?.Player?.Translate?.Invoke(key) ?? key;
+    /// <summary>Our own words are in the windows' table; the game's names of the values are in its common one, where the meters take them from.</summary>
+    string Localize(string key)
+    {
+        string own = Host?.Player?.Translate?.Invoke(key) ?? key;
+        return own == key && key.StartsWith('$') ? Model?.Tables?.Common(key[1..]) ?? key : own;
+    }
 
     /// <summary>The meter it is open for, and whether it is.</summary>
     public MeterDialog Dialog => dialog;

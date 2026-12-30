@@ -56,7 +56,7 @@ public sealed class PhoneDamageCountWindow : PhoneProgressWindow
             [new("breakdown", T(DamageCountView.BreakdownLabel), () => View.PickPage(false)), new("columns", T(DamageCountView.ColumnsLabel), () => View.PickPage(true))], View.OnColumns ? 1 : 0, M.S(42));
         var foot = FootOf(side);
         side.Parts.Add(Tick("boss", new PhoneRect(c.X, foot.Y - tap - g, c.W, tap), DamageCountView.BossOnlyLabel, View.Side.BossOnly, View.SwitchBossOnly));
-        Kit.ButtonRow(side.Parts, "foot", foot, [new("reset", T(DamageCountView.ResetLabel), () => View.ResetAsked())], M.S(46));
+        Kit.ButtonRow(side.Parts, "foot", foot, [new("reset", View.Say(DamageCountView.ResetLabel), () => View.ResetAsked())], M.S(46));
         var room = new PhoneRect(c.X, c.Y + tap + g, c.W, foot.Y - tap - 2 * g - (c.Y + tap + g));
         var l = side.List;
         if (View.OnColumns)
@@ -138,33 +138,35 @@ public sealed class PhoneDamageCountWindow : PhoneProgressWindow
     void BuildColumns()
     {
         var c = ContentOf(main);
-        int g = M.Gap, tap = M.Tap, order = M.S(OrderWidth) + 2 * tap, x = c.X + c.W - order, head = M.S(84), bottom = FootTop + M.Foot;
+        int g = M.Gap, tap = M.Tap, order = M.S(OrderWidth) + 2 * tap, x = c.X + c.W - order, head = M.S(84), bottom = FootTop + M.Foot, row = M.Foot;
         var figures = View.Figures;
         var l = main.List;
         int high = Rows(l, new PhoneRect(c.X, c.Y, c.W - order - 2 * g, bottom - c.Y), tap, (figures.Count + 1) / 2), wide = (l.View.W - g) / 2;
         for (int i = 0; i < figures.Count; i++)
         {
             var f = figures[i];
-            l.Parts.Add(Tick("figure " + Id((int)f), new PhoneRect(i % 2 * (wide + g), i / 2 * l.Row, wide, high), "$" + SnapshotMeterFigures.Key(f, View.Side.BossOnly), View.IsColumn(f), () => View.Switch(f),
+            l.Parts.Add(Tick("figure " + Id((int)f), new PhoneRect(i % 2 * (wide + g), i / 2 * l.Row, wide, high), View.NameOf(f), View.IsColumn(f), () => View.Switch(f),
                 why: View.CanSwitch(f) ? null : View.MostText));
         }
         Barred(main);
         main.Parts.Add(Kit.Text("most", View.MostText, M.S(42), Soft, x, c.Y + head / 2, width: order));
         var columns = View.Side.Columns;
-        for (int i = 0; i < columns.Count; i++)
+        // the places of all that can be chosen, the free ones with their number
+        for (int i = 0; i < SnapshotMeterChoices.MostColumns; i++)
         {
-            var f = columns[i];
-            int y = c.Y + head + i * (tap + g);
-            var p = Card("column " + Id(i), new PhoneRect(x, y, order - 2 * (tap + g), tap), null);
-            Kit.Put(p, View.NameOf(f), M.S(42), PhoneKit.White, x + 2 * g, y + tap / 2, p.Box.W - 4 * g);
+            bool free = i >= columns.Count;
+            var f = free ? default : columns[i];
+            int y = c.Y + head + i * (row + g);
+            var p = Card("column " + Id(i), new PhoneRect(x, y, order - 2 * (tap + g), row), null);
+            Kit.Put(p, free ? Id(i + 1) : View.NameOf(f), M.S(42), free ? PhoneKit.OffInk : PhoneKit.White, x + 2 * g, y + row / 2, p.Box.W - 4 * g);
             main.Parts.Add(p);
-            Arrow("up ", "\u25b2", x + order - 2 * tap - g, i > 0, -1);
+            Arrow("up ", "\u25b2", x + order - 2 * tap - g, !free && i > 0, -1);
             Arrow("down ", "\u25bc", x + order - tap, i < columns.Count - 1, 1);
 
             void Arrow(string name, string sign, int at, bool can, int by)
             {
-                var b = Kit.Button(name + Id(i), new PhoneRect(at, y, tap, tap), sign, () => { if (can) View.Shift(f, by); }, can ? PhoneLook.Grey : PhoneLook.Off, size: M.S(42));
-                b.Key = Id((int)f);
+                var b = Kit.Button(name + Id(i), new PhoneRect(at, y, tap, row), sign, () => { if (can) View.Shift(f, by); }, can ? PhoneLook.Grey : PhoneLook.Off, size: M.S(42));
+                if (!free) b.Key = Id((int)f);
                 main.Parts.Add(b);
             }
         }

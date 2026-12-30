@@ -9,7 +9,7 @@ namespace Ms2Godot.Ui.Native;
 public sealed partial class DamageCountCanvas : PlacedCanvas
 {
     public const string Movie = DamageCountDialogController.MovieName;
-    const string Dialog = "itemgetopt_dialog", Tab = "export_btn_tab", Radio = "export_radio", Before = "export_btn_page_prev", After = "export_btn_page_next", DarkBar = "export_scroll_dark";
+    const string Dialog = "itemgetopt_dialog", Tab = "export_btn_tab", Radio = "export_radio_white", DarkBox = "export_checkboxt_black", Before = "export_btn_page_prev", After = "export_btn_page_next", DarkBar = "export_scroll_dark";
     const double TabOwnWidth = 72, IconSize = 26, NameX = 34, AmountRight = 62, AmountWide = 130, RateWide = 56;
     static readonly StringName NodeName = "DamageCountCanvas";
     static readonly Func<string, string, bool> tabParts = static (n, _) => n is null or TextField;
@@ -40,7 +40,7 @@ public sealed partial class DamageCountCanvas : PlacedCanvas
     {
         AskPlain(p, DarkBar, DamageCountWindow.BarWidth, DamageCountWindow.ListHeight - 2 * DamageCountWindow.BarArrow);
         Panel(p); Ground(p); Title(p);
-        Rests(p, CheckBox); Rests(p, Radio); Rests(p, ButtonA); Rests(p, Before); Rests(p, After);
+        Rests(p, CheckBox); Rests(p, DarkBox); Rests(p, Radio); Rests(p, ButtonA); Rests(p, Before); Rests(p, After);
         AskStretched(p, Tab, DamageCountWindow.TabWidth / TabOwnWidth, part: tabParts);
         AskStretched(p, ListRow, DamageCountWindow.MemberWidth / ListRowWide);
         Only(p, CheckBox, TextField);
@@ -111,10 +111,10 @@ public sealed partial class DamageCountCanvas : PlacedCanvas
             case DamageCountSpot.Topic: return Dot(p, view.NameOf(DamageCountView.Topics[p.Index]), DamageCountView.Topics[p.Index] == view.Topic);
             case DamageCountSpot.Theme: return Dot(p, p.Index == 0 ? DamageCountView.DarkLabel : DamageCountView.YellowLabel, (int)view.Choices.Theme == p.Index);
             case DamageCountSpot.Figure: return Tick(p, view.NameOf((SnapshotFigure)p.Index), view.IsColumn((SnapshotFigure)p.Index));
-            case DamageCountSpot.BossOnly: return Tick(p, DamageCountView.BossOnlyLabel, view.Side.BossOnly);
+            case DamageCountSpot.BossOnly: return Tick(p, DamageCountView.BossOnlyLabel, view.Side.BossOnly) with { Symbol = DarkBox };   // dark letters on the light foot
             case DamageCountSpot.Left: return new(Before);
             case DamageCountSpot.Right: return new(After);
-            case DamageCountSpot.Reset: return new(ButtonA, DamageCountView.ResetLabel);
+            case DamageCountSpot.Reset: return new(ButtonA, view.Say(DamageCountView.ResetLabel));
             default: return null;
         }
 

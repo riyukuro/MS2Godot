@@ -85,7 +85,7 @@ public sealed class DamageCountWindow : PlacedWindow
             var columns = View.Side.Columns;
             for (int i = 0; i < columns.Count; i++)
             {
-                double y = ChosenY + i * ChosenStep + (ChosenStep - ArrowSize) / 2;
+                double y = ChosenY + i * ChosenStep + (ChosenStep - ArrowSize) / 2 - 4;     // the sign stands low in its picture
                 Put(DamageCountSpot.Left, i, W - Edge - 2 * ArrowSize - 4, y, ArrowSize, ArrowSize, (long)columns[i], i == 0);
                 Put(DamageCountSpot.Right, i, W - Edge - ArrowSize, y, ArrowSize, ArrowSize, (long)columns[i], i == columns.Count - 1);
             }
