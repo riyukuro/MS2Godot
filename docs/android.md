@@ -185,6 +185,21 @@ Reset in the options goes back to these values.
 `MS2_PHONE=1` gives a desktop build with the test hooks the same start values. If a phone is still too slow, check
 that the HDR option (the bloom) is off, then set the resolution scale one step lower.
 
+## When the game dies on a phone
+
+A phone keeps no log file of the game. Two things help instead:
+
+- **The bug report text** (Interface > Client, "Copy info for a bug report") says how the last run that died ended, on
+  Android 11 and newer: the reason the system wrote down (low memory, a crash in native code, not responding), the memory
+  the game had, and the step it was in with the memory that was free when the step began. The steps are those of the start
+  (`setup: ...`), of the graphics warm-up (`warm-up: ...`, `warm-up field: ...`) and of a field load (`field: ...`),
+  `game/scripts/LoadStep.cs`. The line is in `last-end.txt` in the app's own folder. A device that cannot report kills for want
+  of memory calls them "killed by a signal (2/9)".
+- **A graphics warm-up that ended the game is not tried again** (`game/scripts/PipelineWarmupGuard.cs`): the next start goes on to
+  the login, and the pipelines compile as they are met. A new driver, a new engine or new shaders try it once more. The
+  report text says so, and so does the log (`pipeline warm-up: skipped`). Closing the app while it warms up does not count, unless
+  the device calls that a kill by signal 9. A kill with the screen off counts (importance up to 325 in the system's record).
+
 ## Forward+ or Mobile
 
 The app uses the engine's Forward+ renderer, the same as on a desktop. The engine's Mobile renderer costs less on a phone's
