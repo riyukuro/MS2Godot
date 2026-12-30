@@ -574,7 +574,7 @@ Enchante un équipement au-delà de sa limite.</value>
     <value>Coche d'abord des lettres.</value>
   </data>
   <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
-    <value>Récupérer tout le courrier</value>
+    <value>Tout récupérer</value>
   </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>Aucune lettre ne peut être cochée ici.</value>
