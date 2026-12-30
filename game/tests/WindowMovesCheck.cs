@@ -18,8 +18,10 @@ namespace Ms2Godot.Tests;
 /// half below the lower edge, closed while the mouse holds it and opened again: it has to stop where <see cref="WindowDragPolicy"/> says, stay where it was let
 /// go and come back there. One the original does not let the player move has to stay in its place. What can be moved is measured
 /// against the movies by the unit suite's MovablePartsTests; this is the same through the real window, its scale and its input.
+/// The pointer has to show its four arrows from the press to the release: the type alone does not say so, the move cursor at rest looks as
+/// the plain hand. On a display the picture on the screen is measured too.
 /// <para>Args after `--`: --size WxH (1920x1080); --part K/N, every Nth route from the Kth; --only NAME, a part of a route's or
-/// controller's name, or "letgo" for the last step alone; --window-ui=native|classic. Runs with --fixed-fps 60: its waits count frames.</para>
+/// controller's name, or "letgo" for the last step alone; --route NAME,NAME, no other route is opened; --window-ui=native|classic; --shot-dir DIR, the measured pictures of the pointer. Runs with --fixed-fps 60: its waits count frames.</para>
 /// </summary>
 public partial class WindowMovesCheck : Node
 {
@@ -105,25 +107,66 @@ public partial class WindowMovesDriver : Node
     bool held;
     /// <summary>The pointer over the place a window is taken by, and while it is dragged.</summary>
     int pointerOver, pointerHeld;
+    /// <summary>While it is held: the pictures without the arrows; on a display how wide the pointer is on the screen before and then, in units of the interface.</summary>
+    readonly List<string> restHeld = new();
+    float wideOver, wideHeld;
+    static bool OnScreen => DisplayServer.GetName() != "headless";
+    int shots;
+    /// <summary>The move cursor with its arrows is 60 units wide, every hand at most 47.</summary>
+    const float ArrowsFrom = 50;
+
+    /// <summary>How wide the pointer is on the screen, from a picture of it over one plain colour.</summary>
+    async Task<float> PointerWidth()
+    {
+        float unit = UiScale.For(GetViewport().GetVisibleRect().Size) * GetTree().Root.GetFinalTransform().Scale.X;
+        int back = (int)(12 * unit), room = (int)(78 * unit);
+        var at = (Vector2I)(GetTree().Root.GetFinalTransform() * MouseCursorLayer.Instance.PointerAt) - new Vector2I(back, back);
+        var ground = new CanvasLayer { Layer = UiCanvasOrder.MouseCursor - 1 };
+        ground.AddChild(new ColorRect { Color = new Color(0.32f, 0.45f, 0.36f), Size = GetViewport().GetVisibleRect().Size, MouseFilter = Control.MouseFilterEnum.Ignore });
+        GetTree().Root.AddChild(ground);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var all = GetTree().Root.GetTexture().GetImage();
+        ground.QueueFree();
+        using var picture = all.GetRegion(new Rect2I(at, new Vector2I(room, room)).Intersection(new Rect2I(Vector2I.Zero, all.GetSize())));
+        if (Arg("--shot-dir") is { } dir) picture.SavePng($"{dir}/pointer-{shots++:00}.png");
+        var plain = picture.GetPixel(0, 0);
+        int left = int.MaxValue, right = -1;
+        for (int y = 0; y < picture.GetHeight(); y++)
+            for (int x = 0; x < picture.GetWidth(); x++)
+            {
+                var c = picture.GetPixel(x, y);
+                if (Math.Abs(c.R - plain.R) + Math.Abs(c.G - plain.G) + Math.Abs(c.B - plain.B) > .15f) (left, right) = (Math.Min(left, x), Math.Max(right, x));
+            }
+        return right < 0 ? 0 : (right - left + 1) / unit;
+    }
 
     /// <summary>Takes a window at a place of its stage and lets it go this far from there, in units of the stage.</summary>
-    async Task Drag(MovieDialog m, double x, double y, double dx, double dy)
+    async Task Drag(MovieDialog m, double x, double y, double dx, double dy, bool look = false)
     {
         var scale = GetViewport().GetVisibleRect().Size / new Vector2((float)m.Player.StageW, (float)m.Player.StageH);
         Vector2 Pixel(double sx, double sy) => new Vector2((float)sx, (float)sy) * scale;
         Mouse(Pixel(x, y));
         await Frames(2);
         pointerOver = MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+        restHeld.Clear();
+        (wideOver, wideHeld) = (0, 0);
+        void Looks(string when) { if (MouseCursorLayer.Cursor?.Pressed != true) restHeld.Add(when); }
+        if (look && OnScreen) wideOver = await PointerWidth();
         Mouse(Pixel(x, y), true);
-        await Frames(1);
+        await Frames(2);
         pointerHeld = MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+        Looks("pressed");
         for (int i = 1; i <= 4; i++)
         {
             Mouse(Pixel(x + dx * i / 4, y + dy * i / 4));
             await Frames(1);
             if (MouseCursorLayer.Cursor?.GetCursorType() is { } now && now != pointerHeld) pointerHeld = now;
+            Looks($"step {i}");
         }
         await Frames(8);     // a movie takes the mouse at its own rate, which can be lower than ours
+        Looks("held");
+        if (look && OnScreen) wideHeld = await PointerWidth();
         Mouse(Pixel(x + dx, y + dy), false);
         await Frames(3);
     }
@@ -140,6 +183,7 @@ public partial class WindowMovesDriver : Node
                          && !x.Name.EndsWith("Shot", StringComparison.Ordinal) && !DialogCloseAllDriver.NotWindows.Contains(x.Name))
                      .OrderBy(x => x.Name, StringComparer.Ordinal))
             yield return (x.Name, () => x.Invoke(hud, null));
+        yield return ("OpenGameOption", () => typeof(HudScene).GetMethod("OpenGameOption", Any)!.Invoke(hud, new object[] { 0 }));
     }
 
     async Task Run()
@@ -148,10 +192,11 @@ public partial class WindowMovesDriver : Node
         await Frames(30);
         var part = (Arg("--part") ?? "1/1").Split('/').Select(int.Parse).ToArray();
         string only = Arg("--only");
+        var routes = Arg("--route")?.Split(',');
         int n = 0;
         foreach (var (name, open) in only == "letgo" ? [] : Routes())
         {
-            if (n++ % part[1] != part[0] - 1) continue;
+            if (routes?.Contains(name) == false || n++ % part[1] != part[0] - 1) continue;
             CloseAll();
             await Frames(2);
             var before = Shown();
@@ -171,7 +216,7 @@ public partial class WindowMovesDriver : Node
         }
         CloseAll();
         await Frames(CloseFrames);
-        if (part[0] == 1 && only is null or "letgo") await LetGoOverOthers();
+        if (part[0] == 1 && routes == null && only is null or "letgo") await LetGoOverOthers();
     }
 
     // ---- let go over another window
@@ -324,13 +369,16 @@ public partial class WindowMovesDriver : Node
         {
             var at = At(m);
             double x = r.X + r.W * share, y = r.Y + Math.Min(r.H / 2, 20);
-            await Drag(m, x, y, home.X > 60 ? -40 : 40, home.Y > 60 ? -30 : 30);
+            await Drag(m, x, y, home.X > 60 ? -40 : 40, home.Y > 60 ? -30 : 30, look: true);
             if (Gone()) { Fail($"{name}: a press on its title bar closed it"); return; }
             var now = At(m);
             if (now == at) continue;
             grip = (x - at.X, y - at.Y);
             pointers.Add($"{c.GetType().Name}={pointerOver}/{pointerHeld}");
             if (pointerOver != CursorDelegate.Move || pointerHeld != CursorDelegate.Move) Fail($"{name}: the pointer over its title bar is of type {pointerOver}, dragged {pointerHeld}: not the four arrows");
+            else if (restHeld.Count > 0) Fail($"{name}: the pointer has no arrows ({string.Join(", ", restHeld)})");
+            else if (OnScreen && (wideHeld < ArrowsFrom || wideOver >= ArrowsFrom)) Fail($"{name}: the pointer on the screen is {wideOver:0.#} wide over the bar and {wideHeld:0.#} while dragged: no arrows are drawn");
+            if (OnScreen) GD.Print($"window moves: {name}: the pointer is {wideOver:0.#} wide over the bar, {wideHeld:0.#} while dragged");
             break;
         }
         if (grip is not { } g) { Fail($"{name}: cannot be dragged by its title bar"); return; }

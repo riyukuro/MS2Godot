@@ -108,6 +108,83 @@ public abstract partial class MovablePartsTests
         return arrows;
     });
 
+    /// <summary>The game has one pointer for all movies; the parts of this test run beside each other, each with its own.</summary>
+    sealed class PointerOfTheThread : ITooltipMovie
+    {
+        static readonly PointerOfTheThread one = new();
+        static ITooltipMovie before;
+        static int users;
+        [ThreadStatic] static MouseCursorController mine;
+        public static MouseCursorController Is
+        {
+            set
+            {
+                mine = value;
+                lock (one)
+                {
+                    if (value != null && users++ == 0) (before, UiHost.MouseCursor) = (UiHost.MouseCursor, one);
+                    if (value == null && --users == 0) UiHost.MouseCursor = before;
+                }
+            }
+        }
+        public void Call(string method, object[] args) => mine?.Call(method, args);
+    }
+
+    /// <summary>
+    /// The picture of the pointer, not its type: the move cursor has its four arrows in its pressed picture only, so that one stands from the
+    /// press to the release, held still and dragged. The events come as on the screen: the cursor's layer hears the press first, then every
+    /// other window above and below, each with a mouse move before it.
+    /// </summary>
+    [Test, GameData]
+    public void TheArrowsAreShownFromThePressToTheRelease() => Sweep(Dragged, 8, (row, bad) =>
+    {
+        if (Grip(() => Open(row, row.Native), out _) is not { } g) return false;
+        var beside = Rows.First(r => r.Host == "LootOptionWindowHost" && r.Controller != row.Controller || r.Host == "LearningQuestWindowHost");
+        bool arrows = false;
+        foreach (bool above in new[] { true, false })
+        {
+            var a = Open(row, row.Native);
+            if (Open(beside, true) is not { } other) { bad.Add("no second window"); return false; }
+            other.PutAt((FullW + 500, FullH + 500));    // on the screen, but not under the mouse
+            var face = new CursorFace();
+            var cursor = new MouseCursorController();
+            cursor.Show(face);
+            PointerOfTheThread.Is = cursor;
+            try
+            {
+                var players = above ? new[] { other.H.Player, a.H.Player } : new[] { a.H.Player, other.H.Player };
+                double x = a.At.X + g.X, y = a.At.Y + g.Y, dir = a.At.X > FullW / 2 ? -1 : 1;
+                void To(double tx, double ty) { (x, y) = (tx, ty); foreach (var p in players) p.MouseMove(x, y); Frame(); }
+                void Button(bool down)
+                {
+                    if (down) cursor.MouseDown(); else cursor.MouseUp();
+                    foreach (var p in players) { p.MouseMove(x, y); p.MouseButton(down); }
+                    Frame();
+                }
+                void Frame() { a.Wait(1); other.Wait(1); face.Step(); }
+                void Shown(string when)
+                {
+                    if (face.Type != CursorDelegate.Move) return;
+                    arrows = true;
+                    if (face.Act != CursorFace.Acts.Down) bad.Add($"{(above ? "under" : "over")} another window, {when}: the move cursor is drawn as {face.Act} {face.Frame}, without its arrows");
+                }
+                void Gone(string when) { if (face.Act == CursorFace.Acts.Down) bad.Add($"{when}: the pressed picture stays"); }
+                To(x - dir, y); To(x + dir, y);
+                Gone("over the bar");
+                Button(true); Shown("pressed");
+                for (int i = 0; i < 4; i++) Frame();
+                Shown("held still");
+                for (int i = 0; i < 4; i++) { To(x + 6 * dir, y + 3); Shown($"dragged, step {i + 1}"); }
+                To(x + 160 * dir, y + 60); Shown("dragged fast");
+                Button(false); Gone("let go");
+                Button(true); Shown("pressed again at once");
+                Button(false); Gone("let go again");
+            }
+            finally { PointerOfTheThread.Is = null; }
+        }
+        return arrows;
+    });
+
     /// <summary>A window that forgets its place, closed while the mouse holds it, opens in its first place again. The controller is used
     /// again: what the end of the drag noted on it would else stand for a place read from its file, and nothing would place it.</summary>
     [Test, GameData]

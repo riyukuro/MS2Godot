@@ -15,6 +15,8 @@ public interface ICursorFace
     void ChangeType(int type);
     /// <summary>"fireCursorMouseEvent": the shown type plays that label.</summary>
     void Press(string label);
+    /// <summary>It shows the picture of a press, where the type has one (<see cref="CursorFace.Frames"/>).</summary>
+    bool Pressed { get; }
     void Lock();
     void Unlock();
     /// <summary>The hint beside the talk and interact types; empty: none.</summary>
@@ -27,9 +29,18 @@ public interface ICursorFace
 public sealed class MovieCursorFace(UiHost host, AsObject cursor) : ICursorFace
 {
     public int Type => (int)Rt.ToNumber(host.Invoke(cursor, "getCursorType"));
-    public void Fire(object type) => host.Invoke(cursor, "fireCursorEvent", type);
-    public void ChangeType(int type) => host.Invoke(cursor, "changeType", (uint)type);
-    public void Press(string label) => host.Invoke(cursor, "fireCursorMouseEvent", label);
+    public void Fire(object type) { host.Invoke(cursor, "fireCursorEvent", type); Turned(); }
+    public void ChangeType(int type) { host.Invoke(cursor, "changeType", (uint)type); Turned(); }
+    public void Press(string label)
+    {
+        host.Invoke(cursor, "fireCursorMouseEvent", label);
+        int type = Type;
+        pressed = label == "down" && CursorFace.Frames(type, CursorFace.Acts.Down) > 0 ? type : -1;
+    }
+
+    int pressed = -1;   // the type that plays its press
+    public bool Pressed => pressed >= 0;
+    void Turned() { if (pressed >= 0 && Type != pressed) pressed = -1; }
     public void Lock() => host.Invoke(cursor, "lock");
     public void Unlock() => host.Invoke(cursor, "unlock");
     public bool HintVisible => AnyHintVisible(cursor);
@@ -93,6 +104,7 @@ public sealed class CursorFace : ICursorFace
 
     public int Type { get; private set; }
     public Acts Act { get; private set; }
+    public bool Pressed => Act == Acts.Down;
     /// <summary>The picture of <see cref="Act"/>, from 0; the last one stays.</summary>
     public int Frame { get; private set; }
     public string Hint { get; private set; } = "";
