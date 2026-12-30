@@ -36,6 +36,7 @@ public sealed class TranslatedChat
             Accepts = () => features.On(ExtendedFeature.TranslatedChat),
             Instead = original,
             Read = Read,
+            Write = Uri.EscapeDataString,
             Bad = length =>
             {
                 if (made == null || made.told) return;

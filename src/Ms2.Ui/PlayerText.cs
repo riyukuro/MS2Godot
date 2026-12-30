@@ -70,15 +70,15 @@ public static class PlayerText
             char c = html[i];
             if (c == '<')
             {
-                var m = ChatAnchor.Match(html, i);
-                if (m.Success && second != null && second.Kind.Length > 0 && string.Equals(m.Groups["kind"].Value, second.Kind, StringComparison.OrdinalIgnoreCase) && second.Accepts())
+                if (SecondAnchor(html, i, second) is { } link)
                 {
-                    string words = m.Groups["text"].Value.Replace(">", "&gt;");
-                    if (second.Check(m.Groups["args"].Value) != null) sb.Append("<a href='event:").Append(second.Kind).Append(',').Append(m.Groups["args"].Value).Append("'>").Append(words).Append("</a>");
-                    else sb.Append(words);
-                    i += m.Length - 1;
+                    // a link cannot hold a link: words with an item link or an emoticon in them stay, without the second text
+                    string words = Chat(link.Words);
+                    sb.Append(!words.Contains('<') && second.Check(link.Args) != null ? second.Link(link.Args, words) : words);
+                    i += link.Length - 1;
                     continue;
                 }
+                var m = ChatAnchor.Match(html, i);
                 if (m.Success && Array.IndexOf(ChatLinkEvents, m.Groups["kind"].Value) >= 0)
                 {
                     sb.Append(m.Value);
@@ -98,6 +98,50 @@ public static class PlayerText
             else sb.Append(c);
         }
         return sb.ToString();
+    }
+
+    static readonly Regex AnchorOpen = new(
+        @"\G<a\s+href\s*=\s*(?<q>['""])event:(?<kind>[A-Za-z]+),(?<args>[^'""<>]*)\k<q>\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    /// <summary>The longest words a second text's link may stand around.</summary>
+    const int MostWords = 4096;
+
+    /// <summary>The whole anchor of a connection's own kind (<paramref name="second"/>) that begins at <paramref name="at"/>: its argument, the
+    /// words up to its own close (they can hold other links) and its length; null for any other text or while the connection has no such kind.</summary>
+    internal static (string Args, string Words, int Length)? SecondAnchor(string html, int at, ChatSecondText second)
+    {
+        if (second == null || second.Kind.Length == 0 || !second.Accepts()) return null;
+        var m = AnchorOpen.Match(html, at);
+        if (!m.Success || !string.Equals(m.Groups["kind"].Value, second.Kind, StringComparison.OrdinalIgnoreCase)) return null;
+        int from = at + m.Length, end = Math.Min(html.Length, from + MostWords), depth = 1;
+        for (int i = from; i < end; i++)
+        {
+            if (html[i] != '<') continue;
+            if (string.Compare(html, i, "</a>", 0, 4, StringComparison.OrdinalIgnoreCase) == 0)
+            {
+                if (--depth == 0) return (m.Groups["args"].Value, html[from..i], i + 4 - at);
+            }
+            else if (string.Compare(html, i, "<a ", 0, 3, StringComparison.OrdinalIgnoreCase) == 0) depth++;
+        }
+        return null;
+    }
+
+    /// <summary>A chat line's text without any markup, as html text: a link is its words, an emoticon nothing, all else as typed.</summary>
+    public static string ChatWords(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains('<')) return Escape(text);
+        var sb = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '<')
+            {
+                var m = ChatAnchor.Match(text, i);
+                if (m.Success && Array.IndexOf(ChatLinkEvents, m.Groups["kind"].Value) >= 0) { sb.Append(m.Groups["text"].Value); i += m.Length - 1; continue; }
+                var img = ChatEmoticon.Match(text, i);
+                if (img.Success) { i += img.Length - 1; continue; }
+            }
+            sb.Append(text[i]);
+        }
+        return Escape(sb.ToString());
     }
 
     /// <summary>The chat types whose text another player wrote (ChatType: normal, the channel and whisper lines, party,

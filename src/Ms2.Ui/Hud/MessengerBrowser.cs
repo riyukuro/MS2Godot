@@ -1074,6 +1074,13 @@ public sealed class MessengerBrowser
         return Checker.FilterReservedWords(Checker.MaskBannedWords(text, gm), gm, UrlFilterShutdown());
     }
 
+    /// <summary>A received line through the checker and the server's own words; null when one of those hides it.</summary>
+    string MaskLine(string text)
+    {
+        text = FilterChatText(text);
+        return ServerBanWords?.Invoke() is { } serverWords ? serverWords.Filter(text) : text;
+    }
+
     /// <summary>FUN_141276e00 (:882)'s CBanTextChecker FUN_140225210 of a whisper target (the character name check, long form: 2 to
     /// 24 letters, every table but the UGC one); nonzero = refused, 0 without a checker.</summary>
     public int TargetCheck(string target) => Checker?.CheckCharacterName(target ?? "", out _, false) ?? 0;
@@ -1307,8 +1314,9 @@ public sealed class MessengerBrowser
         text = RemoveChatTags(text);
         // MaskBannedWords + FilterReservedWords (uimessenger.cpp:2837-2841), then the server's own words
         // (CDynamicBanWordManager::FilterText, :2842-2851): a line one of them hides ends here
-        text = FilterChatText(text);
-        if (ServerBanWords?.Invoke() is { } serverWords && (text = serverWords.Filter(text)) == null) return;
+        // (a line's second text, which the reader can bring up, takes the same way: ChatSecondText.Filter)
+        text = SecondText != null && !m.Common && PlayerText.IsPlayerChatType(type) ? SecondText.Filter(text, MaskLine) : MaskLine(text);
+        if (text == null) return;
         // another player's line is shown as typed, except for client-built item links / emoticons (PlayerText.Chat)
         // and party/chaos DPS meter notices on party chat (type 7: UIPartyDPSDialog / UIChaosDPSDialog onNotice,
         // uipartydialog.cpp:1342-1368, uichaosdpsdialog.cpp:238-264), whose template <b> tags render bold as in retail

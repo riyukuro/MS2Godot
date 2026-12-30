@@ -183,6 +183,95 @@ public class TranslatedChatLineTests
         Assert.That(off.Browser.SecondText.Matches("original,Hello"), Is.False);
     }
 
+    /// <summary>A server word list: "darn" is masked, "vile" hides its line, "C3" and "20" are words that also stand in escapes.</summary>
+    static void Words(Setup s)
+    {
+        var words = new DynamicBanWords();
+        words.Apply(new DynamicBanwordMessage(DynamicBanwordMessage.Load, 1,
+        [
+            new(1, DynamicBanwordMessage.Mask, "darn", ""), new(2, DynamicBanwordMessage.Mask + 1, "vile", ""),
+            new(3, DynamicBanwordMessage.Mask, "C3", ""), new(4, DynamicBanwordMessage.Mask + 1, "20", ""),
+        ]));
+        s.Browser.ServerBanWords = () => words;
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    [GameData]
+    public void TheWordFilterMasksTheOriginalToo(bool original)
+    {
+        var s = Attached(true, original);
+        Words(s);
+        s.Browser.OnUserChat(Line("darn <a href='event:original,oh%20d%61rn%20%C3%A4'>ach darn</a> darn"));
+        string msg = Last(s);
+        Assert.That(msg, Does.Not.Contain("darn").IgnoreCase);
+        Assert.That(msg, Does.Contain(original ? "**** oh **** \u00E4 ****" : "**** <a href='event:original,oh%20%2A%2A%2A%2A%20%C3%A4'>ach ****</a> ****"));
+        Assert.That(s.Browser.SecondText.Say("original,oh%20%2A%2A%2A%2A%20%C3%A4"), Is.EqualTo("oh **** \u00E4"));
+    }
+
+    [Test]
+    [GameData]
+    public void AWordThatHidesALineHidesItInTheOriginalToo()
+    {
+        var s = Attached(true);
+        Words(s);
+        s.Browser.OnUserChat(Line("first"));
+        s.Browser.OnUserChat(Line("<a href='event:original,v%69le'>nice</a>"));
+        Assert.That(Last(s), Does.Contain("first"));
+    }
+
+    [Test]
+    [GameData]
+    public void OnAStockServerTheFilterReadsTheTypedMarkupAsItAlwaysDid()
+    {
+        var s = Attached(false);
+        Words(s);
+        s.Browser.OnUserChat(Line(Link));      // the filter passes over what stands in a tag, "20" too
+        Assert.That(Last(s), Does.Contain("&lt;a href='event:original,Hello%20there%21'&gt;Hallo da&lt;/a&gt;"));
+        s.Browser.OnUserChat(Line("<a href='event:original,d%61rn'>darn</a>"));
+        Assert.That(Last(s), Does.Contain("&lt;a href='event:original,d%61rn'&gt;****&lt;/a&gt;"));
+    }
+
+    [Test]
+    [GameData]
+    public void AnItemLinkInTheTranslatedWordsStaysALinkAndNoMarkupIsShown()
+    {
+        var s = Attached(true);
+        s.Browser.OnUserChat(Line("<a href='event:original,Hi'>buy <A HREF=\"event:itemTooltip,1,2\">[Axe]</A> now</a> ok"));
+        string msg = Last(s);
+        Assert.That(msg, Does.Contain("event:itemTooltip,1,2").And.Contain("[Axe]").And.Contain(" now ok"));
+        Assert.That(msg, Does.Not.Contain("original").And.Not.Contain("&lt;"));
+    }
+
+    [Test]
+    [GameData]
+    public void ASmallerSignInTheWordsKeepsTheLink()
+    {
+        var s = Attached(true);
+        s.Browser.OnUserChat(Line("<a href='event:original,Hi'>love <3</a>"));
+        Assert.That(Last(s), Does.Contain("<a href='event:original,Hi'>love &lt;3</a>"));
+    }
+
+    [Test]
+    [GameData]
+    public void AnItemLinkInTheOriginalIsItsName()
+    {
+        var s = Attached(true);
+        string args = Uri.EscapeDataString("buy <A HREF=\"event:itemTooltip,1,2\">[Axe]</A> <b>");
+        Assert.That(s.Browser.SecondText.Say("original," + args), Is.EqualTo("buy [Axe] &lt;b&gt;"));
+    }
+
+    [Test]
+    [GameData]
+    public void ManyOpenLinksWithoutAnEndAreTextInNoTime()
+    {
+        var s = Attached(true);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        s.Browser.OnUserChat(Line(string.Concat(Enumerable.Repeat("<a href='event:original,Hi'>", 1100))));
+        Assert.That(Last(s), Does.Not.Contain("<a href='event:original"));
+        Assert.That(clock.ElapsedMilliseconds, Is.LessThan(1500));
+    }
+
     [Test]
     [GameData]
     public void TheHoverTextIsEscapedForTheTooltip()
