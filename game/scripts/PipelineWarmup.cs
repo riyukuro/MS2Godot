@@ -139,7 +139,7 @@ public sealed partial class PipelineWarmup : Node
 
     public override void _Ready()
     {
-        PipelineWarmupGuard.Begin(UserDir, OS.GetProcessId(), key);
+        PipelineWarmupGuard.Begin(UserDir, OS.GetProcessId(), Ms2.Ui.CrashMarker.OwnStartTicks(), key);
         // the renderer as the game sets it at start (GameFlow), so the pipelines compiled here are the ones play draws with
         Ms2.Formats.World.EffectLod.Set(GameOptions.Current.GraphicOption.EffectStep);
         RendererSettings.ApplyAtStartup();
@@ -196,6 +196,17 @@ public sealed partial class PipelineWarmup : Node
     }
 
     public override void _Input(InputEvent e) => GetViewport().SetInputAsHandled();
+
+    public override void _Notification(int what)
+    {
+        // the time a phone's screen was off, or another app was in front, is none in which the load got no further
+        if (what != NotificationApplicationResumed) return;
+        movedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (!loaded) return;
+        undrawnSince = 0;
+        wait.Restart();
+        settleSince = movedAt;
+    }
 
     public override void _Process(double delta)
     {

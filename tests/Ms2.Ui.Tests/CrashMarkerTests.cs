@@ -63,6 +63,19 @@ public class CrashMarkerTests
             Assert.That(Reported(reason, status), Is.True, $"reason {reason}, status {status}: no plan");
     }
 
+    [TestCase(2, 9, 325, true, TestName = "Killed by signal 9 on top of a phone whose screen was off, as an Android 11 phone wrote down a memory kill")]
+    [TestCase(2, 9, 100, true, TestName = "Killed by signal 9 on the screen")]
+    [TestCase(3, 0, 100, true, TestName = "Killed for want of memory on the screen")]
+    [TestCase(5, 11, 400, true, TestName = "A crash counts wherever the app was")]
+    [TestCase(6, 0, 100, true, TestName = "Not responding")]
+    [TestCase(2, 9, 400, null, TestName = "A cached app that the system ended")]
+    [TestCase(3, 0, 400, null, TestName = "A cached app ended for want of memory")]
+    [TestCase(10, 0, 100, false, TestName = "Closed by the player")]
+    [TestCase(1, 0, 100, null, TestName = "Ended itself")]
+    [TestCase(0, 0, 100, null, TestName = "Unknown")]
+    public void DiedInUse(int reason, int status, int importance, bool? died) =>
+        Assert.That(CrashMarker.DiedInUse(reason, status, importance), Is.EqualTo(died));
+
     [Test]
     public void ARunAndroidKnowsNothingOfIsReported()
     {

@@ -21,19 +21,22 @@ public static class PipelineWarmupGuard
     static string Running(string dir) => Path.Combine(dir, RunningName);
     static string Skip(string dir) => Path.Combine(dir, SkipName);
 
-    /// <summary>The warm-up for <paramref name="key"/> starts in process <paramref name="pid"/>.</summary>
-    public static void Begin(string dir, int pid, string key) => Write(Running(dir), pid.ToString(CultureInfo.InvariantCulture) + "\n" + key.Trim() + "\n");
+    /// <summary>The warm-up for <paramref name="key"/> starts, in the process <paramref name="pid"/> that started at <paramref name="startTicks"/> (UTC).</summary>
+    public static void Begin(string dir, int pid, long startTicks, string key) =>
+        Write(Running(dir), pid.ToString(CultureInfo.InvariantCulture) + " " + startTicks.ToString(CultureInfo.InvariantCulture) + "\n" + key.Trim() + "\n");
 
     /// <summary>The warm-up ended, or the game was left properly while it ran.</summary>
     public static void End(string dir) => Delete(Running(dir));
 
-    /// <summary>A start of the game: looks at the mark an earlier run left. <paramref name="died"/> says of a process id whether that run
-    /// ended without a clean quit, null when it still runs (a second copy of the game). Returns whether the warm-up is skipped from here on.</summary>
-    public static bool Settle(string dir, Func<int, bool?> died, DateTime now)
+    /// <summary>A start of the game: looks at the mark an earlier run left. <paramref name="died"/> says of a run (its process id and
+    /// start) whether it died, null when it still runs (a second copy of the game). Returns whether the warm-up is skipped from here on.</summary>
+    public static bool Settle(string dir, Func<int, long, bool?> died, DateTime now)
     {
         var lines = Lines(Running(dir));
         if (lines.Length == 0) return false;
-        bool? end = lines.Length > 1 && int.TryParse(lines[0], NumberStyles.None, CultureInfo.InvariantCulture, out int pid) ? died(pid) : false;
+        var run = lines[0].Split(' ');
+        bool? end = lines.Length > 1 && run.Length == 2 && int.TryParse(run[0], NumberStyles.None, CultureInfo.InvariantCulture, out int pid)
+            && long.TryParse(run[1], NumberStyles.None, CultureInfo.InvariantCulture, out long start) ? died(pid, start) : false;
         if (end == null) return false;
         // written before the mark goes: a start that dies between the two settles it again
         if (end == true && !Write(Skip(dir), PipelineWarmupStamp.Prefix(lines[1]) + "\n" + now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC\n")) return false;

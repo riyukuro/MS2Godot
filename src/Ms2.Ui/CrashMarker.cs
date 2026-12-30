@@ -151,6 +151,20 @@ public static class CrashMarker
     /// of memory (ActivityManager.isLowMemoryKillReportSupported) writes those down as that too.</summary>
     public static bool ClosedByUser(int reason) => reason is 8 or 10 or 11 or 15 or 16;
 
+    /// <summary>
+    /// Whether an ApplicationExitInfo tells of a run that died while it was the player's app: a crash, a hang, or a kill (low memory, or
+    /// signal 9, which stands for it on a device that cannot report that) while it was not in the background. False for one that the player or
+    /// the system closed; null when the record does not settle it, and the mark a run leaves does. <paramref name="importance"/>:
+    /// up to 325 the app was on the screen, or on top of a phone whose screen was off; 400 is one of the cached apps, which the
+    /// system ends as it likes.
+    /// </summary>
+    public static bool? DiedInUse(int reason, int status, int importance) =>
+        ClosedByUser(reason) ? false
+        : reason is 4 or 5 or 6 || (reason == 3 || reason == 2 && status == 9) && importance < CachedImportance ? true
+        : null;
+
+    const int CachedImportance = 400;
+
     static int PidOfFile(string path)
     {
         string name = Path.GetFileNameWithoutExtension(path);

@@ -19,17 +19,17 @@ public class PipelineWarmupGuardTests
     [Test]
     public void FirstStartRunsIt()
     {
-        Assert.That(PipelineWarmupGuard.Settle(dir, _ => throw new InvalidOperationException("no mark, no question"), Now), Is.False);
+        Assert.That(PipelineWarmupGuard.Settle(dir, (_, _) => throw new InvalidOperationException("no mark, no question"), Now), Is.False);
         Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone)), Is.Null);
     }
 
     [Test]
     public void DiedInItIsSkippedFromTheNextStartOn()
     {
-        PipelineWarmupGuard.Begin(dir, 4711, Key(Phone));
-        Assert.That(PipelineWarmupGuard.Settle(dir, pid => pid == 4711, Now), Is.True);
+        PipelineWarmupGuard.Begin(dir, 4711, 5000, Key(Phone));
+        Assert.That(PipelineWarmupGuard.Settle(dir, (pid, start) => pid == 4711 && start == 5000, Now), Is.True);
         Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone)), Is.EqualTo("2026-12-29 14:05 UTC"));
-        Assert.That(PipelineWarmupGuard.Settle(dir, _ => false, Now), Is.False, "said once");
+        Assert.That(PipelineWarmupGuard.Settle(dir, (_, _) => false, Now), Is.False, "said once");
         Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone)), Is.Not.Null, "and still skipped at the start after");
         Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone, 2)), Is.Not.Null, "whatever the settings");
         Assert.That(Directory.GetFiles(dir), Has.Length.EqualTo(1), "the mark is gone");
@@ -38,8 +38,8 @@ public class PipelineWarmupGuardTests
     [Test]
     public void NewBuildOrDriverTriesAgain()
     {
-        PipelineWarmupGuard.Begin(dir, 4711, Key(Phone));
-        PipelineWarmupGuard.Settle(dir, _ => true, Now);
+        PipelineWarmupGuard.Begin(dir, 4711, 5000, Key(Phone));
+        PipelineWarmupGuard.Settle(dir, (_, _) => true, Now);
         Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone.Replace("512.502", "530.1"))), Is.Null);
         Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone.Replace("shaders 0123", "shaders 4567"))), Is.Null);
     }
@@ -47,33 +47,33 @@ public class PipelineWarmupGuardTests
     [Test]
     public void NormalEndLeavesNothing()
     {
-        PipelineWarmupGuard.Begin(dir, 4711, Key(Phone));
+        PipelineWarmupGuard.Begin(dir, 4711, 5000, Key(Phone));
         PipelineWarmupGuard.End(dir);
         Assert.That(Directory.GetFiles(dir), Is.Empty);
-        Assert.That(PipelineWarmupGuard.Settle(dir, _ => true, Now), Is.False);
+        Assert.That(PipelineWarmupGuard.Settle(dir, (_, _) => true, Now), Is.False);
     }
 
     [Test]
     public void ClosedByThePlayerRunsAgain()
     {
-        PipelineWarmupGuard.Begin(dir, 4711, Key(Phone));
-        Assert.That(PipelineWarmupGuard.Settle(dir, _ => false, Now), Is.False);
+        PipelineWarmupGuard.Begin(dir, 4711, 5000, Key(Phone));
+        Assert.That(PipelineWarmupGuard.Settle(dir, (_, _) => false, Now), Is.False);
         Assert.That(Directory.GetFiles(dir), Is.Empty);
     }
 
     [Test]
     public void SecondCopyLeavesTheMark()
     {
-        PipelineWarmupGuard.Begin(dir, 4711, Key(Phone));
-        Assert.That(PipelineWarmupGuard.Settle(dir, _ => null, Now), Is.False);
-        Assert.That(PipelineWarmupGuard.Settle(dir, _ => true, Now), Is.True, "the run beside it died later");
+        PipelineWarmupGuard.Begin(dir, 4711, 5000, Key(Phone));
+        Assert.That(PipelineWarmupGuard.Settle(dir, (_, _) => null, Now), Is.False);
+        Assert.That(PipelineWarmupGuard.Settle(dir, (_, _) => true, Now), Is.True, "the run beside it died later");
     }
 
     [Test]
     public void BrokenMarkSkipsNothing()
     {
-        File.WriteAllText(Path.Combine(dir, PipelineWarmupGuard.RunningName), "47");
-        Assert.That(PipelineWarmupGuard.Settle(dir, _ => true, Now), Is.False);
+        File.WriteAllText(Path.Combine(dir, PipelineWarmupGuard.RunningName), "47 1");
+        Assert.That(PipelineWarmupGuard.Settle(dir, (_, _) => true, Now), Is.False);
         Assert.That(Directory.GetFiles(dir), Is.Empty);
     }
 }
