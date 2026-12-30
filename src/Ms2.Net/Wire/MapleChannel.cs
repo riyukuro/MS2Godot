@@ -95,7 +95,7 @@ public sealed class MapleChannel {
 
     public async Task<RawPacket> ReadPacketAsync(CancellationToken ct = default) {
         while (true) {
-            if (TryRead(out var pkt)) return pkt;
+            if (TryRead(out var pkt)) { PacketTrace.Seen?.Invoke('<', pkt.Opcode, pkt.Body.Length, 0); return pkt; }
             await FillAsync(ct);
         }
     }
@@ -209,6 +209,7 @@ public sealed class MapleChannel {
             var e = enc.Encrypt(w);
             await stream.WriteAsync(e.Buffer.AsMemory(0, e.Length), ct);
             await stream.FlushAsync(ct);
+            PacketTrace.Seen?.Invoke('>', type, w.Length - 2, 0);
             if (op == Outbound.ResponseKey) { Out.Reset(); Out.Configure(ReconnectOptions); SequenceReset?.Invoke(); }   // FUN_1412672d0 runs after the ResponseKey is sent (networkservice.cpp:865)
         } finally { sendLock.Release(); }
     }

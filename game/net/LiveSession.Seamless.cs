@@ -242,6 +242,14 @@ public partial class LiveSession
     /// <summary>One packet off the game connection: handled, or kept while <see cref="entryHold"/> waits.</summary>
     void TakePacket(Ms2.Net.Wire.RawPacket p)
     {
+        if (Ms2.Net.PacketTrace.Seen is not { } seen) { TakePacketNow(p); return; }
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        TakePacketNow(p);
+        seen('h', p.Opcode, p.Body.Length, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+    }
+
+    void TakePacketNow(Ms2.Net.Wire.RawPacket p)
+    {
         if (!entryHold.Holds) { Handle(p); SyncDeadFlag(); return; }
         entryHold.Keep(p, IsOwnAddUser(p), game.Is(p, Inbound.RequestFieldEnter) || game.Is(p, Inbound.GameToGame), AskedByTheLoad(p));
         TakeHeldPackets();
