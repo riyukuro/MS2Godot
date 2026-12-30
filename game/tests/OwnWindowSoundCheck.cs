@@ -81,6 +81,7 @@ public partial class OwnWindowSoundCheck : Node
         GetWindow().Size = new Vector2I(1280, 720);     // a headless window is 64 pixels wide: the mouse would miss the buttons
         await Frames(2);
         if (files) await FolderLeft();
+        if (Settings.Phone) { await Swiped(); return; }
         ulong t0 = Time.GetTicksMsec();
         var page = GD.Load<PackedScene>("res://ui/launcher.tscn").Instantiate<LauncherScene>();
         page.Probe = (_, _, _) => Task.FromResult(new ServerAnswer(true, 1, ServerKind.Unknown));
@@ -124,6 +125,7 @@ public partial class OwnWindowSoundCheck : Node
         await Frames(3);
         await Press(Buttons(pick).Last().GetGlobalRect().GetCenter(), "a language of the setup", files);
         Check(picked == 1, "it is picked");
+        await Pad(pick);
     }
 
     /// <summary>The player goes on to other files while the sounds of the first are read: the session's pack set stays the new one's.</summary>
@@ -140,6 +142,48 @@ public partial class OwnWindowSoundCheck : Node
         await Until(() => UiAudio.Instance.KeptStream(UiSound.ButtonClick) != null, 10);
         await Frames(30);
         Check(UiAudio.Instance.DecodedStreams <= 3, $"only the pages' own sounds are decoded ahead ({UiAudio.Instance.DecodedStreams})");
+    }
+
+    /// <summary>On a phone a press that goes on as a swipe is silent, and a tap clicks once.</summary>
+    async Task Swiped()
+    {
+        var b = new Button { Text = "a", Size = new Vector2(200, 80), Position = new Vector2(100, 100) }.Clicks();
+        AddChild(b);
+        await Frames(2);
+        foreach (var (to, clicks) in new[] { (new Vector2(200, 500), 0), (new Vector2(200, 140), 1) })
+        {
+            UiSound.Requested = Asked;
+            asked = 0;
+            Vector2 at = new(200, 140);
+            foreach (var (p, down) in new[] { (at, true), (to, false) })
+            {
+                GetViewport().PushInput(new InputEventMouseMotion { Position = p, GlobalPosition = p, ButtonMask = down ? 0 : MouseButtonMask.Left }, true);
+                GetViewport().PushInput(new InputEventMouseButton { Position = p, GlobalPosition = p, ButtonIndex = MouseButton.Left, Pressed = down }, true);
+                await Frames(2);
+            }
+            Check(asked == clicks, $"on a phone, let go {(clicks == 0 ? "beside" : "on")} the button: {asked} clicks");
+        }
+        await Pad(b);
+    }
+
+    /// <summary>A game pad's A clicks once and presses once; on a button that is off it does neither.</summary>
+    async Task Pad(Node under)
+    {
+        foreach (bool off in new[] { false, true })
+        {
+            int pressed = 0;
+            var b = new Button { Text = "a", Disabled = off }.Clicks().TakesPad();
+            b.Pressed += () => pressed++;
+            under.AddChild(b);
+            await Frames(2);
+            b.GrabFocus();
+            UiSound.Requested = Asked;
+            asked = 0;
+            foreach (bool down in new[] { true, false }) GetViewport().PushInput(new InputEventJoypadButton { ButtonIndex = JoyButton.A, Pressed = down }, true);
+            await Frames(2);
+            Check((asked, pressed) == (off ? (0, 0) : (1, 1)), $"a pad's A on a button that is {(off ? "off" : "on")}: {asked} clicks, {pressed} presses");
+            b.QueueFree();
+        }
     }
 
     static IEnumerable<Button> Buttons(Node under) => under.FindChildren("*", "Button", true, false).OfType<Button>();

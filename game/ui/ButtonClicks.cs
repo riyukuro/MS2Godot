@@ -12,10 +12,10 @@ static class ButtonClicks
 {
     public static void Click() => UiSound.Play(UiSound.ButtonClick);
 
-    /// <summary>A button, a check box or a drop-down list, whose rows click too.</summary>
+    /// <summary>A button, a check box or a drop-down list, whose rows click too. On a phone the tap clicks (<see cref="ClicksOnTap"/>).</summary>
     public static T Clicks<T>(this T b) where T : BaseButton
     {
-        b.ButtonDown += Click;
+        if (Settings.Phone) b.ClicksOnTap(); else b.ButtonDown += Click;
         if (b is OptionButton list) list.GetPopup().IndexPressed += _ => Click();
         return b;
     }
@@ -42,7 +42,8 @@ static class ButtonClicks
         {
             if (e is not InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true }) return;
             b.AcceptEvent();
-            Click();
+            if (b.Disabled) return;
+            b.EmitSignal(BaseButton.SignalName.ButtonDown);     // one of the two clicks
             b.EmitSignal(BaseButton.SignalName.Pressed);
         };
         return b;
