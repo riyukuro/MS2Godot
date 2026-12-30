@@ -213,7 +213,11 @@ The choice (`src/Ms2.Formats/Options/RendererChoice.cs`, `game/scripts/RendererS
    choice made there holds.
 2. Auto takes Mobile on a driver with that compiler.
 3. Auto takes Mobile where the graphics warm-up ended the game with Forward+ and Forward+ never finished one on that GPU
-   (`renderer-failed.txt` in the app's own folder). A new driver or a new engine tries Forward+ again.
+   (`renderer-failed.txt` in the app's own folder). A new driver or a new engine tries Forward+ again. Only an end the graphics can
+   have caused counts (`CrashMarker.GraphicsDeath`): a crash in native code, or a kill while the game was on the screen. A kill
+   with the screen off, an empty battery, "not responding" and closing the app do not. Android 10 and older do not say how a run
+   ended: there every end counts but one before the phone's last start. Who has such a phone and wants Forward+ chooses it
+   by hand; "Auto" goes back to Mobile.
 4. Everything else is Forward+.
 
 The engine takes its renderer before the game's code runs, so a phone that needs the other one starts the engine twice, each time

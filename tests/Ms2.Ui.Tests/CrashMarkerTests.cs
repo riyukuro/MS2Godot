@@ -76,6 +76,29 @@ public class CrashMarkerTests
     public void DiedInUse(int reason, int status, int importance, bool? died) =>
         Assert.That(CrashMarker.DiedInUse(reason, status, importance), Is.EqualTo(died));
 
+    [TestCase(5, 11, 100, true)]     // a crash in native code
+    [TestCase(2, 6, 100, true)]      // the driver's abort
+    [TestCase(3, 0, 100, true)]      // killed for want of memory while the player looked on
+    [TestCase(2, 9, 100, true)]      // the same on a device that cannot report it
+    [TestCase(2, 9, 325, false)]     // the screen was off
+    [TestCase(3, 0, 325, false)]
+    [TestCase(3, 0, 400, false)]     // in the background
+    [TestCase(10, 0, 100, false)]    // closed by the player
+    [TestCase(6, 0, 100, false)]     // did not answer: a slow phone, closed by the player
+    [TestCase(4, 0, 100, false)]     // a crash in Java
+    [TestCase(1, 0, 100, false)]
+    [TestCase(2, 15, 100, false)]
+    public void GraphicsDeath(int reason, int status, int importance, bool graphics) =>
+        Assert.That(CrashMarker.GraphicsDeath(reason, status, importance), Is.EqualTo(graphics));
+
+    [Test]
+    public void RunThatEndedWithThePhoneIsNoGraphicsDeath()
+    {
+        Assert.That(CrashMarker.GraphicsDeath(startTicks: 500, bootTicks: 400), Is.True);
+        Assert.That(CrashMarker.GraphicsDeath(startTicks: 300, bootTicks: 400), Is.False, "the battery was empty, and the phone started anew");
+        Assert.That(CrashMarker.GraphicsDeath(startTicks: 0, bootTicks: 0), Is.False);
+    }
+
     [Test]
     public void ACrashPassedOnIsToldOnceByTheNextStart()
     {

@@ -107,10 +107,14 @@ public static class CrashReport
                 ExitOf(new CrashMarker.CrashedRun(pid, started)) is { } x && CrashMarker.DiedInUse(x.Reason, x.Status, x.Importance) is { } told ? told
                 : ended.Contains(pid) ? true
                 : pid != markerPid && System.IO.File.Exists(CrashMarker.MarkerPath(dir, pid)) ? null : false;
+            // which run it was: the renderer goes by how it ended, not by the warm-up alone
+            var warmed = PipelineWarmupGuard.RunningIn(dir);
             if (PipelineWarmupGuard.Settle(dir, Died, DateTime.UtcNow, OperatingSystem.IsAndroid() ? 1 : PipelineWarmupGuard.DesktopDeaths))
             {
                 GD.Print("crash report: the run ended in setup's pipeline warm-up, which is skipped on this device from now on");
-                PipelineWarmup.Ended(dir);
+                if (OperatingSystem.IsAndroid() && warmed is { } w && (tells
+                    ? ExitOf(new CrashMarker.CrashedRun(w.Pid, w.StartTicks)) is { } x && CrashMarker.GraphicsDeath(x.Reason, x.Status, x.Importance)
+                    : CrashMarker.GraphicsDeath(w.StartTicks, BootTicks()))) PipelineWarmup.Ended(dir);
             }
             if (OperatingSystem.IsAndroid())
             {
@@ -139,6 +143,13 @@ public static class CrashReport
         if (LastRunCrashed) GD.Print($"crash report: the previous run ended without a clean quit; {(KeptLog == null ? "no log file of it was found" : "its log kept as " + KeptLog)}");
         if (KeptLog != null) AddDetails(KeptLog, source, run);
         return LastRunCrashed;
+    }
+
+    /// <summary>When the phone started (UTC ticks), by its own clock since then, which counts its sleep; 0 when it does not tell.</summary>
+    static long BootTicks()
+    {
+        using var clock = JavaClassWrapper.Wrap("android.os.SystemClock");
+        return clock?.Call("elapsedRealtime") is { VariantType: Variant.Type.Int } ms ? DateTime.UtcNow.AddMilliseconds(-ms.AsInt64()).Ticks : 0;
     }
 
     /// <summary>What Android wrote down of a run's end (ActivityManager.getHistoricalProcessExitReasons), null for nothing.</summary>

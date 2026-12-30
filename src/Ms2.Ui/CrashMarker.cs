@@ -165,6 +165,22 @@ public static class CrashMarker
 
     const int CachedImportance = 400;
 
+    /// <summary>
+    /// Whether a run that died in the graphics setup can have died of it (<see cref="DiedInUse"/> asks only whether it died): a crash in
+    /// native code or a fault signal, or a kill for want of memory while the app was on the screen, since Forward+'s pipelines are what
+    /// takes the memory there. A kill while the screen was off, a crash in Java and an app that did not answer (which the player closes, and
+    /// a slow phone is no faulty one) do not say that.
+    /// </summary>
+    public static bool GraphicsDeath(int reason, int status, int importance) =>
+        reason == 5 || reason == 2 && status is 4 or 6 or 7 or 8 or 11 || (reason == 3 || reason == 2 && status == 9) && importance < TopSleepingOld;
+
+    /// <summary>IMPORTANCE_TOP_SLEEPING as Android 8 and older have it; below it are only apps the player sees or hears.</summary>
+    const int TopSleepingOld = 150;
+
+    /// <summary>The same for a system that keeps no record (Android 10 and older): the mark tells that the run was on the screen, and one that
+    /// started before the phone did (<paramref name="bootTicks"/>, UTC) went with it, as with an empty battery.</summary>
+    public static bool GraphicsDeath(long startTicks, long bootTicks) => startTicks > 0 && startTicks >= bootTicks;
+
     static int PidOfFile(string path)
     {
         string name = Path.GetFileNameWithoutExtension(path);
