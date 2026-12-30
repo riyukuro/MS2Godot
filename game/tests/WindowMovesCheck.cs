@@ -267,6 +267,9 @@ public partial class WindowMovesDriver : Node
     async Task<bool> LetGoOver(string what, MovieDialog a, MovieDialog b)
     {
         double sw = a.Player.StageW, sh = a.Player.StageH;
+        // the chat comes back where an earlier run let it go, there the other window would cover its text field or its bar: into its corner first
+        foreach (var m in new[] { a, b })
+            if (ChatOf(m) is { } corner) { m.Host.Set(m.Host.Entity, "x", 0.0); m.Host.Set(m.Host.Entity, "y", sh - corner.Height - 40); }
         if (a.Host.Controller is not MessengerController) { a.Host.Set(a.Host.Entity, "x", sw * .55); a.Host.Set(a.Host.Entity, "y", 60.0); }
         // beside the chat, whose bar it would cover
         bool aside = a.Host.Controller is MessengerController;
