@@ -478,6 +478,10 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/native/HeadSignArt.cs", "LayOut(pics)", null,
+            "a gauge over the heads whose first one comes in a fight (tomb, shield, taming), laid out by the worker that read its movie: " +
+            "frames, rectangles and transforms from the pictures its Ask named, inside NativePictures.Prepare, which takes no texture; " +
+            "the frame that first needs it waits for the task (Finish) and takes the atlas pages itself"),
         new("ui/LobbyArt.cs", "t.Result.EndReads()", "EngineCalls.Gate",
             "a lobby window left before its pictures were laid out: once they are, the atlases read ahead for them are let go " +
             "(UiAssets.DropAtlasReads, under the readers' lock; its perf log line prints), under EngineCalls.Gate while the quit has " +
