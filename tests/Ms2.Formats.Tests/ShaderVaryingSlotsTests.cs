@@ -61,14 +61,35 @@ public class ShaderVaryingSlotsTests
         return n;
     }
 
+    /// <summary>The source without the conditional blocks that hold no varying and define no name another one tests: a name only they
+    /// test changes no slot, and each name less halves the forms to count.</summary>
+    static string WithVaryings(string src)
+    {
+        var tested = Tested.Matches(src).Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).ToHashSet();
+        var kept = new List<string>();
+        var open = new Stack<int>();
+        foreach (var line in src.Split('\n').Select(l => l.Trim()))
+        {
+            bool counts = line.Contains("varying") || Defines.Match(line) is { Success: true } d && tested.Contains(d.Groups[1].Value);
+            if (!counts && !line.StartsWith("#if") && !line.StartsWith("#el") && !line.StartsWith("#endif")) continue;
+            if (line.StartsWith("#if")) open.Push(kept.Count);
+            kept.Add(line);
+            if (!line.StartsWith("#endif")) continue;
+            int from = open.Pop();
+            if (kept.Skip(from).All(l => l.StartsWith("#if") || l.StartsWith("#el") || l.StartsWith("#endif"))) kept.RemoveRange(from, kept.Count - from);
+        }
+        return string.Join('\n', kept);
+    }
+
     /// <summary>Each form's slot count, renderer slots included: every combination of the names the expanded source tests
     /// and does not define.</summary>
     internal static IEnumerable<(string form, int slots)> FormSlots(string file)
     {
-        var src = Expand(FieldShaderFormsTests.ShaderSource(file));
+        var src = FieldShaderFormsTests.Renderers(Expand(FieldShaderFormsTests.ShaderSource(file)));
         var type = Regex.Match(src, @"^\s*shader_type\s+(\w+)\s*;", RegexOptions.Multiline).Groups[1].Value;
         Assert.That(RendererSlots.ContainsKey(type), $"{file}: shader_type {type}");
         var own = Defines.Matches(src).Select(m => m.Groups[1].Value).ToHashSet();
+        src = WithVaryings(src);
         var names = Tested.Matches(src).Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)
             .Where(n => !own.Contains(n)).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToArray();
         Assert.That(names.Length, Is.LessThanOrEqualTo(14), $"{file}: {names.Length} names, {1 << names.Length} forms");

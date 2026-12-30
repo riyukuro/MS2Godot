@@ -2097,6 +2097,7 @@ public static class Settings
         "anisotropic" => "MS2_ANISOTROPIC",
         "screen_aa" => "MS2_SCREEN_AA",
         "texture_detail" => "MS2_TEXTURE_DETAIL",
+        "renderer" => "MS2_RENDERER",
         "shadow_quality" => "MS2_SHADOW_QUALITY",
         "pt_ray_reconstruction" => "MS2_PT_RAY_RECONSTRUCTION",
         "pt_rr_upscale" => "MS2_PT_RR_UPSCALE",
@@ -2313,6 +2314,7 @@ public static class Settings
         fsrSharpness = null;
         anisotropic = null;
         textureDetail = null;
+        renderer = null;
         shadowQuality = null;
         screenAa = null;
         handheldPreset = null;

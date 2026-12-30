@@ -3598,6 +3598,26 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Reduced</value>
     <comment>Options, page Performance: a choice of "Texture detail": the pictures at half their width and height.</comment>
   </data>
+  <data name="$s_ms2godot_opt_renderer" xml:space="preserve">
+    <value>Renderer</value>
+    <comment>Options, page Performance: name of an option with a list of choices, on phones only. What it does: picks how the graphics chip draws the game.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
+    <value>How the phone's graphics chip draws the game. Mobile is for phones that show errors or close with Forward+. It has no glow and no other screen effects.</value>
+    <comment>Options, page Performance: hover text of "Renderer". Mobile and Forward+ are names of the choices.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
+    <value>Default: Auto (Forward+ wherever it works). Takes effect after a restart.</value>
+    <comment>Options, page Performance: last line of the hover text of "Renderer".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_forward_plus" xml:space="preserve">
+    <value>Forward+</value>
+    <comment>Options, page Performance: a choice of "Renderer": the engine's name of its full renderer, not translated.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_mobile" xml:space="preserve">
+    <value>Mobile</value>
+    <comment>Options, page Performance: a choice of "Renderer": the engine's name of its renderer for phones.</comment>
+  </data>
   <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
     <value>Anisotropic filtering</value>
     <comment>Options, page Performance: name of an option with a list of choices. What it does: Keeps ground textures sharp at shallow angles.</comment>

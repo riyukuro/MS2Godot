@@ -35,7 +35,9 @@ public static class RendererStart
             return false;
         }
         GD.Print($"renderer choice: {method} ({reason}); the game starts again with it");
-        if (CrashReport.StartAgain(() => OS.CreateInstance(new[] { "--rendering-method", method, "--", Argument + method }) >= 0)) return true;
+        int started = -1;
+        void Start() => Ms2.Ui.RuntimeStderr.ForChild(() => started = OS.CreateInstance(new[] { "--rendering-method", method, "--", Argument + method }));
+        if (CrashReport.StartAgain(() => { Start(); return started >= 0; })) return true;
         GD.PushWarning("renderer choice: the game could not start again, it goes on with " + running);
         return false;
     }
