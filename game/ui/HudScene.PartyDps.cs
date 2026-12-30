@@ -59,6 +59,7 @@ public partial class HudScene
                 ChatLog.SendUserChat(new UserChatRequest(7, text, "", 0));
             },
             RememberState = Settings.RememberUtilityPanels,
+            Elsewhere = PartyCount(),
         };
         if (live?.GameSession is { } gs) c.ServerNow = () => gs.ServerTime;
         var m = NewMeterView(c, partyMeterLook);

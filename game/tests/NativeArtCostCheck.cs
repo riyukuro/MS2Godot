@@ -81,7 +81,7 @@ public partial class NativeArtCostCheck : Node
         ("lullu box", OpenBoxArt.LulluMovie, static p => LulluCanvas.AskLullu(p, "default"), 2700), ("pet box", OpenBoxArt.PetMovie, LulluCanvas.AskPet, 3800),
         .. ScrollPlan.All.Select(static plan => ("scroll " + plan.Kind + (plan == ScrollPlan.Alone ? " alone" : ""), plan.Movie, (Action<NativePictures>)(p => ScrollCanvas.Ask(p, plan)), plan.Kind == ScrollKind.PetTraining ? 2000 : 700)),
         ("score gauge", ScoreGaugeCanvas.Movie, ScoreGaugeCanvas.Ask, 30), ("duel bar", DuelBarCanvas.Movie, DuelBarCanvas.Ask, 185), ("shield bar", ShieldBarCanvas.Movie, ShieldBarCanvas.Ask, 310),
-        .. new[] { DamageMeterCanvas.PartyMovie, DamageMeterCanvas.OwnMovie, DamageMeterCanvas.ChaosMovie }.Select(static movie => ("meter " + movie, movie, (Action<NativePictures>)(p => DamageMeterCanvas.Ask(movie, p)), 335)),
+        .. new[] { DamageMeterCanvas.PartyMovie, DamageMeterCanvas.OwnMovie, DamageMeterCanvas.ChaosMovie }.Select(static movie => ("meter " + movie, movie, (Action<NativePictures>)(p => DamageMeterCanvas.Ask(movie, p, true)), 335)),
         ("black market", BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, 4900),
         ("quest journal", QuestCanvas.Movie, QuestCanvas.Ask, 1350),
         ("trophies", AchieveCanvas.Movie, AchieveCanvas.Ask, 1480),

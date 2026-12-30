@@ -17,6 +17,13 @@ public static class ExtendedHost
     /// <summary>The bag has that server's own tabs (<see cref="ExtendedBag"/>).</summary>
     public static bool MoreTabs => Features.On(ExtendedFeature.BagTabs);
 
+    /// <summary>That server counts the fights and sends them (<see cref="SnapshotMeterBook"/>).</summary>
+    public static bool CountsFights => Features.On(ExtendedFeature.SnapshotMeter);
+
+    static SnapshotMeterChoices meterChoices;
+    /// <summary>What the player has chosen for the damage meters, one for the whole computer.</summary>
+    public static SnapshotMeterChoices MeterChoices => meterChoices ??= new(CharacterFolder.ForInstall());
+
     /// <summary>Whether a menu shows the entry now; true for an entry every client has.</summary>
     public static bool MenuShows(int id) => ExtendedMenu.Shown(ExtendedMenu.Find(id), Features);
     /// <summary>The same by the name in the data's menu table.</summary>

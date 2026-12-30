@@ -18,6 +18,9 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
     const string JobIcon = "export_job_icon_dps_meter";
     /// <summary>A bar's fill among the pictures without a name of its clip: over its mask, in the own row over the plate too.</summary>
     const int Fills = 1, OwnFill = 2;
+    /// <summary>The button more of a meter that has one, and the heads of its columns.</summary>
+    const string MoreButton = "export_btn_info";
+    const float HeadY = 34, HeadHigh = 22, ColumnGap = 6;
     /// <summary>The buttons' size on a phone; a finger takes the whole field round one.</summary>
     const float FingerScale = 2;
     /// <summary>The room for hh:mm:ss at the right end of the title.</summary>
@@ -48,12 +51,13 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
     {
         public NativeDamageMeter.Face Shows;
         public DrawLayer Root, Bar, Who, Value;
+        public readonly List<DrawLayer> More = new();
         public Rid Cut;
     }
 
     sealed class RowLook
     {
-        public DrawLayer Root;
+        public DrawLayer Root, Clip;
         public FaceLook Now, Next;
         public int Frame = -1;
     }
@@ -83,8 +87,10 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         Name = movie switch { PartyMovie => "PartyMeter", ChaosMovie => "ChaosMeter", _ => "OwnMeter" };
     }
 
-    public static void Ask(string movie, NativePictures pics)
+    /// <summary>The pictures; <paramref name="more"/>: with those of a meter that has further columns.</summary>
+    public static void Ask(string movie, NativePictures pics, bool more)
     {
+        if (more) Rests(pics, MoreButton);
         var n = Of(movie);
         Only(pics, n.Body, "m_bg");
         pics.Get(n.Mine, 0);
@@ -143,7 +149,7 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
                 var cut = NewLayer(root);
                 RenderingServer.CanvasItemSetCustomRect(cut.Id, true, new Rect2(0, 0, (float)NativeDamageMeter.RowWidth, (float)NativeDamageMeter.RowHigh));
                 RenderingServer.CanvasItemSetClip(cut.Id, true);
-                rows[i] = new RowLook { Root = root, Next = NewFace(cut, names.Gauge, Fills), Now = NewFace(cut, names.Gauge, Fills) };
+                rows[i] = new RowLook { Root = root, Clip = cut, Next = NewFace(cut, names.Gauge, Fills), Now = NewFace(cut, names.Gauge, Fills) };
                 if (i == 0) light = new NoticeFilm(this, pics, root, names.Top, TopLight);
             }
             var clockPicture = pics.Get(names.Timer, 0);
@@ -164,7 +170,13 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         head = NewLayer();
         words = NewLayer();
         clock = NewLayer();
-        for (int i = 0; i < buttons.Length; i++) buttons[i] = NewPart(names.Buttons[i], i, DrawButton);
+        for (int i = 0; i < buttons.Length; i++) buttons[i] = NewPart(SymbolOf(i), i, DrawButton);
+    }
+
+    string SymbolOf(int button)
+    {
+        if (meter.Buttons[0].Is != MeterButton.More) return names.Buttons[button];
+        return button == 0 ? MoreButton : names.Buttons[button - 1];
     }
 
     FaceLook NewFace(DrawLayer under, string symbol, int bar)
@@ -203,6 +215,13 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         line.Clear();
         var r = meter.Plate;
         DrawPicture(plate, pics.Stretch(names.Body + "/m_bg", (float)r.W, (float)r.H), At(r.X, r.Y));
+        if (meter.Tint != 0) RenderingServer.CanvasItemAddRect(plate.Id, new Rect2(At(r.X + 2, r.Y + 2), At(r.W - 4, r.H - 4)), Color.Color8((byte)(meter.Tint >> 16), (byte)(meter.Tint >> 8), (byte)meter.Tint, (byte)(meter.Tint >> 24)));
+        if (columns != meter.Columns)
+        {
+            columns = meter.Columns;
+            foreach (var row in rows)
+                RenderingServer.CanvasItemSetCustomRect(row.Clip.Id, true, new Rect2(0, 0, (float)(NativeDamageMeter.RowWidth + columns * NativeDamageMeter.ColumnWide), (float)NativeDamageMeter.RowHigh));
+        }
         if (meter.Single) { Place(mine.Root, NativeDamageMeter.RowX, meter.OwnY); return; }
         var from = pics.PlaceOf(names.Body, "m_MyRankLine") ?? Vector2.Zero;
         var (x, y) = meter.Line;
@@ -245,6 +264,12 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         if ((what & FaceMarks.Bar) != 0 && look.Cut.IsValid)
             RenderingServer.CanvasItemSetCustomRect(look.Cut, true, new Rect2(0, 0, (float)face.Filled, (float)NativeDamageMeter.RowHigh));
         if ((what & FaceMarks.Value) != 0) DrawLive(look.Value, field, face.Value.Text);
+        if ((what & FaceMarks.More) != 0)
+            for (int i = 0; i < Math.Max(look.More.Count, columns); i++)
+            {
+                if (i == look.More.Count) look.More.Add(NewLayer(look.Root));
+                if (i < columns && i < face.More.Length) DrawLive(look.More[i], Column(field, i), face.More[i].Text); else look.More[i].Clear();
+            }
         if ((what & FaceMarks.Who) == 0 || meter.Single) return;
         var l = look.Who;
         l.Clear();
@@ -254,6 +279,20 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         DrawPicture(l, pics.Get(JobIcon, job), pics.PlaceOf(names.Gauge, "m_jobIcon") ?? Vector2.Zero);
         DrawTextWithin(l, level, Number(face.Level), Vector2.Zero, level.Rect.Size.X - 4);
         DrawTextWithin(l, name, face.Name, Vector2.Zero, name.Rect.Size.X - 4);
+    }
+
+    int columns;
+    readonly Dictionary<(PictureText, int), PictureText> columnFields = new();
+
+    /// <summary>A value's field moved into a further column.</summary>
+    PictureText Column(PictureText field, int i)
+    {
+        if (!columnFields.TryGetValue((field, i), out var t))
+            columnFields[(field, i)] = t = field with
+            {
+                Rect = new Rect2((float)(NativeDamageMeter.RowWidth + i * NativeDamageMeter.ColumnWide) + ColumnGap, field.Rect.Position.Y, (float)NativeDamageMeter.ColumnWide - 2 * ColumnGap, field.Rect.Size.Y),
+            };
+        return t;
     }
 
     readonly Dictionary<int, int> jobs = new();
@@ -270,7 +309,18 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
     {
         head.Clear();
         if (!meter.Titled) return;
-        DrawLaid(head, title, LayOut(title, meter.Title), meter.Single ? Vector2.Zero : new Vector2(9, 9), shrink: true);
+        var at = meter.Single ? Vector2.Zero : new Vector2(9, 9);
+        var field = title;
+        // the button more takes the title's end
+        if (meter.Buttons[0] is { Is: MeterButton.More } first && !meter.Touch)
+            field = title with { Rect = new Rect2(title.Rect.Position, (float)first.X - 4 - at.X - title.Rect.Position.X, title.Rect.Size.Y) };
+        DrawLaid(head, field, LayOut(title, meter.Title), at, shrink: true);
+        for (int i = 0; i < columns; i++)
+        {
+            var name = Column(ownValue, i);
+            var room = new Rect2(name.Rect.Position.X, HeadY, name.Rect.Size.X, HeadHigh);
+            DrawTextWithin(head, name with { Rect = room }, meter.Heads[i], At(NativeDamageMeter.RowX, 0), room.Size.X - 4);
+        }
     }
 
     void DrawTime(bool label)
@@ -297,6 +347,6 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         float size = meter.Touch ? FingerScale : 1;
         var at = At(place.X + (place.W - NativeDamageMeter.ButtonWide * size) / 2, place.Y + (place.H - NativeDamageMeter.ButtonHigh * size) / 2);
         RenderingServer.CanvasItemSetTransform(p.Layer.Id, new Transform2D(0, new Vector2(size, size), 0, at));
-        DrawPicture(p.Layer, pics.Get(names.Buttons[p.Index], p.Frame), Vector2.Zero);
+        DrawPicture(p.Layer, pics.Get(SymbolOf(p.Index), p.Frame), Vector2.Zero);
     }
 }

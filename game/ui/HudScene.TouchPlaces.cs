@@ -287,7 +287,7 @@ public partial class HudScene
         {
             touchHomes[(int)part] = m.View.GetGlobalTransformWithCanvas() * new Vector2((float)e.x, (float)(e.y + meter.Plate.Y));
             float to = NativeDamageMeter.UnitMm * touchLayout.PxPerMm;
-            touchPlaces.SetNew(part, (float)NativeDamageMeter.Width * to, (float)(meter.Open ? meter.OpenHigh : meter.FoldedHigh) * to, (float)meter.LeastHigh * to, (float)meter.OneRowHigh * to);
+            touchPlaces.SetNew(part, (float)meter.Wide * to, (float)(meter.Open ? meter.OpenHigh : meter.FoldedHigh) * to, (float)meter.LeastHigh * to, (float)meter.OneRowHigh * to);
             return;
         }
         if (part == TouchHudPart.EventEntrance)

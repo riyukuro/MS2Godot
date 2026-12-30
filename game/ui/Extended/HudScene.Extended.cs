@@ -26,12 +26,17 @@ public partial class HudScene
     }
 
     /// <summary>The HUD is there: what the server opens by itself has its window.</summary>
-    void EnterExtended() => EnterWantedBoard();
+    void EnterExtended()
+    {
+        EnterWantedBoard();
+        EnterSnapshotMeter();
+    }
 
     void TickExtended()
     {
         TickFieldRewards();
         TickWantedBoard();
+        TickSnapshotMeter();
     }
 
     /// <summary>The HUD goes: the session no longer calls the windows.</summary>
