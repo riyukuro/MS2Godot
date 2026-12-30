@@ -182,6 +182,9 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
     /// before the cursor is known.</summary>
     public int GetCursorType() => face?.Type ?? -1;
 
+    /// <summary>The cursor shows its pressed picture: the only one in which the move cursor has its four arrows.</summary>
+    public bool Pressed => face?.Pressed == true;
+
     /// <summary>
     /// CMouseController::UpdateHover's cursor part (unit_140ad1860_mousecontroller.cpp:684-699): only while the cursor shows the
     /// hand or interact, it becomes interact when a pick is under the mouse (<paramref name="kind"/> not 0) and the hand

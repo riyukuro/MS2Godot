@@ -100,6 +100,7 @@ public class PointerFaceTests
             string at = $"step {step}, {what}, type {before} -> {type}";
             Assert.That(pair.Drawn.GetCursorType(), Is.EqualTo(type), at);
             Assert.That(pair.DrawnPicture(), Is.EqualTo(pair.MoviePicture()), at);
+            Assert.That(pair.Movie.Pressed, Is.EqualTo(pair.Drawn.Pressed), at + ": the pressed picture");
             if (hinted || !SystemCursorShapes.KeepsMovie(type)) Assert.That(pair.Face.Hint, Is.EqualTo(pair.MovieHint().Replace('\r', '\n')), at);
         }
     }
