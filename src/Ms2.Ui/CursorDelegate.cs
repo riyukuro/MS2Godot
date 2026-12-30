@@ -24,8 +24,9 @@ namespace Ms2.Ui;
 /// The press's "down" label and the release's hand and "up" label come for every left press and release, over a dialog or the
 /// field, from the cursor layer (<see cref="MouseCursorController.MouseDown"/>, <see cref="MouseCursorController.MouseUp"/>),
 /// which hears them before the movies do. So the press here only adds the drag, and the release only the types other than the
-/// hand, each followed by the label again ("down", "up"): the label plays on the cursor of the type shown, as checkTargetDown's
-/// drag and checkTargetUp's types come before the client's one "down" or "up".
+/// hand. The label follows again ("down", "up"): it plays on the cursor of the type shown, and checkTargetDown's drag and
+/// checkTargetUp's types come before the client's one "down" or "up". A press says "down" also without a drag: the mouse move that
+/// comes with it can have set a type and its "over", and the four arrows of the move cursor are in its pressed picture only.
 /// <para>The client's one delegate sees one mouseOut before the next mouseOver. Here a move from one movie to another runs the
 /// new movie's over before the old one's out (the top view's MouseMove, then the covered movie's out), so the cursor type
 /// and which delegate last set it (m_currentCursor) are shared: an out, or the watched target leaving the stage, puts the hand
@@ -475,9 +476,11 @@ public sealed class CursorDelegate
     void Down(AsObject t)
     {
         Classes();
+        if (ReferenceEquals(t, player.Stage)) return;   // pressed beside its parts: every movie over the pressed one hears that too
         owner = id;
         if (Is(t, dragTarget) && Is(player.RT.GetProperty(t, Name.Public("content")), icon)
-            || overContent != null && !ReferenceEquals(t, player.Stage) && overContent()) { ClearHoveredLink(); Fire(Drag); Label("down"); }
+            || overContent != null && overContent()) { ClearHoveredLink(); Fire(Drag); }
+        Label("down");
     }
 
     void Up(AsObject t)
