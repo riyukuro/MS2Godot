@@ -18,13 +18,15 @@ eng=$(dirname "$0")
 for a in "$@"; do
     case "$a" in
         --import) echo import >> "$eng/calls"; echo "ERROR: Error importing 'res://icon.svg'."; exit "$IMPORT_RC" ;;
-        --export-release|--export-debug) echo export >> "$eng/calls"; cp "$(dirname "$0")/../repo/game/export_presets.cfg" "$eng/presets.used" ;;
+        --export-release|--export-debug) mode=$a; echo export >> "$eng/calls"; cp "$(dirname "$0")/../repo/game/export_presets.cfg" "$eng/presets.used" ;;
     esac
     out=$a
 done
-case "$out" in *.apk) log=1_ExportDebug; gc=stock ;; *) log=1_ExportRelease; gc=Satori ;; esac
+case "$mode" in --export-debug) log=1_ExportDebug ;; *) log=1_ExportRelease ;; esac
+case "$out" in *.apk) gc=stock ;; *) gc=Satori ;; esac
 mkdir -p "$eng/editor_data/mono/build_logs/$log"
 echo "GC: $gc stand-in" > "$eng/editor_data/mono/build_logs/$log/msbuild_log.txt"
+[ -z "$AOT_SAYS" ] || printf '    Exec: %s\\n' "$AOT_SAYS" >> "$eng/editor_data/mono/build_logs/$log/msbuild_log.txt"
 dll=$MS2_GODOTSHARP
 [ "$SHIPS" != stock ] && [ -n "$dll" ] || dll=$eng/stock.dll
 case "$out" in
@@ -96,10 +98,10 @@ class ExportTest(unittest.TestCase):
         self.write(self.sharp, dll(ENGINE))
         self.write(os.path.join(self.eng, "stock.dll"), dll(STOCK))
 
-    def template(self, name, *abis):
+    def template(self, name, *abis, engine=b"\0mono_dl_fallback_register\0"):
         with zipfile.ZipFile(os.path.join(self.eng, name), "w") as z:
             for a in abis:
-                z.writestr(f"lib/{a}/libgodot_android.so", b"")
+                z.writestr(f"lib/{a}/libgodot_android.so", engine)
 
     @staticmethod
     def write(path, data):
@@ -109,7 +111,7 @@ class ExportTest(unittest.TestCase):
 
     def export(self, import_rc, platform="linux", game_rc=0, ships="engine", **more):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MS2_", "GODOT_ANDROID_")) and k not in ("ANDROID_HOME", "JAVA_HOME")}
-        env.update(self.tools if platform == "android" else {}, **more)
+        env.update(self.tools if platform == "android" else {}, **{"AOT_SAYS": "AOT: 7 methods in 2 libraries", **more})
         r = subprocess.run(["bash", os.path.join(self.root, "tools", "release", "export.sh"), platform, self.eng, self.out],
                            capture_output=True, text=True, env={**env, "PATH": self.path, "ENG": self.eng, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc), "SHIPS": ships})
         with open(os.path.join(self.eng, "calls")) as f:
@@ -230,6 +232,36 @@ class ExportTest(unittest.TestCase):
         self.assertEqual("true", self.preset()["package/signed"])
         self.assertEqual("false", self.preset(MS2_ANDROID_MODE="release")["package/signed"])
         self.assertEqual("true", self.preset(MS2_ANDROID_MODE="release", GODOT_ANDROID_KEYSTORE_RELEASE_PATH="/x")["package/signed"])
+
+    def test_a_release_apk_has_its_code_compiled_ahead_of_time_or_there_is_none(self):
+        def export(**more):
+            shutil.rmtree(self.out, ignore_errors=True)
+            return self.export(0, "android", MS2_ANDROID_MODE="release", **more)
+        r, _ = export()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("\nAOT: 7 methods in 2 libraries\n", r.stdout)
+        self.assertNotIn("new recording", r.stdout)
+        r, _ = export(AOT_SAYS="")
+        self.assertEqual(1, r.returncode)
+        self.assertIn("no C# was compiled ahead of time", r.stderr)
+        r, _ = export(AOT_SAYS="", MS2_ANDROID_AOT="0")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("no C# compiled ahead of time", r.stdout)
+
+    def test_an_export_passes_on_that_the_recording_is_old(self):
+        says = "AOT: 7 methods in 2 libraries\nAOT profile: make a new recording, it is 31 days old"
+        r, _ = self.export(0, "android", MS2_ANDROID_MODE="release", AOT_SAYS=says, GITHUB_ACTIONS="true")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("\n::warning::AOT profile: make a new recording, it is 31 days old\n", r.stdout)
+
+    def test_an_engine_that_does_not_find_the_code_stops_a_release_before_the_import(self):
+        self.template("android_release.apk", "arm64-v8a", engine=b"mono_set_crash_chaining")
+        open(os.path.join(self.eng, "calls"), "w").close()
+        r, calls = self.export(0, "android", MS2_ANDROID_MODE="release")
+        self.assertEqual((2, []), (r.returncode, calls), r.stdout + r.stderr)
+        self.assertIn("does not find C# compiled ahead of time", r.stderr)
+        r, _ = self.export(0, "android", MS2_ANDROID_MODE="release", MS2_ANDROID_AOT="0", AOT_SAYS="")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
 
     def test_an_apk_holds_the_processors_of_its_template(self):
         self.template("android_debug.apk", "arm64-v8a")

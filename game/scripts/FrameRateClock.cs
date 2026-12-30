@@ -27,6 +27,7 @@ public partial class FrameRateClock : Node
             AddChild(screens);
         }
         GcRecorder.Start();                                             // diagnostic, off unless MS2_GCLOG is set
+        if (SpeedProbe.Enabled) AddChild(new SpeedProbe());             // diagnostic, off unless MS2_SPEEDPROBE is set
         if (MemProbe.Enabled) AddChild(new MemProbe());                 // diagnostic, off unless MS2_MEMPROBE is set
     }
 

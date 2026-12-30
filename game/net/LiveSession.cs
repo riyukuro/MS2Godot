@@ -2173,6 +2173,7 @@ public partial class LiveSession : Node
 
     public override void _ExitTree()
     {
+        AndroidFiles.WifiAwake(false);
         Field.Built -= OnFieldBuilt;
         ProfileImageService.Images.Arrived -= PictureArrived;
         if (boardMarksReady != null) ProfileImageService.Marks.Ready -= boardMarksReady;     // static events: the boards' fill
@@ -4127,6 +4128,7 @@ public partial class LiveSession : Node
     {
         FieldProperties.StepLights((float)delta);   // WorldService::UpdateAmbientLight/UpdateDirectionalLight (worldservice_1.cpp:9736-9737)
         RandomTargetEffects.Update((uint)Time.GetTicksMsec());   // CRandomTargetEffectController::Update (worldservice_1.cpp:9918)
+        AndroidFiles.WifiAwake((game ?? login) is { IsClosed: false });   // a refused login stays here, closed, until the next try
         TickTimeScale();   // before the game check: a ramp started in the game still ends when the link is gone
         if (game == null) { PumpLogin(); return; }
         FreeOldLayers();

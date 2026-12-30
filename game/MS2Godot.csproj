@@ -147,6 +147,8 @@
   <Import Project="../engine/satori/satori.targets" />
   <!-- the engine build's own GodotSharp.dll when the build names one (every export does), else the stock package's -->
   <Import Project="../engine/godotsharp.targets" />
+  <!-- the Android export's machine code ahead of time (tools/android/aot) -->
+  <Import Project="../tools/android/aot/aot.targets" />
   <!--
     The libraries' machine code ahead of time (ReadyToRun), so a first call does not wait for the JIT: Godot loads the
     assemblies from memory, where the runtime ignores precompiled code, so scripts/Precompiled.cs loads these images from

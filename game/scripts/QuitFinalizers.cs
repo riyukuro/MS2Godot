@@ -41,8 +41,8 @@ public partial class QuitFinalizers : Node
     public override void _Notification(int what)
     {
         if (!OperatingSystem.IsAndroid()) return;
-        if (what == NotificationApplicationPaused) { CrashReport.Pause(); BackgroundMemory.Paused(); }
-        else if (what == NotificationApplicationResumed) { CrashReport.Resume(); BackgroundMemory.Resumed(); }
+        if (what == NotificationApplicationPaused) { CrashReport.Pause(); BackgroundMemory.Paused(); AndroidFiles.WifiPaused(true); }
+        else if (what == NotificationApplicationResumed) { CrashReport.Resume(); BackgroundMemory.Resumed(); AndroidFiles.WifiPaused(false); }
     }
 
     // the engine takes the root's first node's focused element as the window's focus when no Control holds the GUI focus

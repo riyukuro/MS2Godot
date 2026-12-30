@@ -163,6 +163,7 @@ public static class Hook
     public const string LIVE_WATCH_SECONDS = "MS2_LIVE_WATCH_SECONDS";
     public const string MEMPROBE = "MS2_MEMPROBE";
     public const string MEMPROBE_S = "MS2_MEMPROBE_S";
+    public const string SPEEDPROBE = "MS2_SPEEDPROBE";
     public const string MSEARCH_OUT = "MS2_MSEARCH_OUT";
     public const string NOGLOW = "MS2_NOGLOW";
     public const string NOPARTICLES = "MS2_NOPARTICLES";
@@ -335,6 +336,7 @@ public static class Hook
     public const string LIVE_WATCH_SECONDS = null;
     public const string MEMPROBE = null;
     public const string MEMPROBE_S = null;
+    public const string SPEEDPROBE = null;
     public const string MSEARCH_OUT = null;
     public const string NOGLOW = null;
     public const string NOPARTICLES = null;

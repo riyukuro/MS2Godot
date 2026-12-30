@@ -66,7 +66,7 @@ public partial class FieldContents : Node3D
     /// <summary>The pipeline wait went on past the settle's other holds (it alone kept the loading screen up).</summary>
     bool pipesExtended;
     /// <summary>True while a field's loading screen waits with effect files queued (<see cref="Net.EffectPreload.HeldBudgetMs"/>).</summary>
-    public static bool SettleHeldForPreload { get; private set; }
+    public static bool SettleHeldForPreload { get; internal set; }
     /// <summary>The field build's entity count (the client's GetBlockInfo count / total), shown by the loading screen.</summary>
     public LoadCount Load;
     bool moving;
