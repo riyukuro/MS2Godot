@@ -22,6 +22,9 @@ public class PoolThreadEngineCallTests
         new("tests/BeforeAfter.cs", "Dispatcher.SynchronizationContext.Post(_ => Attach(), null)", null,
             "the measuring tool's start (only with MS2_BA set): the timer puts Attach on the main thread's managed queue " +
             "(a BlockingCollection, no engine), which the engine empties once a frame and no more after the quit; Attach stops the timer"),
+        new("tests/BusEar.cs", "new Thread(Listen)", null,
+            "a check's ear on an audio bus, also in a frame that takes long: it only reads the bus's level (the audio server's own, written by " +
+            "the mixer's thread); the check disposes it before it quits, which waits for the thread"),
         new("audio/FieldAudio.cs", "SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure)", "sink.Gate",
             "DecodeSegmentInto, every music segment made ready (the cue's, the next one's, an outgoing voice's): the bank payload " +
             "read (SoundClip.Mp3, Fsb5.ReadPayload, a file read), MpegStream, MpegFrameRun, " +

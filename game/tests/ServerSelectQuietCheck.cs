@@ -32,15 +32,12 @@ public partial class ServerSelectQuietCheck : Node
 /// <summary>The check's driver, at the tree root so it outlives the scene changes.</summary>
 public partial class ServerSelectQuietDriver : Node
 {
-    const float HeardDb = -60f;
     /// <summary>A piece that plays for less than this was started for nothing.</summary>
     const double MomentSeconds = 2.0;
     const int LongFrameMs = 250;
 
     int failures;
-    volatile bool listening = true;
-    volatile float loudest = -200f;
-    long heardMs;
+    BusEar ear;
     bool opened, preparing;
 
     /// <summary>A sound a music voice plays: when it came and when it was last there. <see cref="Follows"/>: the same voice's next one, as an
@@ -77,29 +74,16 @@ public partial class ServerSelectQuietDriver : Node
         var args = OS.GetCmdlineUserArgs();
         string ways = "launcher";
         for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--ways") ways = args[i + 1];
-        var ear = new Thread(Listen) { IsBackground = true };
-        ear.Start();
+        ear = new BusEar(0);
         try
         {
             if (ways == "screens") await Screens();
             else await Prepared(ways == "launcher");
         }
         catch (Exception e) { Fail(e.ToString()); }
-        listening = false;
-        ear.Join();
+        ear.Dispose();
         GD.Print($"server select quiet ({ways}): {(failures == 0 ? "ok" : "FAIL")}, {failures} failures");
         GetTree().Quit(failures == 0 ? 0 : 1);
-    }
-
-    void Listen()
-    {
-        while (listening)
-        {
-            float db = AudioServer.GetBusPeakVolumeLeftDb(0, 0);
-            if (db > loudest) loudest = db;
-            if (db > HeardDb) Interlocked.Increment(ref heardMs);
-            Thread.Sleep(1);
-        }
     }
 
     public override void _Process(double delta)
@@ -145,8 +129,8 @@ public partial class ServerSelectQuietDriver : Node
         {
             if (!await Until(() => GetTree().CurrentScene is LauncherScene, 60)) { Fail("no server select page"); return; }
             await Wait(3);
-            GD.Print($"server select quiet: {prepared.Count} pieces in the preparation, loudest {loudest:F1} dB, heard for about {Interlocked.Read(ref heardMs)} ms");
-            if (loudest > HeardDb) Fail($"something was heard on the way to the server select page: {loudest:F1} dB, about {Interlocked.Read(ref heardMs)} ms");
+            GD.Print($"server select quiet: {prepared.Count} pieces in the preparation, loudest {ear.Loudest:F1} dB, heard for about {ear.HeardMs} ms");
+            if (ear.Loudest > BusEar.HeardDb) Fail($"something was heard on the way to the server select page: {ear.Loudest:F1} dB, about {ear.HeardMs} ms");
             if (pieces.Any(p => !p.Ended)) Fail("music plays on the server select page");
             return;
         }
