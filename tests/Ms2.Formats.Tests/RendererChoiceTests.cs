@@ -108,4 +108,16 @@ public class RendererChoiceTests
         Assert.That(PipelineWarmupStamp.ForwardPlusRan("Adreno (TM) 640 | Qualcomm | 1.1.128 |  | e1f1 | shaders 9 | msaa 0 | pt 0\n", Forward), Is.True, "an older build's, without a driver");
         Assert.That(PipelineWarmupStamp.ForwardPlusRan(Forward.Replace("640", "730"), Forward), Is.False);
     }
+
+    [Test]
+    public void TryingTheOtherRendererKeepsTheFirstOnesStamp()
+    {
+        string stamp = PipelineWarmupStamp.Next(PipelineWarmupStamp.Next(null, Forward), Mobile);
+        Assert.That(PipelineWarmupStamp.Due(stamp, Forward), Is.False, "back on Forward+: no second warm-up");
+        Assert.That(PipelineWarmupStamp.ForwardPlusRan(stamp, Forward), Is.True);
+        stamp = PipelineWarmupStamp.Next(stamp, Mobile.Replace("0123", "4567"));
+        Assert.That(PipelineWarmupStamp.Due(stamp, Mobile), Is.True, "Mobile's own older build goes");
+        Assert.That(PipelineWarmupStamp.ForwardPlusRan(stamp, Forward), Is.True, "a phone that has run Forward+ stays known through updates");
+        Assert.That(PipelineWarmupStamp.Next(stamp, Mobile.Replace("640", "730")), Does.Not.Contain("640"), "another GPU's lines go");
+    }
 }

@@ -57,11 +57,12 @@ public static class PipelineWarmupStamp
     public static bool Due(string stamp, string key) => !Lines(stamp).Contains(key.Trim());
 
     /// <summary>The stamp's text after a warm-up for <paramref name="key"/>: the lines of <paramref name="stamp"/> for the
-    /// same machine and build, then <paramref name="key"/>.</summary>
+    /// same machine and build, and the other renderer's for the same GPU (going back to it warms up nothing it has already, and
+    /// <see cref="ForwardPlusRan"/> goes by them), then <paramref name="key"/>.</summary>
     public static string Next(string stamp, string key)
     {
         key = key.Trim();
         string prefix = Prefix(key);
-        return string.Join("\n", Lines(stamp).Where(l => l != key && Prefix(l) == prefix).Distinct().Append(key)) + "\n";
+        return string.Join("\n", Lines(stamp).Where(l => l != key && (Prefix(l) == prefix || IsMobile(l) != IsMobile(key) && Gpu(l) == Gpu(key))).Distinct().Append(key)) + "\n";
     }
 }
