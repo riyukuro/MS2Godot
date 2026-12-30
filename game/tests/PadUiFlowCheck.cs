@@ -35,6 +35,8 @@ public partial class PadUiFlowCheck : Node
             System.IO.Directory.CreateDirectory(tempDir);
             GameOptions.FilePathOverride = System.IO.Path.Combine(tempDir, "GameOption.xml");
         }
+        // over a settings file without the mark, left by another check, the news open on the launcher and take the first press
+        if (Godot.FileAccess.FileExists(Settings.UserConfig)) Settings.SaveNewsSeen(Ms2.Ui.Launch.WhatsNew.Newest);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new PadUiFlowDriver { TempOptionsDir = tempDir });
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://flow/flow.tscn");
     }

@@ -27,7 +27,7 @@ public sealed class NativeFieldView
     string hint;
     Color hintColor;
     bool redraw = true, lit, held, shown, focused;
-    const float HintRim = 2;   // what stays free behind a hint made smaller
+    const float HintRim = 2;   // what stays free behind a hint: one that ends at the edge looks cut
     double timer;
     int caretVersion = -1;
 
@@ -98,8 +98,8 @@ public sealed class NativeFieldView
         {
             if (!string.IsNullOrEmpty(hint))
             {
-                // a hint wider than the field is made smaller, halfway down the line: nobody can move it to read its end
-                float width = text.WholeWidth(style, hint), size = width > room.Size.X ? (room.Size.X - HintRim) / width : 1;
+                // a hint too wide for the field is made smaller, halfway down the line: nobody can move it to read its end
+                float width = text.WholeWidth(style, hint), size = Mathf.Min(1, (room.Size.X - HintRim) / width);
                 text.Draw(line.Cut(room), size < 1 ? style.Sized(style.Grown * size) : style, hint, new Rect2(place.Position + new Vector2(0, lineHeight * (1 - size) / 2), place.Size),
                     Vector2.Zero, Vector2.One, hintColor, line.Pages);
             }

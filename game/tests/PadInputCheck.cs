@@ -249,6 +249,10 @@ public partial class PadInputDriver : Node
             case 9:
                 Button(JoyButton.Back, false);
                 Check(!PadInput.Shared.CursorMode, "the select button did not switch the cursor mode off");
+                // an open window has the pad's focus, and with it the shoulder buttons: the bag goes, and the daily missions, which
+                // open by themselves in the first frame with a session (DailyMissionFrame), count as opened
+                hud.CloseInventoryScripted();
+                typeof(HudScene).GetField("dailyAutoOpened", Private | PrivateStatic)!.SetValue(hud, true);
                 // the held attack: the keyboard's key held, the pad's button tapped
                 var keys = ((UiModel)typeof(HudScene).GetField("hudModel", Private)!.GetValue(hud)).Keys;
                 foreach (int id in keys.KeysOfAction(0x49401))
@@ -271,7 +275,7 @@ public partial class PadInputDriver : Node
                 Button(JoyButton.RightShoulder, true);
                 break;
             case 12:
-                Check(session.PickupKeyHeld, "the pad pickup button held is not the live state's");
+                Check(session.PickupKeyHeld, $"the pad pickup button held is not the live state's (its action {PadInput.Shared.Keys?.GetKeyAction(GamePadKeys.R1):x}, down {KeyIdDown(GamePadKeys.R1)}, the window with the pad {(PadInput.Shared.WindowFocus ? hud.PadWindowFocus.Window?.GetType().Name : "none")})");
                 session.PickupKeyHeld = false;   // the field's leave (LiveSession's drop layer exit)
                 break;
             case 13:
@@ -297,7 +301,7 @@ public partial class PadInputDriver : Node
             case 17:
                 Check(!Input.IsMouseButtonPressed(MouseButton.Left), "the pad pulled with its click held left the left mouse button down");
                 Check(PadInput.Shared.CursorMode, "the pad pulled left the cursor mode (the client keeps it)");
-                Check(CursorType == MouseCursorController.Hand, $"the pad pulled still shows cursor type {CursorType}");
+                Check(CursorType is MouseCursorController.Hand or MouseCursorController.Interact, $"the pad pulled does not show the mouse's cursor, the hand or the one over what can be used: type {CursorType}");
                 Button(JoyButton.LeftStick, false);
                 Pulled(true);
                 break;

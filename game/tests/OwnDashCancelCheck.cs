@@ -142,7 +142,8 @@ public partial class OwnDashCancelDriver : Node
             GD.Print($"own dash cancel: Flame Wave part on the body at {cast.Origin}, x {cast.Basis.X}, z {cast.Basis.Z}, body rotZ {player.FacingRotZ}");
     }
 
-    bool Alive(EffectInstance e) => GodotObject.IsInstanceValid(e) && !e.IsQueuedForDeletion();
+    // a part that ended waits outside the tree for its next use
+    bool Alive(EffectInstance e) => GodotObject.IsInstanceValid(e) && !e.IsQueuedForDeletion() && e.IsInsideTree() && !e.Finished;
 
     void Dash()
     {

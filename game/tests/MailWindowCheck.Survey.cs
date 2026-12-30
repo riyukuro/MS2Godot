@@ -34,6 +34,7 @@ public partial class MailWindowDriver
         if (!native) return;
         await Questions();
         await Switch();
+        if (Settings.TextSize == 100) await LongTabs();
         await Life();
         Call("OpenMailSend", book.Find(101));
         writing = true;
@@ -66,10 +67,10 @@ public partial class MailWindowDriver
         public void Same(string what, double a, double b, double by = 0) =>
             d.Check(Math.Abs(a - b) <= Near + by, FormattableString.Invariant($"{where}, {what}: {a:0.0} and {b:0.0} are more than a pixel apart"));
         /// <summary>A label in the middle of its button, with room at both sides.</summary>
-        public Rect2 Label(string what, (double X, double Y, double W, double H) b, double rim)
+        public Rect2 Label(string what, (double X, double Y, double W, double H) b, double rim, double shift = 0)
         {
             var at = Ink(what, (b.X + rim, b.Y + rim, b.W - 2 * rim, b.H - 2 * rim));
-            Same(what + ", middle", at.GetCenter().X, b.X + b.W / 2, 0.5);
+            Same(what + ", middle", at.GetCenter().X, b.X + b.W / 2 + shift, 0.5);
             d.Check(at.Position.X > b.X + rim + 0.5 && at.End.X < b.X + b.W - rim - 0.5, $"{where}, {what} touches its button's edge");
             return at;
         }
@@ -97,7 +98,8 @@ public partial class MailWindowDriver
     {
         var marked = new[] { MailSpot.ReadMarked, MailSpot.TakeMarked, MailSpot.DeleteMarked };
         for (int i = 0; i < 2; i++) d.Label("tab " + i, (MailWindow.TabX + i * MailWindow.TabStep, MailWindow.TabY + 6, MailWindow.TabWidth, MailWindow.TabHeight - 6), 3);
-        d.Label("write", MailWindow.Box(MailSpot.Write), 7);
+        // the movie's text field keeps an edge behind the words: they stand a unit left of the button's middle there, and here
+        d.Label("write", MailWindow.Box(MailSpot.Write), 7, -1);
         double top = 0;
         foreach (var b in marked)
         {
@@ -119,6 +121,37 @@ public partial class MailWindowDriver
             var mark = d.Ink($"mark {i}", (MailWindow.ListX + MailWindow.MarkX, y + MailWindow.MarkY, MailWindow.MarkSize, MailWindow.MarkSize), 30);
             d.Same($"row {i}, mark", mark.GetCenter().Y, y + MailWindow.RowHeight / 2.0, 1);
         }
+    }
+
+    /// <summary>The tabs' names too long for them: as high as in the original window.</summary>
+    async Task LongTabs()
+    {
+        int[] tabs = [0, 1];
+        using var labels = new LongLabels(Field<UiAssets>("assets"), tabs.Select(MailWindowState.TabLabel));
+        await LongLabels.Compare(async original =>
+        {
+            Open(20);
+            await Seconds(0.8);
+            Check(Mail.Native == null == original, $"original windows {original}: the mailbox is of that kind");
+            Move(new Vector2(3, 3));
+            await Seconds(0.5);
+            return tabs.Select(i =>
+            {
+                Vector2 from = At(MailWindow.TabX + i * MailWindow.TabStep + 3, MailWindow.TabY + 5);
+                return new Rect2(from, At(MailWindow.TabX + i * MailWindow.TabStep + MailWindow.TabWidth - 3, MailWindow.TabY + MailWindow.TabHeight - 2) - from);
+            }).ToArray();
+        }, () => Picture("long-tabs"), tabs.Select(i => "mail tab " + i).ToArray(), Check);
+        Open(20);
+        await Seconds(0.8);
+    }
+
+    int pictures;
+    async Task<Image> Picture(string name)
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = GetViewport().GetTexture().GetImage();
+        if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{name}-{++pictures}.png"));
+        return image;
     }
 
     static (double, double, double, double) Shrunk((double X, double Y, double W, double H) b, double by) => (b.X + by, b.Y + by, b.W - 2 * by, b.H - 2 * by);

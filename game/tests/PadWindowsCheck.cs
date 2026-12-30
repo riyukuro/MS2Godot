@@ -32,6 +32,7 @@ public partial class PadWindowsCheck : Node
         if (Arg("--size")?.Split('x') is [var w, var h]) size = new Vector2I(int.Parse(w), int.Parse(h));
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         MoveInput.GamePad = true;
+        Settings.UiScale = 100;     // not the size a run before this one kept
         Settings.TextSize = int.Parse(Arg("--text") ?? "100");
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new PadWindowsDriver { Name = "PadWindowsDriver" });
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");

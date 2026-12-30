@@ -66,9 +66,10 @@ public abstract partial class GuildCanvasBase : NativeWindowCanvas
     protected void One(DrawLayer l, PictureText t, string s, Vector2 at, double room = 0, Color? color = null)
     {
         if (string.IsNullOrEmpty(s)) return;
-        t = Line(t);
         float most = t.Rect.Size.X - 4;
-        DrawTextWithin(l, t, s, at, room > 0 ? Math.Min(most, (float)room) : most, color, middle: true);
+        if (room > 0) most = Math.Min(most, (float)room);
+        bool top = StaysAtTop(t) && TextWidth(t, s) > most;
+        DrawTextWithin(l, top ? t : Line(t), s, at, most, color, middle: !top);
     }
     protected void One(DrawLayer l, string symbol, string child, string s, Vector2 at, double room = 0, Color? color = null) => One(l, Field(symbol, child), s, at, room, color);
 

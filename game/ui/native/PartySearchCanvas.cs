@@ -172,7 +172,7 @@ public sealed partial class PartySearchCanvas : NativeWindowCanvas
         DrawPicture(p.Layer, pic, at);
         var t = Named(own, TextField);
         if (width > 0) t = t with { Rect = new Rect2(1, t.Rect.Position.Y, width - 2, t.Rect.Size.Y) };
-        DrawTextWithin(p.Layer, t, assets.Str(label), at, t.Rect.Size.X - 4, middle: TextWidth(t, assets.Str(label)) > t.Rect.Size.X - 4);
+        DrawFitted(p.Layer, t, assets.Str(label), at);
     }
 
     void DrawButtons()

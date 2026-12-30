@@ -241,14 +241,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         float sign = icon.Bounds.Size.X, room = width - 2 * WriteRim - sign - WriteGap, text = Math.Min(room, TextWidth(t, s)), left = (width - sign - WriteGap - 4 - text) / 2;
         DrawPicture(p.Layer, icon, at + new Vector2(left, WriteSignTop + signDown) - icon.Bounds.Position);
         t = t with { Rect = new Rect2(left + sign + WriteGap - 2, WriteTop + down, text + 4, WriteHeight) };
-        DrawTextWithin(p.Layer, t, s, at, room, middle: TextWidth(t, s) > room);
-    }
-
-    /// <summary>A one-line text at its own place, or smaller and in the middle of its field when it is wider than that.</summary>
-    void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at)
-    {
-        float room = t.Rect.Size.X - 4;
-        DrawTextWithin(l, t, s, at, room, middle: TextWidth(t, s) > room);
+        DrawFitted(p.Layer, t, s, at, room);
     }
 
     /// <summary>A line with markup in its field. Made smaller to fit, it stays in the middle of the line, as in the movie.</summary>
@@ -419,7 +412,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
             if (sign == null) { DrawRich(head, t, s, PageAt, shrinks: true); continue; }
             var icon = pics.Get(sign);
             float room = (float)width - 4 - icon.Bounds.Size.X - MoneyGap, drawn = Math.Min(room, TextWidth(t, s));
-            DrawTextWithin(head, t, s, PageAt, room, middle: TextWidth(t, s) > room);
+            DrawFitted(head, t, s, PageAt, room);
             DrawPicture(head, icon, PageAt + new Vector2((float)x + 2 + drawn + MoneyGap - icon.Bounds.Position.X, (float)y - icon.Bounds.Position.Y));     // its top is the text's, as in the movie
         }
     }

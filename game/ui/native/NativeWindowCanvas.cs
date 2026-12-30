@@ -346,7 +346,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             if (p.Frame < p.Rest && !p.Runs) { p.Runs = true; running.Add(p); }
         }
         p.Layer.Clear();
-        p.Draw(p);
+        DrawPart(p);
     }
 
     void ShowPress(Part p, string state)
@@ -367,7 +367,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             var p = running[i];
             p.Time += delta;
             int f = Math.Min(p.Rest, p.First + (int)(p.Time * Fps));
-            if (f != p.Frame && p.State != null) { p.Frame = f; p.Layer.Clear(); p.Draw(p); drew = true; }
+            if (f != p.Frame && p.State != null) { p.Frame = f; p.Layer.Clear(); DrawPart(p); drew = true; }
             if (f < p.Rest && p.State != null) continue;
             p.Runs = false;
             running.RemoveAt(i);
@@ -383,6 +383,28 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         Move(delta);
         if (drew) TextPainter.End();
     }
+
+    void DrawPart(Part p) { drawing = p; p.Draw(p); drawing = null; }
+    Part drawing;       // the one that is being drawn
+
+    // ---- where a label too long for its button stands
+
+    /// <summary>Whether <paramref name="t"/> is the label of the button, tab or row that is being drawn, and one that begins where its full
+    /// size does when it is made smaller to fit. That is so for every kind with a one-line field but the headings of lists; where the field
+    /// breaks lines the movie makes them small enough to fill it, and the one larger line drawn here goes halfway down (measured in every
+    /// movie, tools/As3Run labels). The journal cuts a quest's name, so ours goes halfway down, beside its box. At a larger text size all go halfway down.</summary>
+    protected bool StaysAtTop(PictureText t) =>
+        drawing != null && t.Name == LabelField && !t.Style.Wrap && !LargeText && !Halfway.Contains(drawing.Symbol);
+    const string LabelField = "textField";
+    static readonly HashSet<string> Halfway = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "export_renderer_category", "export_renderer_category_low", "export_renderer_category_symbol",
+        "UIShopDialog_renderer_category_symbol", "UIShopDialog_renderer_gacha_category_symbol", "UITradeDialogEx_btn_262TypeB",
+        Ms2.Ui.Hud.QuestWindowState.QuestRow,
+    };
+
+    /// <summary>Whether <paramref name="t"/> is the label of the button that is being drawn and breaks lines: a smaller line goes halfway down.</summary>
+    bool BreaksLines(PictureText t) => drawing != null && t.Name == LabelField && t.Style.Wrap;
 
     // ---- pictures and texts
 
@@ -404,12 +426,18 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             if (!full && DrawnWidth(t, s) > TextPainter.TextRect(t.Rect, t.Scale).Size.X + 0.01f)
             {
                 var (block, size) = LaidOut(style, Plain(s), t.Rect.Size.X / t.Scale.X, t.Rect.Size / t.Scale - new Vector2(4, 4), true);
-                // one smaller line stays in the middle of the one it would have been
-                DrawBlock(l, t, style, block, size, at, color, middle || block.Count > 1 ? null : (1 - size) / 2 * block.Height);
+                // one smaller line stays in the middle of the one it would have been, a button's label at its top
+                DrawBlock(l, t, style, block, size, at, color, middle || block.Count > 1 || BreaksLines(t) ? null : StaysAtTop(t) ? 0 : (1 - size) / 2 * block.Height);
                 return block.Count > 1 ? 0 : block.Width * size * t.Scale.X;
             }
         }
         if (middle) t = Middle(t);
+        if (full && style.Grown > 1)
+        {
+            // the painter makes a line the text size option grew smaller again towards the top of its field: it stays in the middle of the one it would have been
+            float smaller = TextPainter.Shrink(style, text.WholeWidth(style, s, t.Scale.Y), t.Rect, t.Scale);
+            if (smaller < 1) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, (1 - smaller) / 2 * assets.LineRatios(style.FontClass).Height * style.Size * t.Scale.Y), t.Rect.Size) };
+        }
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var item = whole || text.Fits(style, s, field, t.Scale) ? l.Id : l.Cut(TextPainter.TextRect(field, t.Scale));
         text.Draw(item, style, s, field, t.Start, t.Scale, color ?? style.Color, l.Pages);
@@ -461,13 +489,15 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected float WrappedHeight(PictureText t, string s) => text.Rich(StyleOf(t), Plain(s), t.Rect.Size.X, static _ => default).Height;
 
     /// <summary><see cref="DrawText"/>, the letters made smaller when the text is wider than <paramref name="room"/>, but not smaller
-    /// than the movies make them (then it is cut at its field); <paramref name="middle"/>: halfway down its field;
+    /// than the movies make them (then it is cut at its field); <paramref name="middle"/>: halfway down its field, where a smaller label
+    /// of a button that breaks lines always goes;
     /// <paramref name="most"/>: the largest share of its size.</summary>
     protected internal void DrawTextWithin(DrawLayer l, PictureText t, string s, Vector2 at, float room, Color? color = null, bool middle = false, float most = 1)
     {
         var style = StyleOf(t);
         float width = string.IsNullOrEmpty(s) ? 0 : text.WholeWidth(style, s, t.Scale.Y), size = Math.Min(most, Smaller(style, width, room, t.Scale.Y));
         if (size == 1) { DrawText(l, middle ? Middle(t) : t, s, at, color); return; }
+        middle |= BreaksLines(t);
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var item = width * size <= room + .1f ? l.Id : l.Cut(TextPainter.TextRect(field, t.Scale));
         if (t.Scale == Vector2.One)
@@ -481,6 +511,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (middle) t = Middle(t, size);
         text.Draw(item, style.Sized(style.Grown * size), s, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, t.Scale, color ?? style.Color, l.Pages);
     }
+
+    /// <summary>One line at its own place. Wider than <paramref name="room"/> it is made smaller: halfway down its field, a button's label
+    /// at its top (<see cref="StaysAtTop"/>).</summary>
+    protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at, float room) =>
+        DrawTextWithin(l, t, s, at, room, middle: !StaysAtTop(t) && TextWidth(t, s) > room);
+    protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at) => DrawFitted(l, t, s, at, t.Rect.Size.X - 4);
 
     /// <summary>The hint of an empty search field with <paramref name="room"/> for it (<see cref="SearchHint"/>).</summary>
     protected string SearchHintIn(PaintStyle style, string sentence, float room, float scale = 1) =>
@@ -610,6 +646,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (string.IsNullOrEmpty(html)) return;
         var (block, size) = LaidOut(t, html, shrinks, freely);
+        middle |= size < 1 && block.Count == 1 && BreaksLines(t);       // one line because its broken lines would be smaller
         DrawBlock(l, t, StyleOf(t), block, size, at, color, middle ? null : bottom ? Math.Max(0, t.Rect.Size.Y / t.Scale.Y - 4 - block.Height * size) : 0);
     }
 

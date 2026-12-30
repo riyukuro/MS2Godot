@@ -54,6 +54,7 @@ sealed class PresetCase : TableCase
 {
     public override string MovieField => "skillAutoDistributeMovie";
     public override string ControllerField => "skillAutoDistribute";
+    public override bool OwnMiddle => true;
     public override Type Page => typeof(PhoneSkillPresetWindow);
     IReadOnlyList<AutoDistributePreset> presets;
     public override void Prepare() => presets = WindowStates.Presets(D.Field<UiAssets>("assets"));

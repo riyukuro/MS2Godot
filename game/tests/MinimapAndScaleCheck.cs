@@ -407,6 +407,7 @@ public partial class MinimapAndScaleDriver : Node
         int fourK = Settings.ApplyFirstRunUiScale(3840, 2160, 1.0f, hasGameOptionFile: false, persist: true);
         if (fourK != 150 || Settings.UiScale != 150 || UiScale.ExtraScalePercent != 150)
             Fail($"fresh 4K expected 150%, got {fourK} (Settings={Settings.UiScale}, UiScale={UiScale.ExtraScalePercent})");
+        if (Settings.NewsSeen != Ms2.Ui.Launch.WhatsNew.Newest) Fail($"a fresh install would open the window of what is new: seen is '{Settings.NewsSeen}'");
         var banner = FirstRunScaleBanner.Ensure(this);
         await Frames(8);
         if (banner == null || !banner.Shown) Fail("FirstRunScaleBanner did not show on fresh 4K suggestion");

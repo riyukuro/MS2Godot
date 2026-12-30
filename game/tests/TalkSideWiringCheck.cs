@@ -158,7 +158,7 @@ public partial class TalkSideWiringDriver : Node
         if (!await Until(() => Up(c), 600)) { Check(false, "the auto-use window did not load"); return; }
         await Frames(10);
         // a row with a bound slot looks its item up on each cooldown event
-        Check(((object[])typeof(ItemAutoUseOptionController).GetField("slotObjects", Private)!.GetValue(c)!).Any(o => o != null), "no auto-use row has its slot");
+        Check(c.Native != null || ((object[])typeof(ItemAutoUseOptionController).GetField("slotObjects", Private)!.GetValue(c)!).Any(o => o != null), "no auto-use row has its slot");   // only the movie binds slots
         if (!await Until(() => ReferenceEquals(HudField<Ms2.Ui.Skills.SkillCooltimes>("cooltimesWired"), session.Cooltimes), 600)) { Check(false, "the HUD did not take the session's cooldowns"); return; }
         int asked = 0;
         var find = c.FindPetItem;

@@ -276,6 +276,7 @@ public partial class QuestWindowDriver : Node
                 switch (p)
                 {
                     case "align": await CheckAlign(); break;
+                    case "long": await CheckLong(); break;
                     case "texts": await CheckTexts(); break;
                     case "life": await CheckLife(); break;
                     case "search": await CheckSearch(); break;

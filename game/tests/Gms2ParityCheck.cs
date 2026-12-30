@@ -303,7 +303,9 @@ public partial class Gms2ParityCheck : Node3D
             ownPlayer.SetPhysicsProcess(false);
             Check(Look.PlayerLook.BuiltItem(ownPlayer, EquipSlot.CL) == starterCl, $"1410 pre-bind CL={Look.PlayerLook.BuiltItem(ownPlayer, EquipSlot.CL)}");
 
-            typeof(LiveSession).GetMethod("BindPlayer", Priv)?.Invoke(ls, new object[] { ownPlayer });
+            RemoteLayer.GearPrepOff = true;     // the dress at once, not when its files are read
+            try { typeof(LiveSession).GetMethod("BindPlayer", Priv)?.Invoke(ls, new object[] { ownPlayer }); }
+            finally { RemoteLayer.GearPrepOff = false; }
             Check(Look.PlayerLook.BuiltItem(ownPlayer, EquipSlot.CL) == 11400751
                 && Look.PlayerLook.BuiltItem(ownPlayer, EquipSlot.PA) == 11500658
                 && Look.PlayerLook.BuiltItem(ownPlayer, EquipSlot.SH) == 11700860,

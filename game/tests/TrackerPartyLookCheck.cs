@@ -22,6 +22,7 @@ public partial class TrackerPartyLookCheck : Node
     public override void _Ready()
     {
         GetTree().Root.Size = new Vector2I(1280, 720);
+        Settings.UiScale = 100;     // not the size a run before this one kept
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new TrackerPartyLookDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
     }
