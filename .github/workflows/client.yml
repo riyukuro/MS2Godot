@@ -209,7 +209,7 @@ jobs:
       # the JDK and the parts of the Android SDK an export needs, at the versions and hashes in engine/android-sdk.txt
       - name: Android tools
         if: steps.template.outputs.made == 'true'
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: engine/android-sdk.sh "$RUNNER_TEMP/android" export >> "$GITHUB_ENV"
       - name: Export
         if: steps.template.outputs.made == 'true'

@@ -615,7 +615,9 @@ APK_RES = ["fragment_*.xml", "notification_*.xml", "notification_bg_*.9.png", "n
            "icon.webp", "icon_background.webp", "icon_foreground.webp", "icon_monochrome.webp"]
 APK_LIB = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "libmono-component-*.so", "libSystem.*.so",
            "libSystem.Security.Cryptography.Native.Android.dex", "libSystem.Security.Cryptography.Native.Android.jar"]
-APK_LIB_NEED = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "libSystem.Native.so"]
+# libX.dll.so: the code of X.dll compiled ahead of time (tools/android/aot); without the game's own every start compiles it on the phone
+APK_AOT = re.compile(r"lib(.+\.dll)\.so")
+APK_LIB_NEED = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "libSystem.Native.so", "libMS2Godot.dll.so", "libGodotSharp.dll.so"]
 APK_DOTNET = "assets/.godot/mono/publish/arm64/"
 # game/MS2Godot.csproj puts niftools' nif.xml and its licence into our own code on Android (game/scripts/Settings.cs keeps them in the app's folder)
 APK_NIFXML_IN = APK_DOTNET + "MS2Godot.dll"
@@ -828,7 +830,7 @@ def apk_findings(path, package, tracked, expected=None, version=None):
             parts = name.split("/")
             if len(parts) != 3 or parts[1] != APK_ABI:
                 bad.append(f"{name}: not for {APK_ABI}, the one processor type of the package")
-            elif not match(base, APK_LIB):
+            elif not match(base, APK_LIB) and not ((m := APK_AOT.fullmatch(base)) and APK_DOTNET + m[1] in seen):
                 bad.append(f"{name}: not on the allow-list (tools/release/package-check.py)")
             elif base.endswith(".so"):
                 elf = elf_page(head)

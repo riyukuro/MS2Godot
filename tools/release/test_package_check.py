@@ -958,6 +958,13 @@ class AndroidTest(unittest.TestCase):
         self.assertEqual([], self.check())
         self.assertEqual([], self.check({n: None for n in pc.APK_LICENCES}, key=None, package=False))
 
+    def test_code_compiled_ahead_of_time_belongs_to_an_assembly_of_the_package(self):
+        self.assertEqual([], self.check({self.LIB + "libSystem.Private.CoreLib.dll.so": elf64()}))
+        self.assert_only(self.check({self.LIB + "libOther.dll.so": elf64()}), "libOther.dll.so: not on the allow-list")
+        self.assert_only(self.check({self.LIB + "libMs2.UiCode.dll.so": elf64()}), "libMs2.UiCode.dll.so: not on the allow-list")
+        self.assert_only(self.check({self.LIB + "libMs2.Ui.dll.so": elf64(align=4096)}), "16 KB pages")
+        self.assert_only(self.check({self.LIB + "libMS2Godot.dll.so": None}), "libMS2Godot.dll.so: missing")
+
     def test_the_other_processors_libraries_fail(self):
         self.assert_only(self.check({"lib/x86_64/libgodot_android.so": elf64(machine=62)}), "not for arm64-v8a")
         self.assert_only(self.check({self.LIB + "libgodot_android.so": elf64(machine=62)}), "not an ELF image for arm64")

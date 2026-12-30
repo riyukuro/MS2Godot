@@ -36,7 +36,7 @@ finger (a tap is a mouse click there).
 ## What the phone needs
 
 - Android 10 or newer, 64-bit ARM, Vulkan 1.1 or newer. An older Android refuses the app: most of those phones have no Vulkan 1.1.
-- About 16 GB free: 14 GB of game data, the app (120 to 135 MB) and 0.7 GB of caches made at the first start. A phone
+- About 16 GB free: 14 GB of game data, the app (about 150 MB, 260 MB installed) and 0.7 GB of caches made at the first start. A phone
   whose GPU cannot read desktop textures keeps converted ones too, up to 1 GB (see below).
 - 6 GB of memory or more is advised.
 - No keyboard: the phone's own opens for every text field. With a Bluetooth or USB keyboard connected it stays closed. A pad
@@ -81,6 +81,31 @@ version, `gradle --write-verification-metadata sha256 generateGodotMonoTemplates
 `GRADLE_USER_HOME`, writes the list again (`gradle/verification-metadata.xml` there).
 
 `etcpak_export_templates=yes`, which the script sets, keeps the converter for the textures ([Textures](#textures)) in the app.
+
+## Compiled ahead of time
+
+A phone has no compiled code of a .NET app: Mono compiles each C# method the first time it runs, on the thread that calls it, and
+again at every start. An Android release export therefore compiles the methods of a recorded play session ahead of time
+(`tools/android/aot`), into one library for each assembly, `lib/<processor>/lib<assembly>.dll.so`. What the recording does not
+hold is compiled on the phone as before, and so is the UI code, which is made on the phone from your own game files.
+
+- It takes about half a minute and the NDK of `engine/android-sdk.txt`, on Linux only. The export says `AOT: <n> methods in <n> libraries`.
+  `MS2_ANDROID_AOT=0` leaves it out: a smaller app that starts slower.
+- Not everything is compiled, only what was recorded: the whole of `MS2Godot.dll` is more code than a 64-bit ARM library can jump across.
+- The engine finds the libraries with a change of ours ([engine changes](engine-changes.md)); an older engine ignores them.
+- `tools/android/aot/client.aotprofile.xz` is the recording: names of methods, nothing of the game's data. A method that was renamed
+  or changed its parameters since is left out without a word, so a new one now and then keeps the gain.
+
+**A new recording** belongs to every stable release, and is due when the export says `AOT profile: make a new recording`: more than a
+twentieth of the recorded methods of our own code is gone, or the recording is older than 30 days. With an emulator (its system image
+must allow `adb root`, screen 3120x1440) that has the app set up with your game data, and a server of your own as the first in its list:
+
+```sh
+python3 -I tools/android/aot/record.py ../export/MS2Godot.apk --user <account> --password-file <file>
+```
+
+It installs the APK, logs in and plays for about four minutes: walk, fight, the main windows twice, two changes of map. Its help lists the
+steps. `--by-hand` records what you play yourself, `--keep` adds to the recording there is. Commit `client.aotprofile.xz` afterwards.
 
 ## Put it on the phone with your own game data
 
@@ -185,6 +210,10 @@ Reset in the options goes back to these values.
 `MS2_PHONE=1` gives a desktop build with the test hooks the same start values. If a phone is still too slow, check
 that the HDR option (the bloom) is off, then set the resolution scale one step lower.
 
+While you are connected to a server and the app is in front, it asks Android to keep the Wi-Fi awake between packets
+(`WIFI_MODE_FULL_LOW_LATENCY`; the permission for it is `WAKE_LOCK`, which Android gives without a question). Else a phone saves power
+there, and an answer of the server can wait in the router.
+
 ## Forward+ or Mobile
 
 The app uses the engine's Forward+ renderer, the same as on a desktop. The engine's Mobile renderer costs less on a phone's
@@ -209,10 +238,6 @@ All of the game's shaders build for Mobile. To try it, set `renderer/rendering_m
 Forward+ stays the choice until a real phone has been measured. Try the settings above first: they cost less of the look.
 
 ## Memory
-
-While you are connected to a server and the app is in front, it asks Android to keep the Wi-Fi awake between packets
-(`WIFI_MODE_FULL_LOW_LATENCY`; the permission for it is `WAKE_LOCK`, which Android gives without a question). Else a phone saves power
-there, and an answer of the server can wait in the router.
 
 Measured on the emulator, not on a phone (`dumpsys meminfo`, TOTAL PSS, in MiB):
 

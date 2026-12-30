@@ -22,6 +22,7 @@
 # for every build: MS2_ANDROID_VERSION_CODE sets another. The game data is never in the APK (Settings.cs: the app's external files
 # folder).
 #
+# An Android release export compiles its C# ahead of time (tools/android/aot; the NDK of engine/android-sdk.txt); MS2_ANDROID_AOT=0 leaves it out.
 # Environment: MS2_GC, MS2_SATORI_DIR (the Satori files, engine/satori/fetch.sh), passed on to the publish; MS2_ANDROID_MODE,
 # MS2_ANDROID_VERSION_CODE.
 set -uo pipefail
@@ -144,6 +145,7 @@ bl=$(ls -td "$eng"/editor_data/mono/build_logs/*"$conf"* 2> /dev/null | head -1)
 # Satori is desktop only: the Android publish always names the stock runtime
 case "$platform:${MS2_GC:-}" in android:*|*:stock) want="GC: stock " ;; *) want="GC: Satori " ;; esac
 grep -a "GC: " "$logs/msbuild_log.txt" | head -1
+[ "$platform" != android ] || grep -aoE -m1 "AOT: [0-9]+ methods.*" "$logs/msbuild_log.txt" || echo "export.sh: no C# compiled ahead of time: the phone compiles it at every start"
 grep -qa "$want" "$logs/msbuild_log.txt" || { echo "export.sh: the publish did not name '$want' ($logs/msbuild_log.txt)" >&2; exit 1; }
 [ "$platform" = android ] && ships=$out/$exe || ships=$out
 "$py" -I "$(native "$root/tools/release/godotsharp-check.py")" "$(native "$sharp")" "$(native "$ships")" \
