@@ -422,7 +422,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         LoadStep.Set($"{LoadName}: the map enters the scene");   // the next frame asks for all its pipelines
         AddFieldDraws(fb, map, contents, builder, fieldName);
         var regionSkills = AddFieldEffects(fb, map, fd, contents, builder, taxis, taxiField, dayNightHere, out var particlesByEntity);
-        foreach (var _ in ScriptsAhead.Steps()) await Budget();   // before the preload makes the first effects
+        foreach (var _ in ScriptsAhead.Steps(Ui.PhoneUi.Chosen(GetWindow()))) await Budget();   // before the preload makes the first effects
         while (EffectPreloader.Step()) await Budget();
         LoadStep.Set($"{LoadName}: light, player and cubes");
         long tBuild = sw.ElapsedMilliseconds;
