@@ -4,6 +4,8 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2027-01-03]
+
 [2027-01-02]
 en: Phones: the game starts, logs in and enters the first map faster.
 ko: \uD734\uB300\uD3F0: \uAC8C\uC784 \uC2DC\uC791, \uB85C\uADF8\uC778, \uCCAB \uB9F5 \uC785\uC7A5\uC774 \uB354 \uBE68\uB77C\uC84C\uC2B5\uB2C8\uB2E4.
