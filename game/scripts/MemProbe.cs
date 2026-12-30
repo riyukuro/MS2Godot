@@ -48,7 +48,8 @@ public sealed partial class MemProbe : Node
         rows.WriteLine("unix\tsec\tstep\trss_mb\trss_anon_mb\trss_file_mb\tswap_mb\tgc_heap_mb\tgc_committed_mb\tgc_frag_mb\tgc_total_mb"
             + "\tg0_mb\tg1_mb\tg2_mb\tloh_mb\tpoh_mb\tg2_frag_mb\tloh_frag_mb\tgc_index\tgc_compacted\tgc0\tgc1\tgc2"
             + "\tmalloc_arena_mb\tmalloc_mmap_mb\tmalloc_used_mb\tmalloc_free_mb"
-            + "\tgd_static_mb\tgd_objects\tgd_resources\tgd_nodes\tgd_orphans\tgd_video_mb\tgd_texture_mb\tgd_buffer_mb\twrappers_obj\twrappers_other");
+            + "\tgd_static_mb\tgd_objects\tgd_resources\tgd_nodes\tgd_orphans\tgd_video_mb\tgd_texture_mb\tgd_buffer_mb\twrappers_obj\twrappers_other"
+            + "\tpipes_canvas\tpipes_mesh\tpipes_surface\tpipes_draw\tpipes_special");
         caches.WriteLine("unix\tsec\tsite\tcount");
         t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         next = Time.GetTicksMsec() + intervalMs;
@@ -82,6 +83,7 @@ public sealed partial class MemProbe : Node
             Mb(sb, (long)Performance.GetMonitor(mon));
         var (wo, wx) = Wrappers();
         sb.Append('\t').Append(wo).Append('\t').Append(wx);
+        foreach (var kind in PipeKinds) sb.Append('\t').Append(RenderingServer.GetRenderingInfo(kind));
         rows.WriteLine(sb.ToString());
         if (now < nextCensus) return;
         nextCensus = now + (intervalMs < CensusMs ? CensusMs : 0);
@@ -89,6 +91,10 @@ public sealed partial class MemProbe : Node
     }
 
     public override void _ExitTree() { rows?.Dispose(); caches?.Dispose(); rows = caches = null; }
+
+    /// <summary>The pipelines asked for so far, by what asked.</summary>
+    static readonly RenderingServer.RenderingInfo[] PipeKinds = { RenderingServer.RenderingInfo.PipelineCompilationsCanvas, RenderingServer.RenderingInfo.PipelineCompilationsMesh,
+        RenderingServer.RenderingInfo.PipelineCompilationsSurface, RenderingServer.RenderingInfo.PipelineCompilationsDraw, RenderingServer.RenderingInfo.PipelineCompilationsSpecialization };
 
     static void Mb(StringBuilder sb, long bytes) => sb.Append('\t').Append((bytes / 1048576.0).ToString("F1", CultureInfo.InvariantCulture));
 
