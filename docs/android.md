@@ -312,8 +312,7 @@ the mean of three runs, and the lowest and highest). "Before" is the release of 
 
 At the character select the ranges of "Before" and Forward+ overlap; in every other row the three columns are apart. Entering the
 first field took 15 to 16 s in all nine runs. The first session after an emulator start is left out: it can be much slower than the
-later ones, whatever the build. Android ended the game in none
-of the runs, with 4 GB and with 1.5 GB free neither.
+later ones, whatever the build. Android ended the game in none of these runs, nor in earlier ones with 4 GB or with 1.5 GB free.
 
 - The picture kept for the loading screen had 3D buffers of its own, up to 120 MiB at 3120x1440 on each change of map.
 - The field left behind is collected before the next one is built, not after it (about 0.2 s under the loading screen).
