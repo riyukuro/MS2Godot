@@ -129,8 +129,13 @@ public sealed class NativeDamageMeter : NativeDockPart
     public Marks Marked { get; private set; } = Marks.All;
     /// <summary>The names of the further columns.</summary>
     public IReadOnlyList<string> Heads { get; private set; } = [];
-    /// <summary>The columns that show: a phone's closed meter has room for none.</summary>
-    public int Columns => touch && !open ? 0 : Heads.Count;
+    /// <summary>The columns that show: a phone's closed meter has none, its opened one the first of them that there is room for.</summary>
+    public int Columns => touch ? Math.Min(Wished, columnRoom) : Heads.Count;
+    /// <summary>It has the button of the window with more: what it shows is counted by the server.</summary>
+    public bool Counts => more;
+    /// <summary>The columns that would show with room for all.</summary>
+    public int Wished => touch && !open ? 0 : Heads.Count;
+    int columnRoom = MostColumns;
     /// <summary>A colour over the plate as 0xAARRGGBB; 0 leaves the plate as it is.</summary>
     public uint Tint { get; private set; }
     /// <summary>How wide the meter is with its columns.</summary>
@@ -186,9 +191,15 @@ public sealed class NativeDamageMeter : NativeDockPart
     double HighOpen(int lines) => ButtonsY(lines) + FingerHigh + FingerGap + 2;
     double ButtonsY(int lines) => OwnRow(lines) + RowHigh + FingerGap;
 
-    /// <summary>The opened meter has this height: it shows the rows that fit.</summary>
-    public void Fit(double high)
+    /// <summary>The opened meter has this height and room for so many columns: it shows the rows that fit.</summary>
+    public void Fit(double high, int columns = 0)
     {
+        if (open && touch && columns != columnRoom)
+        {
+            int had = Columns;
+            columnRoom = columns;
+            if (Columns != had) { MarkAll(); HitsChanged(); }
+        }
         int fits = Single ? room : Math.Clamp((int)((high - HighOpen(0)) / RowStep + 1e-6), 1, rows.Length);
         if (fits == room) return;
         bool shows = open && touch && Math.Min(Count, fits) != Math.Min(Count, room);

@@ -342,7 +342,8 @@ public sealed class TouchHudPlaces
     struct Placed
     {
         public Box Home;
-        public float MinH, Room, LeastH;
+        public float MinH, Room, LeastH, Step;
+        public int Tries;
         public bool Moved, Homeless;
         public Grid Grid;
         public int Columns, Rows;
@@ -352,12 +353,13 @@ public sealed class TouchHudPlaces
     readonly record struct Grid(float Icon, float Step, int Want, int Columns, int Rows);
 
     /// <summary>The row a part took last, counted from 1, its box then, whether it had to go without the gap, and how much smaller
-    /// it was made (<see cref="Scale"/>; 0: not placed that way).</summary>
+    /// it was made (<see cref="Scale"/>; 0: not placed that way), and how many of the steps it wished for it got in its full size.</summary>
     struct Kept
     {
         public int Row;
         public float X, Y, W, H, Scale;
-        public bool Close, Over;
+        public bool Close, Over, Full;
+        public int Steps, Tries;
     }
 
     readonly Box[] box = new Box[Parts];
@@ -416,11 +418,13 @@ public sealed class TouchHudPlaces
 
     /// <summary>A part of our own, with no place in the client's HUD: where no row has room for it its <see cref="Width"/> is 0. With
     /// <paramref name="minH"/> it needs that much and may grow to <paramref name="h"/> (<see cref="Room"/>); a fight meter that lies on
-    /// other parts makes do with <paramref name="leastH"/>.</summary>
-    public void SetNew(TouchHudPart part, float w, float h, float minH = 0f, float leastH = 0f)
+    /// other parts makes do with <paramref name="leastH"/>. With <paramref name="steps"/> it wants its full size
+    /// and three lines, over the timer's place if it must, and is wider by as many times <paramref name="step"/> as there is room for (<see cref="Steps"/>).</summary>
+    public void SetNew(TouchHudPart part, float w, float h, float minH = 0f, float leastH = 0f, float step = 0f, int steps = -1)
     {
         Set(part, 0f, 0f, w, h, minH);
         placed[(int)part].LeastH = leastH;
+        (placed[(int)part].Step, placed[(int)part].Tries) = (step, steps + 1);
         placed[(int)part].Homeless = true;
     }
 
@@ -437,6 +441,9 @@ public sealed class TouchHudPlaces
     public int Rows(TouchHudPart part) => placed[(int)part].Rows;
     /// <summary>The part's row runs from the right to the left: outward on that side of what it stands beside.</summary>
     public bool Leftward(TouchHudPart part) => (part == TouchHudPart.Buffs) != layout.Mirrored;
+
+    /// <summary>How many steps wider than its least width the part is.</summary>
+    public int Steps(TouchHudPart part) => kept[(int)part] is { Row: > 0 } k ? k.Steps : 0;
 
     /// <summary>A row of the table had room for the part. One without stands at home, where a button may be on it.</summary>
     public bool HasPlace(TouchHudPart part) => kept[(int)part].Row > 0;
@@ -547,17 +554,19 @@ public sealed class TouchHudPlaces
         bool close = kept[(int)part].Close;
         float scale = kept[(int)part].Scale;
         over = kept[(int)part].Over;
-        if (had < 0 || !(Take(part, had, true, close, scale) || Take(part, had, false, close, scale)))
+        (full, steps) = (kept[(int)part].Full, kept[(int)part].Steps);
+        if (had < 0 || kept[(int)part].Tries != p.Tries || !(Take(part, had, true, close, scale) || Take(part, had, false, close, scale)))
         {
-            kept[(int)part].Row = 0;
-            over = false;
+            kept[(int)part].Row = steps = 0;
+            over = full = false;
             if (!TakeClear(part, phone) && !TakeFirst(part, phone, false) && !TakeFirst(part, phone, true) && p.Homeless)   // side by side is better than under a thumb
             {
                 b = default;
                 return;
             }
         }
-        over = false;
+        over = full = false;
+        steps = 0;
         b.Shown = HasPlace(part) || !layout.IsCompact || !MayGoAway(part);
         if (part == TouchHudPart.Navigator) WithMinimap(ref p, ref b);
     }
@@ -569,6 +578,17 @@ public sealed class TouchHudPlaces
         if (part is TouchHudPart.Meter or TouchHudPart.OwnMeter)
         {
             bool took = false;
+            full = true;
+            for (int tries = placed[(int)part].Tries; tries > 0 && !took; tries--)
+            {
+                steps = tries - 1;
+                for (int turn = 0; turn < 3 && !took; turn++)
+                {
+                    (high, over, read) = (turn == 0, turn == 2, turn == 2);
+                    took = TakeFirst(part, phone, false, 1f);
+                }
+            }
+            full = false;
             for (int turn = 0; turn < 5 && !took; turn++)
             {
                 (high, over, read) = (turn == 0, turn >= 2, turn is 2 or 3);
@@ -590,6 +610,10 @@ public sealed class TouchHudPlaces
     /// <summary>A fight meter looks for a place away from the stick first, a little smaller if it must: closed and opened it is in the
     /// same place then, and a tap does not send it across the screen.</summary>
     bool high;
+    /// <summary>How many steps wider than its least width the part that is being placed is.</summary>
+    int steps;
+    /// <summary>And it is tried in its full size: more than one line, and over the timer's place rather than smaller.</summary>
+    bool full;
     /// <summary>A fight meter without a free place may lie on what it leaves readable again when it is closed: the map, the chat's last
     /// lines, what comes and goes. It never lies on the health, the effects, a boss's bar or the other meter.</summary>
     bool over;
@@ -709,10 +733,11 @@ public sealed class TouchHudPlaces
         ref var p = ref placed[(int)part];
         ref var was = ref kept[(int)part];
         var home = p.Home;
+        home.W += steps * p.Step;
         if (scale > 0f) (home.W, home.H) = (home.W * scale, home.H * scale);
         float cut = scale > 0f && part is TouchHudPart.Meter or TouchHudPart.OwnMeter ? scale : 1f;
         bool mirror = row.Side == TouchSide.Follows && layout.Mirrored;
-        float need = over && p.LeastH > 0f ? p.LeastH * cut : p.MinH > 0f ? p.MinH * cut : home.H, ownX = mirror ? 1f - row.X.Own : row.X.Own;
+        float need = over && !full && p.LeastH > 0f ? p.LeastH * cut : p.MinH > 0f ? p.MinH * cut : home.H, ownX = mirror ? 1f - row.X.Own : row.X.Own;
         if (!Along(row.X, mirror, home, home.W, true, out float x) && !stay) return false;
         if (!Along(row.Y, false, home, need, false, out float y) && !stay) return false;
         // the compact controls' menu is opened and closed all the time: it is out of the strip with a camera or round corners. The
@@ -726,9 +751,9 @@ public sealed class TouchHudPlaces
         // on what only shows something it goes last of all
         if (part == TouchHudPart.EventEntrance && ((row.When & TouchWhen.Held) != 0 ? !close : Overlap(at, Player))) return false;
         if (layout.IsCompact && MayGoAway(part) && (Overlap(at, Player) || part == TouchHudPart.GroupChat && Overlap(at, Gauge))) return false;
-        if (scale > 0f && (Overlap(at, Gauge) || Overlap(at, Timer))) return false;
+        if (scale > 0f && (Overlap(at, Gauge) || !(over && full) && Overlap(at, Timer))) return false;
         if (part == TouchHudPart.Portrait && layout.IsCompact && (row.When & TouchWhen.Held) == 0 && OnName(at)) return false;
-        was = new Kept { Row = index + 1, X = x, Y = y, W = at.W, H = need, Close = close, Over = over, Scale = scale };
+        was = new Kept { Row = index + 1, X = x, Y = y, W = at.W, H = need, Close = close, Over = over, Scale = scale, Full = full, Steps = steps, Tries = p.Tries };
         if (p.MinH > 0f)
         {
             p.Room = RoomBelow(at);

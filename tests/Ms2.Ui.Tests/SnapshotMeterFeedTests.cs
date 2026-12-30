@@ -132,6 +132,28 @@ public class SnapshotMeterFeedTests
     }
 
     [GameData]
+    public void AnOpenedPhoneMeterShowsTheFirstColumnsThatFit()
+    {
+        var r = new Rig();
+        foreach (var f in new[] { SnapshotFigure.HitRate, SnapshotFigure.Kills, SnapshotFigure.PerSecond }) r.Choices.Toggle(MeterDialog.Party, f);
+        r.Snap(M(8, 1_234_567));
+        var m = r.Meter;
+        Assert.That((m.Columns, m.Wished), Is.EqualTo((3, 3)));
+        m.Touch = true;
+        Assert.That((m.Open, m.Columns, m.Wished), Is.EqualTo((false, 0, 0)), "closed it is as narrow as ever");
+        m.Press(m.At(40, NativeDamageMeter.FirstRow + 5));
+        Assert.That((m.Open, m.Columns, m.Wished), Is.EqualTo((true, 3, 3)));
+        m.TakeMarks();
+        m.Fit(m.OpenHigh, 1);
+        Assert.That((m.Columns, m.Wished, m.Wide), Is.EqualTo((1, 3, NativeDamageMeter.Width + NativeDamageMeter.ColumnWide)));
+        Assert.That(m.TakeMarks(), Is.EqualTo(NativeDamageMeter.Marks.All));
+        m.Fit(m.OpenHigh, 1);
+        Assert.That(m.TakeMarks(), Is.EqualTo(NativeDamageMeter.Marks.None), "the same room");
+        m.Touch = false;
+        Assert.That(m.Columns, Is.EqualTo(3), "a mouse's meter has them all");
+    }
+
+    [GameData]
     public void AMemberIsOpenedByTheirRowAndTheWindowByItsButton()
     {
         var r = new Rig();
