@@ -22,6 +22,8 @@ public class PhoneProgressHost : PhoneWindowHost
 
     protected override void Built(AsMovieClip e) => page.Start();
 
+    protected override string GuidePart(string name) => page.GuidePart(name);
+
     public override void Release()
     {
         released();
