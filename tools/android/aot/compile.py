@@ -51,8 +51,9 @@ def tools(folder, ndk, target):
     # it passes GNU as its --64 for x64
     wrapper(os.path.join(folder, "as"), 'for a; do shift; [ "$a" = --64 ] || set -- "$@" "$a"; done\n'
             f'exec "{clang}" --target={target}{API} -c -x assembler "$@"')
-    # -s: no symbol names; 16 KB pages: processors of newer phones
-    wrapper(os.path.join(folder, "ld"), f'exec "{clang}" --target={target}{API} -nostdlib -Wl,-Bsymbolic '
+    # -s: no symbol names; 16 KB pages: processors of newer phones; no relaxation: on arm64 it turns the adrp of a jump table's entry into
+    # nop + adr where the target is near, and Mono, which reads the entry at its first call, aborts (tramp-arm64.c, mono_arch_patch_plt_entry)
+    wrapper(os.path.join(folder, "ld"), f'exec "{clang}" --target={target}{API} -nostdlib -Wl,-Bsymbolic -Wl,--no-relax '
             '-Wl,-z,max-page-size=16384 -Wl,--build-id=none -s "$@"')
 
 
