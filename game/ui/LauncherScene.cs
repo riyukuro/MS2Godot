@@ -127,6 +127,7 @@ public partial class LauncherScene : Control, ILanguageScene
             Restart = (server, folder) => RunFiles.Restart(GetTree(), server, folder), EndFor = (server, folder) => RunFiles.End(GetTree(), server, folder),
             NotSaved = why => GD.PushWarning("launcher: the server list is not saved: " + why),
         };
+        UiAudio.ReadAhead(GetTree(), Settings.DataDir);     // the page has no field whose audio brings the sounds
         art = Take();
         assets = art?.Assets;
         plain = art == null;
