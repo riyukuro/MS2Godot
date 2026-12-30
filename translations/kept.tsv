@@ -872,6 +872,9 @@ $s_ms2godot_opt_reduced_halves_the_width_and_height_of	de es fr ja ko pt_BR zh_H
 $s_ms2godot_opt_default_full_saves_graphics_memory	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_full	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_reduced	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_renderer	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_how_the_phones_graphics_chip_draws	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_default_auto_forward_wherever_it_works	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_anisotropic_filtering	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_keeps_ground_textures_sharp_at	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_4x_higher_costs_a_little_gpu	de es fr ja ko pt_BR zh_Hans
@@ -1430,3 +1433,5 @@ $s_marketbill_notice_cashshop_gift	de es fr ja pt_BR zh_Hans
 $s_cashshop_refund	de es fr ja pt_BR zh_Hans
 $s_msgbox_ugc_shop_terms_title	de es fr ja pt_BR zh_Hans
 $s_msgbox_ugc_shop_terms_content	de es fr ja pt_BR zh_Hans
+$s_ms2godot_instrument_octave	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_instrument_no_scores	de es fr ja ko pt_BR zh_Hans

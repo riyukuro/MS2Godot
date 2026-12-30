@@ -2654,6 +2654,15 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>Predeterminado: desactivado. Sube los FPS en tarjetas gráficas lentas.</value>
   </data>
+  <data name="$s_ms2godot_opt_renderer" xml:space="preserve">
+    <value>Modo gráfico</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
+    <value>Cómo dibuja el juego el chip gráfico del teléfono. Mobile es para teléfonos que con Forward+ muestran errores o se cierran. No tiene brillo ni otros efectos de pantalla.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
+    <value>Predeterminado: Automático (Forward+ donde funcione). Se aplica tras reiniciar.</value>
+  </data>
   <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
     <value>Detalle de texturas</value>
   </data>
