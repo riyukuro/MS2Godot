@@ -36,7 +36,7 @@ public static class ExtendedHost
     /// <summary>The salon is opened: its list gets a search and its figure's face a fighting rest, or neither when the connection has no such feature.</summary>
     public static void AttachSalon(Ms2.Ui.Hud.BeautyShopDialogController salon, Action<bool> face) => SalonExtras.Attach(salon, Features, face);
 
-    /// <summary>The trophy window is opened: it gets that server's extra button, or none when the connection has no such feature.</summary>
+    /// <summary>The trophy window's controller is made: it gets that server's extra button, there while the connection has the feature.</summary>
     public static void AttachTrophyButtons(Ms2.Ui.Hud.AchieveController achieve) => ClaimAllTrophies.Attach(achieve, Features);
 
     static TranslatedChat chatText;
@@ -50,8 +50,11 @@ public static class ExtendedHost
     {
         if (chat.SecondText != null) return;
         chatText = TranslatedChat.Attach(chat, Features, static () => !Settings.ReceiveTranslations, static s => global::Godot.GD.Print("chat: " + s));
-        Settings.ChatOptionsChanged += static () => chatText.Sync();
+        Settings.ChatOptionsChanged -= SyncChatText;
+        Settings.ChatOptionsChanged += SyncChatText;
     }
+
+    static void SyncChatText() => chatText.Sync();
 
     /// <summary>The client's pictures that the phone pages of that server's features show, none where the data has no such feature: a
     /// picture that is asked for and missing would take every page back to the desktop's window.</summary>
