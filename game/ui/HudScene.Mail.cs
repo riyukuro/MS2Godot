@@ -219,15 +219,15 @@ public partial class HudScene
     {
         int n = part.IndexOf(':') is >= 0 and var colon && int.TryParse(part.AsSpan(colon + 1), out int index) ? index : 0;
         bool row = part.StartsWith("row:"), tab = part.StartsWith("tab:");
-        if (row ? n >= own.Rows.Count : tab ? n >= MailWindowState.Tabs : part switch { "ok" => !own.ActEnabled, "remove" => !own.RemoveEnabled, _ => true }) return false;
+        if (row ? n >= own.Rows.Count : tab ? n >= MailWindowState.Tabs : part switch { "ok" => !own.ActEnabled, "remove" => !own.RemoveEnabled, "all" => !own.TakeAllEnabled, _ => true }) return false;
         if (own is not MailWindow w)
         {
-            if (row) own.PickRow(n); else if (tab) own.PickTab(n); else if (part == "ok") own.PickAct(); else own.PickRemove();
+            if (row) own.PickRow(n); else if (tab) own.PickTab(n); else if (part == "ok") own.PickAct(); else if (part == "all") own.PickTakeAll(); else own.PickRemove();
             return true;
         }
         (double X, double Y, double Width, double Height) b = row ? (MailWindow.ListX + MailWindow.SenderX + MailWindow.SenderWidth, MailWindow.ListY + n * MailWindow.RowHeight, 200, MailWindow.RowHeight)
             : tab ? (MailWindow.TabX + n * MailWindow.TabStep, MailWindow.TabY, MailWindow.TabWidth, MailWindow.TabHeight)
-            : part == "ok" ? w.ActBox : w.RemoveBox;
+            : part == "ok" ? w.ActBox : part == "all" ? MailWindow.Box(MailSpot.TakeAll) : w.RemoveBox;
         var (x, y) = QuestPoint(m, b.X + b.Width / 2, b.Y + b.Height / 2);
         m.Player.Click(x, y);
         return true;
