@@ -270,7 +270,7 @@ ground, a crowd): the load readied the models it knew, and these were not among 
 | first shots into a crowd | 82-89 ms | the particle quad of a mirrored placement (the other cull side) |
 | first bow skill | 61-64 ms | the strips of swooshes and beams, which no model names |
 | a boss skill's first hit | 35-85 ms | its hit effect is turned along the hit, mirrored for half of all directions (the other cull side) |
-| the same hit, on the player's body | up to 16 ms | the glow twin that a hit's chaos light layer makes for each mesh was readied for portraits only |
+| the same hit, on the player's body | 3 pipelines | the glow twin that a hit's chaos light layer makes for each mesh was readied for portraits only, and nothing readied a body the main thread reads itself (the own player) |
 
 **The list.** `res://tests/shader_form_scan.tscn` reads every model, effect and item of a data set and writes each shader form it can
 draw in to `game/shaders/shader_forms.txt`: 763 forms (149 field, 258 character, 291 effect, 65 glow; 1,874 with their vertex formats)
@@ -320,7 +320,7 @@ drawn (`ShaderStore.ViewMade`).
 
 **The checks**, all counted, none timed: `drop_many` (a hundred items fall and fade: 0 pipelines, was 8), `spawn_shaders` (twelve monsters
 appear: 0, was one for each new glow form; then two bosses in the game's own layer: 0 that a draw waits for, 4 made ahead by the worker, 3 specialised
-ones beside the drawing; each of the twelve is also given the chaos light layer of a hit, and four are read before the glow pass is there, as the character list does: 0), `npc_skill_pipelines` (the effects of an npc's skills
+ones beside the drawing; each of the twelve is also given the chaos light layer of a hit, four are read before the glow pass is there, as the character list does, and the own player is dressed on the main thread and hit: 0), `npc_skill_pipelines` (the effects of an npc's skills
 play as the client plays them, the turned ones mirrored too: 0, was 4 for npc 23000101; `-- --fields all --together 16 --part i/n` takes
 every npc the fields can spawn). The stall recorder's last column has the pipelines of a frame by kind, for its sum counts those too.
 

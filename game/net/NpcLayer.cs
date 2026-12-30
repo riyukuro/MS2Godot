@@ -441,6 +441,7 @@ public sealed partial class NpcLayer
                     // its clips are read by a worker from here, not in the frame of each sequence's first play (a first cast)
                     var md = m.Data;
                     var live = m.Live = NativePoses.On ? AnimBake.MakeLive(md, kfm.Root) : null;
+                    ModelBuilder.ReadyLater(md, plain: true, baked: live != null);
                     companionKeys.TryGetValue(KfCompanionKeys.XmlEntry(kfmEntry), out var companion);
                     m.ClipRead = Task.Run(() =>
                     {

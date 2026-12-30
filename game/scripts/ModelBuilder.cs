@@ -2616,7 +2616,9 @@ public sealed partial class ModelBuilder
         finally { EngineCalls.Leave(); }
     }
 
-    static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) => System.Threading.Tasks.Task.Run(() =>
+    /// <summary>The later forms of <paramref name="md"/> (<see cref="FormUse.Later"/>), made on a worker: for a body's model the main
+    /// thread read itself, whose first forms its meshes bring. <see cref="ReadyShaders(ModelData, bool, bool)"/> has them for the others.</summary>
+    internal static System.Threading.Tasks.Task ReadyLater(ModelData md, bool plain, bool baked) => System.Threading.Tasks.Task.Run(() =>
     {
 #if MS2_TESTHOOKS
         while (LaterHeld) System.Threading.Thread.Sleep(1);

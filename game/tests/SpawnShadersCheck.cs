@@ -14,13 +14,14 @@ namespace Ms2Godot.Tests;
 /// draw. Monsters with a glow map and without one, each with a set of forms the ones before did not have, are read and readied as a
 /// spawn does (a worker, <see cref="ModelBuilder.ReadyShaders(ModelData, bool, bool)"/>), then built and drawn by a view set as a field's
 /// with its glow pass, then given the chaos light layer of a hit. The first ones were readied before there was a field, as the character
-/// list does with the bodies it shows; one draws a heat haze, for which its view is drawn the first time. Prints the pipelines each one had made, by who asked. Then two bosses appear in the game's own layer of the others
-/// (<see cref="RemoteLayer"/>), with the effects and signs they come with. Quits with 0 when no draw had to wait for one, else 1.
+/// list does with the bodies it shows; one draws a heat haze, for which its view is drawn the first time. Before them the own player is
+/// dressed on the main thread, as a field's load does it, and hit: its first draw is the load's, the hit's forms are counted. Prints the
+/// pipelines each one had made, by who asked. Then two bosses appear in the game's own layer of the others (<see cref="RemoteLayer"/>), with the effects and signs they come with. Quits with 0 when no draw had to wait for one, else 1.
 /// </summary>
 public partial class SpawnShadersCheck : Node3D
 {
     const string Archive = "Resource/Model/Npc";
-    const int Each = 6, Frames = 12, First = 30, Listed = 4;
+    const int Each = 6, Frames = 12, First = 30, Listed = 4, Quiet = 60;
     static readonly RenderingServer.RenderingInfo[] Compilations =
     {
         RenderingServer.RenderingInfo.PipelineCompilationsMesh, RenderingServer.RenderingInfo.PipelineCompilationsSurface,
@@ -37,13 +38,16 @@ public partial class SpawnShadersCheck : Node3D
     ulong[] before;
     readonly List<Net.ChaosLayers.Layer> layers = new();
     bool hit;
-    int frame, at = -1, shown, bad, taking;
+    int frame, at = -1, shown, bad, taking, quiet;
+    ulong lastMade;
+    PackSet packs;
     long last;
     double worst;
 
     public override void _Ready()
     {
-        var packs = PackSet.Shared(Settings.DataDir);
+        packs = PackSet.Shared(Settings.DataDir);
+        models.Add(("the own player", false, null));
         RendererSettings.SetDisplayColours(GetViewport(), true);
         camera = new Camera3D { Position = new Vector3(0, 300, 600), Far = 10000, Current = true, Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { new Ms2Bloom() } } };
         AddChild(camera);
@@ -87,7 +91,7 @@ public partial class SpawnShadersCheck : Node3D
         if (listed == null)
         {
             // the character list: no field yet, no glow pass
-            var first = models.Take(Listed).Select(static m => m.Data).ToArray();
+            var first = models.Skip(1).Take(Listed).Select(static m => m.Data).ToArray();
             listed = Task.Run(async () => { foreach (var md in first) await ModelBuilder.ReadyShaders(md, plain: true, baked: false); });
             return;
         }
@@ -103,6 +107,15 @@ public partial class SpawnShadersCheck : Node3D
         if (body != null)
         {
             if (++shown < Frames) return;
+            if (at == 0 && !hit)
+            {
+                // the load's draws and the workers' forms: over when nothing was made for a while
+                ulong sum = Compiled().Aggregate(0ul, static (a, b) => a + b);
+                quiet = sum == lastMade ? quiet + 1 : 0;
+                lastMade = sum;
+                if (quiet < Quiet) return;
+                before = Compiled();
+            }
             var made = Compiled().Zip(before, static (a, b) => a - b).ToArray();
             // the general pipelines alone hold a draw back; the specialised ones are made beside it
             bool ok = made[1] == 0 && made[2] == 0;
@@ -131,7 +144,7 @@ public partial class SpawnShadersCheck : Node3D
         {
             if (++at >= models.Count)
             {
-                bool all = bad == 0 && models.Count >= Each && taking > 0;
+                bool all = bad == 0 && models.Count > Each && taking > 0;
                 GD.Print($"spawn shaders: {models.Count} models, {taking} of them take a hit's layer, {bad} times a pipeline made at the first draw or the hit, {ShaderStore.DrawCount} forms compiled ahead: {(all ? "OK" : "FAIL")}");
                 SetProcess(false);
                 _ = Bosses(all);
@@ -140,13 +153,13 @@ public partial class SpawnShadersCheck : Node3D
             var md = models[at].Data;
             // the fade's forms too, which play does not wait for: what is counted then is the first draw's alone
             // a listed one is not readied again: the game keeps the model it has read
-            ready = at < Listed ? listed : Task.Run(async () => { await ModelBuilder.ReadyShaders(md, plain: true, baked: false); await Task.Delay(100); });
+            ready = at == 0 ? Task.CompletedTask : at <= Listed ? listed : Task.Run(async () => { await ModelBuilder.ReadyShaders(md, plain: true, baked: false); await Task.Delay(100); });
             return;
         }
         if (!ready.IsCompleted) return;
         ready = null;
         before = Compiled();
-        body = builder.Build(models[at].Data, "Body");
+        body = at == 0 ? Look.PlayerLook.Build(new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs), packs).visual : builder.Build(models[at].Data, "Body");
         AddChild(body);
     }
 
