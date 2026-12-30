@@ -16,11 +16,10 @@ namespace Ms2Godot;
 /// input (the game's own nodes see none) and shows the time so far. Skipped headless and without a rendering device;
 /// user://pipeline-warmup.txt holds what the runs were for (<see cref="PipelineWarmupStamp"/>). The engine writes its pipeline cache to
 /// disk only after rendering/rendering_device/pipeline_cache/save_chunk_size_mb of new pipelines (3 MB) and at a clean
-/// exit, and reads that setting at every pipeline it creates: the warm-up sets it to its least while it runs, so each new
-/// pipeline schedules a save (on a worker thread, behind the cover) and a game that is then killed, not quit, keeps them.
-/// A pipeline made while a save still runs schedules none (the engine retries at the next pipeline), so the field's last
-/// compiles would wait for a later pipeline or the exit: after the settle the warm-up makes <see cref="FlushPipelines"/>
-/// tiny compute pipelines, <see cref="FlushGapMs"/> apart, each new to the cache, so one comes after the last save ends.
+/// exit, the whole file each time, so a game that is killed in the warm-up keeps all but the last few. The compiles after the
+/// last of those saves would wait for a later pipeline or the exit: after the settle the warm-up sets that size to its least (the
+/// engine reads it at every pipeline it creates) and makes <see cref="FlushPipelines"/> tiny compute pipelines,
+/// <see cref="FlushGapMs"/> apart, each new to the cache. One made while a save still runs schedules none, so there are several.
 /// A device on which the warm-up ends the game skips it from the next start on (<see cref="PipelineWarmupGuard"/>).
 /// </summary>
 public sealed partial class PipelineWarmup : Node
@@ -163,8 +162,6 @@ public sealed partial class PipelineWarmup : Node
         // the renderer as the game sets it at start (GameFlow), so the pipelines compiled here are the ones play draws with
         Ms2.Formats.World.EffectLod.Set(GameOptions.Current.GraphicOption.EffectStep);
         RendererSettings.ApplyAtStartup();
-        saveChunk = ProjectSettings.GetSetting(SaveChunk);
-        ProjectSettings.SetSetting(SaveChunk, LeastSaveChunk);
         FieldAudio.NoMusic = true;
         masterMuted = AudioServer.IsBusMute(0);
         AudioServer.SetBusMute(0, true);
@@ -351,6 +348,9 @@ public sealed partial class PipelineWarmup : Node
         }
         if (flushing == null)
         {
+            // not before: each new pipeline of the warm-up would write the whole file, 1.5 GB in all for one of 28 MB
+            saveChunk = ProjectSettings.GetSetting(SaveChunk);
+            ProjectSettings.SetSetting(SaveChunk, LeastSaveChunk);
             var (f, rd, seed) = (flush, RenderingServer.GetRenderingDevice(), flushSeed);
             flushing = rd == null ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() => f.Make(rd, seed));
         }
@@ -460,7 +460,7 @@ public sealed partial class PipelineWarmup : Node
         RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
             if (made) state.Free();      // else a worker still uses it
-            ProjectSettings.SetSetting(SaveChunk, chunk);
+            if (chunk.VariantType != Variant.Type.Nil) ProjectSettings.SetSetting(SaveChunk, chunk);     // nil: it ended before the flush
         }));
         GetTree().ChangeSceneToFile(next);      // the field leaves the tree in this call
         FieldAudio.NoMusic = false;             // and the next scene, made at the frame's end, has its own
