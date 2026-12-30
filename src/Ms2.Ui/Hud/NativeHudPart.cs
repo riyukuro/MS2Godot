@@ -68,6 +68,19 @@ public abstract class NativeHudPart : IDrawn
     /// <summary>The canvas has drawn what was marked.</summary>
     public void Drawn() => Dirty = false;
 
+    /// <summary>For a part that stands empty in the display from the start: <paramref name="make"/>, which gives it its pictures and its
+    /// canvas, is called once, now if the part shows something, else with the first mark after which it does.</summary>
+    public void OnceShown(Func<bool> shows, Action make)
+    {
+        if (shows()) { make(); return; }
+        Changed = () =>
+        {
+            if (!shows()) { Drawn(); return; }      // no canvas takes the mark
+            Changed = null;
+            make();
+        };
+    }
+
     public abstract void MarkAll();
 
     /// <summary>Adds the rectangles the part takes the mouse in.</summary>

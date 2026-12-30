@@ -207,6 +207,27 @@ public class NativeSmartPushTests
         Assert.That((r.Entity.x, r.Entity.y), Is.EqualTo((x, y)));
     }
 
+    /// <summary>The strip stands empty from the HUD's first frame: its pictures and its canvas are asked for once, with the first offer.</summary>
+    [Test, GameData]
+    public void AnEmptyStripAsksForItsCanvasWithTheFirstOffer()
+    {
+        var r = new Rig(true);
+        var part = r.C.Native;
+        int made = 0;
+        part.OnceShown(() => part.Buttons.Count > 0, () => made++);
+        part.MarkAll();
+        for (int i = 0; i < 30; i++) r.Frame();
+        Assert.That(made, Is.Zero);
+        r.C.AddPush(Offers[0]);
+        Assert.That((made, part.Dirty), Is.EqualTo((1, true)));
+        r.C.AddPush(Offers[1]);
+        part.Drawn();
+        part.MarkAll();
+        Assert.That(made, Is.EqualTo(1));
+        part.OnceShown(() => part.Buttons.Count > 0, () => made++);     // a strip made anew with the offers it had
+        Assert.That(made, Is.EqualTo(2));
+    }
+
     /// <summary>With no offer there it does not even ask for the time, and the first one after that comes in from its first frame.</summary>
     [Test, GameData]
     public void WithoutAnOfferItAsksForNothing()
