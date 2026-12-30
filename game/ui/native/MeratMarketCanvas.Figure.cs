@@ -85,7 +85,7 @@ public sealed partial class MeratMarketCanvas
         if (view.NameOf(r) is not { Length: > 0 } name) return;
         var t = Text(HomeCard + "/m_content", "m_desc");
         t = t with { Rect = new Rect2(At(40, 168), At(MeratMarketWindow.CardWidth - 80, t.Rect.Size.Y)) };
-        DrawRich(l, t, name, at, middle: true, shrinks: true);
+        DrawLaid(l, t, LayOut(t, name), at, shrink: true, align: HorizontalAlignment.Center);
     }
 
     void DrawHomeTexts(DrawLayer l, MarketRow r, Vector2 at)
