@@ -873,6 +873,24 @@ def elf64(align=16384, machine=183):
     return head + struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, 120, 120, align)
 
 
+ENTRY = (0x90000010, 0x91008210, 0xF9400A10, 0xD61F0200)    # adrp x16, page; add x16, x16, #32; ldr x16, [x16, #16]; br x16
+
+
+def compiled(*entries, align=16384):
+    """An arm64 library of mono-aot-cross with these jump table entries, 64 bytes of slots in the page after them."""
+    code = b"".join(struct.pack("<5I", *e, 7) for e in entries)
+    head = elf64(align)
+    head = head[:56] + struct.pack("<H", 2) + head[58:64]
+    text = 64 + 2 * 56
+    return (head + struct.pack("<IIQQQQQQ", 1, 5, text, 0x4000, 0, len(code), len(code), align)
+            + struct.pack("<IIQQQQQQ", 1, 6, 0, 0x8000, 0, 0, 64, align) + code)
+
+
+def page(n, entry=ENTRY):
+    """The entry with its slot n pages on."""
+    return (entry[0] | (n & 3) << 29 | (n >> 2 & 0x7FFFF) << 5, *entry[1:])
+
+
 def unstripped(section):
     """elf64() with one named section."""
     names = b"\0" + section.encode() + b"\0.shstrtab\0"
@@ -927,7 +945,7 @@ class AndroidTest(unittest.TestCase):
         notices = [n for part in (pc.OFL_NOTICE, pc.NIFXML_NOTICE, *pc.LINKED_NOTICE.values(), *pc.LINKED_NOTICE_ANDROID.values()) for n in part]
         assets = {n: b for n, b in GOOD_PCK.items()}
         files = {"classes.dex": b"dex\n", "resources.arsc": b"\2\0", "res/icon.xml": b"\3\0\x08\0", "res/icon.webp": b"RIFF\0\0\0\0WEBP",
-                 **{self.LIB + n: elf64() for n in pc.APK_LIB_NEED}, **{"assets/" + n: b for n, b in assets.items()},
+                 **{self.LIB + n: compiled(page(4)) if n.endswith(".dll.so") else elf64() for n in pc.APK_LIB_NEED}, **{"assets/" + n: b for n, b in assets.items()},
                  **{d + n: b"{}" if n.endswith(".json") else PE for n in pc.OURS}, self.OWN_DLL: self.dll(self.NIFXML), d + "System.Private.CoreLib.dll": PE,
                  d + "MS2Godot.deps.json": deps(dlls + ["libSystem.Native.so"]),
                  "assets/assets.sparsepck": pck({n: b"" for n in assets}), "assets/licences/LICENSE.txt": b"text\n",
@@ -959,11 +977,22 @@ class AndroidTest(unittest.TestCase):
         self.assertEqual([], self.check({n: None for n in pc.APK_LICENCES}, key=None, package=False))
 
     def test_code_compiled_ahead_of_time_belongs_to_an_assembly_of_the_package(self):
-        self.assertEqual([], self.check({self.LIB + "libSystem.Private.CoreLib.dll.so": elf64()}))
+        self.assertEqual([], self.check({self.LIB + "libSystem.Private.CoreLib.dll.so": compiled(page(4))}))
         self.assert_only(self.check({self.LIB + "libOther.dll.so": elf64()}), "libOther.dll.so: not on the allow-list")
         self.assert_only(self.check({self.LIB + "libMs2.UiCode.dll.so": elf64()}), "libMs2.UiCode.dll.so: not on the allow-list")
-        self.assert_only(self.check({self.LIB + "libMs2.Ui.dll.so": elf64(align=4096)}), "16 KB pages")
+        self.assert_only(self.check({self.LIB + "libMs2.Ui.dll.so": compiled(page(4), align=4096)}), "16 KB pages")
         self.assert_only(self.check({self.LIB + "libMS2Godot.dll.so": None}), "libMS2Godot.dll.so: missing")
+
+    def test_the_jump_tables_are_in_the_form_mono_reads(self):
+        lib = self.LIB + "libMS2Godot.dll.so"
+        good = page(4)
+        self.assertEqual([], self.check({lib: compiled(good, good)}))
+        for wrong in ((0xD503201F, 0x10020110, *good[2:]),    # what the linker's relaxation makes: nop; adr x16
+                      page(-4),                               # a slot before the code: Mono reads no sign
+                      page(5),                                # a slot outside the data
+                      (good[0], good[1] | 1 << 22, *good[2:])):    # add x16, x16, #32, lsl #12
+            self.assert_only(self.check({lib: compiled(good, wrong)}), "1 of the 2 entries of its jump table are not in the form Mono reads")
+        self.assert_only(self.check({lib: compiled()}), "0 of the 0 entries")
 
     def test_the_other_processors_libraries_fail(self):
         self.assert_only(self.check({"lib/x86_64/libgodot_android.so": elf64(machine=62)}), "not for arm64-v8a")

@@ -617,6 +617,7 @@ APK_LIB = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "lib
            "libSystem.Security.Cryptography.Native.Android.dex", "libSystem.Security.Cryptography.Native.Android.jar"]
 # libX.dll.so: the code of X.dll compiled ahead of time (tools/android/aot); without the game's own every start compiles it on the phone
 APK_AOT = re.compile(r"lib(.+\.dll)\.so")
+BR_X16 = struct.pack("<I", 0xD61F0200)   # the end of an entry of their jump tables (aot_jump_table)
 APK_LIB_NEED = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "libSystem.Native.so", "libMS2Godot.dll.so", "libGodotSharp.dll.so"]
 APK_DOTNET = "assets/.godot/mono/publish/arm64/"
 # game/MS2Godot.csproj puts niftools' nif.xml and its licence into our own code on Android (game/scripts/Settings.cs keeps them in the app's folder)
@@ -747,6 +748,32 @@ def elf_symbols(data):
     return [n for n in found if n == ".symtab" or n.startswith((".debug_", ".zdebug_"))]
 
 
+def aot_jump_table(data):
+    """(entries, those Mono cannot use) of the jump table in an arm64 library that mono-aot-cross made.
+
+    An entry is adrp x16, page; add x16, x16, #low; ldr x16, [x16, #offset]; br x16. When it is called first, Mono decodes the first three to
+    find the slot it jumps through, and aborts at another form (mono/mini/tramp-arm64.c, mono_arch_patch_plt_entry). A linker may
+    write one: relaxation makes nop + adr of adrp + add. An entry is found by its last two instructions, which no linker changes."""
+    offset, = struct.unpack_from("<Q", data, 32)
+    size, count = struct.unpack_from("<HH", data, 54)
+    loaded = [r for r in (struct.unpack_from("<IIQQQQQ", data, offset + i * size) for i in range(count)) if r[0] == 1]
+    writable = [(r[3], r[3] + r[6]) for r in loaded if r[1] & 2]
+    entries = wrong = 0
+    for _, flags, start, address, _, length, _ in loaded:
+        at = data.find(BR_X16, start, start + length) if flags & 1 else -1
+        while at >= 0:
+            if (at - start) % 4 == 0 and at - start >= 12:
+                adrp, add, ldr = struct.unpack_from("<III", data, at - 12)
+                if ldr & 0xFFC003FF == 0xF9400210:    # ldr x16, [x16, #offset]
+                    entries += 1
+                    pages = (adrp >> 5 & 0x7FFFF) << 2 | adrp >> 29 & 3
+                    slot = (address + at - 12 - start & ~0xFFF) + (pages << 12) + (add >> 10 & 0xFFF) + (ldr >> 10 & 0xFFF) * 8
+                    wrong += not (adrp & 0x9F00001F == 0x90000010 and pages >> 20 == 0 and add & 0xFFC003FF == 0x91000210
+                                  and any(a <= slot <= b - 8 for a, b in writable))
+            at = data.find(BR_X16, at + 1, start + length)
+    return entries, wrong
+
+
 def embedded_nifxml(data):
     """The nif.xml among the resources of a .NET assembly (its length stands before each), or None."""
     at = data.rfind(b"<?xml", 0, max(data.find(b"<!DOCTYPE niftoolsxml>"), 0))
@@ -838,6 +865,11 @@ def apk_findings(path, package, tracked, expected=None, version=None):
                     bad.append(f"{name}: not an ELF image for arm64")
                 elif elf[1] < APK_PAGE:
                     bad.append(f"{name}: its segments are aligned to {elf[1]} bytes, not to {APK_PAGE} (16 KB pages)")
+                if elf and elf[0] == 183 and APK_AOT.fullmatch(base):
+                    entries, wrong = aot_jump_table(body())
+                    if wrong or not entries:
+                        bad.append(f"{name}: {wrong} of the {entries} entries of its jump table are not in the form Mono reads: the app would abort "
+                                   "(the linker's options in tools/android/aot/compile.py)")
                 symbols = elf_symbols(body()) if elf else []
                 if symbols:
                     bad.append(f"{name}: has its debug symbols ({', '.join(symbols[:3])}); they are the engine release's symbols archive")
