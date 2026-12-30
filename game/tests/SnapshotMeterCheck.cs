@@ -12,6 +12,7 @@ using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Touch;
 using Ms2Godot.Net;
 using Ms2Godot.Ui;
 
@@ -53,6 +54,16 @@ public partial class SnapshotMeterDriver : Node
     {
         Settings.OriginalInventory = false;
         Settings.TouchWindows = OS.GetCmdlineUserArgs().Contains("--phone") ? TouchOptions.Mode.On : TouchOptions.Mode.Off;
+        Settings.UiScale = 100;     // not the sizes a run before this one kept
+        Settings.TextSize = int.Parse(MeterLookCheck.Arg("--text") ?? "100");
+        var size = MeterLookCheck.Arg("--size")?.Split('x') is [var w, var h] ? new Vector2I(int.Parse(w), int.Parse(h)) : MeterLookCheck.Phone ? new Vector2I(3120, 1440) : new Vector2I(1280, 720);
+        if (MeterLookCheck.Phone)
+        {
+            Settings.TouchMode = TouchOptions.Mode.On;
+            TouchDisplay.TestDevice = true;
+            ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
+        }
+        else GetTree().Root.Size = size;
         session = new LiveSession();
         typeof(LiveSession).GetField("selfObject", Private)!.SetValue(session, 1);
         session.Me.User = new UserBlock { Name = "Hero", Level = 60, JobCode = 10, Job = 100 };
@@ -119,8 +130,11 @@ public partial class SnapshotMeterDriver : Node
 
     async Task Escape()
     {
-        foreach (bool down in new[] { true, false })
-            hud.GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = down }, true);
+        // a phone's back button is no key: a key would put the controls for fingers away
+        if (MeterLookCheck.Phone) GetTree().Root.PropagateNotification((int)NotificationWMGoBackRequest);
+        else
+            foreach (bool down in new[] { true, false })
+                hud.GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = down }, true);
         await Frames(90);
     }
 
@@ -181,16 +195,63 @@ public partial class SnapshotMeterDriver : Node
         Is(book.Of(MeterDialog.Party).Count == ids.Length, "a short or an unknown packet changes nothing");
 
         await TheBreakdown(book, ids);
+        await TheColumns(ids);
 
         Close();
         await Frames(10);
         sent.Clear();
         GetTree().UnloadCurrentScene();
         await Frames(10);
-        Receive(SnapshotMeterFixture.Snapshot(MeterDialog.Party, ids, 9));
+        Receive(SnapshotMeterFixture.Snapshot(MeterDialog.Solo, [self], 9));
         await Frames(5);
         Is(sent.Count == 0, $"a snapshot on its way when the meter closed is not answered ({Told()})");
         Finish();
+    }
+
+    /// <summary>Each meter by itself with all the columns it can have, in both colours.</summary>
+    async Task TheColumns(long[] ids)
+    {
+        var choices = ExtendedHost.MeterChoices;
+        void None(MeterDialog of) { while (choices.Of(of).Columns is [var first, ..]) choices.Toggle(of, first); }
+        foreach (var dialog in new[] { MeterDialog.Party, MeterDialog.Solo })
+        {
+            None(dialog);
+            foreach (var figure in new[] { SnapshotFigure.PerSecond, SnapshotFigure.HitRate, SnapshotFigure.CritRate, SnapshotFigure.Kills })
+                Is(choices.Toggle(dialog, figure), $"{dialog}: {figure} becomes a column");
+            Close();
+            await Frames(30);
+            Call(dialog == MeterDialog.Party ? "OpenPartyDps" : "OpenIndividualDps");
+            await Frames(10);
+            Receive(SnapshotMeterFixture.Snapshot(dialog, dialog == MeterDialog.Party ? ids : [self], 7));
+            foreach (var theme in new[] { SnapshotTheme.Dark, SnapshotTheme.Yellow })
+            {
+                choices.SetTheme(theme);
+                await Shot($"5-{dialog}-{theme}");
+            }
+            var (movie, meter) = dialog == MeterDialog.Party ? ((MovieDialog)Get(hud, "partyDpsMovie"), Party.Native) : ((MovieDialog)Get(hud, "individualDpsMovie"), Solo.Native);
+            Is(meter.Touch == MeterLookCheck.Phone, $"{dialog}: the meter has the form for {(meter.Touch ? "fingers" : "a mouse")}");
+            var at = meter.Root.LocalToGlobal(60, NativeDamageMeter.FirstRow + 5);
+            movie.Player.MouseMove(at.X, at.Y);
+            if (MeterLookCheck.Phone) { movie.Player.MouseButton(true); movie.Player.MouseButton(false); }
+            Is(meter.Open, $"{dialog}: opens under the {(MeterLookCheck.Phone ? "finger" : "mouse")}");
+            await Shot($"6-{dialog}-open");
+            if (MeterLookCheck.Phone)
+            {
+                var layout = (TouchLayout)Get(hud, "touchLayout");
+                Is(meter.Listed >= Math.Min(3, dialog == MeterDialog.Party ? ids.Length : 0), $"{dialog}: {meter.Listed} rows with {meter.Columns} of {meter.Wished} columns");
+                foreach (var b in meter.Buttons)
+                {
+                    var place = meter.PlaceOf(b);
+                    var (x0, y0) = meter.Root.LocalToGlobal(place.X, place.Y);
+                    var (x1, y1) = meter.Root.LocalToGlobal(place.X + place.W, place.Y + place.H);
+                    var to = movie.View.GetGlobalTransformWithCanvas();
+                    var size = (to * new Vector2((float)x1, (float)y1) - to * new Vector2((float)x0, (float)y0)) / layout.PxPerMm;
+                    Is(Math.Min(size.X, size.Y) >= (dialog == MeterDialog.Solo ? 7f : 6.3f), $"{dialog}: a button of {size.X:0.0} x {size.Y:0.0} mm");
+                }
+            }
+            choices.SetTheme(SnapshotTheme.Dark);
+            None(dialog);
+        }
     }
 
     void Open()
@@ -212,7 +273,7 @@ public partial class SnapshotMeterDriver : Node
         for (int i = 0; i < 300 && !Shown; i++) await Frames(1);
         await Frames(5);
         var q = new MeterQuestion(MeterDialog.Party, ids[1], false, MeterTopic.Damage);
-        Is(Shown && sent.SequenceEqual([new MeterBreakdownRequest(q)]), $"a member's breakdown is asked for once ({Told()})");
+        Is(Shown && sent.OfType<MeterBreakdownRequest>().SequenceEqual([new(q)]) && sent.TrueForAll(static p => p is MeterBreakdownRequest or MeterRequest { Command: MeterRequest.Open }), $"a member's breakdown is asked for once ({Told()})");
         if (!Shown) return;
         Is(Window.Native != null, "in a window of our own");
         await Shot("2-waiting");
@@ -224,7 +285,7 @@ public partial class SnapshotMeterDriver : Node
         sent.Clear();
         Receive(SnapshotMeterFixture.Snapshot(MeterDialog.Party, ids, 5));
         await Frames(5);
-        Is(sent.All(p => p is MeterBreakdownRequest r && r.Question == q) && sent.Count <= 1, $"the fight goes on: asked again for the same only ({Told()})");
+        Is(sent.OfType<MeterBreakdownRequest>().All(r => r.Question == q) && sent.Count(static p => p is not MeterRequest { Dialog: MeterDialog.Solo }) <= 1, $"the fight goes on: asked again for the same only ({Told()})");
         Window.Native.PickPage(true);
         await Shot("4-columns");
         await Escape();
