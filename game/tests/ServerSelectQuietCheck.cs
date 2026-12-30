@@ -115,11 +115,28 @@ public partial class ServerSelectQuietDriver : Node
     async Task Prepared(bool launcher)
     {
         await Frames(2);
+        foreach (bool muted in new[] { true, false })
+        {
+            AudioServer.SetBusMute(0, muted);
+            PipelineWarmup.StartForCheck(GetTree(), null, () => false);
+            var begun = GetTree().Root.GetNode(nameof(PipelineWarmup));
+            if (!AudioServer.IsBusMute(0) || !FieldAudio.NoMusic) Fail("the preparation makes itself heard");
+            GetTree().Root.RemoveChild(begun);      // before it opened its field
+            begun.QueueFree();
+            if (AudioServer.IsBusMute(0) != muted || FieldAudio.NoMusic || GetTree().Root.GuiDisableInput) Fail($"a preparation that is broken off leaves the sound or the input off (muted before: {muted})");
+        }
+        // the setup's pages come first at a first start: their buttons' sounds are there before the field
+        UiAudio.ReadAhead(GetTree(), Settings.DataDir);
         ulong loaded = 0;
+        string longest = null;
         bool Ready()
         {
             if (loaded == 0) loaded = Time.GetTicksMsec();
-            return Time.GetTicksMsec() - loaded > 2000;     // time for the field's sounds
+            if (Time.GetTicksMsec() - loaded <= 2000) return false;     // time for the field's sounds
+            double Seconds(string key) => UiAudio.Instance.KeptStream(key)?.GetLength() ?? 0;
+            longest = Ms2.Ui.UiSound.HudKeys.MaxBy(Seconds);
+            GD.Print($"server select quiet: the field's last UI sound is {longest}, {Seconds(longest):F1} s, asked for {UiAudio.Instance.Play(longest)}");
+            return true;
         }
         PipelineWarmup.StartForCheck(GetTree(), launcher ? "res://flow/flow.tscn" : "res://tests/server_select_quiet_login.tscn", Ready);
         if (!AudioServer.IsBusMute(0)) { Fail("the preparation does not mute"); return; }
@@ -131,6 +148,7 @@ public partial class ServerSelectQuietDriver : Node
             await Wait(3);
             GD.Print($"server select quiet: {prepared.Count} pieces in the preparation, loudest {ear.Loudest:F1} dB, heard for about {ear.HeardMs} ms");
             if (ear.Loudest > BusEar.HeardDb) Fail($"something was heard on the way to the server select page: {ear.Loudest:F1} dB, about {ear.HeardMs} ms");
+            if (UiAudio.Instance?.EventOf(Ms2.Ui.UiSound.ButtonClick) == null) Fail("the page's buttons have no sound");
             if (pieces.Any(p => !p.Ended)) Fail("music plays on the server select page");
             return;
         }

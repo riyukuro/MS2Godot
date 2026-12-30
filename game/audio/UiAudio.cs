@@ -168,6 +168,15 @@ public partial class UiAudio : Node
     /// who is not known yet, and come with the login's audio.</summary>
     static readonly string[] PageKeys = { Ms2.Ui.UiSound.ButtonClick };
 
+    /// <summary>Ends the session's UI sounds, those still read too; the next screen makes its own.</summary>
+    internal static void End()
+    {
+        if (Instance is not { } ui || !IsInstanceValid(ui)) return;
+        ui.GetParent()?.RemoveChild(ui);        // _ExitTree stops the players
+        Instance = null;
+        ui.QueueFree();
+    }
+
     /// <summary>The bank asked for last; a later ask or a field's own makes the one on its way stale.</summary>
     int asked;
 
