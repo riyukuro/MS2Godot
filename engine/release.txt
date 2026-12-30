@@ -4,7 +4,7 @@
 # The android line (the export template for the APK) is there from the first release that has one: without it the client workflow
 # makes no APK and says so.
 # Fields: tag <release tag> | <platform> <archive> <sha256>
-tag engine-4.8-stable-ms16
-linux godot-4.8-stable-ms2-linux-x86_64.tar.xz 709e8b9eb552532ab48eece2a2601eddc380e2d46a8cbdfec520ca42dc56ef48
-windows godot-4.8-stable-ms2-windows-x86_64.zip 310c6421b0023d4c2cef0daf021ac4960d66df21f6df4af7a8e5bcb63efbc2d3
-android godot-4.8-stable-ms2-android-arm64.tar.xz b0057ea442d14aefcc1e9fa26d7b69bd4b35692e4ac3c91a5da1074ae03850dc
+tag engine-4.8-stable-ms17
+linux godot-4.8-stable-ms2-linux-x86_64.tar.xz 9bb8be74a5135cb11d825a0bc866616e61028fde39b4f4bf72ea76741edb08d1
+windows godot-4.8-stable-ms2-windows-x86_64.zip 60fb4f25dd51db25d485f82f4aa8d701b67713aa54a29edd897add49427a6130
+android godot-4.8-stable-ms2-android-arm64.tar.xz c90dde95c6b243d4d89702c620eba2882f0bfe3db7f34c1205d98cc257b4ccc2
