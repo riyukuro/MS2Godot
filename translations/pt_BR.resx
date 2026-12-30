@@ -2438,6 +2438,12 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>Endereços da web no bate-papo podem ser clicados. Uma caixa mostra o endereço e pergunta antes de abrir o navegador.</value>
   </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>Receber traduções</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>As falas de outros jogadores chegam traduzidas pelo servidor; passe o mouse ou toque numa linha para ver o original. Desligado mostra o original no lugar. O servidor traduz o que você digita, independentemente desta opção. Só aparece em servidores que traduzem.</value>
+  </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>Padrão: ligado.</value>
   </data>

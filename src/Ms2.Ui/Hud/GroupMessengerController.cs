@@ -41,6 +41,8 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     /// <summary>m_nIndex: the browser's slot (0 to 2), the settings file's number.</summary>
     public readonly int Index;
     readonly GroupMessengerBrowserController browser;
+    /// <summary>The lines of this connection that come with a second text in a link (<see cref="ChatSecondText"/>), none for most.</summary>
+    public ChatSecondText SecondText => browser.Names.SecondText;
 
     /// <summary>ItemPreviewMgr::IsHudOn (itempreview.cpp:915: m_bHudOn). The client's UISceneGamePlay::vfunc_15
     /// (uiscenegame.cpp:1126-1127) sets it while the itemPreview action (0x49406) is held; the HUD wires the held key.</summary>

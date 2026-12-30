@@ -58,7 +58,10 @@ public static class PlayerText
     /// byte, so link colouring, tooltip clicks, server uid checks and inline chat stickers still work. Any other tag, anchor,
     /// image protocol or event is shown as the text it was typed as.
     /// </summary>
-    public static string Chat(string html)
+    /// <param name="second">A connection's own link kind that holds a second text (<see cref="ChatSecondText"/>): its whole anchors are
+    /// kept in one form when the argument reads, and only their words are kept when it does not; null, or a connection without
+    /// such lines, treats the anchor like any other.</param>
+    public static string Chat(string html, ChatSecondText second = null)
     {
         if (string.IsNullOrEmpty(html)) return html ?? "";
         var sb = new StringBuilder(html.Length);
@@ -68,6 +71,14 @@ public static class PlayerText
             if (c == '<')
             {
                 var m = ChatAnchor.Match(html, i);
+                if (m.Success && second != null && second.Kind.Length > 0 && string.Equals(m.Groups["kind"].Value, second.Kind, StringComparison.OrdinalIgnoreCase) && second.Accepts())
+                {
+                    string words = m.Groups["text"].Value.Replace(">", "&gt;");
+                    if (second.Check(m.Groups["args"].Value) != null) sb.Append("<a href='event:").Append(second.Kind).Append(',').Append(m.Groups["args"].Value).Append("'>").Append(words).Append("</a>");
+                    else sb.Append(words);
+                    i += m.Length - 1;
+                    continue;
+                }
                 if (m.Success && Array.IndexOf(ChatLinkEvents, m.Groups["kind"].Value) >= 0)
                 {
                     sb.Append(m.Value);

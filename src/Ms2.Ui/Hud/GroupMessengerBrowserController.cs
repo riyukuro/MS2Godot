@@ -318,7 +318,7 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     public void QueueTalkLog(int oid, string name, string message)
     {
         if (IsBlinded(name) || Names.IsBlockedBuddy(name, Book.FindChat(oid)?.FindMemberByName(name)?.User.CharacterId ?? 0)) return;
-        pending.Add((oid, name, PlayerText.Chat(message)));
+        pending.Add((oid, name, Names.SecondText?.Apply(PlayerText.Chat(message, Names.SecondText)) ?? PlayerText.Chat(message)));
     }
 
     /// <summary>ReadItemLinks (@0x141951d80, :1764): each item set in m_items by uid, as the chat's item links (a made item, slot -1).</summary>

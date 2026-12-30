@@ -3290,6 +3290,14 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Web addresses in chat can be clicked. A box shows the address and asks before your browser opens.</value>
     <comment>Options, page Chat: hover text of "Clickable web links".</comment>
   </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>Receive translations</value>
+    <comment>Options, page Chat: name of an option. What it does: Lines of other players come translated by the server; hover or tap a line to see the original. Off shows the original in its place. The server translates what you type, whatever this says. Shown only on a server that translates.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>Lines of other players come translated by the server; hover or tap a line to see the original. Off shows the original in its place. The server translates what you type, whatever this says. Shown only on a server that translates.</value>
+    <comment>Options, page Chat: hover text of "Receive translations".</comment>
+  </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>Default: On.</value>
     <comment>Options, page Chat: last line of the hover text of "Clickable web links" and of 1 more.</comment>

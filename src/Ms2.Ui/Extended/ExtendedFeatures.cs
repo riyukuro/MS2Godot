@@ -22,6 +22,8 @@ public enum ExtendedFeature
     GuildLastSeen,
     /// <summary>The salon's search of the looks by name, and the box that lets the figure's face rest in the fighting pose.</summary>
     SalonExtras,
+    /// <summary>The chat lines that come translated, with the original in a link: shown on hover, or in place of the words.</summary>
+    TranslatedChat,
 }
 
 /// <summary>
@@ -68,6 +70,7 @@ public static class ExtendedData
         has[(int)ExtendedFeature.ClaimAll] = true;
         has[(int)ExtendedFeature.GuildLastSeen] = true;
         has[(int)ExtendedFeature.SalonExtras] = true;
+        has[(int)ExtendedFeature.TranslatedChat] = true;
         return has;
     }
 }

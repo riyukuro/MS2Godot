@@ -39,6 +39,20 @@ public static class ExtendedHost
     /// <summary>The trophy window is opened: it gets that server's extra button, or none when the connection has no such feature.</summary>
     public static void AttachTrophyButtons(Ms2.Ui.Hud.AchieveController achieve) => ClaimAllTrophies.Attach(achieve, Features);
 
+    static TranslatedChat chatText;
+
+    /// <summary>The server translates chat lines for the players, so the option that puts the originals back has a use.</summary>
+    public static bool TranslationsOffered => Features.On(ExtendedFeature.TranslatedChat);
+
+    /// <summary>The chat takes the lines of a server that sends them translated, with the original in a link; the player's choice
+    /// (<see cref="Settings.ReceiveTranslations"/>) puts the original back, at once for the lines kept.</summary>
+    public static void AttachChatText(Ms2.Ui.Hud.MessengerBrowser chat)
+    {
+        if (chat.SecondText != null) return;
+        chatText = TranslatedChat.Attach(chat, Features, static () => !Settings.ReceiveTranslations, static s => global::Godot.GD.Print("chat: " + s));
+        Settings.ChatOptionsChanged += static () => chatText.Sync();
+    }
+
     /// <summary>The client's pictures that the phone pages of that server's features show, none where the data has no such feature: a
     /// picture that is asked for and missing would take every page back to the desktop's window.</summary>
     public static IEnumerable<string> PhonePictures(UiAssets assets) => Native.WantedBoardCanvas.In(assets) ? PhoneWantedBoardWindow.Pictures : [];

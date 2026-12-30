@@ -2436,6 +2436,12 @@
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>聊天中的网址可以点击。打开浏览器前会显示网址并询问。</value>
   </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>接收翻译</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>其他玩家的话由服务器翻译后送达；把鼠标放在该行上或点按它即可看到原文。关闭则显示原文。无论此项如何设置，服务器都会翻译你输入的内容。仅在会翻译的服务器上显示。</value>
+  </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>默认：开启。</value>
   </data>
