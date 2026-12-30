@@ -49,7 +49,8 @@ public static class BugReportInfo
             Renderer = RenderingServer.GetVideoAdapterName(),
             GpuDriver = GpuDriver.Text,
             RenderPath = $"{RenderingServer.GetCurrentRenderingMethod()}, {RenderingServer.GetCurrentRenderingDriverName()}"
-                + (PathTracer.Active ? ", path tracing" : ""),
+                + (PathTracer.Active ? ", path tracing" : "") + RendererStart.ReportText
+                + (ShaderStandIn.Count > 0 ? $", {ShaderStandIn.Count} shaders refused by the driver" : ""),
             LastEnd = LastRunEnd.Kept(ProjectSettings.GlobalizePath("user://")),
             WarmupSkipped = PipelineWarmup.SkippedSince,
             DataSet = DebugInfoText.DataSetName(locale, patch != null),

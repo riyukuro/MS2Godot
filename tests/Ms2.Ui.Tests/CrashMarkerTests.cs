@@ -77,6 +77,18 @@ public class CrashMarkerTests
         Assert.That(CrashMarker.DiedInUse(reason, status, importance), Is.EqualTo(died));
 
     [Test]
+    public void ACrashPassedOnIsToldOnceByTheNextStart()
+    {
+        CrashMarker.Begin(dir, 100, 5000, None);
+        Assert.That(CrashMarker.Begin(dir, 200, 9000, None), Is.True, "run 200 finds the crash of 100");
+        CrashMarker.PassOn(dir, 200);
+        Assert.That(CrashMarker.Begin(dir, 300, 9500, (p, _) => p == 200, out var runs), Is.True, "its process may still be on its way out");
+        Assert.That(CrashMarker.DropPlanned(runs, _ => (2, 9)), Is.True, "the engine's own end does not explain it away");
+        CrashMarker.End(dir, 300);
+        Assert.That(CrashMarker.Begin(dir, 400, 9900, None), Is.False);
+    }
+
+    [Test]
     public void ARunAndroidKnowsNothingOfIsReported()
     {
         var runs = new System.Collections.Generic.List<CrashMarker.CrashedRun> { new(100, 5000), new(0, 0), new(300, 0) };

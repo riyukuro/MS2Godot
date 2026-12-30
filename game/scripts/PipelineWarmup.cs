@@ -111,6 +111,20 @@ public sealed partial class PipelineWarmup : Node
         return true;
     }
 
+    /// <summary>What <see cref="PipelineWarmupStamp.Device"/> takes from a key, for this run.</summary>
+    internal static string Device => string.Join(" | ",
+        RenderingServer.GetVideoAdapterName(), RenderingServer.GetVideoAdapterVendor(), RenderingServer.GetVideoAdapterApiVersion(),
+        GpuDriver.Text, Engine.GetVersionInfo()["hash"].AsString());
+
+    /// <summary>An earlier warm-up ended the game (<see cref="PipelineWarmupGuard.Settle"/>). When it ran with Forward+, and none ever
+    /// ended normally with it on this GPU, the renderer choice takes the other one here from now on.</summary>
+    internal static void Ended(string dir)
+    {
+        if (PipelineWarmupGuard.SkippedKey(dir) is not { } key || PipelineWarmupStamp.IsMobile(key)) return;
+        if (PipelineWarmupStamp.ForwardPlusRan(FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null, key)) return;
+        Ms2.Formats.Options.RendererChoice.Failed(dir, PipelineWarmupStamp.Device(key), DateTime.UtcNow);
+    }
+
     static string UserDir => ProjectSettings.GlobalizePath("user://");
 
     /// <summary>For a bug report: when a warm-up on this device ended the game, so that it is skipped; null when none did.</summary>
@@ -121,9 +135,7 @@ public sealed partial class PipelineWarmup : Node
     /// (msbuild/ShaderSources.cs, hashed at build), then the settings (<see cref="PipelineWarmupStamp.SettingsMark"/>).
     /// A game update warms up again when it changes a shader source (its pipelines are new to the cache) and not
     /// otherwise; a new engine build always does.</summary>
-    static string Key(bool tracing) => string.Join(" | ",
-        RenderingServer.GetVideoAdapterName(), RenderingServer.GetVideoAdapterVendor(), RenderingServer.GetVideoAdapterApiVersion(),
-        GpuDriver.Text, Engine.GetVersionInfo()["hash"].AsString(), "shaders " + ShaderHash,
+    static string Key(bool tracing) => string.Join(" | ", Device, "shaders " + ShaderHash + (Ms2Bloom.NoPasses ? PipelineWarmupStamp.MobileMark : ""),
         "msaa " + GameOptions.Current.GraphicOption.MultisamplingIndex, "pt " + (tracing ? 1 : 0));
 
     /// <summary>The build's shader source hash (the game project's Ms2ShaderSourceHash target); "unknown" without it.</summary>

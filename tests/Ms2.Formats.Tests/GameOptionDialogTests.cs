@@ -455,7 +455,7 @@ public class GameOptionDialogTests
                 if (o.Applies == ExperimentalOptionPage.OptionApplies.Restart) restart++;
                 if (o.Applies == ExperimentalOptionPage.OptionApplies.NextMap) nextMap++;
             }
-        Assert.That((restart, nextMap), Is.EqualTo((2, 7)));
+        Assert.That((restart, nextMap), Is.EqualTo((3, 7)));
     }
 
     /// <summary>A choice the store does not show (Ray Reconstruction without the denoiser plugin) has no row: the layout
@@ -3742,6 +3742,7 @@ public class GameOptionDialogTests
             ["fsr"] = OwnOptionTab.Performance,
             ["fsr_sharpness"] = OwnOptionTab.Performance,
             [TextureDetailOptions.Key] = OwnOptionTab.Performance,
+            [RendererChoice.Key] = OwnOptionTab.Performance,
             ["anisotropic"] = OwnOptionTab.Performance,
             ["view_distance"] = OwnOptionTab.Performance,
             ["handheld_preset"] = OwnOptionTab.Performance,

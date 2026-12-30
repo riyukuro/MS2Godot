@@ -48,6 +48,9 @@ public static class PipelineWarmupGuard
     public static string Skipped(string dir, string key) =>
         Lines(Skip(dir)) is { Length: > 1 } lines && lines[0] == PipelineWarmupStamp.Prefix(key) ? lines[1] : null;
 
+    /// <summary>The machine and build part of the warm-up that <see cref="Settle"/> wrote down last, null when there is none.</summary>
+    public static string SkippedKey(string dir) => Lines(Skip(dir)) is { Length: > 1 } lines ? lines[0] : null;
+
     static string[] Lines(string path)
     {
         try { return File.Exists(path) ? File.ReadAllText(path).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : Array.Empty<string>(); }

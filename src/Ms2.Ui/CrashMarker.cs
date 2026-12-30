@@ -174,6 +174,14 @@ public static class CrashMarker
     /// <summary>The clean quit: this run's marker goes.</summary>
     public static void End(string dir, int pid) => TryDelete(MarkerPath(dir, pid));
 
+    /// <summary>This run ends to start the game again before it could tell of the crash it found: the next start finds a mark without a
+    /// start time, which no record of the system explains away (<see cref="DropPlanned"/>).</summary>
+    public static void PassOn(string dir, int pid)
+    {
+        try { File.WriteAllText(MarkerPath(dir, pid), "passed on"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>The run goes to the background, where the system may end it without a quit (Android ends a paused app to
     /// free memory, and that is no crash): its marker goes as at the clean quit, until <see cref="Resume"/>.</summary>
     public static void Suspend(string dir, int pid) => End(dir, pid);

@@ -58,6 +58,7 @@ public partial class SetupScreen : Control
             return;
         }
 #endif
+        if (RendererStart.StartsAgain()) return;     // the game comes back with the other renderer
         StartupDisplay.ApplyInEditorRun();   // the saved window from the start, under the editor binary too (no startup file there)
         SetAnchorsPreset(LayoutPreset.FullRect);
         if (Settings.ReadableFont || Settings.TextSize > Ms2.Ui.Accessibility.TextSizePolicy.DefaultPercent)

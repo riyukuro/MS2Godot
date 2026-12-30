@@ -108,7 +108,10 @@ public static class CrashReport
                 : ended.Contains(pid) ? true
                 : pid != markerPid && System.IO.File.Exists(CrashMarker.MarkerPath(dir, pid)) ? null : false;
             if (PipelineWarmupGuard.Settle(dir, Died, DateTime.UtcNow))
+            {
                 GD.Print("crash report: the run ended in setup's pipeline warm-up, which is skipped on this device from now on");
+                PipelineWarmup.Ended(dir);
+            }
             if (OperatingSystem.IsAndroid())
             {
                 if (step is { } s && Died(s.Pid, ended.Contains(s.Pid) ? 0 : s.Time.Ticks) == true)
@@ -232,6 +235,20 @@ public static class CrashReport
         markerDir = null;
         foreach (var signal in asked) signal.Dispose();
         asked = Array.Empty<PosixSignalRegistration>();
+    }
+
+    /// <summary>The game starts again on its own (<see cref="RendererStart"/>): this run ends in order, and a crash it found but has not shown
+    /// is left to the next start. True when <paramref name="start"/> did it; if not, the run goes on.</summary>
+    internal static bool StartAgain(Func<bool> start)
+    {
+        bool tell = LastRunCrashed;
+        string dir = markerDir;
+        CleanExit();
+        if (tell && dir != null) CrashMarker.PassOn(dir, markerPid);
+        if (start()) return true;
+        Begin();
+        LastRunCrashed = tell;
+        return false;
     }
 
     /// <summary>The app goes to the background (Android's pause, <see cref="QuitFinalizers"/>): the system may end it there

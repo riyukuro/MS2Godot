@@ -202,8 +202,24 @@ A phone keeps no log file of the game. Two things help instead:
 
 ## Forward+ or Mobile
 
-The app uses the engine's Forward+ renderer, the same as on a desktop. The engine's Mobile renderer costs less on a phone's
-GPU, and leaves this out:
+The app uses the engine's Forward+ renderer, the same as on a desktop, wherever it works. Some drivers refuse it: the shader
+compiler `EV031.32.02.*` of Qualcomm's driver (seen on an Adreno 640) gives up on Forward+'s larger pipelines (`PSEUDOIMUL32
+must not be seen here`), and what they would draw is missing. The engine's Mobile renderer has smaller shaders.
+
+The choice (`src/Ms2.Formats/Options/RendererChoice.cs`, `game/scripts/RendererStart.cs`):
+
+1. **Options, Graphics, Performance, Renderer** (phones only; `[render] renderer=auto|forward_plus|mobile`, `MS2_RENDERER`): a
+   choice made there holds.
+2. Auto takes Mobile on a driver with that compiler.
+3. Auto takes Mobile where the graphics warm-up ended the game with Forward+ and Forward+ never finished one on that GPU
+   (`renderer-failed.txt` in the app's own folder). A new driver or a new engine tries Forward+ again.
+4. Everything else is Forward+.
+
+The engine takes its renderer before the game's code runs, so a phone that needs the other one starts the engine twice, each time
+the game is opened. The log says `renderer choice: ...` with the driver's own description, and the bug report text says why. Each
+renderer has its own warm-up.
+
+Mobile costs less on a phone's GPU, and leaves this out:
 
 | Effect | On Mobile |
 |---|---|
@@ -218,10 +234,7 @@ GPU, and leaves this out:
 | Lights | at most 8 point and 8 spot lights on one mesh |
 | Water, ground marks of skills, screen brightness | their shaders build for Mobile; not compared by eye |
 
-All of the game's shaders build for Mobile. To try it, set `renderer/rendering_method.mobile="mobile"` in
-`game/project.godot` before the export. On a desktop, add `--rendering-method mobile`.
-
-Forward+ stays the choice until a real phone has been measured. Try the settings above first: they cost less of the look.
+All of the game's shaders build for Mobile. On a desktop, `--rendering-method mobile` shows it.
 
 ## Memory
 
