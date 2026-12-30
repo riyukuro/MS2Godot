@@ -294,20 +294,24 @@ A third round, measured the same way (2026-12-28; one run each):
 The emulator's own graphics layer holds about 270 MiB of what is left; a phone's driver will take another amount.
 
 A fourth round looked at the highest moment of each step instead of a field at rest, because Android ends the game while a field loads
-(2026-12-30; emulator with 6 GB, 3120x1440, empty shader and pipeline caches; process memory, swap and video memory together; one run
-each, "before" is the release of 2026-12-29):
+(2026-12-30; emulator, 3120x1440, empty shader and pipeline caches; process memory, swap and video memory together; the mean, and the
+lowest and highest run). "Before" is the release of 2026-12-29 in two runs with 6 GB, one of them with 1.5 GB free at the start.
+"Now" is five runs with Forward+ and four with Mobile, with 6 GB, 4 GB and 1.5 GB free:
 
 | Highest while | Before | Now, Forward+ | Now, Mobile |
 |---|---|---|---|
-| First start: preparing the graphics | 1955 | 1860 | 1601 |
-| Character select | 1927 | 1835 | 1788 |
-| Entering the first field | 2487 | 2323 | 2126 |
-| Changing to a second, third and fourth field | 2423 to 2576 | 2289 to 2349 | 2153 to 2204 |
-| Changing to a fifth, a big town | 2575 | 2521 | 2343 |
+| First start: preparing the graphics | 1957 (1955 to 1960) | 1864 (1845 to 1892) | 1630 (1601 to 1664) |
+| Character select | 1933 (1927 to 1940) | 1867 (1790 to 2003) | 1728 (1668 to 1788) |
+| Entering the first field | 2454 (2421 to 2487) | 2369 (2323 to 2454) | 2133 (2101 to 2183) |
+| Changing to a second, third and fourth field | 2531 (2487 to 2576) | 2394 (2349 to 2481) | 2160 (2094 to 2215) |
+| Changing to a fifth, a big town | 2558 (2541 to 2575) | 2586 (2521 to 2663) | 2309 (2257 to 2372) |
+
+Runs of one build differ by up to 210 MiB, so rows closer than that say little by themselves. Android ended the game in none of them,
+the release's included.
 
 - The picture kept for the loading screen had 3D buffers of its own, up to 120 MiB at 3120x1440 on each change of map.
 - The field left behind is collected before the next one is built, not after it (about 0.2 s under the loading screen).
-- "Texture detail: Reduced" takes about 40 MiB more off these moments.
+- "Texture detail: Reduced" takes about 35 MiB of video memory off these moments (one run).
 - Empty the caches before comparing two builds: the pipeline cache keeps what every build before had made, and the emulator's
   graphics layer holds the whole file in memory.
 
