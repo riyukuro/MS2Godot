@@ -210,6 +210,10 @@ Forward+ stays the choice until a real phone has been measured. Try the settings
 
 ## Memory
 
+While you are connected to a server and the app is in front, it asks Android to keep the Wi-Fi awake between packets
+(`WIFI_MODE_FULL_LOW_LATENCY`; the permission for it is `WAKE_LOCK`, which Android gives without a question). Else a phone saves power
+there, and an answer of the server can wait in the router.
+
 Measured on the emulator, not on a phone (`dumpsys meminfo`, TOTAL PSS, in MiB):
 
 | Where | Before | Now |

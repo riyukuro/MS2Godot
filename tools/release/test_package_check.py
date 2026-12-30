@@ -1104,7 +1104,7 @@ class AndroidTest(unittest.TestCase):
 
     def test_the_phone_page_needs_no_permission_and_its_scripts_are_in_the_pack(self):
         """Android's own folder dialog gives the right to one folder: no permission for the storage."""
-        self.assertEqual({"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}, pc.APK_PERMISSIONS)
+        self.assertEqual({"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK"}, pc.APK_PERMISSIONS)
         for p in ("READ_EXTERNAL_STORAGE", "MANAGE_EXTERNAL_STORAGE", "READ_MEDIA_VIDEO"):
             self.assertEqual(1, len(self.check(permissions=pc.APK_PERMISSIONS | {"android.permission." + p})), p)
         names = {n for n, _, _ in pc.repo_pack(REPO, "android")[1]}

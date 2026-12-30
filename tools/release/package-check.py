@@ -600,7 +600,8 @@ def check_pck(e, tracked, expected=None):
 APK_NAME = "org.ms2godot.client"
 APK_CERTIFICATE = "07b278b57c1f02844da50113a048868fd7ebc107940d985f916159aa834f8716"   # SHA-256; sign-apk.sh has the same one
 APK_ABI = "arm64-v8a"
-APK_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
+APK_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
+                   "android.permission.WAKE_LOCK"}   # Android asks for it before it keeps the Wi-Fi awake (game/scripts/AndroidFiles.Wifi.cs)
 APK_MIN_SDK = 29   # Android 10, the first where Vulkan 1.1 can be counted on; engine/build.sh gives it to the template
 APK_PAGE = 16384   # Android 15 and later run on processors with 16 KB pages
 # the export template's own files (Godot's Java side, AndroidX and Kotlin): by name, so no other file passes as a resource
