@@ -89,6 +89,9 @@ float ms2_lamp_share(uint m, vec2 f) {
 // The lamps' light at p for unit normal n (linear, the white surface's), the lamps of p's grid cell and those it leaves out
 // (LampGrid.Shown).
 vec3 ms2_lamps(vec3 p, vec3 n) {
+#ifdef STANDIN
+	return vec3(0.0);   // ms2_lights.gdshaderinc
+#else
 	vec3 sum = vec3(0.0);
 	if (ms2_lamp_dim <= 0.0) { return sum; }
 	vec2 g = (p.xz - ms2_lamp_cells.xy) * ms2_lamp_cells.z;
@@ -140,6 +143,7 @@ vec3 ms2_lamps(vec3 p, vec3 n) {
 		lit_y = max(lit_y - kx * away_x - kz * away_z, vec3(0.0));
 	}
 	return (sum + lit_y + wx * face_x + wz * face_z) * (ms2_lamp_dim * MS2_LAMP_GAIN);
+#endif
 }
 
 // The share of lamp id's exact light p takes from p's grid cell (ms2_lamp_share; 0 when the cell does not name it), as

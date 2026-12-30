@@ -63,6 +63,54 @@ public class CrashMarkerTests
             Assert.That(Reported(reason, status), Is.True, $"reason {reason}, status {status}: no plan");
     }
 
+    [TestCase(2, 9, 325, true, TestName = "Killed by signal 9 on top of a phone whose screen was off, as an Android 11 phone wrote down a memory kill")]
+    [TestCase(2, 9, 100, true, TestName = "Killed by signal 9 on the screen")]
+    [TestCase(3, 0, 100, true, TestName = "Killed for want of memory on the screen")]
+    [TestCase(5, 11, 400, true, TestName = "A crash counts wherever the app was")]
+    [TestCase(6, 0, 100, true, TestName = "Not responding")]
+    [TestCase(2, 9, 400, null, TestName = "A cached app that the system ended")]
+    [TestCase(3, 0, 400, null, TestName = "A cached app ended for want of memory")]
+    [TestCase(10, 0, 100, false, TestName = "Closed by the player")]
+    [TestCase(1, 0, 100, null, TestName = "Ended itself")]
+    [TestCase(0, 0, 100, null, TestName = "Unknown")]
+    public void DiedInUse(int reason, int status, int importance, bool? died) =>
+        Assert.That(CrashMarker.DiedInUse(reason, status, importance), Is.EqualTo(died));
+
+    [TestCase(5, 11, 100, true)]     // a crash in native code
+    [TestCase(2, 6, 100, true)]      // the driver's abort
+    [TestCase(3, 0, 100, true)]      // killed for want of memory while the player looked on
+    [TestCase(2, 9, 100, true)]      // the same on a device that cannot report it
+    [TestCase(2, 9, 325, false)]     // the screen was off
+    [TestCase(3, 0, 325, false)]
+    [TestCase(3, 0, 400, false)]     // in the background
+    [TestCase(10, 0, 100, false)]    // closed by the player
+    [TestCase(6, 0, 100, false)]     // did not answer: a slow phone, closed by the player
+    [TestCase(4, 0, 100, false)]     // a crash in Java
+    [TestCase(1, 0, 100, false)]
+    [TestCase(2, 15, 100, false)]
+    public void GraphicsDeath(int reason, int status, int importance, bool graphics) =>
+        Assert.That(CrashMarker.GraphicsDeath(reason, status, importance), Is.EqualTo(graphics));
+
+    [Test]
+    public void RunThatEndedWithThePhoneIsNoGraphicsDeath()
+    {
+        Assert.That(CrashMarker.GraphicsDeath(startTicks: 500, bootTicks: 400), Is.True);
+        Assert.That(CrashMarker.GraphicsDeath(startTicks: 300, bootTicks: 400), Is.False, "the battery was empty, and the phone started anew");
+        Assert.That(CrashMarker.GraphicsDeath(startTicks: 0, bootTicks: 0), Is.False);
+    }
+
+    [Test]
+    public void ACrashPassedOnIsToldOnceByTheNextStart()
+    {
+        CrashMarker.Begin(dir, 100, 5000, None);
+        Assert.That(CrashMarker.Begin(dir, 200, 9000, None), Is.True, "run 200 finds the crash of 100");
+        CrashMarker.PassOn(dir, 200);
+        Assert.That(CrashMarker.Begin(dir, 300, 9500, (p, _) => p == 200, out var runs), Is.True, "its process may still be on its way out");
+        Assert.That(CrashMarker.DropPlanned(runs, _ => (2, 9)), Is.True, "the engine's own end does not explain it away");
+        CrashMarker.End(dir, 300);
+        Assert.That(CrashMarker.Begin(dir, 400, 9900, None), Is.False);
+    }
+
     [Test]
     public void ARunAndroidKnowsNothingOfIsReported()
     {

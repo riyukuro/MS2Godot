@@ -45,6 +45,10 @@ public class FieldShaderFormsTests
         return null!;
     }
 
+    /// <summary>The engine's comparison with its renderer as a name of its own: RENDERER_MOBILE is defined in the form Mobile draws.</summary>
+    internal static string Renderers(string src) =>
+        System.Text.RegularExpressions.Regex.Replace(src, @"\bCURRENT_RENDERER\s*==\s*(RENDERER_\w+)", "defined($1)");
+
     /// <summary>The lines left after the conditionals (#ifdef, #ifndef, #if/#elif with defined(X), !, &amp;&amp;, || and
     /// brackets, #else, #endif), with the given names defined (#define inside a live block adds one).</summary>
     internal static List<string> Resolve(string src, IEnumerable<string> defines)
@@ -56,6 +60,7 @@ public class FieldShaderFormsTests
         var output = new List<string>();
         bool Test(string line)
         {
+            line = Renderers(line);
             if (line.StartsWith("#ifdef ")) return defined.Contains(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
             if (line.StartsWith("#ifndef ")) return !defined.Contains(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
             // #if/#elif: defined(X) joined by !, &&, || and brackets, && before || as in C

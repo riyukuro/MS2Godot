@@ -185,10 +185,46 @@ Reset in the options goes back to these values.
 `MS2_PHONE=1` gives a desktop build with the test hooks the same start values. If a phone is still too slow, check
 that the HDR option (the bloom) is off, then set the resolution scale one step lower.
 
+## When the game dies on a phone
+
+A phone keeps no log file of the game. Two things help instead:
+
+- **The bug report text** (Interface > Client, "Copy info for a bug report") says how the last run that died ended, on
+  Android 11 and newer: the reason the system wrote down (low memory, a crash in native code, not responding), the memory
+  the game had, and the step it was in with the memory that was free when the step began. The steps are those of the start
+  (`setup: ...`), of the graphics warm-up (`warm-up: ...`, `warm-up field: ...`) and of a field load (`field: ...`),
+  `game/scripts/LoadStep.cs`. The line is in `last-end.txt` in the app's own folder. A device that cannot report kills for want
+  of memory calls them "killed by a signal (2/9)".
+- **A graphics warm-up that ended the game is not tried again** (`game/scripts/PipelineWarmupGuard.cs`): the next start goes on to
+  the login, and the pipelines compile as they are met. A new driver, a new engine or new shaders try it once more. The
+  report text says so, and so does the log (`pipeline warm-up: skipped`). Closing the app while it warms up does not count, unless
+  the device calls that a kill by signal 9. A kill with the screen off counts (importance up to 325 in the system's record).
+  A desktop skips it after the second such end in a row: one may be a power cut or a player who ended the game.
+
 ## Forward+ or Mobile
 
-The app uses the engine's Forward+ renderer, the same as on a desktop. The engine's Mobile renderer costs less on a phone's
-GPU, and leaves this out:
+The app uses the engine's Forward+ renderer, the same as on a desktop, wherever it works. Some drivers refuse it: the shader
+compiler `EV031.32.02.*` of Qualcomm's driver (seen on an Adreno 640) gives up on Forward+'s larger pipelines (`PSEUDOIMUL32
+must not be seen here`), and what they would draw is missing. The engine's Mobile renderer has smaller shaders.
+
+The choice (`src/Ms2.Formats/Options/RendererChoice.cs`, `game/scripts/RendererStart.cs`):
+
+1. **Options, Graphics, Performance, Renderer** (phones only; `[render] renderer=auto|forward_plus|mobile`, `MS2_RENDERER`): a
+   choice made there holds.
+2. Auto takes Mobile on a driver with that compiler.
+3. Auto takes Mobile where the graphics warm-up ended the game with Forward+ and Forward+ never finished one on that GPU
+   (`renderer-failed.txt` in the app's own folder). A new driver or a new engine tries Forward+ again. Only an end the graphics can
+   have caused counts (`CrashMarker.GraphicsDeath`): a crash in native code, or a kill while the game was on the screen. A kill
+   with the screen off, an empty battery, "not responding" and closing the app do not. Android 10 and older do not say how a run
+   ended: there every end counts but one before the phone's last start. Who has such a phone and wants Forward+ chooses it
+   by hand; "Auto" goes back to Mobile.
+4. Everything else is Forward+.
+
+The engine takes its renderer before the game's code runs, so a phone that needs the other one starts the engine twice, each time
+the game is opened. The log says `renderer choice: ...` with the driver's own description, and the bug report text says why. Each
+renderer has its own warm-up.
+
+Mobile costs less on a phone's GPU, and leaves this out:
 
 | Effect | On Mobile |
 |---|---|
@@ -203,10 +239,7 @@ GPU, and leaves this out:
 | Lights | at most 8 point and 8 spot lights on one mesh |
 | Water, ground marks of skills, screen brightness | their shaders build for Mobile; not compared by eye |
 
-All of the game's shaders build for Mobile. To try it, set `renderer/rendering_method.mobile="mobile"` in
-`game/project.godot` before the export. On a desktop, add `--rendering-method mobile`.
-
-Forward+ stays the choice until a real phone has been measured. Try the settings above first: they cost less of the look.
+All of the game's shaders build for Mobile. On a desktop, `--rendering-method mobile` shows it.
 
 ## Memory
 
@@ -264,6 +297,28 @@ A third round, measured the same way (2026-12-28; one run each):
 - Engine patches 0115 and 0116 let a shader's compiled bytes go once loaded and keep its source once: about 70 MiB.
 
 The emulator's own graphics layer holds about 270 MiB of what is left; a phone's driver will take another amount.
+
+A fourth round looked at the highest moment of each step instead of a field at rest, because Android ends the game while a field loads
+(2026-12-30; emulator with 6 GB, 3120x1440, empty shader and pipeline caches; process memory, swap and video memory together, in MiB;
+the mean of three runs, and the lowest and highest). "Before" is the release of 2026-12-29:
+
+| Highest while | Before | Now, Forward+ | Now, Mobile |
+|---|---|---|---|
+| First start: preparing the graphics | 1946 (1927 to 1960) | 1842 (1814 to 1865) | 1587 (1580 to 1593) |
+| Character select | 1969 (1889 to 2103) | 1883 (1853 to 1917) | 1724 (1657 to 1768) |
+| Entering the first field | 2492 (2472 to 2510) | 2337 (2318 to 2365) | 2215 (2159 to 2266) |
+| Changing to a second, third and fourth field | 2579 (2559 to 2609) | 2380 (2362 to 2404) | 2234 (2185 to 2295) |
+| Changing to a fifth, a big town | 2629 (2616 to 2654) | 2555 (2537 to 2566) | 2414 (2386 to 2453) |
+
+At the character select the ranges of "Before" and Forward+ overlap; in every other row the three columns are apart. Entering the
+first field took 15 to 16 s in all nine runs. The first session after an emulator start is left out: it can be much slower than the
+later ones, whatever the build. Android ended the game in none of these runs, nor in earlier ones with 4 GB or with 1.5 GB free.
+
+- The picture kept for the loading screen had 3D buffers of its own, up to 120 MiB at 3120x1440 on each change of map.
+- The field left behind is collected before the next one is built, not after it (about 0.2 s under the loading screen).
+- "Texture detail: Reduced" takes about 35 MiB of video memory off these moments (one run).
+- Empty the caches before comparing two builds: the pipeline cache keeps what every build before had made, and the emulator's
+  graphics layer holds the whole file in memory.
 
 While the game is not in front it gives memory back (`game/scripts/BackgroundMemory.cs`), 3 seconds after the pause: windows' pictures and
 atlases that are not open, models and textures nothing shows, the garbage of the managed heap, the C library's free pages. What the

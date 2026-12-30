@@ -6,8 +6,8 @@ namespace Ms2Godot;
 
 /// <summary>
 /// The field's point and spot lights (FieldLightSet: the xblock's PointLight / SpotLight entities) for the shaders: their
-/// values as vec4 global shader parameters, six per light (ms2_lights.gdshaderinc's layout, ms2_l&lt;light&gt;_&lt;row&gt;), and
-/// their count. The shaders evaluate the client's light fragments from them; each field draw masks out the lights the client does not attach to it
+/// values as vec4 global shader parameters, six per light (ms2_lights.gdshaderinc's layout, ms2_l&lt;light&gt;_&lt;row&gt;; one
+/// texture on the Mobile renderer), and their count. The shaders evaluate the client's light fragments from them; each field draw masks out the lights the client does not attach to it
 /// (FieldBuilder, ms2_light_off), and characters take every light. No Godot light nodes.
 /// <para>Colours are times the dimmer as the light entity gives it, times the HDR light scale: MS2LightService::
 /// HandleEntityEnterWorld @0x1414c08e0 (ms2lightservice.cpp:407-435) raises every entering light's dimmer by 1.1 unless HDR
@@ -45,6 +45,14 @@ public static class FieldLights
     /// <summary>The rows as last set on the globals (all 0 at start, as project.godot declares them).</summary>
     static readonly float[] sent = new float[MaxLights * Rows * 4];
     static readonly StringName[] rowNames = RowNames();
+    /// <summary>The Mobile renderer's shaders read the rows from one texture (ms2_light_table: row r of light i at texel (i, r)),
+    /// not from the globals, which its forms do not declare (ms2_lights.gdshaderinc says why).</summary>
+    static readonly bool asTable = RenderingServer.GetCurrentRenderingMethod() == "mobile";
+    static readonly StringName tableName = "ms2_light_table";
+    static readonly byte[] tableBytes = new byte[asTable ? data.Length * 4 : 0];
+    static Image tableImage;
+    static ImageTexture table;
+    static bool tableDue;
     static readonly StringName countName = "ms2_light_count";
 
     /// <summary>Sets the field's lights, each dimmer times <paramref name="dimmerScale"/>; returns how many. There are rows for
@@ -116,7 +124,7 @@ public static class FieldLights
         var pos = FieldBuilder.ToGodotPoint(position);
         data[o] = sent[o] = pos.X; data[o + 1] = sent[o + 1] = pos.Y; data[o + 2] = sent[o + 2] = pos.Z;
         sent[o + 3] = data[o + 3];
-        RenderingServer.GlobalShaderParameterSet(rowNames[n + i], new Vector4(pos.X, pos.Y, pos.Z, data[o + 3]));
+        SendRow(n + i);
         Version++;
     }
 
@@ -582,7 +590,7 @@ public static class FieldLights
             int o = k * 4;
             if (data[o] == sent[o] && data[o + 1] == sent[o + 1] && data[o + 2] == sent[o + 2] && data[o + 3] == sent[o + 3]) continue;
             Array.Copy(data, o, sent, o, 4);
-            RenderingServer.GlobalShaderParameterSet(rowNames[k], new Vector4(data[o], data[o + 1], data[o + 2], data[o + 3]));
+            SendRow(k);
         }
         RenderingServer.GlobalShaderParameterSet(countName, (float)count);
         published = count;
@@ -590,6 +598,42 @@ public static class FieldLights
     }
 
     static int published;
+
+    /// <summary>For the render checks: one row of one light as the shaders read it, without a field.</summary>
+    internal static void SetRow(int light, int row, Vector4 value)
+    {
+        int k = row * MaxLights + light, o = k * 4;
+        (data[o], data[o + 1], data[o + 2], data[o + 3]) = (value.X, value.Y, value.Z, value.W);
+        Array.Copy(data, o, sent, o, 4);
+        SendRow(k);
+    }
+
+    /// <summary>Row <paramref name="k"/> of <see cref="data"/> to the shaders: its global, or the light table, written once before
+    /// the frame's draws however many rows changed.</summary>
+    static void SendRow(int k)
+    {
+        int o = k * 4;
+        if (!asTable)
+        {
+            RenderingServer.GlobalShaderParameterSet(rowNames[k], new Vector4(data[o], data[o + 1], data[o + 2], data[o + 3]));
+            return;
+        }
+        tableDue = true;
+        if (table != null) return;
+        tableImage = Image.CreateFromData(MaxLights, Rows, false, Image.Format.Rgbaf, tableBytes);
+        table = ImageTexture.CreateFromImage(tableImage);
+        RenderingServer.GlobalShaderParameterSet(tableName, table);
+        RenderingServer.FramePreDraw += SendTable;
+    }
+
+    static void SendTable()
+    {
+        if (!tableDue) return;
+        tableDue = false;
+        Buffer.BlockCopy(sent, 0, tableBytes, 0, tableBytes.Length);
+        tableImage.SetData(MaxLights, Rows, false, Image.Format.Rgbaf, tableBytes);
+        table.Update(tableImage);
+    }
 
     /// <summary>Counts the publishes: the path tracer's light copies (<see cref="Mirror"/>) follow when it moves.</summary>
     public static int Version { get; private set; }

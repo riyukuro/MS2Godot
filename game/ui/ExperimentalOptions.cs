@@ -225,6 +225,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "pad_rumble_strength" => Settings.PadRumbleStrength,
         "fsr_sharpness" => RenderFilterOptions.FsrSharpnessToSteps(Settings.FsrSharpness),
         TextureDetailOptions.Key => Settings.TextureDetail,
+        RendererChoice.Key => Settings.Renderer,
         "anisotropic" => Settings.AnisotropicLevel,
         "screen_aa" => Settings.ScreenAaMode,
         "view_distance" => Settings.ViewDistance,
@@ -478,6 +479,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 RendererSettings.ApplyFsr();
                 break;
             case TextureDetailOptions.Key: Settings.TextureDetail = value; break;   // the next map takes it over
+            case RendererChoice.Key: Settings.Renderer = value; break;              // the next start does (RendererStart)
             case "anisotropic":
                 Settings.AnisotropicLevel = value;
                 RendererSettings.ApplyAnisotropic();
@@ -915,6 +917,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "pt_ray_reconstruction" => PathTracer.EngineOn && Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true },
         "pt_rr_upscale" => PathTracer.EngineOn && Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true, Upscale: true },
         "pt_effect_glow" => PathTracer.EngineOn,
+        RendererChoice.Key => System.OperatingSystem.IsAndroid(),
         _ => true,
     };
 
@@ -1064,6 +1067,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
             string section = Settings.SectionOfKey(key);
             if (key == "frame_limit") cfg.SetValue(section, key, value <= 0 ? "off" : value.ToString());
             else if (key == TextureDetailOptions.Key) cfg.SetValue(section, key, TextureDetailOptions.ConfigName(value));
+            else if (key == RendererChoice.Key) cfg.SetValue(section, key, RendererChoice.ConfigName(value));
             else if (key == "anisotropic") cfg.SetValue(section, key, RenderFilterOptions.AnisotropicConfigText(value));
             else if (key == "screen_aa") cfg.SetValue(section, key, RenderFilterOptions.ScreenAaConfigName(value));
             else if (key == "fsr_sharpness") cfg.SetValue(section, key, RenderFilterOptions.FsrSharpnessConfigText(value));

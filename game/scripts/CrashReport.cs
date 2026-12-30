@@ -90,8 +90,42 @@ public static class CrashReport
             long ticks = markerTicks = CrashMarker.OwnStartTicks();
             GD.Print(CrashMarker.RunToken(markerPid, ticks));   // the next start finds this run's log by it
             GD.Print(BuildLine);
+            var step = LastRunEnd.ReadStep(dir);
             LastRunCrashed = CrashMarker.Begin(dir, markerPid, ticks, CrashMarker.ProcessAlive, out crashedRuns);
-            if (LastRunCrashed && OperatingSystem.IsAndroidVersionAtLeast(30)) LastRunCrashed = CrashMarker.DropPlanned(crashedRuns, AndroidEnd);
+            var ended = crashedRuns.ConvertAll(r => r.Pid);
+            bool tells = OperatingSystem.IsAndroidVersionAtLeast(30);
+            var exits = new System.Collections.Generic.Dictionary<int, LastRunEnd.Exit?>();
+            LastRunEnd.Exit? ExitOf(CrashMarker.CrashedRun run)
+            {
+                if (!exits.TryGetValue(run.Pid, out var exit)) exits[run.Pid] = exit = tells ? AndroidEnd(run) : null;
+                return exit;
+            }
+            if (LastRunCrashed && tells) LastRunCrashed = CrashMarker.DropPlanned(crashedRuns, run => ExitOf(run) is { } x ? (x.Reason, x.Status) : null);
+            // A paused run has no mark, but one that dies on top of a phone whose screen went off, or that a memory kill took and the
+            // system calls signal 9, did not end in the background: the record says so
+            bool? Died(int pid, long started) =>
+                ExitOf(new CrashMarker.CrashedRun(pid, started)) is { } x && CrashMarker.DiedInUse(x.Reason, x.Status, x.Importance) is { } told ? told
+                : ended.Contains(pid) ? true
+                : pid != markerPid && System.IO.File.Exists(CrashMarker.MarkerPath(dir, pid)) ? null : false;
+            // which run it was: the renderer goes by how it ended, not by the warm-up alone
+            var warmed = PipelineWarmupGuard.RunningIn(dir);
+            if (PipelineWarmupGuard.Settle(dir, Died, DateTime.UtcNow, OperatingSystem.IsAndroid() ? 1 : PipelineWarmupGuard.DesktopDeaths))
+            {
+                GD.Print("crash report: the run ended in setup's pipeline warm-up, which is skipped on this device from now on");
+                if (OperatingSystem.IsAndroid() && warmed is { } w && (tells
+                    ? ExitOf(new CrashMarker.CrashedRun(w.Pid, w.StartTicks)) is { } x && CrashMarker.GraphicsDeath(x.Reason, x.Status, x.Importance)
+                    : CrashMarker.GraphicsDeath(w.StartTicks, BootTicks()))) PipelineWarmup.Ended(dir);
+            }
+            if (OperatingSystem.IsAndroid())
+            {
+                if (step is { } s && Died(s.Pid, ended.Contains(s.Pid) ? 0 : s.Time.Ticks) == true)
+                {
+                    string text = LastRunEnd.Text(ExitOf(new CrashMarker.CrashedRun(s.Pid, s.Time.Ticks)), s, DateTime.UtcNow);
+                    LastRunEnd.Keep(dir, text);
+                    GD.Print($"crash report: run {s.Pid} ended {text}");
+                }
+                LoadStep.Begin(dir, markerPid);
+            }
             logFolder = System.IO.Path.GetDirectoryName(logPath);
             if (OS.HasFeature("template")) RuntimeStderr.Redirect(logFolder, markerPid);   // after the mark: a file without one is an old run's
             ListenForEnd();
@@ -111,19 +145,31 @@ public static class CrashReport
         return LastRunCrashed;
     }
 
+    /// <summary>When the phone started (UTC ticks), by its own clock since then, which counts its sleep; 0 when it does not tell.</summary>
+    static long BootTicks()
+    {
+        using var clock = JavaClassWrapper.Wrap("android.os.SystemClock");
+        return clock?.Call("elapsedRealtime") is { VariantType: Variant.Type.Int } ms ? DateTime.UtcNow.AddMilliseconds(-ms.AsInt64()).Ticks : 0;
+    }
+
     /// <summary>What Android wrote down of a run's end (ActivityManager.getHistoricalProcessExitReasons), null for nothing.</summary>
-    static (int Reason, int Status)? AndroidEnd(CrashMarker.CrashedRun run)
+    static LastRunEnd.Exit? AndroidEnd(CrashMarker.CrashedRun run)
     {
         if (!Engine.HasSingleton("AndroidRuntime")) return null;
         using var app = Engine.GetSingleton("AndroidRuntime").Call("getApplicationContext").AsGodotObject();
         using var manager = app?.Call("getSystemService", "activity").AsGodotObject();
         using var ends = manager?.Call("getHistoricalProcessExitReasons", app.Call("getPackageName"), run.Pid, 1).AsGodotObject();   // the newest of this id
-        if (ends == null || ends.Call("size").AsInt32() == 0) return null;
-        using var end = ends.Call("get", 0).AsGodotObject();
-        if (end == null || DateTime.UnixEpoch.AddMilliseconds(end.Call("getTimestamp").AsInt64()).Ticks < run.StartTicks) return null;   // an older run's that had the id
-        var how = (end.Call("getReason").AsInt32(), end.Call("getStatus").AsInt32());
-        GD.Print($"crash report: Android ended run {run.Pid} for reason {how.Item1}, status {how.Item2}");
-        return how;
+        // not Java's "get": the engine has a method of that name itself, which comes first and answers null in a release build
+        var list = ends?.Call("toArray") is { VariantType: Variant.Type.Array } all ? all.AsGodotArray() : null;
+        if (list is not { Count: > 0 }) return null;
+        using var end = list[0].AsGodotObject();
+        if (end == null) return null;
+        var time = DateTime.UnixEpoch.AddMilliseconds(end.Call("getTimestamp").AsInt64());
+        if (time.Ticks < run.StartTicks) return null;   // an older run's that had the id
+        using var kind = JavaClassWrapper.Wrap("android.app.ActivityManager");
+        return new LastRunEnd.Exit(end.Call("getReason").AsInt32(), end.Call("getStatus").AsInt32(), end.Call("getImportance").AsInt32(),
+            end.Call("getPss").AsInt64(), end.Call("getRss").AsInt64(), time, end.Call("getDescription").AsString(),
+            kind?.Call("isLowMemoryKillReportSupported") is { VariantType: Variant.Type.Bool } tells ? tells.AsBool() : null);
     }
 
     /// <summary>The build of this run, for its log: a report names it even when the player has updated since.</summary>
@@ -194,11 +240,26 @@ public static class CrashReport
     {
         paused = false;
         if (markerDir == null) return;
+        LoadStep.End();
         written.Wait(QuitWaitMs);   // set but for a moment after a start that follows a crash: the log is told once
         EndMark();
         markerDir = null;
         foreach (var signal in asked) signal.Dispose();
         asked = Array.Empty<PosixSignalRegistration>();
+    }
+
+    /// <summary>The game starts again on its own (<see cref="RendererStart"/>): this run ends in order, and a crash it found but has not shown
+    /// is left to the next start. True when <paramref name="start"/> did it; if not, the run goes on.</summary>
+    internal static bool StartAgain(Func<bool> start)
+    {
+        bool tell = LastRunCrashed;
+        string dir = markerDir;
+        CleanExit();
+        if (tell && dir != null) CrashMarker.PassOn(dir, markerPid);
+        if (start()) return true;
+        Begin();
+        LastRunCrashed = tell;
+        return false;
     }
 
     /// <summary>The app goes to the background (Android's pause, <see cref="QuitFinalizers"/>): the system may end it there

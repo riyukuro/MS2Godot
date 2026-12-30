@@ -214,7 +214,7 @@ public partial class EffectFieldLightCheck : Node
     /// <summary>Light <paramref name="i"/>'s rows (ms2_lights.gdshaderinc): a spot points at the quad, 20 to 40 degrees.</summary>
     static void Light(int i, Vector3 pos, int flags, Vector3 dif, Vector3 amb, float constant, float linear)
     {
-        void Row(int r, Vector3 v, float w) => RenderingServer.GlobalShaderParameterSet($"ms2_l{i}_{r}", new Vector4(v.X, v.Y, v.Z, w));
+        void Row(int r, Vector3 v, float w) => FieldLights.SetRow(i, r, new Vector4(v.X, v.Y, v.Z, w));
         Row(0, pos, flags); Row(1, dif, constant); Row(2, amb, linear); Row(3, dif * 0.6f, 0.001f);
         Row(4, (-pos).Normalized(), Mathf.Cos(Mathf.DegToRad(40))); Row(5, new(Mathf.Cos(Mathf.DegToRad(20)), 1, 0), 0);
     }

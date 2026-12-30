@@ -57,7 +57,7 @@ public partial class SystemCursor : SubViewport
         Name = "SystemCursorShapes";
         Size = new Vector2I(Side, Side);
         TransparentBg = true;
-        Disable3D = true;
+        Disable3D = true; OwnWorld3D = true;     // as KeptFrame's
         GuiDisableInput = true;
         HandleInputLocally = false;
         RenderTargetUpdateMode = UpdateMode.Disabled;

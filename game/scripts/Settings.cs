@@ -453,6 +453,23 @@ public static class Settings
     static int? textureDetail;
 
     /// <summary>
+    /// The renderer a phone runs with (<see cref="Ms2.Formats.Options.RendererChoice"/>): [render] renderer = auto, forward_plus or
+    /// mobile in res://local.cfg or user://settings.cfg, or MS2_RENDERER, in any case; auto otherwise (an unknown value prints one
+    /// settings line). The start reads it (<see cref="RendererStart"/>); a change applies from the next one on.
+    /// </summary>
+    public static int Renderer
+    {
+        get => renderer ??= ParseRenderer(Text("MS2_RENDERER", "render", Ms2.Formats.Options.RendererChoice.Key));
+        set => renderer = value;
+    }
+    static int ParseRenderer(string v)
+    {
+        int value = Ms2.Formats.Options.RendererChoice.Parse(v, out bool known);
+        return known ? value : Unknown(Ms2.Formats.Options.RendererChoice.Key, v, "auto, forward_plus or mobile", "auto", value);
+    }
+    static int? renderer;
+
+    /// <summary>
     /// How fine the sun's shadows are (<see cref="Ms2.Formats.Options.ShadowOptions"/>): [render] shadow_quality = low, medium or
     /// high in res://local.cfg or user://settings.cfg, or MS2_SHADOW_QUALITY, in any case; high, the client's, otherwise (an
     /// unknown value prints one settings line). Whether there are any is the client's option (GameOption.Graphic.ShadowLevel).
@@ -2080,6 +2097,7 @@ public static class Settings
         "anisotropic" => "MS2_ANISOTROPIC",
         "screen_aa" => "MS2_SCREEN_AA",
         "texture_detail" => "MS2_TEXTURE_DETAIL",
+        "renderer" => "MS2_RENDERER",
         "shadow_quality" => "MS2_SHADOW_QUALITY",
         "pt_ray_reconstruction" => "MS2_PT_RAY_RECONSTRUCTION",
         "pt_rr_upscale" => "MS2_PT_RR_UPSCALE",
@@ -2296,6 +2314,7 @@ public static class Settings
         fsrSharpness = null;
         anisotropic = null;
         textureDetail = null;
+        renderer = null;
         shadowQuality = null;
         screenAa = null;
         handheldPreset = null;
