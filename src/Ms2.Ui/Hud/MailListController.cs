@@ -143,10 +143,12 @@ public sealed class MailListController : UiController
     public bool TakingAll => taking != null;
 
     /// <summary>A letter "collect all" takes from: one of the kinds that only bring something. An offer (it costs merets), a wedding
-    /// invitation, a kind the client does not know, a letter whose time is over and one with an attachment that is not valid stay.</summary>
+    /// invitation, a kind the client does not know, a letter whose time is over and one with an attachment or an amount that is not valid
+    /// stay.</summary>
     internal static bool GivesFreely(MailInfo m, long now) =>
         (m.Kind is >= 1 and < 4 || IsSystemKind(m.Kind) && m.Kind != WeddingInvitation) && m.AdEnd == 0 && Array.TrueForAll(m.Ads, static a => a == null)
-        && !m.IsExpired(now) && m.HasAttachment() && Array.TrueForAll(m.Attachments, static a => a == null || a.ReceiveTime != 0 || a.ItemId > 0 && a.Amount > 0);
+        && !m.IsExpired(now) && m.HasAttachment() && Array.TrueForAll(m.Attachments, static a => a == null || a.ReceiveTime != 0 || a.ItemId > 0 && a.Amount > 0)
+        && m.Meso.Begin >= 0 && m.Meret.Begin >= 0 && m.RedMeret.Begin >= 0 && m.Benefits.TrueForAll(static b => b.Amount >= 0);
     const int WeddingInvitation = 0x70;
 
     bool Gives(MailInfo m) => GivesFreely(m, ServerTime());

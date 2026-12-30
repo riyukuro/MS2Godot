@@ -57,10 +57,13 @@ public partial class MailWindowTests
         bad.Attachments[1].Amount = 0;
         var taken = M(101, 10, 10, read: 1, meso: 5);
         taken.Meso.Claim = 7;
+        MailInfo Short(long id, Action<MailInfo> set) { var m = With(M(101, id, id, read: 1), 0); set(m); return m; }
         MailInfo[] stay =
         [
             Offer(M(200, 1, 1, read: 1)), Offer(With(M(200, 2, 2, read: 1, meso: 5), 0)), Offer(With(M(101, 3, 3, read: 1, meso: 5), 0)),     // offers
             With(M(200, 4, 4, read: 1), 0), With(M(0x70, 5, 5, read: 1, meso: 5), 0), With(M(0x71, 6, 6, read: 1), 0), With(M(50, 7, 7, read: 1), 0),
+            Short(13, m => m.Meso.Begin = -1), Short(14, m => m.Meret.Begin = -1), Short(15, m => m.RedMeret.Begin = -1),                  // an amount below 0
+            Short(16, m => m.Benefits.Add(new MailBenefit { Type = 3, Amount = -1 })),
             With(M(101, 8, 8, expire: 900, read: 1, meso: 5), 0), bad, taken, M(101, 11, 11, read: 1), M(1, 12, 12, read: 1),
         ];
         var b = new Box(phone, stay);
