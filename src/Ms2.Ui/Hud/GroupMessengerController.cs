@@ -434,7 +434,7 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     public void AddChatMessage(string name, string msg)
     {
         AddMessageLine(name, msg, false);
-        browser.AddTalkLog(GroupId, name, msg, false, minimized);
+        browser.AddTalkLog(GroupId, name, msg, false, minimized, SecondText?.Apply(msg));
     }
 
     /// <summary>AddSystemMessage (@0x14194a650, :809): as <see cref="AddChatMessage"/>, a system line.</summary>
@@ -474,6 +474,7 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
         bool isMe = browser.LocalName() == name;
         string frame = system ? "notify" : isMe ? "me" : "other";
         string shownName = ShownMember(name);
+        if (!system && SecondText != null) msg = SecondText.Apply(msg);     // the kept line has its link: the choice can change
         string shownMsg = Ms2.Formats.Options.StreamerMode.GroupMessage(msg, sm);
         string iconPath = "";
         if (!system && browser.Book.FindChat(GroupId)?.FindMemberByName(name) is { } sender)
@@ -505,14 +506,18 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
 
     public override void OnStreamerModeChanged()
     {
-        if (View is not { } view) return;
+        if (View == null) return;
         RefreshWindow();
-        if (view.HasLog)
-        {
-            view.ClearLines();
-            foreach (var log in browser.LogsOf(GroupId).ToArray()) AddMessageLine(log.Name, log.Text, log.System);
-        }
+        RedrawLines();
         BuildUserList();
+    }
+
+    /// <summary>The lines kept, drawn again.</summary>
+    public void RedrawLines()
+    {
+        if (View is not { HasLog: true } view) return;
+        view.ClearLines();
+        foreach (var log in browser.LogsOf(GroupId).ToArray()) AddMessageLine(log.Name, log.Text, log.System);
     }
 
     /// <summary>

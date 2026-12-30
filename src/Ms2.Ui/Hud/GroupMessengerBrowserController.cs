@@ -57,6 +57,7 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     readonly Dictionary<int, TalkLogList> logs = new();                           // m_logs, by group id
     readonly List<(int Group, string Name, string Text)> pending = new();         // m_pending (QueueTalkLog)
     readonly Dictionary<long, Item> items = new();                                // m_items
+    bool secondShown;                                                             // the lines were drawn with their second text
 
     /// <summary>CGroupChatManager.</summary>
     public GroupChatBook Book = new();
@@ -239,6 +240,13 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
         {
             long now = TickMs();
             foreach (var w in windows.Values) w.Tick(now);
+            // the player's choice of the second text changed: the lines on the screen follow at once
+            bool swaps = Names.SecondText?.Swaps == true;
+            if (swaps != secondShown)
+            {
+                secondShown = swaps;
+                foreach (var w in windows.Values) w.RedrawLines();
+            }
         }
     }
 
@@ -318,7 +326,7 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     public void QueueTalkLog(int oid, string name, string message)
     {
         if (IsBlinded(name) || Names.IsBlockedBuddy(name, Book.FindChat(oid)?.FindMemberByName(name)?.User.CharacterId ?? 0)) return;
-        pending.Add((oid, name, Names.SecondText?.Apply(PlayerText.Chat(message, Names.SecondText)) ?? PlayerText.Chat(message)));
+        pending.Add((oid, name, PlayerText.Chat(message, Names.SecondText)));
     }
 
     /// <summary>ReadItemLinks (@0x141951d80, :1764): each item set in m_items by uid, as the chat's item links (a made item, slot -1).</summary>
@@ -541,16 +549,16 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     /// <summary>
     /// AddTalkLog (@0x141953810, :2121): only for a chat with a log. The line kept (m_nB set when the window is minimized),
     /// and its report line "[%2d:%2d:%2d][Group][name] msg\n" of the server time (CMsTime) added, the oldest dropped
-    /// first when there are more than 50.
+    /// first when there are more than 50. <paramref name="said"/>: what the screen showed, where the line kept holds more than that.
     /// </summary>
-    public void AddTalkLog(int gid, string name, string msg, bool system, bool minimized)
+    public void AddTalkLog(int gid, string name, string msg, bool system, bool minimized, string said = null)
     {
         if (!logs.TryGetValue(gid, out var log)) return;
         log.Logs.Add(new TalkLog { Name = name, Text = msg, System = system, CameMinimized = minimized });
         if (log.Lines.Count > 50) log.Lines.RemoveAt(0);
         var now = MsTime.LocalTm(Names.ServerTime());
         log.Lines.Add(string.Format(CultureInfo.InvariantCulture, "[{0,2}:{1,2}:{2,2}][Group][{3}] {4}\n",
-            now.Hour, now.Minute, now.Second, name, msg));
+            now.Hour, now.Minute, now.Second, name, said ?? msg));
         LineAdded?.Invoke(gid);
     }
 
