@@ -72,6 +72,10 @@ public sealed partial class EffectPreload : Node
     /// <summary>The time a frame gives the list while the loading screen waits for it to empty (FieldContents'
     /// settle, <see cref="Queued"/>): the screen shows the full bar then, and that wait is the time these steps take.</summary>
     public const double HeldBudgetMs = 50;
+    /// <summary>While the loading screen waits for the list, a frame waits for the head's prep within its budget. Else each stage of a prep
+    /// (<see cref="FilePrep"/>) costs a whole frame, which on a phone is 50 ms and more: 50 files with nothing left to read or decode kept
+    /// the loading screen up for 1.4 seconds. A desktop's frames are short enough to come back for it.</summary>
+    internal bool WaitsWhenHeld = OperatingSystem.IsAndroid();
     /// <summary>Effect files worked through, scenes parsed or taken from the cache, effects made from a new scene, and the
     /// time those steps took (and the longest one).</summary>
     public int Files, Scenes, Built;
@@ -609,6 +613,14 @@ public sealed partial class EffectPreload : Node
     /// <summary>The field left: a worker lets its decoded pixels go (read under <see cref="EngineCalls.Gate"/>).</summary>
     volatile bool dropped;
 
+    /// <summary>Waits for the running stage of the file the next step takes: true when it ended within <paramref name="ms"/>.</summary>
+    bool WaitForPrep(double ms)
+    {
+        if (queue.Count == 0 || ms < 1) return false;
+        if (queue.Peek().Work is not { } work) return false;
+        try { return work.Wait((int)ms); } catch (AggregateException) { return true; }   // Prepare says what failed
+    }
+
     /// <summary>Starts or moves on the prep of a file: false while a stage runs (<paramref name="wait"/> waits for it).</summary>
     bool Prepare(FilePrep f, bool wait)
     {
@@ -994,7 +1006,11 @@ public sealed partial class EffectPreload : Node
         {
             long s0 = Stopwatch.GetTimestamp();
             int files0 = Files;
-            if (!Step(false)) break;       // the list is empty, or its head's prep still runs: the next frame goes on
+            if (!Step(false))              // the list is empty, or its head's prep still runs: the next frame goes on
+            {
+                if (WaitsWhenHeld && World.FieldContents.SettleHeldForPreload && WaitForPrep(budget - Stopwatch.GetElapsedTime(t0).TotalMilliseconds)) continue;
+                break;
+            }
             double ms = Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
             if (shares) ArrivalTime.Add(s0);
             LateFiles += Files - files0;
