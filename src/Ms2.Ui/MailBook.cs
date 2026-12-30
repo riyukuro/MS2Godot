@@ -81,7 +81,7 @@ public sealed class MailBook
     public int CountUnreadByKind(int kind) => mails.Count(m => m.Kind == kind && !m.IsRead);
 
     /// <summary>FUN_1408e3030 / ClearMails.</summary>
-    public void Clear() { map.Clear(); mails.Clear(); }
+    public void Clear() { map.Clear(); mails.Clear(); Listing = false; }
 
     /// <summary>The streamer mode changed: the texts that name the player are made again from what the server sent (the texts
     /// are resolved once, as each mail is read). A mail that did not come from a list packet has none and stays.</summary>

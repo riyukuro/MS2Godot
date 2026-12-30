@@ -172,6 +172,28 @@ public partial class MailWindowTests
         Assert.That(Asked(b), Has.Length.EqualTo(6));
     }
 
+    /// <summary>The connection goes in the middle, also in the middle of a list: nothing more is sent, and the next box is as new.</summary>
+    [Test, GameData]
+    public void ALostConnectionEndsIt([Values] bool inAList)
+    {
+        var b = new Box(phone, Many(40));
+        b.W.PickTakeAll();
+        Assert.That(Asked(b), Has.Length.EqualTo(14));
+        if (inAList) { b.Answer(new MailMessage.Clear()); b.Answer(new MailMessage.Listed(Many(5))); }
+        b.Book.Clear();
+        b.C.Process();
+        Assert.That((Asked(b).Length, b.C.TakingAll, b.W.Waiting), Is.EqualTo((0, false, false)));
+        b.W.PickTakeAll();
+        Assert.That(b.Sent, Is.Empty, "there is nothing to take from");
+
+        b.Answer(new MailMessage.Listed(Many(20)));
+        b.C.RefreshMailList();
+        b.Sent.Clear();
+        b.W.PickTakeAll();
+        Took(b, Asked(b));
+        Assert.That(Asked(b), Has.Length.EqualTo(6));
+    }
+
     /// <summary>The frames in which an answer is awaited make nothing.</summary>
     [Test, GameData]
     public void WaitingMakesNothing([Values] bool all)
