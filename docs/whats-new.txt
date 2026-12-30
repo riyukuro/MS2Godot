@@ -27,6 +27,8 @@ en: Options: the search field looks like the other search fields of the game (#2
 ko: \uC124\uC815: \uAC80\uC0C9\uCC3D\uC774 \uAC8C\uC784\uC758 \uB2E4\uB978 \uAC80\uC0C9\uCC3D\uACFC \uAC19\uC740 \uBAA8\uC591\uC785\uB2C8\uB2E4 (#272).
 en: Fixed: the picture of an item a player designed has the frame of its kind in the item information (#270).
 ko: \uC218\uC815: \uD50C\uB808\uC774\uC5B4\uAC00 \uB514\uC790\uC778\uD55C \uC544\uC774\uD15C\uC758 \uC815\uBCF4 \uCC3D\uC5D0\uC11C \uADF8\uB9BC\uC5D0 \uD574\uB2F9 \uC885\uB958\uC758 \uD14C\uB450\uB9AC\uAC00 \uBCF4\uC785\uB2C8\uB2E4 (#270).
+en: Fixed: after the graphics were prepared, music no longer plays for a moment as the server list opens (#273).
+ko: \uC218\uC815: \uADF8\uB798\uD53D \uC900\uBE44\uAC00 \uB05D\uB098\uACE0 \uC11C\uBC84 \uBAA9\uB85D\uC774 \uC5F4\uB9B4 \uB54C \uC74C\uC545\uC774 \uC7A0\uAE50 \uB4E4\uB838\uB2E4\uAC00 \uB04A\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4 (#273).
 
 [2026-12-31]
 en: The mouse pointer, the bars and texts of cut scenes, the gauge over a tomb, the feelings over npcs and the dark edges of some maps are drawn anew.
