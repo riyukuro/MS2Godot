@@ -978,6 +978,12 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
     <value>Zuletzt online</value>
   </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Looks suchen</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Kampfgesicht</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Einen Moment bitte.</value>
   </data>

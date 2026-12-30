@@ -976,6 +976,12 @@
   <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
     <value>마지막 접속</value>
   </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>스타일 검색</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>전투 표정</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>잠시만 기다려 주세요.</value>
   </data>

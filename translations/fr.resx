@@ -978,6 +978,12 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
     <value>Dernière connexion</value>
   </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Chercher un style</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Expression de combat</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Un instant, s'il te plaît.</value>
   </data>

@@ -183,6 +183,7 @@ public partial class ProgressDriver : Node
         "service" => new ServiceBillCase(),
         "exit" => new SalonExitCase(),
         "salon" => new SalonCase(),
+        "salon-extras" => new SalonExtrasCase(),
         "wardrobe" => new WardrobeCase(),
         "emotes" => new EmotesAloneCase(),
         "couple" => new EmotesForTwoCase(),

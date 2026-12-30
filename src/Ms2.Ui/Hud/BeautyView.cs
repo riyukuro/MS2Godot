@@ -56,13 +56,27 @@ public sealed class BeautyView : WindowView
     public string ColorsTitle => Words + Kind switch { BeautyShopDialogController.KindMakeup => "makeup_color", 3 => "eye_color", 4 => "skin_color", _ => "hair_color" };
     public string SaveWord => Words + (Special ? "modify_random" : "modify");
     public const string ResetWord = Words + "reset", CapWord = "$s_beauty_check_preview_with_cap", BasicWord = Words + "color_basic", OwnWord = Words + "color_detail", NoColors = "$s_beauty_color_impossible_change",
+        FindWord = "$s_ms2godot_beauty_find", FightWord = "$s_ms2godot_beauty_fight",
         FeeWord = "$s_beauty_fee", SaleWord = "$s_beauty_pcbang_sale", RandomWord = "$s_beauty_random_comment",
         ChoiceTitle = "$s_beauty_style_select_title_special_hair", ChoiceNotice = "$s_beauty_style_select_notice", ChoiceWord = "$s_beauty_style_select_btn_ok";
 
     public BeautyFee Fee { get; private set; }
+    /// <summary>The looks that are listed: the shop's own, or those of them whose name has the text of <see cref="Find"/>.</summary>
     public IReadOnlyList<BeautyLook> Looks { get; private set; } = [];
-    /// <summary>The look that is tried on, -1 for none.</summary>
+    /// <summary>The look that is tried on, as an index of <see cref="Looks"/>; -1 for none, also when the search hides it.</summary>
     public int Chosen { get; private set; } = -1;
+    IReadOnlyList<BeautyLook> shop = [];     // the shop's looks
+    int tried = -1;                         // the look that is tried on, as an index of shop
+    string find = "";
+    /// <summary>Whether the list can be searched by name and the face can rest in the fighting pose; set by whoever offers it, never on its own.</summary>
+    public Func<bool> Extras = static () => false;
+    /// <summary>The face's resting look is told to follow the box of the fighting face.</summary>
+    public Action<bool> Fought = static _ => { };
+    public const int FindChars = 30;
+    public bool CanFind => HasLooks && !Special && Extras();
+    public bool CanFight => Extras();
+    public bool Fight { get; private set; }
+    public string Find => find;
     public readonly ColorField Colors = new();
     bool colored;       // the page showed colours before
     public CreateCustom Custom { get; private set; }
@@ -96,6 +110,7 @@ public sealed class BeautyView : WindowView
         (Page, Kind, CanCap, Cap, LongColors, Film) = (page, kind, wearsCap, false, longColors, film);
         Fee = Fee with { Sale = sale };
         (Looks, Chosen, Custom, Old, New, colored) = ([], -1, null, null, null, false);
+        (shop, tried, find) = ([], -1, "");
         Colors.Refuse(kind switch { BeautyShopDialogController.KindMakeup => "$s_beauty_notice_makeup_select", 3 => "$s_beauty_notice_face_select", _ => "$s_beauty_notice_hair_select" });
     }
 
@@ -107,13 +122,60 @@ public sealed class BeautyView : WindowView
     public void SetLooks(IReadOnlyList<BeautyLook> looks, int chosen)
     {
         if (!HasLooks) return;      // the page of the colours alone gets the shop's looks too, and tries none on
-        (Looks, Chosen) = (looks, chosen >= 0 && chosen < looks.Count ? chosen : -1);
+        (shop, tried) = (looks, chosen >= 0 && chosen < looks.Count ? chosen : -1);
+        Narrow();
         Moved();
-        if (Chosen >= 0) TellLook();
+        if (tried >= 0) TellLook();
+    }
+
+    /// <summary>The list is cut to the looks whose name has <paramref name="text"/> (any case); empty shows all. What is tried on stays.</summary>
+    public void SetFind(string text)
+    {
+        text = (text ?? "").Trim();
+        if (text == find) return;
+        find = text;
+        Narrow();
+        Moved();
+    }
+
+    void Narrow()
+    {
+        string word = CanFind ? find : "";
+        if (word.Length == 0) Looks = shop;
+        else
+        {
+            var kept = new List<BeautyLook>();
+            foreach (var look in shop) if (Ms2.Formats.World.ReservedWords.StripTags(look.Name ?? "").Contains(word, StringComparison.CurrentCultureIgnoreCase)) kept.Add(look);
+            Looks = kept;
+        }
+        Chosen = tried < 0 ? -1 : IndexIn(Looks, shop[tried]);
+    }
+
+    static int IndexIn(IReadOnlyList<BeautyLook> list, BeautyLook look)
+    {
+        for (int i = 0; i < list.Count; i++) if (ReferenceEquals(list[i], look)) return i;
+        return -1;
+    }
+
+    /// <summary>The salon is left: the face rests as it does otherwise.</summary>
+    public void EndFight()
+    {
+        if (!Fight) return;
+        Fight = false;
+        Fought(false);
+    }
+
+    /// <summary>The face rests in the fighting pose or not; only where it is offered.</summary>
+    public void ToggleFight()
+    {
+        if (!CanFight) return;
+        Fight = !Fight;
+        Fought(Fight);
+        Moved();
     }
 
     /// <summary>No look is tried on any more, and there is nothing of it to change.</summary>
-    public void Unpick() { if (Chosen < 0) return; (Chosen, Custom) = (-1, null); Moved(); }
+    public void Unpick() { if (Chosen < 0 && tried < 0) return; (Chosen, tried, Custom) = (-1, -1, null); Moved(); }
 
     /// <summary>The colours and the changeable parts of the shown look (<see cref="ItemColoringPayload"/>).</summary>
     public void SetCurrent(IDictionary<string, object> look)
@@ -144,7 +206,7 @@ public sealed class BeautyView : WindowView
 
     void SetOption(IDictionary<string, object> option, int flags)
     {
-        var look = Chosen >= 0 ? Looks[Chosen] : null;
+        var look = tried >= 0 ? shop[tried] : null;
         if (option == null || flags <= 0 || look is not { Editable: true }) { if (Custom != null) { Custom = null; Moved(); } return; }
         var sizes = new List<CreateSize>();
         if (option.TryGetValue("sizedata", out var rows) && rows is List<object> all)
@@ -180,13 +242,14 @@ public sealed class BeautyView : WindowView
 
     // ---- what a press does
 
-    void TellLook() => Tell(ItemCall, Looks[Chosen].Id.ToString(CultureInfo.InvariantCulture), Looks[Chosen].Index);
+    void TellLook() => Tell(ItemCall, shop[tried].Id.ToString(CultureInfo.InvariantCulture), shop[tried].Index);
 
     /// <summary>Tries a look on; the one that is tried on already stays.</summary>
     public void Pick(int look)
     {
         if (look < 0 || look >= Looks.Count || look == Chosen || Choosing || !Takes()) return;
         Chosen = look;
+        tried = IndexIn(shop, Looks[look]);
         Moved();
         TellLook();
     }

@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// <summary>The parts of the salon's window; the last ones are those of its colours, in the order of <see cref="ColorSpot"/>.</summary>
 public enum BeautySpot
 {
-    None, Body, Bar, Close, Up, Down, Thumb, Track, Look, Cap, Save, Reset, Fee, Slider, Position, Choice, Take, ChoiceBar,
+    None, Body, Bar, Close, Up, Down, Thumb, Track, Look, Cap, Save, Reset, Fee, Slider, Position, Choice, Take, ChoiceBar, Find, Fight,
     Basic, Own, Swatch, Table, Shade, Channel, Red, Green, Blue,
 }
 
@@ -34,11 +34,13 @@ public sealed class BeautyWindow : PlacedWindow
     public const double GuideX = -353, GuideWidth = 347, GuideHeight = 500, FilmX = 13, FilmY = 53, FilmWidth = 320, FilmHeight = 200, CustomX = -354, CustomWidth = 348, CustomOther = 63, OptionX = 32, OptionY = 52, OptionPitch = 48, CustomTail = 16;
     /// <summary>The box with the old hair and the new one.</summary>
     public const double ChoiceWidth = 392, ChoiceHeight = 371, ChoiceRowX = 12, ChoiceRowY = 42, ChoicePitch = 101, ChoiceRowWidth = 368, ChoiceRowHeight = 98, TakeX = 142, TakeY = 320, ChoiceBarHeight = 38;
+    /// <summary>The strip under the panel where an extended server's search and box stand: its gap to the panel, the rows' corners, the search and the box.</summary>
+    public const double StripGap = 6, StripPad = 10, FindHeight = 30, FightHeight = 26, FightGap = 10, FightX = 14;
     const double LeastWidth = 1180, HeightMargin = 32;
 
     static readonly PressSounds sounds = PressSounds.Of(
         (BeautySpot.None, "nothing"), (BeautySpot.Body, "the panel"), (BeautySpot.Bar, "the salon stands where it is"), (BeautySpot.Fee, "the cost only says what it is made of"), (BeautySpot.ChoiceBar, "the box is dragged by it"),
-        (BeautySpot.Table, "the mark is dragged over the tones"), (BeautySpot.Red, "a text field"), (BeautySpot.Green, "a text field"), (BeautySpot.Blue, "a text field"));
+        (BeautySpot.Table, "the mark is dragged over the tones"), (BeautySpot.Red, "a text field"), (BeautySpot.Green, "a text field"), (BeautySpot.Blue, "a text field"), (BeautySpot.Find, "a text field"));
     public static PressSounds PartSounds => sounds;
 
     public BeautyView View { get; }
@@ -82,6 +84,13 @@ public sealed class BeautyWindow : PlacedWindow
     public (double X, double Y) PanelAt => (Width - PanelFromRight, (Height - PanelHeight - Around) / 2 is var y && View.Whole ? Math.Round(y) : y);
     public (double X, double Y) LooksAt => PanelAt is var (x, y) ? (x + PartX, y + PartY) : default;
     public (double X, double Y) ColorsAt => PanelAt is var (x, y) ? (x + PartX, y + PartY + LooksPart) : default;
+    /// <summary>The strip under the panel with the search of the looks and the box of the fighting face; only where the view offers them.</summary>
+    public bool HasStrip => View.Page != 0 && View.CanFight;
+    public double StripHeight => StripPad + (View.CanFind ? FindHeight + FightGap : 0) + FightHeight + StripPad - 2;
+    public (double X, double Y) StripAt => PanelAt is var (x, y) ? (x, y + PanelHeight + StripGap) : default;
+    public (double X, double Y, double Width, double Height) FindBox => StripAt is var (x, y) ? (x + PartX, y + StripPad, PartWidth, FindHeight) : default;
+    public (double X, double Y, double Width, double Height) FightBox => StripAt is var (x, y)
+        ? (x + FightX, y + StripPad + (View.CanFind ? FindHeight + FightGap : 0), PartWidth - 2 * (FightX - PartX), FightHeight) : default;
     double LooksHead => View.Special ? Head : 0;
     /// <summary>The corner of a look in the list's row, from the row's.</summary>
     public (double X, double Y) TileAt(int i) => (Looks.X + i % TilesInRow * TilePitch, Looks.YOf(i / TilesInRow));
@@ -98,6 +107,7 @@ public sealed class BeautyWindow : PlacedWindow
 
     protected override void Lay(PlaceList into)
     {
+        if (Field is { Focused: false } shown && shown.Text != View.Find) shown.SetText(View.Find);     // a page begins with nothing searched
         if (View.Page == 0) { Looks.Hide(); Palette.Hide(); return; }
         var (left, top) = PanelAt;
         double end = top + PanelHeight;
@@ -128,6 +138,18 @@ public sealed class BeautyWindow : PlacedWindow
         into.Add((int)BeautySpot.Reset, 0, left + ResetX, end - ButtonUp, ResetWidth, ButtonHeight, 0, !View.CanReset);
         into.Begin();
         into.Add((int)BeautySpot.Close, 0, left + 419, top + 16, 26, 27);
+        if (HasStrip)
+        {
+            into.Begin();
+            if (View.CanFind)
+            {
+                var (fx, fy, fw, fh) = FindBox;
+                into.Add((int)BeautySpot.Find, 0, fx, fy, fw, fh);
+                Field?.Place(fx + FieldInset, fy + FieldTop, fw - 2 * FieldInset, fh - 2 * FieldTop);
+            }
+            var (bx, by, bw, bh) = FightBox;
+            into.Add((int)BeautySpot.Fight, 0, bx, by, bw, bh);
+        }
         if (View.Custom != null)
         {
             into.Begin();
@@ -147,6 +169,8 @@ public sealed class BeautyWindow : PlacedWindow
         {
             case BeautySpot.Look: View.Pick(hit.Index); break;
             case BeautySpot.Cap: View.ToggleCap(); break;
+            case BeautySpot.Fight: View.ToggleFight(); break;
+            case BeautySpot.Find: if (Field != null) { Field.Focus(true); Field.AskKeyboard(); } break;
             case BeautySpot.Save: View.Save(); break;
             case BeautySpot.Reset: View.Reset(); break;
             case BeautySpot.Position: View.Custom?.Place(hit.Index); break;
@@ -169,9 +193,13 @@ public sealed class BeautyWindow : PlacedWindow
     // ---- the numbers of the mixed colour
 
     internal void TakeLines(Func<string, NativeTextField> make) => Colors.TakeLines(make, Follow);
-    protected override NativeTextField FieldOf(int part) => Colors.LineOf(part);
-    protected override double FieldStart(int part) => Colors.LineStart(part);
-    protected override NativeTextField Typing => Colors.Typing;
+    protected override int FieldPart => (int)BeautySpot.Find;
+    protected override NativeTextField FieldOf(int part) => part == FieldPart ? Field : Colors.LineOf(part);
+    protected override double FieldStart(int part) => part == FieldPart ? FindBox.X + FieldInset + 2 : Colors.LineStart(part);
+    protected override NativeTextField Typing => Field is { Focused: true } f ? f : Colors.Typing;
+    /// <summary>What is written in the search cuts the list.</summary>
+    protected override void Typed() => View.SetFind(Field?.Text);
+    public const double FieldInset = 8, FieldTop = 4;
 
     // ---- the pad
 
@@ -211,6 +239,7 @@ public sealed class BeautyWindowHost : PlacedWindowHost
         custom = Box(e, "m_custom", 1, 1);
         choice = Box(e, "m_styleSelectDialog", 1, 1);
         Window.TakeLines(name => new NativeTextField(Player, e, name, 3, "0-9"));
+        Window.TakeField(new NativeTextField(Player, e, "m_find", BeautyView.FindChars));
         Fit();
     }
 

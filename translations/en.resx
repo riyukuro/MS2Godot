@@ -1338,6 +1338,14 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Last seen</value>
     <comment>Guild member list, extended server only: an entry of the sort menu. Online members come first, then the ones who were in the game most recently.</comment>
   </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Search the looks</value>
+    <comment>Salon, extended server only: the hint of the search line over the list of looks. Looks whose name has the typed text stay in the list.</comment>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Fighting expression</value>
+    <comment>Salon, extended server only: a tick box. While ticked, the face of the figure rests in the expression it has in a fight, so the look can be judged with it. It changes nothing but the picture.</comment>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>One moment, please.</value>
     <comment>Shop on a phone: why the buttons are grey while the server's answer is awaited.</comment>

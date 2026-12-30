@@ -6,6 +6,10 @@ namespace Ms2.Ui.Hud;
 public sealed partial class BeautyShopDialogController
 {
     BeautyView native;
+    /// <summary>Whether the list can be searched and the face can rest in the fighting pose; null where neither is offered.</summary>
+    public Func<bool> Extras;
+    /// <summary>The own figure's face rests in the fighting pose (true) or as it does otherwise (false).</summary>
+    public Action<bool> FaceBattle;
     /// <summary>The window drawn by the engine; null while the movie shows the salon.</summary>
     public BeautyView Native
     {
@@ -14,6 +18,8 @@ public sealed partial class BeautyShopDialogController
         {
             native = value;
             if (value == null) return;
+            value.Extras = () => Extras?.Invoke() == true;
+            value.Fought = on => FaceBattle?.Invoke(on);
             value.Takes = () => BillIsOpen?.Invoke() != true && !InputOff;
             value.TakeColor = c => PickColor(c.Palette, c.Serial);
             value.Mix = (color, channel, tone) => MixColor((int)color, channel == 0 ? 0 : 2, tone) ?? "";

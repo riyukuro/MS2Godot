@@ -978,6 +978,12 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
     <value>Última conexión</value>
   </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Buscar estilos</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Expresión de combate</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Un momento, por favor.</value>
   </data>

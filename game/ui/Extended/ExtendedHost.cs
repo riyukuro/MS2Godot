@@ -33,6 +33,9 @@ public static class ExtendedHost
     /// <summary>The guild dialog is made: its member list may offer that server's extra order.</summary>
     public static void AttachGuildOrder(Ms2.Ui.Hud.GuildDialogController guild) => GuildLastSeenOrder.Attach(guild, Features);
 
+    /// <summary>The salon is opened: its list gets a search and its figure's face a fighting rest, or neither when the connection has no such feature.</summary>
+    public static void AttachSalon(Ms2.Ui.Hud.BeautyShopDialogController salon, Action<bool> face) => SalonExtras.Attach(salon, Features, face);
+
     /// <summary>The trophy window is opened: it gets that server's extra button, or none when the connection has no such feature.</summary>
     public static void AttachTrophyButtons(Ms2.Ui.Hud.AchieveController achieve) => ClaimAllTrophies.Attach(achieve, Features);
 

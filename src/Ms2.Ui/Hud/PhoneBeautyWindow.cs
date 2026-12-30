@@ -30,6 +30,33 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
     public bool ShowsColors => View.HasColors && (colorPage || !View.HasLooks);
     internal PhoneRect Side => side.Hidden ? default : side.Box;
 
+    // ---- the search over the looks (an extended server's)
+
+    /// <summary>The line the host writes the search in.</summary>
+    public PhoneTextLine Line { get; set; }
+    public int SearchTextSize => M.S(42);
+    bool Finding => View.Page != 0 && !View.Choosing && !ShowsColors && View.CanFind;
+    /// <summary>The row of the search, over the looks; no width = none.</summary>
+    internal PhoneRect FindBox => Finding ? new PhoneRect(room.X, room.Y, room.W, M.Button) : default;
+    /// <summary>Where the search text is written: between the magnifier and the cross that clears it.</summary>
+    internal PhoneRect FindText
+    {
+        get
+        {
+            var b = FindBox;
+            return b.Empty ? default : new PhoneRect(b.X + M.Button, b.Y, b.W - M.Button - (View.Find.Length > 0 ? M.Button : 2 * M.Gap), b.H);
+        }
+    }
+    PhoneRect Room => Finding ? new PhoneRect(room.X, room.Y + M.Button + M.Gap, room.W, room.H - M.Button - M.Gap) : room;
+    public void FindTyped() { View.SetFind(Line?.Text ?? ""); Mark(panel); }
+    public void FindFocus() => Mark(panel);
+    protected override bool LeaveSearch()
+    {
+        if (Line is not { Focused: true } line) return false;
+        line.Focus(false);
+        return true;
+    }
+
     public PhoneBeautyWindow(PhoneKit kit) : base(kit, dims: false)
     {
         int edge = M.S(28), g = M.Gap, top = M.SafeTop + edge, bottom = M.SafeBottom - edge;
@@ -68,6 +95,8 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
     {
         base.BeforeSettle();
         // the film is about what the hand does with the look: both show together
+        if (!Finding && Line is { Focused: true } open) open.Focus(false);
+        content.Box = Room;
         side.Hidden = options.Hidden = View.Custom == null || View.Choosing;
         if (side.Hidden) { film = default; return; }
         int g = M.Gap, pad = 2 * g, wide = side.Box.W - 2 * pad, high = View.Film.Length == 0 ? 0 : Math.Min((int)(wide * BeautyWindow.FilmHeight / BeautyWindow.FilmWidth), side.Box.H * 36 / 100);
@@ -100,6 +129,7 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
             panel.Parts.Add(Kit.Button("take", new PhoneRect(room.X, foot, room.W, M.Foot), T(BeautyView.ChoiceWord), View.TakeChoice, PhoneLook.Yellow, why: Off, size: M.S(52), row: "foot"));
             return;
         }
+        if (Finding) BuildFind();
         var bar = Card("fee", new PhoneRect(room.X, foot - g - M.Button, room.W, M.Button), View.Bill() == null ? null : TellBill);
         int middle = bar.Box.Y + bar.Box.H / 2;
         int begins = PhonePrice.Put(Kit, bar, View.Fee.Price ?? "", M.S(48), PhoneKit.White, bar.Box.Right - 2 * g, middle, bar.Box.W / 2 - 2 * g);
@@ -110,6 +140,29 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
         int reset = Math.Min(M.S(400), room.W * 40 / 100);
         panel.Parts.Add(Kit.Button("reset", new PhoneRect(room.X, foot, reset, M.Foot), T(BeautyView.ResetWord), View.Reset, why: View.CanReset ? Off : "", size: M.S(46), row: "foot"));
         panel.Parts.Add(Kit.Button("save", new PhoneRect(room.X + reset + g, foot, room.W - reset - g, M.Foot), T(View.SaveWord), View.Save, PhoneLook.Yellow, why: View.CanSave ? Off : "", size: M.S(52), row: "foot"));
+    }
+
+    void BuildFind()
+    {
+        var b = FindBox;
+        var field = new PhonePart { Name = "find", Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = b, Row = "find", Tap = () => Line?.Focus(true) };
+        int s = M.S(52), middle = b.Y + b.H / 2;
+        double shape = Kit.Font.Shape("search");
+        int w = Math.Max(1, (int)Math.Round(s * (shape > 0 ? shape : 1)));
+        field.Icons.Add(new PhoneIcon("search", new PhoneRect(b.X + (M.Button - w) / 2, middle - s / 2, w, s), PhoneKit.InField));
+        var t = FindText;
+        // a text being written is drawn by its field
+        if (Line is not { Focused: true })
+        {
+            string hint = T(BeautyView.FindWord), text = View.Find.Length > 0 ? View.Find : Ms2.Ui.SearchHint.Whole(hint, Kit.Width(hint, SearchTextSize), t.W);
+            field.Label = Kit.Cut(text, SearchTextSize, t.W);
+            field.LabelSize = SearchTextSize;
+            field.Texts.Add(new PhoneText(field.Label, field.LabelSize, View.Find.Length > 0 ? PhoneKit.White : PhoneKit.InField, t.X, middle));
+        }
+        panel.Parts.Add(field);
+        if (View.Find.Length == 0) return;
+        var clear = new PhonePart { Name = "clear find", Kind = PhoneKind.Button, Look = PhoneLook.None, Box = new PhoneRect(b.Right - M.Button, b.Y, M.Button, b.H), Tap = () => { Line?.SetText(""); FindTyped(); } };
+        panel.Parts.Add(Kit.Face(clear, null, 0, 0, "close", M.S(44), iconColor: PhoneKit.OnCell));
     }
 
     void Turn(bool colors) { if (colorPage == colors) return; colorPage = colors; content.List.Scroll.Jump(0); MarkAll(); }
@@ -128,6 +181,7 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
         var l = content.List;
         l.Clear();
         l.Rim = M.Rim;
+        var room = Room;
         l.View = new PhoneRect(room.X, room.Y, room.W - M.S(20), room.H);
         int y = View.Page == 0 ? 0 : View.Choosing ? BuildChoice(l) : ShowsColors ? BuildColors(l) : BuildLooks(l);
         l.Row = M.Tap + M.Gap;
@@ -170,7 +224,15 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
             l.Parts.Add(Tick("cap", new PhoneRect(0, y, width, M.Button), BeautyView.CapWord, View.Cap, View.ToggleCap, why: View.CanCap ? Off : ""));
             y += M.Button + g;
         }
-        return y;
+        return Fighting(l, y);
+    }
+
+    /// <summary>The tick that shows the salon figure's fighting face (an extended server's), under what the page lists.</summary>
+    int Fighting(PhoneList l, int y)
+    {
+        if (!View.CanFight) return y;
+        l.Parts.Add(Tick("fight", new PhoneRect(0, y, l.View.W, M.Button), BeautyView.FightWord, View.Fight, View.ToggleFight));
+        return y + M.Button + M.Gap;
     }
 
     PhonePart TileOf(string name, BeautyLook look, PhoneRect box, bool on, Action tap, string row)
@@ -197,7 +259,7 @@ public sealed class PhoneBeautyWindow : PhoneProgressWindow
         if (f.Refusal != null) return Kit.Paragraph(l.Parts, "refusal", [new PhoneRun(PhoneMarkup.Text(T(f.Refusal)), Soft)], M.Text(44), 0, M.Gap, l.View.W) + M.Gap;
         int y = 0;
         if (!f.Mixing && f.Chosen >= 0) y = Told(l, View.ColorTip(f.Chosen), null);
-        return PhoneColorField.Build(Kit, l.Parts, f, y, l.View.W, !View.IsSkin, T(BeautyView.BasicWord), T(BeautyView.OwnWord), Off);
+        return Fighting(l, PhoneColorField.Build(Kit, l.Parts, f, y, l.View.W, !View.IsSkin, T(BeautyView.BasicWord), T(BeautyView.OwnWord), Off));
     }
 
     int BuildChoice(PhoneList l)
@@ -253,6 +315,7 @@ public sealed class PhoneBeautyHost : PhoneProgressHost
 {
     readonly PhoneBeautyWindow page;
     AsSprite side;
+    PhoneTextLine line;
     (double X, double Y, double Scale) place = (0, 0, 1);
 
     public PhoneBeautyHost(BeautyShopDialogController controller, PhoneBeautyWindow page) : base(controller, page, () => { if (controller.Native == page.View) controller.Native = null; })
@@ -266,10 +329,27 @@ public sealed class PhoneBeautyHost : PhoneProgressHost
     {
         base.Built(e);
         side = Box(e, "m_custom", 1, 1);
+        line = WrittenLine(e, "m_find", page.SearchTextSize, BeautyView.FindChars);
+        page.Line = line;
+        line.Changed += () => { page.FindTyped(); PlaceAgain(); };
+        line.FocusChanged += _ => { page.FindFocus(); PlaceAgain(); };
+        page.View.Moved += SyncFind;
         Fit();
     }
 
-    protected override void Placed(double x, double y, double scale) { place = (x, y, scale); Fit(); }
+    // what a new look list starts with is an empty search
+    void SyncFind()
+    {
+        if (line != null && !line.Focused && line.Text != page.View.Find) line.SetText(page.View.Find);
+        PlaceAgain();
+    }
+
+    protected override void Placed(double x, double y, double scale)
+    {
+        place = (x, y, scale);
+        Fit();
+        if (line != null && !page.FindText.Empty) PlaceField(line.Field, page.FindText, page.SearchTextSize);
+    }
 
     void Fit()
     {

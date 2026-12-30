@@ -94,11 +94,12 @@ public sealed partial class BeautyCanvas : PlacedCanvas
         p.Get(BillRow); p.Get(Tone);
         ColorArt.Ask(p); CustomArt.Ask(p, PlaceTile); SliderBubble.Ask(p);
         Rests(p, Tile, f => p.Part(Tile, "face", any, f, Transform2D.Identity, from: LightDepth, to: LightDepth));
-        Rests(p, Save); Rests(p, Reset); Rests(p, RadioOnly); AskCheck(p, CapBox);
+        Rests(p, Save); Rests(p, Reset); Rests(p, RadioOnly); AskCheck(p, CapBox); AskStretched(p, Entry, BeautyWindow.PartWidth / EntryWide);
     }
 
     protected override string BarOf(int list) => Bar;
     protected override bool HasLight => false;
+    protected override string EntryHint => BeautyView.FindWord;
     // the look under the mouse is a little larger than its place, also at the list's edge
     protected override double RimOf(int list) => list == 0 ? 3 : 0;
 
@@ -117,6 +118,7 @@ public sealed partial class BeautyCanvas : PlacedCanvas
         var (left, top) = win.PanelAt;
         var corner = At(left, top);
         DrawPicture(back, Board(pics, Dialog, "m_bg", BeautyWindow.PanelWidth, win.PanelHeight), corner);
+        if (win.HasStrip) DrawPicture(back, Board(pics, Dialog, "m_bg", BeautyWindow.PanelWidth, win.StripHeight), At(win.StripAt.X, win.StripAt.Y));
         if (!lit) DrawTitleLight(titleStill, titleLight);
         lit = true;
         RenderingServer.CanvasItemSetTransform(titleStill.Id, new Transform2D(0, corner));
@@ -325,6 +327,7 @@ public sealed partial class BeautyCanvas : PlacedCanvas
     {
         BeautySpot.Look => new(Tile) { From = LightDepth, To = LightDepth, Part = any, Selected = p.Index == view.Chosen, Above = true },
         BeautySpot.Cap => new(CapBox, BeautyView.CapWord) { Selected = view.Cap, Room = Box(CheckRoom, -CapUp, BeautyWindow.PartWidth - 2 * BeautyWindow.CapX - CheckRoom, BeautyWindow.CapHeight), Middle = true },
+        BeautySpot.Fight => new(CapBox, BeautyView.FightWord) { Selected = view.Fight, Room = Box(CheckRoom, -CapUp, win.FightBox.Width - CheckRoom, BeautyWindow.FightHeight), Middle = true },
         BeautySpot.Save => new(Save, view.SaveWord),
         BeautySpot.Reset => new(Reset, BeautyView.ResetWord),
         BeautySpot.Close => new(Exit),

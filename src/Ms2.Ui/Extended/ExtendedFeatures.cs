@@ -20,6 +20,8 @@ public enum ExtendedFeature
     ClaimAll,
     /// <summary>The guild member list's order by when a member was last in the game.</summary>
     GuildLastSeen,
+    /// <summary>The salon's search of the looks by name, and the box that lets the figure's face rest in the fighting pose.</summary>
+    SalonExtras,
 }
 
 /// <summary>
@@ -65,6 +67,7 @@ public static class ExtendedData
         has[(int)ExtendedFeature.WantedBoard] = packs.Exists("Xml", WantedBoardTable.File) && packs.Exists("Resource/Gfx", WantedBoardDialogController.MovieName + ".gfx");
         has[(int)ExtendedFeature.ClaimAll] = true;
         has[(int)ExtendedFeature.GuildLastSeen] = true;
+        has[(int)ExtendedFeature.SalonExtras] = true;
         return has;
     }
 }

@@ -78,6 +78,9 @@ public partial class Player : CharacterBody3D
         FaceEmotion?.SetBattle(inBattle, FaceMs);      // PC::vfunc_66: the rest face
     }
 
+    /// <summary>The face alone rests in the fighting pose (<paramref name="on"/>) or as the stance says; the body, the weapons and the stance stay.</summary>
+    public void FaceBattle(bool on) => FaceEmotion?.SetBattle(on || InBattle, FaceMs);
+
     /// <summary>The client state id (gostate.h) of the current move state (<see cref="StateId(MoveState)"/>).</summary>
     public int MoveStateId => StateId(State);
     /// <summary>The move state's m_n10 as FUN_14166cc80 reads it (<see cref="SubOf"/>; StateIdle's by
