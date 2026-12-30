@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Ms2.Audio;
+using Ms2.Formats.Pack;
 
 namespace Ms2Godot;
 
@@ -129,6 +130,39 @@ public partial class UiAudio : Node
         return Instance;
     }
 
+    /// <summary>
+    /// The bank and the tables for a screen before the first field (the setup's pages, the server select page), whose buttons sound too:
+    /// read on a pool thread and bound on the main thread. A field's audio that opens meanwhile binds its own. Without game files, or
+    /// with some that have no sounds, nothing plays.
+    /// </summary>
+    internal static void ReadAhead(SceneTree tree, string dataDir)
+    {
+        if (string.IsNullOrEmpty(dataDir)) return;
+        if (Instance == null || !IsInstanceValid(Instance))
+        {
+            SoundBuses.ApplyAtStartup();    // no flow has set the saved volumes yet
+            Instance = new UiAudio();
+            tree.Root.CallDeferred(Node.MethodName.AddChild, Instance);     // the root takes no child while a scene enters
+            Ms2.Ui.UiSound.Player = PlayRequest;
+        }
+        var ui = Instance;
+        int voice = GameOptions.Voice, ask = ++ui.asked;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                var dir = PackSet.ResolveDirectory(dataDir, "Sound");
+                if (dir == null || PackSet.ResolveFile(dir, "MS2Sound.fev") == null) return;
+                var bank = SoundLibrary.Shared(dir, voice);
+                var tables = FieldAudio.UiTables(PackSet.Shared(dataDir));
+                ui.predecoded.Enqueue(() => { if (ui.asked == ask) ui.Bind(bank, tables.Sounds, tables.Cooltimes); });
+            }
+            catch (Exception e) { EngineCalls.Warn("audio: the sounds of the first screens: " + e.Message); }
+        });
+    }
+    /// <summary>The bank asked for last; a later ask or a field's own makes the one on its way stale.</summary>
+    int asked;
+
     public override void _Ready() => SetProcess(true);   // the pool's clock runs the whole session
 
     public override void _ExitTree()
@@ -153,6 +187,7 @@ public partial class UiAudio : Node
     /// <summary>The field audio's bank and tables (FieldAudio.Open): a new bank drops the kept clips and streams.</summary>
     internal void Bind(SoundLibrary bank, SystemSoundTable table, Ms2.Formats.World.CooltimeTable cool)
     {
+        asked++;
         if (bank != library)
         {
             clips.Clear(); streams.Clear(); predecoding.Clear(); awaited.Clear(); batches.Renew();

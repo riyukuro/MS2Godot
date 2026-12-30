@@ -104,7 +104,7 @@ public sealed partial class FirstRunScaleBanner : CanvasLayer
 
         Button Choice(System.Action pressed)
         {
-            var b = new Button();
+            var b = new Button().Clicks();
             b.AddThemeFontOverride("font", font);
             b.Pressed += pressed;
             row.AddChild(b);

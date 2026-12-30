@@ -1,4 +1,5 @@
 using Godot;
+using Ms2Godot.Ui;
 
 namespace Ms2Godot;
 
@@ -93,7 +94,7 @@ public partial class SetupScreen : Control
             : "The client's Data folder (the one holding Xml.m2d and Resource/Model):" });
         var row1 = new HBoxContainer();
         dataLabel = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true };
-        var b1 = new Button { Text = "Choose folder..." };
+        var b1 = new Button { Text = "Choose folder..." }.Clicks();
         b1.Pressed += () => dirDialog.PopupCenteredRatio(0.7f);
         row1.AddChild(dataLabel); row1.AddChild(b1);
         box.AddChild(row1);
@@ -104,9 +105,9 @@ public partial class SetupScreen : Control
             box.AddChild(new Label { Text = NifNotice, AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, 0.75f) });
             var row2 = new HBoxContainer();
             nifLabel = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true };
-            download = new Button { Text = "Download " + NifXmlTag };
+            download = new Button { Text = "Download " + NifXmlTag }.Clicks();
             download.Pressed += StartDownload;
-            var b2 = new Button { Text = "Choose local file..." };
+            var b2 = new Button { Text = "Choose local file..." }.Clicks();
             b2.Pressed += () => fileDialog.PopupCenteredRatio(0.7f);
             row2.AddChild(nifLabel); row2.AddChild(download); row2.AddChild(b2);
             box.AddChild(row2);
@@ -114,7 +115,7 @@ public partial class SetupScreen : Control
 
         status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         box.AddChild(status);
-        start = new Button { Text = "Start", Disabled = true };
+        start = new Button { Text = "Start", Disabled = true }.Clicks();
         start.Pressed += OnStart;
         box.AddChild(start);
 
@@ -141,6 +142,7 @@ public partial class SetupScreen : Control
         // a data folder the player has not chosen a language on asks first (LanguagePick); a normal restart goes straight on
         bool ask = GameOptions.LanguagePickNeeded;
         bool quick = QuickSetupDue();
+        if (ask || quick) UiAudio.ReadAhead(GetTree(), Settings.DataDir);       // their buttons click
         backdrop = new StartupBackdrop(showProgress: !ask && !quick);
         AddChild(backdrop);
         if (ask) ShowLanguagePick(() => ThenQuickSetup(() => PrepareUiCode(false)));
@@ -219,6 +221,9 @@ public partial class SetupScreen : Control
 
     bool IsFoundData => Settings.CommonDataSource == Ms2.Ui.Launch.DataFolderSource.Beside && Ms2.Ui.Launch.GameFolder.Same(dataDir, Settings.CommonDataDir);
 
+    /// <summary>The folder whose sounds the buttons have.</summary>
+    string heard;
+
     void Refresh()
     {
         var dp = Settings.DataProblem(dataDir);
@@ -228,6 +233,7 @@ public partial class SetupScreen : Control
         if (pending == null) status.Text = dp != null ? "Data folder: " + dp : np != null ? "nif.xml: " + np
             : IsFoundData ? FoundText() : "Ready.";
         start.Disabled = dp != null || np != null;
+        if (dp == null && heard != dataDir) UiAudio.ReadAhead(GetTree(), heard = dataDir);      // from here on the buttons click
         if (download != null) download.Disabled = pending != null;
     }
 

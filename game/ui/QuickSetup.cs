@@ -117,15 +117,10 @@ public sealed partial class QuickSetup : CanvasLayer
         return l;
     }
 
-    // a game pad's A is not bound to ui_accept (the front end's pad layer does that for its own screens): confirm it here, as LanguagePick does
     static Button MakeButton(string name, string text, System.Action pressed)
     {
-        var b = new Button { Name = name, Text = text, CustomMinimumSize = new Vector2(96, 34) };
+        var b = new Button { Name = name, Text = text, CustomMinimumSize = new Vector2(96, 34) }.Clicks().TakesPad();
         b.Pressed += () => pressed();
-        b.GuiInput += e =>
-        {
-            if (e is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true }) { b.AcceptEvent(); b.EmitSignal(BaseButton.SignalName.Pressed); }
-        };
         return b;
     }
 
@@ -135,7 +130,7 @@ public sealed partial class QuickSetup : CanvasLayer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 10);
         row.AddChild(new Label { Text = label, CustomMinimumSize = new Vector2(150, 0) });
-        var o = new OptionButton { Name = name, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FitToLongestItem = false };
+        var o = new OptionButton { Name = name, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FitToLongestItem = false }.Clicks();
         foreach (var it in items) o.AddItem(OwnWords.Of(it));
         o.GuiInput += e =>
         {
@@ -144,6 +139,7 @@ public sealed partial class QuickSetup : CanvasLayer
                 : e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.DpadRight } ? 1 : 0;
             if (step == 0 || o.ItemCount == 0) return;
             o.AcceptEvent();
+            ButtonClicks.Click();
             int at = ((o.Selected < 0 ? 0 : o.Selected) + step + o.ItemCount) % o.ItemCount;
             o.Select(at);
             o.EmitSignal(OptionButton.SignalName.ItemSelected, at);

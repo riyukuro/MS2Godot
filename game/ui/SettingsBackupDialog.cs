@@ -107,7 +107,7 @@ public sealed partial class SettingsBackupDialog : CanvasLayer
         var fmtRow = new HBoxContainer();
         fmtRow.AddThemeConstantOverride("separation", 10);
         fmtRow.AddChild(new Label { Text = OwnWords.Of("Format:"), CustomMinimumSize = new Vector2(140, 0) });
-        formatOption = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        formatOption = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }.Clicks();
         formatOption.AddItem(OwnWords.Of("Single .zip archive (recommended)"), 0);
         formatOption.AddItem(OwnWords.Of("Folder"), 1);
         fmtRow.AddChild(formatOption);
@@ -121,7 +121,7 @@ public sealed partial class SettingsBackupDialog : CanvasLayer
             Text = mode == Mode.Export ? OwnWords.Of("Character files:") : OwnWords.Of("Restore character to:"),
             CustomMinimumSize = new Vector2(140, 0),
         });
-        characterOption = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        characterOption = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }.Clicks();
         PopulateCharacters();
         characterOption.ItemSelected += OnCharacterSelectionChanged;
         charRow.AddChild(characterOption);
@@ -150,11 +150,11 @@ public sealed partial class SettingsBackupDialog : CanvasLayer
         actionButton = new Button
         {
             Text = mode == Mode.Export ? OwnWords.Of("Choose destination...") : OwnWords.Of("Choose archive..."),
-        };
+        }.Clicks();
         actionButton.Pressed += OpenNativePicker;
         buttons.AddChild(actionButton);
 
-        var closeBtn = new Button { Text = OwnWords.Of("Close") };
+        var closeBtn = new Button { Text = OwnWords.Of("Close") }.Clicks();
         closeBtn.Pressed += Leave;
         buttons.AddChild(closeBtn);
         root.AddChild(buttons);
@@ -165,10 +165,10 @@ public sealed partial class SettingsBackupDialog : CanvasLayer
         keepRow.AddThemeConstantOverride("separation", 8);
         keepLabel = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         keepRow.AddChild(keepLabel);
-        keepButton = new Button { Text = OwnWords.Of("Keep") };
+        keepButton = new Button { Text = OwnWords.Of("Keep") }.Clicks();
         keepButton.Pressed += KeepDisplay;
         keepRow.AddChild(keepButton);
-        var revertButton = new Button { Text = OwnWords.Of("Revert") };
+        var revertButton = new Button { Text = OwnWords.Of("Revert") }.Clicks();
         revertButton.Pressed += RevertDisplay;
         keepRow.AddChild(revertButton);
         root.AddChild(keepRow);
@@ -187,7 +187,7 @@ public sealed partial class SettingsBackupDialog : CanvasLayer
         {
             Title = OwnWords.Of("Confirm Settings Import"),
             OkButtonText = OwnWords.Of("Backup & Import"),
-        };
+        }.Clicks();
         confirmDialog.Confirmed += RunConfirmedImport;
         AddChild(confirmDialog);
     }

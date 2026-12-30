@@ -117,7 +117,7 @@ sealed partial class ServerPlainPage : ServerPage
 
     Button Press(Control parent, string key, Action act, float width = 0)
     {
-        var b = new Button { Text = T(key), CustomMinimumSize = new Vector2(width * unit, RowHeight) };
+        var b = new Button { Text = T(key), CustomMinimumSize = new Vector2(width * unit, RowHeight) }.Clicks();
         b.Pressed += act;
         parent.AddChild(b);
         return b;
@@ -236,7 +236,7 @@ sealed partial class ServerPlainPage : ServerPage
     Row AddRow(int row)
     {
         var box = Box<HBoxContainer>(rowsBox, 8);
-        var name = new Button { ToggleMode = true, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, RowHeight), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var name = new Button { ToggleMode = true, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, RowHeight), SizeFlagsHorizontal = SizeFlags.ExpandFill }.Clicks();
         name.Pressed += () => { Servers.Choose(row); Show(); };
         name.GuiInput += e => { if (e is InputEventMouseButton { DoubleClick: true, ButtonIndex: MouseButton.Left }) Servers.Connect(); };
         name.FocusEntered += () => { if (Servers.Question == ServerAsk.None) Servers.Choose(row); };
@@ -286,7 +286,7 @@ sealed partial class ServerPlainPage : ServerPage
     {
         if (k.Keycode == Key.Escape) { if (!k.Echo) Servers.Back(); return true; }
         // Enter on a chosen row connects, as in the other looks
-        if (k.Keycode is Key.Enter or Key.KpEnter && !k.Echo && Servers.Question == ServerAsk.None && rows.Any(r => r.Name.HasFocus())) { Servers.Connect(); return true; }
+        if (k.Keycode is Key.Enter or Key.KpEnter && !k.Echo && Servers.Question == ServerAsk.None && rows.Any(r => r.Name.HasFocus())) { ButtonClicks.Click(); Servers.Connect(); return true; }
         return false;
     }
 }

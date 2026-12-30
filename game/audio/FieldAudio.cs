@@ -924,11 +924,14 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     {
         if (systemSoundTables.TryGetValue(packs, out var t)) return t;
         try { t = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml"))); }
-        catch (Exception ex) { GD.PushWarning("audio: systemsound.xml: " + ex.Message); }
+        catch (Exception ex) { EngineCalls.Warn("audio: systemsound.xml: " + ex.Message); }
         systemSoundTables.AddOrUpdate(packs, t);
         return t;
     }
 
+
+    /// <summary>The tables of the UI's sounds, for the screens before the first field; on any thread.</summary>
+    internal static (SystemSoundTable Sounds, Ms2.Formats.World.CooltimeTable Cooltimes) UiTables(PackSet packs) => (SystemSounds(packs), Cooltimes(packs));
 
     static readonly PackCache<HitSoundTable> hitSoundTables = new();
 
@@ -999,9 +1002,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
             var root = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/cooltimetable.xml")).Root;
             t = Ms2.Formats.World.CooltimeTable.From(root == null ? [] : Ms2.Ui.FeatureElements.Collect(packs, root, "v", "cooltimeID"));
         }
-        catch (Exception ex) { GD.PushWarning("audio: CooltimeTable.xml: " + ex.Message); }
-        cooltimeTables.AddOrUpdate(packs, t);
-        return t;
+        catch (Exception ex) { EngineCalls.Warn("audio: CooltimeTable.xml: " + ex.Message); }
+        return cooltimeTables.GetValue(packs, _ => t);      // it keeps the times: one for all, whichever thread was first
     }
 
     public static Ms2.Formats.World.EffectSkipTable EffectSkip(PackSet packs)
