@@ -145,8 +145,10 @@ public static class CrashReport
         using var app = Engine.GetSingleton("AndroidRuntime").Call("getApplicationContext").AsGodotObject();
         using var manager = app?.Call("getSystemService", "activity").AsGodotObject();
         using var ends = manager?.Call("getHistoricalProcessExitReasons", app.Call("getPackageName"), run.Pid, 1).AsGodotObject();   // the newest of this id
-        if (ends == null || ends.Call("size").AsInt32() == 0) return null;
-        using var end = ends.Call("get", 0).AsGodotObject();
+        // not Java's "get": the engine has a method of that name itself, which comes first and answers null in a release build
+        var list = ends?.Call("toArray") is { VariantType: Variant.Type.Array } all ? all.AsGodotArray() : null;
+        if (list is not { Count: > 0 }) return null;
+        using var end = list[0].AsGodotObject();
         if (end == null) return null;
         var time = DateTime.UnixEpoch.AddMilliseconds(end.Call("getTimestamp").AsInt64());
         if (time.Ticks < run.StartTicks) return null;   // an older run's that had the id
