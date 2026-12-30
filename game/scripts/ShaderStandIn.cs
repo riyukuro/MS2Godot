@@ -12,13 +12,15 @@ namespace Ms2Godot;
 /// a player saw a town without characters. The engine names the refused shader in the log (<see cref="RefusedPipeline.ShaderOf"/>); its
 /// text gets the define STANDIN, which leaves the field's lights and lamps out of every shader and cuts the character's
 /// (character_lit.gdshader) down to its texture, dye, sun and fog. The shader stays the same object, so each material that
-/// draws with it changes with it and keeps its values. A stand-in that is refused too stays as it is.
+/// draws with it changes with it and keeps its values. While the engine's ubershader still draws a shader in full, the refusal of
+/// its specialized pipeline changes nothing (<see cref="RefusedPipeline.Tally"/>). A stand-in that is refused too stays as it is.
 /// </summary>
 internal static class ShaderStandIn
 {
     const string Define = "#define STANDIN\n";
     static readonly ConcurrentDictionary<string, WeakReference<Shader>> named = new(StringComparer.Ordinal);
-    static readonly ConcurrentDictionary<string, bool> refused = new(StringComparer.Ordinal);
+    static RefusedPipeline.Tally tally;
+    static readonly StringComparison ByName = StringComparison.OrdinalIgnoreCase;
 
     static int same;
 
@@ -36,14 +38,16 @@ internal static class ShaderStandIn
             if (named.ContainsKey(name)) name += $"#{Interlocked.Increment(ref same)}";   // another store's form of the same key
             s.SetPathCache(name);
         }
-        named[name] = new WeakReference<Shader>(s);
+        if (!named.TryGetValue(name, out var had) || !had.TryGetTarget(out var known) || !ReferenceEquals(known, s)) named[name] = new WeakReference<Shader>(s);
         return s;
     }
 
     /// <summary>An error line of the engine, on any thread: a refused pipeline's shader is changed on the main thread.</summary>
     public static void Told(string line)
     {
-        if (RefusedPipeline.ShaderOf(line) is not { } name || !refused.TryAdd(name, true)) return;
+        if (RefusedPipeline.ShaderOf(line, out _) == null) return;
+        if (tally == null) Interlocked.CompareExchange(ref tally, new RefusedPipeline.Tally(RenderingServer.GetVideoAdapterVendor().Contains("Qualcomm", ByName)), null);
+        if (tally.Lost(line) is not { } name) return;
         Callable.From(() => Replace(name)).CallDeferred();
     }
 
@@ -52,7 +56,12 @@ internal static class ShaderStandIn
     {
         int n = 0;
         foreach (var name in named.Keys)
-            if (name.Contains(part, StringComparison.Ordinal)) { n++; Told($"The driver refused the specialized pipeline of \"{name}\""); }
+            if (name.Contains(part, StringComparison.Ordinal))
+            {
+                n++;
+                Told($"The driver refused the ubershader of \"{name}\"");
+                Told($"The driver refused the specialized pipeline of \"{name}\"");
+            }
         return n;
     }
 
