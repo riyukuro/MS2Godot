@@ -20,7 +20,6 @@ internal static class ShaderStandIn
     const string Define = "#define STANDIN\n";
     static readonly ConcurrentDictionary<string, WeakReference<Shader>> named = new(StringComparer.Ordinal);
     static RefusedPipeline.Tally tally;
-    static readonly StringComparison ByName = StringComparison.OrdinalIgnoreCase;
 
     static int same;
 
@@ -46,7 +45,7 @@ internal static class ShaderStandIn
     public static void Told(string line)
     {
         if (RefusedPipeline.ShaderOf(line, out _) == null) return;
-        if (tally == null) Interlocked.CompareExchange(ref tally, new RefusedPipeline.Tally(RenderingServer.GetVideoAdapterVendor().Contains("Qualcomm", ByName)), null);
+        if (tally == null) Interlocked.CompareExchange(ref tally, new RefusedPipeline.Tally(RenderingServer.GetVideoAdapterVendor().Contains("Qualcomm", StringComparison.OrdinalIgnoreCase)), null);
         if (tally.Lost(line) is not { } name) return;
         Callable.From(() => Replace(name)).CallDeferred();
     }
