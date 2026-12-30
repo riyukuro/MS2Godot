@@ -25,7 +25,58 @@ public class RuntimeOpenAllocTests
         for (int i = 0; i < 20; i++) New();
         double ms = sw.Elapsed.TotalMilliseconds / 20;
         TestContext.WriteLine($"new runtime + flash classes: {bytes} B, {ms:F3} ms");
-        Assert.That(bytes, Is.LessThan(340_000));   // 285776 B; 925752 B while each runtime described the classes again, 1052608 B while each subclass copied its base's binding arrays, more while each native global and constant copied every slot
+        Assert.That(bytes, Is.LessThan(100_000));   // 66664 B; 285776 B while every class was defined in every runtime, 925752 B while each runtime described the classes again, 1052608 B while each subclass copied its base's binding arrays, more while each native global and constant copied every slot
+    }
+
+    /// <summary>A window the engine draws has a player with no movie in it: its runtime holds what the player asks for.</summary>
+    [Test]
+    public void ANativeWindowsRuntimeHoldsOnlyWhatItUses()
+    {
+        static Player New() => new(new Runtime(), new System.Text.Json.Nodes.JsonObject
+            { ["movie"] = "x", ["fps"] = 60, ["stage"] = new System.Text.Json.Nodes.JsonObject { ["width"] = 100.0, ["height"] = 100.0 } });
+        New();
+        long bytes = Alloc.Least(() => New());
+        TestContext.WriteLine($"runtime and player of a window without a movie: {bytes} B");
+        Assert.That(bytes, Is.LessThan(110_000));   // 77312 B; 289587 B while all classes were defined in it
+    }
+
+    /// <summary>A class defined at its first use is the one a runtime with all of them has, whichever is asked first.</summary>
+    [Test]
+    public void AClassAskedAloneIsTheSameAsAmongAll()
+    {
+        var all = new Runtime(); Player.InstallFlash(all); all.DefineAll();
+        var names = Builtins.Later.Concat(all.FlashClasses).Select(kv => kv.Value.Ns.Uri.Length == 0 ? kv.Key : kv.Value.Ns.Uri + "." + kv.Key).ToList();
+        Assert.That(names, Has.Count.GreaterThan(100));
+        static string Of(TraitTable t) => string.Join(",", t.All.Select(b => $"{b.Kind} {b.Ns.Uri}:{b.Local}").OrderBy(x => x, StringComparer.Ordinal));
+        foreach (var n in names)
+        {
+            var rt = new Runtime(); Player.InstallFlash(rt);
+            AsClass one = rt.GetClass(n), among = all.GetClass(n);
+            Assert.That(one, Is.Not.Null, n);
+            Assert.That(rt.GetClass(n), Is.SameAs(one), n);
+            Assert.That(one.Name, Is.EqualTo(n));
+            Assert.That(one.Super?.Name, Is.EqualTo(among.Super?.Name), n);
+            Assert.That(one.Super, Is.SameAs(rt.GetClass(among.Super.Name)), n);
+            Assert.That(Of(one.Traits), Is.EqualTo(Of(among.Traits)), n);
+            Assert.That(Of(one.InstanceTraits), Is.EqualTo(Of(among.InstanceTraits)), n);
+            Assert.That(rt.GetClass("other." + n), Is.Null, n);
+        }
+    }
+
+    /// <summary>A name is found in the packages it is asked in only, a class that waits as one that is defined.</summary>
+    [Test]
+    public void AWaitingClassAnswersTheNamesADefinedOneDoes()
+    {
+        Runtime New() { var rt = new Runtime(); Player.InstallFlash(rt); return rt; }
+        Ns pub = Ns.Get(NsKind.Public, ""), display = Ns.Get(NsKind.Public, "flash.display"), face = Ns.Get(NsKind.Public, "flash.display:IThing");
+        foreach (var local in new[] { "Sprite", "Date" })
+            foreach (var set in new[] { new[] { pub }, new[] { display }, new[] { pub, display }, new[] { face }, new[] { Ns.AS3 }, System.Array.Empty<Ns>() })
+            {
+                Runtime waits = New(), has = New(); has.DefineAll();
+                var n = new Name(local, set);
+                Assert.That(waits.FindDefinition(n) != null, Is.EqualTo(has.FindDefinition(n) != null), $"{local} in {string.Join(" ", set.Select(x => x.Uri))}");
+            }
+        Assert.That(new Runtime().GetClass("flash.display.Sprite"), Is.Null, "a runtime that was given no flash classes");
     }
 
     [Test]

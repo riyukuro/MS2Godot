@@ -27,7 +27,18 @@ public sealed class AsCtorAttribute : Attribute { }
 public sealed partial class Runtime
 {
     /// <summary>Implementations of AS3 methods declared native in the movies (Scaleform extensions), by "pkg.Class/name".</summary>
-    public readonly Dictionary<string, MethodImpl> Natives = new();
+    public Dictionary<string, MethodImpl> Natives
+    {
+        get
+        {
+            if (natives != null) return natives;
+            natives = new();      // made at the first use: a window without a movie calls none
+            if (FlashClasses != null) Flash.ScaleformNatives.Install(this);
+            return natives;
+        }
+    }
+    Dictionary<string, MethodImpl> natives;
+    internal bool HasNatives => natives != null;
 
     public AsClass NewNativeClass(string qname, AsClass super, Func<AsClass, AsObject> alloc = null, bool dynamic = false)
     {
@@ -79,7 +90,7 @@ public sealed partial class Runtime
     {
         var refl = Reflected.GetValue(t, tt => new Members(tt));
         var at = refl.Class ?? throw new ArgumentException(t.Name + " has no [AsClass]");
-        var super = at.Super == null ? null : GetClass(at.Super) ?? throw new InvalidOperationException($"native base {at.Super} of {at.Name} not defined");
+        var super = at.Super == null ? null : NativeClass(at.Super) ?? throw new InvalidOperationException($"native base {at.Super} of {at.Name} not defined");
         var c = NewNativeClass(at.Name, super, refl.New, at.Dynamic);
         c.NativeType = t;
         c.IsFinal = at.Final;
