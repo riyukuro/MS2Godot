@@ -122,6 +122,36 @@ public class CipherTests {
         Assert.That(ResponseHeartbeat.Read(new ByteReader(got[2].body)), Is.EqualTo(new ResponseHeartbeat(5, 6)));
     }
 
+    /// <summary>A sent frame lives in a pooled buffer that goes back when it is written: a send costs its body's writer and no copy of the
+    /// frame. The copy came with a pooled writer left to its finalizer, one per packet.</summary>
+    [Test]
+    public async Task ASendLeavesNoCopyOfItsFrame() {
+        const int Size = 16000, Sends = 40;
+        var srv = new FakeServer(0x11111111, 0x22222222);
+        var ch = new MapleChannel(new HelloThenSink(srv.HelloFrame));
+        await ch.ReadHandshakeAsync();
+        var body = new byte[Size];
+        void Write(ByteWriter w) => w.WriteBytes(body);
+        long Cost(Action once) {
+            for (int i = 0; i < 5; i++) once();
+            long at = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Sends; i++) once();
+            return (GC.GetAllocatedBytesForCurrentThread() - at) / Sends;
+        }
+        long writer = Cost(() => { var w = new ByteWriter(); w.WriteShort(1); Write(w); });
+        bool ended = true;
+        long send = Cost(() => ended &= ch.SendAsync(Outbound.ResponseHeartbeat, Write).IsCompletedSuccessfully);
+        Assert.That(ended, Is.True, "every send ends on this thread");
+        Assert.That(send - writer, Is.LessThan(1000), $"a send {send} B, its body's writer {writer} B");
+    }
+
+    sealed class HelloThenSink(byte[] hello) : MemoryStream(hello) {
+        public override void Write(byte[] b, int o, int c) { }
+        public override void Write(ReadOnlySpan<byte> b) { }
+        public override Task WriteAsync(byte[] b, int o, int c, CancellationToken ct) => Task.CompletedTask;
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> b, CancellationToken ct = default) => ValueTask.CompletedTask;
+    }
+
     [Test]
     public async Task FragmentedDeliveryByteByByte() {
         var srv = new FakeServer(0xAAAA5555, 0x5555AAAA);
