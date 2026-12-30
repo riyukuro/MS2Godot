@@ -21,9 +21,10 @@ public static class LoadStep
         Set("start");
     }
 
+    /// <summary>The run ends in order (<see cref="CrashReport.CleanExit"/>).</summary>
     internal static void End()
     {
-        writer?.Dispose();
+        writer?.Finish();
         writer = null;
     }
 

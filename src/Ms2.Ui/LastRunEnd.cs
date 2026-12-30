@@ -29,13 +29,14 @@ public static class LastRunEnd
     public sealed class Writer : IDisposable
     {
         readonly SafeFileHandle file;
-        readonly string pid;
+        readonly string pid, path;
         readonly byte[] line = new byte[StepBytes];
 
         public Writer(string dir, int pid)
         {
             this.pid = pid.ToString(CultureInfo.InvariantCulture);
-            file = File.OpenHandle(Path.Combine(dir, StepName), FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            path = Path.Combine(dir, StepName);
+            file = File.OpenHandle(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         }
 
         public void Set(string text, DateTime now)
@@ -49,6 +50,15 @@ public static class LastRunEnd
         }
 
         public void Dispose() => file.Dispose();
+
+        /// <summary>The run ends in order: its step goes, so that the next start has no end to tell of. The system's record cannot
+        /// say it, since the engine ends its process with signal 9 there, as a memory kill does.</summary>
+        public void Finish()
+        {
+            Dispose();
+            try { File.Delete(path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>The step in <paramref name="dir"/>, null when there is none.</summary>

@@ -29,6 +29,15 @@ public class LastRunEndTests
     }
 
     [Test]
+    public void ARunThatEndsInOrderLeavesNoStep()
+    {
+        var w = new LastRunEnd.Writer(dir, 4711);
+        w.Set("start", At);
+        w.Finish();
+        Assert.That(LastRunEnd.ReadStep(dir), Is.Null);
+    }
+
+    [Test]
     public void ALongStepIsCut()
     {
         using (var w = new LastRunEnd.Writer(dir, 1)) w.Set(new string('é', 400), At);
