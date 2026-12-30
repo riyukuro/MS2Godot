@@ -424,7 +424,7 @@ public partial class SetupScreen : Control
             if (!ReferenceEquals(phase, shownPhase) || !ReferenceEquals(words, shownWords))
             {
                 shownPhase = phase;
-                if (StallRecorder.Enabled) StallRecorder.Step = "setup: " + phase;
+                LoadStep.Set("setup: " + phase);
                 shownWords = words;
                 backdrop.SetPhase(phase == null ? Ms2.Formats.World.SetupTexts.Shown(BuildingText, words) : Ms2.Formats.World.SetupTexts.Shown(phase, words) + "...");
             }
@@ -442,7 +442,7 @@ public partial class SetupScreen : Control
             foreach (var e in r.Errors) GD.PushWarning("UI code: " + e);
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        if (StallRecorder.Enabled) StallRecorder.Step = "setup: hand-over";
+        LoadStep.Set("setup: hand-over");
         UiCode.Load(Settings.DataDir);
         if (StallRecorder.Enabled) StallRecorder.Note($"UiCode.Load {clock.Elapsed.TotalMilliseconds:0} ms");
         FileCacheStart.Begin(Settings.DataDir);

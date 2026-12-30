@@ -50,6 +50,7 @@ public static class BugReportInfo
             GpuDriver = GpuDriver.Text,
             RenderPath = $"{RenderingServer.GetCurrentRenderingMethod()}, {RenderingServer.GetCurrentRenderingDriverName()}"
                 + (PathTracer.Active ? ", path tracing" : ""),
+            LastEnd = LastRunEnd.Kept(ProjectSettings.GlobalizePath("user://")),
             WarmupSkipped = PipelineWarmup.SkippedSince,
             DataSet = DebugInfoText.DataSetName(locale, patch != null),
             PatchVersion = patch,

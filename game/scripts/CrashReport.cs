@@ -91,14 +91,22 @@ public static class CrashReport
             long ticks = markerTicks = CrashMarker.OwnStartTicks();
             GD.Print(CrashMarker.RunToken(markerPid, ticks));   // the next start finds this run's log by it
             GD.Print(BuildLine);
+            var step = LastRunEnd.ReadStep(dir);
             LastRunCrashed = CrashMarker.Begin(dir, markerPid, ticks, CrashMarker.ProcessAlive, out crashedRuns);
             var ended = crashedRuns.ConvertAll(r => r.Pid);
             if (LastRunCrashed && OperatingSystem.IsAndroidVersionAtLeast(30)) LastRunCrashed = CrashMarker.DropPlanned(crashedRuns, run =>
             {
                 var end = AndroidEnd(run);
                 if (end is { } e && CrashMarker.ClosedByUser(e.Reason)) closed.Add(run.Pid);
-                return end;
+                else
+                {
+                    string text = LastRunEnd.Text(end, step is { } s && s.Pid == run.Pid ? s : null, DateTime.UtcNow);
+                    LastRunEnd.Keep(dir, text);
+                    GD.Print($"crash report: run {run.Pid} ended {text}");
+                }
+                return end is { } x ? (x.Reason, x.Status) : null;
             });
+            if (OperatingSystem.IsAndroid()) LoadStep.Begin(dir, markerPid);
             // a kill by signal 9 counts here: a device that does not report kills for want of memory calls them that
             if (PipelineWarmupGuard.Settle(dir, pid => ended.Contains(pid) ? !closed.Contains(pid) : System.IO.File.Exists(CrashMarker.MarkerPath(dir, pid)) ? null : false, DateTime.UtcNow))
                 GD.Print("crash report: the run ended in setup's pipeline warm-up, which is skipped on this device from now on");
@@ -122,7 +130,7 @@ public static class CrashReport
     }
 
     /// <summary>What Android wrote down of a run's end (ActivityManager.getHistoricalProcessExitReasons), null for nothing.</summary>
-    static (int Reason, int Status)? AndroidEnd(CrashMarker.CrashedRun run)
+    static LastRunEnd.Exit? AndroidEnd(CrashMarker.CrashedRun run)
     {
         if (!Engine.HasSingleton("AndroidRuntime")) return null;
         using var app = Engine.GetSingleton("AndroidRuntime").Call("getApplicationContext").AsGodotObject();
@@ -130,10 +138,13 @@ public static class CrashReport
         using var ends = manager?.Call("getHistoricalProcessExitReasons", app.Call("getPackageName"), run.Pid, 1).AsGodotObject();   // the newest of this id
         if (ends == null || ends.Call("size").AsInt32() == 0) return null;
         using var end = ends.Call("get", 0).AsGodotObject();
-        if (end == null || DateTime.UnixEpoch.AddMilliseconds(end.Call("getTimestamp").AsInt64()).Ticks < run.StartTicks) return null;   // an older run's that had the id
-        var how = (end.Call("getReason").AsInt32(), end.Call("getStatus").AsInt32());
-        GD.Print($"crash report: Android ended run {run.Pid} for reason {how.Item1}, status {how.Item2}");
-        return how;
+        if (end == null) return null;
+        var time = DateTime.UnixEpoch.AddMilliseconds(end.Call("getTimestamp").AsInt64());
+        if (time.Ticks < run.StartTicks) return null;   // an older run's that had the id
+        using var kind = JavaClassWrapper.Wrap("android.app.ActivityManager");
+        return new LastRunEnd.Exit(end.Call("getReason").AsInt32(), end.Call("getStatus").AsInt32(), end.Call("getImportance").AsInt32(),
+            end.Call("getPss").AsInt64(), end.Call("getRss").AsInt64(), time, end.Call("getDescription").AsString(),
+            kind?.Call("isLowMemoryKillReportSupported") is { VariantType: Variant.Type.Bool } tells ? tells.AsBool() : null);
     }
 
     /// <summary>The build of this run, for its log: a report names it even when the player has updated since.</summary>
@@ -204,6 +215,7 @@ public static class CrashReport
     {
         paused = false;
         if (markerDir == null) return;
+        LoadStep.End();
         written.Wait(QuitWaitMs);   // set but for a moment after a start that follows a crash: the log is told once
         EndMark();
         markerDir = null;

@@ -183,7 +183,7 @@ public sealed partial class PipelineWarmup : Node
     void FieldProgress(double part)
     {
         movedAt = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (built < 0 && StallRecorder.Enabled) StallRecorder.Step = "warm-up: loading the field";
+        if (built < 0) LoadStep.Set("warm-up: loading the field");
         built = part;
         backdrop.SetProgress(part);
     }
@@ -217,7 +217,7 @@ public sealed partial class PipelineWarmup : Node
             // the scene change loads the field's scene on the spot (ChangeSceneToFile), after the cover is on screen
             if (++coverFrames == CoverFrames)
             {
-                if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: opening the windows";
+                LoadStep.Set("warm-up: opening the windows");
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 GetTree().ChangeSceneToFile(PlayScene);
                 if (StallRecorder.Enabled) StallRecorder.Note($"ChangeSceneToFile {clock.Elapsed.TotalMilliseconds:0} ms");
@@ -234,7 +234,7 @@ public sealed partial class PipelineWarmup : Node
             if (Field.LoadComplete && GetTree().CurrentScene is Ui.HudScene)
             {
                 loaded = true;
-                if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: the field's graphics";
+                LoadStep.Set("warm-up: the field's graphics");
                 loadMs = System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds;
                 settleSince = System.Diagnostics.Stopwatch.GetTimestamp();
                 Field.SetupCover = null;
@@ -291,7 +291,7 @@ public sealed partial class PipelineWarmup : Node
         // what the whole list costs there in time and memory is not measured
         if (forms == null && !OS.HasFeature("mobile"))
         {
-            if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: shader forms";
+            LoadStep.Set("warm-up: shader forms");
             forms = new ShaderFormWarm();
             forms.Start();
             labelAt = 0;
@@ -390,7 +390,7 @@ public sealed partial class PipelineWarmup : Node
     {
         finished = true;
         PipelineWarmupGuard.End(UserDir);
-        if (StallRecorder.Enabled) StallRecorder.Step = "after the warm-up";
+        LoadStep.Set("after the warm-up");
         Field.SetupCover = null;
         // the lamp-shadow form back to the lamps' own (LampShadows sets it again from the lamps' strength next frame)
         LampShadows.Warm = false;

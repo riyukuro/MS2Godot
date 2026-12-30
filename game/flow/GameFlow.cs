@@ -355,6 +355,7 @@ public partial class GameFlow : Node
         int gen = ++transitionGen;
         Ui.NewsWindow.FlowGoesOn();
         GD.Print($"flow: {Current} -> {next}");
+        LoadStep.Set("flow: " + next);
         if (next != State.Loading) AbandonLoading();
         if (Current == State.Game && next != State.Game)
         {

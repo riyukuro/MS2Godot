@@ -293,6 +293,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         }
         else if (!fieldArg && fieldName == StartField) fieldName = StartFieldOf(packs);
         BeginLoad();
+        LoadStep.Set($"{LoadName}: reading the map");
         if (coverStarted) await NextFrame();         // the new loading screen enters the tree and is drawn before the build
         bgmReadAhead = FieldAudio.ReadAheadFieldBgm(data, packs, fieldName);   // its cue starts at the load's end (FieldAudio.Start)
         PrefetchFieldTables();
@@ -384,6 +385,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         await Budget();
         // a house's map cubes and a plot field's plot cubes leave and come back with placed cubes (and a house's with the area)
         (fb.IndexCubes, fb.IndexPlotCubes) = MapCubeIndex(packs, fd);
+        LoadStep.Set($"{LoadName}: building the map");
         // workers read the field's models and decode their textures ahead of the build (FieldBuilder.Prep); the pixels
         // stay staged for the effects and props built after it, to the end of the load (DropPrep)
         fb.StartPrep(map);
@@ -416,10 +418,12 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             }
         }
         finally { fb.EndPrep(); }
+        LoadStep.Set($"{LoadName}: the map enters the scene");   // the next frame asks for all its pipelines
         AddFieldDraws(fb, map, contents, builder, fieldName);
         var regionSkills = AddFieldEffects(fb, map, fd, contents, builder, taxis, taxiField, dayNightHere, out var particlesByEntity);
         foreach (var _ in ScriptsAhead.Steps()) await Budget();   // before the preload makes the first effects
         while (EffectPreloader.Step()) await Budget();
+        LoadStep.Set($"{LoadName}: light, player and cubes");
         long tBuild = sw.ElapsedMilliseconds;
         GD.Print($"MS2Godot effect preload: {EffectPreloader.Files} effect files, {EffectPreloader.Scenes} scenes, {EffectPreloader.Built} built, {EffectPreloader.Ms:0} ms (longest step {EffectPreloader.MaxStepMs:0} ms); workers parsed {EffectPreloader.ParsedOff} scenes and decoded {EffectPreloader.DecodedOff} textures, the steps {EffectPreloader.ParsedInStep} and {EffectPreloader.DecodedInStep}");
         await Budget();
@@ -439,6 +443,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         await Budget();
         AddPlayerAndCubes(fb, map, flats, contents, builder, regionSkills, particlesByEntity);
         await Budget();
+        LoadStep.Set($"{LoadName}: props and npcs");
         // Build animated props, actors, stand-in NPCs, mobs, and NPC presence time-sliced under the carried cover
         // (before Restore and CompactUnderCover) so the loading screen stays responsive and advances from 70% to 99%.
         AddChild(contents);
@@ -454,6 +459,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // From here to the end of the load, one frame: FieldContents.FinishStart adopts the loading screen into the field,
         // so no frame is drawn between it and Loaded. The field is enabled again first, as it was throughout the one-frame
         // build: its colliders are back in the physics space for what follows (the camera's near-plane test in its first placement).
+        LoadStep.Set($"{LoadName}: camera and sounds");
         Restore();
         abandon = null;
         contents.FinishStart(map, fieldName, player, offlineContents);
@@ -947,6 +953,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public event Action Loaded;
     public bool IsLoaded { get; private set; }
 
+    /// <summary>The load in the steps' words: setup's hidden field, or a field of play.</summary>
+    string LoadName => SetupCover != null ? "warm-up field" : "field";
+
     void BeginLoad()
     {
         LoadComplete = false;
@@ -1268,6 +1277,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Restore();
         IsLoaded = true;
         LoadComplete = true;
+        LoadStep.Set($"{LoadName}: shown");
         NifCache.FieldLoaded();   // the props of a field left before the previous one go now, not after their lifetime
         Loaded?.Invoke();
     }

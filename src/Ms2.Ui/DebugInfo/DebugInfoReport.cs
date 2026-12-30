@@ -23,6 +23,8 @@ public sealed class DebugInfoReport
     public string GpuDriver;
     /// <summary>The render path: the rendering method and driver, and the path tracer when it runs.</summary>
     public string RenderPath;
+    /// <summary>How the last run that ended without a quit ended (<see cref="LastRunEnd"/>); null when none did, or on a system that keeps logs.</summary>
+    public string LastEnd;
     /// <summary>When setup's graphics warm-up ended the game on this device, so that it is skipped; null when it did not.</summary>
     public string WarmupSkipped;
     /// <summary>The window mode (window, borderless full screen, fullscreen, exclusive full screen).</summary>
@@ -149,6 +151,7 @@ public static class DebugInfoText
         SafeLine(sb, "gpu", r.Renderer);
         SafeLine(sb, "driver", r.GpuDriver);
         SafeLine(sb, "render", r.RenderPath);
+        if (!string.IsNullOrEmpty(r.LastEnd)) SafeLine(sb, "last end without a quit", r.LastEnd);
         if (!string.IsNullOrEmpty(r.WarmupSkipped)) SafeLine(sb, "graphics warm-up", "skipped, it ended the game (found " + r.WarmupSkipped + ")");
         SafeLine(sb, "data", r.DataSet);
         SafeLine(sb, "patch", string.IsNullOrEmpty(r.PatchVersion) ? "none" : r.PatchVersion);
