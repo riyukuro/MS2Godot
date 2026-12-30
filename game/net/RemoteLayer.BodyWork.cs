@@ -108,7 +108,11 @@ public sealed partial class RemoteLayer
         string dir = BodyDir(gender);
         bodies.TryGetValue(gender, out var body);
         var md = w.Model = body.md ?? equip.BodyOf(dir, BodyNif(gender), out w.Clips) ?? builder.LoadModel($"{dir}/{BodyNif(gender)}");
-        if (!bodyMeshes.TryGetValue(gender, out var meshes)) bodyMeshes[gender] = meshes = new BuilderMeshes();
+        if (!bodyMeshes.TryGetValue(gender, out var meshes))
+        {
+            bodyMeshes[gender] = meshes = new BuilderMeshes();
+            ModelBuilder.ReadyLater(md, plain: true, baked: equip.Posed);   // the first of this gender: no worker may have read the body
+        }
         foreach (var m in md.Meshes) if (builder.MakeMesh(m, meshes.For(builder))) yield return true;
         w.Visual = builder.Build(md, gender == 0 ? "Male" : "Female", meshes.For(builder));
         yield return true;

@@ -1500,18 +1500,22 @@ LAMPSCHAR
 
     /// <summary>On the worker that read <paramref name="scene"/>: the shaders an instance of it draws with
     /// (<see cref="ShaderOf"/>, <see cref="MaskShader"/>, <see cref="PartShader"/>), translated
-    /// (<see cref="ShaderStore.Ready"/>), so that the main thread's materials take them at no cost. A mirrored placement's are left to it.</summary>
-    internal static void ReadyShaders(EffectScene scene, bool casts = false)
+    /// (<see cref="ShaderStore.Ready"/>), so that the main thread's materials take them at no cost, and their pipelines compiled.</summary>
+    /// <param name="straight">the forms of an upright placement</param>
+    /// <param name="turned">those of a mirrored one, for an effect that is turned along a hit's direction (<see cref="EffectPreload.Turned"/>)</param>
+    internal static void ReadyShaders(EffectScene scene, bool casts = false, bool straight = true, bool turned = false)
     {
         if (scene == null || !EngineCalls.Enter()) return;
         var draws = new List<(Shader, ulong)>();
         try
         {
-            FormsOf(scene, false, SoftParticles, casts, (s, format) =>
+            void Take(Shader s, ulong format)
             {
                 ShaderStore.Ready(s);
                 if (!draws.Contains((s, format))) draws.Add((s, format));
-            });
+            }
+            if (straight) FormsOf(scene, false, SoftParticles, casts, Take);
+            if (turned) FormsOf(scene, true, SoftParticles, casts, Take);
         }
         finally { EngineCalls.Leave(); }
         ModelBuilder.ReadyDraws(draws);
@@ -1532,7 +1536,7 @@ LAMPSCHAR
             ulong format = ModelBuilder.FormOf(em.Mesh, uv2: true, vertexColor: em.Ho?.VertexColor ?? em.VertexColors.Any, effectMorphs: morphs);
             bool each = EachOwn(em);
             take(ShaderOf(em, Adds(em.Mesh), mirrored, morphs, each), format);
-            if (GlowPass.Wanted && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs, each), format);
+            if (GlowPass.InFields && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs, each), format);
             if (casts && Casts(em)) take(CasterShader(CullMode(em.Mesh.Cull.UnderWorld(mirrored)), AlphaTest(em.Mesh.AlphaFlags) >= 0 && em.Mesh.Textures.ContainsKey("base"), morphs), format);
         }
         foreach (var em in scene.Meshes) Mesh(em);

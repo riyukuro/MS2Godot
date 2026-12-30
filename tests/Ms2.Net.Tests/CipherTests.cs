@@ -122,6 +122,85 @@ public class CipherTests {
         Assert.That(ResponseHeartbeat.Read(new ByteReader(got[2].body)), Is.EqualTo(new ResponseHeartbeat(5, 6)));
     }
 
+    /// <summary>A sent frame lives in a pooled buffer that goes back when it is written: a send costs its body's writer and no copy of the
+    /// frame. The copy came with a pooled writer left to its finalizer, one per packet.</summary>
+    [Test]
+    public async Task ASendLeavesNoCopyOfItsFrame() {
+        const int Size = 16000, Sends = 40;
+        var srv = new FakeServer(0x11111111, 0x22222222);
+        var ch = new MapleChannel(new HelloThenSink(srv.HelloFrame));
+        await ch.ReadHandshakeAsync();
+        var body = new byte[Size];
+        void Write(ByteWriter w) => w.WriteBytes(body);
+        long Cost(Action once) => Alloc.Least(() => { for (int i = 0; i < Sends; i++) once(); }) / Sends;
+        long writer = Cost(() => { var w = new ByteWriter(); w.WriteShort(1); Write(w); });
+        bool ended = true;
+        long send = Cost(() => ended &= ch.SendAsync(Outbound.ResponseHeartbeat, Write).IsCompletedSuccessfully);
+        Assert.That(ended, Is.True, "every send ends on this thread");
+        Assert.That(send - writer, Is.LessThan(1000), $"a send {send} B, its body's writer {writer} B");
+    }
+
+    /// <summary>A frame's pooled buffer goes back only when its write has ended. Many threads send at once over a stream that takes each frame
+    /// in two parts, later, while everything free in the pool is written over: the server reads every packet whole, each thread's in its
+    /// order.</summary>
+    [Test]
+    public async Task AFrameStaysWholeUntilItIsWritten() {
+        const int Threads = 8, Each = 150;
+        var srv = new FakeServer(0x13572468, 0x24681357);
+        var wire = new LateStream(srv.HelloFrame);
+        var ch = new MapleChannel(wire);
+        await ch.ReadHandshakeAsync();
+        static byte[] Body(int thread, int n) {
+            var b = new byte[8 + (thread * 397 + n * 131) % 3000];
+            new Random(thread * 1000 + n).NextBytes(b);
+            BitConverter.TryWriteBytes(b, thread);
+            BitConverter.TryWriteBytes(b.AsSpan(4), n);
+            return b;
+        }
+        await Task.WhenAll(Enumerable.Range(0, Threads).Select(t => Task.Run(async () => {
+            for (int n = 0; n < Each; n++) await ch.SendAsync(Outbound.ResponseHeartbeat, w => w.WriteBytes(Body(t, n)));
+        })));
+        Assert.That(wire.Frames, Has.Count.EqualTo(Threads * Each));
+        var next = new int[Threads];
+        foreach (var frame in wire.Frames) {
+            var (op, body) = srv.Read(frame);
+            Assert.That(op, Is.EqualTo((ushort) ProtocolProfile.Kms2525.Number(Outbound.ResponseHeartbeat)));
+            int t = BitConverter.ToInt32(body);
+            Assert.That(t, Is.InRange(0, Threads - 1));
+            Assert.That(body.AsSpan().SequenceEqual(Body(t, next[t]++)), Is.True, $"packet {next[t] - 1} of thread {t}");
+        }
+    }
+
+    sealed class LateStream(byte[] hello) : MemoryStream(hello) {
+        public readonly List<byte[]> Frames = new();
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> b, CancellationToken ct = default) {
+            var got = new byte[b.Length];
+            WriteOverThePool(b.Length);
+            await Task.Yield();
+            b.Span[..(b.Length / 2)].CopyTo(got);
+            WriteOverThePool(b.Length);
+            await Task.Yield();
+            b.Span[(b.Length / 2)..].CopyTo(got.AsSpan(b.Length / 2));
+            Frames.Add(got);
+        }
+
+        static void WriteOverThePool(int size) {
+            var pool = System.Buffers.ArrayPool<byte>.Shared;
+            var free = new List<byte[]>();
+            for (int s = Math.Max(16, size / 2); s <= size * 4; s *= 2)
+                for (int i = 0; i < 3; i++) free.Add(pool.Rent(s));
+            foreach (var a in free) a.AsSpan().Fill(0xEE);
+            foreach (var a in free) pool.Return(a);
+        }
+    }
+
+    sealed class HelloThenSink(byte[] hello) : MemoryStream(hello) {
+        public override void Write(byte[] b, int o, int c) { }
+        public override void Write(ReadOnlySpan<byte> b) { }
+        public override Task WriteAsync(byte[] b, int o, int c, CancellationToken ct) => Task.CompletedTask;
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> b, CancellationToken ct = default) => ValueTask.CompletedTask;
+    }
+
     [Test]
     public async Task FragmentedDeliveryByteByByte() {
         var srv = new FakeServer(0xAAAA5555, 0x5555AAAA);

@@ -42,6 +42,7 @@ public sealed partial class HeadGaugeLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.HeadSignArt.TakenUnread is { Count: > 0 } unread) fails.Add("a frame took pictures that were not read yet: " + string.Join(", ", unread));
         foreach (var f in fails) GD.Print("head gauge look: FAIL " + f);
         GD.Print($"head gauge look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
@@ -109,6 +110,7 @@ public sealed partial class HeadGaugeLookCheck : Node
             signs = new ShieldSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -162,6 +164,7 @@ public sealed partial class HeadGaugeLookCheck : Node
             signs = new TamingSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -214,6 +217,7 @@ public sealed partial class HeadGaugeLookCheck : Node
         {
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -276,6 +280,7 @@ public sealed partial class HeadGaugeLookCheck : Node
             signs = new EpSigns(layer, assets, native => { foreach (var c in gauges) c.DrawWith(native ? signs.New() : null); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else

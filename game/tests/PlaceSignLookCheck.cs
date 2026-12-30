@@ -41,6 +41,7 @@ public sealed partial class PlaceSignLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.HeadSignArt.TakenUnread is { Count: > 0 } unread) fails.Add("a frame took pictures that were not read yet: " + string.Join(", ", unread));
         foreach (var f in fails) GD.Print("place sign look: FAIL " + f);
         GD.Print($"place sign look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
@@ -191,6 +192,7 @@ public sealed partial class PlaceSignLookCheck : Node
         {
             signs = new LabelSigns(layer, assets, native => { foreach (var c in all) c.Draw(native ? signs.New() : null); });
             signs.Start();
+            while (signs.Unread) yield return 1;
             // the size comes after the texts: they are drawn again for it
             signs.Rescale(u);
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
@@ -232,6 +234,7 @@ public sealed partial class PlaceSignLookCheck : Node
             signs = new BootySigns(layer, assets, native => { foreach (var c in all) c.Draw(native ? signs.New() : null); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -302,6 +305,7 @@ public sealed partial class PlaceSignLookCheck : Node
             signs = new MarkSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -356,6 +360,7 @@ public sealed partial class PlaceSignLookCheck : Node
             signs = new HouseSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -400,6 +405,7 @@ public sealed partial class PlaceSignLookCheck : Node
         {
             signs = new BirdSigns(layer, assets, native => { foreach (var c in all) c.Draw(native ? signs.New() : null); });
             signs.Start();
+            while (signs.Unread) yield return 1;
             signs.Rescale(u);
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
@@ -452,6 +458,7 @@ public sealed partial class PlaceSignLookCheck : Node
             signs = new QuestArrowSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
             NameSignArt.Still = 2;         // the clip over the portal stands where two steps bring the movie
         }
