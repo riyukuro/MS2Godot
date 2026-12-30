@@ -36,7 +36,7 @@ finger (a tap is a mouse click there).
 ## What the phone needs
 
 - Android 10 or newer, 64-bit ARM, Vulkan 1.1 or newer. An older Android refuses the app: most of those phones have no Vulkan 1.1.
-- About 16 GB free: 14 GB of game data, the app (about 150 MB, 260 MB installed) and 0.7 GB of caches made at the first start. A phone
+- About 16 GB free: 14 GB of game data, the app (about 165 MB, 340 MB installed) and 0.7 GB of caches made at the first start. A phone
   whose GPU cannot read desktop textures keeps converted ones too, up to 1 GB (see below).
 - 6 GB of memory or more is advised.
 - No keyboard: the phone's own opens for every text field. With a Bluetooth or USB keyboard connected it stays closed. A pad
