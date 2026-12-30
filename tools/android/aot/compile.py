@@ -62,10 +62,15 @@ def stale(lost, own, days):
 
 
 def recorded_days_ago(profile):
-    """Days since the commit that changed the profile, None where git does not know."""
-    r = subprocess.run(["git", "-C", os.path.dirname(profile), "log", "-1", "--format=%ct", "--", os.path.basename(profile)],
-                       capture_output=True, text=True) if shutil.which("git") else None
-    return int((time.time() - int(r.stdout)) / 86400) if r and r.returncode == 0 and r.stdout.strip() else None
+    """Days since the commit that changed the profile, None where git does not know: a shallow clone names its oldest commit for every file."""
+    def git(*args):
+        r = subprocess.run(["git", "-C", os.path.dirname(profile), *args], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    if not shutil.which("git") or git("rev-parse", "--is-shallow-repository") != "false":
+        return None
+    at = git("log", "-1", "--format=%ct", "--", os.path.basename(profile))
+    return int((time.time() - int(at)) / 86400) if at else None
 
 
 def main():

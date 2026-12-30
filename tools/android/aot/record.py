@@ -207,11 +207,12 @@ def main():
     if len(methods) < 0.8 * len(old):
         raise RuntimeError(f"only {len(methods)} methods, the profile before has {len(old)}: nothing written (a part of the session is missing)")
     aotprofile.save(a.out, methods)
-    print(f"record.py: {len(methods)} methods in {a.out} (before: {len(old)}, new: {len(set(methods) - set(old))})")
+    print(f"record.py: {len(methods)} methods in {a.out} (before: {len(old)}, new: {len(set(methods) - set(old))}). "
+          "The app on the device has the recorder now and no compiled code: install the APK again before you measure with it")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
+    except (OSError, EOFError, RuntimeError, ValueError, subprocess.SubprocessError) as e:   # EOFError: --by-hand without a terminal
         sys.exit(f"record.py: {e}")

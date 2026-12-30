@@ -138,6 +138,10 @@ class CompileTest(unittest.TestCase):
         git("add", "Unused.dll")
         git("commit", "-qm", "x", GIT_COMMITTER_DATE="2020-01-01T00:00:00Z")
         self.assertGreater(aot.recorded_days_ago(os.path.join(self.out, "Unused.dll")), 2000)
+        git("commit", "-qm", "later", "--allow-empty")
+        shallow = self.out + "-shallow"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.out, shallow], check=True, capture_output=True)
+        self.assertIsNone(aot.recorded_days_ago(os.path.join(shallow, "Unused.dll")), "its one commit would make every file new")
 
     def test_the_ndk_is_the_pinned_one(self):
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "compile.py"), self.out, "--rid", "android-arm64", "--compiler", self.compiler,
@@ -152,7 +156,7 @@ class RecordTest(unittest.TestCase):
     LOG = ("recording to /data/x\nflow: Launcher -> Launcher\naudio: bgm cue 15 seg 35 -> A\ncharacter select: field B (map 4)\n"
            "live: RequestFieldEnter map 7\nloading screen closed (process frame 675)\n")
 
-    def play(self, old=(), new=(A, B, OF_CODE), log=LOG, warps=(7, 8)):
+    def play(self, old=(), new=(A, B, OF_CODE), log=LOG, warps=(7, 8), said=None):
         tmp = tempfile.TemporaryDirectory(prefix="record-test-")
         self.addCleanup(tmp.cleanup)
         out, told = os.path.join(tmp.name, "p.xz"), []
@@ -172,7 +176,7 @@ class RecordTest(unittest.TestCase):
 
         old_argv, sys.argv = sys.argv, ["record.py", "x.apk", "--user", "me", "--password-file", os.path.join(tmp.name, "pw"), "--maps", "7,8", "--out", out]
         with unittest.mock.patch.object(record.Device, "run", run), unittest.mock.patch.object(record.time, "sleep"), \
-                unittest.mock.patch.object(record, "install"), unittest.mock.patch("builtins.print"):
+                unittest.mock.patch.object(record, "install"), unittest.mock.patch("builtins.print", said or unittest.mock.Mock()):
             try:
                 record.main()
             finally:
@@ -207,6 +211,11 @@ class RecordTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "character select: field .*login: refused, state 8"):
             with unittest.mock.patch.object(record.time, "monotonic", side_effect=range(0, 100000, 50)):
                 self.play(log="recording to x\nflow: Launcher -> Launcher\nbgm cue 15 seg 35\nlogin: refused, state 8\n")
+
+    def test_the_app_it_leaves_has_no_compiled_code_and_it_says_so(self):
+        with unittest.mock.patch("builtins.print") as said:
+            self.play(said=said)
+        self.assertIn("install the APK again", said.call_args[0][0])
 
     def test_a_session_that_missed_a_part_replaces_nothing(self):
         with self.assertRaisesRegex(RuntimeError, "nothing written"):
