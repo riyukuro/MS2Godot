@@ -49,6 +49,7 @@ public static class PlayerLook
         try
         {
             md = builder.LoadModel($"{dir}/{(gender == 0 ? "m_body.nif" : "f_body.nif")}");
+            ModelBuilder.ReadyLater(md, plain: true, baked: false);
             visual = builder.Build(md, gender == 0 ? "Male" : "Female");
             EffectAttach.SetDummies(visual, Ms2.Formats.World.EffectDummyTable.Load(packs).Pc(gender), md.RootName);
             anim = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");

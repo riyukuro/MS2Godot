@@ -106,8 +106,8 @@ public sealed partial class PipelineWarmup : Node
     }
 
     /// <summary>What a warm-up is for: the GPU, its driver, the engine build and the game's shader sources
-    /// (msbuild/ShaderSources.cs, hashed at build), then the settings (<see cref="PipelineWarmupStamp.SettingsMark"/>).
-    /// A game update warms up again when it changes a shader source (its pipelines are new to the cache) and not
+    /// with the list of their forms (msbuild/ShaderSources.cs, hashed at build), then the settings (<see cref="PipelineWarmupStamp.SettingsMark"/>).
+    /// A game update warms up again when it changes a shader source or a form (its pipelines are new to the cache) and not
     /// otherwise; a new engine build always does.</summary>
     static string Key(bool tracing) => string.Join(" | ",
         RenderingServer.GetVideoAdapterName(), RenderingServer.GetVideoAdapterVendor(), RenderingServer.GetVideoAdapterApiVersion(),

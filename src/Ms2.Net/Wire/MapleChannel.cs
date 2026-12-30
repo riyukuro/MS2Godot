@@ -199,19 +199,22 @@ public sealed class MapleChannel {
                 pw.WriteBytes(pb);
                 Out.Capture(pt, pb);
                 if (lost != null) continue;
-                try {
-                    var pe = enc.Encrypt(pw);
-                    await stream.WriteAsync(pe.Buffer.AsMemory(0, pe.Length), ct);
-                } catch (Exception x) { lost = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(x); }
+                try { await WriteFrameAsync(pw, ct); } catch (Exception x) { lost = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(x); }
             }
             Out.Capture(type, w.Buffer.AsSpan(2, w.Length - 2));   // numbered and copied (only when kept) as it is sent
             lost?.Throw();
-            var e = enc.Encrypt(w);
-            await stream.WriteAsync(e.Buffer.AsMemory(0, e.Length), ct);
+            await WriteFrameAsync(w, ct);
             await stream.FlushAsync(ct);
             PacketTrace.Seen?.Invoke('>', type, w.Length - 2, 0);
             if (op == Outbound.ResponseKey) { Out.Reset(); Out.Configure(ReconnectOptions); SequenceReset?.Invoke(); }   // FUN_1412672d0 runs after the ResponseKey is sent (networkservice.cpp:865)
         } finally { sendLock.Release(); }
+    }
+
+    // Under the send lock. Encrypt(ByteWriter) would copy the frame out of its pooled writer and leave that writer, returned but with its
+    // finalizer still due, to the collector: one for each packet, and a walk sends a packet every frame.
+    async ValueTask WriteFrameAsync(ByteWriter w, CancellationToken ct) {
+        using var frame = enc.Encrypt(w.Buffer, 0, w.Length);
+        await stream.WriteAsync(frame.Buffer.AsMemory(0, frame.Length), ct);
     }
 
     /// <summary>
@@ -227,8 +230,7 @@ public sealed class MapleChannel {
                 var w = new ByteWriter();
                 w.WriteShort((short) t);
                 w.WriteBytes(b);
-                var e = enc.Encrypt(w);
-                await stream.WriteAsync(e.Buffer.AsMemory(0, e.Length), ct);
+                await WriteFrameAsync(w, ct);
             }
             await stream.FlushAsync(ct);
         } finally { sendLock.Release(); }
