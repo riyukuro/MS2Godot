@@ -148,7 +148,11 @@ class CompileTest(unittest.TestCase):
 class RecordTest(unittest.TestCase):
     """The steps of record.py against a stand-in for adb that keeps what it is told."""
 
-    def play(self, old=(), new=(A, B, OF_CODE), log="flow: Boot -> Launcher\ncharacter select: field\nloading screen closed\nloading screen closed\n"):
+    # what the client says up to the first map, in its order
+    LOG = ("flow: Launcher -> Launcher\naudio: bgm cue 15 seg 35 -> A\ncharacter select: field B (map 4)\n"
+           "live: RequestFieldEnter map 7\nloading screen closed (process frame 675)\n")
+
+    def play(self, old=(), new=(A, B, OF_CODE), log=LOG, warps=(7, 8)):
         tmp = tempfile.TemporaryDirectory(prefix="record-test-")
         self.addCleanup(tmp.cleanup)
         out, told = os.path.join(tmp.name, "p.xz"), []
@@ -160,7 +164,7 @@ class RecordTest(unittest.TestCase):
         def run(device, *args, stdin=None, timeout=0):
             told.append((args, stdin or ""))
             if args[0] == "logcat":
-                return log + "".join(f"ResponseFieldEnter sent, portal -1, map {m}, x\n" * s.count(f"/warp%s{m}") for m in (7, 8) for _, s in told)
+                return log + "".join(f"ResponseFieldEnter sent, portal -1, map {m}, x\n" * s.count(f"/warp%s{m}") for m in warps for _, s in told)
             if args[0] == "pull":
                 with open(args[2], "wb") as f:
                     f.write(ap.write(list(new)))
@@ -180,10 +184,23 @@ class RecordTest(unittest.TestCase):
         self.assertEqual({A, B}, set(self.play(old=[A, C])))
         said = "".join(s for _, s in self.told)
         self.assertIn("input text 'it'\"'\"'s%sa%ssecret'", said)
+        self.assertLess(said.index("input swipe 1560 902"), said.index("input swipe 2738 1328"), "the question about the last run goes first")
         self.assertLess(said.index("input text me"), said.index("/warp%s7"))
         self.assertLess(said.index("/warp%s7"), said.index("/warp%s8"))
         self.assertFalse(any("secret" in x for args, _ in self.told for x in args), "the password stands in no command line")
         self.assertIn(f"setprop wrap.{record.APP} ''", said)
+
+    def test_an_account_without_warp_still_makes_a_recording(self):
+        with unittest.mock.patch.object(record.time, "monotonic", side_effect=range(0, 100000, 50)):
+            self.assertEqual({A, B}, set(self.play(warps=())))
+        said = "".join(s for _, s in self.told)
+        self.assertIn("/warp%s7", said)
+        self.assertNotIn("/warp%s8", said)
+
+    def test_a_login_that_is_refused_is_named(self):
+        with self.assertRaisesRegex(RuntimeError, "character select: field .*login: refused, state 8"):
+            with unittest.mock.patch.object(record.time, "monotonic", side_effect=range(0, 100000, 50)):
+                self.play(log="flow: Launcher -> Launcher\nbgm cue 15 seg 35\nlogin: refused, state 8\n")
 
     def test_a_session_that_missed_a_part_replaces_nothing(self):
         with self.assertRaisesRegex(RuntimeError, "nothing written"):

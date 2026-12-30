@@ -33,7 +33,7 @@ FILES = f"/data/data/{APP}/files"
 OUT = f"{FILES}/record.aotprofile"
 CLANG = {"x86_64": "x86_64-linux-android", "arm64-v8a": "aarch64-linux-android"}
 # places on the screen: the login windows, then the touch controls
-CONNECT, USER, PASSWORD, LOGIN, START = (2738, 1328), (1700, 972), (1700, 1142), (1922, 1316), (2764, 1336)
+CLOSE, CONNECT, USER, PASSWORD, LOGIN, START = (1560, 902), (2738, 1328), (1700, 972), (1700, 1142), (1922, 1316), (2764, 1336)
 STICK, ATTACK, JUMP, SKILLS = (420, 1040), (2870, 1200), (2530, 1190), ((2750, 645), (2990, 645), (2885, 880), (2370, 930))
 WINDOWS = "ICKJMO"
 
@@ -72,7 +72,8 @@ class Device:
             if not self.running():
                 raise RuntimeError(f"the app has ended (waiting for: {pattern})")
             time.sleep(1)
-        raise RuntimeError(f"not in the log after {seconds} s: {pattern}")
+        said = re.findall(r"(?:login|flow): .*", self.run("logcat", "-d", "-s", "godot"))
+        raise RuntimeError(f"not in the log after {seconds} s: {pattern} (the last step there: {said[-1].strip() if said else 'none'})")
 
     def running(self):
         return self.shell(f"pidof {APP} || true")
@@ -96,8 +97,11 @@ def install(device, apk, ndk):
 def login(device, user, password):
     device.wait(r"flow: .*-> Launcher", 300)
     time.sleep(3)
+    device.hold(CLOSE)   # the question about the run before, which was ended and not quit; an empty place of the list without it
+    time.sleep(1)
     device.hold(CONNECT)
-    time.sleep(10)
+    device.wait(r"bgm cue \d+ seg", 60)   # the login page's music
+    time.sleep(3)
     for place, text in (USER, user), (PASSWORD, password):
         device.hold(place)
         time.sleep(1)
@@ -107,7 +111,7 @@ def login(device, user, password):
     device.wait("character select: field", 120)
     time.sleep(8)
     device.hold(START)
-    device.wait("loading screen closed", 180, more_than=1)   # the first is the character select's
+    device.wait("loading screen closed", 180)   # the character select has none
     time.sleep(5)
 
 
@@ -182,7 +186,13 @@ def main():
             move_and_fight(device)
             windows(device)
             for field in filter(None, a.maps.split(",")):
-                warp(device, field)
+                try:
+                    warp(device, field)
+                except RuntimeError as e:
+                    if not device.running():
+                        raise
+                    print(f"record.py: no change of map, may the account use /warp? {e}")
+                    break
                 move_and_fight(device)
         with tempfile.TemporaryDirectory(prefix="ms2-record-") as tmp:
             fetch(device, os.path.join(tmp, "new"))
