@@ -24,8 +24,12 @@ public abstract class HeadSignArt
         (this.ask, this.started) = (ask, started);
     }
 
-    /// <summary>The worker is done with the movie, and its atlases are read, begun here: <see cref="Usable"/> does not wait.</summary>
-    internal bool Read => laidOut || NativeWindowArt.AtlasesRead(started, Assets);
+    /// <summary>The worker is done with the movie, and its atlases are read, begun here: neither <see cref="Usable"/> nor the first sign
+    /// waits. False again once the last sign took the pages with it, until they are read for the next.</summary>
+    internal bool Read => laidOut ? broken || Art.PagesRead() : NativeWindowArt.AtlasesRead(started, Assets);
+
+    /// <summary>The atlases of the pictures (the checks).</summary>
+    internal System.Collections.Generic.IReadOnlyList<string> Files => started.Result.Files;
 
     /// <summary>The kinds whose pictures were taken before they were read, so that the frame read them or waited (the checks).</summary>
     internal static readonly System.Collections.Generic.List<string> TakenUnread = new();

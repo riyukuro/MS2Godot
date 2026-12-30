@@ -13,7 +13,9 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Check (res://tests/first_sign.tscn, needs the game data and a renderer) of the first gauge of a session over a head: the frame that asks
 /// for it takes no picture that is still to be read. The gauge of a shield, of a pet that is tamed, over a tomb and the icon of an effect
-/// come some frames later, with what they show by then, and none is lost. Quits with 0 when all hold, else 1.
+/// come some frames later, with what they show by then, and none is lost. The same in the next field, once the layers of the last one took
+/// the pictures with them, on a computer and on a phone, where the pictures wait packed and the game may go to the background meanwhile.
+/// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class FirstSignCheck : Node3D
 {
@@ -40,38 +42,26 @@ public partial class FirstSignCheck : Node3D
         var at = new Vector3(0, 0, -200);
         var root = new Node3D { Position = at };
         AddChild(root);
-        var shields = new LiveShieldBars(packs) { SelfObjectId = () => Self, Viewer = () => root };
-        shields.Resolve = id => id == Self ? new LiveShieldBars.Target(root, () => at, 0, () => default, () => 0) : null;
-        var tamings = new LiveTamingBars(packs) { SelfObjectId = () => Self, Viewer = () => root };
-        tamings.Resolve = id => id == Pet ? new LiveTamingBars.Target(root, () => at, () => false, () => 0f, 50, 0) : null;
-        var icons = new LiveBuffBalloons(packs) { SelfObjectId = () => Self, Viewer = () => root };
-        icons.Resolve = id => id == Self ? new LiveBuffBalloons.Target(root, () => at, true, () => default) : null;
-        AddChild(shields);
-        AddChild(tamings);
-        AddChild(icons);
-        await Settled();
-
-        // each is asked for the first time, and asked again while its pictures are read
-        var shield = shields.Of(Self);
-        Is(shields.Signs.Unread, "the first shield did not wait: the check proves nothing");
-        shield?.Set(100, 100);
-        shield?.SetShown(true);
-        shields.Of(Self)?.Change(40, 100);
-        tamings.Sync(Pet, Self, 2000);
-        Is(tamings.Signs.Unread, "the first tamed pet did not wait: the check proves nothing");
-        tamings.Sync(Pet, Self, 3000);
-        icons.Of(Self)?.Show(1, "icon", uint.MaxValue);
-        Is(icons.Signs.Unread, "the first icon of an effect did not wait: the check proves nothing");
-        Untaken("asks");
-        for (int i = 0; i < 600 && (shields.Signs.Unread || tamings.Signs.Unread || icons.Signs.Unread); i++) await Frames(1);
+        await Field(packs, root, at, "the first field", null);
         Untaken("shows");
-        await Frames(3);
-        Is(shields.Signs.Drawn && shields.Controller.Entities.TryGetValue(Self, out var s) && s.Active && s.Sign is ShieldSign && !s.Reopen && s.Cur == 40,
-            "the shield that was asked for is not up");
-        Is(tamings.Signs.Drawn && tamings.Controller.Entities.TryGetValue(Pet, out var t) && t.Active && t.Sign is TamingSign && !t.Reopen && t.Cur == 3000,
-            "the gauge of the tamed pet is not up");
-        Is(icons.Signs.Drawn && icons.Controller.Entities.TryGetValue(Self, out var b) && b.Active && b.Sign is EffectBalloonSign && !b.Reopen,
-            "the icon of the effect is not up");
+
+        var ui = FieldContents.Ui(packs);
+        await LetGo(ui);
+        await Field(packs, root, at, "the next field", null);
+
+        await LetGo(ui);
+        UiAssets.AtlasReads other = null;
+        await Field(packs, root, at, "a field where another part reads the same pictures", null, () => other = ui.ReadAtlases(ShieldSignArt.Of(ui).Files, "another part"));
+        Is(other != null, "the other part had nothing to read: the check proves nothing");
+        UiAssets.DropAtlasReads(other);
+
+        UiAssets.PacksWaiting = true;
+        int pack = UiAssets.PackAfterMs;
+        UiAssets.PackAfterMs = 50;
+        await LetGo(ui);
+        await Field(packs, root, at, "a phone's field", ui);
+        UiAssets.PacksWaiting = false;
+        UiAssets.PackAfterMs = pack;
 
         // one that left its field before the pictures were there
         var gone = new CanvasLayer();
@@ -84,6 +74,70 @@ public partial class FirstSignCheck : Node3D
         await Frames(120);
         Is(!marks.Unread && given == 0, "a layer that is gone still waits, or got its signs");
         Untaken("ends");
+    }
+
+    // the gauges of a new field, asked for with none of their pictures read. A frame that waits for a reader or reads itself fails.
+    async Task Field(PackSet packs, Node3D root, Vector3 at, string name, UiAssets background, Action before = null)
+    {
+        var shields = new LiveShieldBars(packs) { SelfObjectId = () => Self, Viewer = () => root };
+        shields.Resolve = id => id == Self ? new LiveShieldBars.Target(root, () => at, 0, () => default, () => 0) : null;
+        var tamings = new LiveTamingBars(packs) { SelfObjectId = () => Self, Viewer = () => root };
+        tamings.Resolve = id => id == Pet ? new LiveTamingBars.Target(root, () => at, () => false, () => 0f, 50, 0) : null;
+        var icons = new LiveBuffBalloons(packs) { SelfObjectId = () => Self, Viewer = () => root };
+        icons.Resolve = id => id == Self ? new LiveBuffBalloons.Target(root, () => at, true, () => default) : null;
+        AddChild(shields);
+        AddChild(tamings);
+        AddChild(icons);
+        if (background == null) await Settled();
+        int read = UiAssets.AtlasMainReads, waited = UiAssets.AtlasWaits;
+
+        // each is asked for the first time, and asked again while its pictures are read
+        before?.Invoke();
+        var shield = shields.Of(Self);
+        Is(shields.Signs.Unread, $"{name}: the first shield did not wait");
+        shield?.Set(100, 100);
+        shield?.SetShown(true);
+        shields.Of(Self)?.Change(40, 100);
+        tamings.Sync(Pet, Self, 2000);
+        Is(tamings.Signs.Unread, $"{name}: the first tamed pet did not wait");
+        tamings.Sync(Pet, Self, 3000);
+        icons.Of(Self)?.Show(1, "icon", uint.MaxValue);
+        Is(icons.Signs.Unread, $"{name}: the first icon of an effect did not wait");
+        Untaken("asks");
+        if (background != null)
+        {
+            // to the background and back before the signs are up
+            background.LetGoReadAhead();
+            await Frames(1);
+            background.LetGoReadAhead();
+            background.ReadAhead();
+        }
+        for (int i = 0; i < 600 && (shields.Signs.Unread || tamings.Signs.Unread || icons.Signs.Unread); i++) await Frames(1);
+        await Frames(3);
+        Is(shields.Signs.Drawn && shields.Controller.Entities.TryGetValue(Self, out var s) && s.Active && s.Sign is ShieldSign && !s.Reopen && s.Cur == 40,
+            $"{name}: the shield that was asked for is not up");
+        Is(tamings.Signs.Drawn && tamings.Controller.Entities.TryGetValue(Pet, out var t) && t.Active && t.Sign is TamingSign && !t.Reopen && t.Cur == 3000,
+            $"{name}: the gauge of the tamed pet is not up");
+        Is(icons.Signs.Drawn && icons.Controller.Entities.TryGetValue(Self, out var b) && b.Active && b.Sign is EffectBalloonSign && !b.Reopen,
+            $"{name}: the icon of the effect is not up");
+        Is(UiAssets.AtlasMainReads == read && UiAssets.AtlasWaits == waited,
+            $"{name}: frames read {UiAssets.AtlasMainReads - read} atlases themselves and waited for {UiAssets.AtlasWaits - waited}");
+        shields.Free();
+        tamings.Free();
+        icons.Free();
+    }
+
+    // the pictures went with the signs, and what is kept of closed windows is taken by others
+    async Task LetGo(UiAssets ui)
+    {
+        await Frames(2);
+        ui.LetGoRecent();
+        for (int i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            await Frames(2);
+        }
     }
 
     void Untaken(string when)

@@ -24,6 +24,8 @@ public sealed class NativeWindowArt
     readonly UiAssets assets;
     readonly string movie;
     readonly List<string> files;
+    /// <summary>The atlases its pictures lie in (the checks).</summary>
+    internal IReadOnlyList<string> Files => files;
 
     NativeWindowArt(UiAssets assets, string movie, Action<NativePictures> ask)
     {
@@ -91,8 +93,19 @@ public sealed class NativeWindowArt
     internal static bool AtlasesRead(Task<NativeWindowArt> made, UiAssets assets)
     {
         if (!made.IsCompletedSuccessfully) return made.IsCompleted;     // Finish throws what the worker threw
-        var art = made.Result;
-        return UiAssets.AllRead(art.reads ??= assets.ReadAtlases(art.files, art.movie));
+        return made.Result.AtlasesRead(made.Result.files);
+    }
+
+    /// <summary>Begins to read the pages again that went with the last window (<see cref="Closed"/>); whether the next one would wait
+    /// for none now.</summary>
+    internal bool PagesRead() => windows > 0 && reads == null || AtlasesRead(firstDrawn ?? files);
+
+    // what another part of the HUD has begun to read is waited for first: the read-ahead leaves out what is on its way
+    bool AtlasesRead(IReadOnlyList<string> wanted)
+    {
+        if (assets.AnyOnItsWay(wanted)) return false;
+        reads ??= assets.ReadAtlases(wanted, movie);
+        return !assets.AnyOnItsWay(wanted);
     }
 
     // the movie's atlases, read on the shared readers between the key press and the first frame that draws them

@@ -947,6 +947,8 @@ public sealed class UiAssets
     /// <summary>The atlases <see cref="Atlas"/> read on the main thread (none read ahead), and the ones of them no dialog had
     /// named to read ahead (<see cref="AtlasMainUnnamed"/>): the read-ahead check and the perf gate count them.</summary>
     public static int AtlasMainReads, AtlasMainUnnamed;
+    /// <summary>The atlases a frame waited for, because a reader was not done with them (the checks).</summary>
+    internal static int AtlasWaits;
     /// <summary>The last of <see cref="AtlasMainUnnamed"/>, for the check's message.</summary>
     public static string AtlasMainUnnamedLast = "";
 
@@ -1074,11 +1076,17 @@ public sealed class UiAssets
             while (!reads.Dropped && (reads.Reading > 0 || Readable(reads))) System.Threading.Monitor.Wait(readGate);
     }
 
-    /// <summary>The readers have read what they may of <paramref name="reads"/>: a frame that takes one waits for none of them.</summary>
-    internal static bool AllRead(AtlasReads reads)
+    /// <summary>A reader is on one of <paramref name="files"/> or comes to it, whichever part named it: a frame that took it now would wait.
+    /// One that is only read when a frame takes others of its part does not count.</summary>
+    internal bool AnyOnItsWay(IReadOnlyList<string> files)
     {
-        if (reads == null) return true;
-        lock (readGate) return reads.Dropped || reads.Reading == 0 && !Readable(reads);
+        lock (readGate)
+        {
+            if (!pendingReads.TryGetValue(Packs, out var pending) || pending.Count == 0) return false;
+            foreach (var f in files)
+                if (pending.TryGetValue(f, out var r) && (r.State == 1 || r.State == 0 && Readable(r.Owner))) return true;
+            return false;
+        }
     }
 
     // under readGate
@@ -1102,6 +1110,7 @@ public sealed class UiAssets
             if (!pendingReads.TryGetValue(Packs, out var pending) || !pending.TryGetValue(file, out var r)) return null;
             named = true;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (r.State == 1) AtlasWaits++;
             while (r.State == 1) System.Threading.Monitor.Wait(readGate);
             waitedMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             if (r.State == 2)
