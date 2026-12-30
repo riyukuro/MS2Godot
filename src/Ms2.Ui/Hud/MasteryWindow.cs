@@ -48,7 +48,9 @@ public sealed class MasteryWindow : PlacedWindow
     public override PressSounds Sounds => sounds;
 
     public bool OnRunes => !View.HasPath;
-    public double ListY => OnRunes ? 293 : 379;
+    /// <summary>Where the list starts under the level path; the movie's scroll bar keeps this place on the rune tab as well.</summary>
+    public const double PathListY = 379;
+    public double ListY => OnRunes ? 293 : PathListY;
     public double ListHeight => OnRunes ? 532 : 456;
     public double PageY => OnRunes ? 296 : 382;
     double RowHigh => View.Rows is [{ Level: > 0 }, ..] ? KindHeight : RowHeight;

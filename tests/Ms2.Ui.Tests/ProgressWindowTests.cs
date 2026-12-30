@@ -352,6 +352,20 @@ public class ProgressWindowTests
         public int Opened;
     }
 
+    /// <summary>A guide's arrow at the mastery window's tab buttons and bars finds them in the engine's window and on the phone's page.</summary>
+    [GameData]
+    [Test]
+    public void AGuideFindsTheMasteryTabsAndBars([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Mastery, phone);
+        r.Hand.Run(0.3);
+        foreach (string name in new[] { "m_manufacturing", "m_leisure" })
+            Assert.That(GuidePlaces.Of(r.C.Host, name), Is.Not.Null, name + (phone ? " on the phone" : " drawn"));
+        if (phone) Assert.That(GuidePlaces.Of(r.C.Host, "m_scrollBar"), Is.Null, "the phone has no bar of the list to point at");
+        else foreach (string name in new[] { "m_subTab", "m_scrollBar" }) Assert.That(GuidePlaces.Of(r.C.Host, name), Is.Not.Null, name);
+        Assert.That(GuidePlaces.Of(r.C.Host, "m_noSuchControl"), Is.Null);
+    }
+
     /// <summary>Two quick presses, and presses while the answer is out, ask once; so does the other form the window is shown in meanwhile.</summary>
     [GameData]
     [Test]
