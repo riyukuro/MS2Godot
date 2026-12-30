@@ -49,6 +49,28 @@ public class ShaderSourcesTests
         Assert.That(ShaderSources.IsSource("ui/HudScene.cs", "class H { }"), Is.False);
     }
 
+    /// <summary>Setup compiles the forms of shaders/shader_forms.txt: a game update with another list has forms that no setup made, so the
+    /// list is one of the sources the game project hashes.</summary>
+    [Test]
+    public void TheListOfTheFormsIsHashed()
+    {
+        string game = GameDir(), project = File.ReadAllText(Path.Combine(game, "MS2Godot.csproj"));
+        var list = System.Text.RegularExpressions.Regex.Match(project, "EmbeddedResource Include=\"([^\"]+)\" LogicalName=\"shader-forms.txt\"").Groups[1].Value;
+        Assert.That(File.Exists(Path.Combine(game, list)), Is.True, list);
+        var hashed = System.Text.RegularExpressions.Regex.Matches(project, "<_Ms2ShaderSource Include=\"([^\"]+)\"").SelectMany(m => m.Groups[1].Value.Split(';'));
+        Assert.That(hashed, Does.Contain(list));
+        Assert.That(ShaderSources.IsSource(list, "# forms"), Is.True);
+    }
+
+    static string GameDir()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "game", "project.godot")) && Directory.Exists(Path.Combine(d.FullName, "src", "Ms2.Formats")))
+                return Path.Combine(d.FullName, "game");
+        Assert.Ignore("source tree not found");
+        return null!;
+    }
+
     const string Cs = "class P\n{\n    // the code is below\n    const string Code = \"shader_type spatial;\\nvoid fragment() { ALBEDO = vec3(1.0); }\\n\";\n" +
                       "    const string Header = \"#define CULL 1\";\n    void Run() { GD.Print(\"warm-up start\"); Compile(Code); }\n}\n";
 

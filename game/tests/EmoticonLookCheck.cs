@@ -148,6 +148,7 @@ public sealed partial class EmoticonLookCheck : Node
         s.Signs.Rescale(u * (engine ? 0.7f : 1));
         Settings.OriginalInventory = !engine;
         s.Signs.Start();
+        while (s.Signs.Unread) await Frames(1);
         if (s.Signs.Drawn != engine) fails.Add(engine ? "the engine's way is not taken" : "the original way is not taken");
         for (int i = 0; !engine && s.C.Host?.Entity == null && i < 600; i++) await Frames(1);
         return s;

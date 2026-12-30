@@ -156,6 +156,7 @@ public sealed class BalloonSigns : PopupSigns
     internal override string Gap => art.Gap;
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
+    protected override bool Read => art.Read;
     protected override void OpenArt() => art.Opened();
     protected override void CloseArt() => art.Closed();
 
@@ -200,6 +201,7 @@ public sealed class ProfileSigns : PopupSigns
     internal override string Gap => art.Gap;
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
+    protected override bool Read => art.Read;
     protected override void OpenArt() => art.Opened();
     protected override void CloseArt() => art.Closed();
 
@@ -246,6 +248,7 @@ public sealed class EffectBalloonSigns : PopupSigns
     internal override string Gap => art.Gap;
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
+    protected override bool Read => art.Read;
     protected override void OpenArt() => art.Opened();
     protected override void CloseArt() => art.Closed();
 

@@ -144,7 +144,11 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
     {
         if (controller == null || objectId == 0) return null;
         var t = Track(objectId);
-        if (t != null) signs.Start();
+        if (t != null)
+        {
+            signs.Start();
+            if (signs.Unread) made.Make = UnreadSign.New;
+        }
         return t == null || controller == null ? null : controller.BalloonOf(t.Actor);
     }
 

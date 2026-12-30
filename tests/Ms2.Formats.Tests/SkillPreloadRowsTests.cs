@@ -28,6 +28,7 @@ public class SkillPreloadRowsTests
             "CH/Skill/Beginner/Eff_Beginner_SnailThrow_Remain_01.xml",
             "CH/Skill/Beginner/Eff_Beginner_SnailThrow_Destroy_01.xml",
         }));
+        Assert.That(m.DestroyEffects, Is.EqualTo(new[] { "CH/Skill/Beginner/Eff_Beginner_SnailThrow_Destroy_01.xml" }), "the file the missile's direction turns");
         Assert.That(m.ActionSkills, Is.EqualTo(new[] { (10000022, 1) }));
         Assert.That(m.ActionAdditionals, Is.Empty);
     }
@@ -43,6 +44,8 @@ public class SkillPreloadRowsTests
         Assert.That(m.ActionAdditionals, Is.EqualTo(new[] { (10000000, 1) }));
         Assert.That(m.ActionSkills, Is.Empty);
         Assert.That(m.AttackEffects, Does.Contain("CH/Weapon/Blunt/Eff_Blunt_Hit_01.xml"));
+        Assert.That(m.HitEffects, Does.Contain("CH/Weapon/Blunt/Eff_Blunt_Hit_01.xml"));
+        Assert.That(m.DestroyEffects, Is.Empty);
     }
 
     [Test]

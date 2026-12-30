@@ -49,7 +49,8 @@ internal sealed class DamageSigns : HeadSigns, IDamageGlyphs
     public bool Expected => chosen ? Native : Wanted;
     /// <summary>The pictures are read: <see cref="Engine"/> does not wait.</summary>
     public bool Read => art.Read && words.Read;
-    public double Fps => art.Fps;
+    /// <summary>The movie's rate; 0 before the first number, when nothing moves yet.</summary>
+    public double Fps => chosen ? art.Fps : 0;
     /// <summary>What the pictures lack of what the movies draw, for the checks; null when nothing.</summary>
     internal string Gap
     {
