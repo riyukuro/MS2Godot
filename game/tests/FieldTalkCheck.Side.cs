@@ -75,6 +75,7 @@ public partial class FieldTalkDriver
                     static float Far(Color c) => Math.Abs(c.R - Back.R) + Math.Abs(c.G - Back.G) + Math.Abs(c.B - Back.B);
                 }
                 if (Phone) Measure(kind, part, ink);
+                if (Phone && kind == Kind.Talk) await HelpBeside(kind, part);
                 else Check(new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).Grow(1).Encloses(ink), $"side {kind}: {ink} leaves the screen");
             }
             if (kind is Kind.FieldWar or Kind.Wedding) await Press(kind, part);
@@ -83,6 +84,20 @@ public partial class FieldTalkDriver
         Check(entered == 1, $"side: the field war was entered {entered} times");
         await Switched(c);
         SideAnew();
+
+        // the first-use help is not read yet: it takes a place the talk does not hold
+        async Task HelpBeside(Kind kind, NativeSidePopup part)
+        {
+            var own = part.PhoneBox(kind);
+            var (x, y, scale) = part.Seat(kind);
+            var box = SideRoom(SideDialog, x + own.X * scale, y + own.Y * scale, own.W * scale, own.H * scale);
+            Settings.TouchHelpRead = false;
+            for (int i = 0; i < 12 && ((Rect2)Get("touchHelpBox")).Size.X <= 0; i++) await Seconds(.25);
+            var help = (Rect2)Get("touchHelpBox");
+            Settings.TouchHelpRead = true;
+            Check(help.Size.X > 0, "side Talk: the first-use help shows while the talk stands");
+            Check(help.Size.X <= 0 || !help.Intersects(box), $"side Talk: the first-use help {help} lies over the talk {box}");
+        }
 
         void Measure(Kind kind, NativeSidePopup part, Rect2I ink)
         {
