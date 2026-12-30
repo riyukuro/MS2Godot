@@ -1455,7 +1455,7 @@ public static class ExperimentalOptionPage
             B("chat_web_links", "m_chatWebLinks", "Clickable web links",
                 "Chat URLs ask before opening. Applies at once.", def: true),
             B("receive_translations", "m_receiveTranslations", "Receive translations",
-                "Chat lines come translated, hover for the original. Applies at once.", def: true),
+                "Hover a line to see the original. Applies at once.", def: true),
             Drop("chat_name_mark", "m_chatNameMark", "Own name in chat",
                 "Marks your name in others' lines. Applies at once.",
                 1, new[] { "Off", "Name", "Whole line" }, new[] { 0, 1, 2 }),
