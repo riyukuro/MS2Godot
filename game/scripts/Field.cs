@@ -295,6 +295,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         BeginLoad();
         LoadStep.Set($"{LoadName}: reading the map");
         if (coverStarted) await NextFrame();         // the new loading screen enters the tree and is drawn before the build
+        if (staged) UiCode.CollectBeforeLoad(fieldName);     // the old field is freed by now
         bgmReadAhead = FieldAudio.ReadAheadFieldBgm(data, packs, fieldName);   // its cue starts at the load's end (FieldAudio.Start)
         PrefetchFieldTables();
         var spec = ModelBuilder.SharedSpec(nifxml);

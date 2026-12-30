@@ -170,6 +170,24 @@ public static class UiCode
             + (holes > 0 ? $", holes given back {holes >> 20} MB" : ""));
     }
 
+    /// <summary>Phones, when the field before this one is freed and the new one is not built yet: what only the old field's C# objects
+    /// held goes now, before the new field's memory comes on top. Mono would collect it at the load's end at the earliest. The first
+    /// collection lets the materials and nodes go, the second the textures and meshes only they held.</summary>
+    public static void CollectBeforeLoad(string field)
+    {
+        if (!System.OperatingSystem.IsAndroid()) return;
+        long before = System.GC.GetTotalMemory(false), rss = System.Environment.WorkingSet;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true);
+        System.GC.WaitForPendingFinalizers();
+        double first = sw.Elapsed.TotalMilliseconds;
+        System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true);
+        System.GC.WaitForPendingFinalizers();
+        long holes = LargeArrayHoles.GiveBack();
+        GD.Print($"gc: collected before the load of {field} in {sw.Elapsed.TotalMilliseconds:0} ms (the first {first:0}): managed {before >> 20} -> {System.GC.GetTotalMemory(false) >> 20} MB, "
+            + $"rss {rss >> 20} -> {System.Environment.WorkingSet >> 20} MB, holes given back {holes >> 20} MB");
+    }
+
     /// <summary>What the load may leave behind its own collection before <see cref="CollectBeforePlay"/> collects once more.</summary>
     const long LeftByTheLoad = 32L << 20;
     static long heldAfterCover;
