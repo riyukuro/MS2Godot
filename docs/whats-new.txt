@@ -21,12 +21,16 @@ en: Windows: after a monitor was switched off or put elsewhere, the first window
 ko: Windows: \uBAA8\uB2C8\uD130\uB97C \uB044\uAC70\uB098 \uC704\uCE58\uB97C \uBC14\uAFBC \uB4A4\uC5D0\uB3C4 \uAC8C\uC784\uC758 \uCCAB \uCC3D\uC774 \uD654\uBA74 \uBC16\uC73C\uB85C \uBC97\uC5B4\uB098\uC9C0 \uC54A\uACE0 \uC81C\uC790\uB9AC\uC5D0 \uC5F4\uB9BD\uB2C8\uB2E4.
 en: Fixed: a window or chat moved along an edge where it snaps no longer jumps between two places (#266).
 ko: \uC218\uC815: \uCC3D\uC774\uB098 \uCC44\uD305\uCC3D\uC744 \uB2EC\uB77C\uBD99\uB294 \uAC00\uC7A5\uC790\uB9AC\uC5D0\uC11C \uC6C0\uC9C1\uC77C \uB54C \uB450 \uC704\uCE58 \uC0AC\uC774\uC5D0\uC11C \uAE5C\uBC15\uC774\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4 (#266).
-en: Fixed: the pointer shows the four arrows over windows and message boxes you can move, and while you move them, as in the original (#271).
-ko: \uC218\uC815: \uC62E\uAE38 \uC218 \uC788\uB294 \uCC3D\uACFC \uC54C\uB9BC\uCC3D \uC704\uC5D0\uC11C, \uADF8\uB9AC\uACE0 \uC62E\uAE30\uB294 \uB3D9\uC548 \uB9C8\uC6B0\uC2A4 \uD3EC\uC778\uD130\uAC00 \uC6D0\uC791\uCC98\uB7FC \uB124 \uBC29\uD5A5 \uD654\uC0B4\uD45C\uB85C \uBCF4\uC785\uB2C8\uB2E4 (#271).
+en: Fixed: the pointer shows the four arrows from the press to the release while you move a window, as in the original, also as system cursor (#271).
+ko: \uC218\uC815: \uCC3D\uC744 \uB20C\uB7EC \uC62E\uAE30\uB294 \uB3D9\uC548 \uB9C8\uC6B0\uC2A4 \uD3EC\uC778\uD130\uAC00 \uC6D0\uC791\uCC98\uB7FC \uB124 \uBC29\uD5A5 \uD654\uC0B4\uD45C\uC640 \uD568\uAED8 \uBCF4\uC785\uB2C8\uB2E4. \uC2DC\uC2A4\uD15C \uCEE4\uC11C\uB3C4 \uAC19\uC2B5\uB2C8\uB2E4 (#271).
 en: Options: the search field looks like the other search fields of the game (#272).
 ko: \uC124\uC815: \uAC80\uC0C9\uCC3D\uC774 \uAC8C\uC784\uC758 \uB2E4\uB978 \uAC80\uC0C9\uCC3D\uACFC \uAC19\uC740 \uBAA8\uC591\uC785\uB2C8\uB2E4 (#272).
 en: Fixed: the picture of an item a player designed has the frame of its kind in the item information (#270).
 ko: \uC218\uC815: \uD50C\uB808\uC774\uC5B4\uAC00 \uB514\uC790\uC778\uD55C \uC544\uC774\uD15C\uC758 \uC815\uBCF4 \uCC3D\uC5D0\uC11C \uADF8\uB9BC\uC5D0 \uD574\uB2F9 \uC885\uB958\uC758 \uD14C\uB450\uB9AC\uAC00 \uBCF4\uC785\uB2C8\uB2E4 (#270).
+en: Fixed: after the graphics were prepared, music no longer plays for a moment as the server list opens (#273).
+ko: \uC218\uC815: \uADF8\uB798\uD53D \uC900\uBE44\uAC00 \uB05D\uB098\uACE0 \uC11C\uBC84 \uBAA9\uB85D\uC774 \uC5F4\uB9B4 \uB54C \uC74C\uC545\uC774 \uC7A0\uAE50 \uB4E4\uB838\uB2E4\uAC00 \uB04A\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4 (#273).
+en: Fixed: the buttons of the server list, its questions and the setup pages click like the ones in the game (#274).
+ko: \uC218\uC815: \uC11C\uBC84 \uBAA9\uB85D\uACFC \uADF8 \uD655\uC778 \uCC3D, \uC124\uC815 \uD654\uBA74\uC758 \uBC84\uD2BC\uC744 \uB204\uB974\uBA74 \uAC8C\uC784 \uC548\uC5D0\uC11C\uCC98\uB7FC \uC18C\uB9AC\uAC00 \uB0A9\uB2C8\uB2E4 (#274).
 
 [2026-12-31]
 en: The mouse pointer, the bars and texts of cut scenes, the gauge over a tomb, the feelings over npcs and the dark edges of some maps are drawn anew.

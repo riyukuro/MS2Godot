@@ -402,7 +402,7 @@ public partial class AmbientSounds : Node3D
         return fadeHost;
     }
 
-    /// <summary>Stops and frees any dying ambient voices carried from a previous field (e.g. warmup cleanup or quit).</summary>
+    /// <summary>Stops and frees any dying ambient voices carried from a previous field (a check's cleanup).</summary>
     public static void DropFading()
     {
         if (fadeHost != null && IsInstanceValid(fadeHost)) fadeHost.DropAll();
@@ -432,6 +432,7 @@ public partial class AmbientSounds : Node3D
 
     void FadeOutOnLeave()
     {
+        if (FieldAudio.NoMusic) return;     // the setup's field: nobody hears it leave
         if (GetTree()?.Root is not { } root || !root.IsInsideTree()) return;
         FadeOutHost host = null;
         int carried = 0;

@@ -190,7 +190,7 @@ sealed partial class PhoneFilesPage : Control
     /// <summary>A button as the phone windows have them: the main one yellow, no lower than a finger needs.</summary>
     Button Press(Node parent, string text, Action act, bool main = false)
     {
-        var b = new Button { Text = text, CustomMinimumSize = new Vector2(m.S(420), m.Button), MouseFilter = MouseFilterEnum.Pass };
+        var b = new Button { Text = text, CustomMinimumSize = new Vector2(m.S(420), m.Button), MouseFilter = MouseFilterEnum.Pass }.ClicksOnTap();
         b.AddThemeFontSizeOverride("font_size", m.Text(44));
         var ink = PhoneArt.Rgb(PhoneKit.Ink);
         foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(c, ink);
@@ -234,11 +234,13 @@ sealed partial class PhoneFilesPage : Control
             if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b)
             {
                 if (b.Pressed) from = b.GlobalPosition;
-                else if (from is { } at && at.DistanceTo(b.GlobalPosition) <= Swipe) { from = null; Tapped(); }
+                else if (from is { } at && at.DistanceTo(b.GlobalPosition) <= Swipe) { from = null; Tap(); }
                 else from = null;
             }
-            else if (e.IsActionPressed("ui_accept")) { AcceptEvent(); Tapped(); }
+            else if (e.IsActionPressed("ui_accept")) { AcceptEvent(); Tap(); }
         }
+
+        void Tap() { ButtonClicks.Click(); Tapped(); }
     }
 
     sealed partial class Mark(bool on, bool box, Color color) : Control

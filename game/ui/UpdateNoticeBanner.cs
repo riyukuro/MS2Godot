@@ -68,11 +68,11 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         textLabel.AddThemeColorOverride("font_color", new Color(0.92f, 0.95f, 1.0f));
         row.AddChild(textLabel);
 
-        openButton = new Button { Text = OwnWords.Of("Open release") };
+        openButton = new Button { Text = OwnWords.Of("Open release") }.Clicks();
         openButton.Pressed += OnOpenPressed;
         row.AddChild(openButton);
 
-        var dismiss = dismissButton = new Button { Text = OwnWords.Of("Dismiss") };
+        var dismiss = dismissButton = new Button { Text = OwnWords.Of("Dismiss") }.Clicks();
         dismiss.Pressed += OnDismissPressed;
         row.AddChild(dismiss);
 

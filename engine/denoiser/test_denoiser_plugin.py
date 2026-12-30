@@ -35,11 +35,29 @@ def check(cond, what):
 
 
 def check_header_sync():
-    """The comparison itself needs the engine's source, which only the build has."""
+    """The comparison itself needs the engine's source, which only the build has: here it is run on a stand-in for it."""
     with open(os.path.join(REPO, "engine", "build.sh"), encoding="utf-8") as f:
-        script = f.read()
-    compare = '\ncmp "$here/denoiser/pt_denoiser_api.h" %s ||\n' % ENGINE_HEADER
-    check(compare in script, "engine/build.sh does not compare pt_denoiser_api.h with the engine's")
+        lines = f.read().split("\n")
+    at = [i for i, line in enumerate(lines) if '"$here/denoiser/pt_denoiser_api.h" %s ||' % ENGINE_HEADER in line and not line.lstrip().startswith("#")]
+    check(len(at) == 1, "engine/build.sh does not compare pt_denoiser_api.h with the engine's")
+    if len(at) == 1:
+        first = last = at[0]
+        while lines[first - 1].endswith("\\"):
+            first -= 1
+        while lines[last].endswith(("||", "\\")):
+            last += 1
+        step = "\n".join(lines[first:last + 1])
+        with tempfile.TemporaryDirectory() as src:
+            theirs = os.path.join(src, *ENGINE_HEADER.split("/"))
+            os.makedirs(os.path.dirname(theirs))
+            for same in (True, False):
+                shutil.copyfile(API_HEADER, theirs)
+                if not same:
+                    with open(theirs, "a", encoding="utf-8") as f:
+                        f.write("\n")
+                done = subprocess.run(["bash", "-c", 'here="$1"\n' + step, "build.sh", os.path.join(REPO, "engine").replace(os.sep, "/")],
+                                      cwd=src, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                check((done.returncode == 0) == same, "engine/build.sh %s" % ("stops though the headers are the same" if same else "goes on with another header than the engine's"))
     check(os.path.isfile(API_HEADER), "no engine/denoiser/pt_denoiser_api.h")
 
 

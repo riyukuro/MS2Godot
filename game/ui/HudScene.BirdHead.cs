@@ -28,7 +28,8 @@ public partial class HudScene
         if (guide != birdHeadGuide)
         {
             DropBirdHead();
-            if (guide != null && hudModel.HasLocalPlayer) MakeBirdHead(guide);
+            // the first of a session comes when its pictures are read, some frames later
+            if (guide != null && hudModel.HasLocalPlayer && (Settings.OriginalInventory || Native.BirdSignArt.Of(assets).Read)) MakeBirdHead(guide);
         }
         var c = birdHead;
         if (c == null || guide == null) return;

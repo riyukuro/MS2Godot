@@ -153,6 +153,8 @@ public sealed partial class EffectPreload : Node
         for (int i = 0, n = skills.MotionCount(id, lv); i < n; i++)
         {
             if (skills.Motion(id, lv, i) is not { } mo) continue;
+            foreach (var f in mo.HitEffects) Turn(f);
+            foreach (var f in mo.DestroyEffects) Turn(f);
             foreach (var (skill, skillLevel) in mo.ActionSkills)
                 if (skill != id) AddSkill(skill, skillLevel, casterKind);
             foreach (var (buff, buffLevel) in mo.ActionAdditionals) AddBuff(buff, buffLevel, casterKind);
@@ -187,6 +189,23 @@ public sealed partial class EffectPreload : Node
         }
         Skill(id, level);
     }
+
+    /// <summary>A listed file that plays turned along a hit's or a missile's direction (<see cref="SkillMotion.HitEffects"/>,
+    /// <see cref="SkillMotion.DestroyEffects"/>; OwnTagMagics.AlongAxes): about half of all directions mirror it, and a mirrored
+    /// effect draws with the forms of the other cull side. Its workers have those compiled too.</summary>
+    void Turn(string xml)
+    {
+        if (!listed.TryGetValue(xml, out var l) || l.Prep.Turned) return;
+        l.Prep.Turned = true;
+        // its scenes are read already: once more through the steps, for these forms alone
+        if (l.Prep.Stage > 1) queue.Enqueue(new FilePrep(xml, l.Prep.Kind) { Holds = l.Prep.Holds, Turned = true });
+    }
+
+    /// <summary>Whether a listed file can play mirrored (checks).</summary>
+    internal bool Turned(string xml) => listed.TryGetValue(xml, out var l) && l.Prep.Turned;
+
+    /// <summary>The nifs whose mirrored forms a file of this field asked for.</summary>
+    readonly HashSet<string> turned = new();
 
     public void AddFile(string xml, int casterKind)
     {
@@ -551,6 +570,8 @@ public sealed partial class EffectPreload : Node
         public int Kind;
         /// <summary>Its textures stay as long as the field (<see cref="HoldsTextures"/>).</summary>
         public bool Holds;
+        /// <summary>It can play mirrored (<see cref="Turn"/>).</summary>
+        public bool Turned;
         public FilePrep(string xml, int kind) { Xml = xml; Kind = kind; }
         /// <summary>Textures alone, without an effect file.</summary>
         public FilePrep(List<(string, string, string)> textures) : this("", Ms2.Audio.SoundMusicEffectState.CasterMyPc) { Parts = []; Textures = textures; Stage = 2; Holds = true; }
@@ -561,6 +582,8 @@ public sealed partial class EffectPreload : Node
         public List<string> Entries;
         /// <summary>The scenes that are there already though no effect of this field had them: their textures may be gone.</summary>
         public List<EffectScene> Known;
+        /// <summary>The scenes that are there already whose mirrored forms nobody asked for.</summary>
+        public List<EffectScene> ToTurn;
         public Dictionary<string, EffectScene> Parsed;
         public List<(string Key, string Archive, string Entry)> Textures, ToDecode;
         public List<(string Key, Image Img)> Images;
@@ -625,9 +648,16 @@ public sealed partial class EffectPreload : Node
                         if ((NifEntry(part) ?? StripEntry(part)) is { } entry && (f.Holds ? textured.Add(entry) : !textured.Contains(entry) && texturedFor.Add(entry))
                             && !entries.Contains(entry) && NifCache.Peek<EffectScene>(packs, CombatLayer.SceneKey(entry)) is { } there)
                             known.Add(there);
-                    if (entries.Count == 0 && known.Count == 0 && !f.Parts.Exists(static part => LooseTextures(part).Count > 0)) continue;
+                    var toTurn = new List<EffectScene>();
+                    if (f.Turned)
+                        foreach (var part in f.Parts)
+                            if (NifEntry(part) is { } entry && turned.Add(entry) && !entries.Contains(entry)
+                                && ((held.TryGetValue(entry, out var sc) ? sc : null) ?? NifCache.Peek<EffectScene>(packs, CombatLayer.SceneKey(entry))) is { } there)
+                                toTurn.Add(there);
+                    if (entries.Count == 0 && known.Count == 0 && toTurn.Count == 0 && !f.Parts.Exists(static part => LooseTextures(part).Count > 0)) continue;
                     f.Entries = entries;
                     f.Known = known;
+                    f.ToTurn = toTurn;
                     f.Work = Task.Run(() => ParseScenes(f));
                     break;
                 case 2:
@@ -708,13 +738,15 @@ public sealed partial class EffectPreload : Node
     {
         var parsed = new Dictionary<string, EffectScene>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool casts = f.Parts.Exists(static p => p.UseShadow);
         foreach (var entry in f.Entries)
         {
             var sc = parsed[entry] = CombatLayer.ParseScene(packs, mb.Spec, entry, "effect scene");
             if (sc == null) continue;
             TextureNames(sc, names);
-            EffectInstance.ReadyShaders(sc, casts: f.Parts.Exists(static p => p.UseShadow));
+            EffectInstance.ReadyShaders(sc, casts, turned: f.Turned);
         }
+        foreach (var sc in f.ToTurn) EffectInstance.ReadyShaders(sc, casts, straight: false, turned: true);
         foreach (var sc in f.Known) TextureNames(sc, names);
         var textures = new List<(string, string, string)>();
         var keys = new HashSet<string>();

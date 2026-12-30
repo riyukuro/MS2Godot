@@ -22,6 +22,9 @@ public class PoolThreadEngineCallTests
         new("tests/BeforeAfter.cs", "Dispatcher.SynchronizationContext.Post(_ => Attach(), null)", null,
             "the measuring tool's start (only with MS2_BA set): the timer puts Attach on the main thread's managed queue " +
             "(a BlockingCollection, no engine), which the engine empties once a frame and no more after the quit; Attach stops the timer"),
+        new("tests/BusEar.cs", "new Thread(Listen)", null,
+            "a check's ear on an audio bus, also in a frame that takes long: it only reads the bus's level (the audio server's own, written by " +
+            "the mixer's thread); the check disposes it before it quits, which waits for the thread"),
         new("audio/FieldAudio.cs", "SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure)", "sink.Gate",
             "DecodeSegmentInto, every music segment made ready (the cue's, the next one's, an outgoing voice's): the bank payload " +
             "read (SoundClip.Mp3, Fsb5.ReadPayload, a file read), MpegStream, MpegFrameRun, " +
@@ -46,6 +49,10 @@ public class PoolThreadEngineCallTests
             "Ms2.Formats and Ms2.Audio (no engine); its own state is its thread's only, the clips played first are a concurrent " +
             "map; the warnings go through EngineCalls, and the stream is built on the main thread (its own queue, drained in " +
             "_Process)"),
+        new("audio/UiAudio.cs", "if (ui.asked == ask) ui.Bind(bank, tables.Sounds, tables.Cooltimes, PageKeys)", null,
+            "ReadAhead, the sound bank and the two tables for the screens before the first field: SoundLibrary.Shared (Ms2.Audio, under " +
+            "its lock) and the tables' parse from the pack set the main thread chose (Ms2.Formats, Ms2.Ui), no engine; the warnings go through EngineCalls, and " +
+            "the bank is bound on the main thread (the queue drained in _Process), unless another was asked for since"),
         new("audio/UiAudio.cs", "KeepPredecoded(batch, clip, key, baked)", null,
             "PredecodeHud, the HUD's own short system sounds read ahead: SafeDecode (MpegDecoder) and the fade-in bytes " +
             "(EventFadeIn) are Ms2.Audio (no engine); the batch's generation (PredecodeBatches, Ms2.Audio) is read with Volatile; " +
@@ -314,6 +321,9 @@ public class PoolThreadEngineCallTests
         new("scripts/ModelBuilder.cs", "ReadyDraws(draws);", null,
             "the pipelines a model draws first, beside the rest of its read (ReadyShadersBeside): ShaderStore makes them between " +
             "EngineCalls.Enter and Leave, which the quit waits for; a body that comes in play waits for the task"),
+        new("scripts/ShaderStore.cs", "try { SeenOnLayer(now); }", null,
+            "the stand-ins of the forms asked before the glow view was drawn once, shown to it when it was: all of it is between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
         new("scripts/ShaderStore.cs", "Task.Run(() => LetGoOnceSeen(rids, materials, from))", null,
             "the stand-ins the glow and shimmer passes were shown, let go two drawn frames later: all of it is between " +
             "EngineCalls.Enter and Leave, which the quit waits for; it lets them go at once when the quit has closed the calls"),
@@ -357,8 +367,11 @@ public class PoolThreadEngineCallTests
             "the pixels (ModelBuilder.DecodeOffThread) under EngineCalls.Gate; the main thread waits for it before it takes them"),
         new("tests/ShaderFormScan.cs", "File(packs, spec, archive, from, nif)", null,
             "the scan tool's own run: the main thread stands in Parallel.ForEach until all files are read, so no quit comes meanwhile"),
-        new("tests/SpawnShadersCheck.cs", "await ModelBuilder.ReadyShaders(md, plain: true, baked: false)", null,
+        new("tests/SpawnShadersCheck.cs", "await Task.Delay(100)", null,
             "the check's stand-in of a spawn's worker: the shaders between EngineCalls.Enter and Leave, which the quit waits for"),
+        new("tests/SpawnShadersCheck.cs", "foreach (var md in first)", null,
+            "the check's stand-in of the workers whose models are read before the glow view is on: the shaders between " +
+            "EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/RemoteLayer.GearPrep.cs", "EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs);", null,
             "the tables an entering player's spawn asks: the worn face's emotions (FaceTexture.ItemGroup, a table behind its lock) and " +
             "the body's effect points (Ms2.Formats; PackSet reads, no engine)"),

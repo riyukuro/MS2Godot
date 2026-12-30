@@ -161,6 +161,7 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
     {
         if (controller == null || objectId == 0) return null;
         signs.Start();
+        if (signs.Unread) made.Make = UnreadSign.New;
         if (controller == null) return null;
         var t = Track(objectId);
         return t == null ? null : controller.BarOf(t.Actor, Allowed(t));

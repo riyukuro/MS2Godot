@@ -97,7 +97,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
         bool on = row == Servers.Chosen, off = Servers.StateOf(row) == ServerState.Down && !on;
         var p = new PhonePart
         {
-            Name = "server " + row, Kind = PhoneKind.Field, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = box, Key = Servers.NameOf(row), Row = null, Again = true,
+            Name = "server " + row, Kind = PhoneKind.Field, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = box, Key = Servers.NameOf(row), Row = null, Again = true, Clicks = true,
             Tap = () => Tapped(row),
         };
         int left = box.X + 2 * M.Gap, right = box.Right - 2 * M.Gap;
@@ -241,7 +241,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
             // the folder of the game files, and the button that chooses one or takes it back
             Popup.Parts.Add(Kit.Text("files label", T(LaunchText.Files), M.Big, PhoneKit.OnCell, inside.X + g, y + b / 2, width: label - 2 * g));
             int set = M.S(300);
-            var files = new PhonePart { Name = "files", Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = new PhoneRect(inside.X + label, y, inside.W - label - set - g, b), Tap = Servers.ChooseFiles };
+            var files = new PhonePart { Name = "files", Kind = PhoneKind.Field, Clicks = true, Look = PhoneLook.Field, Box = new PhoneRect(inside.X + label, y, inside.W - label - set - g, b), Tap = Servers.ChooseFiles };
             Put(files, Servers.FilesText, M.Text(48), PhoneKit.White, files.Box.X + 2 * M.TextMargin, y + b / 2, files.Box.W - 4 * M.TextMargin);
             Popup.Parts.Add(files);
             Popup.Parts.Add(Kit.Button("files set", new PhoneRect(inside.Right - set, y, set, b), Servers.FilesButton, Servers.PressFiles, size: M.Big));
@@ -335,7 +335,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
     public void Enter()
     {
         Settle();
-        if (focus == null) { if (!Popup.Hidden) return; if (Servers.Count > 0) Servers.Connect(); else Servers.PlaySingle(); return; }
+        if (focus == null) { if (!Popup.Hidden) return; Click?.Invoke(); if (Servers.Count > 0) Servers.Connect(); else Servers.PlaySingle(); return; }
         foreach (var (p, _) in Reached())
         {
             if (p.Name != focus) continue;

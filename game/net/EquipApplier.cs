@@ -261,7 +261,12 @@ public sealed partial class EquipApplier
         // the model's textures sit in its own pack too (the lift train's ca_liftup_train_A01_M.dds in the Map pack): it is searched
         // after the item and texture packs, which keep their textures first
         if (Array.IndexOf(mb.TextureArchives, archive) < 0 && packs.Exists(archive, entry)) mb.TextureArchives = [.. mb.TextureArchives, archive];
-        if (packs.Exists(archive, entry)) { md = mb.LoadModel(archive, entry); GearMainReads++; }
+        if (packs.Exists(archive, entry))
+        {
+            md = mb.LoadModel(archive, entry);
+            GearMainReads++;
+            ModelBuilder.ReadyLater(md, plain: true, baked: Posed);
+        }
         return nifs[key] = md;
     }
 

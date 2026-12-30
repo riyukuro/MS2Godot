@@ -44,6 +44,16 @@ public class SystemCursorShapesTests
         Assert.That(SystemCursorShapes.Mode(true, true, true, false, 0, hidden: true), Is.EqualTo((false, false, false)), "under a Godot window");
     }
 
+    /// <summary>The four arrows of the move cursor and the drag's fist are in the pressed pictures only.</summary>
+    [Test]
+    public void APressedTypeHasAnImageOfItsOwn()
+    {
+        var own = Enumerable.Range(0, SystemCursorShapes.Count).Where(t => SystemCursorShapes.ImageOf(t, true) != t).ToArray();
+        Assert.That(own, Is.EqualTo(new[] { 0, 2, 3, 5, CursorFace.Gamepad }));
+        Assert.That(own.Select(t => SystemCursorShapes.ImageOf(t, true)), Is.EqualTo(own.Select(t => SystemCursorShapes.Count + t)));
+        for (int t = 0; t < SystemCursorShapes.Count; t++) Assert.That(SystemCursorShapes.ImageOf(t, false), Is.EqualTo(t));
+    }
+
     [Test]
     public void OnlyTalkAndInteractKeepTheMovie()
     {

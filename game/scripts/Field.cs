@@ -281,7 +281,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
         TextureDetail.FieldBegins(FullPictures);
         DeviceTextures.LoadBegins();
-        GlowPass.Wanted = TestHooks.Env(Hook.NOGLOW) != "1";   // glow twins are built only for a field with the glow pass
+        GlowPass.Wanted = GlowPass.InFields;   // glow twins are built only for a field with the glow pass
         var sw = System.Diagnostics.Stopwatch.StartNew();
         packs = PackSet.Shared(data);
         // --field takes an xblock name or a map id; a map id gives the xblock of that map's own fielddata entry (its <xblock name>,
@@ -597,7 +597,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (rtAo?.Pass != null) effects.Add(rtAo.Pass);   // before the opaque pass too: the ambient occlusion
         effects.Add(bloom);
         camera.Compositor = new Compositor { CompositorEffects = effects };
-        if (TestHooks.Env(Hook.NOGLOW) != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
+        if (GlowPass.InFields) glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
         bloom.Glow = glow;   // set once: the render callback reads it, and with HDR off ConvertOnly returns before the read
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
         bloom.Outline = outline;

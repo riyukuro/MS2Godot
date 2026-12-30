@@ -35,6 +35,26 @@ public interface IEffectBalloonSign : IPopupSign
     void Open(string image);
 }
 
+/// <summary>Stands for a sign whose pictures are still read: nothing shows, and its controller works on as ever. The controller's Redraw then
+/// gives what is up its real sign, which opens with the values of that moment.</summary>
+public sealed class UnreadSign : IShieldSign, ITamingSign, IEffectBalloonSign
+{
+    static readonly UnreadSign one = new();
+    public static readonly Func<UnreadSign> New = () => one;
+
+    public void SetVisible(bool visible) { }
+    public void SetUpper(bool upper) { }
+    public int Open(long cur, long max) => 0;
+    public float Open(long cur, long max, int rank) => 0;
+    public void Open(string image) { }
+    public void Defend(int width) { }
+    public void SetWidth(int width) { }
+    public int Width => 0;
+    public void Close() { }
+    public void Place(float x, float y) { }
+    public void Free() { }
+}
+
 /// <summary>The emoticon over an actor as <see cref="EmoticonController"/> works it.</summary>
 public interface IEmoticonSign
 {

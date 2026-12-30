@@ -171,7 +171,11 @@ public sealed partial class LiveTamingBars : CanvasLayer, IMovieLayer
         var t = Track(petId);
         if (t == null) return;
         // only the local player's own taming shows a gauge
-        if (kind != 0 && kind == SelfObjectId()) signs.Start();
+        if (kind != 0 && kind == SelfObjectId())
+        {
+            signs.Start();
+            if (signs.Unread) controller.Make = UnreadSign.New;
+        }
         controller.SetKind(t.Actor, kind);
         var r = controller.SetTamingPoint(t.Actor, point);
         if (r.MaxNotice) MaxNotice?.Invoke();

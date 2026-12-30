@@ -12,9 +12,9 @@ using System.Text;
 namespace Ms2Godot.Build
 {
     /// <summary>
-    /// The sources the game's pipelines are made from: the shader files and the C# files that hold shader code in their
-    /// strings (spatial, canvas and sky shaders made in code, the compute shaders, the defines put into a shader file's
-    /// code). A C# file holds shader code when a string in it starts with "shader_type ", "#version " or "#define ".
+    /// The sources the game's pipelines are made from: the shader files, the list of the forms setup compiles
+    /// (shaders/shader_forms.txt) and the C# files that hold shader code in their strings (spatial, canvas and sky shaders
+    /// made in code, the compute shaders, the defines put into a shader file's code). A C# file holds shader code when a string in it starts with "shader_type ", "#version " or "#define ".
     /// The hash is over the files' paths, relative to the project and with '/', and their text with "\n" line ends, in
     /// path order, so builds on any system and checkout of the same sources agree; a change to any of those files, a file
     /// added or one taken away changes it. For a C# file the text is only its string literals as written (<see cref="Literals"/>),

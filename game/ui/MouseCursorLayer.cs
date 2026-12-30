@@ -39,11 +39,11 @@ public partial class MouseCursorLayer : CanvasLayer
     Ms2.Avm2.Flash.FramePacer pacer;
     /// <summary>The system cursor option's drawing while it runs (<see cref="SystemCursor"/>), then null.</summary>
     SystemCursor drawing;
-    /// <summary>The drawn shapes by cursor type, their hotspots and the screen scale they were drawn at (null before).</summary>
+    /// <summary>The drawn shapes (<see cref="SystemCursorShapes.ImageOf"/>), their hotspots and the screen scale they were drawn at (null before).</summary>
     Image[] shapes;
     Vector2[] hotspots;
     float shapesScale, shapesCursorScale = 1f;
-    /// <summary>The OS cursor's shape now (-1: the OS arrow), the controller's revision last read, and whether the movie's
+    /// <summary>The OS cursor's shape now (its image; -1: the OS arrow), the controller's revision last read, and whether the movie's
     /// talk art is hidden.</summary>
     int customType = -1, seenRevision = int.MinValue;
     bool artHidden;
@@ -383,8 +383,15 @@ public partial class MouseCursorLayer : CanvasLayer
         var mode = m.HideOs ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
         if (Input.MouseMode != mode) Input.MouseMode = mode;
         HideTalkArt(system && m.Movie);
-        SetCustom(m.Custom ? type : -1);
+        SetCustom(m.Custom ? ImageOf(type) : -1);
         SetProcess(Works);
+    }
+
+    /// <summary>The image of the shown type, its pressed one while it is pressed.</summary>
+    int ImageOf(int type)
+    {
+        int image = SystemCursorShapes.ImageOf(type, controller.Pressed);
+        return shapes[image] != null ? image : type;
     }
 
     /// <summary>A frame has something to do: the pictures are on their way, a press plays, or the OS cursor follows the type.</summary>
@@ -504,13 +511,13 @@ public partial class MouseCursorLayer : CanvasLayer
         else ApplyMode();
     }
 
-    /// <summary>The OS cursor shows the drawn shape of <paramref name="type"/> (-1: the OS arrow).</summary>
-    void SetCustom(int type)
+    /// <summary>The OS cursor shows the drawn shape <paramref name="image"/> (-1: the OS arrow).</summary>
+    void SetCustom(int image)
     {
-        if (type == customType) return;
-        customType = type;
-        if (type < 0 || shapes == null) Input.SetCustomMouseCursor(null);
-        else Input.SetCustomMouseCursor(shapes[type], Input.CursorShape.Arrow, hotspots[type]);
+        if (image == customType) return;
+        customType = image;
+        if (image < 0 || shapes == null) Input.SetCustomMouseCursor(null);
+        else Input.SetCustomMouseCursor(shapes[image], Input.CursorShape.Arrow, hotspots[image]);
     }
 
     /// <summary>With the system cursor on, talk and interact keep the movie for the hint beside the cursor (m_talk's bg and
@@ -548,7 +555,7 @@ public partial class MouseCursorLayer : CanvasLayer
     public Image[] Shapes => shapes;
     /// <summary>Each shape's hotspot (for checks).</summary>
     public Vector2[] Hotspots => hotspots;
-    /// <summary>The cursor type the OS cursor shows now (-1: the OS arrow), for checks.</summary>
+    /// <summary>The image the OS cursor shows now (<see cref="SystemCursorShapes.ImageOf"/>; -1: the OS arrow), for checks.</summary>
     public int CustomType => customType;
     /// <summary>The system cursor's drawing is running.</summary>
     public bool Drawing => drawing != null || Settings.SystemCursor && face != null && pointer == null;   // or its pictures are still read
