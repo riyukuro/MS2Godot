@@ -114,6 +114,66 @@ public partial class MailWindowTests
         Assert.That(Asked(b), Is.Empty, "the answer that came late");
     }
 
+    /// <summary>A server that takes long for a request is not asked for more while parts of the answer still come.</summary>
+    [Test, GameData]
+    public void ASlowServerIsWaitedFor()
+    {
+        var b = new Box(phone, Many(40));
+        b.W.PickTakeAll();
+        var first = Asked(b);
+        foreach (long id in first)
+        {
+            b.Ms += MailListController.AnswerMs - 1; b.C.Process();
+            Assert.That(Asked(b), Is.Empty, "it is still at the first request");
+            Took(b, [id]);
+        }
+        var second = Asked(b);
+        Assert.That(second, Has.Length.EqualTo(14));
+        // what comes twice, and what comes about other letters, is no sign of it
+        b.Ms += MailListController.AnswerMs - 1;
+        Took(b, first.Append(40));
+        b.Ms += 1; b.C.Process();
+        Assert.That((Asked(b).Length, b.C.TakingAll), Is.EqualTo((0, false)));
+    }
+
+    /// <summary>One letter whose things come one by one is a part of an answer, too.</summary>
+    [Test, GameData]
+    public void ALetterIsTakenPartByPart()
+    {
+        var b = new Box(phone, Many(20).Prepend(With(M(101, 50, 9000, read: 1, meso: 5), 0, 1, 2)).ToArray());
+        b.W.PickTakeAll();
+        var first = Asked(b);
+        Assert.That(first, Does.Contain(50L));
+        for (int slot = 0; slot < 3; slot++)
+        {
+            b.Ms += MailListController.AnswerMs - 1; b.C.Process();
+            b.Answer(new MailMessage.Collected(50, true, slot, b.Now));
+        }
+        Assert.That((Asked(b).Length, b.C.TakingAll), Is.EqualTo((0, true)));
+        Took(b, first);
+        Assert.That(Asked(b), Has.Length.EqualTo(7));
+    }
+
+    /// <summary>The frames in which an answer is awaited make nothing.</summary>
+    [Test, GameData]
+    public void WaitingMakesNothing([Values] bool all)
+    {
+        var b = new Box(phone, Many(40).Select(m => { m.Benefits.Add(new MailBenefit { Type = 3 }); return m; }).ToArray());
+        if (all) b.W.PickTakeAll(); else { b.Pick(40); b.W.PickAct(); }
+        Assert.That(b.W.Waiting, Is.True);
+        void Frames(int n) { for (int i = 0; i < n; i++) b.C.Process(); }
+        Frames(200);
+        long least = long.MaxValue;
+        for (int k = 0; k < 5; k++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Frames(100);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.That(b.W.Waiting, Is.True);
+        Assert.That(least, Is.Zero);
+    }
+
     [Test, GameData]
     public void TheClosedWindowSendsNoMore()
     {

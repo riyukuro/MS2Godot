@@ -122,7 +122,7 @@ public sealed class MailListController : UiController
 
     bool AnyLeft(IReadOnlyList<long> ids, Func<MailInfo, bool> still)
     {
-        foreach (long id in ids) if (Book.Find(id) is { } m && still(m)) return true;
+        for (int i = 0; i < ids.Count; i++) if (Book.Find(ids[i]) is { } m && still(m)) return true;     // each frame: no enumerator
         return false;
     }
 
@@ -132,6 +132,8 @@ public sealed class MailListController : UiController
     public const int TakeAllBatch = PageSize;
     long[] taking;              // the letters of the press, null when none is under way
     int taken;                  // how many of them were asked for
+    List<long> asked;           // the letters of the request that is out
+    int held, left;             // what they held when they were asked for, and the least they held since
 
     /// <summary>A press on "collect all" is under way: a request is out, and the next letters wait for its answer.</summary>
     public bool TakingAll => taking != null;
@@ -178,17 +180,31 @@ public sealed class MailListController : UiController
         }
         if (ids.Count == 0) { taking = null; return false; }
         asked = ids;
+        held = left = HeldByAsked();
         // while the list is sent anew its letters are gone for a moment, which is no answer
-        Ask(new MailCollectListRequest(ids), () => Book.Listing || AnyLeft(ids, Claimable));
+        Ask(new MailCollectListRequest(ids), () => Book.Listing || HeldByAsked() > 0);
         return true;
     }
-    List<long> asked;           // the letters of the request that is out
+
+    int HeldByAsked()
+    {
+        int n = 0;
+        foreach (long id in asked) if (Book.Find(id) is { } m) n += m.PartsLeft();
+        return n;
+    }
+
+    /// <summary>A server that is slow answers a part at a time, and is still at it: the time for the rest counts from the last part. What
+    /// is left only gets less, so it ends.</summary>
+    void WatchAnswer()
+    {
+        if (Book.Listing || HeldByAsked() is var now && now >= left) return;
+        (left, askedAt) = (now, Milliseconds());
+    }
 
     /// <summary>The request of a "collect all" was answered, or its time is over.</summary>
     void TakeOn()
     {
-        bool silent = asked.TrueForAll(id => Book.Find(id) is { } m && Claimable(m));
-        if (Book.Listing || silent) taking = null;
+        if (Book.Listing || left == held) taking = null;        // nothing at all came back
         if (taking == null || !TakeNext()) Answered();
     }
 
@@ -225,7 +241,7 @@ public sealed class MailListController : UiController
         internal long[] Checked;
         internal Func<bool> Unanswered;
         internal long[] Taking;
-        internal int Taken;
+        internal int Taken, Held, Left;
         internal List<long> Asked;
         public bool Is(int tab, int page, long open) => (Tab, Page, Open) == (tab, page, open);
     }
@@ -234,7 +250,7 @@ public sealed class MailListController : UiController
     public View Shown => new()
     {
         Tab = SelectedTab(), Page = page, Open = OpenMailId(), Checked = checkedMails.Where(static c => c.Value).Select(static c => c.Key).ToArray(),
-        Unanswered = unanswered, AskedAt = askedAt, Taking = taking, Taken = taken, Asked = asked,
+        Unanswered = unanswered, AskedAt = askedAt, Taking = taking, Taken = taken, Asked = asked, Held = held, Left = left,
     };
 
     /// <summary>Puts a window that took the place of another one on what that one showed. A request that is out stays the only one.</summary>
@@ -249,7 +265,7 @@ public sealed class MailListController : UiController
         SetMailInfo(was.Open);
         RefreshMailList(was.Open);  // the movie takes the open letter from the chosen row, and has none yet
         (unanswered, askedAt) = (was.Unanswered, was.AskedAt);
-        (taking, taken, asked) = (was.Taking, was.Taken, was.Asked);
+        (taking, taken, asked, held, left) = (was.Taking, was.Taken, was.Asked, was.Held, was.Left);
         Native?.SetWaiting(Waits);
     }
 
@@ -295,6 +311,7 @@ public sealed class MailListController : UiController
         // m_timer.Check(1000). STILL-OPEN: whether Check restarts the timer; it is only read once per RequestRefresh, as
         // SendMailMode0 clears m_bRefresh.
         if (refresh && Milliseconds() - timerStart >= 1000) SendListRequest();
+        if (taking != null) WatchAnswer();
         if (unanswered != null && (!unanswered() || Milliseconds() - askedAt >= AnswerMs)) { if (taking != null) TakeOn(); else Answered(); }
         if (Native != null) WatchTime();
     }
@@ -828,10 +845,14 @@ public sealed class MailListController : UiController
     void SendCollect(long id)
     {
         if (Waits || Book.Find(id) is not { } m || !m.HasClaimable(ServerTime())) return;
-        Ask(new MailCollectRequest(m.Id), () => AnyLeft(new[] { id }, Claimable));       // u8 0xb, i64 GetId
+        AskCollect(new MailCollectRequest(m.Id), new[] { id });         // u8 0xb, i64 GetId
     }
 
-    bool Claimable(MailInfo m) => m.HasClaimable(ServerTime());
+    void AskCollect(IOutPacket request, IReadOnlyList<long> ids)
+    {
+        Func<MailInfo, bool> claimable = m => m.HasClaimable(ServerTime());     // made once, not each frame
+        Ask(request, () => AnyLeft(ids, claimable));
+    }
 
     /// <summary>
     /// FUN_1419e6410 (onRemove): no id gives box 0x23d; an expired ad mail goes at once (u8 0xd, count 1, the id); else
@@ -934,7 +955,7 @@ public sealed class MailListController : UiController
     {
         if (button != 0 || Native != null && Waits) return true;
         var ids = ParseMailIds(Arg0(d), false);
-        Ask(new MailCollectListRequest(ids), () => AnyLeft(ids, Claimable));
+        AskCollect(new MailCollectListRequest(ids), ids);
         return true;
     }
 

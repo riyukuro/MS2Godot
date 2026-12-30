@@ -136,14 +136,20 @@ public sealed class MailInfo {
     /// <summary>
     /// HasAttachment: an attachment not yet received, a money range not claimed or a benefit not used.
     /// </summary>
-    public bool HasAttachment() =>
-        Attachments.Any(a => a != null && a.ReceiveTime == 0) || Meso.IsUnclaimed || Meret.IsUnclaimed || RedMeret.IsUnclaimed
-        || Benefits.Any(b => b.IsAvailable);
+    public bool HasAttachment() => PartsLeft() > 0;
+
+    /// <summary>How many things the mail still holds: attachments not received, money ranges not claimed, benefits not used. Read each
+    /// frame while an answer is awaited, so it makes nothing.</summary>
+    public int PartsLeft() {
+        int n = (Meso.IsUnclaimed ? 1 : 0) + (Meret.IsUnclaimed ? 1 : 0) + (RedMeret.IsUnclaimed ? 1 : 0);
+        foreach (var a in Attachments) if (a != null && a.ReceiveTime == 0) n++;
+        foreach (var b in Benefits) if (b.IsAvailable) n++;
+        return n;
+    }
 
     /// <summary>FUN_140690b80: something to take: what <see cref="HasAttachment"/> tests, or an ad on sale not yet bought.</summary>
     public bool HasClaimable(long now) =>
-        Meso.IsUnclaimed || Meret.IsUnclaimed || RedMeret.IsUnclaimed || Benefits.Any(b => b.IsAvailable)
-        || Attachments.Any(a => a != null && a.ReceiveTime == 0) || (Kind == 200 && AdEnd > now && AdSold == 0);
+        PartsLeft() > 0 || (Kind == 200 && AdEnd > now && AdSold == 0);
 
     /// <summary>FUN_1406909b0: something was already taken (a claimed range, a used benefit, a received attachment, a sold ad).</summary>
     public bool HasClaimed() =>
