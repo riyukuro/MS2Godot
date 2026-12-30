@@ -1340,7 +1340,12 @@ public sealed partial class ModelBuilder
     /// CreateGlowClick @0x1416a92e0, postprocessingservice.cpp:2834; ms2materialswapprocessor.cpp:79-90), and only
     /// MS2RenderListProcessor leaves shimmer objects out (ms2renderlistprocessor.cpp:198, :693). The animation tracks
     /// that name the twin rest on it.</summary>
-    internal static bool HasGlowTwin(ModelMesh m) => GlowPass.Wanted && (m.Textures.ContainsKey("glow") || NightGlowTwin(m)) && GlowBlendKept(m);
+    internal static bool HasGlowTwin(ModelMesh m) => GlowPass.Wanted && Glows(m);
+
+    /// <summary><see cref="HasGlowTwin"/> in a field, asked before there is one.</summary>
+    static bool HasGlowTwinInField(ModelMesh m) => GlowPass.InFields && Glows(m);
+
+    static bool Glows(ModelMesh m) => (m.Textures.ContainsKey("glow") || NightGlowTwin(m)) && GlowBlendKept(m);
 
     /// <summary>A lamp part the day and night cycle lights (ModelMesh.NightGlow, set only where the cycle runs) with no glow
     /// map of its own: its glow twin draws field_lit's night glow on its base texture (field_glow NIGHT_GLOW), so the glass

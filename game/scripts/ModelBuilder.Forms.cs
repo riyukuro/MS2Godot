@@ -11,8 +11,8 @@ namespace Ms2Godot;
 public sealed partial class ModelBuilder
 {
     /// <summary>When a mesh draws in a form: with its first frame, with the first frame of a body that fades in, later in its life
-    /// (a fade, a sequence's texture transform; the forms of a fade in are among these), or only as a copy something else makes of it
-    /// (a chaos light layer, a portrait).</summary>
+    /// (a fade, a sequence's texture transform, the chaos light layer of a hit; the forms of a fade in are among these), or as a copy
+    /// something else makes of it (a portrait; a chaos light layer over any other state).</summary>
     internal enum FormUse { First, FadeIn, Later, Copy }
 
     /// <summary>The forms character-path mesh <paramref name="m"/> draws in at <paramref name="use"/>, each with the vertex format
@@ -43,8 +43,8 @@ public sealed partial class ModelBuilder
         bool seqDriven = m.HasAlphaController || HasSeqFlip(m);
         var own = CharacterShader(m);
         if (seqDriven) own = InstanceForm(own);
-        var glow = HasGlowTwin(m) ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, GlowModes(m), NightGlowTwin(m)) : null;
-        Shader ChaosTwin() => GlowPass.Wanted && glow == null && Net.ChaosLightEffect.TakesLayer(m)
+        var glow = HasGlowTwinInField(m) ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, GlowModes(m), NightGlowTwin(m)) : null;
+        Shader ChaosTwin() => GlowPass.InFields && glow == null && Net.ChaosLightEffect.TakesLayer(m)
             ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, false, GlowModes(m)) : null;
         switch (use)
         {
@@ -66,8 +66,14 @@ public sealed partial class ModelBuilder
                     Both(SeqUvForm(glow));
                     if (Fades(m)) Fading(SeqUvForm(glow));
                 }
-                // the build names the fade of the twin a chaos light layer would make (Attached)
-                if (ChaosTwin() is { } named && Fades(m)) Fading(named);
+                // a hit puts a chaos light layer on every mesh of the body (ChaosLayers): the mesh draws in its instance form and
+                // the glow twin made for it shows, in the frame of the hit
+                if (Net.ChaosLightEffect.TakesLayer(m)) Both(InstanceForm(own));
+                if (ChaosTwin() is { } named)
+                {
+                    Both(named);
+                    if (Fades(m)) Fading(named);   // the build names it too (Attached)
+                }
                 break;
             case FormUse.Copy:
                 Both(InstanceForm(own));
@@ -96,7 +102,7 @@ public sealed partial class ModelBuilder
         if (use == FormUse.First)
         {
             take(FieldShader(m), format);
-            if (HasGlowTwin(m)) take(GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, m.HasAlphaController || HasSeqFlip(m), GlowModes(m)), format);
+            if (HasGlowTwinInField(m)) take(GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, m.HasAlphaController || HasSeqFlip(m), GlowModes(m)), format);
         }
         else if (use == FormUse.Later && lampTwin.TryGetValue(FieldShader(m), out var other)) take(other, format);
     }
@@ -116,7 +122,7 @@ public sealed partial class ModelBuilder
         var own = FieldShader(m);
         string forms = fieldForms[own], cull = fieldCull[own], modes = forms.Contains(MapModesDefine) ? MapModesDefine : "";
         One(own);
-        if (HasGlowTwin(m)) One(GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, m.HasAlphaController || HasSeqFlip(m), GlowModes(m), NightGlowTwin(m)));
+        if (HasGlowTwinInField(m)) One(GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, m.HasAlphaController || HasSeqFlip(m), GlowModes(m), NightGlowTwin(m)));
         if (m.Shimmer) return;
         One(FieldVariant(forms + "#define CASTER\n", cull));
         var (add, fadeCull) = FadeForm(m);

@@ -14,6 +14,9 @@ public partial class GlowPass : SubViewport
 {
     /// <summary>Set by a field before it builds models: meshes with a glow map get a twin on the glow layer.</summary>
     public static bool Wanted;
+    /// <summary>Whether fields have the pass: what makes shaders ready for a field asks this, since a body can be read before the field
+    /// is there (the character list).</summary>
+    public static readonly bool InFields = TestHooks.Env(Hook.NOGLOW) != "1";
     public const int Layer = 20;
     public const uint Bit = 1u << (Layer - 1);
     public const uint MainMask = 0xFFFFFu & ~Bit;
@@ -31,6 +34,7 @@ public partial class GlowPass : SubViewport
         // the client's glow target is R16F, not 8-bit: its blends do not saturate
         RendererSettings.SetSaturateEachBlend(vp.GetViewportRid(), false);
         parent.AddChild(vp);
+        ShaderStore.ViewMade(vp, Bit);
         return vp;
     }
 
@@ -51,6 +55,7 @@ public partial class GlowPass : SubViewport
     public void SetActive(bool active)
     {
         RenderTargetUpdateMode = active ? UpdateMode.Always : UpdateMode.Disabled;
+        if (active) ShaderStore.ViewMade(this, Bit);
         SetProcess(active);
     }
 
