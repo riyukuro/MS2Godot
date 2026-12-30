@@ -199,6 +199,7 @@ A phone keeps no log file of the game. Two things help instead:
   the login, and the pipelines compile as they are met. A new driver, a new engine or new shaders try it once more. The
   report text says so, and so does the log (`pipeline warm-up: skipped`). Closing the app while it warms up does not count, unless
   the device calls that a kill by signal 9. A kill with the screen off counts (importance up to 325 in the system's record).
+  A desktop skips it after the second such end in a row: one may be a power cut or a player who ended the game.
 
 ## Forward+ or Mobile
 

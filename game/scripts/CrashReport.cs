@@ -107,7 +107,7 @@ public static class CrashReport
                 ExitOf(new CrashMarker.CrashedRun(pid, started)) is { } x && CrashMarker.DiedInUse(x.Reason, x.Status, x.Importance) is { } told ? told
                 : ended.Contains(pid) ? true
                 : pid != markerPid && System.IO.File.Exists(CrashMarker.MarkerPath(dir, pid)) ? null : false;
-            if (PipelineWarmupGuard.Settle(dir, Died, DateTime.UtcNow))
+            if (PipelineWarmupGuard.Settle(dir, Died, DateTime.UtcNow, OperatingSystem.IsAndroid() ? 1 : PipelineWarmupGuard.DesktopDeaths))
             {
                 GD.Print("crash report: the run ended in setup's pipeline warm-up, which is skipped on this device from now on");
                 PipelineWarmup.Ended(dir);

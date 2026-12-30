@@ -437,7 +437,7 @@ public sealed partial class PipelineWarmup : Node
     void Finish(string note, bool stamp = true)
     {
         finished = true;
-        if (key != null) PipelineWarmupGuard.End(UserDir);
+        if (key != null) PipelineWarmupGuard.Done(UserDir);
         LoadStep.Set("after the warm-up");
         Field.SetupCover = null;
         // the lamp-shadow form back to the lamps' own (LampShadows sets it again from the lamps' strength next frame)

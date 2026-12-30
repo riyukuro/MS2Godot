@@ -76,4 +76,33 @@ public class PipelineWarmupGuardTests
         Assert.That(PipelineWarmupGuard.Settle(dir, (_, _) => true, Now), Is.False);
         Assert.That(Directory.GetFiles(dir), Is.Empty);
     }
+
+    [Test]
+    public void DesktopSkipsItAfterTheSecondDeathInARow()
+    {
+        bool Dies(string key)
+        {
+            PipelineWarmupGuard.Begin(dir, 4711, 5000, key);
+            return PipelineWarmupGuard.Settle(dir, (_, _) => true, Now, PipelineWarmupGuard.DesktopDeaths);
+        }
+        Assert.That(Dies(Key(Phone)), Is.False, "a power cut, or the game ended from outside");
+        Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone)), Is.Null);
+        Assert.That(PipelineWarmupGuard.SkippedKey(dir), Is.Null);
+        PipelineWarmupGuard.Done(dir);
+        Assert.That(Directory.GetFiles(dir), Is.Empty, "one that came to its end takes the death before it away");
+        Assert.That(Dies(Key(Phone)), Is.False);
+        Assert.That(Dies(Key(Phone.Replace("0123", "4567"))), Is.False, "another build starts from none");
+        Assert.That(Dies(Key(Phone.Replace("0123", "4567"))), Is.True);
+        Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone.Replace("0123", "4567"))), Is.EqualTo("2026-12-29 14:05 UTC"));
+        PipelineWarmupGuard.Done(dir);
+        Assert.That(PipelineWarmupGuard.Skipped(dir, Key(Phone.Replace("0123", "4567"))), Is.Not.Null, "another setting's end leaves the skip");
+    }
+
+    [Test]
+    public void TheRunIsNamedByItsMark()
+    {
+        Assert.That(PipelineWarmupGuard.RunningIn(dir), Is.Null);
+        PipelineWarmupGuard.Begin(dir, 4711, 5000, Key(Phone));
+        Assert.That(PipelineWarmupGuard.RunningIn(dir), Is.EqualTo((4711, 5000L)));
+    }
 }
