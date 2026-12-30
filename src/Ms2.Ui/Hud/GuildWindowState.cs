@@ -49,7 +49,16 @@ public abstract class GuildWindowState : IGuildWindow
     /// <summary>Gives the text of a "$key" in the player's language.</summary>
     public Func<string, string> Translate = static k => k;
     /// <summary>What the player's data has for guilds; some tabs and buttons go by it.</summary>
-    public GuildFeatures Features;
+    public GuildFeatures Features
+    {
+        get => features;
+        set
+        {
+            features = value;
+            if (RowOf(Sort) < 0) SetSort(0);    // the order went with its feature
+        }
+    }
+    GuildFeatures features;
 
     AsObject IGuildWindow.Open(UiHost host) => Opening(host);
     public abstract (double Width, double Height) CentredSize { get; }

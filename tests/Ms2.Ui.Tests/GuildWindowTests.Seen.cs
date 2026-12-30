@@ -46,4 +46,14 @@ public partial class GuildWindowTests
         both.W.SetSort((int)GuildSort.Seen);
         Assert.That(both.W.Sort, Is.EqualTo((int)GuildSort.Seen));
     }
+
+    [Test, GameData]
+    public void TheOrderGoesWithTheServerThatOffersIt()
+    {
+        var b = new Box(SeenGuild(), before: static c => c.SeenOrder = static () => true);
+        b.W.SetSort((int)GuildSort.Seen);
+        Assert.That(b.W.Sort, Is.EqualTo((int)GuildSort.Seen));
+        b.W.Features &= ~GuildFeatures.Seen;
+        Assert.That(b.W.Sort, Is.Zero);
+    }
 }

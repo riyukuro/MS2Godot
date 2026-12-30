@@ -601,7 +601,7 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
         if (!EnsurePageCreated("guild_member_page", ref memberPage)) return;
         BuildMembers();
         if (Native != null) Native.SetSort(memberSort);
-        else if (Host.Child("m_sortDropdown", memberPage) is { } sort) Host.Set(sort, "selectedIndex", memberSort);
+        else if (Host.Child("m_sortDropdown", memberPage) is { } sort) Host.Set(sort, "selectedIndex", memberSort == (int)GuildSort.Seen ? 0 : memberSort);    // the movie has no such row
     }
 
     /// <summary>CreateManagePage (@0x14196a1b0, uiguilddialog.cpp:1591): made now, SetGradeInfo, then the member rows (FUN_141975620).
