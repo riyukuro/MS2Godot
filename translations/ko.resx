@@ -571,6 +571,9 @@
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>먼저 편지를 선택해 주세요.</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>모든 우편 받기</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>여기에는 선택할 수 있는 편지가 없습니다.</value>
   </data>

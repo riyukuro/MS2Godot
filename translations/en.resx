@@ -798,6 +798,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Tick letters first.</value>
     <comment>Phone mail page: collect or delete with no letter ticked.</comment>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>Collect All Mail</value>
+    <comment>Button of the mailbox: takes the items and the money of all letters, on every page. Short.</comment>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>No letter here can be ticked.</value>
     <comment>Phone mail page: "all" on a page whose letters cannot be ticked.</comment>

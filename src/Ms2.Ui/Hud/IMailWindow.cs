@@ -70,6 +70,8 @@ public interface IMailListWindow
     void MarkRead(long id);
     /// <summary>The server was asked for something that changes the letters, and has not answered yet.</summary>
     void SetWaiting(bool waiting);
+    /// <summary>A letter of the box, on any page of the two tabs, holds something "collect all" takes.</summary>
+    void SetTakeAll(bool any);
 
     /// <summary>Back or Escape closed something inside the window.</summary>
     bool StepBack() => false;

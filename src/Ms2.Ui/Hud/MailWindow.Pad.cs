@@ -25,6 +25,7 @@ public sealed partial class MailWindow
         PadBox(into, MailSpot.TakeMarked);
         PadBox(into, MailSpot.DeleteMarked);
         PadBox(into, MailSpot.Write);
+        PadBox(into, MailSpot.TakeAll);
         if (Letter == null) return;
         Place();
         if (SlotTop > 0)

@@ -35,7 +35,7 @@ public partial class MailWindowTests
         Assert.That(all.Select(p => (MailSpot)p.Kind).Distinct(), Is.EquivalentTo(new[]
         {
             MailSpot.Close, MailSpot.Tab, MailSpot.MarkAll, MailSpot.Row, MailSpot.PageBack, MailSpot.PageOn, MailSpot.ReadMarked, MailSpot.TakeMarked,
-            MailSpot.DeleteMarked, MailSpot.Write, MailSpot.Slot, MailSpot.Link, MailSpot.Act, MailSpot.Remove,
+            MailSpot.DeleteMarked, MailSpot.Write, MailSpot.TakeAll, MailSpot.Slot, MailSpot.Link, MailSpot.Act, MailSpot.Remove,
         }));
         foreach (var p in all)
         {

@@ -36,6 +36,8 @@ public sealed class MailBook
     public long ListInfoId;
     /// <summary>DAT_143af37b4: a mail was deleted.</summary>
     public bool ListRemoved;
+    /// <summary>The server is sending the letters anew: the book holds only a part of them.</summary>
+    public bool Listing { get; private set; }
 
     /// <summary>WorldService::HasTutorial: in a tutorial field a mail makes no sound and shows no notice.</summary>
     public Func<bool> HasTutorial = () => false;
@@ -152,6 +154,7 @@ public sealed class MailBook
         {
             case MailMessage.Clear:
                 Clear();
+                Listing = true;
                 break;
             case MailMessage.Listed l:
                 foreach (var m in l.Mails)
@@ -163,6 +166,7 @@ public sealed class MailBook
                 UnreadAlarm = 0;
                 break;
             case MailMessage.EndList:
+                Listing = false;
                 if (listOpen) ListRefresh = true;
                 OwnerId = CharacterId();
                 break;

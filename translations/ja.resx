@@ -572,6 +572,9 @@
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>先に手紙をチェックしてください。</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>全部の手紙から受け取る</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>ここにはチェックできる手紙がありません。</value>
   </data>
