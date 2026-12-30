@@ -71,7 +71,7 @@ public sealed partial class PortraitView : Node
         if (!pv.BuildModel(packs, nifXml)) { pv.QueueFree(); return null; }
         pv.image = new SubViewport
         {
-            Size = new Vector2I(ImageWidth, ImageHeight), TransparentBg = true, Disable3D = true,
+            Size = new Vector2I(ImageWidth, ImageHeight), TransparentBg = true, Disable3D = true, OwnWorld3D = true,   // as KeptFrame's
             RenderTargetUpdateMode = SubViewport.UpdateMode.Once,   // then DrawAt60
         };
         pv.image.AddChild(new Sprite2D

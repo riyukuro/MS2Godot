@@ -27,6 +27,8 @@ public partial class CaptureFrameCheck : Node3D
     {
         GetTree().Root.Size = new Vector2I(1280, 720);
         var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0, 0, 1) };
+        // a field's world: its backdrop is a canvas (FieldBackdrop), for which the engine makes 3D buffers in each viewport that shares the world
+        AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Canvas, BackgroundCanvasMaxLayer = -1 } });
         AddChild(new Camera3D { Environment = env, Compositor = Ms2Bloom.GammaOut(), Current = true, Position = new Vector3(0, 0, 4) });
         var box = new MeshInstance3D
         {
@@ -98,7 +100,7 @@ public partial class CaptureFrameCheck : Node3D
     /// longest stretch of the main thread is printed beside that of a picture that is read back.</summary>
     async Task KeptPictures()
     {
-        var box = GetChild<MeshInstance3D>(1);
+        var box = GetChild<MeshInstance3D>(2);
         int before = KeptFrame.Count;
         for (int i = 0; i < Captures; i++)
         {

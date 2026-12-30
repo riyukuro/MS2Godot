@@ -77,7 +77,9 @@ public static class KeptFrame
     static async Task<Texture2D> Keep(SceneTree tree, Vector2I size, Func<SubViewport, Texture2D> source)
     {
         if (size.X <= 0 || size.Y <= 0) return null;
-        var view = new SubViewport { Name = NodeName, Size = size, Disable3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
+        // a world of its own: a viewport without 3D still gets a set of 3D buffers for a world whose background is a canvas, which a
+        // field's is (FieldBackdrop), and kept it as long as the picture: about 120 MB at 3120 x 1440 through a whole load
+        var view = new SubViewport { Name = NodeName, Size = size, Disable3D = true, OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
         tree.Root.AddChild(view);
         // a viewport under another one is drawn before it: one frame draws the source and then its copy
         var copy = new TextureRect
