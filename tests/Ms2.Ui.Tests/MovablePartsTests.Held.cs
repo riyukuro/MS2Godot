@@ -122,8 +122,8 @@ public abstract partial class MovablePartsTests
                 mine = value;
                 lock (one)
                 {
-                    if (value != null && users++ == 0) (before, UiHost.MouseCursor) = (UiHost.MouseCursor, one);
-                    if (value == null && --users == 0) UiHost.MouseCursor = before;
+                    if (value != null && users++ == 0) (before, UiHost.MouseCursor) = (UiHost.MouseCursor, one);   // parallel-ok: counted under the lock, each thread has its own pointer, the other classes that set it run alone
+                    if (value == null && --users == 0) UiHost.MouseCursor = before;   // parallel-ok: counted under the lock, each thread has its own pointer, the other classes that set it run alone
                 }
             }
         }
