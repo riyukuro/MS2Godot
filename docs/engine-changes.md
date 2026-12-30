@@ -8,7 +8,8 @@ commit's text says what it does and why. [engine/source.txt](../engine/source.tx
 
 Up to the engine release `engine-4.8-stable-ms16` the same changes were patch files in `engine/patches` of this repository, with a
 number each. Code and documents still name them so ("engine patch 0051"); this table says which commit that is. A gap in the numbers
-is a patch that was dropped or never released. Changes made after it have no number: name them by their text.
+is a patch that was dropped or never released. Changes made after it have no number: name them by their text. Fixes taken over from
+Godot's own later work keep their authors and are marked so.
 
 | Patch | Commit | Change |
 |---|---|---|
@@ -123,3 +124,31 @@ is a patch that was dropped or never released. Changes made after it have no num
 | 0129 | [635b93b651](https://github.com/riyukuro/godot-ms2/commit/635b93b651) | WorkerThreadPool: a group asked for with no tasks still does its elements |
 | 0130 | [90b4b23309](https://github.com/riyukuro/godot-ms2/commit/90b4b23309) | Godot Physics 3D: test which steps use the thread pool |
 | 0131 | [45799f4ec9](https://github.com/riyukuro/godot-ms2/commit/45799f4ec9) | Log file: the tests wait for the writer's thread |
+| | [17d1d0658f](https://github.com/riyukuro/godot-ms2/commit/17d1d0658f) | Revert "Fix RenderingDevice thread ownership during shutdown" |
+| | [016546768d](https://github.com/riyukuro/godot-ms2/commit/016546768d) | Take RenderingDevice ownership back after the render thread exits (from Godot, by Trevor Davenport) |
+| | [9351fe759f](https://github.com/riyukuro/godot-ms2/commit/9351fe759f) | Queue RenderingServer tick() and pre_draw() to the render thread (from Godot, by Ryan McClelland) |
+| | [62a87215b6](https://github.com/riyukuro/godot-ms2/commit/62a87215b6) | Avoid calling `particles_is_inactive` in GPUParticles3D to avoid RenderingServer stalls (from Godot, by clayjohn) |
+| | [4f5cf17c71](https://github.com/riyukuro/godot-ms2/commit/4f5cf17c71) | Resize Vulkan pipeline cache array to the actual reported size (from Godot, by Skyth) |
+| | [672ca30259](https://github.com/riyukuro/godot-ms2/commit/672ca30259) | Fix some Vulkan allocation issues (from Godot, by Skyth) |
+| | [2a7420009a](https://github.com/riyukuro/godot-ms2/commit/2a7420009a) | Fix Vulkan validation error when creating 3D textures (from Godot, by Skyth) |
+| | [0540ea05ad](https://github.com/riyukuro/godot-ms2/commit/0540ea05ad) | Optimize `HashMap` `KeyValue` allocation, avoiding copying key/value twice (from Godot, by Lukas Tenbrink) |
+| | [492da8951b](https://github.com/riyukuro/godot-ms2/commit/492da8951b) | optimize multimesh fragment instance index (from Godot, by Ansraer) |
+| | [09000aa075](https://github.com/riyukuro/godot-ms2/commit/09000aa075) | Fix out-of-bounds read in the vertex shader for octmap (from Godot, by Arseny Kapoulkine) |
+| | [c3d744b3c2](https://github.com/riyukuro/godot-ms2/commit/c3d744b3c2) | Unlink a Dependency from its trackers in release builds too (from Godot, by Claire Blackshaw) |
+| | [ebcb140615](https://github.com/riyukuro/godot-ms2/commit/ebcb140615) | Release completed WorkerThreadPool task callables before script languages finish (from Godot, by Ryan McClelland) |
+| | [6d379b8c00](https://github.com/riyukuro/godot-ms2/commit/6d379b8c00) | Audio: Fix stream playbacks leaking at exit (from Godot, by Decrypt) |
+| | [14ca33f395](https://github.com/riyukuro/godot-ms2/commit/14ca33f395) | Fix out-of-bounds read in AudioStreamWAV with invalid loop points (from Godot, by Rémi Verschelde) |
+| | [bf7753eb31](https://github.com/riyukuro/godot-ms2/commit/bf7753eb31) | Fix Android input event pool leak that stops all input after about 600 mouse clicks (from Godot, by Vishnu Srivatsava) |
+| | [8b8d3d2b43](https://github.com/riyukuro/godot-ms2/commit/8b8d3d2b43) | Avoid excessive copies of re-SPIRV data during shader creation (from Godot, by Arseny Kapoulkine) |
+| | [b027989f65](https://github.com/riyukuro/godot-ms2/commit/b027989f65) | Forward+: the scene data is read from its uniform buffer, not passed by value |
+| | [28045bef90](https://github.com/riyukuro/godot-ms2/commit/28045bef90) | Forward+: no ubershaders on the drivers whose compiler cannot take them |
+| | [fc58cc12ce](https://github.com/riyukuro/godot-ms2/commit/fc58cc12ce) | Forward+: a pipeline the driver refuses is named in the log |
+| | [e4f876cf2e](https://github.com/riyukuro/godot-ms2/commit/e4f876cf2e) | Android: the system bars stay hidden in immersive mode |
+| | [9ed49dc47c](https://github.com/riyukuro/godot-ms2/commit/9ed49dc47c) | Mobile: a pipeline the driver refuses is named in the log and tried once without optimization |
+| | [15193b7b56](https://github.com/riyukuro/godot-ms2/commit/15193b7b56) | Android: code compiled ahead of time for the .NET assemblies is found |
+| | [84a39de218](https://github.com/riyukuro/godot-ms2/commit/84a39de218) | Android export: added libraries are compressed when the template's are |
+| | [677731264d](https://github.com/riyukuro/godot-ms2/commit/677731264d) | Android 11: the status bar is also hidden by the window flag, and again each time it appears |
+| | [1d8d6828c4](https://github.com/riyukuro/godot-ms2/commit/1d8d6828c4) | Pipeline cache: written beside the file and put in its place |
+| | [75a1ff5559](https://github.com/riyukuro/godot-ms2/commit/75a1ff5559) | Refused pipelines: a specialized one is named on Adreno 660 too |
+| | [704ff9f608](https://github.com/riyukuro/godot-ms2/commit/704ff9f608) | Pipeline cache: each process writes its own file beside the cache |
+| | [23fa67092a](https://github.com/riyukuro/godot-ms2/commit/23fa67092a) | Android: the system bars are not hidden again when the keyboard has just opened |
