@@ -79,7 +79,8 @@ else
 fi
 python3 -I "$here/check-notices.py" "$src" "$start"
 # the plugins are built with the header here, the engine with its own
-cmp "$here/denoiser/pt_denoiser_api.h" servers/rendering/pt_denoiser_api.h ||
+python3 -I -c 'import filecmp, sys; sys.exit(not filecmp.cmp(sys.argv[1], sys.argv[2], False))' \
+    "$here/denoiser/pt_denoiser_api.h" servers/rendering/pt_denoiser_api.h ||
     { echo "build.sh: engine/denoiser/pt_denoiser_api.h is not the engine's" >&2; exit 1; }
 
 # Prebuilt libraries as in the official builds, into bin/build_deps (LOCALAPPDATA unset: the scripts then use bin/):
