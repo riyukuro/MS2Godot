@@ -29,10 +29,12 @@ public partial class HudScene
             if (gateHoverItems.Count < 2) GD.PushError("perf gate: no gear for the item tooltips");
             GateCollect();
         }
-        else if (t == 0) { gateHoverMark = GateMark.Now(); GateHover(); }
+        else if (t == 0) { GateDumpOpen(); gateHoverMark = GateMark.Now(); GateHover(); }
         else if (t == GateOpenFrames)
         {
-            gateOut["hover_first"] = GateDelta(gateHoverMark, GateMark.Now());
+            var o = GateDelta(gateHoverMark, GateMark.Now());
+            GateDumpOpened(o, "hover_first");
+            gateOut["hover_first"] = o;
         }
         // one of each first: the window is a player's later hovers, not the first use of each picture
         else if (t > GateOpenFrames && t <= GateOpenFrames + gateHoverItems.Count) GateHover();

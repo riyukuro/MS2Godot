@@ -138,10 +138,10 @@ public partial class HudScene
         return r;
     }
 
-    static JsonObject GateGrowth(Dictionary<Type, int> a, Dictionary<Type, int> b)
+    static JsonObject GateGrowth(Dictionary<Type, int> a, Dictionary<Type, int> b, int most = 12)
     {
         var o = new JsonObject();
-        foreach (var (ty, n) in b.Select(kv => (kv.Key, kv.Value - a.GetValueOrDefault(kv.Key))).Where(x => x.Item2 > 0).OrderByDescending(x => x.Item2).Take(12))
+        foreach (var (ty, n) in b.Select(kv => (kv.Key, kv.Value - a.GetValueOrDefault(kv.Key))).Where(x => x.Item2 > 0).OrderByDescending(x => x.Item2).Take(most))
             o[ty.FullName] = n;
         return o;
     }
@@ -205,6 +205,7 @@ public partial class HudScene
                 ["jit_ms"] = Math.Round(TimeSpan.FromTicks(m.JitTicks).TotalMilliseconds, 3),
                 ["window_arts"] = Native.NativeWindowArt.WindowsStarted,
             };
+            GateDumpOpened((JsonObject)gateOut["field"], "field");   // from the process start
             GateArts("field load");
             // the inputs' fingerprint (run.sh's MS2_PERF_GATE_INPUTS): compare refuses a run whose inputs are not the baseline's
             gateOut["inputs"] = TestHooks.Env(Hook.PERF_GATE_INPUTS) is { Length: > 0 } inputs ? JsonNode.Parse(inputs) : null;
