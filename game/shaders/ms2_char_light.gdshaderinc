@@ -104,6 +104,11 @@ void ms2_char_light(vec3 p, vec3 n, vec3 v, vec3 ht, float rim, vec4 r0, vec4 r1
 // those whose bit is set in off (ms2_light_off: the lights that do not reach a placed copy; 0 for a character, which gets all).
 void ms2_char_lights(vec3 p, vec3 n, vec3 v, vec3 ht, float rim, int off, inout vec3 diffuse, inout vec3 spec_light) {
 	int count = int(ms2_light_count);
+#if defined(MS2_LIGHT_TABLE)
+	for (int i = 0; i < count; i++) {
+		if (((off >> i) & 1) == 0) { ms2_char_light(p, n, v, ht, rim, MS2_LIGHT_ROWS(i), diffuse, spec_light); }
+	}
+#else
 	if (count < 1) { return; }
 	if ((off & 1) == 0) { ms2_char_light(p, n, v, ht, rim, ms2_l0_0, ms2_l0_1, ms2_l0_2, ms2_l0_3, ms2_l0_4, ms2_l0_5, diffuse, spec_light); }
 	if (count < 2) { return; }
@@ -152,4 +157,5 @@ void ms2_char_lights(vec3 p, vec3 n, vec3 v, vec3 ht, float rim, int off, inout 
 	if ((off & 4194304) == 0) { ms2_char_light(p, n, v, ht, rim, ms2_l22_0, ms2_l22_1, ms2_l22_2, ms2_l22_3, ms2_l22_4, ms2_l22_5, diffuse, spec_light); }
 	if (count < 24) { return; }
 	if ((off & 8388608) == 0) { ms2_char_light(p, n, v, ht, rim, ms2_l23_0, ms2_l23_1, ms2_l23_2, ms2_l23_3, ms2_l23_4, ms2_l23_5, diffuse, spec_light); }
+#endif
 }
