@@ -11,7 +11,8 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// The files an own death and the revival after it read in the frame that shows them: the tombstone (the worn tomb gem's, the plain and the
 /// dark one) with its sequences, and the penalty's and the invincible time's buffs with their icons. Each is read once on a worker while the
-/// field loads: a first read waits for the drive, up to some 10 ms, a later one does not. The tomb's textures and effects are handed to the
+/// field loads: a first read waits for the drive, up to some 10 ms, a later one does not. The tombs' models and sequences are kept as parsed
+/// (<see cref="TombModels"/>), so the death does not parse them again. The tomb's textures and effects are handed to the
 /// field's own preload (<see cref="EffectPreload"/>). Nothing here fails the load: a file that is missing is met again, and told, by its user.
 /// </summary>
 public sealed class OwnDeathAhead
@@ -30,8 +31,10 @@ public sealed class OwnDeathAhead
     public static OwnDeathAhead Run(PackSet packs, ModelBuilder builder, TombGems.Gem tomb, string language)
     {
         var ahead = new OwnDeathAhead();
-        ahead.Try(() => PlayerTombstone.ReadAhead(packs, builder, PlayerTombstone.Flat, tomb?.Normal, ahead.Read, ahead.Textures, ahead.Effects));
-        ahead.Try(() => PlayerTombstone.ReadAhead(packs, builder, PlayerTombstone.FlatDark, tomb?.Dark, ahead.Read, ahead.Textures, ahead.Effects));
+        TombModel normal = null, dark = null;
+        ahead.Try(() => normal = PlayerTombstone.ReadAhead(packs, builder, PlayerTombstone.Flat, tomb?.Normal, ahead.Read, ahead.Textures, ahead.Effects));
+        ahead.Try(() => dark = PlayerTombstone.ReadAhead(packs, builder, PlayerTombstone.FlatDark, tomb?.Dark, ahead.Read, ahead.Textures, ahead.Effects));
+        TombModels.For(packs).Own([normal, dark]);
         ahead.Try(() =>
         {
             var table = GameTables.Shared(packs, language).Additional;

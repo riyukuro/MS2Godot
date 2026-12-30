@@ -30,7 +30,6 @@ public sealed partial class PlayerTombstone : Node3D
     public const string Flat = "MS2TombStone", FlatDark = "MS2TombStoneDark";
 
     public Tombstone State { get; private set; }
-    readonly Dictionary<string, Godot.Animation> anims = new(StringComparer.OrdinalIgnoreCase);
     Node3D pc;
     Ms2.Ui.CubeCellMap cubes;
     /// <summary>Where the player was when the tomb was last placed: the ray runs again only once that changed.</summary>
@@ -39,11 +38,7 @@ public sealed partial class PlayerTombstone : Node3D
     Func<bool> inDeath;
     AnimationPlayer player;
     PackSet packs;
-    ModelBuilder builder;
-    KfmFile kfm;
-    ModelData md;
-    string archive, folder;
-    Dictionary<string, List<(double time, string text)>> companion;   // the kfm's xml keys by kf name, none without the xml
+    TombModel model;
     KeyTrack keys;   // what the player threw, null without one
     readonly List<int> effectIds = new();
     /// <summary>The gems whose missing model was warned about: once per gem, not per death.</summary>
@@ -78,38 +73,23 @@ public sealed partial class PlayerTombstone : Node3D
     {
         try
         {
-            var flat = new FlatLibrary(packs).Get(revivalBlocked ? FlatDark : Flat);
-            if (flat == null || !flat.Props.TryGetValue("KfmAsset", out var llid)) return null;
             var attr = gem?.Data?.For(revivalBlocked);
-            string archive = null, entry = null, folder = null, nif = null;
-            KfmFile kfm = null;
-            if (attr != null)
+            if (Find(packs, builder, revivalBlocked ? FlatDark : Flat, attr) is not { } found) return null;
+            var (flat, model, isGem) = found;
+            if (attr != null && !isGem)
             {
-                (archive, entry) = GemKfm(packs, attr.Kfm);
-                if (archive != null) (kfm, folder, nif) = Model(packs, archive, entry);
-                if (nif == null)
-                {
-                    // the urn names no asset, or a kfm whose nif is not next to it (both only in the GMS2 data:
-                    // TombGemSweepTests); the plain tomb is the port's stand-in
-                    if (MissingGemWarned.Add(gem.Id)) GD.PushWarning($"tombstone: gem {gem.Id} model '{attr.Kfm}' not in the data, plain tomb");
-                    gem = null;
-                    attr = null;
-                }
+                // the urn names no asset, or a kfm whose nif is not next to it (both only in the GMS2 data:
+                // TombGemSweepTests); the plain tomb is the port's stand-in
+                if (MissingGemWarned.Add(gem.Id)) GD.PushWarning($"tombstone: gem {gem.Id} model '{attr.Kfm}' not in the data, plain tomb");
+                gem = null;
+                attr = null;
             }
-            if (attr == null)
-            {
-                (archive, entry) = AssetIndex.For(packs).Resolve(llid);
-                if (archive == null || entry == null || !packs.Exists(archive, entry)) return null;
-                (kfm, folder, nif) = Model(packs, archive, entry);
-                if (nif == null) return null;
-            }
-            if (!builder.TextureArchives.Contains(archive)) builder.TextureArchives = builder.TextureArchives.Append(archive).ToArray();
-            var md = builder.LoadModel(archive, nif);
+            if (!builder.TextureArchives.Contains(model.Archive)) builder.TextureArchives = builder.TextureArchives.Append(model.Archive).ToArray();
+            model.Warn();
             string P(string k) => flat.Props.TryGetValue(k, out var v) ? v : null;
             var t = new PlayerTombstone
             {
-                Name = "Tombstone", pc = pc, cubes = cubes, window = window, inDeath = inDeath, packs = packs, builder = builder, kfm = kfm, md = md, archive = archive, folder = folder,
-                companion = Companion(packs, archive, entry),
+                Name = "Tombstone", pc = pc, cubes = cubes, window = window, inDeath = inDeath, packs = packs, model = model,
                 State = gem != null
                     ? Tombstone.ForGem(P("InitialSequence"), P("reactionSequenceName"), attr)
                     : new Tombstone(P("SpawnAnimation"), P("HitAnimation"), P("InitialSequence"), P("reactionSequenceName"), reactionEffect: P("reactionEffectXml")),
@@ -117,11 +97,11 @@ public sealed partial class PlayerTombstone : Node3D
             // FUN_140adf9d0 (breakableobject.cpp:584): the box and the flags a tag area reads (TombTagPass)
             t.State.Breakable(P("Enabled") == "True", Tombstone.ParseVector(P("ShapeDimensions")), P("reactionArrow") == "True",
                 int.TryParse(P("SoundMaterial"), out int sound) ? sound : 0);
-            var body = builder.Build(md, "Body");
+            var body = builder.Build(model.Data, "Body");
             t.AddChild(body);
             t.player = body.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer");
             if (t.player != null) t.keys = new KeyTrack(t.player);
-            FreeControllers.PlayOn(body, packs, builder.Spec, archive, folder, nif, kfm, md);   // the mushroom tomb's ghosts
+            FreeControllers.PlayOn(body, packs, builder.Spec, model.Archive, model.Folder, model.Nif, model.Kfm, model.Data);   // the mushroom tomb's ghosts
             // EntityWorldManager::FUN_1411ce7c0's rotation: the gem row's (pc.cpp:4069), else zero
             if (gem?.Data is { } row && row.Rotation != System.Numerics.Vector3.Zero)
                 t.Basis = Ms2Godot.Net.ReactorLayer.Placement(System.Numerics.Vector3.Zero, row.Rotation).Basis;
@@ -171,65 +151,50 @@ public sealed partial class PlayerTombstone : Node3D
     public static ulong? OwnerOf(ulong colliderId) =>
         GodotObject.InstanceFromId(colliderId) is StaticBody3D b && b.HasMeta(OwnerMeta) ? (ulong)(long)b.GetMeta(OwnerMeta) : null;
 
+    /// <summary>The flat model and the kfm model of a tomb: the gem row's (<paramref name="attr"/>), or the flat's KfmAsset without a row or
+    /// where the data has no model of it; null when the plain one is missing too.</summary>
+    static (FlatModel Flat, TombModel Model, bool Gem)? Find(PackSet packs, ModelBuilder builder, string flatName, Ms2.Ui.TombGems.Attr attr)
+    {
+        var models = TombModels.For(packs);
+        var flat = models.Flat(flatName);
+        if (flat == null || !flat.Props.TryGetValue("KfmAsset", out var llid)) return null;
+        if (attr != null && GemKfm(packs, attr.Kfm) is { Archive: not null } gem && models.Get(builder, gem.Archive, gem.Entry) is { Data: not null } its)
+            return (flat, its, true);
+        var (archive, entry) = AssetIndex.For(packs).Resolve(llid);
+        if (archive == null || entry == null || !packs.Exists(archive, entry)) return null;
+        return models.Get(builder, archive, entry) is { Data: not null } plain ? (flat, plain, false) : null;
+    }
+
     /// <summary>What a tomb of the flat <paramref name="flatName"/> (with the gem row's <paramref name="attr"/>, null for the plain one) reads
-    /// when it is built and plays: each file read here once, on the caller's worker. A death otherwise waits for the drive in its frame.
-    /// The model's textures and the effects of its states are added to <paramref name="textures"/> and <paramref name="effects"/>, the
-    /// files read to <paramref name="read"/>.</summary>
-    internal static void ReadAhead(PackSet packs, ModelBuilder builder, string flatName, Ms2.Ui.TombGems.Attr attr,
+    /// when it is built and plays, read and parsed here on the caller's worker and kept for it (<see cref="TombModels"/>). A death otherwise
+    /// does it in its frame, and waits for the drive there. The model's textures and the effects of its states are added to
+    /// <paramref name="textures"/> and <paramref name="effects"/>, the files read to <paramref name="read"/>. Returns the model, null when
+    /// there is none.</summary>
+    internal static TombModel ReadAhead(PackSet packs, ModelBuilder builder, string flatName, Ms2.Ui.TombGems.Attr attr,
         List<(string Archive, string Entry)> read, List<(string Archive, string Entry)> textures, List<string> effects)
     {
-        var flat = new FlatLibrary(packs).Get(flatName);
-        if (flat == null || !flat.Props.TryGetValue("KfmAsset", out var llid)) return;
+        if (Find(packs, builder, flatName, attr) is not { } found) return null;
+        var (flat, model, isGem) = found;
         string P(string k) => flat.Props.TryGetValue(k, out var v) ? v : null;
-        string archive = null, entry = null, folder = null, nif = null;
-        KfmFile kfm = null;
-        if (attr != null && GemKfm(packs, attr.Kfm) is { Archive: not null } gem) (archive, entry) = gem;
-        if (archive != null) (kfm, folder, nif) = Model(packs, archive, entry);
-        if (nif == null)                                    // no gem, or one without a model: the plain tomb
-        {
-            attr = null;
-            (archive, entry) = AssetIndex.For(packs).Resolve(llid);
-            if (archive == null || entry == null || !packs.Exists(archive, entry)) return;
-            (kfm, folder, nif) = Model(packs, archive, entry);
-            if (nif == null) return;
-        }
-        read.Add((archive, entry));
-        read.Add((archive, nif));
-        string[] archives = FieldBuilder.FieldTextureArchives.Contains(archive) ? FieldBuilder.FieldTextureArchives : [.. FieldBuilder.FieldTextureArchives, archive];
-        foreach (var mesh in builder.ReadModelOff(archive, nif, new List<string>()).Meshes)
+        read.Add((model.Archive, model.Entry));
+        read.Add((model.Archive, model.Nif));
+        string[] archives = FieldBuilder.FieldTextureArchives.Contains(model.Archive) ? FieldBuilder.FieldTextureArchives : [.. FieldBuilder.FieldTextureArchives, model.Archive];
+        foreach (var mesh in model.Data.Meshes)
             foreach (var name in mesh.Textures.Values)
                 if (!string.IsNullOrEmpty(name) && ModelBuilder.FindTexture(packs, archives, name) is { Entry: not null } at && !textures.Contains(at)) textures.Add(at);
-        var state = attr != null
+        var state = isGem
             ? Tombstone.ForGem(P("InitialSequence"), P("reactionSequenceName"), attr)
             : new Tombstone(P("SpawnAnimation"), P("HitAnimation"), P("InitialSequence"), P("reactionSequenceName"), reactionEffect: P("reactionEffectXml"));
-        var companion = Companion(packs, archive, entry);
         foreach (var name in state.Sequences)
         {
-            if (kfm.ByName(name) is not { } seq) continue;
-            string kf = $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
-            if (!packs.Exists(archive, kf) || read.Contains((archive, kf))) continue;
-            read.Add((archive, kf));
-            foreach (var (_, text) in KfCompanionKeys.Join(KfAnimation.Read(builder.Spec, packs.Read(archive, kf), seq.Name).TextKeys, seq.KfPath, companion))
+            if (model.Read(name) is not { } seq || read.Contains((model.Archive, seq.Kf))) continue;
+            read.Add((model.Archive, seq.Kf));
+            foreach (var (_, text) in seq.TextKeys)
                 if (BackgroundEffectKey.File(text) is { } file) EffectTable.For(packs).Get(file);     // its parts' list, for the shake (TakeKeys)
         }
         foreach (var file in state.StateEffects)
             if (!effects.Contains(file)) effects.Add(file);
-    }
-
-    /// <summary>The kfm, its folder and its nif (null when the nif is not next to the kfm).</summary>
-    static (KfmFile Kfm, string Folder, string Nif) Model(PackSet packs, string archive, string entry)
-    {
-        var kfm = KfmFile.Load(packs, archive, entry);
-        string folder = entry[..entry.LastIndexOf('/')];
-        string nif = $"{folder}/{Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant()}";
-        return (kfm, folder, packs.Exists(archive, nif) ? nif : null);
-    }
-
-    /// <summary>The text keys of the xml beside the kfm by kf name; null when there is none.</summary>
-    static Dictionary<string, List<(double time, string text)>> Companion(PackSet packs, string archive, string kfmEntry)
-    {
-        string xml = KfCompanionKeys.XmlEntry(kfmEntry);
-        return KfCompanionKeys.Load(packs, archive, xml);
+        return model;
     }
 
     /// <summary>
@@ -287,35 +252,30 @@ public sealed partial class PlayerTombstone : Node3D
         effectIds.Clear();
     }
 
-    /// <summary>The kfm sequence as an animation, its loop from the kf's cycle type; null when the kfm has no such name.</summary>
-    Godot.Animation Anim(string name)
+    /// <summary>The clip of the kfm's sequence, its loop from the kf's cycle type, under the name the player has it by; null when the kfm has
+    /// no such name.</summary>
+    string Clip(string name)
     {
-        if (string.IsNullOrEmpty(name)) return null;
-        if (anims.TryGetValue(name, out var a)) return a;
-        a = null;
-        var seq = kfm.ByName(name);
-        if (seq != null)
+        try
         {
-            string entry = $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
-            try
-            {
-                if (packs.Exists(archive, entry))
-                {
-                    var kf = KfAnimation.Read(builder.Spec, packs.Read(archive, entry), seq.Name).On(md, kfm.Root);
-                    a = ClipCache.Tell(ClipCache.Build(kf, md), kf, KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, companion));
-                    player?.GetAnimationLibrary("").AddAnimation(seq.Name, a);
-                }
-            }
-            catch (Exception ex) { GD.PushWarning($"tombstone kf {entry}: {ex.Message}"); }
+            if (model.Read(name) is not { } seq) return null;
+            var library = player.GetAnimationLibrary(NoLibrary);
+            if (!library.HasAnimation(seq.Name)) library.AddAnimation(seq.Name, model.Clip(seq));
+            return seq.Name;
         }
-        return anims[name] = a;
+        catch (Exception ex)
+        {
+            if ((failed ??= new()).Add(name)) GD.PushWarning($"tombstone {model.Entry} {name}: {ex.Message}");
+            return null;
+        }
     }
+    static readonly StringName NoLibrary = "";
+    HashSet<string> failed;   // the sequences whose kf did not load, told once a tomb
 
     /// <summary>PlayAnimation(name, force): a name the kfm lacks plays nothing; without force the playing sequence is kept.</summary>
     void Play(string name, bool force)
     {
-        if (player == null || Anim(name) == null) return;
-        string key = kfm.ByName(name).Name;
+        if (player == null || Clip(name) is not { } key) return;
         if (!force && player.CurrentAnimation == key && player.IsPlaying()) return;
         if (force) player.Stop();
         player.Play(key);

@@ -17,7 +17,8 @@ namespace Ms2Godot.Tests;
 ///   builds none of them, nor their sounds, in its frame; the textures the face shows with them are there too;
 /// - nothing else is listed (only the own body's group, not every emotion of every character);
 /// - the key read after the bore prefetch reads no kf again (ActionAnims.KfRead);
-/// - what an own death reads is read ahead (OwnDeathAhead): the tombs' files, and the icons of the buffs a revival puts on.
+/// - what an own death reads is read ahead (OwnDeathAhead): the tombs' files, and the icons of the buffs a revival puts on. The tomb of a
+///   death then reads no file, and a second one makes no clip.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class OwnBorePreloadCheck : Node3D
@@ -117,6 +118,29 @@ public partial class OwnBorePreloadCheck : Node3D
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
+    /// <summary>The entries read from the archives so far (PackSet.EncodedReads).</summary>
+    static long PackReads() => (long)typeof(PackSet).GetField("EncodedReads", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+
+    /// <summary>The store of the tombs' models keeps the own ones and the last used others: every tomb gem's model is asked for after them.</summary>
+    void Store(PackSet packs, ModelBuilder builder, IEnumerable<int> ids)
+    {
+        var gems = Ms2.Ui.TombGems.Load(packs);
+        Net.OwnDeathAhead.Run(packs, builder, null, GameOptions.StringLanguage);
+        var models = TombModels.For(packs);
+        int others = 0;
+        foreach (int id in ids)
+            if (gems.Find(id)?.Normal is { } row && PlayerTombstone.GemKfm(packs, row.Kfm) is { Archive: not null } at && models.Get(builder, at.Archive, at.Entry) is { } made)
+            {
+                others++;
+                Expect(ReferenceEquals(models.Get(builder, at.Archive, at.Entry), made), $"tomb gem {id}: its model was parsed again");
+            }
+        GD.Print($"own death: {others} tomb gems' models asked for, {models.Count} kept");
+        Expect(others > TombModels.Limit && models.Count <= TombModels.Limit + 2, $"{models.Count} tomb models kept of {others}");
+        int parsed = TombModels.Parsed;
+        foreach (bool blocked in new[] { false, true }) PlayerTombstone.Build(this, packs, builder, this, static () => true, blocked, true)?.Free();
+        Expect(TombModels.Parsed == parsed, "the own tombs' models were dropped for others'");
+    }
+
     void Death(PackSet packs, ModelBuilder builder)
     {
         var gems = Ms2.Ui.TombGems.Load(packs);
@@ -134,13 +158,23 @@ public partial class OwnBorePreloadCheck : Node3D
             var pre = new Net.EffectPreload(packs, field, lease);
             pre.AddTextures(ahead.Textures);
             while (pre.Step()) { }
-            int decodes = field.Decodes;
-            var tomb = PlayerTombstone.Build(this, packs, field, this, static () => true, false, true, worn == null ? null : new(worn.Id, worn));
-            Expect(tomb != null && field.Decodes == decodes, $"own death, tomb gem {worn?.Id}: {field.Decodes - decodes} textures of the tomb were decoded when it was built");
-            tomb?.Free();
+            foreach (bool blocked in new[] { false, true })
+                for (int death = 1; death <= 2; death++)
+                {
+                    int decodes = field.Decodes, clips = ClipCache.Built;
+                    long reads = PackReads();
+                    var tomb = PlayerTombstone.Build(this, packs, field, this, static () => true, blocked, true, worn == null ? null : new(worn.Id, worn));
+                    string which = $"own death {death}, tomb gem {worn?.Id}{(blocked ? ", dark" : "")}";
+                    Expect(tomb != null && field.Decodes == decodes, $"{which}: {field.Decodes - decodes} textures of the tomb were decoded when it was built");
+                    Expect(PackReads() == reads, $"{which}: building its tomb read {PackReads() - reads} files");
+                    Expect(death == 1 || ClipCache.Built == clips, $"{which}: building its tomb made {ClipCache.Built - clips} clips again");
+                    Expect(tomb?.Playing == true && !string.IsNullOrEmpty(tomb.Current), $"{which}: its tomb plays nothing");
+                    tomb?.Free();
+                }
             pre.Free();
             if (worn != null) Expect(ahead.Effects.Contains(worn.Normal.RegenEffect), $"own death: the effect {worn.Normal.RegenEffect} of the tomb gem {worn.Id} is not listed");
         }
         Expect(gem != null, "no tomb gem with an effect (the check sees nothing)");
+        Store(packs, builder, Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/itemgemproperty_tomb.xml")).Root!.Elements("tomb").Select(e => (int)e.Attribute("id")));
     }
 }
