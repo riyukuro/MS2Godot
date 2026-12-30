@@ -646,6 +646,80 @@ public class ServerBrowserTests
 
     static PhonePart Part(ServerPhoneWindow w, string name) => w.Areas.SelectMany(a => a.Parts.Concat(a.List?.Parts ?? new())).FirstOrDefault(x => x.Name == name);
 
+    /// <summary>Every part a player can press, in the list and in each of the page's questions, asks for the click of the original's buttons;
+    /// a line to write in and the scroll bar's track are silent there too.</summary>
+    [Test]
+    public void EveryPartOfTheServerPageClicks()
+    {
+        var w = Window(15);
+        var sounds = new List<string>();
+        w.W.Sound = sounds.Add;
+        var clicked = new HashSet<ServerSpot>(); var silent = new HashSet<ServerSpot>();
+        var ways = new (string Name, Action Ask)[]
+        {
+            ("the list", () => { }), ("add", w.P.B.AskAdd), ("edit", w.P.B.AskEdit), ("remove", w.P.B.AskRemove), ("quit", w.P.B.AskQuit),
+        };
+        foreach (var (name, ask) in ways)
+        {
+            ask();
+            for (double y = -190; y < 790; y += 6)
+                for (double x = -490; x < 1250; x += 6)
+                {
+                    var (part, row) = w.W.At(x, y);
+                    sounds.Clear();
+                    w.W.MouseDown(x, y);
+                    w.W.MouseUp(-5000, -5000);      // let go beside it: nothing is done
+                    bool quiet = part is ServerSpot.None or ServerSpot.Name or ServerSpot.Address || part == ServerSpot.Bar && (ScrollPart)row == ScrollPart.Track;
+                    Assert.That(sounds, Is.EqualTo(quiet ? Array.Empty<string>() : new[] { UiSound.ButtonClick }), $"{name}: {part} {row}");
+                    (quiet ? silent : clicked).Add(part);
+                }
+            w.P.B.No();
+        }
+        Assert.That(clicked, Is.SupersetOf(new[] { ServerSpot.Row, ServerSpot.Bar, ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Single,
+            ServerSpot.Connect, ServerSpot.Options, ServerSpot.Quit, ServerSpot.Close, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.Yes, ServerSpot.No }));
+        Assert.That(silent, Is.SupersetOf(new[] { ServerSpot.Name, ServerSpot.Address }));
+    }
+
+    /// <summary>Enter before a key chose a part: it connects, or plays alone without a server, and clicks as the window with a mouse does.</summary>
+    [TestCase(0), TestCase(3)]
+    public void EnterClicksOnThePageForFingersToo(int servers)
+    {
+        var (_, w) = Phone(servers);
+        w.Settle();
+        int clicks = 0;
+        w.Click = () => clicks++;
+        w.Enter();
+        Assert.That(clicks, Is.EqualTo(1));
+    }
+
+    /// <summary>The same for fingers: every part with a tap clicks but a line to write in.</summary>
+    [Test]
+    public void EveryPartOfThePageForFingersClicks()
+    {
+        var heard = new List<string>();
+        foreach (var (name, ask) in new (string, Action<ServerBrowser>)[] { ("the list", _ => { }), ("add", b => b.AskAdd()), ("edit", b => b.AskEdit()), ("remove", b => b.AskRemove()), ("quit", b => b.AskQuit()) })
+        {
+            List<string> Parts(ServerPhoneWindow w) => w.Areas.Where(a => !a.Hidden && (a.Popup || name == "the list")).SelectMany(a => a.Parts.Concat(a.List?.Parts ?? new()))
+                .Where(p => p.Tap != null && !p.Off && !p.Name.StartsWith("server ") || p.Name == "server 1").Select(p => p.Name).ToList();
+            var (first, page) = Phone(3);
+            ask(first.B);
+            page.Settle();
+            foreach (var part in Parts(page))
+            {
+                var (p, w) = Phone(3);
+                ask(p.B);
+                w.Settle();
+                int clicks = 0;
+                w.Click = () => clicks++;
+                Tap(w, part);
+                bool line = part is "name" or "address";
+                Assert.That(clicks, Is.EqualTo(line ? 0 : 1), $"{name}: {part}");
+                heard.Add(part);
+            }
+        }
+        Assert.That(heard, Is.SupersetOf(new[] { "server 1", "files", "files set", "yes", "no" }));
+    }
+
     static void Tap(ServerPhoneWindow w, string name)
     {
         w.Settle();

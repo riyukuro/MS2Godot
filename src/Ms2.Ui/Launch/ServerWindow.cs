@@ -210,14 +210,18 @@ public sealed class ServerWindow : IDrawn
 
     public void MouseGone() { if (Hover == default) return; Hover = default; Mark(); }
 
+    /// <summary>What a press on a part sounds like: a line to write in and the scroll bar's track are silent, as the original's.</summary>
+    static bool Clicks(ServerSpot part, ScrollPart bar) => part is not (ServerSpot.Name or ServerSpot.Address) && (part != ServerSpot.Bar || bar != ScrollPart.Track);
+
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);
         Pressed = Hover = At(x, y);
         KeysUsed = false;
         if (Pressed.Part == ServerSpot.None) { if (!Asking) return; Mark(); return; }
+        // before the press: a step to the end of the list switches the arrow off
+        if (Clicks(Pressed.Part, (ScrollPart)Pressed.Row)) Sound(UiSound.ButtonClick);
         if (Pressed.Part == ServerSpot.Bar) Scroll.Press((ScrollPart)Pressed.Row, y);
-        else if (Pressed.Part is not (ServerSpot.Name or ServerSpot.Address)) Sound(UiSound.ButtonClick);
         Mark();
     }
 

@@ -22,6 +22,9 @@ public class PoolThreadEngineCallTests
         new("tests/BeforeAfter.cs", "Dispatcher.SynchronizationContext.Post(_ => Attach(), null)", null,
             "the measuring tool's start (only with MS2_BA set): the timer puts Attach on the main thread's managed queue " +
             "(a BlockingCollection, no engine), which the engine empties once a frame and no more after the quit; Attach stops the timer"),
+        new("tests/BusEar.cs", "new Thread(Listen)", null,
+            "a check's ear on an audio bus, also in a frame that takes long: it only reads the bus's level (the audio server's own, written by " +
+            "the mixer's thread); the check disposes it before it quits, which waits for the thread"),
         new("audio/FieldAudio.cs", "SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure)", "sink.Gate",
             "DecodeSegmentInto, every music segment made ready (the cue's, the next one's, an outgoing voice's): the bank payload " +
             "read (SoundClip.Mp3, Fsb5.ReadPayload, a file read), MpegStream, MpegFrameRun, " +
@@ -46,6 +49,10 @@ public class PoolThreadEngineCallTests
             "Ms2.Formats and Ms2.Audio (no engine); its own state is its thread's only, the clips played first are a concurrent " +
             "map; the warnings go through EngineCalls, and the stream is built on the main thread (its own queue, drained in " +
             "_Process)"),
+        new("audio/UiAudio.cs", "if (ui.asked == ask) ui.Bind(bank, tables.Sounds, tables.Cooltimes, PageKeys)", null,
+            "ReadAhead, the sound bank and the two tables for the screens before the first field: SoundLibrary.Shared (Ms2.Audio, under " +
+            "its lock) and the tables' parse from the pack set the main thread chose (Ms2.Formats, Ms2.Ui), no engine; the warnings go through EngineCalls, and " +
+            "the bank is bound on the main thread (the queue drained in _Process), unless another was asked for since"),
         new("audio/UiAudio.cs", "KeepPredecoded(batch, clip, key, baked)", null,
             "PredecodeHud, the HUD's own short system sounds read ahead: SafeDecode (MpegDecoder) and the fade-in bytes " +
             "(EventFadeIn) are Ms2.Audio (no engine); the batch's generation (PredecodeBatches, Ms2.Audio) is read with Volatile; " +

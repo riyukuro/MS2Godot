@@ -20,6 +20,11 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// plays nowhere instead of reaching the freed players.</summary>
     public static FieldAudio Instance { get; private set; }
 
+    /// <summary>Ours: the open fields are the setup's own (<see cref="PipelineWarmup"/>), behind a cover and never played. They have
+    /// no music and their ambient sounds end with them: the client's music goes on past a field change (<see cref="CarriedMusic"/>),
+    /// and theirs was heard on the screen after the setup.</summary>
+    internal static bool NoMusic;
+
     /// <summary>The music cue playing now, as a next field's load start sees it (<see cref="ReadAheadFieldBgm"/>): the
     /// carried one between two fields' audio (<see cref="CarriedMusic"/>), else the open audio's while its music plays; 0 when
     /// none plays. Stopped music (the launcher's, a field's StopMusic) leaves the session's music controller naming its last
@@ -347,7 +352,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         MusicVolume = categoryMusicVolume;
         library = SoundLibrary.Shared(dir, GameOptions.Voice);
         // One MusicController for the session (CSoundEventMgr singleton; resets only at shutdown, worldservice_1.cpp:10583, soundeventmgr.cpp:1036).
-        MusicState = MusicController.Shared(library.Fev);
+        if (!NoMusic) MusicState = MusicController.Shared(library.Fev);
         // a random part's soundEvent children are made only when FMOD has their event (CSoundEventEffectParam::vfunc_2)
         var fev = library.Fev;
         Ms2.Formats.World.EffectRandom.SoundEventFound = p => EffectSoundParam.Made(fev, p.SoundGroup, p.SoundEvent, p.JobEvents?.Values);
@@ -919,11 +924,14 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     {
         if (systemSoundTables.TryGetValue(packs, out var t)) return t;
         try { t = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml"))); }
-        catch (Exception ex) { GD.PushWarning("audio: systemsound.xml: " + ex.Message); }
+        catch (Exception ex) { EngineCalls.Warn("audio: systemsound.xml: " + ex.Message); }
         systemSoundTables.AddOrUpdate(packs, t);
         return t;
     }
 
+
+    /// <summary>The tables of the UI's sounds, for the screens before the first field; on any thread.</summary>
+    internal static (SystemSoundTable Sounds, Ms2.Formats.World.CooltimeTable Cooltimes) UiTables(PackSet packs) => (SystemSounds(packs), Cooltimes(packs));
 
     static readonly PackCache<HitSoundTable> hitSoundTables = new();
 
@@ -994,9 +1002,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
             var root = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/cooltimetable.xml")).Root;
             t = Ms2.Formats.World.CooltimeTable.From(root == null ? [] : Ms2.Ui.FeatureElements.Collect(packs, root, "v", "cooltimeID"));
         }
-        catch (Exception ex) { GD.PushWarning("audio: CooltimeTable.xml: " + ex.Message); }
-        cooltimeTables.AddOrUpdate(packs, t);
-        return t;
+        catch (Exception ex) { EngineCalls.Warn("audio: CooltimeTable.xml: " + ex.Message); }
+        return cooltimeTables.GetValue(packs, _ => t);      // it keeps the times: one for all, whichever thread was first
     }
 
     public static Ms2.Formats.World.EffectSkipTable EffectSkip(PackSet packs)
@@ -1135,7 +1142,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// </summary>
     public static long ReadAheadFieldBgm(string dataDir, PackSet packs, string fieldName)
     {
-        if (string.IsNullOrEmpty(dataDir) || packs == null || string.IsNullOrEmpty(fieldName)) return 0;
+        if (NoMusic || string.IsNullOrEmpty(dataDir) || packs == null || string.IsNullOrEmpty(fieldName)) return 0;
         var dir = PackSet.ResolveDirectory(dataDir, "Sound");
         if (dir == null || PackSet.ResolveFile(dir, "MS2Sound.fev") == null) return 0;
         int voice = GameOptions.Voice;
@@ -1552,6 +1559,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// read there too (<see cref="SoundClip.Mp3"/>, 0.7 to 4.5 MB; the login cue's and a field cue's start are read ahead,
     /// <see cref="SoundLibrary.ReadAheadCueStart"/>).
     /// </summary>
+    internal static int SlowReadMs;   // a check's slow disk
     static void DecodeSegmentInto(MusicDecodeSink sink, SoundClip clip, bool selfLoop, Func<SegmentAudio, Action<IMusicReceiver>> onReady, Func<Action<IMusicReceiver>> onFail)
     {
         System.Threading.Interlocked.Increment(ref sink.Running);
@@ -1559,6 +1567,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         {
             try
             {
+                if (SlowReadMs > 0) System.Threading.Thread.Sleep(SlowReadMs);
                 var stream = SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure);
                 if (failure == null && stream != null && stream.Seconds > StreamOverSeconds)
                 {

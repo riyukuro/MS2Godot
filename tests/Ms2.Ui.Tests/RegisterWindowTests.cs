@@ -177,6 +177,50 @@ public class RegisterWindowTests
         Assert.That(w.Dirty, Is.False);
     }
 
+    /// <summary>Every button of the form clicks, by the mouse and by Enter; the lines to write in are silent, as the original's.</summary>
+    [Test]
+    public void EveryButtonOfTheFormClicks()
+    {
+        var (w, _, _) = Desk(filled: true);
+        var sounds = new List<string>();
+        w.Sound = sounds.Add;
+        foreach (var part in Enum.GetValues<AccountSpot>().Where(p => p != AccountSpot.None))
+        {
+            var b = w.BoxOf(part);
+            sounds.Clear();
+            w.MouseDown(b.X + b.W / 2, b.Y + b.H / 2);
+            w.MouseUp(-5000, -5000);
+            Assert.That(sounds, Is.EqualTo(RegisterWindow.IsField(part) ? Array.Empty<string>() : new[] { UiSound.ButtonClick }), part.ToString());
+        }
+        sounds.Clear();
+        var button = new RegisterButton(() => { }) { Sound = sounds.Add };
+        button.Fit(1920, 1080, 1);
+        button.MouseDown(button.Box.X + 4, button.Box.Y + 4);
+        Assert.That(sounds, Is.EqualTo(new[] { UiSound.ButtonClick }));
+    }
+
+    [Test]
+    public void OnAPhoneEveryButtonOfTheFormClicks()
+    {
+        foreach (var (part, clicks) in new[] { ("send", 1), ("show", 1) })
+        {
+            var h = new Hand(filled: true);
+            int heard = 0;
+            h.W.Click = () => heard++;
+            h.Tap(part);
+            Assert.That(heard, Is.EqualTo(clicks), part);
+        }
+        var keys = new Hand(filled: true);
+        int n = 0;
+        keys.W.Click = () => n++;
+        for (int i = 0; i < 4; i++) keys.W.Step(1);
+        Assert.That(keys.W.Focus, Is.EqualTo(AccountSpot.Send));
+        keys.W.Enter();
+        Assert.That((n, keys.A.Sent.Count), Is.EqualTo((1, 1)), "Enter on the button");
+        keys.W.Enter();
+        Assert.That(n, Is.EqualTo(1), "it is being asked: Enter does nothing");
+    }
+
     // ---- the button
 
     [TestCase(800, 600, 0.4348)]
