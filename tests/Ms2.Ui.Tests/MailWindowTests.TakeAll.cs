@@ -117,6 +117,30 @@ public partial class MailWindowTests
         Assert.That(Asked(b), Is.Empty, "the answer that came late");
     }
 
+    /// <summary>What a letter is counts when it is asked for, not when the button was pressed: one that meanwhile ran out, was taken from or
+    /// came again as something else stays out.</summary>
+    [Test, GameData]
+    public void ALetterThatChangedMeanwhileStays()
+    {
+        var letters = Many(20);
+        letters[0].ExpireTime = 1500;
+        var b = new Box(phone, letters);
+        b.W.PickTakeAll();
+        var first = Asked(b);
+        Assert.That(first, Has.Length.EqualTo(14).And.No.Member(1L).And.No.Member(2L).And.No.Member(3L).And.No.Member(4L));
+        var again = Many(20);
+        again[0].ExpireTime = 1500;
+        again[1] = M(200, 2, 1002, read: 1, meso: 10);      // an offer
+        again[2] = M(0x70, 3, 1003, read: 1, meso: 10);     // an invitation
+        b.Answer(new MailMessage.Clear());
+        b.Answer(new MailMessage.Listed(again));
+        b.Answer(new MailMessage.EndList());
+        b.Answer(new MailMessage.CollectedAll(4, b.Now));
+        b.Now = 1501;
+        Took(b, first);
+        Assert.That(Asked(b), Is.EquivalentTo(new[] { 5L, 6L }));
+    }
+
     /// <summary>A server that takes long for a request is not asked for more while parts of the answer still come.</summary>
     [Test, GameData]
     public void ASlowServerIsWaitedFor()
@@ -155,6 +179,24 @@ public partial class MailWindowTests
         Assert.That((Asked(b).Length, b.C.TakingAll), Is.EqualTo((0, true)));
         Took(b, first);
         Assert.That(Asked(b), Has.Length.EqualTo(7));
+    }
+
+    /// <summary>The money limit: the letter's money stays, the server says so once, and nothing more is sent.</summary>
+    [Test, GameData]
+    public void TheMoneyLimitEndsIt()
+    {
+        var b = new Box(phone, Many(40));
+        var notices = new List<string>();
+        b.Book.Notice += (text, _, _) => notices.Add(text);
+        b.W.PickTakeAll();
+        var first = Asked(b);
+        Took(b, first.Take(2));
+        b.Answer(new MailMessage.Error(19, 255));
+        for (int i = 0; i < 3; i++) { b.Ms += MailListController.AnswerMs; b.C.Process(); }
+        Assert.That(Asked(b), Is.Empty);
+        Assert.That(notices, Has.Count.EqualTo(1));
+        Assert.That((b.W.Waiting, b.C.TakingAll, b.W.TakeAllEnabled), Is.EqualTo((false, false, true)));
+        Assert.That(b.Book.Mails.Count(m => m.Meso.IsUnclaimed), Is.EqualTo(38));
     }
 
     /// <summary>A letter opened while its own taking is on its way: the server has read it already and says so, which ends nothing.</summary>
