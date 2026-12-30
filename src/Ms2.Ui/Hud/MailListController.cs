@@ -115,10 +115,14 @@ public sealed class MailListController : UiController
 
     void Refused(int code)
     {
-        if (MailBook.RefusesSending(code)) return;
+        if (MailBook.RefusesSending(code) || taking != null && code == AlreadyRead) return;
         taking = null;
         Answered();
     }
+
+    /// <summary>What the server says to a letter that is opened and was read already. Taking from a letter reads it, so one that is opened
+    /// just then gets this, which says nothing about the taking.</summary>
+    const int AlreadyRead = 0x10;
 
     bool AnyLeft(IReadOnlyList<long> ids, Func<MailInfo, bool> still)
     {

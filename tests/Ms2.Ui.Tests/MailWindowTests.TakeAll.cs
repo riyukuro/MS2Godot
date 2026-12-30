@@ -154,6 +154,24 @@ public partial class MailWindowTests
         Assert.That(Asked(b), Has.Length.EqualTo(7));
     }
 
+    /// <summary>A letter opened while its own taking is on its way: the server has read it already and says so, which ends nothing.</summary>
+    [Test, GameData]
+    public void OpeningALetterMeanwhileDoesNotEndIt()
+    {
+        var letters = Many(20);
+        foreach (var m in letters) m.ReadTime = 0;
+        var b = new Box(phone, letters);
+        b.W.PickTakeAll();
+        var first = Asked(b);
+        b.Pick(first[0]);
+        Assert.That(b.Sent.OfType<MailReadRequest>().Select(r => r.Id), Is.EqualTo(new[] { first[0] }));
+        b.Sent.Clear();
+        b.Answer(new MailMessage.Error(2, 0x10));
+        Assert.That((b.C.TakingAll, b.W.Waiting), Is.EqualTo((true, true)));
+        Took(b, first);
+        Assert.That(Asked(b), Has.Length.EqualTo(6));
+    }
+
     /// <summary>The frames in which an answer is awaited make nothing.</summary>
     [Test, GameData]
     public void WaitingMakesNothing([Values] bool all)
