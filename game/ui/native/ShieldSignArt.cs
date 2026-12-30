@@ -18,7 +18,7 @@ public sealed class ShieldSignArt : HeadSignArt
     NativePicture bar;
     Transform2D at;
 
-    ShieldSignArt(UiAssets assets) : base(assets, Movie, "shield gauges", Ask, NativeWindowArt.StartPart(assets, Movie, ShieldSignArt.Ask)) { }
+    ShieldSignArt(UiAssets assets) : base(assets, Movie, "shield gauges", Ask, NativeWindowArt.StartPart(assets, Movie, ShieldSignArt.Ask)) => LayOutAhead();
 
     /// <summary>The art of these UI packs, begun on a worker with the first call.</summary>
     public static ShieldSignArt Of(UiAssets assets) => all.GetValue(assets, static a => new ShieldSignArt(a));

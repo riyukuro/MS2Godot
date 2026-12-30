@@ -14,6 +14,7 @@ public abstract class HeadSignArt
     readonly string movie, signs;
     readonly Action<NativePictures> ask;
     readonly Task<NativeWindowArt> started;
+    Task<string> layout;
     bool broken, laidOut, drawn;
 
     /// <param name="signs">What the log calls the signs.</param>
@@ -24,9 +25,22 @@ public abstract class HeadSignArt
         (this.ask, this.started) = (ask, started);
     }
 
+    /// <summary>Has the worker that reads the movie call <see cref="LayOut"/> too, for a kind whose first sign comes in a fight; the first
+    /// sign does it otherwise. The last thing in the constructor of a kind whose LayOut uses nothing but the pictures it is given, all
+    /// of them asked for by its Ask.</summary>
+    protected void LayOutAhead() => layout = started.ContinueWith(static (made, me) =>
+    {
+        string lacks = null;
+        made.Result.Pictures.Prepare(pics => lacks = ((HeadSignArt)me).LayOut(pics));   // takes no texture, as the asking did
+        return lacks;
+    }, this, default, TaskContinuationOptions.ExecuteSynchronously | TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+
     /// <summary>The worker is done with the movie, and its atlases are read, begun here: neither <see cref="Usable"/> nor the first sign
     /// waits. False again once the last sign took the pages with it, until they are read for the next.</summary>
-    internal bool Read => laidOut ? broken || Art.PagesRead() : NativeWindowArt.AtlasesRead(started, Assets);
+    internal bool Read => laidOut ? broken || Art.PagesRead() : layout is not { IsCompleted: false } && NativeWindowArt.AtlasesRead(started, Assets);
+
+    /// <summary>No frame laid it out (the checks).</summary>
+    internal bool LaidOutAhead { get; private set; }
 
     /// <summary>The atlases of the pictures (the checks).</summary>
     internal System.Collections.Generic.IReadOnlyList<string> Files => started.Result.Files;
@@ -54,9 +68,13 @@ public abstract class HeadSignArt
         try
         {
             Art = NativeWindowArt.Finish(started, Assets, movie, ask);
+            string lacks = layout?.GetAwaiter().GetResult();    // the worker is done with the pictures
+            LaidOutAhead = layout != null && !Art.Pictures.AnyWhole;
             Art.Pictures.DrawFromSheet();
             Art.Text.FromSheet = true;
-            what = Art.Pictures.Broken ?? LayOut(Art.Pictures) ?? Art.Pictures.Broken;
+            if (LaidOutAhead) TakePages();
+            else lacks = LayOut(Art.Pictures);
+            what = Art.Pictures.Broken ?? lacks;
         }
         catch (Exception e) { what = e.Message; }
         if (what == null) return;

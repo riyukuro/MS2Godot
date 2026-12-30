@@ -74,6 +74,23 @@ public partial class FirstSignCheck : Node3D
         await Frames(120);
         Is(!marks.Unread && given == 0, "a layer that is gone still waits, or got its signs");
         Untaken("ends");
+        await LaidAhead(new UiAssets(packs));      // not the fields' own, whose gauges were shown
+    }
+
+    // the worker that reads a gauge's movie works out its places too: the frame of the first gauge, a death's among them, does not
+    async Task LaidAhead(UiAssets ui)
+    {
+        foreach (var (name, art) in new (string, HeadSignArt)[] { ("over a tomb", TombSignArt.Of(ui)), ("of a shield", ShieldSignArt.Of(ui)), ("of a tamed pet", TamingSignArt.Of(ui)) })
+        {
+            for (int i = 0; i < 600 && !art.Read; i++) await Frames(1);
+            long before = GC.GetAllocatedBytesForCurrentThread(), from = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool usable = art.Usable;
+            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            GD.Print($"first sign: the gauge {name} is there in {ms:0.000} ms, {bytes} B");
+            Is(usable && art.LaidOutAhead, $"the gauge {name} is laid out in the frame of the first one");
+            Is(bytes < 8 << 10, $"the first gauge {name} allocates {bytes} B before it is drawn");
+        }
     }
 
     // the gauges of a new field, asked for with none of their pictures read. A frame that waits for a reader or reads itself fails.
