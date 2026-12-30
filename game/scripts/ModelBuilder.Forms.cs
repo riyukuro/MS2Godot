@@ -132,7 +132,8 @@ public sealed partial class ModelBuilder
     {
         ulong f = (ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatIndex);
         if (m.HasNormals) f |= (ulong)Mesh.ArrayFormat.FormatNormal;
-        if (m.TakesCharacterLight()) f |= (ulong)Mesh.ArrayFormat.FormatTangent;
+        // the engine gives every surface made from arrays with normals a tangent too (mesh_create_surface_data_from_arrays)
+        if (m.HasNormals || m.TakesCharacterLight()) f |= (ulong)Mesh.ArrayFormat.FormatTangent;
         if (m.HasUvs) f |= (ulong)Mesh.ArrayFormat.FormatTexUV;
         if (m.HasUvs1) f |= (ulong)Mesh.ArrayFormat.FormatTexUV2;
         if (m.HasColors) f |= (ulong)Mesh.ArrayFormat.FormatCustom0;
