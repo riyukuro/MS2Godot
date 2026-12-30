@@ -31,11 +31,12 @@ public class PhoneGuildWindowTests
         public double Now = 100;
         public GuildWindowState Guild => W.Guild;
 
-        public Page(GuildBook book, double text = 1, Func<int, bool> features = null, Folder folder = null, PhoneScreen? screen = null)
+        public Page(GuildBook book, double text = 1, Func<int, bool> features = null, Folder folder = null, PhoneScreen? screen = null, Action<GuildDialogController> before = null)
         {
             Book = book;
             book.Send = Sent.Add;
             C = GuildWindowTests.ControllerOf(book, Boxes, false, features);
+            before?.Invoke(C);
             (W, Host) = Lay(text, folder, screen);
         }
 
@@ -285,6 +286,23 @@ public class PhoneGuildWindowTests
         string chosen = p.Guild.Chosen.Name, pressed = p.Guild.Managed[2].Name;
         p.Tap(p.W.List, "member 2", between: () => p.Book.Apply(new GuildMessage(0x13) { Name = pressed }));
         Assert.That(p.Guild.Chosen.Name, Is.EqualTo(chosen), "the row that slid under the finger is not chosen");
+    }
+
+    /// <summary>The sort list of an extended server has one more entry, by the last time in the game; a stock server's has not.</summary>
+    [Test, GameData]
+    public void TheSortListHasTheLastTimeOnlyWhenGiven()
+    {
+        var stock = new Page(GuildWindowTests.Guild(true));
+        stock.Tab("Member");
+        stock.Tap(stock.W.List, "sort");
+        Assert.That(stock.Part(stock.W.Popup, "sort 8"), Is.Not.Null);
+        Assert.That(stock.Part(stock.W.Popup, "sort 9"), Is.Null);
+        var p = new Page(GuildWindowTests.Guild(true), before: static c => c.SeenOrder = static () => true);
+        p.Tab("Member");
+        p.Tap(p.W.List, "sort");
+        p.Tap(p.W.Popup, "sort 9");
+        Assert.That(p.Guild.Sort, Is.EqualTo((int)GuildSort.Seen));
+        Assert.That(p.Guild.Members.Select(m => m.Offline), Is.Ordered);
     }
 
     [Test, GameData]

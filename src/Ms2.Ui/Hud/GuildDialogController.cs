@@ -710,7 +710,9 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
         (FeatureEnabled(GuildLevelsFeature) ? GuildFeatures.Levels : 0)
         | (!FeatureEnabled(GuildLevelsFeature) && (RegionNA || FeatureEnabled(ChampionshipFeature)) ? GuildFeatures.Championship : 0)
         | (FeatureEnabled(HouseFeature) ? GuildFeatures.House : 0) | (FeatureEnabled(StorageFeature) ? GuildFeatures.Storage : 0)
-        | (FeatureEnabled(RaidFeature) ? GuildFeatures.Raid : 0);
+        | (FeatureEnabled(RaidFeature) ? GuildFeatures.Raid : 0) | (SeenOrder() ? GuildFeatures.Seen : 0);
+    /// <summary>Whether the member list may be ordered by when a member was last in the game; the host answers for the connection.</summary>
+    public Func<bool> SeenOrder = static () => false;
     /// <summary>GuildSystem01: guilds have levels, and their members skills of their own.</summary>
     public const int GuildLevelsFeature = 0x73;
     /// <summary>GuildBank01.</summary>
@@ -1972,7 +1974,7 @@ public sealed class GuildDialogController : UiController, IMessageBoxListener
             ("charname", MemberLabel(m.Name)), ("location", location), ("memberInfo", info), ("trophy", m.TrophyTotal), ("level", (int)(ushort)m.Level),
             ("jobCode", m.JobCode), ("contribution", m.Contribution), ("totalContribution", (uint)m.TotalContribution),
             ("itemLevel", (uint)m.ItemLevel), ("memo", Ms2.Formats.Options.StreamerMode.MemoOrAddress(m.Memo, sm)), ("imgpath", ImagePath(m.CharId, m.Code)),
-            ("master", master), ("isMe", me), ("grade", m.Grade), ("raid", m.RaidTotal), ("offline", m.Offline));
+            ("master", master), ("isMe", me), ("grade", m.Grade), ("raid", m.RaidTotal), ("offline", m.Offline), ("lastSeen", m.LastSeen));
     }
 
     public override void OnStreamerModeChanged()

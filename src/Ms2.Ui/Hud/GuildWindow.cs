@@ -349,7 +349,7 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
 
     void LayMembers()
     {
-        Put(GuildSpot.Sort, 419, 5, 154, 30, Drop, SortLabels[Sort], selected: Menu == GuildMenu.Sort);
+        Put(GuildSpot.Sort, 419, 5, 154, 30, Drop, LabelOf(Sort), selected: Menu == GuildMenu.Sort);
         EachRow(i =>
         {
             InRow(GuildSpot.Row, i, 0, 0, 536, 61);
@@ -586,10 +586,10 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
     public GuildMenu Menu { get; private set; }
 
     /// <summary>The orders are shown all at once.</summary>
-    int MenuShown => Math.Min(Menu == GuildMenu.Sort ? SortLabels.Length : MenuRows, MenuCount);
+    int MenuShown => Math.Min(Menu == GuildMenu.Sort ? SortCount : MenuRows, MenuCount);
     int MenuCount => Menu switch { GuildMenu.Sort => SortCount, GuildMenu.Grade => Math.Max(0, GradeRows.Count - 1), GuildMenu.Receiver => Receivers.Count, _ => 0 };
-    string MenuLabel(int row) => Menu switch { GuildMenu.Sort => SortLabels[row], GuildMenu.Grade => GradeOf(row + 1)?.Name ?? "", GuildMenu.Receiver => Receivers[row].Name, _ => "" };
-    int MenuChosen => Menu switch { GuildMenu.Sort => Sort, GuildMenu.Grade => NewGrade - 1, _ => -1 };
+    string MenuLabel(int row) => Menu switch { GuildMenu.Sort => LabelOf(SortAt(row)), GuildMenu.Grade => GradeOf(row + 1)?.Name ?? "", GuildMenu.Receiver => Receivers[row].Name, _ => "" };
+    int MenuChosen => Menu switch { GuildMenu.Sort => RowOf(Sort), GuildMenu.Grade => NewGrade - 1, _ => -1 };
     bool MenuPick(int row) => Menu == GuildMenu.Receiver ? Receivers[row] == GiftTo : row == MenuChosen;
 
     /// <summary>The open list, below its box, or above it where the window ends; its bar takes the right end.</summary>
@@ -644,7 +644,7 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
     {
         switch (Menu)
         {
-            case GuildMenu.Sort: SetSort(row); break;
+            case GuildMenu.Sort: SetSort(SortAt(row)); break;
             case GuildMenu.Grade: PickNewGrade(row + 1); break;
             case GuildMenu.Receiver when (uint)row < (uint)Receivers.Count: PickReceiver(Receivers[row].Name); break;
         }

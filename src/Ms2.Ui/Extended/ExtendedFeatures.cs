@@ -18,6 +18,8 @@ public enum ExtendedFeature
     WantedBoard,
     /// <summary>The trophy window's button that takes every waiting reward in one send.</summary>
     ClaimAll,
+    /// <summary>The guild member list's order by when a member was last in the game.</summary>
+    GuildLastSeen,
 }
 
 /// <summary>
@@ -62,6 +64,7 @@ public static class ExtendedData
         has[(int)ExtendedFeature.SkillCharges] = true;
         has[(int)ExtendedFeature.WantedBoard] = packs.Exists("Xml", WantedBoardTable.File) && packs.Exists("Resource/Gfx", WantedBoardDialogController.MovieName + ".gfx");
         has[(int)ExtendedFeature.ClaimAll] = true;
+        has[(int)ExtendedFeature.GuildLastSeen] = true;
         return has;
     }
 }

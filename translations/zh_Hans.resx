@@ -973,6 +973,9 @@
   <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
     <value>全部领取</value>
   </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>最后在线</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>请稍候。</value>
   </data>

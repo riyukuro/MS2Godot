@@ -975,6 +975,9 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
     <value>Receber tudo</value>
   </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Último acesso</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Um momento, por favor.</value>
   </data>

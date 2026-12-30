@@ -30,6 +30,9 @@ public static class ExtendedHost
         return true;
     }
 
+    /// <summary>The guild dialog is made: its member list may offer that server's extra order.</summary>
+    public static void AttachGuildOrder(Ms2.Ui.Hud.GuildDialogController guild) => GuildLastSeenOrder.Attach(guild, Features);
+
     /// <summary>The trophy window is opened: it gets that server's extra button, or none when the connection has no such feature.</summary>
     public static void AttachTrophyButtons(Ms2.Ui.Hud.AchieveController achieve) => ClaimAllTrophies.Attach(achieve, Features);
 

@@ -1334,6 +1334,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Claim all</value>
     <comment>Trophy window, extended server only: the button under the list that takes every waiting reward in one go.</comment>
   </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Last seen</value>
+    <comment>Guild member list, extended server only: an entry of the sort menu. Online members come first, then the ones who were in the game most recently.</comment>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>One moment, please.</value>
     <comment>Shop on a phone: why the buttons are grey while the server's answer is awaited.</comment>

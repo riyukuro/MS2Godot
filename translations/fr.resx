@@ -975,6 +975,9 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
     <value>Tout récupérer</value>
   </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Dernière connexion</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Un instant, s'il te plaît.</value>
   </data>

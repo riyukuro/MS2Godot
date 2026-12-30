@@ -974,6 +974,9 @@
   <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
     <value>すべて受け取る</value>
   </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>最終ログイン</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>少々お待ちください。</value>
   </data>
