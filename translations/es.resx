@@ -573,6 +573,9 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>Marca cartas primero.</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>Recoger todo el correo</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>Aquí no se puede marcar ninguna carta.</value>
   </data>

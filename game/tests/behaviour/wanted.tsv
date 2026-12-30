@@ -62,6 +62,7 @@ mail	picture	offer price	.*	The movie writes the price before the discount over 
 mail	picture	offer delete	.*	An offer's second button says that it deletes. The movie's still has its placeholder word.
 mail	picture	offer note	.*	A note that is wider than its field is written smaller and whole. The movie cuts it.
 mail	picture	player's gift	.*	A player's letter that holds something can be taken in the native window. The movie writes two words over each other on a grey button.
+mail	picture|motion|change	take all	.*	The button that collects from all letters is ours. The movie has nothing in its place.
 mail	picture	long row \d+	.*	A long sender's name is made smaller to fit. The movie cuts it.
 mail	tooltip|state	native|tooltip	(shift-)?click row 3|over row 2	A title that is cut explains itself in the native window.
 trade	picture|change	resting lock	(click|press|double) lock|release	The lock rests grey until the server has answered. The movie's stays yellow and sends once more with each click.

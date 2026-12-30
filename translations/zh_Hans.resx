@@ -571,6 +571,9 @@
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>请先勾选邮件。</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>领取全部邮件</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>这里没有可以勾选的邮件。</value>
   </data>

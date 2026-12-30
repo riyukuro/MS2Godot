@@ -7,6 +7,8 @@
 [2027-01-03]
 
 [2027-01-02]
+en: Mailbox: a new button, Collect All Mail, takes the items and money of the letters on all pages. Offers and wedding invitations stay (#265).
+ko: \uC6B0\uD3B8\uD568: \uC0C8 \uBC84\uD2BC "\uBAA8\uB4E0 \uC6B0\uD3B8 \uBC1B\uAE30"\uAC00 \uBAA8\uB4E0 \uD398\uC774\uC9C0\uC758 \uC6B0\uD3B8\uC5D0\uC11C \uC544\uC774\uD15C\uACFC \uBA54\uC18C\uB97C \uD55C \uBC88\uC5D0 \uBC1B\uC2B5\uB2C8\uB2E4. \uAD6C\uB9E4 \uC81C\uC548\uACFC \uCCAD\uCCA9\uC7A5\uC740 \uADF8\uB300\uB85C \uB461\uB2C8\uB2E4 (#265).
 en: Phones: the game starts, logs in and enters the first map faster.
 ko: \uD734\uB300\uD3F0: \uAC8C\uC784 \uC2DC\uC791, \uB85C\uADF8\uC778, \uCCAB \uB9F5 \uC785\uC7A5\uC774 \uB354 \uBE68\uB77C\uC84C\uC2B5\uB2C8\uB2E4.
 en: Phones: a new option, Renderer. Mobile is for phones that show errors or close with Forward+. Auto takes it where the graphics driver is known to fail.

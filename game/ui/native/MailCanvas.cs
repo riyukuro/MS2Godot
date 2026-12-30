@@ -30,6 +30,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         MailSpot.ReadMarked => ("export_btn_type_a", "$s_mail_read"),
         MailSpot.TakeMarked => ("export_btn_type_a", "$s_mail_receive"),
         MailSpot.DeleteMarked => ("export_btn_type_a", "$s_mail_delete"),
+        MailSpot.TakeAll => ("export_btn_type_a_186", MailWindowState.TakeAllLabel),
         MailSpot.PageBack => ("export_btn_page_prev", null),
         MailSpot.PageOn => ("export_btn_page_next", null),
         _ => throw new ArgumentOutOfRangeException(nameof(button)),

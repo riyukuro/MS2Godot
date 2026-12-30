@@ -163,7 +163,7 @@ public partial class LiveSession
                 string path = string.Join(':', a.Skip(1));     // the path's own steps hold colons (tab:n, row:n)
                 bool hit = hud.ClickMail(path.Split('/'));
                 await frames(120);
-                GD.Print($"live: social {step}: hit {hit}, {MailLine()}, {Box()}");
+                GD.Print($"live: social {step}: hit {hit}, {MailLine()}, {Box()}, notices {hud.SystemNoticesScripted}");
                 shot($"mail_{Sanitize(path)}.png");
                 check($"the mail list click {path} lands", hit);
                 return true;
@@ -183,7 +183,7 @@ public partial class LiveSession
                 return true;
             }
             case "maillog":
-                GD.Print("live: social mail: " + MailLine());
+                GD.Print($"live: social mail: {MailLine()}, notices {hud.SystemNoticesScripted}");
                 return true;
             case "mentorlog":
                 GD.Print("live: social mentoring: " + MentorLine() + " | " + hud.MentoringStateLines());

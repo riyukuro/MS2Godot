@@ -573,6 +573,9 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>Hake zuerst Briefe an.</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>Alle Post abholen</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>Hier kann kein Brief angehakt werden.</value>
   </data>
