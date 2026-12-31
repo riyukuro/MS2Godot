@@ -7,6 +7,7 @@
 //   MS2_CENSUS_FX=n               n skill effects near the PC on a loop
 //   MS2_CENSUS_DROPS=n[:grade[:item]]  n dropped items that lie round a point in front of the PC (grade 0: every grade in turn; item
 //                                 20000001 without one); MS2_CENSUS_DROPS_HIDE=mesh,icon,effect,shadow,twin or the start of a node's name leaves those of theirs out
+//   MS2_CENSUS_DROPS_SPOTS=n      they come from the n points of a grid (its spacing MS2_CENSUS_STEP), as killed monsters leave them; default one point
 //   MS2_CENSUS_DROPS_MESHES=1     each of them drawn as its model's own meshes, MS2_CENSUS_DROPS_OWN=1 with an effect of its own: the picture to hold the shared draws against
 //   MS2_CENSUS_DROP_PHASES=n:grade,...  the frames with n items falling, lying and taken away, each phase by itself (GpuCensus.DropPhases.cs)
 //   MS2_CENSUS_PASS_TIMES=n       at the end n frames drawn without a present: their time, and with the engine's --gpu-profile
@@ -43,6 +44,8 @@
 //   MS2_CENSUS_HIT_GRADE=g        their grade (default 1, critical; 0 normal)
 //                                 (DamageText.OnNpc, as a skill damage record shows them); the summary adds the hits' own
 //                                 time and managed bytes per hit over the measured frames
+//   MS2_CENSUS_WINDOWS=1          the perf gate's windows opened and closed in turn
+//   MS2_CENSUS_SPREAD=1           the frame times alone: worst 1 % and 0.1 % over the median (GpuCensus.Spread.cs)
 // Prints "census <case> w<k> ..." per 120 frames, then "census-summary <case> key value ..." (frame, render, the process span
 // and on Linux the main thread's user/kernel split from /proc/thread-self), "census-device" and "census-vis", then quits.
 using System;
@@ -263,7 +266,7 @@ public sealed partial class GpuCensus : Node
         int nrem = EnvI("MS2_CENSUS_REMOTES", 0);
         if (nrem > 0) SpawnRemotes(nrem, builder, at);
         else if (Env("MS2_CENSUS_ENTER").Length > 0) SpawnEnter(builder, at);
-        if (Env("MS2_CENSUS_DROPS").Length > 0) SpawnDrops(builder, at + fwd * near);
+        if (Env("MS2_CENSUS_DROPS").Length > 0) SpawnDrops(builder, at + fwd * near, fwd, right);
         if (Env("MS2_CENSUS_DROP_PHASES").Length > 0) MeasureDropPhases(builder, at + fwd * near);
         int nfx = EnvI("MS2_CENSUS_FX", 0);
         if (nfx > 0)
@@ -465,12 +468,14 @@ public sealed partial class GpuCensus : Node
             }
         }
         if (remotes != null) TickRemotes();
+        if (windows) TickWindows();
         if (walk && player != null)
         {
             int f = walkFrame++;
             player.Input2 = (f / 60 % 4) switch { 0 => new Vector2(0, 1), 1 => new Vector2(1, 0), 2 => new Vector2(0, -1), _ => new Vector2(-1, 0) };
         }
         int n = frame - SpawnAt - warm;
+        if (spread) { SpreadFrame(n); return; }
         if (n == 0)
         {
             probe = new RenderProbe(GetViewport(), true);
