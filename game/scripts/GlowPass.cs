@@ -86,6 +86,9 @@ public partial class GlowPass : SubViewport
     /// <summary>A glowing object was made or placed: every active glow target is drawn from this frame on. Any thread.</summary>
     public static void Stir() => Interlocked.Increment(ref stirs);
 
+    /// <summary>How often <see cref="Stir"/> was called (check scenes).</summary>
+    internal static int Stirs => Volatile.Read(ref stirs);
+
     bool active = true;   // SetActive
     bool drawing;         // active, and something glows or did a moment ago
     double quiet, asked;  // seconds without a glowing object, and since the last question
