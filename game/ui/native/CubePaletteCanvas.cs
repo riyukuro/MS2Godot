@@ -12,6 +12,8 @@ public sealed partial class CubePaletteCanvas : PlacedCanvas
     const string Dialog = "ugccubepalette_dialog", Tile = "uiugccubepalettedialog_renderer", Shown = "ugccubepalette_preview_item_construction", Search = "ugccubepalette_textinput_autocomplete",
         TypeRow = "export_renderer_category", Bar = "export_scroll", Check = "export_checkboxt_black", Pay = "export_icon_payment", Tag = "export_market_mini_saletag", Light = "export_bg_goods_eff",
         Strike = "ugccubepalette_strike", Old = "ugccubepalette_strike_text", OldText = "m_textField", Ground = "m_bg", Lock = "m_lock", PayPlace = "m_payType", TagPlace = "m_saleTag", Icon = "m_icon";
+    /// <summary>The scroll bars' key, which has no sign of its own: undo and redo stand on it.</summary>
+    const string BlankKey = "export_scroll_btn_thumb";
     /// <summary>The own widths of a type's row and of a check with its words.</summary>
     const double TypeWide = 137, CheckWide = 120;
     const float IconSize = 70, MostStrike = 96;
@@ -47,7 +49,7 @@ public sealed partial class CubePaletteCanvas : PlacedCanvas
         p.Get(ListGround);
         AskStretched(p, Check, CubePaletteWindow.CheckWidth / CheckWide);
         AskStretched(p, Search, CubePaletteWindow.SearchWidth / EntryWide);
-        Rests(p, Magnifier); Rests(p, Cross);
+        Rests(p, Magnifier); Rests(p, Cross); Rests(p, BlankKey);
         foreach (bool chosen in new[] { false, true }) { TileOf(p, chosen); GlowOf(p, chosen); }
         LockOf(p, Tile); LockOf(p, Shown); ShownGround(p); p.Get(Tag); AskStrikes(p, Strike, MostStrike);
         foreach (string s in new[] { "m_itemName", "m_stackCount", "m_salePrice" }) Only(p, Shown, s);
@@ -111,8 +113,10 @@ public sealed partial class CubePaletteCanvas : PlacedCanvas
                 int at = win.ChosenOf(spot);
                 return new(DropDown, (uint)at < (uint)choices.Count ? choices[at].Label : "") { Wide = DropDownWide, Selected = win.Dropped == spot };
             case CubePaletteSpot.Choice: return Choice(p, win.ChoicesOf(win.Dropped)[i].Label, i == win.ChosenOf(win.Dropped));
-            case CubePaletteSpot.Usable: return new(Check, "$s_ugc_cube_palette_dialog_useable") { Wide = CheckWide, Selected = view.UsableOnly, Room = CheckRoom(CubePaletteWindow.OwnedX - CubePaletteWindow.UsableX) };
+            case CubePaletteSpot.Usable: return new(Check, "$s_ugc_cube_palette_dialog_useable") { Wide = CheckWide, Selected = view.UsableOnly, Room = CheckRoom(CubePaletteWindow.UndoX - CubePaletteWindow.UsableX) };
             case CubePaletteSpot.Owned: return new(Check, "$s_ugc_cube_palette_dialog_ownership") { Wide = CheckWide, Selected = view.CanAskOwned && view.OwnedOnly, Room = CheckRoom(CubePaletteWindow.SearchX - CubePaletteWindow.OwnedX) };
+            case CubePaletteSpot.Undo: return new(BlankKey) { Sign = StepSign.Undo };
+            case CubePaletteSpot.Redo: return new(BlankKey) { Sign = StepSign.Redo };
             case CubePaletteSpot.Magnifier: return new(Magnifier);
             case CubePaletteSpot.Destroy: return new(Cross);
             default: return null;

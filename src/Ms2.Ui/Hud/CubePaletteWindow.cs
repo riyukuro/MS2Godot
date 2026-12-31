@@ -6,7 +6,7 @@ namespace Ms2.Ui.Hud;
 /// <summary>What the build mode's list of pieces shows (<see cref="UgcCubePaletteDialogController"/>), read from its controller when it is drawn.</summary>
 public sealed class CubePaletteView : WindowView, INativeCubePalette
 {
-    public enum Change { Controls, List, ListShown, Row, Preview }
+    public enum Change { Controls, List, ListShown, Row, Preview, Steps }
 
     readonly UgcCubePaletteDialogController c;
     public CubePaletteView(UgcCubePaletteDialogController controller) => c = controller;
@@ -60,6 +60,15 @@ public sealed class CubePaletteView : WindowView, INativeCubePalette
     /// <summary>The tooltip of the piece in a row.</summary>
     public IDictionary<string, object> TipOf(int row) => c.GetUserData("getTooltipFromItemID", new object[] { (uint)row });
 
+    // ---- undo and redo (ours: the original has neither)
+
+    void INativeCubePalette.StepsChanged() => Moved(Change.Steps);
+    public bool CanUndo => c.CanUndoStep();
+    public bool CanRedo => c.CanRedoStep();
+    public void PickUndo() { if (CanUndo) c.UndoStep(); }
+    public void PickRedo() { if (CanRedo) c.RedoStep(); }
+    public string StepTip(bool redo) => c.StepTip(redo, key: true);
+
     // ---- what is clicked, by the names the movie has for it. What is chosen already reports nothing
 
     public void PickType(int i) { if (!IsType(i)) Tell("onCubeTypeChange", (uint)Types[i].Id, (uint)Types[i].Box); }
@@ -75,7 +84,7 @@ public sealed class CubePaletteView : WindowView, INativeCubePalette
     public void PickDestroy() { if (Preview is { Destroy: true }) Tell("onDestroyCubeItem"); }
 }
 
-public enum CubePaletteSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Type, Main, Sub, Order, Usable, Owned, Search, Magnifier, Piece, Picture, Destroy, Choice }
+public enum CubePaletteSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Type, Main, Sub, Order, Usable, Owned, Search, Magnifier, Piece, Picture, Destroy, Choice, Undo, Redo }
 
 /// <summary>The build mode's list of pieces for a mouse, in the places of the original's. Only the two or three rows of pieces in sight have places
 /// and pictures. The lists of its three choices open upwards, over what is above the window.</summary>
@@ -89,6 +98,8 @@ public sealed class CubePaletteWindow : PlacedWindow
     public const double TypeX = 7, TypeY = 8, TypeWidth = 113, TypeHigh = 31, TypeStep = 31, TypesHigh = 186, TypeBarX = 120, TypeBarHigh = 218;
     public const double MainX = 151, SubX = 309, OrderX = 467, DropY = 9, DropWidth = 154, DropHigh = 30, ChoiceHigh = 26, BoxBottom = 7;
     public const double UsableX = 628, OwnedX = 851, CheckY = 13, CheckWidth = 160, CheckHigh = 23;
+    /// <summary>Undo and redo stand in the gap between the two checks.</summary>
+    public const double UndoX = 791, RedoX = 818, StepY = 12, StepWidth = 24, StepHigh = 25;
     public const double SearchX = 1018, SearchY = 9, SearchWidth = 264, SearchHigh = 30, TextX = 5, TextY = 5, GoX = 1255, GoY = 12, GoWidth = 24, GoHigh = 25;
     public const double PreviewX = 153, PreviewY = 51, PreviewWidth = 150, PreviewHigh = 188, DestroyX = 121, DestroyY = 159, DestroyWidth = 22, DestroyHigh = 23;
     const double BoxBarX = 130, BoxBarWide = 23;
@@ -131,6 +142,7 @@ public sealed class CubePaletteWindow : PlacedWindow
     {
         switch (what)
         {
+            case CubePaletteView.Change.Steps: Relay(PlacedMarks.States); break;
             case CubePaletteView.Change.Controls:
                 if (Types.Count != View.Types.Count) Types.SetRows(View.Types.Count, TypeStep);
                 if (Dropped != CubePaletteSpot.None && ChoicesOf(Dropped).Count != Box.Count) Shut();
@@ -225,6 +237,8 @@ public sealed class CubePaletteWindow : PlacedWindow
         Put(CubePaletteSpot.Order, 0, OrderX, DropY, DropWidth, DropHigh, off: View.Orders.Count == 0);
         Put(CubePaletteSpot.Usable, 0, UsableX, CheckY, CheckWidth, CheckHigh);
         Put(CubePaletteSpot.Owned, 0, OwnedX, CheckY, CheckWidth, CheckHigh, off: !View.CanAskOwned);
+        Put(CubePaletteSpot.Undo, 0, UndoX, StepY, StepWidth, StepHigh, off: !View.CanUndo);
+        Put(CubePaletteSpot.Redo, 0, RedoX, StepY, StepWidth, StepHigh, off: !View.CanRedo);
         Put(CubePaletteSpot.Search, 0, SearchX, SearchY, SearchWidth, SearchHigh);
         Put(CubePaletteSpot.Magnifier, 0, GoX, GoY, GoWidth, GoHigh);
         if (View.Preview is { } shown)
@@ -290,6 +304,8 @@ public sealed class CubePaletteWindow : PlacedWindow
             case CubePaletteSpot.Main or CubePaletteSpot.Sub or CubePaletteSpot.Order: Drop((CubePaletteSpot)hit.Part); break;
             case CubePaletteSpot.Usable: View.PickUsable(); break;
             case CubePaletteSpot.Owned: View.PickOwned(); break;
+            case CubePaletteSpot.Undo: View.PickUndo(); break;
+            case CubePaletteSpot.Redo: View.PickRedo(); break;
             case CubePaletteSpot.Magnifier: View.PickSearch(); break;
             case CubePaletteSpot.Destroy: View.PickDestroy(); break;
             case CubePaletteSpot.Choice: Choose(i); break;
@@ -373,6 +389,11 @@ public sealed class CubePaletteWindowHost : PlacedWindowHost
 
     protected override void ShowTooltip(in Place at)
     {
+        if ((CubePaletteSpot)at.Part is CubePaletteSpot.Undo or CubePaletteSpot.Redo)
+        {
+            if (!at.Off) TextTooltip(Window.View.StepTip((CubePaletteSpot)at.Part == CubePaletteSpot.Redo), at.X, at.Y, at.Width, at.Height, 2);
+            return;
+        }
         int row = (CubePaletteSpot)at.Part switch
         {
             CubePaletteSpot.Piece => at.Index,

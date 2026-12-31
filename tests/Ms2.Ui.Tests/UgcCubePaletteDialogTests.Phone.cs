@@ -613,6 +613,58 @@ public partial class UgcCubePaletteDialogTests
         Assert.That(bytes, Is.Zero);
     }
 
+    /// <summary>Undo and redo of the strip: a press is a step, a grey one says why and does nothing, and a long press only says what it is.</summary>
+    [Test, GameData]
+    public void OnAPhoneUndoAndRedoTakeOneStepAPress([ValueSource(nameof(FurnitureScreens))] PhoneScreen s, [Values(1, 1.5)] double text)
+    {
+        var steps = new FakeSteps();
+        var r = new PhoneRig(s, text, before: steps.Wire);
+        PhonePart Undo() => r.Find(r.W.Strip, "undo");
+        PhonePart Redo() => r.Find(r.W.Strip, "redo");
+        r.Tap(r.W.Strip, "undo");
+        r.Tap(r.W.Strip, "redo");
+        Assert.That(steps.Presses, Is.Empty, "grey");
+
+        steps.Undo = true;
+        ((INativeCubePalette)r.Shown).StepsChanged();
+        r.Tap(r.W.Strip, "undo");
+        r.Tap(r.W.Strip, "undo");
+        r.Tap(r.W.Strip, "redo");
+        Assert.That(steps.Presses, Is.EqualTo(new[] { "undo", "undo" }));
+        (steps.Undo, steps.Redo) = (false, true);
+        ((INativeCubePalette)r.Shown).StepsChanged();
+        r.Tap(r.W.Strip, "redo");
+        r.Tap(r.W.Strip, "undo");
+        Assert.That(steps.Presses, Is.EqualTo(new[] { "undo", "undo", "redo" }));
+        Undo().Hold();
+        Redo().Hold();
+        Assert.That(steps.Presses.Count, Is.EqualTo(3), "a long press only says what it is");
+        Assert.That(r.R.Sent, Is.Empty);
+
+        double mm = 25.4 / s.Dpi;
+        foreach (var p in new[] { Undo(), Redo() })
+            Assert.That(Math.Min(p.Box.W, p.Box.H) * mm, Is.GreaterThanOrEqualTo(6.9), p.Name);
+        // the one that places and removes is on the list's side: the list, or a piece, is between
+        foreach (bool mirrored in new[] { false, true })
+        {
+            r.W.Mirrored = mirrored;
+            var (undo, redo, list) = (Undo().Box, Redo().Box, r.Find(r.W.Strip, "list").Box);
+            Assert.That(undo.X, Is.LessThan(redo.X));
+            Assert.That(mirrored ? list.X < undo.X : list.X > redo.X, Is.True, $"mirrored {mirrored}");
+        }
+    }
+
+    /// <summary>Where the strip has no room for undo and redo it still has the piece in the hand and the list.</summary>
+    [Test, GameData]
+    public void OnAPhoneANarrowStripGoesWithoutUndoAndRedo()
+    {
+        var r = new PhoneRig();
+        int bare = r.W.M.Gap + 2 * (r.Find(r.W.Strip, "list").Box.W + r.W.M.Gap);
+        r.W.Place(new PhoneRect(r.W.M.SafeLeft, r.W.M.Gap, bare, r.W.M.SafeBottom - r.W.M.Gap), []);
+        Assert.That((r.Find(r.W.Strip, "undo"), r.Find(r.W.Strip, "redo")), Is.EqualTo(((PhonePart)null, (PhonePart)null)));
+        Assert.That(r.Find(r.W.Strip, "list").Box.Right, Is.LessThanOrEqualTo(r.W.Strip.Box.Right));
+    }
+
     /// <summary>What someone else places or takes away in a planned house or a blueprint changes the amounts of the piece in the hand.</summary>
     [Test, GameData]
     public void OnAPhoneTheAmountsFollowWhatOthersPlace([Values(1, 3)] int plot)

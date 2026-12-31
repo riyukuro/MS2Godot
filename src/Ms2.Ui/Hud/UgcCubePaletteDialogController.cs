@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Avm2;
+using Ms2.Formats.World;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -104,6 +105,18 @@ public sealed class UgcCubePaletteDialogController : UiController
     public Func<bool> StepsHold;
     /// <summary>The step itself has begun (<see cref="BuildHistory.Running"/>).</summary>
     public Func<bool> StepsRunning;
+    /// <summary>Own addition: whether there is a step to undo or to redo (<see cref="BuildHistory"/>), what the buttons for it do, and
+    /// the name of the key that does the same (true for redo), "" for none.</summary>
+    public Func<bool> CanUndoStep = () => false, CanRedoStep = () => false;
+    public Action UndoStep = () => { }, RedoStep = () => { };
+    public Func<bool, string> StepKeyName = _ => "";
+
+    /// <summary>What a button for a step says of itself, with its key behind it where the player has one for it.</summary>
+    public string StepTip(bool redo, bool key)
+    {
+        string text = OwnWords.Of(redo ? "Do the building step again" : "Undo the last building step");
+        return key && StepKeyName(redo) is { Length: > 0 } name ? text + " (" + name + ")" : text;
+    }
     CubeItemInfo pickWaits;   // the row picked last during a step
     /// <summary>Unk_PCCubeCraft::FUN_1410ac1c0 / FUN_1410ac380 (cubecraft_2.cpp:1220): W (0x11) / S (0x1f) lift step.</summary>
     public Action LiftUp, LiftDown;
