@@ -619,7 +619,7 @@ public sealed class SoundLibrary
     /// <summary><see cref="FromWave"/>'s bank and sample for <paramref name="w"/>; a null Sample when it has none.</summary>
     (Fsb5 Bank, FsbSample Sample) WaveSample(DefEntry w)
     {
-        string stem = w.WaveStem;
+        string stem = Fev.WaveStem(w);
         string prefix = FevProject.VoiceSamplePrefix(VoiceLanguage);
         if (w.Bank >= 0 && w.Bank < Fev.Banks.Count)
         {
