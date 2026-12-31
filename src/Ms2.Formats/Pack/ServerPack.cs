@@ -206,8 +206,8 @@ public sealed class ServerPack
         return b;
     }
 
-    /// <summary>The pack's loose files in a folder (<c>Sound</c>): each one's name there and the file it lies in.</summary>
-    internal IEnumerable<(string Name, string Path)> LooseFiles(string folder)
+    /// <summary>The pack's loose files in a folder (<c>Sound</c>): each one's name there and the file it lies in. They count before the player's.</summary>
+    public IEnumerable<(string Name, string Path)> LooseFiles(string folder)
     {
         for (int i = 0; i < files.Length; i++)
             if (files[i] is { Archive: null, Name: { } name } && name.Length > folder.Length + 1 && name[folder.Length] == '/' && name.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
@@ -228,7 +228,7 @@ public sealed class ServerPack
     int lines;
 
     /// <summary>One line about something of the pack that does not fit the player's files.</summary>
-    internal void Log(string line)
+    public void Log(string line)
     {
         if (log == null) return;
         int n = Interlocked.Increment(ref lines);

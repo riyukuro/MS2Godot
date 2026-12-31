@@ -123,6 +123,20 @@ public class ServerPackTests
     }
 
     [Test]
+    public void A_pack_lies_over_the_sounds_of_its_own_data_folder_only()
+    {
+        using var game = new SmallPack(("a.xml", "<a/>"));
+        string sound = Path.Combine(game.Dir, "Sound");
+        Directory.CreateDirectory(sound);
+        Assert.Multiple(() =>
+        {
+            Assert.That(PackSet.Holds(game.Dir, sound), Is.True);
+            Assert.That(PackSet.Holds(game.Dir, Path.Combine(Path.GetTempPath(), "Sound")), Is.False);
+            Assert.That(PackSet.Holds(game.Dir, game.Dir), Is.False);
+        });
+    }
+
+    [Test]
     public void A_file_changed_on_the_disk_is_not_used()
     {
         using var game = Game();

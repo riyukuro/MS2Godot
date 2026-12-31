@@ -67,6 +67,16 @@ public sealed class PackSet : IDisposable
         }
     }
 
+    /// <summary>The data pack this run lays over the files beside the archives in <paramref name="folder"/> (the data's <c>Sound</c>); null
+    /// without one.</summary>
+    public static ServerPack PackOver(string folder)
+    {
+        lock (sessionLock) return offered.Pack != null && Holds(offered.DataDir, folder) ? offered.Pack : null;
+    }
+
+    /// <summary>The folder is the data's own of that name.</summary>
+    internal static bool Holds(string dataDir, string folder) => string.Equals(ResolveDirectory(dataDir, Path.GetFileName(folder)), folder, StringComparison.Ordinal);
+
     readonly ServerPack pack;
     PackSet plain;
 
@@ -426,10 +436,6 @@ public sealed class PackSet : IDisposable
         buffer = b;
         return b.Length;
     }
-
-    /// <summary>The loose files a server's data pack has for a folder beside the archives (<c>Sound</c>): each one's name there and the
-    /// file it lies in. They count before the player's.</summary>
-    public IEnumerable<(string Name, string Path)> PackFiles(string folder) => pack?.LooseFiles(folder) ?? [];
 
     /// <summary>The model ids a server's data pack adds.</summary>
     internal IReadOnlyList<ServerPack.Asset> PackAssets => pack?.Assets ?? [];
