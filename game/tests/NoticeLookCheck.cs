@@ -65,6 +65,7 @@ public partial class NoticeLookDriver : Node
     {
         try { await Run(); }
         catch (Exception e) { Fail(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) Fail("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         Say($"{(failures == 0 ? "PASS" : "FAIL")} ({failures} failure(s)), {(Time.GetTicksMsec() - startMs) / 1000} s");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }

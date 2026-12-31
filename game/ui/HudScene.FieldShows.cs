@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     MailPictures fameNotifyArt;
-    MailPictures FameNotifyArt => fameNotifyArt ??= new(Native.FameNotifyCanvas.Movie, Native.FameNotifyCanvas.Ask);
+    MailPictures FameNotifyArt => fameNotifyArt ??= new(Native.FameNotifyCanvas.Movie, Native.FameNotifyCanvas.Ask, notice: true);
 
     MovieDialog NewFameNotify()
     {
@@ -39,7 +39,7 @@ public partial class HudScene
     }
 
     MailPictures eventIntroduceArt;
-    MailPictures EventIntroduceArt => eventIntroduceArt ??= new(Native.EventIntroduceCanvas.Movie, Native.EventIntroduceCanvas.Ask);
+    MailPictures EventIntroduceArt => eventIntroduceArt ??= new(Native.EventIntroduceCanvas.Movie, Native.EventIntroduceCanvas.Ask, notice: true);
 
     /// <summary>What introduces a round is there with the field, and its pictures, unless they are ready, only when it shows.</summary>
     MovieDialog NewEventIntroduce()
@@ -65,7 +65,7 @@ public partial class HudScene
     }
 
     MailPictures massiveEventArt;
-    MailPictures MassiveEventArt => massiveEventArt ??= new(Native.MassiveEventCanvas.Movie, Native.MassiveEventCanvas.Ask);
+    MailPictures MassiveEventArt => massiveEventArt ??= new(Native.MassiveEventCanvas.Movie, Native.MassiveEventCanvas.Ask, notice: true);
 
     /// <summary>The banner of a mass event is there with the field as well.</summary>
     MovieDialog NewMassiveEvent()

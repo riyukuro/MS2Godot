@@ -67,9 +67,9 @@ public partial class HudScene
         if (communityPopupArt == null && communityPopupArtStarted == null && !communityPopupArtBroken)
             communityPopupArtStarted = Native.NativeWindowArt.Start(assets, Native.CommunityPopupCanvas.Movie, Native.CommunityPopupCanvas.Ask);
         if (whisperNotifyArt == null && whisperNotifyArtStarted == null && !whisperNotifyArtBroken)
-            whisperNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask);
+            whisperNotifyArtStarted = Native.NativeWindowArt.StartKept(assets, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask);
         if (rewardNotifyArt == null && rewardNotifyArtStarted == null && !rewardNotifyArtBroken)
-            rewardNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
+            rewardNotifyArtStarted = Native.NativeWindowArt.StartKept(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
         PrepareSidePopupArt();
         GlobalPortalArt.Prepare(assets);
         FameNotifyArt.Prepare(assets);
@@ -78,7 +78,7 @@ public partial class HudScene
         PrepareChapterBookArt();
         PrepareCinematicArt();
         if (smartPushArt == null && smartPushArtStarted == null && !smartPushArtBroken)
-            smartPushArtStarted = Native.NativeWindowArt.Start(assets, Native.SmartPushCanvas.Movie, Native.SmartPushCanvas.Ask);
+            smartPushArtStarted = Native.NativeWindowArt.StartNotice(assets, Native.SmartPushCanvas.Movie, Native.SmartPushCanvas.Ask);
     }
 
     Native.NativeWindowArt TopLayerArt() =>
