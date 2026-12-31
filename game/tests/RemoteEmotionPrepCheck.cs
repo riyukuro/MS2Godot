@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// (RemoteLayer.PrefetchEmotions), on a field stub with sound:
 /// - nothing is read while the field loads, and the frame that shows the player starts nothing;
 /// - after it, the first emotions' sequences are held ready within <see cref="RemoteLayer.EmotionHoldBytes"/> a body, the rest are
-///   read through, and every voice of the player's gender and job was read and none is kept;
+///   read through as they lie in the file (none is decoded), and every voice of the player's gender and job was read and none is kept;
 /// - the first plays of the first emotions take their sequence from the prefetch, none reads its kf in the frame;
 /// - a second player of the same gender, job and face asks for nothing; one of another job reads its voices, no sequence again;
 /// - a read that runs when a field loads or casts are waiting stops, and goes on after it;
@@ -107,14 +107,18 @@ public partial class RemoteEmotionPrepCheck : Node3D
         foreach (var ask in (System.Collections.IEnumerable)typeof(RemoteLayer).GetField("emotionAsks", Any)!.GetValue(layer)!)
             face = (int)ask.GetType().GetField("Face")!.GetValue(ask)!;
         long held0 = ActionAnims.PrefetchHeldBytes;
+        var decoded = new Decoded();
+        PackSet.Watch = decoded;
         Loaded(true);
         Check(await Until(() => layer.EmotionsWaiting == 0, 60000), "the emotions were not read within a minute");
+        PackSet.Watch = null;
         long held = ActionAnims.PrefetchHeldBytes - held0;
         int ready = layer.EmotionSeqsReady, read = layer.EmotionSeqsRead;
         long voice = layer.EmotionVoiceBytes;
         GD.Print($"remote emotion prep: {ready} sequences held ready ({held / 1024} KB), {read} read through, {voice / 1024} KB of voices");
         Check(ready > First, $"only {ready} sequences are held ready");
         Check(read > ready, $"only {read} sequences were read through");
+        Check(decoded.Sequences.Count >= ready && decoded.Sequences.Count <= ready + 2, $"{decoded.Sequences.Count} sequences were decrypted and inflated for {ready} held ready");
         Check(held > 0 && held <= RemoteLayer.EmotionHoldBytes * 5 / 4, $"the ready sequences hold {held} bytes of {RemoteLayer.EmotionHoldBytes}");
 
         // the emotions as the player's own state looks them up
@@ -191,6 +195,14 @@ public partial class RemoteEmotionPrepCheck : Node3D
         Check(layer.EmotionsWaiting == 0, "the field left with players' emotions waiting");
         layer.QueueFree();
         await Frame();
+    }
+
+    /// <summary>The bodies' sequences decoded while it watches.</summary>
+    sealed class Decoded : PackSet.IReadWatch
+    {
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Sequences = new(StringComparer.OrdinalIgnoreCase);
+        public void Begin(string archive, string entry) { if (archive == BodySequences.Archive && entry.EndsWith(".kf", StringComparison.OrdinalIgnoreCase)) Sequences[entry] = true; }
+        public void End() { }
     }
 
     /// <summary>A field of its own with the reading ahead turned off.</summary>

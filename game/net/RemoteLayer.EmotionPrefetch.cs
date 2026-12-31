@@ -154,7 +154,7 @@ public sealed partial class RemoteLayer
         }
     }
 
-    /// <summary>The worker's second part, a step of it: the voices, then the sequences past the budget, each read once and let go.</summary>
+    /// <summary>The worker's second part, a step of it: the voices, then the sequences past the budget, each read once as it lies in the file and let go.</summary>
     void ReadEmotions(EmotionAsk ask)
     {
         ask.Reads ??= ReadsOf(ask);
@@ -179,8 +179,7 @@ public sealed partial class RemoteLayer
             }
             else
             {
-                var buffer = emotionBuffer;
-                n = packs.Read(BodySequences.Archive, BodySequences.Entry(dir, ask.Rest[i - clips.Count]), ref buffer);
+                n = packs.ReadThrough(BodySequences.Archive, BodySequences.Entry(dir, ask.Rest[i - clips.Count]), emotionBuffer);
                 Interlocked.Increment(ref EmotionSeqsRead);
             }
             Interlocked.Add(ref EmotionBytes, n);

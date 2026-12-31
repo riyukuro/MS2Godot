@@ -1,4 +1,5 @@
 using Ms2.Formats.Cache;
+using Ms2.Formats.Pack;
 using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
@@ -85,5 +86,20 @@ public class SparingReadsTests
         r.Step(() => false);
         Assert.That(r.Done, Is.True);
         Assert.That(done, Has.Count.EqualTo(16), "15 s of reading");
+    }
+
+    /// <summary>An archive's entry is read as it lies in the file, in pieces of the buffer, and nothing of it is decoded.</summary>
+    [Test]
+    public void AnEntryIsReadThroughAsItLies()
+    {
+        using var small = new SmallPack(("a.xml", "<a>" + string.Concat(Enumerable.Range(0, 900).Select(i => i * 7919))), ("b.xml", "<b/>"));
+        var packs = new PackSet(Path.GetDirectoryName(small.Body)!);
+        var file = File.ReadAllBytes(small.Body);
+        var all = new byte[file.Length];
+        long a = packs.ReadThrough("Xml", "a.xml", all);
+        Assert.That(all.AsSpan(0, (int)a).ToArray(), Is.EqualTo(file.AsSpan(0, (int)a).ToArray()));
+        Assert.That(a, Is.GreaterThan(100));
+        Assert.That(packs.ReadThrough("Xml", "a.xml", new byte[100]), Is.EqualTo(a), "in pieces");
+        Assert.That(a + packs.ReadThrough("Xml", "b.xml", new byte[100]), Is.EqualTo(file.Length));
     }
 }
