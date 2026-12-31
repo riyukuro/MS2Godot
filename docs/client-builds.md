@@ -175,7 +175,7 @@ MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short com
 
 It needs `gh`, `openssl`, Python 3 and a checkout whose `origin` is the repository on GitHub. It downloads the release and signs only when the tag's commit is on
 `main`, `SHA256SUMS.txt` and the files agree, the packages name the same tag, repository and time, they pass
-`package-check.py`, and the game's own public keys accept the result. Only `openssl` opens the private key. The script never replaces
+`package-check.py` against the source of that commit, and the game's own public keys accept the result. Only `openssl` opens the private key. The script never replaces
 a signature, and neither does `publish.sh`, which leaves a release that is out alone and needs no signature itself.
 
 What it does not do:

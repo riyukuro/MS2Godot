@@ -361,8 +361,14 @@ esac
             shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
         os.makedirs(self.path("repo/tools/hooks"))
         shutil.copy(os.path.join(REPO, "tools", "hooks", "scan-assembly.py"), self.path("repo/tools/hooks"))
-        # package-check.py has its own tests
-        write(self.path("repo/tools/release/package-check.py"), "import os, sys\nprint('checked', *sys.argv[1:4], os.path.basename(sys.argv[-1]))\nsys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))\n")
+        # package-check.py has its own tests; this one names the commit it is told to hold the package against
+        write(self.path("repo/tools/release/package-check.py"), """import os, subprocess, sys
+source = sys.argv[sys.argv.index('--repo') + 1]
+at = subprocess.run(['git', '-C', source, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+changed = subprocess.run(['git', '-C', source, 'status', '--porcelain'], check=True, capture_output=True, text=True).stdout.strip()
+print('checked', *sys.argv[1:4], os.path.basename(sys.argv[-1]), 'against', at + changed)
+sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
+""")
         write(self.path("repo/game/scripts/TestHooks.cs"), 'public const string A = "MS2_A_HOOK";\n')
         write(self.path("repo/src/Ms2.Formats/Update/UpdateKeys.cs"), "".join(f'const string K = """\n    {read(self.key(k, "pub")).strip().replace(chr(10), chr(10) + "    ")}\n    """;\n' for k in ("right", "spare")))
         self.git("init", "-q", "-b", "main")
@@ -436,7 +442,7 @@ esac
             self.assertEqual({n: (os.path.getsize(self.path("release", n)), sha256(self.path("release", n))) for n in names.values()}, files)
             self.assertTrue(text.startswith(f"MS2Godot update 1\nrepository o/r\ntag {self.tag}\ncommit {self.sha}\ntime {self.time}\nfile ".encode()))
             for platform in names:
-                self.assertIn(f"checked --platform {platform} --package {names[platform]}", r.stdout)
+                self.assertIn(f"checked --platform {platform} --package {names[platform]} against {self.sha}\n", r.stdout)
 
     def test_a_key_that_is_not_the_games_uploads_nothing(self):
         self.refused("the game would refuse this signature", key="foreign")
@@ -527,6 +533,18 @@ esac
     def test_a_game_with_test_hooks_is_not_signed(self):
         """Such a build takes its public key from the environment."""
         self.release(dll="our game MS2_A_HOOK")
+        self.refused("the linux game has test hooks")
+
+    def test_a_release_is_held_against_the_source_of_its_own_commit(self):
+        """The checkout is often newer than the release: other files in the pack, other hooks."""
+        self.release(dll="our game MS2_LATER")
+        write(self.path("repo/game/scripts/TestHooks.cs"), 'public const string A = "MS2_LATER";\n')
+        self.git("commit", "-qam", "later")
+        r = self.sign()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual(3, r.stdout.count(f" against {self.sha}\n"), r.stdout)
+        self.git("push", "-q", "origin", "main")
+        self.release(dll="our game MS2_LATER")
         self.refused("the linux game has test hooks")
 
     def test_another_origin_is_not_signed_for(self):

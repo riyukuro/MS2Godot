@@ -52,14 +52,17 @@ time=$(git -C "$root" show -s --format=%ct "$commit")
 gh release download "$tag" --repo "$repo" --dir "$tmp/release" || stop "the release cannot be downloaded"
 [ "$(tail -n +2 "$tmp/about" | sed 's/^uploaded //' | LC_ALL=C sort)" = "$(cd "$tmp/release" && LC_ALL=C ls -A)" ] || stop "not every file of $tag was downloaded"
 python3 -IB "$here/update_text.py" write "$tmp/release" "$repo" "$tag" "$commit" "$time" "$tmp/work" || stop "nothing is signed"
+# the packages are held against the source of their own commit, whatever is checked out here
+source=$tmp/source
+{ git clone -q -s --no-checkout "$root" "$source" && git -C "$source" checkout -q --detach "$commit"; } || stop "the source of $commit cannot be checked out"
 name=MS2Godot-${tag#client-}
-check() { python3 -IB "$here/package-check.py" --platform "$1" --package "${@:2}" || stop "nothing is signed: $1 does not pass the package check"; }
+check() { python3 -IB "$here/package-check.py" --platform "$1" --package --repo "$source" "${@:2}" || stop "nothing is signed: $1 does not pass the package check"; }
 check linux "$tmp/release/$name-linux-x86_64.tar.xz"
 check windows "$tmp/release/$name-windows-x86_64.zip"
 if [ -f "$tmp/release/$name-android-arm64.apk" ]; then check android "$tmp/release/$name-android-arm64.apk"; fi
 # a build with the test hooks takes a key from its environment: it is for our tests, never for players
 for p in linux windows; do
-    python3 -IB "$root/tools/hooks/scan-assembly.py" --quiet --repo "$root" "$tmp/work/$p.dll" || stop "nothing is signed: the $p game has test hooks"
+    python3 -IB "$root/tools/hooks/scan-assembly.py" --quiet --repo "$source" "$tmp/work/$p.dll" || stop "nothing is signed: the $p game has test hooks"
 done
 
 # the keys the released game itself has
