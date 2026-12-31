@@ -645,8 +645,8 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Fertig</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>Die Grafik wird für dieses Gerät vorbereitet (einmalig)...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>Die Grafik wird vorbereitet (beim ersten Start und nach manchen Updates)...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>Die Fenster des Spiels werden geöffnet</value>
