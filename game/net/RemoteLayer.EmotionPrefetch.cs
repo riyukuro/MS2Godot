@@ -10,7 +10,7 @@ using Ms2Godot.Movement;
 
 namespace Ms2Godot.Net;
 
-// Another player's first emotion, made ready while it stands in view: a town's players smile, wave and dance all the time, and
+// Another player's first emotion, made ready while it stands in view (and the own player's, read through only): a town's players smile, wave and dance all the time, and
 // each emotion that was the first of its kind read its sequence and its voice from the disk in the frame that began it.
 public sealed partial class RemoteLayer
 {
@@ -42,9 +42,10 @@ public sealed partial class RemoteLayer
     /// <summary>Gender (3 bits), own player (1), job code (12) and face item (32) of the players asked for already.</summary>
     readonly HashSet<long> emotionsAsked = new();
     // the worker's own, one ask at a time: what is listed for each body, what it holds, and the voices read
-    // (the third is the own player's body, which holds none)
-    readonly HashSet<string>[] emotionSeqs = { new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase) };
-    readonly long[] emotionHeld = { 0, 0, EmotionHoldBytes };
+    readonly HashSet<string>[] emotionSeqs = { new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase) };
+    readonly long[] emotionHeld = new long[2];
+    // and the ones listed for the own player: it holds none, so another player's can still be held ready, and the rest is not read again
+    readonly HashSet<string>[] emotionOwnSeqs = { new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase) };
     readonly HashSet<string> emotionVoices = new(StringComparer.OrdinalIgnoreCase);
     readonly byte[] emotionBuffer = GC.AllocateUninitializedArray<byte>(64 << 10);
     List<uint> emotionIds;
@@ -138,7 +139,7 @@ public sealed partial class RemoteLayer
             ids.Sort();
             emotionIds = ids;
         }
-        int body = ask.Own ? 2 : ask.Gender == 0 ? 0 : 1;
+        int body = ask.Gender == 0 ? 0 : 1;
         string dir = BodyDir(ask.Gender);
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (uint id in emotionIds)
@@ -149,9 +150,15 @@ public sealed partial class RemoteLayer
             for (int kind = 0; kind < 5; kind++)
             {
                 string seq = emotion.Animation(kind);
-                if (string.IsNullOrEmpty(seq) || !emotionSeqs[body].Add(seq) || !BodySequences.Exists(packs, dir, seq)) continue;
+                if (string.IsNullOrEmpty(seq)) continue;
+                if (ask.Own)
+                {
+                    if (!emotionSeqs[body].Contains(seq) && emotionOwnSeqs[body].Add(seq) && BodySequences.Exists(packs, dir, seq)) ask.Rest.Add(seq);
+                    continue;
+                }
+                if (!emotionSeqs[body].Add(seq) || !BodySequences.Exists(packs, dir, seq)) continue;
                 long parsed = (long)(packs.SizeOf(BodySequences.Archive, BodySequences.Entry(dir, seq)) * ParsedPerFile);
-                if (emotionHeld[body] + parsed > EmotionHoldBytes) { ask.Rest.Add(seq); continue; }
+                if (emotionHeld[body] + parsed > EmotionHoldBytes) { if (!emotionOwnSeqs[body].Contains(seq)) ask.Rest.Add(seq); continue; }
                 emotionHeld[body] += parsed;
                 ask.Ready.Add(seq);
             }

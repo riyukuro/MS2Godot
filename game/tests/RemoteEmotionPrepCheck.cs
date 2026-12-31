@@ -24,7 +24,8 @@ namespace Ms2Godot.Tests;
 /// - a second player of the same gender, job and face asks for nothing; one of another job reads its voices, no sequence again;
 /// - a read that runs when a field loads or casts are waiting stops, and goes on after it;
 /// - MS2_FILE_CACHE=0 reads no voices, and the first sequences are held ready all the same;
-/// - the own player's are read through, none held ready, and another player of its gender still gets the first ones held ready;
+/// - the own player's are read through, none held ready, and another player of its gender still gets the first ones held ready
+///   and reads none of the rest again;
 /// - when the field leaves, what is waiting is dropped.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -200,9 +201,11 @@ public partial class RemoteEmotionPrepCheck : Node3D
         GD.Print($"remote emotion prep: own player {layer.EmotionSeqsRead - read} sequences read through, {(layer.EmotionVoiceBytes - voice1) / 1024} KB of voices");
         Check(layer.EmotionSeqsRead - read > ready && layer.EmotionVoiceBytes > voice1, "the own player's sequences and voices were not read");
         Check(layer.EmotionSeqsReady == ready && ActionAnims.PrefetchHeldBytes == held1, "the own player's sequences are held in memory");
+        int ownRead = layer.EmotionSeqsRead;
         await Enter(13, ownGender, job);
         Check(await Until(() => layer.EmotionsWaiting == 0, 60000), "the other gender's emotions were not read within a minute");
         Check(layer.EmotionSeqsReady > ready, "after the own player's, another player's sequences are not held ready");
+        Check(layer.EmotionSeqsRead == ownRead, $"{layer.EmotionSeqsRead - ownRead} sequences were read through again for a player of the own player's gender");
 
         Loaded(false);
         await Enter(15, 0, 20);

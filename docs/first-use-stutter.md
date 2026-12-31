@@ -259,6 +259,8 @@ field's load, and keeps nothing: `Xml.m2d`, the UI's layouts and `Character.m2d`
 - **Emotions of other players** follow the same rules (`game/net/RemoteLayer.EmotionPrefetch.cs`, `SparingReads`): the voices of each gender and job that is
   in view are read once in a field and not kept, about 2 MB each and 35 to 43 MB when every job is there, up to a sixteenth of the free memory of their own.
   The read stops between two files while a field loads or a new player's skills are made ready, and on a slow drive also for a new player's gear.
+- **The own player's emotions** go through the same worker when the player is bound to the field: its voices and sequences are read once and none is
+  held ready, so the first play still parses its own sequence. What was read for it is not read again for others of its gender.
 - **`MS2_FILE_CACHE=0`** in the environment turns it off, that of the emotions' voices too.
 
 ## No pipeline compiled in play
