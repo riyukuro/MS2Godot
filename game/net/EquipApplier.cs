@@ -1316,6 +1316,7 @@ public sealed partial class EquipApplier
             // RestoreOriginalTextures: only a copy of the mesh's own can hold a decal
             if (over != null && ModelBuilder.IsCharacterShader(over.Shader))
             {
+                BoostMaterials.Written(over);
                 over.SetShaderParameter(ShaderParam.HasDecal, false);
                 NodeFade.Resync(mesh);
             }
@@ -1324,6 +1325,7 @@ public sealed partial class EquipApplier
         var sm = over ?? NodeFade.Unfaded(mesh, 0) as ShaderMaterial;
         if (sm == null || !ModelBuilder.IsCharacterShader(sm.Shader)) return;
         var copy = over ?? MaterialCopy.Of(sm);
+        BoostMaterials.Written(over);
         var cust = CustomizeOverride?.Invoke(item.Id)
             ?? Ms2.Ui.Items.ItemFiles.ColourHead(im, () => packs.Exists("Xml", $"itemdata/{item.Id / 100000}.xml") ? null : ItemRowFiles.Item(item.Id));
         bool tint = cust != null && Ms2.Ui.Items.ItemModelTable.HeadOf(cust, Array.Empty<int>()).ColorEnabled;
@@ -1489,6 +1491,7 @@ public sealed partial class EquipApplier
             var over = n.GetSurfaceOverrideMaterial(s) as ShaderMaterial;
             var sm = over ?? own;
             if (sm == null || !ModelBuilder.IsCharacterShader(sm.Shader)) continue;
+            BoostMaterials.Written(over);
             if (tex == null)
             {
                 if (over == null || own == null) continue;
@@ -2218,6 +2221,7 @@ public sealed partial class EquipApplier
         if (sm == null || sm.GetShaderParameter(ShaderParam.Skin).AsBool() != skin) return null;
         if (over != null && TextureOverrideEffect.DyeUnder(n, 0) is { } under) over = under;
         var copy = over ?? MaterialCopy.Of(sm);
+        BoostMaterials.Written(over);
         if (c0 is { } a) copy.SetShaderParameter(ShaderParam.Color0, V(a));
         if (c1 is { } b) copy.SetShaderParameter(ShaderParam.Color1, V(b));
         if (c2 is { } c) copy.SetShaderParameter(ShaderParam.Color2, V(c));
@@ -2894,6 +2898,7 @@ public sealed partial class EquipApplier
                     if (m != null && TextureOverrideEffect.DyeUnder(mi, 0) is { } under) m = under;
                     if (m != null)
                     {
+                        BoostMaterials.Written(m);
                         m.SetShaderParameter(ShaderParam.Color0, c.C0);
                         m.SetShaderParameter(ShaderParam.Color1, c.C1);
                         m.SetShaderParameter(ShaderParam.Color2, c.C2);

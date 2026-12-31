@@ -1016,6 +1016,11 @@ public sealed partial class NpcLayer
 
     /// <summary>The removed npcs whose bodies stay (WorldService m_178), oldest first.</summary>
     readonly List<Inst> leaving = new();
+    // the blended copies the fades of the bodies in it draw with, one per material and not one per body; empty when it is
+    readonly Dictionary<ShaderMaterial, ShaderMaterial> fadeCopies = new();
+    /// <summary>For the check: how many fade copies the bodies leaving share now, and a layer that shares none.</summary>
+    internal int FadeCopies => fadeCopies.Count;
+    internal bool OwnFadeCopies;
     readonly List<Inst> resync = new();          // bodies on the engine's route whose player is read again (SyncBaked)
     long frame;                                  // the layer's frames (Process calls)
 
@@ -1036,6 +1041,7 @@ public sealed partial class NpcLayer
             var l = leaving[k];
             if (!Ms2.Net.Replay.NpcSpawnFade.Expired(l.RemovedAt, Now)) continue;
             leaving.RemoveAt(k);
+            if (leaving.Count == 0) fadeCopies.Clear();
             if (LiveSession.LiveCheck) GD.Print($"live: npc {l.NpcId} body freed {Now - l.RemovedAt:0.000} s after its removal");
             // CNpc::vfunc_14 (unit_14108e1e0_npcactorandvibrate.cpp:613-622), the timed list's expiry: the body's music tracker
             // goes (its own entity id: a new boss of the object id keeps its entry), then the terrain box
@@ -1075,7 +1081,7 @@ public sealed partial class NpcLayer
         i.FadeMeshes ??= new List<MeshInstance3D>();
         NodeFade.Collect(i.Visual, i.FadeMeshes);
         i.Fade = fade;
-        NodeFade.Set(i.FadeMeshes, fade.Alpha(Now));
+        SetFade(i, fade, fade.Alpha(Now));
         i.BoostMaterials = null;
     }
 
@@ -1084,8 +1090,16 @@ public sealed partial class NpcLayer
     {
         var f = i.Fade.Value;
         bool over = f.Over(Now);
-        NodeFade.Set(i.FadeMeshes, over ? f.To : f.Alpha(Now));
+        SetFade(i, f, over ? f.To : f.Alpha(Now));
         if (over) { i.Fade = null; i.BoostMaterials = null; }
+    }
+
+    /// <summary>The fade's value on the body's meshes. A removed body fades out and is freed, so the bodies leaving share the
+    /// copies they are drawn with; a body that fades in stays and is written to (hits, dyes), so its copies are its own.</summary>
+    void SetFade(Inst i, Ms2.Net.Replay.AlphaFade fade, float alpha)
+    {
+        if (fade.To <= 0f && alpha < 1f && !OwnFadeCopies) NodeFade.Out(i.FadeMeshes, alpha, fadeCopies);
+        else NodeFade.Set(i.FadeMeshes, alpha);
     }
 
     /// <summary>CEffectService::RemoveTracked on a live npc (effectservice.cpp:1688-1701): its spawn fade (the tracked
@@ -2282,18 +2296,27 @@ public sealed partial class NpcLayer
     /// character shader's color_boost here, in place of the nif's own value. The shadow-only twins draw no colour. A surface
     /// drawn with its mesh's own material takes a copy of it (and of its passes) as its surface override first: the mesh and
     /// its materials are shared by every body of the model (<see cref="ModelBuilder.Build(ModelData, string, Dictionary{ModelMesh, ArrayMesh})"/>).
+    /// So does a mesh that draws a fade's copy other bodies draw too (<see cref="NodeFade.IsShared"/>).
     /// </summary>
     internal static void GatherBoostMaterials(Node n, List<ShaderMaterial> into)
     {
         if (n is GeometryInstance3D g && g.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly)
         {
-            if (g.MaterialOverride is ShaderMaterial o) AddPasses(o, into);
+            if (g.MaterialOverride is ShaderMaterial o)
+            {
+                if (NodeFade.IsShared(o) && HasCharacterPass(o)) g.MaterialOverride = o = OwnCopy(o);
+                AddPasses(o, into);
+            }
             else if (g is MeshInstance3D mi && mi.Mesh != null)
                 for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
                 {
                     var sm = mi.GetSurfaceOverrideMaterial(s) as ShaderMaterial;
                     if (sm == null && mi.Mesh.SurfaceGetMaterial(s) is ShaderMaterial shared && HasCharacterPass(shared))
+                    {
                         mi.SetSurfaceOverrideMaterial(s, sm = OwnCopy(shared));
+                        BoostMaterials.Copied(sm, shared);
+                    }
+                    else if (NodeFade.IsShared(sm) && HasCharacterPass(sm)) mi.SetSurfaceOverrideMaterial(s, sm = OwnCopy(sm));
                     if (sm != null) AddPasses(sm, into);
                 }
         }

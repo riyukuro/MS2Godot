@@ -30,6 +30,28 @@ public static class BoostMaterials
         public int Stamp => Own + Swaps;
     }
 
+    // a surface's copy a boost put on (NpcLayer.GatherBoostMaterials) -> the mesh's own material it is a copy of, as long as
+    // nothing but a boost wrote it
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderMaterial, ShaderMaterial> sources = new();
+
+    /// <summary><paramref name="copy"/> was made of <paramref name="own"/> for a boost, which writes its color_boost only.</summary>
+    internal static void Copied(ShaderMaterial copy, ShaderMaterial own) => sources.AddOrUpdate(copy, own);
+
+    /// <summary>The material <paramref name="m"/> differs from in its color_boost at most (<see cref="Copied"/>), null when it is
+    /// no boost's copy or something wrote it since (<see cref="Written"/>).</summary>
+    internal static ShaderMaterial SourceOf(ShaderMaterial m) => sources.TryGetValue(m, out var own) ? own : null;
+
+    /// <summary>A writer of another value (a dye, a decal) wrote the surface override <paramref name="m"/> in place, which may be
+    /// a boost's copy: it is a material of its own from now on. Every such writer calls this.</summary>
+    internal static void Written(ShaderMaterial m) { if (m != null) sources.Remove(m); }
+
+    /// <summary>The color_boost <paramref name="m"/> draws with (the shader's default, 1, when it holds none).</summary>
+    internal static float Drawn(ShaderMaterial m)
+    {
+        using var v = m.GetShaderParameter(ShaderParam.ColorBoost);
+        return v.VariantType == Variant.Type.Nil ? 1f : v.AsSingle();
+    }
+
     // actor root id -> the watches on it. Built at a boost's start and cleared at its end; a swap walks up from its node to a root.
     static readonly Dictionary<ulong, List<Watch>> roots = new();
     static int pruneAt = 64;
