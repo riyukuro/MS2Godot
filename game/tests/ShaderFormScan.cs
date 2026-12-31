@@ -125,7 +125,13 @@ public partial class ShaderFormScan : Node
                 var scene = EffectScene.Load(GlowWeights.Load(spec, packs, archive, nif));
                 foreach (var mirrored in new[] { false, true })
                     foreach (var soft in new[] { false, true })
-                        Net.EffectInstance.FormsOf(scene, mirrored, soft, true, (s, f) => mine.Add((s, f, $"{from} effect{(mirrored ? " mirrored" : "")}{(soft ? " soft" : "")}")));
+                    {
+                        // placed in the field, then played: a mesh drawn alike both times counts once
+                        string kind = $"{from} effect{(mirrored ? " mirrored" : "")}{(soft ? " soft" : "")}";
+                        var placed = new HashSet<(Shader, ulong)>();
+                        Net.EffectInstance.FormsOf(scene, mirrored, soft, true, (s, f) => { placed.Add((s, f)); mine.Add((s, f, kind)); });
+                        Net.EffectInstance.FormsOf(scene, mirrored, soft, true, (s, f) => { if (!placed.Contains((s, f))) mine.Add((s, f, kind)); }, played: true);
+                    }
             }
             catch (Exception) { System.Threading.Interlocked.Increment(ref unread); }
         lock (seen)

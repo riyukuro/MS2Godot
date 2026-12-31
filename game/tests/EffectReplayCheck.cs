@@ -56,18 +56,19 @@ public partial class EffectReplayCheck : Node3D
     static void Add(StringBuilder s, in Vector3 v) => s.Append(N(v.X)).Append(',').Append(N(v.Y)).Append(',').Append(N(v.Z)).Append(' ');
     static void Add(StringBuilder s, in Transform3D w) { Add(s, w.Basis.X); Add(s, w.Basis.Y); Add(s, w.Basis.Z); Add(s, w.Origin); }
 
-    static void Values(StringBuilder row, ShaderMaterial s)
+    static void Values(StringBuilder row, GeometryInstance3D drawn, ShaderMaterial s)
     {
         if (!uniforms.TryGetValue(s.Shader, out var names))
         {
             var list = new List<(StringName, string)>();
             foreach (var p in s.Shader.GetShaderUniformList()) { string n = (string)p.AsGodotDictionary()["name"]; list.Add((n, n)); }
+            foreach (string n in ShaderDefault.OnInstance(s.Shader)) list.Add((n, n));
             uniforms[s.Shader] = names = list.ToArray();
         }
         row.Append(" shader=").Append(s.Shader.GetInstanceId()).Append(" order=").Append(s.RenderPriority);
         foreach (var (name, text) in names)
         {
-            using var v = ShaderDefault.Get(s, text);
+            using var v = ShaderDefault.Get(drawn, s, text);
             switch (v.VariantType)
             {
                 case Variant.Type.Nil: break;
@@ -109,7 +110,7 @@ public partial class EffectReplayCheck : Node3D
                 case MeshInstance3D m:
                     row.Append("mesh ").Append(m.Mesh?.GetInstanceId() ?? 0).Append(" layers=").Append(m.Layers).Append(" cast=").Append((int)m.CastShadow).Append(' ');
                     Add(row, m.GlobalTransform);
-                    if (m.MaterialOverride is ShaderMaterial s) Values(row, s);
+                    if (m.MaterialOverride is ShaderMaterial s) Values(row, m, s);
                     if (shared.TryGetValue(m.GetInstanceId(), out var ms)) { if (F(ms.GetType(), "Each").GetValue(ms) != null) State(row, ms); if (count) cloneRows++; }
                     else if (count) meshRows++;
                     break;
@@ -118,7 +119,7 @@ public partial class EffectReplayCheck : Node3D
                     if (live == 0) break;
                     row.Append("quads ").Append(live).Append(' ');
                     Add(row, q.GlobalTransform);
-                    if (q.Multimesh.Mesh.SurfaceGetMaterial(0) is ShaderMaterial sq) Values(row, sq);
+                    if (q.Multimesh.Mesh.SurfaceGetMaterial(0) is ShaderMaterial sq) Values(row, q, sq);
                     var buf = q.Multimesh.Buffer;
                     int floats = Math.Min(buf.Length, live * 20);
                     if (floats == 0) unread++;
