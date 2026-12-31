@@ -31,12 +31,19 @@ public partial class HudScene
         board.Level = () => PlayerLevel;
         dtEventChanged = () => { if (!DtEventOpen && board.HasReward(PlayerLevel)) OpenDtEvent(); };
         live.DtRewards.Changed += dtEventChanged;
-        Action<Ms2.Net.Packets.DtRewardEvent> started = e => { if (DtEventOpen) dtEvent.OnEventStarted(e); };   // OnStart: CreateRewardItem on the open dialog
+        Action<Ms2.Net.Packets.DtRewardEvent> started = e =>                                                    // OnStart: CreateRewardItem on the open dialog
+        {
+            if (DtEventOpen) dtEvent.OnEventStarted(e);
+            adPush?.OnNotifyGameEventChanged("DTReward", 0, board.HasReward(PlayerLevel));
+        };
         Action<Ms2.Net.Packets.DtRewardEvent> ended = e =>                                                      // vfunc_6
         {
-            if (dtEvent == null) return;
-            dtEvent.RemoveEvent(e.Id);
-            if (DtEventOpen && !board.HasReward(PlayerLevel)) dtEvent.Close();
+            if (dtEvent != null)
+            {
+                dtEvent.RemoveEvent(e.Id);
+                if (DtEventOpen && !board.HasReward(PlayerLevel)) dtEvent.Close();
+            }
+            adPush?.OnNotifyGameEventChanged("DTReward", 1, board.HasReward(PlayerLevel));
         };
         live.DtRewards.Started += started;
         live.DtRewards.Ended += ended;

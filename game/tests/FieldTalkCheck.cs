@@ -98,6 +98,7 @@ public partial class FieldTalkDriver : Node
             if (Asked("guide")) await Guides();
             if (Asked("post")) await Post();
             if (Asked("widget")) await Widget();
+            if (Asked("badges")) await Badges();
         }
         catch (Exception e) { Fail(e.ToString()); }
         Say($"{(failures == 0 ? "PASS" : "FAIL")} ({failures} failure(s))");

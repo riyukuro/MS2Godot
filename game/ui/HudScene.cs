@@ -185,6 +185,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareKillCastArt();
         PrepareGuideArt();
         PrepareEventWidgetArt();
+        PrepareAdPushArt();
         PrepareActionTooltipArt();
         PrepareUpperHudArt();
         PrepareSystemTextArt();

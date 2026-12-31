@@ -57,6 +57,7 @@ public partial class NativeArtCostCheck : Node
         ("quest post box", QuestPostCanvas.Movie, QuestPostCanvas.Ask, 200),
         ("guide", GuideCanvas.Movie, GuideCanvas.Ask, 800),
         ("event widget", EventWidgetCanvas.Movie, EventWidgetCanvas.Ask, 250),
+        ("limited offers", AdPushCanvas.Movie, AdPushCanvas.Ask, 250),
         ("event entrance", GlobalPortalCanvas.Movie, GlobalPortalCanvas.Ask, 1900),
         ("alliance banner", FameNotifyCanvas.Movie, FameNotifyCanvas.Ask, 9000),
         ("event introduction", EventIntroduceCanvas.Movie, EventIntroduceCanvas.Ask, 300),

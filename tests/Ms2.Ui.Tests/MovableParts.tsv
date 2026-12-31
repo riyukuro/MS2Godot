@@ -7,7 +7,7 @@
 # none     has no movie of the client's
 Achieve	AchieveWindowHost	bar
 ActionTooltip	NativeActionTooltip	fixed
-AdPushDialog	movie	fixed
+AdPushDialog	NativeAdPushBadges	part
 AdPushLimitedDialog	AdPushLimitedWindowHost	bar
 AdventureLevel	AdventureLevelWindowHost	bar
 AdventureLevelExpBar	NativeExpBar	fixed

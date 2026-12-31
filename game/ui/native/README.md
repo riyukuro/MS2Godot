@@ -214,6 +214,7 @@ character to turn. A window says where its parts are and what a click does. `Rew
 | tutorial line, panel, tip, arrows | `NativeGuide` | `GuideCanvas` |
 | box of finished quests | `QuestPostWindow` | `QuestPostCanvas` |
 | an event's small widget | `NativeEventWidget` | `EventWidgetCanvas` |
+| the minimized limited offers | `NativeAdPushBadges` | `AdPushCanvas` |
 | entrance of a mass event | `NativeGlobalPortal` | `GlobalPortalCanvas` |
 | the pad's menu bar | `NativeGamePadMenu` | `GamePadMenuCanvas` |
 | an alliance's banner | `NativeFameNotify` | `FameNotifyCanvas` |

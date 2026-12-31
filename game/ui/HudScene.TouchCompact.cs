@@ -119,6 +119,7 @@ public partial class HudScene
     void SyncTouchCompact()
     {
         SizeEventWidgets();
+        SizeAdPush();
         FoldTouchMovies();
         SyncTouchMap();
     }
@@ -139,6 +140,7 @@ public partial class HudScene
         FoldTouchMovie(upperHud, menu || noticeOver);
         FoldTouchMovie(notice, menu || !noticeOver && TouchAway(TouchHudPart.Notice));
         if (eventWidgets != null) foreach (var m in eventWidgets) FoldTouchMovie(m, menu);
+        FoldTouchMovie(adPushMovie, menu);
         // at home: the owner's words, the house's tools and its points stand where a PC has room; here that is over the quests and the chat.
         // The page for fingers has all of it
         bool house = menu || page;

@@ -143,19 +143,18 @@ public partial class HudScene
     MovieDialog TouchNavigator()
     {
         MovieDialog any = null;     // the event widgets share one place
-        if (eventWidgets != null)
-            foreach (var m in eventWidgets)
-            {
-                if (m?.Host?.Controller is LevelUpPackageWidgetController) return m;
-                any ??= m;
-            }
+        foreach (var m in WidgetRow())
+        {
+            if (m?.Host?.Controller is LevelUpPackageWidgetController) return m;
+            any ??= m;
+        }
         return any;
     }
 
     /// <summary>The events' widgets are large enough for a finger on a phone and reach below the small map: they take their room only
     /// while the menu shows them, so that the chat line stands under the map at all other times.</summary>
     static bool WidgetsWait(TouchHudPart part, MovieDialog m) =>
-        part == TouchHudPart.Navigator && m is { Folded: true, Host.Controller: EventWidgetController { Native.Phone: true } };
+        part == TouchHudPart.Navigator && m is { Folded: true, Host.Controller: EventWidgetController { Native.Phone: true } or AdPushDialogController { Native.Phone: true } };
 
     /// <summary>A bit for each part that shows; a part whose movie was loaded again and is not where it was put changes it too.</summary>
     ulong TouchPartsShown()
@@ -324,7 +323,7 @@ public partial class HudScene
         // the handle is moved inside its part, not with the loader: its home is where it stands without that
         if (part == TouchHudPart.Notice && NativeNotice is { Away: true } handle) r.Position -= new Vector2(0f, (float)handle.HandleDown * unit);
         if (part == TouchHudPart.Navigator)     // they stand in a row, which is moved as one
-            foreach (var other in eventWidgets)
+            foreach (var other in WidgetRow())
                 if (other != m && MovieDialog.IsShownOrFolded(other) && other.Host?.Entity is AsContainer { EffectivelyVisible: true } o && TouchRect(other, o) is { Size: { X: > 0, Y: > 0 } } beside) r = r.Merge(beside);
         if (r.Size.X <= 0f || r.Size.Y <= 0f) return;
         r.Position -= shift;
@@ -390,7 +389,7 @@ public partial class HudScene
         bool moves = loader.Matrix.Tx != x || loader.Matrix.Ty != y;
         ShiftTouchLoader(loader, x, y, scale);
         if (part == TouchHudPart.Navigator)
-            foreach (var other in eventWidgets) if (other != m && IsInstanceValid(other) && !other.Released && other.Player?.HostLoader is { } same) ShiftTouchLoader(same, x, y, 1.0);
+            foreach (var other in WidgetRow()) if (other != m && IsInstanceValid(other) && !other.Released && other.Player?.HostLoader is { } same) ShiftTouchLoader(same, x, y, 1.0);
         if (part == TouchHudPart.Minimap && moves) EventFieldMinimapLoaded();      // the event field's notices stand by its left edge
         (touchMovedX[i], touchMovedY[i]) = (x, y);
         touchMoved[i] = x != 0.0 || y != 0.0 || scale != 1.0 ? m : null;
@@ -906,7 +905,7 @@ public partial class HudScene
             if (touchMoved[i] is { } m) HomeTouchMovie(m);
             touchMoved[i] = null;
         }
-        if (eventWidgets != null) foreach (var m in eventWidgets) HomeTouchMovie(m);
+        foreach (var m in WidgetRow()) HomeTouchMovie(m);
         if (minimapMoved && layout) EventFieldMinimapLoaded();
         foreach (ref var n in CollectionsMarshal.AsSpan(touchNudges))
         {

@@ -198,6 +198,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, QuestPostCanvas.Movie, QuestPostCanvas.Ask, typeof(QuestPostCanvas));
         Walk(set, assets, GuideCanvas.Movie, GuideCanvas.Ask, typeof(GuideCanvas));
         Walk(set, assets, EventWidgetCanvas.Movie, EventWidgetCanvas.Ask, typeof(EventWidgetCanvas));
+        Walk(set, assets, AdPushCanvas.Movie, AdPushCanvas.Ask, typeof(AdPushCanvas));
         Walk(set, assets, GlobalPortalCanvas.Movie, GlobalPortalCanvas.Ask, typeof(GlobalPortalCanvas));
         Walk(set, assets, GamePadMenuCanvas.Movie, GamePadMenuCanvas.Ask, typeof(GamePadMenuCanvas));
         Walk(set, assets, FameNotifyCanvas.Movie, FameNotifyCanvas.Ask, typeof(FameNotifyCanvas));

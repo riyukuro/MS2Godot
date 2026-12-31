@@ -135,7 +135,6 @@ public partial class HudScene
     {
         if (adPush != null && (adPushMovie == null || !adPush.IsClosed)) return adPush;
         DropAdPush();   // the field unload closed it (CloseClosableDialogs): the client opens it again at each entry
-        menuModel ??= NewModel();
         var live = Net.LiveSession.Instance;
         var buyer = adPushFlow?.Buyer ?? (live != null ? BuildAdPushBuyer(live) : null);
         var c = new AdPushDialogController
@@ -143,12 +142,16 @@ public partial class HudScene
             ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             LocalPlayerReady = () => live == null || live.SelfObjectId >= 0,
             CanPush = buyer != null ? p => MeratProductRules.IsPushable(p, buyer) : null,
+            AccountFolder = CharacterFolder.ForAccount,
+            Minimap = EventFieldMinimap,
+            EventBoard = AdPushEventBoard,
+            HasDtReward = () => live?.DtEventBoard.HasReward(PlayerLevel) == true,
         };
         (adPushOffers ??= new AdPushLimitedWindows { Create = OpenAdPushLimited }).Follow(c);
         adPush = c;
         if (uiRoot != null)
         {
-            adPushMovie = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+            adPushMovie = NewAdPush(c);
             uiRoot.AddChild(adPushMovie);
         }
         return c;
