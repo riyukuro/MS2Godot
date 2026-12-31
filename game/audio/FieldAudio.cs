@@ -2199,6 +2199,42 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         PredecodeEvents(into => table.SoundEvents(files, jobCode, jobOff, into, new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
     }
 
+    /// <summary>
+    /// On a pool thread: every clip the effect files <paramref name="xmls"/> can play for an owner of job code <paramref name="jobCode"/>
+    /// is looked up (its bank opened the first time) and its bytes read once through <paramref name="buffer"/>, for sounds that may be
+    /// asked for but are too many to keep (the voices of every emotion of the players in view): the files are then in the system's
+    /// cache, none of it in ours, and the first play opens its clip without waiting for the disk. One clip at a time; it ends when the
+    /// field leaves. <paramref name="seen"/>: the events done already. The bytes read.
+    /// </summary>
+    internal long ReadThroughEffectSounds(Ms2.Formats.World.EffectTable table, IReadOnlyList<string> xmls, int jobCode, bool jobSoundDisabled,
+        HashSet<string> seen, byte[] buffer)
+    {
+        var lib = library;
+        if (lib == null || table == null) return 0;
+        var paths = new List<string>();
+        long read = 0;
+        for (int i = 0; i < xmls.Count; i++)
+        {
+            if (System.Threading.Volatile.Read(ref poolClosed)) break;
+            paths.Clear();
+            table.SoundEvents(new[] { xmls[i] }, jobCode, jobSoundDisabled, paths, seen);
+            foreach (var path in paths)
+            {
+                try
+                {
+                    if (lib.ResolveEventClips(path) is not { } clips) continue;
+                    foreach (var clip in clips)
+                    {
+                        if (System.Threading.Volatile.Read(ref poolClosed)) return read;
+                        if (clip != null) read += clip.ReadThrough(buffer);
+                    }
+                }
+                catch (Exception ex) { EngineCalls.Warn($"audio: read ahead {path}: {ex.Message}"); }
+            }
+        }
+        return read;
+    }
+
     static readonly object dropSoundGate = new();
     static PackSet dropSoundPacks;
     static string[] dropSoundEvents;
