@@ -75,6 +75,8 @@ public sealed partial class EquipApplier
         public Image Img;
         /// <summary>Their size; taken for this large until they are decoded.</summary>
         public volatile int Bytes = 256 << 10;
+        /// <summary>A worn effect loads it after the dress (<see cref="Ui.EffectNif.Ahead.Later"/>): the dress makes it.</summary>
+        public bool Later;
     }
 
     /// <summary>The most bytes of pixels that wait for a dress: past it a prep's own decodes start when others were dressed. A crowd
@@ -571,6 +573,7 @@ public sealed partial class EquipApplier
                                 gearTextures[t.Key] = gt = new GearTexture { Key = t.Key, Archive = t.Archive, Entry = t.Entry };
                                 (decode ??= new()).Add(gt);
                             }
+                            gt.Later |= m.Fx?.Later.Contains(t.Key) == true;
                             gt.Refs++;
                             p.Textures.Add(gt);
                         }
@@ -760,6 +763,7 @@ public sealed partial class EquipApplier
     {
         foreach (var t in p.Staged)
         {
+            if (t.Later) mb.MakeStaged(t.Archive, t.Entry);   // the effect's first particle finds the texture
             var img = mb.Unstage(t.Key);
             if (img == null) continue;   // the dress took them
             if (t.Refs > 0 && !NifCache.HasTexture(packs, t.Key))

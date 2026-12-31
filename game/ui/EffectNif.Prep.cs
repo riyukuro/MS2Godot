@@ -24,6 +24,8 @@ public static partial class EffectNif
         internal List<string> Warnings;
         /// <summary>The texture files the entry's meshes and particle systems load (key, pack, entry).</summary>
         public readonly List<(string Key, string Archive, string Entry)> Textures = new();
+        /// <summary>The keys among them a mesh-particle system's clones load: with the first particle, after the build.</summary>
+        public readonly HashSet<string> Later = new(StringComparer.Ordinal);
     }
 
     /// <summary>The lower-case entry of a part's nif file.</summary>
@@ -69,6 +71,9 @@ public static partial class EffectNif
         Find(ModelBuilder.EffectDir(entry));      // the model's names by the effect texture lookup (ModelBuilder.BuildEffect)
         if (a.Particles.Scene != null) Net.EffectPreload.TextureNames(a.Particles.Scene, names);
         Find(null);                               // the systems' by the builder's order (EffectInstance)
+        if (a.Particles.Scene != null) Net.EffectPreload.TextureNames(a.Particles.Scene, names, masters: true);
+        foreach (var n in names)
+            if (builder.FindTexture(n, false, null) is { Entry: not null } at) a.Later.Add(builder.TextureKey(at.Archive, at.Entry));
         ModelBuilder.ReadyShaders(md, plain: true, baked: false);
         Net.EffectInstance.ReadyShaders(a.Particles.Scene);
         return a;
