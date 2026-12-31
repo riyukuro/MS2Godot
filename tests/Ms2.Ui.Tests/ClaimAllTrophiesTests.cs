@@ -134,8 +134,6 @@ public class ClaimAllTrophiesTests
         var (c, _) = Make();
         ClaimAllTrophies.Attach(c, Server(true));
         for (int i = 0; i < 200; i++) c.Many.Ready();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) c.Many.Ready();
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) c.Many.Ready(); }), Is.Zero);
     }
 }
