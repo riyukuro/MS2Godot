@@ -27,6 +27,7 @@ public partial class QuitFinalizers : Node
         if (GameUpdate.Begin()) System.Environment.Exit(0);     // a new version takes over: nothing of this run is there yet
         EngineNeeds.Look();    // may end a check run here, before anything is marked or opened
         CrashReport.Begin();   // the run's mark for the crash report, first thing in the game's own start
+        StartGuard.Begin();
         Ms2.Formats.World.GameStrings.Warning = EngineCalls.Warn;   // a translation file left out (any thread)
         AlphaSortGuard.Attach(this);   // the main window's world
         AndroidFiles.ListenForLowMemory();

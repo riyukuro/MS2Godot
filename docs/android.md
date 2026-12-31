@@ -95,6 +95,13 @@ hold is compiled on the phone as before, and so is the UI code, which is made on
 - They are linked without relaxation: Mono reads the entries of their jump tables on arm64 and aborts at one the linker rewrote. x64 has no
   such step, so an x64 emulator build proves nothing about it: `tools/release/package-check.py` looks at every entry of the arm64 APK.
 - The engine finds the libraries with a change of ours ([engine changes](engine-changes.md)). An older one would ignore them, so the export stops at its template.
+- A library that is broken on some phone would end the app at every start, before the launcher can offer the version that corrects it.
+  So the engine keeps a note, `.dotnet_start` in the app's data folder, from before .NET starts until the first page is drawn
+  (`StartGuard`, project setting `dotnet/android/guard_compiled_code`). If the last start of the same installation left its note, this
+  one runs without the libraries: slower. The start after it tries them again; each further failure in a row costs ten starts without them.
+  This is only the net under a crash, which still has to be found and corrected: a start that goes without the libraries writes one line
+  to the log, and the bug report has it as "failed starts" from then on (how many in a row, the app's version, the device; kept in
+  `failed-starts.txt` in the app's data folder). An update starts afresh, and a start the player left (home, another app) does not count.
 - `tools/android/aot/client.aotprofile.xz` is the recording: names of methods, nothing of the game's data. A method that was renamed
   or changed its parameters since is left out without a word, so a new one now and then keeps the gain. Only the numbers in the names
   Godot generates for a node class (every new member moves them) are brought up to date at the export.

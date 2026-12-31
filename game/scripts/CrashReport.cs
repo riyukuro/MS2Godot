@@ -173,13 +173,16 @@ public static class CrashReport
     }
 
     /// <summary>The build of this run, for its log: a report names it even when the player has updated since.</summary>
-    static string BuildLine
+    static string BuildLine => $"build {BuildCommit}, engine {Engine.GetVersionInfo()["string"]}, .NET {System.Environment.Version}";
+
+    /// <summary>The commit this game was built from.</summary>
+    internal static string BuildCommit
     {
         get
         {
             var (commit, dirty) = DebugInfoText.SplitBuildVersion(System.Reflection.CustomAttributeExtensions
                 .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(CrashReport).Assembly)?.InformationalVersion);
-            return $"build {(string.IsNullOrEmpty(commit) ? "unknown" : commit)}{(dirty ? " (changed)" : "")}, engine {Engine.GetVersionInfo()["string"]}, .NET {System.Environment.Version}";
+            return (string.IsNullOrEmpty(commit) ? "unknown" : commit) + (dirty ? " (changed)" : "");
         }
     }
 

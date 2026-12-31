@@ -4,11 +4,13 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
-[2027-01-03]
+[2027-01-04]
 en: Windows and Linux: a new version has an Update button. It downloads and checks the version and starts it; your files and settings stay.
 ko: Windows, Linux: \uC0C8 \uBC84\uC804 \uC54C\uB9BC\uC5D0 \uC5C5\uB370\uC774\uD2B8 \uBC84\uD2BC\uC774 \uC0DD\uACBC\uC2B5\uB2C8\uB2E4. \uBC1B\uC544\uC11C \uD655\uC778\uD55C \uB4A4 \uC0C8 \uBC84\uC804\uC744 \uC2DC\uC791\uD558\uBA70, \uD30C\uC77C\uACFC \uC124\uC815\uC740 \uADF8\uB300\uB85C \uB0A8\uC2B5\uB2C8\uB2E4.
 en: The game now looks for a new version once a day. The options turn it off: Backup & Support, Check for client updates.
 ko: \uC774\uC81C \uD558\uB8E8\uC5D0 \uD55C \uBC88 \uC0C8 \uBC84\uC804\uC774 \uC788\uB294\uC9C0 \uD655\uC778\uD569\uB2C8\uB2E4. \uC635\uC158\uC758 \uBC31\uC5C5 \uBC0F \uC9C0\uC6D0 > \uD074\uB77C\uC774\uC5B8\uD2B8 \uC5C5\uB370\uC774\uD2B8 \uD655\uC778\uC5D0\uC11C \uB04C \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+
+[2027-01-03]
 en: Mailbox: a new button, Collect All Mail, takes the items and money of the letters on all pages. Offers and wedding invitations stay (#265).
 ko: \uC6B0\uD3B8\uD568: \uC0C8 \uBC84\uD2BC "\uBAA8\uB4E0 \uC6B0\uD3B8 \uBC1B\uAE30"\uAC00 \uBAA8\uB4E0 \uD398\uC774\uC9C0\uC758 \uC6B0\uD3B8\uC5D0\uC11C \uC544\uC774\uD15C\uACFC \uBA54\uC18C\uB97C \uD55C \uBC88\uC5D0 \uBC1B\uC2B5\uB2C8\uB2E4. \uAD6C\uB9E4 \uC81C\uC548\uACFC \uCCAD\uCCA9\uC7A5\uC740 \uADF8\uB300\uB85C \uB461\uB2C8\uB2E4 (#265).
 en: New characters: a picture that shows only one colour is no longer used as the profile picture.

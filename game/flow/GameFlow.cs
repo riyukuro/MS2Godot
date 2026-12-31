@@ -175,6 +175,7 @@ public partial class GameFlow : Node
         bool scripted = shotDir != null || !string.IsNullOrEmpty(TestHooks.Env(Hook.LIVE_ACCOUNT)) || !string.IsNullOrEmpty(TestHooks.Env(Hook.LIVE_AUTO));
         newsAt = WhatsNew.OpensAt(firstScene, DisplayServer.GetName() == "headless", scripted, start.Mode);
         GetTree().SceneChanged += ShowNews;
+        GetTree().SceneChanged += FirstPage;
         Go(start.Mode == LaunchMode.Launcher ? State.Launcher : State.Login);
 #if MS2_LIVEDRIVE
         if (Net.LiveSession.Enabled) _ = Net.LiveSession.AutoDrive(this);
@@ -300,6 +301,7 @@ public partial class GameFlow : Node
     public override void _ExitTree()
     {
         GetTree().SceneChanged -= ShowNews;
+        GetTree().SceneChanged -= FirstPage;
         StopLoginAudio();
         MusicController.ResetShared();   // WorldService::OnShutdown (worldservice_1.cpp:10583) -> CSoundEventMgr::ResetMusicState
         FieldAudio.ResetSession();   // and no music read ahead is kept
@@ -342,6 +344,9 @@ public partial class GameFlow : Node
 
     /// <summary>Where this start still has to show what is new.</summary>
     WhatsNew.Place newsAt;
+
+    /// <summary>The launcher, or the login scene of a start without it; the ones after it change nothing.</summary>
+    void FirstPage() => StartGuard.PageShown(GetTree());
 
     void ShowNews()
     {
