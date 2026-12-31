@@ -32,7 +32,7 @@ public sealed partial class RemoteLayer
     /// <summary>Held adds dressed before their prep was done: a record hit them or a packet caught up to them or changed them
     /// (for logs and checks; each one waited for its workers on the main thread).</summary>
     public static int GearForcedTakes;
-    /// <summary>Checks only: no prep counts as done until cleared, so an add stays held across frames.</summary>
+    /// <summary>Checks only: no prep counts as done until cleared, so an add, or a gear change (the own one too), stays held across frames.</summary>
     public static bool GearPrepPaused;
 
     /// <summary>An add waiting for its gear prep and the events that named its player meanwhile, in their order.</summary>

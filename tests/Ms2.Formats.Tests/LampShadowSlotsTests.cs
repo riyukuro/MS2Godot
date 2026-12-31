@@ -143,8 +143,9 @@ public class LampShadowSlotsTests
     public void ALampsShadowTakesOnlyItsOwnGridLightAway()
     {
         string shader = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("shaders", "field_lit.gdshader"));
-        string line = "* seen * max(w * w - ATTENUATION, 0.0) *";
-        Assert.That(shader, Does.Contain(FieldLightShaderMirrorTests.Flat(line)), line);
+        // (dark is above 0 there: the branch is taken only past the rounding of the two windows, under a hundredth of a step)
+        foreach (var line in new[] { "float dark = w * w - ATTENUATION;", "if (d2 < r2 && ndl > 0.0 && dark > 1.0 / 4096.0) {", "* seen * dark *" })
+            Assert.That(shader, Does.Contain(FieldLightShaderMirrorTests.Flat(line)), line);
         Assert.That(shader, Does.Contain(FieldLightShaderMirrorTests.Flat("max(lamp_add - lost, vec3(0.0))")));
 
         const double w = 0.8;

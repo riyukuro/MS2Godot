@@ -62,8 +62,7 @@ public partial class EffectPoolCheck : Node3D
                     foreach (var p in s.Shader.GetShaderUniformList())
                     {
                         string name = (string)p.AsGodotDictionary()["name"];
-                        var v = s.GetShaderParameter(name);
-                        if (v.VariantType == Variant.Type.Nil && name == "fx_opacity_group") v = 0;   // the shader's own default
+                        var v = ShaderDefault.Get(s, name);
                         if (v.VariantType is Variant.Type.Float) row += $" {name}={N((float)v)}";
                         else if (v.VariantType is Variant.Type.Color or Variant.Type.Vector4 or Variant.Type.Vector3 or Variant.Type.Vector2 or Variant.Type.Bool or Variant.Type.Int) row += $" {name}={v}";
                     }

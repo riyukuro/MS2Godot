@@ -244,13 +244,17 @@ public partial class OwnSkillPreloadCheck : Node3D
         NifCache.Clock = () => now;
         const string file = "ch/common/eff_resurrection_cast.xml";
         var textures = new HashSet<string>();
+        var flips = new List<string[]>();   // the flipbooks whose frames are one array
         try
         {
             var first = Field();
             foreach (var part in EffectTable.For(packs).Get(file))
                 if (part.Type == "nif" && NifCache.Peek<EffectScene>(packs, CombatLayer.SceneKey(part.FilePath.Replace('\\', '/').ToLowerInvariant())) is { } scene)
-                    EffectPreload.TextureNames(scene, textures);
-            textures = textures.Select(builder.FindQuiet).Where(t => t.Entry != null).Select(t => builder.TextureKey(t.Archive, t.Entry)).ToHashSet();
+                    EffectPreload.TextureNames(scene, textures, flips, builder);
+            var arrays = new List<string>();
+            foreach (var sources in flips)
+                if (builder.FlipKey(sources, out _, out _) is { } key) arrays.Add(key); else textures.UnionWith(sources);   // a file is missing: textures of their own
+            textures = textures.Select(builder.FindQuiet).Where(t => t.Entry != null).Select(t => builder.TextureKey(t.Archive, t.Entry)).Concat(arrays).ToHashSet();
             Expect(textures.Count > 0 && Gone() == 0, $"{file}: {Gone()} of {textures.Count} textures are not made ready");
             Later();
             Expect(Gone() == 0, $"{file}: {Gone()} of {textures.Count} textures are gone while the field still stands");
@@ -263,7 +267,7 @@ public partial class OwnSkillPreloadCheck : Node3D
         }
         finally { NifCache.Clock = clock; }
 
-        int Gone() => textures.Count(key => !NifCache.HasTexture(packs, key));
+        int Gone() => textures.Count(key => !(key.StartsWith("flip:") ? NifCache.HasModel(packs, key) : NifCache.HasTexture(packs, key)));
         void Later()
         {
             for (int i = 0; i < 2; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }

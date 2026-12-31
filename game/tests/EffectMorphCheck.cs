@@ -61,7 +61,7 @@ public partial class EffectMorphCheck : Node
             if ((am.SurfaceGetFormat(0) & Mesh.ArrayFormat.FormatCustom0) == 0) fails.Add("the morph mesh has no CUSTOM0 array");
             var box = am.CustomAabb;
             if (box.Position.Z > 0.001f || box.End.Z < 1.999f) fails.Add($"the morph mesh's bounds {box} do not hold the lifted quad (z 0..2)");
-            float W() => ((Vector4)mat.GetShaderParameter("morph_w")).X;
+            float W() => ((Vector4)ShaderDefault.Get(mat, "morph_w")).X;
             fx._Process(0.25);
             if (Mathf.Abs(W() - 0.25f) > 1e-3f) fails.Add($"morph_w.x {W()} at 0.25 s, want 0.25");
             fx._Process(1.0);

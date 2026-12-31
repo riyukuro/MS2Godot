@@ -24,7 +24,7 @@ public partial class FieldAudio
         for (int i = 0; i < voices3d.Length; i++)
         {
             if (voices3d[i] is not { } v || !IsInstanceValid(v) || !v.Playing) continue;
-            bool loops = v.Stream is AudioStreamWav { LoopMode: not AudioStreamWav.LoopModeEnum.Disabled };
+            bool loops = waves3d[i]?.Loops == true;     // whatever the stream is, a decoded wave or the bank's own bytes
             v.Stop();
             if (!loops) gateEnds3d[i] = loopClock;
         }

@@ -547,9 +547,13 @@ void fragment() {
 	if (glass) {
 		a = clamp(a + (spec.r + spec.g + spec.b) / 3.0, 0.0, 1.0);
 	}
+	// a shader that holds a discard runs all of this in the depth and shadow draws too, and writes its depth after it: the
+	// opaque meshes that test nothing draw in the SOLID form (ModelBuilder.FieldShader)
+#ifndef SOLID
 	if (alpha_test && (alpha_clip.x > 0.5 && a > alpha_ref || alpha_clip.y > 0.5 && a < alpha_ref || alpha_clip.z > 0.5 && a == alpha_ref)) {
 		discard;
 	}
+#endif
 	vec3 amb, dif;
 	amb_dif(COLOR, vcolor, amb, dif);
 #ifdef SHIMMER
@@ -696,54 +700,65 @@ void fragment() {
 	}
 #endif
 #endif
-#if !defined(CASTER) && !defined(ADD) && !defined(OWN_LIGHTS)
-	// the night's sky visibility (our addition; the client has no night): the night ambient reaches a surface only from the
-	// share of the sky it sees (SkyVisibility.Facing: the probe's open share plus 2/3 of its open direction along the
-	// normal), as the path tracer's sky does, so a street between houses or under a canopy loses what its sky does not give.
-	// The same ambient terms as the traced occlusion above, after its own share (sky_keep). The share the sky does not give
-	// is taken in linear light, as the tracer's sky light adds: of the linear step the ambient adds to the rest of the
-	// client's gamma colour, lin(c) - lin(c - ambient) (SkyVisibility.Seen); taken off the gamma colour itself it would
-	// keep a surface seeing 60% of the sky at 0.6^2.4 of its ambient light. By day ms2_sky_night is 0 and nothing changes
-	if (ms2_sky_night > 0.0) {
-		vec3 sky_n = normalize(world_normal);
-		vec3 sky_p = (world_pos + sky_n * ms2_sky_origin.w - ms2_sky_origin.xyz) * ms2_sky_scale;
-		vec4 sky_v = texture(ms2_sky_vis, sky_p.xzy);   // the texture's depth is the field's height (SkySight: a slice a height)
-		float sky_open = clamp(sky_v.x + (2.0 / 3.0) * dot(sky_v.yzw, sky_n), 0.0, 1.0);
-		float sky_lose = ms2_sky_night * (1.0 - sky_open);
-#ifdef CHAR_LIGHT
-		float sky_ndl = min(char_i, 1.0);
-#else
-		float sky_ndl = max(dot(sky_n, -ms2_sun_dir), 0.0);
-#endif
-		vec3 sky_amb = ms2_ambient * amb + dif * ms2_sun_ambient;
-		vec3 sky_l = ms2_lamp_lin(c), sky_r = ms2_lamp_lin(c - sky_keep * (sky_amb - dif * ms2_sun_ambient * sky_ndl) * t.rgb);
-		c = ms2_lamp_gamma(sky_l - sky_lose * (sky_l - sky_r));
-		vec3 sky_l0 = ms2_lamp_lin(c0), sky_r0 = ms2_lamp_lin(c0 - sky_keep * sky_amb * t.rgb);
-		c0 = ms2_lamp_gamma(sky_l0 - sky_lose * (sky_l0 - sky_r0));
-	}
-#endif
-#if defined(LIT) && !defined(ADD)
-	// the lamps (ms2_lamps.gdshaderinc, at night only): their light on the albedo the traced form takes (above), added in
-	// linear light to the client's colour as the tracer adds its lamps, the same in and out of the sun's shadow
-#ifdef LAMP_TERM
+#if defined(LAMP_TERM) && !defined(ADD)
 	lamp_add = vec3(0.0);
 	lamp_c0 = vec4(0.0, 0.0, 0.0, 1.0);
 #endif
-	if (ms2_lamp_dim > 0.0) {
-		vec3 lamp = ms2_lamps(world_pos, normalize(world_normal));
-		if (any(greaterThan(lamp, vec3(0.0)))) {
-			vec3 lw = ms2_ambient + ms2_sun_color;
-			vec3 lm = mix(dif, (ms2_ambient * amb + ms2_sun_color * dif) / max(lw, vec3(1e-4)), step(vec3(1e-4), lw));
-			vec3 lamp_a = clamp(ms2_lamp_lin(lm * t.rgb), 0.0, 1.0);
-			vec3 lamp_lit = lamp_a * lamp;
-#ifdef LAMP_TERM
-			lamp_c0.rgb = ms2_lamp_lin(c0);
-			lamp_add = lamp_lit;
-			lamp_alb = lamp_a * (ms2_lamp_dim * MS2_LAMP_GAIN);
+#if !defined(CASTER) && !defined(ADD) && !defined(OWN_LIGHTS)
+	// what the night does to the colour, in linear light: c and c0 go there and back once for the sky and the lamps. By day
+	// both are 0 and this is one test
+#ifdef LIT
+	if (max(ms2_sky_night, ms2_lamp_dim) > 0.0) {
+#else
+	if (ms2_sky_night > 0.0) {
 #endif
-			c = ms2_lamp_gamma(ms2_lamp_lin(c) + lamp_lit);
-			c0 = ms2_lamp_gamma(ms2_lamp_lin(c0) + lamp_lit);
+		vec3 night_n = normalize(world_normal);
+		vec3 lin = ms2_lamp_lin(c), lin0 = ms2_lamp_lin(c0);
+		// the night's sky visibility (our addition; the client has no night): the night ambient reaches a surface only from the
+		// share of the sky it sees (SkyVisibility.Facing: the probe's open share plus 2/3 of its open direction along the
+		// normal), as the path tracer's sky does, so a street between houses or under a canopy loses what its sky does not give.
+		// The same ambient terms as the traced occlusion above, after its own share (sky_keep). The share the sky does not give
+		// is taken in linear light, as the tracer's sky light adds: of the linear step the ambient adds to the rest of the
+		// client's gamma colour, lin(c) - lin(c - ambient) (SkyVisibility.Seen); taken off the gamma colour itself it would
+		// keep a surface seeing 60% of the sky at 0.6^2.4 of its ambient light. By day ms2_sky_night is 0 and nothing changes
+		if (ms2_sky_night > 0.0) {
+			vec3 sky_p = (world_pos + night_n * ms2_sky_origin.w - ms2_sky_origin.xyz) * ms2_sky_scale;
+			vec4 sky_v = texture(ms2_sky_vis, sky_p.xzy);   // the texture's depth is the field's height (SkySight: a slice a height)
+			float sky_open = clamp(sky_v.x + (2.0 / 3.0) * dot(sky_v.yzw, night_n), 0.0, 1.0);
+			float sky_lose = ms2_sky_night * (1.0 - sky_open);
+			if (sky_lose > 0.0) {
+#ifdef CHAR_LIGHT
+				float sky_ndl = min(char_i, 1.0);
+#else
+				float sky_ndl = max(dot(night_n, -ms2_sun_dir), 0.0);
+#endif
+				vec3 sky_amb = ms2_ambient * amb + dif * ms2_sun_ambient;
+				lin -= sky_lose * (lin - ms2_lamp_lin(c - sky_keep * (sky_amb - dif * ms2_sun_ambient * sky_ndl) * t.rgb));
+				lin0 -= sky_lose * (lin0 - ms2_lamp_lin(c0 - sky_keep * sky_amb * t.rgb));
+			}
 		}
+#ifdef LIT
+		// the lamps (ms2_lamps.gdshaderinc, at night only): their light on the albedo the traced form takes (above), added in
+		// linear light to the client's colour as the tracer adds its lamps, the same in and out of the sun's shadow
+		if (ms2_lamp_dim > 0.0) {
+			vec3 lamp = ms2_lamps(world_pos, night_n);
+			if (any(greaterThan(lamp, vec3(0.0)))) {
+				vec3 lw = ms2_ambient + ms2_sun_color;
+				vec3 lm = mix(dif, (ms2_ambient * amb + ms2_sun_color * dif) / max(lw, vec3(1e-4)), step(vec3(1e-4), lw));
+				vec3 lamp_a = clamp(ms2_lamp_lin(lm * t.rgb), 0.0, 1.0);
+				vec3 lamp_lit = lamp_a * lamp;
+#ifdef LAMP_TERM
+				lamp_c0.rgb = lin0;
+				lamp_add = lamp_lit;
+				lamp_alb = lamp_a * (ms2_lamp_dim * MS2_LAMP_GAIN);
+#endif
+				lin += lamp_lit;
+				lin0 += lamp_lit;
+			}
+		}
+#endif
+		c = ms2_lamp_gamma(lin);
+		c0 = ms2_lamp_gamma(lin0);
 	}
 #endif
 	if (has_glow) {
@@ -876,20 +891,26 @@ void light() {
 		vec3 lc = LIGHT_COLOR;
 		float rg = lc.r + lc.g;
 		int id = rg > 0.0 ? int(lc.r / rg * 256.0) : -1;
-		float taken = id >= 0 ? ms2_lamp_taken(world_pos, id) : 0.0;
-		if (taken > 0.0) {
-			vec4 la = texelFetch(ms2_lamp_table, ivec2(id, 0), 0), lb = texelFetch(ms2_lamp_table, ivec2(id, 1), 0),
-				lv = texelFetch(ms2_lamp_table, ivec2(id, 2), 0), lf = texelFetch(ms2_lamp_table, ivec2(id, 3), 0);
+		if (id >= 0) {
+			vec4 la = texelFetch(ms2_lamp_table, ivec2(id, 0), 0);
 			vec3 to = la.xyz - world_pos;
 			float d2 = dot(to, to), r2 = la.w * la.w;
-			if (d2 < r2) {
-				float x = d2 / r2, w = 1.0 - x * x;
-				float d = max(sqrt(d2), 1e-6);
-				float ndl = max(dot(to, normalize(world_normal)), 0.0) / d;
-				float seen = ms2_lamp_seen(lv, lf, to, d);
-				vec3 lost = lamp_alb * lb.rgb * (ndl / max(d2, lb.w * lb.w) * seen * max(w * w - ATTENUATION, 0.0) * (lc.b / rg) * taken);
-				vec3 had = lamp_c0.rgb + lamp_add;
-				DIFFUSE_LIGHT += (ms2_lamp_gamma(lamp_c0.rgb + max(lamp_add - lost, vec3(0.0))) - ms2_lamp_gamma(had)) * lamp_c0.a;
+			float x = d2 / r2, w = 1.0 - x * x;
+			float ndl = dot(to, normalize(world_normal));
+			float dark = w * w - ATTENUATION;
+			// the window the map darkened, before the rest is read: most pixels in a lamp's reach face away or are in no
+			// shadow (what is under 1/4096 is the rounding of the two windows, not a shadow)
+			if (d2 < r2 && ndl > 0.0 && dark > 1.0 / 4096.0) {
+				float taken = ms2_lamp_taken(world_pos, id);
+				if (taken > 0.0) {
+					vec4 lb = texelFetch(ms2_lamp_table, ivec2(id, 1), 0), lv = texelFetch(ms2_lamp_table, ivec2(id, 2), 0),
+						lf = texelFetch(ms2_lamp_table, ivec2(id, 3), 0);
+					float d = max(sqrt(d2), 1e-6);
+					float seen = ms2_lamp_seen(lv, lf, to, d);
+					vec3 lost = lamp_alb * lb.rgb * (ndl / d / max(d2, lb.w * lb.w) * seen * dark * (lc.b / rg) * taken);
+					vec3 had = lamp_c0.rgb + lamp_add;
+					DIFFUSE_LIGHT += (ms2_lamp_gamma(lamp_c0.rgb + max(lamp_add - lost, vec3(0.0))) - ms2_lamp_gamma(had)) * lamp_c0.a;
+				}
 			}
 		}
 	}

@@ -74,9 +74,10 @@ public partial class FieldAudio
             ? new Basis(new Vector3(r.X, r.Y, r.Z), new Vector3(u.X, u.Y, u.Z), new Vector3(b.X, b.Y, b.Z)) : cam;
 
     /// <summary>Each frame: the listener, then the rolloff gain of every 3D voice and ambient player that has a curve.</summary>
-    void RollOff()
+    void RollOff(double delta)
     {
         UpdateListener();
+        gains3d.Advance((float)delta);
         if (gateEnds3d != null) GateEnd3d();
         if (!HasListener) return;
         var l = ToNumerics(ListenerAt);
@@ -100,19 +101,18 @@ public partial class FieldAudio
     /// filter from the event's range (3000 / 300 when it has none); a 2D event none of them, unpanned. The curve also gives the
     /// panning strength (its pan level).
     /// The voice is reused, so each branch sets all of them.</summary>
-    void SetAttenuation(AudioStreamPlayer3D v, int slot, SoundClip clip, float own, Vector3 position, StereoChannels stereo)
+    void SetAttenuation(AudioStreamPlayer3D v, int slot, SoundClip clip, float own, Vector3 position, EventWave wave)
     {
         started3d[slot] = false;
-        if (v.Stream is AudioStreamWav w && w.LoopMode == AudioStreamWav.LoopModeEnum.Forward)
-            (loopBegin3d[slot], loopEnd3d[slot], rate3d[slot]) = (w.LoopBegin, w.LoopEnd, w.MixRate);
-        else (loopBegin3d[slot], loopEnd3d[slot], rate3d[slot]) = (0, 0, 0);
+        waves3d[slot] = wave;
+        (loopBegin3d[slot], loopEnd3d[slot], rate3d[slot]) = wave.Loops ? (wave.Begin, wave.End, wave.Rate) : (0, 0, 0);
         if (clip.Rolloff is { } c)
         {
             v.AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled;
             v.MaxDistance = Player3DOutput.CurveMaxDistance(c);
             v.AttenuationFilterDb = Player3DOutput.CurveFilterDb;
-            gains3d.Set(slot, c, own, ToNumerics(position), stopsPastSilent: clip.Loops, stereoCorrelation: stereo.Correlation,
-                leftShare: stereo.LeftShare);
+            gains3d.Set(slot, c, own, ToNumerics(position), stopsPastSilent: clip.Loops, stereoCorrelation: wave.Stereo.Correlation,
+                leftShare: wave.Stereo.LeftShare);
             v.VolumeDb = HasListener && gains3d.Update(slot, ToNumerics(ListenerAt), ToNumerics(ListenerRight), ToNumerics(ListenerUp), out float db) ? db : Mathf.LinearToDb(own);
             if (gains3d.PanChanged(slot, out float pan)) v.PanningStrength = pan;   // FMOD's pan level (Player3DOutput)
             return;
@@ -172,6 +172,12 @@ public partial class FieldAudio
 
     /// <summary>The volume a voice was last given by its curve (dB; NaN before the first), for the live check.</summary>
     public float RolloffDbOf(int slot) => gains3d.AppliedDb(slot);
+
+    /// <summary>The channels <paramref name="voice"/>'s sound has now, null for a voice that is no longer held (for the checks).</summary>
+    internal StereoChannels? ChannelsOf(int voice) => ui != null && ui.EventLimits.SlotOf(voice) is >= 0 and var slot ? waves3d[slot]?.Stereo : null;
+
+    /// <summary>Whether <paramref name="clip"/>'s sound is kept already, read ahead or played (for the checks).</summary>
+    internal bool SoundOpened(SoundClip clip) => decoded.ContainsKey((clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops));
 
     /// <summary>The gain of the falloff before the curves: Godot's inverse distance (unit size <paramref name="unit"/>, its
     /// 3 dB ceiling) heard from the camera, silent past <paramref name="max"/>.</summary>

@@ -96,6 +96,11 @@ func _ready() -> void:
 }
 
 
+def stamp(time):
+    """The commit time as the game has it: the two strings of an AssemblyMetadata attribute, each after its length (game/MS2Godot.csproj)."""
+    return b"".join(bytes([len(s)]) + s for s in (b"Ms2CommitUnix", str(time).encode("ascii")))
+
+
 def switch_pack():
     """The pack in the engine's own format (core/io/file_access_pack.h), version 2: every engine 4.x reads it."""
     entries, data = b"", b""
