@@ -59,6 +59,8 @@ all, and how long it took. A walk's new difference is shortened to the fewest st
 only wanted differences are left; those stand in `wanted.tsv`, each with its reason. For a call the third column can also be the whole call with its values
 (`Send.TradeRequest .Mode=10,.*`), so that one packet is meant and no other. A call or sound that both make, but one more often,
 has the counts behind it: `button_click .* times, the native window [1-9].*` excuses the second click, but not a click that is lost.
+`body<=60` in the third column excuses a picture of the body as long as the report's number (`60 of 255`) is no greater: a row for a
+large part or for every step names the greatest one that was seen, with a little room, so that it hides no later fault.
 `bag@KR` in its first column is the bag with
 the data of that locale only, `bag@text150` the bag with the text at 150 percent, `bag@1280x720` the bag at that `--size`. A script that cannot be played (a part that is not there) is reported as NOT PLAYED and fails the
 check; the others still run.

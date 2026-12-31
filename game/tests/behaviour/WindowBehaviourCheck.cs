@@ -158,7 +158,14 @@ public partial class WindowBehaviourDriver : Node
         public string Mark => (Held ? "held " : "") + Step.Split(' ')[0] + "|" + Kind + "|" + Regex.Replace(Subject, @"\d+", "#");
     }
 
-    sealed record Wanted(Regex Kind, Regex Subject, Regex Step, string Reason);
+    sealed record Wanted(Regex Kind, Regex Subject, Regex Step, string Reason)
+    {
+        /// <summary>How far the two may be apart; a greater difference is a new one.</summary>
+        public int Most { get; init; } = int.MaxValue;
+
+        public bool Holds(Difference d) => Kind.IsMatch(d.Kind) && (Subject.IsMatch(d.Subject) || d.Call is { } call && Subject.IsMatch(call)) && Step.IsMatch(d.Step)
+            && (Most == int.MaxValue || Regex.Match(d.Words, @"\((\d+)") is not { Success: true } m || int.Parse(m.Groups[1].ValueSpan) <= Most);
+    }
 
     BehaviourWindow window;
     readonly CallRecorder recorder = new();
@@ -315,7 +322,7 @@ public partial class WindowBehaviourDriver : Node
         var all = new List<Difference>();
         for (int i = 0; i < movie.Count && i < native.Count; i++)
             foreach (var d in Differences(i, movie[i], native[i]))
-                if (wanted.FirstOrDefault(w => w.Kind.IsMatch(d.Kind) && (w.Subject.IsMatch(d.Subject) || d.Call is { } call && w.Subject.IsMatch(call)) && w.Step.IsMatch(d.Step)) is { } w)
+                if (wanted.FirstOrDefault(w => w.Holds(d)) is { } w)
                     wantedSeen[w.Reason] = wantedSeen.GetValueOrDefault(w.Reason) + 1;
                 else all.Add(d);
         return (movie, native, all);
@@ -689,7 +696,8 @@ public partial class WindowBehaviourDriver : Node
     }
 
     /// <summary>tests/behaviour/wanted.tsv: window, kind, subject, step (patterns) and the reason. "bag@KR" is the bag with
-    /// data of that locale only, "bag@text150" the bag with the text at 150 percent, "bag@1280x720" the bag at that --size.</summary>
+    /// data of that locale only, "bag@text150" the bag with the text at 150 percent, "bag@1280x720" the bag at that --size. "body&lt;=60" is the body as long as the
+    /// two are no further apart than the report's 60.</summary>
     void ReadWanted(string name)
     {
         string text = name + "@text" + WindowBehaviourCheck.Arg("--text", "100"), size = name + "@" + WindowBehaviourCheck.Arg("--size", "1920x1080"), here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
@@ -698,7 +706,8 @@ public partial class WindowBehaviourDriver : Node
         {
             if (line.StartsWith('#') || line.Split('\t') is not [var of, var kind, var subject, var step, var reason] || of != name && of != "*" && of != here && of != text && of != size) continue;
             static Regex Whole(string p) => new("^(?:" + p + ")$", RegexOptions.Singleline);
-            wanted.Add(new Wanted(Whole(kind), Whole(subject), Whole(step), reason.Trim()));
+            var most = Regex.Match(subject, @"^(.*)<=(\d+)$");
+            wanted.Add(new Wanted(Whole(kind), Whole(most.Success ? most.Groups[1].Value : subject), Whole(step), reason.Trim()) { Most = most.Success ? int.Parse(most.Groups[2].ValueSpan) : int.MaxValue });
         }
     }
 
