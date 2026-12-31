@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Shop;
 
@@ -34,6 +35,17 @@ public sealed partial class MeratMarketView : WindowView
     public Func<int, (bool Gender, bool Job)> Narrows = static _ => (false, false);
     /// <summary>The tooltip of an offer on a page.</summary>
     public Func<MarketRow, IDictionary<string, object>> OfferTip = static _ => null;
+    /// <summary>The name of an offer's thing: a row of the home brings none when its picture is no banner, so its tooltip tells it.</summary>
+    public string NameOf(MarketRow r) =>
+        r.Name.Length > 0 ? r.Name : OwnTip(r) is { } tip && tip.TryGetValue("itemName", out object name) ? ItemTooltipLayout.Text(name) : "";
+
+    /// <summary>The tooltip of an offer's own thing, also when it is compared with a worn one; null without one.</summary>
+    public IReadOnlyDictionary<string, object> OwnTip(MarketRow r)
+    {
+        if (OfferTip(r) is not IReadOnlyDictionary<string, object> tip) return null;
+        return ItemTooltipLayout.Text(tip.TryGetValue("tooltip", out object how) ? how : null) == "export_common_tooltip_tooltipCompare" ? ItemTooltipLayout.Map(tip, "rhsTooltip") : tip;
+    }
+
     /// <summary>The seconds of the clock the counts run by.</summary>
     public Func<double> Clock = static () => Environment.TickCount64 / 1000.0;
 

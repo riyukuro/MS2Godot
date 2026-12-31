@@ -178,7 +178,7 @@ public sealed partial class PhoneMeratMarketWindow
         var r = chosen;
         Sheet.Clear();
         if (r == null) { (Sheet.Nothing, Sheet.Empty) = (true, T("$s_ms2godot_bag_choose")); BuildSheet(offer, Sheet); return; }
-        if (TipOf(r) is { } tip)
+        if (View.OwnTip(r) is { } tip)
         {
             if (tip.ContainsKey("itemName")) ItemSheet.Fill(Sheet, tip, "", "");
             else if (tip.TryGetValue("text", out var text)) foreach (var line in PhoneMarkup.Titled(text as string ?? "", PhoneKit.White)) Sheet.Lines.Add(line);
