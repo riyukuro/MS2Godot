@@ -285,8 +285,15 @@ screen effects are drawn over the scene there (`Ms2Bloom.Raster.cs`), with the s
 
 The memory at 1280x720, and in a portrait window of 1080x2340: the bloom's three targets 0.7 and 1.9 MB, held while HDR is on; the
 copy of the scene for the heat shimmer 3.7 and 10.1 MB, made when a haze comes on screen and freed some seconds after it. The outline needs
-none of its own. With HDR on, the picture the glow is taken from is drawn in every frame, as on Forward+; with HDR off and nobody
-outlined, no screen effect is drawn at all. The effects' pipelines are made in the first frame, behind the loading cover.
+none of its own. With HDR off and nobody outlined, no screen effect is drawn at all. The effects' pipelines are made in the first
+frame, behind the loading cover.
+
+The picture the glow is taken from (`GlowPass`) has half the width and height on Mobile: 3.7 and about 10 MB, a quarter of the full size
+Forward+ keeps. On both renderers it is drawn only while something in view glows. One second after the last glowing object it
+rests, and 10 seconds later on a phone (30 on a desktop) its memory is given back. While it rests, a view 16 lines high and a little
+wider than the camera's looks for glowing objects. Whatever makes, places or shows a glowing model calls `GlowPass.Stir()`, which
+has the picture drawn again in the same frame. Without that call a glow that was hidden in view and is then shown comes about two
+frames late.
 
 A driver that refuses one of these draws costs the effect that needs it and nothing else: the log says `renderer: Mobile, the driver
 refuses the draw ...` with what is missing, and the game goes on.

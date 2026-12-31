@@ -228,7 +228,7 @@ void main() {
 			s += min(imageLoad(scene, min(q * 4 + ivec2(x, y), last)).rgb, vec3(1.0));
 	s /= 16.0;
 	vec3 b = max(s - pc.threshold, vec3(0.0));
-	// the glow target (GlowPass, full size): its red channel scales the scene colour. Read with Shader0LinearClampSampler at
+	// the glow target (GlowPass, full size; half the size on the Mobile renderer): its red channel scales the scene colour. Read with Shader0LinearClampSampler at
 	// the quarter texel's centre, so the middle 2x2 of each 4x4 block (HDRRenderStep_BrightPassFilter ps)
 	float g = texture(glow, (vec2(q) + 0.5) / vec2(imageSize(dst))).r;
 	imageStore(dst, q, vec4(min(b / (b + pc.offset) + g * s * pc.glow_scale, vec3(1.0)), 1.0));
