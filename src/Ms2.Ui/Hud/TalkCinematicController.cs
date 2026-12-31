@@ -1252,17 +1252,19 @@ public sealed class TalkCinematicController : UiController
     /// aligned vfunc_2(5, illustX - 0x50, line - GetHeightCeil + yAdd); else vfunc_2(1, 0, 0). The treasure map dialog
     /// (uiitemtreasuremapdialog.cpp:111) is the one with a yAdd (0x46).
     /// </summary>
-    public static void PlaceBesideTalk(UiHost host, int lowerCutY, int illustX, int yAdd = 0)
+    /// <param name="size">What the window counts as when it is not its entity's size: the movie of a window drawn by the engine counts the shade of its frame.</param>
+    public static void PlaceBesideTalk(UiHost host, int lowerCutY, int illustX, int yAdd = 0, (double Width, double Height)? size = null)
     {
         if (host?.Entity == null) return;
         int x = illustX - 0x50;
         if (lowerCutY != -1 && x != -1)
         {
-            int height = (int)Math.Ceiling(Rt.ToNumber(host.Get(host.Entity, "height")));
+            int height = (int)Math.Ceiling(size?.Height ?? Rt.ToNumber(host.Get(host.Entity, "height")));
             host.Align(host.Entity, 5, x, lowerCutY - height + yAdd);
             return;
         }
-        host.Align(host.Entity, 1, 0, 0);
+        if (size is { } s) host.Align(host.Entity, 1, 0, 0, (int)s.Width, (int)s.Height);
+        else host.Align(host.Entity, 1, 0, 0);
     }
 
     /// <summary>

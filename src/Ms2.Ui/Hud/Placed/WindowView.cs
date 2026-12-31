@@ -14,6 +14,8 @@ public abstract class WindowView
     public AsObject Open(UiHost host) => Opening?.Invoke(host);
     /// <summary>The size the window is centred by.</summary>
     public (double Width, double Height) CentredSize;
+    /// <summary>The same at the size it is drawn now.</summary>
+    public (double Width, double Height) Counted => (CentredSize.Width * Fit, CentredSize.Height * Fit);
     /// <summary>How far a box of the window reaches over its right edge: a small stage keeps that on it too.</summary>
     public double Beside;
     /// <summary>It opens at the left edge of the stage, halfway down.</summary>

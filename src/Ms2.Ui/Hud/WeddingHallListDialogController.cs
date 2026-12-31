@@ -15,16 +15,16 @@ namespace Ms2.Ui.Hud;
 /// answers with the number as text (vfunc_28 @0x140fd8fd0) and the dialog asks to enter that wedding (WeddingManager::SendInvitation).
 /// A ticket whose package or hall the table does not know is left out.
 /// </summary>
-public sealed class WeddingHallListDialogController : UiController
+public sealed partial class WeddingHallListDialogController : UiController
 {
     public const int UiId = 0x4f96;
     const string EntityClass = "scaleform.ms2.controls.dialog.Wedding.WeddingHallListDialog";
 
     public override string Movie => "uiweddinghalllistdialog";
-    public override int LoadLayer => CommonDepth.Scene;   // m_2c = 0xc (uiweddinghalllistdialog.cpp:48)
+    /// <summary>m_2c = 0xc (uiweddinghalllistdialog.cpp:48), below the HUD's windows. A phone's page fills the screen, so it lies over them.</summary>
+    public override int LoadLayer => CoversStage ? CommonDepth.CinematicDialog : CommonDepth.Scene;
     protected override bool TweenEnabled => true;   // UIWeddingHallListDialog ctor: SetTweenEnabled(1) (uiweddinghalllistdialog.cpp:50)
     protected override string EntityMethod => "";
-    public override AsObject FindEntity() => FindByClass(EntityClass);
     /// <summary>GetTypeName (@0x140fd8ec0).</summary>
     public override string TypeName => "WeddingHallListDialog";
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uiweddinghalllistdialog.cpp:49)
@@ -48,6 +48,7 @@ public sealed class WeddingHallListDialogController : UiController
 
     public override void OnLoadComplete()
     {
+        keeps = false;
         base.OnLoadComplete();
         UpdateHallLists();
     }
@@ -64,6 +65,7 @@ public sealed class WeddingHallListDialogController : UiController
     /// <summary>vfunc_72 (@0x140fd8f50): the per frame step, the refill a removed ticket asked for.</summary>
     public void Tick()
     {
+        if (asked.Any && asked.Expire()) Native?.Moved();
         if (!refresh) return;
         refresh = false;
         UpdateHallLists();
@@ -81,8 +83,11 @@ public sealed class WeddingHallListDialogController : UiController
     /// <summary>WeddingManager::SendInvitation (@0x141b86750): the error 0x12 while the wedding is disabled, else send mode 0x1A with the number.</summary>
     public void Enter(ulong weddingSn)
     {
-        if (!Manager.IsEnabled()) ShowError(0x12);
-        else Send(WeddingAction.Enter(weddingSn));
+        if (!Manager.IsEnabled()) { ShowError(0x12); return; }
+        if (asked.Out(EnterKey)) return;
+        asked.Begin(EnterKey);
+        Send(WeddingAction.Enter(weddingSn));
+        Native?.Moved();
     }
 
     /// <summary>UpdateHallLists (@0x140fd9110).</summary>
@@ -90,23 +95,30 @@ public sealed class WeddingHallListDialogController : UiController
     {
         open.Clear(); progress.Clear();
         if (Host?.Entity == null) return;
-        var openList = Host.Child("m_openList");
-        var progressList = Host.Child("m_progressList");
-        if (openList == null || progressList == null) { Close(); return; }
-        Clean(openList); Clean(progressList);
+        var rows = (Coming: new List<WeddingHallListView.Row>(), Running: new List<WeddingHallListView.Row>());
         long now = Now();
         string nameFmt = Model.Tables?.Common("s_wedding_hall_list_name") ?? "";
         foreach (var (sn, t) in Manager.CollectTickets(now))
         {
             if (!Halls.HasPackage(t.PackageId) || Halls.Find(t.PackageId, t.HallId) == null) continue;
-            var row = Host.Obj(("name", ClientFormat.Format(nameFmt, ShownName(t.Groom), ShownName(t.Bride))),
-                ("hall", HallName(Halls.FieldId(t.PackageId, t.HallId, WeddingHallTable.IsNight(t.Time)))),
-                ("weddingSN", sn.ToString(CultureInfo.InvariantCulture)));
             bool isOpen = t.Time > now;
-            Push(isOpen ? openList : progressList, row);
             (isOpen ? open : progress).Add(sn);
+            (isOpen ? rows.Coming : rows.Running).Add(new(sn, ClientFormat.Format(nameFmt, ShownName(t.Groom), ShownName(t.Bride)),
+                HallName(Halls.FieldId(t.PackageId, t.HallId, WeddingHallTable.IsNight(t.Time)))));
         }
-        Validate(openList); Validate(progressList);
+        if (Native is { } view) { view.Fill(rows.Coming, rows.Running); return; }
+        var openList = Host.Child("m_openList");
+        var progressList = Host.Child("m_progressList");
+        if (openList == null || progressList == null) { Close(); return; }
+        FillMovie(openList, rows.Coming);
+        FillMovie(progressList, rows.Running);
+    }
+
+    void FillMovie(object list, List<WeddingHallListView.Row> rows)
+    {
+        Clean(list);
+        foreach (var r in rows) Push(list, Host.Obj(("name", r.Name), ("hall", r.Hall), ("weddingSN", r.Sn.ToString(CultureInfo.InvariantCulture))));
+        Validate(list);
     }
 
     void Clean(object list)
