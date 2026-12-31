@@ -333,7 +333,7 @@ public partial class HudScene
             return r;
         }
         // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces, the Design Lab's
-        // window, a fight's meter or a bar of it, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
+        // window, a fight's meter or a bar of it, or a talk, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
         for (int n = 0; n < 8; n++)
         {
             int i = n & 3;
