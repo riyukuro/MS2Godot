@@ -186,6 +186,28 @@ public class RowFilesTests
         Assert.That(RowFiles.Passes, Is.EqualTo(passes + 2));
     }
 
+    /// <summary>A read ahead that ends inside a row keeps the rows before it and nothing of that one: once the file reads again the row is
+    /// what it is, not the part that was read.</summary>
+    [Test, NonParallelizable]
+    public void AReadAheadThatBreaksOffKeepsNoHalfRow()
+    {
+        var random = new Random(5);
+        var text = new System.Text.StringBuilder("<ms2>");
+        for (int i = 1; i <= 200; i++) text.Append($"<npc id=\"{i}\"><b v=\"{Convert.ToHexString(Bytes(random, 2000))}\"/></npc>");
+        using var small = new SmallPack(("npcdata/110.xml", text.Append("</ms2>").ToString()));
+        var rows = Found(small);
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        var all = Enumerable.Range(1, 200).Select(i => (uint)i).ToArray();
+        byte[] whole = null;
+        small.Damage("npcdata/110.xml", b => { whole = b.ToArray(); b.Span[(3 * PackSet.PackedPart)..].Fill((byte)'*'); });
+        rows.Ahead(all);
+        small.Damage("npcdata/110.xml", b => whole.CopyTo(b));
+        int passes = RowFiles.Passes;
+        var read = all.Where(i => (string)rows.Element(i)?.Attribute("id") == $"{i}").ToArray();
+        Assert.That(read, Is.EqualTo(all));
+        Assert.That(RowFiles.Passes - passes, Is.InRange(40, 160), "some rows were read ahead, and the others were not");
+    }
+
     /// <summary>A file of 1.6 MB that is opened for a row makes the row's text and the places of the others, not an array of the file;
     /// the rows it is opened for take no other pass, once each.</summary>
     [Test, NonParallelizable]

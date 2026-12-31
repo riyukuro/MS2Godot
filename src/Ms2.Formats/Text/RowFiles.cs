@@ -61,7 +61,9 @@ public sealed class RowFiles
                         file.ReadExactly(skipped, 0, n);
                         at += n;
                     }
-                    file.ReadExactly(texts[i] = new byte[rows[i].Length]);
+                    var text = new byte[rows[i].Length];
+                    file.ReadExactly(text);
+                    texts[i] = text;                           // whole, or not at all
                     at += rows[i].Length;
                 }
             }
