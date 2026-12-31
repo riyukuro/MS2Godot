@@ -85,6 +85,7 @@ public class NumberedTextsTests
             Assert.That(shared, Is.InstanceOf<NumberedTexts>(), name);
             Assert.That(strings.SharedIds(name), Is.SameAs(((NumberedTexts)shared).Ids), name + ": one table for both asks");
             var read = strings.Table(name, "name");
+            // alloc-window: the size of one made table against a limit thousands of bytes above it
             long before = GC.GetAllocatedBytesForCurrentThread();
             var made = NumberedTexts.Of(read);
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;

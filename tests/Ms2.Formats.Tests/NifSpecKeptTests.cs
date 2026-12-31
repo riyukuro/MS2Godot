@@ -48,6 +48,7 @@ public class NifSpecKeptTests
     {
         var path = NifEnv.NifXml();
         _ = new NifSpec(path);
+        // alloc-window: the size of one read against a limit hundreds of kilobytes above it
         long before = GC.GetAllocatedBytesForCurrentThread();
         var spec = new NifSpec(path);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;

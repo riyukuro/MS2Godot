@@ -48,11 +48,13 @@ public class CubeCellMapTests
     {
         // 12,000 map cubes of two kinds: a row is a number beside its key, not all its fields (with a value per cube: 12.1 MB)
         const int Side = 100, High = 120;
+        // alloc-window: the size of one map of 12,000 cubes against a limit megabytes above it
         long before = GC.GetAllocatedBytesForCurrentThread();
         var m = new CubeCellMap();
         for (int x = 0; x < Side; x++)
             for (int z = 0; z < High; z++)
                 m.AddMapCube((x, 0, z), new Vector3(x, 0, z), new CubeTraits { Kind = 1, Floor = z % 2, ObjCode = 7 });
+        // alloc-window: the size of one map of 12,000 cubes against a limit megabytes above it
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.That(m.TryTraits(CubeCell.Key(3, 0, 4), out var t) && t is { Kind: 1, Floor: 0, ObjCode: 7 }, Is.True);
         m.Rotate(CubeCell.Key(3, 0, 4), 90);
