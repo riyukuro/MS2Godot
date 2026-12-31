@@ -35,6 +35,7 @@ public partial class ShieldBarReleaseCheck : Node
             Is(GetViewport().GetCamera3D() == null, "the check needs a viewport without a camera");
             Is(bars.Of(self) != null, "no bar for the local player");
             Is(c.Entities.ContainsKey(self), "the bar's entity is not held");
+            while (bars.Signs.Unread) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             Is(bars.Signs.Drawn == !Ms2Godot.Settings.OriginalInventory, "the bar is drawn in the other way");
             root.QueueFree();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

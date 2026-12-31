@@ -24,14 +24,16 @@ namespace Ms2Godot;
 /// </list>
 /// Next to it, &lt;path&gt;.caches.tsv gets, per row, the element count of every static collection in our assemblies (and of the
 /// collections one object deep inside a static), found by reflection once and re-counted each row. Reading a static the first
-/// time runs its type's initializer, so the first census happens one interval after start-up, not at it.
+/// time runs its type's initializer, so the first census happens one interval after start-up, not at it. A row costs under a
+/// millisecond and may come twice a second (a load's peak); the census is slow, so it comes with a row at most once a minute.
 /// </summary>
 public sealed partial class MemProbe : Node
 {
     public static string OutPath => TestHooks.Env(Hook.MEMPROBE);
     public static bool Enabled => !string.IsNullOrEmpty(OutPath);
 
-    ulong next, intervalMs;
+    const ulong CensusMs = 60000;
+    ulong next, intervalMs, nextCensus;
     StreamWriter rows, caches;
     List<(string name, FieldInfo outer, FieldInfo inner)> sites;
     long t0;
@@ -46,10 +48,12 @@ public sealed partial class MemProbe : Node
         rows.WriteLine("unix\tsec\tstep\trss_mb\trss_anon_mb\trss_file_mb\tswap_mb\tgc_heap_mb\tgc_committed_mb\tgc_frag_mb\tgc_total_mb"
             + "\tg0_mb\tg1_mb\tg2_mb\tloh_mb\tpoh_mb\tg2_frag_mb\tloh_frag_mb\tgc_index\tgc_compacted\tgc0\tgc1\tgc2"
             + "\tmalloc_arena_mb\tmalloc_mmap_mb\tmalloc_used_mb\tmalloc_free_mb"
-            + "\tgd_static_mb\tgd_objects\tgd_resources\tgd_nodes\tgd_orphans\tgd_video_mb\tgd_texture_mb\tgd_buffer_mb\twrappers_obj\twrappers_other");
+            + "\tgd_static_mb\tgd_objects\tgd_resources\tgd_nodes\tgd_orphans\tgd_video_mb\tgd_texture_mb\tgd_buffer_mb\twrappers_obj\twrappers_other"
+            + "\tpipes_canvas\tpipes_mesh\tpipes_surface\tpipes_draw\tpipes_special");
         caches.WriteLine("unix\tsec\tsite\tcount");
         t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         next = Time.GetTicksMsec() + intervalMs;
+        nextCensus = intervalMs < CensusMs ? next + CensusMs : 0;   // short intervals look at a load: the first census waits until it is over
     }
 
     public override void _Process(double delta)
@@ -79,11 +83,18 @@ public sealed partial class MemProbe : Node
             Mb(sb, (long)Performance.GetMonitor(mon));
         var (wo, wx) = Wrappers();
         sb.Append('\t').Append(wo).Append('\t').Append(wx);
+        foreach (var kind in PipeKinds) sb.Append('\t').Append(RenderingServer.GetRenderingInfo(kind));
         rows.WriteLine(sb.ToString());
+        if (now < nextCensus) return;
+        nextCensus = now + (intervalMs < CensusMs ? CensusMs : 0);
         CacheCensus(unix, sec);
     }
 
     public override void _ExitTree() { rows?.Dispose(); caches?.Dispose(); rows = caches = null; }
+
+    /// <summary>The pipelines asked for so far, by what asked.</summary>
+    static readonly RenderingServer.RenderingInfo[] PipeKinds = { RenderingServer.RenderingInfo.PipelineCompilationsCanvas, RenderingServer.RenderingInfo.PipelineCompilationsMesh,
+        RenderingServer.RenderingInfo.PipelineCompilationsSurface, RenderingServer.RenderingInfo.PipelineCompilationsDraw, RenderingServer.RenderingInfo.PipelineCompilationsSpecialization };
 
     static void Mb(StringBuilder sb, long bytes) => sb.Append('\t').Append((bytes / 1048576.0).ToString("F1", CultureInfo.InvariantCulture));
 

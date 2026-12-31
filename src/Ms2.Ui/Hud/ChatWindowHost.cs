@@ -11,8 +11,9 @@ namespace Ms2.Ui.Hud;
 public sealed class ChatWindowHost : NativeWindowHost
 {
     public const double StageWidth = 1920, StageHeight = 1200;
-    /// <summary>The cursor of a window's resize handle (DelegateMouseCursor's type of a ResizeButton).</summary>
-    public const uint ResizeCursor = 6;
+    /// <summary>The cursor of a window's resize handle (DelegateMouseCursor's types of a ResizeButton): at a lower right corner, and at
+    /// an upper right one, as the chat's.</summary>
+    public const uint ResizeCursor = 6, ResizeUpCursor = 7;
 
     public readonly ChatWindow Window;
 
@@ -28,6 +29,7 @@ public sealed class ChatWindowHost : NativeWindowHost
         Window.Opening = Build;
         Window.Report = (name, args) => Send(name, args);
         Window.Hovered = OnHover;
+        Window.LinkHovered = OnLinkHover;
         Window.WindowDrag = StartWindowDrag;
         Window.WindowDrop = StopWindowDrag;
         Window.Resized = Sized;
@@ -108,7 +110,7 @@ public sealed class ChatWindowHost : NativeWindowHost
     {
         ChatPart.Bar => CursorDelegate.Move,
         ChatPart.Input => CursorDelegate.Text,
-        ChatPart.Resize => ResizeCursor,
+        ChatPart.Resize => ResizeUpCursor,
         ChatPart.Log when Window.LinkAt(x, y) != null => CursorDelegate.Interact,
         _ => CursorDelegate.Hand,
     };
@@ -132,6 +134,7 @@ public sealed class ChatWindowHost : NativeWindowHost
 
     void Follow(string link, bool shift)
     {
+        if (controller.Browser.SecondText?.Matches(link) == true) return;     // its text shows by hover
         var (x, y) = (Player.MouseX, Player.MouseY);
         if (ChatLinks.Follow(controller, link, x, y) is { } tip) PinTooltip(Host.ToAs(tip), x, y);
     }
@@ -145,6 +148,13 @@ public sealed class ChatWindowHost : NativeWindowHost
         ChatPart.Resize => Localize("$s_tooltip_messenger_resize"),
         _ => null,
     };
+
+    /// <summary>The second text of a line's link (<see cref="ChatSecondText"/>) is the tooltip of the link under the mouse.</summary>
+    void OnLinkHover(string link, double x, double y)
+    {
+        if (!NextTooltip(false, 0) || controller.Browser.SecondText?.Say(link) is not { } text) return;
+        TextTooltip(text, x, y, 1, 1, 5);
+    }
 
     void OnHover(ChatHit from, ChatHit to)
     {

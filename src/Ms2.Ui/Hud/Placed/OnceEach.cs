@@ -27,14 +27,15 @@ public sealed class OnceEach
     /// <summary>Told of each request that is given up.</summary>
     public Action<int> Gone = static _ => { };
 
-    /// <summary>Each frame: gives up what waited too long.</summary>
-    public void Expire()
+    /// <summary>Each frame: gives up what waited too long. Whether there was any.</summary>
+    public bool Expire()
     {
-        if (since.Count == 0) return;
+        if (since.Count == 0) return false;
         long now = Now();
         List<int> late = null;
         foreach (var (id, t) in since) if (now - t >= Waits * 1000) (late ??= new()).Add(id);
-        if (late == null) return;
+        if (late == null) return false;
         foreach (int id in late) { since.Remove(id); Gone(id); }
+        return true;
     }
 }

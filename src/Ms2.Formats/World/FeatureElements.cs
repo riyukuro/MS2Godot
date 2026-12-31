@@ -83,32 +83,35 @@ public static class FeatureElements
 
     /// <summary><see cref="Collect(PackSet, XElement, string, string)"/> over rows a reader took from the elements: each
     /// row's key, feature and locale attributes ("" when missing), in the elements' order.</summary>
-    public static List<T> Collect<T>(PackSet packs, IEnumerable<T> rows, Func<T, string> keyOf, Func<T, string> featureOf,
-        Func<T, string> localeOf)
+    public static List<T> Collect<T, TKey>(PackSet packs, IEnumerable<T> rows, Func<T, TKey> keyOf, Func<T, string> featureOf,
+        Func<T, string> localeOf) where TKey : notnull
     {
         if (rows is IReadOnlyList<T> list && list.Count <= ShortRows) return CollectShort(packs, list, keyOf, featureOf, localeOf);
-        var byKey = new Dictionary<string, (int Index, T Elem)>();
+        var byKey = new Dictionary<TKey, (int Index, T Elem)>(rows is IReadOnlyCollection<T> { Count: var most } ? most : 0);
         int index = 0;
+        bool moved = false;      // else the map gives the rows in their own order
         foreach (var e in rows)
         {
             if (!IsAvailable(packs, localeOf(e), featureOf(e))) continue;
             ++index;
-            string key = keyOf(e);
+            var key = keyOf(e);
             if (byKey.TryGetValue(key, out var kept))
             {
-                if (Replaces(packs, kept.Elem, e, featureOf, localeOf)) byKey[key] = (index, e);
+                if (Replaces(packs, kept.Elem, e, featureOf, localeOf)) (byKey[key], moved) = ((index, e), true);
             }
             else byKey[key] = (index, e);
         }
-        return byKey.Values.OrderBy(v => v.Index).Select(v => v.Elem).ToList();
+        var result = new List<T>(byKey.Count);
+        foreach (var v in moved ? byKey.Values.OrderBy(v => v.Index) : (IEnumerable<(int Index, T Elem)>)byKey.Values) result.Add(v.Elem);
+        return result;
     }
 
-    /// <summary>Up to this many rows are collected by <see cref="CollectShort{T}"/>.</summary>
+    /// <summary>Up to this many rows are collected by <see cref="CollectShort{T, TKey}"/>.</summary>
     internal const int ShortRows = 16;
 
-    /// <summary><see cref="Collect{T}"/> over a few rows without the key map: the kept rows are the result list itself, in
+    /// <summary><see cref="Collect{T, TKey}"/> over a few rows without the key map: the kept rows are the result list itself, in
     /// the order of their positions (a replacing row has the highest position so far, so it moves to the end).</summary>
-    static List<T> CollectShort<T>(PackSet packs, IReadOnlyList<T> rows, Func<T, string> keyOf, Func<T, string> featureOf,
+    static List<T> CollectShort<T, TKey>(PackSet packs, IReadOnlyList<T> rows, Func<T, TKey> keyOf, Func<T, string> featureOf,
         Func<T, string> localeOf)
     {
         var kept = new List<T>(rows.Count);
@@ -116,10 +119,10 @@ public static class FeatureElements
         {
             var e = rows[i];
             if (!IsAvailable(packs, localeOf(e), featureOf(e))) continue;
-            string key = keyOf(e);
+            var key = keyOf(e);
             int at = -1;
             for (int k = 0; k < kept.Count; k++)
-                if (keyOf(kept[k]) == key) { at = k; break; }
+                if (EqualityComparer<TKey>.Default.Equals(keyOf(kept[k]), key)) { at = k; break; }
             if (at < 0) kept.Add(e);
             else if (Replaces(packs, kept[at], e, featureOf, localeOf)) { kept.RemoveAt(at); kept.Add(e); }
         }

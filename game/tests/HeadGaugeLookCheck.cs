@@ -42,6 +42,7 @@ public sealed partial class HeadGaugeLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.HeadSignArt.TakenUnread is { Count: > 0 } unread) fails.Add("a frame took pictures that were not read yet: " + string.Join(", ", unread));
         foreach (var f in fails) GD.Print("head gauge look: FAIL " + f);
         GD.Print($"head gauge look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
@@ -69,11 +70,14 @@ public sealed partial class HeadGaugeLookCheck : Node
             await Both(s + "-shields", window, ShieldPage);
             await Both(s + "-hexagon", window, HexagonPage);
             await Both(s + "-taming", window, TamingPage);
+            await Both(s + "-tombs", window, (layer, size, engine) => TombPage(layer, size, engine, false));
+            // the numbers stand at another part of a pixel; of a number a little too wide for its line the movie shows only the first digit
+            await Both(s + "-tombs-seconds", window, (layer, size, engine) => TombPage(layer, size, engine, true), 48 * 60);
         }
     }
 
     // each page: puts the gauges on the layer in one of the two forms and brings them to the frame that is compared
-    async Task Both(string name, Vector2 window, Func<CanvasLayer, Vector2, bool, IEnumerable<int>> page)
+    async Task Both(string name, Vector2 window, Func<CanvasLayer, Vector2, bool, IEnumerable<int>> page, int most = 60)
     {
         var pictures = new Image[2];
         for (int form = 0; form < 2; form++)
@@ -88,7 +92,7 @@ public sealed partial class HeadGaugeLookCheck : Node
         }
         var (apart, lines, picture) = TargetBarLookDriver.Compare(pictures[0], pictures[1], true);
         GD.Print($"head gauge look: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide");
-        if (apart > (int.TryParse(Arg("--allow"), out int allow) ? allow : 60)) fails.Add($"{name}: {apart} pixels differ");
+        if (apart > (int.TryParse(Arg("--allow"), out int allow) ? allow : most)) fails.Add($"{name}: {apart} pixels differ");
         if (Arg("--out") is { } dir) picture.SavePng(Path.Combine(dir, name + ".png"));
         picture.Dispose();
         foreach (var p in pictures) p.Dispose();
@@ -106,6 +110,7 @@ public sealed partial class HeadGaugeLookCheck : Node
             signs = new ShieldSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -159,6 +164,7 @@ public sealed partial class HeadGaugeLookCheck : Node
             signs = new TamingSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else
@@ -189,6 +195,80 @@ public sealed partial class HeadGaugeLookCheck : Node
         yield return 2;
     }
 
+    /// <summary>The movie of the gauges over tombs, which nothing in the client works as a dialog.</summary>
+    sealed class TombMovie : UiController
+    {
+        public override string Movie => TombGaugeBar.Movie;
+        protected override string EntityMethod => "createEntity";
+    }
+
+    // every frame of the coming and of each hit, hits during hits among them
+    IEnumerable<int> TombPage(CanvasLayer layer, Vector2 window, bool engine, bool numbers)
+    {
+        const int Tombs = 48;
+        int[] seconds = { 0, 12, 5, 24, 7, 52, 8, 56 };
+        float u = UiScale.For(window);
+        int columns = (int)(window.X / u / 200);
+        var movie = engine ? null : new MovieDialog(assets, new TombMovie(), new UiModel(tables), window) { FrameSpeed = 0 };
+        var clips = new object[Tombs];
+        var signs = engine ? new TombSigns(layer, assets, _ => { }) : null;
+        var own = new TombSign[Tombs];
+        if (engine)
+        {
+            signs.Rescale(u * 0.7f);
+            signs.Start();
+            while (signs.Unread) yield return 1;
+            if (!signs.Drawn) fails.Add("the engine's way is not taken");
+        }
+        else
+        {
+            layer.AddChild(movie);
+            while (movie.Host?.Entity == null) yield return 1;
+        }
+        for (int i = 0; i < Tombs; i++)
+        {
+            float x = 100 + i % columns * 200.35f, y = 50 + i / columns * 100.15f;
+            if (engine)
+            {
+                own[i] = signs.New();
+                own[i].Place(x, y);
+                own[i].SetVisible(true);
+                own[i].Start();
+                if (numbers) own[i].SetSeconds(seconds[i % seconds.Length].ToString());
+                continue;
+            }
+            clips[i] = movie.Host.Invoke(movie.Host.Entity, "createEntity", (double)i + 1, TombGaugeBar.Linkage, false);
+            movie.Host.Invoke(clips[i], "validateNow");
+            movie.Host.Set(clips[i], "x", (double)x);
+            movie.Host.Set(clips[i], "y", (double)y);
+            movie.Host.SetVisible(clips[i], true);
+            movie.Host.Invoke(clips[i], "gotoAndPlay", "start");
+            movie.Host.Set(movie.Host.Child("m_remainTime", clips[i]), "text", numbers ? seconds[i % seconds.Length].ToString() : "");
+        }
+        void Hit(int i, int stage)
+        {
+            if (engine) own[i].Hit(stage);
+            else movie.Host.Invoke(clips[i], "gotoAndPlay", "hit" + stage);
+        }
+        for (int tick = 0; tick < 60; tick++)
+        {
+            if (tick == 15) signs?.Rescale(u);
+            for (int i = 0; i < Tombs; i++)
+            {
+                if (tick == 30 && i % 5 == 1) Hit(i, 4);
+                // the last calls lie from 1 to 24 frames back
+                if (tick != 59 - i / 2) continue;
+                if (i % 6 < 5) Hit(i, i % 6);
+                else if (engine) own[i].Start();
+                else movie.Host.Invoke(clips[i], "gotoAndPlay", "start");
+            }
+            movie?.Step(1);
+            signs?.Advance(1 / 60.0 + 1e-9);
+        }
+        if (signs?.Gap is { } gap) fails.Add("tombs: " + gap);
+        yield return 2;
+    }
+
     IEnumerable<int> HexagonPage(CanvasLayer layer, Vector2 window, bool engine)
     {
         float u = UiScale.For(window);
@@ -200,6 +280,7 @@ public sealed partial class HeadGaugeLookCheck : Node
             signs = new EpSigns(layer, assets, native => { foreach (var c in gauges) c.DrawWith(native ? signs.New() : null); });
             signs.Rescale(u * 0.7f);
             signs.Start();
+            while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
         else

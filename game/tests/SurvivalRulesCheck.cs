@@ -69,14 +69,19 @@ public partial class SurvivalRulesDriver : Node
     {
         var tip = c.GetTooltip(new object[] { element });
         if (tip == null) return null;
-        var icon = Find(movie.Host.Entity as Ms2.Avm2.Flash.AsDisplayObject, instance);
-        Check(icon != null, $"the movie has no {instance}");
-        if (icon != null)
+        Vector2? at = null;
+        if (movie.View.Native is Ui.Native.PlacedCanvas canvas)
+        {
+            for (int i = 0; i < canvas.Drawn.Places.Count; i++)
+                if (canvas.Drawn.Places[i] is { Part: (int)SurvivalResultSpot.Bonus } p) at = canvas.GetGlobalTransformWithCanvas() * new Vector2((float)(p.X + p.Width / 2), (float)(p.Y + p.Height / 2));
+        }
+        else if (Find(movie.Host.Entity as Ms2.Avm2.Flash.AsDisplayObject, instance) is { } icon)
         {
             var b = icon.GetBounds(null);
-            var at = movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2));
-            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            at = movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2));
         }
+        Check(at != null, $"the window has no {instance}");
+        if (at is { } place) Input.ParseInputEvent(new InputEventMouseMotion { Position = place, GlobalPosition = place });
         await Seconds(0.6);
         await Shot(name);
         return tip["text"] as string;

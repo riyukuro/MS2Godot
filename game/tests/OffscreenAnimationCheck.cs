@@ -230,6 +230,16 @@ public partial class OffscreenAnimationCheck : Node3D
             Same(hiddenE, "the player shown again");
             Expect(changed, false, "in view after the turn, its sequence changed");
             Same(changed, changedTwin, "the player whose sequence changed while stopped");
+            // a clip's tracks are read once, however often it is played
+            using (var alpha = new Godot.Animation { Length = 1 })
+            {
+                alpha.TrackSetPath(alpha.AddTrack(Godot.Animation.TrackType.Value), new NodePath($"Mesh:{ModelBuilder.SeqAlphaProperty}"));
+                gate.Widen(awayD, 0, alpha);
+                long b0 = GC.GetAllocatedBytesForCurrentThread();
+                for (int k = 0; k < 10; k++) gate.Widen(awayD, 0, alpha);
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - b0;
+                if (bytes > 0 || !gate.Has(awayD)) fails.Add($"a clip played again: {bytes} B in 10 plays, registered {gate.Has(awayD)}");
+            }
             // a sequence with a method track takes a player out of the gate
             var method = new Godot.Animation { Length = 1 };
             method.AddTrack(Godot.Animation.TrackType.Method);

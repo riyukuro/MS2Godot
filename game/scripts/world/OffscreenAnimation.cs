@@ -157,7 +157,7 @@ public sealed partial class OffscreenAnimation : Node
     public void Widen(AnimationPlayer player, float reach, Godot.Animation anim)
     {
         if (player == null || !byPlayer.TryGetValue(player, out var e)) return;
-        if (anim != null && !PoseOnly(anim))
+        if (anim != null && !PoseOnlyOnce(anim))
         {
             Settle(player);
             player.ProcessMode = ProcessModeEnum.Inherit;
@@ -168,6 +168,17 @@ public sealed partial class OffscreenAnimation : Node
             return;
         }
         e.Reach = Math.Max(e.Reach, reach * 1.1f + Margin);
+    }
+
+    readonly Dictionary<ulong, bool> poseOnly = new();   // by the clip's instance id: a clip keeps its tracks once it plays
+
+    /// <summary><see cref="PoseOnly(Godot.Animation)"/>, read from the tracks once per clip in the field: npcs start the same few
+    /// clips many times a second, and every look at a value track makes a name the collector has to free.</summary>
+    bool PoseOnlyOnce(Godot.Animation anim)
+    {
+        ulong id = anim.GetInstanceId();
+        if (!poseOnly.TryGetValue(id, out bool only)) poseOnly[id] = only = PoseOnly(anim);
+        return only;
     }
 
     static readonly StringName[] Signals =
@@ -293,6 +304,7 @@ public sealed partial class OffscreenAnimation : Node
         foreach (var e in entries) gateOf.Remove(e.Player);
         entries.Clear();
         byPlayer.Clear();
+        poseOnly.Clear();
         (Focus, InCutScene, Sun) = (null, null, null);
         Count = PausedCount = FarCount = 0;
     }

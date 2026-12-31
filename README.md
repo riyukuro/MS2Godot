@@ -75,8 +75,9 @@ exactly the original client's packets. See [docs/server-extensions.md](docs/serv
 
 ## Download
 
-Test builds for Linux and Windows are on [Releases](https://github.com/riyukuro/MS2Godot/releases) as pre-releases
-named `client-<commit>`; the newest 5 are kept. A release whose notes name an APK has the Android app too
+The newest test build for Linux and Windows is the
+[latest release](https://github.com/riyukuro/MS2Godot/releases/latest), named `client-<commit>`; the newest 5 are kept on
+[Releases](https://github.com/riyukuro/MS2Godot/releases). A release whose notes name an APK has the Android app too
 ([docs/android.md](docs/android.md)). They need your own KMS2, GMS2 or CMS2 game install. The builds run on the
 patched engine, those for Linux and Windows on the Satori garbage collector ([docs/satori-gc.md](docs/satori-gc.md)). See
 [docs/client-builds.md](docs/client-builds.md).
@@ -108,13 +109,13 @@ godot-mono --path .
 `godot-mono` is the name of the Godot .NET binary on some distributions; use whatever your install calls it, or open
 `game/project.godot` in the editor and press Play.
 
-Use our patched 4.8 build of the engine (Releases, the tag `engine/release.txt` names, made from `engine/patches`). It
+Use our patched 4.8 build of the engine (Releases, the tag `engine/release.txt` names, made from [our fork of Godot](docs/engine-changes.md)). It
 plays the client's keyframe files itself: on stock Godot 4.8 the game starts, but characters and animated props stand still
 ([docs/native-poses.md](docs/native-poses.md)). It also fixes the engine bugs in the separate render thread and runs the
 game on it: the main thread is then busy for about 1 to 2.5 ms a frame instead of the whole frame
 ([docs/render-thread.md](docs/render-thread.md)). And it adds the NVIDIA path tracer and headphone spatial audio
 ([docs/headphone-spatial-audio.md](docs/headphone-spatial-audio.md)). On stock Godot these options are locked. The screen
-modes: [docs/screen-modes.md](docs/screen-modes.md).
+modes, and what exclusive full screen on Windows is good for: [docs/screen-modes.md](docs/screen-modes.md).
 
 On the first run the game shows a setup screen. A release build finds the client's `Data` folder by itself when it lies beside
 the executable; otherwise choose it (release builds bundle `nif.xml`, and

@@ -17,7 +17,7 @@ public class PopupRewardWindowTests
 {
     static readonly bool[] Forms = { false, true };
     static readonly PerDataSet<PackSet> packs = new();
-    static readonly PopupRewardPlaces Wide = new(1393, 218, 50, new(1358, 11, 26, 27), new(26, 167, 148, 38), 194, 57, true, new(166, 56, 22, 22));
+    internal static readonly PopupRewardPlaces Wide = new(1393, 218, 50, new(1358, 11, 26, 27), new(26, 167, 148, 38), 194, 57, true, new(166, 56, 22, 22));
     const long Now = 1_000_000;
 
     sealed class Case

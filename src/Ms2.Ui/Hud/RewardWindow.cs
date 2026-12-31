@@ -223,12 +223,18 @@ public abstract class RewardWindow : IDrawnWindow
         LetGo();
     }
 
+    /// <summary>The window can be dragged by this part too, beside its bar.</summary>
+    protected virtual bool Holds(RewardHit h) => false;
+
+    /// <summary>A press at this place takes the window along.</summary>
+    internal bool HeldAt(double x, double y) => HitTest(x, y) is var h && (h.Part == RewardPart.Bar || Holds(h));
+
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);
         SetPressed(hover);
         pressedSlot = BindingOf(hover);
-        if (hover.Part == RewardPart.Bar) { barTaken = true; WindowDrag?.Invoke(); }
+        if (hover.Part == RewardPart.Bar || Holds(hover)) { barTaken = true; WindowDrag?.Invoke(); }
         if (hover.Part == RewardPart.Figure) Grip?.Take(0, x, y);
         if (List?.PartAt(x, y) is not (null or ScrollPart.None) and var part) { List.Press(part.Value, y); Wake(); }
     }

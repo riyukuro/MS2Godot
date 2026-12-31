@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds Godot 4.8-stable (mono) with the patches in engine/patches: the separate render thread model fixes
-# (docs/render-thread.md, 0001-0006) and the path tracer (0007 on; raster unchanged while it is off). Same scons options
+# Builds our Godot 4.8-stable (mono), the commit of our fork that engine/source.txt names: Godot's release with the fixes of the
+# separate render thread model (docs/render-thread.md), the path tracer (raster unchanged while it is off) and what
+# docs/engine-changes.md lists. Same scons options
 # as the official .NET editor and export templates (godotengine/godot-build-scripts: build-linux/build.sh and
 # build-windows/build.sh: production=yes, debug symbols in separate files, AccessKit, module_mono_enabled=yes;
 # Windows also ANGLE and Direct3D 12). The compiler is the one on
@@ -18,8 +19,10 @@
 #   SCONS_CACHE_DIR  scons cache directory (default: none); SCONS_CACHE_LIMIT its size in GiB (default: 4)
 #   GLUE_DIR         windows only: the C# glue made by the Linux editor (GodotSharp/Generated and
 #                    GodotSharpEditor/Generated below it). Without it the glue already in the work dir is used.
+#   MS2_ENGINE_SRC   a checkout of the fork to build as it stands, with its local changes, in place of the commit in
+#                    engine/source.txt; nothing is fetched, and the outputs go to its bin folder
 #
-# <work dir> gets the Godot source (godot/, the release's commit fetched from godotengine/godot) and the outputs in godot/bin:
+# <work dir> gets the source (godot/, the commit fetched from our fork) and the outputs in godot/bin:
 #   linuxbsd: godot.linuxbsd.editor.x86_64.mono (+ GodotSharp/ next to it), godot.linuxbsd.template_release.x86_64.mono,
 #             godot.linuxbsd.template_debug.x86_64.mono
 #   android:  android_release.apk, android_debug.apk (the .NET templates), and the libraries with their debug symbols in
@@ -38,11 +41,8 @@ work=${1:?usage: engine/build.sh <work dir> [editor|glue|templates|all]}
 what=${2:-all}
 platform=${PLATFORM:-linuxbsd}
 read -r -a templates <<< "${TEMPLATES:-template_release template_debug}"
-# The release and the godotengine/godot commit its tag names. The source is fetched by commit, not by tag, so a moved
-# tag cannot change what is built. GODOT_VERSION_STATUS is the release's own (version.py says stable: version
-# 4.8.stable.mono, GodotSharp 4.8.0); set here so a status left in the environment cannot rename the build.
-tag=4.8-stable
-tag_commit=6b1d9928daae3867beddb1110a99468b4b09cf34
+# GODOT_VERSION_STATUS is the release's own (version.py says stable: version 4.8.stable.mono, GodotSharp 4.8.0); set here so a
+# status left in the environment cannot rename the build.
 export GODOT_VERSION_STATUS=stable
 # The C# assemblies build in processes of their own: no shared compiler server, MSBuild node or MSBuild server left
 # running from another build, which may see a different source tree (a build in a sandbox or another work dir) and
@@ -55,30 +55,33 @@ case "$platform" in linuxbsd|windows|android) ;; *) echo "build.sh: unknown PLAT
 
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
-src="$work/godot"
-if [ ! -d "$src/.git" ]; then
-    git init -q "$src"
-    git -C "$src" remote add origin https://github.com/godotengine/godot.git
+# The source is fetched by commit, not by tag, so a moved tag cannot change what is built. The version hash names this commit.
+source_field() { awk -v f="$1" '$1 == f { print $2 }' "$here/source.txt"; }
+repository=$(source_field repository) commit=$(source_field commit) start=$(source_field start)
+[[ -n "$repository" && "$commit" =~ ^[0-9a-f]{40}$ && "$start" =~ ^[0-9a-f]{40}$ ]] ||
+    { echo "build.sh: engine/source.txt needs a repository and the full hashes of commit and start" >&2; exit 2; }
+if [ -n "${MS2_ENGINE_SRC:-}" ]; then
+    src=$(cd "$MS2_ENGINE_SRC" && pwd)
+    cd "$src"
+    [ -f SConstruct ] && [ -f version.py ] || { echo "build.sh: MS2_ENGINE_SRC=$src is no Godot source" >&2; exit 2; }
+    echo "build.sh: $src at $(git rev-parse HEAD), $(git status --porcelain --untracked-files=no | wc -l) files with local changes"
+else
+    src="$work/godot"
+    [ -d "$src/.git" ] || git init -q "$src"
+    cd "$src"
+    for c in "$start" "$commit"; do    # start: what our changes are compared with
+        git cat-file -e "$c^{commit}" 2> /dev/null || git fetch -q --depth 1 "$repository" "$c"
+    done
+    changed=$(git status --porcelain --untracked-files=no)
+    [ -z "$changed" ] || { echo "build.sh: $src has local changes; build your own work with MS2_ENGINE_SRC" >&2; exit 1; }
+    [ "$(git rev-parse -q --verify HEAD || true)" = "$commit" ] || git checkout -q --detach "$commit"
+    echo "build.sh: $repository $(source_field tag) $commit"
 fi
-cd "$src"
-if ! git cat-file -e "$tag_commit^{commit}" 2> /dev/null; then
-    git fetch -q --depth 1 origin "$tag_commit"
-fi
-base=$(git rev-parse "$tag_commit^{commit}")
-[ "$base" = "$tag_commit" ] || { echo "build.sh: $tag is $base, expected $tag_commit" >&2; exit 1; }
-
-# Apply the patches as commits on a local branch (the version hash then names the patched tree). The branch is made
-# again from the tag whenever its changes differ from engine/patches, so an edited patch never builds a stale tree.
-patch_ids() { git patch-id --stable | cut -d' ' -f1; }
-want=$(cat "$here"/patches/*.patch | patch_ids)
-have() { git log --reverse -p --format='commit %H' "$tag_commit"..ms2-patches | patch_ids; }
-if ! git rev-parse -q --verify refs/heads/ms2-patches > /dev/null || [ "$(have)" != "$want" ]; then
-    git checkout -q -B ms2-patches "$tag_commit"
-    git -c user.name=build -c user.email=build@localhost -c commit.gpgsign=false am -q --committer-date-is-author-date \
-        "$here"/patches/*.patch
-fi
-[ "$(git rev-parse --abbrev-ref HEAD)" = ms2-patches ] || git checkout -q ms2-patches
-[ "$(have)" = "$want" ] || { echo "build.sh: ms2-patches does not match engine/patches" >&2; exit 1; }
+python3 -I "$here/check-notices.py" "$src" "$start"
+# the plugins are built with the header here, the engine with its own
+python3 -I -c 'import filecmp, sys; sys.exit(not filecmp.cmp(sys.argv[1], sys.argv[2], False))' \
+    "$here/denoiser/pt_denoiser_api.h" servers/rendering/pt_denoiser_api.h ||
+    { echo "build.sh: engine/denoiser/pt_denoiser_api.h is not the engine's" >&2; exit 1; }
 
 # Prebuilt libraries as in the official builds, into bin/build_deps (LOCALAPPDATA unset: the scripts then use bin/):
 # AccessKit (screen reader support) for both; ANGLE, the Direct3D 12 SDK and Mesa NIR for Windows (4.8 needs no WinRT headers).
@@ -133,7 +136,7 @@ if [ "$what" = editor ] || [ "$what" = all ]; then
     scons_run target=editor
 fi
 if [ "$what" = glue ] || [ "$what" = all ]; then
-    # The C# glue is generated by the patched Linux editor. The path tracer patches add API on top of stock 4.8-stable and
+    # The C# glue is generated by our own Linux editor. The path tracer adds API on top of stock 4.8-stable and
     # change none of it (RTProceduralInstance3D, path tracing properties of Environment and Viewport, RenderingServer
     # methods), so the game still builds against the stock Godot.NET.Sdk 4.8.0 packages, which leave the
     # additions out. An export takes the GodotSharp.dll built here instead (bin/GodotSharp/Api/Release;

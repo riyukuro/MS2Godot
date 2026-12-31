@@ -3,7 +3,7 @@
 Godot can draw on a thread of its own (`separate`) or from the main thread (`safe`). Stock Godot 4.8-stable has six engine
 bugs in `separate`, so the game picks the model by the engine it runs on:
 
-- On the engine built by `engine/build.sh` (4.8-stable with the patches in `engine/patches`), the game runs `separate`.
+- On the engine built by `engine/build.sh` (4.8-stable with [our changes](engine-changes.md)), the game runs `separate`.
 - On stock 4.8-stable or an older patched build without patch 0006 it runs `safe`.
 
 `project.godot` sets this with a feature override, `driver/threads/thread_model.render_thread_fixes_2=2`. The patched
@@ -36,9 +36,10 @@ it into the export templates folder, which stock 4.8-stable shares: both have th
 
 ## The engine build
 
-`engine/build.sh <work dir> [editor|glue|templates|all]` fetches the commit of the 4.8-stable tag
-(6b1d9928d; fetched by commit and checked against it) and applies
-`engine/patches/*.patch` as commits on a local branch. It then builds:
+`engine/build.sh <work dir> [editor|glue|templates|all]` fetches the commit of [our fork of Godot](engine-changes.md) that
+`engine/source.txt` names. To build changes of your own, name a checkout of the fork: `MS2_ENGINE_SRC=<folder> engine/build.sh <work dir>`
+builds it as it stands. The script stops when the source has a copyright line that the notices of a release lack
+(`engine/check-notices.py`). It then builds:
 
 - the .NET editor and its C# assemblies,
 - the release and debug export templates (`TEMPLATES` picks which).
@@ -49,7 +50,7 @@ templates on Linux with MinGW-w64, as the official Windows builds are; their C# 
 compiler is the one on the build machine, not the official build SDK. The editor's LTO link needs about 16 GB of RAM.
 The Linux source and build come to about 17 GB. `SCONS_CACHE_DIR` turns on the scons cache (CI keeps it between runs).
 
-The patches change nothing of the C# API of stock 4.8-stable. What they add is the path tracer's (a class, properties of
+Our changes leave the C# API of stock 4.8-stable as it is. What they add is the path tracer's (a class, properties of
 Environment and Viewport, methods of RenderingServer), and the game reaches it by name:
 
 - The game builds against the stock `Godot.NET.Sdk/4.8.0` packages (GodotSharp 4.8 targets .NET 10) and runs on both engines.
@@ -113,7 +114,7 @@ then fails its owner check (`This function (finalize) can only be called from th
 `rendering_device.cpp:8862`) and the process aborts with a core dump. Headless runs have no device, so they quit
 cleanly.
 
-The fix comes from Godot pull request #123391 (by Artarex), taken as it is with its author kept in the patch header.
+The fix comes from Godot pull request #123391 (by Artarex), taken as it is, with its author as the commit's author.
 After `RenderingServerDefault::finish()` (`servers/rendering/rendering_server_default.cpp`, stock line 291) has stopped
 the render thread, it hands the device back to the main thread with `RenderingDevice::make_current()`:
 
@@ -826,22 +827,73 @@ Three engine patches take waits and a limit away for every caller:
   an instance takes as much of it as its materials declare. It was a fixed 4 MB on the graphics card and 5 MB beside it.
   It ends at 128 MB (half a million instances of sixteen values): one log line, and the instances past it have no values.
 
+Patches 0117, 0121, 0122, 0123 and those after are about single slow frames and even ones, 0127 about a crash beside them:
+
+- 0117: a viewport without display colours compiled the pipeline of each transparent surface again at its first draw. The pipelines
+  compiled ahead now match its 8-bit target.
+- 0121: `rendering/rendering_device/vsync/frame_submission` (or the environment variable `GODOT_FRAME_SUBMISSION`) chooses how a frame is
+  handed to the graphics driver: 0, the default, as before, the drawing and the copy to the window in a submission each; 1, both in one
+  command buffer; 2, two command buffers in one submission (Vulkan with one window). The game leaves it at 0.
+  Measured (RTX 3060 on Linux, town, a modelled 144 Hz display, two sessions per value): the driver holds the submitting thread for
+  about 1.5 ms every 330 frames with 0, every 1,000 with 1 and every 500 with 2. In 79 s without a frame limit that is 123, 43 and
+  84 times, at a limit of 144 it is 36, 16 and 24 times. It rarely reaches the screen, because the card finishes the picture in time
+  all the same: 8 of 157 of these frames were shown late with 0, 5 of 58 with 1, 20 of 109 with 2. At the limit the longest
+  0.1 % of the frames did not get clearly shorter with either (standing and walking 9.5 and 11.0 ms with 0, 9.3 and 12.2 with 1, 10.0
+  and 12.0 with 2), so the default stays 0.
+  Corrected later: that hold is not in the game a player has. The driver (620.73) does this work once per 1024 places of a queue (one per
+  submission, one per semaphore it waits on), and every present clears them; a modelled display that never presents lets them fill up.
+  On a real screen it did not come once: 0 in 3,489 presents at a limit of 144 (13 would have been due) and 0 in 45,852 without a limit
+  (179 due). To measure frame times without showing the picture, let the measuring layer present a tiny picture of its own every 32 frames
+  or so: from 237 holds in 60,594 frames to 0 in 54,921. Averages and medians taken without it stand, the longest 1 % and 0.1 % contain the hold.
+- 0122: the log file is written by a thread of its own, so a log line does not wait for the disk. An error is still in the file before its call
+  returns, for the case that a crash follows.
+- 0123: the smoothing of the frame time learns the rate of the frames again when the frame limit changes or the frames stay faster than the
+  rate it knows (then at most once in 30 seconds). It used to stay off, and the unevenness of the clock reached the animations.
+  Two readings of sixty frames must agree before its first guess: the frames right after a limit is lifted come at once and gave a rate
+  far too high, which kept the smoothing off for most of a minute.
+- 0125: a group of the thread pool gets at most as many tasks as it has elements. One element woke every thread of the pool.
+- 0126: a physics step that is short does its contacts itself in place of waking the thread pool twice. The limit is a cost: a pair with
+  nothing to test (all of the game's) counts 1, a pair of simple shapes 32, up to 256 together; a mesh or a soft body goes to the pool.
+- 0127: a group without elements can be posted while the engine ends. It read a null pointer once the languages were gone.
+- 0128: the smoothed frame times stay with the clock. The rate they are made from is a whole number and may be a few percent off: the rest
+  grew into a step of twice the length every few seconds (59.94 Hz), or, with frames faster than the rate, into a game that ran up to
+  5 % too fast for as long as that lasted (a screen with a variable refresh rate that settled at 138 FPS and then reached 144). The rest is
+  now paid in small parts. The smoothing also learns a slower screen (after about 1,000 frames of one steady rate), knows the rate from
+  before the last change at once (the limit for a window in the background), and leaves a first guess that two readings contradict.
+- 0129: a group of the thread pool asked for with no tasks gets one. Its elements were never done, and who waited for them never woke up.
+- 0130: tests only: a short physics step posts no task, a long one does, and both end in the same places to the last bit.
+- 0131: tests only: the tests of the log file wait for the thread that writes it (0122).
+
 Patch 0110 is about the graphics card: with `directional_shadow/box_filter` the sun's shadow is read with four gathers
 instead of the 8 single reads of the soft medium filter, as the even ramp the client's own filter draws (`Field.FitSunBlur`).
 Patch 0111 lets the game place the sun's map: `light_directional_set_shadow_fixed_box` holds it to a square of the world in
 place of the sphere around the whole view, of which the ground on screen is 7 to 18 %. `Field.PlaceSunBox` gives it the
 client's square (`SunShadowBox`: 4000 units, ahead of the camera's target), so that a 2048 map has the client's texel. The
 follow, local, home, boss and look-center cameras have the square, as in the client. The fly-by, lock, action, free and photo
-cameras keep the fit and its 4096 map; so do views that show more than the square covers (a larger view distance, a wider zoom
-range, an eye far from the target) and the path tracer.
-What lies outside the square has no sun shadow, as in the client: ground well above or below the target at the far zoom, or
-beside a camera turned to a side. The client's shadow stops at a line there, ours fades out over the last 40 units. The engine
+cameras keep the fit and its 4096 map, and so does the path tracer.
+What lies outside the square has no sun shadow. The client's shadow stops at a line there, on ground well below the target or
+beside a camera turned to a side; ours must not show one. So the field keeps where it has something a shadow falls on, as boxes in
+a grid of 300 units (`SeenGround`, filled as the field builds and as cubes are placed in a home), and each time the view changes it works out what the picture shows
+of them, across the light. The square moves as far as that asks, and where the seen ground is wider than 4000 units it takes twice
+the side with a 4096 map (the engine rounds every size between up to a power of two, which would make the texel finer and the edges
+narrower). The texel and the places of the texels stay the same, so neither can be seen. A view that needs more, with a wide zoom
+or lens, has the map fitted to it. A smaller map comes back after two seconds in which it would have been enough (`SunSquare`). A
+card in the processor or in a phone keeps the square of 4000 units, whose border fades out softly over up to 600 units where it
+leaves something out: the larger map costs such a card about what the square saves. `tests/sun_cover.tscn` looks from the highest and
+from other places of a field in 8 directions, with every zoom and lens the options allow, and counts the seen points outside: none. The engine
 refuses the square without the box filter, for a light with a size and beside a second light with shadows. The patch also
 gives a light's RID to `Light3D.get_base()`, which was empty.
 `tests/sun_box_filter.tscn` holds the filter and the border against numbers worked out on paper (no game data),
 `tests/sun_box_state.tscn` goes through the cameras, and `tests/sun_box_shots.tscn` counts the pixels without shadow and the edges
 that swim as the square moves. `tests/sun_box_cost.tscn` measures the graphics card's time in each form. On an engine without the
-two patches all four say "skipped".
+two patches these four say "skipped".
+The player chooses how fine the sun's shadows are (`ShadowOptions`, `[render] shadow_quality`). High is all of the above. Medium has the
+same squares on a map of half the side, with a wider filter. Low has one square of 3000 units, on a map of 512, with a long soft border that
+lies in the picture. So that no shadow comes or goes at once there, it has the square in every camera (one without a target has it round the
+ground in the middle of the picture), places it by the target alone, keeps the target's own shadow 200 units clear of the border, and moves
+it at 2500 units a second at most; only a cut to another view sets it at once. No shader is built for a change: only the map's side and the
+filter's width differ. `tests/sun_level_cost.tscn` measures each in several views, and `tests/shadow_switch.tscn` changes them in play and
+reads every frame after it.
 At 1080p the whole view took this long on a small AMD graphics unit (RADV, 5 forms in turn, 4 rounds, medians): in Tria 23.9 ms
 with the fitted map and its 8 reads, 23.7 with the box filter, 17.8 with the square, 13.0 without a sun shadow; in Ellinia
 20.1, 20.0, 15.9 and 11.7. A camera that goes from the square to the 4096 map or back costs no longer frame than the frames before it.

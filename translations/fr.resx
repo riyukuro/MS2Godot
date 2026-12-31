@@ -573,6 +573,9 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>Coche d'abord des lettres.</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>Tout récupérer</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>Aucune lettre ne peut être cochée ici.</value>
   </data>
@@ -971,6 +974,21 @@ Enchante un équipement au-delà de sa limite.</value>
   </data>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>Aucune récompense à récupérer pour l'instant.</value>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>Tout récupérer</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Dernière connexion</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>Canal</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Chercher un style</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Expression de combat</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Un instant, s'il te plaît.</value>
@@ -2423,6 +2441,12 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>Les adresses web du chat sont cliquables. Une boîte montre l'adresse et demande avant d'ouvrir ton navigateur.</value>
   </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>Recevoir les traductions</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>Les lignes des autres joueurs arrivent traduites par le serveur ; survolez ou touchez une ligne pour voir l'original. Désactivé, l'original s'affiche à la place. Le serveur traduit ce que vous écrivez, quel que soit ce réglage. Visible seulement sur un serveur qui traduit.</value>
+  </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>Par défaut : activé.</value>
   </data>
@@ -2648,6 +2672,15 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>Par défaut : désactivé. Augmente les FPS sur les cartes graphiques lentes.</value>
   </data>
+  <data name="$s_ms2godot_opt_renderer" xml:space="preserve">
+    <value>Mode graphique</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
+    <value>Comment la puce graphique du téléphone dessine le jeu. Mobile est pour les téléphones qui affichent des erreurs ou se ferment avec Forward+. Sans lueur ni autres effets d'écran.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
+    <value>Par défaut : Auto (Forward+ partout où il marche). Prend effet après un redémarrage.</value>
+  </data>
   <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
     <value>Détail des textures</value>
   </data>
@@ -2671,6 +2704,33 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>Par défaut : 4x. Plus haut, c'est un peu plus lourd pour la carte graphique.</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>Qualité des ombres</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>Ombres : faibles</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>Ombres : moyennes</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>Ombres : élevées</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>La netteté des ombres au sol et leur portée. Moyennes : bords plus doux. Faibles : ombres floues, seulement près de votre personnage ; utile pour les cartes graphiques peu puissantes.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>Par défaut : élevées (les ombres de l'original).</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>Ombres rondes simples sous les personnages</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>Les joueurs, les PNJ et les monstres ont une simple ombre ronde sous les pieds au lieu d'une ombre à leur forme.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>Par défaut : selon la qualité graphique.</value>
   </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Anticrénelage</value>
@@ -3493,9 +3553,6 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>Force des secousses de l'écran : {0}% (verrouillée)</value>
-  </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>Aller au premier résultat</value>
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>Fixé dans local.cfg.</value>
@@ -4384,5 +4441,11 @@ Il peut être rendu pendant 7 jours tant qu'il n'en est pas sorti.</value>
 - Pas de copie de ce qui fait l'identité d'une marque ou d'une œuvre.
 - Rien qui puisse blesser d'autres joueurs.
 - Rien de sexuel : on joue ici à tout âge.</value>
+  </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>Octave</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>Il n'y a aucune partition dans ton sac.</value>
   </data>
 </root>

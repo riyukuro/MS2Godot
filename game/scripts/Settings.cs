@@ -453,6 +453,41 @@ public static class Settings
     static int? textureDetail;
 
     /// <summary>
+    /// The renderer a phone runs with (<see cref="Ms2.Formats.Options.RendererChoice"/>): [render] renderer = auto, forward_plus or
+    /// mobile in res://local.cfg or user://settings.cfg, or MS2_RENDERER, in any case; auto otherwise (an unknown value prints one
+    /// settings line). The start reads it (<see cref="RendererStart"/>); a change applies from the next one on.
+    /// </summary>
+    public static int Renderer
+    {
+        get => renderer ??= ParseRenderer(Text("MS2_RENDERER", "render", Ms2.Formats.Options.RendererChoice.Key));
+        set => renderer = value;
+    }
+    static int ParseRenderer(string v)
+    {
+        int value = Ms2.Formats.Options.RendererChoice.Parse(v, out bool known);
+        return known ? value : Unknown(Ms2.Formats.Options.RendererChoice.Key, v, "auto, forward_plus or mobile", "auto", value);
+    }
+    static int? renderer;
+
+    /// <summary>
+    /// How fine the sun's shadows are (<see cref="Ms2.Formats.Options.ShadowOptions"/>): [render] shadow_quality = low, medium or
+    /// high in res://local.cfg or user://settings.cfg, or MS2_SHADOW_QUALITY, in any case; high, the client's, otherwise (an
+    /// unknown value prints one settings line). Whether there are any is the client's option (GameOption.Graphic.ShadowLevel).
+    /// The field takes a change at once (<see cref="Field.ApplyShadowQuality"/>).
+    /// </summary>
+    public static int ShadowQuality
+    {
+        get => shadowQuality ??= ParseShadowQuality(Text("MS2_SHADOW_QUALITY", "render", Ms2.Formats.Options.ShadowOptions.Key));
+        set => shadowQuality = value;
+    }
+    static int ParseShadowQuality(string v)
+    {
+        int value = Ms2.Formats.Options.ShadowOptions.Parse(v, out bool known);
+        return known ? value : Unknown(Ms2.Formats.Options.ShadowOptions.Key, v, "low, medium or high", "high", value);
+    }
+    static int? shadowQuality;
+
+    /// <summary>
     /// A screen-space antialiasing pass over the world's 3D image, beside the options' multisampling: [render] screen_aa =
     /// smaa (sharp edges, the textures keep their detail), fxaa (softer, blurs texture detail too) or off, in
     /// res://local.cfg or user://settings.cfg, or MS2_SCREEN_AA, in any case; off otherwise (an unknown value prints one
@@ -1846,6 +1881,8 @@ public static class Settings
             var file = SettingsFile.Open();
             var cfg = file.Config;
             cfg.SetValue("render", "ui_scale", pct);
+            // the file made here would make a new install look like one that was updated: nothing is new to it (NewsWindow.OpenAfterUpdate)
+            cfg.SetValue(Ms2.Ui.Launch.WhatsNew.Section, Ms2.Ui.Launch.WhatsNew.Key, Ms2.Ui.Launch.WhatsNew.Newest);
             var err = file.Save(quiet: true);
             if (err != Error.Ok) GD.PushWarning($"options: {UserConfig} first-run ui_scale not saved ({err})");
         }
@@ -2060,6 +2097,8 @@ public static class Settings
         "anisotropic" => "MS2_ANISOTROPIC",
         "screen_aa" => "MS2_SCREEN_AA",
         "texture_detail" => "MS2_TEXTURE_DETAIL",
+        "renderer" => "MS2_RENDERER",
+        "shadow_quality" => "MS2_SHADOW_QUALITY",
         "pt_ray_reconstruction" => "MS2_PT_RAY_RECONSTRUCTION",
         "pt_rr_upscale" => "MS2_PT_RR_UPSCALE",
         "pt_effect_glow" => "MS2_PT_EFFECT_GLOW",
@@ -2276,6 +2315,8 @@ public static class Settings
         fsrSharpness = null;
         anisotropic = null;
         textureDetail = null;
+        renderer = null;
+        shadowQuality = null;
         screenAa = null;
         handheldPreset = null;
         idleFrameCap = null;
@@ -2399,6 +2440,7 @@ public static class Settings
         SoundBuses.ApplyOtherPlayersAudio();
         Ui.UiScale.SetExtraScale(UiScale);
         Ui.UiScale.SetHudMaxAspect(HudMaxAspect);
+        Ui.MouseCursorLayer.Instance?.DrawingChanged();
         Ui.MouseCursorLayer.Instance?.ApplySystemCursor();
         Ui.MouseCursorLayer.Instance?.ApplyCursorSize();
         Ms2.Ui.TooltipDelay.Mode = TooltipDelay;
@@ -2406,6 +2448,7 @@ public static class Settings
         Net.CameraShakes.SyncOption();
         World.VoidFallFadeLayer.Current?.ApplyOption();
         Field.Active?.ApplyViewDistance();
+        Field.Active?.ApplyShadowQuality();
         int nextMonitor = Monitor;
         if (prevMonitor != nextMonitor) ScreenMode.SetMonitor(nextMonitor);
         NotifyChatOptionsChanged();
@@ -2565,6 +2608,15 @@ public static class Settings
         set => chatWebLinks = value;
     }
 
+    /// <summary>Whether the lines an extended server translates are shown translated ([chat] receive_translations; on by default). Off
+    /// shows the original of each line in its place. The server translates what the player types either way.</summary>
+    public static bool ReceiveTranslations
+    {
+        get => receiveTranslations ??= CfgBool("chat", "receive_translations", true);
+        set => receiveTranslations = value;
+    }
+    static bool? receiveTranslations;
+
     /// <summary>How the player's own name is marked in other players' chat lines (Ms2.Ui.Hud.ChatNameMark: off, name, line;
     /// [chat] chat_name_mark; the name by default, off draws the lines as the client does).</summary>
     public static int ChatNameMark
@@ -2611,6 +2663,7 @@ public static class Settings
         chatCopy = null;
         chatLogFile = null;
         chatWebLinks = null;
+        receiveTranslations = null;
         chatNameMark = null;
     }
 
@@ -2627,6 +2680,7 @@ public static class Settings
             "chat_copy" => local.HasSectionKey("chat", "copy") ? Source.LocalCfg : Source.Player,
             "chat_log_file" => local.HasSectionKey("chat", "log_to_file") ? Source.LocalCfg : Source.Player,
             "chat_web_links" => local.HasSectionKey("chat", "web_links") ? Source.LocalCfg : Source.Player,
+            "receive_translations" => local.HasSectionKey("chat", "receive_translations") ? Source.LocalCfg : Source.Player,
             "chat_name_mark" => local.HasSectionKey("chat", "chat_name_mark") ? Source.LocalCfg : Source.Player,
             _ => throw new System.ArgumentException("no [chat] option " + key),
         };

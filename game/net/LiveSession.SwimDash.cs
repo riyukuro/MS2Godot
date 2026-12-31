@@ -91,16 +91,26 @@ public partial class LiveSession
     /// gem equipment's usable gem of type 6 (FUN_141270740, CanUseItem) and its row of table/itemgemproperty_swim.xml; null
     /// without one.
     /// </summary>
-    internal SwimGems.Gem SwimGemOf(int objectId)
+    internal SwimGems.Gem SwimGemOf(int objectId) => SwimGemById(World.NpcEmoticons.Live?.WornGemId(objectId, SwimGems.GemType) ?? 0);
+
+    /// <summary>The own swim gem as the character's data has it: for what is made ready before the field knows the own PC's gems.
+    /// Whether the PC may use it is not asked.</summary>
+    SwimGems.Gem OwnSwimGemWorn()
+    {
+        if (Me.Gems is { } gems)
+            foreach (var g in gems)
+                if (g.GemType == SwimGems.GemType) return SwimGemById(g.GemId);
+        return null;
+    }
+
+    SwimGems.Gem SwimGemById(int id)
     {
         if (gemSwimFeature == null)
         {
             try { gemSwimFeature = LobbyFeatures.IsEnabledByName(PackSet.Shared(Settings.DataDir), FeatureTable.Names[SwimGems.Feature - 1]); }
             catch (System.Exception e) { GD.Print($"live: feature table unavailable ({e.Message})"); gemSwimFeature = false; }
         }
-        if (gemSwimFeature != true) return null;
-        int id = World.NpcEmoticons.Live?.WornGemId(objectId, SwimGems.GemType) ?? 0;
-        if (id == 0) return null;
+        if (gemSwimFeature != true || id == 0) return null;
         swimGems ??= SwimGems.Load(PackSet.Shared(Settings.DataDir));   // the pack lookup only on the first gem (per-frame callers)
         return swimGems.Find(id);
     }

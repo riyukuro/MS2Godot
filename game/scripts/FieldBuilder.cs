@@ -1275,6 +1275,9 @@ public sealed partial class FieldBuilder
         public readonly List<(ModelMesh mesh, Transform3D local)> Meshes = new();
         public readonly List<(ModelMesh mesh, Transform3D local)> Lines = new();
         public Aabb Bounds;
+        /// <summary>A model wider than a cell of <see cref="SeenGround"/>: the boxes its triangles lie in, cell by cell. Null: the
+        /// bounds tell.</summary>
+        public Aabb[] Parts;
         public readonly List<Shape3D> Collision = new();
         public readonly List<Shape3D> Overlap = new();
         public KfAnimation Controllers;     // null: none
@@ -1357,6 +1360,7 @@ public sealed partial class FieldBuilder
                     else me.Bounds = me.Bounds.Expand(p);
                 }
             }
+            me.Parts = PartsOf(me);
             if (dayNight && NightGlow.LampModel(archive, entry)) me.LampHead = ReadLamp(packs, me.Meshes);
             // the arrays stay in the reader's memory: the copies the reads above took are done with
             foreach (var m in md.Meshes) m.DropCopies();
@@ -1369,6 +1373,55 @@ public sealed partial class FieldBuilder
             pa.Warnings.Add($"model {archive}:{entry}: {ex.Message}");
         }
         return pa;
+    }
+
+    /// <summary>The boxes of a wide model for <see cref="SeenGround"/>: a hill's or a bridge's bounds hold far more than it fills.</summary>
+    static Aabb[] PartsOf(ModelAsset me)
+    {
+        const float Edge = SeenGround.Cell;
+        if (me.Bounds.GetLongestAxisSize() <= 1.5f * Edge) return null;
+        var parts = new Dictionary<Vector3I, Aabb>();
+        void Triangle(Vector3 a, Vector3 b, Vector3 c, int depth)
+        {
+            var box = new Aabb(a, Vector3.Zero).Expand(b).Expand(c);
+            if (box.GetLongestAxisSize() > Edge && depth < 7)
+            {
+                Vector3 ab = (a + b) * 0.5f, bc = (b + c) * 0.5f, ca = (c + a) * 0.5f;
+                Triangle(a, ab, ca, depth + 1); Triangle(ab, b, bc, depth + 1); Triangle(ca, bc, c, depth + 1); Triangle(ab, bc, ca, depth + 1);
+                return;
+            }
+            var cell = (Vector3I)(box.GetCenter() / Edge).Floor();
+            parts[cell] = parts.TryGetValue(cell, out var had) ? had.Merge(box) : box;
+        }
+        foreach (var (m, local) in me.Meshes)
+        {
+            if (m.Shimmer) continue;
+            var at = m.Positions;
+            var tri = m.Indices;
+            Vector3 P(int i) => local * new Vector3(at[3 * i], at[3 * i + 1], at[3 * i + 2]);
+            for (int i = 0; i + 2 < tri.Length; i += 3) Triangle(P(tri[i]), P(tri[i + 1]), P(tri[i + 2]), 0);
+        }
+        return parts.Count > 0 ? System.Linq.Enumerable.ToArray(parts.Values) : null;
+    }
+
+    /// <summary>Where the field has something the sun's shadow can fall on (Field.PlaceSunBox).</summary>
+    public readonly SeenGround Seen = new();
+
+    /// <summary>A cube placed after the build, with its model or (null) as a block. Its place stays when the cube goes: the square is
+    /// then no smaller than it must be.</summary>
+    internal void AddSeenPlaced(ModelAsset model, Transform3D at)
+    {
+        if (model != null) AddSeen(model, at);
+        else AddSeen(BlockSeen, at);
+    }
+    static readonly ModelAsset BlockSeen = new() { Bounds = new Aabb(new Vector3(-75f, -75f, 0f), new Vector3(150f, 150f, 150f)) };
+
+    void AddSeen(ModelAsset model, Transform3D at)
+    {
+        if (model.Parts == null) { Add(at * model.Bounds); return; }
+        foreach (var part in model.Parts) Add(at * part);
+        // the field's space is z up (ToGodotPoint)
+        void Add(Aabb b) => Seen.Add(new(b.Position.X, b.Position.Z, -b.End.Y), new(b.End.X, b.End.Z, -b.Position.Y));
     }
 
     /// <summary>A field model as <see cref="ModelAt"/> caches it: the prep's read when a worker made it
@@ -1639,6 +1692,7 @@ public sealed partial class FieldBuilder
                         }
                         else ParticleEntities.Add((e, me.Particles));
                     }
+                    if (built && !asEffect && me.Meshes.Count > 0 && !notReceiving.Contains(e)) AddSeen(me.Asset, xf);
                     if (asEffect) { EffectEntities.Add((e, ea, ee)); playedAsEffect.Add(e); }
                     else if (built && me.Elsewhere)
                     {

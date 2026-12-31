@@ -572,6 +572,9 @@
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>先に手紙をチェックしてください。</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>すべて受け取る</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>ここにはチェックできる手紙がありません。</value>
   </data>
@@ -970,6 +973,21 @@
   </data>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>受け取れる報酬はまだありません。</value>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>すべて受け取る</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>最終ログイン</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>チャンネル</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>スタイルを検索</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>戦闘中の表情</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>少々お待ちください。</value>
@@ -2422,6 +2440,12 @@
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>チャットのURLをクリックできます。ブラウザを開く前に、アドレスを表示して確認します。</value>
   </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>翻訳を受け取る</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>他のプレイヤーの発言はサーバーが翻訳して届きます。行にカーソルを重ねるかタップすると原文が見えます。オフにすると原文がそのまま表示されます。入力した内容はこの設定にかかわらずサーバーが翻訳します。翻訳を行うサーバーでのみ表示されます。</value>
+  </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>初期値：オン。</value>
   </data>
@@ -2647,6 +2671,15 @@
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>初期値：オフ。遅いGPUでフレームレートが上がります。</value>
   </data>
+  <data name="$s_ms2godot_opt_renderer" xml:space="preserve">
+    <value>描画方式</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
+    <value>スマホのグラフィックチップでの描き方です。MobileはForward+で表示がおかしくなる、またはゲームが落ちるスマホ用です。グローなどの画面効果はありません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
+    <value>初期値：自動（使えるスマホではForward+）。再起動後に有効になります。</value>
+  </data>
   <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
     <value>テクスチャの細かさ</value>
   </data>
@@ -2670,6 +2703,33 @@
   </data>
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>初期値：4x。上げるとGPUの負担が少し増えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>影の品質</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>影：低</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>影：中</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>影：高</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>地面の影のくっきりさと、影が表示される範囲です。「中」はふちが柔らかくなります。「低」は自分のキャラクターの近くだけのぼやけた影で、性能の低いグラフィックカードの負担を減らします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>初期値：高（オリジナルの影）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>キャラクターの影をシンプルな丸にする</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>プレイヤー、NPC、モンスターの足元の影が、体の形の影ではなくシンプルな丸い影になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>初期値：グラフィック品質の設定に従います。</value>
   </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>アンチエイリアス</value>
@@ -3492,9 +3552,6 @@
   </data>
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>画面の揺れの強さ：{0}%（固定）</value>
-  </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>最初の検索結果へ</value>
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>local.cfgで設定されています。</value>
@@ -4383,5 +4440,11 @@
 - ブランドや作品の独自の特徴をまねない。
 - 他の人を不快にさせる内容を入れない。
 - 性的な内容を入れない。あらゆる年齢の人が遊んでいます。</value>
+  </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>オクターブ</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>カバンに楽譜がありません。</value>
   </data>
 </root>

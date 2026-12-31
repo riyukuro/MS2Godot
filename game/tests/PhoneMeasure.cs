@@ -318,6 +318,8 @@ public sealed class PhoneMeasure
             if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0] && p.Icons[0].Box.Has(i.Box))) continue;
             // a line struck through a text has the colour of its letters, which begin right over and under it
             if (i.Name == PhoneIcon.Fill && i.Box.H < m.Gap / 2 && p.Texts.Any(t => Math.Abs(t.Y - i.Box.Y - i.Box.H / 2.0) <= i.Box.H)) continue;
+            // the pictures of a keyboard touch and cover each other: where one of them ends cannot be seen
+            if (window is Ms2.Ui.Hud.PhoneInstrumentWindow && p.Kind == PhoneKind.Picture && a.Parts.Any(q => q != p && q.Kind == PhoneKind.Picture && q.Icons.Any(o => !Common(o.Box, i.Box.Less(-m.Gap)).Empty))) continue;
             Pictures++;
             // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
             // a card's own line is not of the mark in its corner
@@ -368,7 +370,9 @@ public sealed class PhoneMeasure
             cap = ink.Cap(t.Size);
             if (t.Text.Contains("$s_") || t.Text.Contains("</") || t.Text.Contains("{0}")) Fault(a, NameOf(p), $"\"{t.Text}\" is a key or markup, not a text");
             if (t.Size < m.Least) Fault(a, NameOf(p), $"text of {t.Size} is too small to read");
-            var seen = Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color);
+            // an outlined number stands over a bar that may end at its last letter: its ground is the one before it
+            int? before = t.Outline > 0 ? Math.Max(0, (int)Math.Floor(e.Position.X) - t.Outline - 2) : null;
+            var seen = Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color, from: before);
             // the faint end of a word is lost before a word of another colour that touches it (a place and its comma)
             double end = e.End.X - s.Dx;
             bool touched = p.Texts.Any(o => o.Y == t.Y && o.Color != t.Color && o.X > t.X && o.X - end < Room);
@@ -377,7 +381,7 @@ public sealed class PhoneMeasure
             if (seen is not { } d) Fault(a, NameOf(p), $"\"{t.Text}\" is not drawn");
             else
             {
-                if (Beside(d) && !(Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color, faint: true) is { } f && !Beside(f)))
+                if (Beside(d) && !(Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color, faint: true, from: before) is { } f && !Beside(f)))
                     Fault(a, NameOf(p), $"\"{t.Text}\" is drawn at {d}, not at ({e.Position.X:0.0}, {e.Position.Y:0.0}, {e.End.X:0.0}, {e.End.Y:0.0})");
                 Hold(e.Position.X, middle - cap / 2, e.End.X, middle + cap / 2, d.X, d.Right);
             }
@@ -760,6 +764,7 @@ public sealed class PhoneMeasure
 
     void Areas(List<PhoneArea> areas)
     {
+        if (window is Ms2.Ui.Hud.PhoneCardWindow) return;      // a card over the field is as wide as what it holds
         if (Stacked(areas)) { Under(areas); return; }
         areas = Columns(Spans(areas));
         for (int i = 1; i < areas.Count; i++)
@@ -768,7 +773,8 @@ public sealed class PhoneMeasure
             if (a.Box.Y != b.Box.Y || a.Box.H != b.Box.H) Fault(b, "area", $"not in line with {a.Name} ({b.Box} and {a.Box})");
             if (b.Box.X - a.Box.Right != m.Gap) Fault(b, "area", $"{b.Box.X - a.Box.Right} from {a.Name}, not {m.Gap}");
         }
-        if (areas.Count == 0) return;
+        // a card that lies over the game stands where the HUD puts it
+        if (areas.Count == 0 || areas is [var card] && card.Box == window.Touched) return;
         var all = window.Inside;
         if (areas[0].Box.X != all.X) Fault(areas[0], "area", $"begins at {areas[0].Box.X}, the window at {all.X}");
         if (areas[^1].Box.Right != all.Right) Fault(areas[^1], "area", $"ends at {areas[^1].Box.Right}, the window at {all.Right}");
@@ -820,7 +826,8 @@ public sealed class PhoneMeasure
     {
         var bar = window.TitleBar;
         var below = areas.Where(a => a != window.Bar && !a.Popup && a != window.Note).ToList();
-        bool stacked = Stacked(below);
+        // a window in the lower part of the screen has its one row of controls in the title bar, as over areas under each other
+        bool stacked = Stacked(below) || !window.Dims && window.Window.Y > m.Screen.Height / 3;
         if (stacked) BarRow();
         foreach (var p in window.Bar.Parts)
         {

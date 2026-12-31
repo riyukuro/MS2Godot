@@ -8,10 +8,9 @@ namespace Ms2Godot.Ui.Native;
 public sealed partial class SceneTitleCanvas : PlacedCanvas
 {
     public const string Movie = "uiscenelogin";
-    const string LogoClip = "logo_ani", Logo = "logo_cbt", MarksClip = "export_use_grade", Marks = "grade", RightsClip = "export_ani_copyright", Rights = "export_mc_copyright",
-        Corner = "export_icon_btn_lobby", ExitIcon = "export_lobbyicon_exit", OptionIcon = "export_lobbyicon_option", PrevIcon = "export_lobbyicon_prev";
-    static readonly Vector2 IconAt = new(24, 12);
-    static readonly Color IconTone = new(1, 1, 1, 0.75f);
+    const string LogoClip = "logo_ani", Logo = "logo_cbt", MarksClip = "export_use_grade", Marks = "grade", RightsClip = "export_ani_copyright", Rights = "export_mc_copyright", OptionIcon = "export_lobbyicon_option", PrevIcon = "export_lobbyicon_prev";
+    /// <summary>The corner button of the lobby and its door, which the salons have too.</summary>
+    internal const string Corner = "export_icon_btn_lobby", ExitIcon = "export_lobbyicon_exit";
     static readonly StringName NodeName = "SceneTitleCanvas";
 
     /// <summary>A clip that comes in once and then rests: its place on the screen, and in it the layer its frames move.</summary>
@@ -91,13 +90,6 @@ public sealed partial class SceneTitleCanvas : PlacedCanvas
             Put(rights, picture);
             foreach (var t in picture.Texts) DrawText(rights.Track.Layer, t, assets.Str("$s_common_copyright"), Vector2.Zero);
         }
-        var places = win.Places;
-        float by = (float)win.ButtonScale;
-        for (int i = 0; i < places.Count; i++)
-        {
-            string icon = (SceneTitleSpot)places[i].Part switch { SceneTitleSpot.Exit => ExitIcon, SceneTitleSpot.Option => OptionIcon, _ => PrevIcon };
-            (by == 1 ? pics.Get(icon) : pics.Get(icon, 0, Scaled(by, by))).Draw(Over.Id, At(places[i].X, places[i].Y) + IconAt * by, IconTone);
-        }
         FillOwn(PlacedMarks.Own);
 
         static void Put(Coming c, NativePicture picture)
@@ -110,7 +102,11 @@ public sealed partial class SceneTitleCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => new Face(Corner, (SceneTitleSpot)p.Part switch
     {
         SceneTitleSpot.Exit => "$s_serverlist_exit", SceneTitleSpot.Option => "$s_serverlist_option", _ => "$s_serverlist_selectmode",
-    }) { Middle = true, Wide = SceneTitleWindow.ButtonWide, High = SceneTitleWindow.ButtonHigh, Letters = true };
+    })
+    {
+        Middle = true, Wide = SceneTitleWindow.ButtonWide, High = SceneTitleWindow.ButtonHigh, Letters = true,
+        Icon = (SceneTitleSpot)p.Part switch { SceneTitleSpot.Exit => ExitIcon, SceneTitleSpot.Option => OptionIcon, _ => PrevIcon },
+    };
 
     protected override void FillOwn(PlacedMarks own)
     {

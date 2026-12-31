@@ -15,6 +15,15 @@
 // Godot has no array global uniforms, so each row is its own and the loops over the lights are written out per light
 // (ms2_point_lights here, ms2_char_lights in ms2_char_light.gdshaderinc, ms2_std_lights in ms2_std_light.gdshaderinc), each stopping at ms2_light_count.
 global uniform float ms2_light_count;
+// The Mobile renderer reads the rows from a texture instead (ms2_light_table, row r of light i at texel (i, r), the same floats)
+// and has one loop: the drivers of phones of 2019 (Adreno 640) give up on a pipeline of too much code, and 24 lights written
+// out are most of a character's.
+#if CURRENT_RENDERER == RENDERER_MOBILE
+#define MS2_LIGHT_TABLE
+global uniform sampler2D ms2_light_table : filter_nearest;
+#define MS2_LIGHT_ROW(i, r) texelFetch(ms2_light_table, ivec2(i, r), 0)
+#define MS2_LIGHT_ROWS(i) MS2_LIGHT_ROW(i, 0), MS2_LIGHT_ROW(i, 1), MS2_LIGHT_ROW(i, 2), MS2_LIGHT_ROW(i, 3), MS2_LIGHT_ROW(i, 4), MS2_LIGHT_ROW(i, 5)
+#else
 global uniform vec4 ms2_l0_0;
 global uniform vec4 ms2_l0_1;
 global uniform vec4 ms2_l0_2;
@@ -159,6 +168,7 @@ global uniform vec4 ms2_l23_2;
 global uniform vec4 ms2_l23_3;
 global uniform vec4 ms2_l23_4;
 global uniform vec4 ms2_l23_5;
+#endif
 
 // The own character's night light (our addition, not the client's: Field.DayNight, FieldLights.SetOwnLight): its world
 // place (xyz) and reach (w; 0 = off), and its colour times the dimmer. A diffuse-only pool, N.L times (1 - d^2/reach^2)^2,
@@ -220,6 +230,13 @@ vec3 ms2_point_light(vec3 p, vec3 n, vec4 r0, vec4 r1, vec4 r2, vec4 r3, vec4 r4
 vec3 ms2_point_lights(vec3 p, vec3 n, int off) {
 	vec3 sum = vec3(0.0);
 	int count = int(ms2_light_count);
+#if defined(STANDIN)
+	// the form drawn when the driver refuses the full one (ShaderStandIn): the sun and the ambient light alone
+#elif defined(MS2_LIGHT_TABLE)
+	for (int i = 0; i < count; i++) {
+		if (((off >> i) & 1) == 0) { sum += ms2_point_light(p, n, MS2_LIGHT_ROWS(i)); }
+	}
+#else
 	if (count < 1) { return sum; }
 	if ((off & 1) == 0) { sum += ms2_point_light(p, n, ms2_l0_0, ms2_l0_1, ms2_l0_2, ms2_l0_3, ms2_l0_4, ms2_l0_5); }
 	if (count < 2) { return sum; }
@@ -268,5 +285,6 @@ vec3 ms2_point_lights(vec3 p, vec3 n, int off) {
 	if ((off & 4194304) == 0) { sum += ms2_point_light(p, n, ms2_l22_0, ms2_l22_1, ms2_l22_2, ms2_l22_3, ms2_l22_4, ms2_l22_5); }
 	if (count < 24) { return sum; }
 	if ((off & 8388608) == 0) { sum += ms2_point_light(p, n, ms2_l23_0, ms2_l23_1, ms2_l23_2, ms2_l23_3, ms2_l23_4, ms2_l23_5); }
+#endif
 	return sum;
 }

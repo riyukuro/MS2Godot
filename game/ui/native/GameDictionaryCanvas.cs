@@ -72,7 +72,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         DictionarySpot.Close => new(Exit),
         DictionarySpot.Magnifier => new(Magnifier),
         DictionarySpot.Tab => new(Tab, GameDictionaryView.TabLabel(p.Index)) { Wide = TabWide, Part = words, Selected = p.Index == view.Tab },
-        DictionarySpot.Row => new(Row, view.Rows[p.Index].Name) { Wide = RowWide, Part = bare, Selected = p.Index == view.Row, Top = true },
+        DictionarySpot.Row => new(Row, view.Rows[p.Index].Name) { Wide = RowWide, Part = bare, Selected = p.Index == view.Row },
         _ => null,
     };
 

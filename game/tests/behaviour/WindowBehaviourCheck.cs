@@ -21,6 +21,8 @@ namespace Ms2Godot.Tests.Behaviour;
 /// --apart N (how far a square's colour may lie off, 32 when not given: a short text a few pixels off its place shows from about 16 on);
 /// --steps "a; b; c" (only these); --form movie|native (only looks at one form twice, for the noise of the check itself);
 /// --out DIR (report.txt and a picture pair for each difference). Quits with 0 when only wanted differences are left.</para>
+/// <para>Run it with the data of the suites (the Korean version with English texts) or the Global data, --fixed-fps 60 before the scene, and an
+/// XDG_DATA_HOME and --options-file of its own: README.md says why, and what the wanted board needs. The merge check does not run it.</para>
 /// </summary>
 public partial class WindowBehaviourCheck : Node
 {
@@ -80,8 +82,36 @@ public partial class WindowBehaviourDriver : Node
         ["pets"] = () => new PetBehaviour(),
         ["other_pet"] = () => new OtherPetBehaviour(),
         ["item_lock"] = () => new LockBehaviour(),
+        ["instrument"] = () => new InstrumentBehaviour(),
+        ["play_helper"] = () => new PlayHelpBehaviour(),
+        ["arena"] = () => new ArenaBehaviour(),
+        ["rank_duel"] = () => new RankDuelBehaviour(),
+        ["duel_result"] = () => new DuelResultBehaviour(),
+        ["survival_lobby"] = () => new SurvivalLobbyBehaviour(),
+        ["survival_result"] = () => new SurvivalResultBehaviour(),
+        ["attend"] = () => new AttendBehaviour(),
+        ["club"] = () => new ClubBehaviour(),
+        ["alliance"] = () => new AllianceBehaviour(),
+        ["entrance"] = () => new EntranceBehaviour(),
+        ["pad_menu"] = () => new PadMenuBehaviour(),
+        ["fame_banner"] = () => new FameBannerBehaviour(),
+        ["introduce"] = () => new IntroduceBehaviour(),
+        ["mass_event"] = () => new MassEventBehaviour(),
+        ["premium_club"] = () => new VipBehaviour(),
+        ["offer"] = () => new OfferBehaviour(),
+        ["scene_exit"] = () => new SceneExitBehaviour(),
+        ["salons"] = () => new SalonsBehaviour(),
+        ["salon"] = () => new SalonBehaviour(),
+        ["wardrobe"] = () => new WardrobeBehaviour(),
+        ["service_bill"] = () => new ServiceBillBehaviour(),
         ["pet_training"] = () => new PetTrainingBehaviour(),
         ["pet_extraction"] = () => new PetExtractionBehaviour(),
+        ["home_info"] = () => new HomeInfoBehaviour(),
+        ["home_menu"] = () => new HomeMenuBehaviour(),
+        ["house_points"] = () => new HousePointsBehaviour(),
+        ["build_keys"] = () => new BuildKeysBehaviour(),
+        ["cube_bill"] = () => new CubeBillBehaviour(),
+        ["palette"] = () => new PaletteBehaviour(),
         ["wanted_board"] = () => new WantedBoardBehaviour(),
     };
 
@@ -299,7 +329,9 @@ public partial class WindowBehaviourDriver : Node
         Settings.OriginalInventory = original;
         GetParent().MoveChild(this, -1);     // the last one hears of the mouse first
         window.Fresh();
-        nextPlace = 0;
+        nextPlace = opened = 0;
+        if (keeping) stood.Clear();
+        await window.Settle();
         mouse = new Vector2(-1, -1);
         Move(new Vector2(5, 5));
         await Frames(2);
@@ -313,6 +345,8 @@ public partial class WindowBehaviourDriver : Node
         try
         {
             Open();
+            // the same form twice has no differences
+            if (window.Dialog != null && window.Drawn == original) throw new InvalidOperationException($"the {(original ? "movie" : "native window")} was asked for, and the other one is shown");
             await Look(seen, "open", first);
             foreach (var step in steps)
             {
@@ -337,10 +371,29 @@ public partial class WindowBehaviourDriver : Node
         return seen;
     }
 
+    readonly List<(float X, float Y)> stood = new();      // the native form's place at each open of a play
+    int opened;
+
+    /// <summary>The movie opens where the native window did (<see cref="BehaviourWindow.OwnMiddle"/>): all else is compared at the same
+    /// places. The opening motion ends where it began, so the place is given before it runs.</summary>
+    void StandTheSame()
+    {
+        if (window.Dialog?.Host?.Controller is not { } controller) return;
+        if (window.Drawn) stood.Add(controller.OpenPosition());
+        else if (opened < stood.Count) controller.TakePlace(stood[opened++]);
+    }
+
+    /// <summary>Notes what the window asks the game for from now on.</summary>
+    public void Listen()
+    {
+        foreach (var o in window.Askers) { FrameClock.Give(o); recorder.Listen(o, window.Done, window.Ignored); }
+    }
+
     void Open()
     {
         window.Open();
-        foreach (var o in window.Askers) { FrameClock.Give(o); recorder.Listen(o, window.Done, window.Ignored); }
+        if (window.OwnMiddle) StandTheSame();
+        Listen();
         shown.Clear();
         var player = window.Dialog.Host.Player;
         var to = player.External;
@@ -410,7 +463,7 @@ public partial class WindowBehaviourDriver : Node
     {
         // the game's own time (the run has a fixed frame rate): a busy PC changes nothing
         ulong start = Engine.GetProcessFrames();
-        long least = step == "open" || step == "reopen" ? 700 : step.StartsWith("over") ? 600 : 400, last = 0;
+        long least = step == "open" || step == "reopen" ? 700 : step.StartsWith("over") ? 600 : 400, last = 0, unready = -250;
         // what ends late in one form (a button's rest) is waited for in the other too
         if (first?.Count > seen.Count) least = Math.Max(least, Math.Min(first[seen.Count].Took, Longest));
         WindowLook look = null;
@@ -445,7 +498,8 @@ public partial class WindowBehaviourDriver : Node
             (last, moved) = (0, -1);
             for (int i = 0; i < next.Count; i++) if (!free[i] && turns[i] < MovesByItself && turned[i] > last) (last, moved) = (turned[i], i);
             look = next;
-            if (now >= least && now - last >= 250 && window.Ready || now > Longest * (window.Ready ? 1 : 10))
+            if (!window.Ready) unready = now;       // what it waited for is seen some pictures later
+            if (now >= least && now - Math.Max(last, unready) >= 250 || now > Longest * (window.Ready ? 1 : 10))
             {
                 if (outDir != null) picture = screen.GetRegion(Region(screen));
                 break;
@@ -457,7 +511,8 @@ public partial class WindowBehaviourDriver : Node
         if (window.Dialog is { } dialog)
         {
             var entity = (Ms2.Avm2.Flash.AsDisplayObject)dialog.Host.Entity;
-            state.Add(("place", $"{Math.Round(entity.x)},{Math.Round(entity.y)}"));
+            var own = window.Drawn ? window.Corner : default;
+            state.Add(("place", $"{Math.Round(entity.x + own.X)},{Math.Round(entity.y + own.Y)}"));
             state.Add(("typing", dialog.Host.Player.Focus is Ms2.Avm2.Flash.AsTextField { type: "input" } f ? $"\"{f.text}\"" : "no"));
             state.Add(("cursor", CursorDelegate.Current.ToString()));
             state.Add(("tooltip", string.Join(" and ", shown.Values.OrderBy(t => t, StringComparer.Ordinal))));
@@ -635,8 +690,9 @@ public partial class WindowBehaviourDriver : Node
         if (window.Dialog is { Host.Entity: Ms2.Avm2.Flash.AsDisplayObject e } d)
         {
             stage = d.View.GetGlobalTransformWithCanvas();
-            corner = new Vector2((float)e.x, (float)e.y);
             scale = new Vector2((float)e.scaleX, (float)e.scaleY);      // the native map is drawn smaller on a small stage
+            // a movie over the whole stage: the native window's corner, which has played before
+            if (window.Drawn || !window.MovieCovers) corner = new Vector2((float)e.x, (float)e.y) - (window.Drawn ? default : window.Corner * scale);
         }
         return stage * (corner + new Vector2((float)x, (float)y) * scale);
     }

@@ -59,6 +59,7 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
     readonly MessageBoxController boxes;
     /// <summary>The sheet under a modal box: it takes the presses, and shows nothing but <see cref="Dark"/>.</summary>
     public AsSprite Sheet { get; private set; }
+    protected override bool BarAt(double x, double y) => Window.HeldAt(x, y);
     /// <summary>The dark square behind the box that is a scene, null for every other box. As the movie places it: from a unit outside
     /// the corner, as wide as the stage and a unit more on each side; its lower part is under the screen.</summary>
     public (double X, double Y, double Side)? Dark => Window.Box is { Modal: true } && Window.Layout is { Staged: true } ? (-1, -1, Math.Max(stage.Width, stage.Height) + 2) : null;
@@ -134,13 +135,16 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
 
     /// <summary>The place was chosen, by the player's hand or as the last notice's; else the box keeps to the middle.</summary>
     bool placed;
+    /// <summary>The player put it where it is: its lower half may be below the stage then, as in the original and as every window.
+    /// On a stage of another size all of it is seen again: it waits for its buttons.</summary>
+    bool dropped;
     (double Width, double Height) stage;
 
     void Opened()
     {
         if (Entity == null) return;
         stage = (Player.StageW, Player.StageH);
-        placed = false;
+        placed = dropped = false;
         double x = 0, y = 0;
         if (Window.Box.Saved is { StageWidth: > 0, StageHeight: > 0 } last)
             (placed, x, y) = (true, Math.Floor(last.X * stage.Width / last.StageWidth), Math.Floor(last.Y * stage.Height / last.StageHeight));
@@ -159,7 +163,7 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
     {
         double width = Window.Laid.Width * Window.Scale, height = Window.Laid.Height * Window.Scale;
         if (!placed) (x, y) = (Math.Floor((stage.Width - width) / 2), Math.Floor((stage.Height - height) / 2));
-        Rest = (Math.Max(0, Math.Min(x, stage.Width - width)), Math.Max(0, Math.Min(y, stage.Height - height)));
+        Rest = (Math.Max(0, Math.Min(x, stage.Width - width)), Math.Max(0, Math.Min(y, stage.Height - (dropped ? height / 2 : height))));
     }
 
     void Spread() => (Sheet.width, Sheet.height) = (stage.Width, stage.Height);
@@ -180,6 +184,7 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
         stage = (Player.StageW, Player.StageH);
         Spread();
         if (Window.Box == null || was == stage) return;
+        dropped = false;
         if (placed && was is { Width: > 0, Height: > 0 }) Rest = (Rest.X * stage.Width / was.Width, Rest.Y * stage.Height / was.Height);
         Window.Remeasure();
         Follow();
@@ -188,7 +193,7 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
     void Dropped()
     {
         StopWindowDrag();
-        placed = true;
+        placed = dropped = true;
         if (Window.Laid != null) Stand(Rest.X, Rest.Y);
     }
 

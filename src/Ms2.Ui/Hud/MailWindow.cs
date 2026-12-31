@@ -3,7 +3,7 @@ namespace Ms2.Ui.Hud;
 /// <summary>What the mouse can be on in the mailbox.</summary>
 public enum MailSpot
 {
-    None, Close, Write, ReadMarked, TakeMarked, DeleteMarked, PageBack, PageOn, MarkAll,
+    None, Close, Write, ReadMarked, TakeMarked, DeleteMarked, TakeAll, PageBack, PageOn, MarkAll,
     Body, DragBar, Tab, Row, Mark, Sender, Left, Paper, Link, Slot, TextUp, TextDown, TextThumb, TextTrack, Act, Remove,
 }
 
@@ -44,6 +44,8 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     public Func<string, double> TextHeight = static text => text.Length == 0 ? 0 : 19;
     /// <summary>The address of the link at a place of the letter's text, null for none.</summary>
     public Func<double, double, string> LinkAt;
+    /// <summary>The parts of the link at a place of the letter's text, as <see cref="LinkAt"/>. The canvas sets it.</summary>
+    public Func<double, double, LinkSpan> LinkSpanAt;
     /// <summary>The part under the mouse changed: from, to. The host shows and takes down the tooltip.</summary>
     public Action<MailHit, MailHit> Hovered;
     /// <summary>A place of the window on the stage.</summary>
@@ -173,6 +175,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         MailSpot.ReadMarked => (10, 626, 106, 42),
         MailSpot.TakeMarked => (117, 626, 106, 42),
         MailSpot.DeleteMarked => (224, 626, 106, 42),
+        MailSpot.TakeAll => (771, 626, 186, 42),        // ours, as far from the right edge as the first button is from the left one
         MailSpot.PageBack => (197, 583, 36, 36),
         MailSpot.PageOn => (259, 583, 36, 36),
         MailSpot.MarkAll => (AllX, AllY, MarkSize, MarkSize),
@@ -235,7 +238,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     {
         MailSpot.PageBack or MailSpot.PageOn => MailDirty.Page,
         MailSpot.MarkAll or MailSpot.Row or MailSpot.Mark or MailSpot.Sender or MailSpot.Left => MailDirty.List,
-        >= MailSpot.Close and <= MailSpot.DeleteMarked => MailDirty.Buttons,
+        >= MailSpot.Close and <= MailSpot.TakeAll => MailDirty.Buttons,
         MailSpot.Tab => MailDirty.Tabs,
         MailSpot.Slot => MailDirty.Motion,
         >= MailSpot.TextUp and <= MailSpot.TextTrack => MailDirty.LetterPlace,
@@ -245,8 +248,20 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
 
     void Moved() { if (hover.Part != MailSpot.None) SetHover(HitTest(mouseX, mouseY)); }
 
+    /// <summary>The link of the letter under the mouse, which is underlined.</summary>
+    public LinkSpan Link { get; private set; }
+
+    void HoverLinkOf(MailHit h)
+    {
+        var link = h.Part == MailSpot.Link && LinkSpanAt != null ? LinkSpanAt(mouseX - PageX - TextX, mouseY - PageY - TextPlace.Y + Text.First) : default;
+        if (link.First == Link.First && link.End == Link.End) return;
+        Link = link;
+        Mark(MailDirty.Link);
+    }
+
     void SetHover(MailHit to)
     {
+        HoverLinkOf(to);
         if (to == hover) return;
         var from = hover;
         strayed |= from == pressed;
@@ -326,6 +341,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     public bool Enabled(MailHit h) => h.Part switch
     {
         MailSpot.ReadMarked or MailSpot.TakeMarked or MailSpot.DeleteMarked => MarkedEnabled,
+        MailSpot.TakeAll => TakeAllEnabled,
         MailSpot.PageBack => CanGoBack,
         MailSpot.PageOn => CanGoOn,
         MailSpot.MarkAll => CanMarkAny,
@@ -377,6 +393,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
             case MailSpot.ReadMarked: PickReadMarked(); break;
             case MailSpot.TakeMarked: PickTakeMarked(); break;
             case MailSpot.DeleteMarked: PickDeleteMarked(); break;
+            case MailSpot.TakeAll: PickTakeAll(); break;
             case MailSpot.PageBack: PickPage(false); break;
             case MailSpot.PageOn: PickPage(true); break;
             case MailSpot.MarkAll: PickAll(); break;

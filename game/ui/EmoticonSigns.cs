@@ -21,6 +21,7 @@ public sealed class EmoticonSigns : GaugeSigns
     internal override string Gap => art.Gap;
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
+    protected override bool Read => art.Read;
     protected override void OpenArt()
     {
         art.Opened();
@@ -45,6 +46,7 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
     readonly LayerTrack swing;
     PopupInk ink;
     CardPlay card;
+    FilmPlay film;
     string name = "";
     bool away, drawn, waits;
     int frame;
@@ -55,14 +57,15 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
         if (!Gone) swing = on.Art.Build(Tree, out holder);
     }
 
-    protected override bool Seen => !away && (drawn || card is { Seen: true });
-    protected override bool Running => drawn || waits || card is { Running: true };
+    protected override bool Seen => !away && (drawn || film is { Seen: true } || card is { Seen: true });
+    protected override bool Running => drawn || waits || film is { Waits: true } || card is { Running: true };
 
     // a new emoticon goes on in the swing of the one before
     protected override void Step()
     {
         frame = (frame + 1) % on.Art.Swing;
         card?.Step();
+        if (film is { Waits: true }) film.Begin();
     }
 
     protected override void ShowFrame()
@@ -78,6 +81,7 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
         this.name = name ?? "";
         if (name?.StartsWith(EmoticonCardArt.Prefix, StringComparison.OrdinalIgnoreCase) == true)
             (card = new CardPlay(EmoticonCardArt.Of(on.Assets, name), Tree.Root)).Begin();
+        else if (EmoteFilmArt.Takes(name)) (film = new FilmPlay(EmoteFilmArt.Of(on.Assets, name), Tree.Root)).Begin();
         else Paint();
         Refresh();
     }
@@ -108,7 +112,8 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
     {
         ink?.Free();
         card?.Free();
-        (ink, card, drawn, waits) = (null, null, false, false);
+        film?.Free();
+        (ink, card, film, drawn, waits) = (null, null, null, false, false);
     }
 
     protected override void Dropped() => Clear();
@@ -143,13 +148,26 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
             motion = art.Build(tree);
             (ground, over) = (tree.Add(motion.Layer), tree.Add(motion.Layer));
             start = Time.GetTicksMsec() / 1000.0;
+            art.Came += Lit;
+            _ = art.LightReady;
+        }
+
+        // the picture of the light came later than its frame
+        void Lit()
+        {
+            if (frame >= EmoticonCardArt.LightFrame) Light();
+        }
+
+        void Light()
+        {
+            if (light == null && art.LightReady)
+                art.PaintLight(light = new PopupInk(over, art.Fps, start + EmoticonCardArt.LightFrame / art.Fps));
         }
 
         public void Show()
         {
             motion.Show(frame);
-            if (light == null && frame >= EmoticonCardArt.LightFrame)
-                art.PaintLight(light = new PopupInk(over, art.Fps, start + EmoticonCardArt.LightFrame / art.Fps));
+            if (frame >= EmoticonCardArt.LightFrame) Light();
             int now = Math.Min(frame, EmoticonCardArt.Settled);
             if (now == painted) return;
             painted = now;
@@ -163,9 +181,41 @@ public sealed class EmoticonSign : GaugeSign, IEmoticonSign
             ink?.Free();
             light?.Free();
             tree.Free();
+            art.Came -= Lit;
             art.Closed();
             motion = null;
             failed = true;
+        }
+    }
+
+    /// <summary>A feeling whose clip goes round until the sign is closed. It waits for its movie like a card; from then on the renderer plays it.</summary>
+    sealed class FilmPlay(EmoteFilmArt art, DrawLayer under)
+    {
+        DrawLayer layer;
+        PopupInk ink;
+
+        public bool Seen => ink != null;
+        public bool Waits { get; private set; } = true;
+
+        public void Begin()
+        {
+            if (!art.Read) return;
+            Waits = false;
+            if (!art.Usable) return;
+            art.Opened();
+            layer = new DrawLayer(under.Id, 1);
+            RenderingServer.CanvasItemSetTransform(layer.Id, new Transform2D(0, art.At));
+            art.Paint(ink = new PopupInk(layer, art.Fps, Time.GetTicksMsec() / 1000.0));
+        }
+
+        public void Free()
+        {
+            Waits = false;
+            if (ink == null) return;
+            ink.Free();
+            layer.Free();
+            art.Closed();
+            ink = null;
         }
     }
 }

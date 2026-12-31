@@ -44,9 +44,7 @@ public partial class PhoneWindows
                 TouchWords.On = false;
                 break;
             // the phone's own keys and its keyboard, which types into a field, are no keyboard's
-            case InputEventKey { Pressed: true, Echo: false } k when TouchWords.On && k.Device != InputEvent.DeviceIdEmulation
-                    && k.Keycode is not (Key.None or Key.Back or Key.Volumedown or Key.Volumeup or Key.Volumemute)
-                    && !InputBlock.TextFieldFocused() && As3View.FocusedInputField(out _) == null:
+            case InputEventKey { Pressed: true, Echo: false } k when TouchWords.On && KeysLast.OfKeyboard(k):
                 TouchWords.On = false;
                 break;
         }

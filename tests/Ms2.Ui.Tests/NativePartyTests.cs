@@ -22,8 +22,9 @@ public partial class HudTests
         public readonly List<string> Asked = new();
         long now = 1000;
 
-        public PartyRig(bool native, int others = 3)
+        public PartyRig(bool native, int others = 3, string saved = null)
         {
+            if (saved != null) folder.Write("PartyDialog.xml", saved);
             Native = native;
             m = Model();
             Book = PartyFixture.Book(2000062, m.Player);
@@ -256,12 +257,33 @@ public partial class HudTests
         }
     });
 
+    /// <summary>The pointer has the four arrows over what the frames are dragged by, where the movie has it.</summary>
+    [Test, GameData]
+    public void ThePartysFramesHaveTheMoviesPointer() => BothParties(3, (p, say) =>
+    {
+        var pointer = new MoviePointer(p.H.Player);
+        foreach (bool vote in new[] { false, true })
+        {
+            p.Show((PartyButtons)15, "Dungeon", vote);
+            p.Frames(3);
+            for (double y = 10; y < 460; y += 13)
+            {
+                string line = "";
+                foreach (double x in new[] { 15.0, 60, 120, 180, 230, 262 }) { p.To(x, y); line += pointer.Type; }
+                say($"vote {vote}, y {y}", line);
+            }
+        }
+        p.Show(PartyButtons.None, null, false);
+        p.To(120, 56); p.Press(); p.By(40, 25); say("dragged", pointer.Type.ToString());
+        p.By(300, 0); p.Let(); say("let go", pointer.Type.ToString());
+    });
+
     [Test, GameData]
     public void ThePartysFramesAreDraggedAsTheMovieIs([Values(3, 9)] int others) => BothParties(others, (p, say) =>
     {
         p.To(120, 56); p.Told();
         p.Press();
-        foreach (var (x, y) in new[] { (3.0, 0.0), (40.0, 25.0), (-10.0, 5.0), (0.0, 900.0), (0.0, -100.0), (0.0, -1000.0) }) { p.By(x, y); say($"by {x},{y}", p.Place); }
+        foreach (var (x, y) in new[] { (8.0, 0.0), (40.0, 25.0), (-10.0, 5.0), (0.0, 900.0), (0.0, -100.0), (0.0, -1000.0) }) { p.By(x, y); say($"by {x},{y}", p.Place); }
         p.Let(); say("let go", p.Told() + p.Place);
         say("kept", p.Kept);
         p.By(0, 60); say("after", p.Place);

@@ -164,6 +164,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "chat_copy" => Settings.ChatCopy,
         "chat_log_file" => Settings.ChatLogFile,
         "chat_web_links" => Settings.ChatWebLinks,
+        "receive_translations" => Settings.ReceiveTranslations,
         "original_hit_shake" => Settings.OriginalHitShake,
         Ms2.Formats.Options.MovementOptions.OppositeKeysLastWinsKey => Settings.OppositeKeysLastWins,
         Ms2.Formats.Options.MovementOptions.CrispDiagonalReleaseKey => Settings.CrispDiagonalRelease,
@@ -225,6 +226,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "pad_rumble_strength" => Settings.PadRumbleStrength,
         "fsr_sharpness" => RenderFilterOptions.FsrSharpnessToSteps(Settings.FsrSharpness),
         TextureDetailOptions.Key => Settings.TextureDetail,
+        RendererChoice.Key => Settings.Renderer,
         "anisotropic" => Settings.AnisotropicLevel,
         "screen_aa" => Settings.ScreenAaMode,
         "view_distance" => Settings.ViewDistance,
@@ -339,6 +341,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 Settings.OriginalInventory = on;
                 TooltipLayer.OriginalWindowsChanged();   // the next open of a window and the next tooltip read it
                 MessageBoxLayer.DrawingChanged();
+                MouseCursorLayer.Instance?.DrawingChanged();
                 OriginalWindowsChanged?.Invoke();
                 break;
             case "world_map_zoom_glide":
@@ -361,6 +364,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
             case "chat_copy": Settings.ChatCopy = on; break;
             case "chat_log_file": Settings.ChatLogFile = on; break;
             case "chat_web_links": Settings.ChatWebLinks = on; break;
+            case "receive_translations": Settings.ReceiveTranslations = on; break;
             case "original_hit_shake": Settings.OriginalHitShake = on; break;
             case Ms2.Formats.Options.MovementOptions.OppositeKeysLastWinsKey: Settings.OppositeKeysLastWins = on; break;
             case Ms2.Formats.Options.MovementOptions.CrispDiagonalReleaseKey: Settings.CrispDiagonalRelease = on; break;
@@ -477,6 +481,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 RendererSettings.ApplyFsr();
                 break;
             case TextureDetailOptions.Key: Settings.TextureDetail = value; break;   // the next map takes it over
+            case RendererChoice.Key: Settings.Renderer = value; break;              // the next start does (RendererStart)
             case "anisotropic":
                 Settings.AnisotropicLevel = value;
                 RendererSettings.ApplyAnisotropic();
@@ -500,7 +505,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         }
     }
 
-    static bool IsChatKey(string key) => key is "chat_timestamps" or "chat_timestamp_seconds" or "chat_copy" or "chat_log_file" or "chat_web_links";
+    static bool IsChatKey(string key) => key is "chat_timestamps" or "chat_timestamp_seconds" or "chat_copy" or "chat_log_file" or "chat_web_links" or "receive_translations";
     static bool IsAccessibilityKey(string key) => Settings.AccessibilityEnv(key) != null;
 
     /// <summary>The headphone row's note on an engine without our patch 0039 (stock Godot, or an older build).</summary>
@@ -764,6 +769,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "boss_hp_format" => (int)Settings.BossHpFormat,
         "damage_number_format" => (int)Settings.DamageNumberFormat,
         ReadabilityOptions.DamageTextScaleKey => Settings.DamageTextScale,
+        ShadowOptions.Key => Settings.ShadowQuality,
         "colour_blind" => (int)Settings.ColourBlind,
         CombatOptions.CooldownReadyAlertKey => CombatOptions.CooldownReadyToIndex(Settings.CooldownReadyAlertSeconds),
         "party_effect_opacity" => EffectOpacityOptions.OpacityToIndex(Settings.PartyEffectOpacity),
@@ -827,6 +833,13 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 cfg.SetValue("readability", key, ReadabilityOptions.DamageTextScaleName(step));
                 Settings.DamageTextScale = step;
                 GD.Print($"options: experimental {key} {ReadabilityOptions.DamageTextScaleName(step)}");
+            }
+            else if (key == ShadowOptions.Key)
+            {
+                cfg.SetValue("render", key, ShadowOptions.ConfigName(index));
+                Settings.ShadowQuality = index;
+                Field.Active?.ApplyShadowQuality();
+                GD.Print($"options: experimental {key} {ShadowOptions.ConfigName(index)}");
             }
             else if (key == "colour_blind")
             {
@@ -906,6 +919,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "pt_ray_reconstruction" => PathTracer.EngineOn && Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true },
         "pt_rr_upscale" => PathTracer.EngineOn && Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true, Upscale: true },
         "pt_effect_glow" => PathTracer.EngineOn,
+        "receive_translations" => ExtendedHost.TranslationsOffered,
+        RendererChoice.Key => System.OperatingSystem.IsAndroid(),
         _ => true,
     };
 
@@ -947,6 +962,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 else if (key == "chat_copy") cfg.SetValue("chat", "copy", on);
                 else if (key == "chat_log_file") cfg.SetValue("chat", "log_to_file", on);
                 else if (key == "chat_web_links") cfg.SetValue("chat", "web_links", on);
+                else if (key == "receive_translations") cfg.SetValue("chat", "receive_translations", on);
             }
             else if (Settings.IsCombatOption(key))
             {
@@ -1055,6 +1071,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
             string section = Settings.SectionOfKey(key);
             if (key == "frame_limit") cfg.SetValue(section, key, value <= 0 ? "off" : value.ToString());
             else if (key == TextureDetailOptions.Key) cfg.SetValue(section, key, TextureDetailOptions.ConfigName(value));
+            else if (key == RendererChoice.Key) cfg.SetValue(section, key, RendererChoice.ConfigName(value));
             else if (key == "anisotropic") cfg.SetValue(section, key, RenderFilterOptions.AnisotropicConfigText(value));
             else if (key == "screen_aa") cfg.SetValue(section, key, RenderFilterOptions.ScreenAaConfigName(value));
             else if (key == "fsr_sharpness") cfg.SetValue(section, key, RenderFilterOptions.FsrSharpnessConfigText(value));

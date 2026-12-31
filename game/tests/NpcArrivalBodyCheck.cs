@@ -81,6 +81,7 @@ public partial class NpcArrivalBodyCheck : Node3D
         try
         {
             int obj = 1;
+            reads = new MainThreadReads();
             long t0 = Stopwatch.GetTimestamp();
             foreach (int id in ids)
             {
@@ -199,13 +200,18 @@ public partial class NpcArrivalBodyCheck : Node3D
             Check(arrived == waiting.Count + 1, $"{arrived} bodies built, want {waiting.Count + 1} (none for the removed npcs)");
             Check(NpcLayer.MainThreadModelReads == reads0 + changedReads, $"{NpcLayer.MainThreadModelReads - reads0} models read on the main thread, want {changedReads}");
             Check(NpcLayer.SpawnDecodes == decodes0, $"{NpcLayer.SpawnDecodes - decodes0} textures decoded on the main thread by the builds");
+            // the one model a change asked while pending reads in its body's frame (changedReads); an arrival itself reads nothing
+            var bad = changedKfm != null ? reads.Except("/" + changedKfm.Replace('\\', '/').Split('/')[^1].Split('_')[0] + "/") : reads.Except();
+            Check(bad.Count == 0, $"{bad.Count} files read on the main thread by arrivals: " + string.Join("; ", bad.Take(12)));
         }
         catch (Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         Finish();
     }
 
+    MainThreadReads reads;
     void Finish()
     {
+        reads?.Dispose();
         SetProcess(false);
         try { layer?.DropModelPrep(); NifCache.Clear(); }
         catch (Exception e) { fails.Add(e.ToString()); }

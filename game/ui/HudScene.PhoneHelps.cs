@@ -79,6 +79,7 @@ public partial class HudScene
         Take(PhoneCardBox);
         Take(PhoneFurnitureBox);
         Take(LabConsoleBox);
+        Take(new Rect2((float)portalBox.X, (float)portalBox.Y, (float)portalBox.W, (float)portalBox.H));
         float r = touchLayout.StickRadius;
         Take(new Rect2(touchLayout.StickX - r, touchLayout.StickY - r, 2 * r, 2 * r));
         for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)

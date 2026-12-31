@@ -219,7 +219,9 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    What stays: generics made from types only known at run time, from the per-install UI code, and from code outside the
    game's. Package cost: 33 MB more installed. The generics are in the game's own image alone: with a copy in
    each library's image it was 82 MB, and saved the main thread 10 ms over all those crowds and 11 ms over the first opens of 20 windows
-   (45 in place of 34 ms).
+   (45 in place of 34 ms). Tried again over whole sessions (login, field change, boss, drops, bag; two pairs): in four minutes of play the
+   main thread compiled for 21 and 26 ms in place of 47 and 39, at launch for 144 and 131 in place of 179 and 285, spread over 14 s; the
+   worst 50 ms of play held 1.6 and 5.1 ms of it in place of 8.3 and 6.0. For 52 MB more installed (16 MB in the package) that is still left out.
 4. **Pipelines for a target nothing draws into** (engine patch 0064). With `rendering/transparency/saturate_each_blend` the
    see-through draws go into an 8-bit target, but the engine also compiled each of them for the 16-bit target of the scene.
    Only the viewports with that setting off (glow, heat shimmer, HDR output) use those. The patch compiles them only for the
@@ -237,6 +239,25 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
    draws the start town's effects, not the 312 skill effects).
 
+## Small files read ahead of play
+
+The game's thread still reads a few kilobytes at a time from small files in play: an npc's emotions, a reward's row, a window's layout
+at its first open. An SSD sleeps after a tenth of a second without work, and the next read then takes 5 to 15 ms, on some drives 18
+to 60. So a thread of its own (`game/scripts/FileCacheStart.cs`) reads these files once at the start and once more at each
+field's load, and keeps nothing: `Xml.m2d`, the UI's layouts and `Character.m2d`, 222 MB on the Korean client, about 100 MB more on the global one.
+
+- **It is a help and no promise.** The system holds the files in its file cache, and may take them out at any time. On a machine that builds
+  beside the game it did so after half a minute to two minutes with 20 GB free. Two pairs of sessions with a cold cache, reads of these files over 1 ms on the
+  game's thread after the launch: 0 and 6 (20 ms) with it, 4 and 12 (23 and 54 ms) without. The game's own memory does not grow; task
+  managers show the files as cached memory.
+- **Memory.** It takes a sixteenth of the free memory at most, and never more than 512 MB; a group of files that does not fit is left out. A phone with little
+  free memory reads the tables or nothing. On the global client the tables alone need 3 GB free.
+- **Slow drives.** A drive that gives less than about 300 MB/s (a hard disk, a memory card, a network folder, an SSD that others keep busy) is found by its first
+  16 MB. It is then left alone while a field loads, and for three quarters of the time otherwise. After 15 s of reading the rest is given up. This
+  is checked with a clock of the test's own (`FileCacheWarmerTests`) and was not measured on a real hard disk, nor on Windows.
+- **The log says it**, one line at the start and one for each field: `file cache: 503 files, 222 MB read ahead in 340 ms (room 512 MB)`, or why nothing was read.
+- **`MS2_FILE_CACHE=0`** in the environment turns it off.
+
 ## No pipeline compiled in play
 
 What still compiled in play after the fixes above, with empty caches on a real display (a boss fight, a skill, a hundred items on the
@@ -248,10 +269,14 @@ ground, a crowd): the load readied the models it knew, and these were not among 
 | a monster with a new glow form appears | 86-99 ms | its glow form was made ahead for the 8 bits of the world's view, not for the glow pass's float target |
 | first shots into a crowd | 82-89 ms | the particle quad of a mirrored placement (the other cull side) |
 | first bow skill | 61-64 ms | the strips of swooshes and beams, which no model names |
+| a boss skill's first hit | 35-85 ms | its hit effect is turned along the hit, mirrored for half of all directions (the other cull side) |
+| the same hit, on the player's body | 3 pipelines | the glow twin that a hit's chaos light layer makes for each mesh was readied for portraits only, and nothing readied a body the main thread reads itself (the own player) |
 
 **The list.** `res://tests/shader_form_scan.tscn` reads every model, effect and item of a data set and writes each shader form it can
-draw in to `game/shaders/shader_forms.txt`: 761 forms (147 field, 258 character, 291 effect, 65 glow; 1,881 with their vertex formats)
-from 29,262 files of the Korean data; the 744 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
+draw in to `game/shaders/shader_forms.txt`: 763 forms (149 field, 258 character, 291 effect, 65 glow; 1,874 with their vertex formats)
+from 29,262 files of the Korean data; the 746 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
+A vertex format counts as part of a form: the engine gives every surface with normals a tangent too, and a list without it compiled the
+field's forms for a layout no mesh has.
 `shader_compile` draws every one of them.
 
 **Setup** compiles the whole list once, after its field, on workers. The list alone / the whole warm-up, one run each:
@@ -290,10 +315,14 @@ that change). Not measured on Windows, whose heap is another.
 **Behind the loading screen** a worker readies what no model of the load names (`PlayShaders`: quads, strips, ground markers, bars, blob
 shadows) and all item models (`DropModels`). A shader that only the glow or the shimmer pass draws carries its layer
 (`ShaderStore.OnLayer`), and a stand-in on that layer is shown to the renderer for two frames.
+The character list reads bodies before a field has the glow pass's view: what it asks for on that layer is kept, and made once the view was
+drawn (`ShaderStore.ViewMade`).
 
 **The checks**, all counted, none timed: `drop_many` (a hundred items fall and fade: 0 pipelines, was 8), `spawn_shaders` (twelve monsters
 appear: 0, was one for each new glow form; then two bosses in the game's own layer: 0 that a draw waits for, 4 made ahead by the worker, 3 specialised
-ones beside the drawing). The stall recorder's last column has the pipelines of a frame by kind, for its sum counts those too.
+ones beside the drawing; each of the twelve is also given the chaos light layer of a hit, four are read before the glow pass is there, as the character list does, and the own player is dressed on the main thread and hit: 0), `npc_skill_pipelines` (the effects of an npc's skills
+play as the client plays them, the turned ones mirrored too: 0, was 4 for npc 23000101; `-- --fields all --together 16 --part i/n` takes
+every npc the fields can spawn). The stall recorder's last column has the pipelines of a frame by kind, for its sum counts those too.
 
 **In the engine**, for its next release: the 8-bit target of the see-through surfaces had another usage than a buffer in display colours, so a
 view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw.

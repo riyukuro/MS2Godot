@@ -23,7 +23,7 @@ public class NativeItemTooltipTests
         public double Line = 20;
         public TipBox Field(string symbol, string child, int frame = 0) => new(10, 180, 300, 20);
         public (double X, double Y) Place(string symbol, string child) => child == "m_close" ? (365, 5) : (10, 10);
-        public int Frame(string symbol, string label) => 0;
+        public int Frame(string symbol, string label) => symbol.EndsWith("/" + ItemTooltipLayout.DesignFrame, StringComparison.Ordinal) ? int.Parse(label[1..]) - 1 : 0;
         public bool Has(string symbol) => true;
         public string Class(string symbol, string child) => symbol + "/" + child;
         public string Label(string symbol, string child) => "label " + child;
@@ -36,6 +36,28 @@ public class NativeItemTooltipTests
         var d = new Dictionary<string, object> { ["tooltip"] = ItemTooltipLayout.KindsItem, ["itemName"] = "Name", ["itemGrade"] = 1, ["iconPath"] = "a.png" };
         foreach (var (k, v) in more) d[k] = v;
         return d;
+    }
+
+    /// <summary>An item with a design, or its template, has its small picture inside the frame of its kind, in every tooltip that has an
+    /// icon (GitHub issue #270); an item without one has no frame.</summary>
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void TheIconOfADesignStandsInsideTheFrameOfItsKind(int kind)
+    {
+        var item = Item(("ugctag", kind));
+        var compare = new Dictionary<string, object> { ["tooltip"] = ItemTooltipLayout.Compare, ["rhsTooltip"] = Item(("ugctag", kind)), ["lhsTooltip"] = Item() };
+        foreach (var data in new[] { item, compare })
+        {
+            if (ItemTooltipLayout.Make(data, new Parts(), 1000) is not { } made) { Assert.Fail("no layout for " + data["tooltip"]); return; }
+            var frames = made.Pieces.Select((p, i) => (p, i)).Where(p => p.p.Symbol?.EndsWith(ItemTooltipLayout.DesignFrame, StringComparison.Ordinal) == true).ToList();
+            Assert.That(frames, Has.Count.EqualTo(kind > 0 ? 1 : 0), (string)data["tooltip"]);
+            if (kind == 0) continue;
+            int icon = made.Pieces.FindIndex(p => p.Kind == TipKind.Image && p.W < 60);
+            Assert.That(icon, Is.GreaterThanOrEqualTo(0).And.LessThan(frames[0].i), "the frame lies over the picture");
+            Assert.That((frames[0].p.Frame, frames[0].p.ScaleX), Is.EqualTo((kind - 1, made.Pieces[icon].W / 38)));
+        }
     }
 
     // ---- the place ----

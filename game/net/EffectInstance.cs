@@ -1203,9 +1203,11 @@ LAMPSCHAR
 }";
 
     // the loops over the field's lights, written out (Godot has no array global uniforms; ms2_lights.gdshaderinc), each
-    // stopping at the first light the field does not have
-    static string Lamps(string call, string tail) => string.Join("\n", Enumerable.Range(0, FieldLights.MaxLights).Select(i =>
-        $"    if (count < {i + 1}) return;\n    {call}, own, {string.Join(", ", Enumerable.Range(0, 6).Select(r => $"ms2_l{i}_{r}"))}, {tail});"));
+    // stopping at the first light the field does not have; one loop over the light table on the Mobile renderer
+    static string Lamps(string call, string tail) =>
+        $"#if defined(STANDIN)\n#elif defined(MS2_LIGHT_TABLE)\n    for (int li = 0; li < count; li++) {{ {call}, own, MS2_LIGHT_ROWS(li), {tail}); }}\n#else\n"
+        + string.Join("\n", Enumerable.Range(0, FieldLights.MaxLights).Select(i =>
+            $"    if (count < {i + 1}) return;\n    {call}, own, {string.Join(", ", Enumerable.Range(0, 6).Select(r => $"ms2_l{i}_{r}"))}, {tail});")) + "\n#endif";
 
     static readonly string LightDecl = LightHead.Replace("SKIN_COLOR", "vec3(1.0, 0.2, 0.2)")
         .Replace("LAMPSVERT", Lamps("lamp_vert(p, n, v", "amb, dif, spec")).Replace("LAMPSCHAR", Lamps("lamp_char(p, n, v, ht, rim", "dif, spec"));
@@ -1500,18 +1502,22 @@ LAMPSCHAR
 
     /// <summary>On the worker that read <paramref name="scene"/>: the shaders an instance of it draws with
     /// (<see cref="ShaderOf"/>, <see cref="MaskShader"/>, <see cref="PartShader"/>), translated
-    /// (<see cref="ShaderStore.Ready"/>), so that the main thread's materials take them at no cost. A mirrored placement's are left to it.</summary>
-    internal static void ReadyShaders(EffectScene scene, bool casts = false)
+    /// (<see cref="ShaderStore.Ready"/>), so that the main thread's materials take them at no cost, and their pipelines compiled.</summary>
+    /// <param name="straight">the forms of an upright placement</param>
+    /// <param name="turned">those of a mirrored one, for an effect that is turned along a hit's direction (<see cref="EffectPreload.Turned"/>)</param>
+    internal static void ReadyShaders(EffectScene scene, bool casts = false, bool straight = true, bool turned = false)
     {
         if (scene == null || !EngineCalls.Enter()) return;
         var draws = new List<(Shader, ulong)>();
         try
         {
-            FormsOf(scene, false, SoftParticles, casts, (s, format) =>
+            void Take(Shader s, ulong format)
             {
                 ShaderStore.Ready(s);
                 if (!draws.Contains((s, format))) draws.Add((s, format));
-            });
+            }
+            if (straight) FormsOf(scene, false, SoftParticles, casts, Take);
+            if (turned) FormsOf(scene, true, SoftParticles, casts, Take);
         }
         finally { EngineCalls.Leave(); }
         ModelBuilder.ReadyDraws(draws);
@@ -1532,7 +1538,7 @@ LAMPSCHAR
             ulong format = ModelBuilder.FormOf(em.Mesh, uv2: true, vertexColor: em.Ho?.VertexColor ?? em.VertexColors.Any, effectMorphs: morphs);
             bool each = EachOwn(em);
             take(ShaderOf(em, Adds(em.Mesh), mirrored, morphs, each), format);
-            if (GlowPass.Wanted && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs, each), format);
+            if (GlowPass.InFields && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs, each), format);
             if (casts && Casts(em)) take(CasterShader(CullMode(em.Mesh.Cull.UnderWorld(mirrored)), AlphaTest(em.Mesh.AlphaFlags) >= 0 && em.Mesh.Textures.ContainsKey("base"), morphs), format);
         }
         foreach (var em in scene.Meshes) Mesh(em);
@@ -1781,7 +1787,9 @@ void fragment() {
     /// the shader's <c>cb_danger</c> parameter once so colour-blind presets remap it live via <c>ms2_cb_mode</c>.</param>
     /// <param name="opacityGroup">Party / other-player opacity group (<see cref="EffectOpacityOptions"/>): sets the shader's
     /// <c>fx_opacity_group</c> parameter once so <c>ms2_fx_opacity</c> dims it live without extra materials.</param>
-    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, bool leads = false)
+    /// <param name="only">The first and the end of the scene's meshes this instance has, null for all: one that is drawn once to be made
+    /// ready (<see cref="EffectPreload"/>) is made in parts. The lines and particles are with the first.</param>
+    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, bool leads = false, (int From, int End)? only = null)
     {
         this.scene = scene; this.mb = mb; this.useLighting = useLighting; this.cycleLit = cycleLit; this.danger = danger; this.opacityGroup = opacityGroup; this.leads = leads; rng = new Random(seed); turbulence = ParticleForces.RandomState(seed);
         world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
@@ -1816,17 +1824,12 @@ void fragment() {
                             skinCaches[s] = c;
                         }
         AddChild(z);
-        foreach (var em in scene.Meshes)
+        for (int at = only?.From ?? 0, end = Math.Min(only?.End ?? int.MaxValue, scene.Meshes.Count); at < end; at++)
         {
+            var em = scene.Meshes[at];
             // a master particle's meshes are drawn only as the particles' clones (EffectMesh.Master, DrawClones)
             if (em.Master) continue;
-            // a skin with a moving bone, or a bone posed away from the held place, is drawn on a skeleton of its bones
-            // (FollowBones); a skin whose bones all keep the file's pose and give the held place stays a mesh there
-            bool moving = em.SkinNodes != null && Dyn(em.SkinRoot);
-            if (em.SkinNodes != null)
-                foreach (int n in em.SkinNodes)
-                    if (moving |= Dyn(n)) break;
-            bool follow = moving || (em.SkinNodes != null && em.SkinPosed);
+            bool follow = FollowsBones(em, Dyn, out bool moving);
             var ms = BuildMeshState(em, null, follow);
             KeyOf(ms, false);
             ms.Static = !Dyn(em.Node) && !moving;
@@ -1846,14 +1849,17 @@ void fragment() {
         // (ModelBuilder.BuildLineMesh), at its node's rest place. STILL-OPEN: a line mesh under a keyed, billboard or
         // culled node keeps that rest place; the two placed (the portal models spotlight.nif and triggerproxy_sound.nif) have
         // none, only unplaced tool models do (billboard: ambientlight.nif, pointlight.nif, selectgizmo.nif)
+        bool first = only is not { From: > 0 };
         foreach (var (lm, node) in scene.Lines)
         {
+            if (!first) break;
             var w = Transform3D.Identity;
             for (int k = node; k >= 0; k = scene.Nodes[k].Parent) w = rest[k] * w;
             z.AddChild(Own(new MeshInstance3D { Mesh = builtLines.GetValue(lm, ModelBuilder.BuildLineMesh), Transform = w, Name = NodeName(lm.Name ?? "lines", "_lines"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }));
         }
         foreach (var d in scene.Systems)
         {
+            if (!first) break;
             if (d.Emitters.Count == 0) continue;
             var ps = new PSys { Def = d, FollowNode = !d.WorldSpace && Dyn(d.Node) };
             int n = d.MaxParticles;
@@ -2095,6 +2101,41 @@ void fragment() {
         SetAlpha(ms, a);
     }
 
+    /// <summary>Whether a mesh is drawn on a skeleton of its bones (FollowBones): a skin with a moving bone, or a bone posed away from
+    /// the held place; a skin whose bones all keep the file's pose and give the held place stays a mesh there.</summary>
+    static bool FollowsBones(EffectMesh em, Func<int, bool> dyn, out bool moving)
+    {
+        moving = false;
+        if (em.SkinNodes == null) return false;
+        moving = dyn(em.SkinRoot);
+        foreach (int n in em.SkinNodes)
+            if (moving |= dyn(n)) break;
+        return moving || em.SkinPosed;
+    }
+
+    /// <summary>The mesh every effect of the scene draws <paramref name="em"/> with (<see cref="builtMeshes"/>, <see cref="builtSkinMeshes"/>).
+    /// It has no material: each effect draws it with its own (MaterialOverride), and the character material a mesh gets by
+    /// default took most of its build.</summary>
+    static ArrayMesh SharedMesh(ModelBuilder mb, EffectMesh em, bool skin, MorphAnim morph) =>
+        (skin ? builtSkinMeshes : builtMeshes).GetValue(em, e => mb.BuildMesh(e.Mesh, skin, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph, material: false));
+
+    /// <summary>Builds the scene's next shared mesh (from <paramref name="next"/> on) that an effect of it would build, for the
+    /// preload, which gives each a step of its own; false when none is left.</summary>
+    internal static bool BuildNextMesh(EffectScene scene, ModelBuilder mb, ref int next)
+    {
+        bool Dyn(int i) { for (; i >= 0; i = scene.Nodes[i].Parent) if (scene.Nodes[i].Anim != null || scene.Nodes[i].Billboard) return true; return false; }
+        while (next < scene.Meshes.Count)
+        {
+            var em = scene.Meshes[next++];
+            if (em.Master) continue;
+            bool skin = FollowsBones(em, Dyn, out _);
+            if ((skin ? builtSkinMeshes : builtMeshes).TryGetValue(em, out _)) continue;
+            SharedMesh(mb, em, skin, MorphTargetsOf(em) > 0 ? em.Morph.Anim : null);
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>A mesh's drawn state: its material with the shader parameters at time 0 and its MeshInstance3D (not yet in the
     /// tree, visible): for a mesh in the effect's graph, and for each clone of a master mesh (DrawClones). With
     /// <paramref name="shared"/> the mesh draws through that material and sets nothing on it (a master mesh no controller
@@ -2111,7 +2152,7 @@ void fragment() {
             // a clone of a master mesh nothing animates draws through the material its first clone made (SharedMat)
             ms.Mat = shared; ms.Add = add; ms.Ho = em.Ho;
             if (em.Ho == null) { ms.LastAlpha = (float)em.Opacity(0, false); ms.ClearAtZero = ClearsAtZero(em); }   // one that shows nothing is not drawn, as the first
-            ms.Node = Own(new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = shared, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            ms.Node = Own(new MeshInstance3D { Mesh = SharedMesh(mb, em, false, null), MaterialOverride = shared, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (m.Shimmer) WatchShimmer(ms.Node);
             return ms;
         }
@@ -2204,9 +2245,7 @@ void fragment() {
         // SetShadowEnabled, @0x141bd30f0), and the shadow pass draws a flagged mesh solid whatever its blend
         // (NiDirectionalShadowWriteMaterial.cpp:405-409); here the field's blended meshes cast none (FieldBuilder).
         if (ms.Morph != null) SetMorphWeights(ms, 0, true);
-        var morph = ms.Morph?.Anim;
-        var built = skin ? builtSkinMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, true, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph))
-                         : builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph));
+        var built = SharedMesh(mb, em, skin, ms.Morph?.Anim);
         ms.Node = Own(new MeshInstance3D { Mesh = built, MaterialOverride = mat, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         // a shimmer mesh (MeshShader's shimmer form) draws only on the shimmer layer, which only ShimmerPass draws
         if (m.Shimmer) WatchShimmer(ms.Node);
@@ -4166,7 +4205,7 @@ void fragment() {
         else
         {
             ms = each.Start.Another();
-            ms.Node = Own(new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = ms.Mat, Name = NodeName(em.Mesh.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            ms.Node = Own(new MeshInstance3D { Mesh = SharedMesh(mb, em, false, null), MaterialOverride = ms.Mat, Name = NodeName(em.Mesh.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (em.Mesh.Shimmer) WatchShimmer(ms.Node);
         }
         ms.At3D = ms.Node.GetInstance();

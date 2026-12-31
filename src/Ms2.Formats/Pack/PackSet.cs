@@ -293,11 +293,24 @@ public sealed class PackSet : IDisposable
         return e;
     }
 
+    /// <summary>Told of every entry read, on the reading thread: the checks count what the main thread reads. Null in the game.</summary>
+    public interface IReadWatch { void Begin(string archive, string entry); void End(); }
+
+    public static IReadWatch Watch;
+
+    readonly struct Watched : IDisposable
+    {
+        readonly IReadWatch watch;
+        public Watched(string archive, string entry) { watch = Watch; watch?.Begin(archive, entry); }
+        public void Dispose() => watch?.End();
+    }
+
     /// <summary>More than a deflated byte can inflate to (a match of 258 bytes takes two bits or more: under 1032).</summary>
     internal const ulong MaxInflate = 1032;
 
     public byte[] Read(string archive, string entry)
     {
+        using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a);
         if (((uint)e.BufferFlag & XorFlag) == XorFlag) return ReadXor(a, e);
         return ReadPlain(a, e);
@@ -309,6 +322,7 @@ public sealed class PackSet : IDisposable
     /// caller may change the bytes. Without it the array is the caller's, as from <see cref="Read"/>.</summary>
     public byte[] ReadRented(string archive, string entry, out int length, out bool rented)
     {
+        using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a);
         rented = false;
         if (((uint)e.BufferFlag & XorFlag) != XorFlag && e.FileSize > 0 && e.FileSize <= MaxRented && RentPlain(a, e) is { } got)
@@ -329,6 +343,7 @@ public sealed class PackSet : IDisposable
     /// <paramref name="buffer"/>, which is made larger (another array) when they do not fit. Their count.</summary>
     public int Read(string archive, string entry, ref byte[] buffer)
     {
+        using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a);
         if (((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && e.FileSize is > 0 and <= int.MaxValue)
         {
@@ -401,6 +416,7 @@ public sealed class PackSet : IDisposable
     /// is read from its archive as the stream is read, and the stream can seek; it ends with the set.</summary>
     public Stream OpenRead(string archive, string entry)
     {
+        using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a);
         if (((uint)e.BufferFlag & XorFlag) == XorFlag && ((uint)e.BufferFlag & ZlibFlag) != ZlibFlag)
             return new XorStream(HandleOf(a, e), e.Version, (long)e.Offset, (long)e.EncodedFileSize);

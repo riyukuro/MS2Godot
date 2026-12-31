@@ -196,6 +196,59 @@ public partial class MessageBoxTests
         Assert.That((s.Entity.x, s.Entity.y), Is.EqualTo((1280 - s.Window.Laid.Width, 720 - s.Window.Laid.Height)));
     }
 
+    /// <summary>The row of the boxes in MovableParts.tsv: the movie's box and ours are held by the same places, with the
+    /// same pointer, and stop at the same edges.</summary>
+    [Test]
+    [GameData]
+    public void ABoxIsDraggedAsTheMoviesIs()
+    {
+        var s = Drawn();
+        double boxW = 0, boxH = 0;     // ours is there only while it is the one that shows the question
+        Dictionary<bool, string> pointers = new() { [true] = "", [false] = "" };
+        List<(int X, int Y, double Dx, double Dy)> Moves(bool native)
+        {
+            MessageBoxQueue.Clear(1);
+            s.Boxes.Native = native ? s.Window : null;
+            Ask();
+            for (int i = 0; i < 60; i++) { s.Movie.Player.AdvanceTime(17); s.Run(1 / 60.0); }
+            var h = native ? s.Host : s.Movie;
+            object box = native ? s.Entity : Box(s.Movie);
+            (double X, double Y) At() => (Rt.ToNumber(h.Get(box, "x")), Rt.ToNumber(h.Get(box, "y")));
+            var home = At();
+            var pointer = new MoviePointer(h.Player);
+            var all = new List<(int, int, double, double)>();
+            void Drag(int x, int y, double dx, double dy)
+            {
+                h.Player.MouseMove(home.X + x, home.Y + y);
+                s.Run(0.05);
+                uint over = pointer.Type;
+                h.Player.MouseButton(true);
+                h.Player.MouseMove(home.X + x + dx, home.Y + y + dy);
+                s.Run(0.05);
+                pointers[native] += $"{x},{y}: {over} {pointer.Type}\n";
+                h.Player.MouseButton(false);
+                s.Run(0.05);
+                var at = At();
+                all.Add((x, y, at.X - home.X, at.Y - home.Y));
+                h.Set(box, "x", home.X);
+                h.Set(box, "y", home.Y);
+            }
+            if (native) (boxW, boxH) = (s.Window.Laid.Width, s.Window.Laid.Height);
+            for (int y = 12; y < boxH - 60; y += 24) for (int x = 12; x < boxW; x += 40) Drag(x, y, 17, 11);
+            foreach (var (dx, dy) in new[] { (-3000, 0), (3000, 0), (0, -3000), (0, 3000) }) Drag(12, 12, dx, dy);
+            return all;
+        }
+        var ours = Moves(true);
+        var movie = Moves(false);
+        // to the sides ours stops with all of the box on the stage, as every window here
+        double side = (1280 - boxW) / 2;
+        Assert.That(movie.Count(m => m.Dx == 17 && m.Dy == 11), Is.AtLeast(10), "the movie's box is dragged");
+        var other = movie.Zip(ours).Where(p => Math.Abs(Math.Clamp(p.First.Dx, -side, side) - p.Second.Dx) > 2 || Math.Abs(p.First.Dy - p.Second.Dy) > 2
+            || p.First is { Dx: 17, Dy: 11 } && p.Second is not { Dx: 17, Dy: 11 }).ToList();
+        Assert.That(other, Is.Empty, "the movie's box, then ours: held at x, y, moved by dx, dy");
+        Assert.That(pointers[true], Is.EqualTo(pointers[false]), "the pointer over each place, and dragged from there");
+    }
+
     /// <summary>A notice that comes while a question waits, and a question alone: the sheet and the place are the movie's.</summary>
     [Test]
     [GameData]
@@ -247,6 +300,29 @@ public partial class MessageBoxTests
         s.Run(0.1);
         Assert.That((s.Entity.x, s.Entity.y), Is.EqualTo((Math.Floor((1600 - s.Window.Laid.Width) / 2), Math.Floor((900 - s.Window.Laid.Height) / 2))));
         Assert.That((s.Shell.Sheet.width, s.Shell.Sheet.height), Is.EqualTo((1600.0, 900.0)));
+    }
+
+    /// <summary>A box dropped low has its title and its buttons on the stage again when the stage changes its size.</summary>
+    [Test]
+    [GameData]
+    public void ABoxDroppedLowIsWholeOnAnotherStage([Values(1920, 1280)] int width, [Values(-3000, 3000)] int side)
+    {
+        int height = width * 9 / 16, other = width == 1920 ? 1280 : 1920;
+        var s = Drawn();
+        s.Resize(width, height);
+        Ask();
+        s.Run(0.6);
+        var p = s.Host.Player;
+        p.MouseMove(s.Entity.x + 12, s.Entity.y + 12);
+        p.MouseButton(true);
+        p.MouseMove(s.Entity.x + side, s.Entity.y + 3000);
+        s.Run(0.05);
+        p.MouseButton(false);
+        s.Run(0.05);
+        Assert.That(s.Entity.y + s.Window.Laid.Height, Is.GreaterThan(height + 20), "it was dropped over the lower edge");
+        s.Resize(other, other * 9 / 16);
+        s.Run(0.1);
+        Assert.That(s.Entity.x >= 0 && s.Entity.x + s.Window.Laid.Width <= other && s.Entity.y >= 0 && s.Entity.y + s.Window.Laid.Height <= other * 9 / 16, Is.True, $"at {s.Entity.x},{s.Entity.y}");
     }
 
     /// <summary>Behind which box the stage becomes dark, and how much of it: the movie's own clip is measured.</summary>

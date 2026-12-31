@@ -91,7 +91,7 @@ public static class SystemShopFlow
 /// auto-play extend/cancel). Package rows come from <see cref="Hud.SmartPushTable.GetPackages"/> via
 /// <see cref="AutoFishingPackages"/> / <see cref="AutoInstrumentPackages"/>.
 /// </summary>
-public sealed class SystemShopController : UiController, Hud.IItemScrollSlotOwner
+public sealed partial class SystemShopController : UiController, Hud.IItemScrollSlotOwner
 {
     public override string Movie => "uisystemshopdialog";
     protected override bool TweenEnabled => true;   // UISystemShopDialog ctor: SetTweenEnabled(1) (uisystemshopdialog.cpp:202)
@@ -167,7 +167,7 @@ public sealed class SystemShopController : UiController, Hud.IItemScrollSlotOwne
         if (Model == null || !Model.HasLocalPlayer || Mode != 4 || Host?.Entity == null) return;
         int baitId = GetBaitId();
         BaitItem = baitId != 0 ? FindBaitItem?.Invoke(baitId) : null;
-        Host.Push(TypeName);
+        ShowBait();
         int cancel = 0;
         string title = Common("s_system_shop_title_fishing");
         string desc = Common("s_system_shop_desc_fishing");
@@ -177,6 +177,7 @@ public sealed class SystemShopController : UiController, Hud.IItemScrollSlotOwne
             cancel = GetAutoFishingCount() > 0 ? 1 : 0;
             extend = Common(cancel != 0 ? "s_system_shop_title_extend_autofishing_cancel" : "s_system_shop_title_extend_autofishing");
         }
+        if (Native != null) { Native.Show(desc, title, extend, true, cancel != 0); return; }
         Host.Invoke(Host.Entity, "setShop", desc, title, extend, TypeName);
         Host.Invoke(Host.Entity, "setIcon", 1, cancel);
     }
@@ -194,6 +195,7 @@ public sealed class SystemShopController : UiController, Hud.IItemScrollSlotOwne
             cancel = GetAutoInstrumentCount() > 0 ? 1 : 0;
             if (cancel != 0) title = Common("s_system_shop_title_extend_play_instrument_cancel");
         }
+        if (Native != null) { Native.Show(desc, title, "", false, cancel != 0); return; }
         Host.Invoke(Host.Entity, "setShop", desc, title, "", "");
         Host.Invoke(Host.Entity, "setIcon", 0, cancel);
     }
@@ -359,26 +361,26 @@ public sealed class SystemShopController : UiController, Hud.IItemScrollSlotOwne
     {
         BaitItem = null;
         SetBaitId?.Invoke(0);
-        Host?.Push(TypeName);
+        ShowBait();
     }
+
+    bool IsBait(Item item) => item?.Data != null && ItemTags.ByName(item.Data.StringTag) == 100 && CanUseBait(item);
 
     /// <summary>UISystemShopDialog::OnBaitDropped (@0x140fa6ae0, uisystemshopdialog.cpp:564): requires stringTag 100
     /// (fishing bait) and CanUseBait.</summary>
     public bool OnBaitDropped(Item item)
     {
-        if (item?.Data == null) return false;
-        if (ItemTags.ByName(item.Data.StringTag) != 100) return false;
-        if (!CanUseBait(item)) return false;
+        if (!IsBait(item)) return false;
         BaitItem = item;
         SetBaitId?.Invoke(item.ItemId);
-        Host?.Push(TypeName);
+        ShowBait();
         return true;
     }
 
     // ---- IDragSlotOwner / IItemScrollSlotOwner (uisystemshopdialog.h:39, invenslot.cpp:1281) ----
 
     public bool IsDragSlot(string name) => string.Equals(name, TypeName, StringComparison.Ordinal) && BaitItem != null;
-    public void RefreshSlot(string name) { if (string.Equals(name, TypeName, StringComparison.Ordinal)) Host?.Push(TypeName); }
+    public void RefreshSlot(string name) { if (string.Equals(name, TypeName, StringComparison.Ordinal)) ShowBait(); }
     public void SlotDragStarted(string name) { }
     public bool ScrollSlotDroppedOnBag(string source)
     {

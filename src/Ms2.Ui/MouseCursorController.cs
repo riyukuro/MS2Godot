@@ -24,16 +24,16 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
     /// (CMouseController::UpdateHover, unit_140ad1860_mousecontroller.cpp:690-698).</summary>
     public const int Hand = 0, Interact = 0xb;
 
-    AsObject root;                  // m_90
-    AsObject cursor;                // m_30, the ASMouseCursor
+    ICursorFace face;               // m_30, the ASMouseCursor
+    bool locked;
 
     /// <summary>Counts the calls that can change the shown cursor (<see cref="Call"/>, <see cref="ChangeType"/>,
     /// <see cref="Unlock"/>, <see cref="SetText"/>), so a reader of the type (the system cursor option,
     /// <see cref="SystemCursorShapes"/>) asks the clip only after one came, not every frame.</summary>
     public int Revision { get; private set; }
 
-    /// <summary>The cursor clip is known (initializeClass came).</summary>
-    public bool Ready => cursor != null;
+    /// <summary>The cursor clip is known (initializeClass came), or the game draws the pointer itself (<see cref="Show"/>).</summary>
+    public bool Ready => face != null;
 
     /// <summary>Raised once the cursor clip is known.</summary>
     public event System.Action CursorReady;
@@ -45,24 +45,37 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
     public override bool OnMovieEvent(string ev, object[] args)
     {
         if (!Is(ev, "initializeClass")) return false;
-        if (args.Length > 1)
-        {
-            root = args[0] as AsObject;
-            cursor = args[1] as AsObject;
-            if (cursor != null) { ApplyScale(); CursorReady?.Invoke(); }
-        }
+        if (args.Length > 1 && args[1] is AsObject cursor) Show(new MovieCursorFace(Host, cursor));
         return true;
+    }
+
+    /// <summary>From now on <paramref name="next"/> shows the pointer. It takes over the type, the lock and the hint of the one before.</summary>
+    public void Show(ICursorFace next)
+    {
+        var before = face;
+        face = next;
+        if (next == null) return;
+        if (before != null)
+        {
+            next.ChangeType(before.Type);
+            if (hint.Length > 0) next.SetText(hint);
+            if (locked) next.Lock();
+        }
+        scaled = false;
+        ApplyScale();
+        Revision++;
+        CursorReady?.Invoke();
     }
 
     /// <summary>vfunc_3 @0x1422f2730 (nothing before the cursor is known): "fireCursorEvent"(type), "setText"(text) and
     /// "fireCursorMouseEvent"(label) go to the cursor clip.</summary>
     public void Call(string method, object[] args)
     {
-        if (cursor == null || args.Length < 1) return;
+        if (face == null || args.Length < 1) return;
         Revision++;
-        if (Is(method, "fireCursorEvent")) Host.Invoke(cursor, "fireCursorEvent", args[0]);
+        if (Is(method, "fireCursorEvent")) { hint = ""; face.Fire(args[0]); }
         else if (Is(method, "setText")) SetText(args[0] as string);
-        else if (Is(method, "fireCursorMouseEvent") && args[0] is string label) Host.Invoke(cursor, "fireCursorMouseEvent", label);
+        else if (Is(method, "fireCursorMouseEvent") && args[0] is string label) face.Press(label);
     }
 
     /// <summary>
@@ -100,6 +113,7 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
 
     float scale = 1f;
     bool scaled;
+    string hint = "";
 
     /// <summary>Port extension, the cursor size option (<see cref="Ms2.Formats.Options.CursorSizeOptions"/>): the cursor clip's
     /// scale about its origin (the point at the mouse), so the art and its hotspot grow together. At 1 the clip is left as the
@@ -117,19 +131,19 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
 
     void ApplyScale()
     {
-        if (cursor == null || (!scaled && scale == 1f)) return;
+        if (face == null || (!scaled && scale == 1f)) return;
         scaled = true;
         Revision++;
-        Host.Set(cursor, "scaleX", (double)scale);
-        Host.Set(cursor, "scaleY", (double)scale);
+        face.SetScale(scale);
     }
 
     /// <summary>ASMouseCursor::ChangeType @0x1422cee50 (asmousecursor.cpp:100-106): the clip's changeType(type).</summary>
     public void ChangeType(int type)
     {
-        if (cursor == null) return;
+        if (face == null) return;
         Revision++;
-        Host.Invoke(cursor, "changeType", (uint)type);
+        hint = "";
+        face.ChangeType(type);
     }
 
     /// <summary>ItemPreviewMgr::SetHudMode cursor type (Unk_MouseCursorType(4), itempreview.cpp:939).</summary>
@@ -138,59 +152,38 @@ public sealed class MouseCursorController : UiController, ITooltipMovie
     /// <summary>ASMouseCursor::FUN_1422cedb0 (@0x1422cedb0, asmousecursor.cpp:82-87): locks the shown cursor type.</summary>
     public void Lock()
     {
-        if (cursor != null) Host.Invoke(cursor, "lock");
+        if (face == null) return;
+        locked = true;
+        face.Lock();
     }
 
     /// <summary>ASMouseCursor::Unlock (@0x1422cee00, asmousecursor.cpp:91-96): unlocks the cursor type.</summary>
     public void Unlock()
     {
-        if (cursor == null) return;
+        if (face == null) return;
         Revision++;
-        Host.Invoke(cursor, "unlock");
+        locked = false;
+        face.Unlock();
     }
 
     /// <summary>Whether the cursor clip's embedded hint label/background is currently visible.</summary>
-    public bool HintVisible => cursor != null && AnyHintVisible(cursor);
+    public bool HintVisible => face?.HintVisible == true;
 
     /// <summary>ASMouseCursor::SetText @0x1422ceea0 (:109-115): the clip's setText, the hint beside the cursor.
     /// An empty hint hides the clip's embedded hint textField/bg so link hover shows only the pointer hand.</summary>
     public void SetText(string text)
     {
-        if (cursor == null) return;
+        if (face == null) return;
         Revision++;
-        bool show = !string.IsNullOrEmpty(text);
-        SetHintVisible(cursor, show);
-        if (show) Host.Invoke(cursor, "setText", text);
-    }
-
-    static bool AnyHintVisible(AsObject node)
-    {
-        if (node is not Ms2.Avm2.Flash.AsContainer c) return false;
-        for (int i = 0; i < c.numChildren; i++)
-        {
-            var child = c.getChildAt(i);
-            if (child == null) continue;
-            if (child.name is "textField" or "bg") { if (child.visible) return true; }
-            else if (AnyHintVisible(child)) return true;
-        }
-        return false;
-    }
-
-    static void SetHintVisible(AsObject node, bool visible)
-    {
-        if (node is not Ms2.Avm2.Flash.AsContainer c) return;
-        for (int i = 0; i < c.numChildren; i++)
-        {
-            var child = c.getChildAt(i);
-            if (child == null) continue;
-            if (child.name is "textField" or "bg") child.visible = visible;
-            else SetHintVisible(child, visible);
-        }
+        face.SetText(hint = text ?? "");
     }
 
     /// <summary>ASMouseCursor::GetCursorType @0x1422cef10 (:118-124): the index of the clip's current label in its m_enums; -1
     /// before the cursor is known.</summary>
-    public int GetCursorType() => cursor == null ? -1 : (int)Rt.ToNumber(Host.Invoke(cursor, "getCursorType"));
+    public int GetCursorType() => face?.Type ?? -1;
+
+    /// <summary>The cursor shows its pressed picture: the only one in which the move cursor has its four arrows.</summary>
+    public bool Pressed => face?.Pressed == true;
 
     /// <summary>
     /// CMouseController::UpdateHover's cursor part (unit_140ad1860_mousecontroller.cpp:684-699): only while the cursor shows the

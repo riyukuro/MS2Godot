@@ -145,7 +145,41 @@ public static class CrashMarker
     /// engine leaves when its window is destroyed. A crash (4, 5), a hang (6), another signal, an exit of its own (1) and a kill for want
     /// of memory (3) are none: with a marker the game was on the screen.
     /// </summary>
-    public static bool PlannedEnd(int reason, int status) => reason is 8 or 10 or 11 or 15 or 16 || reason == 2 && status == 9;
+    public static bool PlannedEnd(int reason, int status) => ClosedByUser(reason) || reason == 2 && status == 9;
+
+    /// <summary>The part of <see cref="PlannedEnd"/> that is certain. A kill by signal 9 is not: a device whose system cannot report kills for want
+    /// of memory (ActivityManager.isLowMemoryKillReportSupported) writes those down as that too.</summary>
+    public static bool ClosedByUser(int reason) => reason is 8 or 10 or 11 or 15 or 16;
+
+    /// <summary>
+    /// Whether an ApplicationExitInfo tells of a run that died while it was the player's app: a crash, a hang, or a kill (low memory, or
+    /// signal 9, which stands for it on a device that cannot report that) while it was not in the background. False for one that the player or
+    /// the system closed; null when the record does not settle it, and the mark a run leaves does. <paramref name="importance"/>:
+    /// up to 325 the app was on the screen, or on top of a phone whose screen was off; 400 is one of the cached apps, which the
+    /// system ends as it likes.
+    /// </summary>
+    public static bool? DiedInUse(int reason, int status, int importance) =>
+        ClosedByUser(reason) ? false
+        : reason is 4 or 5 or 6 || (reason == 3 || reason == 2 && status == 9) && importance < CachedImportance ? true
+        : null;
+
+    const int CachedImportance = 400;
+
+    /// <summary>
+    /// Whether a run that died in the graphics setup can have died of it (<see cref="DiedInUse"/> asks only whether it died): a crash in
+    /// native code or a fault signal, or a kill for want of memory while the app was on the screen, since Forward+'s pipelines are what
+    /// takes the memory there. A kill while the screen was off, a crash in Java and an app that did not answer (which the player closes, and
+    /// a slow phone is no faulty one) do not say that.
+    /// </summary>
+    public static bool GraphicsDeath(int reason, int status, int importance) =>
+        reason == 5 || reason == 2 && status is 4 or 6 or 7 or 8 or 11 || (reason == 3 || reason == 2 && status == 9) && importance < TopSleepingOld;
+
+    /// <summary>IMPORTANCE_TOP_SLEEPING as Android 8 and older have it; below it are only apps the player sees or hears.</summary>
+    const int TopSleepingOld = 150;
+
+    /// <summary>The same for a system that keeps no record (Android 10 and older): the mark tells that the run was on the screen, and one that
+    /// started before the phone did (<paramref name="bootTicks"/>, UTC) went with it, as with an empty battery.</summary>
+    public static bool GraphicsDeath(long startTicks, long bootTicks) => startTicks > 0 && startTicks >= bootTicks;
 
     static int PidOfFile(string path)
     {
@@ -155,6 +189,14 @@ public static class CrashMarker
 
     /// <summary>The clean quit: this run's marker goes.</summary>
     public static void End(string dir, int pid) => TryDelete(MarkerPath(dir, pid));
+
+    /// <summary>This run ends to start the game again before it could tell of the crash it found: the next start finds a mark without a
+    /// start time, which no record of the system explains away (<see cref="DropPlanned"/>).</summary>
+    public static void PassOn(string dir, int pid)
+    {
+        try { File.WriteAllText(MarkerPath(dir, pid), "passed on"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
 
     /// <summary>The run goes to the background, where the system may end it without a quit (Android ends a paused app to
     /// free memory, and that is no crash): its marker goes as at the clean quit, until <see cref="Resume"/>.</summary>

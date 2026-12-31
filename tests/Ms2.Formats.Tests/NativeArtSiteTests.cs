@@ -20,6 +20,7 @@ public class NativeArtSiteTests
         ["StanceBarCanvas.Ask"] = "its dialog is made with the HUD, and the first stance shows it at once",
         ["CastBarCanvas.Ask"] = "its dialog is made with the HUD, and the first cast shows it at once",
         ["ActionTooltipCanvas.Ask"] = "its dialog is made with the HUD, and an npc beside the place the character enters at shows it at once",
+        ["PointerCanvas.Ask"] = "always shown: the pointer",
         ["UpperHudCanvas.Ask"] = "always shown: clock, money and buttons",
         ["SystemTextCanvas.Ask"] = "the field's name comes up with the first frames of a field",
         ["NoticeDialogCanvas.Ask"] = "the tab's handle stands at the edge from the first frame of a field",
@@ -54,6 +55,10 @@ public class NativeArtSiteTests
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["TamingSignArt.Ask"] = "in play: the gauge over a pet of the field, when the player begins to tame it",
+        ["HouseSignArt.Ask"] = "always shown: the signs over the plots of a map with houses",
+        ["BirdSignArt.Ask"] = "in play: the name over the guide who is followed",
+        ["EmoteFilmArt.Ask"] = "a feeling over an npc's head in a talk: small, and the talk goes on before another one is shown",
+        ["TombSignArt.Ask"] = "in play: the gauge over a tomb, there with the tomb; the own one is made with the HUD",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
         ["RandomCouponCanvas.Ask"] = "in play: the film of a random coupon, when the market opens that can show it",
     };
@@ -68,7 +73,12 @@ public class NativeArtSiteTests
         "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
         "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask",
-        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask" };
+        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask", "PlayInstrumentCanvas.Ask", "SystemShopCanvas.Ask",
+        "ArenaCanvas.Ask", "RankDuelCanvas.Ask", "DuelResultCanvas.Ask", "WatchCanvas.Ask", "SurvivalLobbyCanvas.Ask", "SurvivalResultCanvas.Ask",
+        "AttendGiftCanvas.Ask", "ClubCanvas.Ask", "AllianceQuestCanvas.Ask", "MenuIcon.Ask", "CountDigit.Ask", "Rounds.Ask",
+        "HomeInfoCanvas.Ask", "HomeMenuCanvas.Ask", "HousingPointCanvas.Ask", "ConstructHelpCanvas.Ask", "CubePaletteCanvas.Ask", "CubeBillCanvas.Ask",
+        "VipCanvas.Ask", "OfferCanvas.Ask", "SalonsCanvas.Ask", "ServiceBillCanvas.Ask", "SceneExitCanvas.Ask", "BeautyCanvas.Ask", "ClosetCanvas.Ask",
+        "PlacedCanvas.Ask" };       // the parts for colours and shares, which their windows ask for
 
     [Test]
     public void EveryPartOfTheHudIsListed()
@@ -100,6 +110,48 @@ public class NativeArtSiteTests
         var later = Sources().Single(f => f.File == "ui/native/NativePictures.Later.cs").Text;
         Assert.That(Regex.Matches(later, @"\bnew NativePictures\(").Count, Is.EqualTo(1));
         Assert.That(later, Does.Contain("NativeWindowArt.CountWork("), "what is flattened for a sign that asks for it is counted");
+    }
+
+    /// <summary>Who decides in one frame how signs over heads are drawn, and waits for their pictures: only what is made while a field or the
+    /// display is built.</summary>
+    static readonly Dictionary<string, string> TakersAtOnce = new(StringComparer.Ordinal)
+    {
+        ["ui/HeadSigns.cs Choose()"] = "the option changed in its menu",
+        ["ui/GaugeSigns.cs Choose()"] = "StartNow: after Start has seen that the pictures are read, or for a caller of this list",
+        ["ui/NameSign.cs Choose()"] = "the first name of a layer: made with the field's npcs and the player",
+        ["ui/HpBarSign.cs Choose()"] = "the first health bar of a layer: the player's is made with the display, and all share its pictures",
+        ["ui/DamageSigns.cs Choose()"] = "asked at a hit; DamageText asks before, when the pictures are read",
+        ["scripts/world/NpcEmoticons.cs StartNow()"] = "built with the field, behind its loading picture",
+        ["ui/HudScene.HouseSigns.cs HouseSignArt.Usable"] = "the plots of a map are listed with its field",
+        ["ui/HudScene.HouseSigns.cs BirdSignArt.Usable"] = "TickBirdHead makes the dialog when the pictures are read",
+    };
+
+    /// <summary>A frame that both asks for an atlas and takes it reads the disk itself, or waits for the reader (4 to 13 ms at the first gauge over
+    /// a tomb). GaugeSigns.Start does not: it asks <c>Read</c>, and takes the pictures in a later frame.</summary>
+    [Test]
+    public void NoFrameTakesPicturesOfSignsThatAreNotRead()
+    {
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (file, text) in Sources())
+        {
+            if (file.StartsWith("tests/")) continue;
+            foreach (Match m in Regex.Matches(text, @"(?<!void )(?<!\w)Choose\(\);")) found.TryAdd(file + " Choose()", m.Value);
+            foreach (Match m in Regex.Matches(text, @"\w\.StartNow\(\)")) found.TryAdd(file + " StartNow()", m.Value);
+            foreach (Match m in Regex.Matches(text, @"\b(\w+Art)\.Of\([^()]*\)\.Usable\b")) found.TryAdd($"{file} {m.Groups[1].Value}.Usable", m.Value);
+            // art.Usable stands in the answer of a layer's own Usable, or behind the question whether the pictures are read
+            if (file == "ui/native/HeadSignArt.cs") continue;
+            string[] lines = text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+                if (Regex.IsMatch(lines[i], @"\b(art|words|font)( is \{ Usable: true \}|\.Usable\b)") && !lines[i].Contains("override bool Usable")
+                    && !lines[i].Contains(".Read") && !(i >= 2 && (lines[i - 1] + lines[i - 2]).Contains(".Read)")) && !lines[i].Contains("static bool Turned("))
+                    found.TryAdd($"{file}:{i + 1}", lines[i].Trim());
+        }
+        Assert.That(found.Where(f => !TakersAtOnce.ContainsKey(f.Key)).Select(f => $"game/{f.Key}: {f.Value}"), Is.Empty,
+            "takes the pictures of signs in the frame that asks for them: use GaugeSigns.Start, or ask HeadSignArt.Read first and come again");
+        Assert.That(TakersAtOnce.Keys.Except(found.Keys), Is.Empty, "listed, found nowhere");
+        var signs = Sources().Where(f => f.File.StartsWith("ui/") && !f.File.StartsWith("ui/native/")).SelectMany(f => Regex.Matches(f.Text, @"override bool Read => ([^;]*);")).ToArray();
+        Assert.That(signs, Has.Length.GreaterThan(12));
+        Assert.That(signs.Select(m => m.Groups[1].Value), Is.All.EqualTo("art.Read"), "a layer's Read is the one of its pictures");
     }
 
     /// <summary>The login screen's moving picture is laid out outside a field, and counted all the same.</summary>

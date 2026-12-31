@@ -9,7 +9,7 @@ namespace Ms2.Ui.Hud;
 /// names the watched player, asks on Esc before it stops watching and leaves the field, and after the game finish (Survival mode
 /// 0x14) leaves the field on a timer. It closes when the local player leaves the observer state or the field.
 /// </summary>
-public sealed class SurvivalObserverDialogController : UiController
+public sealed partial class SurvivalObserverDialogController : UiController
 {
     public override string Movie => "uisurvivalobserverdialog";
     /// <summary>The movie's own method (SurvivalObserverDialog adds changePlayerName).</summary>
@@ -93,8 +93,9 @@ public sealed class SurvivalObserverDialogController : UiController
     {
         base.OnLoadComplete();
         if (!Loaded) return;
-        Host.Invoke(Host.Entity, "initData", ShownName(name));
-        if (message.Length != 0) Host.Invoke(Host.Entity, "setGameMessage", message);
+        if (Native != null) Native.Show(ShownName(name));
+        else Host.Invoke(Host.Entity, "initData", ShownName(name));
+        if (message.Length != 0) ShowMessage();
     }
 
     /// <summary>vfunc_67 (GMS 0x89c760): the leave timer off, then the close.</summary>
@@ -145,14 +146,22 @@ public sealed class SurvivalObserverDialogController : UiController
     public void ChangePlayerName(string watched)
     {
         name = watched ?? "";
-        if (Loaded) Host.Invoke(Host.Entity, "changePlayerName", ShownName(name));
+        if (!Loaded) return;
+        if (Native != null) Native.Show(ShownName(name));
+        else Host.Invoke(Host.Entity, "changePlayerName", ShownName(name));
     }
 
     /// <summary>SetGameMessage (GMS 0x89cc30): kept, then "setGameMessage".</summary>
     public void SetGameMessage(string text)
     {
         message = text ?? "";
-        if (Loaded) Host.Invoke(Host.Entity, "setGameMessage", message);
+        if (Loaded) ShowMessage();
+    }
+
+    void ShowMessage()
+    {
+        if (Native != null) Native.Say(message);
+        else Host.Invoke(Host.Entity, "setGameMessage", message);
     }
 
     /// <summary>

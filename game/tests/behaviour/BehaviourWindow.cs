@@ -29,6 +29,8 @@ public abstract class BehaviourWindow
     public abstract void Fresh();
     public abstract void Open();
     public abstract void CloseAtOnce();
+    /// <summary>After <see cref="Fresh"/>, before what is recorded: what a movie needs that was loaded just now.</summary>
+    public virtual Task Settle() => Task.CompletedTask;
     /// <summary>The open window, null when it is closed.</summary>
     public abstract MovieDialog Dialog { get; }
     /// <summary>The objects whose calls are written down: the controller, what sends its packets.</summary>
@@ -38,6 +40,10 @@ public abstract class BehaviourWindow
     /// <summary>Delegates that are no request (logs, the port's own bookkeeping).</summary>
     public virtual ICollection<string> Ignored => Array.Empty<string>();
 
+    /// <summary>Where the movie's own point lies in the native window, which begins further out when something stands out of it.</summary>
+    public virtual Vector2 Corner => Vector2.Zero;
+    /// <summary>What is open is the native window, not the movie.</summary>
+    public virtual bool Drawn => Dialog.View.Native != null;
     /// <summary>What is compared, in the window's units.</summary>
     public abstract Rect2 Area { get; }
     /// <summary>The first part that holds a point names it.</summary>
@@ -56,6 +62,10 @@ public abstract class BehaviourWindow
     /// <summary>A place depends on what the window shows at that step: it is asked of the native window, and the movie is played with
     /// the same places.</summary>
     public virtual bool PlacesMove => false;
+    /// <summary>The movie covers the whole stage where the native window has a place on it: the window's units begin at that place there too.</summary>
+    public virtual bool MovieCovers => false;
+    /// <summary>It opens in the middle by what it shows. The movie counts parts it hides and opens beside it: it is put where the native window stands.</summary>
+    public virtual bool OwnMiddle => false;
     /// <summary>The same part in the movie, where its layout is another one: <paramref name="at"/> is the native window's place.</summary>
     public virtual Vector2 InMovie(string text, Vector2 at) => at;
     /// <summary>What a worker still brings is there.</summary>

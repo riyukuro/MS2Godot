@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    An Android export's C#, compiled ahead of time (docs/android.md, "Compiled ahead of time"). The app runs on Mono, which has
+    no ReadyToRun: without this every start compiles each method on the phone, on the thread that calls it. compile.py writes a
+    libX.dll.so beside each X.dll of the publish, with the methods client.aotprofile.xz lists; Godot's exporter puts them into
+    the APK's lib/, and the engine finds them there (modules/mono/mono_gd/gd_mono.cpp, load_aot_library).
+    The compiler is the one of the runtime the publish ships: Mono takes no library of another version. It exists for Linux and
+    Windows hosts; the export script runs on Linux. MS2_ANDROID_AOT=0 (or -p:Ms2AndroidAot=false) exports without.
+  -->
+  <PropertyGroup Condition="'$(GodotTargetPlatform)' == 'android'">
+    <Ms2AndroidAot Condition="'$(Ms2AndroidAot)' == '' And '$(MS2_ANDROID_AOT)' == '0'">false</Ms2AndroidAot>
+    <Ms2AndroidAot Condition="'$(Ms2AndroidAot)' == '' And '$(Configuration)' == 'ExportRelease' And $([MSBuild]::IsOSPlatform('Linux'))">true</Ms2AndroidAot>
+    <Ms2AotVersion>$([MSBuild]::ValueOrDefault('$(RuntimeFrameworkVersion)', '$(BundledNETCoreAppPackageVersion)'))</Ms2AotVersion>
+    <Ms2AotPackage>Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.$(RuntimeIdentifier)</Ms2AotPackage>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Ms2AndroidAot)' == 'true' And '$(RuntimeIdentifier)' != ''">
+    <PackageDownload Include="$(Ms2AotPackage)" Version="[$(Ms2AotVersion)]" />
+  </ItemGroup>
+  <Target Name="Ms2AndroidAot" AfterTargets="Publish" Condition="'$(Ms2AndroidAot)' == 'true' And '$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <_Ms2AotCompiler>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))$(Ms2AotPackage.ToLowerInvariant())/$(Ms2AotVersion)/tools/mono-aot-cross</_Ms2AotCompiler>
+      <_Ms2AotFolder>$([System.IO.Path]::GetFullPath('$(PublishDir)').TrimEnd('/'))</_Ms2AotFolder>
+    </PropertyGroup>
+    <Exec Command="python3 -I &quot;$(MSBuildThisFileDirectory)compile.py&quot; &quot;$(_Ms2AotFolder)&quot; --rid $(RuntimeIdentifier) --compiler &quot;$(_Ms2AotCompiler)&quot;"
+          StandardOutputImportance="high" />
+  </Target>
+</Project>

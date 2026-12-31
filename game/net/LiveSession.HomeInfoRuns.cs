@@ -24,7 +24,8 @@ namespace Ms2Godot.Net;
 /// point window the entry opens; homeconfig:&lt;cube item&gt; a notice or portal cube placed, configured through its dialog and removed;
 /// homecamera the UGC camera's shutter and saved snapshot; homemark a sale sign mark's click and the plot window it opens;
 /// homebuy a sale mark (no trophy), the plot window's contract and the terms box agreed (RequestCube 2), the bought plot on the
-/// own home; homesell the own plot's window from the game menu, its forfeit window and the name confirm (RequestCube 6).
+/// own home; homestay goes into the build mode and leaves its list open for the next move to take the player away, homeleft looks that
+/// nothing of the house is open after it; homebill buys the own house's pieces back through the bill of a saved plan; homesell the own plot's window from the game menu, its forfeit window and the name confirm (RequestCube 6).
 /// </summary>
 public partial class LiveSession
 {
@@ -131,6 +132,7 @@ public partial class LiveSession
                     GD.Print($"live: home helper {a[1]} {a[2]}: helpers {before} -> {CubeMap?.Helpers.Count}; {hud.HomeInfoState}");
                     shot($"home_helper_{a[1]}.png");
                     check($"home helper {a[1]}: the list changed on the reply", (CubeMap?.Helpers.Count ?? 0) != before);
+                    if (FieldUsers().Any(u => u.Name == a[2])) check($"home helper {a[1]}: who is in the house {(a[1] == "add" ? "has" : "loses")} the row in the window", hud.HomeInfoHasHelper(a[2]) == (a[1] == "add"));
                     return true;
                 }
                 case "homebank":
@@ -572,6 +574,105 @@ public partial class LiveSession
                     if (plot) check("home address: the plot's map name comes first", address.Contains(Ms2.Ui.AddressTable.Separator));
                     return true;
                 }
+                case "homebill":             // two pieces are bought and placed in the emptied own house, saved as a plan, destroyed and bought back through the bill; then what stood there stands again (a piece outside the house's present area stays in the storage)
+                {
+                    int Slot(string name) => CubeMap?.Designs.FirstOrDefault(d => d.Name == name)?.Id ?? Enumerable.Range(1, 5).FirstOrDefault(n => CubeMap?.Designs.All(d => d.Id != n) == true);
+                    async Task<int> Save(string name)
+                    {
+                        int to = Slot(name), had = Count<HomeDesignSaveRequest>();
+                        if (to == 0) return 0;
+                        SendHomeDesignSave(to, name);
+                        await frames(120);
+                        return Count<HomeDesignSaveRequest>() > had && CubeMap?.Designs.Any(d => d.Id == to && d.Name == name) == true ? to : 0;
+                    }
+                    async Task<bool> Empty()
+                    {
+                        if (PlacedCubeCount == 0) return true;
+                        SendHomeDemolish();
+                        await until(() => PlacedCubeCount == 0, 60 * 8);
+                        await frames(60);
+                        return PlacedCubeCount == 0;
+                    }
+                    async Task<bool> Destroy(int item)
+                    {
+                        foreach (long uid in StoredFurnishing.Where(p => p.Value == item).Select(p => p.Key).ToArray())
+                        {
+                            SendFurnishingDestroy(uid);
+                            await until(() => !StoredFurnishing.ContainsKey(uid), 60 * 4);
+                        }
+                        await frames(60);
+                        return !StoredFurnishing.ContainsValue(item);
+                    }
+
+                    await NoTalk();
+                    SendCraftModeEnter();
+                    await until(() => CubeCraft.InCubeMode && hud.CubePaletteReadyScripted, 60 * 10);
+                    var cheap = (hud.CubePaletteScripted?.Holder.Cubes ?? []).Where(c => c.Buyable && !c.IsLocked && c.PriceCount == 1 && c.SalePrice > 0 && c.OwnedCount == 0).MinBy(c => c.SalePrice);
+                    SendCraftModeOff();
+                    await until(() => !CubeCraft.InCubeMode, 60 * 5);
+                    int stood = PlacedCubeCount, before = stood > 0 ? await Save("Before") : 0;
+                    bool safe = cheap != null && !StoredFurnishing.ContainsValue(cheap.ItemId) && (stood == 0 || before > 0);
+                    check($"home bill: a piece to buy ({cheap?.ItemId}, {cheap?.SalePrice}), none of it owned; {stood} pieces saved in slot {before}", safe);
+                    if (!safe) return true;
+                    int piece = cheap.ItemId;
+                    check("home bill: the house is empty", await Empty());
+                    await PlaceFreeStep($"placefree:{piece}:2:0", hud, frames, until, shot, check);
+                    await PlaceFreeStep($"placefree:{piece}:2:1", hud, frames, until, shot, check);
+                    int pieces = PlacedCubeCount, slot = await Save("Plan");
+                    check($"home bill: {pieces} pieces are a plan in slot {slot}", pieces == 2 && slot > 0);
+                    check("home bill: they are taken away and none is owned", await Empty() && await Destroy(piece));
+                    if (slot > 0)
+                    {
+                        await frames(120);
+                        sent.Clear();
+                        var had = hud.HomeInfoWallet;
+                        Bill.RequestCubeBill(slot);
+                        await until(() => hud.CubeBillIsOpen, 60 * 6);
+                        var due = Bill.Cost.Amounts.ToDictionary(a => a.Key, a => a.Value);
+                        bool early = hud.CubeBillBuyScripted();
+                        await frames(90);
+                        shot("home_bill.png");
+                        check("home bill: a press as it opens buys nothing", !early && hud.CubeBillIsOpen && Count<CubeBuyRequest>() == 0);
+                        hud.CubeBillBuyScripted();
+                        hud.CubeBillBuyScripted();
+                        await until(() => PlacedCubeCount == pieces && hud.HomeInfoWallet != had, 60 * 10);
+                        await frames(90);
+                        var left = hud.HomeInfoWallet;
+                        GD.Print($"live: home bill: {string.Join(", ", due.Select(d => $"kind {d.Key} {d.Value}"))}; wallet {had.Meso}/{had.Merat} -> {left.Meso}/{left.Merat}; {PlacedCubeCount} pieces; asked {Count<HomeDesignBillRequest>()}, bought {Count<CubeBuyRequest>()}");
+                        shot("home_bill_done.png");
+                        check("home bill: bought once, the pieces are back and the bill is shut", Count<CubeBuyRequest>() == 1 && PlacedCubeCount == pieces && !hud.CubeBillIsOpen);
+                        check("home bill: what the bill said is what was paid", due.Values.Sum() == 2 * cheap.SalePrice && had.Meso - left.Meso + had.Merat - left.Merat == due.Values.Sum());
+                    }
+                    bool gone = await Empty() && await Destroy(piece);
+                    if (before > 0)
+                    {
+                        SendHomeDesignLoadDirect(before);
+                        await until(() => PlacedCubeCount == stood, 60 * 10);
+                    }
+                    check($"home bill: the house is as it was, {PlacedCubeCount} pieces", gone && PlacedCubeCount == stood);
+                    return true;
+                }
+                case "homestay":
+                {
+                    await NoTalk();
+                    bool asked = SendCraftModeEnter();
+                    await until(() => CubeCraft.InCubeMode && hud.CubePaletteReadyScripted, 60 * 10);
+                    await frames(90);
+                    // the points window is the owner's
+                    foreach (string w in HouseWindows)
+                        check($"home stay: {w} is {(OwnsHome || w != "housingpoint" ? "open" : "shut")}", hud.WindowOpenScripted(w) == (OwnsHome || w != "housingpoint"));
+                    check("home stay: the build mode and its list", asked && hud.CubePaletteReadyScripted);
+                    shot("home_stay.png");
+                    return true;
+                }
+                case "homeleft":
+                {
+                    await frames(120);
+                    foreach (string w in HouseWindows) check($"home left: {w} is shut", !hud.WindowOpenScripted(w));
+                    check("home left: no build mode and no list", !CubeCraft.InCubeMode && !hud.CubePaletteReadyScripted);
+                    shot("home_left.png");
+                    return true;
+                }
                 case "hometaxi":             // the house taxi privilege as the field's stations read it
                     GD.Print($"live: home taxi: field {fieldEntry.Current?.MapId ?? 0} home {Home?.Info?.Field20}/{Home?.Info?.Field24} privilege {HasHomeTaxiPrivilege()}");
                     return true;
@@ -579,7 +680,17 @@ public partial class LiveSession
             return false;
         }
         finally { SendTap -= Tap; }
+
+        // the guide greets who enters a house without furniture, and her talk covers the windows
+        async Task NoTalk()
+        {
+            var talk = (GetTree().GetFirstNodeInGroup(World.FieldContents.Group) as World.FieldContents)?.Talk;
+            await until(() => talk?.Open == true, 60 * 3);
+            if (talk?.Open == true) { talk.End(); await until(() => !talk.Open, 60 * 5); await frames(60); }
+        }
     }
+
+    static readonly string[] HouseWindows = { "homeinfo", "housingpoint", "constructhelp" };
 
     static async Task<bool> OpenEdit(Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string, bool> check)
     {

@@ -42,6 +42,7 @@ game/ui/PadRadialView.cs	name	-	game data
 game/ui/create/CharacterCreateController.cs	s.Name ?? ""	-	game data
 game/ui/launch/PhoneFilesPage.cs	AppName	1	not a name of a player: the app's package name, in the path of its folder
 game/ui/native/ActionTooltipCanvas.cs	name	1	not a name of a player: the text field of the caption
+game/ui/native/BirdSignArt.cs	name	-	game data
 game/ui/native/BoardFilm.cs	name	-	game data
 game/ui/native/BoardFilm.cs	s?.Name	-	game data
 game/ui/native/BoardFilm.cs	resultName	-	game data
@@ -51,6 +52,8 @@ game/ui/native/CharacterListCanvas.cs	r.Name	2	masked where it is drawn: the val
 game/ui/native/CommunityCanvas.cs	look.Name	1	not a name of a player: the text style of the name line
 game/ui/native/CommunityCanvas.cs	row.Name	1	masked before: the row holds what ShownName gave
 game/ui/native/GuildCanvas.Pages.cs	win.MasterName	1	masked before: the controller gives the window the shown name and finds the real one for the request
+game/ui/native/HouseSignArt.cs	a.Owner	1	masked before it is drawn: the controller hands the sign the shown name
+game/ui/native/HouseSignArt.cs	owner with { Rect = new Rect2(owner.Rect.Position + at, owner.Rect.Size), Start = owner.Start + at }	-	game data
 game/ui/native/LabelSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
 game/ui/native/MailCanvas.cs	l.Sender	1	masked where it is made: the letter carries the shown name of a player
 game/ui/native/MailCanvas.cs	sender	1	not a name: the field of the page the sender is written in
@@ -143,7 +146,6 @@ src/Ms2.Ui/Hud/ChatTabView.cs	name	1	free text a player wrote: the name of a cha
 src/Ms2.Ui/Hud/ChatWindow.cs	name	3	not drawn: the name of a callback, and of the tab that was dragged
 src/Ms2.Ui/Hud/ClosetDialogController.cs	t.Name	-	game data
 src/Ms2.Ui/Hud/ClosetDialogController.cs	target	-	game data
-src/Ms2.Ui/Hud/ClubDialogController.cs	MemberRow(leader, true)	1	not drawn: the member row, which puts the label on it
 src/Ms2.Ui/Hud/CollectItemGroupEventDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/CommunityController.cs	target	3	stays real: the request needs the real name
 src/Ms2.Ui/Hud/CommunityController.cs	b.Name	1	masked where it is drawn: the question puts ShownName on it
@@ -374,6 +376,8 @@ src/Ms2.Ui/Hud/PetSystemView.cs	Tabs[tab].Name	-	game data
 src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	need.Name	-	game data
 src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	r.Links[i].Name	-	game data
 src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	r.Name	-	game data
+src/Ms2.Ui/Hud/PhoneArenaWindow.cs	View.Name	-	game data
+src/Ms2.Ui/Hud/PhoneArenaWindow.cs	name	2	not a name: the height of the arena's name
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	Worn.Name	2	the own name as the character window's controller hands it over, already the shown one
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	data.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	data.TryGetValue("tooltip", out name) ? name : null	-	game data
@@ -387,6 +391,8 @@ src/Ms2.Ui/Hud/PhoneChatPage.cs	name	1	not drawn: the name of a callback of the 
 src/Ms2.Ui/Hud/PhoneChatTabHost.cs	name	1	not a name: the field a chat tab's name is written in
 src/Ms2.Ui/Hud/PhoneCommunityQueryWindow.cs	isName	1	not a name: which of the two fields was tapped
 src/Ms2.Ui/Hud/PhoneCommunityWindow.cs	row.Name	2	masked before: the row holds what ShownName gave
+src/Ms2.Ui/Hud/PhoneDuelResultWindow.cs	name	1	not a name: the height of the name's text
+src/Ms2.Ui/Hud/PhoneDuelResultWindow.cs	s.Name	1	masked before: the controller gives the window the shown name
 src/Ms2.Ui/Hud/PhoneEnchantWindow.cs	o.Name ?? ""	-	game data
 src/Ms2.Ui/Hud/PhoneFinderWindow.cs	group.Name	-	game data
 src/Ms2.Ui/Hud/PhoneFinderWindow.cs	name	-	game data
@@ -439,9 +445,13 @@ src/Ms2.Ui/Hud/PhonePreviewWindow.cs	Head(Board.Name, Board.Slot)	-	game data
 src/Ms2.Ui/Hud/PhoneProgressWindow.cs	links[i].Name	-	game data
 src/Ms2.Ui/Hud/PhoneProgressWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneRankDuelWindow.cs	(string)name	-	game data
 src/Ms2.Ui/Hud/PhoneRevivalWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneRoomWindow.cs	name + " name"	1	names of the page's parts
 src/Ms2.Ui/Hud/PhoneRoomWindow.cs	name	2	names of the page's parts
+src/Ms2.Ui/Hud/PhoneSurvivalLobbyWindow.cs	(string)name	-	game data
+src/Ms2.Ui/Hud/PhoneSurvivalResultWindow.cs	name	1	not a name of a player: the name of a drawn part
+src/Ms2.Ui/Hud/PhoneSurvivalResultWindow.cs	name + " head"	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/PhoneSystemMenuWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	change.Name	-	game data
@@ -454,7 +464,7 @@ src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name + " count"	-	game data
 src/Ms2.Ui/Hud/PhotoStudioMenuDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/Placed/PlacedWindowHost.cs	name	1	not drawn: the text field's own name
 src/Ms2.Ui/Hud/PlayInstrumentDialogController.cs	target	-	game data
-src/Ms2.Ui/Hud/PlayInstrumentDialogController.cs	writer	1	masked where it is drawn: the value is the shown name
+src/Ms2.Ui/Hud/PlayInstrumentDialogController.cs	writer	2	masked where it is drawn: the value is the shown name
 src/Ms2.Ui/Hud/PopupMenuController.cs	MenuKind == PetMenuKind ? t.Name : MenuName(t.Name)	1	masked where it is drawn: MenuName puts the label on a player's name
 src/Ms2.Ui/Hud/PopupMenuController.cs	MenuName(name)	3	masked where it is drawn: MenuName puts the label on a player's name
 src/Ms2.Ui/Hud/PopupMenuController.cs	name	2	stays real: the lookup and the request of the chosen player
@@ -532,6 +542,7 @@ src/Ms2.Ui/Hud/UpperHudController.cs	target	-	game data
 src/Ms2.Ui/Hud/VipGoodsShopDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/VisitorsBookDialogController.cs	(ulong)(map?.Owner ?? 0)	1	not drawn: the owner's id
 src/Ms2.Ui/Hud/WatchAGameDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/WatchView.cs	Name	1	masked before: the controller gives the window the shown name
 src/Ms2.Ui/Hud/WebBrowserDialogController.cs	target	-	game data
 src/Ms2.Ui/Hud/WeddingDialogController.cs	!groom	1	not drawn: which side of the couple the player is
 src/Ms2.Ui/Hud/WeddingDialogController.cs	groom	1	not drawn: which side of the couple the player is
@@ -637,6 +648,8 @@ src/Ms2.Ui/Extended/PhoneFieldRewardsWindow.cs	name	1	not drawn: a part's own na
 src/Ms2.Ui/Extended/PhoneWantedBoardWindow.cs	c.Name	-	game data
 src/Ms2.Ui/Extended/WantedBoardDialogController.cs	Name	-	game data
 src/Ms2.Ui/Extended/WantedBoardDialogController.cs	c.Name	-	game data
+src/Ms2.Ui/Hud/AllianceQuestDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/AllianceQuestDialogController.cs	r.Name	-	game data
 src/Ms2.Ui/Shop/MeratMarketDialogController.Native.cs	target	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	r.Name	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	name	-	game data
@@ -648,7 +661,21 @@ src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/PhoneCashShopWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/CashShopView.cs	s.Name	-	game data
 src/Ms2.Ui/Hud/CashShopDialogController.cs	r.Name	-	game data
+src/Ms2.Ui/Hud/ClubDialogController.cs	new (string, object)[] { ("master", leads), ("name", p.Name), ("info", p.Info), ("location", p.Place), ("profileImage", p.Picture), ("offline", (int)m.Offline), }	1	masked where the member's row is made (PersonOf)
+src/Ms2.Ui/Hud/ClubDialogController.cs	e.Name	1	masked where the club's row is made (EntryOf)
+src/Ms2.Ui/Hud/ClubDialogController.cs	p.Name	1	masked where the member's row is made (PersonOf)
+src/Ms2.Ui/Hud/GamePadMenuController.cs	e.Name	-	game data
+src/Ms2.Ui/Hud/PhoneAllianceQuestWindow.cs	View.Name	-	game data
+src/Ms2.Ui/Hud/PhoneAllianceQuestWindow.cs	r.Name	-	game data
+src/Ms2.Ui/Hud/PhoneCubeBillWindow.cs	T(line.Name)	-	game data
 src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	BillField.Name	1	not a name: the field the receiver of a gift is written in
 src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	View.Name	1	the name the user typed: the receiver of the gift, in its own field
 src/Ms2.Ui/Shop/MarketBillView.cs	Name	1	the name the user typed: the receiver of the gift, for the packet
 game/ui/native/MeratMarketCanvas.cs	s.Name	1	masked before: the controller hands the shown name of the seller over
+game/ui/native/SystemShopCanvas.cs	Named(bait, BaitName)	1	not a name of a player: the field the bait's name is written in
+src/Ms2.Ui/Hud/PhoneBeautyWindow.cs	c.Name	-	game data
+src/Ms2.Ui/Hud/PhoneVipWindow.cs	r.Name	-	game data
+src/Ms2.Ui/Hud/PhoneColorField.cs	"number " + name	1	not drawn: a part's own name
+src/Ms2.Ui/Hud/PhoneCustomRows.cs	"label " + name	1	not drawn: a part's own name
+src/Ms2.Ui/Hud/BeautyWindow.cs	name	1	not drawn: a field's own name
+src/Ms2.Ui/Shop/PhoneServiceBillWindow.cs	name	-	game data

@@ -24,6 +24,18 @@ public static class FreeControllers
     // per model: its free controllers' clip, null for none
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelData, Made> made = new();
     sealed class Made { public Godot.Animation Clip; public float Reach; }
+    // per model: what a worker read for it (Ahead), until its first PlayOn
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelData, KfRead> read = new();
+    sealed record KfRead(KfAnimation Kf);
+
+    /// <summary>A worker's: reads the controllers <see cref="PlayOn"/> looks for on <paramref name="md"/>, which then reads none of the
+    /// kfs. A read that fails is left to it.</summary>
+    public static void Ahead(PackSet packs, NifSpec spec, string archive, string folder, string nifEntry, KfmFile kfm, ModelData md)
+    {
+        if (md.Controlled.Count == 0) return;
+        try { read.AddOrUpdate(md, new KfRead(Of(packs, spec, archive, folder, nifEntry, kfm, md))); }
+        catch (Exception) { }
+    }
 
     /// <summary>
     /// The model's free controllers on a body the callers without a clip reader of their own build (field actors, mounts,
@@ -39,7 +51,9 @@ public static class FreeControllers
             m = new Made();
             try
             {
-                if (Of(packs, spec, archive, folder, nifEntry, kfm, md) is { } kf)
+                bool ahead = read.TryGetValue(md, out var had);
+                if (ahead) read.Remove(md);
+                if ((ahead ? had.Kf : Of(packs, spec, archive, folder, nifEntry, kfm, md)) is { } kf)
                 {
                     m.Clip = ClipCache.Build(kf, md);
                     m.Reach = World.OffscreenAnimation.Reach(md, kf);

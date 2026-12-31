@@ -101,6 +101,9 @@ public class EmoticonSignTests
         Do("the scene is over", (c, _) => c.SceneHidesEmoticons = () => false);
         Do("the card goes", (c, of) => c.StopActor(of(4)));
         Do("no mark any more", (c, of) => { of(2).QuestDirty = true; c.NpcTick(of(2), () => None); });
+        Do("a feeling in a talk", (c, of) => c.SetNpcNameTag(of(3), "Emo_angry.swf"));
+        Do("another one", (c, of) => c.SetNpcNameTag(of(3), "Emo_question.swf"));
+        Do("the talk goes on", (c, of) => c.TalkPageShown(of(3), 0));
         Do("the shop leaves", (c, _) => c.Release(1));
         int before = made.Count;
         at[5] = (640, 360, 0);

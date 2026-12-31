@@ -68,6 +68,15 @@ public sealed class PhoneMasteryWindow : PhoneProgressWindow
 
     static readonly string[] tabWords = ["$s_mastery_dialog_main_tab_gathering", "$s_mastery_dialog_main_tab_manufacturing", "$s_mastery_dialog_main_tab_leisure", "$s_mastery_dialog_main_tab_magicScroll"];
 
+    /// <summary>The tab buttons of the movie are the rows of the tree; the sub tab bar is where the first of the tab's masteries stands.</summary>
+    public override string GuidePart(string name) => name switch
+    {
+        "m_manufacturing" => "tab " + Id(1),
+        "m_leisure" => "tab " + Id(2),
+        "m_subTab" when View.Subs.Count > 0 => "mastery " + Id(0),
+        _ => null,
+    };
+
     void BuildTree()
     {
         var rows = new List<(string Name, string Label, bool Low, bool On, bool Waits, Action Tap)>();

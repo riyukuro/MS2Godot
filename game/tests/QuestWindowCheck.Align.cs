@@ -39,6 +39,50 @@ public partial class QuestWindowDriver
         Settings.TextSize = 100;
     }
 
+    /// <summary>--part long: the names of the tabs and of the lists too long for them, as high as in the original journal. A tab leaves
+    /// a smaller name at the top, a list's button puts it halfway down.</summary>
+    async Task CheckLong()
+    {
+        int[] tabs = [0, 1, 2], subs = [0, 1, 2];
+        using var labels = new LongLabels(Field<UiAssets>("assets"), [.. tabs.Select(QuestWindowState.TabLabel), "$s_quest_tab_beginable_epic", "$s_quest_tab_progress", "$s_quest_tab_complete"]);
+        await LongLabels.Compare(async original =>
+        {
+            await OpenFresh(original);
+            Check(Win == null == original, $"original windows {original}: the journal is of that kind");
+            await Away(); await Seconds(0.5);
+            return tabs.Select(i => Box(QuestWindow.TabX + i * QuestWindow.TabStep + 5, QuestWindow.TabY + 5, QuestWindow.TabWidth - 10, 22))
+                .Concat(subs.Select(i => Box(QuestWindow.SubX + 3, QuestWindow.SubY + i * QuestWindow.SubStep + 4, QuestWindow.SubWidth - 8, 24))).ToArray();
+        }, async () =>
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var image = GetViewport().GetTexture().GetImage();
+            if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"long-{(Win == null ? "original" : "native")}.png"));
+            await CloseWindow();
+            return image;
+        }, tabs.Select(i => "tab " + i).Concat(subs.Select(i => "list " + i)).ToArray(), Check);
+
+        // a quest's name, which the original cuts: a smaller one is as far down its row as a short one
+        await OpenFresh(false);
+        int row = Enumerable.Range(0, QuestWindow.ShownRows).First(i => Win.Row(Win.List.First + i) is { } n && Quest(n) && QuestWindowState.HasCheck(n));
+        var quest = Win.Row(Win.List.First + row);
+        var middles = new List<float>();
+        foreach (int letters in new[] { 6, 70 })
+        {
+            quest.Label = new string('m', letters);
+            typeof(QuestWindowState).GetMethod("RowsChanged", Private)!.Invoke(Win, null);
+            await Away(); await Seconds(0.5);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = GetViewport().GetTexture().GetImage();
+            if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"long-name-{letters}.png"));
+            if (new DrawnInk(image).Box(Box(QuestWindow.ListX + 39, QuestWindow.ListY + row * QuestWindow.RowHeight + 3, 200, 26)) is { } ink) middles.Add(ink.GetCenter().Y);
+        }
+        GD.Print("   the middle of a short and a long quest name: " + string.Join(", ", middles));
+        Check(middles.Count == 2 && Math.Abs(middles[0] - middles[1]) <= 1.5f, "a long quest name is not in the middle of its row: " + string.Join(", ", middles));
+        await CloseWindow();
+
+        Rect2 Box(double x, double y, double w, double h) => new(At(x, y), At(x + w, y + h) - At(x, y));
+    }
+
     IEnumerable<DrawnMark> Marks()
     {
         for (int i = 0; i < Win.Tabs; i++)

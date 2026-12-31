@@ -22,6 +22,9 @@ public class PoolThreadEngineCallTests
         new("tests/BeforeAfter.cs", "Dispatcher.SynchronizationContext.Post(_ => Attach(), null)", null,
             "the measuring tool's start (only with MS2_BA set): the timer puts Attach on the main thread's managed queue " +
             "(a BlockingCollection, no engine), which the engine empties once a frame and no more after the quit; Attach stops the timer"),
+        new("tests/BusEar.cs", "new Thread(Listen)", null,
+            "a check's ear on an audio bus, also in a frame that takes long: it only reads the bus's level (the audio server's own, written by " +
+            "the mixer's thread); the check disposes it before it quits, which waits for the thread"),
         new("audio/FieldAudio.cs", "SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure)", "sink.Gate",
             "DecodeSegmentInto, every music segment made ready (the cue's, the next one's, an outgoing voice's): the bank payload " +
             "read (SoundClip.Mp3, Fsb5.ReadPayload, a file read), MpegStream, MpegFrameRun, " +
@@ -46,6 +49,14 @@ public class PoolThreadEngineCallTests
             "Ms2.Formats and Ms2.Audio (no engine); its own state is its thread's only, the clips played first are a concurrent " +
             "map; the warnings go through EngineCalls, and the stream is built on the main thread (its own queue, drained in " +
             "_Process)"),
+        new("audio/UiAudio.cs", "if (ui.asked == ask) ui.Bind(bank, tables.Sounds, tables.Cooltimes, PageKeys)", null,
+            "ReadAhead, the sound bank and the two tables for the screens before the first field: SoundLibrary.Shared (Ms2.Audio, under " +
+            "its lock) and the tables' parse from the pack set the main thread chose (Ms2.Formats, Ms2.Ui), no engine; the warnings go through EngineCalls, and " +
+            "the bank is bound on the main thread (the queue drained in _Process), unless another was asked for since"),
+        new("audio/UiAudio.cs", "if (library == bank) PredecodeHud(keys)", null,
+            "ReadThenPredecode, the events of the UI's own sounds: SoundLibrary.FindEvent (the bank file opened by Fsb5 the first time, " +
+            "its caches under the library's gate) is Ms2.Audio, no engine; the warning goes through EngineCalls, and the waves are asked " +
+            "for on the main thread (the queue drained in _Process), unless the bank changed since"),
         new("audio/UiAudio.cs", "KeepPredecoded(batch, clip, key, baked)", null,
             "PredecodeHud, the HUD's own short system sounds read ahead: SafeDecode (MpegDecoder) and the fade-in bytes " +
             "(EventFadeIn) are Ms2.Audio (no engine); the batch's generation (PredecodeBatches, Ms2.Audio) is read with Volatile; " +
@@ -77,6 +88,9 @@ public class PoolThreadEngineCallTests
             "FieldData's shared index and FieldBgmSpec, Ms2.Formats PackSet reads, no engine), the sound library, the bank " +
             "open and the payload read (Ms2.Audio, as ReadAheadLoginBgm's); the voice, the playing cue and the read ahead's token are " +
             "taken on the main thread first; the log lines go through EngineCalls"),
+        new("ui/native/SignSheet.cs", "Task.Run(MakeAhead)", null,
+            "the page of the signs that comes after the one just begun: one DrawableTexture2D made and set up between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; the drawing thread takes it from the finished task"),
         new("scripts/CacheGroup.cs", "new System.Threading.Timer(static _ => Look()", null,
             "the cache groups' look every 5 s: reads /proc and sets the two threads' processors through the C library (sched_setaffinity), " +
             "CacheGroups is Ms2.Formats (no engine); its line goes through EngineCalls"),
@@ -98,6 +112,10 @@ public class PoolThreadEngineCallTests
             "ReadTables, a language's game tables: src tables; the language is the caller's and the warning goes through EngineCalls"),
         new("scripts/Field.cs", "FieldMap.Load(packs, f, fieldName)", null,
             "staged field load off-thread parse: UiCode.RootPath is initialized on the main thread first; AssetIndex.For, FlatLibrary, and FieldMap.Load are pure Ms2.Formats reads over PackSet with no engine calls; awaited on the main thread while polling NextFrame"),
+        new("net/OwnDeathAhead.cs", "Run(packs, builder, tomb, language, turn)", null,
+            "Start, what an own death and the revival read first (the tombstones' models, sequences and effect names, the buffs' icons): PackSet " +
+            "reads and Ms2.Formats and Ms2.Ui tables behind their locks (ModelBuilder.ReadModelOff, FindTexture), no engine; the load, or the field once another tomb gem is put on, takes the finished " +
+            "lists on the main thread, and a file that fails is left to its first user"),
         new("scripts/Field.cs", "_ = DateTime.Now", null,
             "the PC's time zone read ahead (TimeZoneInfo.Local: the BCL reads and parses the zone file once per process, under " +
             "its own lock); no engine call"),
@@ -216,6 +234,8 @@ public class PoolThreadEngineCallTests
             "KfCompanionKeys (Ms2.Formats, no engine), under the lock of its PackSet's data as every other ReadBody"),
         new("net/EffectPreload.cs", "Task.Run(() => f.Parts = table.Get(f.Xml))", null,
             "an effect file's parts ahead of its preload steps: EffectTable.Get (Ms2.Formats under its own lock, no engine)"),
+        new("net/EffectPreload.cs", ".ContinueWith(_ =>\n        {\n            if (dropped) return;", null,
+            "the own buffs' icon files read once: UiAssets.TouchImage (TablePath and PackSet, no engine), under the lock of the list of names"),
         new("net/EffectPreload.cs", "Task.Run(() => ParseScenes(f))", null,
             "an effect file's new scenes ahead of its preload steps: CombatLayer.ParseScene (PackSet, NifFile, EffectScene: no " +
             "engine; its warning goes through EngineCalls) and ModelBuilder.FindQuiet (PackSet lookups, no warning); the shaders " +
@@ -305,11 +325,20 @@ public class PoolThreadEngineCallTests
         new("scripts/ModelBuilder.cs", "ReadyDraws(draws);", null,
             "the pipelines a model draws first, beside the rest of its read (ReadyShadersBeside): ShaderStore makes them between " +
             "EngineCalls.Enter and Leave, which the quit waits for; a body that comes in play waits for the task"),
+        new("scripts/ShaderStore.cs", "try { SeenOnLayer(now); }", null,
+            "the stand-ins of the forms asked before the glow view was drawn once, shown to it when it was: all of it is between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
         new("scripts/ShaderStore.cs", "Task.Run(() => LetGoOnceSeen(rids, materials, from))", null,
             "the stand-ins the glow and shimmer passes were shown, let go two drawn frames later: all of it is between " +
             "EngineCalls.Enter and Leave, which the quit waits for; it lets them go at once when the quit has closed the calls"),
         new("scripts/NativeHeap.cs", "MallocTrim(0)", null,
             "the C library's freed memory given back after setup: malloc_trim, no engine"),
+        new("scripts/FirstUseCensus.cs", "Task.Run(() => Append(block, n))", null,
+            "the first-use census's rows (diagnostic): formats the rows handed over and adds them to its file; the frame thread takes that array back only when this is done"),
+        new("scripts/FileCacheStart.cs", "FileCacheWarmer.Run(Groups(dir), room", null,
+            "the read of the small files, at the start and at a field's load: file reads into a buffer of its own (Ms2.Formats, no " +
+            "engine; the memory is asked before it starts), the layouts' folder by UiCode.DllPath, which setup's worker asks too; its log " +
+            "line goes through EngineCalls, and it ends when the quit has closed them; nothing is handed over"),
         new("scripts/ShaderFormWarm.cs", "Work(self)", null,
             "setup's list of shader forms: each form's shader and pipelines are made between EngineCalls.Enter and Leave, which the " +
             "quit waits for (a form's time), none after it; the log lines go through EngineCalls. The last worker frees the shaders of the " +
@@ -342,11 +371,34 @@ public class PoolThreadEngineCallTests
             "the pixels (ModelBuilder.DecodeOffThread) under EngineCalls.Gate; the main thread waits for it before it takes them"),
         new("tests/ShaderFormScan.cs", "File(packs, spec, archive, from, nif)", null,
             "the scan tool's own run: the main thread stands in Parallel.ForEach until all files are read, so no quit comes meanwhile"),
-        new("tests/SpawnShadersCheck.cs", "await ModelBuilder.ReadyShaders(md, plain: true, baked: false)", null,
+        new("tests/SpawnShadersCheck.cs", "await Task.Delay(100)", null,
             "the check's stand-in of a spawn's worker: the shaders between EngineCalls.Enter and Leave, which the quit waits for"),
+        new("tests/SpawnShadersCheck.cs", "foreach (var md in first)", null,
+            "the check's stand-in of the workers whose models are read before the glow view is on: the shaders between " +
+            "EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/RemoteLayer.GearPrep.cs", "EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs);", null,
             "the tables an entering player's spawn asks: the worn face's emotions (FaceTexture.ItemGroup, a table behind its lock) and " +
             "the body's effect points (Ms2.Formats; PackSet reads, no engine)"),
+        new("net/RemoteLayer.GearPrep.cs", "foreach (var b in u.Buffs) of(", null,
+            "the levels of the buffs an entering player comes with: GameTables' additional effects, a table behind its lock " +
+            "(Ms2.Ui; PackSet reads, no engine)"),
+        new("net/RemoteLayer.CastPrefetch.cs", "tables.ReadJobAhead(ask.Job)", null,
+            "a job's skill rows, read once per job (GameTables.ReadJobAhead: Ms2.Ui and Ms2.Formats, no engine)"),
+        new("net/RemoteLayer.CastPrefetch.cs", "Task.Run(() => ListCasts(ask))", null,
+            "the casts an entering player can make and their effect files' names: the pack's tables and a concurrent dictionary, no " +
+            "engine object; the main thread takes the list only once the task completed (HandCasts)"),
+        new("net/PlayTables.cs", "Try(() => _ = StateEffects);", null,
+            "the tables the first players ask in play: each behind its Lazy or its lock, PackSet reads, no engine but the warning " +
+            "of a special ability table that does not read"),
+        new("scripts/world/GroundEffects.cs", "steps.SoundsOfGrounds([ground]", null,
+            "a ground's step file and its effect files' sound names (Ms2.Audio's tables behind their lock, PackSet reads, no engine); the " +
+            "main thread asks for the ground only once the task completed"),
+        new("tests/QuitShaderLoadCheck.cs", "ModelBuilder.CharacterShaderOf(\"cull_disabled\", \"\")", null,
+            "the quit's check: a worker that asks for a shader on purpose while the quit waits for it, between EngineCalls.Enter and Leave"),
+        new("tests/QuitShaderLoadCheck.cs", "Thread.Sleep(Most)", null,
+            "the same check's watch: a sleep, then a console line and the end of the process when the quit hangs, no engine"),
+        new("tests/QuitSignPageCheck.cs", "Thread.Sleep(Most)", null,
+            "the same watch for the quit while a page of the signs is made"),
         new("scripts/CrowdTables.cs", "Task.Run(() => MakeForm(code))", null,
             "a character shader's form for the shared draw tables: its text rewritten (DrawTables.TableCode) and the shader made of it between " +
             "EngineCalls.Enter and Leave, which the quit waits for; the main thread gives it to materials only once the task completed"),
@@ -389,6 +441,8 @@ public class PoolThreadEngineCallTests
             "SkySight.Release on a bake still running: disposes the cancel source once the bake ends (no engine call)"),
         new("scripts/StallRecorder.cs", "new Thread(sampler.Run)", null,
             "the stall recorder's sampler (off unless MS2_STALL is set): reads /proc and writes its TSV, no engine call; the recorder stops and joins it when it leaves the tree"),
+        new("scripts/SpeedProbe.cs", "new Thread(() => Run(OutPath, main))", null,
+            "a test build's packet and frame times: a queue, counters behind a lock, the runtime's own numbers and /proc; no engine call"),
         new("scripts/SpeechDispatcher.cs", "Task.Run(Answers)", null,
             "whether Linux's speech service answers: libspeechd loaded, one connection opened and closed (native calls that touch no " +
             "engine object); the main thread reads the answer from the task (ServiceVoices) and makes the engine's own calls, so one " +
@@ -432,6 +486,10 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/native/HeadSignArt.cs", "LayOut(pics)", null,
+            "a gauge over the heads whose first one comes in a fight (tomb, shield, taming), laid out by the worker that read its movie: " +
+            "frames, rectangles and transforms from the pictures its Ask named, inside NativePictures.Prepare, which takes no texture; " +
+            "the frame that first needs it waits for the task (Finish) and takes the atlas pages itself"),
         new("ui/LobbyArt.cs", "t.Result.EndReads()", "EngineCalls.Gate",
             "a lobby window left before its pictures were laid out: once they are, the atlases read ahead for them are let go " +
             "(UiAssets.DropAtlasReads, under the readers' lock; its perf log line prints), under EngineCalls.Gate while the quit has " +
@@ -441,6 +499,25 @@ public class PoolThreadEngineCallTests
             "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
             "rectangles, no engine call; the bytes it took are counted in a concurrent queue, the main thread takes the pictures from the " +
             "task and gives them their textures"),
+        new("ui/native/NativePictures.Later.cs", "ShapesOf(t.Result)", null,
+            "behind the task that lays the pictures out: the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
+            "thread takes them from the task"),
+        new("ui/native/NativePictures.Later.cs", "ShapesOf(pictures)", null,
+            "the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
+            "thread takes them from the task"),
+        new("ui/native/ClipShapes.cs", "Of(picture)", null,
+            "the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
+            "thread takes them from the task"),
+        new("tests/EmoticonShapesCheck.cs", "ClipShapes.Of(p)", null,
+            "the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
+            "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the check " +
+            "waits for the task"),
+        new("tests/EmoticonShapesCheck.cs", "ClipShapes.Of(all[n])", null,
+            "the same check's case of a quit in the middle of it: four workers go on making them on purpose, each picture between " +
+            "EngineCalls.Enter and Leave, and make none once the quit has closed the calls"),
         new("ui/native/NativePictures.Later.cs", "UiAssets.WaitRead(r)", null,
             "waits for the atlases of those pictures, which the shared readers read (a wait on their gate), no engine call; the textures are " +
             "made on the main thread"),

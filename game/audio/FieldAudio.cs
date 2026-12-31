@@ -20,6 +20,11 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// plays nowhere instead of reaching the freed players.</summary>
     public static FieldAudio Instance { get; private set; }
 
+    /// <summary>Ours: the open fields are the setup's own (<see cref="PipelineWarmup"/>), behind a cover and never played. They have
+    /// no music and their ambient sounds end with them: the client's music goes on past a field change (<see cref="CarriedMusic"/>),
+    /// and theirs was heard on the screen after the setup.</summary>
+    internal static bool NoMusic;
+
     /// <summary>The music cue playing now, as a next field's load start sees it (<see cref="ReadAheadFieldBgm"/>): the
     /// carried one between two fields' audio (<see cref="CarriedMusic"/>), else the open audio's while its music plays; 0 when
     /// none plays. Stopped music (the launcher's, a field's StopMusic) leaves the session's music controller naming its last
@@ -347,7 +352,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         MusicVolume = categoryMusicVolume;
         library = SoundLibrary.Shared(dir, GameOptions.Voice);
         // One MusicController for the session (CSoundEventMgr singleton; resets only at shutdown, worldservice_1.cpp:10583, soundeventmgr.cpp:1036).
-        MusicState = MusicController.Shared(library.Fev);
+        if (!NoMusic) MusicState = MusicController.Shared(library.Fev);
         // a random part's soundEvent children are made only when FMOD has their event (CSoundEventEffectParam::vfunc_2)
         var fev = library.Fev;
         Ms2.Formats.World.EffectRandom.SoundEventFound = p => EffectSoundParam.Made(fev, p.SoundGroup, p.SoundEvent, p.JobEvents?.Values);
@@ -919,11 +924,14 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     {
         if (systemSoundTables.TryGetValue(packs, out var t)) return t;
         try { t = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml"))); }
-        catch (Exception ex) { GD.PushWarning("audio: systemsound.xml: " + ex.Message); }
+        catch (Exception ex) { EngineCalls.Warn("audio: systemsound.xml: " + ex.Message); }
         systemSoundTables.AddOrUpdate(packs, t);
         return t;
     }
 
+
+    /// <summary>The tables of the UI's sounds, for the screens before the first field; on any thread.</summary>
+    internal static (SystemSoundTable Sounds, Ms2.Formats.World.CooltimeTable Cooltimes) UiTables(PackSet packs) => (SystemSounds(packs), Cooltimes(packs));
 
     static readonly PackCache<HitSoundTable> hitSoundTables = new();
 
@@ -994,9 +1002,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
             var root = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/cooltimetable.xml")).Root;
             t = Ms2.Formats.World.CooltimeTable.From(root == null ? [] : Ms2.Ui.FeatureElements.Collect(packs, root, "v", "cooltimeID"));
         }
-        catch (Exception ex) { GD.PushWarning("audio: CooltimeTable.xml: " + ex.Message); }
-        cooltimeTables.AddOrUpdate(packs, t);
-        return t;
+        catch (Exception ex) { EngineCalls.Warn("audio: CooltimeTable.xml: " + ex.Message); }
+        return cooltimeTables.GetValue(packs, _ => t);      // it keeps the times: one for all, whichever thread was first
     }
 
     public static Ms2.Formats.World.EffectSkipTable EffectSkip(PackSet packs)
@@ -1135,7 +1142,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// </summary>
     public static long ReadAheadFieldBgm(string dataDir, PackSet packs, string fieldName)
     {
-        if (string.IsNullOrEmpty(dataDir) || packs == null || string.IsNullOrEmpty(fieldName)) return 0;
+        if (NoMusic || string.IsNullOrEmpty(dataDir) || packs == null || string.IsNullOrEmpty(fieldName)) return 0;
         var dir = PackSet.ResolveDirectory(dataDir, "Sound");
         if (dir == null || PackSet.ResolveFile(dir, "MS2Sound.fev") == null) return 0;
         int voice = GameOptions.Voice;
@@ -1552,6 +1559,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// read there too (<see cref="SoundClip.Mp3"/>, 0.7 to 4.5 MB; the login cue's and a field cue's start are read ahead,
     /// <see cref="SoundLibrary.ReadAheadCueStart"/>).
     /// </summary>
+    internal static int SlowReadMs;   // a check's slow disk
     static void DecodeSegmentInto(MusicDecodeSink sink, SoundClip clip, bool selfLoop, Func<SegmentAudio, Action<IMusicReceiver>> onReady, Func<Action<IMusicReceiver>> onFail)
     {
         System.Threading.Interlocked.Increment(ref sink.Running);
@@ -1559,6 +1567,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         {
             try
             {
+                if (SlowReadMs > 0) System.Threading.Thread.Sleep(SlowReadMs);
                 var stream = SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out var failure);
                 if (failure == null && stream != null && stream.Seconds > StreamOverSeconds)
                 {
@@ -1887,7 +1896,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
             {
                 // the ground effects of a step or a landing play whether or not there is a sound bank (CGroundEffectDataManager::
                 // PlayEffects inserts the effect files through CEffectService, groundeffectdata.cpp:275-305); the bank adds the sounds
-                var ground = new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
+                var ground = Net.PlayTables.Of(packs).Grounds;
                 a.Footsteps = new FootstepSounds(a, ground, player);
                 a.AddChild(a.Footsteps);
             }
@@ -2250,9 +2259,11 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// <summary>
     /// The own PC's sounds a first cast would otherwise decode in its frame: <see cref="PredecodeEffectSounds"/> of the own
     /// skills' effect files <paramref name="preload"/> listed since the last call (its skill book at the field's load and at
-    /// a book change, <see cref="Ms2Godot.Net.EffectPreload.OwnFiles"/>) with the PC's <paramref name="jobCode"/>, and its
-    /// skill motions' "skill_action" voice (StateSkill::TextKeyEvent, HudScene's own cast; <see cref="PlayEventVoice"/>'s path
-    /// for the PC's <paramref name="gender"/> and job).
+    /// a book change, <see cref="Ms2Godot.Net.EffectPreload.OwnFiles"/>) with the PC's <paramref name="jobCode"/>, and its event
+    /// voices (<see cref="PlayEventVoice"/>'s path for the PC's <paramref name="gender"/> and job): its skill motions' shout
+    /// (StateSkill::TextKeyEvent, HudScene's own cast), its death and its revival, and what it says at a boss's death and at
+    /// another PC beaten. Each of them has a few waves, one picked at each play, so a fight decoded one in the frame of the boss's
+    /// death long after the first.
     /// </summary>
     public void PredecodeOwnSounds(Ms2Godot.Net.EffectPreload preload, int jobCode, int gender)
     {
@@ -2260,8 +2271,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         var added = Slice(preload.OwnFiles, ref ownFilesQueued);
         if (added.Length > 0) PredecodeEffectSounds(preload.Table, added, jobCode);
         bool off = (GameOptions.Current?.StatusOption?.RegionKr ?? false) && GameOptions.SoundFlag.DisableJobSound;
-        if (eventSounds?.VoicePath(EventSoundTable.SkillAction, gender, jobCode, true, SoundMusicEffectState.CasterMyPc, off) is { } voice)
-            Predecode(voice);
+        for (int type = EventSoundTable.BossKill; type <= EventSoundTable.SkillAction; type++)
+            Predecode(eventSounds?.VoicePath(type, gender, jobCode, true, SoundMusicEffectState.CasterMyPc, off));
     }
 
     /// <summary>The events <see cref="PredecodeEvents"/>' lists named, and their pool time (ms), for the live check (written

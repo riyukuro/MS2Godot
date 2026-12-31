@@ -571,6 +571,9 @@
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>请先勾选邮件。</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>领取全部邮件</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>这里没有可以勾选的邮件。</value>
   </data>
@@ -969,6 +972,21 @@
   </data>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>目前还没有可领取的奖励。</value>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>全部领取</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>最后在线</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>频道</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>搜索造型</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>战斗表情</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>请稍候。</value>
@@ -2421,6 +2439,12 @@
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>聊天中的网址可以点击。打开浏览器前会显示网址并询问。</value>
   </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>接收翻译</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>其他玩家的话由服务器翻译后送达；把鼠标放在该行上或点按它即可看到原文。关闭则显示原文。无论此项如何设置，服务器都会翻译你输入的内容。仅在会翻译的服务器上显示。</value>
+  </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>默认：开启。</value>
   </data>
@@ -2646,6 +2670,15 @@
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>默认：关闭。在较慢的显卡上提高帧率。</value>
   </data>
+  <data name="$s_ms2godot_opt_renderer" xml:space="preserve">
+    <value>渲染方式</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
+    <value>手机图形芯片绘制游戏的方式。Mobile 适用于使用 Forward+ 时画面出错或游戏退出的手机，没有泛光和其他屏幕效果。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
+    <value>默认：自动（能用 Forward+ 就用）。重启后生效。</value>
+  </data>
   <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
     <value>贴图精细度</value>
   </data>
@@ -2669,6 +2702,33 @@
   </data>
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>默认：4x。更高会稍微增加显卡负担。</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>阴影质量</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>阴影：低</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>阴影：中</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>阴影：高</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>地面阴影的清晰度和显示范围。“中”的边缘更柔和。“低”只在你的角色附近显示模糊的阴影，可减轻低性能显卡的负担。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>默认：高（原版的阴影）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>角色脚下使用简单的圆形阴影</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>玩家、NPC 和怪物脚下显示简单的圆形阴影，而不是与自身形状一致的阴影。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>默认：由画质设置决定。</value>
   </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>抗锯齿</value>
@@ -3491,9 +3551,6 @@
   </data>
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>画面晃动强度：{0}%（已锁定）</value>
-  </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>转到第一个结果</value>
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>已在 local.cfg 中设定。</value>
@@ -4382,5 +4439,11 @@
 - 不得抄袭品牌或作品的独有特征。
 - 不得包含冒犯他人的内容。
 - 不得包含色情内容：各年龄的人都在玩这个游戏。</value>
+  </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>八度</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>背包里没有乐谱。</value>
   </data>
 </root>

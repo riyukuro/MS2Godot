@@ -259,6 +259,7 @@ public sealed class NativeGuide : NativeHudPart
         clock.Rest(now());
         var a = new Arrow { Id = id, Direction = direction, Align = align, Text = text, Key = key };
         arrows.Add(a);
+        foreach (var each in arrows) each.Frame = 0;      // the movie's all begin anew with it, so they swing together
         Size(a);
         ArrowTurn++;
         Mark();

@@ -8,7 +8,7 @@ using Ms2.Ui.Touch;
 namespace Ms2Godot.Ui;
 
 /// <summary>The three timers (the room's clock and bar, a trigger's clock) as the engine draws them, and what a phone has at the middle
-/// of the upper edge: the lobby's title, the timers, the announcement and the notice lines, one below the other.</summary>
+/// of the upper edge: the lobby's title, the timers, the storm's bar, the announcement and the notice lines, one below the other.</summary>
 public partial class HudScene
 {
     PartView<TimerDialogController, NativeTimer> clockView;
@@ -16,7 +16,7 @@ public partial class HudScene
     PartView<TimerGaugeDialogController, NativeTimerGauge> gaugeView;
 
     /// <summary>From the upper edge down.</summary>
-    enum PhoneTop { Lobby, Clock, Trigger, Gauge, Notices }
+    enum PhoneTop { Lobby, Clock, Trigger, Gauge, Storm, Notices }
     readonly float[] phoneTops = new float[(int)PhoneTop.Notices];
     readonly Rect2[] phoneTimers = new Rect2[(int)PhoneTop.Notices];
 
@@ -26,6 +26,7 @@ public partial class HudScene
         PhoneTop.Clock when timerDialogMovie != null => phoneTimers[(int)part],
         PhoneTop.Trigger when triggerTimerMovie != null => phoneTimers[(int)part],
         PhoneTop.Gauge when timerGaugeMovie != null => phoneTimers[(int)part],
+        PhoneTop.Storm when stormBarMovie != null => phoneTimers[(int)part],
         _ => default,
     };
 
@@ -36,6 +37,7 @@ public partial class HudScene
         if (part > PhoneTop.Clock && timerDialogMovie != null) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Clock]);
         if (part > PhoneTop.Trigger && triggerTimerMovie != null) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Trigger]);
         if (part > PhoneTop.Gauge && timerGaugeMovie != null) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Gauge]);
+        if (part > PhoneTop.Storm && stormBarMovie != null) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Storm]);
         return low;
     }
 
@@ -45,7 +47,10 @@ public partial class HudScene
         phoneTops[(int)part] = 0f;
         phoneTimers[(int)part] = default;
         if (m is not { Released: false } || c?.PartHost?.Entity is not { } at) return;
-        if (PhoneWindows.Form != WindowForm.Phone)
+        bool phone = PhoneWindows.Form == WindowForm.Phone;
+        if ((c as TimerDialogController)?.Clock is { } clock) clock.Fixed = phone;
+        else if ((c as TriggerTimerDialogController)?.Clock is { } trigger) trigger.Fixed = phone;
+        if (!phone)
         {
             m.FitTo(null);
             return;

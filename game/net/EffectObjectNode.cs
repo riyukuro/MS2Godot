@@ -117,10 +117,12 @@ public sealed class EffectObjectModel
     /// <summary>The nif's own controllers beside the sequences on the actor <paramref name="visual"/> (<see cref="FreeControllers.PlayOn"/>).</summary>
     public void PlayFree(Node3D visual, PackSet packs, ModelBuilder mb) => FreeControllers.PlayOn(visual, packs, mb.Spec, archive, folder, nif, Kfm, Data);
 
-    /// <summary>Every sequence built, for the preload (the cast then builds nothing).</summary>
-    public void BuildAll(PackSet packs, ModelBuilder mb)
+    /// <summary>Builds the next sequence not built yet, for the preload (the cast then builds nothing); false when all are.</summary>
+    public bool BuildNext(PackSet packs, ModelBuilder mb)
     {
-        foreach (var s in Kfm.Sequences) ClipOf(packs, mb, s.Id);
+        foreach (var s in Kfm.Sequences)
+            if (!clips.ContainsKey(s.Id)) { ClipOf(packs, mb, s.Id); return true; }
+        return false;
     }
 }
 

@@ -28,11 +28,14 @@ public partial class HudScene
         live.TalkUiOpen += talkOpen;
         live.TalkUiClose += talkClose;
         live.Quests.Rewarded += rewarded;
+        Action<int> refused = _ => { if (AllianceQuestOpen) allianceQuest.OnRefused(); };
+        live.Quests.ErrorReceived += refused;
         unwatchAllianceQuest = () =>
         {
             live.TalkUiOpen -= talkOpen;
             live.TalkUiClose -= talkClose;
             live.Quests.Rewarded -= rewarded;
+            live.Quests.ErrorReceived -= refused;
             allianceQuestWatched = false;
         };
     }
@@ -40,7 +43,6 @@ public partial class HudScene
     void OpenAllianceQuest(Ms2Godot.Net.LiveSession live)
     {
         if (AllianceQuestOpen || GuideRefusesOpen("AllianceQuestDialog")) return;
-        if (allianceQuestMovie != null) { allianceQuestMovie.Host.Unload(); allianceQuestMovie.QueueFree(); allianceQuestMovie = null; }
         var npc = live.TalkNpcRow;
         var table = World.NpcTalk.ClientQuests(assets.Packs);
         var state = live.QuestStartState(assets.Packs, table);
@@ -60,8 +62,15 @@ public partial class HudScene
             NpcIllust = id => npc != null && id == npc.Id ? npc.Illust ?? "" : "",
             ItemCountByTag = tag => Ms2.Ui.Items.InventoryCount.ByTag(live.Items, hudModel.Tables.Items, tag, 0, live.CharacterId, live.ServerTime, live.OwnItemUsePc()),   // FUN_140a5f7b0 (uialliancequestdialog.cpp:664): the items the character can use
             Send = live.SendTalk,
-            EndTalk = live.EndTalk,
+            EndTalk = live.EndTalkMode0,     // nothing once the talk is over
         };
+        ShowAllianceQuest(c);
+    }
+
+    void ShowAllianceQuest(AllianceQuestDialogController c)
+    {
+        if (AllianceQuestOpen) return;
+        if (allianceQuestMovie != null) { allianceQuestMovie.Host.Unload(); allianceQuestMovie.QueueFree(); allianceQuestMovie = null; }
         c.ToggleShop += ToggleShopFromAlliance;
         c.PlayVoice += voice =>
         {
@@ -72,13 +81,13 @@ public partial class HudScene
         {
             BindBoxAnswers();
             Ms2.Ui.Shop.MeratMarketDialogController.ShowAskOpenMeretMarket(
-                text, item, MessageBoxQueue.Show,
+                text, item, b => c.Question.Ask(b, MessageBoxQueue.Show),
                 () => OpenMeratMarket(),
                 search => OpenMeratMarketSearch(search));
         };
-        c.Unloaded += () => { allianceQuestMovie?.Host.Unload(); allianceQuestMovie?.QueueFree(); allianceQuestMovie = null; };
+        c.Unloaded += () => { if (formChanges) return; allianceQuestMovie?.Host.Unload(); allianceQuestMovie?.QueueFree(); allianceQuestMovie = null; };
         allianceQuest = c;
-        allianceQuestMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        allianceQuestMovie = NewAllianceView();
         GD.Print($"alliance quest: npc={c.NpcId} alliance={c.Alliance} load={allianceQuestMovie.Loaded}");
         uiRoot.AddChild(allianceQuestMovie);
     }

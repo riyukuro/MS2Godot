@@ -27,7 +27,7 @@ public partial class HudTests
             movie = (AsContainer)((MainPlayerInfoController)bar.Controller).SlotObject(3);
             // the setter the movie bound its slot's data with
             var all = (System.Collections.IDictionary)typeof(UiHost).GetField("bindings", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bar)!;
-            tell = ((IEnumerable<(object Fn, object Scope)>)all[MainPlayerInfoController.SlotBag + ".3"]!).Single();
+            tell = ((object Fn, object Scope))all[MainPlayerInfoController.SlotBag + ".3"]!;
             icons = (AsContainer)Child(movie, "m_iconLayer");
         }
 

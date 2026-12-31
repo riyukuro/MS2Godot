@@ -25,6 +25,8 @@ public abstract class PlacedWindow : IDrawnWindow
     // ---- what a window says about itself
 
     public abstract double Width { get; }
+    /// <summary>How far around it the window keeps the mouse from what lies behind.</summary>
+    public virtual double Around => 0;
     public abstract double Height { get; }
     /// <summary>How far down the window is dragged by.</summary>
     public virtual double BarHeight => 60;
@@ -85,8 +87,11 @@ public abstract class PlacedWindow : IDrawnWindow
     protected internal void Relay(PlacedMarks what = PlacedMarks.Content | PlacedMarks.States)
     {
         stale = moved = true;
+        Relaid();
         Mark(what);
     }
+    /// <summary>For the host: the window may have another size now.</summary>
+    internal Action Relaid = static () => { };
 
     public PlaceList Places
     {
@@ -108,12 +113,17 @@ public abstract class PlacedWindow : IDrawnWindow
         var all = Places;
         // the bar of a list in the box over the window lies over all of the window
         if (BarOf(true, x, y) is { Any: true } over) return over;
-        if (all.At(x, y, Lists) is >= 0 and var i) return all[i].Hit;
-        if (x < 0 || y < 0 || x >= Width || y >= Height) return default;
+        if (all.At(x, y, Lists) is >= 0 and var i && !(all[i].Off && HeldByOff && HeldAt(x, y))) return all[i].Hit;
+        if (x < 0 || y < 0 || x >= Width || y >= Height) return Around > 0 ? new(WindowPart.Body) : default;
         if (all.Alone) return new(WindowPart.Body);
         if (BarOf(false, x, y) is { Any: true } bar) return bar;
-        return new(y < BarHeight ? WindowPart.Bar : WindowPart.Body);
+        return new(HeldAt(x, y) ? WindowPart.Bar : WindowPart.Body);
     }
+
+    /// <summary>A place of the ground the mouse takes the window along by: its title bar, unless it has none and is taken by something else.</summary>
+    protected virtual bool HeldAt(double x, double y) => y < BarHeight;
+    /// <summary>A button that is off leaves the mouse to the ground under it.</summary>
+    protected virtual bool HeldByOff => false;
 
     /// <summary>The part of a list's bar at a point, of the lists in the box over the window or of the window's own.</summary>
     PlaceHit BarOf(bool over, double x, double y)
@@ -225,7 +235,7 @@ public abstract class PlacedWindow : IDrawnWindow
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
         if (figureButton >= 0) { FigureDragged(figureButton, x - figureX, y - figureY); return; }
-        if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { SetPressed(default); return; }
+        if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { var from = pressed; SetPressed(default); Freed(from); return; }
         if (held is { Dragging: true } f) { f.Drag(x - FieldStart(pressed.Part)); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
@@ -233,6 +243,10 @@ public abstract class PlacedWindow : IDrawnWindow
 
     /// <summary>The mouse went down on a part that takes presses: a slider goes there at once.</summary>
     protected virtual void Taken(PlaceHit part, double x, double y) { }
+
+    /// <summary>The part of <see cref="Taken"/>, or any other one that was pressed, is held no longer: the button came up, the window took the
+    /// part up as a dragged slot, or it lost the mouse.</summary>
+    protected virtual void Freed(PlaceHit part) { }
 
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
@@ -275,8 +289,10 @@ public abstract class PlacedWindow : IDrawnWindow
 
     void LetGo()
     {
-        if (OnBar(pressed)) Lists[pressed.Index].Bar.Release();
+        var from = pressed;
+        if (OnBar(from)) Lists[from.Index].Bar.Release();
         SetPressed(default);
+        if (from.Any) Freed(from);
         DropFigure();
         held?.Release();
         held = null;

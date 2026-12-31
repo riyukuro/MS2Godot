@@ -57,6 +57,10 @@ public static class TouchRoute
         return stick ? TouchOwner.Either : TouchOwner.Ui;
     }
 
+    /// <summary>A finger that lands while the controls are not up: it brings them back after a key (<paramref name="wakes"/>), and is a
+    /// click where they stay away. In a game that waits for the action key it is that key at once: a float left alone is lost in a second.</summary>
+    public static TouchOwner OfFirst(bool wakes, bool action) => !wakes ? TouchOwner.Ui : action ? TouchOwner.Action : TouchOwner.Wakes;
+
     /// <summary>The monster a tap on the field marks, 0 for none (the mark goes and the tap is a click): the one whose body is under
     /// the finger, else what a click there picks (an npc, a portal, an object), else the nearest one beside the finger.</summary>
     public static int Marked(int under, int beside, bool clickPicks) => under != 0 ? under : clickPicks ? 0 : beside;

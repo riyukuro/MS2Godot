@@ -127,13 +127,15 @@ public sealed partial class AchieveController : UiController
     }
 
     /// <summary>vfunc_15 (:413), each frame: while open, the trophies a packet named (DAT_143af0f30) are redrawn, then the
-    /// set is cleared.</summary>
+    /// set is cleared. The client counts the rewards and fills the summary again for each trophy; here once for all of a frame,
+    /// with the same end: many answers can come together.</summary>
     public void Process()
     {
         claims.Expire();
         if (Book.Pending.Count == 0 || IsClosed) return;
-        foreach (int id in Book.Pending.ToList()) UpdateOne(id);
+        int[] ids = [.. Book.Pending];
         Book.Pending.Clear();
+        UpdateMany(ids);
     }
 
     /// <summary>
@@ -526,26 +528,22 @@ public sealed partial class AchieveController : UiController
         return sorted.Values;
     }
 
-    /// <summary>FUN_1418aa660 (:759): a trophy a packet changed: the reward counts, then the summary or its list row
-    /// (updateAchieve) when the selected category holds it.</summary>
-    void UpdateOne(int id)
+    /// <summary>FUN_1418aa660 (:759), for the trophies packets changed since the last frame: the reward counts, then the summary or
+    /// their list rows (updateAchieve) when the selected category holds them.</summary>
+    void UpdateMany(int[] ids)
     {
-        claims.End(id);
-        if (Host?.Entity == null) return;
-        if (Book.Find(id) is not { } a) return;
+        foreach (int id in ids) claims.End(id);
+        if (Host?.Entity == null || !Array.Exists(ids, id => Book.Find(id) != null)) return;
         UpdateRewardCounts();
         if (Categories.FindById(CategoryId) is not { } cat) return;
-        switch (cat.Tab)
+        if (cat.Tab == 1) { Summary(); return; }
+        if (cat.Tab is not (0 or 2)) return;
+        var hero = Native == null ? Host.Child("m_heroTrophy") : null;
+        foreach (int id in ids)
         {
-            case 1:
-                Summary();
-                break;
-            case 0:
-            case 2:
-                if (Native != null) { Native.RowChanged(id); break; }
-                if (cat.Matches(Book.DataOf(id)) && Host.Child("m_heroTrophy") is { } hero)
-                    Host.Invoke(hero, "updateAchieve", Row(a));
-                break;
+            if (Book.Find(id) is not { } a) continue;
+            if (Native != null) Native.RowChanged(id);
+            else if (hero != null && cat.Matches(Book.DataOf(id))) Host.Invoke(hero, "updateAchieve", Row(a));
         }
     }
 

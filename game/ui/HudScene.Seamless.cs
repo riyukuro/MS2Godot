@@ -103,6 +103,7 @@ public partial class HudScene
         gameMenu?.OnFieldUnloaded();
         UnloadFieldHudOverlays();
         massiveEvent?.FieldReloaded();
+        eventIntroduce?.FieldReloaded();
         microgame?.ToIdle();
         ResetQuestNavigation();
         CloseDungeonLobby();

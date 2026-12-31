@@ -455,7 +455,7 @@ public class GameOptionDialogTests
                 if (o.Applies == ExperimentalOptionPage.OptionApplies.Restart) restart++;
                 if (o.Applies == ExperimentalOptionPage.OptionApplies.NextMap) nextMap++;
             }
-        Assert.That((restart, nextMap), Is.EqualTo((2, 7)));
+        Assert.That((restart, nextMap), Is.EqualTo((3, 7)));
     }
 
     /// <summary>A choice the store does not show (Ray Reconstruction without the denoiser plugin) has no row: the layout
@@ -2199,8 +2199,10 @@ public class GameOptionDialogTests
             "RtSunShadow.Far must return cached far without Godot interop");
 
         string field = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "Field.cs"));
-        Assert.That(field, Does.Contain("rtShadow?.SetFar(sunLight.DirectionalShadowMaxDistance);"),
-            "Field.ApplyViewDistance must push updated shadow distance to RtSunShadow");
+        Assert.That(field, Does.Contain("sunLight.DirectionalShadowMaxDistance = range; rtShadow?.SetFar(range);"),
+            "Field.SetSunRange must push the shadow distance it gives the sun to RtSunShadow");
+        Assert.That(System.Text.RegularExpressions.Regex.Matches(field, @"DirectionalShadowMaxDistance = ").Count, Is.EqualTo(2),
+            "the sun's shadow distance is set where the sun is made and in Field.SetSunRange, nowhere else");
 
         // MED-2: PT-off restore syncs ms2_sun_shadow and refits sun blur when raster shadows were enabled during PT
         string pt = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "Field.Pt.cs"));
@@ -3710,6 +3712,7 @@ public class GameOptionDialogTests
             ["chat_copy"] = OwnOptionTab.Chat,
             ["chat_log_file"] = OwnOptionTab.Chat,
             ["chat_web_links"] = OwnOptionTab.Chat,
+            ["receive_translations"] = OwnOptionTab.Chat,
             ["chat_name_mark"] = OwnOptionTab.Chat,
             // Game > Notifications
             ["alert_flash"] = OwnOptionTab.Notifications,
@@ -3735,10 +3738,12 @@ public class GameOptionDialogTests
             ["bg_frame_limit"] = OwnOptionTab.Graphics,
             ["idle_frame_cap"] = OwnOptionTab.Graphics,
             ["screen_aa"] = OwnOptionTab.Graphics,
+            [ShadowOptions.Key] = OwnOptionTab.Graphics,
             // Graphics > Performance
             ["fsr"] = OwnOptionTab.Performance,
             ["fsr_sharpness"] = OwnOptionTab.Performance,
             [TextureDetailOptions.Key] = OwnOptionTab.Performance,
+            [RendererChoice.Key] = OwnOptionTab.Performance,
             ["anisotropic"] = OwnOptionTab.Performance,
             ["view_distance"] = OwnOptionTab.Performance,
             ["handheld_preset"] = OwnOptionTab.Performance,
@@ -4303,7 +4308,7 @@ public class GameOptionDialogTests
         foreach (var key in ExperimentalOptionPage.AllKeys)
         {
             string tip = OptionTooltips.Of(key);
-            if (tip == null) continue;
+            if (tip == null || ExperimentalOptionPage.IsJoined(key)) continue;     // a joined one is found at the client's row (ShadowRowsTests)
             keys++;
             int tab = d.MovieIndexOf(d.PageOf(ExperimentalOptionPage.TabOf(key)));
             string control = ExperimentalOptionPage.ControlOf(key), label = ExperimentalOptionPage.LabelOf(key);

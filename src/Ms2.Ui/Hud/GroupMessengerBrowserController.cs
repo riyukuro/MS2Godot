@@ -13,8 +13,7 @@ namespace Ms2.Ui.Hud;
 /// <see cref="IGroupMessengerUi"/>, which <see cref="GroupChatBook"/> calls). The movie's GroupMessengerBrowser draws the
 /// window buttons and the insert button; the windows are <see cref="GroupMessengerController"/>s (at most 3, by slot), and
 /// the browser keeps each chat's lines (m_logs), the items they link (m_items) and the lines that came in this frame.
-/// STILL-OPEN: its settings file (vfunc_53 / vfunc_54: offsetX, offsetY, alignType) is not read or written; the place is the
-/// ctor's.
+/// Its settings file keeps the bar's place by the corner it is nearest to (vfunc_53 / vfunc_54).
 /// </summary>
 public sealed class GroupMessengerBrowserController : UiController, IGroupMessengerUi, IMessageBoxListener, IMessageBoxGroupListener
 {
@@ -58,6 +57,7 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     readonly Dictionary<int, TalkLogList> logs = new();                           // m_logs, by group id
     readonly List<(int Group, string Name, string Text)> pending = new();         // m_pending (QueueTalkLog)
     readonly Dictionary<long, Item> items = new();                                // m_items
+    bool secondShown;                                                             // the lines were drawn with their second text
 
     /// <summary>CGroupChatManager.</summary>
     public GroupChatBook Book = new();
@@ -120,24 +120,53 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     public IReadOnlyCollection<GroupMessengerController> Windows => windows.Values;
 
     /// <summary>
-    /// OnLoadInit (:1504), before the load's layout (and here in place of the settings file, which is this class's own
-    /// vfunc_54 :1490 and not read): the joined chats' windows (OpenJoinedChatWindows) and the window list.
+    /// The settings file, and OnLoadInit (:1504), before the load's layout: the joined chats' windows (OpenJoinedChatWindows)
+    /// and the window list.
     /// </summary>
     public override void LoadTransform()
     {
+        LoadPlace();
         OpenJoinedChatWindows();
         RefreshWindowList();
     }
 
+    void LoadPlace() { if (Opening == null) base.LoadTransform(); }
+
     /// <summary>
     /// vfunc_43 (:1513): placed by its align type and offsets (ASDisplayObject::vfunc_2), which are then taken back from
-    /// the place (UIDialog::FUN_141926620). m_60 (a saved rate above 1) does not occur without the file.
+    /// the place (UIDialog::FUN_141926620); with m_60 (a saved rate above 1) the ctor's place again.
     /// </summary>
     public override void Layout(double stageW, double stageH)
     {
         if (Opening != null) return;      // the phone's chat covers the stage, its places come from the screen
+        if (RealignMarked) (alignType, offsetX, offsetY) = (7, 0, -300f);
         Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        KeepInReach(stageW, stageH);
         (alignType, offsetX, offsetY) = AlignFromPlace(Host, alignType, offsetX, offsetY);
+    }
+
+    /// <summary>vfunc_53 (@0x141950b70, :1475): the record, taken from where the bar is.</summary>
+    protected override void SaveSettings(DialogSettings s)
+    {
+        if (Opening == null && Host?.Entity != null) (alignType, offsetX, offsetY) = AlignFromPlace(Host, alignType, offsetX, offsetY);
+        s.SetAttr("offsetX", DialogSettings.FormatG(offsetX));
+        s.SetAttr("offsetY", DialogSettings.FormatG(offsetY));
+        s.SetAttr("alignType", alignType);
+    }
+
+    /// <summary>vfunc_54 (@0x141950c60, :1490): what is missing in the file stays as it is.</summary>
+    protected override void LoadSettings(DialogSettings s)
+    {
+        if (float.TryParse(s.GetAttrText("offsetX"), NumberStyles.Float, CultureInfo.InvariantCulture, out float x)) offsetX = x;
+        if (float.TryParse(s.GetAttrText("offsetY"), NumberStyles.Float, CultureInfo.InvariantCulture, out float y)) offsetY = y;
+        if (int.TryParse(s.GetAttrText("alignType"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int a)) alignType = a;
+    }
+
+    /// <summary>The bar goes to the place of a file that was read while it is up.</summary>
+    public override void ReloadAfterImport()
+    {
+        LoadPlace();
+        LayoutAgain();
     }
 
     /// <summary>The bar's place is kept for the one that is drawn after it (the movie or <see cref="GroupChatBarHost"/>).</summary>
@@ -211,6 +240,13 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
         {
             long now = TickMs();
             foreach (var w in windows.Values) w.Tick(now);
+            // the player's choice of the second text changed: the lines on the screen follow at once
+            bool swaps = Names.SecondText?.Swaps == true;
+            if (swaps != secondShown)
+            {
+                secondShown = swaps;
+                foreach (var w in windows.Values) w.RedrawLines();
+            }
         }
     }
 
@@ -290,7 +326,7 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     public void QueueTalkLog(int oid, string name, string message)
     {
         if (IsBlinded(name) || Names.IsBlockedBuddy(name, Book.FindChat(oid)?.FindMemberByName(name)?.User.CharacterId ?? 0)) return;
-        pending.Add((oid, name, PlayerText.Chat(message)));
+        pending.Add((oid, name, PlayerText.Chat(message, Names.SecondText)));
     }
 
     /// <summary>ReadItemLinks (@0x141951d80, :1764): each item set in m_items by uid, as the chat's item links (a made item, slot -1).</summary>
@@ -513,16 +549,16 @@ public sealed class GroupMessengerBrowserController : UiController, IGroupMessen
     /// <summary>
     /// AddTalkLog (@0x141953810, :2121): only for a chat with a log. The line kept (m_nB set when the window is minimized),
     /// and its report line "[%2d:%2d:%2d][Group][name] msg\n" of the server time (CMsTime) added, the oldest dropped
-    /// first when there are more than 50.
+    /// first when there are more than 50. <paramref name="said"/>: what the screen showed, where the line kept holds more than that.
     /// </summary>
-    public void AddTalkLog(int gid, string name, string msg, bool system, bool minimized)
+    public void AddTalkLog(int gid, string name, string msg, bool system, bool minimized, string said = null)
     {
         if (!logs.TryGetValue(gid, out var log)) return;
         log.Logs.Add(new TalkLog { Name = name, Text = msg, System = system, CameMinimized = minimized });
         if (log.Lines.Count > 50) log.Lines.RemoveAt(0);
         var now = MsTime.LocalTm(Names.ServerTime());
         log.Lines.Add(string.Format(CultureInfo.InvariantCulture, "[{0,2}:{1,2}:{2,2}][Group][{3}] {4}\n",
-            now.Hour, now.Minute, now.Second, name, msg));
+            now.Hour, now.Minute, now.Second, name, said ?? msg));
         LineAdded?.Invoke(gid);
     }
 

@@ -3,8 +3,9 @@
 #
 #   engine/android-sdk.sh <dir> [export|build]     (default: export)
 #
-# export: the JDK, build-tools (apksigner, zipalign), platform-tools and the platform: what tools/release/export.sh android needs.
-# build: the NDK, Gradle, Swappy and AccessKit too, for PLATFORM=android engine/build.sh.
+# export: the JDK, build-tools (apksigner, zipalign), platform-tools, the platform and the NDK (its assembler and linker, for the C#
+# compiled ahead of time): what tools/release/export.sh android needs.
+# build: Gradle, Swappy and AccessKit too, for PLATFORM=android engine/build.sh.
 # <dir> gets jdk/ and sdk/ (and gradle/, swappy/, accesskit/). What is there already is kept. Prints `ANDROID_HOME=<path>` and
 # `JAVA_HOME=<path>` lines. Exit code 3 when a download does not match its sum, 1 when it cannot be downloaded or unpacked.
 #

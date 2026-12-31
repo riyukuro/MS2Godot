@@ -27,8 +27,19 @@ internal sealed class ShaderStore
     Shader Make<T>(string key, T from, Func<T, Shader> make)
     {
         if (StallRecorder.Enabled) StallRecorder.Note("shader " + key);
-        return made.GetOrAdd(key, new Lazy<Shader>(() => make(from))).Value;
+        return made.GetOrAdd(key, new Lazy<Shader>(() =>
+        {
+#if MS2_TESTHOOKS
+            if (EngineCalls.OnMainThread) lock (MainMade) MainMade.Add(key);
+#endif
+            return ShaderStandIn.Named(make(from), key);
+        })).Value;
     }
+
+#if MS2_TESTHOOKS
+    /// <summary>The forms the main thread put together itself (checks).</summary>
+    internal static readonly List<string> MainMade = new();
+#endif
 
     static readonly ConcurrentDictionary<Shader, Lazy<bool>> ready = new();
 
@@ -81,9 +92,17 @@ internal sealed class ShaderStore
             try
             {
                 var layered = mine.FindAll(static p => layers.ContainsKey(p.Shader));
+                int needed = layered.Count;
+                lock (early)
+                    layered.RemoveAll(static p =>
+                    {
+                        if ((LayerOf(p.Shader) & undrawn) == 0) return false;
+                        early.Add(p);
+                        return true;
+                    });
                 // first, as nothing tells when they are there: they have the time the others take
                 Task seen = layered.Count == 0 ? null : SeenOnLayer(layered);
-                if (layered.Count < mine.Count) Compile(layered.Count == 0 ? mine : mine.FindAll(static p => !layers.ContainsKey(p.Shader)));
+                if (needed < mine.Count) Compile(needed == 0 ? mine : mine.FindAll(static p => !layers.ContainsKey(p.Shader)));
                 seen?.Wait(SeenWaitMs);
             }
             finally { foreach (var pair in mine) draws[pair].Set(); }
@@ -106,6 +125,34 @@ internal sealed class ShaderStore
     {
         layers[s] = layer;
         return s;
+    }
+
+    // the glow layer until its view has been drawn, and what was asked for before: the engine makes a pipeline for a layer's own
+    // target only from the first frame that view is drawn in on, and a pair is asked for once
+    static uint undrawn = GlowPass.Bit;
+    static readonly List<(Shader Shader, ulong Format)> early = new();
+
+    /// <summary>A view that draws <paramref name="layer"/> alone is in the tree: once it was drawn, what was asked for on that layer
+    /// before (by the character list, by a load's first frame) is made, and what is asked for later is made at once. Main thread.</summary>
+    internal static async void ViewMade(SubViewport view, uint layer)
+    {
+        if ((undrawn & layer) == 0) return;
+        for (int i = 0; i < 2; i++) await view.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        if (!GodotObject.IsInstanceValid(view) || view.RenderTargetUpdateMode == SubViewport.UpdateMode.Disabled) return;   // switched off before it was drawn
+        List<(Shader Shader, ulong Format)> now;
+        lock (early)
+        {
+            undrawn &= ~layer;
+            now = early.FindAll(p => (LayerOf(p.Shader) & layer) != 0);
+            early.RemoveAll(p => (LayerOf(p.Shader) & layer) != 0 || LayerOf(p.Shader) == 0);
+        }
+        if (now.Count == 0) return;
+        _ = Task.Run(() =>
+        {
+            if (!EngineCalls.Enter()) return;
+            try { SeenOnLayer(now); }
+            finally { EngineCalls.Leave(); }
+        });
     }
 
     /// <summary>Forgets a shader that is about to be let go.</summary>

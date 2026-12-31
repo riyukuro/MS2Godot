@@ -178,8 +178,15 @@ public class ProfileImagesTests
         for (int y = 0; y < 20; y++) for (int x = n - 20; x < n; x++) { int o = (y * n + x) * 4; corner[o] = 120; corner[o + 1] = 90; corner[o + 2] = 170; }
         Assert.That(ProfileImages.HasContent(corner, n, n), Is.False, "a sliver in the corner");
         var face = (byte[])black.Clone();
-        for (int i = 0; i < n * n; i++) { face[i * 4] = 200; face[i * 4 + 1] = 160; face[i * 4 + 2] = 140; }
+        for (int i = 0; i < n * n; i++) { face[i * 4] = (byte)(200 - i % 50); face[i * 4 + 1] = (byte)(160 - i % 40); face[i * 4 + 2] = (byte)(140 - i % 30); }
         Assert.That(ProfileImages.HasContent(face, n, n), Is.True, "a head filling the shot");
+        var sky = (byte[])black.Clone();   // the backdrop alone, the doll not drawn yet: bright, but one colour
+        for (int i = 0; i < n * n; i++) { sky[i * 4] = 120; sky[i * 4 + 1] = 170; sky[i * 4 + 2] = 230; }
+        Assert.That(ProfileImages.HasContent(sky, n, n), Is.False, "a shot of one bright colour");
+        for (int i = 0; i < n * n; i += 7) sky[i * 4] = 123;   // a few levels of noise are still one colour
+        Assert.That(ProfileImages.IsOneColour(sky, n, n), Is.True, "noise within the spread");
+        Assert.That(ProfileImages.IsOneColour(face, n, n), Is.False, "a head is not one colour");
+        Assert.That(ProfileImages.IsOneColour(null, n, n), Is.False);
         Assert.That(ProfileImages.HasContent(null, n, n), Is.False);
         Assert.That(ProfileImages.HasContent(new byte[4], n, n), Is.False, "a short buffer");
     }

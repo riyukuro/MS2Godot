@@ -217,7 +217,7 @@ public partial class HudScene : Node, IUiStageHost
     internal static int PiecesBuilt { get; private set; }
     bool inPieces, relayoutAfterBuild;
     /// <summary>The build's main-thread time in a frame, behind setup's cover.</summary>
-    const long BuildBudgetMs = 30;
+    internal static long BuildBudgetMs = 30;      // a check sets less
 
     /// <summary>Builds the HUD over several frames, so the window answers and the cover's bar moves. Nothing of the scene runs or
     /// takes input until it is whole; a window resized meanwhile is laid out again then.</summary>
@@ -452,7 +452,7 @@ public partial class HudScene : Node, IUiStageHost
         ClearWheelKey();
         Ms2Godot.Movement.MoveInput.WindowFocused = true;
         ClearHeldActionKeys();
-        keyFishingHeld = false;
+        ReleaseFishingKey();
         if (Ms2Godot.Movement.MoveInput.ActionKeyDown == moveActionKeyDown) Ms2Godot.Movement.MoveInput.ActionKeyDown = null;
         if (hudModel != null && KeyTable.Game == hudModel.Keys) KeyTable.Game = null;
         if (Ms2Godot.Movement.MoveInput.ActionKeyPressed == moveActionKeyPressed) Ms2Godot.Movement.MoveInput.ActionKeyPressed = null;
@@ -1120,7 +1120,7 @@ public partial class HudScene : Node, IUiStageHost
         screenMaskLayer = new CanvasLayer { Layer = UiCanvasOrder.ScreenMask, Offset = UiScale.MovieOrigin };
         MovieLayerHost.Bind(screenMaskLayer, Ms2.Ui.CommonDepth.ScreenMask);
         AddChild(screenMaskLayer);
-        screenMask = new MovieDialog(assets, new Ms2.Ui.Hud.ScreenMaskController(bgMask), hudModel, ScreenMode.PixelSize(GetWindow()));
+        screenMask = NewScreenMask(new Ms2.Ui.Hud.ScreenMaskController(bgMask));
         screenMaskLayer.AddChild(screenMask);
     }
 
@@ -1150,9 +1150,15 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>The current field's CFieldData::m_nMapType; null when the field has no field data.</summary>
     int? CurrentFieldMapType()
     {
-        try { return FieldData.FindByXBlock(assets.Packs, xblock)?.MapType; }
-        catch (Exception ex) { GD.PushWarning("field data: " + ex.Message); return null; }
+        // windows of the survival mode ask in every frame, and looking the field up makes its path anew
+        if (fieldMapType.Of == xblock && xblock != null) return fieldMapType.Type;
+        int? type = null;
+        try { type = FieldData.FindByXBlock(assets.Packs, xblock)?.MapType; }
+        catch (Exception ex) { GD.PushWarning("field data: " + ex.Message); }
+        fieldMapType = (xblock, type);
+        return type;
     }
+    (string Of, int? Type) fieldMapType;
 
     void SystemMenuFacts()
     {
@@ -3097,6 +3103,7 @@ public partial class HudScene : Node, IUiStageHost
         LeaveCubeBeautyScene();             // UISceneGameBeautyShop::vfunc_56 -> vfunc_49 (uiscenegame.cpp:481-485): a cube's scene has no dialog to close it
         UnloadFieldHudOverlays();
         massiveEvent?.FieldReloaded();      // FUN_141adad20 / FUN_141ada6f0: the pane's unload and reload, its root shown again
+        eventIntroduce?.FieldReloaded();    // the same two: 0x4f06
         if (MovieLayerHost.Layers.ResetToField())
             Ms2Godot.Net.LiveSession.Instance?.EndTalkMode0();   // UISceneGame::vfunc_56 (@0x141ac78f0, uiscenegame.cpp:303-306)
         if (screenMask != null) { screenMask.Host.Unload(); screenMaskLayer.QueueFree(); }
@@ -3366,6 +3373,7 @@ public partial class HudScene : Node, IUiStageHost
         ChatLog.CopyEnabled = Settings.ChatCopy;
         ChatLog.SetWebLinks(Settings.ChatWebLinks);
         ChatLog.SetNameMark(Settings.ChatNameMark);
+        ExtendedHost.AttachChatText(ChatLog);
         EnsureChatFileLogger();
         ChatLog.OpenCopyMenu = (x, y, line) => EnsurePopupMenu().OpenForCopyLine(x, y, line);
         Settings.ChatOptionsChanged -= ApplyChatOptions;
@@ -3647,11 +3655,13 @@ public partial class HudScene : Node, IUiStageHost
         var vp = GetViewport();   // taken before the dispatches, which can change the scene
         if (IsInstanceValid(player)) player.TellWaitingKeys();   // the last frame's text keys come before this frame's input
         PadFocusInput(e);
+        if (KeyFingerEvent(e, vp)) return;     // a finger on an instrument's keys (HudScene.KeyFingers)
         if (TouchInputEvent(e, vp)) return;   // a finger on the touch controls (HudScene.Touch)
         bool padActive = e is InputEventJoypadButton { Pressed: true }
             || (e is InputEventJoypadMotion jm && (jm.Axis is JoyAxis.TriggerLeft or JoyAxis.TriggerRight
                 ? Ms2.Ui.GamePadKeys.AnalogDown(jm.AxisValue)
                 : Mathf.Abs(jm.AxisValue) >= Ms2.Ui.PadInput.DeadZone));
+        KeysLast.Read(e, padActive);
         if (padActive && Ms2Godot.Movement.MoveInput.IsAppActive)
         {
             if (!FrontEndPadLayer.InTree && FrontEndPadLayer.Instance == null)
@@ -4321,6 +4331,7 @@ public partial class HudScene : Node, IUiStageHost
             levelUpGuide?.OnQuestUpdated(id);
             levelUpPackage?.OnQuestUpdated(id);
             learningQuest?.OnQuestUpdated(id);
+            if (AllianceQuestOpen) allianceQuest.OnQuestUpdated(id);
             int qtype = questTable?.Quest(id)?.Type ?? -1;
             if (qtype == 3)
             {
@@ -6456,6 +6467,7 @@ public partial class HudScene : Node, IUiStageHost
         meratMarket?.OnProfileImage(characterId, images.ProfileImagePath(key, true));
         myInfo?.OnProfileImage(characterId, key);
         pcInfo?.OnProfileImage(characterId, key);
+        club?.OnProfileImage(characterId);
     }
 
     /// <summary>
@@ -8535,7 +8547,9 @@ public partial class HudScene : Node, IUiStageHost
 
     ulong slotRefreshTick;
     long barStepped;                // when the main bar's time was last let pass
-    readonly Ms2.Ui.InputHoldWatch inputHolds = new() { Log = m => GD.PushWarning(m) };
+    /// <summary>A plain line, not a warning: a warning takes the stack with its source lines, and the first one of a session compiles that whole
+    /// reader (154 methods) and opens the symbol files in the middle of a frame, 20 seconds after a death or a window opened.</summary>
+    readonly Ms2.Ui.InputHoldWatch inputHolds = new() { Log = m => GD.Print(m) };
 
     public override void _Process(double delta)
     {
@@ -8601,6 +8615,7 @@ public partial class HudScene : Node, IUiStageHost
         groupBrowser?.Process();                              // UIGroupMessengerBrowser::vfunc_15
         TickPhoneChat(delta);
         TickPhoneHouse(delta);
+        TickPhoneCards();
         TickPhoneHelps();
         TickPhoneTalk();
         TickPhoneSidePopup();
@@ -8609,6 +8624,9 @@ public partial class HudScene : Node, IUiStageHost
         if (FittingDollOpen) fittingDoll.Update();             // UIFittingDollDialog::vfunc_15 (@0x141933a90)
         if (ItemMultiOpenOpen) itemMultiOpen.Tick();                          // UIItemMultiOpenBoxDialog::vfunc_15
         if (itemBreak is { IsClosed: false }) itemBreak.Tick();               // UIItemBreakDialog::vfunc_15
+        if (AttendGiftOpen) attendGift.Tick();                                // the attendance's day changes while it is open
+        if (ClubOpen) club.Tick();
+        if (AllianceQuestOpen) allianceQuest.Tick();                          // what changed since the last frame, and the time to the reset
         if (itemLock is { IsClosed: false }) itemLock.Tick();                 // UIItemLockDialog::vfunc_15 (uiitemlockdialog.cpp:333)
         TickPartySearch();                                                   // UIPartySearchDialog::vfunc_15
         TickPartyDps();                                                      // UIPartyDPSDialog::vfunc_72
@@ -8636,6 +8654,8 @@ public partial class HudScene : Node, IUiStageHost
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
         TickNativeSmartPush();
         TickNativeUpperHud();
+        TickNativeGlobalPortal();
+        TickFameNotify();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
@@ -8695,6 +8715,7 @@ public partial class HudScene : Node, IUiStageHost
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
         ugcCamera?.Tick();                   // UIUGCCameraDialog::vfunc_72: the snapshot two frames after the shutter
+        StepHouseSigns(delta);
         houseMark?.Tick();                   // UIHouseMark::vfunc_15 (@0x14198c900): each mark's place, icon and popup
         TickBirdHead();                      // CConstructionGuideObject::vfunc_53: the guide's item names and UIBirdHead::vfunc_15
         TickHouseDemolish(delta * 1000.0);   // CubeMapInformationService::OnTick's FUN_1410ca170, UIHouseDemolishDialog::vfunc_15

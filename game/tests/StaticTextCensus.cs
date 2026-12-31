@@ -23,6 +23,8 @@ static class StaticTextCensus
     public static readonly Dictionary<string, string> Known = new()
     {
         // keyed by the language or by a table of it
+        ["Ms2.Ui.Hud.CubePalette.listsOf"] = "one per GameTables, which are per language",
+        ["Ms2.Ui.Extended.WantedBoardTable.known"] = "one per language in each data set",
         ["Ms2.Devtools.ItemCatalog.shared"] = "one per GameTables, which are per language",
         ["Ms2.Formats.World.NpcTable.shared"] = "one slot that knows its language and is read again for another",
         ["Ms2.Ui.GameTables.shared"] = "one per language",
@@ -36,6 +38,9 @@ static class StaticTextCensus
         ["Ms2.Ui.GameTables.Empty"] = "no rows",
         ["Ms2.Ui.Items.ItemDescriptionTable.Empty"] = "no rows",
         ["Ms2.Ui.VipTable.Empty"] = "no rows",
+        ["Ms2.Ui.Hud.CubePaletteView.none"] = "no rows",
+        ["Ms2Godot.Ui.FrontEndPadLayer.instance"] = "the pad's keys and the on-screen keyboard, no text of the tables",
+        ["Ms2Godot.Ui.UiAssets.genderWords"] = "made without a table, only for the gender in a file's name",
         ["Ms2Godot.GameTts.LoggingTtsBackend.SyntheticVoices"] = "the voice list of the logging speech backend",
         // given their tables by each scene, and a switch shows from the next scene
         ["Ms2.Ui.KeyTable.Game"] = "each HUD sets its own and clears it when it goes",
@@ -58,6 +63,10 @@ static class StaticTextCensus
         ["Ms2Godot.Net.LiveTamingBars.Live"] = "a scene's node",
         ["Ms2Godot.Ui.Create.CharacterCreateScene.current"] = "a scene's node",
         ["Ms2Godot.Ui.MovieDialog.Live"] = "the open windows",
+        ["Ms2Godot.Ui.MovieDialog.Natives"] = "the open windows",
+        ["Ms2Godot.Ui.MovieDialog.Open"] = "the open windows",
+        ["Ms2Godot.Ui.MapPinsWindow.Here"] = "the player's own pins; the window's words are asked for at each use",
+        ["Ms2Godot.Ui.PhoneWindows.instance"] = "a scene's node",
         ["Ms2Godot.World.BreedingAnimalLayer.Live"] = "a scene's node",
         ["Ms2Godot.World.FieldContents.Current"] = "a scene's node",
         ["Ms2Godot.World.FieldContents.carried"] = "the loading cover between two scenes",
@@ -67,6 +76,8 @@ static class StaticTextCensus
         ["Ms2Godot.World.NurturingPetLayer.Live"] = "a scene's node",
         // layers of the whole session
         ["Ms2Godot.Ui.MessageBoxLayer.instance"] = "takes the new tables at GameOptions.LanguageSwitched",
+        ["Ms2.Ui.Hud.MessageBoxQueue.Layer"] = "takes the new tables at GameOptions.LanguageSwitched",
+        ["Ms2.Ui.Hud.MessageBoxQueue.Queue"] = "the boxes that wait to be answered, with the words they were asked with",
         ["Ms2Godot.Ui.MouseCursorLayer.instance"] = "a cursor movie without text",
         ["Ms2Godot.Ui.ScreenReaderLayer.instance"] = "reads what the open window shows",
         ["Ms2Godot.Ui.TooltipLayer.instance"] = "takes the new tables at GameOptions.LanguageSwitched",

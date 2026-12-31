@@ -121,6 +121,8 @@ public partial class PlayerDeathCheck : Node3D
                 : "tomb popup: the dead player's tomb was never built (no tomb node to pick), so its popup pick did not run");
             popupDone = true;
         }
+        // the gauge's movie is read on a worker, for longer than these frames on a busy machine
+        if (frames == 29 && !groggyBar.Shown && ++groggyWait < 2000) return;
         frames++;
         try
         {
@@ -299,6 +301,7 @@ public partial class PlayerDeathCheck : Node3D
 
     Ms2Godot.Ui.TombGaugeBar groggyBar;
     SubViewport groggyView;
+    int groggyWait;
 
     /// <summary>The bar over the tomb of a player who is groggy, not dead: seen from near, whatever camera the scene has.</summary>
     void GroggyBar()
@@ -318,6 +321,17 @@ public partial class PlayerDeathCheck : Node3D
         Expect(groggyBar.Shown && groggyBar.SecondsShown == 7, $"the groggy player's bar: shown {groggyBar.Shown}, seconds {groggyBar.SecondsShown}");
         if (groggyBar.Clip?.Children.FirstOrDefault(c => c.Name == "m_remainTime").Node is Ms2Godot.Ui.TextNode text)
             Expect(text.Text == "7", $"the groggy player's bar says '{text.Text}'");
+        if (groggyBar.Sign is { } sign) Expect(sign.Seconds == "7", $"the groggy player's gauge says '{sign.Seconds}'");
+        Expect((groggyBar.Clip == null) != (groggyBar.Sign == null), "the gauge is not drawn in one way");
+        // the option "Original windows" to and fro while it stands: the other form takes over what it shows
+        bool was = Ms2Godot.Settings.OriginalInventory;
+        foreach (bool original in new[] { !was, was })
+        {
+            Ms2Godot.Settings.OriginalInventory = original;
+            Ms2Godot.Ui.HeadSigns.ShowAsChosen();
+            Expect((groggyBar.Clip != null) == original && (groggyBar.Sign != null) == !original, $"original {original}: movie {groggyBar.Clip != null}, engine {groggyBar.Sign != null}");
+            Expect(groggyBar.Shown && (groggyBar.Clip?.Visible ?? true) && (groggyBar.Sign?.Seconds ?? "7") == "7", $"original {original}: the gauge stands as before");
+        }
         groggyView.QueueFree();
     }
 

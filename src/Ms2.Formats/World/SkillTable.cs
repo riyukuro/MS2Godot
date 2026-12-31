@@ -187,6 +187,9 @@ public sealed class SkillMotion
     /// "effectDestroy" and "targetKeepEffect" (SkillArrow::Load, skillattackdata.cpp:114-117) and its &lt;damage&gt; "effectHit" and
     /// "effectRemain" (SkillDamage::Load, :263-264); the empty ones are left out.</summary>
     public string[] AttackEffects = Array.Empty<string>();
+    /// <summary>The &lt;arrow&gt; "effectDestroy" files among <see cref="AttackEffects"/>. With <see cref="HitEffects"/> they are the
+    /// ones the client turns along a direction (FUN_141467f60), which mirrors them for about half of all directions.</summary>
+    public string[] DestroyEffects = Array.Empty<string>();
     /// <summary>The skills of the attacks' &lt;actionSkill&gt; rows (SkillAttackData::m_vSkill, skillattackdata.cpp:614-620;
     /// SkillActionSkill::Load skillleveldata.cpp:293: "skillID" and "level" lists, pair by pair), which PreloadSkill queues for
     /// their own preload (:163-174). The GMS2 per-skill files write them as &lt;conditionSkill splash="1"&gt;. INFERRED from the
@@ -308,7 +311,7 @@ public sealed class SkillMotion
             && F(x.AttackRange.OffsetX, y.AttackRange.OffsetX) && F(x.AttackRange.OffsetY, y.AttackRange.OffsetY) && F(x.AttackRange.OffsetZ, y.AttackRange.OffsetZ)
             && F(x.AttackRange.ZRotateDegree, y.AttackRange.ZRotateDegree)
             && x.HoldWeapon == y.HoldWeapon && x.FaceTarget == y.FaceTarget && x.WeaponSequenceName == y.WeaponSequenceName
-            && x.AttackEffects.AsSpan().SequenceEqual(y.AttackEffects) && x.ActionSkills.AsSpan().SequenceEqual(y.ActionSkills)
+            && x.AttackEffects.AsSpan().SequenceEqual(y.AttackEffects) && x.DestroyEffects.AsSpan().SequenceEqual(y.DestroyEffects) && x.ActionSkills.AsSpan().SequenceEqual(y.ActionSkills)
             && x.ActionAdditionals.AsSpan().SequenceEqual(y.ActionAdditionals);
 
         public int GetHashCode(SkillMotion m) => HashCode.Combine(m.SequenceName, m.MotionEffect, m.LoopCount, m.MoveType,
@@ -574,7 +577,7 @@ public sealed class SkillTable
                 if (uint.TryParse((string)m.Attribute("ignoreCollisionGroups"), out uint ignore)) mo.IgnoreCollisionGroups = ignore;
                 mo.PushCylinder = new PushCylinder(Float(m, "pushCylinderVelH"), Float(m, "pushCylinderVelV"), Float(m, "pushCylinderOuter"),
                     Float(m, "pushCylinderInner"), Float(m, "pushCylinderHeight"));
-                List<string> attackEffects = null;
+                List<string> attackEffects = null, destroyEffects = null;
                 List<(int, int)> actionSkills = null, actionAdditionals = null;
                 foreach (var a in m.Elements("attack"))
                 {
@@ -582,9 +585,11 @@ public sealed class SkillTable
                     mo.AttackPoints.Add((string)a.Attribute("point") ?? "");
                     if ((Int(a.Element("range"), "applyTarget") & 2) != 0) mo.FriendlyTarget = true;
                     SkillMotion.AttackEffectRows(a, ref attackEffects);
+                    if ((string)a.Element("arrow")?.Attribute("effectDestroy") is { Length: > 0 } destroy) (destroyEffects ??= new()).Add(destroy);
                     SkillMotion.ChainRows(a, true, ref actionSkills, ref actionAdditionals);
                 }
                 if (attackEffects != null) mo.AttackEffects = attackEffects.ToArray();
+                if (destroyEffects != null) mo.DestroyEffects = destroyEffects.ToArray();
                 if (actionSkills != null) mo.ActionSkills = actionSkills.ToArray();
                 if (actionAdditionals != null) mo.ActionAdditionals = actionAdditionals.ToArray();
                 foreach (var d in m.Descendants("damage"))
@@ -631,9 +636,13 @@ public sealed class SkillTable
     SkillLevelRow Row(int skillId, int level)
     {
         if (Of(skillId) is not { Levels: { Count: > 0 } levels }) return null;
-        var row = levels.Where(r => r.Level <= level).OrderByDescending(r => r.Level).FirstOrDefault() ?? levels[0];
-        if (row.Motions.Count == 0) row = levels.FirstOrDefault(r => r.Motions.Count > 0);
-        return row;
+        // asked per motion of each cast a player can make: no list is sorted, and nothing allocated. Of two rows of one level the first
+        SkillLevelRow row = null;
+        foreach (var r in levels) if (r.Level <= level && (row == null || r.Level > row.Level)) row = r;
+        row ??= levels[0];
+        if (row.Motions.Count > 0) return row;
+        foreach (var r in levels) if (r.Motions.Count > 0) return r;
+        return null;
     }
 
     public bool Has(int skillId) => Of(skillId) != null;

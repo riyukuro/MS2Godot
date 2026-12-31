@@ -243,6 +243,7 @@ public partial class ReadabilityCheck : Node3D
 
         // Step effects forward to peak visibility, then freeze for exact pixel-locked same-camera shots
         await Frames(18);
+        Engine.TimeScale = 0;       // the boss and the effects are moved by the engine too: only a stopped clock keeps them still
         SetEffectsProcess(skills, false);
         await Frames(3);
 
@@ -340,6 +341,7 @@ public partial class ReadabilityCheck : Node3D
         // ---- Phase 4: Busy boss fight frame cost (component ms + B/frame + ObjectCount) ----
         dmg.ClearAll();
         dmg.SetProcess(true);
+        Engine.TimeScale = 1;
         SetEffectsProcess(skills, true);
         var vp = GetViewport().GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(vp, true);
@@ -381,6 +383,7 @@ public partial class ReadabilityCheck : Node3D
             EffectInstance.Count = true;
             EffectInstance.CountBytes = 0; EffectInstance.CountTicks = 0; EffectInstance.CountInstances = 0;
             long dmgTicks = 0, dmgBytes = 0;
+            var when = new List<string>();
             frameMs.Clear(); cpuMs.Clear(); gpuMs.Clear();
             sw.Restart();
             for (int f = 0; f < MeasureFrames; f++)
@@ -395,7 +398,9 @@ public partial class ReadabilityCheck : Node3D
                     dmg.OnPlayer(4321, 0);
                     dmg.OnPlayer(1500, 5);
                     dmgTicks += Stopwatch.GetTimestamp() - t0;
-                    dmgBytes += GC.GetAllocatedBytesForCurrentThread() - b0;
+                    long took = GC.GetAllocatedBytesForCurrentThread() - b0;
+                    dmgBytes += took;
+                    if (took > 0 && when.Count < 8) when.Add($"{took} B at frame {f}");
                 }
                 await Frames(1);
                 frameMs.Add(sw.Elapsed.TotalMilliseconds);
@@ -413,7 +418,7 @@ public partial class ReadabilityCheck : Node3D
                      $"fx {fxMsPerFrame:0.0000} ms/f ({EffectInstance.CountBytes / MeasureFrames} B/f, {EffectInstance.CountInstances / (double)MeasureFrames:0.0} inst/f) | " +
                      $"dmgSpawn {dmgMsPerFrame:0.0000} ms/f ({dmgBytes / MeasureFrames} B/f) | " +
                      $"main {totalBytes / MeasureFrames} B/f | ObjectCount {obj1} ({obj1 - obj0:+0;-0}) | dmgMats={dmg.SharedGradeMaterialCount}");
-            if (dmgBytes / MeasureFrames > 0) Fail($"{label}: dmgSpawn allocated {dmgBytes / MeasureFrames} B/frame");
+            if (dmgBytes / MeasureFrames > 0) Fail($"{label}: dmgSpawn allocated {dmgBytes / MeasureFrames} B/frame ({string.Join(", ", when)})");
             int wantPerfMats = cbMode == ReadabilityOptions.ColourBlindMode.Off ? 0 : 5;
             if (dmg.SharedGradeMaterialCount != wantPerfMats) Fail($"{label}: dmgMats={dmg.SharedGradeMaterialCount}, want {wantPerfMats}");
         }

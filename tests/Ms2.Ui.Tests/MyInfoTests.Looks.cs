@@ -124,11 +124,14 @@ public partial class MyInfoTests
         string Of(bool native)
         {
             var f = Form.Open(native, "");
+            var pointer = new MoviePointer(f.H.Player);
             var said = new System.Text.StringBuilder();
-            for (double x = 5; x < CharacterWindow.NarrowWidth; x += 12) { f.Move(x, 20); f.Pass(1); said.Append(CursorDelegate.Current); }
+            for (double x = 5; x < CharacterWindow.NarrowWidth; x += 12) { f.Move(x, 20); f.Pass(1); said.Append(pointer.Type); }
             return said.ToString();
         }
-        Assert.That(Of(true), Is.EqualTo(Of(false)));
+        string movie = Of(false);
+        Assert.That(Of(true), Is.EqualTo(movie));
+        Assert.That(movie, Does.Contain("2"), "the four arrows");
     }
 
     [Test, GameData]

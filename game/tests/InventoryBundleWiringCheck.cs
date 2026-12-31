@@ -281,7 +281,7 @@ public partial class InventoryBundleWiringDriver : Node
         {
             var scrollItem = Item.Create(new ItemData { Id = 20300327, Rank = 1 }, 1);
             scrollItem.Uid = 910099;
-            typeof(HudScene).GetMethod("OpenItemExtractionScroll", Private)!.Invoke(hud, new object[] { scrollItem });
+            typeof(HudScene).GetMethod("OpenItemExtractionScroll", Private, new[] { typeof(Item) })!.Invoke(hud, new object[] { scrollItem });
             Check(await Until(() => hud.ItemExtractionScrollOpenScripted(), 300), "extraction scroll dialog did not open");
             await Frames(8);
             Check(inventory.ButtonMode == 4, $"inventory ButtonMode was {inventory.ButtonMode}, expected 4");

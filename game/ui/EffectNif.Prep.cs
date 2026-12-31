@@ -32,6 +32,10 @@ public static partial class EffectNif
     /// <summary>Whether <see cref="Build"/> of the entry reads no file (its model and its particle scene are kept). Main thread.</summary>
     public static bool Kept(PackSet packs, string entry) => NifCache.HasModel(packs, ModelKey(entry)) && NifCache.HasModel(packs, ParticlesKey(entry));
 
+    /// <summary>A kept entry's model and the table of its meshes, null when it is not kept (main thread).</summary>
+    internal static (ModelData Md, BuilderMeshes Meshes)? MeshesOf(ModelBuilder builder, PackSet packs, string entry) =>
+        NifCache.Peek<Parts>(packs, ModelKey(entry)) is { } p && p.Spec == builder.Spec ? (p.Md, p.Meshes) : null;
+
     /// <summary>The builder searches the effect archive, as <see cref="Build"/> makes it (main thread, before a worker looks its
     /// textures up).</summary>
     public static void SearchEffects(ModelBuilder builder)

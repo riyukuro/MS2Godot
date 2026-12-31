@@ -79,7 +79,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         row.AddChild(buttons);
         Button Add(Action pressed)
         {
-            var b = new Button();
+            var b = new Button().Clicks();
             b.Pressed += pressed;
             buttons.AddChild(b);
             return b;

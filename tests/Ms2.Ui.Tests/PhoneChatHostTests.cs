@@ -129,6 +129,21 @@ public class PhoneChatHostTests
         Assert.That(Window(3).Minimized, Is.False);
     }
 
+    /// <summary>A link that holds a line's second text shows it as a note over the log, as text and without its markup.</summary>
+    [Test]
+    public void ATappedSecondTextIsANoteOverTheLog()
+    {
+        browser.Names.SecondText = new ChatSecondText { Kind = "original", Accepts = () => true, Read = Uri.UnescapeDataString, Write = Uri.EscapeDataString };
+        chat.OpenOn(Page(1));
+        Pass();
+        chat.LinkPressed(Page(1), "original,Hi%20%3Cb%3Eall");
+        Assert.That(chat.Note?.Text, Is.EqualTo("Hi &lt;b&gt;all"));
+        browser.Names.SecondText = null;
+        chat.CloseNote();
+        chat.LinkPressed(Page(1), "original,Hi");
+        Assert.That(chat.Note, Is.Null);
+    }
+
     [Test]
     public void TheTabsMenuOpensTheInviteDialogForItsChat()
     {

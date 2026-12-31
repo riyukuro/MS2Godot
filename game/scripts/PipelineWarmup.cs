@@ -16,11 +16,11 @@ namespace Ms2Godot;
 /// input (the game's own nodes see none) and shows the time so far. Skipped headless and without a rendering device;
 /// user://pipeline-warmup.txt holds what the runs were for (<see cref="PipelineWarmupStamp"/>). The engine writes its pipeline cache to
 /// disk only after rendering/rendering_device/pipeline_cache/save_chunk_size_mb of new pipelines (3 MB) and at a clean
-/// exit, and reads that setting at every pipeline it creates: the warm-up sets it to its least while it runs, so each new
-/// pipeline schedules a save (on a worker thread, behind the cover) and a game that is then killed, not quit, keeps them.
-/// A pipeline made while a save still runs schedules none (the engine retries at the next pipeline), so the field's last
-/// compiles would wait for a later pipeline or the exit: after the settle the warm-up makes <see cref="FlushPipelines"/>
-/// tiny compute pipelines, <see cref="FlushGapMs"/> apart, each new to the cache, so one comes after the last save ends.
+/// exit, the whole file each time, so a game that is killed in the warm-up keeps all but the last few. The compiles after the
+/// last of those saves would wait for a later pipeline or the exit: after the settle the warm-up sets that size to its least (the
+/// engine reads it at every pipeline it creates) and makes <see cref="FlushPipelines"/> tiny compute pipelines,
+/// <see cref="FlushGapMs"/> apart, each new to the cache. One made while a save still runs schedules none, so there are several.
+/// A device on which the warm-up ends the game skips it from the next start on (<see cref="PipelineWarmupGuard"/>).
 /// </summary>
 public sealed partial class PipelineWarmup : Node
 {
@@ -42,6 +42,8 @@ public sealed partial class PipelineWarmup : Node
     /// cap), and the warm-up runs once, behind a cover.</summary>
     const int SettleCapFrames = 1800;
     const double SettleCapMs = 30000;
+    /// <summary>Longer than the mixer's blocks (512 frames, 12 ms; a driver may ask for a few at once).</summary>
+    const double MixerMs = 60;
     const string SaveChunk = "rendering/rendering_device/pipeline_cache/save_chunk_size_mb";
     const double LeastSaveChunk = 0.000001;   // the setting's range starts here
     const int FlushPipelines = 6;
@@ -55,12 +57,13 @@ public sealed partial class PipelineWarmup : Node
 
     readonly string next, key;
     readonly bool tracing;
-    long since, movedAt, settleSince, undrawnSince, labelAt, flushSince;
+    long since, movedAt, settleSince, undrawnSince, labelAt, flushSince, finishedAt;
     double loadMs, built = -1;
     PipelineWait wait = new(SettleCapFrames, SettleCapMs);
-    bool loaded, settled, finished, masterMuted, inputDisabled, lampPass;
+    bool loaded, settled, finished, quiet, masterMuted, inputDisabled, lampPass;
     int restarts, coverFrames, firstCompiling = -1, hudPieces = -1;
     ShaderFormWarm forms;
+    System.Func<bool> checkReady;
     System.Threading.Tasks.Task flushing;
     readonly uint flushSeed = (uint)System.Environment.TickCount64;
     readonly FlushState flush = new();
@@ -101,17 +104,45 @@ public sealed partial class PipelineWarmup : Node
         bool tracing = PathTracer.Active;
         string key = Key(tracing);
         if (!PipelineWarmupStamp.Due(FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null, key)) return false;
+        if (PipelineWarmupGuard.Skipped(UserDir, key) is { } when)
+        {
+            GD.Print($"pipeline warm-up: skipped, an earlier one ended the game (found {when}); the pipelines compile as they are met");
+            return false;
+        }
         tree.Root.AddChild(new PipelineWarmup(next, key, tracing));
         return true;
     }
 
-    /// <summary>What a warm-up is for: the GPU, its driver, the engine build and the game's shader sources
-    /// (msbuild/ShaderSources.cs, hashed at build), then the settings (<see cref="PipelineWarmupStamp.SettingsMark"/>).
-    /// A game update warms up again when it changes a shader source (its pipelines are new to the cache) and not
-    /// otherwise; a new engine build always does.</summary>
-    static string Key(bool tracing) => string.Join(" | ",
+    /// <summary>What <see cref="PipelineWarmupStamp.Device"/> takes from a key, for this run.</summary>
+    internal static string Device => string.Join(" | ",
         RenderingServer.GetVideoAdapterName(), RenderingServer.GetVideoAdapterVendor(), RenderingServer.GetVideoAdapterApiVersion(),
-        GpuDriver.Text, Engine.GetVersionInfo()["hash"].AsString(), "shaders " + ShaderHash,
+        GpuDriver.Text, Engine.GetVersionInfo()["hash"].AsString());
+
+    /// <summary>An earlier warm-up ended the game (<see cref="PipelineWarmupGuard.Settle"/>). When it ran with Forward+, and none ever
+    /// ended normally with it on this GPU, the renderer choice takes the other one here from now on.</summary>
+    internal static void Ended(string dir)
+    {
+        if (PipelineWarmupGuard.SkippedKey(dir) is not { } key || PipelineWarmupStamp.IsMobile(key)) return;
+        if (PipelineWarmupStamp.ForwardPlusRan(FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null, key)) return;
+        Ms2.Formats.Options.RendererChoice.Failed(dir, PipelineWarmupStamp.Device(key), DateTime.UtcNow);
+    }
+
+    static string UserDir => ProjectSettings.GlobalizePath("user://");
+
+    /// <summary>For a bug report: when a warm-up on this device ended the game, so that it is skipped; null when none did.</summary>
+    internal static string SkippedSince => DisplayServer.GetName() != "headless" && RenderingServer.GetRenderingDevice() != null
+        ? PipelineWarmupGuard.Skipped(UserDir, Key(PathTracer.Active)) : null;
+
+    /// <summary>The warm-up for a check without a renderer: the field's load and the way on, no compiles waited for and no stamp.
+    /// It ends once <paramref name="ready"/> says so.</summary>
+    internal static void StartForCheck(SceneTree tree, string next, System.Func<bool> ready) =>
+        tree.Root.AddChild(new PipelineWarmup(next, null, false) { settled = true, checkReady = ready });
+
+    /// <summary>What a warm-up is for: the GPU, its driver, the engine build and the game's shader sources
+    /// with the list of their forms (msbuild/ShaderSources.cs, hashed at build), then the settings (<see cref="PipelineWarmupStamp.SettingsMark"/>).
+    /// A game update warms up again when it changes a shader source or a form (its pipelines are new to the cache) and not
+    /// otherwise; a new engine build always does.</summary>
+    static string Key(bool tracing) => string.Join(" | ", Device, "shaders " + ShaderHash + (Ms2Bloom.NoPasses ? PipelineWarmupStamp.MobileMark : ""),
         "msaa " + GameOptions.Current.GraphicOption.MultisamplingIndex, "pt " + (tracing ? 1 : 0));
 
     /// <summary>The build's shader source hash (the game project's Ms2ShaderSourceHash target); "unknown" without it.</summary>
@@ -127,13 +158,14 @@ public sealed partial class PipelineWarmup : Node
 
     public override void _Ready()
     {
+        if (key != null) PipelineWarmupGuard.Begin(UserDir, OS.GetProcessId(), Ms2.Ui.CrashMarker.OwnStartTicks(), key);
         // the renderer as the game sets it at start (GameFlow), so the pipelines compiled here are the ones play draws with
         Ms2.Formats.World.EffectLod.Set(GameOptions.Current.GraphicOption.EffectStep);
         RendererSettings.ApplyAtStartup();
-        saveChunk = ProjectSettings.GetSetting(SaveChunk);
-        ProjectSettings.SetSetting(SaveChunk, LeastSaveChunk);
+        FieldAudio.NoMusic = true;
         masterMuted = AudioServer.IsBusMute(0);
         AudioServer.SetBusMute(0, true);
+        quiet = true;
         // the field's own windows and controls take no input under the cover (its GUI none, its nodes' input callbacks
         // none: _Input below, this node kept the root's last child, which reads input first)
         inputDisabled = GetTree().Root.GuiDisableInput;
@@ -170,7 +202,7 @@ public sealed partial class PipelineWarmup : Node
     void FieldProgress(double part)
     {
         movedAt = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (built < 0 && StallRecorder.Enabled) StallRecorder.Step = "warm-up: loading the field";
+        if (built < 0) LoadStep.Set("warm-up: loading the field");
         built = part;
         backdrop.SetProgress(part);
     }
@@ -178,10 +210,34 @@ public sealed partial class PipelineWarmup : Node
     public override void _ExitTree()
     {
         if (Field.SetupCover == FieldProgress) Field.SetupCover = null;
-        if (!finished) forms?.Stop();
+        GiveBack();
+        if (key != null) PipelineWarmupGuard.End(UserDir);   // the window closed while it ran: no crash
+        if (finished) return;
+        FieldAudio.NoMusic = false;
+        forms?.Stop();
+    }
+
+    /// <summary>The sound and the input as they were before, once: at the end, or as this leaves the tree before it.</summary>
+    void GiveBack()
+    {
+        if (!quiet) return;
+        quiet = false;
+        AudioServer.SetBusMute(0, masterMuted);
+        GetTree().Root.GuiDisableInput = inputDisabled;
     }
 
     public override void _Input(InputEvent e) => GetViewport().SetInputAsHandled();
+
+    public override void _Notification(int what)
+    {
+        // the time a phone's screen was off, or another app was in front, is none in which the load got no further
+        if (what != NotificationApplicationResumed) return;
+        movedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (!loaded) return;
+        undrawnSince = 0;
+        wait.Restart();
+        settleSince = movedAt;
+    }
 
     public override void _Process(double delta)
     {
@@ -189,12 +245,10 @@ public sealed partial class PipelineWarmup : Node
         if (GetIndex() != GetParent().GetChildCount() - 1) GetParent().MoveChild(this, -1);
         if (finished)
         {
-            // the frame after the scene change: the field's audio left at it and carried its music to the next field's
-            // audio (FieldAudio.CarryMusic); no field of play follows the warm-up's, so that music stops here, still muted
-            FieldAudio.DropCarriedMusic();
-            AmbientSounds.DropFading();
-            AudioServer.SetBusMute(0, masterMuted);
-            GetTree().Root.GuiDisableInput = inputDisabled;
+            // the field's voices left with it and hand nothing on (FieldAudio.NoMusic); the mixer fades each out in the block it
+            // mixes next, so the sound comes back only when that one is over
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(finishedAt).TotalMilliseconds < MixerMs) return;
+            GiveBack();
             QueueFree();   // the cover with it, now over the next scene
             return;
         }
@@ -203,7 +257,7 @@ public sealed partial class PipelineWarmup : Node
             // the scene change loads the field's scene on the spot (ChangeSceneToFile), after the cover is on screen
             if (++coverFrames == CoverFrames)
             {
-                if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: opening the windows";
+                LoadStep.Set("warm-up: opening the windows");
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 GetTree().ChangeSceneToFile(PlayScene);
                 if (StallRecorder.Enabled) StallRecorder.Note($"ChangeSceneToFile {clock.Elapsed.TotalMilliseconds:0} ms");
@@ -220,7 +274,7 @@ public sealed partial class PipelineWarmup : Node
             if (Field.LoadComplete && GetTree().CurrentScene is Ui.HudScene)
             {
                 loaded = true;
-                if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: the field's graphics";
+                LoadStep.Set("warm-up: the field's graphics");
                 loadMs = System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds;
                 settleSince = System.Diagnostics.Stopwatch.GetTimestamp();
                 Field.SetupCover = null;
@@ -273,11 +327,16 @@ public sealed partial class PipelineWarmup : Node
             }
             settled = true;
         }
+        if (checkReady != null)
+        {
+            if (checkReady()) Finish("a check", stamp: false);
+            return;
+        }
         // then every form the data can ask for, whatever this field drew: none is left to compile in play. Not on a phone yet:
         // what the whole list costs there in time and memory is not measured
         if (forms == null && !OS.HasFeature("mobile"))
         {
-            if (StallRecorder.Enabled) StallRecorder.Step = "warm-up: shader forms";
+            LoadStep.Set("warm-up: shader forms");
             forms = new ShaderFormWarm();
             forms.Start();
             labelAt = 0;
@@ -289,6 +348,9 @@ public sealed partial class PipelineWarmup : Node
         }
         if (flushing == null)
         {
+            // not before: each new pipeline of the warm-up would write the whole file, 1.5 GB in all for one of 28 MB
+            saveChunk = ProjectSettings.GetSetting(SaveChunk);
+            ProjectSettings.SetSetting(SaveChunk, LeastSaveChunk);
             var (f, rd, seed) = (flush, RenderingServer.GetRenderingDevice(), flushSeed);
             flushing = rd == null ? System.Threading.Tasks.Task.CompletedTask : System.Threading.Tasks.Task.Run(() => f.Make(rd, seed));
         }
@@ -375,7 +437,8 @@ public sealed partial class PipelineWarmup : Node
     void Finish(string note, bool stamp = true)
     {
         finished = true;
-        if (StallRecorder.Enabled) StallRecorder.Step = "after the warm-up";
+        if (key != null) PipelineWarmupGuard.Done(UserDir);
+        LoadStep.Set("after the warm-up");
         Field.SetupCover = null;
         // the lamp-shadow form back to the lamps' own (LampShadows sets it again from the lamps' strength next frame)
         LampShadows.Warm = false;
@@ -397,8 +460,11 @@ public sealed partial class PipelineWarmup : Node
         RenderingServer.CallOnRenderThread(Callable.From(() =>
         {
             if (made) state.Free();      // else a worker still uses it
-            ProjectSettings.SetSetting(SaveChunk, chunk);
+            if (chunk.VariantType != Variant.Type.Nil) ProjectSettings.SetSetting(SaveChunk, chunk);     // nil: it ended before the flush
         }));
-        GetTree().ChangeSceneToFile(next);
+        GetTree().ChangeSceneToFile(next);      // the field leaves the tree in this call
+        FieldAudio.NoMusic = false;             // and the next scene, made at the frame's end, has its own
+        UiAudio.End();                          // the setup's pages may have made it: the field's UI sounds would go on over the next screen
+        finishedAt = System.Diagnostics.Stopwatch.GetTimestamp();
     }
 }

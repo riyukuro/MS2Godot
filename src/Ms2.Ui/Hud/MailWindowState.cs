@@ -6,7 +6,7 @@ namespace Ms2.Ui.Hud;
 [Flags]
 public enum MailDirty
 {
-    None = 0, Back = 1, Buttons = 2, Tabs = 4, List = 8, Page = 16, Letter = 32, LetterPlace = 64, Actions = 128, Motion = 256, Slots = 512, All = 1023,
+    None = 0, Back = 1, Buttons = 2, Tabs = 4, List = 8, Page = 16, Letter = 32, LetterPlace = 64, Actions = 128, Motion = 256, Slots = 512, Link = 1024, All = 2047,
 }
 
 /// <summary>What the open letter's first button does.</summary>
@@ -147,6 +147,20 @@ public abstract class MailWindowState : IMailListWindow
         Waiting = waiting;
         Mark(MailDirty.Buttons | MailDirty.Actions);
     }
+
+    bool anyToTake;
+    public void SetTakeAll(bool any)
+    {
+        if (anyToTake == any) return;
+        anyToTake = any;
+        Mark(MailDirty.Buttons);
+    }
+
+    /// <summary>Takes from every letter of the box. The original has no such button: the words are ours.</summary>
+    public const string TakeAllLabel = "$s_ms2godot_mail_take_all";
+    public bool AnyToTake => anyToTake;
+    public bool TakeAllEnabled => anyToTake && !Waiting;
+    public void PickTakeAll() { if (TakeAllEnabled) Tell("onCollectAll"); }
 
     /// <summary>What the open letter's first button does. On the players' tab the original's is always "reply", switched off for a notice
     /// that takes no answer; what such a letter holds can be taken here.</summary>

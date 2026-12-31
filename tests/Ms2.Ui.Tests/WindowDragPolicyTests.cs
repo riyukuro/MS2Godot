@@ -303,37 +303,62 @@ public class WindowDragPolicyTests
         h.Set(h.Entity, "y", 100.0);
         h.Player.MouseMove(100, 100);
         h.Player.Tick();
-        mm.ApplyDragSnap();
-        Assert.That(Pos(h).X, Is.EqualTo(8.0).Within(0.01), "ApplyDragSnap must not overwrite DockingDialog position");
+        Assert.That(Pos(h).X, Is.EqualTo(8.0).Within(0.01), "the edges do not overwrite DockingDialog's position");
         h.Invoke(ei, "call", h.Id, "OnStopDrag");
     }
 
     [Test]
     [GameData]
-    public void ApplyDragSnapAllocatesZeroBytesDuringDrag()
+    public void ADragAtAnEdgeAllocatesNothing()
     {
         var sibling = new DialogRect(300f, 100f, 400f, 500f);
-        var folder = new MemoryFolder();
-        var h = OpenInventory(folder, 1920, 1080, m =>
+        var h = OpenInventory(new MemoryFolder(), 1920, 1080, m =>
         {
             m.WindowEdgeSnap = () => true;
             m.CollectSiblingDialogs = (_, dst) => dst.Add(sibling);
         });
-        var bar = h.Child("m_dragBar") as AsDisplayObject;
-        Assert.That(bar, Is.Not.Null);
-        var b = bar.GetBounds(null);
+        var b = ((AsDisplayObject)h.Child("m_dragBar")).GetBounds(null);
         h.Player.MouseMove(b.X + b.W * 0.5, b.Y + b.H * 0.5);
         h.Player.MouseButton(true);
         Assert.That(h.Player.DraggedSprite, Is.Not.Null, "Inventory drag uses startDrag()");
-
-        var ctrl = h.Controller;
-        for (int i = 0; i < 64; i++) ctrl.ApplyDragSnap();
-        long alloc = Ms2Godot.Tests.Alloc.Least(() =>
-        {
-            for (int i = 0; i < 100; i++) ctrl.ApplyDragSnap();
-        });
+        h.Player.MouseMove(h.Player.MouseX - Pos(h).X + 5, h.Player.MouseY);
+        Assert.That(Pos(h).X, Is.Zero, "at the left edge");
+        for (int i = 0; i < 64; i++) h.Player.UpdateDrag();
+        long alloc = Ms2Godot.Tests.Alloc.Least(() => { for (int i = 0; i < 100; i++) h.Player.UpdateDrag(); });
         h.Player.MouseButton(false);
-        Assert.That(alloc, Is.EqualTo(0), "ApplyDragSnap must allocate 0 bytes per mouseMove/enterFrame during drag");
+        Assert.That(alloc, Is.Zero);
+    }
+
+    /// <summary>While the button is held near an edge the window stands at that edge at every mouse move and every frame: a frame put it back
+    /// to the mouse, and the two took turns on the screen (GitHub issue #266).</summary>
+    [Test]
+    [GameData]
+    public void AWindowHeldNearAnEdgeStandsStill()
+    {
+        var h = OpenInventory(new MemoryFolder(), 1920, 1080, m => m.WindowEdgeSnap = () => true);
+        var b = ((AsDisplayObject)h.Child("m_dragBar")).GetBounds(null);
+        double x = b.X + b.W * 0.5, y = b.Y + b.H * 0.5;
+        var home = Pos(h);
+        h.Player.MouseMove(x, y);
+        h.Player.MouseButton(true);
+        h.Player.Tick();
+        Assert.That(Pos(h), Is.EqualTo(home), "a press moves nothing");
+        for (int i = 0; i < 6; i++)
+        {
+            h.Player.MouseMove(x - home.X + 3 + i % 3, y);
+            Assert.That(Pos(h).X, Is.Zero, "moved");
+            h.Player.Tick();
+            Assert.That(Pos(h).X, Is.Zero, "a frame later");
+        }
+        h.Player.AltKeyDown = true;
+        h.Player.Tick();
+        Assert.That(Pos(h).X, Is.EqualTo(5).Within(0.01), "Alt lets go of the edge");
+        h.Player.AltKeyDown = false;
+        h.Player.Tick();
+        Assert.That(Pos(h).X, Is.Zero, "back at the edge");
+        h.Player.MouseButton(false);
+        h.Player.Tick();
+        Assert.That(Pos(h).X, Is.Zero, "let go");
     }
 
     [Test]

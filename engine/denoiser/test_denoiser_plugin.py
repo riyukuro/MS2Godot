@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Self-test of the path tracing denoiser plugin interface (engine/denoiser), run in CI.
 
-1. engine/denoiser/pt_denoiser_api.h is the same file the engine patch adds (servers/rendering/pt_denoiser_api.h).
+1. engine/build.sh builds no engine whose servers/rendering/pt_denoiser_api.h differs from engine/denoiser/pt_denoiser_api.h.
 2. The mock plugin builds with the C compiler (warnings are errors) and exports only the entry point.
 3. Playing the engine's part through ctypes, with fake Vulkan functions that record what they get: the interface
    table, the device extensions, init, one evaluation (the commands it records, the image views and layouts it binds),
@@ -23,7 +23,6 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 API_HEADER = os.path.join(HERE, "pt_denoiser_api.h")
-PATCHES = os.path.join(REPO, "engine", "patches")
 ENGINE_HEADER = "servers/rendering/pt_denoiser_api.h"
 
 failures = []
@@ -35,34 +34,31 @@ def check(cond, what):
         print("FAIL:", what)
 
 
-def header_from_patches():
-    """The content of the engine's pt_denoiser_api.h as added by a patch (a new file: every line is '+')."""
-    for name in sorted(os.listdir(PATCHES)):
-        if not name.endswith(".patch"):
-            continue
-        with open(os.path.join(PATCHES, name), encoding="utf-8", newline="") as f:
-            lines = f.read().split("\n")
-        for i, line in enumerate(lines):
-            if line == "+++ b/" + ENGINE_HEADER:
-                out = []
-                for body in lines[i + 1:]:
-                    if body.startswith("@@"):
-                        continue
-                    if not body.startswith("+"):
-                        break
-                    out.append(body[1:])
-                return "\n".join(out) + "\n", name
-    return None, None
-
-
 def check_header_sync():
-    engine_text, patch = header_from_patches()
-    check(engine_text is not None, "no engine patch adds " + ENGINE_HEADER)
-    if engine_text is None:
-        return
-    with open(API_HEADER, encoding="utf-8", newline="") as f:
-        ours = f.read()
-    check(ours == engine_text, "engine/denoiser/pt_denoiser_api.h differs from %s in %s" % (ENGINE_HEADER, patch))
+    """The comparison itself needs the engine's source, which only the build has: here it is run on a stand-in for it."""
+    with open(os.path.join(REPO, "engine", "build.sh"), encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    at = [i for i, line in enumerate(lines) if '"$here/denoiser/pt_denoiser_api.h" %s ||' % ENGINE_HEADER in line and not line.lstrip().startswith("#")]
+    check(len(at) == 1, "engine/build.sh does not compare pt_denoiser_api.h with the engine's")
+    if len(at) == 1:
+        first = last = at[0]
+        while lines[first - 1].endswith("\\"):
+            first -= 1
+        while lines[last].endswith(("||", "\\")):
+            last += 1
+        step = "\n".join(lines[first:last + 1])
+        with tempfile.TemporaryDirectory() as src:
+            theirs = os.path.join(src, *ENGINE_HEADER.split("/"))
+            os.makedirs(os.path.dirname(theirs))
+            for same in (True, False):
+                shutil.copyfile(API_HEADER, theirs)
+                if not same:
+                    with open(theirs, "a", encoding="utf-8") as f:
+                        f.write("\n")
+                done = subprocess.run(["bash", "-c", 'here="$1"\n' + step, "build.sh", os.path.join(REPO, "engine").replace(os.sep, "/")],
+                                      cwd=src, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                check((done.returncode == 0) == same, "engine/build.sh %s" % ("stops though the headers are the same" if same else "goes on with another header than the engine's"))
+    check(os.path.isfile(API_HEADER), "no engine/denoiser/pt_denoiser_api.h")
 
 
 def check_spirv_source():

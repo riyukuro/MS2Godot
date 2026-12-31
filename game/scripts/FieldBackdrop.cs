@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Xml.Linq;
 using Godot;
 using Ms2.Formats.Model;
@@ -223,17 +224,34 @@ public sealed class FieldBackdrop
 
     static System.Numerics.Vector3 ToNum(Vector3 v) => new(v.X, v.Y, v.Z);
 
+    /// <summary>The top canvas items of <paramref name="view"/>'s shown background layers, the ones its <paramref name="env"/> draws behind the 3D scene.</summary>
+    internal static List<CanvasItem> Pictures(Viewport view, Godot.Environment env)
+    {
+        var items = new List<CanvasItem>();
+        foreach (var layer in Layers(view, env))
+            for (int c = 0; c < layer.GetChildCount(); c++)
+                if (layer.GetChild(c) is CanvasItem item) items.Add(item);
+        return items;
+    }
+
+    static List<CanvasLayer> Layers(Viewport view, Godot.Environment env)
+    {
+        var layers = new List<CanvasLayer>();
+        if (env is not { BackgroundMode: Godot.Environment.BGMode.Canvas }) return layers;
+        var raw = view.FindChildren("*", nameof(CanvasLayer), true, false); // perf-ok: once per picture
+        using var own = (Godot.Collections.Array)raw;
+        for (int i = 0; i < raw.Count; i++)
+            if (raw[i] is CanvasLayer { Visible: true } bg && bg.Layer <= env.BackgroundCanvasMaxLayer && bg.GetViewport() == view) layers.Add(bg);
+        return layers;
+    }
+
     /// <summary>Copies the background canvas layers of a view's <paramref name="env"/> from its window into another viewport that
     /// draws the same world: that one has its own canvas, and without them its sky is the empty clear colour. The copies are for
     /// a viewport with the float buffer (backdrop.gdshader), whatever the window draws into.</summary>
     public static void CopyLayers(Viewport from, SubViewport to, Godot.Environment env)
     {
-        if (env is not { BackgroundMode: Godot.Environment.BGMode.Canvas }) return;
-        var raw = from.FindChildren("*", nameof(CanvasLayer), true, false); // perf-ok: once per picture
-        using var own = (Godot.Collections.Array)raw;
-        for (int i = 0; i < raw.Count; i++)
+        foreach (var bg in Layers(from, env))
         {
-            if (raw[i] is not CanvasLayer { Visible: true } bg || bg.Layer > env.BackgroundCanvasMaxLayer || bg.GetViewport() != from) continue;
             var copy = bg.Duplicate();
             for (int c = 0; c < copy.GetChildCount(); c++)
                 if (copy.GetChild(c) is TextureRect { Material: ShaderMaterial m } picture)

@@ -15,6 +15,7 @@ public partial class FrameRateClock : Node
     {
         UiCode.ApplyGcLatency();                                        // first, before the game allocates much
         GD.Print(StartupDisplay.Read(GetWindow()));               // the window the engine opened, before anything changed it
+        ScreenMode.FirstWindow();
         ProcessMode = ProcessModeEnum.Always;
         ProcessPriority = int.MinValue;
         if (StallRecorder.Enabled) AddChild(new StallRecorder());     // diagnostic, off unless MS2_STALL is set
@@ -26,6 +27,7 @@ public partial class FrameRateClock : Node
             AddChild(screens);
         }
         GcRecorder.Start();                                             // diagnostic, off unless MS2_GCLOG is set
+        if (SpeedProbe.Enabled) AddChild(new SpeedProbe());             // diagnostic, off unless MS2_SPEEDPROBE is set
         if (MemProbe.Enabled) AddChild(new MemProbe());                 // diagnostic, off unless MS2_MEMPROBE is set
     }
 

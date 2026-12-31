@@ -53,7 +53,7 @@ public sealed partial class RemoteLayer
     {
         if (!bodies.TryGetValue(gender, out var body)) return null;
         RiderSequences s;
-        try { s = RideData.Load(packs, rideId).Rider; }
+        try { s = RideData.Of(packs, rideId).Rider; }
         catch (Exception) { return null; }   // the ride on warns
         var seqs = new List<string>();
         foreach (var seq in new[] { s.Pc, s.Idle, s.Run, s.Jump, s.SpIdle, s.SpRun, s.SpJump })
@@ -81,9 +81,10 @@ public sealed partial class RemoteLayer
         long t0 = Stopwatch.GetTimestamp();
         equip.Take(h.Prep);
         try { RideOn(h.User, h.Action); }
+        catch (Exception ex) { EventFault("a player's mount", ex); }
         finally { equip.Release(h.Prep); }
-        dressMs += Stopwatch.GetElapsedTime(t0).TotalMilliseconds; dressed++;
-        while (h.Pending.TryDequeue(out var ev)) Apply(ev);
+        ArrivalTime.Add(t0); steps++;
+        while (h.Pending.TryDequeue(out var ev)) ApplyWaited(ev);
     }
 
     /// <summary>The rides whose model is read, each frame before the queue, as far as the frame's dressing time goes.</summary>
@@ -94,7 +95,7 @@ public sealed partial class RemoteLayer
             foreach (var h in heldRides.Values) if (!GearPrepPaused && (equip.Advance(h.Prep, false) || h.Prep.Ms >= GearHoldMs)) readyRides.Add(h);
             foreach (var h in readyRides)
             {
-                if (DressLater()) break;
+                if (!WarmHeld(h.Prep) || DressLater(h.Prep)) break;
                 TakeRide(h);
             }
         }

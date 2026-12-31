@@ -125,13 +125,13 @@ public partial class PlayerFilesCheck : Node
         byte[] own = File.Exists(file) ? File.ReadAllBytes(file) : null;
         try
         {
-            ExpectReplacedWhole(file, () => record.Invoke(null, new object[] { 0, 1 }), "language picks");
-            record.Invoke(null, new object[] { 0, 1 });
+            ExpectReplacedWhole(file, () => record.Invoke(null, new object[] { 0, 1, false }), "language picks");
+            record.Invoke(null, new object[] { 0, 1, false });
             string before = File.ReadAllText(file);
             using (new FileStream(file, FileMode.Open, System.IO.FileAccess.Read, FileShare.None))
-                record.Invoke(null, new object[] { 1, 2 });
+                record.Invoke(null, new object[] { 1, 2, true });
             Expect(File.ReadAllText(file) == before, "language picks: a file that cannot be read is written over");
-            record.Invoke(null, new object[] { 1, 2 });
+            record.Invoke(null, new object[] { 1, 2, false });
             Expect(LanguageChoice.Parse(File.ReadAllText(file)).Count == 2, "language picks: the next pick is added");
         }
         finally

@@ -88,9 +88,9 @@
       </AssemblyAttribute>
     </ItemGroup>
   </Target>
-  <!-- The hash of the sources the pipelines are made from (msbuild/ShaderSources.cs: the shader files and the C# files with
-       shader code in their strings), in the assembly's metadata as Ms2ShaderSourceHash: setup's pipeline warm-up keys on it
-       (scripts/PipelineWarmup.cs), so a game update that changes a shader warms up once again and one that does not keeps
+  <!-- The hash of the sources the pipelines are made from (msbuild/ShaderSources.cs: the shader files, the C# files with
+       shader code in their strings and the list of the forms setup compiles), in the assembly's metadata as Ms2ShaderSourceHash: setup's pipeline warm-up keys on it
+       (scripts/PipelineWarmup.cs), so a game update that changes a shader or a form warms up once again and one that does not keeps
        the last warm-up. The test checks (tests/) are left out, so a test build keys as its release does. -->
   <ItemGroup>
     <Compile Remove="msbuild/**" />
@@ -105,7 +105,7 @@
        target reads the file back whether the hash was just made or not. -->
   <Target Name="_Ms2ShaderSourceItems">
     <ItemGroup>
-      <_Ms2ShaderSource Include="shaders/**/*.gdshader;shaders/**/*.gdshaderinc;shaders/**/*.glsl" />
+      <_Ms2ShaderSource Include="shaders/**/*.gdshader;shaders/**/*.gdshaderinc;shaders/**/*.glsl;shaders/shader_forms.txt" />
       <_Ms2ShaderSource Include="@(Compile)" Exclude="tests/**" />
     </ItemGroup>
     <!-- The list of sources is an input of the hash too: a deleted or renamed shader leaves no file to compare, but changes the list. -->
@@ -147,6 +147,8 @@
   <Import Project="../engine/satori/satori.targets" />
   <!-- the engine build's own GodotSharp.dll when the build names one (every export does), else the stock package's -->
   <Import Project="../engine/godotsharp.targets" />
+  <!-- the Android export's machine code ahead of time (tools/android/aot) -->
+  <Import Project="../tools/android/aot/aot.targets" />
   <!--
     The libraries' machine code ahead of time (ReadyToRun), so a first call does not wait for the JIT: Godot loads the
     assemblies from memory, where the runtime ignores precompiled code, so scripts/Precompiled.cs loads these images from

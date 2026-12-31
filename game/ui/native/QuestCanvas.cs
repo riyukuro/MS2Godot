@@ -41,7 +41,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
     readonly DrawLayer[] actionLights = new DrawLayer[MaxActions];
     readonly List<DrawLayer> slots = new();
     readonly List<BagSlotLook> looks = new();
-    DrawLayer back, light, lightSweep, front, paper, head, view, moved, content, detailTrack, filterText, search, searchAdd, nothing, settingText, panel;
+    DrawLayer back, light, lightSweep, front, paper, head, view, moved, content, link, detailTrack, filterText, search, searchAdd, nothing, settingText, panel;
     Part listUp, listDown, listThumb, detailUp, detailDown, detailThumb, filter, searchButton, ok;
     PictureText goalField;
     RewardPainter rewards;
@@ -54,6 +54,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         win.NameWidth = name => TextWidth(Named(pics.Get(Name_), "textField"), name);
         win.TextHeight = (story, html) => html.Length == 0 ? 0 : BlockOf(story ? StoryField : GoalField, html).Height;
         win.LinkAt = (text, x, y) => BlockOf(text < 0 ? StoryField : GoalField, text < 0 ? win.Story : win.Goals[text].Text).FieldLinkAt(x, y);
+        win.LinkSpanAt = (text, x, y) => BlockOf(text < 0 ? StoryField : GoalField, text < 0 ? win.Story : win.Goals[text].Text).FieldLinkSpanAt(x, y);
     }
 
     static Vector2 At(double x, double y) => new((float)x, (float)y);
@@ -146,6 +147,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         view = NewLayer();
         moved = NewLayer(false, view);
         content = NewLayer(false, moved);
+        link = NewLayer(false, moved);
         // the slots are made when a quest has them, over the content and under their light
         slotsUnder = NewLayer(false, moved);
         MakeGlow(moved);
@@ -188,6 +190,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         if ((d & QuestDirty.ListBar) != 0) { DrawListBar(); DrawNothing(); }
         if ((d & QuestDirty.Head) != 0) DrawHead();
         if ((d & QuestDirty.Detail) != 0) DrawDetail();
+        if ((d & (QuestDirty.Detail | QuestDirty.Link)) != 0) DrawLink();
         if ((d & (QuestDirty.Detail | QuestDirty.DetailPlace)) != 0) PlaceDetail();
         if ((d & QuestDirty.Actions) != 0) DrawActions();
         if ((d & QuestDirty.Buttons) != 0) DrawButtons();
@@ -268,7 +271,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         // all lists' names are as large as the widest of them can be
         float width = TextWidth(t, assets.Str(win.SubTabLabel(p.Index))), widest = SubTabRoom;
         for (int i = 0; i < win.SubTabs; i++) widest = Math.Max(widest, TextWidth(t, assets.Str(win.SubTabLabel(i))));
-        DrawTextWithin(p.Layer, t, assets.Str(win.SubTabLabel(p.Index)), at, widest > SubTabRoom ? SubTabRoom * width / widest : SubTabRoom, null, true);
+        DrawTextWithin(p.Layer, t, assets.Str(win.SubTabLabel(p.Index)), at, widest > SubTabRoom ? SubTabRoom * width / widest : SubTabRoom, middle: !StaysAtTop(t));
     }
 
     void DrawFilter()
@@ -431,6 +434,25 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         return At(x - QuestWindow.ContentX, y - QuestWindow.ContentY + win.Content.First);
     }
 
+    // where the pane's content starts on the screen
+    float ContentTop => (GetGlobalTransformWithCanvas() * At(0, QuestWindow.ContentY - win.Content.First)).Y;
+
+    // the line under the link the mouse is on
+    void DrawLink()
+    {
+        link.Clear();
+        if (!win.Link.Any || win.Id == 0) return;
+        int i = win.Link.Entry;
+        if (i < 0)
+        {
+            if (win.Story.Length > 0) DrawUnderline(link, StoryField, BlockOf(StoryField, win.Story), win.Link.Parts, Vector2.Zero, ContentTop);
+            return;
+        }
+        if (win.GoalsY < 0 || i >= win.Goals.Count || win.Goals[i].Text.Length == 0) return;
+        var (x, y) = win.GoalsCorner;
+        DrawUnderline(link, GoalField, BlockOf(GoalField, win.Goals[i].Text), win.Link.Parts, At(x, y + win.GoalPlace(i).Y), ContentTop);
+    }
+
     void DrawDetail()
     {
         content.Clear();
@@ -438,8 +460,7 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         while (slots.Count < count) { slots.Add(NewLayer(false, slotsUnder)); looks.Add(new BagSlotLook()); }
         for (int i = 0; i < slots.Count; i++) if (i >= count || win.Binding(HitOf(i)) is not { Length: > 0 }) slots[i].Clear();
         if (win.Id == 0) return;
-        var screen = GetGlobalTransformWithCanvas();
-        float top = (screen * At(0, QuestWindow.ContentY - win.Content.First)).Y;
+        float top = ContentTop;
         if (win.Story.Length > 0) DrawBlock(content, StoryField, BlockOf(StoryField, win.Story), Vector2.Zero, top);
         if (win.GoalsY >= 0)
         {
@@ -515,9 +536,6 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         var t = Named(pic, "textField");
         DrawFitted(p.Layer, t, assets.Str(win.Actions[p.Index].Label), at, t.Rect.Size.X - 4);
     }
-
-    /// <summary>A one-line text at its own place, or smaller and in the middle of its field when it is wider than its room.</summary>
-    void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at, float room) => DrawTextWithin(l, t, s, at, room, middle: TextWidth(t, s) > room);
 
     /// <summary>The links of the shown quest's story, each with the middle of its first char from the story's corner.</summary>
     public List<(string Url, Vector2 At)> StoryLinks() => win.Id == 0 || win.Story.Length == 0 ? new() : BlockOf(StoryField, win.Story).LinkPoints();

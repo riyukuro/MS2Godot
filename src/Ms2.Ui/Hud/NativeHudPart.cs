@@ -45,9 +45,14 @@ public abstract class NativeHudPart : IDrawn
     protected void Listen(string type, Action then) =>
         Host.Invoke(Root, "addEventListener", type, new AsPlainFunction(Host.RT, new NativeMethod(type, (_, _) => { then(); return Rt.Undef; })));
 
+    /// <summary>The part is dragged by some of what is under the mouse (null: by its ground): the pointer has the four arrows there.</summary>
+    protected void MovedBy(Func<object, bool> held) =>
+        Host.Cursor?.Watch(() => held(UnderMouse()) ? CursorDelegate.Move : CursorDelegate.Hand, () => false);
+
     /// <summary>Takes the part off the stage.</summary>
     public virtual void Remove()
     {
+        Host.Cursor?.WindowGone();
         HideTip();
         if (Root.Parent != null) Host.Invoke(Root.Parent, "removeChild", Root);
     }
@@ -97,6 +102,7 @@ public abstract class NativeHudPart : IDrawn
         hits.beginFill(0, 0);
         AddHits(hits);
         hits.endFill();
+        if (hits.Bounds is not { W: > 0, H: > 0 }) hits.clear();     // a fill without a shape would be a part of no size, not none
         if (inside) Over();
     }
 

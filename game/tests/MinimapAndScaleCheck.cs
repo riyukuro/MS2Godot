@@ -98,6 +98,7 @@ public partial class MinimapAndScaleDriver : Node
             if (!run4kOnly)
             {
                 await CheckMinimap(minimap, minimapSide);
+                await CheckLetGoOverAnother(minimap, minimapSide);
                 await CheckLinkHover();
             }
             await CheckFirstRunScale();
@@ -200,6 +201,49 @@ public partial class MinimapAndScaleDriver : Node
         Settings.NotifyMinimapOptionsChanged();
         await Frames(2);
     }
+
+    /// <summary>The window is let go while another one lies over the mouse: it stays there, and the mouse goes on without it.</summary>
+    async System.Threading.Tasks.Task CheckLetGoOverAnother(MovieDialog minimap, MinimapController c)
+    {
+        const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        var view = minimap.View;
+        var window = (AsDisplayObject)c.Host.Entity;
+        var over = typeof(As3View).GetMethod("DrawnOver", All)!;
+        double wide = c.PartHost != null ? NativeMinimap.BaseWidth : Rt.ToNumber(c.Host.Get(window, "m_windowWidth"));
+        var (gx, gy) = window.LocalToGlobal(wide * .45, 14);
+        var from = view.GetGlobalTransformWithCanvas() * new Vector2((float)gx, (float)gy);
+        var (x0, y0) = (window.x, window.y);
+        SendMouseMove(from);
+        await Frames(2);
+        SendButton(from, true);
+        await Frames(2);
+        // the press lifts the window; the chat comes over it while it is held
+        var chat = ((System.Collections.IList)GetField(hud, "messengers"))?[0];
+        if (chat == null || chat.GetType().GetField("Item1")!.GetValue(chat) is not MovieDialog { View: { } top } || chat.GetType().GetField("Item2")!.GetValue(chat) is not UiController side) { SendButton(from, false); Fail("no chat window to let go over"); return; }
+        side.Host.Player.External.Invoke(side.Host.Id, ["OnTopMostLayer"]);
+        await Frames(2);
+        Vector2 end = default;
+        var size = GetViewport().GetVisibleRect().Size;
+        for (float y = 20; y < size.Y && end == default; y += 20)
+            for (float x = 20; x < size.X && end == default; x += 20)
+                if (from.DistanceTo(new(x, y)) > 150 && top.HitsShapesAt(new(x, y))) end = new(x + 40, y + 60);
+        if (!(bool)over.Invoke(top, [view])! || !top.HitsShapesAt(end)) { SendButton(from, false); Fail($"the chat does not lie over the minimap at {end}: nothing to let go over"); return; }
+        for (int i = 1; i <= 6; i++) { SendMouseMove(from.Lerp(end, i / 6f)); await Frames(1); }
+        SendButton(end, false);
+        await Frames(3);
+        var (x1, y1) = (window.x, window.y);
+        if (Math.Abs(x1 - x0) + Math.Abs(y1 - y0) < 20) Fail($"the minimap was not moved ({x0:0},{y0:0} -> {x1:0},{y1:0})");
+        foreach (var on in new[] { size * .5f, size * new Vector2(.4f, .3f) }) { SendMouseMove(on); await Frames(3); }
+        GD.Print($"minimap/scale check: dragged {x0:0},{y0:0} -> {x1:0},{y1:0}, let go at {end}, then {window.x:0},{window.y:0}");
+        if (window.x != x1 || window.y != y1) Fail($"the minimap was let go over another window and still follows the mouse ({x1:0},{y1:0} -> {window.x:0},{window.y:0})");
+        SendMouseMove(size * .5f);
+        SendButton(size * .5f, true);
+        SendButton(size * .5f, false);
+        await Frames(2);
+    }
+
+    static void SendButton(Vector2 at, bool down) =>
+        Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
 
     async System.Threading.Tasks.Task CheckLinkHover()
     {
@@ -363,6 +407,7 @@ public partial class MinimapAndScaleDriver : Node
         int fourK = Settings.ApplyFirstRunUiScale(3840, 2160, 1.0f, hasGameOptionFile: false, persist: true);
         if (fourK != 150 || Settings.UiScale != 150 || UiScale.ExtraScalePercent != 150)
             Fail($"fresh 4K expected 150%, got {fourK} (Settings={Settings.UiScale}, UiScale={UiScale.ExtraScalePercent})");
+        if (Settings.NewsSeen != Ms2.Ui.Launch.WhatsNew.Newest) Fail($"a fresh install would open the window of what is new: seen is '{Settings.NewsSeen}'");
         var banner = FirstRunScaleBanner.Ensure(this);
         await Frames(8);
         if (banner == null || !banner.Shown) Fail("FirstRunScaleBanner did not show on fresh 4K suggestion");

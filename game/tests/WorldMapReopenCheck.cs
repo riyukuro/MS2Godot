@@ -41,14 +41,17 @@ public partial class WorldMapReopenDriver : Node
         SetProcess(false);
     }
 
+    // the pictures a worker decodes count as well as those of the main thread
+    int Decodes => assets.ImageDecodes + assets.ImagesSoon;
+
     // the open's tiles are drawn: 60 frames on, and no decode for the last 30
     bool Drawn()
     {
-        if (assets.ImageDecodes != lastDecodes) { lastDecodes = assets.ImageDecodes; still = 0; }
+        if (Decodes != lastDecodes) { lastDecodes = Decodes; still = 0; }
         return ++wait >= 60 && ++still >= 30;
     }
 
-    void Mark() { reads = assets.ImageArchiveReads; workerReads = assets.ImageWorkerReads; decodes = assets.ImageDecodes; }
+    void Mark() { reads = assets.ImageArchiveReads; workerReads = assets.ImageWorkerReads; decodes = Decodes; }
 
     public override void _Process(double delta)
     {
@@ -67,7 +70,7 @@ public partial class WorldMapReopenDriver : Node
             case 1:
                 if (!hud.WorldMapOpenScripted()) { if (++wait > 600) Finish(false, "the world map did not open"); return; }
                 if (!Drawn()) return;
-                firstDecodes = assets.ImageDecodes - decodes;
+                firstDecodes = Decodes - decodes;
                 if (firstDecodes == 0) { Finish(false, "the first open decoded no image"); return; }
                 hud.CloseWorldMapScripted();
                 wait = 0; stage = 2;
@@ -82,7 +85,7 @@ public partial class WorldMapReopenDriver : Node
             case 3:
                 if (!hud.WorldMapOpenScripted()) { if (++wait > 600) Finish(false, "the world map did not open again"); return; }
                 if (!Drawn()) return;
-                int r = assets.ImageArchiveReads - reads, w = assets.ImageWorkerReads - workerReads, d = assets.ImageDecodes - decodes;
+                int r = assets.ImageArchiveReads - reads, w = assets.ImageWorkerReads - workerReads, d = Decodes - decodes;
                 Finish(r == 0 && w == 0 && d == 0, $"first open {firstDecodes} decodes; repeat open after a collection: {r} archive reads, {w} worker reads, {d} decodes; recent images {assets.RecentImageBytesHeld / 1048576.0:F1} MB");
                 return;
         }

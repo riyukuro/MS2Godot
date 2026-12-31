@@ -205,7 +205,6 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     internal Node3D VisualOf(int objectId) => users.TryGetValue(objectId, out var r) ? r.Visual : null;
 #endif
     float gravity;
-    GroundEffectTable groundTable;
     readonly List<string> groundFiles = new();
     World.GroundEffects groundFx;
     readonly Random groundRng = new();
@@ -253,6 +252,12 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     public event Action<ShownPc> PcShown;
     /// <summary>A pc left (FieldRemoveUser), by object id: UIMinimapDialog::vfunc_4's RemoveProxy.</summary>
     public event Action<int> PcLeft;
+    /// <summary>A player's removal from the field (not a replaced pc: that one is added again at once).</summary>
+    public event Action<int> PcRemoved;
+    /// <summary>The channel a server says a player is really on (object id -> 1..99, 0 = none).</summary>
+    public Func<int, int> ChannelOf;
+    /// <summary>Shows that channel on the player's name tag (0 takes it off).</summary>
+    public void SetChannel(int objectId, int channel) => tags?.SetChannel(objectId, channel);
     /// <summary>A pc's ~PC ran (a replaced or leaving pc), with its name (vfunc_77): the observe dialog's check (pc.cpp:769-776).</summary>
     public event Action<string> PcDestroyed;
     /// <summary>A pc with PvP points had an hp change (PC::vfunc_74, pc.cpp:1498-1507: HasPvPPoint, then the observer dialog's
@@ -725,6 +730,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
 
     void RedressNow(Remote r, EquipSlot? force)
     {
+        using var part = SpawnCost.In(SpawnCost.Part.Look);
         r.Baked?.Unbake();
         int faceBefore = equip.FaceItem(r.Visual);
         var (items, held) = DressOf(r);
@@ -928,6 +934,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         selfCharacter = selfCharacterId;
         field.AddChild(this);
         faceGrids = field.FaceGrids;
+        IsDuel = DuelField;
         bushes = field.Bushes;
         builder = mb;
         // the field build searched map textures only; the character bodies need the character pack's own textures too
@@ -971,13 +978,14 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             BodiesOnWorkers = () => InPlay || LiveSession.Active,
             // a replayed gate run builds them all at once: its frames must not depend on the machine
             SpreadsBodies = () => !double.IsPositiveInfinity(DressMs),
-            DressedMs = () => dressMs,
         };
         npcTable = table;
         var effectTable = EffectTable.For(packs);
         combat = new CombatLayer(packs, mb, effectTable, this) { Lease = field.ModelLease };
         npcs.Combat = combat;
         npcs.Preload = field.EffectPreloader;
+        // a replayed gate run plays them in the frame that asks: its frames must not depend on the machine
+        combat.Preload = Ui.HudScene.GateTickMs == null ? field.EffectPreloader : null;
         npcs.Optimizer = Optimizer;
         Optimizer.SuppressedChanged = on => PlayerHide.SetSuppressed(on);   // AddSuppressor / RemoveSuppressor -> SetSuppressed
         optimizerEnabled = () => Optimizer.Enabled;
@@ -992,6 +1000,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         field.AddChild(tags = new LiveNameTags(packs)
         {
             InParty = id => LiveSession.Instance?.Party is { } p && p.PartyId != 0 && p.Find(id) != null,
+            ChannelOf = id => ChannelOf?.Invoke(id) ?? 0,
             FieldSymbol = () => LiveSession.Instance?.FieldProperties.UserTagSymbol,
             ProxyTrophy = id => ProxyTrophy?.Invoke(id),
             BestEnchant = (worn, table) => LiveSession.Instance?.BestEnchant(worn, table),
@@ -1492,10 +1501,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     static string BodyDir(byte gender) => gender == 0 ? "male" : "female";
     static string BodyNif(byte gender) => gender == 0 ? "m_body.nif" : "f_body.nif";
 
-    /// <summary>StateEffectMgr's table (Table/StateEffectPC.xml), read at the first state that asks for it.</summary>
-    Ms2.Ui.StateEffectPcTable stateEffects;
     /// <summary>StateEffectMgr's one table, shared by the other PCs' states and the own PC's.</summary>
-    public Ms2.Ui.StateEffectPcTable StateEffects => packs == null ? null : stateEffects ??= Ms2.Ui.StateEffectPcTable.Load(packs);
+    public Ms2.Ui.StateEffectPcTable StateEffects => packs == null ? null : PlayTables.Of(packs).StateEffects;
     readonly int[] defaultFace = { -1, -1 };   // a worker may read one first (StartGearPrep)
 
     /// <summary>PC::vfunc_69 (pc.cpp:3094-3108) and CEmotionManager::GetGroup: the worn face item when its model has parts,
@@ -1584,20 +1591,16 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
 
     static readonly ActionAnims.Act[] FirstActs = { ActionAnims.Act.Idle, ActionAnims.Act.Run, ActionAnims.Act.Walk, ActionAnims.Act.JumpUp, ActionAnims.Act.JumpDown, ActionAnims.Act.JumpLand };
 
-    Remote Spawn(FieldAddUser u)
+    Remote Spawn(FieldAddUser u, BodyWork work)
     {
+        FinishBody(work, u);
         byte gender = u.User.Gender;
         string dir = BodyDir(gender);
         bodies.TryGetValue(gender, out var body);
-        List<(string Key, ModelBuilder.ClipKeys Keys)> clips = null;
-        var md = body.md ??= equip.BodyOf(dir, BodyNif(gender), out clips) ?? builder.LoadModel($"{dir}/{BodyNif(gender)}");
-        if (!bodyMeshes.TryGetValue(gender, out var meshes)) bodyMeshes[gender] = meshes = new BuilderMeshes();
-        var visual = builder.Build(md, gender == 0 ? "Male" : "Female", meshes.For(builder));
-        var rule = RuleOf(u, out var itemUse);
-        Func<Ms2.Net.Packets.EquipItem, bool> canUse = rule.Covers;
-        SpawnCost.Enter(SpawnCost.Part.Dress);
-        equip.Apply(visual, md, gender, WornOf(u), u.Skin.Primary, u.Skin.Secondary, rule: rule);
-        SpawnCost.Leave();
+        var md = body.md ??= work.Model;
+        var visual = work.Visual;
+        var itemUse = work.ItemUse;
+        Func<Ms2.Net.Packets.EquipItem, bool> canUse = work.Rule.Covers;
         SpawnCost.Enter(SpawnCost.Part.Anims);
         var anim = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
         if (body.anims == null)
@@ -1605,12 +1608,13 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             // the action sequences of table/pcactiondata.xml (PCBase::vfunc_123), each made once per body at its first play; what a
             // body in view plays within moments was read with its model, or is read by a worker from here
             body.anims = ActionAnims.Load(packs, builder, md, anim, dir, onPlay: true);
-            body.anims.Adopt(clips);
+            body.anims.Adopt(work.Clips);
             body.anims.Prefetch(FirstActs.Select(a => body.anims.Listed(a)));   // perf-ok: once per body
             body.lib = anim.GetAnimationLibrary("");
             bodies[gender] = body;
             poses?.Register(gender, md, body.lib, dir);
             poses?.Expect(gender, FirstActs.Select(a => body.anims.Listed(a)).ToList(), "");   // perf-ok: once per body; the engine reads them too, before the first landing asks
+            ReadWaitingActs(gender);
         }
         else
         {
@@ -1618,9 +1622,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             anim.AddAnimationLibrary(DefaultLib, body.lib);
         }
         SpawnCost.Leave();
-        SpawnCost.Enter(SpawnCost.Part.Casts);
         PrefetchCasts(u, gender, body.anims);   // its first cast's sequences, effects and sounds, on the worker paths
-        SpawnCost.Leave();
         SpawnCost.Enter(SpawnCost.Part.Ground);
         var at = SpawnPoint(G(u.Position));
         SpawnCost.Leave();
@@ -1794,7 +1796,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         pc.States.ViewerClickMoves = static () => Field.Active?.MouseMoving == true;   // StateClimb::FUN_1417be990 (state.cpp:1541-1567)
         pc.States.GlideEffect = fx =>
         {
-            int glideFx = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterSystem);
+            int glideFx = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterSystem, late: true);
             if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} glide effect {fx} -> {(glideFx != 0 ? glideFx.ToString() : "none")}");
             return glideFx;
         };
@@ -1924,8 +1926,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// </summary>
     void PlayGroundEffects(string action, string ground, Vector3 at, float yaw)
     {
-        groundTable ??= new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
-        if (groundFx == null) AddChild(groundFx = new World.GroundEffects(packs, builder) { CasterKind = 3, Lease = combat.Lease });   // another PC's
+        var groundTable = PlayTables.Of(packs).Grounds;
+        if (groundFx == null) AddChild(groundFx = new World.GroundEffects(packs, builder) { CasterKind = 3, Lease = combat.Lease, Preload = combat.Preload });   // another PC's
+        if (!groundFx.GroundRead(groundTable, ground)) return;
         groundTable.PickFiles(ground, action, groundRng, groundFiles);   // into a kept list: a step allocates nothing
         foreach (var f in groundFiles)
         {
@@ -1940,10 +1943,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     World.RegionSkills RegionFx => GetParent()?.GetNodeOrNull<World.RegionSkills>(RegionSkillsName);
     /// <summary>The field's effect service (<see cref="RegionFx"/>) for the PCs' tails.</summary>
     internal World.RegionSkills EffectService => RegionFx;
-    Ms2.Ui.Skills.TailEffectTable tailTable;
     /// <summary>A PC's tails on this field's effect service, at the tail requests' kind (<see cref="PcTails.Kind"/>);
-    /// Table/tailEffect.xml is read on the first.</summary>
-    public PcTails NewTails() => new(this, tailTable ??= Ms2.Ui.Skills.TailEffectTable.Load(packs));
+    /// Table/tailEffect.xml is read behind the loading screen.</summary>
+    public PcTails NewTails() => new(this, PlayTables.Of(packs).Tails);
     Ms2.Ui.Skills.CostumeSetTable costumeSets;
     Ms2.Ui.Items.ItemDataTable costumeItems;
     internal Ms2.Ui.Skills.CostumeSetTable CostumeSets() => costumeSets ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).CostumeSets;
@@ -2034,6 +2036,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             try { if (!HoldFor(ev)) Apply(ev); }
             catch (Exception ex) { EventFault(ev.GetType().Name, ex); }
         }
+        if (readyInQueue) TakeReadyHeld();
     }
 
     /// <summary>The frame's <see cref="Drain"/>. What it makes is held to a share of the frame's time where it is made, not by
@@ -2041,21 +2044,45 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// far npcs never holds back another object's move or a hit's numbers.</summary>
     void DrainFrame()
     {
-        dressMs = 0; dressed = 0; inFrame = true;
-        try { Drain(); }
-        finally { inFrame = false; }
+        dressed = 0; steps = 0; overdueSince = 0; inFrame = true;
+        duel = IsDuel();
+        if (npcs.Preload is { } preload) preload.AtOnce = duel;
+        StartShare(GetProcessDeltaTime() * 1000);
+        try
+        {
+            Drain();
+            FreeLeavers();
+            // meshes of gear whose player is gone, when nobody waits; where somebody always does, one a frame once many are left
+            for (int n = 0; heldUsers.Count == 0 ? ArrivalTime.Ms < DressMs / 2 : n == 0 && equip.Loose > LooseMost; n++)
+            {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool made = equip.WarmLoose();
+                ArrivalTime.Add(t0);
+                if (!made) break;
+            }
+        }
+        finally { inFrame = false; ArrivalTime.PlayersWait = AnyReady(); }
         if (dressed > DressedAtOnce) DressedAtOnce = dressed;
     }
 
     void Apply(ReplayEvent ev)
     {
+        SpawnCost.Enter(ev switch { UserAddedEvent => SpawnCost.Part.Hooks, NpcAddedEvent => SpawnCost.Part.Npc, SkillDamageEvent => SpawnCost.Part.Damage, _ => SpawnCost.Part.Event });
+        try { Handle(ev); }
+        finally { SpawnCost.Leave(); }
+    }
+
+    void Handle(ReplayEvent ev)
+    {
         switch (ev)
         {
             case UserAddedEvent add:
+                var body = takenBody;   // what hears of the player it replaces below may take another held one
+                takenBody = null;
                 if (add.User.User.CharacterId == selfCharacter) break;
                 // a replaced or leaving PC: PCBase::vfunc_15 (pcbase.cpp:873) clears buffs while the PC is still in the map (worldservice_1.cpp:3216-3220);
                 // ~PC drops its m_spRandomTarget12c8 (pc.cpp:738), and the new PC's starts at 1 (randomtargeteffect.cpp:149)
-                if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); ReleaseSetEffects(old); users.Remove(add.User.ObjectId); playerHide?.RemovePlayer(old.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); LiveSession.Instance?.RandomTargetPcGone(old.ObjectId); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); poses?.Remove(old.Baked); old.Pc.Free(); }
+                if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); ReleaseSetEffects(old); users.Remove(add.User.ObjectId); playerHide?.RemovePlayer(old.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); LiveSession.Instance?.RandomTargetPcGone(old.ObjectId); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); poses?.Remove(old.Baked); FreeBody(old.Pc); }
                 if (old != null) { DropMagicGuide(old); TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                 long dressAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 bool parts = LiveSession.LiveCheck && !SpawnCost.On;
@@ -2063,13 +2090,14 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 if (parts) { SpawnCost.On = true; SpawnCost.Reset(); }
                 try
                 {
-                    var gear = TakeGear(add);
+                    body ??= StartBody(add);
+                    var gear = body.Gear;
                     Remote added;
                     SpawnCost.Enter(SpawnCost.Part.Hooks);
                     // the worker's pixels wait until the mount is built too: its textures are in the same prep
                     try
                     {
-                        added = users[add.User.ObjectId] = Spawn(add.User);
+                        added = users[add.User.ObjectId] = Spawn(add.User, body);
                         UsersSpawned++; ArmCodi();
                         OptimizerAdded(add.User.ObjectId, added);   // PC::vfunc_10's ApplyModeToPlayer (pc.cpp:862)
                         added.PetObjectId = add.User.PetObjectId; added.PetItem = add.User.HasPet ? add.User.Pet : null;
@@ -2093,7 +2121,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 }
                 finally { if (parts) SpawnCost.On = false; }
                 double took = System.Diagnostics.Stopwatch.GetElapsedTime(dressAt).TotalMilliseconds;
-                dressMs += took; dressed++;
+                ArrivalTime.Add(dressAt); dressed++; steps++;
                 if (LiveSession.LiveCheck) GD.Print($"live: other player '{add.User.User.Name}' object {add.User.ObjectId} shown at {add.User.Position}, dressed in {took:0.0} ms" +
                     $" ({(parts ? SpawnCost.Longest() : "")}; collector {(GC.GetTotalPauseDuration() - paused).TotalMilliseconds:0.0} ms)" +
                     $" (main thread reads so far: {EquipApplier.TableMainReads} item tables, {EquipApplier.ItemDataMainReads} item data, {EquipApplier.GearMainReads} gear models, {Mount.ModelsRead} mounts)");
@@ -2120,9 +2148,10 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                     DropMagicGuide(gone);
                     remoteMagics.Remove(rem.ObjectId);
                     hitEffects.Remove(rem.ObjectId);
-                    tags.Remove(gone.Root); bars.Remove(gone.Root); banners?.Remove(gone.ObjectId); gone.Death.Free(); FreeRidee(gone); gone.Pc.Free();
+                    tags.Remove(gone.Root); bars.Remove(gone.Root); banners?.Remove(gone.ObjectId); gone.Death.Free(); FreeRidee(gone); FreeBody(gone.Pc);
                     TargetBar()?.Untrack(gone.ObjectId);      // UIUpperHpBar::vfunc_o70_2: the shown PC's bar goes
                     PcLeft?.Invoke(gone.ObjectId);
+                    PcRemoved?.Invoke(gone.ObjectId);
                     PcDestroyed?.Invoke(gone.Name ?? "");
                     SpawnCost.Leave();
                     if (LiveSession.LiveCheck) GD.Print($"live: other player {gone.Name} (object {rem.ObjectId}) left");
@@ -2482,6 +2511,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         float dt = (float)System.Math.Min(delta, MaxFrameDt);
         damageCarry?.Pump();   // the records that waited for the pick budget first, in order, before this frame's
         DrainFrame();
+        HandCasts();
         // PCBase::vfunc_53 for each PC, once per drawn frame with that frame's time (the local player's step)
         // and PC's update for each (pc.cpp:4468-4470): FUN_1416615f0, the invincible blink and end, then FUN_141661ac0, the
         // confirm count expiring at its end tick
@@ -2492,6 +2522,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         LiveSession.Instance?.Breakables.UpdateOnce(Engine.GetProcessFrames(), now, unchecked((int)tick));
         var forceRegions = ForceRegionsOf();
         pcPlayout.Tick(dt);
+        SpawnCost.Enter(SpawnCost.Part.Step);
         foreach (var a in users.Values)
         {
             GiveForceZones(a, forceRegions);   // FUN_141bc8420's zones, read in each PC's move (pcbase.cpp:1771-1775)
@@ -2500,6 +2531,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             if (a.Invincible.Blink.Active && a.Invincible.Tick(now, a.Visual)) a.Invincible.End(a.Visual, RegionFx);
             a.Death.Revival.Expire(tick);
         }
+        SpawnCost.Leave();
         if (pathTraceOn && LivePathTrace.On) TracePaths();
         TickOptimizer(dt);   // COptimizer::Update (optimizer.cpp:158), the world tick's
         if (DrawTables.Mode == Ms2.Formats.Options.DrawTablesChoice.Mode.Crowds) TickTables(dt);

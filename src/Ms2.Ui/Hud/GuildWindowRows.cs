@@ -10,7 +10,7 @@ public sealed record GuildSearchRow(string Guild, string GuildId, int Level, str
 }
 
 public sealed record GuildMemberRow(string Name, string Location, string Info, int Trophy, int Level, int Job, long Contribution, long TotalContribution,
-    long ItemLevel, string Memo, string Photo, bool Master, bool Me, int Grade, int Raid, bool Offline);
+    long ItemLevel, string Memo, string Photo, bool Master, bool Me, int Grade, int Raid, bool Offline, long Seen = 0);
 
 public sealed record GuildAcceptRow(string CharId, string Name, string Info, int Trophy, string RequestId, string Photo);
 
@@ -62,7 +62,7 @@ static class GuildRows
         Text(o, "capacityText"), Text(o, "requestSn"), Int(o, "state"));
     public static GuildMemberRow Member(object o) => new(Text(o, "charname"), Text(o, "location"), Text(o, "memberInfo"), Int(o, "trophy"), Int(o, "level"),
         Int(o, "jobCode"), (long)Number(o, "contribution"), (long)Number(o, "totalContribution"), (long)Number(o, "itemLevel"), Text(o, "memo"), Text(o, "imgpath"),
-        Flag(o, "master"), Flag(o, "isMe"), Int(o, "grade"), Int(o, "raid"), Flag(o, "offline"));
+        Flag(o, "master"), Flag(o, "isMe"), Int(o, "grade"), Int(o, "raid"), Flag(o, "offline"), (long)Number(o, "lastSeen"));
     public static GuildAcceptRow Accept(object o) => new(Text(o, "charSn"), Text(o, "charname"), Text(o, "memberInfo"), Int(o, "trophy"), Text(o, "requestSn"), Text(o, "imgpath"));
     public static GuildSkillRow Skill(object o) => new(Int(o, "id"), Int(o, "type"), Text(o, "skillName"), Text(o, "requireFund"), Flag(o, "isEnough"), Flag(o, "isMaster"),
         Int(o, "saleRate"), Text(o, "skillInfo"), Text(o, "skillDesc"), Int(o, "state"), Text(o, "stateString"), Text(o, "imgpath"), Int(o, "remainCoolSec"),

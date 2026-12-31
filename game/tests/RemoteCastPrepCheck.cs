@@ -20,6 +20,7 @@ namespace Ms2Godot.Tests;
 /// - after the spawn and the preload's steps, the first cast's effects (the cast's own files, then the chained skills' and
 ///   additional effects' files, played where a cast plays them) decode no texture or flipbook frame on the main thread;
 /// - the other player's skills are not kept with the npcs' (their hit sounds stay the own pc's and the npcs');
+/// - the casts are listed on a worker: the frame that shows the player hands none on;
 /// - a second player of the same job and skills (the other gender) lists no file again.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -170,9 +171,10 @@ public partial class RemoteCastPrepCheck : Node3D
         ulong until = Time.GetTicksMsec() + 5000;
         while ((!layer.Tracker.Events.IsEmpty || layer.HeldUsers > 0 || !layer.HasUser(10)) && (n++ < 600 || Time.GetTicksMsec() < until)) await Frame();
         Check(layer.HasUser(10), "the player was not shown");
+        Check(layer.CastsWaiting == 1, "the casts were handed on in the frame that showed the player");
         Check(layer.CastSkillsSkipped == skipped0, $"the prefetch left {layer.CastSkillsSkipped - skipped0} of the player's skills out (the scene picks them within the budgets)");
         n = 0;
-        while (preload.Pending > 0 && n++ < 6000) await Frame();
+        while ((layer.CastsWaiting > 0 || preload.Pending > 0) && n++ < 6000) await Frame();
         for (int i = 0; i < 4; i++) await Frame();
         Check(preload.Pending == 0, $"the preload still had {preload.Pending} files after {n} frames");
         int listed = preload.NpcFiles.Count;
@@ -197,14 +199,39 @@ public partial class RemoteCastPrepCheck : Node3D
         Check(chainDecodes.Count == 0, $"the chained skills' and additional effects' files decoded {chainDecodes.Count} textures on the main thread (first {string.Join(", ", chainDecodes.Take(3))})");
 
         // the same job and skills on the other gender: its casts are new keys, the skills are walked already
+        int casts = layer.CastsListed;
         layer.Tracker.AddUser(new UserAddedEvent(0, User(11, 1 - gender, best.Job, levelled), false));
         n = 0;
         until = Time.GetTicksMsec() + 5000;
         while ((!layer.Tracker.Events.IsEmpty || layer.HeldUsers > 0 || !layer.HasUser(11)) && (n++ < 600 || Time.GetTicksMsec() < until)) await Frame();
         Check(layer.HasUser(11), "the second player was not shown");
+        n = 0;
+        while (layer.CastsWaiting > 0 && n++ < 6000) await Frame();
+        Check(layer.CastsWaiting == 0 && layer.CastsListed == casts, $"the second player's casts were listed again ({layer.CastsListed - casts} more, {layer.CastsWaiting} players waiting)");
         Check(preload.NpcFiles.Count == listed && preload.Pending == 0,
             $"a second player of the same skills listed {preload.NpcFiles.Count - listed} files again ({preload.Pending} pending)");
         GD.Print($"remote cast prep: second player, files listed {preload.NpcFiles.Count - listed} more");
+
+        // a cast whose hand-over throws: the frames and the next player's casts go on
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+        layer.Tracker.AddUser(new UserAddedEvent(0, User(12, gender, best.Job, levelled), false));
+        until = Time.GetTicksMsec() + 5000;
+        while (layer.CastsWaiting == 0 && Time.GetTicksMsec() < until) await Frame();
+        var asks = (System.Collections.IEnumerable)typeof(RemoteLayer).GetField("castAsks", Any)!.GetValue(layer);
+        foreach (var ask in asks)
+        {
+            ask.GetType().GetField("Casts")!.SetValue(ask, new List<(int Id, int Level)> { (-7, 1) });   // no list was made for it
+            ask.GetType().GetField("Normal")!.SetValue(ask, 1);
+        }
+        Check(layer.CastsWaiting == 1, $"{layer.CastsWaiting} players' casts wait (1 expected)");
+        for (int i = 0; i < 10; i++) await Frame();
+        Check(layer.CastsWaiting == 0, "a cast whose hand-over throws is tried again each frame");
+
+        // where players fight each other no effect waits for its files
+        Check(!preload.AtOnce, "effects do not wait in a field without a fight between players");
+        layer.IsDuel = static () => true;
+        await Frame(); await Frame();
+        Check(preload.AtOnce, "effects wait where players fight each other");
     }
 
     void Done()

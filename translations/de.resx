@@ -573,6 +573,9 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>Hake zuerst Briefe an.</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>Alle Post abholen</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>Hier kann kein Brief angehakt werden.</value>
   </data>
@@ -971,6 +974,21 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   </data>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>Hier wartet noch keine Belohnung.</value>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>Alle abholen</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Zuletzt online</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>Kanal</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Looks suchen</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Kampfgesicht</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Einen Moment bitte.</value>
@@ -2423,6 +2441,12 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>Webadressen im Chat lassen sich anklicken. Ein Fenster zeigt die Adresse und fragt nach, bevor dein Browser sich öffnet.</value>
   </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>Übersetzungen empfangen</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>Zeilen anderer Spieler kommen vom Server übersetzt; mit der Maus darüber oder durch Antippen siehst du das Original. Aus zeigt stattdessen das Original. Der Server übersetzt, was du tippst, egal was hier steht. Nur auf einem Server sichtbar, der übersetzt.</value>
+  </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>Standard: An.</value>
   </data>
@@ -2648,6 +2672,15 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
     <value>Standard: Aus. Hebt die Bildrate auf langsamen Grafikkarten.</value>
   </data>
+  <data name="$s_ms2godot_opt_renderer" xml:space="preserve">
+    <value>Grafikmodus</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
+    <value>Wie der Grafikchip des Handys das Spiel zeichnet. Mobile ist für Handys, die mit Forward+ Fehler zeigen oder das Spiel beenden. Ohne Leuchten und andere Bildeffekte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
+    <value>Standard: Automatisch (Forward+, wo es läuft). Gilt nach einem Neustart.</value>
+  </data>
   <data name="$s_ms2godot_opt_texture_detail" xml:space="preserve">
     <value>Texturdetails</value>
   </data>
@@ -2671,6 +2704,33 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
     <value>Standard: 4x. Mehr kostet etwas Grafikleistung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadow_quality" xml:space="preserve">
+    <value>Schattenqualität</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_low" xml:space="preserve">
+    <value>Schatten: Niedrig</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_medium" xml:space="preserve">
+    <value>Schatten: Mittel</value>
+  </data>
+  <data name="$s_ms2godot_opt_shadows_high" xml:space="preserve">
+    <value>Schatten: Hoch</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_sharp_the_shadows_on_the_ground" xml:space="preserve">
+    <value>Wie scharf die Schatten auf dem Boden sind und wie weit sie reichen. Mittel hat weichere Kanten. Niedrig hat verschwommene Schatten nur nahe deiner Figur; das hilft schwachen Grafikkarten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_high_the_originals_shadows" xml:space="preserve">
+    <value>Standard: Hoch (die Schatten des Originals).</value>
+  </data>
+  <data name="$s_ms2godot_opt_simple_round_shadows_under_characters" xml:space="preserve">
+    <value>Einfache runde Schatten unter Figuren</value>
+  </data>
+  <data name="$s_ms2godot_opt_players_npcs_and_monsters_have_a_round_shadow" xml:space="preserve">
+    <value>Spieler, NPCs und Monster haben einen einfachen runden Schatten unter den Füßen statt eines Schattens in ihrer eigenen Form.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_as_the_graphic_quality_sets_it" xml:space="preserve">
+    <value>Standard: wie die Grafikqualität es vorgibt.</value>
   </data>
   <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
     <value>Kantenglättung</value>
@@ -3493,9 +3553,6 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
     <value>Stärke des Bildschirmwackelns: {0}% (gesperrt)</value>
-  </data>
-  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
-    <value>Zum ersten Treffer</value>
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>In local.cfg festgelegt.</value>
@@ -4384,5 +4441,11 @@ Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
 - Keine Kopien dessen, was eine Marke oder ein Werk ausmacht.
 - Nichts, was andere Spieler verletzen kann.
 - Nichts Sexuelles: Hier spielen Menschen jeden Alters.</value>
+  </data>
+  <data name="$s_ms2godot_instrument_octave" xml:space="preserve">
+    <value>Oktave</value>
+  </data>
+  <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
+    <value>In deiner Tasche sind keine Notenblätter.</value>
   </data>
 </root>

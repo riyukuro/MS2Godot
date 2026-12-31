@@ -108,6 +108,7 @@ public partial class HudScene
         {
             LoadMovie = LoadFameNotify,
             UnloadMovie = UnloadFameNotify,
+            TickMs = () => (uint)Time.GetTicksMsec(),
             QuestType = id => FameQuests().Quest((int)id)?.Type,
             QuestAlliance = id => FameQuests().Quest((int)id)?.Alliance,
         };
@@ -136,7 +137,7 @@ public partial class HudScene
     {
         if (fameNotifyMovie != null || fameNotifySlot == null || !IsInstanceValid(fameNotifySlot)) return;
         FameNotify.Fame = FameTextsNow();
-        var m = new MovieDialog(assets, FameNotify, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        var m = NewFameNotify();
         if (Ms2Godot.Net.LiveSession.LiveCheck)
             GD.Print($"live: fame notice load {m.Loaded}: {string.Join(",", FameNotify.Pending)}");
         // a failed load leaves m_30 false, so the next Queue*Banner or OnFadeInComplete calls vfunc_2 again

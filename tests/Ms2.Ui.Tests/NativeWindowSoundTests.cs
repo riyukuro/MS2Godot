@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ms2.Audio;
 using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
@@ -30,7 +31,7 @@ public class NativeWindowSoundTests
         [nameof(CharacterWindow)] = new[] { "None", "Body", "DragBar", "Wedding", "Slot", "Avatar", "TitleTrack", "StatTrack",
             "StatPoint", "PointsLeft", "StatLine", "ItemLevel", "Attack", "Defense", "Job", "Level", "Trophies" },
         [nameof(CommunityWindow)] = new[] { "None", "Panel", "Bar", "ScrollTrack" },
-        [nameof(CommunityQueryWindow)] = new[] { "None", "Panel", "Bar", "Name", "Memo" },
+        [nameof(CommunityQueryWindow)] = new[] { "None", "Bar", "Name", "Memo" },
         [nameof(ChatWindow)] = new[] { "None", "Panel", "Bar", "Log", "ScrollThumb", "ScrollTrack", "Resize", "Input", "Preview" },
         [nameof(GroupChatWindow)] = new[] { "None", "Panel", "Bar", "Log", "ScrollThumb", "ScrollTrack", "MemberThumb", "MemberTrack",
             "Resize", "Input", "Member", "Preview" },
@@ -111,6 +112,30 @@ public class NativeWindowSoundTests
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Locate", "Attack", "MissionPanel", "RewardSlot" },
         [nameof(PetSystemWindow)] = new[] { "None", "Body", "Bar", "Track", "Pet", "TalentIcon", "Slot", "Cell", "Card", "Food", "Put", "Target", "Result" },
         [nameof(ItemLockWindow)] = new[] { "None", "Body", "Bar", "Slot" },
+        [nameof(SystemShopWindow)] = new[] { "None", "Body", "Bar", "Icon", "Bait" },
+        [nameof(ArenaWindow)] = new[] { "None", "Body", "Bar", "Reward" },
+        [nameof(RankDuelWindow)] = new[] { "None", "Body", "Bar", "ObserveInfo", "GradeInfo" },
+        [nameof(DuelResultWindow)] = new[] { "None", "Body" },
+        [nameof(WatchWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(SurvivalLobbyWindow)] = new[] { "None", "Body", "Bar", "GradeInfo", "Reward" },
+        [nameof(SurvivalResultWindow)] = new[] { "None", "Body", "Bar", "Bonus", "Item" },
+        [nameof(PlayInstrumentWindow)] = new[] { "None", "Body", "Bar", "Slot", "White", "Black", "Help", "Lower", "Upper" },
+        [nameof(AttendGiftWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(ClubWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(AllianceQuestWindow)] = new[] { "None", "Body", "Bar", "Track", "Item", "Officer" },
+        [nameof(HomeInfoWindow)] = new[] { "None", "Body", "Bar", "Track", "Close" },
+        [nameof(HomeMenuWindow)] = new[] { "None", "Body" },
+        [nameof(HousingPointWindow)] = new[] { "None", "Body", "Bar", "Close", "Up", "Down", "Thumb", "Track", "Help", "Gift" },
+        [nameof(ConstructHelpWindow)] = new[] { "None", "Body", "Bar", "Close", "Up", "Down", "Thumb", "Track" },
+        [nameof(CubeBillWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track" },
+        [nameof(CubePaletteWindow)] = new[] { "None", "Body", "Bar", "Track", "Close", "Search", "Picture" },
+        [nameof(VipWindow)] = new[] { "None", "Body", "Bar", "Track", "Effect" },
+        [nameof(OfferWindow)] = new[] { "None", "Body", "Bar", "Item" },
+        [nameof(SalonsWindow)] = new[] { "None", "Body" },
+        [nameof(ServiceBillWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(SceneExitWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(ClosetWindow)] = new[] { "None", "Body", "Bar", "Item", "Help" },
+        [nameof(BeautyWindow)] = new[] { "None", "Body", "Bar", "Fee", "ChoiceBar", "Table", "Red", "Green", "Blue", "Find" },
     };
 
     /// <summary>The windows for fingers are apart: there a press may begin a swipe, so the tap clicks (<see cref="Phone.PhoneWindow.Click"/>).
@@ -172,6 +197,119 @@ public class NativeWindowSoundTests
         var s = PressSounds.Of((Part.None, "no part"), (Part.Text, "a text")).With("own", Part.Own);
         Assert.That(Enum.GetValues<Part>().Select(p => s[(int)p]), Is.EqualTo(new[] { null, UiSound.ButtonClick, null, "own" }));
         Assert.That(UiSound.ButtonClick, Is.EqualTo("button_click"));
+    }
+}
+
+/// <summary>
+/// Our own windows and pages, which the original does not have (the setup's forms, the server select page with its questions, the
+/// registration, the banners, the settings' copy): their buttons click as the original's do. A new control, page or window without its
+/// sound fails here.
+/// </summary>
+public class OwnWindowSoundTests
+{
+    static DirectoryInfo Game()
+    {
+        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "game", "ui", "native"))) dir = dir.Parent;
+        Assert.That(dir, Is.Not.Null, "the game's source");
+        return new DirectoryInfo(Path.Combine(dir.FullName, "game"));
+    }
+
+    /// <summary>The source a player's build has; the checks and the debug tools are not in it.</summary>
+    static IEnumerable<(string Name, string Text)> Sources(string pattern)
+    {
+        var game = Game();
+        foreach (var top in game.GetDirectories().Where(d => d.Name is not ("tests" or "devtools" or "bin" or "obj" or "addons") && !d.Name.StartsWith('.')))
+            foreach (var f in top.EnumerateFiles(pattern, SearchOption.AllDirectories))
+                yield return (Path.GetRelativePath(game.FullName, f.FullName).Replace('\\', '/'), File.ReadAllText(f.FullName));
+    }
+
+    const string Pressed = "Button|OptionButton|CheckBox|CheckButton|LinkButton|TextureButton|MenuButton|ColorPickerButton|ConfirmationDialog|AcceptDialog";
+    /// <summary>What ButtonClicks has no sound for yet: a page that takes one gives it one there first.</summary>
+    const string Unknown = "TabContainer|TabBar|ItemList|HSlider|VSlider|SpinBox|PopupMenu|ColorPicker";
+
+    /// <summary>The plain controls without a sound, as "type at its place".</summary>
+    internal static List<string> SilentControls(string text)
+    {
+        var silent = new List<string>();
+        bool Own(string type) => Regex.IsMatch(text, $@"\b(class|record|struct) {type}\b");
+        foreach (Match m in Regex.Matches(text, $@"\bnew (?:Godot\.)?({Pressed})\b(?=\s*[({{])"))
+            if (!Own(m.Groups[1].Value) && !Regex.IsMatch(text[End(text, m.Index + m.Length)..], @"^\s*\.Clicks(OnTap)?\(\)")) silent.Add($"{m.Groups[1].Value} at {m.Index}");
+        foreach (Match m in Regex.Matches(text, $@"\bnew (?:Godot\.)?({Unknown})\b\s*[({{]|\b({Pressed}|{Unknown}) \w+ = new\s*[({{]"))
+            if ((m.Groups[1].Success ? m.Groups[1] : m.Groups[2]).Value is var type && !Own(type)) silent.Add($"{type} at {m.Index}");
+        return silent;
+    }
+
+    /// <summary>Behind the arguments and the initializer that begin at <paramref name="at"/>.</summary>
+    static int End(string s, int at)
+    {
+        for (int depth = 0; at < s.Length; at++)
+        {
+            if (s[at] is '(' or '{') depth++;
+            else if (s[at] is ')' or '}' && --depth == 0)
+            {
+                int next = at + 1;
+                while (next < s.Length && char.IsWhiteSpace(s[next])) next++;
+                if (s[at] == '}' || next >= s.Length || s[next] != '{') return at + 1;
+            }
+        }
+        return s.Length;
+    }
+
+    [Test]
+    public void EveryPlainControlOfOurPagesClicks()
+    {
+        var silent = new List<string>(); int pages = 0;
+        foreach (var (name, text) in Sources("*.cs"))
+        {
+            silent.AddRange(SilentControls(text).Select(s => $"{name}: {s}"));
+            if (text.Contains(".Clicks()") || text.Contains(".ClicksOnTap()")) pages++;
+        }
+        foreach (var (name, text) in Sources("*.tscn"))
+            silent.AddRange(Regex.Matches(text, $"type=\"({Pressed}|{Unknown})\"").Select(m => $"{name}: {m.Groups[1].Value}"));
+        Assert.That(silent, Is.Empty, "a plain control of ours makes no sound: end its construction with .Clicks() (ButtonClicks)");
+        Assert.That(pages, Is.GreaterThanOrEqualTo(8));
+    }
+
+    [TestCase("var b = new Button { Text = \"a\" };", 1)]
+    [TestCase("var b = new Button { Text = F(1), Size = new Vector2(1, 2) }.Clicks();", 0)]
+    [TestCase("Add(new Button());", 1)]
+    [TestCase("Add(new Button() { Text = \"a\" }.ClicksOnTap());", 0)]
+    [TestCase("Button b = new();", 1)]
+    [TestCase("var s = new HSlider { };", 1)]
+    [TestCase("class Button { } var b = new Button();", 0)]
+    public void AControlWithoutItsSoundIsFound(string text, int silent) => Assert.That(SilentControls(text), Has.Count.EqualTo(silent));
+
+    /// <summary>The places of ours outside the native controls that take the mouse themselves, and what sounds there.</summary>
+    static readonly Dictionary<string, string> TakesTheMouse = new()
+    {
+        ["ui/ButtonClicks.cs"] = "a game pad's A on a plain button: clicks",
+        ["ui/QuickSetup.cs"] = "the steps of a choice: clicks",
+        ["ui/launch/PhoneFilesPage.cs"] = "a row with a mark: clicks",
+        ["ui/launch/ServerPlainPage.cs"] = "the double click on a row, whose button clicks",
+        ["ui/launch/ServerDesktopPage.cs"] = "ServerWindow",
+        ["ui/launch/ServerPhonePage.cs"] = "ServerPhoneWindow",
+        ["ui/launch/RegisterPage.cs"] = "RegisterWindow",
+        ["ui/launch/RegisterPhonePage.cs"] = "RegisterPhoneWindow",
+        ["ui/launch/RegisterEntry.cs"] = "RegisterButton and RegisterPhoneButton",
+        ["ui/HudScene.DungeonReviveCounter.cs"] = "the original's counter, which is only dragged: silent",
+        ["ui/HudScene.CutSceneVideo.cs"] = "hands the mouse to the movie, which has its own sounds",
+    };
+
+    [Test]
+    public void EveryPlaceOfOursThatTakesTheMouseIsKnown() =>
+        Assert.That(Sources("*.cs").Where(f => !f.Name.StartsWith("ui/native/") && (f.Text.Contains("void _GuiInput(") || f.Text.Contains(".GuiInput +="))).Select(f => f.Name),
+            Is.EquivalentTo(TakesTheMouse.Keys), "a page of ours takes the mouse: give its buttons their sound and list it here");
+
+    /// <summary>The windows of ours that are no native windows of the original's take the mouse from their page. Each is pressed part by part in
+    /// its own tests (ServerBrowserTests, RegisterWindowTests).</summary>
+    [Test]
+    public void EveryWindowOfOursIsPressedInATest()
+    {
+        var own = typeof(Launch.ServerWindow).Assembly.GetTypes().Where(t => t is { IsClass: true, IsAbstract: false } && t.Namespace == typeof(Launch.ServerWindow).Namespace
+            && t.GetMethods().Any(m => m.Name == "MouseDown"));
+        Assert.That(own.Select(t => t.Name), Is.EquivalentTo(new[] { nameof(Launch.ServerWindow), nameof(Launch.ServerPhoneWindow), nameof(Launch.RegisterWindow),
+            nameof(Launch.RegisterPhoneWindow), nameof(Launch.RegisterButton), nameof(Launch.RegisterPhoneButton) }));
     }
 }
 

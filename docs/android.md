@@ -6,8 +6,8 @@ own to the phone.
 
 ## Get it
 
-The client pre-releases on [Releases](https://github.com/riyukuro/MS2Godot/releases) carry
-`MS2Godot-<commit>-android-arm64.apk`, from the first engine release with an Android template on. A pre-release whose APK could
+The client releases on [Releases](https://github.com/riyukuro/MS2Godot/releases) carry
+`MS2Godot-<commit>-android-arm64.apk`, from the first engine release with an Android template on. A release whose APK could
 not be made says so in its notes; take an older one then. Download the file on the phone and open it, or use
 `adb install -r <file>` from a PC. Then copy the game data:
 [Put it on the phone with your own game data](#put-it-on-the-phone-with-your-own-game-data).
@@ -36,7 +36,7 @@ finger (a tap is a mouse click there).
 ## What the phone needs
 
 - Android 10 or newer, 64-bit ARM, Vulkan 1.1 or newer. An older Android refuses the app: most of those phones have no Vulkan 1.1.
-- About 16 GB free: 14 GB of game data, the app (120 to 135 MB) and 0.7 GB of caches made at the first start. A phone
+- About 16 GB free: 14 GB of game data, the app (about 165 MB, 340 MB installed) and 0.7 GB of caches made at the first start. A phone
   whose GPU cannot read desktop textures keeps converted ones too, up to 1 GB (see below).
 - 6 GB of memory or more is advised.
 - No keyboard: the phone's own opens for every text field. With a Bluetooth or USB keyboard connected it stays closed. A pad
@@ -81,6 +81,34 @@ version, `gradle --write-verification-metadata sha256 generateGodotMonoTemplates
 `GRADLE_USER_HOME`, writes the list again (`gradle/verification-metadata.xml` there).
 
 `etcpak_export_templates=yes`, which the script sets, keeps the converter for the textures ([Textures](#textures)) in the app.
+
+## Compiled ahead of time
+
+A phone has no compiled code of a .NET app: Mono compiles each C# method the first time it runs, on the thread that calls it, and
+again at every start. An Android release export therefore compiles the methods of a recorded play session ahead of time
+(`tools/android/aot`), into one library for each assembly, `lib/<processor>/lib<assembly>.dll.so`. What the recording does not
+hold is compiled on the phone as before, and so is the UI code, which is made on the phone from your own game files.
+
+- It takes about half a minute and the NDK of `engine/android-sdk.txt`, on Linux only. The export says `AOT: <n> methods in <n> libraries`.
+  `MS2_ANDROID_AOT=0` leaves it out: a smaller app that starts slower. Without that, a release export in which nothing was compiled fails.
+- Not everything is compiled, only what was recorded: the whole of `MS2Godot.dll` is more code than a 64-bit ARM library can jump across.
+- They are linked without relaxation: Mono reads the entries of their jump tables on arm64 and aborts at one the linker rewrote. x64 has no
+  such step, so an x64 emulator build proves nothing about it: `tools/release/package-check.py` looks at every entry of the arm64 APK.
+- The engine finds the libraries with a change of ours ([engine changes](engine-changes.md)). An older one would ignore them, so the export stops at its template.
+- `tools/android/aot/client.aotprofile.xz` is the recording: names of methods, nothing of the game's data. A method that was renamed
+  or changed its parameters since is left out without a word, so a new one now and then keeps the gain. Only the numbers in the names
+  Godot generates for a node class (every new member moves them) are brought up to date at the export.
+
+**A new recording** belongs to every stable release, and is due when the export says `AOT profile: make a new recording`: more than a
+twentieth of the recorded methods of our own code is gone, or the recording is older than 30 days. With an emulator (its system image
+must allow `adb root`, screen 3120x1440) that has the app set up with your game data, and a server of your own as the first in its list:
+
+```sh
+python3 -I tools/android/aot/record.py ../export/MS2Godot.apk --user <account> --password-file <file>
+```
+
+It installs the APK, logs in and plays for about four minutes: walk, fight, the main windows twice, two changes of map. Its help lists the
+steps. `--by-hand` records what you play yourself, `--keep` adds to the recording there is. Commit `client.aotprofile.xz` afterwards.
 
 ## Put it on the phone with your own game data
 
@@ -185,10 +213,50 @@ Reset in the options goes back to these values.
 `MS2_PHONE=1` gives a desktop build with the test hooks the same start values. If a phone is still too slow, check
 that the HDR option (the bloom) is off, then set the resolution scale one step lower.
 
+While you are connected to a server and the app is in front, it asks Android to keep the Wi-Fi awake between packets
+(`WIFI_MODE_FULL_LOW_LATENCY`; the permission for it is `WAKE_LOCK`, which Android gives without a question). Else a phone saves power
+there, and an answer of the server can wait in the router.
+
+## When the game dies on a phone
+
+A phone keeps no log file of the game. Two things help instead:
+
+- **The bug report text** (Interface > Client, "Copy info for a bug report") says how the last run that died ended, on
+  Android 11 and newer: the reason the system wrote down (low memory, a crash in native code, not responding), the memory
+  the game had, and the step it was in with the memory that was free when the step began. The steps are those of the start
+  (`setup: ...`), of the graphics warm-up (`warm-up: ...`, `warm-up field: ...`) and of a field load (`field: ...`),
+  `game/scripts/LoadStep.cs`. The line is in `last-end.txt` in the app's own folder. A device that cannot report kills for want
+  of memory calls them "killed by a signal (2/9)".
+- **A graphics warm-up that ended the game is not tried again** (`game/scripts/PipelineWarmupGuard.cs`): the next start goes on to
+  the login, and the pipelines compile as they are met. A new driver, a new engine or new shaders try it once more. The
+  report text says so, and so does the log (`pipeline warm-up: skipped`). Closing the app while it warms up does not count, unless
+  the device calls that a kill by signal 9. A kill with the screen off counts (importance up to 325 in the system's record).
+  A desktop skips it after the second such end in a row: one may be a power cut or a player who ended the game.
+
 ## Forward+ or Mobile
 
-The app uses the engine's Forward+ renderer, the same as on a desktop. The engine's Mobile renderer costs less on a phone's
-GPU, and leaves this out:
+The app uses the engine's Forward+ renderer, the same as on a desktop, wherever it works. Some drivers refuse it: the shader
+compiler `EV031.32.02.*` of Qualcomm's driver (seen on an Adreno 640) gives up on Forward+'s larger pipelines (`PSEUDOIMUL32
+must not be seen here`), and what they would draw is missing. The engine's Mobile renderer has smaller shaders.
+
+The choice (`src/Ms2.Formats/Options/RendererChoice.cs`, `game/scripts/RendererStart.cs`):
+
+1. **Options, Graphics, Performance, Renderer** (phones only; `[render] renderer=auto|forward_plus|mobile`, `MS2_RENDERER`): a
+   choice made there holds.
+2. Auto takes Mobile on a driver with that compiler.
+3. Auto takes Mobile where the graphics warm-up ended the game with Forward+ and Forward+ never finished one on that GPU
+   (`renderer-failed.txt` in the app's own folder). A new driver or a new engine tries Forward+ again. Only an end the graphics can
+   have caused counts (`CrashMarker.GraphicsDeath`): a crash in native code, or a kill while the game was on the screen. A kill
+   with the screen off, an empty battery, "not responding" and closing the app do not. Android 10 and older do not say how a run
+   ended: there every end counts but one before the phone's last start. Who has such a phone and wants Forward+ chooses it
+   by hand; "Auto" goes back to Mobile.
+4. Everything else is Forward+.
+
+The engine takes its renderer before the game's code runs, so a phone that needs the other one starts the engine twice, each time
+the game is opened. The log says `renderer choice: ...` with the driver's own description, and the bug report text says why. Each
+renderer has its own warm-up.
+
+Mobile costs less on a phone's GPU, and leaves this out:
 
 | Effect | On Mobile |
 |---|---|
@@ -203,10 +271,7 @@ GPU, and leaves this out:
 | Lights | at most 8 point and 8 spot lights on one mesh |
 | Water, ground marks of skills, screen brightness | their shaders build for Mobile; not compared by eye |
 
-All of the game's shaders build for Mobile. To try it, set `renderer/rendering_method.mobile="mobile"` in
-`game/project.godot` before the export. On a desktop, add `--rendering-method mobile`.
-
-Forward+ stays the choice until a real phone has been measured. Try the settings above first: they cost less of the look.
+All of the game's shaders build for Mobile. On a desktop, `--rendering-method mobile` shows it.
 
 ## Memory
 
@@ -264,6 +329,28 @@ A third round, measured the same way (2026-12-28; one run each):
 - Engine patches 0115 and 0116 let a shader's compiled bytes go once loaded and keep its source once: about 70 MiB.
 
 The emulator's own graphics layer holds about 270 MiB of what is left; a phone's driver will take another amount.
+
+A fourth round looked at the highest moment of each step instead of a field at rest, because Android ends the game while a field loads
+(2026-12-30; emulator with 6 GB, 3120x1440, empty shader and pipeline caches; process memory, swap and video memory together, in MiB;
+the mean of three runs, and the lowest and highest). "Before" is the release of 2026-12-29:
+
+| Highest while | Before | Now, Forward+ | Now, Mobile |
+|---|---|---|---|
+| First start: preparing the graphics | 1946 (1927 to 1960) | 1842 (1814 to 1865) | 1587 (1580 to 1593) |
+| Character select | 1969 (1889 to 2103) | 1883 (1853 to 1917) | 1724 (1657 to 1768) |
+| Entering the first field | 2492 (2472 to 2510) | 2337 (2318 to 2365) | 2215 (2159 to 2266) |
+| Changing to a second, third and fourth field | 2579 (2559 to 2609) | 2380 (2362 to 2404) | 2234 (2185 to 2295) |
+| Changing to a fifth, a big town | 2629 (2616 to 2654) | 2555 (2537 to 2566) | 2414 (2386 to 2453) |
+
+At the character select the ranges of "Before" and Forward+ overlap; in every other row the three columns are apart. Entering the
+first field took 15 to 16 s in all nine runs. The first session after an emulator start is left out: it can be much slower than the
+later ones, whatever the build. Android ended the game in none of these runs, nor in earlier ones with 4 GB or with 1.5 GB free.
+
+- The picture kept for the loading screen had 3D buffers of its own, up to 120 MiB at 3120x1440 on each change of map.
+- The field left behind is collected before the next one is built, not after it (about 0.2 s under the loading screen).
+- "Texture detail: Reduced" takes about 35 MiB of video memory off these moments (one run).
+- Empty the caches before comparing two builds: the pipeline cache keeps what every build before had made, and the emulator's
+  graphics layer holds the whole file in memory.
 
 While the game is not in front it gives memory back (`game/scripts/BackgroundMemory.cs`), 3 seconds after the pause: windows' pictures and
 atlases that are not open, models and textures nothing shows, the garbage of the managed heap, the C library's free pages. What the

@@ -198,8 +198,9 @@ public sealed class EmotionTable
 {
     readonly PackSet packs;
     readonly string type;
-    readonly Dictionary<uint, EmotionGroup> groups = new();
-    Dictionary<string, EmotionGroup> common;
+    // a read of one group keeps no other thread from a group already read
+    readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Lazy<EmotionGroup>> groups = new();
+    readonly Lazy<Dictionary<string, EmotionGroup>> common;
 
     /// <summary>The CEmotionManager libraries (@0x1411bf010): "Item" and "Npc".</summary>
     public const string Item = "Item", Npc = "Npc";
@@ -208,6 +209,7 @@ public sealed class EmotionTable
     {
         this.packs = packs;
         this.type = type;
+        common = new(LoadCommon);
     }
 
     /// <summary>The library's file of an id (ReadEmotionGroup: "%s/%08u.xml" under Emotion).</summary>
@@ -216,11 +218,9 @@ public sealed class EmotionTable
     /// <summary>GetGroup (@0x1411bde10): the group of an id, read once; null when it has none.</summary>
     public EmotionGroup Group(uint id)
     {
-        lock (groups)
-        {
-            if (!groups.TryGetValue(id, out var g)) groups[id] = g = ReadGroup(id);
-            return g;
-        }
+        if (!groups.TryGetValue(id, out var g)) g = groups.GetOrAdd(id, new Lazy<EmotionGroup>(() => ReadGroup(id)));
+        try { return g.Value; }
+        catch { groups.TryRemove(new(id, g)); throw; }   // a read that failed is asked again
     }
 
     /// <summary>ReadEmotionGroup (@0x1411be610, :349-385).</summary>
@@ -242,11 +242,7 @@ public sealed class EmotionTable
     /// <summary>GetCommonGroup (@0x1411beb50): a common group by file name (any case), null when none.</summary>
     public EmotionGroup CommonGroup(string name)
     {
-        lock (groups)
-        {
-            common ??= LoadCommon();
-            return common.TryGetValue(name ?? "", out var g) ? g : null;
-        }
+        return common.Value.TryGetValue(name ?? "", out var g) ? g : null;
     }
 
     /// <summary>LoadCommon (@0x1411bdf80, :288-313): every emotion/common/*.xml under its file name; the load stops at

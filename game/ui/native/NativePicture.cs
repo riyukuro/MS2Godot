@@ -105,6 +105,11 @@ public sealed class NativePicture
     internal bool NeedsTexture;
     /// <summary>Whether the symbol had a child the picture was to show.</summary>
     internal bool Took;
+    /// <summary>The outlines of its clips as meshes, while there are any.</summary>
+    internal ClipShapes Shapes;
+    bool? outlined;
+    /// <summary>Its clips have outlines that could be drawn as meshes, and those are not there.</summary>
+    internal bool LacksShapes => Shapes == null && !ClipShapes.Off && (outlined ??= Moving().Any(static quads => quads.Any(static q => ClipShapes.Takes(q))));
 
     internal void TakeTextures(Func<string, Texture2D> page)
     {
@@ -166,6 +171,7 @@ public sealed class NativePicture
     internal void LetGoTextures()
     {
         Ready = moved = false;
+        Shapes?.LetGo();
         for (int i = 0; i < Quads.Count; i++)
         {
             var q = Quads[i];
@@ -267,6 +273,8 @@ public sealed class NativePicture
     }
 
     static readonly Color[] fill = new Color[1];
+    /// <summary>For the checks: what was listed for playing clips so far, and how many outlines were drawn by themselves.</summary>
+    internal static int Listed, Alone;
 
     /// <summary>Issues the quads of one blend mode into <paramref name="ci"/>, moved by <paramref name="at"/>.</summary>
     public void Draw(Rid ci, Vector2 at, Color modulate, bool add = false)
@@ -300,6 +308,7 @@ public sealed class NativePicture
         var dst = q.Dst;
         if (q.Outline != null)
         {
+            Alone++;
             fill[0] = color;
             RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(0, at));
             if (q.Uvs != null) RenderingServer.CanvasItemAddPolygon(ci, q.Outline, fill, q.Uvs, q.Tex.GetRid());
@@ -316,27 +325,32 @@ public sealed class NativePicture
 
     /// <summary>Draws the picture with its clips playing: all their frames are issued now, the renderer shows the one whose time it is.
     /// <paramref name="start"/> is the second they begin at; with <paramref name="still"/> they stand at that frame instead.</summary>
-    public void Play(Rid ci, Vector2 at, double fps, double start, bool add = false, int still = -1)
+    public void Play(Rid ci, Vector2 at, double fps, double start, bool add = false, int still = -1) => Play(ci, at, fps, start, add, still, null);
+
+    /// <summary>With the meshes the caller holds.</summary>
+    internal void Play(Rid ci, Vector2 at, double fps, double start, bool add, int still, ClipShapes shapes)
     {
         if (OnSheet) ToSheet();
         int next = 0;
         for (int i = 0; i <= Quads.Count; i++)
         {
-            for (; Loops != null && next < Loops.Count && Loops[next].At == i; next++) Play(ci, Loops[next], at, fps, start, add, still);
+            for (; Loops != null && next < Loops.Count && Loops[next].At == i; next++) Play(ci, Loops[next], at, fps, start, add, still, shapes);
             if (i < Quads.Count && Quads[i].Add == add) Issue(ci, Quads[i], at, Colors.White);
         }
     }
 
     /// <summary>As <see cref="Play(Rid, Vector2, double, double, bool, int)"/>, with what adds its colours in its place between the rest:
     /// <paramref name="item"/> gives the item to draw in from now on, for the pieces that add their colours or for the others.</summary>
-    public void PlayInOrder(Func<bool, Rid> item, Vector2 at, double fps, double start, int still = -1)
+    public void PlayInOrder(Func<bool, Rid> item, Vector2 at, double fps, double start, int still = -1) => PlayInOrder(item, at, fps, start, still, null);
+
+    internal void PlayInOrder(Func<bool, Rid> item, Vector2 at, double fps, double start, int still, ClipShapes shapes)
     {
         if (OnSheet) ToSheet();
         int next = 0;
         for (int i = 0; i <= Quads.Count; i++)
         {
             for (; Loops != null && next < Loops.Count && Loops[next].At == i; next++)
-                for (int step = 0, steps = Steps(Loops[next]); step < steps; step++) Play(item(step % 2 == 1), Loops[next], at, fps, start, step % 2 == 1, still, step);
+                for (int step = 0, steps = Steps(Loops[next]); step < steps; step++) Play(item(step % 2 == 1), Loops[next], at, fps, start, step % 2 == 1, still, shapes, step);
             if (i < Quads.Count) Issue(item(Quads[i].Add), Quads[i], at, Colors.White);
         }
     }
@@ -354,22 +368,32 @@ public sealed class NativePicture
         return most + 1;
     }
 
-    static void Play(Rid ci, PictureLoop loop, Vector2 at, double fps, double start, bool add, int still, int only = -1)
+    static void Play(Rid ci, PictureLoop loop, Vector2 at, double fps, double start, bool add, int still, ClipShapes shapes, int only = -1)
     {
         bool sliced = false;
         foreach (var (from, to, quads) in loop.Runs)
         {
             if (still >= 0 && (still % loop.Frames < from || still % loop.Frames >= to)) continue;
             bool begun = still >= 0;
-            int step = 0;
-            foreach (var q in quads)
+            int step = 0, group = 0;
+            var meshes = shapes?[quads];
+            for (int i = 0; i < quads.Length; i++)
             {
+                ref readonly var q = ref quads[i];
+                ClipShapes.Group mesh = default;
+                if (meshes != null && group < meshes.Length && meshes[group].From == i)
+                {
+                    mesh = meshes[group++];
+                    i += mesh.Count - 1;
+                }
                 if (q.Add != (step % 2 == 1)) step++;
                 if (q.Add != add || only >= 0 && step != only) continue;
                 if (!begun) RenderingServer.CanvasItemAddAnimationSlice(ci, loop.Frames / fps, from / fps, to / fps, start);
                 sliced |= !begun;
                 begun = true;
-                Issue(ci, q, at, Colors.White);
+                Listed++;
+                if (mesh.Count == 0) Issue(ci, q, at, Colors.White);
+                else if (q.Mul.A > 0) RenderingServer.CanvasItemAddMesh(ci, mesh.Mesh, new Transform2D(0, at), q.Mul, q.Uvs == null ? default : q.Tex.GetRid());
             }
         }
         if (sliced) RenderingServer.CanvasItemAddAnimationSlice(ci, 1, 0, 1);      // what follows shows all the time
@@ -458,6 +482,8 @@ public sealed partial class NativePictures
     internal IEnumerable<(string Name, NativePicture Picture)> Made =>
         cache.Select(p => ($"{p.Key.Symbol} {p.Key.Frame} {p.Key.Place} {p.Key.Nested} {p.Key.Part} {p.Key.Within} {p.Key.Outer}", p.Value));
 
+    /// <summary>One of them has a whole image as a piece (<see cref="NativePicture.NeedsTexture"/>): it is made again when it is first drawn.</summary>
+    internal bool AnyWhole => whole.Count > 0;
     /// <summary>How many of them there are, without making their names.</summary>
     public int MadeCount => cache.Count;
 
@@ -640,6 +666,25 @@ public sealed partial class NativePictures
     /// <summary>The symbol's own box, null when the data has no such symbol.</summary>
     public Rect2? BoundsOf(string symbol) => Read(symbol) is { } s ? NativeArt.Box(s.Bounds) : null;
 
+    /// <summary>The box of what the symbol has in its first frame, which is the size a movie finds as it comes: what is still
+    /// transparent counts, what comes later does not. Empty when it has nothing or there is no such symbol.</summary>
+    public Rect2 BoxAtFirst(string symbol) => Found(symbol) is { } f ? AtFirst(f.Scope, f.Id) : default;
+
+    static Rect2 AtFirst(UiScope scope, int id)
+    {
+        if (scope.Read(id) is not { } s) return default;
+        if (s.Children is not { Length: > 0 }) return NativeArt.Box(s.Bounds);
+        Rect2 all = default;
+        foreach (var k in s.Children)
+        {
+            if (k.First != 0 || k.Id < 0) continue;
+            var box = NativeArt.Matrix(k.Place) * AtFirst(scope, k.Id);
+            if (!box.HasArea()) continue;
+            all = all.HasArea() ? all.Merge(box) : box;
+        }
+        return all;
+    }
+
     /// <summary>The middle cell of the symbol's scale-9 grid, null without one.</summary>
     public Rect2? GridOf(string symbol) => NativeArt.Box(Read(symbol)?.Scale9) is var g && g.HasArea() ? g : null;
 
@@ -687,6 +732,9 @@ public sealed partial class NativePictures
     }
 
     public bool Has(string symbol) => Found(symbol) != null;
+
+    /// <summary>The shortest name of what a path leads to: whatever shows it has the same pictures.</summary>
+    public string Short(string path) => Found(path) is { } f && f.Scope == art.OwnScope(movie) ? "#" + f.Id : path;
 
     /// <summary>The movie a symbol is defined in: an IMG tag's name in its texts is looked up there first.</summary>
     public string MovieOf(string symbol) => Found(symbol)?.Scope.MovieKey ?? movie;
@@ -867,6 +915,9 @@ public sealed partial class NativePictures
         if (!states.TryGetValue(symbol, out var spans)) states[symbol] = spans = new();
         spans[state] = new(0, Math.Max(0, Timeline(symbol).Frames - 1));
     }
+
+    /// <summary>A clip without code on its frames: nothing stops it.</summary>
+    public bool PlaysOn(string symbol) => Read(symbol) is { Frames: > 1, Stops: false };
 
     readonly Dictionary<string, (Dictionary<string, int> Labels, int Frames)> timelines = new();
     public (Dictionary<string, int> Labels, int Frames) Timeline(string symbol)

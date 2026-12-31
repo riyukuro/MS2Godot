@@ -37,6 +37,8 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     /// <summary>vfunc_66 with the inventory closed: the "openWindowPos" message to the inventory with this dialog's id.</summary>
     public event Action<int> InventoryWindowPos;
 
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
+
     /// <summary>
     /// UIItemBreakBase::vfunc_43 (@0x1419a1bb0, uiinventorydialog.cpp:2442): with the inventory open, the dialog sits left of it
     /// (its x minus this width, its y); else UIDialog's.
@@ -44,9 +46,10 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     public override void Layout(double stageW, double stageH)
     {
         Native?.FitTo(stageW, stageH);
-        if (Host?.Entity != null && !CoversStage && OpenInventory() is { } inv) PlaceLeftOf(inv);
+        var inventory = Host?.Entity != null && !CoversStage ? OpenInventory() : null;
+        if (inventory != null) PlaceLeftOf(inventory);
         else base.Layout(stageW, stageH);
-        if (Native != null && !CoversStage) KeepWholeOnStage(stageW, stageH);
+        if (Native != null && !CoversStage && (inventory != null || !KeepsPlace(stageW, stageH))) KeepWholeOnStage(stageW, stageH);
     }
 
     /// <summary>UIItemBreakBase::vfunc_66 (@0x1419a1a80): UIDialog's (the place it opened at), then, only with the inventory

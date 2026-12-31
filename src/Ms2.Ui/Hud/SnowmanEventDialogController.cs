@@ -75,6 +75,7 @@ public sealed class SnowmanEventDialogController : UiController
         if (RealignMarked && !PlacedFromFile) alignInfo.Set(alignment, offsetX, offsetY);
         var (w, h) = DialogSize();
         Host.Align(Host.Entity, alignInfo.Align, (int)alignInfo.X, (int)alignInfo.Y, w, h);
+        KeepInReach(stageW, stageH);
     }
 
     /// <summary>vfunc_53 (@0x140e95180, :229-243): after UIDialog's, the record is taken from where the widget is (FUN_141901880 with

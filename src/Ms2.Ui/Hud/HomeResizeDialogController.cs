@@ -137,17 +137,25 @@ public class HomeResizeDialogController : UiController
     }
 
     /// <summary>CreateMessageBox(1, text), SetButtonPreset(1), the SendRequestCubeMode callback (uihomeresizedialog.cpp:220-262):
-    /// answer 0 sends the mode; every answer returns true.</summary>
+    /// answer 0 sends the mode; every answer returns true. While a question stands no second one comes: two quick presses would pay twice.</summary>
     void Ask(string text, byte mode)
     {
-        var box = MessageBoxQueue.CreateWithCallback(text, 1, (button, _) =>
+        if (question != null && QuestionStands(question)) return;
+        MessageBoxData box = null;
+        box = MessageBoxQueue.CreateWithCallback(text, 1, (button, _) =>
         {
+            if (question == box) question = null;
             if (button == 0) Send(new HomeResizeRequest(mode));
             return true;
         });
         box.SetButtonPreset(1);
+        question = box;
         ShowBox(box);
     }
+
+    MessageBoxData question;
+    /// <summary>Whether a question is still to be answered: a map change drops the boxes that wait behind another one unanswered.</summary>
+    public Func<MessageBoxData, bool> QuestionStands = MessageBoxQueue.Contains;
 
     /// <summary>
     /// vfunc_84 (@0x140c2cf50): needs a player; shrinkEnable = feature 0xe4 and not shut down, extensionEnable always;

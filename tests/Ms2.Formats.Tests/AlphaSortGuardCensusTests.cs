@@ -31,7 +31,8 @@ public class AlphaSortGuardCensusTests
             string rel = Path.GetRelativePath(Game(), file).Replace('\\', '/');
             if (rel.StartsWith("tests/") || rel.StartsWith(".godot/") || rel.Contains("/obj/")) continue;
             string code = File.ReadAllText(file);
-            int made = OwnWorld.Matches(code).Count, guarded = Regex.Matches(code, @"AlphaSortGuard\.Attach\(").Count;
+            // a view that draws no 3D has nothing to sort: its own world only keeps the buffers of the main one away
+            int made = code.Split('\n').Where(l => !l.Contains("Disable3D = true")).Sum(l => OwnWorld.Matches(l).Count), guarded = Regex.Matches(code, @"AlphaSortGuard\.Attach\(").Count;
             if (rel == "scripts/QuitFinalizers.cs") guarded--;   // the main window's world, checked below
             Assert.That(guarded, Is.EqualTo(made), $"{rel}: {made} own 3D worlds, {guarded} with AlphaSortGuard.Attach");
             worlds += made;

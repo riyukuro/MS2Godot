@@ -17,7 +17,9 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     internal const string Close = "export_btn_exit", Button = "export_btn_type_a", ApplyButton = "export_btn_type_a_apply", GroupTab = "export_btn_tab", RedCircle = "red_circle",
         SheetRow = "export_renderer_category", Check = "export_checkboxt_black", Radio = "export_radio", Gauge = "export_slider_gauge", SliderTrack = "track",
         Spread = "export_btn_spread", Gap = "export_slider_gap", Drop = "export_dropdown_ani", MenuGround = "export_scrollinglist_black", MenuRow = "export_renderer_dropdown",
-        OwnButton = "export_btn_type_d", Input = "gameoption_input", KeyButton = "gameoption_btn_input", KeyRowSymbol = "gameoption_renderer_key", Bar = "export_scroll";
+        OwnButton = "export_btn_type_d", Input = "gameoption_input", KeyButton = "gameoption_btn_input", KeyRowSymbol = "gameoption_renderer_key", Bar = "export_scroll",
+        // the movie has no search: the field and the button of the other windows, from the movie all share
+        SearchField = "export_input_text_for_rbtn", Magnifier = "export_btn_search", Cross = "export_btn_cancel_s";
     static readonly StringName NodeName = "OptionCanvas";
     /// <summary>How far beside the view a row is drawn already.</summary>
     const double Near = 80;
@@ -83,8 +85,9 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         foreach (string s in new[] { Close, Button, ApplyButton, SheetRow, Spread, Up, Down }) Rests(p, s);
         foreach (string s in new[] { Check, Radio }) Rests(p, s);
         Rests(p, GroupTab, f => { TabOf(p, f, GroupScale(90)); TabOf(p, f, GroupScale(98)); });
-        Rests(p, Input, f => p.Get(Input, f, Scaled(OptionWindow.SearchBox.Width / 90, OptionWindow.SearchBox.Height / 30)));
-        Rests(p, KeyButton, f => { p.Get(KeyButton, f, KeyScale(OptionWindow.GoBox)); p.Get(KeyButton, f, KeyScale(OptionWindow.CellBox(0))); p.Get(KeyButton, f, KeyScale(OptionWindow.CellBox(2))); });
+        Rests(p, SearchField, f => { p.Get(SearchField, f, FieldScale(OptionWindow.SearchBox.Width)); p.Get(SearchField, f, FieldScale(OptionWindow.FilterWidth)); });
+        Rests(p, Magnifier); Rests(p, Cross);
+        Rests(p, KeyButton, f => { p.Get(KeyButton, f, KeyScale(OptionWindow.CellBox(0))); p.Get(KeyButton, f, KeyScale(OptionWindow.CellBox(2))); });
         Rests(p, Drop, f => p.Get(Drop, f, Scaled(OptionForm.DropWidth / 90, 1)));
         Rests(p, OwnButton, f => { p.Get(OwnButton, f, ButtonScale(120, 29)); p.Get(OwnButton, f, ButtonScale(OptionForm.ButtonWidth, 29)); });
         foreach (string s in new[] { Gap, LineSymbol }) p.Get(s);
@@ -96,6 +99,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     static Vector2 TrackSize(double width) => new((float)width, 8.6f);
     static Transform2D ButtonScale(double width, double height) => Scaled(width / 52, height / 29);
     static readonly Vector2 BarSize = new(24, 474);
+    static Transform2D FieldScale(double width) => Scaled(width / 90, 1);
     static Transform2D KeyScale(OptionBox b) => Scaled(b.Width / 204.018, b.Height / 32.01);
 
     PictureText Named(NativePicture p, string name)
@@ -144,12 +148,12 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         view = NewLayer();
         content = NewLayer(inside: view);
         keys = NewLayer(inside: view);
-        filterBox = NewPart(Input, 0, p => DrawBox(p, filterLight, win.Box(new(OptionSpot.Filter))), NewLayer(inside: view));
+        filterBox = NewPart(SearchField, 0, p => DrawBox(p, filterLight, win.Box(new(OptionSpot.Filter))), NewLayer(inside: view));
         filterLight = NewLayer(true, view);
-        filterClear = NewPart(KeyButton, 0, p => DrawKeyButton(p, win.Box(new(OptionSpot.FilterClear)), "X"), NewLayer(inside: view));
-        searchBox = NewPart(Input, 0, p => DrawBox(p, searchLight, OptionWindow.SearchBox));
+        filterClear = NewPart(Magnifier, 0, p => DrawGo(p, win.Box(new(OptionSpot.FilterClear))), NewLayer(inside: view));
+        searchBox = NewPart(SearchField, 0, p => DrawBox(p, searchLight, OptionWindow.SearchBox));
         searchLight = NewLayer(true);
-        searchGo = NewPart(KeyButton, 0, DrawGo);
+        searchGo = NewPart(Magnifier, 0, p => DrawGo(p, OptionWindow.GoBox));
         hits = NewPart(Drop, 0, p => DrawDropBox(p, OptionWindow.HitsBox, win.Form.HitsTitle));
         bubble = new(this, pics, Fps);
         menu = NewLayer();
@@ -279,16 +283,16 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         ShowNew(searchGo, StateOf(new(OptionSpot.SearchGo)), all);
         Show(hits, StateOf(new(OptionSpot.Hits), win.MenuOpen && win.MenuOwner == null));
         PlaceField(search, OptionWindow.SearchBox, OptionWindow.SearchText,
-            SearchHintIn(StyleOf(Named(pics.Get(Input), Text)), assets.Str(OptionWindow.SearchHint), (float)OptionWindow.SearchText.Width));
+            SearchHintIn(StyleOf(Named(pics.Get(SearchField), Text)), assets.Str(OptionWindow.SearchHint), (float)OptionWindow.SearchText.Width), SearchField);
     }
 
     /// <summary>The hint goes as soon as the field has the keys, as in the original's other windows.</summary>
     static string HintOf(NativeFieldView v, string hint) => v.Field.Focused ? "" : hint;
 
     /// <summary>A line of text entry in its box; the text stands halfway down it at any size.</summary>
-    void PlaceField(NativeFieldView v, OptionBox box, OptionBox text, string hint)
+    void PlaceField(NativeFieldView v, OptionBox box, OptionBox text, string hint, string symbol = Input)
     {
-        var style = StyleOf(Named(pics.Get(Input), Text));
+        var style = StyleOf(Named(pics.Get(symbol), Text));
         float line = assets.LineRatios(style.FontClass).Height * style.Size;
         v.Place(style, new Rect2(At(text.X - 2, box.Y + (box.Height - line) / 2 - 2), new Vector2((float)text.Width + 4, line + 4)), line);
         if (hint != null) v.Hint(HintOf(v, hint), HintColor);
@@ -306,23 +310,15 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     {
         var size = Scaled(b.Width / 90, b.Height / 30);
         light.Clear();
-        if (p.State == "focused" && p.Frame == pics.State(Input, "focused").End) DrawPulse(p.Layer, light, Input, size, At(b));
-        else DrawPicture(p.Layer, pics.Get(Input, p.Frame, size), At(b));
+        if (p.State == "focused" && p.Frame == pics.State(p.Symbol, "focused").End) DrawPulse(p.Layer, light, p.Symbol, size, At(b));
+        else DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, size), At(b));
     }
 
-    /// <summary>The button in the search with its magnifying glass.</summary>
-    void DrawGo(Part p)
+    /// <summary>The button in a search field; the cross is smaller than the magnifier and stands in its middle.</summary>
+    void DrawGo(Part p, OptionBox b)
     {
-        var b = OptionWindow.GoBox;
-        DrawPicture(p.Layer, pics.Get(KeyButton, p.Frame, KeyScale(b)), At(b));
-        var color = Named(pics.Get(KeyButton, p.Frame), Text).Style.Color;
-        double size = b.Height, left = b.X + (b.Width - size) / 2;
-        const int points = 25;
-        var ring = new Vector2[points];
-        for (int i = 0; i < points; i++)
-            ring[i] = At(left + size * .44 + size * .18 * Math.Cos(i * Math.Tau / (points - 1)), b.Y + size * .44 + size * .18 * Math.Sin(i * Math.Tau / (points - 1)));
-        RenderingServer.CanvasItemAddPolyline(p.Layer.Id, ring, new[] { color }, 2, true);
-        RenderingServer.CanvasItemAddLine(p.Layer.Id, At(left + size * .57, b.Y + size * .57), At(left + size * .73, b.Y + size * .73), color, 2, true);
+        var picture = pics.Get(p.Symbol, p.Frame);
+        DrawPicture(p.Layer, picture, At(b) + (p.Symbol == Magnifier ? Vector2.Zero : ((At(b.Width, b.Height) - pics.Get(p.Symbol).Bounds.Size) / 2).Round()));
     }
 
     void DrawKeyButton(Part p, OptionBox b, string label)
@@ -474,6 +470,8 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
     void DrawKeys(bool all)
     {
         ShowNew(filterBox, win.FilterField.Focused ? "focused" : win.Hover.Part == OptionSpot.Filter ? "over" : "default", all);
+        string symbol = win.Page.KeyFilter.Length > 0 ? Cross : Magnifier;
+        if (filterClear.Symbol != symbol) (filterClear.Symbol, filterClear.State) = (symbol, null);
         ShowNew(filterClear, StateOf(new(OptionSpot.FilterClear)), all);
         var list = win.Page.KeyRows;
         while (keyBacks.Count < OptionWindow.KeysShown)
@@ -521,7 +519,7 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         RenderingServer.CanvasItemSetVisible(filterBox.Layer.Id, win.OnKeys);
         RenderingServer.CanvasItemSetVisible(filterLight.Id, win.OnKeys);
         var box = win.Box(new(OptionSpot.Filter));
-        PlaceField(filter, box, win.OnKeys ? OptionWindow.TextOf(box, box.Right) : new(-9999, 0, 10, 10), assets.Str(OptionWindow.FilterHint));
+        PlaceField(filter, box, win.OnKeys ? win.FilterText : new(-9999, 0, 10, 10), assets.Str(OptionWindow.FilterHint), SearchField);
         while (inputs.Count < win.InputRows.Count)
         {
             var l = NewLayer(inside: view);

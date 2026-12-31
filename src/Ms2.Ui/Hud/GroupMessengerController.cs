@@ -41,6 +41,8 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     /// <summary>m_nIndex: the browser's slot (0 to 2), the settings file's number.</summary>
     public readonly int Index;
     readonly GroupMessengerBrowserController browser;
+    /// <summary>The lines of this connection that come with a second text in a link (<see cref="ChatSecondText"/>), none for most.</summary>
+    public ChatSecondText SecondText => browser.Names.SecondText;
 
     /// <summary>ItemPreviewMgr::IsHudOn (itempreview.cpp:915: m_bHudOn). The client's UISceneGamePlay::vfunc_15
     /// (uiscenegame.cpp:1126-1127) sets it while the itemPreview action (0x49406) is held; the HUD wires the held key.</summary>
@@ -259,6 +261,7 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     {
         if (View is not { Placed: true }) return;
         Host.Align(Host.Entity, alignType, (int)offsetX, (int)offsetY);
+        KeepInReach(stageW, stageH);
         (alignType, offsetX, offsetY) = GroupMessengerBrowserController.AlignFromPlace(Host, alignType, offsetX, offsetY);
     }
 
@@ -431,7 +434,7 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
     public void AddChatMessage(string name, string msg)
     {
         AddMessageLine(name, msg, false);
-        browser.AddTalkLog(GroupId, name, msg, false, minimized);
+        browser.AddTalkLog(GroupId, name, msg, false, minimized, SecondText?.Apply(msg));
     }
 
     /// <summary>AddSystemMessage (@0x14194a650, :809): as <see cref="AddChatMessage"/>, a system line.</summary>
@@ -471,6 +474,7 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
         bool isMe = browser.LocalName() == name;
         string frame = system ? "notify" : isMe ? "me" : "other";
         string shownName = ShownMember(name);
+        if (!system && SecondText != null) msg = SecondText.Apply(msg);     // the kept line has its link: the choice can change
         string shownMsg = Ms2.Formats.Options.StreamerMode.GroupMessage(msg, sm);
         string iconPath = "";
         if (!system && browser.Book.FindChat(GroupId)?.FindMemberByName(name) is { } sender)
@@ -502,14 +506,18 @@ public sealed class GroupMessengerController : UiController, IMessageBoxListener
 
     public override void OnStreamerModeChanged()
     {
-        if (View is not { } view) return;
+        if (View == null) return;
         RefreshWindow();
-        if (view.HasLog)
-        {
-            view.ClearLines();
-            foreach (var log in browser.LogsOf(GroupId).ToArray()) AddMessageLine(log.Name, log.Text, log.System);
-        }
+        RedrawLines();
         BuildUserList();
+    }
+
+    /// <summary>The lines kept, drawn again.</summary>
+    public void RedrawLines()
+    {
+        if (View is not { HasLog: true } view) return;
+        view.ClearLines();
+        foreach (var log in browser.LogsOf(GroupId).ToArray()) AddMessageLine(log.Name, log.Text, log.System);
     }
 
     /// <summary>

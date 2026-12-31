@@ -71,7 +71,12 @@ public partial class HudScene
         if (rewardNotifyArt == null && rewardNotifyArtStarted == null && !rewardNotifyArtBroken)
             rewardNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
         PrepareSidePopupArt();
+        GlobalPortalArt.Prepare(assets);
+        FameNotifyArt.Prepare(assets);
+        EventIntroduceArt.Prepare(assets);
+        MassiveEventArt.Prepare(assets);
         PrepareChapterBookArt();
+        PrepareCinematicArt();
         if (smartPushArt == null && smartPushArtStarted == null && !smartPushArtBroken)
             smartPushArtStarted = Native.NativeWindowArt.Start(assets, Native.SmartPushCanvas.Movie, Native.SmartPushCanvas.Ask);
     }

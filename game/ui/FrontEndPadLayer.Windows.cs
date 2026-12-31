@@ -32,7 +32,7 @@ public partial class FrontEndPadLayer
     }
 
     /// <summary>One frame of the focus. True: the step was the window's, the scene gets none of it.</summary>
-    bool TickWindowFocus(in FrontEndPad.Step s, bool padHere, double delta)
+    bool TickWindowFocus(Node scene, in FrontEndPad.Step s, bool padHere, double delta)
     {
         bool boxed = MessageBoxLayer.Instance?.Drawn == true;
         var dialog = padHere && !cursorShown && !boxed ? TopWindow() : null;
@@ -49,6 +49,12 @@ public partial class FrontEndPadLayer
         if (mouse != focusMouse) { focusMouse = mouse; focus.Hide(); }
         bool pressed = s.Confirm || s.Cancel || s.TabNext || s.NavX != 0 || s.NavY != 0;
         focusDialog = dialog;
+        if (focus.Window == window && scene is LoginScene && (s.TabNext || s.Confirm && !focus.Shown) && TypingIn(dialog))
+        {
+            focus.Hide();
+            ShowWindowFocus();
+            return false;
+        }
         if (focus.Window != window) focus.Enter(window, shown: true);
         else if (!focus.Shown)
         {
@@ -72,6 +78,10 @@ public partial class FrontEndPadLayer
             else if (step.TabNext) focus.Act(PadAct.TabAfter);
         }
     }
+
+    /// <summary>The id or the password has the caret. The buttons are then the keys of the login, as with its movie: the one for Tab goes to
+    /// the other line, and confirm, with no mark to press on, logs in.</summary>
+    static bool TypingIn(MovieDialog dialog) => As3View.FocusedInputField(out var view) != null && view?.GetParent() == dialog;
 
     /// <summary>The mouse, a finger or a key is the device in use.</summary>
     void HideWindowFocus(InputEvent e)

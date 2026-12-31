@@ -6,13 +6,12 @@ using Ms2.Ui;
 namespace Ms2Godot.Ui;
 
 /// <summary>
-/// The system cursor option's shapes (<see cref="SystemCursorShapes"/>): a second copy of the cursor movie
-/// (CommonMouseCursor.gfx) in an offscreen viewport draws each cursor type once, at the screen scale the shown cursor movie
-/// has, and each drawing is read back into an image cut to its art (at most 256 pixels on a side) with the clip's origin, the
-/// point the movie puts at the mouse, as the hotspot. The copy is freed once the twelve images are read; the drawing runs
+/// The system cursor option's shapes (<see cref="SystemCursorShapes"/>): a second copy of the pointer (<see cref="Native.PointerCanvas"/>,
+/// or of the cursor movie where that shows it) in an offscreen viewport draws each cursor type once at rest and once pressed, at the screen scale the shown one has, and each drawing is read back into an image cut to its art (at most 256 pixels on a side) with the clip's origin, the
+/// point the movie puts at the mouse, as the hotspot. The copy is freed once the images are read; the drawing runs
 /// again when the screen scale changes. The copy has its own controller, kept out of <see cref="UiHost.MouseCursor"/>.
-/// Each type is drawn as its frame shows after <see cref="SettleFrames"/> movie frames: the press's "down" and the animated
-/// talk art are one still image.
+/// Each is drawn as it shows after <see cref="SettleFrames"/> movie frames: the way into a press and the animated talk art are one still
+/// image.
 /// </summary>
 public partial class SystemCursor : SubViewport
 {
@@ -28,14 +27,16 @@ public partial class SystemCursor : SubViewport
     readonly UiAssets assets;
     readonly Vector2 window;
     readonly float screenScale, cursorScale;
+    readonly Native.NativeWindowArt art;
+    Native.PointerCanvas pointer;
     MouseCursorController copy;
     MovieDialog movie;
-    int type, wait, tries;
+    int image, wait, tries;
     bool drawn;
 
-    /// <summary>The images by cursor type (null where nothing was drawn) and each one's hotspot.</summary>
-    public Image[] Shapes { get; } = new Image[SystemCursorShapes.Count];
-    public Vector2[] Hotspots { get; } = new Vector2[SystemCursorShapes.Count];
+    /// <summary>The images (<see cref="SystemCursorShapes.ImageOf"/>; null where nothing was drawn) and each one's hotspot.</summary>
+    public Image[] Shapes { get; } = new Image[SystemCursorShapes.Images];
+    public Vector2[] Hotspots { get; } = new Vector2[SystemCursorShapes.Images];
     /// <summary>The screen scale the shapes were drawn at.</summary>
     public float ScreenScale => screenScale;
     /// <summary>The cursor size option's clip scale the shapes were drawn at (<see cref="MouseCursorController.Scale"/>).</summary>
@@ -45,8 +46,10 @@ public partial class SystemCursor : SubViewport
     /// <summary>Raised once when <see cref="Done"/>.</summary>
     public event System.Action Finished;
 
-    public SystemCursor(UiAssets assets, Vector2 window, float screenScale, float cursorScale = 1f)
+    /// <param name="art">The pictures of the pointer; null: the movie draws it.</param>
+    public SystemCursor(UiAssets assets, Vector2 window, float screenScale, float cursorScale = 1f, Native.NativeWindowArt art = null)
     {
+        this.art = art;
         this.assets = assets;
         this.window = window;
         this.screenScale = screenScale;
@@ -54,7 +57,7 @@ public partial class SystemCursor : SubViewport
         Name = "SystemCursorShapes";
         Size = new Vector2I(Side, Side);
         TransparentBg = true;
-        Disable3D = true;
+        Disable3D = true; OwnWorld3D = true;     // as KeptFrame's
         GuiDisableInput = true;
         HandleInputLocally = false;
         RenderTargetUpdateMode = UpdateMode.Disabled;
@@ -63,6 +66,13 @@ public partial class SystemCursor : SubViewport
 
     public override void _Ready()
     {
+        if (art != null)
+        {
+            pointer = new Native.PointerCanvas(art, assets) { Position = new Vector2(Hot, Hot), Scale = Vector2.One * (screenScale * cursorScale) };
+            AddChild(pointer);
+            Begin(0);
+            return;
+        }
         copy = new MouseCursorController { Scale = cursorScale };   // drawn at the shown clip's size, hotspot included
         movie = new MovieDialog(assets, copy, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), window) { OwnMovie = true };
         AddChild(movie);
@@ -75,25 +85,33 @@ public partial class SystemCursor : SubViewport
         Begin(0);
     }
 
-    /// <summary>The copy shows <paramref name="t"/>, steps its frames, and the viewport draws once.</summary>
-    void Begin(int t)
+    /// <summary>The copy shows image <paramref name="n"/>, steps its frames, and the viewport draws once.</summary>
+    void Begin(int n)
     {
-        type = t;
+        image = n;
+        int t = n % SystemCursorShapes.Count;
+        bool pressed = n >= SystemCursorShapes.Count;
+        wait = 2;
+        RenderTargetUpdateMode = UpdateMode.Once;
+        if (pointer != null)
+        {
+            var act = pressed ? CursorFace.Acts.Down : CursorFace.Acts.Rest;
+            pointer.Paint(t, act, CursorFace.Frames(t, act) - 1, null, still: SettleFrames);
+            return;
+        }
         copy.ChangeType(t);
+        if (pressed) copy.MouseDown();
         movie.Step(SettleFrames);
-        HideHint();
+        if (SystemCursorShapes.KeepsMovie(t)) HideHint();
         movie.Position = Vector2.Zero;
         var at = movie.View.GetGlobalTransform() * new Vector2(Pad, Pad);
         movie.Position = new Vector2(Hot, Hot) - at;
         movie.View.Sync();
-        RenderTargetUpdateMode = UpdateMode.Once;
-        wait = 2;
     }
 
     /// <summary>The talk cursor's hint (m_talk's bg and textField) is the movie's, not the shape's.</summary>
     void HideHint()
     {
-        if (!SystemCursorShapes.KeepsMovie(type)) return;
         foreach (var name in HintParts)
             if (MouseCursorLayer.Find(movie.Player.Stage, name) is { } o) o.visible = false;
     }
@@ -103,10 +121,12 @@ public partial class SystemCursor : SubViewport
 
     public override void _Process(double delta)
     {
-        if (Done || movie == null || --wait > 0) return;
-        if (!Read() && ++tries < Tries) { Begin(type); return; }
+        if (Done || --wait > 0) return;
+        if (!Read() && ++tries < Tries) { Begin(image); return; }
         tries = 0;
-        if (type + 1 < SystemCursorShapes.Count) Begin(type + 1);
+        int next = image + 1;
+        while (next < SystemCursorShapes.Images && next >= SystemCursorShapes.Count && SystemCursorShapes.ImageOf(next - SystemCursorShapes.Count, true) != next) next++;
+        if (next < SystemCursorShapes.Images) Begin(next);
         else Finish();
     }
 
@@ -117,6 +137,8 @@ public partial class SystemCursor : SubViewport
         RenderTargetUpdateMode = UpdateMode.Disabled;
         movie?.QueueFree();
         movie = null;
+        pointer?.QueueFree();
+        pointer = null;
         Finished?.Invoke();
     }
 
@@ -158,8 +180,8 @@ public partial class SystemCursor : SubViewport
                 Unpremultiply(px, s, cut, d);
             }
         }
-        Shapes[type] = Image.CreateFromData(c.W, c.H, false, Image.Format.Rgba8, cut);
-        Hotspots[type] = new Vector2(c.HotX, c.HotY);
+        Shapes[image] = Image.CreateFromData(c.W, c.H, false, Image.Format.Rgba8, cut);
+        Hotspots[image] = new Vector2(c.HotX, c.HotY);
         return true;
     }
 

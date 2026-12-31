@@ -135,6 +135,9 @@ public class WiringGuardTests
         Assert.That(nextField, Is.GreaterThan(exitTree));
         string body = md.Substring(exitTree, nextField - exitTree);
         Assert.That(body, Does.Contain("Host?.DestroyOwnedTooltips();"), "MovieDialog._ExitTree must release host-owned tooltips");
+        Assert.That(body, Does.Contain("Host?.PointerGone();"), "nor does its pointer outlive it");
+        int hidden = md.IndexOf("void ViewHidden()", StringComparison.Ordinal);
+        Assert.That(md.Substring(hidden, md.IndexOf("INativeWindowHost native;", hidden, StringComparison.Ordinal) - hidden), Does.Contain("Host?.PointerGone();"));
     }
 
     [Test]

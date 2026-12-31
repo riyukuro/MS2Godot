@@ -246,6 +246,8 @@ public sealed class RegisterPhoneWindow : PhoneWindow
     public void Enter()
     {
         if (Focus is AccountSpot.Id or AccountSpot.Password) { Go(Focus + 1); return; }
-        if (Form.Done) AskClose(); else if (Focus is AccountSpot.Again or AccountSpot.Send && !Form.Busy) Submit();
+        if (!Form.Done && (Focus is not (AccountSpot.Again or AccountSpot.Send) || Form.Busy)) return;
+        Click?.Invoke();
+        if (Form.Done) AskClose(); else Submit();
     }
 }

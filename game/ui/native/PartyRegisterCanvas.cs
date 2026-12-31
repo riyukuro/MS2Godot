@@ -165,7 +165,7 @@ public sealed partial class PartyRegisterCanvas : NativeWindowCanvas
         DrawPicture(p.Layer, pic, at);
         var t = Named(pic, TextField);
         string label = assets.Str(win.Listed ? "$s_partysearchregister_btn_remove" : "$s_partysearchregister_btn_memeber_search");
-        DrawTextWithin(p.Layer, t, label, at, t.Rect.Size.X - 4, middle: TextWidth(t, label) > t.Rect.Size.X - 4);
+        DrawFitted(p.Layer, t, label, at);
     }
 
     void DrawList()

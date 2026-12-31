@@ -18,7 +18,21 @@ public sealed class SceneGameBeautyShopController : UiController
     protected override string EntityMethod => "onExit";
     const string EntityClass = "scaleform.ms2.scene.SceneGameBeautyShop";
     /// <summary>The root is the scene class; found by it (its methods are not in the public namespace the method search uses).</summary>
-    public override AsObject FindEntity() => FindByClass(EntityClass);
+    public override AsObject FindEntity() => Native != null ? Native.View.Open(Host) : FindByClass(EntityClass);
+    /// <summary>The button drawn by the engine; null while the movie shows it.</summary>
+    public SceneExitWindow Native;
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null) return base.AlignEntity(stageW, stageH);
+        var (x, y) = Native.On(stageW, stageH);
+        Host.Set(Host.Entity, "x", x);
+        Host.Set(Host.Entity, "y", y);
+        return true;
+    }
+    /// <summary>A phone's button is laid out in the screen's own pixels.</summary>
+    public override (float W, float H) MinStage => Native?.Room is { } r ? (r.Screen.Width, r.Screen.Height) : base.MinStage;
+    public override bool FillsStage => Native is { Room: not null };
+    public override bool FullViewportOverlay => Native is { Room: not null };
     protected override bool IsDialog => false;
     public override int LoadLayer => CommonDepth.Scene;
     public override string TypeName => "SceneGameBeautyShop";
@@ -30,13 +44,13 @@ public sealed class SceneGameBeautyShopController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Host.Invoke("enter");
+        if (Native == null) Host.Invoke("enter");
     }
 
     /// <summary>vfunc_49's ASScene::Leave, before the host unloads the movie.</summary>
     public void Leave()
     {
-        if (Host?.Entity != null) Host.Invoke("leave");
+        if (Native == null && Host?.Entity != null) Host.Invoke("leave");
     }
 
     public override bool OnCallback(string name, object[] args)

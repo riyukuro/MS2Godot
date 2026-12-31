@@ -97,6 +97,8 @@ public partial class MovieDialog : Node2D
         }
         // a window without a movie brings its own player: nothing to read, parse or run
         this.native = native;
+        // one that closed in this step is freed later: the movie must not find its clip
+        if (native == null) controller.PartHost?.Release();
         Assets = assets;
         var (rt, p) = native != null ? (native.Player.RT, native.Player) : src.Open(controller.Movie, r => r.Budget = 20_000_000, controller.Libraries);
         perf?.Step("layout+abc-load");
@@ -350,6 +352,7 @@ public partial class MovieDialog : Node2D
     void ViewHidden()
     {
         native?.Reset();
+        Host?.PointerGone();
         Host?.DestroyOwnedTooltips();
     }
 
@@ -377,6 +380,7 @@ public partial class MovieDialog : Node2D
         stage = null;
         OffStageTextFocus.Remove(Host.Player);
         if (Host?.Controller is { } c) { Live.Remove(c); c.Unloaded -= ControllerUnloaded; }
+        Host?.PointerGone();
         Host?.DestroyOwnedTooltips();
         MovieLayerHost.Layers.Changed -= LayerChanged;
         view.Hidden -= ViewHidden;

@@ -80,7 +80,7 @@ public partial class DialogCloseAllDriver : Node
 
     /// <summary>The HUD's no-argument opens that are no dialog window (a mode, an overlay switch, a harness shot) or that
     /// leave the HUD (the photo mode hides it).</summary>
-    static readonly HashSet<string> NotWindows = new()
+    internal static readonly HashSet<string> NotWindows = new()
     {
         "ToggleCursorVisible", "TogglePhotoMode", "TogglePhotoModeAction", "ToggleUgcCamera", "ToggleNametagSymbol",
         "OpenSystemMenu",        // the Escape target itself: checked after every close

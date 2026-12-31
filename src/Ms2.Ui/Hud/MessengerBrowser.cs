@@ -219,6 +219,9 @@ public sealed class MessengerBrowser
         WebLinks = on;
         RefreshStreamerMode();
     }
+    /// <summary>A connection's lines whose words come with a second text in a link (<see cref="ChatSecondText"/>); null: none do. Set
+    /// once; <see cref="RefreshStreamerMode"/> draws the kept lines again when the player's choice between the two changes.</summary>
+    public ChatSecondText SecondText { get; set; }
     /// <summary>How the player's own name is marked in other players' chat lines (<see cref="ChatNameMark"/>); set through
     /// <see cref="SetNameMark"/> so the kept lines follow.</summary>
     public int NameMark { get; private set; } = ChatNameMark.Name;
@@ -1071,6 +1074,13 @@ public sealed class MessengerBrowser
         return Checker.FilterReservedWords(Checker.MaskBannedWords(text, gm), gm, UrlFilterShutdown());
     }
 
+    /// <summary>A received line through the checker and the server's own words; null when one of those hides it.</summary>
+    string MaskLine(string text)
+    {
+        text = FilterChatText(text);
+        return ServerBanWords?.Invoke() is { } serverWords ? serverWords.Filter(text) : text;
+    }
+
     /// <summary>FUN_141276e00 (:882)'s CBanTextChecker FUN_140225210 of a whisper target (the character name check, long form: 2 to
     /// 24 letters, every table but the UGC one); nonzero = refused, 0 without a checker.</summary>
     public int TargetCheck(string target) => Checker?.CheckCharacterName(target ?? "", out _, false) ?? 0;
@@ -1304,14 +1314,15 @@ public sealed class MessengerBrowser
         text = RemoveChatTags(text);
         // MaskBannedWords + FilterReservedWords (uimessenger.cpp:2837-2841), then the server's own words
         // (CDynamicBanWordManager::FilterText, :2842-2851): a line one of them hides ends here
-        text = FilterChatText(text);
-        if (ServerBanWords?.Invoke() is { } serverWords && (text = serverWords.Filter(text)) == null) return;
+        // (a line's second text, which the reader can bring up, takes the same way: ChatSecondText.Filter)
+        text = SecondText != null && !m.Common && PlayerText.IsPlayerChatType(type) ? SecondText.Filter(text, MaskLine) : MaskLine(text);
+        if (text == null) return;
         // another player's line is shown as typed, except for client-built item links / emoticons (PlayerText.Chat)
         // and party/chaos DPS meter notices on party chat (type 7: UIPartyDPSDialog / UIChaosDPSDialog onNotice,
         // uipartydialog.cpp:1342-1368, uichaosdpsdialog.cpp:238-264), whose template <b> tags render bold as in retail
         // UIMessengerBrowser::vfunc_84 (uimessenger.cpp:2837,2957).
         if (!m.Common && PlayerText.IsPlayerChatType(type) && !(type == 7 && PlayerText.IsDpsNotice(text, t)))
-            text = PlayerText.Chat(text);
+            text = PlayerText.Chat(text, SecondText);
         if (text.Length == 0) return;
         if (IsBlinded(name)) return;
         switch (type)
@@ -1329,7 +1340,7 @@ public sealed class MessengerBrowser
             }
             case 3:
                 if (RefuseWhispers()) { SendUserChat(new UserChatRequest(6, "", name, 0)); return; }
-                string whisperText = Ms2.Formats.Options.StreamerMode.WhisperNotifyText(text, IsStreamerMode);
+                string whisperText = Ms2.Formats.Options.StreamerMode.WhisperNotifyText(SecondText != null ? SecondText.Apply(text) : text, IsStreamerMode);
                 foreach (var w in Windows) w?.WhisperFrom(whisperText, m.WhisperWindow ?? "");
                 WhisperNotify?.Invoke(charId, whisperText, m.WhisperWindow ?? "");
                 SystemSound?.Invoke(WhisperSound);
@@ -1353,6 +1364,9 @@ public sealed class MessengerBrowser
         if (type == 10) { UserCommand?.Invoke(text); return; }
         if (type != 4 && IsBlockedBuddy(name, charId)) return;
         text = ColorItemLinks(text);
+        // the lines kept keep their link, so a change of the player's choice draws them again; everything else takes the chosen text
+        string linked = text;
+        if (SecondText != null) text = SecondText.Apply(text);
         ChatBalloon?.Invoke(name, text, type);
         bool sm = IsStreamerMode;
         if (type == 0x12)
@@ -1380,8 +1394,9 @@ public sealed class MessengerBrowser
                 WebLinks = WebLinks, NameMark = nameMark,
             };
             uint fontSize = (uint)GlobalScreen.FontSize;      // now: a line drawn again after SetFontSize keeps the new size
-            if (type == 0x19) return wed != null ? ChatHtml.WeddingLine(c, m, wed, text, fontSize) : "";
-            return ChatHtml.Line(c, m, text, fontSize);
+            string shown = SecondText != null ? SecondText.Apply(linked) : linked;
+            if (type == 0x19) return wed != null ? ChatHtml.WeddingLine(c, m, wed, shown, fontSize) : "";
+            return ChatHtml.Line(c, m, shown, fontSize);
         }
         string html = RenderLine(sm);
         int kind = ChatHtml.Kind(type);

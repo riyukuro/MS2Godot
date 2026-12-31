@@ -33,6 +33,12 @@ void ms2_std_light(vec3 p, vec3 n, vec3 v, bool nis, vec4 r0, vec4 r1, vec4 r2, 
 // The field's lights, each as ms2_std_light, up to ms2_light_count.
 void ms2_std_lights(vec3 p, vec3 n, vec3 v, bool nis, inout vec3 diffuse, inout vec3 ambient, inout vec3 spec_light) {
 	int count = int(ms2_light_count);
+#if defined(STANDIN)
+#elif defined(MS2_LIGHT_TABLE)
+	for (int i = 0; i < count; i++) {
+		ms2_std_light(p, n, v, nis, MS2_LIGHT_ROWS(i), diffuse, ambient, spec_light);
+	}
+#else
 	if (count < 1) { return; }
 	ms2_std_light(p, n, v, nis, ms2_l0_0, ms2_l0_1, ms2_l0_2, ms2_l0_3, ms2_l0_4, ms2_l0_5, diffuse, ambient, spec_light);
 	if (count < 2) { return; }
@@ -81,4 +87,5 @@ void ms2_std_lights(vec3 p, vec3 n, vec3 v, bool nis, inout vec3 diffuse, inout 
 	ms2_std_light(p, n, v, nis, ms2_l22_0, ms2_l22_1, ms2_l22_2, ms2_l22_3, ms2_l22_4, ms2_l22_5, diffuse, ambient, spec_light);
 	if (count < 24) { return; }
 	ms2_std_light(p, n, v, nis, ms2_l23_0, ms2_l23_1, ms2_l23_2, ms2_l23_3, ms2_l23_4, ms2_l23_5, diffuse, ambient, spec_light);
+#endif
 }

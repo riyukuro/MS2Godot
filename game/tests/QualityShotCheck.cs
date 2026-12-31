@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Godot;
+using Ms2Godot.Ui;
 
 namespace Ms2Godot.Tests;
 
@@ -16,7 +17,10 @@ namespace Ms2Godot.Tests;
 /// Args after `--`: the field's own (--field XBLOCK --spawn x,y,z --no-npcs), --view DIST --pitch DEG --turn DEG for the
 /// camera, --dir SHOTDIR (user://quality_shot by default), --want-ssaa NAME and --want-af N (what the run set through
 /// the settings: the startup must have put exactly these on the root viewport, named as the aa and af step keys), --timed N, and --steps "name:key=value,key=value;name2:..." with keys aa (off, fxaa, smaa,
-/// msaa2, msaa4, msaa8, taa), af (0 off, 2, 4, 8, 16), bias (the mipmap bias) and shadowq (0 hard .. 5 soft ultra).
+/// msaa2, msaa4, msaa8, taa), af (0 off, 2, 4, 8, 16), bias (the mipmap bias), shadowq (0 hard .. 5 soft ultra)
+/// refuse (the shaders with this in their name, as if the graphics driver had refused them: they draw with their stand-in)
+/// and kept (1: also saves the picture kept for the loading screen, KeptFrame.OfField, as &lt;step&gt;-kept.png, and the one a second
+/// view draws, CharacterListScene.CaptureField, as &lt;step&gt;-view.png, with the video memory each took on top while it was made).
 /// Quits with 0 after the last step; 1 when the startup did not set the settings file's screen-space antialiasing and
 /// anisotropic filtering on the root viewport, or not the --want-ssaa / --want-af values; 2 when the field does not load in time.
 /// </summary>
@@ -103,6 +107,8 @@ public partial class QualityShotCheck : Node
                     root.AnisotropicFilteringLevel = AnisotropicOf(v);
                     break;
                 case "bias": root.TextureMipmapBias = float.Parse(v, c); break;
+                case "kept": keep = v == "1"; break;
+                case "refuse": GD.Print($"quality shot: refused {ShaderStandIn.Refuse(v)} shaders"); wait = 3 * Settle; break;
                 case "shadowq":
                     RenderingServer.DirectionalSoftShadowFilterSetQuality((RenderingServer.ShadowQuality)int.Parse(v, c));
                     RenderingServer.PositionalSoftShadowFilterSetQuality((RenderingServer.ShadowQuality)int.Parse(v, c));
@@ -120,8 +126,34 @@ public partial class QualityShotCheck : Node
         _ => Viewport.AnisotropicFiltering.Disabled,
     };
 
-    public override void _Process(double delta)
+    bool keep;
+
+    /// <summary>The step's kept picture and the second view's; the steps go on after them.</summary>
+    async System.Threading.Tasks.Task SaveKept(string name)
     {
+        static double Mb() => RenderingServer.GetRenderingDevice().GetMemoryUsage(RenderingDevice.MemoryType.Total) / 1048576.0;   // now, not the last frame's count
+        double before = Mb(), most = before;
+        void Watch() => most = Math.Max(most, Mb());
+        GetTree().ProcessFrame += Watch;
+        using (var view = await CharacterListScene.CaptureField(this)) view?.SavePng(System.IO.Path.Combine(dir, $"{name}-view.png"));
+        double viewMb = most - before;
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        before = most = Mb();
+        var kept = await KeptFrame.OfField(this);
+        Watch();
+        double keptMb = most - before;
+        GetTree().ProcessFrame -= Watch;
+        using (var image = kept?.GetImage()) image?.SavePng(System.IO.Path.Combine(dir, $"{name}-kept.png"));
+        KeptFrame.Drop(kept);
+        GD.Print($"quality shot {name}: video memory on top: second view {viewMb:F1} MB, kept picture {keptMb:F1} MB");
+    }
+
+    /// <summary>True while <see cref="SaveKept"/> runs.</summary>
+    bool saving;
+
+    public override async void _Process(double delta)
+    {
+        if (saving) return;
         frames++;
         var root = GetTree().Root;
         if (loadedAt < 0)
@@ -172,6 +204,12 @@ public partial class QualityShotCheck : Node
                  $"mean {gpu.Average():F3} p90 {sorted[sorted.Length * 9 / 10]:F3} over {gpu.Count} frames; " +
                  $"msaa {root.Msaa3D} ssaa {root.ScreenSpaceAA} taa {root.UseTaa} af {root.AnisotropicFilteringLevel} bias {root.TextureMipmapBias}");
         gpu.Clear();
+        if (keep)
+        {
+            saving = true;
+            await SaveKept(name);
+            keep = saving = false;
+        }
         if (++step == steps.Count)
         {
             GD.Print("quality shot: ok");

@@ -247,7 +247,8 @@ public sealed partial class RemotePoses : Node
     bool ReadClip(AnimBake bake, string dir, int id, string key)
     {
         string stem = key.StartsWith("cast_", StringComparison.Ordinal) ? key[5..] : key;
-        try { bake.AddClip(id, packs.Read(ModelBuilder.ModelArchive, BodySequences.Entry(dir, stem)), stem); }
+        string entry = BodySequences.Entry(dir, stem);
+        try { bake.AddClip(id, ActionAnims.SharedFile(packs, entry) ?? packs.Read(ModelBuilder.ModelArchive, entry), stem); }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or KeyNotFoundException) { EngineCalls.WarnOnce("pc clip " + dir + key, $"native poses: {dir}/{stem}: {e.Message}"); }
         System.Threading.Interlocked.Increment(ref ClipsRead);
         return bake.TryClip(id, out _);

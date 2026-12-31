@@ -1253,6 +1253,7 @@ public partial class LiveSession : Node
     /// the held item on layer 5 (FUN_14165f1f0's vfunc_127 / vfunc_128, pc.cpp:3434-3460) when one is held or let go.</summary>
     void RedressOwn(EquipSlot? force = null)
     {
+        ListOwnWeapons();
         if (HoldOwnGear(force)) return;
         OwnLookChanged?.Invoke();
         RedressBody(force);
@@ -1336,7 +1337,13 @@ public partial class LiveSession : Node
     /// session-lived, so a field change keeps them.</summary>
     public readonly Ms2.Ui.FishingBookData FishingBook = new();
     /// <summary>What an extended server sends beyond the stock packets; gone with the game connection.</summary>
-    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= new() { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s), Send = Send };
+    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= MakeExtended();
+    Ms2.Ui.Extended.ExtendedSession MakeExtended()
+    {
+        var made = new Ms2.Ui.Extended.ExtendedSession { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s), Send = Send };
+        made.Ghosts.Changed += id => remote?.SetChannel(id, made.Ghosts.ChannelOf(id));   // a tag already shown takes the change
+        return made;
+    }
     Ms2.Ui.Extended.ExtendedSession extended;
     /// <summary>The breakable objects' and liftable cubes' server states (RecvOp Breakable 0x4F, Liftable 0x73).</summary>
     public readonly Ms2.Ui.BreakableObjects Breakables = new();
@@ -1830,6 +1837,7 @@ public partial class LiveSession : Node
     public IReadOnlyCollection<ProxyGameObj> PlayerProxies => playerProxies.All;
     /// <summary>The proxy of a character in the field with its updates (FindProxyObjectByOwner), else null.</summary>
     public ProxyGameObj PlayerProxy(long characterId) => playerProxies.ByCharacter(characterId);
+    public ProxyGameObj PlayerOfAccount(long accountId) => playerProxies.ByAccount(accountId);
 
     /// <summary>What UIPopUpMenu::FUN_141a7eb60 (uipartydialog.cpp:2064) reads of a player's proxy, as a user block; null
     /// without a proxy. The own character has one.</summary>
@@ -2171,6 +2179,7 @@ public partial class LiveSession : Node
 
     public override void _ExitTree()
     {
+        AndroidFiles.WifiAwake(false);
         Field.Built -= OnFieldBuilt;
         ProfileImageService.Images.Arrived -= PictureArrived;
         if (boardMarksReady != null) ProfileImageService.Marks.Ready -= boardMarksReady;     // static events: the boards' fill
@@ -3430,6 +3439,8 @@ public partial class LiveSession : Node
         remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
+        remote.ChannelOf = id => Extended.Ghosts.ChannelOf(id);
+        remote.PcRemoved += id => Extended.Ghosts.Forget(id);
         remote.PcDestroyed += name => FieldPcDestroyed?.Invoke(name);
         remote.PvpPcHpChanged += (id, hp, max) => FieldPvpHpChanged?.Invoke(id, hp, max);
         EnsureFittingDollResolver();
@@ -3690,6 +3701,7 @@ public partial class LiveSession : Node
         }
         // a new field: no region skill or trigger object survives it (an error or the loading map again keeps the field)
         LeaveField();
+        Extended.NewField();   // what a server told about the old field's players goes with it
         // the old field's own player stops sending: SetMyPC(0) until the new field's FieldAddUser
         DropOwnPc();
         moveClock.Restart();
@@ -4125,6 +4137,7 @@ public partial class LiveSession : Node
     {
         FieldProperties.StepLights((float)delta);   // WorldService::UpdateAmbientLight/UpdateDirectionalLight (worldservice_1.cpp:9736-9737)
         RandomTargetEffects.Update((uint)Time.GetTicksMsec());   // CRandomTargetEffectController::Update (worldservice_1.cpp:9918)
+        AndroidFiles.WifiAwake((game ?? login) is { IsClosed: false });   // a refused login stays here, closed, until the next try
         TickTimeScale();   // before the game check: a ramp started in the game still ends when the link is gone
         if (game == null) { PumpLogin(); return; }
         FreeOldLayers();
@@ -4900,6 +4913,7 @@ public partial class LiveSession : Node
         {
             var b = BadgeEquipMessage.Read(p.Reader(), game.Profile);     // CSceneStateGame::OnBadgeEquip (scenestategame.cpp:11006); no ExpectEnd: the client ignores trailing bytes
             bool ownGems = Me.Apply(b, ItemExists);
+            if (ownGems) ListOwnGems(triggerFieldOf(this));
             if (b.Mode == 4) GemEquipError?.Invoke(b.Error);
             else if (b.Mode == 1 || (b.Mode == 0 && b.Item != null && (ItemExists?.Invoke(b.Item.Id) ?? true))) BadgeEquipped?.Invoke(b);   // mode 0: FUN_140523c40 (:11017)
             if (LiveCheck) GD.Print($"live: badge equip mode {b.Mode} by {b.ObjectId}{(b.Mode == 4 ? $" error {b.Error}" : "")}{(ownGems ? " (own gems)" : "")}");

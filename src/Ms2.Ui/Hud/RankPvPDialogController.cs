@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// win rate. The dialog is the listener of the rank duel boxes (the match, the observe offer and the register-while-observing
 /// question, <see cref="OnMessageBox"/>).
 /// </summary>
-public sealed class RankPvPDialogController : UiController, IMessageBoxListener, IMessageBoxTimerListener
+public sealed partial class RankPvPDialogController : UiController, IMessageBoxListener, IMessageBoxTimerListener
 {
     public RankPvPDialogController(PvpManager pvp) => Pvp = pvp ?? new PvpManager(new PvpRankingList());
 
@@ -84,7 +84,7 @@ public sealed class RankPvPDialogController : UiController, IMessageBoxListener,
     /// <summary>The gauge width found at load (GetWidthCeil), for checks.</summary>
     public int GaugeWidth => gaugeWidth;
 
-    public override AsObject FindEntity()
+    AsObject FindMovieEntity()
     {
         static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
         {
@@ -111,6 +111,7 @@ public sealed class RankPvPDialogController : UiController, IMessageBoxListener,
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) { LoadNative(); return; }
         Click(Host.Child("m_closeButton"), "rank duel close", Close);
         BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
         registMenu = Host.Child("m_registMenu");
@@ -182,6 +183,7 @@ public sealed class RankPvPDialogController : UiController, IMessageBoxListener,
     public void SelectTab(int tab)
     {
         if (Host?.Entity == null || tab is not (0 or 1)) return;
+        if (Native is { } n) { n.PickTab(tab); return; }
         if (registerPage != null) Host.SetVisible(registerPage, tab == 0);
         if (statisticsPage != null) Host.SetVisible(statisticsPage, tab == 1);
         if (registMenu != null) Host.Set(registMenu, "selected", tab == 0);
@@ -200,6 +202,7 @@ public sealed class RankPvPDialogController : UiController, IMessageBoxListener,
     {
         if (Host?.Entity == null) return;
         bool registered = Duel.State == 1;
+        Native?.ShowRegistered(registered);
         if (register != null) Host.SetVisible(register, !registered);
         if (unregister != null) Host.SetVisible(unregister, registered);
     }
@@ -215,6 +218,7 @@ public sealed class RankPvPDialogController : UiController, IMessageBoxListener,
         if (Host?.Entity == null) return;
         Duel.RefreshLeague();
         int max = Duel.WeeklyRewardMax(), value = Duel.Gauge;
+        if (Native != null) { ShowOwnRecord(value, max); return; }
         int width = GaugeWidthOf(gaugeWidth, value, max);
         if (gauge != null) Host.Set(gauge, "width", (double)width);
         if (rewardText != null)
@@ -248,6 +252,7 @@ public sealed class RankPvPDialogController : UiController, IMessageBoxListener,
     public void UpdateHistoryRows()
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { ShowHistory(); return; }
         int win = Duel.Wins, lose = Duel.Losses;
         if (statisticsPage is Ms2.Avm2.Flash.AsDisplayObject page)
             Host.SetChildText("m_totalHistory", Fmt("s_rank_duel_ui_total_history", win + lose, win, lose), page);
@@ -332,7 +337,11 @@ public sealed class RankPvPDialogController : UiController, IMessageBoxListener,
     public void OnObserveCheck()
     {
         if (Host?.Entity == null || observeCheck == null) return;
-        bool on = Rt.ToBoolean(Host.Get(observeCheck, "selected"));
+        SetObserve(Rt.ToBoolean(Host.Get(observeCheck, "selected")));
+    }
+
+    void SetObserve(bool on)
+    {
         SetObserveFlag(on);
         if (on) ShowBox(MessageBoxQueue.Create(0, CommonByKey("s_rank_duel_ui_observe_notify"), null, ""));
     }

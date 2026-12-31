@@ -54,6 +54,8 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
     readonly UiController controller;
     readonly UiModel model;
     public UiModel Model => model;
+    /// <summary>What the runtime under the window complained of.</summary>
+    public IReadOnlyList<string> Errors => host.RT.Errors;
     readonly Func<(PlacedWindowHost, PlacedWindow)> pc;
     readonly Func<PhoneKit, (TPage, THost)> page;
     readonly PhoneScreen? screen;
@@ -192,13 +194,24 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
 
     // ---- presses
 
+    /// <summary>Moves the real mouse over a place of the drawn window. False: the window does not get it there, so a press would go to what lies behind.</summary>
+    public bool Reaches(Enum spot, int index = 0)
+    {
+        var p = Pc.PlaceOf(new(Convert.ToInt32(spot), index)).Value;
+        var (x, y) = PcHost.Entity.LocalToGlobal(p.X + p.Width / 2, p.Y + p.Height / 2);
+        player.MouseMove(x, y);
+        return player.MouseTarget(x, y) != null && Pc.Hover == new PlaceHit(Convert.ToInt32(spot), index);
+    }
+
     /// <summary>Clicks a place of the drawn window, which has to be on the screen, whether it is lit or not.</summary>
     public void Click(Enum spot, int index = 0)
     {
         var p = Pc.PlaceOf(new(Convert.ToInt32(spot), index));
         Assert.That(p, Is.Not.Null, $"{spot} {index} is there");
         var (x, y) = (p.Value.X + p.Value.Width / 2, p.Value.Y + p.Value.Height / 2);
-        Assert.That(Pc.HitTest(x, y), Is.EqualTo(new PlaceHit(Convert.ToInt32(spot), index)), $"{spot} {index} is on top");
+        var hit = Pc.HitTest(x, y);
+        // one that is off may leave the mouse to the ground the window is taken by
+        if (!p.Value.Off || hit != new PlaceHit(WindowPart.Bar)) Assert.That(hit, Is.EqualTo(new PlaceHit(Convert.ToInt32(spot), index)), $"{spot} {index} is on top");
         Pc.MouseDown(x, y);
         Pc.MouseUp(x, y, false);
     }

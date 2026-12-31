@@ -1640,6 +1640,35 @@ public sealed partial class GameTables
     /// <summary>CStringTable::FUN_141811980(0x32, id): string table 50 "stringUgcCubeCategory", a housing category's name;
     /// empty when none.</summary>
     public string UgcCubeCategoryName(int id) => Lazy(ref ugcCubeCategoryNames, "stringugccubecategory", "name").TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) ? n ?? "" : "";
+    /// <summary>HasCommonCategory (GMS2 @0x140766bc0, ugccubepalette.cpp): the global version finds a cube's tags by their names, so that
+    /// a category also finds the tags whose names hold its own.</summary>
+    public HashSet<int> CubeTagsNamed(int category)
+    {
+        var found = new HashSet<int>();
+        if (UgcCubeCategoryName(category) is not { Length: > 0 } wanted) return found;
+        foreach (var (id, name) in ugcCubeCategoryNames)
+            if (name != null && name.Contains(wanted, StringComparison.Ordinal) && int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) found.Add(n);
+        return found;
+    }
+    /// <summary>The piece stands under one of the tabs of the field (HasAnyField @0x140886a40). The global version asks by the names
+    /// (IsOutsideTabs, GMS2 @0x140765880): a tab whose name holds the name of one of the tags.</summary>
+    public bool CubeInFieldTabs(IReadOnlyList<int> tags)
+    {
+        if (tags == null || CubeCategories is not { } table) return false;
+        if (!Global) return table.HasAnyField(tags);
+        foreach (int tag in tags)
+        {
+            if (!cubeTagsInTabs.TryGetValue(tag, out bool there))
+            {
+                if (UgcCubeCategoryName(tag) is { Length: > 0 } name)
+                    foreach (int tab in table.FieldTabs) if (UgcCubeCategoryName(tab).Contains(name, StringComparison.Ordinal)) { there = true; break; }
+                cubeTagsInTabs[tag] = there;
+            }
+            if (there) return true;
+        }
+        return false;
+    }
+    readonly Dictionary<int, bool> cubeTagsInTabs = new();
     Dictionary<string, string> ugcCubeCategoryNames;
     /// <summary>CItemDataTable's colour palettes by colorSN, loaded on first use (a test may set its own).</summary>
     public Ms2.Ui.Items.ColorPaletteTable ColorPalettes
@@ -1895,7 +1924,13 @@ public sealed partial class GameTables
     HousingTable housing;
     /// <summary>CItemDataTable::GetHousing: the install items' housing rows (<see cref="HousingTable"/>), read on first use;
     /// null without packs.</summary>
-    public HousingTable Housing => Once(ref housing, () => packs == null ? null : new HousingTable(packs));
+    public HousingTable Housing => Once(ref housing, () =>
+    {
+        if (packs == null) return null;
+        var table = new HousingTable(packs);
+        if (Items != Ms2.Ui.Items.ItemDataTable.Empty) Items.EnvironmentRead = table.Keep;
+        return table;
+    });
     CubeInteriorTable cubeInteriors;
     /// <summary>UGCCubeCategoryTable's interiors (GetInterior(category)->m_nRequireLevel, <see cref="CubeInteriorTable"/>),
     /// read on first use; null without packs.</summary>
@@ -2239,8 +2274,17 @@ public sealed partial class GameTables
         }
         catch { }
     });
+    /// <summary>Reads the skills of another player's job, once per job: a worker's, when the first of that job comes into view, so that the
+    /// first hit or cast of one of them reads no file on its frame.</summary>
+    public void ReadJobAhead(int jobCode)
+    {
+        if (jobCode == 0 || !jobsRead.TryAdd(jobCode, 0)) return;
+        try { ReadJobSkills(jobCode); } catch { }
+    }
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> jobsRead = new();
     void ReadJobSkills(int jobCode)
     {
+        jobsRead.TryAdd(jobCode, 0);
         var job = Skills.Jobs.GetJobData(jobCode) ?? Skills.Jobs.GetJobData(1);
         if (job == null) return;
         // the cast motions' table is these tables' own, but after a change of the language it stays the first language's

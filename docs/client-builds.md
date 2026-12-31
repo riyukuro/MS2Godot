@@ -1,8 +1,9 @@
 # Client test builds
 
-Test builds of the client for Linux, Windows and Android are GitHub pre-releases named `client-<short commit>`. They are made
-by `.github/workflows/client.yml`. Releases are never marked Latest: the engine release (`engine/release.txt`) keeps
-the Latest mark. Only the newest 5 are kept.
+Test builds of the client for Linux, Windows and Android are GitHub releases named `client-<short commit>`. They are made
+by `.github/workflows/client.yml`. The newest one is marked Latest, so
+[releases/latest](https://github.com/riyukuro/MS2Godot/releases/latest) always leads to it; the engine releases
+(`engine/release.txt`) never have the mark. Only the newest 5 are kept.
 
 Each release holds one archive per platform, two small scripts for the Android app, and `SHA256SUMS.txt`:
 
@@ -194,9 +195,8 @@ For Linux and Windows (for Android see below):
    `webview/` is in the archive. Last come the switch pack and the list of all files (above).
 5. `tools/release/package-check.py` checks the export folder and the archive (below). If the check fails, nothing
    is published.
-6. `tools/release/publish.sh <dist dir>` creates the pre-release and writes the notes, which list the commits since
-   the previous client pre-release. It puts the Latest mark back on the engine release if GitHub moved it, and
-   deletes client pre-releases older than the newest 5, with their tags. It never changes `engine-*` or `satori-*`
+6. `tools/release/publish.sh <dist dir>` creates the release, marked Latest, and writes the notes, which list the commits
+   since the previous client release. It deletes client releases older than the newest 5, with their tags. It never changes `engine-*` or `satori-*`
    releases. With `DRY_RUN=1` it writes the notes and prints the `gh` commands that would change anything.
 
 The Windows archives are unpacked by `engine/unpack-zip.sh` with whatever the computer has: `unzip`, 7-Zip, the `tar.exe`

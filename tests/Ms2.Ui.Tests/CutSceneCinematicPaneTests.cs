@@ -309,6 +309,56 @@ public class CutSceneCinematicPaneTests
         Assert.That(r.Pane.Calls, Is.EqualTo(new[] { "setOpening open True", "setSkip True $s_cutscene_skip_key $s_cutscene_skip_scene True" }));
     }
 
+    static CinematicPacket.Caption Titled(string name, int lasts) => new("VerticalCaption", name, "", "center", lasts, 0, 0, 1);
+    static List<string> Replayed(Rig r, string of)
+    {
+        r.Pane.Calls.Clear();
+        r.C.Replay();
+        return r.Pane.Calls.Where(c => c.StartsWith(of)).ToList();
+    }
+
+    /// <summary>Ours: a pane that takes another one's place in the middle of a scene shows the captions that are up, for the time they have left.</summary>
+    [Test]
+    public void APaneThatTakesOverHasTheCaptionsThatAreUp()
+    {
+        var r = new Rig();
+        r.C.Apply(new CinematicPacket.KeyMode(true));
+        r.C.Apply(Titled("stays", 0));
+        Assert.That(Replayed(r, "setCaption"), Is.EqualTo(new[] { "setCaption VerticalCaption|stays||center|0" }));
+        r.C.Apply(Titled("short", 1000));
+        r.C.Apply(Titled("long", 5000));
+        r.Now += 400;
+        Assert.That(Replayed(r, "setCaption"), Is.EqualTo(new[] { "stays", "short", "long" }.Select(n => $"setCaption VerticalCaption|{n}||center|600")), "the first one whose time is over ends them all");
+        r.Now += 600;
+        Assert.That(Replayed(r, "setCaption"), Is.Empty);
+        r.C.Apply(Titled("later", 0));
+        Assert.That(Replayed(r, "setCaption"), Is.EqualTo(new[] { "setCaption VerticalCaption|later||center|4000" }), "the time of one that is gone still ends it");
+        r.Now += 4000;
+        Assert.That(Replayed(r, "setCaption"), Is.Empty);
+        r.C.Apply(Titled("last", 0));
+        r.C.Apply(new CinematicPacket.KeyMode(false));
+        r.C.Apply(new CinematicPacket.KeyMode(true));
+        Assert.That(Replayed(r, "setCaption"), Is.Empty, "the next scene has none of the one before");
+    }
+
+    /// <summary>Ours: that pane keeps what a closed scene left over the picture, and a prompt that was used stays away.</summary>
+    [Test]
+    public void APaneThatTakesOverKeepsTheGroundOfAClosedSceneAndNoUsedPrompt()
+    {
+        var r = new Rig();
+        r.C.Apply(new CinematicPacket.KeyMode(true));
+        r.C.Apply(new CinematicPacket.Start(4, "a line"));
+        r.C.Apply(new CinematicPacket.SetSkip(1, ""));
+        Assert.That(Replayed(r, "skipVisible"), Is.Empty);
+        r.C.RequestSkip();
+        Assert.That(Replayed(r, "skipVisible"), Is.EqualTo(new[] { "skipVisible False" }));
+        r.C.Apply(new CinematicPacket.Close());
+        Assert.That(Replayed(r, "setCinematic"), Is.EqualTo(new[] { "setCinematic 4 " }));
+        r.C.Apply(new CinematicPacket.KeyMode(false));
+        r.C.Apply(new CinematicPacket.KeyMode(true));
+        Assert.That(Replayed(r, "setCinematic"), Is.Empty, "the next scene begins without it");
+    }
+
     /// <summary>FUN_141908750 returns without the movie's entity (uicutscenecinematic.cpp:384): a line queued while the pane is
     /// unloaded (out of the sub scene, or before the movie's load completes) neither shows nor plays its voice nor times out;
     /// it comes once the movie is there. CUIService FUN_141aec760 still runs Update, so the balloons go on.</summary>

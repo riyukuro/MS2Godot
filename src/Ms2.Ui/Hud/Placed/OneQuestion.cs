@@ -1,0 +1,40 @@
+namespace Ms2.Ui.Hud;
+
+/// <summary>The one question a window may have open: only its first answer counts, and it goes with the window.</summary>
+public sealed class OneQuestion
+{
+    /// <summary>Whether a question is still to be answered: a map change drops the boxes that wait behind another one unanswered.</summary>
+    public Func<MessageBoxData, bool> Stands = MessageBoxQueue.Contains;
+    MessageBoxData box;
+
+    public bool Open
+    {
+        get
+        {
+            if (box != null && !Stands(box)) box = null;
+            return box != null;
+        }
+    }
+
+    public void Ask(MessageBoxData question, Action<MessageBoxData> show)
+    {
+        box = question;
+        show(question);
+    }
+
+    /// <summary>A button of <paramref name="question"/> was pressed; false when it is not the open one any more.</summary>
+    public bool Answered(MessageBoxData question)
+    {
+        if (question == null || box != question) return false;
+        box = null;
+        return true;
+    }
+
+    /// <summary>Takes the question back, unanswered.</summary>
+    public void Drop()
+    {
+        if (box is not { } open) return;
+        box = null;
+        MessageBoxQueue.Withdraw(open);
+    }
+}

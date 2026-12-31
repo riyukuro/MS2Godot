@@ -137,6 +137,31 @@ public class GroupChatWindowHostTests
         Assert.That(window.Header.Members, Is.False);
     }
 
+    [Test]
+    [GameData]
+    public void TheLinkUnderTheMouseIsUnderlined()
+    {
+        ours = true;
+        OpenBar();
+        browser.Process();
+        var w = browser.FindWindowByGroupId(1);
+        var (window, h) = (drawn[w].Window, hosts[w]);
+        window.Log.Add(new GroupChatLine("other", "<a href='event:item,1'>[Sword]</a>", "", "Al", false));
+        window.TakeDirty();
+        int last = window.Log.Entries.Count - 1;
+        var f = window.Log.Entries[last].Field;
+        double x = window.LogRect.X + f.X + 10, y = window.LogRect.Y + f.Y + 10 - window.Log.Offset;
+        void To(double px, double py) { var (gx, gy) = ((AsDisplayObject)h.Entity).LocalToGlobal(px, py); h.Player.MouseMove(gx, gy); h.Player.Tick(); }
+        To(x, y);
+        Assert.That((window.Link.Entry, window.Link.Any, window.TakeDirty() & (GroupDirty.Link | GroupDirty.Log)), Is.EqualTo((last, true, GroupDirty.Link)));
+        To(x, window.LogRect.Y - 5);
+        Assert.That((window.Link.Any, window.TakeDirty() & GroupDirty.Link), Is.EqualTo((false, GroupDirty.Link)), "beside it");
+        To(x, y);
+        for (int i = 0; i < 9; i++) window.Log.Add(new GroupChatLine("other", "line " + i, "", "Al", false));
+        window.TakeDirty();
+        Assert.That(window.Link.Any, Is.False, "the message went on under a mouse that stands still");
+    }
+
     /// <summary>With the member list open a member who leaves, comes back, or goes offline changes the rows at once.</summary>
     [TestCase(true)]
     [TestCase(false)]
@@ -344,5 +369,29 @@ public class GroupChatWindowHostTests
         Assert.That(ChatPlainText.Read(line.NameHtml).Text, Is.EqualTo(name));
         Switch(false);
         Assert.That(TooltipTests.TextFields(hosts[w1].Player.Root).Select(t => t.Text), Does.Contain(name));
+    }
+
+    /// <summary>An extended server's translated line: the choice between it and its original changes the lines already on the screen.</summary>
+    [Test]
+    [GameData]
+    public void TheChoiceOfTheOriginalChangesTheLinesOnTheScreen()
+    {
+        bool original = false;
+        var features = new Ms2.Ui.Extended.ExtendedFeatures { Connected = () => true, LoggedIn = () => true, Data = _ => true };
+        Ms2.Ui.Extended.TranslatedChat.Attach(browser.Names, features, () => original, _ => { });
+        OpenBar();
+        browser.Process();
+        var w1 = browser.FindWindowByGroupId(1);
+        browser.QueueTalkLog(1, "Al", "<a href='event:original,Hello%20there'>Hallo da</a>");
+        browser.Process();
+        string Shown() => ChatPlainText.Read(drawn[w1].Window.Log.Entries[^1].Line.Text).Text;
+        int lines = drawn[w1].Window.Log.Entries.Count;
+        Assert.That(Shown(), Does.Contain("Hallo da"));
+        original = true;
+        browser.Process();
+        Assert.That((Shown(), drawn[w1].Window.Log.Entries.Count), Is.EqualTo(("Hello there", lines)));
+        original = false;
+        browser.Process();
+        Assert.That(Shown(), Does.Contain("Hallo da"), "the line kept still has both");
     }
 }

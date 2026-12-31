@@ -741,6 +741,10 @@ ms2_l23_5={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+ms2_light_table={
+"type": "sampler2D",
+"value": ""
+}
 ms2_light_count={
 "type": "float",
 "value": 0.0

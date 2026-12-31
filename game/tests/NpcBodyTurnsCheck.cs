@@ -22,9 +22,12 @@ namespace Ms2Godot.Tests;
 /// - One that is hit (also by the own player's predicted hit), casts (its block or its skill), takes its battle stance, dies or
 ///   is named (a talk, a trigger's face) gets its body in that call; an idle move and a friendly stance do not ask for it.
 /// - A move and a sequence that came while it waited hold when the body comes; one removed while it waits leaves nothing.
-/// - While every frame's time goes to dressing players a body still comes after NpcLayer.BodyTurnMs.
+/// - While every frame's time goes to dressing players a body still comes after NpcLayer.BodyTurnMs; those of npcs to fight come
+///   one a frame all the same, whole, and before the others.
+/// - The pets of other players wait for their turn beside the own player too, the own pet does not; a pet's model is made in
+///   pieces over the frames, its pixels are kept meanwhile, and the main thread puts no shader form together for it.
 /// - Not spread (a gate run), or under the loading screen, all are built in their adds.
-/// Prints what an add without its body and a body cost. MS2_TURNS_NPC (default 21000001) names the row.
+/// Prints what an add without its body and a body cost. MS2_TURNS_NPC names the row (default: the first friendly one; the calls that ask for a body are tried on one to fight).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class NpcBodyTurnsCheck : Node3D
@@ -56,7 +59,10 @@ public partial class NpcBodyTurnsCheck : Node3D
     {
         var packs = PackSet.Shared(Settings.DataDir);
         var table = new NpcTable(packs);
-        npcId = int.Parse(System.Environment.GetEnvironmentVariable("MS2_TURNS_NPC") ?? "21000001");
+        int foeId = 21000001;
+        if (table.Find(foeId) is not { Friendly: 0, Kfm.Length: > 0 }) { fails.Add($"no npc to fight {foeId} in this data"); return; }
+        npcId = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_TURNS_NPC"), out int named) ? named
+            : table.Rows.Where(static r => r is { Friendly: > 0, Kfm.Length: > 0 }).Select(static r => r.Id).DefaultIfEmpty(0).Min();
         if (table.Find(npcId) is not { } row || string.IsNullOrEmpty(row.Kfm)) { fails.Add($"no row {npcId} in this data"); return; }
         var gate = new World.OffscreenAnimation();
         AddChild(gate);
@@ -123,6 +129,13 @@ public partial class NpcBodyTurnsCheck : Node3D
         own = new Vector3(100_000, 0, 0);
 
         // what needs the body has it in its call; what does not leaves the npc waiting
+        int friend = npcId;
+        npcId = foeId;
+        spreads = false;
+        Add(299);          // its model is here from now on
+        spreads = true;
+        for (int k = 0; k < 600 && layer.BodyPending(299); k++) { await Frame(); layer.Process(0.016f); }
+        Check(!layer.BodyPending(299), "the first npc to fight has no body");
         int obj = 300;
         void AtOnce(string what, Action<int> call, bool body = true)
         {
@@ -157,6 +170,7 @@ public partial class NpcBodyTurnsCheck : Node3D
         Check(layer.FollowPoseOf(401) == null, "a removed npc came back with its body");
 
         // every frame dresses players: a body comes all the same, one a frame
+        npcId = friend;
         foreach (int id in new[] { 201, 308, 309 }) layer.Remove(id, false);
         t = Stopwatch.GetTimestamp();
         Add(500);
@@ -168,6 +182,96 @@ public partial class NpcBodyTurnsCheck : Node3D
         layer.Process(0.016f);
         Check(!layer.BodyPending(501), "the second body did not come in the frame after");
         Check(!layer.BodyPending(500) && waited >= NpcLayer.BodyTurnMs - 1, $"behind a crowd that dresses, the body came after {waited:0} ms (limit {NpcLayer.BodyTurnMs:0})");
+        await Foes(foeId);
+        await Pets(table);
+    }
+
+    /// <summary>Three npcs to fight come far off behind three to look at, while every frame's time goes to a crowd.</summary>
+    async System.Threading.Tasks.Task Foes(int foeId)
+    {
+        int friend = npcId;
+        dressing = 5;
+        await Frame();
+        npcId = friend;
+        for (int i = 0; i < 3; i++) Add(530 + i);
+        npcId = foeId;
+        for (int i = 0; i < 3; i++) Add(540 + i);
+        int left = Pending(540, 3), frames = 0;
+        Check(left == 3, $"{3 - left} of three npcs to fight were built in a frame whose time was spent");
+        for (; left > 0 && frames < 9; frames++)
+        {
+            await Frame();
+            layer.Process(0.016f);
+            int now = Pending(540, 3);
+            Check(now < left, "a frame without time brought no npc to fight");
+            left = now;
+        }
+        Check(Pending(530, 3) == 3, "npcs to look at came before those to fight");
+        Check(left == 0, $"{left} npcs to fight wait after {frames} frames");
+        for (int i = 0; i < 3; i++) { layer.Remove(530 + i, false); layer.Remove(540 + i, false); }
+        npcId = friend;
+    }
+
+    const int Self = 5, Stranger = 6;
+
+    async System.Threading.Tasks.Task Pets(NpcTable table)
+    {
+        var rows = new List<int>();
+        for (int id = 61000001; id < 61000200 && rows.Count < 10; id++) if (table.Find(id) is { Kfm.Length: > 0 }) rows.Add(id);
+        Check(rows.Count > 2, $"{rows.Count} pets in this data");
+        rows.Add(21430201);   // its model has a heat shimmer mesh, whose shader is another one
+        Check(table.Find(21430201) is { Kfm.Length: > 0 }, "no npc 21430201 in this data");
+        layer.SelfObjectId = () => Self;
+        own = Vector3.Zero;
+        await Frame();
+        layer.Process(0.016f);
+        ShaderStore.MainMade.Clear();
+        ModelBuilder.LaterHeld = true;   // the bodies are built before the later forms' work
+        int reads0 = NpcLayer.MainThreadModelReads, decodes0 = NpcLayer.SpawnDecodes, pieces0 = NpcLayer.BodyPiecesPutOff, atOnce0 = NpcLayer.BodiesAtOnce;
+        int cold0 = ModelBuilder.ColdInstanceForms, fading = rows.Count(id => Ms2.Net.Replay.NpcSpawnFade.Fades(table.Find(id).SpawnAlphaAnimation));
+        NpcLayer.BodyStepMaxMs = 0;
+        for (int i = 0; i < rows.Count; i++) Pet(600 + i, rows[i], Stranger);
+        Check(Pending(600, rows.Count) == rows.Count, $"{rows.Count - Pending(600, rows.Count)} pets were built in their adds");
+        // no frame has time: each gives one step once a pet has waited long enough
+        dressing = 5;
+        int frames = 0, two = 0;
+        long t = Stopwatch.GetTimestamp();
+        for (int left = rows.Count; left > 0 && Stopwatch.GetElapsedTime(t).TotalSeconds < 60; frames++)
+        {
+            await Frame();
+            layer.Process(0.016f);
+            int now = Pending(600, rows.Count);
+            if (now < left - 1) two++;
+            left = now;
+        }
+        ModelBuilder.LaterHeld = false;
+        int pieces = NpcLayer.BodyPiecesPutOff - pieces0;
+        GD.Print($"npc body turns: {rows.Count} pets after {Stopwatch.GetElapsedTime(t).TotalMilliseconds:0} ms in {frames} frames, {pieces} steps left to the next frame, the longest step {NpcLayer.BodyStepMaxMs:0.00} ms");
+        Check(Pending(600, rows.Count) == 0, $"{Pending(600, rows.Count)} pets never had their body");
+        Check(two == 0, $"{two} frames without time built two pets");
+        Check(!NativePoses.On || pieces > 0, "every pet's model was made in one go");
+        Check(NpcLayer.BodiesAtOnce == atOnce0, "a pet was built before its turn");
+        Check(ShaderStore.MainMade.Count == 0, $"the main thread put {ShaderStore.MainMade.Count} shader forms together, first {ShaderStore.MainMade.FirstOrDefault()?.Replace("\n", " ")}");
+        Check(fading > 0, "none of these pets fades in");
+        Check(ModelBuilder.ColdInstanceForms == cold0, $"{ModelBuilder.ColdInstanceForms - cold0} shader forms of a fade in were translated by the main thread ({fading} pets fade in)");
+        int decodes = NpcLayer.SpawnDecodes - decodes0, reads = NpcLayer.MainThreadModelReads - reads0;
+        Check(decodes == 0 && reads == 0, $"the main thread decoded {decodes} textures and read {reads} models (0 expected)");
+
+        // the model is here now: in its frame, but not in its add; the own pet in its add
+        dressing = 0;
+        await Frame();
+        Pet(650, rows[0], Stranger);
+        Check(layer.BodyPending(650), "another player's pet was built in its add");
+        layer.Process(0.016f);
+        Check(!layer.BodyPending(650), "a pet alone did not come in its frame");
+        Pet(651, rows[0], Self);
+        Check(!layer.BodyPending(651), "the own pet waits");
+    }
+
+    void Pet(int obj, int row, int owner)
+    {
+        var p = new FieldAddPet(obj, row, row, new V3(100, 0, 0), default, 1f, owner) { Stats = [(1000, 0), (1000, 0), (1000, 0)] };
+        layer.Add(new NpcAddedEvent(0, p.AsNpc()) { Pet = p });
     }
 
     int Pending(int first, int n) { int c = 0; for (int i = 0; i < n; i++) if (layer.BodyPending(first + i)) c++; return c; }

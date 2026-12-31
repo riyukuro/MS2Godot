@@ -129,10 +129,17 @@ public partial class TimeScaleExitCheck : Node
         var dmgText = new Ms2Godot.Ui.DamageText();
         var dummyMovie = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Ms2Godot.Ui.UiMovie));
         typeof(Ms2Godot.Ui.DamageText).GetField("movie", Private).SetValue(dmgText, dummyMovie);
+        // signs that chose the movie: without any the numbers have nothing to be drawn with and their clock rests
+        var signsField = typeof(Ms2Godot.Ui.DamageText).GetField("signs", Private);
+        object signs = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(signsField.FieldType);
+        signsField.FieldType.GetField("chosen", Private).SetValue(signs, true);
+        signsField.SetValue(dmgText, signs);
+        typeof(Ms2Godot.Ui.DamageText).GetField("warm", Private).SetValue(dmgText, true);
         AddChild(dmgText);
         dmgText._Process(scaledHalfSec);
         double dtClock = (double)typeof(Ms2Godot.Ui.DamageText).GetField("clock", Private).GetValue(dmgText);
         Check(dtClock > 400.0, $"DamageText clock {dtClock:0.###} ms after 0.5s real under scale 0 (want ~500 ms)");
+        signsField.SetValue(dmgText, null);
         RemoveChild(dmgText);
         dmgText.Free();
 

@@ -58,7 +58,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
     public const double PageX = 152, PageY = 95, ViewX = 153, ViewY = 97, ViewWidth = 487, ViewHeight = 524;
     /// <summary>The page goes on until this much of it is left in view, in steps of ten.</summary>
     const int PageShown = 500, PageStep = 10;
-    public const double FilterX = 6, FilterY = 10, FilterWidth = 447, FilterHeight = 26, ClearX = 459, ClearWidth = 26;
+    public const double FilterX = 6, FilterY = 8, FilterWidth = 479, FilterHeight = 30;
     public const double KeysX = 6, KeysY = 42, KeyHeight = 34, KeyWidth = 479, UnbindX = 452.4, UnbindWidth = 24.5;
     public const int KeysShown = 14;
     public const double SliderLead = 8, SliderEnds = 16, ThumbX = -1.2, ThumbWidth = 22, SliderHeight = 23;
@@ -69,7 +69,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
     const double HitsWidth = 320, JumpRim = 70;
 
     public static readonly OptionBox CloseBox = new(641, 16, 26, 27), DefaultsBox = new(10, 630, 106, 42), ApplyBox = new(461, 630, 106, 42),
-        OkBox = new(565, 630, 106, 42), SearchBox = new(126, 636, 159, 30), GoBox = new(263, 638, 20, 26), HitsBox = new(292, 636, 159, 30),
+        OkBox = new(565, 630, 106, 42), SearchBox = new(126, 636, 159, 30), GoBox = SearchButtonIn(SearchBox), HitsBox = new(292, 636, 159, 30),
         View = new(ViewX, ViewY, ViewWidth, ViewHeight);
 
     public Action WindowDrag, WindowDrop, CloseAsked;
@@ -274,7 +274,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         OptionSpot.Sheet => new(SheetX, SheetY + h.Index * SheetHeight, SheetWidth, SheetHeight),
         OptionSpot.Row or OptionSpot.Name => BoxOf(Rows[h.Index]),
         OptionSpot.Filter => new(PageX + FilterX, PageY + FilterY, FilterWidth, FilterHeight),
-        OptionSpot.FilterClear => new(PageX + ClearX, PageY + FilterY, ClearWidth, FilterHeight),
+        OptionSpot.FilterClear => SearchButtonIn(Box(new(OptionSpot.Filter))),
         OptionSpot.Cell => CellBox(h.Index % 4).Moved(PageX + KeysX, KeyRowY(h.Index / 4)),
         OptionSpot.Unbind => new(PageX + KeysX + UnbindX, KeyRowY(h.Index), UnbindWidth, 30),
         OptionSpot.MenuRow => new(menu.X + MenuRim, menu.Y + MenuRim + (h.Index - menuBar.First) * MenuRowHeight, menu.Width - 2 * MenuRim - (menuBar.Last > 0 ? MenuBarWidth : 0), MenuRowHeight),
@@ -343,8 +343,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     OptionHit KeyHit(double x, double y)
     {
-        if (Box(new(OptionSpot.Filter)).Holds(x, y)) return new(OptionSpot.Filter);
         if (Box(new(OptionSpot.FilterClear)).Holds(x, y)) return new(OptionSpot.FilterClear);
+        if (Box(new(OptionSpot.Filter)).Holds(x, y)) return new(OptionSpot.Filter);
         double at = y - PageY - KeysY;
         if (at < 0 || at >= KeysShown * KeyHeight) return new(OptionSpot.Body);
         int row = Scroll.First + (int)(at / KeyHeight);
@@ -634,7 +634,9 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
             case OptionSpot.SearchGo: Form.GoToFirst(); break;
             case OptionSpot.Hits: if (!hitsBefore) OpenMenu(null); break;
             case OptionSpot.MenuRow: Pick(on.Index); break;
-            case OptionSpot.FilterClear: Form.FilterKeys(""); break;
+            case OptionSpot.FilterClear:
+                if (Page.KeyFilter.Length > 0) Form.FilterKeys(""); else FocusField(filter);     // a magnifier while there is nothing to clear
+                break;
             case OptionSpot.Unbind: Form.ClearKeys(Page.KeyRows[on.Index]); break;
             case OptionSpot.Row:
                 var c = Rows[on.Index];
@@ -776,16 +778,20 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     /// <summary>A box's typed text in the window: between its rims, before a button in it.</summary>
     public static OptionBox TextOf(OptionBox b, double end) => new(b.X + TextRim, b.Y, end - b.X - 2 * TextRim, b.Height);
-    public static readonly OptionBox SearchText = TextOf(SearchBox, GoBox.X + TextRim - 2);
+    public static readonly OptionBox SearchText = TextOf(SearchBox, GoBox.X + TextRim);
+    /// <summary>A search field's button as the bag, the shop and the quest journal have it: three in from the field's end and its top.</summary>
+    static OptionBox SearchButtonIn(OptionBox field) => new(field.Right - 27, field.Y + 3, 24, 25);
+
+    /// <summary>The key page's typed text.</summary>
+    public OptionBox FilterText => TextOf(Box(new(OptionSpot.Filter)), Box(new(OptionSpot.FilterClear)).X + TextRim);
 
     void PlaceFields()
     {
         if (search == null) return;
         static void Put(NativeTextField f, OptionBox b) => f.Place(b.X, b.Y, b.Width, b.Height);
         Put(search, SearchText);
-        var box = Box(new(OptionSpot.Filter));
-        Put(filter, TextOf(box, box.Right));
-        for (int i = 0; i < inputRows.Count; i++) { box = BoxOf(inputRows[i]); Put(inputs[i], TextOf(box, box.Right)); }
+        Put(filter, FilterText);
+        for (int i = 0; i < inputRows.Count; i++) { var box = BoxOf(inputRows[i]); Put(inputs[i], TextOf(box, box.Right)); }
     }
 
     static double FieldLeft(NativeTextField f) => f.Field.x;
@@ -830,7 +836,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         OptionSpot.Sheet => Form.CurrentGroup.Sheets[h.Index].Tip,
         OptionSpot.Row or OptionSpot.Name => Rows[h.Index].Tip,
         OptionSpot.SearchGo => OptionForm.OwnKey + "first_match",
-        OptionSpot.FilterClear => OptionForm.OwnKey + "filter_clear",
+        OptionSpot.FilterClear => Page.KeyFilter.Length > 0 ? OptionForm.OwnKey + "filter_clear" : null,
         OptionSpot.Unbind => UnbindText,
         _ => null,
     };

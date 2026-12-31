@@ -120,7 +120,7 @@ public partial class FieldVertexLightCheck : Node
             new Vector4(0, 0, -1, 0),
             new Vector4(0, 0, 0, 0),
         };
-        for (int r = 0; r < rows.Length; r++) RenderingServer.GlobalShaderParameterSet($"ms2_l0_{r}", rows[r]);
+        for (int r = 0; r < rows.Length; r++) FieldLights.SetRow(0, r, rows[r]);
         RenderingServer.GlobalShaderParameterSet("ms2_light_count", 1f);
 
         float perVertex = 0.5f * (LightAt(new Vector3(-1, -1, 0)) + LightAt(new Vector3(1, 1, 0)));

@@ -26,6 +26,8 @@ public sealed class BillData
     public string Warning = "";
     /// <summary>m_60: the check box's state (enabled and selected).</summary>
     public bool Checked;
+    /// <summary>The player pays with money although the coupon could: it holds when the open bill takes another form.</summary>
+    public bool CouponKept;
 
     public bool HasRows => Rows != null;
 }
@@ -39,7 +41,7 @@ public sealed class BillData
 /// (UIModalDialog @0x141a55380, uimodaldialog.cpp:32, SetModalDialogId): the host that shows it blocks the shop's input behind it
 /// (<see cref="BeautyShopDialogController.BillIsOpen"/>) and closes it with the shop.
 /// </summary>
-public sealed class BillDialogController : ModalDialogController
+public sealed partial class BillDialogController : ModalDialogController
 {
     public const int UiId = 0x4e7b;
     public override int TypeId => UiId;
@@ -75,6 +77,13 @@ public sealed class BillDialogController : ModalDialogController
         base.OnLoadComplete();
         var d = Data;
         if (d == null) return;
+        if (Native != null)
+        {
+            if (!d.HasRows) return;
+            Native.Show(d);
+            UpdatePrice(d.Price);
+            return;
+        }
         Host.Invoke(Host.Entity, "initData", "");
         if (!d.HasRows) return;
         string checkText = d.CheckText ?? "";
@@ -177,7 +186,8 @@ public sealed class BillDialogController : ModalDialogController
             sum = PriceText(d.FeeType, d.FeeItemId, price, d.FeeIconTag);
         }
         SumShown?.Invoke(sum, label, originalText, sale == 0);
-        Host.Invoke(Host.Entity, "setSumPrice", sum, label, originalText, sale == 0);
+        if (Native != null) Native.ShowSum(sum, label, originalText, sale == 0);
+        else Host.Invoke(Host.Entity, "setSumPrice", sum, label, originalText, sale == 0);
     }
 
     /// <summary>FUN_140eabc00 (uimarketbilldialog.cpp:143) over FUN_140930590's rows of an amount: the pool names and amounts, one per line

@@ -99,7 +99,7 @@ public partial class ItemTooltipLookCheck
     /// <summary>--same: the original tooltip and ours lie at the same place with the same size, for every sample at one place and for
     /// some at every align and owner place; an open one follows the font, the text size, the interface size and the window; a pinned one
     /// goes with its button and changes hands with the option; nothing is drawn again while nothing changes.</summary>
-    async Task Same(TooltipLayer layer, string only)
+    async Task Same(TooltipLayer layer, string only, string outDir)
     {
         tips = layer;
         bool original = Settings.OriginalInventory;
@@ -146,6 +146,8 @@ public partial class ItemTooltipLookCheck
             }
         }
         GD.Print($"item tooltip same: {cases} places, {bad} apart, {known} apart as known");
+
+        await Icons(layer, outDir);
 
         // an open one follows what changes under it
         Settings.OriginalInventory = false;
@@ -258,6 +260,45 @@ public partial class ItemTooltipLookCheck
         GD.Print($"item tooltip same: {(wrong.Count == 0 ? "ok" : wrong.Count + " failed")}");
         GetTree().Quit(wrong.Count == 0 ? 0 : 1);
     }
+
+    /// <summary>The large icon looks as the original's: plain, with the frame of a design's kind (clothes, blocks, mounts) and with a pet
+    /// skin's.</summary>
+    async Task Icons(TooltipLayer layer, string outDir)
+    {
+        var root = GetViewport();
+        var bare = samples.First(s => s.Name == "bare").Data;
+        async Task<Image> Icon(IDictionary<string, object> data, bool movie, Rect2I? box)
+        {
+            Settings.OriginalInventory = movie;
+            int id = Put(data, 5, (300, 200, 40, 40));
+            await Frames(8);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var seen = root.GetTexture().GetImage();
+            if (box == null && layer.Items.Tips.Find(id) is { } own)
+            {
+                var ground = own.Layout.Pieces.First(p => p.Symbol?.EndsWith("/m_rankIcon", StringComparison.Ordinal) == true);
+                var stage = root.GetFinalTransform() * layer.Items.GetGlobalTransformWithCanvas();
+                box = (Rect2I)(stage * new Rect2((float)(own.X + ground.X), (float)(own.Y + ground.Y), (float)(60 * ground.ScaleX), (float)(60 * ground.ScaleY)));
+            }
+            iconBox = box ?? default;
+            Take(id);
+            await Frames(2);
+            return seen.GetRegion(iconBox);
+        }
+        foreach (var (what, key, value) in new (string, string, object)[] { ("no design", "ugctag", 0), ("clothes", "ugctag", 1), ("block", "ugctag", 2), ("mount", "ugctag", 3), ("pet skin", "itemPetSkin", true) })
+        {
+            var data = new Dictionary<string, object>(bare) { [key] = value };
+            using var ours = await Icon(data, false, null);
+            using var theirs = await Icon(data, true, iconBox);
+            int apart = Apart(ours, theirs), all = iconBox.Size.X * iconBox.Size.Y;
+            GD.Print($"item tooltip same: the icon of {what}, {iconBox.Size.X}x{iconBox.Size.Y}: {apart} of {all} pixels apart");
+            Expect(all > 0 && apart * 50 <= all, $"the icon of {what} differs from the original's at {apart} of {all} pixels");
+            if (outDir != null) { ours.SavePng($"{outDir}/icon_{key}_{value}_ours.png"); theirs.SavePng($"{outDir}/icon_{key}_{value}_original.png"); }
+        }
+        Settings.OriginalInventory = false;
+    }
+
+    Rect2I iconBox;
 
     /// <summary>UI packs that lack a part of our tooltip (a player's own or damaged ones): the original tooltip shows, never an
     /// empty one or one without that part.</summary>

@@ -21,6 +21,16 @@ public abstract class PlacedWindowHost : NativeWindowHost
         window.OnStage = (x, y) => Entity.LocalToGlobal(x, y);
         window.ScrollSpeed = () => Host?.Model?.EffectiveUiScrollSpeed ?? Ms2.Formats.Options.UiScrollOptions.DefaultStep;
         window.Hovered = OnHover;
+        window.Relaid = Relaid;
+    }
+
+    (double, double, double) sized;
+    /// <summary>A window that grew takes the mouse in its new part too.</summary>
+    void Relaid()
+    {
+        if (Entity == null || sized == (window.Width, window.Height, window.BarHeight)) return;
+        sized = (window.Width, window.Height, window.BarHeight);
+        Resize();
     }
 
     Action released = static () => { };
@@ -39,6 +49,8 @@ public abstract class PlacedWindowHost : NativeWindowHost
     public override void Release() => released();
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes => (window.Width, window.Height, window.Width, window.BarHeight);
+
+    protected override double Around => window.Around;
 
     // ---- a window that is drawn smaller to fit the stage
 

@@ -305,6 +305,12 @@ public sealed class EffectTable
         lock (cache) return GetLocked(xmlPath);   // the map's lock (m_lock, :561): a loader thread may read it too
     }
 
+    /// <summary>The file's parts if it was read before (null in <paramref name="parts"/> when there is none); false when <see cref="Get"/> would read it.</summary>
+    public bool Known(string xmlPath, out List<EffectPart> parts)
+    {
+        lock (cache) return cache.TryGetValue(xmlPath, out parts);
+    }
+
     /// <summary>CEffectData::HasIgnoreOptimizeParam @0x14119f5f0 (effectservice.cpp:504) of an effect file: one of its parts (a
     /// random part's children are that part's, not the file's) has ignoreOptimize; false without the file.</summary>
     public bool HasIgnoreOptimize(string xmlPath)

@@ -292,6 +292,35 @@ vec3 ms2_rt_lin(vec3 c) {
 }
 #endif
 
+#ifdef STANDIN
+// The form drawn when the driver refuses the full one (ShaderStandIn): the texture with its dye, the material's colours under
+// the scene's sun and ambient light, and the fog.
+void fragment() {
+	vec4 t = has_tex ? texture(base_tex, BASE_UV) : vec4(1.0);
+	float a = t.a * (vc_opacity ? COLOR.a : (seq_alpha >= 0.0 ? seq_alpha : mat_alpha * node_alpha));
+	if (alpha_test && (alpha_clip.x > 0.5 && a > alpha_ref || alpha_clip.y > 0.5 && a < alpha_ref)) {
+		discard;
+	}
+	if (has_ctrl) {
+		vec4 dye = texture(ctrl_tex, UV);
+		t.rgb = mix(t.rgb, color0 * dye.r + color1 * dye.g + color2 * (1.0 - dye.r), dye.a);
+	}
+	bool own = own_lights > 0.5;
+	float half_lambert = 0.5 - 0.5 * dot(own ? own_sun_dir : ms2_sun_dir, normalize(world_normal));
+	vec3 lit = lighting_e ? vec3(0.0) : (own ? own_ambient : ms2_ambient) * mat_ambient
+		+ mix(own ? own_sun_ambient : ms2_sun_ambient, own ? own_sun_color : ms2_sun_color, half_lambert) * mat_diffuse;
+	vec3 c = (emissive + lit) * color_boost * t.rgb;
+	ALBEDO = clamp(mix(c, ms2_fog_color, fog_share), 0.0, 1.0);
+	FOG = vec4(0.0);
+#ifdef BLEND
+#ifdef ONE
+	ALPHA = 0.0;
+#else
+	ALPHA = min(a, 1.0);
+#endif
+#endif
+}
+#else
 void fragment() {
 #ifdef SEQ_UV
 	vec2 b_uv = (seq_uv_mask & 1) != 0 ? seq_uv(UV, seq_base_r0, seq_base_r1) : BASE_UV;
@@ -571,3 +600,4 @@ void fragment() {
 #endif
 #endif
 }
+#endif

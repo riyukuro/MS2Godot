@@ -24,8 +24,9 @@ namespace Ms2.Ui;
 /// The press's "down" label and the release's hand and "up" label come for every left press and release, over a dialog or the
 /// field, from the cursor layer (<see cref="MouseCursorController.MouseDown"/>, <see cref="MouseCursorController.MouseUp"/>),
 /// which hears them before the movies do. So the press here only adds the drag, and the release only the types other than the
-/// hand, each followed by the label again ("down", "up"): the label plays on the cursor of the type shown, as checkTargetDown's
-/// drag and checkTargetUp's types come before the client's one "down" or "up".
+/// hand. The label follows again ("down", "up"): it plays on the cursor of the type shown, and checkTargetDown's drag and
+/// checkTargetUp's types come before the client's one "down" or "up". A press says "down" also without a drag: the mouse move that
+/// comes with it can have set a type and its "over", and the four arrows of the move cursor are in its pressed picture only.
 /// <para>The client's one delegate sees one mouseOut before the next mouseOver. Here a move from one movie to another runs the
 /// new movie's over before the old one's out (the top view's MouseMove, then the covered movie's out), so the cursor type
 /// and which delegate last set it (m_currentCursor) are shared: an out, or the watched target leaving the stage, puts the hand
@@ -39,17 +40,19 @@ public sealed class CursorDelegate
 
     /// <summary>The text field and UTF-16 range [Begin, End) of the clickable html "event:" link currently under the mouse,
     /// or (null, 0, 0) when none.</summary>
-    public static (AsTextField Field, int Begin, int End) HoveredLink { get; private set; }
+    public static (AsTextField Field, int Begin, int End) HoveredLink { get => hoveredLink; private set => hoveredLink = value; }
+    [System.ThreadStatic] static (AsTextField Field, int Begin, int End) hoveredLink;     // the thread's, as the cursor below
 
     /// <summary>Raised when <see cref="HoveredLink"/> changes so views can show or clear subtle hover underline feedback.</summary>
+    [field: System.ThreadStatic]
     public static event System.Action<AsTextField, int, int> LinkHoverChanged;
 
     /// <summary>Optional view-side zero-allocation glyph hit callback returning the UTF-16 character index at local point
     /// (lx, ly), -1 when the point is outside every glyph of a registered view field, or -2 when the field has no view.</summary>
-    public static System.Func<AsTextField, double, double, int> TextFieldGlyphAt;
+    [System.ThreadStatic] public static System.Func<AsTextField, double, double, int> TextFieldGlyphAt;
 
     static readonly object[] HandArgs = { Hand }, RotateArgs = { Rotate };
-    static CursorDelegate activeLinkOwner;
+    [System.ThreadStatic] static CursorDelegate activeLinkOwner;
 
     readonly Player player;
     readonly AsPlainFunction removed, linkMove;
@@ -58,9 +61,13 @@ public sealed class CursorDelegate
     readonly System.Collections.Generic.List<(int Begin, int End)> watchedLinkSpans = new();
     bool overLink;
     bool rightDown;                 // m_rightDown
-    static uint current = Hand;     // m_currentCursor, shared by the movies' delegates as the client's one delegate's
-    static int owner;               // the delegate whose over or press came last (its number, so a closed movie's is not kept)
-    static int holder;              // the delegate whose part is held (TakePart); what the mouse passes meanwhile has no say
+    // m_currentCursor, shared by the movies' delegates as the client's one delegate's. It, the two below and the link under the
+    // mouse with those who ask for it are the thread's: the game's
+    // interface runs on one, and tests that run beside each other have a mouse each
+    [System.ThreadStatic] static uint? cursor;
+    static uint current { get => cursor ?? Hand; set => cursor = value; }
+    [System.ThreadStatic] static int owner;               // the delegate whose over or press came last (its number, so a closed movie's is not kept)
+    [System.ThreadStatic] static int holder;              // the delegate whose part is held (TakePart); what the mouse passes meanwhile has no say
     static int made;
     readonly int id = System.Threading.Interlocked.Increment(ref made);
     AsClass dragButton, textField, dragTarget, resizeButton, talkMovie, icon, dragManager;
@@ -135,6 +142,18 @@ public sealed class CursorDelegate
     {
         if (holder == id) holder = 0;
         if (partCursor != Hand && owner == id && current == partCursor) Fire(Hand);
+        partCursor = Hand;
+    }
+
+    /// <summary>Whether a type is there because of what lies under the mouse. A dragged item and a turned character have an end of their own.</summary>
+    public static bool OfWhatIsUnder(uint type) => type is not (Hand or Drag or Rotate);
+
+    /// <summary>What the player shows leaves the screen, closed or hidden with all of its layer, whoever draws it: no mouse event comes
+    /// from it any more that would put the hand back (<see cref="UiHost.PointerGone"/>).</summary>
+    public void ViewGone()
+    {
+        if (holder == id) holder = 0;
+        if (owner == id && OfWhatIsUnder(current)) Fire(Hand);
         partCursor = Hand;
     }
 
@@ -457,9 +476,11 @@ public sealed class CursorDelegate
     void Down(AsObject t)
     {
         Classes();
+        if (ReferenceEquals(t, player.Stage)) return;   // pressed beside its parts: every movie over the pressed one hears that too
         owner = id;
         if (Is(t, dragTarget) && Is(player.RT.GetProperty(t, Name.Public("content")), icon)
-            || overContent != null && !ReferenceEquals(t, player.Stage) && overContent()) { ClearHoveredLink(); Fire(Drag); Label("down"); }
+            || overContent != null && overContent()) { ClearHoveredLink(); Fire(Drag); }
+        Label("down");
     }
 
     void Up(AsObject t)

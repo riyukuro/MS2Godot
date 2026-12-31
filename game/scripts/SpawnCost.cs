@@ -11,7 +11,7 @@ namespace Ms2Godot;
 /// </summary>
 public static class SpawnCost
 {
-    public enum Part { Hooks, Mesh, Material, Texture, Skeleton, Skin, Dress, ItemEffects, NameTag, Shadow, Body, Ground, Anims, Casts, Mount, Pet, Leave, Prep, Buffs, Shown }
+    public enum Part { Hooks, Mesh, Material, Texture, Skeleton, Skin, Dress, ItemEffects, NameTag, Shadow, Body, Ground, Anims, Casts, Mount, Pet, Leave, Prep, Buffs, Shown, Npc, Damage, Event, Step, Preload, Clip, Look, Kept, Read }
 
     public static readonly int Parts = Enum.GetValues<Part>().Length;
     /// <summary>Counts; off but in the check and while a live check run dresses a player.</summary>
@@ -73,6 +73,10 @@ public static class SpawnCost
         depth--;
 #endif
     }
+
+    /// <summary>A part for the rest of the block: <c>using var _ = SpawnCost.In(part)</c>.</summary>
+    public static Scope In(Part part) { Enter(part); return default; }
+    public readonly ref struct Scope { public void Dispose() => Leave(); }
 
     /// <summary>The parts that took <paramref name="from"/> ms or more since the last <see cref="Reset"/>, the longest first (for logs).</summary>
     public static string Longest(double from = 1)

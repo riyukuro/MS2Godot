@@ -6,7 +6,7 @@ namespace Ms2Godot;
 /// <summary>
 /// Android: Mono never moves an array of 8000 bytes or more. After a collection the room of the dead ones between the living ones
 /// stays in memory for the next array that fits: 77 MB of 214 in a town. The engine gives those pages back to the system
-/// (godot_mono_release_free_chunks, engine/patches/0114); Mono gets clear pages in their place when it uses the room again.
+/// (godot_mono_release_free_chunks, engine patch 0114); Mono gets clear pages in their place when it uses the room again.
 /// The desktop's collectors do this by themselves.
 /// </summary>
 static class LargeArrayHoles

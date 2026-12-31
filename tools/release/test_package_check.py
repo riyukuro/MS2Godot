@@ -413,23 +413,33 @@ class PackageCheckTest(unittest.TestCase):
                 else:
                     self.assert_fails(errors("linux"), f"THIRD-PARTY-NOTICES.txt: no {part} licence text")
 
-    def test_copyright_lines_the_engine_patches_add_are_in_the_notices(self):
-        here = os.path.dirname(os.path.abspath(__file__))
-        with open(os.path.join(here, "THIRD-PARTY-NOTICES.txt"), encoding="utf-8") as f:
-            notices = " ".join(f.read().split())
-        patches = os.path.join(here, "..", "..", "engine", "patches")
-        seen = set()
-        for name in sorted(os.listdir(patches)):
-            if not name.endswith(".patch"):
-                continue
-            with open(os.path.join(patches, name), encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    m = re.match(r"\+.*?(Copyright \([cC]\) [0-9].*?)(?: All rights reserved.*|\s*\*/\s*|\s*)$", line)
-                    if m:
-                        seen.add(m[1])
-        self.assertIn("Copyright (c) 2023 Electronic Arts Inc.", seen)
-        for line in sorted(seen):
-            self.assertIn(line, notices)
+    def test_an_engine_source_with_a_copyright_line_not_in_the_notices_is_not_built(self):
+        """engine/build.sh stops: a release of that engine would lack the notice."""
+        engine = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "engine")
+        source = os.path.join(self.root, "engine-source")
+        def git(*args):
+            return subprocess.run(["git", "-C", source, "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false",
+                                   *args], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+        def commit(name, text):
+            with open(os.path.join(source, name), "w", encoding="utf-8") as f:
+                f.write(text)
+            git("add", name)
+            git("commit", "-q", "-m", name)
+        def check():
+            return subprocess.run([sys.executable, "-I", os.path.join(engine, "check-notices.py"), source, start],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        os.makedirs(source)
+        git("init", "-q")
+        commit("godot.h", "/* Copyright (c) 1999 In Godot itself */\n")
+        start = git("rev-parse", "HEAD")
+        commit("noise.h", "// Copyright (c) 2023 Electronic Arts Inc. All rights reserved.\n/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */\n")
+        good = check()
+        self.assertEqual((0, "check-notices.py: 2 added copyright lines, all in the notices\n"), (good.returncode, good.stdout))
+        commit("other.h", "/* Copyright (c) 2020 Somebody Else */\n")
+        bad = check()
+        self.assertEqual((1, "check-notices.py: not in THIRD-PARTY-NOTICES.txt: Copyright (c) 2020 Somebody Else\n"), (bad.returncode, bad.stdout))
+        with open(os.path.join(engine, "build.sh"), encoding="utf-8") as f:
+            self.assertIn('\npython3 -I "$here/check-notices.py" "$src" "$start"\n', f.read())
 
     def test_cef_files_fail_anywhere(self):
         names = ["libcef.so", "chrome-sandbox", "chrome_100_percent.pak", "resources.pak", "v8_context_snapshot.bin",
@@ -912,6 +922,24 @@ def elf64(align=16384, machine=183):
     return head + struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, 120, 120, align)
 
 
+ENTRY = (0x90000010, 0x91008210, 0xF9400A10, 0xD61F0200)    # adrp x16, page; add x16, x16, #32; ldr x16, [x16, #16]; br x16
+
+
+def compiled(*entries, align=16384):
+    """An arm64 library of mono-aot-cross with these jump table entries, 64 bytes of slots in the page after them."""
+    code = b"".join(struct.pack("<5I", *e, 7) for e in entries)
+    head = elf64(align)
+    head = head[:56] + struct.pack("<H", 2) + head[58:64]
+    text = 64 + 2 * 56
+    return (head + struct.pack("<IIQQQQQQ", 1, 5, text, 0x4000, 0, len(code), len(code), align)
+            + struct.pack("<IIQQQQQQ", 1, 6, 0, 0x8000, 0, 0, 64, align) + code)
+
+
+def page(n, entry=ENTRY):
+    """The entry with its slot n pages on."""
+    return (entry[0] | (n & 3) << 29 | (n >> 2 & 0x7FFFF) << 5, *entry[1:])
+
+
 def unstripped(section):
     """elf64() with one named section."""
     names = b"\0" + section.encode() + b"\0.shstrtab\0"
@@ -966,7 +994,7 @@ class AndroidTest(unittest.TestCase):
         notices = [n for part in (pc.OFL_NOTICE, pc.NIFXML_NOTICE, *pc.LINKED_NOTICE.values(), *pc.LINKED_NOTICE_ANDROID.values()) for n in part]
         assets = {n: b for n, b in GOOD_PCK.items()}
         files = {"classes.dex": b"dex\n", "resources.arsc": b"\2\0", "res/icon.xml": b"\3\0\x08\0", "res/icon.webp": b"RIFF\0\0\0\0WEBP",
-                 **{self.LIB + n: elf64() for n in pc.APK_LIB_NEED}, **{"assets/" + n: b for n, b in assets.items()},
+                 **{self.LIB + n: compiled(page(4)) if n.endswith(".dll.so") else elf64() for n in pc.APK_LIB_NEED}, **{"assets/" + n: b for n, b in assets.items()},
                  **{d + n: b"{}" if n.endswith(".json") else PE for n in pc.OURS}, self.OWN_DLL: self.dll(self.NIFXML), d + "System.Private.CoreLib.dll": PE,
                  d + "MS2Godot.deps.json": deps(dlls + ["libSystem.Native.so"]),
                  "assets/assets.sparsepck": pck({n: b"" for n in assets}), "assets/licences/LICENSE.txt": b"text\n",
@@ -998,6 +1026,24 @@ class AndroidTest(unittest.TestCase):
     def test_a_good_package_and_a_good_export_pass(self):
         self.assertEqual([], self.check())
         self.assertEqual([], self.check({n: None for n in pc.APK_LICENCES}, key=None, package=False))
+
+    def test_code_compiled_ahead_of_time_belongs_to_an_assembly_of_the_package(self):
+        self.assertEqual([], self.check({self.LIB + "libSystem.Private.CoreLib.dll.so": compiled(page(4))}))
+        self.assert_only(self.check({self.LIB + "libOther.dll.so": elf64()}), "libOther.dll.so: not on the allow-list")
+        self.assert_only(self.check({self.LIB + "libMs2.UiCode.dll.so": elf64()}), "libMs2.UiCode.dll.so: not on the allow-list")
+        self.assert_only(self.check({self.LIB + "libMs2.Ui.dll.so": compiled(page(4), align=4096)}), "16 KB pages")
+        self.assert_only(self.check({self.LIB + "libMS2Godot.dll.so": None}), "libMS2Godot.dll.so: missing")
+
+    def test_the_jump_tables_are_in_the_form_mono_reads(self):
+        lib = self.LIB + "libMS2Godot.dll.so"
+        good = page(4)
+        self.assertEqual([], self.check({lib: compiled(good, good)}))
+        for wrong in ((0xD503201F, 0x10020110, *good[2:]),    # what the linker's relaxation makes: nop; adr x16
+                      page(-4),                               # a slot before the code: Mono reads no sign
+                      page(5),                                # a slot outside the data
+                      (good[0], good[1] | 1 << 22, *good[2:])):    # add x16, x16, #32, lsl #12
+            self.assert_only(self.check({lib: compiled(good, wrong)}), "1 of the 2 entries of its jump table are not in the form Mono reads")
+        self.assert_only(self.check({lib: compiled()}), "0 of the 0 entries")
 
     def test_the_other_processors_libraries_fail(self):
         self.assert_only(self.check({"lib/x86_64/libgodot_android.so": elf64(machine=62)}), "not for arm64-v8a")
@@ -1145,7 +1191,7 @@ class AndroidTest(unittest.TestCase):
 
     def test_the_phone_page_needs_no_permission_and_its_scripts_are_in_the_pack(self):
         """Android's own folder dialog gives the right to one folder: no permission for the storage."""
-        self.assertEqual({"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}, pc.APK_PERMISSIONS)
+        self.assertEqual({"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK"}, pc.APK_PERMISSIONS)
         for p in ("READ_EXTERNAL_STORAGE", "MANAGE_EXTERNAL_STORAGE", "READ_MEDIA_VIDEO"):
             self.assertEqual(1, len(self.check(permissions=pc.APK_PERMISSIONS | {"android.permission." + p})), p)
         names = {n for n, _, _ in pc.repo_pack(REPO, "android")[1]}

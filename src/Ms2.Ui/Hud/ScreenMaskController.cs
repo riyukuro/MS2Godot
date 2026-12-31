@@ -16,6 +16,9 @@ public sealed class ScreenMaskController : UiController
     /// <summary>The field's bgMask movie name ("" for a field without one).</summary>
     public string BgMask => bgMask;
 
+    /// <summary>What the mask is when the engine draws it, null while its movies show it.</summary>
+    public NativeScreenMask Native { get; private set; }
+
     public override string Movie => "uiscreenmask";
     protected override string EntityMethod => "load";      // the entity's own public method (loadComplete is private)
     protected override bool IsDialog => false;
@@ -31,6 +34,8 @@ public sealed class ScreenMaskController : UiController
     /// </summary>
     public override void LoadTransform()
     {
+        Native = PartHost == null ? null : new NativeScreenMask(Host);
+        if (Native != null) return;
         if (bgMask.Length != 0) Host.Invoke(Host.Entity, "load", bgMask);
     }
 
@@ -40,7 +45,8 @@ public sealed class ScreenMaskController : UiController
     /// </summary>
     public override void Layout(double stageW, double stageH)
     {
-        Host.Invoke("setSize", (int)stageW, (int)stageH);
+        if (Native != null) Native.SetSize((int)stageW, (int)stageH);
+        else Host.Invoke("setSize", (int)stageW, (int)stageH);
         Host.Align(Host.Entity, 5, 0, 0);
         Host.SetVisible(Host.Entity, true);
     }

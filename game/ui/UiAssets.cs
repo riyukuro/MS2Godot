@@ -731,6 +731,12 @@ public sealed class UiAssets
         lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.TryGetValue(file, out var r) && r.State < 2;
     }
 
+    /// <summary>Whether an atlas is being read ahead or was read and waits to be taken, for whomever.</summary>
+    internal bool AtlasNamed(string file)
+    {
+        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.ContainsKey(file);
+    }
+
     // an imported project texture by path (null = no such file): the file system is asked once per glyph, not per text layout
     static readonly Dictionary<string, Texture2D> projectTextures = new();
 
@@ -941,6 +947,8 @@ public sealed class UiAssets
     /// <summary>The atlases <see cref="Atlas"/> read on the main thread (none read ahead), and the ones of them no dialog had
     /// named to read ahead (<see cref="AtlasMainUnnamed"/>): the read-ahead check and the perf gate count them.</summary>
     public static int AtlasMainReads, AtlasMainUnnamed;
+    /// <summary>The atlases a frame waited for, because a reader was not done with them (the checks).</summary>
+    internal static int AtlasWaits;
     /// <summary>The last of <see cref="AtlasMainUnnamed"/>, for the check's message.</summary>
     public static string AtlasMainUnnamedLast = "";
 
@@ -1068,6 +1076,19 @@ public sealed class UiAssets
             while (!reads.Dropped && (reads.Reading > 0 || Readable(reads))) System.Threading.Monitor.Wait(readGate);
     }
 
+    /// <summary>A reader is on one of <paramref name="files"/> or comes to it, whichever part named it: a frame that took it now would wait.
+    /// One that is only read when a frame takes others of its part does not count.</summary>
+    internal bool AnyOnItsWay(IReadOnlyList<string> files)
+    {
+        lock (readGate)
+        {
+            if (!pendingReads.TryGetValue(Packs, out var pending) || pending.Count == 0) return false;
+            foreach (var f in files)
+                if (pending.TryGetValue(f, out var r) && (r.State == 1 || r.State == 0 && Readable(r.Owner))) return true;
+            return false;
+        }
+    }
+
     // under readGate
     static void Forget(PackSet packs, AtlasRead r)
     {
@@ -1089,6 +1110,7 @@ public sealed class UiAssets
             if (!pendingReads.TryGetValue(Packs, out var pending) || !pending.TryGetValue(file, out var r)) return null;
             named = true;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (r.State == 1) AtlasWaits++;
             while (r.State == 1) System.Threading.Monitor.Wait(readGate);
             waitedMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             if (r.State == 2)
@@ -1572,6 +1594,17 @@ public sealed class UiAssets
     /// same file name elsewhere, story book pages excepted.
     /// </summary>
     string ImageName(string entry) => ImageName(entry, ImageRegion, Language);
+
+    /// <summary>Reads the file of an image entry once on the calling thread, a worker: a first <see cref="ImageFile"/> of it waits for the
+    /// drive, a later one does not. Nothing is kept. Returns its archive entry, null when there is none.</summary>
+    internal static string TouchImage(PackSet packs, string entry, string language)
+    {
+        const string images = "Resource/Image";
+        string region = TablePath.Region(e => packs.Exists("Xml", e));
+        string name = TablePath.ImageEntry(e => packs.Exists(images, e), e => packs.FindByFileName(images, e), entry, region, language);
+        if (name != null) packs.Read(images, name);
+        return name;
+    }
 
     string ImageName(string entry, string region, string language) =>
         TablePath.ImageEntry(e => Packs.Exists("Resource/Image", e), e => Packs.FindByFileName("Resource/Image", e), entry, region, language);

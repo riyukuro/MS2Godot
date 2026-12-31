@@ -2,7 +2,7 @@
 
 The Sound tab option "Headphone spatial audio" (off by default) adds two direction cues to positional sounds on
 headphones: the far ear hears a sound a little later and a little duller than the near ear. Our engine build does
-this (`engine/patches/0039-AudioStreamPlayer3D-optional-headphone-spatial-cues.patch`). The option sets the engine's
+this ([engine-changes.md](engine-changes.md)). The option sets the engine's
 project setting `audio/general/headphone_spatial_audio` while the game runs (`SoundBuses.ApplySpatialAudio`).
 
 The patch also adds the engine feature tag `headphone_spatial_audio` (`OS.HasFeature`). On an engine without it (stock

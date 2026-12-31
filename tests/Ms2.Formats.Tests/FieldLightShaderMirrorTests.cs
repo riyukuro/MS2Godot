@@ -119,6 +119,19 @@ public class FieldLightShaderMirrorTests
         Assert.That(body, Does.Contain(Flat(expect.ToString())), $"{loop}: every light 0-{MaxLights - 1} in order, each behind the count");
     }
 
+    /// <summary>The Mobile renderer's loops read the light table instead (FieldLights.SendTable: row r of light i at texel (i, r)),
+    /// each with the same call per light and behind the same count and mask as the written out ones.</summary>
+    [TestCase("ms2_lights.gdshaderinc", "for (int i = 0; i < count; i++) { if (((off >> i) & 1) == 0) { sum += ms2_point_light(p, n, MS2_LIGHT_ROWS(i)); } }")]
+    [TestCase("ms2_char_light.gdshaderinc", "for (int i = 0; i < count; i++) { if (((off >> i) & 1) == 0) { ms2_char_light(p, n, v, ht, rim, MS2_LIGHT_ROWS(i), diffuse, spec_light); } }")]
+    [TestCase("ms2_std_light.gdshaderinc", "for (int i = 0; i < count; i++) { ms2_std_light(p, n, v, nis, MS2_LIGHT_ROWS(i), diffuse, ambient, spec_light); }")]
+    public void MobileLoopsReadTheTable(string file, string loop)
+    {
+        Assert.That(Flat(GameFile("shaders", file)), Does.Contain(Flat(loop)));
+        string rows = string.Join(", ", Enumerable.Range(0, Rows).Select(r => $"MS2_LIGHT_ROW(i, {r})"));
+        Assert.That(Include(), Does.Contain($"#define MS2_LIGHT_ROWS(i) {rows}\n"));
+        Assert.That(GameFile("project.godot"), Does.Contain("\nms2_light_table={\n\"type\": \"sampler2D\""));
+    }
+
     /// <summary>A placed model with a character material (type 1-3) takes the character light in field_lit, from the one include
     /// the npc's shader reads (the client picks the light by the material's type, MS2StandardMaterial::Init @0x142754010).
     /// The pixels are compared in game/tests/LightFormRenderCheck.cs (a scene that needs a display).</summary>

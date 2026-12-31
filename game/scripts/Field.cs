@@ -281,7 +281,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
         TextureDetail.FieldBegins(FullPictures);
         DeviceTextures.LoadBegins();
-        GlowPass.Wanted = TestHooks.Env(Hook.NOGLOW) != "1";   // glow twins are built only for a field with the glow pass
+        GlowPass.Wanted = GlowPass.InFields;   // glow twins are built only for a field with the glow pass
         var sw = System.Diagnostics.Stopwatch.StartNew();
         packs = PackSet.Shared(data);
         // --field takes an xblock name or a map id; a map id gives the xblock of that map's own fielddata entry (its <xblock name>,
@@ -293,7 +293,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         }
         else if (!fieldArg && fieldName == StartField) fieldName = StartFieldOf(packs);
         BeginLoad();
+        LoadStep.Set($"{LoadName}: reading the map");
         if (coverStarted) await NextFrame();         // the new loading screen enters the tree and is drawn before the build
+        if (staged) UiCode.CollectBeforeLoad(fieldName);     // the old field is freed by now
         bgmReadAhead = FieldAudio.ReadAheadFieldBgm(data, packs, fieldName);   // its cue starts at the load's end (FieldAudio.Start)
         PrefetchFieldTables();
         var spec = ModelBuilder.SharedSpec(nifxml);
@@ -384,6 +386,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         await Budget();
         // a house's map cubes and a plot field's plot cubes leave and come back with placed cubes (and a house's with the area)
         (fb.IndexCubes, fb.IndexPlotCubes) = MapCubeIndex(packs, fd);
+        LoadStep.Set($"{LoadName}: building the map");
         // workers read the field's models and decode their textures ahead of the build (FieldBuilder.Prep); the pixels
         // stay staged for the effects and props built after it, to the end of the load (DropPrep)
         fb.StartPrep(map);
@@ -416,10 +419,12 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             }
         }
         finally { fb.EndPrep(); }
+        LoadStep.Set($"{LoadName}: the map enters the scene");   // the next frame asks for all its pipelines
         AddFieldDraws(fb, map, contents, builder, fieldName);
         var regionSkills = AddFieldEffects(fb, map, fd, contents, builder, taxis, taxiField, dayNightHere, out var particlesByEntity);
-        foreach (var _ in ScriptsAhead.Steps()) await Budget();   // before the preload makes the first effects
+        foreach (var _ in ScriptsAhead.Steps(Ui.PhoneUi.Chosen(GetWindow()))) await Budget();   // before the preload makes the first effects
         while (EffectPreloader.Step()) await Budget();
+        LoadStep.Set($"{LoadName}: light, player and cubes");
         long tBuild = sw.ElapsedMilliseconds;
         GD.Print($"MS2Godot effect preload: {EffectPreloader.Files} effect files, {EffectPreloader.Scenes} scenes, {EffectPreloader.Built} built, {EffectPreloader.Ms:0} ms (longest step {EffectPreloader.MaxStepMs:0} ms); workers parsed {EffectPreloader.ParsedOff} scenes and decoded {EffectPreloader.DecodedOff} textures, the steps {EffectPreloader.ParsedInStep} and {EffectPreloader.DecodedInStep}");
         await Budget();
@@ -439,6 +444,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         await Budget();
         AddPlayerAndCubes(fb, map, flats, contents, builder, regionSkills, particlesByEntity);
         await Budget();
+        LoadStep.Set($"{LoadName}: props and npcs");
         // Build animated props, actors, stand-in NPCs, mobs, and NPC presence time-sliced under the carried cover
         // (before Restore and CompactUnderCover) so the loading screen stays responsive and advances from 70% to 99%.
         AddChild(contents);
@@ -454,6 +460,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // From here to the end of the load, one frame: FieldContents.FinishStart adopts the loading screen into the field,
         // so no frame is drawn between it and Loaded. The field is enabled again first, as it was throughout the one-frame
         // build: its colliders are back in the physics space for what follows (the camera's near-plane test in its first placement).
+        LoadStep.Set($"{LoadName}: camera and sounds");
         Restore();
         abandon = null;
         contents.FinishStart(map, fieldName, player, offlineContents);
@@ -465,7 +472,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Built?.Invoke(this, builder);
         StartFieldAudio(map, data, fieldName);
         // the own PC's idle bore effects, listed for the own preload before the own sounds are queued
-        await ListOwnBoreEffects();
+        await ListOwnBodyEffects();
         BuildOwnBoreClips();
         StartFieldSoundsAndQuest(builder, map, fieldName, questNpc);
         EndLoad();
@@ -520,6 +527,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         BannerPictures = new World.FieldBannerPictures(fb.BannerDecals);
         contents.Props.Entities.AddRange(fb.DrawnElsewhere);
         fieldProps = contents.Props;
+        seenGround = fb.Seen;
         staticShadowNodes = fb.ShadowNodes;
         deferredShadowGroups = fb.DeferredShadowGroups;
         hasRtCasters = fb.RtCasters != null;
@@ -583,13 +591,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         RasterOrigin();
         rasterSource = GetViewport();
         rasterSource.SizeChanged += RasterOrigin;
-        bloom = new Ms2Bloom { Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
+        bloom = new Ms2Bloom { OneView = true, Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
         var effects = new Godot.Collections.Array<CompositorEffect>();   // perf-ok: once per field load
         if (rtShadow?.Pass != null) effects.Add(rtShadow.Pass);   // before the opaque pass: the sun visibility the field shaders read
         if (rtAo?.Pass != null) effects.Add(rtAo.Pass);   // before the opaque pass too: the ambient occlusion
         effects.Add(bloom);
         camera.Compositor = new Compositor { CompositorEffects = effects };
-        if (TestHooks.Env(Hook.NOGLOW) != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
+        if (GlowPass.InFields) glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
         bloom.Glow = glow;   // set once: the render callback reads it, and with HDR off ConvertOnly returns before the read
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
         bloom.Outline = outline;
@@ -728,6 +736,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         packs.Prefetch("Resource/Exported", "Resource/Model/Map", "Resource/Model/Effect", "Resource/Model/Npc", "Resource/Model/Textures", "Resource/Image", "Resource/Model/Character", "Resource/Model/Item");   // every field's build opens these; their indexes open side by side
         World.FieldContents.Prefetch(packs);   // the npc and region spawn tables
         Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).PrefetchSkillDamage(Flow.Session.Chosen?.User?.JobCode ?? 0);   // the own job's skills; any other one is read at its first lookup, a field's npcs' and the skill book's behind the loading screen (EffectPreload)
+        Net.PlayTables.Of(packs).Warm(Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage));   // what the arrivals and steps in play ask
         World.NpcTalk.PrefetchScripts(packs);   // the first talk check reads it
         // shared UI movie parses overlap the field build; then the level-up notice and the revival dialog, which open on their own in play
         Ui.UiAssets.Prefetch(packs, new[] { "gfxfontlib", "commonNameTag", "component_v1" }, "uirewardnotify", "uirevivaldialog");
@@ -805,6 +814,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         LiftMarkers = new World.LiftTargetMarkers(Net.LiveSession.Instance?.LiftTargets, regionSkills);   // and the lift target markers
         // the skill effects of the npcs the field can spawn and of the own PC, built behind the loading screen (EffectPreload)
         AddChild(EffectPreloader = new Net.EffectPreload(packs, builder, models));
+        if (Ui.HudScene.GateTickMs == null) regionSkills.Preload = EffectPreloader;   // a replayed gate run plays every effect in the frame that asks
         EffectPreloader.AddFieldNpcs(map, World.FieldContents.Regions(packs), fd?.Id ?? 0);
         EffectPreloader.AddBook(Net.LiveSession.Instance?.SkillBook);
         if (Net.LiveSession.Instance != null)   // the level-up effects (a live session's packets play them)
@@ -944,6 +954,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public event Action Loaded;
     public bool IsLoaded { get; private set; }
 
+    /// <summary>The load in the steps' words: setup's hidden field, or a field of play.</summary>
+    string LoadName => SetupCover != null ? "warm-up field" : "field";
+
     void BeginLoad()
     {
         LoadComplete = false;
@@ -956,6 +969,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         coverStarted = World.FieldContents.CoverLoad(packs, this);
         staged = World.FieldContents.Covered || SetupCover != null;
         frameClock.Restart();
+        FileCacheStart.Again();
     }
     bool coverStarted, staged;
     Action abandon;
@@ -1172,27 +1186,68 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>The field's skill effect preload (<see cref="Net.EffectPreload"/>); null before the build reaches it.</summary>
     internal Net.EffectPreload EffectPreloader { get; private set; }
 
-    /// <summary>The own body's BORE text keys being read on the worker (SpawnPlayer), null without an own player.</summary>
-    System.Threading.Tasks.Task<System.Collections.Generic.List<string>> ownBoreKeys;
+    /// <summary>The own body's text keys being read on the worker (SpawnPlayer), null without an own player.</summary>
+    System.Threading.Tasks.Task<System.Collections.Generic.List<string>> ownBodyKeys;
+    /// <summary>What an own death shows, being read on a worker (SpawnPlayer), null without a session.</summary>
+    System.Threading.Tasks.Task<Net.OwnDeathAhead> ownDeath;
+    /// <summary>The tomb gem <see cref="ownDeath"/> was read with last, 0 without one; null before the own player is there.</summary>
+    int? ownTomb;
+
+    /// <summary>The own PC's tomb gem may be another: its tomb is read as the load read the first one, and its textures and effects go to the
+    /// field's preload. While the load has not listed the first one's yet, it lists these instead.</summary>
+    internal async void OwnTombChanged(Ms2.Ui.TombGems.Gem tomb, ModelBuilder builder)
+    {
+        int id = tomb?.Id ?? 0;
+        if (ownTomb == null || ownTomb == id || builder == null) return;
+        ownTomb = id;
+        var read = Net.OwnDeathAhead.Start(packs, builder, tomb, GameOptions.StringLanguage);
+        if (ownDeath != null) { ownDeath = read; return; }
+        try
+        {
+            var death = await read;
+            if (IsInstanceValid(this) && IsInstanceValid(EffectPreloader)) ListOwnDeath(death);
+        }
+        catch (System.Exception e) { GD.PushWarning($"own tomb: {e.Message}"); }
+    }
+
+    void ListOwnDeath(Net.OwnDeathAhead death)
+    {
+        EffectPreloader.AddTextures(death.Textures);
+        foreach (var file in death.Effects) EffectPreloader.AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+    }
+
+    /// <summary>The own body's actions whose text keys play an effect or an emotion no cast lists: the idle bore, the water, a hit, a fall,
+    /// a death and the revival.</summary>
+    internal static readonly Movement.ActionAnims.Act[] OwnKeyActs =
+    {
+        Movement.ActionAnims.Act.Bore, Movement.ActionAnims.Act.WaterIdle, Movement.ActionAnims.Act.WaterSwim, Movement.ActionAnims.Act.WaterDash,
+        Movement.ActionAnims.Act.Hit, Movement.ActionAnims.Act.Stun, Movement.ActionAnims.Act.KnockBack, Movement.ActionAnims.Act.FallDamage,
+        Movement.ActionAnims.Act.Dead, Movement.ActionAnims.Act.ModePvpDead, Movement.ActionAnims.Act.Revival,
+    };
 
     /// <summary>
-    /// The own PC's idle bore effects listed for the own preload (EffectPreload.AddOwnBodyKeys with the face item's group),
-    /// behind the loading screen: the first bore (after BoreWaitingTickMs of standing) otherwise read, built and voiced its
-    /// emotion effect in its frame. The keys come from the worker (ActionAnims.ActTextKeys); the load waits frames for them
-    /// only if the worker has not finished by now. The listed files' sounds are queued with the own skills' right after
+    /// The effects of the own PC's body listed for the own preload (EffectPreload.AddOwnBodyKeys with the face item's group),
+    /// behind the loading screen: the first bore (after BoreWaitingTickMs of standing), death or revival otherwise read, built and voiced
+    /// its effect in its frame, and read the face's frames. The keys come from the worker (ActionAnims.ActTextKeys); the load waits frames
+    /// for them only if the worker has not finished by now. The listed files' sounds are queued with the own skills' right after
     /// (FieldAudio.PredecodeOwnSounds), and the loading screen stays up while listed files are queued (EffectPreload.Queued).
+    /// The tombstone's textures and effects come the same way (<see cref="Net.OwnDeathAhead"/>).
     /// </summary>
-    async System.Threading.Tasks.Task ListOwnBoreEffects()
+    async System.Threading.Tasks.Task ListOwnBodyEffects()
     {
-        var keys = ownBoreKeys;
-        ownBoreKeys = null;
+        var keys = ownBodyKeys;
+        var death = ownDeath;
+        ownBodyKeys = null;
+        ownDeath = null;
         if (keys == null || EffectPreloader == null || player == null) return;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         // behind the loading screen whole frames until the worker is done, else blocked on it (LoadWait: no spin on its state)
         int waited = await LoadWait.ForTask(keys, staged, NextFrame);
+        if (death != null) waited += await LoadWait.ForTask(death, staged, NextFrame);
         int before = EffectPreloader.OwnFiles.Count;
         if (keys.IsCompletedSuccessfully) EffectPreloader.AddOwnBodyKeys(keys.Result, player.FaceEmotion?.Group);
-        GD.Print($"MS2Godot own bore effects: {EffectPreloader.OwnFiles.Count - before} files listed from {(keys.IsCompletedSuccessfully ? keys.Result.Count : 0)} keys, {waited} frames waited, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
+        if (death is { IsCompletedSuccessfully: true }) ListOwnDeath(death.Result);
+        GD.Print($"MS2Godot own body effects: {EffectPreloader.OwnFiles.Count - before} files listed from {(keys.IsCompletedSuccessfully ? keys.Result.Count : 0)} keys, {waited} frames waited, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
     }
     System.Threading.Tasks.Task windowTables;
     /// <summary>The loading screen stays until the windows' tables are read (<see cref="Ui.WindowTables"/>): a window that opened
@@ -1244,6 +1299,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Restore();
         IsLoaded = true;
         LoadComplete = true;
+        LoadStep.Set($"{LoadName}: shown");
         NifCache.FieldLoaded();   // the props of a field left before the previous one go now, not after their lifetime
         Loaded?.Invoke();
     }
@@ -1592,8 +1648,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // from the keys read here instead of reading its kf in that frame of play
         player.Anims.PrefetchAct(Movement.ActionAnims.Act.Bore);
         // and their text keys (the emo_ key of Bore_A plays an emotion effect with a voice), read on the worker after the
-        // prefetch: the load lists their effects for the own preload before the own sounds are queued (ListOwnBoreEffects)
-        ownBoreKeys = player.Anims.ActTextKeys(Movement.ActionAnims.Act.Bore);
+        // prefetch: the load lists their effects for the own preload before the own sounds are queued (ListOwnBodyEffects)
+        ownBodyKeys = player.Anims.ActTextKeys(OwnKeyActs);
+        if (Net.LiveSession.Instance is { } deathSession)
+        {
+            var tomb = deathSession.OwnTombGemWorn();
+            ownTomb = tomb?.Id ?? 0;
+            ownDeath = Net.OwnDeathAhead.Start(packs, builder, tomb, GameOptions.StringLanguage);
+        }
         if (System.Array.IndexOf(TestHooks.Args(), Flag.BATTLE) >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
             player.SetBattleStance(true);
         player.Climbs = Movement.Climbables.From(map);
@@ -1851,8 +1913,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (sunLight != null && IsInstanceValid(sunLight))
         {
-            sunLight.DirectionalShadowMaxDistance = Ms2.Formats.Options.ViewDistanceOptions.ScaleShadowDistance(4000f, Settings.ViewDistance);
-            rtShadow?.SetFar(sunLight.DirectionalShadowMaxDistance);
+            SetSunRange(SunRange);
+            sunBoxView = default;   // the square looks again
             RefitSunBlur();
         }
     }
@@ -1930,7 +1992,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         {
             sunLight.ShadowEnabled = wantSunShadow;
             RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", wantSunShadow ? 1f : 0f);
-            if (wantSunShadow) RefitSunBlur();
+            ApplyShadowQuality();
         }
         rtShadow?.SetEnabled(wantSunShadow);
         if (mapObjects && lampGrid != null && !hasRtCasters && Settings.LampShadows > 0 && lampShadows == null)
@@ -1943,6 +2005,18 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         double ms = sw.Elapsed.TotalMilliseconds;
         if (built > 0) GD.Print($"options: shadow level {FieldShadows.Level} built {built} deferred static casters in {ms:F1} ms");
         return ms;
+    }
+
+    /// <summary>Takes over a changed <see cref="Settings.ShadowQuality"/>: the sun's map gets its new side and the filter its width on
+    /// it. Nothing is built or compiled: the filter's kind, which the pipelines hold, is the same at every quality. A field whose
+    /// sun casts nothing takes it when it does (<see cref="ApplyShadowLevel"/>).</summary>
+    public void ApplyShadowQuality()
+    {
+        if (!SunShadowEnabled) return;
+        sunSquare.Leave();   // the square looks again, and takes its new size at once
+        // low has its square in a free or lock camera too, where the others have the fit: no frame with the fit between
+        if (SunBoxSupported && (sunBoxOn || SunLevel.Square > 0)) PlaceSunBox(); else SetSunMap(0);
+        RefitSunBlur();
     }
 
     /// <summary>The follow camera's loose for the camera option's speed scale (m_n04 / 100): CameraFinalLoose,
@@ -2143,6 +2217,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     static int sunAtlasSet = SunFitAtlas;   // the engine has one directional atlas for all scenes
     Vector3 sunUp = Vector3.Up;   // the light entity's own up axis
     bool sunBoxOn;
+    SeenGround seenGround;   // where the field has something a shadow falls on; null without a field
     Vector3 sunBoxCenter;
 
     /// <summary>Turns the sun along <paramref name="d"/>. The client's shadow camera takes the light entity's rotation, spun 45
@@ -2156,52 +2231,168 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     }
 
     /// <summary>
-    /// Holds the sun's shadow map to the client's square (<see cref="SunShadowBox"/>) in the camera modes where the client does,
-    /// on a 2048 map. The fit around the view covers 7,200 units, of which the ground on screen is 7 to 18 %; it stays, with its
-    /// 4096 map, in the fly-by, lock, action, free and photo cameras, and (not the client's rule) where the view shows more than
-    /// the square covers: a larger view distance, a wider zoom range, a camera path that takes the eye far from the target. The path
-    /// tracer keeps it too: its sun has a size, and that filter reads past the map. Runs after the camera is placed; without
-    /// a target (the lobby) it only gives the fit its map back.
+    /// Holds the sun's shadow map to a square of the world in the camera modes where the client does (<see cref="SunShadowBox"/>):
+    /// the client's square with its 2048 map, moved or made larger (not the client's rule, whose shadows end in a line there) as
+    /// far as the ground in the picture asks (<see cref="SeenGround"/>). The texel is always the client's and the squares lie on the
+    /// same texels, so neither shows. The fit around the view, with its 4096 map, takes the views that need more and stays in the fly-by, lock, action, free and photo
+    /// cameras and with the path tracer: its sun has a size, and that filter reads past the map. At the shadow quality Low there is one
+    /// smaller square near the target, or near what a camera without one looks at (<see cref="CoverNear"/>). Runs after the camera is placed;
+    /// without a target (the lobby) it only gives the fit its map back.
     /// </summary>
     void PlaceSunBox()
     {
         if (!SunBoxSupported || sunLight == null || camera == null || !sunLight.ShadowEnabled) return;
-        var eye = camera.GlobalPosition;
-        if (SunShadowBox.FollowsTarget(CameraModeType) && !(freeCameraPending || photoModeOn || photoModePending || PathTraced)
-            && Settings.ViewDistance == Ms2.Formats.Options.ViewDistanceOptions.DefaultPercent && SunBoxTarget() is { } target
-            && SunShadowBox.Reaches(sunBoxOn, eye.DistanceTo(target), SunShadowBox.FarthestEye(cam, TargetCameraZoom.DefaultExtraDistance)))
+        Vector3? target = SunShadowBox.FollowsTarget(CameraModeType) && !(freeCameraPending || photoModeOn || photoModePending) ? SunBoxTarget() : null;
+        // low has its square in every camera: the fit shows shadow all over the picture, which would come and go with a cut scene
+        if (!PathTraced && (target != null || SunLevel.Square > 0 && player != null))
         {
-            var ahead = -camera.GlobalBasis.Z;
-            var c = SunShadowBox.Center(new(target.X, target.Y, target.Z), new(ahead.X, ahead.Y, ahead.Z));
-            var center = new Vector3(c.X, c.Y, c.Z);
-            if (sunBoxOn && center.DistanceSquaredTo(sunBoxCenter) < SunShadowBox.Step * SunShadowBox.Step) return;
-            sunBoxCenter = center;
-            RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), true, center, SunShadowBox.ClientHalf, SunShadowBox.Fade);
-            SetSunBox(true);
+            var from = new SunBoxView(camera.GlobalTransform, target, sunLight.GlobalBasis, camera.Fov, ViewAspect(), seenGround?.Changes ?? 0);
+            if (sunSquare.Size != 0 && from == sunBoxView && !sunSquare.Waiting) return;
+            var was = sunBoxView;
+            sunBoxView = from;
+            CoverView(from, was);
         }
-        else if (sunBoxOn || sunAtlasSet != SunFitAtlas)
+        else if (sunBoxOn || sunSquare.Size != 0 || sunAtlasSet != SunMapSide(0))
         {
-            if (sunBoxOn) RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), false, Vector3.Zero, 0f, 0f);
-            SetSunBox(false);
+            sunSquare.Leave();
+            FitSunMap();
         }
+    }
+
+    internal readonly record struct SunBoxView(Transform3D Camera, Vector3? Target, Basis Sun, float Fov, float Aspect, int Ground);
+    SunBoxView sunBoxView;
+    readonly SunSquare sunSquare = new();
+    /// <summary>The card keeps the client's square (<see cref="SunShadowBox.SizeFor"/>): one in the processor or in a phone. Settable for
+    /// tests.</summary>
+    internal static bool SunSmallSquare { get; set; } =
+        OS.HasFeature("mobile") || RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.IntegratedGpu;
+
+    static System.Numerics.Vector3 Numeric(Vector3 v) => new(v.X, v.Y, v.Z);
+
+    /// <summary>Places the square for this view, which follows on <paramref name="was"/>, and gives it its map.</summary>
+    internal void CoverView(in SunBoxView from, in SunBoxView was = default)
+    {
+        if (SunLevel.Square > 0) CoverNear(from, was); else CoverSeen(from);
+    }
+
+    /// <summary>The square that holds what the view shows, with the map of its size, or the map fitted to a view that needs more.</summary>
+    void CoverSeen(in SunBoxView from)
+    {
+        var target = from.Target.Value;
+        var axes = from.Camera.Basis;
+        float up = Mathf.Tan(Mathf.DegToRad(from.Fov) * 0.5f);
+        Vector3 lightX = from.Sun.X.Normalized(), lightY = from.Sun.Y.Normalized();
+        System.Numerics.Vector2 Across(Vector3 p) => new(p.Dot(lightX), p.Dot(lightY));
+        float deepest = SunShadowBox.Deepest(SunRange, from.Camera.Origin.DistanceTo(target));
+        var view = new ViewPyramid(Numeric(from.Camera.Origin), Numeric(axes.X.Normalized()), Numeric(axes.Y.Normalized()), Numeric(-axes.Z.Normalized()),
+            up * from.Aspect, up, deepest);
+        var seen = SunShadowBox.Needed(seenGround?.See(view, Numeric(lightX), Numeric(lightY)) ?? SeenArea.None, Across(target));
+        var c = SunShadowBox.Center(Numeric(target), view.Forward);
+        bool tell = sunSquare.Cover(seen, Across(new(c.X, c.Y, c.Z)), Across(sunBoxCenter), SunSmallSquare, Time.GetTicksMsec() + 1);
+        if (sunSquare.Size == SunShadowBox.Fitted)
+        {
+            if (tell) FitSunMap();
+            return;
+        }
+        SetSunRange(SunShadowBox.RangeFor(SunRange, deepest, seen.Farthest));
+        if (tell) TellSunBox(lightX, lightY);
+    }
+
+    /// <summary>The one square of a level that has one (<see cref="SunSquare.CoverNear"/>). A camera without a target has the
+    /// square around what it looks at.</summary>
+    void CoverNear(in SunBoxView from, in SunBoxView was)
+    {
+        Vector3 eye = from.Camera.Origin, forward = -from.Camera.Basis.Z.Normalized();
+        Vector3 lightX = from.Sun.X.Normalized(), lightY = from.Sun.Y.Normalized();
+        System.Numerics.Vector2 Across(Vector3 p) => new(p.Dot(lightX), p.Dot(lightY));
+        var level = SunLevel;
+        float half = SunShadowBox.HalfOf(level.Square);
+        Vector3 target, center;
+        if (from.Target is { } t)
+        {
+            var c = SunShadowBox.Center(Numeric(t), Numeric(forward), half);
+            (target, center) = (t, new(c.X, c.Y, c.Z));
+        }
+        else
+        {
+            var c = seenGround?.LookedAt(Numeric(eye), Numeric(forward), SunRange, half) ?? Numeric(eye + forward * half);
+            target = center = new(c.X, c.Y, c.Z);
+        }
+        bool cut = SunShadowBox.Cut(Numeric(was.Camera.Origin), Numeric(-was.Camera.Basis.Z.Normalized()), Numeric(eye), Numeric(forward));
+        // the square's far corner, whatever way it lies: beyond the last fifth of the range, where the engine's shadow gets weaker
+        SetSunRange(SunShadowBox.RangeFor(SunRange, SunShadowBox.Deepest(SunRange, eye.DistanceTo(target)), eye.DistanceTo(target) + 2f * half));
+        if (sunSquare.CoverNear(SunShadowBox.PlaceNear(Across(center), Across(target), half), Across(sunBoxCenter), cut, Time.GetTicksMsec() + 1, level))
+            TellSunBox(lightX, lightY);
+    }
+
+    void TellSunBox(Vector3 lightX, Vector3 lightY)
+    {
+        sunBoxCenter = lightX * sunSquare.Center.X + lightY * sunSquare.Center.Y;
+        sunBoxCall[0] = sunLight.GetBase(); sunBoxCall[1] = true; sunBoxCall[2] = sunBoxCenter;
+        sunBoxCall[3] = SunShadowBox.HalfOf(sunSquare.Size); sunBoxCall[4] = sunSquare.Border;
+        RenderingServer.Singleton.Call(SunBoxMethod, sunBoxCall);
+        SetSunBox(sunSquare.Size);
+    }
+    readonly Variant[] sunBoxCall = new Variant[5];   // kept: a turning camera calls often
+
+    /// <summary>The map fitted to the view, with its own size.</summary>
+    void FitSunMap()
+    {
+        if (sunBoxOn) RenderingServer.Singleton.Call(SunBoxMethod, sunLight.GetBase(), false, Vector3.Zero, 0f, 0f);
+        SetSunRange(SunRange);
+        SetSunBox(0);
+    }
+
+    /// <summary>How deep into the view the sun's shadow goes: 4000 times the view distance option.</summary>
+    static float SunRange => Ms2.Formats.Options.ViewDistanceOptions.ScaleShadowDistance(4000f, Settings.ViewDistance);
+
+    void SetSunRange(float range)
+    {
+        if (sunLight.DirectionalShadowMaxDistance == range) return;
+        sunLight.DirectionalShadowMaxDistance = range;
+        rtShadow?.SetFar(range);
     }
 
     /// <summary>What the camera looks at: the camera's target, or the npc a local camera was given.</summary>
     Vector3? SunBoxTarget() => TriggerCamera is { NpcTargetId: not 0, Local: not null } t && t.NpcTargetPosition() is { } p
         ? new Vector3(p.X, p.Z, -p.Y) : CameraTarget;
 
-    void SetSunBox(bool on)
+    /// <summary>The square of this size (<see cref="SunShadowBox.HalfOf"/>), or (0) the fit, with its map.</summary>
+    void SetSunBox(int boxAtlas)
     {
-        int atlas = on ? SunShadowBox.Atlas : SunFitAtlas;
-        if (atlas != sunAtlasSet)
-            RenderingServer.DirectionalShadowAtlasSetSize(sunAtlasSet = atlas, SunMapSetting("16_bits", true));
-        if (on == sunBoxOn) return;
-        sunBoxOn = on;
+        SetSunMap(boxAtlas);
+        if (boxAtlas > 0 == sunBoxOn) return;
+        sunBoxOn = boxAtlas > 0;
         RefitSunBlur();
     }
 
-    /// <summary>Whether the sun's map is held to the client's box (tests).</summary>
+    /// <summary>The side of the sun's map in texels at the shadow quality set (<see cref="Ms2.Formats.Options.SunMapLevel.MapSide"/>),
+    /// for a square of this size or (0) for the fit.</summary>
+    static int SunMapSide(int boxAtlas) => SunLevel.MapSide(boxAtlas > 0 ? boxAtlas : SunFitAtlas);
+
+    static Ms2.Formats.Options.SunMapLevel SunLevel => SunTrial ?? Ms2.Formats.Options.ShadowOptions.MapOf(Settings.ShadowQuality);
+    /// <summary>In place of the quality set (measurements).</summary>
+    internal static Ms2.Formats.Options.SunMapLevel? SunTrial { get; set; }
+
+    static void SetSunMap(int boxAtlas)
+    {
+        int side = SunMapSide(boxAtlas);
+        if (side != sunAtlasSet) RenderingServer.DirectionalShadowAtlasSetSize(sunAtlasSet = side, SunMapSetting("16_bits", true));
+    }
+
+    /// <summary>The side of the sun's map in texels (tests).</summary>
+    internal static int SunMapNow => sunAtlasSet;
+    /// <summary>Whether the sun's map is held to a square of the world (tests).</summary>
     public bool SunBoxOn => sunBoxOn;
+    /// <summary>The square's map in texels a side, 0 without the square (tests).</summary>
+    public int SunBoxAtlas => sunBoxOn ? sunSquare.Size : 0;
+
+    /// <summary>The picture's width by its height.</summary>
+    float ViewAspect()
+    {
+        var size = rasterSource != null ? rasterSource.GetVisibleRect().Size : Vector2.Zero;
+        return size.Y > 0 ? size.X / size.Y : 16f / 9f;
+    }
 
     /// <summary>Sets the sun's ShadowBlur so its filter is the client's size on the map: a box of half width
     /// <see cref="SunShadowBox.FilterHalf"/> (the engine holds it to 1.5 texels), or a disk of <see cref="SunPcfRadius"/>. Once the
@@ -2210,14 +2401,17 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     void FitSunBlur()
     {
         if (sunLight == null || !sunLight.ShadowEnabled || camera == null) return;
+        if (!SunBoxSupported) SetSunMap(0);   // else PlaceSunBox does, which knows which of the two it is
         float fov = camera.Fov;
-        var size = rasterSource != null ? rasterSource.GetVisibleRect().Size : Vector2.Zero;
-        float aspect = size.Y > 0 ? size.X / size.Y : 16f / 9f;
+        float aspect = ViewAspect();
         if (fov == sunFitFov && aspect == sunFitAspect) return;
         sunFitFov = fov; sunFitAspect = aspect;
-        float texel = sunBoxOn ? 2f * SunShadowBox.ClientHalf / SunShadowBox.Atlas
-            : SunShadowTexel(fov, aspect, camera.Near, Math.Min(camera.Far, sunLight.DirectionalShadowMaxDistance), SunFitAtlas);
-        sunLight.ShadowBlur = (SunBoxFilter ? SunShadowBox.FilterHalf : SunPcfRadius) / (SoftQualityRadius[SunFilterQuality] * texel);
+        float texel = sunBoxOn ? 2f * SunShadowBox.HalfOf(sunSquare.Size) / SunMapSide(sunSquare.Size)
+            : SunShadowTexel(fov, aspect, camera.Near, Math.Min(camera.Far, sunLight.DirectionalShadowMaxDistance), SunMapSide(0));
+        // on a smaller map the client's width is under two texels, whose steps would show: there the box is as wide as it gets
+        float half = !SunBoxFilter ? SunPcfRadius : SunLevel.Full ? SunShadowBox.FilterHalf
+            : Math.Max(SunShadowBox.FilterHalf, SunShadowBox.FilterTexels * texel);
+        sunLight.ShadowBlur = half / (SoftQualityRadius[SunFilterQuality] * texel);
     }
 
     /// <summary>The texel of Godot's orthogonal directional map in world units: the whole atlas over the bounding sphere of

@@ -140,7 +140,7 @@ public partial class HudScene
             touchHidden = false;
             touchOwner[f] = TouchOwner.None;
             if (f == TouchMouse || !touchMouseOff) return false;
-            touchOwner[f] = wakes ? TouchOwner.Wakes : TouchOwner.Ui;
+            touchOwner[f] = TouchRoute.OfFirst(wakes, FishingFloatShown);
         }
         else touchOwner[f] = f == TouchMouse ? MouseOwner(vp, at) : TouchOwnerAt(vp, at);
         if (touchOwner[f] == TouchOwner.Ui && f != TouchMouse && PhoneWindows.Active)
@@ -176,7 +176,7 @@ public partial class HudScene
                 touchSpots[f] = TouchSpotAt(at);
                 break;
             case TouchOwner.Action:
-                if (touchActionFinger < 0) { touchActionFinger = f; HoldFishing(true); }
+                HoldFishing(f, true);
                 break;
             case TouchOwner.Scroll:
                 if (touchScrollFinger < 0) (touchScrollFinger, touchScrolling, touchScrollY, touchScrollMovie) = (f, false, at.Y, TouchChatAt(at));
@@ -261,7 +261,7 @@ public partial class HudScene
                 TouchMouseAway(vp);
                 break;
             case TouchOwner.Action:
-                if (f == touchActionFinger) { touchActionFinger = -1; HoldFishing(false); }
+                HoldFishing(f, false);
                 break;
             case TouchOwner.Scroll:
                 if (f != touchScrollFinger) break;
@@ -447,12 +447,12 @@ public partial class HudScene
         if (touchView != null) touchView.Modulate = new Color(1f, 1f, 1f, Settings.TouchOpacity / 100f);
     }
 
-    /// <summary>The field is played now: no window mode, scene, photo mode, text input, message box or cover in front.</summary>
+    /// <summary>The field is played now: no window mode, scene, salon, photo mode, text input, message box or cover in front.</summary>
     bool TouchAllowed() =>
         hudModel?.Keys != null && hudModel.Tables != null && playerInfo != null && MoveInput.IsAppActive && !InputBlock.PhotoModeActive
         && !FieldMoveCover.Up && !GamePadMenuShown && !UiFocus.IsTyping && MessageBoxLayer.Instance is not { Drawn: true }
-        && InputBlock.ActionKeys && !observerActionKeysDisabled && !stateObserver.Active && MovieLayerHost.Layers.InFieldScene
-        && !MovieLayerHost.Layers.HudHidden && MovieLayerHost.Layers.CurrentSubScene != SubSceneId.UiHidden && IsInsideTree()
+        && InputBlock.ActionKeys && !observerActionKeysDisabled && !stateObserver.Active && MovieLayerHost.Layers.InFieldSubScene
+        && !MovieLayerHost.Layers.HudHidden && IsInsideTree()
         && TouchPlayerNow() != null;
 
     Player TouchPlayerNow()
@@ -549,8 +549,7 @@ public partial class HudScene
         if (touchUiFinger >= 0 && !touchListTap && !touchUiList) SendTouchButton(vp, touchFrom[touchUiFinger], false, true);
         (touchUiFinger, touchListTap) = (-1, false);
         touchScrollFinger = -1;
-        if (touchActionFinger >= 0) HoldFishing(false);
-        touchActionFinger = -1;
+        for (int f = 0; f < Ms2.Ui.Touch.KeyHold.Fingers; f++) HoldFishing(f, false);
         touchDown = 0;
         touchMouseSeen = false;
     }

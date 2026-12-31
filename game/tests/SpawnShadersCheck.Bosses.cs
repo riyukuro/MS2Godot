@@ -36,6 +36,9 @@ public partial class SpawnShadersCheck
                 NewForms(GetTree().Root);
                 var was = withCanvas.Select(RenderingServer.GetRenderingInfo).ToArray();
                 var n = new FieldAddNpc { ObjectId = id, NpcId = id, Position = default };
+                // the forms of its later life are compiled beside play, by stand-ins that the same counters count: not while the boss's
+                // own draws are counted
+                ModelBuilder.LaterHeld = true;
                 n.Stats[0] = (1000, 0); n.Stats[1] = (1000, 0); n.Stats[2] = (1000, 0);
                 layer.Tracker.Events.Enqueue(new NpcAddedEvent(0, n));
                 int at = -1;
@@ -60,10 +63,18 @@ public partial class SpawnShadersCheck
                 }
                 if (at < 0) { ok = false; GD.PrintErr($"spawn shaders: boss {id} has no body"); }
                 GD.Print($"spawn shaders: boss {id}, longest frame {longest:0.0} ms");
+                ModelBuilder.LaterHeld = false;
+                // now they are made, before the next boss's are counted
+                for (int still = 0, had = -1; still < First; still++)
+                {
+                    if (had != ShaderStore.DrawCount) (had, still) = (ShaderStore.DrawCount, 0);
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
                 layer.Tracker.Events.Enqueue(new NpcRemovedEvent(0, id, false));
             }
         }
         catch (Exception e) { ok = false; GD.PrintErr(e.ToString()); }
+        finally { ModelBuilder.LaterHeld = false; }
         GD.Print($"spawn shaders: {(ok ? "OK" : "FAIL")}");
         GetTree().Quit(ok ? 0 : 1);
     }

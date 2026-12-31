@@ -357,15 +357,28 @@ public sealed class PhoneKit
         return y;
     }
 
-    /// <summary>What is said in the middle of an empty place, in as many lines as it needs.</summary>
-    public void Said(List<PhonePart> into, string name, string say, int size, uint color, PhoneRect room, double width)
+    /// <summary>The least width at which a text has as many lines as it needs in a room: they are about as long as each other, and none
+    /// is one word that was left over.</summary>
+    public double EvenWidth(string say, int size, double width)
+    {
+        int Lines(double w) => Wrap(new[] { new PhoneRun(say, White) }, size, w).Count;
+        int lines = Lines(width);
+        if (lines < 2) return width;
+        double least = 0;
+        foreach (string word in say.Split(' ')) least = Math.Max(least, Advance(word, size));
+        for (double w = width - size / 2.0; w > least && Lines(w) == lines; w -= size / 2.0) width = w;
+        return width;
+    }
+
+    /// <summary>What is said in the middle of an empty place, in as many lines as it needs; <paramref name="left"/>: from its left edge on.</summary>
+    public void Said(List<PhonePart> into, string name, string say, int size, uint color, PhoneRect room, double width, bool left = false)
     {
         var lines = new List<string>();
         foreach (var given in say.Split('\n'))
             foreach (var l in Wrap(new[] { new PhoneRun(given, color) }, size, width)) lines.Add(l[0].Text);
         int pitch = LinePitch(size), first = room.Y + room.H / 2 - (lines.Count - 1) * pitch / 2;
         for (int i = 0; i < lines.Count; i++)
-            into.Add(Text(i == 0 ? name : name + " " + i, lines[i], size, color, room.X + room.W / 2, first + i * pitch, PhoneAlign.Middle, width));
+            into.Add(Text(i == 0 ? name : name + " " + i, lines[i], size, color, left ? room.X : room.X + room.W / 2, first + i * pitch, left ? PhoneAlign.Left : PhoneAlign.Middle, width));
     }
 
     /// <summary>How far to move a text whose field takes its place while it is written, so that its letters stay where they are: a page

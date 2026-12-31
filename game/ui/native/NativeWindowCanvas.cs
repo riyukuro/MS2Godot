@@ -281,9 +281,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     const int PulseFrames = 80;
     /// <summary>The light round the box that has the keys, from its first frame when the box gets them. The renderer plays its frames,
     /// nothing is drawn again for them: what is drawn into the same layers later shows with the last frame only.</summary>
-    protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at)
+    protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at) => DrawPulse(l, add, symbol, place, at, pics.State(symbol, "focused").End);
+    /// <summary>The same for a light that another frame of the symbol has as a clip.</summary>
+    protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at, int frame)
     {
-        int frame = pics.State(symbol, "focused").End;
         double since = l.PulseSince(symbol, place, at);
         for (int f = 0; f < PulseFrames; f++)
         {
@@ -345,7 +346,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             if (p.Frame < p.Rest && !p.Runs) { p.Runs = true; running.Add(p); }
         }
         p.Layer.Clear();
-        p.Draw(p);
+        DrawPart(p);
     }
 
     void ShowPress(Part p, string state)
@@ -366,7 +367,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             var p = running[i];
             p.Time += delta;
             int f = Math.Min(p.Rest, p.First + (int)(p.Time * Fps));
-            if (f != p.Frame && p.State != null) { p.Frame = f; p.Layer.Clear(); p.Draw(p); drew = true; }
+            if (f != p.Frame && p.State != null) { p.Frame = f; p.Layer.Clear(); DrawPart(p); drew = true; }
             if (f < p.Rest && p.State != null) continue;
             p.Runs = false;
             running.RemoveAt(i);
@@ -382,6 +383,28 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         Move(delta);
         if (drew) TextPainter.End();
     }
+
+    void DrawPart(Part p) { drawing = p; p.Draw(p); drawing = null; }
+    Part drawing;       // the one that is being drawn
+
+    // ---- where a label too long for its button stands
+
+    /// <summary>Whether <paramref name="t"/> is the label of the button, tab or row that is being drawn, and one that begins where its full
+    /// size does when it is made smaller to fit. That is so for every kind with a one-line field but the headings of lists; where the field
+    /// breaks lines the movie makes them small enough to fill it, and the one larger line drawn here goes halfway down (measured in every
+    /// movie, tools/As3Run labels). The journal cuts a quest's name, so ours goes halfway down, beside its box. At a larger text size all go halfway down.</summary>
+    protected bool StaysAtTop(PictureText t) =>
+        drawing != null && t.Name == LabelField && !t.Style.Wrap && !LargeText && !Halfway.Contains(drawing.Symbol);
+    const string LabelField = "textField";
+    static readonly HashSet<string> Halfway = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "export_renderer_category", "export_renderer_category_low", "export_renderer_category_symbol",
+        "UIShopDialog_renderer_category_symbol", "UIShopDialog_renderer_gacha_category_symbol", "UITradeDialogEx_btn_262TypeB",
+        Ms2.Ui.Hud.QuestWindowState.QuestRow,
+    };
+
+    /// <summary>Whether <paramref name="t"/> is the label of the button that is being drawn and breaks lines: a smaller line goes halfway down.</summary>
+    bool BreaksLines(PictureText t) => drawing != null && t.Name == LabelField && t.Style.Wrap;
 
     // ---- pictures and texts
 
@@ -403,12 +426,18 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             if (!full && DrawnWidth(t, s) > TextPainter.TextRect(t.Rect, t.Scale).Size.X + 0.01f)
             {
                 var (block, size) = LaidOut(style, Plain(s), t.Rect.Size.X / t.Scale.X, t.Rect.Size / t.Scale - new Vector2(4, 4), true);
-                // one smaller line stays in the middle of the one it would have been
-                DrawBlock(l, t, style, block, size, at, color, middle || block.Count > 1 ? null : (1 - size) / 2 * block.Height);
+                // one smaller line stays in the middle of the one it would have been, a button's label at its top
+                DrawBlock(l, t, style, block, size, at, color, middle || block.Count > 1 || BreaksLines(t) ? null : StaysAtTop(t) ? 0 : (1 - size) / 2 * block.Height);
                 return block.Count > 1 ? 0 : block.Width * size * t.Scale.X;
             }
         }
         if (middle) t = Middle(t);
+        if (full && style.Grown > 1)
+        {
+            // the painter makes a line the text size option grew smaller again towards the top of its field: it stays in the middle of the one it would have been
+            float smaller = TextPainter.Shrink(style, text.WholeWidth(style, s, t.Scale.Y), t.Rect, t.Scale);
+            if (smaller < 1) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, (1 - smaller) / 2 * assets.LineRatios(style.FontClass).Height * style.Size * t.Scale.Y), t.Rect.Size) };
+        }
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var item = whole || text.Fits(style, s, field, t.Scale) ? l.Id : l.Cut(TextPainter.TextRect(field, t.Scale));
         text.Draw(item, style, s, field, t.Start, t.Scale, color ?? style.Color, l.Pages);
@@ -460,13 +489,15 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected float WrappedHeight(PictureText t, string s) => text.Rich(StyleOf(t), Plain(s), t.Rect.Size.X, static _ => default).Height;
 
     /// <summary><see cref="DrawText"/>, the letters made smaller when the text is wider than <paramref name="room"/>, but not smaller
-    /// than the movies make them (then it is cut at its field); <paramref name="middle"/>: halfway down its field;
+    /// than the movies make them (then it is cut at its field); <paramref name="middle"/>: halfway down its field, where a smaller label
+    /// of a button that breaks lines always goes;
     /// <paramref name="most"/>: the largest share of its size.</summary>
     protected internal void DrawTextWithin(DrawLayer l, PictureText t, string s, Vector2 at, float room, Color? color = null, bool middle = false, float most = 1)
     {
         var style = StyleOf(t);
         float width = string.IsNullOrEmpty(s) ? 0 : text.WholeWidth(style, s, t.Scale.Y), size = Math.Min(most, Smaller(style, width, room, t.Scale.Y));
         if (size == 1) { DrawText(l, middle ? Middle(t) : t, s, at, color); return; }
+        middle |= BreaksLines(t);
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var item = width * size <= room + .1f ? l.Id : l.Cut(TextPainter.TextRect(field, t.Scale));
         if (t.Scale == Vector2.One)
@@ -480,6 +511,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (middle) t = Middle(t, size);
         text.Draw(item, style.Sized(style.Grown * size), s, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, t.Scale, color ?? style.Color, l.Pages);
     }
+
+    /// <summary>One line at its own place. Wider than <paramref name="room"/> it is made smaller: halfway down its field, a button's label
+    /// at its top (<see cref="StaysAtTop"/>).</summary>
+    protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at, float room) =>
+        DrawTextWithin(l, t, s, at, room, middle: !StaysAtTop(t) && TextWidth(t, s) > room);
+    protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at) => DrawFitted(l, t, s, at, t.Rect.Size.X - 4);
 
     /// <summary>The hint of an empty search field with <paramref name="room"/> for it (<see cref="SearchHint"/>).</summary>
     protected string SearchHintIn(PaintStyle style, string sentence, float room, float scale = 1) =>
@@ -549,6 +586,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         text.Draw(l.Id, style, block, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, style.Color, l.Pages, null, size, (1 - size) / 2 * block.Height, top: top);
     }
 
+    /// <summary>The line under a link of a text that <see cref="DrawBlock(DrawLayer, PictureText, RichText, Vector2, float, float)"/> drew.</summary>
+    protected void DrawUnderline(DrawLayer l, PictureText t, RichText block, Ms2.Ui.Hud.LinkSpan link, Vector2 at, float top)
+    {
+        var style = StyleOf(t);
+        text.Underline(l.Id, style, block, link, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, style.Color, l.Pages, top);
+    }
+
     /// <summary>A text with markup as a picture's field lays it out at the text size of now. <paramref name="image"/> gives an IMG tag's picture.</summary>
     protected RichText Laid(PictureText t, string html, Func<HtmlImage, TextNode.ImageBox> image) => text.Rich(StyleOf(t), html, t.Rect.Size.X, image);
 
@@ -602,6 +646,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (string.IsNullOrEmpty(html)) return;
         var (block, size) = LaidOut(t, html, shrinks, freely);
+        middle |= size < 1 && block.Count == 1 && BreaksLines(t);       // one line because its broken lines would be smaller
         DrawBlock(l, t, StyleOf(t), block, size, at, color, middle ? null : bottom ? Math.Max(0, t.Rect.Size.Y / t.Scale.Y - 4 - block.Height * size) : 0);
     }
 
@@ -806,6 +851,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>Where most windows have the light; the others say how low theirs is.</summary>
     protected const float TitleLightY = 12;
+    internal static Vector2 LightAt => EfcPlace(TitleLightY).Origin;
     static Transform2D EfcPlace(float y) => new(0, new Vector2(5, y));
     protected static void AskTitleLight(NativePictures pics, float y = TitleLightY)
     {
@@ -852,7 +898,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         soon &= ~(UInt128.One << shown);
         slotsDrawn = true;
         if (look.Empty) return;
-        foreach (var layer in look.Under) DrawSlotLayer(under, layer);
+        foreach (var layer in look.Under) DrawSlotLayer(under, layer, (layer.X, layer.Y, 1));
         bool ready = assets.ImageReady(As3View.PackImage(look.Icon));
         var icon = ready ? image(look.Icon) : null;
         if (!ready) { soon |= UInt128.One << shown; Wake(); }
@@ -862,7 +908,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             l.Pages.Add(icon);
             RenderingServer.CanvasItemAddTextureRect(l.Id, new Rect2((float)look.IconAt, (float)look.IconAt, (float)look.IconSize, (float)look.IconSize), icon.GetRid(), false, dragged ? DraggedMul : Colors.White);
         }
-        foreach (var layer in look.Over) if (icon != null || !layer.NeedsIcon) DrawSlotLayer(over, layer);
+        foreach (var layer in look.Over) if (icon != null || !layer.NeedsIcon) DrawSlotLayer(over, layer, look.PlaceOf(layer));
     }
 
     // slots whose picture is a player's own design that is still on its way from the server; a window with two lists and the sockets
@@ -910,29 +956,45 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     // icons outside the slots that the readers have not finished
-    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, float? Cut)> looseWaits = new();
+    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, float? Cut, float Ends)> looseWaits = new();
     int looseSeen;
+    protected static readonly Vector2 OwnSize = -Vector2.One;
 
     /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
     /// <param name="cut">A wide picture is cut to the box's shape instead of pressed into it: so much left of its middle, in boxes.</param>
-    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null)
+    /// <param name="box">One of <see cref="OwnSize"/> is the corner of a picture that keeps its own; one without a size: it stands as <see cref="OwnBox"/> says.</param>
+    /// <param name="ends">So much of its lower end fades out.</param>
+    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, float? cut = null, float ends = 0)
     {
         l.Clear();
         for (int i = looseWaits.Count - 1; i >= 0; i--) if (looseWaits[i].Layer == l) looseWaits.RemoveAt(i);
         if (string.IsNullOrEmpty(path)) return;
         if (!assets.ImageReady(As3View.PackImage(path)))
         {
-            looseWaits.Add((l, box, path, cut));
+            looseWaits.Add((l, box, path, cut, ends));
             Wake();
             return;
         }
         if (image(path) is not { } icon) return;
         l.Pages.Add(icon);
         var size = icon.GetSize();
+        if (box.Size == OwnSize) box = new Rect2(box.Position, size);
+        else if (box.Size == Vector2.Zero) box = OwnBox(box.Position, size);
         float wide = size.Y * box.Size.X / box.Size.Y;
         if (cut is { } left && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2(MathF.Max(0, (size.X - wide) / 2 - left * wide), 0, wide, size.Y));
+        else if (ends > 0)
+        {
+            float full = 1 - ends / box.Size.Y, y = box.Position.Y + full * box.Size.Y;
+            RenderingServer.CanvasItemAddTextureRectRegion(l.Id, new Rect2(box.Position, box.Size.X, y - box.Position.Y), icon.GetRid(), new Rect2(0, 0, size.X, full * size.Y));
+            RenderingServer.CanvasItemAddPolygon(l.Id, new[] { new Vector2(box.Position.X, y), new Vector2(box.End.X, y), box.End, new Vector2(box.Position.X, box.End.Y) },
+                new[] { Colors.White, Colors.White, new Color(1, 1, 1, 0), new Color(1, 1, 1, 0) },
+                new[] { new Vector2(0, full), new Vector2(1, full), Vector2.One, Vector2.Down }, icon.GetRid());
+        }
         else RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
     }
+
+    /// <summary>Where a loose picture without a box stands: in its own size, its middle at the place.</summary>
+    protected virtual Rect2 OwnBox(Vector2 at, Vector2 size) => new(at - size / 2, size);
 
     void LookForLooseIcons()
     {
@@ -940,8 +1002,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         looseSeen = assets.ImagesRead;      // before they ask, as with the slots
         for (int i = looseWaits.Count - 1; i >= 0; i--)
         {
-            var (l, box, path, cut) = looseWaits[i];
-            if (assets.ImageReady(As3View.PackImage(path))) DrawIcon(l, box, path, cut);
+            var (l, box, path, cut, ends) = looseWaits[i];
+            if (assets.ImageReady(As3View.PackImage(path))) DrawIcon(l, box, path, cut, ends);
         }
     }
 
@@ -959,11 +1021,18 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         }
     }
 
-    void DrawSlotLayer(DrawLayer l, in BagSlotLayer layer)
+    void DrawSlotLayer(DrawLayer l, in BagSlotLayer layer, (double X, double Y, double Scale) place)
     {
-        var at = new Vector2((float)layer.X, (float)layer.Y);
+        var at = new Vector2((float)place.X, (float)place.Y);
+        float size = (float)place.Scale;
         var pic = pics.Get(layer.Symbol, 0, layer.ScaleX == 1 ? Transform2D.Identity : new Transform2D(new Vector2((float)layer.ScaleX, 0), new Vector2(0, 1), Vector2.Zero));
-        DrawPicture(l, pic, at);
+        if (size == 1) DrawPicture(l, pic, at);
+        else
+        {
+            RenderingServer.CanvasItemAddSetTransform(l.Id, new Transform2D(0, new Vector2(size, size), 0, at));
+            DrawPicture(l, pic, Vector2.Zero);
+            RenderingServer.CanvasItemAddSetTransform(l.Id, Transform2D.Identity);
+        }
         if (layer.Text == null) return;
         // the number keeps its own size and place while its plate is stretched
         var own = pics.Get(layer.Symbol, 0);

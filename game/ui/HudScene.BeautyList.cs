@@ -34,14 +34,15 @@ public partial class HudScene
             FieldId = () => Ms2Godot.Net.LiveSession.Instance?.FieldId ?? 0,
             CanMoveFromHere = MayMoveFromHere,
         };
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            if (beautyList != c || beautyListMovie is not { } m) return;
             m.Host.Unload();
             m.QueueFree();
-            if (beautyListMovie == m) beautyListMovie = null;
+            beautyListMovie = null;
         };
-        beautyList = c; beautyListMovie = m;
-        uiRoot.AddChild(m);
+        beautyList = c;
+        beautyListMovie = NewSalonsView();
+        uiRoot.AddChild(beautyListMovie);
     }
 }

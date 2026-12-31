@@ -188,12 +188,13 @@ public abstract class UiController
 
     /// <summary>The test of UIDialog::vfunc_43: placed from its settings file (m_78), not marked for re-alignment (m_60),
     /// with a drag bar (vfunc_52), and its title bar / close button on the stage.</summary>
-    protected bool KeepsPlace(double stageW, double stageH)
+    protected internal bool KeepsPlace(double stageW, double stageH)
     {
         if (realign || !placedFromFile || !HasDragBar) return false;
         var (x, y) = Position();
         var (ox, oy) = WindowDragOrigin();
-        return WindowDragPolicy.IsWithinBounds(x + ox, y + oy, stageW, stageH, WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight());
+        var (w, h, title, below, counted) = ClampShape();
+        return WindowDragPolicy.IsWithinBounds(x + ox, y + oy, stageW, stageH, w, h, title, below: below, counted: counted);
     }
 
     /// <summary>m_78: the dialog was placed from its settings file (LoadTransform), for a subclass's own vfunc_43.</summary>
@@ -513,8 +514,6 @@ public abstract class UiController
     {
         if (unloadRan) return;
         unloadRan = true;
-        DetachDragSnap();
-        dragSnapFn = null;
         draggedSprite = null;
         dragSnapSiblings?.Clear();
         mainMotionState = default;
@@ -728,9 +727,108 @@ public abstract class UiController
     (float X, float Y) ClampEntityPosition(float x, float y, double stageW, double stageH)
     {
         var (ox, oy) = WindowDragOrigin();
-        var (vx, vy) = WindowDragPolicy.ClampPosition(x + ox, y + oy, stageW, stageH, WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight());
+        var (w, h, title, below, counted) = ClampShape();
+        var (vx, vy) = WindowDragPolicy.ClampPosition(x + ox, y + oy, stageW, stageH, w, h, title, below, counted);
         return (vx - ox, vy - oy);
     }
+
+    /// <summary>The dialog is moved to where a drag could leave it.</summary>
+    protected void ClampToStage(double stageW, double stageH)
+    {
+        var (x, y) = Position();
+        var at = ClampEntityPosition(x, y, stageW, stageH);
+        if (at != (x, y)) SetPosition(at.X, at.Y);
+    }
+
+    /// <summary>The size of a window that docks (the chat, <see cref="DockPolicy"/>): the edges draw it, and all of it stays on the stage
+    /// and above the exp bars, any other window's upper half. Null for those.</summary>
+    protected virtual (float W, float H)? DockedSize => null;
+
+    /// <summary>Ours, for the parts of the main display the player moves: the place they were given outlasts a stage it does not fit on,
+    /// an edge they stand at stays theirs, and a part that was never moved stands where it stands by itself, whatever stage its file
+    /// is from.</summary>
+    protected virtual bool KeepsGivenPlace => false;
+
+    /// <summary>Earlier versions let the player move the part and wrote its place without the mark that says so. Without this a file that
+    /// has no mark is one of a part that could not be moved.</summary>
+    protected virtual bool MovedWithoutMark => false;
+
+    /// <summary>The place the player gave the part and the stage it was on; null for none.</summary>
+    (float X, float Y, double W, double H)? given;
+    /// <summary>Where the part was put for it: one that stands there still was not moved.</summary>
+    (float X, float Y) stands;
+    /// <summary>Where the part stood before any file placed it.</summary>
+    (AsObject Of, float X, float Y) home;
+
+    void TakeGiven()
+    {
+        var at = Position();
+        if (given != null && stands == at) return;
+        var (w, h) = StageSize();
+        (given, stands) = ((at.X, at.Y, w, h), at);
+    }
+
+    /// <summary>The given place on a stage of this size: at an edge a docking part stood at, else at the same share of the stage.</summary>
+    void PlaceGiven(double w, double h)
+    {
+        if (given is not { } g) return;
+        var size = DockedSize;
+        double below = size == null ? 0 : DockPolicy.Below(Model);
+        SetPosition(On(g.X, g.W, w, size?.W, 0), On(g.Y, g.H, h, size?.H, below));
+        var (x, y) = Position();
+        (x, y) = ClampEntityPosition(x, y, w, h);
+        SetPosition(x, y);
+        stands = Position();
+
+        static float On(float at, double was, double now, float? size, double below)
+        {
+            if (Math.Abs(was - now) < 0.5) return at;
+            if (size is { } s && at >= was - below - s - 1) return (float)(now - below - s);
+            return MathF.Round((float)(at * now / was));
+        }
+    }
+
+    /// <summary>The place a file has, and the stage it was saved on, which its rates tell.</summary>
+    void LoadGiven(DialogSettings s)
+    {
+        (EditAlign, given, placedFromFile) = (0, null, false);
+        int mark = -1;
+        float x = 0f, y = 0f, rateX = -1f, rateY = -1f;
+        s.Get("transform", "editAlign", ref mark);
+        s.Get("transform", "x", ref x);
+        s.Get("transform", "y", ref y);
+        s.Get("transform", "rateX", ref rateX);
+        s.Get("transform", "rateY", ref rateY);
+        bool moved = mark > 0 || mark < 0 && (rateX >= 0f || MovedWithoutMark);
+        if (!moved || Math.Abs(x - home.X) < 1f && Math.Abs(y - home.Y) < 1f)      // earlier versions marked it for a click too
+        {
+            SetPosition(home.X, home.Y);
+            return;
+        }
+        (EditAlign, placedFromFile) = (1, true);
+        if (rateX > 1f || rateY > 1f) { realign = true; return; }
+        var (w, h) = StageSize();
+        given = (x, y, Stage(x, rateX, w, Host.ClientStageW), Stage(y, rateY, h, Host.ClientStageH));
+        PlaceGiven(w, h);
+
+        static double Stage(float at, float rate, double now, double client) => at > 0 && rate > 0 ? Math.Round(at / (double)rate + now - client) : now;
+    }
+
+    /// <summary>Ours: a dialog its own layout has put at a corner's distance, taken on a larger stage, comes back to where it can be held.</summary>
+    protected void KeepInReach(double stageW, double stageH)
+    {
+        if (Host?.Entity == null || stageW <= 0 || stageH <= 0) return;
+        var (x, y) = Position();
+        var (cx, cy) = ClampEntityPosition(x, y, stageW, stageH);
+        if (MathF.Abs(cx - x) > 1e-3f || MathF.Abs(cy - y) > 1e-3f) SetPosition(cx, cy);
+    }
+
+    /// <summary>The height the original's window counts when it stops at the bottom, where ours is higher: it goes as low as that one, and
+    /// a place it was left at there is still one. Null: its own.</summary>
+    protected virtual float? CountedHeight => null;
+
+    (float W, float H, float TitleH, float? Below, float? Counted) ClampShape() => DockedSize is { } s
+        ? (s.W, s.H, 0f, (float)DockPolicy.Below(Model), null) : (WindowClampWidth(), WindowClampHeight(), WindowTitleBarHeight(), null, CountedHeight);
 
     /// <summary>Current dialog bounds in stage units for sibling edge snapping.</summary>
     public DialogRect DialogBounds()
@@ -849,10 +947,21 @@ public abstract class UiController
         bool bar = HasDragBar;
         if (bar) s.Set("transform", "editAlign", EditAlign);
         var (x, y) = Position();
-        DialogTransform.Write(s, x, y, bar, Host.ClientStageW, Host.ClientStageH);
+        var (cw, ch) = (Host.ClientStageW, Host.ClientStageH);
+        if (KeepsGivenPlace && EditAlign != 0)
+        {
+            TakeGiven();
+            var (w, h) = StageSize();
+            (x, y, cw, ch) = (given.Value.X, given.Value.Y, given.Value.W - w + cw, given.Value.H - h + ch);
+        }
+        DialogTransform.Write(s, x, y, bar, cw, ch);
         SaveSettings(s);
         Host.Folder.Write(TypeName + ".xml", s.ToString());
     }
+
+    /// <summary>Ours: a window the engine draws smaller where the stage is too small for it takes that size, so that a place read from its
+    /// file or carried over from another stage is measured against the size it will have.</summary>
+    protected virtual void FitTo(double stageW, double stageH) { }
 
     /// <summary>
     /// vfunc_5 / vfunc_54 (uidialog.cpp:279, :324), before the load's layout: a file with the type's root element marks the
@@ -863,11 +972,19 @@ public abstract class UiController
     public virtual void LoadTransform()
     {
         if (!IsDialog || Host.Folder == null) return;
+        if (KeepsGivenPlace && Host.Entity != null && home.Of != Host.Entity) (home.Of, (home.X, home.Y)) = (Host.Entity, Position());
         var s = DialogSettings.Parse(TypeName, Host.Folder.Read(TypeName + ".xml"));
         if (s == null) return;
+        if (KeepsGivenPlace && Host.Entity != null)
+        {
+            LoadGiven(s);
+            LoadSettings(s);
+            return;
+        }
         if (HasDragBar && Host.Entity != null)
         {
             s.Get("transform", "editAlign", ref EditAlign);
+            FitTo(Host.ClientStageW, Host.ClientStageH);
             var (x, y, rateOver1) = DialogTransform.Read(s, Host.ClientStageW, Host.ClientStageH);
             if (rateOver1) realign = true;
             else
@@ -883,7 +1000,19 @@ public abstract class UiController
 
     /// <summary>Ours: the dialog's file was replaced while it is up (a settings import). It is read again, and what the movie got
     /// from it at the load is given to the movie again.</summary>
-    public virtual void ReloadAfterImport() => LoadTransform();
+    public virtual void ReloadAfterImport()
+    {
+        LoadTransform();
+        if (KeepsGivenPlace) LayoutAgain();
+    }
+
+    /// <summary>The place an imported file gives a part of the main display shows at once.</summary>
+    protected void LayoutAgain()
+    {
+        if (Host?.Entity == null || IsClosed) return;
+        var (w, h) = StageSize();
+        LayoutAndClear(w, h);
+    }
 
     /// <summary>
     /// FUN_1422dc450 (uiswfentity.cpp:347): an entity an align widget holds asks for the widgets' layout (done on the next
@@ -915,9 +1044,11 @@ public abstract class UiController
     /// </summary>
     public virtual void Resize(double oldW, double oldH, double newW, double newH)
     {
-        if (IsDialog && HasDragBar && !IsClosed)
+        if (KeepsGivenPlace) PlaceGiven(newW, newH);
+        else if (IsDialog && HasDragBar && !IsClosed)
         {
             if (Opening) Host.Invoke("stopOpenTweens");
+            FitTo(newW, newH);
             var (x, y) = Position();
             var (fx, fy) = DialogTransform.Rescale(x, y, oldW, oldH, newW, newH);
             (fx, fy) = ClampEntityPosition(fx, fy, newW, newH);
@@ -936,7 +1067,9 @@ public abstract class UiController
     /// </summary>
     public void RestoreDevice(double oldW, double oldH, double newW, double newH)
     {
+        if (KeepsGivenPlace) { PlaceGiven(newW, newH); return; }
         if (!IsDialog || !HasDragBar || IsClosed) return;
+        FitTo(newW, newH);
         var (x, y) = Position();
         var (fx, fy) = DialogTransform.Rescale(x, y, oldW, oldH, newW, newH);
         (fx, fy) = ClampEntityPosition(fx, fy, newW, newH);
@@ -960,21 +1093,25 @@ public abstract class UiController
         return false;
     }
 
-    AsFunction dragSnapFn;
-    Ms2.Avm2.Flash.AsStage dragSnapStage;
+    Func<double, double, (double X, double Y)> dragPlace;
+    double dragRestX, dragRestY;
+    bool dragMoved;
     Ms2.Avm2.Flash.AsSprite draggedSprite;
     List<DialogRect> dragSnapSiblings;
     /// <summary>Where a dialog was when a drag of it began while the touch controls have it at a place of their own: such a drag moves
     /// nothing and saves nothing.</summary>
     (float X, float Y)? shiftedDrag;
+    /// <summary>Where the dialog was when the drag began.</summary>
+    (float X, float Y) dragFrom;
     float dragW, dragH, dragTitleH, dragOriginX, dragOriginY, dragBottomHudMargin;
+    float? dragBelow, dragCounted;
 
     /// <summary>Port extension, not in the client: true when the window's place is not the movie's now (a touch screen's large
     /// window), so its bar moves nothing in the movie.</summary>
     public Func<bool> DragTaken;
 
     /// <summary>vfunc_76 (uidialog.cpp:787): begins a drag, clamping the AS3 drag rect to keep the title bar and close button
-    /// on screen and attaching optional magnetic edge snapping while dragged.</summary>
+    /// on screen and attaching the edges of a window that docks and optional magnetic edge snapping while dragged.</summary>
     void StartDrag()
     {
         if (DragTaken?.Invoke() == true)
@@ -986,6 +1123,7 @@ public abstract class UiController
         draggedSprite = null;
         shiftedDrag = null;
         if (Host?.Entity == null || Host.Player == null) return;
+        dragFrom = Position();
         if (Host.Player.HostLoader is { } shift && (shift.Matrix.Tx != 0.0 || shift.Matrix.Ty != 0.0))
         {
             shiftedDrag = Position();
@@ -997,13 +1135,11 @@ public abstract class UiController
         if (Host.Player.DraggedSprite is not Ms2.Avm2.Flash.AsSprite dragged) return;
         draggedSprite = dragged;
         var (sw, sh) = StageSize();
-        dragW = WindowClampWidth();
-        dragH = WindowClampHeight();
-        dragTitleH = WindowTitleBarHeight();
+        (dragW, dragH, dragTitleH, dragBelow, dragCounted) = ClampShape();
         (dragOriginX, dragOriginY) = WindowDragOrigin();
         if (sw > 0 && sh > 0)
         {
-            var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, dragW, dragH, dragTitleH);
+            var (minX, minY, maxX, maxY) = WindowDragPolicy.ClampBounds(sw, sh, dragW, dragH, dragTitleH, dragBelow, dragCounted);
             double gx0 = minX - dragOriginX, gy0 = minY - dragOriginY;
             double gx1 = maxX - dragOriginX, gy1 = maxY - dragOriginY;
             double lx0 = gx0, ly0 = gy0, lx1 = gx1, ly1 = gy1;
@@ -1025,59 +1161,39 @@ public abstract class UiController
         {
             dragSnapSiblings ??= new List<DialogRect>(8);
             Model.GatherSiblingDialogs(this, dragSnapSiblings);
-            dragBottomHudMargin = Model.EffectiveBottomHudMargin();
-            AttachDragSnap();
+            dragBottomHudMargin = dragBelow == null ? Model.EffectiveBottomHudMargin() : 0;
         }
+        (dragRestX, dragRestY, dragMoved) = (dragged.Matrix.Tx, dragged.Matrix.Ty, false);
+        Host.Player.DragPlace = dragPlace ??= DragPlace;
     }
 
-    void AttachDragSnap()
+    /// <summary>Where the window stands when the mouse takes it to a place of its parent's space: at the edges that draw it, and with the
+    /// option for windows that snap at those of the screen and of the other windows, unless Alt is held. The player asks before it moves
+    /// the window (<see cref="Player.DragPlace"/>), at every mouse move and every frame.</summary>
+    (double X, double Y) DragPlace(double x, double y)
     {
-        if (Host?.Player?.Stage == null || !Model.IsWindowEdgeSnap) return;
-        if (dragSnapStage == Host.Player.Stage) return;
-        DetachDragSnap();
-        dragSnapFn ??= new AsPlainFunction(Host.RT,
-            new NativeMethod("window drag snap", (_, _) => { ApplyDragSnap(); return null; }, (_, _) => { ApplyDragSnap(); return null; }));
-        dragSnapStage = Host.Player.Stage;
-        dragSnapStage.addEventListener("mouseMove", dragSnapFn, false, 0, true);
-    }
-
-    void DetachDragSnap()
-    {
-        if (dragSnapStage != null && dragSnapFn != null)
-            dragSnapStage.removeEventListener("mouseMove", dragSnapFn);
-        dragSnapStage = null;
-    }
-
-    internal void ApplyDragSnap()
-    {
-        if (Host?.Player?.DraggedSprite is not Ms2.Avm2.Flash.AsSprite target) return;
-        ApplyDragSnapTo(target);
-    }
-
-    void ApplyDragSnapTo(Ms2.Avm2.Flash.AsSprite target)
-    {
-        if (!dragging || target == null || Host?.Entity == null || Host.Player == null || !Model.IsWindowEdgeSnap || Host.Player.AltKeyDown) return;
+        if (!dragging || Host?.Entity == null || Host.Player is not { DraggedSprite: { } target } player) return (x, y);
+        bool snap = Model.IsWindowEdgeSnap && !player.AltKeyDown;
+        if (!snap && dragBelow == null) return (x, y);
+        if (!dragMoved && Math.Abs(x - dragRestX) < 1e-3 && Math.Abs(y - dragRestY) < 1e-3) return (x, y);     // a press alone moves nothing
+        dragMoved = true;
         var (sw, sh) = StageSize();
-        if (sw <= 0 || sh <= 0) return;
-        double gx = target.Matrix.Tx, gy = target.Matrix.Ty;
-        if (target.Parent != null) (gx, gy) = target.Parent.LocalToGlobal(gx, gy);
-        float vx = (float)gx + dragOriginX;
-        float vy = (float)gy + dragOriginY;
-        var (sx, sy) = WindowDragPolicy.SnapAndClamp(
-            vx, vy, dragW, dragH, dragTitleH,
-            sw, sh, dragBottomHudMargin, dragSnapSiblings);
-        float targetGx = sx - dragOriginX;
-        float targetGy = sy - dragOriginY;
-        if (MathF.Abs(targetGx - (float)gx) > 1e-3f || MathF.Abs(targetGy - (float)gy) > 1e-3f)
+        if (sw <= 0 || sh <= 0) return (x, y);
+        var (gx, gy) = target.Parent?.LocalToGlobal(x, y) ?? (x, y);
+        float vx = (float)gx + dragOriginX, vy = (float)gy + dragOriginY;
+        var (sx, sy) = (vx, vy);
+        if (dragBelow is { } below)
         {
-            double lx = targetGx, ly = targetGy;
-            if (target.Parent != null) (lx, ly) = target.Parent.GlobalToLocal(targetGx, targetGy);
-            var m = target.Matrix;
-            m.Tx = lx;
-            m.Ty = ly;
-            target.Matrix = m;
-            target.ScriptMoved();
+            var (dx, dy) = DockPolicy.Place(vx, vy, dragW, dragH, sw, sh, below);
+            (sx, sy) = ((float)dx, (float)dy);
         }
+        if (snap)
+            (sx, sy) = WindowDragPolicy.SnapAndClamp(
+                sx, sy, dragW, dragH, dragTitleH,
+                sw, sh, dragBottomHudMargin, dragSnapSiblings, below: dragBelow, counted: dragCounted);
+        if (MathF.Abs(sx - vx) <= 1e-3f && MathF.Abs(sy - vy) <= 1e-3f) return (x, y);
+        double tx = sx - dragOriginX, ty = sy - dragOriginY;
+        return target.Parent?.GlobalToLocal(tx, ty) ?? (tx, ty);
     }
 
     /// <summary>vfunc_77 (uidialog.cpp:794): a drag that ends marks the dialog moved (m_74) and saves the file.</summary>
@@ -1093,8 +1209,6 @@ public abstract class UiController
         }
         var sprite = draggedSprite;
         draggedSprite = null;
-        if (sprite != null) ApplyDragSnapTo(sprite);
-        DetachDragSnap();
         Host.Invoke("stopDrag");
         dragging = false;
         if (sprite != null && Host?.Entity != null)
@@ -1107,8 +1221,11 @@ public abstract class UiController
                 if (MathF.Abs(cx - x) > 1e-3f || MathF.Abs(cy - y) > 1e-3f) SetPosition(cx, cy);
             }
         }
+        if (PartHost != null && Host?.Entity != null && Position() == dragFrom) return;     // ours: a click on a part that is dragged by all of it moves nothing
         EditAlign = 1;
+        if (KeepsGivenPlace && Host?.Entity != null) TakeGiven();
         SaveTransform();
+        placedFromFile = true;      // ours: the client has it so only from the next opening on, and a change of the stage's size takes the first drag back
         OnAfterStopDrag();
     }
 
@@ -1305,8 +1422,8 @@ public abstract class UiController
         if (!IsDialog) return;
         if (!closed)
         {
-            placedFromFile = false;
             StopDrag();
+            placedFromFile = false;    // after the drag, whose end sets it: a controller that opens again would else stay where nothing placed it
             LayerPlace = 0;            // FUN_141924190 (:378): RemoveFromLayer(this, m_e0)
             if (ListedType != 0) Model.UnlistOpenDialog(ListedType);   // (:384-388) s_openDialogs.RemoveAt(Find(vfunc_48()))
             Guide.GuideManager.Current?.QueueOccurrence(Guide.GuideOccurrence.Dialog, 0);   // FUN_141924190 (uidialog.cpp:380)

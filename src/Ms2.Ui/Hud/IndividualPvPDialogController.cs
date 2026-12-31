@@ -20,7 +20,7 @@ namespace Ms2.Ui.Hud;
 /// (OnAvatar*), MarketBasketItemRenderer (onClickBuyBasketItem, onClickRemoveBasketItem) and AutoCompleteTextInput (OnSelected) list those
 /// calls, but the movie places no avatar view, basket or text input, and the client would drop the calls anyway; they are not taken here.
 /// </summary>
-public sealed class IndividualPvPDialogController : UiController
+public sealed partial class IndividualPvPDialogController : UiController
 {
     public IndividualPvPDialogController(PvpManager pvp) => Pvp = pvp ?? new PvpManager(new PvpRankingList());
 
@@ -92,6 +92,7 @@ public sealed class IndividualPvPDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) { LoadNative(); return; }
         register = Host.Child("m_registPVP");
         unregister = Host.Child("m_unregistPVP");
         join = Host.Child("m_joinPVP");
@@ -135,6 +136,7 @@ public sealed class IndividualPvPDialogController : UiController
     {
         register = unregister = join = nameText = detailText = null;
         arenas.Clear();
+        Native?.Drop();
         foreach (var key in icons) Model?.UnregisterItemSlot(key);  // DestroyItemInfoSlot, uiindividualpvpdialog.cpp:425
         icons.Clear();
         base.Close();
@@ -168,6 +170,7 @@ public sealed class IndividualPvPDialogController : UiController
     {
         if (Host?.Entity == null) return;
         int state = Pvp.State, arena = Pvp.Selection;
+        if (Native is { } n) { n.ShowAct(arena != Selected || state == 0 ? ArenaAct.Register : state == 1 ? ArenaAct.Unregister : state == 2 ? ArenaAct.Join : ArenaAct.None); UpdateArenaEffect(false); return; }
         HideButtons();
         if (arena != Selected) Show(register);
         else if (state == 0) Show(register);
@@ -206,8 +209,13 @@ public sealed class IndividualPvPDialogController : UiController
         if (detailText != null) Host.Set(detailText, "htmlText", ArenaText(row.DetailId));
         UpdateButtons();
         BannerPath = row.BannerPath ?? "";
-        Host.Invoke(Host.Entity, "setBanner", BannerDir, BannerPath);
         RewardBindings = (BindRewardIcon(row.RewardItemId1), BindRewardIcon(row.RewardItemId2));
+        if (Native is { } n)
+        {
+            n.ShowArena(arena, ArenaText(row.NameId), ArenaText(row.DetailId), BannerPath.Length == 0 ? "" : BannerDir + BannerPath, SlotOf(RewardBindings.Reward1), SlotOf(RewardBindings.Reward2));
+            return;
+        }
+        Host.Invoke(Host.Entity, "setBanner", BannerDir, BannerPath);
         Host.Invoke(Host.Entity, "setRewardItem", Host.Obj(
             ("reward1", Host.Obj(("binding", RewardBindings.Reward1))),
             ("reward2", Host.Obj(("binding", RewardBindings.Reward2)))));
@@ -235,6 +243,7 @@ public sealed class IndividualPvPDialogController : UiController
         if (Host?.Entity == null) return;
         int state = Pvp.State, arena = Pvp.Selection;
         if (arena >= 4) return;
+        if (Native is { } n) { n.ShowSigned(state == 1 && arenas.ContainsKey(arena) ? arena : 0, play); return; }
         foreach (var button in arenas.Values)
             if (Host.Child("m_effect", button) is { } effect) Host.Invoke(effect, "gotoAndStop", "hide");
         if (state != 1) return;
@@ -249,14 +258,14 @@ public sealed class IndividualPvPDialogController : UiController
         foreach (var (arena, label) in Pvp.Labels(arenas.ContainsKey))
         {
             string text = label.StringId == MinutesLabel ? ClientFormat.Format(Common(MinutesLabel), label.Minutes) : Common(label.StringId);
-            Host.Set(arenas[arena], "label2", text);
+            if (Native is { } n) n.ShowWait(arena, text); else Host.Set(arenas[arena], "label2", text);
         }
     }
 
     /// <summary>OnClickArena @0x1412cb7e0: only the clicked button selected, then SelectArena.</summary>
     public void OnClickArena(int arena)
     {
-        foreach (var (i, button) in arenas) Host.Set(button, "selected", i == arena);
+        if (Native == null) foreach (var (i, button) in arenas) Host.Set(button, "selected", i == arena);
         SelectArena(arena);
     }
 

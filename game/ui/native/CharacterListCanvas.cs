@@ -94,7 +94,7 @@ public sealed partial class CharacterListCanvas : PlacedCanvas
 
     static string Light(NativePictures p) => (p.ClassOf(Dialog, "m_content") ?? "") + "/m_eff";
 
-    static readonly Color half = new(1, 1, 1, 0.5f), sign = new(1, 1, 1, 0.75f);
+    static readonly Color half = new(1, 1, 1, 0.5f);
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {
@@ -107,11 +107,6 @@ public sealed partial class CharacterListCanvas : PlacedCanvas
         DrawText(back, Named(TitleText(pics), TextField), assets.Str("$s_charselect_title"), title);
         DrawServer(back);
         if (win.MoveAt is { } y) pics.Get(MoveGround, 0, moveSize).Draw(front.Id, At(CharacterListWindow.ListX - 38, y + 14), half);
-        for (int i = 0; i < win.Corners; i++)
-        {
-            var (x, top) = win.Corner(i);
-            pics.Get(i switch { 0 => ExitIcon, 1 => OptionIcon, _ => RegionIcon }).Draw(Over.Id, At(x, top) + CornerAt + At(24, 12), sign);
-        }
         if (view.Health && pics.Has(HealthPicture)) DrawPicture(back, pics.Get(HealthPicture), At(win.HealthAt.X, win.HealthAt.Y));
     }
 
@@ -139,9 +134,9 @@ public sealed partial class CharacterListCanvas : PlacedCanvas
         CharacterListSpot.FinalDelete => new(RowButton, "$s_charselect_final_delete"),
         CharacterListSpot.Restore => new(RowButton, "$s_charselect_revival_char"),
         CharacterListSpot.CancelDelete => new(RowButton, "$s_charselect_cancle_delete"),
-        CharacterListSpot.Exit => new(Corner, "$s_serverlist_exit") { Off = CornerAt, Middle = true },
-        CharacterListSpot.Option => new(Corner, "$s_serverlist_option") { Off = CornerAt, Middle = true },
-        CharacterListSpot.RegionList => new(Corner, "$s_regionlist_prev") { Off = CornerAt, Middle = true },
+        CharacterListSpot.Exit => new(Corner, "$s_serverlist_exit") { Icon = ExitIcon, Off = CornerAt, Middle = true },
+        CharacterListSpot.Option => new(Corner, "$s_serverlist_option") { Icon = OptionIcon, Off = CornerAt, Middle = true },
+        CharacterListSpot.RegionList => new(Corner, "$s_regionlist_prev") { Icon = RegionIcon, Off = CornerAt, Middle = true },
         CharacterListSpot.Burning => new(BurningButton, "$s_burning_levelup_event_desc_btn") { Part = burningFace, Off = At(-2.1, -3.15) },
         _ => null,
     };

@@ -1,4 +1,5 @@
 using Godot;
+using Ms2Godot.Ui;
 using Ms2.Formats.Options;
 
 namespace Ms2Godot;
@@ -63,14 +64,9 @@ public static class LanguagePick
         foreach (int lang in offered)
         {
             int l = lang;
-            var b = new Button { Name = "Lang_" + GameOptionLocale.LanguageCode(l), Text = LanguageChoice.NativeName(l), CustomMinimumSize = new Vector2(0, phone?.Button ?? 36), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            var b = new Button { Name = "Lang_" + GameOptionLocale.LanguageCode(l), Text = LanguageChoice.NativeName(l), CustomMinimumSize = new Vector2(0, phone?.Button ?? 36), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }.Clicks().TakesPad();
             b.AddThemeFontOverride("font", font);
             b.Pressed += () => { if (done) return; done = true; confirmed(l); };
-            // a game pad's A is not bound to ui_accept (the front end's pad layer does that for its own screens): confirm it here
-            b.GuiInput += e =>
-            {
-                if (e is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true }) { b.AcceptEvent(); b.EmitSignal(BaseButton.SignalName.Pressed); }
-            };
             list.AddChild(b);
             if (l == preselected) focus = b;
         }

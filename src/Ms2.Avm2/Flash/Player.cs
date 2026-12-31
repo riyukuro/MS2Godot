@@ -151,22 +151,22 @@ namespace Ms2.Avm2.Flash
 
         static readonly Type[] FlashTypes = typeof(Player).Assembly.GetTypes().Where(t => t.GetCustomAttribute<AsClassAttribute>() != null).ToArray();
 
-        /// <summary>Defines every [AsClass] type of this assembly (bases first) and the Scaleform natives.</summary>
+        static readonly Dictionary<string, Runtime.Later> FlashClasses = ByName();
+        static Dictionary<string, Runtime.Later> ByName()
+        {
+            var by = new Dictionary<string, Runtime.Later>();
+            foreach (var t in FlashTypes) Runtime.Later.Add(by, Runtime.AsClassOf(t).Name, rt => rt.Bind(t));
+            return by;
+        }
+        static int installed;
+
+        /// <summary>Gives a runtime every [AsClass] type of this assembly and the Scaleform natives. Each is defined in it when it
+        /// is first asked for (a class after its base); the first runtime of the process defines them all.</summary>
         public static void InstallFlash(Runtime rt)
         {
-            // the attributes as read once per process (reading one again compiles reflection stubs, every runtime)
-            var byName = FlashTypes.ToDictionary(t => Runtime.AsClassOf(t).Name);
-            var done = new HashSet<string>();
-            void Def(string n)
-            {
-                if (done.Contains(n) || !byName.TryGetValue(n, out var t)) return;
-                done.Add(n);
-                var sup = Runtime.AsClassOf(t).Super;
-                if (sup != null) Def(sup);
-                rt.Bind(t);
-            }
-            foreach (var n in byName.Keys.OrderBy(k => k)) Def(n);
-            ScaleformNatives.Install(rt);
+            rt.FlashClasses = FlashClasses;
+            if (rt.HasNatives) ScaleformNatives.Install(rt);
+            if (System.Threading.Interlocked.Exchange(ref installed, 1) == 0) rt.DefineAll();
         }
 
         /// <summary>Things Scaleform tolerates that Flash would throw on (missing frame labels ...), by count.</summary>
@@ -177,7 +177,7 @@ namespace Ms2.Avm2.Flash
         {
             RT = rt; Layout = layout;
             rt.Player = this;
-            if (rt.GetClass("flash.display.Stage") == null) InstallFlash(rt);
+            if (rt.FlashClasses == null) InstallFlash(rt);
             var st = layout["stage"] as JsonObject;
             StageW = J.D(st?["width"]) ?? 1024; StageH = J.D(st?["height"]) ?? 768;
             FrameRate = HeaderFrameRate = J.D(layout["fps"]) ?? 30;
@@ -2800,17 +2800,22 @@ namespace Ms2.Avm2.Flash
         AsSprite dragging; double dragDx, dragDy; RectD? dragBounds;
         internal void StartDrag(AsSprite s, bool lockCenter, RectD? bounds)
         {
+            if (dragging != s) DragPlace = null;
             dragging = s; dragBounds = bounds;
             var (px, py) = s.Parent?.GlobalToLocal(MouseX, MouseY) ?? (MouseX, MouseY);
             dragDx = lockCenter ? 0 : s.Matrix.Tx - px; dragDy = lockCenter ? 0 : s.Matrix.Ty - py;
         }
-        internal void StopDrag(AsSprite s) { if (dragging == s) dragging = null; }
+        internal void StopDrag(AsSprite s) { if (dragging == s) CancelDrag(); }
         /// <summary>A sprite is being dragged (startDrag until stopDrag): it follows the mouse wherever the mouse is.</summary>
         public bool Dragging => dragging != null;
         /// <summary>The sprite being dragged, or null.</summary>
         public AsSprite DraggedSprite => dragging;
         /// <summary>Ends a drag without any event (the movie is going away mid-drag).</summary>
-        public void CancelDrag() => dragging = null;
+        public void CancelDrag() { dragging = null; DragPlace = null; }
+        /// <summary>Not the client's: where the host lets the sprite of this drag stand when the mouse takes it to a place of its parent's
+        /// space (an edge that draws it). Asked before the sprite is put there, so it never stands at both places in turn. Gone with the
+        /// drag; null: at the mouse.</summary>
+        public Func<double, double, (double X, double Y)> DragPlace;
         /// <summary>A sprite the host draws over every other movie of the screen (DragManager's drag sprite, set by the
         /// screen's stage), or null.</summary>
         public AsDisplayObject DrawnOnTop
@@ -2830,6 +2835,7 @@ namespace Ms2.Avm2.Flash
             var (px, py) = dragging.Parent?.GlobalToLocal(MouseX, MouseY) ?? (MouseX, MouseY);
             double nx = px + dragDx, ny = py + dragDy;
             if (dragBounds is { } b && !b.IsEmpty) { nx = Math.Clamp(nx, b.X, b.X + b.W); ny = Math.Clamp(ny, b.Y, b.Y + b.H); }
+            if (DragPlace != null) (nx, ny) = DragPlace(nx, ny);
             var dm = dragging.Matrix; dm.Tx = nx; dm.Ty = ny; dragging.Matrix = dm; dragging.ScriptMoved();
         }
     }
