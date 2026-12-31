@@ -4196,6 +4196,9 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
     <value>La version de la page de publication n'est pas plus récente que celle-ci.</value>
   </data>
+  <data name="$s_ms2godot_say_no_update_not_ours" xml:space="preserve">
+    <value>Impossible de confirmer que la nouvelle version vient de nous. Rien n'a été téléchargé.</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>Le téléchargement a échoué. Réessayez plus tard.</value>
   </data>

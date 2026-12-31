@@ -80,7 +80,8 @@ public static class UpdateCheckHost
     static string BuildInformationalVersion() =>
         typeof(UpdateCheckHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
 
-    static long BuildCommitUnix()
+    /// <summary>The time of the commit this game was built from in seconds since 1970, 0 = not known.</summary>
+    internal static long BuildCommitUnix()
     {
         foreach (var attr in typeof(UpdateCheckHost).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
         {

@@ -1,19 +1,18 @@
 using System.Net;
-using System.Text;
 using Ms2.Formats.Options;
 
 namespace Ms2.Formats.Update;
 
 /// <summary>
 /// Fetches a release's archive from the repository the update check reads, and only from there: HTTPS, the hosts named here (also after
-/// a redirect, each of which is looked at), a cap on every answer, and nothing about the player or the PC in a request. The archive's
-/// SHA-256 has to be the one SHA256SUMS.txt of the same release gives for it before anybody opens it.
+/// a redirect, each of which is looked at), a cap on every answer, and nothing about the player or the PC in a request. First the release's
+/// signed text (<see cref="SignedUpdate"/>), into the memory; only what that names is fetched, and its size and SHA-256 have to be those
+/// before anybody opens it.
 /// </summary>
 public sealed class UpdateDownload(HttpClient client, string repository, string loopback = null)
 {
-    public const string SumsName = "SHA256SUMS.txt";
     public const long MostArchiveBytes = 1L << 30;
-    const int MostSumsBytes = 64 << 10, MostRedirects = 5;
+    const int MostRedirects = 5;
     /// <summary>github.com sends a release's file on to one of the other two.</summary>
     public static readonly string[] Hosts = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
 
@@ -34,36 +33,29 @@ public sealed class UpdateDownload(HttpClient client, string repository, string 
         return at.Scheme == Uri.UriSchemeHttps && at.IsDefaultPort && Hosts.Contains(at.Host, StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>The SHA-256 a sums file gives for a name; null when it has none or two.</summary>
-    public static string SumOf(string sums, string name)
-    {
-        string found = null;
-        foreach (string raw in sums.Split('\n'))
-        {
-            string line = raw.TrimEnd('\r');
-            if (line.Length < 67 || line[64] != ' ' || line[65] is not (' ' or '*') || line[66..] != name) continue;
-            if (found != null || !PackageList.IsSha256(line[..64])) return null;
-            found = line[..64];
-        }
-        return found;
-    }
-
-    /// <summary>Downloads the archive to <paramref name="path"/> and checks it; <paramref name="progress"/> hears the bytes that came and those
-    /// there are (0 = not told). Throws and leaves no file otherwise.</summary>
-    public async Task FetchAsync(string tag, string name, string path, Action<long, long> progress, Action<long> room, CancellationToken stop)
+    /// <summary>The release's signed text, when it is right (<see cref="SignedUpdate.Check"/>); throws otherwise. Nothing is written.</summary>
+    public async Task<SignedUpdate> AskAsync(string tag, IReadOnlyList<string> keys, long running, CancellationToken stop)
     {
         if (!UpdateCheck.IsValidRepoSlug(repository) || !UpdateCheck.IsClientReleaseTag(tag)) throw new InvalidDataException("no release");
-        using var sums = new MemoryStream();
-        await Get(Asset(tag, SumsName), sums, MostSumsBytes, null, null, stop).ConfigureAwait(false);
-        string sum = SumOf(Encoding.ASCII.GetString(sums.ToArray()), name) ?? throw new InvalidDataException("the release has no checksum for this file");
+        using var text = new MemoryStream();
+        try { await Get(Asset(tag, SignedUpdate.AssetName), text, SignedUpdate.MostBytes, null, 0, stop).ConfigureAwait(false); }
+        catch (InvalidDataException e) { throw new UnsignedUpdateException(e.Message); }
+        return SignedUpdate.Check(text.ToArray(), keys, repository, tag, running);
+    }
+
+    /// <summary>Downloads an archive of a signed release to <paramref name="path"/> and checks it; <paramref name="progress"/> hears the bytes
+    /// that came and those there are. Throws and leaves no file otherwise.</summary>
+    public async Task FetchAsync(SignedUpdate release, string name, string path, Action<long, long> progress, CancellationToken stop)
+    {
+        if (!release.TryGet(name, out string sum, out long size)) throw new UnsignedUpdateException("this file is not in it");
         try
         {
             using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 0))
             {
-                await Get(Asset(tag, name), file, MostArchiveBytes, progress, room, stop).ConfigureAwait(false);
+                await Get(Asset(release.Tag, name), file, size, progress, size, stop).ConfigureAwait(false);
                 file.Flush(true);
             }
-            if (PackageList.Sum(path, stop) != sum) throw new InvalidDataException("the checksum is another one");
+            if (PackageList.Sum(path, stop) != sum) throw new InvalidDataException("the checksum is not the signed one");
         }
         catch
         {
@@ -72,7 +64,7 @@ public sealed class UpdateDownload(HttpClient client, string repository, string 
         }
     }
 
-    async Task Get(Uri at, Stream into, long most, Action<long, long> progress, Action<long> room, CancellationToken stop)
+    async Task Get(Uri at, Stream into, long most, Action<long, long> progress, long size, CancellationToken stop)
     {
         for (int hop = 0; ; hop++)
         {
@@ -90,9 +82,8 @@ public sealed class UpdateDownload(HttpClient client, string repository, string 
                     continue;
                 }
                 if (answer.StatusCode != HttpStatusCode.OK) throw new HttpRequestException("answer " + (int)answer.StatusCode);
-                long all = answer.Content.Headers.ContentLength ?? 0;
-                if (all > most) throw new InvalidDataException("too large");
-                room?.Invoke(all);
+                long told = answer.Content.Headers.ContentLength ?? 0;
+                if (told > most) throw new InvalidDataException("too large");
                 using var from = await answer.Content.ReadAsStreamAsync(quiet.Token).ConfigureAwait(false);
                 var buffer = new byte[1 << 17];
                 long got = 0;
@@ -101,9 +92,9 @@ public sealed class UpdateDownload(HttpClient client, string repository, string 
                     quiet.CancelAfter(Silence);
                     if ((got += n) > most) throw new InvalidDataException("too large");
                     await into.WriteAsync(buffer.AsMemory(0, n), stop).ConfigureAwait(false);
-                    progress?.Invoke(got, all);
+                    progress?.Invoke(got, size);
                 }
-                if (all > 0 && got != all) throw new IOException("the line broke");
+                if (told > 0 && got != told) throw new IOException("the line broke");
                 return;
             }
             catch (OperationCanceledException) when (!stop.IsCancellationRequested) { throw new IOException("the line is dead"); }

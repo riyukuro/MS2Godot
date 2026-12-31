@@ -283,6 +283,30 @@ public class UpdateCheckTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>The game offers to fetch only a release that has the signed text; also when the answer comes from the day's cache.</summary>
+    [Test]
+    public void ASignedReleaseIsToldFromOneThatIsNot()
+    {
+        static string One(string assets) => $$"""[{"tag_name":"client-bbbbbbbbb","html_url":"https://github.com/o/r/releases/tag/client-bbbbbbbbb","created_at":"2026-12-12T00:00:00Z","assets":{{assets}}}]""";
+        foreach (string none in new[] { "[]", "null", "7", "[null,\"MS2Godot-update.txt\"]", """[{"name":"SHA256SUMS.txt","state":"uploaded"}]""", """[{"name":"MS2Godot-update.txt","state":"starter"}]""", """[{"name":"MS2Godot-update.txt"}]""", """[{"name":7}]""" })
+            Assert.That(UpdateCheck.ParseLatestClientRelease(One(none), "o/r"), Is.Not.Null.And.Property("Signed").False, none);
+        var signed = UpdateCheck.ParseLatestClientRelease(One("""[{"name":"SHA256SUMS.txt","state":"uploaded"},{"name":"MS2Godot-update.txt","state":"uploaded"}]"""), "o/r")!.Value;
+        Assert.That(signed.Signed, Is.True);
+
+        string path = Path.Combine(Path.GetTempPath(), "ms2-signed-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            foreach (bool yes in new[] { true, false })
+            {
+                UpdateCheck.SaveCache(path, new UpdateCache(5, signed.Tag, signed.Url, "", "", signed.CommitUnix, yes));
+                Assert.That(UpdateCheck.LoadCache(path)?.LatestSigned, Is.EqualTo(yes));
+            }
+            File.WriteAllText(path, """{"checked_unix":5,"tag":"client-bbbbbbbbb"}""");
+            Assert.That(UpdateCheck.LoadCache(path)?.LatestSigned, Is.False);
+        }
+        finally { File.Delete(path); }
+    }
+
     /// <summary>The most a release has: 100 changes, the players' notes, seven files with GitHub's own words about each.</summary>
     [Test]
     public async Task APageOfTheLongestReleasesIsRead()

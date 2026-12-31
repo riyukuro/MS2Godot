@@ -4196,6 +4196,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
     <value>A versão na página de lançamento não é mais nova que esta.</value>
   </data>
+  <data name="$s_ms2godot_say_no_update_not_ours" xml:space="preserve">
+    <value>Não foi possível confirmar que a nova versão é nossa. Nada foi baixado.</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>O download falhou. Tente de novo daqui a pouco.</value>
   </data>

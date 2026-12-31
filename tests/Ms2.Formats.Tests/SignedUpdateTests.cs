@@ -1,0 +1,143 @@
+using System.Security.Cryptography;
+using System.Text;
+using Ms2.Formats.Update;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>What a release has to bring before the game downloads its archive (docs/client-builds.md, "The signature").</summary>
+public class SignedUpdateTests
+{
+    const string Repo = "someone/game", Tag = "client-0123abcde", Commit = "0123abcde0123456789012345678901234567890", Name = "MS2Godot-0123abcde-linux-x86_64.tar.xz";
+    const long Time = 1790000000;
+    static readonly string Sha = new('a', 64);
+    static readonly ECDsa Right = ECDsa.Create(ECCurve.NamedCurves.nistP256), Spare = ECDsa.Create(ECCurve.NamedCurves.nistP256), Foreign = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    static readonly string[] Keys = [Right.ExportSubjectPublicKeyInfoPem(), Spare.ExportSubjectPublicKeyInfoPem()];
+
+    static string Body(string repository = Repo, string tag = Tag, string commit = Commit, long time = Time, string sha = null, long size = 11, string name = Name) =>
+        $"{SignedUpdate.Head}\nrepository {repository}\ntag {tag}\ncommit {commit}\ntime {time}\nfile {sha ?? Sha} {size} {name}\n";
+    internal static byte[] Sign(string body, ECDsa key, DSASignatureFormat form = DSASignatureFormat.Rfc3279DerSequence) =>
+        Encoding.ASCII.GetBytes(body + "signature " + Convert.ToBase64String(key.SignData(Encoding.ASCII.GetBytes(body), HashAlgorithmName.SHA256, form)) + "\n");
+    static SignedUpdate Check(byte[] text, string repository = Repo, string tag = Tag, long running = Time - 1) => SignedUpdate.Check(text, Keys, repository, tag, running);
+    static void Refused(byte[] text, string why, string repository = Repo, string tag = Tag, long running = Time - 1) =>
+        Assert.That(Assert.Throws<UnsignedUpdateException>(() => Check(text, repository, tag, running)).Message, Does.Contain(why));
+
+    [Test]
+    public void EitherOfTheTwoKeysCounts()
+    {
+        foreach (var key in new[] { Right, Spare })
+        {
+            var s = Check(Sign(Body(), key));
+            Assert.That((s.Repository, s.Tag, s.Commit, s.Time), Is.EqualTo((Repo, Tag, Commit, Time)));
+            Assert.That(s.TryGet(Name, out string sha, out long size), Is.True);
+            Assert.That((sha, size), Is.EqualTo((Sha, 11L)));
+            Assert.That(s.TryGet("other", out _, out _), Is.False);
+        }
+    }
+
+    [Test]
+    public void AForeignKeyDoesNot() => Refused(Sign(Body(), Foreign), "not signed by a key");
+
+    /// <summary>The two in the program are keys of the curve we sign with, and two different ones.</summary>
+    [Test]
+    public void TheGamesOwnKeysAreTwo()
+    {
+        Assert.That(UpdateKeys.Ours, Has.Count.EqualTo(2).And.Unique);
+        foreach (string pem in UpdateKeys.Ours)
+        {
+            using var k = ECDsa.Create();
+            k.ImportFromPem(pem);
+            Assert.That(k.ExportParameters(false).Curve.Oid.Value, Is.EqualTo("1.2.840.10045.3.1.7"));
+        }
+        Assert.Throws<UnsignedUpdateException>(() => SignedUpdate.Check(Sign(Body(), Right), UpdateKeys.Ours, Repo, Tag, 1));
+    }
+
+    /// <summary>Made with "openssl dgst -sha256 -sign", as sign-update.sh does; that key was thrown away.</summary>
+    [Test]
+    public void ASignatureOfOpensslIsRead()
+    {
+        const string key = """
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmpATVhFal0IDc4TFj8raBJXFV1L3
+            TkHm2C8AuLpVgRCrCPctp1lSJ3dJPiw3MyE18C4pD8A1bMB7OKBOF6Ktug==
+            -----END PUBLIC KEY-----
+            """;
+        const string signature = "MEUCIDQbjXDMDjJzpEGXfKqxiX56Learj6b456HA07Y7ADgSAiEA+V5S/o/Ts1Ku4nyyztxyzksM1xpGSA8zIH/sucgWGE8=";
+        var text = Encoding.ASCII.GetBytes(Body(sha: new string('0', 64)) + "signature " + signature + "\n");
+        Assert.That(SignedUpdate.Check(text, [key], Repo, Tag, 1).Commit, Is.EqualTo(Commit));
+        // the library's other form is none of ours
+        Refused(Sign(Body(), Right, DSASignatureFormat.IeeeP1363FixedFieldConcatenation), "not signed by a key");
+    }
+
+    /// <summary>Every byte of the text, and with that every field; also each of the signature's.</summary>
+    [Test]
+    public void AChangedByteAnywhereIsRefused()
+    {
+        var text = Sign(Body(), Right);
+        for (int i = 0; i < text.Length; i++)
+        {
+            var other = (byte[])text.Clone();
+            other[i] = (byte)(other[i] == '1' ? '2' : '1');
+            // the last letters of a base64 text can hold bits that say nothing
+            if (i >= text.Length - 5 && Convert.TryFromBase64String(Encoding.ASCII.GetString(other).Split("signature ")[1].Trim(), new byte[200], out _)) continue;
+            Assert.Throws<UnsignedUpdateException>(() => Check(other), "byte " + i);
+        }
+    }
+
+    [TestCase("repository someone/game", "repository someone/gamf"), TestCase("tag client-0123abcde", "tag client-0123abcdf"), TestCase("commit 0123abcde0", "commit 0123abcde1"),
+     TestCase("time 1790000000", "time 1790000001"), TestCase("file aa", "file ab"), TestCase(" 11 ", " 12 "), TestCase("linux", "linuy"), TestCase("update 1", "update 2")]
+    public void AChangedFieldIsRefused(string field, string other)
+    {
+        string text = Encoding.ASCII.GetString(Sign(Body(), Right));
+        Assert.That(text, Does.Contain(field));
+        Refused(Encoding.ASCII.GetBytes(text.Replace(field, other)), "not signed by a key");
+    }
+
+    [Test]
+    public void AnotherRepositorysReleaseIsRefused()
+    {
+        Refused(Sign(Body(), Right), "another repository", repository: "someone/fork");
+        Assert.That(Check(Sign(Body(), Right), repository: "Someone/Game").Tag, Is.EqualTo(Tag));       // GitHub's names know no capitals
+    }
+
+    /// <summary>The signed text of an old release put into a new one: its tag is another, and an old tag offered again is not newer.</summary>
+    [Test]
+    public void AnOldReleaseIsRefused()
+    {
+        var old = Sign(Body(), Right);
+        Refused(old, "another release", tag: "client-fedcba987");
+        Refused(old, "another release", tag: "client-0123abcd");
+        foreach (long running in new[] { Time, Time + 1 })
+            Assert.That(Assert.Throws<UpdateRefusedException>(() => Check(old, running: running)).InTheWay, Is.Null);
+        Refused(old, "its own age", running: 0);
+    }
+
+    [Test]
+    public void ACutAnEmptyAndAnOversizedTextAreRefused()
+    {
+        var text = Sign(Body(), Right);
+        for (int n = 0; n < text.Length; n++) Assert.Throws<UnsignedUpdateException>(() => Check(text[..n]), n + " bytes");
+        Refused(Encoding.ASCII.GetBytes(Body()), "no signature");
+        Refused([.. text, .. "x\n"u8], "no signature");
+        Refused([.. text, .. text], "not signed by a key");
+        Refused([.. "\uFEFF"u8, .. text], "a letter");
+        Refused(null, "too large");
+        // rightly signed, but more than anybody would sign
+        string more = string.Concat(Enumerable.Range(0, 200).Select(i => $"file {Sha} 1 more-{i}.zip\n"));
+        Refused(Sign(Body() + more, Right), "too large");
+        Assert.That(Check(Sign(Body() + $"file {Sha} 1 more.zip\n", Right)).TryGet("more.zip", out _, out _), Is.True);
+    }
+
+    static readonly string[] WrongForms =
+    [
+        Body().Replace("update 1", "update 2"), Body().Replace("time", "date"), Body(time: 0), Body().Replace("time 17", "time -17"), Body().Replace("time 1", "time  1"),
+        Body(commit: Commit[..39]), Body(commit: Commit.ToUpperInvariant()), Body(commit: "f" + Commit[1..]), Body(tag: "v1.2"), Body(repository: "someone"),
+        Body(sha: Sha[1..]), Body(sha: Sha.ToUpperInvariant()), Body(size: 0), Body(size: UpdateDownload.MostArchiveBytes + 1), Body(name: "../x.zip"), Body(name: "a/x.zip"), Body(name: "a b.zip"),
+        Body() + $"file {new string('b', 64)} 1 {Name}\n", Body() + "note x\n", Body() + "\n", Body() + $"tag {Tag}\n", Body()[(SignedUpdate.Head.Length + 1)..],
+        Body()[..Body().IndexOf("file", StringComparison.Ordinal)],
+    ];
+
+    /// <summary>A text of our key that is not exactly of this form is not guessed at.</summary>
+    [TestCaseSource(nameof(WrongForms))]
+    public void ASignedTextOfAnotherFormIsRefused(string body) => Refused(Sign(body, Right), "not of the form", tag: body.Contains("v1.2") ? "v1.2" : Tag);
+}

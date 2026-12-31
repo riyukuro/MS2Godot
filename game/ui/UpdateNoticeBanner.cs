@@ -179,13 +179,14 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         told = GameUpdate.Phase;
         long mb = toldMb = GameUpdate.Done >> 20, all = GameUpdate.All >> 20;
         string problem = GameUpdate.Problem, problemWith = GameUpdate.ProblemWith;
-        bool waits = told == UpdatePhase.Ready || shown is { } n && GameUpdate.Waiting == n.Tag, can = shown is { } s && GameUpdate.CanUpdate(s.Tag);
+        bool waits = told == UpdatePhase.Ready || shown is { } n && GameUpdate.Waiting == n.Tag, can = shown is { Signed: true } s && GameUpdate.CanUpdate(s.Tag);
 #if MS2_TESTHOOKS
         if (test != null)
         {
-            (told, mb, all, problem) = (test switch { "loading" => UpdatePhase.Loading, "unpacking" => UpdatePhase.Unpacking, "ready" => UpdatePhase.Ready, "failed" or "file" => UpdatePhase.Failed, _ => UpdatePhase.None },
+            (told, mb, all, problem) = (test switch { "loading" => UpdatePhase.Loading, "unpacking" => UpdatePhase.Unpacking, "ready" => UpdatePhase.Ready, "failed" or "file" or "unsigned" => UpdatePhase.Failed, _ => UpdatePhase.None },
                 98, 141, "This version did not start on this PC. Get it from the release page.");
             if (test == "file") (problem, problemWith) = ("Your {0} has the name of a file of the new version. Move it to another folder, then press Update again.", "data_MS2Godot_windows_x86_64/System.Linq.dll");
+            if (test == "unsigned") problem = "The new version could not be confirmed as ours. Nothing was downloaded.";
             (waits, can, wentBack) = (test == "ready", true, test == "back");
         }
 #endif
@@ -215,7 +216,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
 
 #if MS2_TESTHOOKS
     string test;
-    public static readonly string[] TestStates = ["offer", "loading", "unpacking", "ready", "failed", "file", "back"];
+    public static readonly string[] TestStates = ["offer", "loading", "unpacking", "ready", "failed", "file", "unsigned", "back"];
     /// <summary>The banner as it is in one of <see cref="TestStates"/>, null = as it is.</summary>
     public void ShowForTest(string state) { (test, wentBack) = (state, false); Tell(); }
     public string[] ButtonTexts => Array.ConvertAll(Array.FindAll(Buttons, b => b.Visible), b => b.Text);

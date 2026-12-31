@@ -17,8 +17,8 @@ public enum UpdatePhase { None, Loading, Unpacking, Ready, Failed }
 
 /// <summary>
 /// The update of a packaged client on Windows and Linux (<see cref="UpdatePlace"/> has how it goes on the disk): the player presses a button,
-/// the release's archive is fetched, checked and unpacked beside the running game, and the next client is the new version. Nothing here
-/// happens without that button. The new version puts itself in place at its first page, never while the game is played.
+/// the release's signed text is fetched and checked (<see cref="SignedUpdate"/>), then the archive it names is fetched, checked and unpacked
+/// beside the running game, and the next client is the new version. Nothing here happens without that button. The new version puts itself in place at its first page, never while the game is played.
 /// </summary>
 public static class GameUpdate
 {
@@ -214,6 +214,18 @@ public static class GameUpdate
     /// <summary>The version that waits for the next start, null = none.</summary>
     public static string Waiting => place is { FromNew: false } ? place.Waiting : null;
 
+    /// <summary>The keys a release may be signed with: those in the program. Only a test build takes another one.</summary>
+    static IReadOnlyList<string> Keys
+    {
+        get
+        {
+#if MS2_TESTHOOKS
+            if (TestHooks.Env(Hook.UPDATE_TEST_KEY) is { Length: > 0 } key) return [key];
+#endif
+            return UpdateKeys.Ours;
+        }
+    }
+
     /// <summary>The player asked for it: fetches, checks and unpacks on a worker.</summary>
     public static void Get(string tag)
     {
@@ -237,12 +249,15 @@ public static class GameUpdate
             string name = UpdateDownload.ArchiveName(tag, OperatingSystem.IsWindows()), archive = Path.Combine(place.Work, name);
             Directory.CreateDirectory(place.Work);
             if (OperatingSystem.IsWindows()) File.SetAttributes(place.Work, File.GetAttributes(place.Work) | FileAttributes.Hidden);
-            await new UpdateDownload(Http, repository, loopback).FetchAsync(tag, name, archive, (got, all) => (Done, All) = (got, all),
-                all => { if (!place.HasRoom(all * (1 + Unpacked) + Spare)) throw new NoRoomException(); }, token);
+            var from = new UpdateDownload(Http, repository, loopback);
+            var release = await from.AskAsync(tag, Keys, UpdateCheckHost.BuildCommitUnix(), token);
+            if (!release.TryGet(name, out _, out long size)) throw new UnsignedUpdateException("nothing for this system");
+            if (!place.HasRoom(size * (1 + Unpacked) + Spare)) throw new NoRoomException();
+            await from.FetchAsync(release, name, archive, (got, all) => (Done, All) = (got, all), token);
             Phase = UpdatePhase.Unpacking;
             var list = PackageArchive.Unpack(archive, place.New, stop: token);
             try { File.Delete(archive); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }     // something reads it; it goes with the folder
-            if (list.Tag != tag || !list.TryGet(Path.GetFileName(program), out _) || !list.TryGet(UpdatePlace.Pack, out _) || !list.TryGet(UpdatePlace.SwitchPack, out _))
+            if (list.Tag != tag || list.Time != release.Time || !string.Equals(list.Repository, repository, StringComparison.OrdinalIgnoreCase) || !list.TryGet(Path.GetFileName(program), out _) || !list.TryGet(UpdatePlace.Pack, out _) || !list.TryGet(UpdatePlace.SwitchPack, out _))
                 throw new InvalidDataException("not the package that was asked for");
             BringDenoiser();
             place.Ready(list);
@@ -253,6 +268,7 @@ public static class GameUpdate
         catch (UpdateRefusedException e) when (e.InTheWay is { } mine) { ProblemWith = mine; Fail("Your {0} has the name of a file of the new version. Move it to another folder, then press Update again.", e); }
         catch (UpdateRefusedException e) { Fail("The version on the release page is not newer than this one.", e); }
         catch (NoRoomException) { Fail(Text(UpdateBar.NoRoom)); }
+        catch (UnsignedUpdateException e) { Fail("The new version could not be confirmed as ours. Nothing was downloaded.", e); }
         catch (Exception e) when (e is HttpRequestException) { Fail("The download failed. Try again later.", e); }
         catch (Exception e) when (e is InvalidDataException or FileNotFoundException) { Fail("The download is damaged and was deleted.", e); }
         catch (Exception e) { Fail("The download failed. Try again later.", e); }      // whatever it is, the banner must not stay at "unpacking"

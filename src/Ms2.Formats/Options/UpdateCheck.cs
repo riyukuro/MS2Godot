@@ -11,11 +11,12 @@ namespace Ms2.Formats.Options;
 
 /// <summary>One published client release from the GitHub releases API. <paramref name="Notes"/>: what the players read about it, as the release's
 /// text holds it (<see cref="UpdateCheck.NotesIn"/>); a stranger's text until it is read as notes. <paramref name="CommitUnix"/>: the time of its
-/// commit, 0 = not told; what is published last need not be the newest.</summary>
-public readonly record struct UpdateNotice(string Tag, string Url, string PublishedAt, string Notes = "", long CommitUnix = 0);
+/// commit, 0 = not told; what is published last need not be the newest. <paramref name="Signed"/>: the release has a file of the name of the signed text, so the
+/// game may offer to fetch it; whether that is right is seen when it does (<see cref="Update.SignedUpdate"/>).</summary>
+public readonly record struct UpdateNotice(string Tag, string Url, string PublishedAt, string Notes = "", long CommitUnix = 0, bool Signed = false);
 
 /// <summary>Cached daily check state stored in <c>user://update_check.json</c>.</summary>
-public readonly record struct UpdateCache(long CheckedUnix, string LatestTag, string LatestUrl, string LatestPublishedAt, string LatestNotes = "", long LatestCommitUnix = 0);
+public readonly record struct UpdateCache(long CheckedUnix, string LatestTag, string LatestUrl, string LatestPublishedAt, string LatestNotes = "", long LatestCommitUnix = 0, bool LatestSigned = false);
 
 /// <summary>
 /// Daily GitHub releases update check (intentional QoL addition over the original client; on in the builds of our releases, off in
@@ -138,9 +139,18 @@ public static class UpdateCheck
             : DateTimeOffset.TryParse(published, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : DateTimeOffset.MinValue;
         if (best == null || ts > bestTime)
         {
-            best = new UpdateNotice(tag, url, published, el.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? NotesIn(body.GetString()) : "", commit);
+            best = new UpdateNotice(tag, url, published, el.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? NotesIn(body.GetString()) : "", commit, HasSignedText(el));
             bestTime = ts;
         }
+    }
+
+    static bool HasSignedText(JsonElement release)
+    {
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return false;
+        foreach (var a in assets.EnumerateArray())
+            if (a.ValueKind == JsonValueKind.Object && a.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String && name.GetString() == Update.SignedUpdate.AssetName
+                && a.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String && state.GetString() == "uploaded") return true;
+        return false;
     }
 
     const string NotesMark = "<!-- whats-new\n", NotesEnd = "\n-->";
@@ -303,7 +313,7 @@ public static class UpdateCheck
             string pub = r.TryGetProperty("published_at", out var pp) && pp.ValueKind == JsonValueKind.String ? pp.GetString() ?? "" : "";
             string notes = r.TryGetProperty("notes", out var np) && np.ValueKind == JsonValueKind.String ? np.GetString() ?? "" : "";
             long commit = r.TryGetProperty("commit_unix", out var mp) && mp.ValueKind == JsonValueKind.Number && mp.TryGetInt64(out long m) ? m : 0;
-            return new UpdateCache(checkedUnix, tag, url, pub, notes, commit);
+            return new UpdateCache(checkedUnix, tag, url, pub, notes, commit, r.TryGetProperty("signed", out var sp) && sp.ValueKind == JsonValueKind.True);
         }
         catch
         {
@@ -325,6 +335,7 @@ public static class UpdateCheck
                 published_at = cache.LatestPublishedAt ?? "",
                 notes = cache.LatestNotes ?? "",
                 commit_unix = cache.LatestCommitUnix,
+                signed = cache.LatestSigned,
             });
             AtomicFile.Write(path, json, flush: false);
         }
@@ -412,7 +423,7 @@ public static class UpdateCheck
         {
             latest = !string.IsNullOrEmpty(cached!.Value.LatestTag)
                 && IsSafeReleaseUrl(cached.Value.LatestUrl, repoSlug)
-                ? new UpdateNotice(cached.Value.LatestTag, cached.Value.LatestUrl, cached.Value.LatestPublishedAt, cached.Value.LatestNotes, cached.Value.LatestCommitUnix)
+                ? new UpdateNotice(cached.Value.LatestTag, cached.Value.LatestUrl, cached.Value.LatestPublishedAt, cached.Value.LatestNotes, cached.Value.LatestCommitUnix, cached.Value.LatestSigned)
                 : null;
         }
         else
@@ -427,7 +438,8 @@ public static class UpdateCheck
                     fetched?.Url ?? "",
                     fetched?.PublishedAt ?? "",
                     fetched?.Notes ?? "",
-                    fetched?.CommitUnix ?? 0));
+                    fetched?.CommitUnix ?? 0,
+                    fetched?.Signed ?? false));
             }
         }
 

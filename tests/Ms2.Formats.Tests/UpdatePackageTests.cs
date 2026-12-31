@@ -141,14 +141,21 @@ public sealed class UpdatePackageTests : IDisposable
 
     static HttpResponseMessage Ok(byte[] b) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(b) };
     static HttpResponseMessage To(string at) { var r = new HttpResponseMessage(HttpStatusCode.Found); r.Headers.TryAddWithoutValidation("Location", at); return r; }
-    static Func<Uri, HttpResponseMessage> GitHub(string onward = "https://release-assets.githubusercontent.com/x?sig=1", string sums = null, byte[] archive = null) => at =>
-        at.Host != "github.com" ? Ok(archive ?? Archive) : at.AbsolutePath.EndsWith(UpdateDownload.SumsName) ? Ok(Encoding.ASCII.GetBytes(sums ?? $"{Sum(Archive)}  {Name}\n{new string('0', 64)}  other.zip\n")) : To(onward);
+    static Func<Uri, HttpResponseMessage> GitHub(string onward = "https://release-assets.githubusercontent.com/x?sig=1", byte[] signed = null, byte[] archive = null) => at =>
+        at.Host != "github.com" ? Ok(archive ?? Archive) : at.AbsolutePath.EndsWith(SignedUpdate.AssetName) ? Ok(signed ?? Signed()) : To(onward);
 
+    static readonly ECDsa Key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    static byte[] Signed(ECDsa key = null, string name = Name, long size = 11) =>
+        SignedUpdateTests.Sign($"{SignedUpdate.Head}\nrepository {Repo}\ntag {Tag}\ncommit 0123abcde0123456789012345678901234567890\ntime 2000\nfile {Sum(Archive)} {size} {name}\n", key ?? Key);
+
+    Net asked;
     async Task<(string Path, Net Net)> Fetch(Func<Uri, HttpResponseMessage> answer)
     {
         var net = new Net(answer);
         string path = Path.Combine(root, "got");
-        await new UpdateDownload(new HttpClient(net), Repo).FetchAsync(Tag, Name, path, null, null, default);
+        asked = net;
+        var from = new UpdateDownload(new HttpClient(net), Repo);
+        await from.FetchAsync(await from.AskAsync(Tag, [Key.ExportSubjectPublicKeyInfoPem()], 1000, default), Name, path, null, default);
         return (path, net);
     }
 
@@ -157,7 +164,7 @@ public sealed class UpdatePackageTests : IDisposable
     {
         var (path, net) = await Fetch(GitHub());
         Assert.AreEqual(Archive, File.ReadAllBytes(path));
-        CollectionAssert.AreEqual(new[] { $"https://github.com/{Repo}/releases/download/{Tag}/SHA256SUMS.txt", $"https://github.com/{Repo}/releases/download/{Tag}/{Name}", "https://release-assets.githubusercontent.com/x?sig=1" }, net.Asked.Select(a => a.RequestUri.ToString()));
+        CollectionAssert.AreEqual(new[] { $"https://github.com/{Repo}/releases/download/{Tag}/MS2Godot-update.txt", $"https://github.com/{Repo}/releases/download/{Tag}/{Name}", "https://release-assets.githubusercontent.com/x?sig=1" }, net.Asked.Select(a => a.RequestUri.ToString()));
         foreach (var a in net.Asked)
         {
             CollectionAssert.AreEqual(new[] { "User-Agent" }, a.Headers.Select(h => h.Key));
@@ -172,14 +179,29 @@ public sealed class UpdatePackageTests : IDisposable
         Assert.IsFalse(File.Exists(Path.Combine(root, "got")));
     }
 
+    /// <summary>The archive is not asked for before the signed text is found right.</summary>
     [Test]
-    public void AWrongSumAMissingOneAndAnOversizeAreRefused()
+    public void NothingIsDownloadedWithoutARightSignature()
+    {
+        using var foreign = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        foreach (var text in new[] { Signed(foreign), Signed()[..100], [], new byte[100_000], Encoding.ASCII.GetBytes($"{Sum(Archive)}  {Name}\n") })
+        {
+            Assert.ThrowsAsync<UnsignedUpdateException>(() => Fetch(GitHub(signed: text)));
+            Assert.AreEqual(1, asked.Asked.Count);
+        }
+        Assert.ThrowsAsync<UnsignedUpdateException>(() => Fetch(GitHub(signed: Signed(name: "MS2Godot-0123abcde-windows-x86_64.zip"))));
+        Assert.AreEqual(1, asked.Asked.Count);
+        Assert.ThrowsAsync<HttpRequestException>(() => Fetch(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+        Assert.AreEqual(1, asked.Asked.Count);
+        Assert.IsFalse(File.Exists(Path.Combine(root, "got")));
+    }
+
+    [Test]
+    public void AnArchiveThatIsNotTheSignedOneIsRefused()
     {
         Assert.ThrowsAsync<InvalidDataException>(() => Fetch(GitHub(archive: Encoding.UTF8.GetBytes("the archivf"))));
-        Assert.ThrowsAsync<InvalidDataException>(() => Fetch(GitHub(sums: $"{Sum(Archive)}  other\n")));
-        Assert.ThrowsAsync<InvalidDataException>(() => Fetch(GitHub(sums: $"{Sum(Archive)}  {Name}\n{new string('0', 64)}  {Name}\n")));
-        Assert.ThrowsAsync<InvalidDataException>(() => Fetch(GitHub(sums: new string('x', 100_000))));
-        Assert.ThrowsAsync<HttpRequestException>(() => Fetch(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+        Assert.ThrowsAsync<InvalidDataException>(() => Fetch(GitHub(archive: Encoding.UTF8.GetBytes("the archive and more"))));
+        Assert.ThrowsAsync<InvalidDataException>(() => Fetch(GitHub(archive: Encoding.UTF8.GetBytes("the arch"))));
         Assert.IsFalse(File.Exists(Path.Combine(root, "got")));
     }
 

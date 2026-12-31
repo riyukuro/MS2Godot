@@ -177,6 +177,7 @@ $s_ms2godot_guild_no_right	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_guild_memo	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_mail_wait	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_mail_tick_first	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_take_all	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_mail_no_ticks	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_mail_first_page	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_mail_last_page	de es fr ja ko pt_BR zh_Hans
@@ -310,6 +311,11 @@ $s_ms2godot_furniture_design	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_not_now	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_locked	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_trophy_no_reward	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_achieve_claim_all	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_guild_sort_seen	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_name_channel	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_beauty_find	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_beauty_fight	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_wait	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_price_changed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_price	de es fr ja ko pt_BR zh_Hans
@@ -790,6 +796,8 @@ $s_ms2godot_opt_save_chat_log_to_file	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_writes_your_chat_to_a_text_file_on	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_clickable_web_links	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_web_addresses_in_chat_can_be_clicked	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_receive_translations	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_lines_of_other_players_come_translated	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_on	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_own_name_in_chat	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_shows_your_name_or_the_whole_line_in	de es fr ja ko pt_BR zh_Hans
@@ -1373,6 +1381,7 @@ $s_ms2godot_say_no_update_refused	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_no_update_no_xz	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_no_update_players_file	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_no_update_not_newer	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_no_update_not_ours	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_the_download_failed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_the_download_is_damaged	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_asks_github_once_a_day	de es fr ja ko pt_BR zh_Hans

@@ -4196,6 +4196,9 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
     <value>Die Version auf der Release-Seite ist nicht neuer als diese.</value>
   </data>
+  <data name="$s_ms2godot_say_no_update_not_ours" xml:space="preserve">
+    <value>Es ließ sich nicht bestätigen, dass die neue Version von uns ist. Es wurde nichts heruntergeladen.</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>Der Download ist fehlgeschlagen. Versuche es später noch einmal.</value>
   </data>
