@@ -400,3 +400,24 @@ held_limit_break	motion	body	.*	A faint light that beats in both windows, at the
 held_transfer	motion	body	.*	A faint light that beats in both windows, at the limit of what the comparison sees.
 held_system_menu	state	place	.*	The movie counts entries it hides as its height, so it opens above the middle. The native window opens in the middle.
 held_black_market	change	field 1	release|out	The text cursor blinks in the field that has the keys.
+wedding_halls	sound	button_click .* times, the native window 1.	(click|press) enter \d	The movie's button hands its press on to its row, which clicks once more. One press is one sound in the native window.
+wedding_halls	picture|change	enter \d+|the rest	click enter \d|server refuses	The buttons rest grey until the server has answered. The movie's stay yellow and ask again with each click.
+wedding	picture	picture 0	.*	The movie breaks the button's words and shows the first line only. The native window writes them whole, a little smaller.
+wedding	open|sound	.*	key Escape	Escape ends the writing first and closes the window the next time. The movie closes at once and the words are lost.
+wedding	picture|change	write 0	key Enter|out	The pencil rests grey until the server has answered the last note.
+wedding	picture|change	write 0|the rest	server noted	The note the server has saved is shown at once. The movie goes on showing the typed one until it is opened again.
+wedding	change	the rest<=60	reopen	The note the server has saved is shown at once. The movie goes on showing the typed one until it is opened again.
+wedding	picture|change	divorce 0	server asks|reopen	The button that answers the partner is there at once. The movie shows it after the next opening.
+wedding	picture|change	the rest<=140	server asks|reopen	The button that answers the partner is there at once. The movie shows it after the next opening.
+wedding	picture|change	the rest<=230	server married|reopen	The button that answers the partner goes at once when the divorce is off. The movie shows it until the next opening.
+wedding	picture|change	take \d	click any take \d|out|server rewarded	The check rests grey until the server has answered. The movie's asks again with each click.
+wedding	picture|change	the rest<=60	click any take \d|out	The check rests grey until the server has answered. The movie's asks again with each click.
+wedding_card	picture|change	send 0	key Enter|out|server refuses	The button rests grey until the server has answered. The movie's stays yellow and asks again with each click.
+wedding_card	state|cursor	cursor	click send 0|release	The hand stays while the mouse rests on the button. The movie puts the arrow back when the question comes.
+wedding_guests	sound	button_click .* times, the native window 1.	(click|press) (any )?pick \d+	The movie's check box hands its press on to its row, which clicks once more. One press is one sound in the native window.
+wedding_guests	picture|change	pick \d+|all 0|the rest	click (any )?(pick \d+|all 0)|out|over .*|press .*	The box stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_guests	state|picture|change	guests|pick \d+|the rest	click (any )?(all 0|pick \d+)|out	Select All takes the whole list. The movie takes the rows that are on the screen only.
+wedding_guests	picture|change	find 0|the rest	click (any )?find 0|server (finds|unknown|refuses)|out	The button rests grey until the server has answered. The movie's asks again with each click.
+wedding_guests	picture	the rest	release|over any pick \d+|wheel any pick \d+ .*|over .*|out|press .*	A name too long for its row is written smaller and whole. The movie cuts its end off.
+wedding_guests	motion|time	name 0|the rest|window	click name 0|type .*	A field that is written in has a steady frame. In the movie it pulses.
+wedding_guests	sound	only the movie asks sound button_click	out	The movie's tab clicks once more when a held press leaves it. One press is one sound in the native window.

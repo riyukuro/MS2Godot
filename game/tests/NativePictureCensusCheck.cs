@@ -121,6 +121,11 @@ public partial class NativePictureCensusCheck : Node
             Walk(set, assets, look.Movie, p => WatchCanvas.Ask(p, look), typeof(WatchCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, AttendGiftCanvas.Movie, AttendGiftCanvas.Ask, typeof(AttendGiftCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ClubCanvas.Movie, ClubCanvas.Ask, typeof(ClubCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingCanvas.Movie, WeddingCanvas.Ask, typeof(WeddingCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingHistoryCanvas.Movie, WeddingHistoryCanvas.Ask, typeof(WeddingHistoryCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingHallListCanvas.Movie, WeddingHallListCanvas.Ask, typeof(WeddingHallListCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingInvitationCanvas.Movie, WeddingInvitationCanvas.Ask, typeof(WeddingInvitationCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingGuestCanvas.Movie, WeddingGuestCanvas.Ask, typeof(WeddingGuestCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, AllianceQuestCanvas.Movie, AllianceQuestCanvas.Ask, typeof(AllianceQuestCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, HomeInfoCanvas.Movie, HomeInfoCanvas.Ask, typeof(HomeInfoCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, HomeMenuCanvas.Movie, HomeMenuCanvas.Ask, typeof(HomeMenuCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));

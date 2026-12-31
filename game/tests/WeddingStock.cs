@@ -57,12 +57,15 @@ sealed class WeddingStock
 
     public static readonly string[] Words = { "Dinner at the harbor tonight?", "Yes! Bring the blue lanterns." };
 
+    /// <summary>What the couple's history tells of, by the type of the entry.</summary>
+    public ushort[] Told = [2, 3, 4, 5, 6];
+
     /// <summary>1 promised, 2 married, 3 the groom asked for the divorce, 4 the bride did.</summary>
     public void Couple(byte state, long exp = -1, string mine = null, string other = null)
     {
         if (exp < 0) exp = (Table.ExpValue(3) + Table.ExpValue(4)) / 2;
         long since = Now - (state == 1 ? Hour : 40 * Day);
-        var log = state == 1 ? [] : Enumerable.Range(0, 24).Select(i => new WeddingLogEntry((ushort)(2 + i % 5), i % 5 == 2 ? -50 : 120 + i * 35, Now - i * 31 * Hour)).ToArray();
+        var log = state == 1 ? [] : Enumerable.Range(0, 24).Select(i => new WeddingLogEntry(Told[i % Told.Length], i % 5 == 2 ? -50 : 120 + i * 35, Now - i * 31 * Hour)).ToArray();
         World.Manager.OnPacket(new WeddingPacket(0)
         {
             Proxy = new WeddingProxyState(1, state, since, since, new WeddingPartner(Own, OwnAccount, Me, true), new WeddingPartner(Partner, PartnerAccount, Spouse, true),

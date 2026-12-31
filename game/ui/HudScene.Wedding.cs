@@ -46,7 +46,7 @@ public partial class HudScene
         side.Wedding = world.Table;
         side.Quests = questTable;
         side.State = log?.State;
-        weddingMovie = new MovieDialog(assets, side, hudModel, ScreenMode.PixelSize(GetWindow()));
+        weddingMovie = NewWeddingView();
         uiRoot.AddChild(weddingMovie);
     }
 
@@ -64,6 +64,7 @@ public partial class HudScene
         weddingSide.ProfileUpload += () => Ugc().OpenWeddingProfileUpload();
         weddingSide.Unloaded += () =>
         {
+            if (formChanges) return;
             weddingMovie?.Host.Unload();
             weddingMovie?.QueueFree();
             weddingMovie = null;
@@ -90,11 +91,17 @@ public partial class HudScene
         };
         Action onProfile = () => { if (WeddingOpen) weddingSide.SetOwnProfile(); };
         Action<long, string> onWeddingDownload = (_, _) => { if (WeddingOpen) weddingSide.SetOwnProfile(); };
+        Action onProxy = () => weddingSide?.OnAnswered(0);
+        Action<WeddingPacket> onAnswer = p => weddingSide?.OnAnswered(p.Mode);
+        live.Wedding.ProxyChanged += onProxy;
+        live.Wedding.Applied += onAnswer;
         live.DailyReset += onReset;
         live.Wedding.OwnProfileChanged += onProfile;
         Ms2Godot.Net.ProfileImageService.Wedding.Ready += onWeddingDownload;
         unwatchWedding = () =>
         {
+            live.Wedding.ProxyChanged -= onProxy;
+            live.Wedding.Applied -= onAnswer;
             live.DailyReset -= onReset;
             live.Wedding.OwnProfileChanged -= onProfile;
             Ms2Godot.Net.ProfileImageService.Wedding.Ready -= onWeddingDownload;

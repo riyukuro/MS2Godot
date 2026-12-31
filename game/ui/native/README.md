@@ -316,6 +316,11 @@ The windows of the player's progress have no film and no frames to count: a list
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
 | Attendance | `AttendGiftView` | the days of up to three events; early participation asks first, and one press is one request; a new day shows while it is open |
 | Clubs | `ClubView` | the clubs and the members of the chosen one; what a leader has beyond "leave" is off for a member (not there on phones); each deed asks first and is sent once; what others do shows at once |
+| Couple | `WeddingView` | names, days and picture, the intimacy inside its grade, the two notes, the couple's missions and skills; the own note is written in its place and asked about after Save; a divorce, a note, a reward and a skill's item are each sent once until answered |
+| Couple, intimacy | `WeddingHistoryView` | two pages: how the intimacy grows, and what it has grown by, as it was when the window opened; every opening starts on the first page |
+| Weddings to attend | `WeddingHallListView` | two lists, the weddings to come and those under way; one wedding is asked for at a time, until the server refuses or the wait is over |
+| Wedding invitation | `WeddingInvitationView` | the card as the guests get it and their names; Send asks once for the price and the invitations go out once until answered; other guests end an open question |
+| Wedding invitation, guests | `WeddingGuestView` | friends, guild, or a name looked for on the server; the page's tick takes the whole page, with one notice for those who cannot come; the picks stay for the next opening |
 | Alliance quests | `AllianceQuestView` | the officer with a line, the fame and the quests by rank; each quest is asked for once until the server answers, tickets and "all" ask first; what is taken, done or rewarded shows at once (the movie shows it at the next opening) |
 | Home | `HomeInfoView` | the house's words, services and money; a visitor sees less, who may build sees the money and the helpers but changes neither |
 | Home tools | `HomeMenuView` | the row of tools over a house: which there are depends on the owner, the plan and the build mode; as wide as its tools |

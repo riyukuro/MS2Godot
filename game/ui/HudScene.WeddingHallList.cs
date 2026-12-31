@@ -37,18 +37,19 @@ public partial class HudScene
         if (Wedding() is not { } world) { GD.Print("wedding hall list: needs the live session"); return; }
         if (GuideRefusesOpen("WeddingHallListDialog")) return;
         if (weddingHallListMovie != null) { weddingHallListMovie.Host.Unload(); weddingHallListMovie.QueueFree(); weddingHallListMovie = null; }
-        var c = new WeddingHallListDialogController
+        if (weddingHallList == null)
         {
-            Manager = world.Manager,
-            Halls = WeddingHallsOf(world),
-            Now = world.Now,
-            HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Send = world.Send,
-            ShowError = WeddingShowError,
-        };
-        c.Unloaded += () => { weddingHallListMovie?.Host.Unload(); weddingHallListMovie?.QueueFree(); weddingHallListMovie = null; };
-        weddingHallList = c;
-        weddingHallListMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+            weddingHallList = new WeddingHallListDialogController { HallName = id => hudModel.Tables.MapName(id) ?? "", ShowError = WeddingShowError };
+            weddingHallList.Unloaded += () =>
+            {
+                if (formChanges) return;
+                weddingHallListMovie?.Host.Unload();
+                weddingHallListMovie?.QueueFree();
+                weddingHallListMovie = null;
+            };
+        }
+        (weddingHallList.Manager, weddingHallList.Halls, weddingHallList.Now, weddingHallList.Send) = (world.Manager, WeddingHallsOf(world), world.Now, world.Send);
+        weddingHallListMovie = NewWeddingHallListView();
         uiRoot.AddChild(weddingHallListMovie);
     }
 
@@ -150,6 +151,9 @@ public partial class HudScene
         var flow = EnsureWeddingFlow();
         Action<WeddingPacket> applied = m =>
         {
+            weddingHallList?.OnAnswered(m.Mode);
+            weddingInvitation?.OnAnswered(m.Mode);
+            weddingGuest?.OnAnswered(m.Mode);
             if (flow != null && flow.HandlePacket(m)) return;
             switch (m.Mode)
             {
@@ -163,12 +167,11 @@ public partial class HudScene
         unwatchWedding2 = () => live.Wedding.Applied -= applied;
     }
 
-    /// <summary>MyPC::Update's RefreshTicketsIfDirty and the open list's vfunc_72.</summary>
+    /// <summary>MyPC::Update's RefreshTicketsIfDirty.</summary>
     void WeddingTick()
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         if (live.Wedding.TakeTicketsDirty()) WeddingRefreshTickets();
-        if (WeddingHallListOpen) weddingHallList.Tick();
     }
 
     // the live run's steps

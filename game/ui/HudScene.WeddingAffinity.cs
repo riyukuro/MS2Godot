@@ -15,23 +15,22 @@ public partial class HudScene
 
     void ToggleWeddingAffinity()
     {
-        if (weddingAffinitySide != null && !weddingAffinitySide.IsClosed && weddingAffinityMovie != null) { weddingAffinitySide.Close(); return; }
-        if (Wedding() is not { } world) { GD.Print("wedding: no game server, the affinity window needs the wedding proxy"); return; }
+        if (weddingAffinitySide is { IsClosed: false } && weddingAffinityMovie != null) { weddingAffinitySide.Close(); return; }
+        if (Wedding() == null) { GD.Print("wedding: no game server, the affinity window needs the wedding proxy"); return; }
         if (weddingAffinityMovie != null) { weddingAffinityMovie.Host.Unload(); weddingAffinityMovie.QueueFree(); weddingAffinityMovie = null; }
-        var side = new WeddingAffinityDialogController
+        if (weddingAffinitySide == null)
         {
-            ProxyOf = () => world.Manager.Proxy,
-            Now = world.Now,
-            Wedding = world.Table,
-        };
-        side.Unloaded += () =>
-        {
-            weddingAffinityMovie?.Host.Unload();
-            weddingAffinityMovie?.QueueFree();
-            weddingAffinityMovie = null;
-        };
-        weddingAffinitySide = side;
-        weddingAffinityMovie = new MovieDialog(assets, side, hudModel, ScreenMode.PixelSize(GetWindow()));
+            weddingAffinitySide = new WeddingAffinityDialogController { ProxyOf = () => Wedding()?.Manager.Proxy, Now = () => Wedding()?.Now() ?? 0 };
+            weddingAffinitySide.Unloaded += () =>
+            {
+                if (formChanges) return;
+                weddingAffinityMovie?.Host.Unload();
+                weddingAffinityMovie?.QueueFree();
+                weddingAffinityMovie = null;
+            };
+        }
+        weddingAffinitySide.Wedding = Wedding().Table;
+        weddingAffinityMovie = NewWeddingHistoryView();
         uiRoot.AddChild(weddingAffinityMovie);
     }
 }
