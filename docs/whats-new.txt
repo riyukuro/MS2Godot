@@ -11,6 +11,8 @@ en: Phones: maps you enter for the first time load faster.
 ko: \uD734\uB300\uD3F0: \uCC98\uC74C \uAC00\uB294 \uB9F5\uC744 \uB354 \uBE68\uB9AC \uBD88\uB7EC\uC635\uB2C8\uB2E4.
 en: Bosses: less of a stop when the first boss of a session appears, and the game reads less from its files when a map loads.
 ko: \uBCF4\uC2A4: \uC811\uC18D \uD6C4 \uCC98\uC74C \uB9CC\uB098\uB294 \uBCF4\uC2A4\uAC00 \uB098\uD0C0\uB0A0 \uB54C\uC758 \uB04A\uAE40\uC774 \uC904\uC5C8\uACE0, \uB9F5\uC744 \uBD88\uB7EC\uC62C \uB54C \uD30C\uC77C\uC744 \uB354 \uC801\uAC8C \uC77D\uC2B5\uB2C8\uB2E4.
+en: Phones whose graphics driver needs the simpler renderer: glow, target outlines, heat shimmer and brightness now look much closer to the original.
+ko: \uADF8\uB798\uD53D \uB4DC\uB77C\uC774\uBC84 \uB54C\uBB38\uC5D0 \uAC04\uB2E8\uD55C \uB80C\uB354\uB7EC\uB97C \uC4F0\uB294 \uD734\uB300\uD3F0: \uBE5B \uBC88\uC9D0, \uB300\uC0C1 \uC678\uACFD\uC120, \uC544\uC9C0\uB791\uC774, \uD654\uBA74 \uBC1D\uAE30\uAC00 \uC774\uC81C \uC6D0\uC791\uC5D0 \uD6E8\uC52C \uAC00\uAE5D\uAC8C \uBCF4\uC785\uB2C8\uB2E4.
 
 [2027-01-05]
 en: Windows: the Update button works from this version on. This one still has to be downloaded by hand.
