@@ -72,7 +72,7 @@ A **button**:
 | `on` | False: drawn off, not pressable. True without the field. |
 | `why` | Why it is off; shown when the player presses or points at it. |
 | `ask` | A text. The client asks it as a yes/no question first and sends the press only after yes. |
-| `cost` | `{ "mesos": n }`, `{ "merets": n }` or `{ "item": id, "count": n }`. The client shows it on the question, in its own words. A button with a cost always asks, with or without `ask`. |
+| `cost` | `{ "mesos": n }`, `{ "merets": n }` or `{ "item": id, "count": n }`. The client shows it on the question, in its own words. A button with a cost always asks, with or without `ask`. With `"times": id`, the id of a `number` part of the window, n is the price of one and the question shows the amount and the total. |
 
 An `id` is 1 to 40 of `a-z`, `0-9`, `_`, `-` and `.`. Ids of parts, tabs and foot buttons are unique in the window, ids of rows in their list,
 ids of buttons in their part.
@@ -86,14 +86,23 @@ A text is a string, or one of these objects, which the client puts in the player
 | `{ "key": "s_...", "args": [ ... ] }` | A text of the game's string tables; the args are texts themselves |
 | `{ "item": id }`, `{ "npc": id }`, `{ "map": id }` | The name of the item, npc or map |
 | `{ "number": n }` | The number as the player's language writes it |
+| `{ "pack": key, "plain": "..." }` | A text of the server's data pack, `plain` where the client does not have it |
 
 A string is shown as it is: no markup, no links, no colours. A line break is `\n`. An address in a text is only text: nothing opens it.
 The client names its language when it says hello, so a server can send its own texts translated.
 
 A picture is `{ "item": id }`, `{ "npc": id }` (its portrait), `{ "sign": name }` or `{ "pack": name }`. The signs are `quest`, `done`,
-`gift`, `mesos`, `merets`, `star`, `lock` and `clock`. `pack` is the place for pictures a server brings itself (its data pack, extension
-bit 12): until a client can show those, the place stays empty and the texts beside it are drawn as they are. A picture that does not exist
-leaves its place empty as well; there is no way to name a file or an address.
+`gift`, `mesos`, `merets`, `star`, `lock` and `clock`. A picture that does not exist leaves its place empty, and the texts beside it are
+drawn as they are.
+
+`pack` names what the server's data pack brings (extension bit 12), and the names are the pack's own:
+
+- A picture `{ "pack": "example/token.png" }` is the pack's picture `server/example/token.png`: its path under `Resource/Image`, without
+  `server/`. No other picture can be named this way, neither a file of the game nor one of the computer nor an address.
+- A text `{ "pack": "board.title", "plain": "Event board" }` is the pack's text `$server:board.title$`, in the player's language, then in
+  English, then the `plain` one. `plain` is needed, so a client without the pack never shows an empty line.
+
+A client that cannot show data packs yet draws the empty place and the plain text.
 
 ## How it is laid out
 
@@ -189,11 +198,13 @@ There is one server window at a time. Esc, Back, the pad's B and the close butto
 | Body, unpacked | 65536 bytes, 16 levels deep |
 | Parts | 40 in `parts` and in each tab |
 | Rows | 200 in the window |
-| Texts | 40 characters for a title, tab, column or button, 500 for any other |
+| Texts | 40 characters for a title, tab, column or button, 500 for any other. A text from the game or a pack is cut there. |
+| Costs | n from 1 to 9007199254740991 |
 | Changes | 100 in 10 seconds |
 
-A body over a limit, or one that is not what this page says, is dropped whole: an Open is answered with Closed, a Change with Again (at most
-once in 2 seconds). Too many changes close the window. Nothing a server sends here ends the connection or stops the client.
+The window as it is after a change is held to the same limits. A body over a limit, or one that is not what this page says, is dropped
+whole: an Open is answered with Closed, a Change with Again (at most once in 2 seconds). Too many changes close the window. Nothing a
+server sends here ends the connection or stops the client.
 
 **A server's window never passes for the client's.** The client draws the frame, and the server has no means to draw outside its column:
 
@@ -283,7 +294,7 @@ tries at home bits 56 to 63 and commands 240 to 255 stay free; no released clien
     { "part": "number", "id": "amount", "text": "Amount", "min": 1, "max": 99, "value": 1 },
     { "part": "list", "id": "goods", "rows": [
       { "id": "g1", "picture": { "item": 20000027 }, "title": { "item": 20000027 }, "text": "20 coins each, 80 left today",
-        "button": { "id": "buy", "text": "Buy", "cost": { "item": 30000611, "count": 20 } } },
+        "button": { "id": "buy", "text": "Buy", "cost": { "item": 30000611, "count": 20, "times": "amount" } } },
       { "id": "g2", "picture": { "item": 20000028 }, "title": { "item": 20000028 }, "text": "Sold out",
         "button": { "id": "buy", "text": "Buy", "on": false, "why": "Sold out" } }
     ] }
@@ -291,7 +302,9 @@ tries at home bits 56 to 63 and commands 240 to 255 stay free; no released clien
 }
 ```
 
-The price on the question is for one; the client adds "each" when the window has a `number` part.
+The client does not guess whether a price is for one or for all: `times` says it. With 5 entered, the question names the amount 5, the
+price of one, 20 coins, and the total, 100 coins. Without `times` the price is the whole price, whatever numbers the window has. When the
+named `number` part is not in the window, the description is not valid.
 
 **Ranking.** A table, the player's own row marked, pages by the server.
 
