@@ -359,7 +359,7 @@ public class PoolThreadEngineCallTests
             "the passes of a field's steps, after those every effect makes at its start: the same way"),
         new("scripts/Ms2Bloom.cs", "TranslateDraws(rd, own)", null,
             "the Mobile renderer's draws translated ahead of the render thread (DrawVertexCode, DrawFragmentCode: the device lets any " +
-            "thread translate a shader): the few small shaders together between EngineCalls.Enter and Leave, which the quit waits for; " +
+            "thread translate a shader): each draw between EngineCalls.Enter and Leave, which the quit waits for; " +
             "their code goes into files, and no id is made"),
         new("scripts/PipelineWarmup.cs", "f.Make(rd, seed)", null,
             "the six small pipelines that have the engine save its cache: each between EngineCalls.Enter and Leave, which the quit waits " +
