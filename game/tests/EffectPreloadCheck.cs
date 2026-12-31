@@ -289,7 +289,11 @@ public partial class EffectPreloadCheck : Node
         int heldN = (Held?.GetValue(lease) as System.Collections.ICollection)?.Count ?? -1;
         int looks = mine.Concat(theirs).SelectMany(x => table.Get(x) ?? new List<EffectPart>()).Where(p => p.Strip is { NifPath.Length: > 0 })
             .Select(p => p.Strip.NifPath.Replace('\\', '/').ToLowerInvariant()).Distinct().Count(n => !nifs.Contains(n) && NifCache.HasModel(packs, CombatLayer.SceneKey(n)));
-        Check(heldN == scenes + looks, $"the lease holds {heldN} entries for {scenes} scenes and {looks} looks of strips");
+        var flips = new List<string[]>();
+        foreach (var nif in nifs)
+            if (NifCache.Model<EffectScene>(packs, CombatLayer.SceneKey(nif), NifCache.CacheClass.DependTime, null, () => null) is { } sc) EffectPreload.TextureNames(sc, new HashSet<string>(), flips, mb);
+        int books = flips.Select(f => mb.FlipKey(f, out _, out _)).Distinct().Count(k => k != null && NifCache.HasModel(packs, k));
+        Check(heldN == scenes + looks + books, $"the lease holds {heldN} entries for {scenes} scenes, {looks} looks of strips and {books} flipbooks");
 
         // the first play through the field's effect layer: no parse, no mesh build
         parent = new Node3D();

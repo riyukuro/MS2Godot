@@ -142,7 +142,7 @@ public partial class EffectShadowCheck : Node3D
                 Want(mat?.Shader != null, $"{xml}: {m.Name} has no material");
                 foreach (var name in new[] { "morph_w", "base_r0", "base_r1", "tex" })
                 {
-                    using var a = mat?.GetShaderParameter(name) ?? default; using var b = drawn?.GetShaderParameter(name) ?? default;
+                    using var a = mat == null ? default : ShaderDefault.Get(mat, name); using var b = drawn == null ? default : ShaderDefault.Get(drawn, name);
                     if (a.VariantType == Variant.Type.Nil) continue;
                     own++;
                     Want(a.Obj.Equals(b.Obj), $"{xml}: {m.Name}'s shadow has {name} {a}, the mesh {b}");
@@ -282,7 +282,7 @@ public partial class EffectShadowCheck : Node3D
                 for (int i = 0; i < twins.Count; i++)
                 {
                     var sm = (twins[i].GetParent() as MeshInstance3D)?.MaterialOverride as ShaderMaterial;
-                    using var a = sm?.GetShaderParameter("alpha") ?? default; using var ho = sm?.GetShaderParameter("ho_emi") ?? default;
+                    using var a = sm == null ? default : ShaderDefault.Get(sm, "alpha"); using var ho = sm == null ? default : ShaderDefault.Get(sm, "ho_emi");
                     float alpha = ho.VariantType == Variant.Type.Vector4 ? ho.AsVector4().W : a.VariantType == Variant.Type.Float ? a.AsSingle() : float.NaN;
                     bool want = MathF.Abs(alpha - 1f) < 1e-6f;
                     Want(twins[i].Visible == want, $"{nif}: {twins[i].Name} {when}: alpha {alpha}, its shadow is {(twins[i].Visible ? "shown" : "hidden")}");

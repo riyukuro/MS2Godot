@@ -91,6 +91,7 @@ public static class MaterialCopy
             to = (ModelBuilder.HasInstanceParams(from.Shader) ? ModelBuilder.InstanceCopy(own) : null) ?? Of(own);
         }
         else if (!ModelBuilder.IsCharacterShader(to.Shader) || !on && !to.GetShaderParameter(ShaderParam.HasDecal).AsBool()) return back;
+        BoostMaterials.Written(to);
         to.SetShaderParameter(ShaderParam.HasDecal, on);
         if (on)
             foreach (var p in DecalParams)
