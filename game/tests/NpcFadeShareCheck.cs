@@ -51,7 +51,8 @@ public partial class NpcFadeShareCheck : Node3D
         }
         Check(read > 20, $"only {read} npc models read");
         Check(swaps > 0 && faces * 2 < swaps, $"{swaps} meshes swapped, {faces} with a material of their own: too little is shared");
-        GD.Print($"npc fade: {read} models, {swaps} opaque meshes ({faces} with a material of their own) and {glows} glow twins, {shared} copies for {single} on layers that share none; {materials} materials, {compared} values compared");
+        Check(behind * 20 < read * Bodies * 4, $"{behind} bodies with a face a picture behind: too many are not compared whole");
+        GD.Print($"npc fade: {read} models, {swaps} opaque meshes ({faces} with a material of their own) and {glows} glow twins, {shared} copies for {single} on layers that share none; {materials} materials, {compared} values compared, {behind} bodies with a face a picture behind");
         if (crowd != 0) { Crowd(own, crowd, "each its own"); Crowd(one, crowd, "shared"); }
 
         foreach (var f in fails.Take(40)) GD.PrintErr($"npc fade: {f}");
@@ -81,12 +82,13 @@ public partial class NpcFadeShareCheck : Node3D
     bool Model(NpcLayer one, NpcLayer own, Ms2.Formats.World.NpcRow row, ref int swaps, ref int glows, ref int shared, ref int single)
     {
         var layers = new[] { one, own };
+        foreach (var l in layers) l.Rand = new System.Random((int)row.Id);   // both pick the same actions, and so the same faces
         var at = new List<MeshInstance3D>[2, Bodies + 1];
         void Both(System.Action<NpcLayer> what) { foreach (var l in layers) what(l); }
         void Step(int frames) { for (int k = 0; k < frames; k++) Both(l => l.Process(Dt)); }
 
         Both(l => { for (int o = 1; o <= Bodies; o++) l.Add(new NpcAddedEvent(0, Add(o, row.Id))); });
-        for (int l = 0; l < 2; l++) for (int o = 1; o <= Bodies; o++) at[l, o] = Meshes(layers[l], o);
+        for (int l = 0; l < 2; l++) for (int o = 1; o <= Bodies; o++) { at[l, o] = Meshes(layers[l], o); emotions[l, o] = layers[l].Face(o); }
         if (at[0, Plain].Count == 0)
         {
             Both(l => { for (int o = 1; o <= Bodies; o++) l.Remove(o, false); });
@@ -166,24 +168,31 @@ public partial class NpcFadeShareCheck : Node3D
         if (m.HasMeta(NodeFade.Meta) && NodeFade.Unfaded(m, 0) is ShaderMaterial sm && ModelBuilder.IsCharacterShader(sm.Shader)) EquipApplier.SetColors(m, sm.GetShaderParameter(ShaderParam.Skin).AsBool(), c, c, c);
     }
 
+    /// <summary>The bodies' faces, by layer and body. A face shows its next picture once a worker has loaded it, so at times one of
+    /// the two layers is a picture behind: then the pictures of that body are not compared, and it is counted.</summary>
+    readonly Ms2.Ui.FaceEmotion[,] emotions = new Ms2.Ui.FaceEmotion[2, Bodies + 1];
+    int behind;
+
     void Compare(int npc, List<MeshInstance3D>[,] at, string when)
     {
         for (int o = 1; o <= Bodies; o++)
         {
             if (at[0, o].Count != at[1, o].Count) { fails.Add($"npc {npc} body {o}: {at[0, o].Count} meshes for {at[1, o].Count}"); continue; }
+            bool same = emotions[0, o]?.Frame == emotions[1, o]?.Frame && emotions[0, o]?.Current == emotions[1, o]?.Current;
+            if (!same) behind++;
             for (int k = 0; k < at[0, o].Count; k++)
             {
                 MeshInstance3D a = at[0, o][k], b = at[1, o][k];
                 string where = $"npc {npc} body {o} {a.Name} {when}";
-                Mesh(a, b, where);
+                Mesh(a, b, where, same || !Own(a) && !Own(b));
                 MeshInstance3D ta = NodeFade.TwinOf(a), tb = NodeFade.TwinOf(b);
                 Check(ta == null == (tb == null), $"{where}: a glow twin on one only");
-                if (ta != null && tb != null) Mesh(ta, tb, where + " (glow)");
+                if (ta != null && tb != null) Mesh(ta, tb, where + " (glow)", true);
             }
         }
     }
 
-    void Mesh(MeshInstance3D a, MeshInstance3D b, string where)
+    void Mesh(MeshInstance3D a, MeshInstance3D b, string where, bool pictures)
     {
         Check(a.Visible == b.Visible && a.CastShadow == b.CastShadow, $"{where}: shown {a.Visible} for {b.Visible}, cast {a.CastShadow} for {b.CastShadow}");
         Variant x = a.GetInstanceShaderParameter(ShaderParam.NodeAlpha), y = b.GetInstanceShaderParameter(ShaderParam.NodeAlpha);
@@ -200,7 +209,7 @@ public partial class NpcFadeShareCheck : Node3D
                 {
                     compared++;
                     using Variant v = ShaderDefault.Get(m, name), w = ShaderDefault.Get(n, name);
-                    if (!Same(v, w)) fails.Add($"{where}: pass {pass} {name} {v} for {w}");
+                    if (!Same(v, w) && (pictures || v.VariantType != Variant.Type.Object)) fails.Add($"{where}: pass {pass} {name} {v} for {w}");
                 }
             }
         }
