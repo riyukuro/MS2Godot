@@ -14,10 +14,13 @@ namespace Ms2Godot.Net;
 
 /// <summary>
 /// Live harness for undo and redo while building (<see cref="Ms2.Ui.BuildHistory"/>):
-/// buildundo:item:other[:count]  the build mode with the item; places count (10) of them by hand, turns the last, replaces the first
-///            with the other item and takes the second away; then everything back with fast presses of the undo key, everything again
+/// buildundo:item:other[:count[:old+old]]  the build mode with the item; places count (10) of them by hand, turns the last, replaces the first
+///            with the other item and takes the second away; one press of undo by mistake after each kind of change, which one press of
+///            redo makes good; then everything back with fast presses of the undo key, everything again
 ///            with the redo key, back with the window's button (a phone: the strip's) and again with it. After each round the cubes,
 ///            the furnishing storage and the wallet are compared with what they were. Leaving the build mode empties the list.
+///            Pieces of the named old items, left by an earlier run, go to the storage first. A conversation (a quest's, over the whole
+///            screen) is ended before each part: undo and redo do nothing while one is open.
 /// </summary>
 public partial class LiveSession
 {
@@ -26,6 +29,8 @@ public partial class LiveSession
     {
         var a = step["buildundo:".Length..].Split(':');
         int itemId = int.Parse(a[0]), other = int.Parse(a[1]), count = a.Length > 2 ? int.Parse(a[2]) : 10;
+        const int HomeMap = 62000000;
+        int[] old = a.Length > 3 ? a[3].Split('+').Select(int.Parse).ToArray() : [];
         var notices = new List<string>();
         var sent = new List<(ulong At, IOutPacket Packet)>();
         void Note(IOutPacket p) { if (p is CubePlaceRequest or CubeRemoveRequest or CubeRotateRequest or CubeCraftItemRequest) sent.Add((Time.GetTicksMsec(), p)); }
@@ -37,13 +42,40 @@ public partial class LiveSession
             for (int i = 0; i < 4 && hud.ShownBoxScripted() is { } box; i++) { hud.BagBoxAnswerScripted(box, 0, box.Extra ?? ""); await frames(15); }
             hud.CloseAllDialogsScripted();
             await frames(20);
+            if (CurrentEntry?.MapId != HomeMap)      // the character logs in where it left: at home already, or in a town
+            {
+                int entered = 0;
+                void Entered(int map, long ms) => entered++;
+                FieldEntered += Entered;
+                SendHomeWarp();
+                await until(() => entered > 0, 60 * 90);
+                FieldEntered -= Entered;
+                check($"{step}: at home (map {CurrentEntry?.MapId})", CurrentEntry?.MapId == HomeMap);
+                await frames(240);
+            }
+            await NoTalk(60 * 3);
             if (!await EnterBuildModeWithItem(step, itemId, hud, frames, until, check)) return;
             await until(() => CubeCraft.Guide is { RiseSpeed: 0f }, 60 * 5);
+            await NoTalk(60);
             var cells = FieldCubeCells();
             var guide = CubeCraft.Guide;
+            var left = cells?.PlacedKeys.Where(k => old.Contains(HousingItemAt(k))).Select(k => (Key: k, At: CubeCell.Unpack(k))).OrderByDescending(c => c.At.Z).ToList() ?? [];
+            if (left.Count > 0)
+            {
+                foreach (var (key, at) in left) await TakeAway(at, key);
+                GD.Print($"live: buildundo: {left.Count} old pieces, {left.Count(c => cells.HasCubeAtKey(c.Key))} still stand");
+                SendCraftModeOff();
+                await until(() => !CubeCraft.InCubeMode, 60 * 5);
+                await frames(30);
+                if (!await EnterBuildModeWithItem(step, itemId, hud, frames, until, check)) return;
+                await until(() => CubeCraft.Guide is { RiseSpeed: 0f }, 60 * 5);
+                await NoTalk(60);
+                guide = CubeCraft.Guide;
+            }
             var free = cells == null || guide == null || OwnPlayer == null ? [] : FreeCells(cells, count);
             check($"{step}: {count} free cells ({free.Count})", free.Count == count);
             check($"{step}: the list of steps starts empty", !BuildSteps.CanUndo && !BuildSteps.CanRedo);
+            shot("buildundo_0_empty.png");
             if (free.Count < count) { SendCraftModeOff(); return; }
 
             Dictionary<int, (int Item, float Yaw)> Cubes()
@@ -58,6 +90,24 @@ public partial class LiveSession
             long Pieces(int item) => Cubes().Values.Count(c => c.Item == item) + Stored().GetValueOrDefault(item);
             void Log(string what) => GD.Print($"live: buildundo: {what}: cubes {Cubes().Count}, stored {itemId} x{Stored().GetValueOrDefault(itemId)} {other} x{Stored().GetValueOrDefault(other)}, "
                 + $"all stored {Stored().Values.Sum()}, wallet {hud.HomeInfoWallet}, undo {BuildSteps.UndoCount} redo {BuildSteps.RedoCount}, notices {notices.Count}");
+            // a piece placed or a house entered can bring a quest's conversation up
+            async Task NoTalk(int wait)
+            {
+                var talk = (GetTree().GetFirstNodeInGroup(World.FieldContents.Group) as World.FieldContents)?.Talk;
+                await until(() => talk?.Open == true, wait);
+                if (talk?.Open != true) return;
+                GD.Print("live: buildundo: a conversation is ended");
+                talk.End();
+                await until(() => !talk.Open, 60 * 5);
+                await frames(60);
+            }
+            async Task TakeAway((int X, int Y, int Z) c, int key)
+            {
+                await Aim(c);
+                if (CubeRemoveKey() == CubeCraftState.EditStop.Confirm) { MessageBoxQueue.Clear(0); await frames(20); if (cells.HasCubeAtKey(key)) CubeRemove(); }
+                await until(() => !cells.HasCubeAtKey(key), 60 * 5);
+                await frames(30);
+            }
             async Task Aim((int X, int Y, int Z) c)
             {
                 guide = CubeCraft.Guide ?? guide;
@@ -94,10 +144,7 @@ public partial class LiveSession
             await until(() => cells.TryRotation(last, out float now) && now != was, 60 * 5);
             await frames(30);
             check($"{step}: the last is turned", cells.TryRotation(last, out float turned) && turned != was);
-            await Aim(free[1]);
-            if (CubeRemoveKey() == CubeCraftState.EditStop.Confirm) { MessageBoxQueue.Clear(0); await frames(20); if (cells.HasCubeAtKey(second)) CubeRemove(); }
-            await until(() => !cells.HasCubeAtKey(second), 60 * 5);
-            await frames(30);
+            await TakeAway(free[1], second);
             check($"{step}: the second is taken away", !cells.HasCubeAtKey(second));
             bool picked = hud.CubePaletteSelectItemScripted(other);
             await until(() => CubeCraft.Current is { RequestPending: false, Item: { } held } && held.ItemId == other, 60 * 10);
@@ -110,11 +157,13 @@ public partial class LiveSession
             long ownItem = Pieces(itemId), ownOther = Pieces(other);
             Log("built");
             check($"{step}: {steps} steps ({BuildSteps.UndoCount}), nothing to do again", BuildSteps.UndoCount == steps && !BuildSteps.CanRedo);
+            await NoTalk(60 * 3);
             shot("buildundo_0_built.png");
 
             // ---- four rounds: keys fast, then the buttons
             async Task Round(string name, bool redo, Func<Task> press, int presses)
             {
+                await NoTalk(30);
                 sent.Clear();
                 int said = notices.Count;
                 for (int i = 0; i < presses; i++) await press();
@@ -124,7 +173,8 @@ public partial class LiveSession
                 var edits = sent.Where(s => s.Packet is not CubeCraftItemRequest).Select(s => s.At).ToList();
                 ulong gap = edits.Count < 2 ? ulong.MaxValue : edits.Zip(edits.Skip(1), (x, y) => y - x).Min();
                 GD.Print($"live: buildundo: {name}: {edits.Count} edits, {sent.Count - edits.Count} holds, the shortest time between two {gap} ms, notices [{string.Join(" | ", notices.Skip(said))}]");
-                check($"{step}: {name}: one edit a step ({edits.Count})", edits.Count == steps);
+                int wanted = redo ? steps : steps + 2;      // a piece turns one way only: a quarter turn is taken back with three more
+                check($"{step}: {name}: one edit a step, three for the turn back ({edits.Count} of {wanted})", edits.Count == wanted);
                 check($"{step}: {name}: never two within {BuildHistory.EditMs} ms ({gap})", gap >= BuildHistory.EditMs);
                 check($"{step}: {name}: the cubes are as they were", Same(Cubes(), redo ? builtCubes : startCubes));
                 if (redo) check($"{step}: {name}: the storage is as it was", Same(Stored(), builtStored));
@@ -141,15 +191,20 @@ public partial class LiveSession
                     await frames(1);
                 }
             }
+            ulong tapped = 0;
             async Task Button(bool redo)
             {
+                await NoTalk(1);
                 int left = redo ? BuildSteps.RedoCount : BuildSteps.UndoCount;
                 if (hud.PhoneFurnitureScripted is { } strip)
                 {
+                    while (Time.GetTicksMsec() - tapped < 400) await frames(1);      // two taps at one place within 0.35 s are one
+                    tapped = Time.GetTicksMsec();
                     strip.Settle();
                     if (strip.Strip.Find(redo ? "redo" : "undo") is not { } part) { check($"{step}: the strip has the button", false); return; }
                     var spot = GetWindow().GetFinalTransform() * new Vector2(part.Box.X + part.Box.W / 2f, part.Box.Y + part.Box.H / 2f);
                     foreach (bool down in new[] { true, false }) { Input.ParseInputEvent(new InputEventScreenTouch { Position = spot, Pressed = down }); await frames(3); }
+                    tapped = Time.GetTicksMsec();
                 }
                 else
                 {
@@ -168,6 +223,25 @@ public partial class LiveSession
             }
             bool bought = !paid.Equals(startWallet);
             int before = notices.Count;
+
+            // ---- a press by mistake: one press of the other button brings the change back, at the same place and turned the same way
+            foreach (string change in new[] { "replaced", "removed", "turned", "placed" })
+            {
+                var (had, stored) = (Cubes(), Stored());
+                int undone = BuildSteps.UndoCount;
+                await Button(false);
+                await frames(40);
+                check($"{step}: a wrong undo of what was {change} takes one step back", BuildSteps.UndoCount == undone - 1 && !Same(Cubes(), had));
+                if (change == "replaced") shot("buildundo_0_wrong.png");
+                await Button(true);
+                await frames(40);
+                check($"{step}: one redo brings back what was {change}: every piece, place and turn", BuildSteps.UndoCount == undone && Same(Cubes(), had));
+                check($"{step}: one redo of what was {change}: storage and wallet as before", Same(Stored(), stored) && hud.HomeInfoWallet.Equals(paid));
+                await Button(false);        // on to the change before it
+                await frames(40);
+            }
+            while (BuildSteps.CanRedo) { int undone = BuildSteps.UndoCount; await Button(true); await frames(20); if (BuildSteps.UndoCount == undone) break; }
+            check($"{step}: all of it stands again", BuildSteps.UndoCount == steps && Same(Cubes(), builtCubes) && Same(Stored(), builtStored));
             await Round("undo by key", false, () => PressKey(Key.Z), 20);
             if (bought)
             {
@@ -191,6 +265,7 @@ public partial class LiveSession
             check($"{step}: leaving the build mode empties the list", !BuildSteps.CanUndo && !BuildSteps.CanRedo);
             if (await EnterBuildModeWithItem(step, itemId, hud, frames, until, check))
             {
+                await NoTalk(60);
                 sent.Clear();
                 await PressKey(Key.Y);
                 await frames(60);
@@ -203,21 +278,30 @@ public partial class LiveSession
         finally { SendTap -= Note; SystemNoticeSink = sink; }
     }
 
-    /// <summary>Free cells of the own plot on the player's level, the nearest first, not the one the player stands in.</summary>
+    /// <summary>Free cells of the own plot, the nearest first and not above or below the player: on the player's level, then, in a
+    /// house, on the levels over it up to the house's height and on those under it.</summary>
     List<(int X, int Y, int Z)> FreeCells(CubeCellMap cells, int count)
     {
         var g = OwnPlayer.GlobalPosition;
         var (px, py, pz) = NearCell(new System.Numerics.Vector3(g.X, -g.Z, g.Y + 10));
         var plot = cells.Bounds == null ? cells.OwnedPlotKeys(accountId, CubeMap?.MapId ?? 0) : null;
+        var levels = new List<int> { pz };
+        if (cells.Bounds is { } b)
+        {
+            for (int z = pz + 1; z <= b.MinZ + cells.Height; z++) levels.Add(z);
+            for (int z = pz - 1; z > b.MinZ; z--) levels.Add(z);
+        }
         var found = new List<(int, int, int)>();
-        for (int r = 1; r <= 12 && found.Count < count; r++)
-            for (int dx = -r; dx <= r && found.Count < count; dx++)
-                for (int dy = -r; dy <= r && found.Count < count; dy++)
-                {
-                    var (x, y) = (px + dx, py + dy);
-                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && cells.IsCellInBounds(x, y) && !cells.HasCubeAtKey(CubeCell.Key(x, y, pz))
-                        && (plot == null || plot.Contains(CubeCell.Key(x, y, pz - 1)))) found.Add((x, y, pz));
-                }
+        foreach (int z in levels)
+            for (int r = 1; r <= 12 && found.Count < count; r++)
+                for (int dx = -r; dx <= r && found.Count < count; dx++)
+                    for (int dy = -r; dy <= r && found.Count < count; dy++)
+                    {
+                        var (x, y) = (px + dx, py + dy);
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && cells.IsCellInBounds(x, y) && !cells.HasCubeAtKey(CubeCell.Key(x, y, z))
+                            && (plot == null || plot.Contains(CubeCell.Key(x, y, z - 1)))) found.Add((x, y, z));
+                    }
+        GD.Print($"live: buildundo: free cells of levels {string.Join(" ", levels)}: {string.Join(" ", found)}");
         return found;
     }
 }
