@@ -381,7 +381,8 @@ public sealed class NpcTable
 
     /// <summary>
     /// Makes the rows of <paramref name="ids"/> that are not made yet, in one pass over each of their files: for a reader that goes on to
-    /// ask for each, which would pass over the file for every one. Ids without a row are passed over. Any thread.
+    /// ask for each, which would pass over the file for every one. Ids without a row are passed over. Nothing is made from data with a file
+    /// per npc: each row is read when it is asked for. Any thread.
     /// </summary>
     public void Ahead(IEnumerable<int> ids)
     {
