@@ -8,7 +8,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>What a server's description of a window may hold (docs/server-windows.md).</summary>
 public class ServerWindowReaderTests
 {
-    sealed class Names : IServerWindowNames
+    internal sealed class Names : IServerWindowNames
     {
         public string Key(string key, IReadOnlyList<string> args) => key == "s_gone" ? null : key + "(" + string.Join("|", args) + ")";
         public string Item(int id) => id == 1 ? null : "item " + id;
