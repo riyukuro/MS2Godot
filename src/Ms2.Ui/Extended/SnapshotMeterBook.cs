@@ -6,13 +6,15 @@ namespace Ms2.Ui.Extended;
 /// <summary>
 /// The two damage meters as an extended server counts them (0xE010): the newest snapshot of each, what the player wants to see, and the
 /// requests that follow from it. A meter is asked for when it is wanted, again when the server falls silent, and closed when snapshots still
-/// come a while after it went. One breakdown is asked for at a time; it is asked for again only when the fight went on.
+/// come a while after it went. One breakdown is asked for at a time; the same one is asked for again only when the fight went on.
 /// <para>How long a silence is before a meter is asked for again is not known of that server's own client; <see cref="SilentMs"/> is a slow
-/// guess, and no request of a kind goes out more than once in <see cref="AgainMs"/>.</para>
+/// guess. What goes out by itself (a meter asked for, closed, or the same breakdown once more) goes out at most once in
+/// <see cref="AgainMs"/>; what the player asks for is only kept from flooding: another breakdown at most once in <see cref="ChangeMs"/>, with
+/// the last choice winning, and a reset at most once in <see cref="ResetMs"/>.</para>
 /// </summary>
 public sealed class SnapshotMeterBook
 {
-    public const int AgainMs = 3000, SilentMs = 5000, GoneMs = 2000, AnswerMs = 5000, ResetMs = 1000, QuietMs = 10000;
+    public const int AgainMs = 3000, SilentMs = 5000, GoneMs = 2000, AnswerMs = 5000, ResetMs = 1000, ChangeMs = 500, QuietMs = 10000;
     const long Never = long.MinValue / 2;
 
     sealed class Side
@@ -70,6 +72,8 @@ public sealed class SnapshotMeterBook
     {
         if (wanted == question) return;
         wanted = question;
+        // one that was given up is asked for anew when the player comes back to it
+        if (!waits && answer?.Question != asked) asked = null;
         Answers++;
     }
 
@@ -95,7 +99,7 @@ public sealed class SnapshotMeterBook
         if (waits && now - askedAt >= AnswerMs) { waits = false; Answers++; }
         if (waits || wanted is not { } q) return;
         int fight = sides[(int)q.Dialog].Snapshot.FightMs;
-        if (asked == q && (fight == askedFight || now - askedAt < AgainMs)) return;
+        if (now - askedAt < (asked == q ? AgainMs : ChangeMs) || asked == q && fight == askedFight) return;
         (asked, askedAt, askedFight, waits) = (q, now, fight, true);
         Answers++;
         Send(new MeterBreakdownRequest(q));
@@ -122,7 +126,8 @@ public sealed class SnapshotMeterBook
     bool Answered(ReadOnlySpan<byte> body)
     {
         if (!MeterBreakdown.TryRead(body, out var message)) return false;
-        if (!waits || message.Question != asked) return true;
+        // a late one is as good as any, as long as nothing else has been asked for since
+        if (message.Question != asked) return true;
         waits = false;
         answer = message;
         Answers++;

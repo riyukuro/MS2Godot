@@ -56,9 +56,10 @@ public class DamageCountTests
         public void Tick() { C.Tick(); Book.Tick(); }
         public void Later(long ms) { Now += ms; Tick(); Tick(); }
 
-        /// <summary>What was asked for since the last time, which has to be one breakdown.</summary>
+        /// <summary>What was asked for since the last time, which has to be one breakdown; another one goes out a moment later.</summary>
         public MeterQuestion Asked()
         {
+            if (Sent.Count == 0) Now += SnapshotMeterBook.ChangeMs;
             Tick();
             Assert.That(Sent, Has.Count.EqualTo(1));
             var q = ((MeterBreakdownRequest)Sent[0]).Question;

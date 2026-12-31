@@ -109,7 +109,7 @@ public class SnapshotMeterTests
         Assert.That(b.B.Waits);
         Assert.That(b.B.Read(Answer(Q(7))));
         Assert.That(b.B.Answer, Is.Null, "the answer to a question nobody asks any more is not shown");
-        b.B.Tick();
+        b.Run(SnapshotMeterBook.ChangeMs);
         Assert.That(b.Sent, Is.EqualTo(new[] { "3 7 Damage", "3 9 Damage" }));
         Assert.That(b.B.Read(Answer(Q(9))));
         Assert.That(b.B.Answer?.Total, Is.EqualTo(1000));
@@ -147,7 +147,58 @@ public class SnapshotMeterTests
         Assert.That(b.Sent, Has.Count.EqualTo(1));
         Assert.That(b.B.Waits, Is.False);
         b.B.Read(Answer(Q(7)));
-        Assert.That(b.B.Answer, Is.Null, "nobody waits for it any more");
+        Assert.That(b.B.Answer, Is.Not.Null, "a late answer is an answer");
+    }
+
+    [Test]
+    public void AnUnansweredBreakdownIsAskedForAnewWhenThePlayerComesBackToIt()
+    {
+        var b = new Book();
+        b.B.Look(Q(7)); b.B.Tick();
+        b.Run(SnapshotMeterBook.AnswerMs);
+        b.B.Look(null);
+        b.Run(100);
+        b.B.Look(Q(7));
+        b.Run(100);
+        Assert.That(b.Count("3 7 Damage"), Is.EqualTo(2));
+        b.B.Read(Answer(Q(7)));
+        b.B.Look(null);
+        b.Run(10_000);
+        b.B.Look(Q(7));
+        b.Run(10_000);
+        Assert.That(b.Count("3 7 Damage"), Is.EqualTo(2), "an answered one is still there");
+    }
+
+    /// <summary>The player clicks through the members as fast as a server that answers at once lets it.</summary>
+    [Test]
+    public void AFlurryOfChoicesDoesNotFloodTheServer()
+    {
+        var b = new Book();
+        for (int i = 0; i < 50; i++)
+        {
+            var q = Q(1 + i % 9);
+            b.B.Look(q);
+            b.Run(100);
+            b.B.Read(Answer(q));
+        }
+        Assert.That(b.Sent, Has.Count.InRange(9, 10), "five seconds");
+        b.Run(1000);
+        Assert.That(b.B.Waits, Is.True);
+        b.B.Read(Answer(Q(5)));
+        Assert.That(b.B.Answer?.Question, Is.EqualTo(Q(5)), "the last choice wins");
+    }
+
+    [Test]
+    public void AnAnswerFromTheLastFieldIsNotShown()
+    {
+        var b = new Book();
+        b.B.Look(Q(7)); b.B.Tick();
+        b.B.NewField();
+        Assert.That(b.B.Read(Answer(Q(7))));
+        Assert.That(b.B.Answer, Is.Null);
+        b.Run(1000);
+        b.B.Read(Answer(Q(7)));
+        Assert.That(b.B.Answer, Is.Not.Null, "asked for again in the new one");
     }
 
     [Test]
