@@ -40,6 +40,8 @@ sealed class PvpResultCase : TableCase
     public override IEnumerable<int> Labelled => [(int)PvpResultSpot.Leave];
     /// <summary>The original shows no bar beside more than ten.</summary>
     public override Godot.Rect2? Unlike => new((float)PvpResultWindow.BarX, (float)PvpResultWindow.ListY, (float)PvpResultWindow.BarWide, (float)PvpResultWindow.ListHigh);
+    /// <summary>The first three's numbers stand on their medals: the search for drawn pixels finds the medal beside the number.</summary>
+    public override System.Text.RegularExpressions.Regex Beside { get; } = new("^result / row [0-2]: \"[123]\" is drawn at ");
     PvPResultDialogController C => (PvPResultDialogController)D.Controller;
     PvpRankingList list;
 
@@ -158,8 +160,9 @@ sealed class PvpGuildTeamCase : TableCase
     /// <summary>The movie counts the hidden part of its bars, and stands left of the screen's middle by it; ours stands in the middle.</summary>
     public override bool OwnMiddle => true;
     public override bool OwnHeight => false;
-    /// <summary>A phone's card has nothing to press while the own character fights.</summary>
-    public override System.Text.RegularExpressions.Regex Beside { get; } = new("^(window: nothing to measure|nothing can be pressed)$");
+    /// <summary>A phone's card has nothing to press while the own character fights; the watched one's dark sign stands on a yellow card, whose
+    /// edge the search for drawn pixels takes for the sign's.</summary>
+    public override System.Text.RegularExpressions.Regex Beside { get; } = new("^(window: nothing to measure$|nothing can be pressed$|card / fighter \\d job: its picture .* is drawn at )");
     PvpStock.Battlefield b;
 
     public override void Prepare() { b = new(); b.Round(1, 125); }

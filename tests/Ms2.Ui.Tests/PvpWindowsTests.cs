@@ -139,6 +139,66 @@ public class PvpWindowsTests
         hand.Close();
     }
 
+    /// <summary>The end of a battle on a phone's page: the reward's picture beside its line, and medals for the first three.</summary>
+    [Test, GameData]
+    public void ThePhoneShowsTheRewardAndTheMedals()
+    {
+        var hand = Open(Shown.ResultOver, true);
+        hand.Run(1);
+        Assert.That(hand.Part("reward icon").Icons, Has.Count.EqualTo(1));
+        Assert.That(hand.Part("reward icon").Icons[0].Name, Is.Not.Empty);
+        for (int i = 0; i < 4; i++)
+            Assert.That(hand.Part("row " + i).Icons.Count(p => p.Name.Contains("m_rankMedal@")), Is.EqualTo(i < PvpResultView.Medals ? 1 : 0), "row " + i);
+        hand.Close();
+        var line = new Line();
+        hand = Open(Shown.Result, true, line: line);
+        ((PvPResultDialogController)line.C).SetLastResult(PvPResultDialogController.RewardRanks + 1);
+        hand.Run(1);
+        Assert.That(hand.Has("reward") || hand.Has("reward icon"), Is.False, "the eleventh gets nothing");
+        Assert.That(hand.Part("row 0").Icons.Any(p => p.Name.Contains("m_rankMedal@")), Is.True, "the battle is over for the eleventh too");
+        hand.Close();
+        hand = Open(Shown.Result, true);
+        hand.Run(1);
+        Assert.That(hand.Part("row 0").Icons.Any(p => p.Name.Contains("m_rankMedal@")), Is.False, "the battle still runs");
+        hand.Close();
+    }
+
+    /// <summary>The first points of a team are a dot in its bar's groove, which is there from the start.</summary>
+    [Test, GameData]
+    public void ATeamsPointsStandInTheirGroove()
+    {
+        var hand = Open(Shown.TeamScore, true);
+        hand.Run(1);
+        foreach (string name in new[] { "red share", "blue share" })
+        {
+            var p = hand.Part(name);
+            Assert.That(p.Icons[0].Box, Is.EqualTo(p.Box), name);
+            Assert.That(p.Icons, Has.Count.EqualTo(2), name);
+            Assert.That(p.Icons[1].Box.X >= p.Box.X && p.Icons[1].Box.Right <= p.Box.Right, Is.True, name);
+        }
+        hand.Close();
+    }
+
+    /// <summary>Between two rounds a guild battle has no fighters: the card keeps no empty ground for them.</summary>
+    [Test, GameData]
+    public void TheGuildCardIsAsHighAsItsFighters([ValueSource(nameof(Screens))] PhoneScreen on, [Values(Shown.Guild, Shown.GuildWatches)] Shown what)
+    {
+        var line = new Line();
+        var hand = Open(what, true, on, 1, line);
+        hand.Run(1);
+        var card = (PhonePvpGuildTeamCard)hand.Page;
+        int full = card.Stands.H;
+        line.Battle.Round(2, 0, 3, 14);
+        hand.Run(1);
+        int none = card.Stands.H;
+        Assert.That(none, Is.LessThan(full));
+        Assert.That(hand.Part("left guild").Box.Bottom, Is.InRange(card.Stands.Bottom - 4 * card.M.Gap, card.Stands.Bottom - card.M.Gap));
+        line.Battle.Round(3, 120, 1, 1);
+        hand.Run(1);
+        Assert.That(card.Stands.H, Is.EqualTo(full));
+        hand.Close();
+    }
+
     /// <summary>The guild battle has nothing to press while the own character fights in it.</summary>
     [Test, GameData]
     public void APadReachesEverything([Values(Shown.Ranking, Shown.Result, Shown.ResultOver, Shown.TeamScore, Shown.TeamResult, Shown.TeamResultOver, Shown.GuildResult, Shown.GuildGame, Shown.GuildWatches, Shown.Champion, Shown.ChampionDone)] Shown what)

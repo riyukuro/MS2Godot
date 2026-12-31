@@ -161,7 +161,7 @@ public sealed class PhonePvpTeamResultWindow : PhoneProgressWindow
             p.Icons.Add(new PhoneIcon(View.Winner == 0 ? EvenSign : View.Winner == team ? WonSign : LostSign, p.Box));
             area.Parts.Add(p);
         }
-        y += head;
+        y += head + g / 2;      // the sign ends clear of the heads below it
         for (int i = 0; i < ends.Length; i++)
         {
             int from = i == 0 ? 0 : At(c.W, ends[i - 1]), to = At(c.W, ends[i]);
@@ -185,7 +185,7 @@ public sealed class PhonePvpTeamResultWindow : PhoneProgressWindow
         if (View.Item is not { } item) return;
         red.Parts.Add(ItemAt("item", new PhoneRect(foot.X, foot.Y, foot.H, foot.H), item, red));
         int x = foot.X + foot.H + M.Gap;
-        red.Parts.Add(Kit.Text("reward", PhoneMarkup.Text(View.Reward), M.Text(40), PhoneKit.White, x, foot.Y + foot.H / 2, width: foot.Right - x));
+        red.Parts.Add(Kit.Text("reward", PhoneMarkup.Text(View.Reward), M.Text(40), PhoneKit.White, x, foot.Y + foot.H / 2, width: foot.Right - M.Gap - x));
     }
 
     PhonePart Row(PvpRowView r, int index, PhoneRect box)

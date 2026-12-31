@@ -80,7 +80,7 @@ public sealed class PvpTeamScoreWindowHost : PlacedWindowHost
 public sealed class PhonePvpTeamScoreCard : PhoneCardWindow
 {
     public const int LayoutWidth = 2300;
-    public const uint RedTone = 0xff7a6a, BlueTone = 0x7ab8ff;
+    public const uint RedTone = 0xff7a6a, BlueTone = 0x7ab8ff, Groove = 0x3a4048;
     string label = "";
     public PvpTeamScoreView View { get; }
     public override WindowView Shown => View;
@@ -108,17 +108,21 @@ public sealed class PhonePvpTeamScoreCard : PhoneCardWindow
         int g = M.Gap, middle = box.Y + box.H / 2, wide = ScoreWide, size = M.Text(60);
         var at = new PhoneRect(box.X + wide + g, box.Y, ButtonWide, M.Button);
         int full = wide - g, low = box.Bottom - M.S(10);
-        int red = (int)Math.Round(full * PvpTeamScoreView.ShareOf(View.Red)), blue = (int)Math.Round(full * PvpTeamScoreView.ShareOf(View.Blue));
-        if (red > 0) Area.Parts.Add(Bar("red share", new PhoneRect(at.X - g - red, low, red, M.S(10)), RedTone));
-        if (blue > 0) Area.Parts.Add(Bar("blue share", new PhoneRect(at.Right + g, low, blue, M.S(10)), BlueTone));
+        int red = Long(View.Red), blue = Long(View.Blue);
+        Area.Parts.Add(Bar("red share", new PhoneRect(at.X - g - full, low, full, M.S(10)), at.X - g - red, red, RedTone));
+        Area.Parts.Add(Bar("blue share", new PhoneRect(at.Right + g, low, full, M.S(10)), at.Right + g, blue, BlueTone));
         Area.Parts.Add(Kit.Text("red", Number(View.Red), size, RedTone, box.X + wide / 2, middle, PhoneAlign.Middle, wide));
         Area.Parts.Add(Kit.Text("blue", Number(View.Blue), size, BlueTone, box.Right - wide / 2, middle, PhoneAlign.Middle, wide));
         Area.Parts.Add(Kit.Button("result", at, label, () => View.Toggle(), PhoneLook.Grey, size: M.S(40)));
 
-        static PhonePart Bar(string name, PhoneRect at, uint tone)
+        // a team that has points shows at least a dot: the first ones are less than a pixel of the bar
+        int Long(int score) => score <= 0 ? 0 : Math.Max(M.S(10), (int)Math.Round(full * PvpTeamScoreView.ShareOf(score)));
+        // (in the bar's groove: alone the dot would look like a fault of the picture)
+        static PhonePart Bar(string name, PhoneRect at, int from, int wide, uint tone)
         {
             var p = new PhonePart { Name = name, Kind = PhoneKind.Picture, Box = at };
-            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, at, tone));
+            p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, at, Groove));
+            if (wide > 0) p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, at with { X = from, W = wide }, tone));
             return p;
         }
     }

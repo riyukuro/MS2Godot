@@ -237,7 +237,7 @@ public class PvPRankingDialogTests
         Assert.That(Rt.ToInt32(h.Get(h.Get(h.Child("m_list"), "dataProvider"), "length")), Is.EqualTo(12));
     }
 
-    /// <summary>SetLastResult: a rank above 0 shows the reward line (common 0x401 with the reward item's name and the rank) without
+    /// <summary>SetLastResult: a rank above 0 shows the reward line (common 0x401 with the reward item's name and the row's count, not the rank) without
     /// a runtime error for the movie's missing setRewardText; rank 0 hides the line; the rank is kept before the movie loads and shown
     /// by the open.</summary>
     [Test, GameData]
@@ -250,12 +250,15 @@ public class PvPRankingDialogTests
         var (h, rt) = Load(c);
         Assert.That(rt.Errors, Is.Empty);
         var t = tables;
-        string line = ClientFormat.Format(t.Common(PvPResultDialogController.RewardTextId), t.StringTableText(1, c.RewardItem), 2);
+        string line = ClientFormat.Format(t.Common(PvPResultDialogController.RewardTextId), t.StringTableText(1, c.RewardItem), (int)c.SentRows[1]["rewardCount"]);
         Assert.That(line, Is.Not.Empty);
+        Assert.That((int)c.SentRows[1]["rewardCount"], Is.GreaterThan(2));
         Assert.That(c.LastResultText, Is.EqualTo(line));
         var msg = h.Child("m_rewardMessage");
         Assert.That(Rt.ToBoolean(h.Get(msg, "visible")), Is.True);
         Assert.That(Text(h, msg, "m_rewardText.text"), Is.EqualTo(line));
+        c.SetLastResult(PvPResultDialogController.RewardRanks + 1);      // no reward: no line that says "x0"
+        Assert.That(c.LastResultText, Is.Empty);
         c.SetLastResult(0);
         Assert.That(c.LastResultText, Is.Empty);
         Assert.That(Rt.ToBoolean(h.Get(msg, "visible")), Is.False);

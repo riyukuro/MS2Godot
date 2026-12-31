@@ -9,7 +9,6 @@ public sealed partial class PvpResultCanvas : PvpListCanvas
 {
     public const string Movie = "uipvpresultdialog";
     const string Dialog = "pvp_result_dialog", Row = "pvp_result_member", Medal = Row + "/m_rankMedal", Reward = "m_rewardMessage", RewardPath = Dialog + "/" + Reward;
-    const int Medals = 3;
     const double IconSize = 60, SmallIcon = 26;
     static readonly string[] fields = ["m_rankText", "m_score", "m_kill", "m_death", "m_damage", "m_rewardCount"];
     static readonly StringName NodeName = "PvpResultCanvas";
@@ -27,7 +26,7 @@ public sealed partial class PvpResultCanvas : PvpListCanvas
     {
         Frame(p, Dialog); p.Get(RewardPath);
         AskRow(p, Row, fields); Only(p, Row, Gone); AskJobs(p);
-        for (int i = 1; i <= Medals; i++) p.Get(Medal, i);
+        for (int i = 1; i <= PvpResultView.Medals; i++) p.Get(Medal, i);
         Rests(p, Leave);
         AskBar(p, ListBar, PvpResultWindow.BarWide, PvpResultWindow.ListHigh - 2 * PvpResultWindow.Arrow);
     }
@@ -53,7 +52,7 @@ public sealed partial class PvpResultCanvas : PvpListCanvas
     {
         var r = view.Rows[index];
         var l = v.Under;
-        if (view.Ended && r.Place is >= 1 and <= Medals) DrawPicture(l, pics.Get(Medal, r.Place), pics.PlaceOf(Row, "m_rankMedal") ?? Vector2.Zero);
+        if (view.HasMedal(r)) DrawPicture(l, pics.Get(Medal, r.Place), pics.PlaceOf(Row, "m_rankMedal") ?? Vector2.Zero);
         Cell(l, Row, "m_rankText", r.Rank, r);
         DrawJob(l, Row, r, Vector2.Zero);
         Cell(l, Row, NameField, r.Name, r);

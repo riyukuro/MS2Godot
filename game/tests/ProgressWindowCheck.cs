@@ -402,6 +402,7 @@ public partial class ProgressDriver : Node
             (early[name], ownParts[name]) = (it.EarlyBreaks.ToList(), it.OwnParts.ToList());
         }
         if (Page is not { } page || !measure) return;
+        if (page is PhoneCardWindow) image = await OnPlainGround();
         var set = ((PhonePageCanvas)Movie.View.Native).Set;
         var c = PhoneMeasure.Of(page, set.Ink, set.Art, image);
         GD.Print($"   {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
@@ -409,6 +410,18 @@ public partial class ProgressDriver : Node
         bool wordless = it.OwnWord is { } own && Field<UiAssets>("assets").Str(own).StartsWith('$');
         foreach (var f in c.Faults.Where(f => !(wordless && f.EndsWith("is a key or markup, not a text"))).Where(f => (page.Note.Hidden || !f.Contains("something of it shows")) && it.Beside?.IsMatch(f) != true).Take(12)) Check(false, $"{name}: {f}");
         if (it.Beside != null) foreach (var f in LobbyWindowsDriver.PressFaults(page).Where(f => f != "nothing can be pressed" || !it.Beside.IsMatch(f))) Check(false, $"{name}: {f}");
+    }
+
+    /// <summary>The screen with nothing but the card: the game shows through a card, and its edges are not the card's.</summary>
+    async Task<Image> OnPlainGround()
+    {
+        var ground = new ColorRect { Color = new Color(0.36f, 0.4f, 0.38f), Position = new Vector2(-10000, -10000), Size = new Vector2(30000, 30000), MouseFilter = Control.MouseFilterEnum.Ignore };
+        Movie.View.AddChild(ground);
+        Movie.View.MoveChild(ground, 0);
+        for (int i = 0; i < 2; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = GetViewport().GetTexture().GetImage();
+        ground.Free();
+        return image;
     }
 
     // ---- the run

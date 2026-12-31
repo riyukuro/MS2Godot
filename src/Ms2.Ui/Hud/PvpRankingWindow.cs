@@ -134,7 +134,7 @@ public sealed class PhonePvpRankingCard : PhoneCardWindow
         Area.Parts.Add(Kit.Text(name + " rank", row.Rank, size, tone, at.X + rank / 2, middle, PhoneAlign.Middle, rank));
         if (row.Job is { } job)
         {
-            int sign = Math.Min(at.H, M.S(48));
+            int sign = Math.Min(at.H - M.Gap, M.S(48));      // the signs of two rows never touch
             var p = new PhonePart { Name = name + " job", Kind = PhoneKind.Picture, Box = new PhoneRect(x, middle - sign / 2, sign, sign) };
             p.Icons.Add(new PhoneIcon(PvpJobs.Phone(job), p.Box));
             Area.Parts.Add(p);

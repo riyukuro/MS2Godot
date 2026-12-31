@@ -22,12 +22,14 @@ public sealed class PvpResultView : WindowView
     public string Reward { get; private set; } = "";
     public string RewardIcon { get; private set; } = "";
     /// <summary>The battle is over: the first three have their medals.</summary>
-    public bool Ended => Reward.Length > 0;
+    public bool Ended { get; private set; }
+    public const int Medals = 3;
+    public bool HasMedal(PvpRowView r) => Ended && r.Place is >= 1 and <= Medals;
 
-    public void ShowReward(string text, string icon)
+    public void ShowLast(bool ended, string text, string icon)
     {
-        if (text == Reward && icon == RewardIcon) return;
-        (Reward, RewardIcon) = (text, icon);
+        if ((ended, text, icon) == (Ended, Reward, RewardIcon)) return;
+        (Ended, Reward, RewardIcon) = (ended, text, icon);
         Moved();
     }
 
@@ -109,7 +111,7 @@ public sealed class PhonePvpResultWindow : PhoneProgressWindow
 {
     public const int LayoutWidth = 2400;
     /// <summary>The pictures a phone draws it with.</summary>
-    public static readonly string[] Pictures = PvpJobs.Pictures;
+    public static readonly string[] Pictures = [.. PvpJobs.Pictures, .. Enumerable.Range(1, PvpResultView.Medals).Select(Medal)];
     const int RowHigh = 104, Letters = 38;
     /// <summary>Where the columns end, in hundredths of the row: the names begin after the place and the job's sign.</summary>
     const int RankEnd = 8, NameEnd = 40, ScoreEnd = 52, KillEnd = 62, DeathEnd = 72, DamageEnd = 87, RewardEnd = 99;
@@ -131,6 +133,7 @@ public sealed class PhonePvpResultWindow : PhoneProgressWindow
     public override void Start() { SetTitle(PhoneMarkup.Text(T(PvpResultView.TitleKey)), null); MarkAll(); }
 
     static int At(int width, int hundredths) => width * hundredths / 100;
+    static string Medal(int place) => "uipvpresultdialog#pvp_result_member/m_rankMedal@" + place;
 
     protected override void Build(PhoneArea area)
     {
@@ -152,7 +155,12 @@ public sealed class PhonePvpResultWindow : PhoneProgressWindow
         page.Parts.Add(Kit.Button("leave", foot with { X = foot.Right - leave, W = leave }, PhoneMarkup.Text(T(PvpResultView.CloseKey)), () => View.Leave(), PhoneLook.Yellow, size: M.Big));
         if (View.Reward.Length == 0) return;
         int icon = View.RewardIcon.Length == 0 ? 0 : foot.H, text = foot.X + icon + (icon == 0 ? 0 : g);
-        if (icon > 0) page.Parts.Add(new PhonePart { Name = "reward icon", Kind = PhoneKind.Picture, Box = new PhoneRect(foot.X, foot.Y, icon, icon), Key = View.RewardIcon });
+        if (icon > 0)
+        {
+            var sign = new PhonePart { Name = "reward icon", Kind = PhoneKind.Picture, Box = new PhoneRect(foot.X, foot.Y, icon, icon) };
+            sign.Icons.Add(new PhoneIcon(View.RewardIcon, sign.Box));
+            page.Parts.Add(sign);
+        }
         page.Parts.Add(Kit.Text("reward", PhoneMarkup.Text(View.Reward), M.Text(42), PhoneKit.Gold, text, foot.Y + foot.H / 2, width: foot.Right - leave - g - text));
     }
 
@@ -161,6 +169,7 @@ public sealed class PhonePvpResultWindow : PhoneProgressWindow
         var p = Card("row " + Id(index), box, null, r.Me ? PhoneLook.CardOn : PhoneLook.Card);
         int g = M.Gap, w = box.W, middle = box.Y + box.H / 2, size = M.Text(Letters), sign = Math.Min(box.H - g, M.S(56)), x = At(w, RankEnd) + g;
         uint tone = r.Offline ? 0x8a929cu : r.Me ? PhoneKit.Gold : PhoneKit.White;
+        if (View.HasMedal(r)) p.Icons.Add(new PhoneIcon(Medal(r.Place), new PhoneRect(At(w, RankEnd) / 2 - sign / 2, middle - sign / 2, sign, sign)));
         Kit.Put(p, r.Rank, size, tone, At(w, RankEnd) / 2, middle, At(w, RankEnd), align: PhoneAlign.Middle);
         if (r.Job is { } job && job > 0) p.Icons.Add(new PhoneIcon(PvpJobs.Phone(job), new PhoneRect(x, middle - sign / 2, sign, sign)));
         Kit.Put(p, r.Name, size, tone, x + sign + g, middle, At(w, NameEnd) - x - sign - g);

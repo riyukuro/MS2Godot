@@ -28,7 +28,7 @@ public sealed partial class PvPResultDialogController : UiController
     public const int DefaultMode = 2, DefaultRewardItem = 90000006;
     /// <summary>CPvPInfo modes: free for all and one punch (IsOnePunchMode, pvpinfo.cpp:78).</summary>
     public const int FfaMode = 2, OnePunchMode = 5;
-    /// <summary>The reward line's format (FormatStringId 0x401: the item's name, the rank).</summary>
+    /// <summary>The reward line's format (FormatStringId 0x401 "Reward: {0} x{1}": the item's name, how many).</summary>
     public const int RewardTextId = 0x401;
     /// <summary>The rows that get a reward by rank (1 to 10, the constants' ten counts).</summary>
     public const int RewardRanks = 10;
@@ -129,28 +129,30 @@ public sealed partial class PvPResultDialogController : UiController
 
     /// <summary>
     /// SetLastResult (@0x141343da0): the rank is kept (m_180); with the movie, a rank above 0 makes the reward line (common 0x401
-    /// with the reward item's name and the rank) for setRewardText, and the item's icon goes to setRewardIcon; then
+    /// with the reward item's name and a number) for setRewardText, and the item's icon goes to setRewardIcon; then
     /// showLastResult(rank, line), the line empty for any other rank. The movie has no setRewardText (its Invoke finds no
     /// method), so it is called only when the movie has it.
+    /// The original writes the rank as the number, so the winner of 30 reads "x1" beside a row that says x30. Here it is the
+    /// row's own count (<see cref="RewardCount"/>), and a rank that gets nothing has no line.
     /// </summary>
     public void SetLastResult(int rank)
     {
         LastRank = rank;
         if (Host?.Entity == null) return;
         string text = "";
-        if (rank > 0)
+        if (rank > 0 && RewardCount(rank, Ranking.At(rank)) is > 0 and var many)
         {
-            text = ClientFormat.Format(Tables?.Common(RewardTextId) ?? "", Tables?.StringTableText(1, RewardItem) ?? "", rank);
+            text = ClientFormat.Format(Tables?.Common(RewardTextId) ?? "", Tables?.StringTableText(1, RewardItem) ?? "", many);
             if (Native != null)
             {
-                Native.ShowReward(LastResultText = text, RewardIcon() ?? "");
+                Native.ShowLast(true, LastResultText = text, RewardIcon() ?? "");
                 return;
             }
             if (Host.Has(Host.Entity, "setRewardText")) Host.Invoke(Host.Entity, "setRewardText", text);
             if (RewardIcon() is { } icon) Host.Invoke(Host.Entity, "setRewardIcon", icon);
         }
         LastResultText = text;
-        if (Native != null) Native.ShowReward("", "");
+        if (Native != null) Native.ShowLast(rank > 0, "", "");
         else Host.Invoke(Host.Entity, "showLastResult", rank, text);
     }
 
@@ -169,29 +171,11 @@ public sealed partial class PvPResultDialogController : UiController
     /// <summary>
     /// FUN_141344210 (@0x141344210): needs a row and a local PC. rank, charName, rankText ("-" unless HasRank and online), score,
     /// kill, death, damage, isOffline, isMe, job (the field PC's sub job, else 0), rewardIcon (the reward item's icon or "") and
-    /// rewardCount: 0 offline; a ranked row (HasRank) at 1 to 10 gets the mode's count for its rank (free for all adds the
-    /// addition rate per kill), a ranked row past 10 gets 0; an unranked row gets the mode's tenth count. Modes other than 2
-    /// and 5 get 0.
+    /// rewardCount (<see cref="RewardCount"/>).
     /// </summary>
     Dictionary<string, object> Row(int rank, PvpRankingList.Row entry)
     {
         if (entry == null || OwnCharacterId() is not long own) return null;
-        var t = Tables;
-        int count = 0;
-        if (!entry.Online) count = 0;
-        else if (entry.HasRank)
-        {
-            if (rank > 0 && rank <= RewardRanks && t != null)
-            {
-                if (Mode == FfaMode) count = t.PvpFfaRewardCounts[rank - 1] + t.PvpFfaAdditionRewardRate * entry.Kill;
-                else if (Mode == OnePunchMode) count = t.PvpOnePunchRewardCounts[rank - 1];
-            }
-        }
-        else if (t != null)
-        {
-            if (Mode == FfaMode) count = t.PvpFfaRewardCounts[RewardRanks - 1];
-            else if (Mode == OnePunchMode) count = t.PvpOnePunchRewardCounts[RewardRanks - 1];
-        }
         return new Dictionary<string, object>
         {
             ["rank"] = rank,
@@ -205,7 +189,22 @@ public sealed partial class PvPResultDialogController : UiController
             ["isMe"] = own == entry.CharacterId,
             ["job"] = FieldPcSubJob(entry.CharacterId) ?? 0,
             ["rewardIcon"] = RewardIcon() ?? "",
-            ["rewardCount"] = count,
+            ["rewardCount"] = RewardCount(rank, entry),
         };
+    }
+
+    /// <summary>
+    /// How many of the reward item a row gets (in FUN_141344210): 0 offline; a ranked row (HasRank) at 1 to 10 gets the mode's
+    /// count for its rank (free for all adds the addition rate per kill), a ranked row past 10 gets 0; an unranked row gets the
+    /// mode's tenth count. Modes other than 2 and 5 get 0. A rank whose row did not come (null) counts as ranked, without kills.
+    /// </summary>
+    int RewardCount(int rank, PvpRankingList.Row entry)
+    {
+        if (Tables is not { } t || entry is { Online: false }) return 0;
+        int at = entry is { HasRank: false } ? RewardRanks : rank;
+        if (at < 1 || at > RewardRanks) return 0;
+        if (Mode == OnePunchMode) return t.PvpOnePunchRewardCounts[at - 1];
+        if (Mode != FfaMode) return 0;
+        return t.PvpFfaRewardCounts[at - 1] + (entry is { HasRank: true } ? t.PvpFfaAdditionRewardRate * entry.Kill : 0);
     }
 }
