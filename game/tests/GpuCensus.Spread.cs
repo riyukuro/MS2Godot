@@ -93,6 +93,8 @@ public sealed partial class GpuCensus
         var worst = new StringBuilder();
         foreach (int i in Enumerable.Range(0, frames).OrderByDescending(i => spreadMs[i]).Take(Math.Max(1, frames / 100))) worst.Append(CultureInfo.InvariantCulture, $" {i + 1}:{spreadMs[i]:F1}");
         GD.Print($"census-spread-worst {name}{worst}");
+        // every frame's time in its order: other shares, and how large a loss a limit sees, can be worked out from the log later
+        GD.Print($"census-spread-times {name} {string.Join(" ", spreadMs.Select(Num))}");
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-spread-device {name} {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
         if (Env("MS2_CENSUS_SHOT").Length > 0) GetViewport().GetTexture().GetImage().SavePng(Env("MS2_CENSUS_SHOT"));
