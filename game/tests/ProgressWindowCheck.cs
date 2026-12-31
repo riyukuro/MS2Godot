@@ -378,6 +378,14 @@ public partial class ProgressDriver : Node
     {
         if (aside) await Aside();
         if (Page != null && MouseCursorLayer.Instance is { } pointer) pointer.Visible = false;      // fingers have none
+        // what is measured has to say what is drawn: no second passes between the two
+        bool held = Page != null && measure && it.HoldTimes(true);
+        try { await Pictured(name, measure); }
+        finally { if (held) it.HoldTimes(false); }
+    }
+
+    async Task Pictured(string name, bool measure)
+    {
         await Seconds(0.4);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var image = GetViewport().GetTexture().GetImage();
