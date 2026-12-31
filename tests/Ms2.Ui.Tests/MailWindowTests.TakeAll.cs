@@ -248,13 +248,7 @@ public partial class MailWindowTests
         Assert.That(b.W.Waiting, Is.True);
         void Frames(int n) { for (int i = 0; i < n; i++) b.C.Process(); }
         Frames(200);
-        long least = long.MaxValue;
-        for (int k = 0; k < 5; k++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            Frames(100);
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
+        long least = Alloc.Least(() => Frames(100));
         Assert.That(b.W.Waiting, Is.True);
         Assert.That(least, Is.Zero);
     }
