@@ -115,7 +115,8 @@ public sealed class NativeWindowArt
         while (art.taken < art.files.Count)
         {
             string file = art.files[art.taken];
-            if (assets.AtlasOnItsWay(file) || Stopwatch.GetElapsedTime(from).TotalMilliseconds >= TakeMs) return false;
+            // one that another part named, and reads only when a frame takes its others, is read here: nobody may ever take those
+            if (assets.ComesByItself(file) || Stopwatch.GetElapsedTime(from).TotalMilliseconds >= TakeMs) return false;
             art.Pictures.TakePage(file);
             art.taken++;
         }
