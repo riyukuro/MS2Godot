@@ -305,13 +305,10 @@ public class StreamerModeOpenWindowTests
     static WeddingProxyState Married(byte state) => new(1, state, Now - 86400, Now - 3 * 86400, new WeddingPartner(10, 1, Own, true), new WeddingPartner(20, 2, First, true), 0,
         "groom words", "bride words", "", "", Array.Empty<WeddingLogEntry>());
 
-    /// <summary>The GMS2 data has no wedding texts, so there the window has no name to draw.</summary>
     [Test, GameData]
     public void TheMarriedCouple()
     {
         var m = Rebuilt(Switched(out var mode), new GameTables(Packs(), "en"));
-        Assert.That(string.IsNullOrEmpty(m.Tables.Common("s_wedding_dialog_couple_name")), Is.EqualTo(DataSets.Name == "gms2"));
-        if (DataSets.Name == "gms2") return;
         var c = new WeddingDialogController
         {
             ProxyOf = () => Married(2), CharacterId = 10, Quests = new QuestTable("NA", _ => true), State = new WeddingDialogTests.FakeState(Array.Empty<Ms2.Quest.QuestRecord>()),
@@ -320,13 +317,10 @@ public class StreamerModeOpenWindowTests
         SwitchTexts("married couple", c, m, mode, Load(c, m), Own, First);
     }
 
-    /// <summary>The GMS2 data has no wedding texts, so there the window has no name to draw.</summary>
     [Test, GameData]
     public void TheOpenWeddingHalls()
     {
         var m = Rebuilt(Switched(out var mode), new GameTables(Packs(), "en"));
-        Assert.That(string.IsNullOrEmpty(m.Tables.Common("s_wedding_hall_list_name")), Is.EqualTo(DataSets.Name == "gms2"));
-        if (DataSets.Name == "gms2") return;
         var manager = new WeddingManagerState { GmGrade = () => 99 };
         manager.OnPacket(new WeddingPacket(0x18) { Id = 11, Ticket = new WeddingHallTicket(11, 1, 1, Now + 3600, true, 5, 6, First, Second, default, 0) });
         manager.OnPacket(new WeddingPacket(0x18) { Id = 12, Ticket = new WeddingHallTicket(12, 1, 1, Now - 600, true, 5, 6, First, Second, default, 0) });

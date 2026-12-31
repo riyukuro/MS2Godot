@@ -219,10 +219,7 @@ public class WeddingDialogTests
         var withExp = wedding.FirstOrDefault(q => q.Complete.WeddingExp != 0);
         if (withExp != null)
         {
-            // ApplyTextTooltip shows nothing for an empty text: the GMS2 data has no s_wedding_dialog_page_wedding_exp_tooltip
-            bool text = !string.IsNullOrEmpty(model.Tables.Common("s_wedding_dialog_page_wedding_exp_tooltip"));
-            TestContext.WriteLine($"exp tooltip text {(text ? "in" : "not in")} the string table");
-            Assert.That(c.GetTooltip(new object[] { "exp", (uint)withExp.Id }) != null, Is.EqualTo(text), "the exp column's tooltip");
+            Assert.That(c.GetTooltip(new object[] { "exp", (uint)withExp.Id }), Is.Not.Null, "the exp column's tooltip");
         }
         int rewards = wedding.Sum(q => Math.Min(2, q.Complete.ChoiceRewards.Count));
         int Slots() => model.ItemSlots.Keys.Count(k => k.StartsWith("UIWeddingPageMission_", StringComparison.Ordinal));

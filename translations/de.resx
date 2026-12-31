@@ -216,6 +216,204 @@ auf der Hochzeitstafel</value>
     <value>* Nur wer den Saal gebucht hat, kann die Buchung ändern oder absagen, und nicht mehr in den letzten Stunden vor der Hochzeit.
 * Eine Absage braucht die Zustimmung deines Partners.</value>
   </data>
+  <data name="s_wedding_dialog_anniversary" xml:space="preserve">
+    <value>Hochzeitstag: {0}</value>
+  </data>
+  <data name="s_wedding_dialog_counter" xml:space="preserve">
+    <value>Tag {0} zusammen</value>
+  </data>
+  <data name="s_wedding_dialog_couple_message_confirm" xml:space="preserve">
+    <value>Diese Nachricht speichern? Du kannst sie jederzeit ändern, aber nur die erste bringt Zuneigung.</value>
+  </data>
+  <data name="s_wedding_dialog_couple_name" xml:space="preserve">
+    <value>{0} und {1}, verheiratet</value>
+  </data>
+  <data name="s_wedding_dialog_exp_1" xml:space="preserve">
+    <value>[+{0}] {1} Tage verheiratet</value>
+  </data>
+  <data name="s_wedding_dialog_exp_2" xml:space="preserve">
+    <value>[+{0}] Nachricht vom Bräutigam</value>
+  </data>
+  <data name="s_wedding_dialog_exp_3" xml:space="preserve">
+    <value>[+{0}] Nachricht von der Braut</value>
+  </data>
+  <data name="s_wedding_dialog_exp_4" xml:space="preserve">
+    <value>[+{0}] Der Bräutigam war online</value>
+  </data>
+  <data name="s_wedding_dialog_exp_5" xml:space="preserve">
+    <value>[+{0}] Die Braut war online</value>
+  </data>
+  <data name="s_wedding_dialog_exp_6" xml:space="preserve">
+    <value>[{0}] Der Bräutigam blieb fern</value>
+  </data>
+  <data name="s_wedding_dialog_exp_7" xml:space="preserve">
+    <value>[{0}] Die Braut blieb fern</value>
+  </data>
+  <data name="s_wedding_dialog_exp_8" xml:space="preserve">
+    <value>[+{0}] Hochzeitstag</value>
+  </data>
+  <data name="s_wedding_dialog_exp_9" xml:space="preserve">
+    <value>[+{0}] Glücksbringer des Bräutigams</value>
+  </data>
+  <data name="s_wedding_dialog_exp_10" xml:space="preserve">
+    <value>[+{0}] Glücksbringer der Braut</value>
+  </data>
+  <data name="s_wedding_dialog_exp_11" xml:space="preserve">
+    <value>[+{0}] Mission des Bräutigams erledigt</value>
+  </data>
+  <data name="s_wedding_dialog_exp_12" xml:space="preserve">
+    <value>[+{0}] Mission der Braut erledigt</value>
+  </data>
+  <data name="s_wedding_dialog_page_message" xml:space="preserve">
+    <value>Nachrichten</value>
+  </data>
+  <data name="s_wedding_dialog_page_mission" xml:space="preserve">
+    <value>Missionen</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill" xml:space="preserve">
+    <value>Fertigkeiten</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill_exist" xml:space="preserve">
+    <value>Hast du schon.</value>
+  </data>
+  <data name="s_wedding_dialog_page_wedding_exp_tooltip" xml:space="preserve">
+    <value>Zuneigung +{0}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_exp" xml:space="preserve">
+    <value>Zuneigung {0}/{1}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_grade" xml:space="preserve">
+    <value>Stufe {0}</value>
+  </data>
+  <data name="s_wedding_divorce_confirm" xml:space="preserve">
+    <value>{0} möchte die Scheidung. Stimmst du zu, endet die Ehe sofort und kostet dich nichts. Möchtest du jetzt zum Anwalt?</value>
+  </data>
+  <data name="s_wedding_divorce_mutual_msgbox" xml:space="preserve">
+    <value>{0} möchte die Scheidung. Stimmst du zu? Alles, was ihr durch die Ehe habt, geht damit verloren.</value>
+  </data>
+  <data name="s_wedding_divorce_warn" xml:space="preserve">
+    <value>Ihr bleibt bis {0} verheiratet. {1} bekommt das Geld für die Scheidung nicht zurück.</value>
+  </data>
+  <data name="s_wedding_enter_nickname" xml:space="preserve">
+    <value>Möchtest du &lt;FONT color='#FFD200'&gt;{0}&lt;/FONT&gt; heiraten?
+Wenn ja, setze das Häkchen und gib den Namen ein.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_checkbox" xml:space="preserve">
+    <value>Ja, ich will.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_final" xml:space="preserve">
+    <value>{0} jetzt heiraten? In den ersten 30 Tagen ist keine Scheidung möglich.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_error" xml:space="preserve">
+    <value>Das ist nicht der richtige Name. Bitte gib ihn noch einmal ein.</value>
+  </data>
+  <data name="s_wedding_guest_counter" xml:space="preserve">
+    <value>Gewählt: {0} / {1}</value>
+  </data>
+  <data name="s_wedding_guest_tab_friend" xml:space="preserve">
+    <value>Freunde</value>
+  </data>
+  <data name="s_wedding_guest_tab_guild" xml:space="preserve">
+    <value>Gilde</value>
+  </data>
+  <data name="s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>Nach Name</value>
+  </data>
+  <data name="s_wedding_guest_user" xml:space="preserve">
+    <value>St. {0} {1}</value>
+  </data>
+  <data name="s_wedding_hall_list_name" xml:space="preserve">
+    <value>{0} ♥ {1}</value>
+  </data>
+  <data name="s_wedding_hall_reservation_paclkage_err" xml:space="preserve">
+    <value>Dieser Planer hat keinen Saal für deine Umbuchung. Frag einen anderen Planer oder sieh noch einmal nach, wann deine Hochzeit ist.</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_hall" xml:space="preserve">
+    <value>Wähle zuerst einen Saal.</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_time" xml:space="preserve">
+    <value>Wähle zuerst eine Uhrzeit.</value>
+  </data>
+  <data name="s_wedding_invitation_error_max_user" xml:space="preserve">
+    <value>So viele Gäste kannst du nicht auf einmal einladen.</value>
+  </data>
+  <data name="s_wedding_invitation_error_user" xml:space="preserve">
+    <value>Dieser Charakter kann nicht eingeladen werden.</value>
+  </data>
+  <data name="s_wedding_invitation_message" xml:space="preserve">
+    <value>Wir heiraten!
+Komm und feiere mit uns.</value>
+  </data>
+  <data name="s_wedding_invitation_ok" xml:space="preserve">
+    <value>Deine Einladungen sind unterwegs.</value>
+  </data>
+  <data name="s_wedding_invitation_send" xml:space="preserve">
+    <value>{0} Gäste für {1} Mesos einladen?</value>
+  </data>
+  <data name="s_wedding_reservation_cancel" xml:space="preserve">
+    <value>Absagen</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_end" xml:space="preserve">
+    <value>Behalten</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_page" xml:space="preserve">
+    <value>Hochzeit absagen</value>
+  </data>
+  <data name="s_wedding_reservation_change_end" xml:space="preserve">
+    <value>So lassen</value>
+  </data>
+  <data name="s_wedding_reservation_change_page" xml:space="preserve">
+    <value>Buchung ändern</value>
+  </data>
+  <data name="s_wedding_reservation_change_request_messagebox" xml:space="preserve">
+    <value>So umbuchen?
+{0} ♥ {1}
+Saal: {2}
+Zeit: {3}</value>
+  </data>
+  <data name="s_wedding_reservation_change_start" xml:space="preserve">
+    <value>Ändern</value>
+  </data>
+  <data name="s_wedding_reservation_confirm_page" xml:space="preserve">
+    <value>Prüfen und buchen</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_checkbox" xml:space="preserve">
+    <value>Gutschein für eine Buchung nutzen</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_warn" xml:space="preserve">
+    <value>Ein Gutschein bezahlt die ganze Buchung.
+Er muss zur Klasse des Saals passen.</value>
+  </data>
+  <data name="s_wedding_reservation_next" xml:space="preserve">
+    <value>Weiter</value>
+  </data>
+  <data name="s_wedding_reservation_prev" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="s_wedding_reservation_request_messagebox" xml:space="preserve">
+    <value>Diese Hochzeit buchen?
+{0} ♥ {1}
+Saal: {2}
+Zeit: {3}</value>
+  </data>
+  <data name="s_wedding_reservation_reservation" xml:space="preserve">
+    <value>Buchen</value>
+  </data>
+  <data name="s_wedding_reservation_schedule_page" xml:space="preserve">
+    <value>Tag und Gäste</value>
+  </data>
+  <data name="s_wedding_reservation_select_page" xml:space="preserve">
+    <value>Saal wählen</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_1" xml:space="preserve">
+    <value>Gemütliche Hochzeit</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_2" xml:space="preserve">
+    <value>Festliche Hochzeit</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_3" xml:space="preserve">
+    <value>Prunkvolle Hochzeit</value>
+  </data>
   <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
     <value>Paarfoto</value>
   </data>
