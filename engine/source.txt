@@ -4,6 +4,6 @@
 # exported with are in engine/release.txt and change only when that engine has been released.
 # Fields: repository <address> | tag <the fork's tag> | commit <its full hash> | start <the commit of Godot's own release>
 repository https://github.com/riyukuro/godot-ms2.git
-tag 4.8-stable-ms18
-commit e56291f36aef50280750301ab4082f06eef98d5e
+tag 4.8-stable-ms19
+commit 71223ff13edc5875dd12314253f068e1fb696e89
 start 6b1d9928daae3867beddb1110a99468b4b09cf34
