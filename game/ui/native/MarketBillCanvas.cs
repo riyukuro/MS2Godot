@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui.Native;
 public sealed partial class MarketBillCanvas : PlacedCanvas
 {
     public const string Movie = "uimarketbilldialog";
-    const string Dialog = "UIMarketBillDialog", Item = Dialog + "_renderer_item", Option = Dialog + "_renderer_option", Price = Dialog + "_btn_price", Strike = Dialog + "_mc_textstrike", Info = Dialog + "_additionalInfo";
+    const string Dialog = "UIMarketBillDialog", Item = Dialog + "_renderer_item", Option = Dialog + "_renderer_option", Price = Dialog + "_btn_price", Info = Dialog + "_additionalInfo";
     const string Back = "export_bg_06", Goods = "export_bg_goods", Icon = "export_market_icon", Radio = "export_radio", GoldBar = "export_scroll_gold";
     const string BuyButton = "export_btn_type_b_156", GiftButton = "export_btn_type_bb_156", GiveButton = "export_btn_type_a", NameBox = "export_input_name", MessageBox = "export_input_textarea";
     const string CountField = "m_textTotal", SumsField = "m_totalFee", NamesField = "m_totalFeeText", NoticeField = "m_notice", BacksField = "m_totalPayback", BackNamesField = "m_totalPaybackText";
@@ -55,7 +55,7 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         AskCommon(p, GoldBar, MarketBillWindow.BarWide, MarketBillWindow.RowsHigh - 2 * MarketBillWindow.Arrow, MarketBillWindow.PacksHigh - 2 * MarketBillWindow.Arrow);
         p.Stretch(Back, 100, 100); p.Stretch(Goods, 100, 100); Paper(p, 0);
         Texts(p); Labels(p); Line(p); ChancesOf(p);
-        AskStrikes(p, Strike, 88); p.Get(Info); p.Get(Price); p.Get(Item);
+        p.Get(Info); p.Get(Price); p.Get(Item);
         Only(p, Item, "m_starPoint"); Only(p, Item, "m_disableGift"); Only(p, Option, "m_sale");
         IconGround(p, OfDesigner); IconGround(p, OfPremium);
         foreach (string s in new[] { BuyButton, GiftButton, GiveButton, Radio }) Rests(p, s);
@@ -215,8 +215,7 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         string before = AchieveTexts.Group(o.Price);
         var old = Named(texts, "m_originalPrice");
         DrawTextWithin(v.Over, old, before, PriceAt, old.Rect.Size.X - 4);
-        double width = StrikeWidth(Math.Min(old.Rect.Size.X, DrawnWidth(old, before) + 2));
-        DrawPicture(v.Over, StrikeOf(pics, Strike, width), PriceAt + new Vector2(old.Rect.End.X - (float)width, old.Rect.Position.Y + 9));
+        DrawStrike(v.Over, old, before, PriceAt, 9, right: true, most: old.Rect.Size.X);
     }
 
     // ---- the buttons
