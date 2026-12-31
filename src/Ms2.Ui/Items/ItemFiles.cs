@@ -43,7 +43,7 @@ public sealed class ItemFiles
     PackedRows Read(string entry, string row, bool last)
     {
         if (!packs.Exists("Xml", entry)) return null;
-        try { return new PackedRows(TableXml.Read(packs, "Xml", entry), row, last); }
+        try { return PackedRows.Read(packs, "Xml", entry, row, last); }
         catch (Exception bad) when (TableXml.Unreadable(bad)) { return null; }
     }
 

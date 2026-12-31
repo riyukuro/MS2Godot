@@ -228,7 +228,7 @@ public sealed partial class DropLayer : Node3D, IKeepsFieldEffects
         if (md == null) { NoModel++; return; }
         string icon = d.IsMeso ? null : iconPath(d);
         var item = pet || MeshByMesh || string.IsNullOrEmpty(icon) || IconEntry(icon) is not { } entry || items.Of(md) is not { } shape ? null : items.Add(shape, entry, readIcon);
-        var visual = item?.Node ?? builder.Build(md, "DropItemNIF", meshes.For(builder), glowMaterials);
+        var visual = item?.Node ?? (pet ? builder.Build(md, "DropItemNIF", meshes.For(builder), glowMaterials) : builder.BuildStill(md, "DropItemNIF", meshes.For(builder), glowMaterials));
         float scale = look.Style.Scale;
         visual.Scale = new Vector3(scale, scale, scale);
         if (pet) PlayControllers(visual, md);

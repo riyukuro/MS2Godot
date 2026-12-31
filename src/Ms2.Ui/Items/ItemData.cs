@@ -1143,7 +1143,7 @@ public sealed class ItemDataTable
     }
 
     /// <summary>LoadItemDataFile: the root's &lt;item&gt; rows with an available environment, the first row of an id kept.</summary>
-    internal LazyRows<ItemData> ParseFile(string entry) => Rows(new PackedRows(TableXml.Read(packs, "Xml", entry), "item"));
+    internal LazyRows<ItemData> ParseFile(string entry) => Rows(PackedRows.Read(packs, "Xml", entry, "item"));
 
     LazyRows<ItemData> Rows(PackedRows file) => new(file, e => FeatureElements.SelectEnvironment(packs, e), Row);
 

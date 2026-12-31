@@ -32,7 +32,7 @@ public sealed partial class RemoteLayer
     /// <summary>Held adds dressed before their prep was done: a record hit them or a packet caught up to them or changed them
     /// (for logs and checks; each one waited for its workers on the main thread).</summary>
     public static int GearForcedTakes;
-    /// <summary>Checks only: no prep counts as done until cleared, so an add stays held across frames.</summary>
+    /// <summary>Checks only: no prep counts as done until cleared, so an add, or a gear change (the own one too), stays held across frames.</summary>
     public static bool GearPrepPaused;
 
     /// <summary>An add waiting for its gear prep and the events that named its player meanwhile, in their order.</summary>
@@ -290,6 +290,10 @@ public sealed partial class RemoteLayer
         }
     }
 
+    /// <summary>A replayed gate run shows a player this many frames after its add, and waits there for its workers: the frame they are
+    /// done in differs from run to run, and with it which of the players' effects end in time to be used again. 0: as soon as they are done.</summary>
+    static readonly ulong GateHoldFrames = Ui.HudScene.GateTickMs == null ? 0ul : 8;
+
     /// <summary>The add may run: its prep is done or past <see cref="GearHoldMs"/>.</summary>
     bool GearReady(UserAddedEvent e)
     {
@@ -304,7 +308,8 @@ public sealed partial class RemoteLayer
         if (inFrame && p.Stage < 3 && PrepLater(e)) return p.Ms >= GearHoldMs;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         SpawnCost.Enter(SpawnCost.Part.Prep);
-        bool done = equip.Advance(p, false);
+        bool due = Engine.GetProcessFrames() - p.Began >= GateHoldFrames;
+        bool done = equip.Advance(p, GateHoldFrames > 0 && due) && due;
         SpawnCost.Leave();
         PrepTook(t0);
         if (done) return true;

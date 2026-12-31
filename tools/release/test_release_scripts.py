@@ -391,7 +391,7 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         self.git("push", "-q", "origin", f"HEAD:refs/tags/{self.tag}")
         shutil.rmtree(self.path("release"), ignore_errors=True)
         names = update_text.archives(self.tag)
-        files = {"MS2Godot-files.txt": f"tag {listed or self.tag}\nrepository {repository}\ntime {time or self.time}\nfile {'0' * 64} 1 - MS2Godot.pck\n", "data_MS2Godot_x/MS2Godot.dll": dll + update_text.stamp(stamp or self.time).decode()}
+        files = {"MS2Godot-files.txt": f"tag {listed or self.tag}\nrepository {repository}\ntime {time or self.time}\nfile {'0' * 64} 1 - MS2Godot.pck\n", "data_MS2Godot_x/MS2Godot.dll": dll + update_text.update_pack.stamp(stamp or self.time).decode()}
         write(self.path("release", names["android"]), "apk")
         with zipfile.ZipFile(self.path("release", names["windows"]), "w") as z:
             for name, text in files.items():
@@ -565,7 +565,11 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         for stamp in ("0", "1700000000"):
             self.release(stamp=stamp)
             self.refused("does not name the time of its commit")
-        self.assertIn("<_Parameter1>Ms2CommitUnix</_Parameter1>", read(REPO, "game", "MS2Godot.csproj"))
+        project = read(REPO, "game", "MS2Godot.csproj")
+        self.assertIn("<_Parameter1>Ms2CommitUnix</_Parameter1>", project)
+        # MSBuild runs a command on Windows from a batch file, where "--format=%ct" arrives as "--format=ct"
+        for command in re.findall(r'<Exec Command="(git [^"]*)"', project):
+            self.assertNotIn("%", command)
 
     def test_a_package_that_does_not_pass_is_not_signed(self):
         for platform, name in update_text.archives(self.tag).items():

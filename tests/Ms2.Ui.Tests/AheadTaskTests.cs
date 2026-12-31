@@ -38,6 +38,35 @@ public class AheadTaskTests
         finally { open.Set(); drained.Wait(TimeSpan.FromSeconds(30)); }
     }
 
+    /// <summary>The perf gate's switch (<see cref="AheadTask.WaitForWorker"/>): the waiter leaves the work to a worker also when none has begun it.</summary>
+    [Test]
+    public void WithTheGatesSwitchTheWaiterNeverDoesTheWork()
+    {
+        using var open = new ManualResetEventSlim();
+        ThreadPool.GetMinThreads(out int workers, out _);
+        int queued = Math.Max(workers, Environment.ProcessorCount) + 200, left = queued;
+        using var drained = new ManualResetEventSlim();
+        for (int i = 0; i < queued; i++)
+            ThreadPool.UnsafeQueueUserWorkItem(_ => { open.Wait(); if (Interlocked.Decrement(ref left) == 0) drained.Set(); }, null);
+        AheadTask.WaitForWorker = true;
+        try
+        {
+            int by = 0, got = 0, waiter = 0;
+            var t = new Thread(() =>
+            {
+                waiter = Environment.CurrentManagedThreadId;
+                got = AheadTask.Take(AheadTask.Run(() => { by = Environment.CurrentManagedThreadId; return 7; }));
+            }) { IsBackground = true };
+            t.Start();
+            t.Join(200);        // long enough for a waiter that does it itself
+            open.Set();
+            Assert.That(t.Join(TimeSpan.FromSeconds(30)));
+            Assert.That(got, Is.EqualTo(7));
+            Assert.That(by, Is.Not.EqualTo(waiter));
+        }
+        finally { AheadTask.WaitForWorker = false; open.Set(); drained.Wait(TimeSpan.FromSeconds(30)); }
+    }
+
     [Test]
     public void AWorkerDoesItWhenNobodyWaits()
     {

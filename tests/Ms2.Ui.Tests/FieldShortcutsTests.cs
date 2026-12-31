@@ -242,7 +242,7 @@ public class FieldShortcutsTests
     {
         KeyTable.MoveUpAction, KeyTable.MoveDownAction, KeyTable.MoveLeftAction, KeyTable.MoveRightAction,
         KeyTable.JumpAction, KeyTable.InteractAction, KeyTable.WalkAction, KeyTable.CrawlAction, KeyTable.CancelAction,
-        KeyTable.PhotoModeAction,
+        KeyTable.PhotoModeAction, KeyTable.BuildUndoAction, KeyTable.BuildRedoAction,
         Ms2.Ui.Hud.ActionTooltipController.ActionKey1dCode,
         Ms2.Formats.World.CameraZoomInput.ZoomInAction, Ms2.Formats.World.CameraZoomInput.ZoomOutAction,
         CameraAngleToggle.Action,

@@ -127,14 +127,16 @@ public partial class ShaderCompileCheck : Node
 
     /// <summary>Names that come with another alone, and pairs that never come together: the depth write and the blend equations of a
     /// blended mesh (ModelBuilder.GlowVariant, FieldShader, FadeMaterial, ShellMaterial), the traced pose of a posed one
-    /// (BakedSkinDefines), the shimmer that has no colour to blend (FieldShader), and an environment map on a mesh with a clamped
-    /// or filtered map, which no model of either data set has. map_modes_check holds every form the models take against
+    /// (BakedSkinDefines), the shimmer that has no colour to blend (FieldShader), an environment map on a mesh with a clamped
+    /// or filtered map, which no model of either data set has, and the form without the alpha test on a blended or shimmer mesh,
+    /// which keeps the test (ModelBuilder.SolidDefine). map_modes_check holds every form the models take against
     /// <see cref="FormKeys"/>, so one of these that does come is reported there.</summary>
     static readonly (string Name, string With)[] Needs =
     {
         ("ADD", "BLEND"), ("ZWRITE", "BLEND"), ("FADE", "BLEND"), ("SHELL", "BLEND"), ("POSE_TRACED", "BAKED_SKIN"),
     };
-    static readonly (string A, string B)[] Apart = { ("SHIMMER", "BLEND"), ("MAP_MODES", "ENV_MAP"), ("SHELL", "CASTER"), ("SHELL", "ADD") };
+    static readonly (string A, string B)[] Apart = { ("SHIMMER", "BLEND"), ("MAP_MODES", "ENV_MAP"), ("SHELL", "CASTER"), ("SHELL", "ADD"),
+        ("SOLID", "BLEND"), ("SOLID", "SHIMMER") };
 
     /// <summary>The stand-in of a refused shader (ShaderStandIn) is any form's; it leaves code out, so it is built with one other name at most.</summary>
     static bool Occurs(string[] on, string[] tested) => !(on.Contains("STANDIN") && on.Length > 2) &&

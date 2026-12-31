@@ -86,8 +86,8 @@ public sealed partial class ItemOptionTables
     /// <summary>One of the three kinds of option files has a row of the code and grade. The client keeps them all in one table, so a group without
     /// options of its own still takes its number for the count (CItemOptionTable::MakeGroup, GMS2_64 @0x14038d490).</summary>
     bool HasGms2Row(int code, int grade) =>
-        StaticPicksOf().ContainsKey(StaticKey(code, grade)) || (Randoms().TryGetValue(code, out var random) && random.TryGrade(grade, out _))
-        || (Constants().TryGetValue(code, out var constant) && constant.Exists(c => c.Grade == grade));
+        StaticPicksOf().ContainsKey(StaticKey(code, grade)) || Randoms().Get(code)?.TryGrade(grade, out _) == true
+        || Constants().Get(code)?.Exists(c => c.Grade == grade) == true;
 
     /// <summary>The rows of an item's static group and how many it gets; null without a row of just this grade.</summary>
     (List<MadeRow> Rows, int Count) Gms2StaticGroup(ItemData d, int rank)

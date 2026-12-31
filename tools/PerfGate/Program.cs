@@ -6,9 +6,14 @@ using System.Text.Json.Nodes;
 //   PerfGate baseline OUT.json RUN.json...        a baseline with limits from one or more summarized runs
 //   PerfGate baseline-add BASELINE.json PREFIX RUN...   the baseline's rows whose names start with PREFIX made anew
 //                                                 from these runs (the rest kept as they are), e.g. new rows' limits
+//   PerfGate raised OLD.json NEW.json             the limits NEW raises over OLD, each with its reason from NEW's "reasons";
+//                                                 exit 1 when one has none
 //   PerfGate compare BASELINE.json RUN.json       exit 1 when any count is past its limit (or missing), else 0
 //   PerfGate images DIR                           the game build's libraries in DIR whose r2r/ image is of the same
 //                                                 build (MVID): prints their count, exit 2 when any has none or another's
+//   PerfGate spread OUT.json ROUND_DIR...         one run of tools/perfgate/spread.sh from its rounds' logs (Spread.cs)
+//   PerfGate spread-baseline BASELINE.json RUN... the limits of the runs' machine made anew, the other machines' kept
+//   PerfGate spread-compare BASELINE.json RUN.json  exit 1 when a worst 1 % or 0.1 % is past its limit
 // Every command exits 2 on an error: a missing or bad file, a session without the inputs' fingerprint, runs whose
 // inputs differ, or (compare) a run whose inputs are not the baseline's ("inputs differ, rebuild the baseline").
 // A metric whose name ends in "ms" is a time: recorded and printed (median and worst against the baseline's), never a
@@ -22,9 +27,13 @@ try
     switch (args[0])
     {
         case "summarize": Write(args[1], Summarize(args.Skip(2).Select(Load).ToList())); return 0;
-        case "baseline": Write(args[1], Baseline(args.Skip(2).Select(Load).ToList())); return 0;
+        case "baseline": Write(args[1], WithReasons(Baseline(args.Skip(2).Select(Load).ToList()), args[1])); return 0;
         case "baseline-add" when args.Length >= 4: Write(args[1], BaselineAdd(Load(args[1]), args[2], args.Skip(3).Select(Load).ToList())); return 0;
+        case "raised": return Raised(Load(args[1]), Load(args[2]));
         case "compare": return Compare(Load(args[1]), Load(args[2]));
+        case "spread": Write(args[1], Spread.Collect(args[2..])); return 0;
+        case "spread-baseline": Write(args[1], Spread.Baseline(File.Exists(args[1]) ? Load(args[1]) : null, args.Skip(2).Select(Load).ToList())); return 0;
+        case "spread-compare": return Spread.Compare(Load(args[1]), Load(args[2]));
         case "images": Console.WriteLine(Images(args[1])); return 0;
         default: return Usage();
     }
@@ -39,7 +48,7 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Jso
 
 static int Usage()
 {
-    Console.Error.WriteLine("PerfGate summarize OUT SESSION... | baseline OUT RUN... | baseline-add BASELINE PREFIX RUN... | compare BASELINE RUN | images DIR");
+    Console.Error.WriteLine("PerfGate summarize OUT SESSION... | baseline OUT RUN... | baseline-add BASELINE PREFIX RUN... | raised OLD NEW | compare BASELINE RUN | images DIR | spread OUT ROUND_DIR... | spread-baseline BASELINE RUN... | spread-compare BASELINE RUN");
     return 2;
 }
 
@@ -114,13 +123,23 @@ static JsonObject Summarize(List<JsonObject> sessions)
     var inputs = Inputs(sessions.Select((o, i) => ($"session {i + 1}", o)));
     var m = new SortedDictionary<string, List<double>>(StringComparer.Ordinal);
     void Add(string name, JsonNode v) { if (!m.TryGetValue(name, out var l)) m[name] = l = new(); l.Add(v.GetValue<double>()); }
+    // atlas_main_bytes is no row of its own: atlas_main_reads counts those reads
     void AddAll(string prefix, JsonObject o, params string[] skip)
     {
         foreach (var (k, v) in o)
-            if (v is JsonValue jv && jv.TryGetValue<double>(out _) && !skip.Contains(k)) Add(prefix + "." + k, v);
+            if (v is JsonValue jv && jv.TryGetValue<double>(out _) && k != "atlas_main_bytes" && !skip.Contains(k)) Add(prefix + "." + k, v);
     }
     int n = 0, gpuN = 0;
     string device = null;
+    // an atlas a dialog names is read on a reader, or on the main thread when no reader had begun it as the frame took it:
+    // chance on a busy machine. atlas_main_reads counts those (its own limit); the same decode's megabytes in main_bytes would
+    // count it a second time and hold the row's limit at many times its value. So an open that read more of them than the
+    // run's least open of that dialog and kind (first, repeat) did gives main_bytes without them (total_bytes, on whatever
+    // thread, has them either way). What every open reads there stays in
+    static double MainReads(JsonObject o) => o["atlas_main_reads"]?.GetValue<double>() ?? 0;
+    static (string, string) Kind(JsonObject o) => ((string)o["dialog"], (string)o["kind"]);
+    var leastReads = sessions.Where(s => (string)s["case"] != "gpu").SelectMany(s => s["opens"].AsArray()).Select(e => e.AsObject())
+        .GroupBy(Kind).ToDictionary(g => g.Key, g => g.Min(MainReads));
     foreach (var s in sessions)
     {
         n++;
@@ -158,6 +177,9 @@ static JsonObject Summarize(List<JsonObject> sessions)
             Add(idle + ".finalized_other_per_frame", Math.Round(o["finalized_other"].GetValue<double>() / frames, 2));
             Add(idle + ".fx_bytes_per_effect_frame", fx == 0 ? 0 : Math.Round(o["fx_bytes"].GetValue<double>() / fx, 2));
             foreach (var k in new[] { "gc0", "gc1", "gc2", "objects", "nodes", "jit_methods", "jit_all_methods", "jit_ms" }) Add(idle + "." + k, o[k]);
+            // what the main thread read itself while the window ran; absent from sessions recorded before the texture count
+            if (o["texture_main_decodes"] != null)
+                foreach (var k in new[] { "atlas_main_reads", "atlas_main_unnamed", "texture_main_decodes", "cache_parses" }) Add(idle + "." + k, o[k]);
             Add(idle + ".frame_median_ms", o["frame_ms_median"]);   // times: their names end in ms
             Add(idle + ".frame_worst_ms", o["frame_ms_worst"]);
             if (o["frame_ms_p99"] is { } p99) Add(idle + ".frame_p99_ms", p99);   // absent in runs made before it
@@ -179,6 +201,11 @@ static JsonObject Summarize(List<JsonObject> sessions)
             // wrappers the open left registered after a full collection (the tracker's count after minus before the window)
             var skip = new List<string> { "wrappers", "finalized_godot", "finalized_other" };
             if (rep == 1) skip.Add("kept_objects");
+            if (MainReads(o) > leastReads[Kind(o)] && o["atlas_main_bytes"] is { } own)
+            {
+                skip.Add("main_bytes");
+                Add(prefix + ".main_bytes", o["main_bytes"].GetValue<double>() - own.GetValue<double>());
+            }
             AddAll(prefix, o, skip.ToArray());
             Add(prefix + ".wrappers_kept", o["wrappers"].GetValue<double>() - o["finalized_godot"].GetValue<double>() - o["finalized_other"].GetValue<double>());
             if (rep == 1 && o["kept_objects"] is { } kept) Add($"open.{d}.repeat1.kept_objects", kept);
@@ -244,7 +271,7 @@ static double Median(IEnumerable<double> v) { var a = v.OrderBy(x => x).ToArray(
 static bool IsWrapperCount(string name) => name.EndsWith("wrappers_per_frame") || name.Contains("finalized_") && name.EndsWith("_per_frame") || name.EndsWith(".wrappers_kept");
 
 static (double Rel, double Abs) CountTolerance(string name) =>
-    name.EndsWith("bytes_per_frame") ? (0.05, 8192)   // the idle windows: ±10 KB a frame run to run
+    name.EndsWith("bytes_per_frame") ? (0.05, 64)   // the 300-frame windows: one more small allocation in every frame must fail; their own scatter (up to 110) is in the baseline's
     : name.EndsWith("wrappers_per_frame") || name.Contains("finalized_") && name.EndsWith("_per_frame") ? (0.05, 0.1)   // wrappers a frame: one more a frame on top of the rest must fail (a leak per call is that size)
     : name.EndsWith(".wrappers_kept") ? (0.05, 16)   // an open's
     : name.EndsWith("bytes") ? (0.02, 16384)
@@ -253,7 +280,8 @@ static (double Rel, double Abs) CountTolerance(string name) =>
     : name.EndsWith(".repeat.kept_objects") ? (0.03, 16)
     : name.EndsWith("kept_objects") ? (0.03, 64)   // first opens and the first repeat: options moves by ~100 between runs
     // the other players' spawn: the wrappers it left registered, a one-shot count as its objects are (15,799 in every run)
-    : name.EndsWith(".objects") || name.EndsWith(".nodes") || name.EndsWith(".wrappers") ? (0.03, 16)
+    : name.EndsWith(".objects") || name.EndsWith(".wrappers") ? (0.03, 16)
+    : name.EndsWith(".nodes") ? (0, 4)   // the scene tree's nodes: the same in every run of a build, but for the tooltips' two
     : name.EndsWith("jit_methods") ? (0.02, 8)
     : name.EndsWith(".window_arts") ? (0, 0)   // native windows whose pictures were started in the field load: one more must fail
     // the gpu session's render counts (gpu.*): a frame's draw calls, primitives and objects drawn, the video memory
@@ -261,7 +289,14 @@ static (double Rel, double Abs) CountTolerance(string name) =>
     : name.EndsWith(".primitives") ? (0.01, 4096)
     : name.EndsWith("_mem_mb") ? (0.02, 4)
     : name.EndsWith(".cache_parses") ? (0, 0)
-    : (0, 2);   // collections
+    : name.EndsWith(".atlas_main_unnamed") ? (0, 0)   // an atlas nobody named to read ahead: no chance in it
+    : name.EndsWith(".texture_main_decodes") ? (0, 0)   // the same in every run: 0, and the tooltips' 17
+    : (0, 2);   // collections, and the atlases the main thread read before a reader came to them (InEveryOpen)
+
+// The main thread reads a named atlas itself when no reader had begun it: by chance in one open on a busy machine, which the
+// row's limit allows, or in every open because the read-ahead lacks it. Several opens that all read more than the baseline's
+// ever did are the second.
+static bool InEveryOpen(string name, double[] v, double max) => name.EndsWith(".atlas_main_reads") && v.Length > 1 && v.Min() > max;
 
 static JsonObject Baseline(List<JsonObject> runFiles)
 {
@@ -306,6 +341,58 @@ static JsonObject Baseline(List<JsonObject> runFiles)
     if (GpuDevice(runFiles) is string device) o["gpu_device"] = device;
     o["metrics"] = outM;
     return o;
+}
+
+// A baseline's "reasons": a name of rows ("*" stands for any text) and why their limit is as high as it is. Written by
+// hand; a baseline made anew over an old file keeps the ones that still name a row.
+static JsonObject WithReasons(JsonObject made, string oldPath)
+{
+    if (!File.Exists(oldPath) || Load(oldPath)["reasons"] is not JsonObject reasons) return made;
+    var metrics = made["metrics"].AsObject();
+    var kept = new JsonObject();
+    foreach (var (pattern, why) in reasons)
+        if (metrics.Any(m => Names(pattern, m.Key))) kept[pattern] = why?.DeepClone();
+        else Console.WriteLine($"perfgate: the reason for {pattern} is dropped, no row has that name");
+    made.Remove("metrics");
+    made["reasons"] = kept;
+    made["metrics"] = metrics;
+    return made;
+}
+
+static bool Names(string pattern, string name) => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: false);
+
+static string ReasonFor(JsonObject reasons, string name) =>
+    reasons?.Where(r => Names(r.Key, name)).Select(r => (string)r.Value).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+
+// The limits that went up by more than their own tolerance, and why. A smaller rise needs no reason (it can be the runs'
+// scatter), but it is listed: every renewal may add one, and only the list shows a row that climbs. So are the rows the new
+// baseline no longer has, which nothing checks from then on.
+static int Raised(JsonObject old, JsonObject made)
+{
+    if (old["metrics"] is not JsonObject om || made["metrics"] is not JsonObject nm) throw new GateError("a baseline has no metrics");
+    var reasons = made["reasons"] as JsonObject;
+    int raised = 0, bare = 0;
+    var small = new List<string>();
+    foreach (var (name, row) in nm)
+    {
+        if (row?["limit"] is not JsonValue to || om[name]?["limit"] is not JsonValue from) continue;
+        double a = from.GetValue<double>(), b = to.GetValue<double>();
+        var (rel, abs) = CountTolerance(name);
+        if (b - a <= Math.Max(Math.Abs(a) * rel, abs))
+        {
+            if (b > a) small.Add($"within {name}: limit {a:0.##} -> {b:0.##}, highest {om[name]["max"]} -> {row["max"]}");
+            continue;
+        }
+        raised++;
+        string why = ReasonFor(reasons, name);
+        if (why == null) bare++;
+        Console.WriteLine($"{(why == null ? "FAIL" : "raised")} {name}: limit {a:0.##} -> {b:0.##}: {why ?? "no reason in the file"}");
+    }
+    foreach (var line in small) Console.WriteLine(line);
+    var gone = om.Select(m => m.Key).Where(k => !nm.ContainsKey(k)).ToList();
+    foreach (var name in gone) Console.WriteLine($"gone {name}: no longer checked");
+    Console.WriteLine($"perfgate: {raised} limits raised, {bare} without a reason, {small.Count} up within their tolerance, {gone.Count} rows gone");
+    return bare > 0 ? 1 : 0;
 }
 
 // The baseline's PREFIX rows from these runs (their own inputs must be the baseline's); every other row stays as it is,
@@ -380,7 +467,17 @@ static int Compare(JsonObject baseline, JsonObject runFile)
         {
             checkedN++;
             double worst = v.Max(), lim = b["limit"].GetValue<double>(), bmax = b["max"].GetValue<double>();
-            if (worst > lim) { Console.WriteLine($"FAIL {name}: {worst:0.##} > limit {lim:0.##} (baseline max {bmax:0.##})"); fails++; }
+            if (worst > lim)
+            {
+                string why = ReasonFor(baseline["reasons"] as JsonObject, name);
+                Console.WriteLine($"FAIL {name}: {worst:0.##} > limit {lim:0.##} (baseline max {bmax:0.##}){(why == null ? "" : $"; the limit's reason: {why}")}");
+                fails++;
+            }
+            else if (InEveryOpen(name, v, bmax))
+            {
+                Console.WriteLine($"FAIL {name}: at least {v.Min():0.##} in all {v.Length}, never more than {bmax:0.##} in the baseline: a read-ahead lacks an atlas");
+                fails++;
+            }
             else if (bmax > 0 && worst < b["min"].GetValue<double>() * 0.9 - CountTolerance(name).Abs)
                 notes.Add($"note {name}: {worst:0.##}, baseline {b["min"]}..{bmax:0.##} (lower: a baseline update may be due)");
         }
@@ -402,6 +499,9 @@ static int Compare(JsonObject baseline, JsonObject runFile)
     if (Environment.GetEnvironmentVariable("PERFGATE_TIMES") == "1") foreach (var t in times) Console.WriteLine(t);
     else Console.WriteLine($"perfgate: {times.Count} metrics recorded only, not checked (times and the rest IsTime lists; PERFGATE_TIMES=1 prints them)");
     Console.WriteLine(fails == 0 ? $"perfgate: OK, {checkedN} count metrics within their limits" : $"perfgate: FAIL, {fails} of {checkedN} count metrics past their limits");
+    if (fails > 0)
+        Console.WriteLine("perfgate: what a row counts is in tools/perfgate/README.md; a run with MS2_PERF_GATE_DUMP=1 prints what each window allocated by type. The game log names the last file a window read on the main thread itself (\"the main thread\"). "
+            + "If the change cannot have done it, run the gate on origin/main too: red there as well means the baseline is out of date");
     return fails == 0 ? 0 : 1;
 }
 

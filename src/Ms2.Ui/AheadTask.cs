@@ -15,10 +15,14 @@ public static class AheadTask
         return t;
     }
 
+    /// <summary>Work that was queued is always a worker's: <see cref="Take"/> waits for it. For the perf gate, which counts what the
+    /// main thread does: who comes first is chance.</summary>
+    public static volatile bool WaitForWorker;
+
     /// <summary>The result, made here when no worker has begun, else waited for. What the work threw is thrown.</summary>
     public static T Take<T>(Task<T> started)
     {
-        Begin(started);
+        if (!WaitForWorker) Begin(started);
         return started.GetAwaiter().GetResult();
     }
 

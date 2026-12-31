@@ -133,7 +133,21 @@ public static partial class EffectNif
     /// <summary>The emitting particle systems of one effect nif entry (<see cref="Scene"/> null: none), kept in the process's
     /// model cache (<see cref="NifCache"/>, the client's CNifLoadingService) under <see cref="ParticlesKey"/>, so an entry
     /// without systems is kept too and read once. The scene is shared by every instance (as the field shares a model's).</summary>
-    internal sealed class ParticleScene { public EffectScene Scene; }
+    internal sealed class ParticleScene
+    {
+        public EffectScene Scene;
+        /// <summary>The texture names the mesh-particle systems' clones load with the first particle; empty for none.</summary>
+        public string[] CloneTextures => cloneTextures ??= NamesOf(Scene);
+        string[] cloneTextures;
+
+        static string[] NamesOf(EffectScene sc)
+        {
+            if (sc == null) return [];
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Net.EffectPreload.TextureNames(sc, names, masters: true);
+            return [.. names];
+        }
+    }
     static int particleSeed;
 
     /// <summary>The <see cref="NifCache"/> key of an effect nif entry's particle-only scene (its own prefix: the entry's full
@@ -160,9 +174,12 @@ public static partial class EffectNif
     static void AddParticles(Node3D root, ModelBuilder builder, PackSet packs, string entry, Func<NifFile> nif, Ms2.Formats.World.EffectPart part,
         float delay, float offViewRadius)
     {
-        var ps = NifCache.Model(packs, ParticlesKey(entry), NifCache.CacheClass.DependTime, null,
-            () => new ParticleScene { Scene = EffectScene.LoadParticlesOnly(nif(), started: true) }).Scene;
+        var made = NifCache.Model(packs, ParticlesKey(entry), NifCache.CacheClass.DependTime, null,
+            () => new ParticleScene { Scene = EffectScene.LoadParticlesOnly(nif(), started: true) });
+        var ps = made.Scene;
         if (ps == null) return;
+        // the first particle may come long after (out of view nothing is emitted): what it loads stays while the effect hangs
+        if (made.CloneTextures.Length > 0) NifCache.KeepTextures(packs, ParticlesKey(entry), CloneKeys(builder, made).ToArray());
         var fx = new Net.EffectInstance(ps, builder, 1e7f, ++particleSeed, part.UseLighting, true, part.Duration <= 0)
         {
             Name = ParticlesNode, Delay = delay, OffViewRadius = offViewRadius, FileSpace = Transform3D.Identity, LoopPeriod = part.LoopPeriod,

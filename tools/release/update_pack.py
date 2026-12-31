@@ -13,6 +13,8 @@ import struct
 
 SWITCH = "MS2Godot.update.pck"
 LIST = "MS2Godot-files.txt"
+# the folder an export puts the .NET part in; Godot names it after the preset's platform
+DATA_DIR = {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_windows_x86_64"}
 LIST_HEAD = "# The files of this MS2Godot package. An update of the game reads it to tell them from yours.\n"
 
 FILES = {
@@ -94,6 +96,11 @@ func _ready() -> void:
 \tget_tree().quit()
 """,
 }
+
+
+def stamp(time):
+    """The commit time as the game has it: the two strings of an AssemblyMetadata attribute, each after its length (game/MS2Godot.csproj)."""
+    return b"".join(bytes([len(s)]) + s for s in (b"Ms2CommitUnix", str(time).encode("ascii")))
 
 
 def switch_pack():

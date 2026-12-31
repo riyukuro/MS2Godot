@@ -32,7 +32,8 @@ public class PoolThreadEngineCallTests
             "sink.Closed is unset (closed on uncarried _ExitTree, DropCarriedMusic, and MusicCarrier._ExitTree); the segment goes to the main thread"),
         new("audio/FieldAudio.cs", "if (!System.Threading.Volatile.Read(ref poolClosed)) result = work();", null,
             "OnPool, PredecodeHitSounds' attack materials read ahead (SkillDamageTable.AttackMaterials, Ms2.Ui, its load under " +
-            "the table's lock), no engine; skipped once _ExitTree sets poolClosed; the warning goes through EngineCalls and the " +
+            "the table's lock), and TakeChannels' stereo sound measured at its first 3D play (the payload read, MpegStream and its decode, " +
+            "Ms2.Audio, the result published on the bank's sound), no engine; skipped once _ExitTree sets poolClosed; the warning goes through EngineCalls and the " +
             "result goes to the main thread (its queue, drained in _Process)"),
         new("audio/FieldAudio.cs", "MusicLongPause.Measure(ready ?? lib.ResolveSegment(seg))", null,
             "MeasurePause, whether one music segment is a long pause: the bank payload read (SoundClip.Mp3, a file read), " +
@@ -45,7 +46,7 @@ public class PoolThreadEngineCallTests
             "MapAttribute read from dictionaries built at load, GroundEffectTable.SoundsOfGrounds under its lock, Ms2.Audio; " +
             "PredecodeDropSounds' item table, ItemDropTable, Ms2.Formats, its list kept under dropSoundGate), the event lookup " +
             "(SoundLibrary.ResolveEventClips, the bank file opened by Fsb5 the first time, its caches under the library's gate), " +
-            "the bank read, MpegDecoder, the fade-in bytes (EventFadeIn) and the channel correlation (Player3DOutput.Channels) are " +
+            "the bank read, MpegDecoder, MpegStream and a stereo sound's channels (BankStream.Measure: published on the bank's sound), the fade-in bytes (EventFadeIn) and the channel correlation (Player3DOutput.Channels) are " +
             "Ms2.Formats and Ms2.Audio (no engine); its own state is its thread's only, the clips played first are a concurrent " +
             "map; the warnings go through EngineCalls, and the stream is built on the main thread (its own queue, drained in " +
             "_Process)"),
@@ -99,8 +100,12 @@ public class PoolThreadEngineCallTests
             "deletes, no engine); the folder's path is made before the task starts; the warning goes through EngineCalls"),
         new("scripts/DeviceTextures.cs", "store.Value.Write(key, t)", null,
             "Keep, one converted texture written: TextureStore.Write is Ms2.Formats (LZ4 and a file, no engine) over a byte array " +
-            "nobody writes to; the store, whose opening calls the engine, was opened by Fit's read of the same key before the task " +
-            "starts; the count is Interlocked and the warning goes through EngineCalls"),
+            "nobody writes to; the store was opened by Fit's read of the same key before the task starts, its folder's path made " +
+            "with the question what the device can show; then the texture's row in TextureLinks (Ms2.Formats, under its lock, a " +
+            "file); the count is Interlocked and the warnings go through EngineCalls"),
+        new("scripts/DeviceTextures.cs", "Task.Run(WriteLinks)", null,
+            "Fit, the row of a texture found by its content: TextureLinks.Write is Ms2.Formats (its lock and a file, no engine), " +
+            "the folder's path is made with the question what the device can show; the warning goes through EngineCalls"),
         new("scripts/SetupScreen.cs", "UiCode.Build(data, servers, progress)", null,
             "the setup build: UiGenerator, crossgen2, src tables; the folders are read on the main thread first (UiCode.RootPath, " +
             "UiCode.ServerFolders, " +
@@ -286,23 +291,31 @@ public class PoolThreadEngineCallTests
             "OffscreenAnimation.Reach over the model's bones and meshes, which nothing changes after the load; Ms2.Formats, no " +
             "engine) and the clips' bytes into the pose module (AnimBake.AddClip: NativePoses.Model, plain memory of the module, no " +
             "scene object, one worker per model); its warnings are kept in the result and pushed by the main thread when it takes the clips (TakeClipRead)"),
-        new("net/EquipApplier.Prep.cs", "Task.Run(() => ReadGear(batch))", null,
+        new("net/EquipApplier.Prep.cs", "Work(p, () => ReadGear(batch))", null,
             "entering players' worn models ahead of the dress, each model once for every prep that lists it: KfmFile, NifFile and " +
             "ModelData from PackSet reads (ModelBuilder.ReadModelOff, Ms2.Formats, no engine; the load warnings are kept in the " +
             "model and pushed by the main thread in its first Take) and ModelBuilder.FindQuiet (PackSet lookups, no warning), the " +
             "worn items' effect files and nifs (EffectTable, EffectNif.ReadOff) and the ridden mount's files (Mount.ReadOff), read " +
             "the same way; the main thread only reads a model after the task ends; the engine meshes (NativeMeshes.Ahead) and shaders " +
             "(ModelBuilder.ReadyShaders, EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
-        new("net/EquipApplier.Prep.cs", "Task.Run(() => MakeMorphs(make))", null,
+        new("net/EquipApplier.Prep.cs", "Work(p, () => MakeMorphs(make))", null,
             "a worn hair's and cap's meshes at the player's own weights: ModelMesh.AtWeight (Ms2.Formats arrays, or " +
             "the engine reader's own memory), then NativeMeshes.Ahead (its ArrayMesh made under EngineCalls.Enter); the count is Interlocked, a " +
             "failure's line goes through EngineCalls, and the main thread takes the finished copy (MorphMesh)"),
+        new("net/EquipApplier.Prep.cs", "TaskCreationOptions.LongRunning", null,
+            "the start of the work the player's own gear change needs, on a thread of its own so that it does not queue behind a " +
+            "crowd's: it runs only what Work is given, and each of those four calls has its own row here"),
+        new("net/EquipApplier.Prep.cs", "Task.Run(work)", null,
+            "the same start in the pool, for everyone else's gear"),
+        new("net/EquipApplier.Prep.cs", "t.RunSynchronously(TaskScheduler.Default)", null,
+            "the own gear change's item table files, the reads of the row below one after the other on its thread; one that throws " +
+            "keeps the exception in its task, which the lookup on the main thread reads again"),
         new("net/EquipApplier.Prep.cs", "Task.Run(read)", null,
             "the item table files of entering players' gear ahead of the models' list, each file once for every prep that needs it: " +
             "PackSet lookups, and the itemdata and itemmodel files parsed into a result of the read's own (ReadItems, ReadItem, " +
             "ReadModels; PackXml, no engine), which the main thread puts into the tables after the task ends; or ItemDataTable.Get, " +
-            "which any thread may ask (each file read once behind its Lazy)"),
-        new("net/EquipApplier.Prep.cs", "Task.Run(() => DecodeGear(decode))", null,
+            "which any thread may ask (each file read once behind its Lazy); or the emotion group of a new face (FaceTexture.ItemGroup)"),
+        new("net/EquipApplier.Prep.cs", "Work(p, () => DecodeGear(decode))", null,
             "entering players' texture pixels ahead of the dress, each texture once for every prep that needs it: ModelBuilder." +
             "DecodeOffThread reads the entry, then builds and loads the Image under EngineCalls.Gate while the quit has not closed " +
             "it, and sets it on the texture under the same gate; a texture every prep let go meanwhile (its players or the layer " +
@@ -312,10 +325,11 @@ public class PoolThreadEngineCallTests
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
             "lookups, no warning); the layer's kfm index is only read after its constructor; the engine meshes (NativeMeshes.Ahead) and " +
             "shaders (ModelBuilder.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
-        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p))", null,
-            "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
-            "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
-            "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
+        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p, wanted))", null,
+            "a field npc model's texture pixels ahead of its prep step or spawn, each by the one worker that comes to it first (Begun, " +
+            "Interlocked): ModelBuilder.DecodeOffThread reads the entry, then builds and loads the Image under EngineCalls.Gate while " +
+            "the quit has not closed it; a layer whose field left, or a texture no row wants any more, has the worker dispose the " +
+            "image under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
         new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later))", null,
             "the shaders and pipelines a model may draw with later (a fade, a sequence's texture transform), after the ones it draws " +
             "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
@@ -387,6 +401,12 @@ public class PoolThreadEngineCallTests
         new("net/RemoteLayer.CastPrefetch.cs", "Task.Run(() => ListCasts(ask))", null,
             "the casts an entering player can make and their effect files' names: the pack's tables and a concurrent dictionary, no " +
             "engine object; the main thread takes the list only once the task completed (HandCasts)"),
+        new("net/RemoteLayer.EmotionPrefetch.cs", "Task.Run(() => ListEmotions(ask))", null,
+            "the emotions an entering player can play: the pack's tables and the serial lists of this one task, no engine object; the main " +
+            "thread takes the list only once the task completed (HandEmotions)"),
+        new("net/RemoteLayer.EmotionPrefetch.cs", "Task.Run(() => ReadEmotions(ask))", null,
+            "the emotions' voices and sequences read through a buffer and not kept: files only, a failed read warns through EngineCalls.Warn, " +
+            "and it ends with the field (FieldAudio.poolClosed, emotionsDropped); it stops between two files for a load or waiting casts"),
         new("net/PlayTables.cs", "Try(() => _ = StateEffects);", null,
             "the tables the first players ask in play: each behind its Lazy or its lock, PackSet reads, no engine but the warning " +
             "of a special ability table that does not read"),
@@ -553,6 +573,9 @@ public class PoolThreadEngineCallTests
         new("tests/PlayerFilesCheck.cs", "using var client = listener.AcceptTcpClient()", null,
             "the web answer check's own loopback server: it accepts one connection and writes the answer (System.Net.Sockets, no " +
             "engine), and the check waits for it before it goes on"),
+        new("tests/RemoteGearChangeCheck.cs", "free.Wait()", null,
+            "the gear change check: a thousand tasks that only wait, so that the pool is busy on purpose; the check lets them go " +
+            "in its finally before it goes on"),
         new("tests/NativeEventsCheck.cs", "var xml = KfCompanionKeys.Load(packs, archive, KfCompanionKeys.XmlEntry(e))", null,
             "the animation event check scene's reading of the kfm and kf files: KfmFile, KfAnimation and KfCompanionKeys (Ms2.Formats, " +
             "PackSet reads), the key texts as plain objects in a concurrent bag; the clips and the engine's players are made on the main " +
@@ -607,9 +630,10 @@ public class PoolThreadEngineCallTests
             "the collector beside the same check's third part, garbage collections only, no engine; joined before the check goes on"),
     };
 
+    // Work(p, ...) is EquipApplier's own start of a worker: what it is given is reviewed where it is called
     static readonly Regex Entry = new(
         @"Task\.Run\(|Task\.Factory\.StartNew\(|\.ContinueWith\(|new (System\.Threading\.)?Thread\(|ThreadPool\.\w*QueueUserWorkItem\(|" +
-        @"Parallel\.(For|ForEach|Invoke)\w*\(|WorkerThreadPool\.\w+\(|\.ConfigureAwait\(false\)|new (System\.Threading\.)?Timer\(");
+        @"Parallel\.(For|ForEach|Invoke)\w*\(|WorkerThreadPool\.\w+\(|\.ConfigureAwait\(false\)|new (System\.Threading\.)?Timer\(|(?<![\w.])Work\(p, ");
 
     static readonly Regex EngineCall = new(
         @"\b(GD|ProjectSettings|OS|Engine|ResourceLoader|RenderingServer|DisplayServer|AudioServer|PhysicsServer[23]D|Input|Time)\.\w+|" +
@@ -654,6 +678,18 @@ public class PoolThreadEngineCallTests
 
         Assert.That(found, Has.Count.EqualTo(Reviewed.Length), string.Join("\n", problems));
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
+    }
+
+    /// <summary>What asks which thread it is on may run on a worker, after the quit too: it asks EngineCalls.OnMainThread, not the engine.</summary>
+    [Test]
+    public void NoCodeAsksTheEngineWhichThreadItIsOn()
+    {
+        var game = GameDir();
+        var asks = Directory.EnumerateFiles(game, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(game, f).StartsWith(".godot", StringComparison.Ordinal))
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\bOS\.Get(ThreadCallerId|MainThreadId)\b"))
+            .Select(f => Path.GetRelativePath(game, f)).ToList();
+        Assert.That(asks, Is.Empty);
     }
 
     /// <summary>The tables that follow the string language are read on a worker (LanguageTable, whose Task.Run stands in src): their

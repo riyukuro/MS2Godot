@@ -3,6 +3,7 @@ using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -642,10 +643,7 @@ public sealed partial class ModelBuilder
         for (int mesh = 0; mesh < md.Meshes.Count; mesh++)
         {
             var m = md.Meshes[mesh];
-            var mi = new MeshInstance3D { Name = MeshNodeName(m), Mesh = SharedMesh(m) };
-            mi.SetMeta(MeshIndexMeta, mesh);
-            // a "NoShadow"-tagged subtree never gets the caster mark (ModelMesh.NoShadow)
-            if (m.NoShadow) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            var mi = MeshNode(m, mesh);
             SpawnCost.Enter(SpawnCost.Part.Skin);
             var skin = m.Skinned ? SkinOf(md, m) : null;
             SpawnCost.Leave();
@@ -667,20 +665,7 @@ public sealed partial class ModelBuilder
                 mi.Transform = ToGodot(m.Local);
                 skel.AddChild(mi);
             }
-            if (m.Shimmer)
-            {
-                // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693): its field_lit SHIMMER
-                // form (ShimmerMesh) draws only on the shimmer layer, where ShimmerPass bends the scene behind it, as for
-                // field entities and effects; its glow map still joins the glow pass (HasGlowTwin)
-                mi.Layers = Field.ShimmerLayer;
-                mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-                ShimmerPass.Watch(mi, mi.GetAabb());
-                AddGlowTwin(mi, m, skin);
-                continue;
-            }
-            // the traced sun leaves out a character's own light (its camera-locked key, in character_lit's traced emission)
-            if (PathTracer.Active && LightForm(m) == 0) mi.Layers |= Field.KeyLitLayer;
-            Attached(mi, m, skel, b => b, this, AddGlowTwin(mi, m, skin));
+            Dress(mi, m, skel, skin);
         }
 
         // the end of a clip that does not loop (a bore, an attack) keeps the track caches: by default the engine throws them away
@@ -692,6 +677,82 @@ public sealed partial class ModelBuilder
         player.RootNode = "..";
         player.AddAnimationLibrary("", new AnimationLibrary());
         return root;
+    }
+
+    /// <summary>A model mesh's node, not yet placed.</summary>
+    MeshInstance3D MeshNode(ModelMesh m, int index)
+    {
+        var mi = new MeshInstance3D { Name = MeshNodeName(m), Mesh = SharedMesh(m) };
+        mi.SetMeta(MeshIndexMeta, index);
+        // a "NoShadow"-tagged subtree never gets the caster mark (ModelMesh.NoShadow)
+        if (m.NoShadow) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        return mi;
+    }
+
+    /// <summary>A placed mesh's layers, its glow pass twin and what <see cref="Attached"/> gives it.</summary>
+    void Dress(MeshInstance3D mi, ModelMesh m, Skeleton3D skel, Skin skin)
+    {
+        if (m.Shimmer)
+        {
+            // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693): its field_lit SHIMMER
+            // form (ShimmerMesh) draws only on the shimmer layer, where ShimmerPass bends the scene behind it, as for
+            // field entities and effects; its glow map still joins the glow pass (HasGlowTwin)
+            mi.Layers = Field.ShimmerLayer;
+            mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            ShimmerPass.Watch(mi, mi.GetAabb());
+            AddGlowTwin(mi, m, skin);
+            return;
+        }
+        // the traced sun leaves out a character's own light (its camera-locked key, in character_lit's traced emission)
+        if (PathTracer.Active && LightForm(m) == 0) mi.Layers |= Field.KeyLitLayer;
+        Attached(mi, m, skel, b => b, this, AddGlowTwin(mi, m, skin));
+    }
+
+    // where each mesh of a model at rest is under the model's root; null for a model with a skinned mesh
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelData, Transform3D[]> restPlaces = new();
+
+    static Transform3D[] RestPlaces(ModelData md)
+    {
+        if (restPlaces.TryGetValue(md, out var kept)) return kept;
+        Transform3D[] places = null;
+        if (md.Meshes.TrueForAll(static m => !m.Skinned))
+        {
+            var top = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero) * ToGodot(md.RootLocal);
+            Transform3D Bone(int i) => i < 0 ? top : Bone(md.Bones[i].Parent) * ToGodot(md.Bones[i].Rest);
+            places = new Transform3D[md.Meshes.Count];
+            for (int i = 0; i < places.Length; i++) places[i] = Bone(md.Meshes[i].ParentBone) * ToGodot(md.Meshes[i].Local);
+        }
+        restPlaces.Add(md, places);
+        return places;
+    }
+
+    /// <summary>
+    /// A model that never moves by itself (a dropped item: IsStatic, dropitem.cpp:301-327), with the mesh and glow material tables
+    /// of <see cref="Build(ModelData, string, Dictionary{ModelMesh, ArrayMesh}, Dictionary{ModelMesh, Material})"/>: the root with its
+    /// meshes at the places the bones' rests give them, each as Build makes it. No skeleton, no bone attachments and no animation
+    /// player, which nothing would drive. A model with a skinned mesh, whose vertices a skeleton places, is built whole.
+    /// </summary>
+    public Node3D BuildStill(ModelData md, string name, Dictionary<ModelMesh, ArrayMesh> meshes, Dictionary<ModelMesh, Material> glowMats = null)
+    {
+        if (RestPlaces(md) is not { } places) return Build(md, name, meshes, glowMats);
+        var was = buildMeshes;
+        var wasGlow = buildGlowMats;
+        buildMeshes = meshes;
+        buildGlowMats = glowMats;
+        try
+        {
+            var root = new Node3D { Name = name };
+            for (int mesh = 0; mesh < places.Length; mesh++)
+            {
+                var m = md.Meshes[mesh];
+                var mi = MeshNode(m, mesh);
+                mi.Transform = places[mesh];
+                root.AddChild(mi);
+                Dress(mi, m, null, null);
+            }
+            return root;
+        }
+        finally { buildMeshes = was; buildGlowMats = wasGlow; }
     }
 
     /// <param name="skin">false: drop bone data (static placement of a skinned prop, drawn in its bind pose)</param>
@@ -1578,9 +1639,10 @@ public sealed partial class ModelBuilder
     }
 
     /// <summary>The own-lights form of a field form, always with the code for the maps' clamp and filter modes: without them
-    /// (uv_clamp and uv_filter 0) it draws the same, a window shows one model, and one form for both is one to compile ahead.</summary>
+    /// (uv_clamp and uv_filter 0) it draws the same, a window shows one model, and one form for both is one to compile ahead.
+    /// The same goes for the alpha test (<see cref="SolidDefine"/>).</summary>
     static Shader OwnLightsVariant(string forms, string cull) =>
-        FieldVariant(forms.Replace(MapModesDefine, "", StringComparison.Ordinal) + MapModesDefine + OwnLightsDefine, cull);
+        FieldVariant(forms.Replace(SolidDefine, "", StringComparison.Ordinal).Replace(MapModesDefine, "", StringComparison.Ordinal) + MapModesDefine + OwnLightsDefine, cull);
 
     /// <summary>Whether <paramref name="m"/> draws in a field form with a colour of its own (not the shimmer offset, a shadow
     /// caster or one in the own-lights form already).</summary>
@@ -1648,7 +1710,7 @@ public sealed partial class ModelBuilder
     /// <summary>The code of the forms a placed character material takes, dyed or not, for the shader check (the lamp shadow and culling lines meet no dye line).</summary>
     internal static IEnumerable<(string Name, string Code)> CharacterFieldForms()
     {
-        foreach (var forms in new[] { "", "#define BLEND\n", "#define BLEND\n#define ADD\n", "#define BLEND\n#define FADE\n", "#define BLEND\n#define ADD\n#define FADE\n" })
+        foreach (var forms in new[] { "", SolidDefine, "#define BLEND\n", "#define BLEND\n#define ADD\n", "#define BLEND\n#define FADE\n", "#define BLEND\n#define ADD\n#define FADE\n" })
             foreach (var kind in new[] { "#define CHARACTER\n", "#define CHARACTER\n#define DYE\n" })
                 foreach (var use in new[] { "", "#define CASTER\n", MapModesDefine, MapModesDefine + "#define CASTER\n", MapModesDefine + OwnLightsDefine })
                     yield return ($"field {(forms + kind + use).Replace("#define ", "").Replace('\n', ' ')}", FieldVariant(forms + kind + use, null).Code);
@@ -1674,6 +1736,11 @@ public sealed partial class ModelBuilder
     internal static bool HasMapModes(ShaderMaterial field) =>
         field.Shader is { } s && fieldForms.TryGetValue(s, out var forms) && forms.Contains(MapModesDefine);
 
+    /// <summary>The define of field_lit's form for an opaque mesh without an alpha test, most of a field's: it leaves out the
+    /// discard, whose being in a shader alone makes every depth and shadow draw run the material and the card write each
+    /// draw's depth after it. The picture is the same.</summary>
+    internal const string SolidDefine = "#define SOLID\n";
+
     /// <summary>The field shader for a NiAlphaProperty: opaque, blended, or additive (destination factor ONE), with the mesh's culling.
     /// An unblended alpha property with dest ONE draws opaque here, height fog included, where the client's bAdditive reads
     /// the dest alone (NiStandardMaterial.cpp:692); no Map or Item mesh has one, so no variant.</summary>
@@ -1683,7 +1750,7 @@ public sealed partial class ModelBuilder
         // a shimmer mesh draws the heat shimmer's offset instead of its colour (field_lit SHIMMER, ms2_shimmer.gdshaderinc)
         if (m.Shimmer) return FieldVariant("#define SHIMMER\n" + FieldModes(m), cull);
         var kind = CharacterDefines(m) + FieldModes(m);
-        if (!m.AlphaBlendOn) return FieldVariant(kind, cull);
+        if (!m.AlphaBlendOn) return FieldVariant(m.AlphaTests ? kind : SolidDefine + kind, cull);
         return FieldVariant((((m.AlphaFlags >> 5) & 15) == 0 ? "#define BLEND\n#define ADD\n" : "#define BLEND\n") + kind, cull);
     }
 
@@ -2294,7 +2361,8 @@ public sealed partial class ModelBuilder
     /// an override take the form too: NodeFade's restore drops its override, and a value set while it was on (a chaos
     /// layer going on mid-fade) must still be declared by what draws after. A draw already in that form is left as it is,
     /// so a second call does nothing. The copies made are added to <paramref name="made"/> for a caller that frees them.
-    /// <paramref name="shared"/>: the copy per material, one for every draw of it (<see cref="NodeFade.Out"/>).
+    /// <paramref name="shared"/>: the copy per material, one for every draw of it (<see cref="NodeFade.Out"/>); a copy a colour
+    /// boost left on a surface (<see cref="BoostMaterials.SourceOf"/>) with the value its mesh's material draws counts as that one.
     /// </summary>
     internal static void UseInstanceParams(GeometryInstance3D g, List<Resource> made = null, Dictionary<ShaderMaterial, ShaderMaterial> shared = null)
     {
@@ -2304,7 +2372,8 @@ public sealed partial class ModelBuilder
         if (g is not MeshInstance3D mi || mi.Mesh == null) return;
         int n = mi.Mesh.GetSurfaceCount();
         for (int i = 0; i < n; i++)
-            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm, shared) is { } c)
+            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm
+                && InstanceCopy(shared != null && BoostMaterials.SourceOf(sm) is { } own && own == mi.Mesh.SurfaceGetMaterial(i) && BoostMaterials.Drawn(sm) == BoostMaterials.Drawn(own) ? own : sm, shared) is { } c)
             {
                 mi.SetSurfaceOverrideMaterial(i, c);
                 made?.Add(c);
@@ -2322,7 +2391,7 @@ public sealed partial class ModelBuilder
     static ShaderMaterial InstanceCopy(ShaderMaterial m, Dictionary<ShaderMaterial, ShaderMaterial> shared)
     {
         if (shared == null || m == null || HasInstanceParams(m.Shader)) return NewInstanceCopy(m);
-        if (!shared.TryGetValue(m, out var copy)) shared[m] = copy = NewInstanceCopy(m);
+        if (!shared.TryGetValue(m, out var copy)) { shared[m] = copy = NewInstanceCopy(m); NodeFade.Shares(copy); }
         return copy;
     }
 
@@ -2869,18 +2938,7 @@ public sealed partial class ModelBuilder
                     break;
                 }
             }
-            if (whole && list.Count > 0)
-            {
-                // the untyped array is the disposable one (Array<T> wraps it); each Variant let go once added
-                using var raw = new Godot.Collections.Array();
-                foreach (var img in list)
-                {
-                    using var v = Variant.From(img);
-                    raw.Add(v);
-                }
-                arr = new Texture2DArray();
-                if (arr.CreateFromImages(new Godot.Collections.Array<Image>(raw)) != Error.Ok) arr = null;
-            }
+            if (whole) arr = ArrayOf(list);
         }
         finally
         {
@@ -2888,6 +2946,96 @@ public sealed partial class ModelBuilder
         }
         flipArrays[key] = arr;
         return arr;
+    }
+
+    /// <summary>The images as the layers of one texture array; null without images, or when their sizes, formats or mip levels
+    /// differ. The images stay the caller's.</summary>
+    static Texture2DArray ArrayOf(List<Image> list)
+    {
+        if (list.Count == 0) return null;
+        foreach (var img in list)
+            if (img.GetSize() != list[0].GetSize() || img.GetFormat() != list[0].GetFormat() || img.HasMipmaps() != list[0].HasMipmaps()) return null;
+        // the untyped array is the disposable one (Array<T> wraps it); each Variant let go once added
+        using var raw = new Godot.Collections.Array();
+        foreach (var img in list)
+        {
+            using var v = Variant.From(img);
+            raw.Add(v);
+        }
+        var arr = new Texture2DArray();
+        if (arr.CreateFromImages(new Godot.Collections.Array<Image>(raw)) == Error.Ok) return arr;
+        arr.Dispose();
+        return null;
+    }
+
+    /// <summary>An effect flipbook's files as one array (null when they cannot be one, remembered as that) and the layer of
+    /// each of its sources; a file named twice has one layer.</summary>
+    internal sealed class FlipBook : NifCache.IDrawn
+    {
+        public Texture2DArray Array; public int[] Layer;
+        public bool Drawn => Array != null && GodotObject.IsInstanceValid(Array) && Array.GetReferenceCount() > 1;
+    }
+
+    /// <summary>The cache's key of a flipbook's array, its files each once and each source's layer; null when a file is
+    /// missing. Any thread (<see cref="FindQuiet"/>).</summary>
+    internal string FlipKey(string[] sources, out List<(string Key, string Archive, string Entry)> frames, out int[] layer)
+    {
+        frames = new(); layer = new int[sources.Length];
+        var key = new System.Text.StringBuilder("flip:");
+        for (int i = 0; i < sources.Length; i++)
+        {
+            if (FindQuiet(sources[i]) is not { Entry: not null } at) return null;
+            string k = TextureKey(at.Archive, at.Entry);
+            if ((layer[i] = frames.FindIndex(x => x.Key == k)) < 0) { layer[i] = frames.Count; frames.Add((k, at.Archive, at.Entry)); }
+            key.Append(k).Append('|');
+        }
+        return key.ToString();
+    }
+
+    /// <summary>The array of an effect flipbook's frames, one for all effects of the process (<see cref="NifCache"/>); null when
+    /// there is none and the frames are textures of their own, as in a builder that keeps its own (<see cref="Keeps"/>)
+    /// or while a nif's own folder comes first (<see cref="FlipKey"/> does not look there).</summary>
+    internal FlipBook EffectFlips(string[] sources)
+    {
+        if (Keeps || effectNifDir != null || FlipKey(sources, out var frames, out var layer) is not { } key) return null;
+        var book = NifCache.Model(packs, key, NifCache.CacheClass.DependTime, null, () => new FlipBook { Array = MakeFlips(frames), Layer = layer });
+        return book.Array == null ? null : book;
+    }
+
+    Texture2DArray MakeFlips(List<(string Key, string Archive, string Entry)> frames)
+    {
+        var list = new List<Image>(frames.Count);
+        Texture2DArray arr = null;
+        foreach (var (key, archive, entry) in frames)
+        {
+            if (!staged.Remove(key, out var img)) { img = Decode(archive, entry); CountDecode(archive, entry); }
+            if (img == null) break;
+            list.Add(img);
+        }
+        if (list.Count == frames.Count) arr = ArrayOf(list);
+        for (int i = 0; i < list.Count; i++)
+            if (arr != null) list[i].Dispose(); else Stage(frames[i].Key, list[i]);   // the frames' own textures take the pixels
+        return arr;
+    }
+
+    /// <summary><see cref="MakeFlips"/> on a worker, under the engine calls' gate as <see cref="DecodeOffThread"/>; without an
+    /// array the pixels go to <paramref name="left"/>.</summary>
+    internal Texture2DArray FlipsOffThread(List<(string Key, string Archive, string Entry)> frames, List<(string, Image)> left)
+    {
+        var list = new List<Image>(frames.Count);
+        foreach (var (_, archive, entry) in frames)
+            if (DecodeOffThread(archive, entry) is { } img) list.Add(img); else break;
+        Texture2DArray Make()
+        {
+            var arr = list.Count == frames.Count ? ArrayOf(list) : null;
+            for (int i = 0; i < list.Count; i++)
+                if (arr != null) list[i].Dispose(); else left.Add((frames[i].Key, list[i]));
+            return arr;
+        }
+        if (!NativeMeshes.On) { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Make(); }
+        if (!EngineCalls.Enter()) return null;
+        try { return Make(); }
+        finally { EngineCalls.Leave(); }
     }
 
     public Texture2D Texture(string fileName)
@@ -2916,7 +3064,7 @@ public sealed partial class ModelBuilder
         if (entry == null) return null;
         // pixels a worker decoded for the frame (Stage) go to the array as they are
         if (staged.Remove(TextureKey(archive, entry), out var img)) return img;
-        Decodes++;
+        CountDecode(archive, entry);
         return Decode(archive, entry);
     }
 
@@ -2979,7 +3127,7 @@ public sealed partial class ModelBuilder
         {
             // the decoded pixels let go once the texture has them (the texture keeps no reference to its image); pixels a
             // worker decoded for it (Stage) are taken in place of a read and decode here
-            if (!staged.Remove(key, out var img)) { img = Decode(archive, entry); Decodes++; DecodedKeys?.Add(key); }
+            if (!staged.Remove(key, out var img)) { img = Decode(archive, entry); CountDecode(archive, entry); DecodedKeys?.Add(key); }
             SpawnCost.Enter(SpawnCost.Part.Texture);
             Texture2D made = img == null ? null : TextureOf(img);
             SpawnCost.Leave();
@@ -2999,6 +3147,17 @@ public sealed partial class ModelBuilder
 
     /// <summary>The texture files this builder read and decoded on the main thread (a texture or flipbook frame with no staged pixels).</summary>
     internal int Decodes;
+    /// <summary>The same of every builder, and the last of them: the perf gate's texture_main_decodes and the line that names it.</summary>
+    internal static int MainDecodes;
+    internal static string MainDecodedLast = "";
+
+    void CountDecode(string archive, string entry)
+    {
+        Decodes++;
+        MainDecodes++;
+        MainDecodedLast = entry;
+    }
+
     /// <summary>When set (tests), the keys of those main-thread decodes.</summary>
     internal List<string> DecodedKeys;
 
@@ -3136,26 +3295,49 @@ public sealed partial class ModelBuilder
     internal Image DecodeQuiet(string fileName) =>
         FindQuiet(fileName) is { Entry: not null } at ? DecodeOffThread(at.Archive, at.Entry) : null;
 
+    /// <summary>A texture entry's pixels before the engine has them: the kept texture a device without BC formats shows
+    /// (<see cref="DeviceTextures.Find"/>), or the entry's own bytes. Got off the gate, made an image under it.</summary>
+    readonly struct Pixels : IDisposable
+    {
+        readonly Ms2.Formats.Cache.TextureStore.Loan? kept;
+        readonly DeviceTextures.Origin origin;
+        readonly byte[] bytes;
+        readonly int length;
+        readonly bool rented, half;
+
+        public Pixels(PackSet packs, string archive, string entry, bool half)
+        {
+            this.half = half;
+            kept = DeviceTextures.Find(packs, archive, entry, half, out origin);
+            if (kept == null) bytes = packs.ReadRented(archive, entry, out length, out rented);
+        }
+
+        public Image Make(string entry) => kept is { } k ? DeviceTextures.Make(k) : Decode(bytes.AsSpan(0, length), entry, half, origin);
+
+        public void Dispose()
+        {
+            kept?.Dispose();
+            if (rented) PackSet.Return(bytes);
+        }
+    }
+
     /// <summary>A texture entry's pixels decoded on a worker, as <see cref="Dds"/> decodes them: the read off the gate, the
     /// Image built under <see cref="EngineCalls.Gate"/> while the quit has not closed it (null then, or when it fails).
     /// <paramref name="texture"/>: the pixels are drawn as a texture of their own (not a flipbook's frame); with
     /// <see cref="NativeMeshes.On"/> the worker then makes that texture too and <see cref="Dds"/> finds it made.</summary>
     internal Image DecodeOffThread(string archive, string entry, bool texture = false)
     {
-        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
+        using var pixels = new Pixels(packs, archive, entry, Halves(archive, entry));
+        if (!NativeMeshes.On) { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : pixels.Make(entry); }
+        if (!EngineCalls.Enter()) return null;
         try
         {
-            if (!NativeMeshes.On) { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes.AsSpan(0, length), archive, entry); }
-            if (!EngineCalls.Enter()) return null;
-            try
-            {
-                var img = Decode(bytes.AsSpan(0, length), archive, entry);
-                if (img != null && texture) uploaded.AddOrUpdate(img, ImageTexture.CreateFromImage(img));
-                return img;
-            }
-            finally { EngineCalls.Leave(); }
+            var img = pixels.Make(entry);
+            if (img != null && texture)
+                using (LoadTrace.In("upload", entry, LoadTrace.On ? img.GetDataSize() : 0)) uploaded.AddOrUpdate(img, ImageTexture.CreateFromImage(img));
+            return img;
         }
-        finally { if (rented) PackSet.Return(bytes); }
+        finally { EngineCalls.Leave(); }
     }
 
     /// <summary>The textures workers made of the pixels they decoded (<see cref="DecodeOffThread"/>), for as long as the pixels wait.</summary>
@@ -3165,26 +3347,29 @@ public sealed partial class ModelBuilder
     static ImageTexture TextureOf(Image img)
     {
         using (img)
+        using (LoadTrace.In("upload", null, LoadTrace.On ? img.GetDataSize() : 0))
             return uploaded.TryGetValue(img, out var made) && uploaded.Remove(img) ? made : ImageTexture.CreateFromImage(img);
     }
 
-    Image Decode(string archive, string entry)
+    Image Decode(string archive, string entry) => DecodeEntry(packs, archive, entry, Halves(archive, entry));
+
+    internal static Image DecodeEntry(PackSet packs, string archive, string entry, bool half)
     {
-        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
-        try { return Decode(bytes.AsSpan(0, length), archive, entry); }
-        finally { if (rented) PackSet.Return(bytes); }
+        using var pixels = new Pixels(packs, archive, entry, half);
+        return pixels.Make(entry);
     }
 
     /// <summary>The texture file's pixels; the bytes are a read buffer the caller drops after (the DDS header fix is made in it).</summary>
-    Image Decode(Span<byte> bytes, string archive, string entry)
+    static Image Decode(Span<byte> bytes, string entry, bool half, in DeviceTextures.Origin origin)
     {
-        if (Halves(archive, entry)) bytes = TextureDetail.Halve(bytes);
+        int whole = bytes.Length;
+        if (half) bytes = TextureDetail.Halve(bytes);
         var img = new Image();
         // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
         // goes over with that field cleared (PackedBytes.LoadTexture)
         // an image that loads empty comes back as FileCorrupt (PackedBytes.LoadTexture): null here, so no empty image reaches
         // ImageTexture.CreateFromImage
-        var err = PackedBytes.LoadTexture(img, bytes);
+        var err = PackedBytes.LoadTexture(img, bytes, origin, whole - bytes.Length);
         if (err == Error.Ok) return img;
         bool first;
         lock (warnedTextures) first = warnedTextures.Add(entry);

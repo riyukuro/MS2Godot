@@ -279,12 +279,13 @@ public class SkyVisibilityTests
         {
             "if (ms2_sky_night > 0.0) {",
             "vec4 sky_v = texture(ms2_sky_vis, sky_p.xzy);",
-            "float sky_open = clamp(sky_v.x + (2.0 / 3.0) * dot(sky_v.yzw, sky_n), 0.0, 1.0);",
+            "float sky_open = clamp(sky_v.x + (2.0 / 3.0) * dot(sky_v.yzw, night_n), 0.0, 1.0);",
             "float sky_lose = ms2_sky_night * (1.0 - sky_open);",
-            "vec3 sky_l = ms2_lamp_lin(c), sky_r = ms2_lamp_lin(c - sky_keep * (sky_amb - dif * ms2_sun_ambient * sky_ndl) * t.rgb);",
-            "c = ms2_lamp_gamma(sky_l - sky_lose * (sky_l - sky_r));",
-            "vec3 sky_l0 = ms2_lamp_lin(c0), sky_r0 = ms2_lamp_lin(c0 - sky_keep * sky_amb * t.rgb);",
-            "c0 = ms2_lamp_gamma(sky_l0 - sky_lose * (sky_l0 - sky_r0));",
+            "vec3 lin = ms2_lamp_lin(c), lin0 = ms2_lamp_lin(c0);",
+            "lin -= sky_lose * (lin - ms2_lamp_lin(c - sky_keep * (sky_amb - dif * ms2_sun_ambient * sky_ndl) * t.rgb));",
+            "lin0 -= sky_lose * (lin0 - ms2_lamp_lin(c0 - sky_keep * sky_amb * t.rgb));",
+            "c = ms2_lamp_gamma(lin);",
+            "c0 = ms2_lamp_gamma(lin0);",
             "sky_keep = 1.0 - occ;",
         })
             Assert.That(shader, Does.Contain(FieldLightShaderMirrorTests.Flat(line)), line);

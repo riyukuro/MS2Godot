@@ -15,6 +15,10 @@ public sealed class FsbSample
     public int LoopStart = -1;    // in samples; -1 when the sample has no loop chunk
     public int LoopEnd = -1;
     public double Seconds => Frequency > 0 ? (double)Samples / Frequency : 0;
+    /// <summary>The sound's <see cref="StereoChannels"/> once something has measured them, else null. Any thread: the object is
+    /// published whole.</summary>
+    internal volatile MeasuredStereo Measured;
+    internal sealed record MeasuredStereo(StereoChannels Channels);
 }
 
 /// <summary>
@@ -106,5 +110,20 @@ public sealed class Fsb5
         var buf = new byte[s.DataSize];
         f.ReadExactly(buf);
         return buf;
+    }
+
+    /// <summary>Reads a sample's payload through <paramref name="buffer"/> and keeps nothing of it: the system then has these bytes of the
+    /// file in its cache, and a later <see cref="ReadPayload"/> does not wait for the disk. The bytes read.</summary>
+    public long ReadThrough(FsbSample s, byte[] buffer)
+    {
+        using var f = File.OpenHandle(Path);
+        long done = 0;
+        while (done < s.DataSize)
+        {
+            int n = RandomAccess.Read(f, buffer.AsSpan(0, (int)Math.Min(buffer.Length, s.DataSize - done)), s.DataOffset + done);
+            if (n == 0) break;   // a bank cut short: the play reports it
+            done += n;
+        }
+        return done;
     }
 }

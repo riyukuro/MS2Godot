@@ -44,6 +44,10 @@ public static class NifCache
     /// <summary>m_kSweepTimer.Check(60000) (nifeffectparam.cpp:1874).</summary>
     public const double SweepIntervalSec = 60;
 
+    /// <summary>Data kept beside the models that something may still draw (a flipbook's texture array): held as a texture is,
+    /// by the references to it.</summary>
+    internal interface IDrawn { bool Drawn { get; } }
+
     internal sealed class Entry
     {
         public object Data;
@@ -51,6 +55,8 @@ public static class NifCache
         public double LastUse;
         public int Leases;          // models: the fields that use it
         public int Field;           // the field load count at its last use (FieldLoaded)
+        public string[] Textures;   // models: the keys of the textures it loads later (KeepTextures)
+        public bool Held;           // textures: a model in use names it (HoldTextures), for one pass
     }
 
     static readonly Dictionary<(PackSet, string), Entry> models = new();
@@ -130,6 +136,21 @@ public static class NifCache
         if (Find(models, packs, key, cls) is { } e) lease?.Hold(e);
     }
 
+    /// <summary>The textures a kept model loads only while it plays (<paramref name="keys"/>, null for none): as long as a lease
+    /// holds the model they count as used, though no material refers to them yet.</summary>
+    public static void KeepTextures(PackSet packs, string key, string[] keys)
+    {
+        if (models.TryGetValue((packs, key), out var e)) e.Textures = keys;
+    }
+
+    // marks the textures the models in use name, for the pass that follows (which takes the mark off)
+    static void HoldTextures()
+    {
+        foreach (var (k, e) in models)
+            if (e.Leases > 0 && e.Textures != null)
+                foreach (var t in e.Textures) if (textures.TryGetValue((k.Item1, t), out var at)) at.Held = true;
+    }
+
     static Entry Find(Dictionary<(PackSet, string), Entry> d, PackSet packs, string key, CacheClass cls)
     {
         StartTicking();
@@ -171,15 +192,18 @@ public static class NifCache
     {
         foreach (var (k, e) in models)
         {
+            if (e.Data is IDrawn { Drawn: true }) { e.LastUse = now; continue; }
             bool expired = Expired(e, now, lifetime);
             if (e.Data == null || (e.Leases <= 0 && expired)) dropped.Add(k);
         }
         foreach (var k in dropped) models.Remove(k);
         dropped.Clear();
+        HoldTextures();
         foreach (var (k, e) in textures)
         {
             if (e.Data is not Texture2D t || !GodotObject.IsInstanceValid(t)) { dropped.Add(k); continue; }
-            bool held = t.GetReferenceCount() > 1;
+            bool held = e.Held || t.GetReferenceCount() > 1;
+            e.Held = false;
             if (held) e.LastUse = now;
             if (!held && Expired(e, now, lifetime)) dropped.Add(k);
         }
@@ -196,13 +220,19 @@ public static class NifCache
     {
         int keepFrom = fieldLoads - 1;
         foreach (var (k, e) in models)
+        {
+            if (e.Data is IDrawn { Drawn: true }) { e.Field = fieldLoads; continue; }
             if (e.Data == null || (e.Leases <= 0 && e.Class >= CacheClass.OtherSkill && e.Field < keepFrom)) dropped.Add(k);
+        }
         foreach (var k in dropped) models.Remove(k);
         dropped.Clear();
+        HoldTextures();
         foreach (var (k, e) in textures)
         {
             if (e.Data is not Texture2D t || !GodotObject.IsInstanceValid(t)) { dropped.Add(k); continue; }
-            if (t.GetReferenceCount() > 1) e.Field = fieldLoads;
+            bool held = e.Held || t.GetReferenceCount() > 1;
+            e.Held = false;
+            if (held) e.Field = fieldLoads;
             else if (e.Class >= CacheClass.OtherSkill && e.Field < keepFrom) dropped.Add(k);
         }
         foreach (var k in dropped) textures.Remove(k);

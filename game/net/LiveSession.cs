@@ -3438,6 +3438,7 @@ public partial class LiveSession : Node
         remote.OwnDamaged = () => OwnDamaged?.Invoke();
         remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
+        PrefetchOwnEmotions();
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
         remote.ChannelOf = id => Extended.Ghosts.ChannelOf(id);
         remote.PcRemoved += id => Extended.Ghosts.Forget(id);
@@ -3620,6 +3621,7 @@ public partial class LiveSession : Node
         ReleasePc.Clear();      // and a new ReleasePCAction with m_n18 0 (actionkeyobject.cpp:2383)
         EndOwnStateRecords();
         DropTreeWatering();     // the watering facts are the field's
+        DropBuildSteps();
         CubeNotices.DropOwnPc();   // a new MyPC starts with m_n15e4 0 (mypc.cpp:879)
         if (player != null && IsInstanceValid(player))
         {
@@ -4114,6 +4116,7 @@ public partial class LiveSession : Node
         }
         player.EnterLoadFall();
         PrefetchOwnCasts(triggerFieldOf(this));   // the book listed before the body was built
+        PrefetchOwnEmotions();
         OwnPlayerBound?.Invoke();
     }
 
@@ -4170,6 +4173,7 @@ public partial class LiveSession : Node
         SendOwnGuideSync(delta);     // the own guides' records after the own pc's (scenestategame.cpp:1370-1375)
         FocusOwnGuideCamera();       // CGuideObject::vfunc_127 / vfunc_128: the camera on the own guide while it exists
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
+        TickBuildSteps();            // the undo and redo steps on their way
         TickCubeGuideMark();
         TickConstructionGuides(delta);   // the guides' models (CConstructionGuideObject), every owner's
         Portals?.Tick((uint)game.Session.ServerTick);

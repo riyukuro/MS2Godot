@@ -68,11 +68,13 @@
   </ItemGroup>
   <!-- Stamp public repo owner/name (read from ../README.md) and commit unix time for the daily update check (scripts/UpdateCheckHost.cs). -->
   <Target Name="Ms2UpdateMetadata" BeforeTargets="GetAssemblyAttributes">
-    <Exec Command="git show -s --format=%ct HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">
-      <Output TaskParameter="ConsoleOutput" PropertyName="Ms2CommitUnix" />
+    <!-- "<unix time> <sha>"; no percent sign in the command: Windows runs it from a batch file, which eats one -->
+    <Exec Command="git rev-list --max-count=1 --timestamp HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_Ms2CommitLine" />
       <Output TaskParameter="ExitCode" PropertyName="Ms2CommitUnixExit" />
     </Exec>
     <PropertyGroup>
+      <Ms2CommitUnix Condition="'$(Ms2CommitUnixExit)' == '0'">$([System.Text.RegularExpressions.Regex]::Match('$(_Ms2CommitLine)', '^[0-9]+(?= )').Value)</Ms2CommitUnix>
       <_Ms2ReadmePath>$(MSBuildProjectDirectory)/../README.md</_Ms2ReadmePath>
       <_Ms2ReadmeText Condition="Exists('$(_Ms2ReadmePath)')">$([System.IO.File]::ReadAllText('$(_Ms2ReadmePath)'))</_Ms2ReadmeText>
       <Ms2Repository Condition="'$(_Ms2ReadmeText)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_Ms2ReadmeText)', 'https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases\b').Groups[1].Value)</Ms2Repository>
