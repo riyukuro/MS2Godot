@@ -126,6 +126,7 @@ public class NativeWindowSoundTests
         [nameof(WeddingWindow)] = new[] { "None", "Body", "Bar", "Track", "Note", "Gift", "Exp", "Skill" },
         [nameof(WeddingHistoryWindow)] = new[] { "None", "Body", "Bar", "Track" },
         [nameof(WeddingHallListWindow)] = new[] { "None", "Body", "Bar", "Track" },
+        [nameof(WeddingBookingWindow)] = new[] { "None", "Body", "Bar", "Track", "Gift", "Info" },
         [nameof(WeddingInvitationWindow)] = new[] { "None", "Body", "Bar", "Track" },
         [nameof(WeddingGuestWindow)] = new[] { "None", "Body", "Bar", "Track", "Name" },
         [nameof(AllianceQuestWindow)] = new[] { "None", "Body", "Bar", "Track", "Item", "Officer" },

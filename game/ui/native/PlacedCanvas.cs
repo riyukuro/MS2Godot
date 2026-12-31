@@ -655,7 +655,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     // ---- the buttons
 
     static readonly string[] states = ["up", "over", "down", "disabled"], selected = ["selected_up", "selected_over", "selected_down", "selected_disabled"];
-    static string Selected(string state) => selected[Array.IndexOf(states, state)];
+    protected static string Selected(string state) => selected[Array.IndexOf(states, state)];
     /// <summary>The same with the look of the chosen one of its kind.</summary>
     protected string LookOf(PlaceHit hit) => StateOf(hit) is var state && state != "disabled" && win.Chosen(hit) ? Selected(state) : state;
     /// <summary>A part in its state, drawn again also in the same state when what it shows changed.</summary>

@@ -329,7 +329,7 @@ WeddingBillboardDialog	movie	forgets
 WeddingDialog	WeddingWindowHost	bar
 WeddingGuestDialog	WeddingGuestWindowHost	bar
 WeddingHallListDialog	WeddingHallListWindowHost	bar
-WeddingHallReservationDialog	movie	forgets
+WeddingHallReservationDialog	WeddingBookingWindowHost	bar
 WeddingInvitationDialog	WeddingInvitationWindowHost	bar
 WhisperNotify	NativeWhisperNotify	fixed
 WorldChampionRewardDialog	movie	kept

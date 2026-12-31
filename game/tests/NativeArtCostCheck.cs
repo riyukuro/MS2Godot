@@ -110,6 +110,7 @@ public partial class NativeArtCostCheck : Node
         ("couple", WeddingCanvas.Movie, WeddingCanvas.Ask, 900),
         ("couple-history", WeddingHistoryCanvas.Movie, WeddingHistoryCanvas.Ask, 900),
         ("couple-halls", WeddingHallListCanvas.Movie, WeddingHallListCanvas.Ask, 900),
+        ("wed-booking", WeddingBookingCanvas.Movie, WeddingBookingCanvas.Ask, 2500),
         ("couple-card", WeddingInvitationCanvas.Movie, WeddingInvitationCanvas.Ask, 900),
         ("couple-guests", WeddingGuestCanvas.Movie, WeddingGuestCanvas.Ask, 900),
         ("alliance quests", AllianceQuestCanvas.Movie, AllianceQuestCanvas.Ask, 2200),

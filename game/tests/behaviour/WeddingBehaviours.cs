@@ -301,3 +301,92 @@ public sealed class WeddingGuestsBehaviour : WeddingBehaviour
         _ => "reopen",
     };
 }
+
+/// <summary>The planner's booking of a hall: a new one, a change of it or its end.</summary>
+public sealed class WeddingBookingBehaviour : WeddingBehaviour
+{
+    readonly int mode;
+    public WeddingBookingBehaviour(int mode) => this.mode = mode;
+    WeddingHallReservationDialogController C => Field<WeddingHallReservationDialogController>("weddingResv");
+    public override MovieDialog Dialog => Field<MovieDialog>("weddingResvMovie");
+    public override IEnumerable<object> Askers => new object[] { C };
+    protected override Type Spots => typeof(WeddingBookingSpot);
+    public override ICollection<string> Done => new[] { "ShowBox", "ShowBill", "Notice", "ShowError", "EndTalk" };
+    public override ICollection<string> Ignored => new[] { "Unloaded", "ProxyOf", "Now", "HallName", "LowerCutGlobalY", "IllustGlobalX", "InField", "Portrait", "World", "CharacterId", "HasCoupon" };
+    protected override void Fill()
+    {
+        if (mode == 0) return;
+        var halls = Stock.Halls.HallsOf(Stock.Package).Select(h => h.Key).ToArray();
+        Stock.Book(halls[halls.Length / 2], 50);
+    }
+
+    public override void Open()
+    {
+        Set("weddingResvPackage", Stock.Package);
+        Set("weddingResvMode", mode);
+        Call("OpenWeddingReservation");
+    }
+    public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
+
+    public override IEnumerable<(string, string)> State()
+    {
+        if (C == null) yield break;
+        C.Now = Stock.World.Now;       // it counts days, not the frames of the run
+        yield return ("page", C.CurrentPage ?? "");
+        yield return ("hall", C.Hall.ToString());
+        yield return ("time", C.Time.ToString());
+        yield return ("public", C.Night.ToString());
+        yield return ("bills", Stock.Bills.Count.ToString());
+    }
+
+    public override void Server(string what)
+    {
+        switch (what)
+        {
+            case "refuses": Stock.Bills[^1].Answer(1, false); break;
+            case "pays": Stock.Bills[^1].Answer(0, false); break;
+            default: base.Server(what); break;
+        }
+    }
+
+    public override string[] Script => mode switch
+    {
+        1 => new[]
+        {
+            "over left 0; over right 0; over tab 1; over close; out",
+            "click left 0; over any hall 0; click any hall 0; out; wheel any hall 2 5; click any hall 5; out; click right 0; out",
+            "click later 0; click any hour 12; click public 0; out; click left 0; click right 0; click right 0; out; click right 0; reopen",
+            "click tab 1; out; click tab 2; out; click close; reopen",
+            "pull title by 60,40; click right 0; reopen",
+        },
+        2 => new[] { "over left 0; over right 0; over close; out", "click left 0; reopen", "click right 0; reopen", "press left 0; out; release; press close; out; release; key Escape" },
+        _ => new[]
+        {
+            "over hall 1; over gift 0; over gift 1; over tab 1; over tab 2; over close; over left 0; over right 0; out",
+            "click hall 1; out; click hall 1; out; wheel hall 1 3; wheel hall 4 -3; click down 0; click up 0; press down 0; out; release; click track 0; out",
+            "click right 0; out; click right 0; out; over info 0; over any hour 1; over any hour 21; over public 0; over later 0; over earlier 0; out",
+            "click any hour 1; out; click any hour 21; out; click any hour 22; out; click later 0; out; click any hour 9; out; click earlier 0; out; click later 0; out",
+            "click public 0; out; click public 0; out; click public 1; out; click public 0; out; click right 0; out",
+            "over left 0; over right 0; click right 0; server refuses; out; click right 0; out; server pays; reopen",
+            "click right 0; click left 0; out; click tab 1; out; click tab 0; out; click tab 2; out",
+            "press right 0; out; release; press close; out; release; key Escape",
+            "pull title by 60,40; pull title by -900,0; click close; reopen",
+        },
+    };
+
+    public override string Wander(Random r) => Let(r) ?? r.Next(13) switch
+    {
+        0 => "click any hall " + r.Next(9),
+        1 => "wheel any hall 1 " + Pick(r, "1", "-1"),
+        2 or 3 => "click right 0",
+        4 => "click left 0",
+        5 => "click tab " + r.Next(3),
+        6 => "click any " + Pick(r, "later 0", "earlier 0"),
+        7 => "click any hour " + r.Next(24),
+        8 => "click any public " + r.Next(2),
+        9 => "over any " + Pick(r, "gift 1", "info 0", "hall 2", "hour 20"),
+        10 => Hold("press any down 0"),
+        11 => "out",
+        _ => "reopen",
+    };
+}

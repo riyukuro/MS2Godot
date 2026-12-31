@@ -40,32 +40,28 @@ public partial class HudScene
         if (WeddingResvOpen) return;
         if (GuideRefusesOpen("WeddingHallReservationDialog")) return;
         if (weddingResvMovie != null) { weddingResvMovie.Host.Unload(); weddingResvMovie.QueueFree(); weddingResvMovie = null; }
-        var c = new WeddingHallReservationDialogController
+        if (weddingResv == null)
         {
-            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
-            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
-            Manager = world.Manager,
-            Halls = WeddingHallsOf(world),
-            Table = WeddingTableOf(world),
-            Now = world.Now,
-            CharacterId = world.CharacterId,
-            World = world.Server,
-            InField = world.InField,
-            Portrait = world.Portrait,
-            HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Send = world.Send,
-            Notice = SystemNoticeText,
-            ShowError = WeddingShowError,
-            EndTalk = world.EndTalk,
-            HasCoupon = world.HasCoupon,
-            ShowBill = world.ShowBill,
-            Package = weddingResvPackage,
-            Mode = weddingResvMode,
-        };
-        c.Unloaded += () => { weddingResvMovie?.Host.Unload(); weddingResvMovie?.QueueFree(); weddingResvMovie = null; };
-        weddingResv = c;
-        weddingResvMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        weddingResvMovie.AddChild(MovieVideo.ForOwnVideo(weddingResvMovie, assets.Packs));     // the hall page's movie (weddingpackage.xml videoPath)
+            weddingResv = new WeddingHallReservationDialogController
+            {
+                LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+                IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
+                HallName = id => hudModel.Tables.MapName(id) ?? "",
+                Notice = SystemNoticeText,
+                ShowError = WeddingShowError,
+            };
+            weddingResv.Unloaded += () =>
+            {
+                if (formChanges) return;
+                weddingResvMovie?.Host.Unload(); weddingResvMovie?.QueueFree(); weddingResvMovie = null;
+            };
+        }
+        var c = weddingResv;
+        (c.Manager, c.Halls, c.Table, c.Now) = (world.Manager, WeddingHallsOf(world), WeddingTableOf(world), world.Now);
+        (c.CharacterId, c.World, c.InField, c.Portrait) = (world.CharacterId, world.Server, world.InField, world.Portrait);
+        (c.Send, c.EndTalk, c.HasCoupon, c.ShowBill) = (world.Send, world.EndTalk, world.HasCoupon, world.ShowBill);
+        (c.Package, c.Mode) = (weddingResvPackage, weddingResvMode);
+        weddingResvMovie = NewWeddingBookingView();
         uiRoot.AddChild(weddingResvMovie);
     }
 

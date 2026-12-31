@@ -6,6 +6,7 @@ using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2Godot.Ui.Native;
 using Ms2Godot.Ui;
 using Ms2Godot.World;
 
@@ -166,7 +167,14 @@ public partial class WeddingTalkLayerDriver : Node
     /// <summary>The hall page's VideoPlayer (WeddingHallReservationPage.setVideo) draws the chosen hall's movie.</summary>
     async Task HallMovie()
     {
-        var video = Movie("weddingResvMovie")?.GetChildren().OfType<MovieVideo>().FirstOrDefault();
+        var movie = Movie("weddingResvMovie");
+        if (movie?.View?.Native is WeddingBookingCanvas window)
+        {
+            bool plays = await Until(() => window.Film.HasFrame, 600);      // its mask is seen in the picture
+            Check(plays, $"the hall page plays the hall's movie ({window.Film.MovieName}, {window.Film.Size})");
+            return;
+        }
+        var video = movie?.GetChildren().OfType<MovieVideo>().FirstOrDefault();
         bool drawn = await Until(() => video is { Visible: true, Player.HasFrame: true }, 600);
         Check(drawn, $"the hall page plays the hall's movie ({video?.Player.MovieName ?? "no player"}, {video?.Player.Size})");
         Check(video is { DrawnUnderMask: true }, "the hall's movie is drawn under the mask of the page's frame");

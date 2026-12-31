@@ -81,4 +81,20 @@ public partial class HudScene
             () => { var h = new WeddingInvitationWindowHost(c); return (h, (art, image, missing) => new WeddingInvitationCanvas(h, assets, art, image, missing)); },
             kit => { var page = new PhoneWeddingInvitationWindow(kit); return (new PhoneWeddingInvitationHost(c, page), page); });
     }
+
+    ProgressLook weddingBookingLook;
+    ProgressLook WeddingBookingLook() => weddingBookingLook ??= new(WeddingBookingCanvas.Movie, WeddingBookingCanvas.Ask)
+    {
+        Shown = () => WeddingResvOpen ? weddingResvMovie : null, IsNative = () => weddingResv?.Native != null,
+        Again = () => { weddingResv.Keep(); weddingResvMovie = OtherForm(weddingResvMovie, NewWeddingBookingView); },
+    };
+    MovieDialog NewWeddingBookingView()
+    {
+        var c = weddingResv; c.Native = null; _ = ProgressLooks;
+        var view = NewProgressView(WeddingBookingLook(), c, PhoneWeddingBookingWindow.LayoutWidth,
+            () => { var h = new WeddingBookingWindowHost(c); return (h, (art, image, missing) => new WeddingBookingCanvas(h, assets, art, image, missing)); },
+            kit => { var page = new PhoneWeddingBookingWindow(kit); return (new PhoneWeddingBookingHost(c, page), page); });
+        if (c.Native == null) view.AddChild(MovieVideo.ForOwnVideo(view, assets.Packs));     // the hall page's movie (weddingpackage.xml videoPath)
+        return view;
+    }
 }

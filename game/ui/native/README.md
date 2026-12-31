@@ -321,6 +321,7 @@ The windows of the player's progress have no film and no frames to count: a list
 | Weddings to attend | `WeddingHallListView` | two lists, the weddings to come and those under way; one wedding is asked for at a time, until the server refuses or the wait is over |
 | Wedding invitation | `WeddingInvitationView` | the card as the guests get it and their names; Send asks once for the price and the invitations go out once until answered; other guests end an open question |
 | Wedding invitation, guests | `WeddingGuestView` | friends, guild, or a name looked for on the server; the page's tick takes the whole page, with one notice for those who cannot come; the picks stay for the next opening |
+| Wedding hall, booking | `WeddingBookingView` | hall, day and hour, then the whole booking; new, changed or called off; only the paid bill books, once, and a change never goes to a lesser class |
 | Alliance quests | `AllianceQuestView` | the officer with a line, the fame and the quests by rank; each quest is asked for once until the server answers, tickets and "all" ask first; what is taken, done or rewarded shows at once (the movie shows it at the next opening) |
 | Home | `HomeInfoView` | the house's words, services and money; a visitor sees less, who may build sees the money and the helpers but changes neither |
 | Home tools | `HomeMenuView` | the row of tools over a house: which there are depends on the owner, the plan and the build mode; as wide as its tools |

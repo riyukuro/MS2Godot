@@ -494,6 +494,7 @@ sealed class WedBookingCase : WeddingCase
     void Open(int mode)
     {
         Meet();
+        if (mode != 0) Booked();
         D.Set("weddingResvPackage", Stock.Package);
         D.Set("weddingResvMode", mode);
         D.Call("OpenWeddingReservation");
@@ -519,8 +520,78 @@ sealed class WedBookingCase : WeddingCase
         await D.On(670, 232);
         await D.Look("over-info", aside: false);
         await D.On(130, 590, true);
-        await D.Look("private");
+        await D.Look("public");
         await D.On(500, 697, true);
         await D.Look("confirm");
+        foreach (int mode in new[] { 1, 2 })
+        {
+            D.Field<WeddingHallReservationDialogController>(ControllerField).CloseAtOnce();
+            await D.Frames(3);
+            Open(mode);
+            await D.Seconds(2);
+            await D.Look(mode == 1 ? "change" : "cancel");
+        }
+    }
+
+    void Booked() => Stock.Book(Halls[1], 50);
+    WeddingHallReservationDialogController C => D.Field<WeddingHallReservationDialogController>(ControllerField);
+
+    async Task Steps(Func<WeddingBookingSpot, int, int, Task> press)
+    {
+        await D.Look("open");
+        int second = C.Native.Halls[1].Id;
+        await press(WeddingBookingSpot.Hall, 1, 1);
+        D.Check(C.Hall == second && C.Native.Hall.Id == second, "a press picks the second hall");
+        await D.Look("second");
+        await press(WeddingBookingSpot.Right, 0, 1);
+        await D.Look("schedule");
+        await press(WeddingBookingSpot.Later, 0, 1);
+        await press(WeddingBookingSpot.Hour, 14, 1);
+        await press(WeddingBookingSpot.Public, 0, 1);
+        D.Check(C.Time != 0 && C.Native.Hour == 14 && C.Native.Public, $"two o'clock of the next day, open to all ({C.Time}, {C.Native.Hour}, {C.Native.Public})");
+        await D.Look("hour");
+        await press(WeddingBookingSpot.Right, 0, 1);
+        D.Check(C.Native.Page == WeddingBookingPage.Confirm, $"the last page ({C.Native.Page})");
+        await D.Look("confirm");
+        await press(WeddingBookingSpot.Right, 0, 2);
+        D.Check(Stock.Bills.Count == 1 && Stock.Sent.Count == 0, $"two presses show one bill and send nothing ({Stock.Bills.Count}, {Stock.Sent.Count})");
+        var bill = Stock.Bills[^1];
+        bill.Answer(1, false);
+        Nothing("a bill not paid");
+        await press(WeddingBookingSpot.Right, 0, 1);
+        var paid = Stock.Bills[^1];
+        bill.Answer(0, false);
+        Nothing("the bill that is over");
+        paid.Answer(0, false);
+        paid.Answer(0, false);
+        D.Check(Stock.Sent is [WeddingAction { Mode: 0xD } a] && a.Ticket.HallId == second, $"the paid bill books once: {string.Join("; ", Stock.Sent)}");
+        Stock.Sent.Clear();
+        await D.Seconds(1);
+        Open(1);
+        await D.Seconds(1.5);
+        await D.Look("change");
+        await press(WeddingBookingSpot.Right, 0, 1);
+        Nothing("leaving the change");
+        await D.Seconds(1);
+        Open(2);
+        await D.Seconds(1.5);
+        await D.Look("cancel");
+        await press(WeddingBookingSpot.Left, 0, 2);
+        D.Check(Stock.Sent is [WeddingAction { Mode: 0x10 }], $"two presses call it off once: {string.Join("; ", Stock.Sent)}");
+        Stock.Sent.Clear();
+    }
+
+    public override Task Mouse(PlacedWindow window) => Steps((part, i, n) => D.Click(part, i, n));
+    public override Task Fingers(PhoneWindow page)
+    {
+        var p = (PhoneWeddingBookingWindow)page;
+        return Steps((part, i, n) => part switch
+        {
+            WeddingBookingSpot.Hall => D.Tap(p.Choice, "hall " + C.Native.Halls[i].Id, n),
+            WeddingBookingSpot.Hour => D.Tap(p.Choice, "hour " + i, n),
+            WeddingBookingSpot.Public => D.Tap(p.About, i == 0 ? "public" : "private", n),
+            WeddingBookingSpot.Later => D.Tap(p.Choice, "later", n),
+            _ => D.Tap(p.About, part.ToString().ToLowerInvariant(), n),
+        });
     }
 }
