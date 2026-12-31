@@ -1,9 +1,9 @@
 namespace Ms2.Ui.Phone;
 
 /// <summary>
-/// How large a window of ours stands on a desktop's screen: its parts' scale in a window of 1920 x 1080 and the smallest one. A window
-/// to read in (<see cref="Width"/> given) grows with the screen, takes this size and more of the height where there is more, and grows
-/// with the text size too, so a line of it holds as many letters on every screen. The others keep their reference size.
+/// How large a window of ours stands on a desktop's screen: its parts' scale in a window of 1920 x 1080 and the smallest one. It
+/// grows with the screen. A window to read in (<see cref="Width"/> given) takes this size and more of the height where there is more, and
+/// grows with the text size too, so a line of it holds as many letters on every screen. The others keep their reference size.
 /// </summary>
 public readonly record struct DesktopSize(double Scale, double Least, int Width = 0, int Height = 0)
 {
@@ -13,7 +13,7 @@ public readonly record struct DesktopSize(double Scale, double Least, int Width 
     /// <param name="ui">The scale of the client's own windows, which is 1 on every larger screen until the player changes it.</param>
     /// <param name="larger">The option for a larger interface, 1 to 2.</param>
     public double On(int width, int height, double ui, double larger) =>
-        Width == 0 ? Math.Max(Least, Scale * ui) : Math.Max(Least * larger, Scale * Math.Max(ui, larger * Math.Min(width / 1920.0, height / 1080.0)));
+        Math.Max(Least * larger, Scale * Math.Max(ui, larger * Math.Min(width / 1920.0, height / 1080.0)));
 
     public (int W, int H) Box(PhoneMetrics m, int width, int height) => (
         (int)Math.Min(Most * width, m.S(Width) * m.TextScale),
@@ -42,7 +42,7 @@ public abstract class SmallWindow
     public abstract int ReferenceWidth { get; }
     public abstract int ReferenceHeight { get; }
     /// <summary>Its size where a mouse is used.</summary>
-    public virtual DesktopSize Desktop => new(0.25, 0.22);
+    public virtual DesktopSize Desktop => new(0.345, 0.29);
     /// <summary>The box has the size of <see cref="Desktop"/>, not the reference's: what can be longer takes the room there is.</summary>
     protected bool Roomy { get; private set; }
     protected abstract string Title { get; }

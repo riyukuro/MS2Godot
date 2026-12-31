@@ -6,8 +6,10 @@ using System.Text;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2Godot.Flow;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
 
@@ -16,11 +18,12 @@ namespace Ms2Godot.Tests;
 /// Answers the feed itself with one release newer than this build (MS2_UPDATE_FEED_URL is set to its own loopback address), so
 /// it never asks the network. Needs MS2_SHELL_OPEN_LOG, and a user folder of its own: it writes the setting and the daily cache.
 /// 1. Opens LauncherScene, verifies the non-blocking UpdateNoticeBanner appears with the newer release tag,
-///    captures c_update_notice_launcher.png, clicks "Open release" and verifies MS2_SHELL_OPEN_LOG records the
+///    captures c_update_notice_launcher.png, opens the new version's notes, shows every state of an update, clicks "Open release" and verifies MS2_SHELL_OPEN_LOG records the
 ///    release page URL (never auto-opened before click).
 /// 2. Opens LoginScene, verifies the banner appears there too (using the cached daily result) and captures
 ///    c_update_notice_login.png.
-/// With <c>--size WxH</c> both are a phone's screens: the notice has letters and buttons for one, whole on the screen.
+/// With <c>--size WxH</c> both are a phone's screens: the notice has letters and buttons for one, whole on the screen. <c>--desktop WxH</c>: a PC's
+/// window of that size instead of 1280 x 720.
 /// </summary>
 public partial class UpdateCheckScene : Node
 {
@@ -30,10 +33,11 @@ public partial class UpdateCheckScene : Node
         if (MailWindowCheck.Arg("--size")?.Split('x') is [var w, var h])
         {
             size = new Vector2I(int.Parse(w), int.Parse(h));
-            Settings.TouchMode = TouchOptions.Mode.On;
+            Settings.TouchMode = Settings.TouchWindows = TouchOptions.Mode.On;
             TouchDisplay.TestDevice = true;
             Settings.TextSize = int.Parse(MailWindowCheck.Arg("--text") ?? "100");
         }
+        else if (MailWindowCheck.Arg("--desktop")?.Split('x') is [var dw, var dh]) size = new Vector2I(int.Parse(dw), int.Parse(dh));
         GetTree().Root.Size = size;
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new UpdateCheckDriver());
     }
@@ -66,6 +70,7 @@ public partial class UpdateCheckDriver : Node
             if (args[i] is "--out" or "--shot-dir") shotDir = args[i + 1];
 
         string shellLog = TestHooks.Env(Hook.SHELL_OPEN_LOG);
+        if ((MailWindowCheck.Arg("--size") != null) != PhoneUi.Chosen(GetWindow())) Fail("a phone's screen is asked for with --size, and only then");
         if (string.IsNullOrEmpty(shellLog)) { Done("MS2_SHELL_OPEN_LOG not set"); return; }
         if (File.Exists(shellLog)) File.Delete(shellLog);
 
@@ -78,7 +83,7 @@ public partial class UpdateCheckDriver : Node
         GD.Print($"update-check-scene: resolved repo '{repo}'");
         if (string.IsNullOrEmpty(repo) || !repo.Contains('/')) Fail($"ResolveRepository returned '{repo}'");
 
-        // 0) Default OFF: Launcher creates no UpdateNoticeBanner node and writes no cache file
+        // 0) A build that is not of a release: off by default. Launcher creates no UpdateNoticeBanner node and writes no cache file
         if (Settings.UpdateCheck) Fail("Settings.UpdateCheck should default to false");
         UpdateCheckHost.ResetForTest();
         var defaultLauncher = GD.Load<PackedScene>(GameFlow.LauncherScene).Instantiate<LauncherScene>();
@@ -105,6 +110,35 @@ public partial class UpdateCheckDriver : Node
         await Frames(15);
 
         Phone(banner, "launcher");
+        // no package of a release: nothing to press but the notes, the page and Later
+        string[] names = Array.ConvertAll<string, string>(["What's new", "Open release", "Later"], OwnWords.Of);
+        if (!banner.ButtonTexts.AsSpan().SequenceEqual(names)) Fail($"buttons {string.Join(", ", banner.ButtonTexts)}, not {string.Join(", ", names)}");
+        banner.ClickNews();
+        await Frames(20);
+        var notes = GetTree().Root.FindChild(NewsWindow.NodeName, true, false) as OwnWindow;
+        if (notes == null) Fail("the notes of the new version did not open");
+        Shot("c_update_notice_notes.png");
+        if (banner.Visible) Fail("the banner lies over the notes");
+        notes?.Close();
+        if (!await Until(() => banner.Visible, 120)) Fail("the banner did not come back after the notes");
+        // every word it can say, on this screen
+        foreach (var state in UpdateNoticeBanner.TestStates)
+        {
+            banner.ShowForTest(state);
+            await Frames(3);
+            Phone(banner, "launcher, " + state);
+            var all = GetTree().Root.GetVisibleRect();
+            foreach (var (box, _) in banner.Parts) if (!all.Encloses(box)) Fail($"{state}: {box} leaves {all}");
+            // what the page gave is not ours: no way to that page, and nothing it says
+            if (state == "unsigned")
+            {
+                string[] left = Array.ConvertAll<string, string>(["Try again", "Later"], OwnWords.Of);
+                if (!banner.ButtonTexts.AsSpan().SequenceEqual(left)) Fail($"{state}: buttons {string.Join(", ", banner.ButtonTexts)}, not {string.Join(", ", left)}");
+            }
+            Shot($"c_update_{state}.png");
+        }
+        banner.ShowForTest(null);
+        await Frames(3);
         // Browser must NOT open before user clicks
         if (File.Exists(shellLog) && File.ReadAllText(shellLog).Trim().Length > 0)
             Fail("browser opened before click");
@@ -185,7 +219,8 @@ sealed class FakeFeed : IDisposable
     public FakeFeed(string repo)
     {
         string published = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
-        string body = $"[{{\"tag_name\":\"{Tag}\",\"html_url\":\"https://github.com/{repo}/releases/tag/{Tag}\",\"published_at\":\"{published}\"}}]";
+        string notes = System.Text.Json.JsonSerializer.Serialize("Text\n<!-- whats-new\n[2099-01-02]\nen: A new thing that this build has not.\nko: \\uC0C8\nen: And one more.\nko: \\uB610\n-->\n");
+        string body = $"[{{\"tag_name\":\"{Tag}\",\"html_url\":\"https://github.com/{repo}/releases/tag/{Tag}\",\"published_at\":\"{published}\",\"body\":{notes}}}]";
         answer = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
         listener.Start();

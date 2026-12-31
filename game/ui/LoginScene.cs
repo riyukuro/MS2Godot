@@ -102,6 +102,7 @@ public partial class LoginScene : Control, ILanguageScene
         FrontEndPadWatch.Attach(this);
         StreamerModeBadge.Ensure(this);
         if (Settings.UpdateCheck) AddChild(new UpdateNoticeBanner { Name = "UpdateNoticeBanner" });
+        GameUpdate.PageShown(this, quiet: true);
         Settings.StreamerModeChanged += OnStreamerModeChanged;
         // the client sizes every movie to the back buffer: on a window resize the backdrop runs onResize
         // (GFxMovieBackground::vfunc_16) and the open dialogs align again (UIDialog::vfunc_43 -> alignment)
@@ -113,6 +114,7 @@ public partial class LoginScene : Control, ILanguageScene
 
     public override void _ExitTree()
     {
+        GameUpdate.PageLeft();
         kept = Controller.Kept = null;   // a password in them goes with the scene
         EndRegister();
         Settings.StreamerModeChanged -= OnStreamerModeChanged;

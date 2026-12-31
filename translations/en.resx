@@ -3530,14 +3530,6 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Check for client updates</value>
     <comment>Options, page Backup &amp; Support: name of an option. What it does: Checks once a day whether a new client version is out.</comment>
   </data>
-  <data name="$s_ms2godot_opt_checks_once_a_day_whether_a_new" xml:space="preserve">
-    <value>Checks once a day whether a new client version is out.</value>
-    <comment>Options, page Backup &amp; Support: hover text of "Check for client updates".</comment>
-  </data>
-  <data name="$s_ms2godot_opt_default_off_takes_effect_after_a" xml:space="preserve">
-    <value>Default: Off. Takes effect after a restart.</value>
-    <comment>Options, page Backup &amp; Support: last line of the hover text of "Check for client updates".</comment>
-  </data>
   <data name="$s_ms2godot_opt_handheld_preset" xml:space="preserve">
     <value>Handheld preset</value>
     <comment>Options, page Performance: name of an option. What it does: Saves battery on a handheld: 30 FPS, 15 in the background, FSR, no lamp shadows, no ray tracing, no screen AA, normal view distance. Your own choices come back when you switch it off.</comment>
@@ -5577,6 +5569,102 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_say_open_release" xml:space="preserve">
     <value>Open release</value>
     <comment>Notice of a new version: button, opens its web page.</comment>
+  </data>
+  <data name="$s_ms2godot_say_update_button" xml:space="preserve">
+    <value>Update</value>
+    <comment>Button of the notice of a new version: fetches and installs it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_later" xml:space="preserve">
+    <value>Later</value>
+    <comment>Button of the notice of a new version: closes it until the next start.</comment>
+  </data>
+  <data name="$s_ms2godot_say_restart_now" xml:space="preserve">
+    <value>Restart now</value>
+    <comment>Button when a new version is ready: ends the game and starts the new version.</comment>
+  </data>
+  <data name="$s_ms2godot_say_at_the_next_start" xml:space="preserve">
+    <value>At the next start</value>
+    <comment>Button when a new version is ready: the game goes on, and the new version runs when the player starts it the next time.</comment>
+  </data>
+  <data name="$s_ms2godot_say_downloading_n0_n1" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Downloading the new version: {0} of {1} MB</value>
+    <comment>Notice while a new version is fetched: {0} = the megabytes that came, {1} = all of them.</comment>
+  </data>
+  <data name="$s_ms2godot_say_downloading_the_new_version" xml:space="preserve">
+    <value>Downloading the new version...</value>
+    <comment>Notice while a new version is fetched and its size is not known yet.</comment>
+  </data>
+  <data name="$s_ms2godot_say_unpacking_the_new_version" xml:space="preserve">
+    <value>Checking and unpacking the new version...</value>
+    <comment>Notice after the download of a new version.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_is_ready" xml:space="preserve">
+    <value>The new version is ready. It takes this one's place when the game starts again.</value>
+    <comment>Notice when a new version is fetched and checked. Beside it stand the buttons "Restart now" and "At the next start".</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_did_not_start" xml:space="preserve">
+    <value>The new version did not start. This is still the one before.</value>
+    <comment>Notice after a new version failed to start and the old one runs again.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_a_package" xml:space="preserve">
+    <value>This build does not update itself. Get the new version from the release page.</value>
+    <comment>Notice: why the game cannot install a new version itself. The release page is the web page with the downloads.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_writing" xml:space="preserve">
+    <value>The game folder cannot be written to. Get the new version from the release page.</value>
+    <comment>Notice: why the game cannot install a new version itself.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_room" xml:space="preserve">
+    <value>There is not enough free space on the game's drive.</value>
+    <comment>Notice: why a new version cannot be installed now.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_other_copy" xml:space="preserve">
+    <value>The game is running a second time. Close the other one first.</value>
+    <comment>Notice: why a new version cannot be installed now.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_links" xml:space="preserve">
+    <value>The game folder holds links. Get the new version from the release page.</value>
+    <comment>Notice: why the game cannot install a new version itself. A link is a folder or file that leads to another place on the disk.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_refused" xml:space="preserve">
+    <value>This version did not start on this PC. Get it from the release page.</value>
+    <comment>Notice: why a new version is not installed again.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
+    <value>The program xz is needed to unpack the new version.</value>
+    <comment>Notice on Linux: xz is the name of a program of the system.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_players_file" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Your {0} has the name of a file of the new version. Move it to another folder, then press Update again.</value>
+    <comment>Notice: why the new version cannot be installed. {0} = the name of a file or folder the player put into the game folder. Update is the button (say_update_button).</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
+    <value>The version on the release page is not newer than this one.</value>
+    <comment>Notice: why the new version is not installed.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_ours" xml:space="preserve">
+    <value>The new version could not be confirmed as ours. Nothing was downloaded.</value>
+    <comment>Notice: the file that says who made the new version (its signature) is missing something or wrong. "Ours" = made by the people who make this game client.</comment>
+  </data>
+  <data name="$s_ms2godot_say_update_try_again" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button of the notice of a new version after a check of it failed: fetches it once more. In the place of "Update".</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
+    <value>The download failed. Try again later.</value>
+    <comment>Notice: a new version could not be fetched.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_download_is_damaged" xml:space="preserve">
+    <value>The download is damaged and was deleted.</value>
+    <comment>Notice: what was fetched is not what the release says, so it was not used.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_asks_github_once_a_day" xml:space="preserve">
+    <value>Asks GitHub once a day for the list of our releases. Nothing about you or this PC is sent, and nothing is installed unless you press Update.</value>
+    <comment>Options, page Backup &amp; Support: hover text of "Check for client updates".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_in_our_releases" xml:space="preserve">
+    <value>Default: On in our releases. Takes effect after a restart.</value>
+    <comment>Options, page Backup &amp; Support: last line of the hover text of "Check for client updates". Our releases are the downloads from our release page; a build somebody makes from the source is none.</comment>
   </data>
   <data name="$s_ms2godot_say_dismiss" xml:space="preserve">
     <value>Dismiss</value>

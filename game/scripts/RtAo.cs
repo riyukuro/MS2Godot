@@ -507,7 +507,6 @@ void main() {
 
     public override void _RenderCallback(int effectCallbackType, RenderData renderData)
     {
-        using var data = renderData;
         if (effectCallbackType != (int)EffectCallbackTypeEnum.PreOpaque) return;
         if (setup == 0) { Init(); return; }
         if (setup != 1) return;
@@ -530,7 +529,7 @@ void main() {
             bodies = bodyInCount;
             System.Array.Copy(bodyIn, bodyFloats, bodies * 8);
         }
-        using var sd = renderData.GetRenderSceneData();
+        var sd = renderData.GetRenderSceneData();
         if (sd == null) return;
         var proj = sd.GetCamProjection();
         var invProj = proj.Inverse();

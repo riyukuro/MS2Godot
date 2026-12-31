@@ -2618,12 +2618,6 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_opt_check_for_client_updates" xml:space="preserve">
     <value>Buscar actualizaciones</value>
   </data>
-  <data name="$s_ms2godot_opt_checks_once_a_day_whether_a_new" xml:space="preserve">
-    <value>Comprueba una vez al día si hay una versión nueva.</value>
-  </data>
-  <data name="$s_ms2godot_opt_default_off_takes_effect_after_a" xml:space="preserve">
-    <value>Predeterminado: desactivado. Se aplica tras reiniciar.</value>
-  </data>
   <data name="$s_ms2godot_opt_handheld_preset" xml:space="preserve">
     <value>Ajuste para portátiles</value>
   </data>
@@ -4147,6 +4141,78 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   </data>
   <data name="$s_ms2godot_say_open_release" xml:space="preserve">
     <value>Abrir página</value>
+  </data>
+  <data name="$s_ms2godot_say_update_button" xml:space="preserve">
+    <value>Actualizar</value>
+  </data>
+  <data name="$s_ms2godot_say_later" xml:space="preserve">
+    <value>Más tarde</value>
+  </data>
+  <data name="$s_ms2godot_say_restart_now" xml:space="preserve">
+    <value>Reiniciar ahora</value>
+  </data>
+  <data name="$s_ms2godot_say_at_the_next_start" xml:space="preserve">
+    <value>En el próximo inicio</value>
+  </data>
+  <data name="$s_ms2godot_say_downloading_n0_n1" xml:space="preserve">
+    <value>Descargando la nueva versión: {0} de {1} MB</value>
+  </data>
+  <data name="$s_ms2godot_say_downloading_the_new_version" xml:space="preserve">
+    <value>Descargando la nueva versión...</value>
+  </data>
+  <data name="$s_ms2godot_say_unpacking_the_new_version" xml:space="preserve">
+    <value>Comprobando y descomprimiendo la nueva versión...</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_is_ready" xml:space="preserve">
+    <value>La nueva versión está lista. Sustituirá a esta cuando el juego se reinicie.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_version_did_not_start" xml:space="preserve">
+    <value>La nueva versión no se inició. Esta sigue siendo la anterior.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_a_package" xml:space="preserve">
+    <value>Esta compilación no se actualiza sola. Descarga la nueva versión en la página de publicación.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_writing" xml:space="preserve">
+    <value>No se puede escribir en la carpeta del juego. Descarga la nueva versión en la página de publicación.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_room" xml:space="preserve">
+    <value>No hay suficiente espacio libre en la unidad del juego.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_other_copy" xml:space="preserve">
+    <value>El juego está abierto dos veces. Cierra primero el otro.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_links" xml:space="preserve">
+    <value>La carpeta del juego contiene enlaces. Descarga la nueva versión en la página de publicación.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_refused" xml:space="preserve">
+    <value>Esta versión no se inició en este PC. Descárgala en la página de publicación.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_no_xz" xml:space="preserve">
+    <value>Se necesita el programa xz para descomprimir la nueva versión.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_players_file" xml:space="preserve">
+    <value>Tu archivo {0} tiene el nombre de un archivo de la nueva versión. Muévelo a otra carpeta y pulsa Actualizar de nuevo.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_newer" xml:space="preserve">
+    <value>La versión de la página de publicación no es más reciente que esta.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_update_not_ours" xml:space="preserve">
+    <value>No se pudo confirmar que la nueva versión sea nuestra. No se ha descargado nada.</value>
+  </data>
+  <data name="$s_ms2godot_say_update_try_again" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
+  <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
+    <value>La descarga ha fallado. Inténtalo de nuevo más tarde.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_download_is_damaged" xml:space="preserve">
+    <value>La descarga está dañada y se ha eliminado.</value>
+  </data>
+  <data name="$s_ms2godot_opt_asks_github_once_a_day" xml:space="preserve">
+    <value>Consulta en GitHub la lista de versiones una vez al día. No se envía nada sobre ti ni este PC, y no se instala nada si no pulsas Actualizar.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_in_our_releases" xml:space="preserve">
+    <value>Predeterminado: activado en nuestras versiones. Se aplica tras reiniciar.</value>
   </data>
   <data name="$s_ms2godot_say_dismiss" xml:space="preserve">
     <value>Descartar</value>

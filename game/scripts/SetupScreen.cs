@@ -56,6 +56,7 @@ public partial class SetupScreen : Control
             // Deferred: in _Ready the root is still adding this scene, and an immediate change logs "Parent node is
             // busy adding/removing children" when it removes it.
             GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, check);
+            StartGuard.PageShown(GetTree());
             return;
         }
 #endif
@@ -81,6 +82,7 @@ public partial class SetupScreen : Control
         formCenter = new CenterContainer();
         formCenter.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(formCenter);
+        StartGuard.PageShown(GetTree());
         var panel = StartupBackdrop.MakeFormPanel();
         formCenter.AddChild(panel);
         var box = new VBoxContainer { CustomMinimumSize = new Vector2(760, 0) };
@@ -133,6 +135,7 @@ public partial class SetupScreen : Control
             AddChild(http);
             http.RequestCompleted += OnHttp;
         }
+        GameUpdate.PageShown(this, quiet: false);
         Refresh();
     }
 
@@ -198,6 +201,7 @@ public partial class SetupScreen : Control
             StartReady();
         });
         AddChild(page);
+        StartGuard.PageShown(GetTree());
     }
 
     /// <summary>An app has no folder beside it: the file it carries (nifxml, with its licence) goes to where a downloaded one would be.</summary>
@@ -328,6 +332,7 @@ public partial class SetupScreen : Control
             next();
         });
         AddChild(pick);
+        StartGuard.PageShown(GetTree());
     }
 
     /// <summary>
